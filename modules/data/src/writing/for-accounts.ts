@@ -1,7 +1,13 @@
 import type { Subject } from "@repo/accounts/contract";
 import { labelOf } from "@repo/definition";
 import { copyValues } from "@repo/fields";
-import { Call, Database, keepThingsOf, storedDefinitions } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  keepThingsOf,
+  readCopyRows,
+  storedDefinitions,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -84,12 +90,21 @@ export const copyRecords = Effect.fnUntraced(function* (who: Subject) {
         deletedAt: row["deleted_at"] ?? null,
         fields: values[index] ?? {},
       }));
+      const approved = collectionOf(collection.table).isApproved;
+      const notes =
+        !approved && collection.definition.made === "form"
+          ? yield* readCopyRows(sql`SELECT at, kind, collection, thing_id, text FROM pakshi_notes
+            WHERE account_id IS NULL AND kind = 'entry' AND collection = ${collection.name}
+              AND thing_id IN (SELECT value FROM json_each(${JSON.stringify(records.map(({ id }) => id))}))
+            ORDER BY number`)
+          : [];
       return [
         {
           name: collection.name,
           files,
           records,
-          approved: collectionOf(collection.table).isApproved,
+          notes,
+          approved,
         },
       ];
     }),
@@ -104,6 +119,7 @@ export const copyRecords = Effect.fnUntraced(function* (who: Subject) {
   return {
     data: { records: recordsOf(false), approved: recordsOf(true) },
     files: parts.flatMap(({ files }) => files),
+    notes: parts.flatMap(({ notes }) => notes),
   };
 });
 

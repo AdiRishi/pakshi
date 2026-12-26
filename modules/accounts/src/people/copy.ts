@@ -61,8 +61,11 @@ export const copyPerson = Effect.fn("accounts.copy")(function* ({
       activity: yield* readCopyRows(sql`SELECT at, operation, kind, collection, has_failed
         FROM pakshi_activity WHERE account_id = ${id} OR (account_id IS NULL AND address IN
           (${known})) ORDER BY number`),
-      notes: yield* readCopyRows(sql`SELECT at, kind, collection, text FROM pakshi_notes
-        WHERE account_id = ${id} ORDER BY number`),
+      notes: [
+        ...(yield* readCopyRows(sql`SELECT at, kind, collection, text FROM pakshi_notes
+          WHERE account_id = ${id} ORDER BY number`)),
+        ...parts.flatMap((part) => part.notes ?? []),
+      ],
       ...Object.fromEntries(parts.flatMap(({ data }) => Object.entries(data))),
     },
     files: [...new Map(all.map((file) => [file.id, file])).values()],

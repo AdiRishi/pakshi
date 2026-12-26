@@ -317,6 +317,8 @@ export const accounts = contract("accounts", {
       output: Copy,
       who: { staff: { can: "people.export" } },
       reads: true,
+      log: "download",
+      thing: "account",
     }),
     create: operation({
       says: "Adds somebody. With an email they have an account, and one that is there already is a `duplicate`.",
@@ -413,7 +415,11 @@ export const accounts = contract("accounts", {
     copied: hook({
       says: "Return this person's data under your module's name. Leave out secrets and other people's details. Answer erased too.",
       input: subject,
-      output: Copy,
+      output: Schema.Struct({
+        ...Copy.fields,
+        /** Notes on things that only this module can match to the person. */
+        notes: Schema.optionalKey(Schema.Array(Values)),
+      }),
       reads: true,
     }),
     readdressed: hook({

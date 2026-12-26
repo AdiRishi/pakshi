@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { rows } from "../support/database.ts";
 import {
   askAsSite,
+  listing,
   onSite,
   openAsColleague,
   openAsOwner,
@@ -87,6 +88,38 @@ it("gives only the person’s own records to someone allowed to download them", 
   expect(JSON.stringify(data)).not.toMatch(/asha|other lesson|\$link|token|Neel/iu);
 });
 
+it("records who downloaded a copy on the person's activity page", async () => {
+  const { owner, id, version } = await openDesk();
+  const staff = await openAsColleague(owner, "Jo", "privacy");
+  await staff.call("accounts.copy", { id, version });
+  const { items } = await owner.call("activity.list", {
+    search: null,
+    cursor: null,
+    thing: { kind: "person", collection: null, id },
+  });
+  expect(items[0]).toMatchObject({
+    by: { name: "Jo" },
+    thing: { name: "Mira", id },
+    says: "Downloaded personal data for Mira",
+  });
+});
+
+it("includes notes about a person's anonymous message without naming the staff member", async () => {
+  const { owner, id, version } = await openDesk();
+  const body = new FormData();
+  body.set("pakshi.waited", "60000");
+  body.set("email", email);
+  body.set("question", "Is there step-free access?");
+  await onSite("/pakshi/forms/enquiries", { method: "POST", body });
+  const collection = "enquiries";
+  const { items } = await owner.call("records.list", { ...listing, collection, show: "all" });
+  const about = { kind: "entry", collection, id: items[0]?.id ?? "" } as const;
+  await owner.call("notes.write", { about, text: "Needs a ramp." });
+  const { data } = await owner.call("accounts.copy", { id, version });
+  expect(data).toMatchObject({ notes: [{ text: "Needs a ramp.", collection }] });
+  expect(JSON.stringify(data)).not.toContain("Olga");
+});
+
 it("cancels queued mail to the erased person but keeps a second contact’s mail", async () => {
   const { owner, id } = await openDesk();
   const contact = "teacher@home.example";
@@ -101,7 +134,7 @@ it("cancels queued mail to the erased person but keeps a second contact’s mail
       {
         to,
         subject: "Lesson reminder",
-        text: "Bring your notebook.",
+        parts: [{ text: "Bring your notebook." }],
         replyTo: null,
         unsubscribe: null,
         once: null,
