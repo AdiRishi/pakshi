@@ -654,6 +654,29 @@ const said = await answers.create({
 });
 is<Same<(typeof said)["said"]["note"], string | undefined>>();
 
+// A text in a list can be translated, and then a page says in which language it reads the list.
+const home = defineSite({
+  name: "x",
+  timeZone: "Europe/Paris",
+  languages: ["fr", "en"],
+  data: {
+    home: single({
+      path: "/$language",
+      fields: {
+        sections: field.blocks({
+          types: { hero: { heading: field.text({ translated: true }), year: field.number() } },
+        }),
+        links: field.list({ translated: true, fields: { label: field.text() } }),
+      },
+    }),
+    shared: single({ fields: { rows: field.list({ fields: { name: field.text() } }) } }),
+  },
+}).data;
+const [section] = (await home.home.get({ language: "fr" })).sections ?? [];
+is<Same<NonNullable<typeof section>["heading"], string>>();
+// @ts-expect-error
+await home.home.get();
+await home.shared.get();
 // A menu that staff arrange
 const guide = defineSite({
   name: "Guide",

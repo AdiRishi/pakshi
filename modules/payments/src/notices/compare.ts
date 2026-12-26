@@ -1,12 +1,12 @@
-import { Call, Jobs, log } from "@repo/module/runtime";
+import { Call, isOneOf, rowsOf, transaction, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
-import { again, Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
+import { Books } from "../books/books.ts";
 import { names } from "../books/names.ts";
 import { newAttempt, type Attempt } from "../books/rows.ts";
-import { actAt, compareJob } from "../jobs.ts";
+import { compareSoon, doAt, settleJob, takenBackJob } from "../jobs.ts";
 import { checkoutFor } from "../page/checkout.ts";
 import { offerFor } from "../page/offer.ts";
 import { type History, type PaymentProvider, ProviderUnclear } from "../provider/index.ts";
@@ -14,7 +14,6 @@ import { Providers, providersIn, providerTitle } from "../providers.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentId, nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
-import { isWatched } from "../rules/attempts.ts";
 import { settle } from "../settling/settle.ts";
 import { connectProvider } from "./webhooks.ts";
 
@@ -40,7 +39,7 @@ type Paid = History["paid"][number];
  * that time is as old as the backup, so everything that was paid since then is found again.
  */
 export const compareAll = Effect.gen(function* () {
-  const { sql, save, alertStaff, solved } = yield* Books;
+  const { sql, alertStaff, solved } = yield* Books;
   const { missing } = yield* Providers;
   for (const name of providersIn((yield* Call).release.definition)) {
     // A company that the owner has yet to sign up with has no books, and nobody has to hear of it.
@@ -55,20 +54,16 @@ export const compareAll = Effect.gen(function* () {
         Effect.as(log.warning("Pakshi couldn't compare its books with a provider", error), error),
       ),
     );
-    if (compared === null) yield* save(together(yield* solved(`keys:${name}`)));
+    if (compared === null) yield* solved(`keys:${name}`);
     else if (compared.keyRefused)
-      yield* save(
-        together(
-          yield* alertStaff(
-            `keys:${name}`,
-            {},
-            {
-              _tag: "keys_refused",
-              provider: yield* providerTitle(name),
-              said: compared.message,
-            },
-          ),
-        ),
+      yield* alertStaff(
+        `keys:${name}`,
+        {},
+        {
+          _tag: "keys_refused",
+          provider: yield* providerTitle(name),
+          said: compared.message,
+        },
       );
   }
 });
@@ -91,17 +86,20 @@ export const compareAfterRestore = Effect.fnUntraced(function* (name: string) {
   });
 });
 
+const readUntil = rowsOf(Schema.Struct({ until: Schema.Int }));
+const readTime = rowsOf(Schema.Struct({ at: Schema.NullOr(Schema.Int) }));
+
 /** `false` if there is more to do. Another run does it soon. */
 const compare = Effect.fnUntraced(function* (name: string) {
   const provider = yield* (yield* Providers).get(name);
-  const { sql, save, attempts, alertStaff } = yield* Books;
+  const { sql, attempts, alertStaff } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const { account } = provider;
-  const [last] = yield* sql<{ until: number }>`SELECT until FROM payments_compared
-    WHERE provider = ${name} AND account = ${account}`;
-  const [restore] = yield* sql<{ from: number | null }>`SELECT min(taken_at) AS "from"
-    FROM pakshi_restores WHERE restored_at > ${last?.until ?? 0}`;
-  if (restore?.from != null) {
+  const [last] = yield* readUntil(sql`SELECT until FROM payments_compared
+    WHERE provider = ${name} AND account = ${account}`);
+  const [restore] = yield* readTime(sql`SELECT min(taken_at) AS at
+    FROM pakshi_restores WHERE restored_at > ${last?.until ?? 0}`);
+  if (restore?.at != null) {
     // An older database has lost the secret that the provider signs its notices with.
     yield* connectProvider(name).pipe(
       Effect.catchTag(["ProviderRefused", "ProviderUnclear"], (error) =>
@@ -110,18 +108,17 @@ const compare = Effect.fnUntraced(function* (name: string) {
     );
     // It also forgot which refunds a bank has sent back since, and no provider lists those.
     yield* sql`UPDATE payments_refunds SET look_at = ${now}
-      WHERE state = 'done' AND counts_at IS NOT NULL AND done_at > ${restore.from - returnedWithin}
+      WHERE state = 'done' AND counts_at IS NOT NULL AND done_at > ${restore.at - returnedWithin}
         AND attempt_id IN (SELECT id FROM payments_attempts WHERE provider = ${name})`;
   }
   if (provider.history) {
     // The first comparison can fail, so the next one begins with the first payment.
-    const [first] = yield* sql<{ at: number | null }>`SELECT min(created_at) AS at
-      FROM payments_attempts WHERE provider = ${name} AND account = ${account}`;
-    const since = last?.until ?? restore?.from ?? first?.at ?? now;
+    const [first] = yield* readTime(sql`SELECT min(created_at) AS at
+      FROM payments_attempts WHERE provider = ${name} AND account = ${account}`);
+    const since = last?.until ?? restore?.at ?? first?.at ?? now;
     const { paid, takenBack } = yield* provider.history(new Date(since - overlap));
     if (!(yield* findPaid(name, provider, paid))) {
-      const { save: saveJob } = yield* Jobs;
-      yield* save(together(yield* saveJob(compareJob, {}, { key: "soon" })));
+      yield* compareSoon;
       return false;
     }
     // A bank can decide long after the dispute began, when the history no longer has it.
@@ -131,23 +128,13 @@ const compare = Effect.fnUntraced(function* (name: string) {
         WHERE kind = 'dispute' AND (cause ->> 'decided' IS NULL
           OR cause ->> 'decided' = 'won' AND created_at > ${now - appealsWithin})))`);
     for (const attempt of changed.slice(0, mostAtOnce)) yield* compareTakenBack(attempt);
-    yield* save(
-      together(
-        yield* Effect.forEach(changed.slice(mostAtOnce), ({ id }) =>
-          // The clock sends these together. Each one by itself would be a question more.
-          actAt("taken_back", id, now + 1),
-        ),
-      ),
-    );
-  } else if (restore?.from != null)
-    yield* save(
-      together(
-        yield* alertStaff(
-          `compare:${name}`,
-          {},
-          { _tag: "compare_by_hand", provider: provider.name, since: restore.from },
-        ),
-      ),
+    // The clock sends these together. Each one by itself would be a question more.
+    for (const { id } of changed.slice(mostAtOnce)) yield* doAt(takenBackJob, id, now + 1);
+  } else if (restore?.at != null)
+    yield* alertStaff(
+      `compare:${name}`,
+      {},
+      { _tag: "compare_by_hand", provider: provider.name, since: restore.at },
     );
   yield* sql`INSERT INTO payments_compared (provider, account, until)
     VALUES (${name}, ${account}, ${now})
@@ -169,14 +156,18 @@ const findPaid = Effect.fnUntraced(function* (
   for (;;) {
     const known = new Map(
       (yield* attempts.find(
-        sql`id IN (SELECT value FROM json_each(${JSON.stringify(left.map(({ id }) => id))}))`,
+        isOneOf(
+          sql,
+          "id",
+          left.map(({ id }) => id),
+        ),
       )).map((attempt) => [attempt.id, attempt]),
     );
     const lost = left.filter(({ id }) => !known.has(id));
     const meanings = lost.length ? yield* namesOfWhatIsOpen : new Map<string, Meaning>();
     const found = lost.flatMap((one) => {
       const meaning = meanings.get(one.id);
-      return meaning ? [again(writeDownAgain(name, provider, one, meaning))] : [];
+      return meaning ? [writeDownAgain(name, provider, one, meaning)] : [];
     });
     for (const one of found.slice(0, room)) yield* settle(yield* one);
     room -= found.length;
@@ -193,23 +184,21 @@ const findPaid = Effect.fnUntraced(function* (
  * because some never change, and they mustn't hold up a comparison.
  */
 const lookAtUnpaid = Effect.fnUntraced(function* (known: readonly Attempt[], room: number) {
-  const { save, attempts } = yield* Books;
-  const now = yield* Clock.currentTimeMillis;
   // The clock asks about what is on its way in any case.
   const unpaid = known.filter(({ state }) => state !== "paid" && state !== "processing");
-  yield* save(
-    together(
-      unpaid.map(
-        (attempt) =>
-          !isWatched(attempt) && attempts.change(attempt, { state: "late", lookAt: now }),
-      ),
-      yield* Effect.forEach(unpaid.slice(room), ({ id }) => actAt("attempt", id, now + 1)),
-    ),
-  ).pipe(
-    // One of them has changed at this moment. The next comparison finds the others.
-    Effect.catchTag("RuleBroken", () => Effect.void),
-  );
+  yield* transaction(expectMoney(unpaid.map(({ id }) => id)));
+  const now = yield* Clock.currentTimeMillis;
+  for (const { id } of unpaid.slice(room)) yield* doAt(settleJob, id, now + 1);
   for (const { id } of unpaid.slice(0, room)) yield* settle(id);
+});
+
+/** Those that Pakshi gave up are looked at again. */
+const expectMoney = Effect.fnUntraced(function* (ids: readonly string[]) {
+  const { sql, attempts } = yield* Books;
+  yield* attempts.updateAll(sql`${isOneOf(sql, "id", ids)} AND state = 'failed'`, {
+    state: "late",
+    lookAt: yield* Clock.currentTimeMillis,
+  });
 });
 
 /** What a name that isn't in the database would be for. */
@@ -222,12 +211,14 @@ interface Meaning {
   readonly number: number;
 }
 
+const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+
 /** Works out the names of all payments that could have been made since a backup. */
 const namesOfWhatIsOpen = Effect.gen(function* () {
   const { sql, subscriptions } = yield* Books;
   const all = yield* names;
-  const open = yield* sql<{ id: string }>`SELECT id FROM payments
-    WHERE state IN ('open', 'waiting', 'processing')`;
+  const open = yield* readIds(sql`SELECT id FROM payments
+    WHERE state IN ('open', 'waiting', 'processing')`);
   const plans = yield* subscriptions.find(sql`state IN ('active', 'waiting')
     AND next_payment IS NULL`);
   const candidates = [
@@ -265,7 +256,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
   { id, reference, amount }: Paid,
   meaning: Meaning,
 ) {
-  const { save, payments, subscriptions, attempts, note } = yield* Books;
+  const { payments, subscriptions, attempts, note } = yield* Books;
   const { about, number } = meaning;
   const { payment, isNew, renews } = yield* readMeaning(meaning);
   const now = yield* Clock.currentTimeMillis;
@@ -291,43 +282,41 @@ const writeDownAgain = Effect.fnUntraced(function* (
           keepsCard: payment.every !== null,
           language: payment.language,
         });
-  yield* save(
-    together(
-      renews && [
-        isNew
-          ? payments.insert({ ...payment, state: "processing" })
-          : payments.change(payment, { state: "processing", closedBecause: null }),
-        subscriptions.change(renews, { nextPayment: payment.id }),
-      ],
-      attempts.insert(
-        newAttempt({
-          id,
-          paymentId: payment.id,
-          subscriptionId: payment.subscriptionId,
-          kind: about,
-          number,
-          provider: providerName,
-          account: provider.account,
-          amount: amount.minorUnits,
-          currency: amount.currency,
-          asked: JSON.stringify(asked),
-          terms: payment.terms,
-          deal,
-          // Not "asked", so that nobody asks for this charge a second time.
-          state: "processing",
-          theirs: reference,
-          lookAt: now,
-          createdAt: now,
-        }),
-      ),
-      yield* note(
-        { payment: payment.id, subscription: payment.subscriptionId },
-        { _tag: "found", provider: provider.name },
-      ),
-    ),
+  if (renews) {
+    yield* isNew
+      ? payments.insert({ ...payment, state: "processing" })
+      : payments.update(payment.id, { state: "processing", closedBecause: null });
+    yield* subscriptions.update(renews.id, { nextPayment: payment.id });
+  }
+  yield* attempts.insert(
+    newAttempt({
+      id,
+      paymentId: payment.id,
+      subscriptionId: payment.subscriptionId,
+      kind: about,
+      number,
+      provider: providerName,
+      account: provider.account,
+      amount: amount.minorUnits,
+      currency: amount.currency,
+      asked: JSON.stringify(asked),
+      terms: payment.terms,
+      deal,
+      // Not "asked", so that nobody asks for this charge a second time.
+      state: "processing",
+      theirs: reference,
+      lookAt: now,
+      createdAt: now,
+    }),
+  );
+  yield* note(
+    { payment: payment.id, subscription: payment.subscriptionId },
+    { _tag: "found", provider: provider.name },
   );
   return id;
-});
+}, transaction);
+
+const readAbout = rowsOf(Schema.Struct({ about: Schema.String }));
 
 /**
  * Nobody can know what this was for. It may have been another plan, so nothing is charged to these
@@ -340,13 +329,12 @@ const reportUnknown = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Books;
   const told = new Set(
-    (yield* sql<{ about: string }>`SELECT about FROM payments_attention WHERE about IN
-      (SELECT value FROM json_each(${JSON.stringify(paid.map(aboutUnknown))}))`).map(
-      ({ about }) => about,
-    ),
+    (yield* readAbout(
+      sql`SELECT about FROM payments_attention WHERE ${isOneOf(sql, "about", paid.map(aboutUnknown))}`,
+    )).map(({ about }) => about),
   );
   const news = paid.filter((one) => !told.has(aboutUnknown(one)));
-  for (const one of news.slice(0, room)) yield* again(tellOfUnknown(provider, one));
+  for (const one of news.slice(0, room)) yield* tellOfUnknown(provider, one);
   return news.length <= room;
 });
 
@@ -356,20 +344,16 @@ const tellOfUnknown = Effect.fnUntraced(function* (
   provider: PaymentProvider,
   { id, amount, email }: Paid,
 ) {
-  const { sql, save, subscriptions, alertStaff, note } = yield* Books;
+  const { sql, subscriptions, alertStaff, note } = yield* Books;
   const plans = yield* subscriptions.find(sql`state IN ('active', 'waiting') AND renews = 1
     AND needs_buyer = 0 AND lower(buyer_email) = ${email?.toLowerCase() ?? null}`);
-  yield* save(
-    together(
-      yield* Effect.forEach(plans, (one) => saveSubscription(one, { needsBuyer: true })),
-      yield* Effect.forEach(plans, (one) =>
-        note({ subscription: one.id }, { _tag: "needs_buyer" }),
-      ),
-      yield* alertStaff(
-        aboutUnknown({ id }),
-        {},
-        { _tag: "unknown_money", amount, provider: provider.name, email, reference: id },
-      ),
-    ),
+  for (const one of plans) {
+    yield* saveSubscription(one.id, { needsBuyer: true });
+    yield* note({ subscription: one.id }, { _tag: "needs_buyer" });
+  }
+  yield* alertStaff(
+    aboutUnknown({ id }),
+    {},
+    { _tag: "unknown_money", amount, provider: provider.name, email, reference: id },
   );
-});
+}, transaction);

@@ -1,8 +1,9 @@
+import { rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
 import type { Attempt, Cause, Refund } from "../books/rows.ts";
 import type { Amount, PaymentProvider } from "../provider/index.ts";
 
@@ -12,13 +13,12 @@ export const refundAlert = (id: string) => `refund:${id}`;
 /** Nobody has to say any more whether money from the provider was for this refund. */
 export const noLongerInDoubt = Effect.fnUntraced(function* (marked: string) {
   const { sql } = yield* Books;
-  const now = yield* Clock.currentTimeMillis;
-  return sql`UPDATE payments_attention SET solved_at = ${now}
+  yield* sql`UPDATE payments_attention SET solved_at = ${yield* Clock.currentTimeMillis}
     WHERE solved_at IS NULL AND alert ->> '$.marked.refund' = ${marked}`;
 });
 
 /** Whether the provider never gave this back. It can have done so although its answer got lost. */
-const isUnsent = Effect.fnUntraced(function* (
+export const isUnsent = Effect.fnUntraced(function* (
   provider: PaymentProvider,
   attempt: Attempt,
   { name, amount: minorUnits, currency }: Refund,
@@ -28,6 +28,25 @@ const isUnsent = Effect.fnUntraced(function* (
   const standing = yield* provider.lookRefund(asked);
   return standing === null || standing.state === "failed";
 });
+
+/**
+ * Whether each of these refunds was sent, as the provider said it before the transaction. Nobody can
+ * ask in the middle of one, so it stops with those that nobody has asked about yet.
+ */
+export interface Sent {
+  readonly refund: Refund;
+  readonly isUnsent: boolean;
+}
+export class NotAskedYet extends Schema.TaggedError<NotAskedYet, { readonly brand: unique symbol }>(
+  "@repo/payments/NotAskedYet",
+)("NotAskedYet", {
+  refunds: Schema.Array(Schema.String),
+}) {}
+
+const isSame = (one: Refund, other: Refund) =>
+  one.name === other.name && one.state === other.state && one.amount === other.amount;
+
+const readMarked = rowsOf(Schema.Struct({ marked: Schema.String }));
 
 /**
  * Finds the refunds of ours that money from outside stands for, so that nobody sends or counts them
@@ -40,20 +59,22 @@ const isUnsent = Effect.fnUntraced(function* (
  * that one although it fits too, `inDoubt` has both, because only staff know which one it was.
  */
 export const linkToOurs = Effect.fnUntraced(function* (
-  provider: PaymentProvider,
   attempt: Attempt,
   amount: Amount,
   cause: Cause,
-  marking: string | null,
+  { marking, sent }: { readonly marking: string | null; readonly sent: ReadonlyMap<string, Sent> },
 ) {
   const { sql, refunds, solved } = yield* Books;
   const isMarked = sql`state = 'done' AND counts_at IS NOT NULL AND amount = ${amount.minorUnits}`;
   const ours = yield* refunds.find(sql`attempt_id = ${attempt.id}
     AND kind IN ('asked', 'undelivered') AND (state IN ('asked', 'failed', 'by_hand')
       OR ${cause._tag === "dashboard" ? isMarked : sql`0`})`);
-  const free = yield* Effect.filter(ours, (row) => isUnsent(provider, attempt, row));
-  const asked = yield* sql<{ marked: string }>`SELECT alert ->> '$.marked.refund' AS marked
-    FROM payments_attention WHERE solved_at IS NULL AND alert ->> '_tag' = 'which_refund'`;
+  const known = ours.map((row) => ({ row, said: sent.get(row.id) }));
+  const unasked = known.filter(({ row, said }) => !said || !isSame(row, said.refund));
+  if (unasked.length) return yield* new NotAskedYet({ refunds: unasked.map(({ row }) => row.id) });
+  const free = known.flatMap(({ row, said }) => (said?.isUnsent ? [row] : []));
+  const asked = yield* readMarked(sql`SELECT alert ->> '$.marked.refund' AS marked
+    FROM payments_attention WHERE solved_at IS NULL AND alert ->> '_tag' = 'which_refund'`);
   const isAskedAbout = new Set(asked.map(({ marked }) => marked));
   const order = ({ id, state, lookAt, amount: owed }: Refund) => {
     const isSame = owed === amount.minorUnits;
@@ -73,34 +94,24 @@ export const linkToOurs = Effect.fnUntraced(function* (
 
   let rest = amount.minorUnits;
   let countsAt: number | null = null;
-  const links = [];
+  const took: Refund["took"][number][] = [];
   for (const row of sorted) {
     const part = Math.min(row.amount, rest);
     if (part === 0) break;
     rest -= part;
     // The bookkeeper may have a file with the one that was marked, so it stays on that day.
     countsAt ??= row.countsAt;
+    took.push({ payment: row.paymentId, amount: part, refund: row.id });
     const left = row.amount - part;
-    links.push({
-      took: { payment: row.paymentId, amount: part, refund: row.id },
-      change: left
-        ? together(
-            refunds.change(row, { amount: left }),
-            sql`UPDATE payments_attention SET alert = json_set(alert, '$.amount.minorUnits', ${left})
-              WHERE about = ${refundAlert(row.id)}`,
-          )
-        : together(
-            refunds.change(row, { state: "done", lookAt: null, countsAt: null }),
-            yield* solved(refundAlert(row.id)),
-            row.state === "done" && (yield* noLongerInDoubt(row.id)),
-          ),
-    });
+    if (left) {
+      yield* refunds.update(row.id, { amount: left });
+      yield* sql`UPDATE payments_attention SET alert = json_set(alert, '$.amount.minorUnits', ${left})
+        WHERE about = ${refundAlert(row.id)}`;
+      continue;
+    }
+    yield* refunds.update(row.id, { state: "done", lookAt: null, countsAt: null });
+    yield* solved(refundAlert(row.id));
+    if (row.state === "done") yield* noLongerInDoubt(row.id);
   }
-  return {
-    rest,
-    countsAt,
-    inDoubt: isDoubtful && marked ? { marked, owed: first } : null,
-    took: links.map(({ took }) => took),
-    change: together(links.map(({ change }) => change)),
-  };
+  return { rest, countsAt, inDoubt: isDoubtful && marked ? { marked, owed: first } : null, took };
 });

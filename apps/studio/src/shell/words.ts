@@ -11,6 +11,9 @@ export const words = inLanguages({
     account: "Your account",
     signOut: "Sign out",
     stillSignedIn: "You're still signed in",
+    looking: (role: string) => `You see Studio as ${role}`,
+    lookingWhy: "You can open everything that this role sees. Nothing can be changed.",
+    backToOwn: "Back to your own",
     stillRunning: "Something is still running",
     stillRunningWhy:
       "It stops if you sign out now. You can go on with it when you sign in here again.",
@@ -35,6 +38,9 @@ export const words = inLanguages({
     account: "Votre compte",
     signOut: "Se déconnecter",
     stillSignedIn: "Votre session est encore ouverte",
+    looking: (role) => `Vous voyez Studio comme ${role}`,
+    lookingWhy: "Vous pouvez ouvrir tout ce que ce rôle voit. Rien ne peut être modifié.",
+    backToOwn: "Revenir au vôtre",
     stillRunning: "Quelque chose est encore en cours",
     stillRunningWhy:
       "Cela s'arrête si vous vous déconnectez maintenant. Vous pourrez continuer à votre prochaine connexion ici.",

@@ -2,9 +2,8 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
 import type { Subscription } from "../books/rows.ts";
-import { actAt } from "../jobs.ts";
+import { doAt, settleJob } from "../jobs.ts";
 import { hasBegun } from "../rules/renewals.ts";
 import { changeAccess } from "./access.ts";
 import { periodOf, periodWhileCharging } from "./calendar.ts";
@@ -14,42 +13,39 @@ import { saveSubscription } from "./saving.ts";
 export const closeNextPayment = Effect.fnUntraced(function* ({
   nextPayment,
 }: Pick<Subscription, "nextPayment">) {
-  if (nextPayment === null) return [];
-  const { sql, attempts, watched } = yield* Books;
+  if (nextPayment === null) return;
+  const { sql, payments, attempts, watched } = yield* Books;
+  const payment = yield* payments.one(nextPayment);
+  if (payment && payment.state !== "paid" && payment.state !== "closed")
+    yield* payments.close(nextPayment, "not_needed");
   const waiting = yield* attempts.find(sql`payment_id = ${nextPayment} AND ${watched}`);
-  return [
-    sql<object>`UPDATE payments SET state = 'closed', closed_because = 'not_needed',
-      version = version + 1
-      WHERE id = ${nextPayment} AND state IN ('open', 'waiting', 'processing')`,
-    ...(yield* Effect.forEach(waiting, ({ id }) => actAt("attempt", id))),
-  ];
+  for (const { id } of waiting) yield* doAt(settleJob, id);
 });
 
-/** Closes the payment for the next period, unless its money is on its way and `counts`. */
+/**
+ * Closes the payment for the next period, unless its money is on its way and `counts`. `true` if that
+ * money still counts.
+ */
 export const closeUnpaid = Effect.fnUntraced(function* (one: Subscription, counts: boolean) {
   const payment = yield* (yield* Books).payments.one(one.nextPayment);
   const isOnItsWay = counts && payment?.state === "processing";
   // The first payment of a plan that waits belongs to it, and nobody has been asked for it.
-  const isKept = isOnItsWay || payment?.state === "waiting";
-  return { isOnItsWay, closed: isKept ? [] : yield* closeNextPayment(one) };
+  if (!isOnItsWay && payment?.state !== "waiting") yield* closeNextPayment(one);
+  return isOnItsWay;
 });
 
 /** It lasts until what is paid for ends, and doesn't renew. */
 export const stopRenewing = Effect.fnUntraced(function* (one: Subscription) {
   const now = yield* Clock.currentTimeMillis;
-  const { closed, isOnItsWay } = yield* closeUnpaid(one, hasBegun(one, now));
+  const isOnItsWay = yield* closeUnpaid(one, hasBegun(one, now));
   // A plan that waits has what was agreed in its first payment, so it keeps that one.
-  if (one.state !== "active")
-    return together(yield* saveSubscription(one, { renews: false }), closed);
-  return together(
-    yield* saveSubscription(one, {
-      renews: false,
-      nextPayment: isOnItsWay ? one.nextPayment : null,
-    }),
-    closed,
-    yield* changeAccess(
-      one,
-      isOnItsWay ? periodWhileCharging(one, now) : periodOf({ ...one, renews: false }),
-    ),
+  if (one.state !== "active") return yield* saveSubscription(one.id, { renews: false });
+  yield* saveSubscription(one.id, {
+    renews: false,
+    nextPayment: isOnItsWay ? one.nextPayment : null,
+  });
+  yield* changeAccess(
+    one,
+    isOnItsWay ? periodWhileCharging(one, now) : periodOf({ ...one, renews: false }),
   );
 });

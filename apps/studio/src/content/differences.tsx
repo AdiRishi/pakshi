@@ -1,7 +1,7 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
 import { Button } from "@repo/ui";
 
-import { nameOf, type Titles } from "../fields/describe.ts";
+import { nameOf, type Titles, useDescribe } from "../fields/describe.ts";
 import { readObject, type Values } from "../fields/values.ts";
 import { words as ofFields } from "../fields/words.ts";
 import { useWords } from "../i18n/words.ts";
@@ -10,10 +10,13 @@ import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { ChangeOf, Inside } from "./change-of.tsx";
 import { partsOf, shared, type Opened } from "./draft.ts";
 import { words } from "./editor-words.ts";
+import { fieldAt, namesIn, seenAt, wordsAt } from "./parted.ts";
 
 /** What `before` says in another way than `now`. */
-export const changedKeys = (before: Values, now: Values) =>
-  Object.keys(before).filter((key) => !isSame(before[key], now[key]));
+export const changedKeys = (fields: Fields, before: Values, now: Values) =>
+  Object.keys(before).filter(
+    (key) => !isSame(seenAt(fields, before, key, now), seenAt(fields, now, key, now)),
+  );
 
 /**
  * The same values with the web address that an entry has. A draft only has one that somebody wrote,
@@ -93,10 +96,16 @@ export function Differences({
   const text = useWords(words);
   const nameOfKey = useKeyName(fields);
   const sharing = useSharingFields();
+  const describe = useDescribe();
+  const { languages } = useSite();
+  const names = new Map([
+    ...namesIn(fields, before, languages, describe, titles),
+    ...namesIn(fields, now, languages, describe, titles),
+  ]);
   return (
     <ul className="divide-border border-border grid divide-y border-y">
-      {changedKeys(before, now).map((key) => {
-        const field = fields[partsOf(key).name];
+      {changedKeys(fields, before, now).map((key) => {
+        const field = fieldAt(fields, key);
         return (
           <li key={key} className="grid gap-2 py-4">
             <div className="flex items-center justify-between gap-3">
@@ -112,8 +121,10 @@ export function Differences({
             {field ? (
               <ChangeOf
                 field={field}
-                before={before[key]}
-                now={now[key]}
+                before={seenAt(fields, before, key, now)}
+                now={seenAt(fields, now, key, now)}
+                names={names}
+                isOnlyWords={wordsAt(fields, key) !== undefined}
                 titles={titles}
                 beforeName={beforeName}
               />

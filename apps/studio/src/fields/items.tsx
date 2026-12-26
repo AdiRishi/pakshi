@@ -1,6 +1,6 @@
-import { blockLabelOf, isGallery, type Fields } from "@repo/definition";
+import { blockLabelOf, isGallery, type Fields, withOtherIds } from "@repo/definition";
 import { type Json } from "@repo/definition/wire";
-import { ActionMenu, Button, Disclosure, GroupField, SortableList, toast } from "@repo/ui";
+import { ActionMenu, Button, Disclosure, GroupField, Mark, SortableList, toast } from "@repo/ui";
 import { CircleAlert, Plus } from "lucide-react";
 import { useState } from "react";
 
@@ -8,7 +8,7 @@ import { useWords } from "../i18n/words.ts";
 import { applyChange } from "./change.ts";
 import { useDescribe } from "./describe.ts";
 import { FieldList, useOwn, type EditProps } from "./edit.tsx";
-import { problemsBelow, useEditing } from "./editing.ts";
+import { type Editing, problemsBelow, useEditing } from "./editing.ts";
 import {
   readImage,
   readItems,
@@ -27,12 +27,13 @@ const changeItems = (change: (items: readonly Item[]) => readonly Item[]) => (no
 export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "blocks">) {
   const { field, path } = props;
   const text = useWords(words);
-  const { problems, tries, titles, reached } = useEditing();
+  const { problems, missing = [], names, tries, titles, reached } = useEditing();
   const describe = useDescribe();
   const own = useOwn(props);
   const items = readItems(value);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const [seen, setSeen] = useState({ tries: 0, reached });
+  // A list inside an item is only drawn once that opens, and then it has to open its own item too.
+  const [seen, setSeen] = useState<Pick<Editing, "tries" | "reached">>({ tries: 0 });
   if (tries !== seen.tries || reached !== seen.reached) {
     setSeen({ tries, reached });
     // What has a mistake in it, and what somebody wants to get to.
@@ -48,6 +49,8 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
   const fieldsOf = (item: Item): Fields =>
     field.kind === "list" ? field.fields : (field.types[typeOf(item)] ?? {});
   const summaryOf = (item: Item) => {
+    const name = names?.get(item.id);
+    if (name !== undefined) return name;
     for (const [name, inside] of Object.entries(fieldsOf(item))) {
       const said = describe(inside, item[name], titles);
       if (said) return said;
@@ -82,6 +85,17 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
         ?.focus(),
     );
   }
+
+  /** What is inside gets IDs of its own too, or a change in the copy would be one in the original. */
+  const copyOf = (item: Item): Values =>
+    readItems(
+      withOtherIds(
+        field,
+        [item],
+        () => crypto.randomUUID(),
+        (name) => name,
+      ),
+    )[0] ?? item;
 
   function remove(item: Item) {
     const at = items.indexOf(item);
@@ -122,11 +136,17 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
                     <>
                       {isGallery(field) && <Thumbnail item={item} />}
                       {field.kind === "blocks" && summaryOf(item)}
-                      {problemsBelow(problems, place) && (
+                      {problemsBelow(problems, place) ? (
                         <CircleAlert
                           aria-label={text.needsAttention}
                           className="text-destructive ms-2 inline size-4"
                         />
+                      ) : (
+                        missing.some((path) => path.startsWith(`${place}.`)) && (
+                          <span className="ms-2">
+                            <Mark tone="waiting">{text.isUnfinished}</Mark>
+                          </span>
+                        )
                       )}
                     </>
                   }
@@ -137,7 +157,9 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
                       variant="quiet"
                       label={text.actionsFor(nameOf(item))}
                       groups={[
-                        isFull ? [] : [{ label: text.duplicate, onAction: () => add(item, item) }],
+                        isFull
+                          ? []
+                          : [{ label: text.duplicate, onAction: () => add(copyOf(item), item) }],
                         [{ label: text.remove, onAction: () => remove(item) }],
                       ]}
                     />

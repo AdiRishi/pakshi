@@ -292,10 +292,11 @@ function useEntryColumns({ collection, rows, ...options }: EntryColumnsOptions) 
           {
             name: "languages",
             label: text.languages,
-            cell: ({ published }: Row) => {
+            cell: ({ published, lacking }: Row) => {
               if (!published.length) return "";
               const lacks = languages.filter((one) => !published.some((l) => l.language === one));
-              return lacks.length ? text.lacks(lacks.map(languageName)) : text.inAll;
+              if (lacks.length) return text.lacks(lacks.map(languageName));
+              return lacking.length ? text.lacksSome(lacking.map(languageName)) : text.inAll;
             },
           },
         ]

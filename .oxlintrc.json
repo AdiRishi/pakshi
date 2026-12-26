@@ -182,7 +182,7 @@
       // These still name the rows that they expect. A module leaves this list when it moves onto
       // `defineModule`, and nothing is ever added.
       "files": [
-        "modules/{payments,shop}/src/**",
+        "modules/shop/src/**",
         "modules/data/src/{publishing,reading,studio/entries}/**",
         "packages/module/src/lists/page.ts"
       ],

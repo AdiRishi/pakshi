@@ -1,16 +1,16 @@
 import { Access } from "@repo/access";
-import { refusalOf } from "@repo/data";
 import { inEnglish } from "@repo/definition/texts";
 import { newSecret } from "@repo/definition/values";
-import { Call } from "@repo/module/runtime";
+import type { InputOf } from "@repo/module/contract";
+import { Call, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
-import { again, Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
+import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
 import { runningPlansOf } from "../books/running-plans.ts";
-import type { PaymentsInput } from "../contract/index.ts";
+import type { payments } from "../contract/index.ts";
 import { moneyText } from "../money-text.ts";
 import type { Amount } from "../provider/index.ts";
 import { checkKeys, providerNameFor, Providers } from "../providers.ts";
@@ -22,7 +22,7 @@ import { deliver } from "../settling/arrive.ts";
 import { siteTimeZone } from "../site.ts";
 import { payUrl, returnUrl } from "./addresses.ts";
 import { purchasersOf, readBuyer, type KnownBuyer } from "./buyer.ts";
-import { closePages, hold, releaseOthers, type SaveGoods } from "./hold.ts";
+import { closePages, prepareHold, releaseOthers, type SaveGoods } from "./hold.ts";
 import { invalid, readSale } from "./sale.ts";
 
 /**
@@ -30,7 +30,7 @@ import { invalid, readSale } from "./sale.ts";
  * unless the terms change while somebody is on a provider's page.
  */
 export const start = Effect.fn("payments.start")(function* (
-  input: PaymentsInput<"payments.start">,
+  input: InputOf<typeof payments, "start">,
 ) {
   yield* providerNameFor(input.amount.$money[1]);
   return yield* startSale(input, yield* readSale(input), null);
@@ -86,7 +86,7 @@ export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: Goo
 });
 
 interface Asked extends Pick<
-  PaymentsInput<"payments.start">,
+  InputOf<typeof payments, "start">,
   "buyer" | "returnTo" | "cameFrom" | "metadata"
 > {
   /** Without it, the browser of whoever pays says it. */
@@ -115,18 +115,17 @@ const startSale = Effect.fnUntraced(function* (
       url: yield* returnUrl(input.returnTo, { id: nothing.payment, goods: sale.goods }),
     };
 
-  return yield* again(open(input, sale, buyer, saveGoods)).pipe(
-    Effect.catchTag("RuleBroken", (error) => {
-      const refusal = refusalOf(error);
-      return refusal ? Effect.fail(refusal) : Effect.die(error);
-    }),
-  );
+  for (;;) {
+    const opened = yield* open(input, sale, buyer, saveGoods);
+    if (opened) return opened;
+  }
 });
 
 /** Nobody could pay less than a provider charges, so the site hears of it at once. */
 const checkLeast = Effect.fnUntraced(function* (name: string, amount: Amount) {
   if (amount.minorUnits === 0) return;
-  const provider = yield* (yield* Providers).get(name);
+  // Its keys are there, so nobody can expect this to fail.
+  const provider = yield* Effect.orDie((yield* Providers).get(name));
   const least = provider.least(amount.currency);
   if (amount.minorUnits < least)
     return yield* invalid(
@@ -163,27 +162,21 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
   return { payment: one?.lastPayment ?? one?.nextPayment ?? crypto.randomUUID() };
 });
 
+/** Finds or makes the payment. `null` if something changed it meanwhile, so that it starts again. */
 const open = Effect.fnUntraced(function* (
   input: Asked,
   sale: Sale,
   buyer: KnownBuyer,
   saveGoods: SaveGoods | null,
 ) {
-  const { sql, save, payments, note } = yield* Books;
+  const { payments, note } = yield* Books;
   const { extension } = yield* Call;
   yield* checkCurrency(sale);
   const names = (sale.for || sale.goods !== null ? [null] : purchasersOf(buyer)).flatMap(
     (purchaser) => purchaseName(sale, purchaser, extension) ?? [],
   );
-  const found = names.length
-    ? yield* payments.find(sql`${sql.in("purchase", names)}
-        AND state IN ('open', 'processing', 'waiting', 'paid')`)
-    : [];
-  // What their browser started before is theirs only if it moved to their account.
-  const known =
-    sale.for === null && buyer.accountId !== null
-      ? found.filter((payment) => payment.accountId === buyer.accountId)
-      : found;
+  const findKnown = knownPayments(names, sale, buyer);
+  const known = yield* findKnown;
   const settled = known.find((payment) => answersAgain(payment, sale));
   if (settled) return { id: settled.id, url: yield* returnUrl(input.returnTo, settled) };
 
@@ -192,72 +185,92 @@ const open = Effect.fnUntraced(function* (
     !buyer.emailIsGiven ||
     opened?.buyerEmail == null ||
     opened.buyerEmail.toLowerCase() === buyer.email?.toLowerCase();
-  const kept = opened && isSameBuyer ? opened : null;
   if (opened) {
     const isChanged = !isSameBuyer || !hasSameTerms(opened, sale) || (yield* Call).files.length > 0;
     if (isChanged && (yield* closePages(opened)))
       return { id: opened.id, url: yield* returnUrl(input.returnTo, opened) };
   }
 
-  const latest = kept ? yield* payments.one(kept.id) : null;
-  const row = latest
-    ? nextTerms(latest, input, sale, buyer)
+  const kept = isSameBuyer ? opened : null;
+  const row = kept
+    ? nextTerms(kept, input, sale, buyer)
     : newPayment(input, sale, buyer, {
         purchase: names[0] ?? null,
         extension,
         createdAt: yield* Clock.currentTimeMillis,
         language: input.language ?? (yield* Call).release.definition.languages[0],
       });
-  const { version: _, ...terms } = row;
-  const change = together(
-    opened && !latest && payments.change(opened, { state: "closed", closedBecause: "other_buyer" }),
-    latest
-      ? payments.change(latest, terms)
-      : [
-          payments.insert(row),
-          yield* note({ payment: row.id }, { _tag: "started", title: row.title }),
-        ],
-    yield* hold(row, sale, latest, saveGoods),
+  const hold = yield* prepareHold(row, sale, kept, saveGoods);
+  const save = transaction(
+    Effect.gen(function* () {
+      if (!isUnchanged(known, yield* findKnown)) return false;
+      if (kept) {
+        const { version: _, ...terms } = row;
+        yield* payments.update(row.id, terms);
+      } else {
+        if (opened) yield* payments.close(opened.id, "other_buyer");
+        yield* payments.insert(row);
+        yield* note({ payment: row.id }, { _tag: "started", title: row.title });
+      }
+      yield* hold;
+      return true;
+    }),
   );
-
-  yield* save(change).pipe(
-    Effect.catchTag("RuleBroken", (error) =>
-      // Another payment of theirs may have the place, and that one never stops them.
-      refusalOf(error) === undefined
-        ? Effect.fail(error)
-        : Effect.flatMap(releaseOthers(row, buyer), (released) =>
-            released ? save(change) : Effect.fail(error),
-          ),
+  const isSaved = yield* Effect.catchTag(save, "Refusal", (refusal) =>
+    // Another payment of theirs may have the place, and that one never stops them.
+    Effect.flatMap(releaseOthers(row, buyer), (released) =>
+      released ? save : Effect.fail(refusal),
     ),
   );
+  if (!isSaved) return null;
   if (row.price > 0) return { id: row.id, url: yield* payUrl(row) };
   yield* saveForNothing(row.id);
   return { id: row.id, url: yield* returnUrl(input.returnTo, row) };
 });
 
+/** The payments of this buyer for the same purchase that aren't over. */
+const knownPayments = Effect.fnUntraced(function* (
+  names: readonly string[],
+  sale: Sale,
+  buyer: KnownBuyer,
+) {
+  if (!names.length) return [];
+  const { sql, payments } = yield* Books;
+  const found = yield* payments.find(sql`${sql.in("purchase", names)}
+    AND state IN ('open', 'processing', 'waiting', 'paid')`);
+  // What their browser started before is theirs only if it moved to their account.
+  return sale.for === null && buyer.accountId !== null
+    ? found.filter((payment) => payment.accountId === buyer.accountId)
+    : found;
+});
+
+const isUnchanged = (before: readonly Payment[], now: readonly Payment[]) =>
+  before.length === now.length &&
+  before.every(({ id, version }, index) => now[index]?.id === id && now[index].version === version);
+
 /** Records are saved at once, and `payment.paid` is sent. */
 const saveForNothing = Effect.fnUntraced(function* (id: string) {
-  const { save, payments } = yield* Books;
-  const payment = yield* payments.one(id);
+  const payment = yield* (yield* Books).payments.one(id);
   if (!payment) return;
-  const change = yield* deliver(payment, null, null).pipe(
+  yield* deliver(payment, null, null).pipe(
     Effect.catchTag("NotAsAgreed", ({ because }) =>
       Effect.fail(invalid(`It wasn't saved: ${inEnglish(unusable(because))}.`)),
     ),
   );
-  yield* save(change);
-});
+}, transaction);
+
+const readCurrency = rowsOf(Schema.Struct({ currency: Schema.String }));
 
 /** Everything for one record is paid in one currency, so that it can be added up. */
 const checkCurrency = Effect.fnUntraced(function* (sale: Sale) {
   if (!sale.for) return;
   const { sql } = yield* Books;
   const { collection, id } = sale.for;
-  const [other] = yield* sql<{ currency: string }>`SELECT currency FROM payments
+  const [other] = yield* readCurrency(sql`SELECT currency FROM payments
     WHERE state IN ('processing', 'paid') AND currency <> ${sale.amount.currency}
       AND ((for_collection = ${collection} AND for_id = ${id})
         OR id IN (SELECT payment_id FROM payments_created
-          WHERE collection = ${collection} AND record_id = ${id})) LIMIT 1`;
+          WHERE collection = ${collection} AND record_id = ${id})) LIMIT 1`);
   if (other)
     return yield* invalid(
       `This record was paid in ${other.currency}, so it can't have a payment in ${sale.amount.currency}.`,

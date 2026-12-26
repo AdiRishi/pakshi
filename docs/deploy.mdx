@@ -263,6 +263,7 @@ Change the code, run `npm run check`, and run `npx pakshi deploy` again. `--dry-
 | Rename a field | It is a new and empty one, unless you add `renamedFrom`. To change only what staff read, change its `label`. |
 | Rename a collection | It is a new and empty one. To change only what staff read, change its `label`. |
 | Change the kind of a field, such as text to a number | It is a new and empty one. |
+| Add `translated: true` to a field, or take it away | No text is lost. What was there belongs to the first language of the site, and staff write the others. If you take it away, all languages read the text of the first one that has any. This also holds inside a list. If you move it from the words in a list to the list itself, each language starts with the list that it had and with its own words. |
 | Remove a field or a collection | It disappears from the site and from Studio. Its values are deleted 30 days later, so you can bring it back until then. A field inside a list or a text keeps its values until somebody saves that list or text again. |
 | Add a `unique` rule | It is refused while two records break it. The message counts them. |
 | Remove a language | It is refused if entries are published only in that one. |

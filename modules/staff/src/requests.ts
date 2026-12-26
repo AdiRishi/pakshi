@@ -8,6 +8,7 @@ import {
   answerRefusal,
   type Besides,
   dispatcherOf,
+  isReading,
   ManyAsked,
   manyOf,
   messageReader,
@@ -44,7 +45,7 @@ import { hadCode, rememberCode } from "./many/work.ts";
 import { checkCode } from "./sign-in/codes.ts";
 import { askForKeys, mostWithPassword, type WantedKey } from "./sign-in/made-keys.ts";
 import { keysForMember, keysForSignIn } from "./sign-in/wanted-keys.ts";
-import { Member, readMember, staffOf } from "./team/member.ts";
+import { lookAs, Member, readMember, staffOf } from "./team/member.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { Doors } from "./views/doors.ts";
 import { viewThing } from "./views/thing.ts";
@@ -137,14 +138,21 @@ export const answerSignIn = (() => {
 
 const signedInMember = Effect.gen(function* () {
   const member = yield* readMember;
-  return member ?? (yield* staffRefusal("signed_out", forStaff.said("signInFirst")));
+  if (!member) return yield* staffRefusal("signed_out", forStaff.said("signInFirst"));
+  const { asRole } = yield* Browser;
+  return asRole === null ? member : yield* lookAs(member, asRole);
 });
+
+const onlyLooks = ({ role }: Member["Service"]) =>
+  staffRefusal("not_allowed", forStaff.said("looking.changesNothing", { role: role.label }));
 
 /** Answers a request of Studio that isn't a call, such as one part of an upload. Everybody may. */
 export const answerSignedIn = <R>(work: Effect.Effect<Json, Refusal, Call | R>) =>
   forBrowser(
     Effect.gen(function* () {
-      const staff = staffOf(yield* signedInMember, (yield* Browser).language);
+      const member = yield* signedInMember;
+      if (member.isLooking) return yield* onlyLooks(member);
+      const staff = staffOf(member, (yield* Browser).language);
       return yield* answering(work).pipe(
         Effect.provideService(Call, {
           ...(yield* Call),
@@ -183,6 +191,13 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
         if (!needed) throw new Error(`The staff call ${tag} doesn't say what it needs.`);
         return [tag, needed] as const;
       }),
+    ),
+  ]);
+
+  const reading = new Set([
+    ...openToStaff.flatMap(({ name, about }) => (about.reads ? [name] : [])),
+    ...groups.flatMap(({ requests }) =>
+      [...requests].flatMap(([tag, call]) => (isReading(call) ? [tag] : [])),
     ),
   ]);
 
@@ -277,6 +292,7 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
   const run = Effect.fnUntraced(function* (message: typeof Message.Type, files: readonly File[]) {
     const { call, input, code, many } = message;
     const member = yield* Member;
+    if (member.isLooking && !reading.has(call)) return yield* onlyLooks(member);
     // Without an app there is no code that could be right.
     const sent = member.hasAuthenticator ? code : undefined;
     // The next code comes only after half a minute, so one is enough for all of a piece of work.

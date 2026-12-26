@@ -50,7 +50,13 @@ export const linkForAccount = Effect.fn("linkForAccount")(function* (text: strin
     did: "accounts.staff.did.accounts.link",
     thing: account
       ? { ...personThing(account), fields: {} }
-      : { kind: "person", id: null, name: forStaff.said("link.newcomer"), fields: {} },
+      : {
+          kind: "person",
+          id: null,
+          name: forStaff.said("link.newcomer"),
+          needs: "people.read",
+          fields: {},
+        },
   });
   yield* statement;
   const { code } = made;

@@ -366,7 +366,7 @@ export const oldAddressThing: ReadThing<Database | Collections> = Effect.fnUntra
           value: address ?? (isSeen ? (found?.title ?? null) : null),
         },
       },
-      ...(collection !== null && { needs: permissionOn(collection, "read") }),
+      needs: collection === null ? "website.read" : permissionOn(collection, "read"),
     };
   },
 );

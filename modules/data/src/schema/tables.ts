@@ -16,7 +16,8 @@ export const dataMigrations: Migrations = [
     /* What staff work on. The draft holds the values that all languages share, and those of each. A
        list reads the summary, which has the short ones. "live" says what visitors see, "changed" in
        which languages the draft says something else, and "rewritten" in which of them it isn't only
-       because of what all languages share. "planned" is the draft as it was when somebody planned to
+       because of what all languages share. "lacking" says which of them show less than others, because
+       the words of an item are missing there. "planned" is the draft as it was when somebody planned to
        publish it, and "plan_is_old" says that the draft has changed since. "last_step" is
        who last published it, planned that or took it offline. */
     `CREATE TABLE pakshi_entries (
@@ -24,6 +25,7 @@ export const dataMigrations: Migrations = [
       draft TEXT NOT NULL, revision TEXT NOT NULL,
       summary TEXT NOT NULL, live TEXT NOT NULL DEFAULT '{}',
       changed TEXT NOT NULL DEFAULT '[]', rewritten TEXT NOT NULL DEFAULT '[]',
+      lacking TEXT NOT NULL DEFAULT '[]',
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, updated_by TEXT,
       publish_at INTEGER, publish_languages TEXT, publish_problem TEXT, review TEXT,
       planned TEXT, planned_by TEXT, plan_is_old INTEGER NOT NULL DEFAULT 0, last_step TEXT,

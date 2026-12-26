@@ -1,4 +1,5 @@
-import { sha256 } from "@repo/definition/values";
+import { createHash } from "node:crypto";
+
 import * as Redacted from "effect/Redacted";
 
 const test = "test:";
@@ -18,8 +19,8 @@ const hashed = "hash:";
  * The account behind a value that only its author knows. It can be the key itself, so the books get a
  * hash, which is enough to tell two accounts apart.
  */
-export const hashedAccount = async (value: string) =>
-  hashed + (await sha256(value.trim())).slice(0, 16);
+export const hashedAccount = (value: string) =>
+  hashed + createHash("sha256").update(value.trim()).digest("hex").slice(0, 16);
 
 /** What the owner knows an account by. `null` for a hash, which says nothing to anybody. */
 export const readableAccount = (account: string) => (account.includes(hashed) ? null : account);

@@ -1,4 +1,4 @@
-import { labelOf, permissionOn, type Verb } from "@repo/definition";
+import { isOfShop, labelOf, permissionOn, type Verb } from "@repo/definition";
 import type { Said } from "@repo/definition/texts";
 import { filesIn, misfit } from "@repo/fields";
 import { type Accepts, Files } from "@repo/files";
@@ -25,7 +25,7 @@ import { placesOf } from "../publishing/files.ts";
 import { readAllOnline } from "../publishing/online.ts";
 import { isAsked } from "../publishing/review.ts";
 import { stepOf } from "../publishing/step.ts";
-import { valuesIn } from "../publishing/values-in.ts";
+import { partsOf, valuesIn } from "../publishing/values-in.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type ShownCollection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -144,7 +144,7 @@ const namesOf = Effect.fnUntraced(function* (uses: readonly Use[]) {
   const seen = uses.map((use) => {
     const collection = collections.get(use.collection);
     return collection && mayDo(staff, permissionOn(use.collection, "read"))
-      ? { collection, values: valuesIn(collection, use.draft, first, first) }
+      ? { collection, values: valuesIn(collection, use.draft, first, release.definition.languages) }
       : undefined;
   });
   const titles = yield* titlesOfValues(
@@ -166,11 +166,11 @@ const sayPages = (uses: readonly Use[]) =>
   );
 
 /** How the pictures of a draft are described on the page itself, by language if that matters. */
-function descriptionsIn(collection: ShownCollection, { shared, languages }: Draft, file: string) {
+function descriptionsIn(collection: ShownCollection, draft: Draft, file: string) {
   const fields = fieldsOf(collection.definition);
-  return [[null, shared] as const, ...Object.entries(languages)].flatMap(([language, values]) =>
+  return partsOf(draft).flatMap(([language, values]) =>
     filesIn(fields, values).flatMap(({ id, alt }) =>
-      id === file && alt !== undefined ? [{ language, text: alt.trim() }] : [],
+      id === file && alt !== undefined ? [{ language: language || null, text: alt.trim() }] : [],
     ),
   );
 }
@@ -370,33 +370,43 @@ const readNames = Schema.decodeUnknownOption(
 const everywhere: Sight = { theirs: [], others: [] };
 
 /** A file of the library for the activity log, or several. */
-export const mediumThing: ReadThing<Modules | Database> = Effect.fnUntraced(function* (input) {
-  const { id, ids = [] } = Option.getOrUndefined(readNames(input)) ?? {};
-  const { languages } = (yield* Call).release.definition;
-  return yield* Effect.forEach(id === undefined ? ids : [id], (one) =>
-    ask(files, "open", { id: one, sight: everywhere }).pipe(
-      Effect.map(({ medium: { name, alt, focus } }) => ({
-        kind: "medium",
-        id: one,
-        name,
-        fields: {
-          name: { label: forStaff.said("log.file"), value: name },
-          ...Object.fromEntries(
-            languages.map((language) => [
-              `alt.${language}`,
-              {
-                label: forStaff.said("log.alt", { language: { languages: [language] } }),
-                value: alt[language] ?? null,
-              },
-            ]),
-          ),
-          focus: {
-            label: forStaff.said("log.focus"),
-            value: `${Math.round(focus.x * 100)} %, ${Math.round(focus.y * 100)} %`,
+export const mediumThing: ReadThing<Files | Modules | Database> = Effect.fnUntraced(
+  function* (input) {
+    const { id, ids = [] } = Option.getOrUndefined(readNames(input)) ?? {};
+    const { languages } = (yield* Call).release.definition;
+    const all = id === undefined ? ids : [id];
+    const users = yield* (yield* Files).usersOf(all);
+    return yield* Effect.forEach(all, (one) => {
+      const places = users.filter(({ file }) => file === one).map(({ owner }) => owner.collection);
+      // Whoever sees the website doesn't always see the products, which can have it for themselves.
+      const [first = ""] = places;
+      const needs =
+        places.length > 0 && places.every(isOfShop) ? permissionOn(first, "read") : "website.read";
+      return ask(files, "open", { id: one, sight: everywhere }).pipe(
+        Effect.map(({ medium: { name, alt, focus } }) => ({
+          kind: "medium",
+          id: one,
+          name,
+          needs,
+          fields: {
+            name: { label: forStaff.said("log.file"), value: name },
+            ...Object.fromEntries(
+              languages.map((language) => [
+                `alt.${language}`,
+                {
+                  label: forStaff.said("log.alt", { language: { languages: [language] } }),
+                  value: alt[language] ?? null,
+                },
+              ]),
+            ),
+            focus: {
+              label: forStaff.said("log.focus"),
+              value: `${Math.round(focus.x * 100)} %, ${Math.round(focus.y * 100)} %`,
+            },
           },
-        },
-      })),
-      Effect.catchTag("Refusal", () => Effect.succeed(null)),
-    ),
-  );
-});
+        })),
+        Effect.catchTag("Refusal", () => Effect.succeed(null)),
+      );
+    });
+  },
+);

@@ -82,6 +82,9 @@ export const en = {
   "mail.owner": "Somebody made a link into the Studio of {site}",
   "mail.ownerNew": "With this link, {email} becomes an owner of {site} in Studio.",
   "mail.ownerPassword": "With this link, {email} chooses a new password for Studio.",
+  "looking.changesNothing":
+    "You see Studio as {role}, so nothing can be changed. Go back to your own first.",
+  "looking.notAllowed": "Only an owner can see Studio as somebody else.",
   "mail.password": "Choose a new password for {site}",
   "many.halfway": "This stopped halfway. Open it to see how it is now.",
   "many.fewer": {

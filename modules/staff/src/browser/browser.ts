@@ -33,6 +33,8 @@ export class Browser extends Context.Service<
      * asked for them yet, and `null` if nobody can.
      */
     readonly madeKeys: AuthOptions["madeKeys"] | null;
+    /** The ID of the role that an owner looks at Studio with, or `null`. Anybody can send one. */
+    readonly asRole: string | null;
     /** Asks Better Auth for this browser, and passes on the cookies that it answers with. */
     readonly ask: <Response>(
       question: (api: Auth["api"], headers: Headers) => Promise<AuthAnswer<Response>>,
@@ -43,6 +45,15 @@ export class Browser extends Context.Service<
     readonly newCookies: () => readonly string[];
   }
 >()("@repo/staff/Browser") {}
+
+/** A header takes only Latin letters, so Studio writes the ID as in an address. */
+function readRole(sent: string | null) {
+  try {
+    return sent && decodeURIComponent(sent);
+  } catch {
+    return sent;
+  }
+}
 
 type Options = Omit<AuthOptions, "origin" | "madeKeys">;
 
@@ -60,6 +71,7 @@ const open = (request: Request, options: Options): Browser["Service"] => {
     madeKeys,
     address: request.headers.get("CF-Connecting-IP"),
     language: request.headers.get("Pakshi-Language") === "fr" ? "fr" : "en",
+    asRole: readRole(request.headers.get("Pakshi-Role")),
     ask: Effect.fnUntraced(function* (question) {
       const { response, headers } = yield* askAuth(() => {
         auth ??= openAuth({ ...options, origin, madeKeys: madeKeys ?? [] });

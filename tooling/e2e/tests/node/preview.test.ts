@@ -182,6 +182,7 @@ it("leaves out what isn't finished, and says so", async () => {
   expect(await staff.call("content.unfinished", entry)).toEqual({
     isShown: true,
     missing: ["Body, Facts, Lines: Please fill this in."],
+    paths: ["body.1.lines"],
   });
   const { url } = await staff.call("content.preview", entry);
   const editor = openBrowser();
