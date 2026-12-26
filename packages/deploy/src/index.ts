@@ -11,7 +11,7 @@ export { Cloudflare } from "./cloudflare/client.ts";
 export type { DatabaseStatement } from "./site/asking/runtime-client.ts";
 export { Credentials } from "./cloudflare/credentials.ts";
 export { SignInNeeded } from "./cloudflare/errors.ts";
-export { workersAddress } from "./cloudflare/workers.ts";
+export { listLiveVersions, workersAddress } from "./cloudflare/workers.ts";
 export { createVectors } from "./cloudflare/vectors.ts";
 export { namesOf } from "./site/finding/names.ts";
 export { deploySite } from "./deploy.ts";
