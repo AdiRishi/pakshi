@@ -88,6 +88,8 @@ type StudioPage =
 type StudioItem = StudioPage | { readonly collection: string } | { readonly report: string };
 
 export interface SiteDefinition {
+  /** Answer before the Worker reads a visitor's cookies, or return undefined to continue. */
+  beforeRequest?: (request: Request) => Response | undefined;
   name: string;
   /** Such as "Asia/Kolkata". Jobs, dates and `site.today()` follow it. */
   timeZone: string;

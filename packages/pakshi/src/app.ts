@@ -175,7 +175,10 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
       );
     const fetch = (request: Request, env: SiteBindings, context: HandlerContext) => {
       const work = beginWork(requestIdOf(request), isOnline);
-      if (new URL(request.url).pathname.startsWith("/pakshi/"))
+      const { pathname } = new URL(request.url);
+      const early = joined.beforeRequest(request, pathname);
+      if (early) return early;
+      if (pathname.startsWith("/pakshi/"))
         return tellRequest(request, work, () =>
           joined.answerPakshi(request, env, work, context.props ?? {}),
         );

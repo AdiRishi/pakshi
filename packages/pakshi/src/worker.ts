@@ -47,6 +47,8 @@ export function createSiteWorker({ handler, ...parts }: SiteWorker) {
     caller: SiteCaller,
   ): Promise<Response> {
     const { pathname, origin } = new URL(request.url);
+    const early = joined.beforeRequest(request, pathname);
+    if (early) return nameVersion(request, env, early);
     if (pathname.startsWith("/pakshi/")) return joined.answerPakshi(request, env, work, caller);
 
     const { visit: opened, draft } = await joined.open(

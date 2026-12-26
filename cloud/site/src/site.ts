@@ -2,12 +2,14 @@ import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { placeNames } from "@repo/definition/hosting";
 import { defineSite, field, records } from "pakshi";
 
+import { beforeRequest } from "./before-request";
 import { deedStates, deeds } from "./deeds/kinds";
 import { organization } from "./organization";
 
 export const longestName = 60;
 
 export const site = defineSite({
+  beforeRequest,
   name: `Pakshi at ${organization.name}`,
   timeZone: "UTC",
   languages: ["en", "fr"],
