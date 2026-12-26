@@ -1,24 +1,22 @@
-import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { forPeople } from "@repo/fields";
-import type { Files } from "@repo/files";
-import {
-  inModule,
-  type Database,
-  type Events,
-  type Jobs,
-  type Modules,
-  type Site,
-} from "@repo/module/runtime";
+import { defineModule, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { exportReport, runReport } from "../actions/report.ts";
 import { runOnContent, runOnRecord } from "../actions/run.ts";
-import { DataStaffCalls } from "../contract/staff.ts";
+import { content } from "../contract/staff/content.ts";
+import { entries } from "../contract/staff/entries.ts";
+import { forms } from "../contract/staff/forms.ts";
+import { media } from "../contract/staff/media.ts";
+import { menus } from "../contract/staff/menus.ts";
+import { oldAddresses, pages } from "../contract/staff/old-addresses.ts";
+import { records, reports } from "../contract/staff/records.ts";
+import { studio } from "../contract/staff/site.ts";
 import { openQuestions, saveQuestions } from "../forms/questions.ts";
 import { openSettings, saveSettings } from "../forms/settings.ts";
 import { listMenus, resetMenu, saveMenu } from "../menus/staff.ts";
 import { findLeftOut, findUnfinished, startPreview } from "../previews/previews.ts";
-import type { Collections } from "../schema/collections.ts";
 import { choicesForContent, choicesForRecords } from "./choices.ts";
 import { listDeleted } from "./entries/deleted.ts";
 import { listEntries } from "./entries/list.ts";
@@ -60,89 +58,120 @@ import { openRecord } from "./records/open.ts";
 import { bringBackRecord, changeRecord, createRecord, deleteRecord } from "./records/save.ts";
 import { openStudio } from "./site.ts";
 
-type Services =
-  | Database
-  | Files
-  | Modules
-  | Accounts
-  | CurrentAccount
-  | Collections
-  | Events
-  | Jobs
-  | Site;
+/** Staff read of the page that they look at, and not of code. */
+const said =
+  <Input, Output, E, R>(run: (input: Input) => Effect.Effect<Output, E | Refusal, R>) =>
+  (input: Input) =>
+    Effect.mapError(run(input), (error) => (Schema.is(Refusal)(error) ? forPeople(error) : error));
 
-export const staffHandlers = DataStaffCalls.toLayer(
-  Effect.gen(function* () {
-    const make = yield* inModule<Services>();
-    const handle = <Input, Output>(run: Parameters<typeof make<Input, Output>>[0]) =>
-      make((input: Input) =>
-        run(input).pipe(Effect.catchTag("Refusal", (refusal) => Effect.fail(forPeople(refusal)))),
-      );
-    return {
-      "studio.open": handle(openStudio),
-
-      "old_addresses.list": handle(listOldAddresses),
-      "old_addresses.save": handle(saveOldAddress),
-      "old_addresses.delete": handle(deleteOldAddress),
-      "menus.list": handle(listMenus),
-      "menus.save": handle(saveMenu),
-      "menus.reset": handle(resetMenu),
-      "pages.find": handle(findPages),
-
-      "entries.titles": handle(titlesOfEntries),
-      "entries.find": handle(findEntries),
-
-      "content.list": handle(listEntries),
-      "content.open": handle(openEntry),
-      "content.save_draft": handle(saveEntry),
-      "content.publish": handle(publishEntry),
-      "content.unpublish": handle(unpublishEntry),
-      "content.schedule": handle(scheduleEntry),
-      "content.unschedule": handle(unscheduleEntry),
-      "content.take_offline_at": handle(takeEntryOfflineAt),
-      "content.set_published_at": handle(setPublishedAtOfEntry),
-      "content.ask_review": handle(askForReviewOfEntry),
-      "content.withdraw_review": handle(withdrawReviewOfEntry),
-      "content.send_back": handle(sendEntryBack),
-      "content.preview": handle(startPreview),
-      "content.unfinished": handle(findUnfinished),
-      "content.left_out": handle(findLeftOut),
-      "content.versions": handle(versionsOfEntry),
-      "content.open_version": handle(openVersion),
-      "content.restore_version": handle(restoreEntry),
-      "content.free_address": handle(freeAddressOfEntry),
-      "content.before_repeat": handle(beforeRepeat),
-      "content.repeat": handle(repeatEntry),
-      "content.delete": handle(removeEntry),
-      "content.list_deleted": handle(listDeleted),
-      "content.bring_back": handle(undeleteEntry),
-      "content.choices": handle(choicesForContent),
-      "content.run_action": handle(runOnContent),
-
-      "media.list": handle(listMedia),
-      "media.open": handle(openMedium),
-      "media.add": handle(addMedia),
-      "media.change": handle(changeMedium),
-      "media.replace": handle(replaceMedium),
-      "media.bring_back": handle(bringBackMedium),
-      "media.delete": handle(deleteMedia),
-
-      "records.list": handle(listRecords),
-      "records.open": handle(openRecord),
-      "records.create": handle(createRecord),
-      "records.change": handle(changeRecord),
-      "records.delete": handle(deleteRecord),
-      "records.bring_back": handle(bringBackRecord),
-      "records.export": handle(exportRecords),
-      "records.choices": handle(choicesForRecords),
-      "records.run_action": handle(runOnRecord),
-      "records.questions": handle(openQuestions),
-      "records.save_questions": handle(saveQuestions),
-      "forms.settings": handle(openSettings),
-      "forms.save_settings": handle(saveSettings),
-
-      "reports.run": handle(runReport),
-      "reports.export": handle(exportReport),
-    };
+/** What Studio asks about the site and its data. They have no tables, so they are parts of the module `data`. */
+export const staffModules = [
+  defineModule(studio, {
+    migrations: [],
+    handlers: {
+      open: said(openStudio),
+    },
   }),
-);
+  defineModule(oldAddresses, {
+    migrations: [],
+    handlers: {
+      list: said(listOldAddresses),
+      save: said(saveOldAddress),
+      delete: said(deleteOldAddress),
+    },
+  }),
+  defineModule(menus, {
+    migrations: [],
+    handlers: {
+      list: said(listMenus),
+      save: said(saveMenu),
+      reset: said(resetMenu),
+    },
+  }),
+  defineModule(pages, {
+    migrations: [],
+    handlers: {
+      find: said(findPages),
+    },
+  }),
+  defineModule(entries, {
+    migrations: [],
+    handlers: {
+      titles: said(titlesOfEntries),
+      find: said(findEntries),
+    },
+  }),
+  defineModule(content, {
+    migrations: [],
+    handlers: {
+      list: said(listEntries),
+      open: said(openEntry),
+      save_draft: said(saveEntry),
+      publish: said(publishEntry),
+      unpublish: said(unpublishEntry),
+      schedule: said(scheduleEntry),
+      unschedule: said(unscheduleEntry),
+      take_offline_at: said(takeEntryOfflineAt),
+      set_published_at: said(setPublishedAtOfEntry),
+      ask_review: said(askForReviewOfEntry),
+      withdraw_review: said(withdrawReviewOfEntry),
+      send_back: said(sendEntryBack),
+      preview: said(startPreview),
+      unfinished: said(findUnfinished),
+      left_out: said(findLeftOut),
+      versions: said(versionsOfEntry),
+      open_version: said(openVersion),
+      restore_version: said(restoreEntry),
+      free_address: said(freeAddressOfEntry),
+      before_repeat: said(beforeRepeat),
+      repeat: said(repeatEntry),
+      delete: said(removeEntry),
+      list_deleted: said(listDeleted),
+      bring_back: said(undeleteEntry),
+      choices: said(choicesForContent),
+      run_action: said(runOnContent),
+    },
+  }),
+  defineModule(media, {
+    migrations: [],
+    handlers: {
+      list: said(listMedia),
+      open: said(openMedium),
+      add: said(addMedia),
+      change: said(changeMedium),
+      replace: said(replaceMedium),
+      bring_back: said(bringBackMedium),
+      delete: said(deleteMedia),
+    },
+  }),
+  defineModule(records, {
+    migrations: [],
+    handlers: {
+      list: said(listRecords),
+      open: said(openRecord),
+      create: said(createRecord),
+      change: said(changeRecord),
+      delete: said(deleteRecord),
+      bring_back: said(bringBackRecord),
+      export: said(exportRecords),
+      choices: said(choicesForRecords),
+      run_action: said(runOnRecord),
+      questions: said(openQuestions),
+      save_questions: said(saveQuestions),
+    },
+  }),
+  defineModule(forms, {
+    migrations: [],
+    handlers: {
+      settings: said(openSettings),
+      save_settings: said(saveSettings),
+    },
+  }),
+  defineModule(reports, {
+    migrations: [],
+    handlers: {
+      run: said(runReport),
+      export: said(exportReport),
+    },
+  }),
+];

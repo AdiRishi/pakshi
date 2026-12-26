@@ -2,7 +2,7 @@ import { readerOf } from "@repo/definition/texts";
 import { isEmailAddress } from "@repo/definition/values";
 import { Email, withAddresses } from "@repo/email";
 import { keyOf, textOf } from "@repo/fields";
-import { call } from "@repo/module/contract";
+import { job } from "@repo/module/contract";
 import { Call, Database, Jobs, Limits, log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -16,9 +16,10 @@ import { addressField, fillIn } from "./reply-values.ts";
 import { inLanguage, settingsOf } from "./settings.ts";
 
 /** Writes back to whoever filled in a form, in their language. */
-export const replyJob = call("data.reply", {
-  input: { collection: Schema.String, id: Schema.String, language: Schema.String },
-  output: Schema.Void,
+export const replyJob = job("data.reply", {
+  collection: Schema.String,
+  id: Schema.String,
+  language: Schema.String,
 });
 
 /** The statement that starts it, for the transaction that saves the answer. */

@@ -26,17 +26,17 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
-import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
 import {
   type Change,
-  type DataCalls,
+  type DataCall,
   type DataInput,
   records,
   type Row,
 } from "../src/contract/index.ts";
-import { dataLayer, dataModule } from "../src/runtime.ts";
+import { Collections } from "../src/index.ts";
+import { dataModule } from "../src/runtime.ts";
 
 export const collection = (
   made: CollectionDefinition["made"],
@@ -201,7 +201,7 @@ export async function openSite(
     ...(storage && { storage }),
     definition: first,
     modules: [dataModule, accessModule, ...others],
-    layer: dataLayer.pipe(
+    layer: Collections.layer.pipe(
       Layer.provideMerge(Layer.mergeAll(files.layer, accountsInMemory, noEmails)),
     ),
     caller: {
@@ -217,7 +217,7 @@ export async function openSite(
     },
   });
   const { queue, during, prepare: prepareRelease, activate, release, runJob, settle, rows } = site;
-  const call = site.asking<RpcGroup.Rpcs<typeof DataCalls>>();
+  const call = site.asking<DataCall>();
   const reading = { language: null, include: [], withPrivate: false };
   type Listing = Partial<DataInput<"data.list">>;
 

@@ -15,7 +15,7 @@ import {
   withoutMoney,
 } from "@repo/fields";
 import { Files } from "@repo/files";
-import { call } from "@repo/module/contract";
+import { job } from "@repo/module/contract";
 import {
   Call,
   Database,
@@ -40,10 +40,7 @@ import { formEmail, type Notice } from "./notice.ts";
 import { settingsOf, toldAbout } from "./settings.ts";
 
 /** Tells the people in `notify` about one entry of a form. Staff only hear about it if they may read it. */
-export const notifyJob = call("data.notify", {
-  input: { collection: Schema.String, id: Schema.String },
-  output: Schema.Void,
-});
+export const notifyJob = job("data.notify", { collection: Schema.String, id: Schema.String });
 
 /** The statement that starts it, for the batch that saves the entry. */
 export const notifyAbout = Effect.fnUntraced(function* (collection: Collection, id: string) {
