@@ -40,6 +40,8 @@ export const mfe = translation<typeof en>()({
   tooLate: "Ou larzan pe retourne",
   tooLateWhy:
     "Ou finn peye, me li ti nepli disponib kan larzan-la finn arive. Ou pou gagn tou ou larzan, ek enn imel lor la.",
+  ownerCannotSignIn:
+    "Pou peye sa, ou bizin konekte, ek ou pankor kapav. Demann {site} azout ou ladres imel ek invit ou.",
   closed: "Sa peyman-la finn anile",
   closedWhy: "Pena nanye pou peye isi ankor.",
   missing: "Sa peyman-la pa egziste",

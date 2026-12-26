@@ -5,8 +5,6 @@ import { Database, readerFor, Site } from "@repo/module/runtime";
 import { goOn, html, leave, show, type Visit } from "@repo/pages";
 import { Books } from "@repo/payments";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 
 import { explainCode } from "../cart/explain-code.ts";
 import { isTheirs } from "../cart/owner.ts";
@@ -66,10 +64,6 @@ const instead = Effect.fnUntraced(function* (visit: Visit, order: OrderRow | nul
   return yield* leave(visit, new URL(`/pakshi/pay/${payment?.secret ?? ""}`, address));
 });
 
-const readPerson = Schema.decodeUnknownOption(
-  Schema.Struct({ email: Schema.String, name: Schema.NullOr(Schema.String) }),
-);
-
 /** What the buyer typed the last time, or what their account says. */
 const knownAbout = Effect.fnUntraced(function* (order: OrderRow) {
   const { email, name, phone, address, country, delivery_id: delivery } = order;
@@ -87,9 +81,13 @@ const knownAbout = Effect.fnUntraced(function* (order: OrderRow) {
     } satisfies Partial<Typed>;
   const accountId = yield* (yield* CurrentAccount).id;
   if (accountId === null) return typed;
-  const account = (yield* (yield* Accounts).describe([accountId])).get(accountId);
-  const person = Option.getOrUndefined(readPerson(account));
-  return { ...typed, email: person?.email ?? "", name: person?.name ?? "" };
+  const person = (yield* (yield* Accounts).describe([accountId])).get(accountId);
+  return {
+    ...(person && person.phone !== null && { phone: person.phone }),
+    ...typed,
+    email: person?.email ?? "",
+    name: person?.name ?? "",
+  };
 });
 
 const look = Effect.fnUntraced(function* (order: OrderRow, owner: string, form: FormData) {

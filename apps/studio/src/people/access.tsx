@@ -30,7 +30,8 @@ export function Access({ accountId, name }: AccessProps) {
   const client = useQueryClient();
   const clock = useClock();
   const parts = useSite().accounts?.opens ?? [];
-  const canGive = useCan()("people.edit");
+  const mayEdit = useCan()("people.edit");
+  const canGive = mayEdit && parts.some((part) => part.canGive);
   const [open, setOpen] = useState<
     { kind: "give" } | { kind: "end"; grant: Grant; what: string }
   >();
@@ -83,7 +84,7 @@ export function Access({ accountId, name }: AccessProps) {
                   ].join(" ")}
                 </p>
               </div>
-              {canGive && because === "gift" && (
+              {mayEdit && because === "gift" && (
                 <Button
                   aria-label={`${t("access.end")}: ${what}`}
                   onClick={() => setOpen({ kind: "end", grant, what })}

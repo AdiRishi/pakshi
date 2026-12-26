@@ -5,7 +5,7 @@ import type { Answer } from "../calling/calls.ts";
 import { requireVisitor } from "../calling/context.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
 import { collectionOf, withFullNames, type Scope } from "../scope.ts";
-import type { Account, AccountOf } from "./accounts.ts";
+import type { Person, PersonOf } from "./accounts.ts";
 
 export type Opens<S extends SiteDefinition> = {
   /** One ID, several, or "all" for everything in this collection, now and later. */
@@ -25,7 +25,7 @@ export interface AccessSystem<S extends SiteDefinition> {
     whose: { accountId: string },
   ): Promise<boolean>;
   /** Everyone who may open something in this collection now, one row for each person. */
-  holders(collection: keyof Opens<S> & string): AsyncIterable<Holder<AccountOf<S>>>;
+  holders(collection: keyof Opens<S> & string): AsyncIterable<Holder<PersonOf<S>>>;
   /** Gives access without a payment. An empty list is refused as "invalid". */
   give(access: { accountId: string; opens: NonEmpty<Opens<S>>; until?: Date }): Promise<void>;
   /** Ends what `give` or staff gave. It leaves paid access alone: refund the payment for that. */
@@ -70,7 +70,7 @@ export function accessSystem(scope: Scope) {
         id,
         accountId,
       }),
-    async *holders(collection: string): AsyncGenerator<Holder<Account>, void> {
+    async *holders(collection: string): AsyncGenerator<Holder<Person>, void> {
       let cursor: string | null = null;
       do {
         const page: Answer<"access.holders"> = await ask("access.holders", {

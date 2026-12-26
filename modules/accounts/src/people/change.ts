@@ -1,6 +1,13 @@
 import type { Json } from "@repo/definition/wire";
+import { isAddress } from "@repo/email";
 import {
   checkLocked,
+  fallbackOf,
+  inside,
+  isNothing,
+  keyOf,
+  needsValue,
+  problemAt,
   readGiven,
   refuseProblems,
   refuseUnseenAmounts,
@@ -13,46 +20,65 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { accountFields, type AccountFields } from "../fields/kinds.ts";
-import { StoredFields } from "../fields/values.ts";
+import { aboutFields, accountFields, splitAbout, type AccountFields } from "../fields/kinds.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { nameField, splitName, useFiles } from "./create.ts";
-import { describeRow, findById, noAccount, versionOf, type AccountRow } from "./rows.ts";
+import {
+  addressTaken,
+  asAccount,
+  checkFindable,
+  encodeFields,
+  problemWithEmail,
+  tellCreated,
+  useFiles,
+} from "./create.ts";
+import { checkOpens } from "./opens.ts";
+import { findPerson, findPersonByEmail, noAccount, type PersonRow, versionOf } from "./rows.ts";
 
-const tries = 20;
-const changed = "accounts changed";
-const encode = (stored: Stored) => Effect.orDie(Schema.encodeEffect(StoredFields)(stored));
+type Change = Partial<Omit<PersonRow, "id" | "created_at" | "email_proven" | "joined_at">>;
+
+/** An account has a value for each required field, and a person without one can lack some. */
+const checkRequired = Effect.fnUntraced(function* ({ fields }: PersonRow) {
+  const own = accountFields((yield* Call).release.definition);
+  yield* refuseProblems(
+    "accounts",
+    Object.entries(own).flatMap(([name, field]) =>
+      needsValue(field) && isNothing(storedOr(name, field, fields))
+        ? [problemAt(inside([], name, field), { is: "required" })]
+        : [],
+    ),
+  );
+});
 
 /**
- * Saves what `change` makes of an account, only if nobody else changed it since it was read. If
- * somebody did, it starts again, so that every `{ add }` counts and no file is lost.
+ * Saves what `change` makes of a person as they are now. Nobody else changes them in between. If they
+ * can sign in for the first time afterwards, the site hears of a new account.
  */
-export const saveAccount = Effect.fnUntraced(function* <E, R>(
+export const savePerson = Effect.fnUntraced(function* <E, R>(
   id: string,
-  change: (before: AccountRow) => Effect.Effect<Pick<AccountRow, "name" | "fields">, E, R>,
+  change: (before: PersonRow) => Effect.Effect<Change, E, R>,
 ) {
-  const { sql, batch, guard } = yield* Database;
-  for (let attempt = 0; attempt < tries; attempt++) {
-    const before = yield* findById(id);
-    if (!before) return yield* noAccount(id);
-    const { name, fields } = yield* change(before);
-    const saved = yield* batch([
-      guard(
-        changed,
-        sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE id = ${id}
-          AND name IS ${before.name} AND fields = ${yield* encode(before.fields)})`,
-      ),
-      sql`UPDATE accounts SET name = ${name}, fields = ${yield* encode(fields)} WHERE id = ${id}`,
-      ...(yield* useFiles(id, fields)),
-    ]).pipe(
-      Effect.as(true),
-      Effect.catchTag("RuleBroken", (broken) =>
-        broken.rule === changed ? Effect.succeed(false) : Effect.die(broken),
-      ),
-    );
-    if (saved) return { ...before, name, fields };
-  }
-  return yield* Effect.die(new Error("Too many changes to one account at the same time."));
+  const { sql, batch, transaction } = yield* Database;
+  return yield* transaction(
+    Effect.gen(function* () {
+      const before = yield* findPerson(id);
+      if (!before) return yield* noAccount(id);
+      const next: PersonRow = { ...before, ...(yield* change(before)) };
+      const { email, name, phone, language, fields, may_sign_in } = next;
+      const isNew = may_sign_in && !before.may_sign_in;
+      yield* checkFindable(next);
+      const isTheirsNow = email !== null && email !== before.email;
+      if (isNew || isTheirsNow) yield* checkOpens(before);
+      if (isNew) yield* checkRequired(next);
+      yield* batch([
+        sql`UPDATE accounts SET email = ${email}, name = ${name}, phone = ${phone},
+          language = ${language}, fields = ${yield* encodeFields(fields)},
+          may_sign_in = ${Number(may_sign_in)} WHERE id = ${id}`,
+        ...(yield* useFiles(id, fields)),
+        ...(isNew ? yield* tellCreated(yield* asAccount(next)) : []),
+      ]);
+      return next;
+    }),
+  );
 });
 
 const readAddition = Schema.decodeUnknownOption(Schema.Struct({ add: Schema.Finite }));
@@ -80,33 +106,94 @@ const addTo = (fields: AccountFields, before: Stored, added: ReadonlyMap<string,
     }),
   );
 
-/**
- * What the site's code and staff do. It can also set what the person can't, such as a role. With a
- * `version`, it is refused if the account isn't as it was then.
- */
-export const updateAccount = Effect.fnUntraced(function* (
+/** Corrects an address. One that its owner has signed in with is theirs, and only they change it. */
+const correctEmail = Effect.fnUntraced(function* (before: PersonRow, email: string | null) {
+  if (email === before.email) return email;
+  if (before.email_proven)
+    return yield* staffRefusal("invalid", forStaff.said("address.proven"), {
+      fields: ["email"],
+    });
+  if (email === null) {
+    if (before.may_sign_in)
+      yield* refuseProblems("accounts", [problemWithEmail({ is: "required" })]);
+    return null;
+  }
+  if (!isAddress(email))
+    yield* refuseProblems("accounts", [problemWithEmail({ is: "badly written", format: "email" })]);
+  if (yield* findPersonByEmail(email)) return yield* addressTaken;
+  return email;
+});
+
+type About = ReturnType<typeof splitAbout>["about"];
+/** What nobody has written down yet. */
+const missingIn = (before: PersonRow, { name, phone, language }: About): About => ({
+  ...(before.name === null && name !== undefined && { name }),
+  ...(before.phone === null && phone !== undefined && { phone }),
+  ...(before.language === null && language !== undefined && { language }),
+});
+/** The same for the site's own fields. Nobody has chosen a default. */
+const missingOf = (fields: AccountFields, before: Stored, given: Stored): Stored => {
+  const chosen = new Set(
+    Object.entries(fields).flatMap(([name, field]) => {
+      const value = storedOr(name, field, before);
+      return isNothing(value) || value === fallbackOf(field) ? [] : [keyOf(name, field)];
+    }),
+  );
+  return Object.fromEntries(Object.entries(given).filter(([key]) => !chosen.has(key)));
+};
+
+interface Changing {
+  /** With one, it is refused if the person isn't as they were then. */
+  readonly version?: string;
+  /** Another address, or `null` for none. */
+  readonly email?: string | null | undefined;
+  /** Whether they can sign in from now on. */
+  readonly letIn?: boolean;
+  /** Keeps what is there already, unless it is only the default. */
+  readonly onlyMissing?: boolean;
+}
+
+/** What the site's code and staff do. It can also set what the person can't, such as a role. */
+export const updatePerson = Effect.fnUntraced(function* (
   id: string,
   changes: Values,
-  version?: string,
+  { version, email, letIn = false, onlyMissing = false }: Changing = {},
 ) {
-  const fields = { name: nameField, ...accountFields((yield* Call).release.definition) };
-  const { added, given } = splitChanges(fields, changes);
-  yield* refuseUnseenAmounts(fields, given);
-  // Once, because this saves the files.
+  const { definition } = (yield* Call).release;
+  const own = accountFields(definition);
+  const fields = { ...aboutFields(definition), ...own };
+  const { added, given } = splitChanges(own, changes);
+  yield* refuseUnseenAmounts(own, given);
+  // Before the transaction, because this saves the files.
   const { stored, problems } = yield* readGiven(fields, given);
-  yield* refuseProblems("accounts", problems);
-  const after = yield* saveAccount(
+  return yield* savePerson(
     id,
     Effect.fnUntraced(function* (before) {
       if (version !== undefined && version !== (yield* versionOf(before)))
         return yield* staffRefusal("condition", forStaff.said("person.changed"));
-      const sums = yield* readGiven(fields, addTo(fields, before.fields, added));
+      const hasAccount = before.may_sign_in || letIn;
+      yield* refuseProblems(
+        "accounts",
+        problems.filter(({ reason }) => hasAccount || reason.is !== "required"),
+      );
+      const sums = yield* readGiven(own, addTo(own, before.fields, added));
       yield* refuseProblems("accounts", sums.problems);
-      const given = splitName(stored);
-      const next = { ...before.fields, ...given.fields, ...sums.stored };
-      yield* checkLocked(accountFields((yield* Call).release.definition), before.fields, next);
-      return { name: "name" in changes ? given.name : before.name, fields: next };
+      const changed = splitAbout(stored);
+      const next = {
+        about: onlyMissing ? missingIn(before, changed.about) : changed.about,
+        fields: {
+          ...before.fields,
+          ...(onlyMissing ? missingOf(own, before.fields, changed.fields) : changed.fields),
+          ...sums.stored,
+        },
+      };
+      yield* checkLocked(own, before.fields, next.fields);
+      return {
+        ...next.about,
+        fields: next.fields,
+        may_sign_in: hasAccount,
+        ...(email !== undefined && { email: yield* correctEmail(before, email) }),
+      };
     }),
   );
-  return yield* describeRow(after);
 });

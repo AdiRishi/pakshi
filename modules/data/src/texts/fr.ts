@@ -4,9 +4,9 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   "account.has":
-    "Ce compte ne peut pas être supprimé tant qu'il a quelque chose dans « {collection} ».",
+    "Il reste quelque chose dans « {collection} » : la suppression n'est pas encore possible.",
   "account.needed":
-    "Ce compte ne peut pas être supprimé tant que « {collection} » en a encore besoin.",
+    "« {collection} » a encore besoin de quelque chose ici : la suppression n'est pas encore possible.",
   atLeastOne: "« {field} » doit être 1 ou plus.",
   choiceGone: "« {field} » n'est plus là, ou n'est pas publié. Choisissez à nouveau.",
   duplicate: "Il y en a déjà un avec le même « {fields} », ou quelqu'un est en train de le payer.",
