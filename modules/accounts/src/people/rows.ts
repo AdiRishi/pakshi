@@ -1,4 +1,5 @@
-import type { Values } from "@repo/fields";
+import { foldText } from "@repo/definition";
+import { foldedValues, type Values } from "@repo/fields";
 import { Call, Database, isOneOf, Refusal, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -14,6 +15,7 @@ import { isAccount } from "./may-sign-in.ts";
 /** Everybody whom the site knows, also somebody who only ordered and can't sign in. */
 export const PersonRow = Schema.Struct({
   id: Schema.String,
+  user_id: Schema.NullOr(Schema.String),
   email: Schema.NullOr(Schema.String),
   name: Schema.NullOr(Schema.String),
   phone: Schema.NullOr(Schema.String),
@@ -38,12 +40,24 @@ export const PersonRow = Schema.Struct({
   unfinished_since: Schema.NullOr(Schema.Int),
 });
 export type PersonRow = typeof PersonRow.Type;
+export function foldedPerson({ id, user_id, name, email, phone, language, fields }: PersonRow) {
+  return JSON.stringify({
+    ...foldedValues(fields),
+    id: foldText(id),
+    user_id: user_id && foldText(user_id),
+    name: name && foldText(name),
+    email: email && foldText(email),
+    language: language && foldText(language),
+    phone,
+  });
+}
+
 /** The columns of `PersonRow`. */
 export const personColumns =
-  "id, email, name, phone, language, fields, email_proven, may_sign_in, created_at, updated_at, version, joined_at, invited_at, is_exception, blocked_at, unfinished_since";
+  "id, user_id, email, name, phone, language, fields, email_proven, may_sign_in, created_at, updated_at, version, joined_at, invited_at, is_exception, blocked_at, unfinished_since";
 
-/** Somebody with an account, who always has an address to sign in with. */
-export const AccountRow = Schema.Struct({ ...PersonRow.fields, email: Schema.String });
+/** Pakshi's own sign-in pages require an email address. */
+const AccountRow = Schema.Struct({ ...PersonRow.fields, email: Schema.String });
 export type AccountRow = typeof AccountRow.Type;
 
 const SignedInRow = Schema.Struct({
@@ -102,7 +116,7 @@ export const cleanEmail = (email: string) => email.trim().toLowerCase();
 type Which = (sql: Database["Service"]["sql"]) => Fragment;
 
 const readPeople = rowsOf(PersonRow);
-const readAccounts = rowsOf(AccountRow);
+
 const readSignedIn = rowsOf(SignedInRow);
 
 const peopleWhere = (which: Which) =>
@@ -114,17 +128,23 @@ const peopleWhere = (which: Which) =>
 const findPersonWhere = (which: Which) =>
   Effect.map(Effect.flatMap(peopleWhere(which), readPeople), ([row]) => row ?? null);
 const findAccountWhere = (which: Which) =>
-  Effect.map(
-    Effect.flatMap(
-      Effect.flatMap(isAccount, (one) => peopleWhere((sql) => sql`${one} AND ${which(sql)}`)),
-      readAccounts,
-    ),
-    ([row]) => row ?? null,
-  );
+  Effect.flatMap(isAccount, (one) => findPersonWhere((sql) => sql`${one} AND ${which(sql)}`));
 
 export const findPerson = (id: string) => findPersonWhere((sql) => sql`id = ${id}`);
-export const findPersonByEmail = (email: string) =>
-  findPersonWhere((sql) => sql`email = ${cleanEmail(email)}`);
+export const findGuest = (email: string) =>
+  findPersonWhere(
+    (sql) =>
+      sql`email = ${email} AND user_id IS NULL AND may_sign_in = 0 AND unfinished_since IS NULL AND blocked_at IS NULL`,
+  );
+export const findUser = (id: string) => findPersonWhere((sql) => sql`user_id = ${id}`);
+
+/** An address identifies a guest or a single verified user. Never guess between users. */
+export const byAddress = (sql: Database["Service"]["sql"], email: string) =>
+  sql`email = ${cleanEmail(email)} AND (user_id IS NULL OR
+    (email_proven = 1 AND NOT EXISTS (SELECT 1 FROM accounts other
+      WHERE other.email = accounts.email AND other.id <> accounts.id)))`;
+
+export const findPersonByEmail = (email: string) => findPersonWhere((sql) => byAddress(sql, email));
 export const findPeopleByIds = (ids: readonly string[]) =>
   Effect.flatMap(
     peopleWhere((sql) => isOneOf(sql, "id", ids)),
@@ -132,8 +152,18 @@ export const findPeopleByIds = (ids: readonly string[]) =>
   );
 
 export const findAccount = (id: string) => findAccountWhere((sql) => sql`id = ${id}`);
-export const findAccountByEmail = (email: string) =>
-  findAccountWhere((sql) => sql`email = ${cleanEmail(email)}`);
+export const findAccountByEmail = Effect.fnUntraced(function* (email: string) {
+  const { sql } = yield* Database;
+  const [one, other] = yield* readPeople(sql`SELECT * FROM accounts
+    WHERE email = ${cleanEmail(email)} AND ${yield* isAccount} LIMIT 2`);
+  if (other)
+    return yield* new Refusal({
+      code: "invalid",
+      message: "More than one user has this address.",
+      fix: "Look them up with site.system.accounts.get({ userId }).",
+    });
+  return one && (one.user_id === null || one.email_proven) ? one : null;
+});
 
 /** The account of the visitor and their session, in one query, or `null` if nobody is signed in. */
 export const findSignedIn = Effect.gen(function* () {
@@ -150,10 +180,24 @@ export const findSignedIn = Effect.gen(function* () {
   return row;
 });
 
+export const findCurrentAccount = Effect.gen(function* () {
+  const { visitor, release } = yield* Call;
+  if (release.definition.accounts?.join !== "app") return yield* findSignedIn;
+  return visitor?.session ? yield* findAccount(visitor.session) : null;
+});
+
 const shownAs = <Row extends PersonRow>(row: Row, values: Values = {}) => {
   const { id, name, phone, language } = row;
   const email: Row["email"] = row.email;
-  return { ...values, id, email, name, phone, language };
+  return {
+    ...values,
+    id,
+    email,
+    name,
+    phone,
+    language,
+    ...(row.user_id !== null && { userId: row.user_id }),
+  };
 };
 
 const valuesIn = Effect.fnUntraced(function* (rows: readonly PersonRow[]) {
@@ -171,7 +215,7 @@ export const describeRow = <Row extends PersonRow>(row: Row) =>
   Effect.map(valuesIn([row]), ([values]) => shownAs(row, values));
 
 /** Somebody as they see themselves on the site, without what `visitor: "hidden"` keeps from them. */
-export const describeOwn = Effect.fnUntraced(function* (row: AccountRow) {
+export const describeOwn = Effect.fnUntraced(function* (row: PersonRow) {
   const fields = accountFields((yield* Call).release.definition);
   const all = Object.entries(yield* describeRow(row));
   const seen = all.filter(([name]) => fields[name]?.visitor !== "hidden");
@@ -184,6 +228,11 @@ export const noAccount = (id: string) =>
     message: `There is no account ${id}.`,
     says: forStaff.said("person.gone"),
   });
+
+export const pakshiSignIn = Effect.gen(function* () {
+  if ((yield* Call).release.definition.accounts?.join === "app")
+    return yield* staffRefusal("not_allowed", forStaff.said("person.inApp"));
+});
 
 /** What the definition says about accounts, or advice on how to have them. */
 export const accountSettings = Effect.gen(function* () {

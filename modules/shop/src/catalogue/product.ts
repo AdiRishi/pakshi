@@ -1,6 +1,6 @@
 import { published, type Row } from "@repo/data/contract";
 import { categoriesCollection, productsCollection } from "@repo/definition";
-import { WireImage, WireMoney, WireText } from "@repo/definition/schema";
+import { WireImage, WireText } from "@repo/definition/schema";
 import { wireMoney } from "@repo/definition/wire";
 import { ask, Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -10,7 +10,7 @@ import type { Product } from "../contract/index.ts";
 import { pricesNow } from "../prices/now.ts";
 import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
-import { fits, freeStock } from "../stock/free.ts";
+import { freeStock } from "../stock/free.ts";
 import { presentCategoryName } from "./categories.ts";
 
 const Text = Schema.NullOr(Schema.String);
@@ -30,8 +30,6 @@ const ProductRow = Schema.Struct({
       options: Schema.NullOr(
         Schema.Array(Schema.Struct({ name: Schema.String, value: Schema.String })),
       ),
-      price: WireMoney,
-      was: Schema.NullOr(WireMoney),
       sku: Text,
       image: Schema.NullOr(WireImage),
     }),
@@ -58,16 +56,22 @@ const choicesOf = (variants: readonly Pick<VariantRow, "options">[]) =>
     ),
   ].map(([name, all]) => ({ name, values: [...new Set(all.map(({ value }) => value))] }));
 
-/** Turns products into what the site gets, in the same order. */
+/** Turns products into what the site gets, in the same order. One without any price isn't sold. */
 export const presentProducts = Effect.fnUntraced(function* (
   rows: readonly Row[],
   language: string | null,
 ) {
   const { fields, path } = yield* shopOfSite;
   const products = yield* Effect.forEach(rows, productOf);
-  const { currency, prices } = yield* pricesNow(products.flatMap(({ variants }) => variants));
+  const { currency, prices } = yield* pricesNow(
+    products.flatMap(({ variants }) => variants.map(({ id }) => id)),
+  );
   const money = (minorUnits: number) => wireMoney(minorUnits, currency);
-  const free = yield* freeStock(products.flatMap(({ variants }) => variants.map(({ id }) => id)));
+  const maybeMoney = (minorUnits: number | null) =>
+    minorUnits === null ? null : money(minorUnits);
+  const { free, expected } = yield* freeStock(
+    products.flatMap(({ variants }) => variants.map(({ id }) => id)),
+  );
   const named = [...new Set(products.flatMap(({ categoryIds }) => categoryIds ?? []))];
   const categories = yield* ask(published, "read", {
     collection: categoriesCollection,
@@ -75,7 +79,7 @@ export const presentProducts = Effect.fnUntraced(function* (
     language,
   });
 
-  return yield* Effect.forEach(products, (product, index) =>
+  const shown = yield* Effect.forEach(products, (product, index) =>
     Effect.gen(function* () {
       const { id, slug, title, description, images, categoryIds, tags, variants } = product;
       const row = rows[index] ?? {};
@@ -84,11 +88,12 @@ export const presentProducts = Effect.fnUntraced(function* (
         return now ? [{ ...variant, ...now }] : [];
       });
       const own = [...Object.keys(fields), ...(path === undefined ? [] : ["url", "seo"])];
+      if (!sold.length) return [];
       // One that isn't published in this language has no name to show.
       const theirs = (categoryIds ?? [])
         .map((one) => categories[one])
         .filter((one) => one !== undefined);
-      return {
+      const seen = {
         ...Object.fromEntries(own.map((name) => [name, row[name] ?? null])),
         id,
         slug,
@@ -104,13 +109,17 @@ export const presentProducts = Effect.fnUntraced(function* (
           sku: variant.sku,
           options: optionsOf(variant),
           price: money(variant.price),
-          was: variant.was === null ? null : money(variant.was),
+          was: maybeMoney(variant.was),
+          recommended: maybeMoney(variant.recommended),
           image: variant.image,
-          inStock: fits(free(variant.id)),
+          inStock: free(variant.id) !== 0,
+          comesOn: expected(variant.id, 1).comesOn,
         })),
       } satisfies Product;
+      return [seen];
     }),
   );
+  return shown.flat();
 });
 
 /** What can be bought, as an order needs it. */
@@ -147,7 +156,9 @@ export const offeredBy = Effect.fnUntraced(function* (
     missing = missing.filter((id) => !Object.hasOwn(found, id));
   }
   const found = yield* Effect.forEach(rows, productOf);
-  const { prices } = yield* pricesNow(found.flatMap(({ variants }) => variants));
+  const { prices } = yield* pricesNow(
+    found.flatMap(({ variants }) => variants.map(({ id }) => id)),
+  );
   return new Map(
     found.flatMap(({ id, title, images, tags, variants }) =>
       variants.flatMap((variant): readonly (readonly [string, Offered])[] => {

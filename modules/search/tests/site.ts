@@ -66,6 +66,7 @@ const Found = Schema.Struct({
 const readFound = Schema.decodeUnknownSync(Found);
 
 interface Asked {
+  readonly visitor?: boolean;
   readonly in?: readonly string[];
   readonly limit?: number;
   readonly languages?: readonly string[];
@@ -122,7 +123,14 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
 
   const ask = async (call: string, input: { readonly [name: string]: Json }, asked: Asked) => {
     const { in: collections = null, limit = 10 } = asked;
-    return readFound(await site.ask(call, { ...input, in: collections, limit })).ok;
+    const visitor = { session: null, guest: null, preview: null, address: null };
+    return readFound(
+      await site.ask(
+        call,
+        { ...input, in: collections, limit },
+        asked.visitor ? { actor: "visitor", visitor } : {},
+      ),
+    ).ok;
   };
 
   let entries = 0;

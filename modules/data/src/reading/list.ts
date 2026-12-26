@@ -13,12 +13,8 @@ import { rightsTo } from "./opened.ts";
 import { readPageOf } from "./page.ts";
 import { present } from "./present.ts";
 import { columnsOf } from "./rows.ts";
-import { asksForThemselves, scopeOf, seenIn } from "./scope.ts";
+import { isForEverybody, asksForThemselves, scopeOf, seenIn, sourceFor } from "./scope.ts";
 import { readSelect } from "./select.ts";
-
-/** Whether a visitor also reads entries that aren't theirs to open. */
-export const isForEverybody = ({ definition, latest }: Collection) =>
-  isContent(definition) || latest !== undefined;
 
 /** What the caller may see, and of that what they want. The collection is as `seenIn` gives it. */
 export const conditionsOf = Effect.fnUntraced(function* (
@@ -32,6 +28,7 @@ export const conditionsOf = Effect.fnUntraced(function* (
   };
   const filter = yield* readFilter(collection, input.where, reader);
   return {
+    byRow: filter.byRow === true,
     text: `${scope.text} AND (${filter.text})`,
     values: [...scope.values, ...filter.values],
   };
@@ -77,7 +74,7 @@ export const count = Effect.fnUntraced(function* (input: DataInput<"data.count">
   const wanted = yield* conditionsOf(collection, input);
   const [row] = yield* readCount(
     sql.unsafe(
-      `SELECT count(*) AS entries FROM ${collection.source} e WHERE ${wanted.text}`,
+      `SELECT count(*) AS entries FROM ${sourceFor(collection, wanted)} e WHERE ${wanted.text}`,
       wanted.values,
     ),
   );

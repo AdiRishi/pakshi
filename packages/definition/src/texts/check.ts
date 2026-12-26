@@ -79,12 +79,34 @@ export const checkTexts = ({ languages, texts = {} }: Site, english: TextFile): 
     });
   });
 
+type Features = Pick<SiteDefinition, "accounts" | "payments" | "shop" | "email">;
+
+function usedBy(site: Features, key: string) {
+  if (key === "data.refused.cannotPay") return site.payments !== undefined;
+  if (key.startsWith("data.account.") || key === "data.refused.signIn")
+    return site.accounts !== undefined;
+  const [part] = key.split(".", 1);
+  switch (part) {
+    case "accounts":
+    case "shop":
+    case "email":
+      return site[part] !== undefined;
+    case "payments":
+    case "invoices":
+      return site.payments !== undefined;
+    default:
+      return true;
+  }
+}
+
 /** One line for each language in which visitors get some of Pakshi's texts in English. */
-export const untranslatedTexts = ({ languages, texts = {} }: Site, english: TextFile) =>
-  languages.flatMap((language) => {
+export const untranslatedTexts = (site: Site & Features, english: TextFile) => {
+  const { languages, texts = {} } = site;
+  const used = Object.keys(english).filter((key) => usedBy(site, key));
+  return languages.flatMap((language) => {
     const main = mainPart(language);
     if (ours.includes(main)) return [];
-    const missing = Object.keys(english).filter(
+    const missing = used.filter(
       (key) => (texts[language]?.[key] ?? texts[main]?.[key]) === undefined,
     );
     if (!missing.length) return [];
@@ -93,3 +115,4 @@ export const untranslatedTexts = ({ languages, texts = {} }: Site, english: Text
       `Pakshi has no texts in "${main}", so visitors read some in English. Write ${which} into ${fileOf(main)}. All of them are in ${allTexts}.`,
     ];
   });
+};

@@ -1,7 +1,7 @@
 import type { Json } from "@repo/definition/wire";
 import type { WorkflowStep } from "cloudflare:workers";
 
-import type { offlineAnswer } from "./names.ts";
+import type { ProjectProps, offlineAnswer } from "./names.ts";
 import type { Usage } from "./usage.ts";
 import type { ProjectRun } from "./workflows.ts";
 
@@ -19,6 +19,7 @@ export interface Bindings {
   readonly DIRECTORY: KVNamespace;
   /** The bucket with all builds. The edge only looks for the files of keys there. */
   readonly BUILDS: R2Bucket;
+  readonly BACKUPS: Workflow<ProjectProps>;
   readonly WORKFLOWS: Workflow<ProjectRun>;
   readonly EMAIL: SendEmail;
   readonly USAGE: DurableObjectNamespace<Usage>;

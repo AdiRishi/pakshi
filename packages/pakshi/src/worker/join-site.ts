@@ -72,13 +72,18 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
   const business = { actor: "business", extension: null, definition, ask: askAsBusiness } as const;
 
   /** For work that no visitor began. */
-  const contextIn = (env: SiteBindings, origin: string | null, work: Work) =>
+  const contextIn = (
+    env: SiteBindings,
+    origin: string | null,
+    work: Work,
+    readUser?: () => Promise<string | null>,
+  ) =>
     contextOf({
       work,
       site: { ask, definition },
       askRuntime: (call) => {
         call.headers.set(requestHeaderName, work.request);
-        return release.ask(env, call, work, { isOwn: true });
+        return release.ask(env, call, work, { isOwn: true, readUser });
       },
       findSecret: (name) => findText(env, name),
       workflows: env.WORKFLOWS,
@@ -87,11 +92,17 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
     });
 
   /** For a request, before anybody knows who sent it. */
-  function contextFor(request: Request, env: SiteBindings, work: Work): Context {
+  function contextFor(
+    request: Request,
+    env: SiteBindings,
+    work: Work,
+    readUser?: () => Promise<string | null>,
+  ): Context {
     const page = pageOf(request);
     return {
-      ...contextIn(env, new URL(request.url).origin, work),
+      ...contextIn(env, new URL(request.url).origin, work, readUser),
       page,
+      country: request.headers.get("CF-IPCountry"),
       reads: languagesReadBy(request, page, definition),
       cameFrom: wayBack(
         request.headers.get(cameFromHeader) ?? request.headers.get("Referer"),
@@ -152,14 +163,21 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
       release.ask(env, new Request(request), work),
 
     /** Answers everything below `/pakshi/`. `caller` is what the binding says through which it came. */
-    async answerPakshi(request: Request, env: SiteBindings, work: Work, caller: SiteCaller) {
+    async answerPakshi(
+      request: Request,
+      env: SiteBindings,
+      work: Work,
+      caller: SiteCaller,
+      readUser?: () => Promise<string | null>,
+    ) {
       const { pathname } = new URL(request.url);
       const webhook = webhookAt(pathname);
       if (webhook !== null)
         return runIn(contextFor(request, env, work), () =>
           receive(registry.webhooks, webhook, request, { scope: business, work }),
         );
-      if (!isForRuntime(pathname)) return release.ask(env, new Request(request), work);
+      if (!isForRuntime(pathname))
+        return release.ask(env, new Request(request), work, { readUser });
       const isTrue = await isFromRuntime(request, env, work, caller);
       if (!isTrue)
         return new Response("Not found", {

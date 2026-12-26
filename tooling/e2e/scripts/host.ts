@@ -123,7 +123,13 @@ async function clean() {
     if (name === `mail.${domain}`) await remove(at`${mail}/${id}`);
   for (const { id, name } of await list(dns, named, { "name.endswith": domain, per_page: "1000" }))
     if (name.endsWith(`.${domain}`)) await remove(at`${dns}/${id}`);
-  for (const name of [web, prefix]) await remove(at`${base}/workflows/${name + "-workflows"}`);
+  for (const name of [
+    web + "-workflows",
+    web + "-backups",
+    prefix + "-workflows",
+    prefix + "-backups",
+  ])
+    await remove(at`${base}/workflows/${name}`);
   for (const name of [web, web + "-runtime", prefix + "-engine", edge])
     await remove(at`${base}/workers/workers/${name}`, { force: "true" });
   for (const suffix of ["sites", "site-candidates", "previews", "runtimes"]) {
@@ -318,7 +324,7 @@ async function check() {
     assert((await release()) > before);
     await online(home);
     await make(copy);
-    const restored = await command(["restore", backup]);
+    const restored = await command(["restore", backup, "--confirm", site]);
     assert.equal(restored.sourceProblem, null);
     await online(`https://${copy}.${domain}`);
     await page.goto(`https://${copy}.${domain}`);

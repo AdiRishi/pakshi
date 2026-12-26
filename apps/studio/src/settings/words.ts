@@ -10,6 +10,7 @@ export const words = inLanguages({
       languages: "Languages",
       invoices: "Business and invoices",
       delivery: "Delivery",
+      ways: "Ways to pay",
       tax: "Tax",
       emails: "Emails",
       team: "Team",
@@ -57,6 +58,23 @@ export const words = inLanguages({
       `${provider} also needs to know where to tell Pakshi about payments. Give them this address:`,
     copyAddress: "Copy the address",
     said: (answer: string) => `The answer was: ${answer}`,
+
+    courier: {
+      ready: (courier: string) =>
+        `Your team can book parcels at ${courier} and print their labels.`,
+      test: (courier: string) =>
+        `${courier} has a test key. Ask whoever manages the site to set a live key before booking parcels.`,
+      missing: (courier: string) =>
+        `Nobody can book a parcel yet. Pakshi still needs this from your account at ${courier}:`,
+      refused: (courier: string) =>
+        `Nobody can book a parcel at the moment. Look in your account at ${courier} whether the key still exists. Then give a new one to whoever looks after your website.`,
+      unclear: (courier: string) =>
+        `${courier} isn't responding at the moment. Until it does, your team can send parcels another way.`,
+      pretend: (courier: string) =>
+        `This website runs on a computer for trying things out. Nothing is booked at ${courier}.`,
+    },
+    courierNotices: (courier: string) =>
+      `${courier} can tell Pakshi at once where a parcel is. Give it this address:`,
 
     hasFailed: (count: number) => (count === 1 ? "Something failed" : `${count} things failed`),
     failed: "What failed",
@@ -126,6 +144,7 @@ export const words = inLanguages({
       languages: "Langues",
       invoices: "Entreprise et factures",
       delivery: "Livraison",
+      ways: "Moyens de paiement",
       tax: "Taxes",
       emails: "E-mails",
       team: "Équipe",
@@ -176,6 +195,23 @@ export const words = inLanguages({
       `${provider} doit aussi savoir où prévenir Pakshi des paiements. Indiquez-lui cette adresse :`,
     copyAddress: "Copier l'adresse",
     said: (answer) => `Réponse reçue : ${answer}`,
+
+    courier: {
+      ready: (courier) =>
+        `Votre équipe peut réserver des colis chez ${courier} et imprimer leurs étiquettes.`,
+      test: (courier) =>
+        `Le site utilise une clé de test pour ${courier}. Demandez à la personne qui gère le site de renseigner une clé de production avant de réserver des colis.`,
+      missing: (courier) =>
+        `Personne ne peut encore réserver de colis. Il manque ceci, à trouver dans votre compte ${courier} :`,
+      refused: (courier) =>
+        `Personne ne peut réserver de colis pour le moment. Regardez dans votre compte ${courier} si la clé existe encore. Donnez-en ensuite une nouvelle à la personne qui s'occupe de votre site.`,
+      unclear: (courier) =>
+        `${courier} ne répond pas pour le moment. D'ici là, votre équipe peut envoyer les colis autrement.`,
+      pretend: (courier) =>
+        `Ce site tourne sur un ordinateur pour faire des essais. Rien n'est réservé chez ${courier}.`,
+    },
+    courierNotices: (courier) =>
+      `${courier} peut dire aussitôt à Pakshi où se trouve un colis. Donnez-lui cette adresse :`,
 
     hasFailed: (count) => (count === 1 ? "Un échec" : `${count} échecs`),
     failed: "Ce qui a échoué",

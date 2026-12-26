@@ -249,8 +249,8 @@ const addOrder = (order: Order) =>
       batch: [
         {
           sql: `INSERT INTO shop_orders (id, secret, link, number, status, language, return_to, came_from,
-              currency, updated_at, placed_at, paid_at)
-            VALUES ('order', 'three', 'four', 1001, 'placed', 'en', '/', '/', 'GBP', 0, 0, 0)`,
+              currency, updated_at, placed_at, paid_at, released_at, paid_once)
+            VALUES ('order', 'three', 'four', 1001, 'placed', 'en', '/', '/', 'GBP', 0, 0, 0, 0, 1)`,
         },
         {
           sql: `INSERT INTO shop_order_lines (id, order_id, position, kind, title, options, note,

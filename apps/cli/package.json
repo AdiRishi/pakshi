@@ -49,6 +49,7 @@
     "@repo/module": "workspace:*",
     "@repo/packaging": "workspace:*",
     "@repo/runtime-bundle": "workspace:*",
+    "@repo/shop": "workspace:*",
     "@repo/staff-client": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",

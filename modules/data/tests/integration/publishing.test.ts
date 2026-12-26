@@ -342,7 +342,7 @@ it("shows the same fields in a page as in a filter, also for letters with an acc
   }
   const shown = (await studio.list("schools")).items.filter(({ head }) => head !== null);
   const found = (await studio.list("schools", { where: { head: "Asha" } })).items;
-  expect(found).toMatchObject([{ name: "éCOLE de l'Est" }]);
+  expect(new Set(found.map(({ name }) => name))).toEqual(new Set(names));
   expect(shown).toEqual(found);
 });
 
@@ -425,7 +425,10 @@ it("gives a single its defaults until staff publish it", async () => {
   const studio = await openStudio(
     siteOf({
       home: collection("single", { headline: { kind: "text", default: "Hello" } }, { path: "/" }),
-      fees: collection("single", { month: { kind: "money", currency: "GBP" } }),
+      fees: collection("single", {
+        month: { kind: "money", currency: "GBP" },
+        extras: { kind: "list", optional: true, fields: { name: text } },
+      }),
     }),
   );
   const home = studio.entry("home", "home");
@@ -434,7 +437,7 @@ it("gives a single its defaults until staff publish it", async () => {
   await home.publish();
   expect(await home.read()).toMatchObject({ headline: "Welcome", seo: { title: "Welcome" } });
   // A page reads one that nobody has written yet: a required field without a default is `null`.
-  expect(await studio.get("fees", "fees")).toMatchObject({ month: null });
+  expect(await studio.get("fees", "fees")).toMatchObject({ month: null, extras: [] });
 });
 
 it("gives a page without any text the name of the site as its title", async () => {

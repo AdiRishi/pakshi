@@ -43,3 +43,4 @@ export { readStatus } from "./status.ts";
 export { listSendingDomains } from "./cloudflare/email.ts";
 export { findWorkflow } from "./cloudflare/workflows.ts";
 export { checkOwner, lookAtSite } from "./site/finding/look.ts";
+export type { Backup } from "./backup/folder.ts";

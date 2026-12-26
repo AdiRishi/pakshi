@@ -58,6 +58,7 @@ export function hostedWorkers(
   };
   const worker = installation.edge;
   const workflows = `${prefix}-workflows`;
+  const backups = `${prefix}-backups`;
   return {
     config: {
       producer: { name: "pakshi", version },
@@ -90,10 +91,12 @@ export function hostedWorkers(
         EMAIL_DOMAIN: text(email.slice(email.lastIndexOf("@") + 1)),
         EMAIL: { type: "send-email" },
         USAGE: { type: "durable-object", worker, exportName: "Usage" },
+        BACKUPS: { type: "workflow", name: backups, worker, exportName: "NightlyBackup" },
         WORKFLOWS: { type: "workflow", name: workflows, worker, exportName: "ProjectWorkflow" },
       },
       exports: {
         Usage: { type: "durable-object", storage: "sqlite" },
+        NightlyBackup: { type: "workflow", name: backups },
         ProjectWorkflow: { type: "workflow", name: workflows },
       },
     },

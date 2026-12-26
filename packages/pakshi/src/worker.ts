@@ -95,7 +95,9 @@ export function createSiteWorker({ handler, ...parts }: SiteWorker) {
     /** `caller` is what the binding says through which the request came. A visitor has none. */
     fetch(request: Request, env: SiteBindings, caller: SiteCaller = {}): Promise<Response> {
       const work = beginWork(requestIdOf(request), env.VERSION !== undefined);
-      return tellRequest(request, work, () => answer(request, env, work, caller));
+      return tellRequest(request, joined.definition, work, () =>
+        answer(request, env, work, caller),
+      );
     },
 
     /** Cloudflare Workflows calls it, through the class that the build adds to the site's Worker. */

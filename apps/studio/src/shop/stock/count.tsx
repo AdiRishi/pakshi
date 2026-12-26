@@ -23,7 +23,7 @@ export function useCount({ stock, counting }: CountProps) {
   const typed = counting.counts.get(variant);
   const from = typed ? typed.from : onShelf;
   /** Buyers have paid for so many more than there are. */
-  const missing = Math.max(0, -(free ?? 0));
+  const missing = Math.max(0, -(free ?? 0) - stock.sells);
   const isKnown = isCounted && (onShelf ?? 0) >= 0;
   const text = typed ? typed.text : onShelf === null ? null : isKnown ? String(from) : "";
   const read = text === null ? undefined : readCount(text);

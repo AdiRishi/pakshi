@@ -7,6 +7,7 @@ import {
   Database,
   type FindAttention,
   type FindWaiting,
+  isOneOf,
   mayDo,
   Modules,
   mostCounted,
@@ -108,17 +109,17 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
 
 export const listAlerts = () => alertsAbout();
 
-/** How the refunds of a payment stand, for the order that it pays for. */
-export const refundsOf = Effect.fnUntraced(function* (payment: string) {
+/** How the refunds of an order stand across all its payments. */
+export const refundsOf = Effect.fnUntraced(function* (payments: readonly string[]) {
   const { sql } = yield* Database;
-  const alerts = yield* alertsAbout(sql`a.payment_id = ${payment}`);
+  const alerts = yield* alertsAbout(isOneOf(sql, "a.payment_id", payments));
   const problems = alerts
     .filter(({ refund, asksWhichRefund }) => refund !== null || asksWhichRefund)
     .map(({ words }) => words);
   // The sentences have amounts in them, and whoever packs an order may not see any.
   const unseen = problems.length > 0 && !seesAmounts(yield* Call);
   return {
-    isBack: !(yield* stillGoingBack([payment])).has(payment),
+    isBack: (yield* stillGoingBack(payments)).size === 0,
     problems: unseen ? [write(forStaff.said("alert.refund_unseen"), yield* staffReader)] : problems,
   };
 });

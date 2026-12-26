@@ -30,6 +30,8 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
     sql`DELETE FROM shop_cart_lines WHERE owner IN
       (SELECT owner FROM shop_carts WHERE updated_at < ${before})`,
     sql`DELETE FROM shop_carts WHERE updated_at < ${before}`,
+    // Nobody chose one of these offers.
+    sql`DELETE FROM shop_bookings WHERE state = 'offered' AND at < ${now - day}`,
   ]);
   // Each has a job of its own at its last day. This finds what a restore or a crash left behind.
   const late = yield* sql<{ id: string }>`SELECT id FROM shop_orders WHERE status = 'placed'
@@ -41,9 +43,13 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
     AND goods IS NOT NULL AND NOT EXISTS (SELECT 1 FROM shop_orders WHERE id = goods)`);
   yield* forgetUnpaid(orphans.map(({ goods }) => goods));
 
+  // A corrected payment can leave a cancelled order unpaid even after a parcel left.
+  // Its parcel still accounts for stock that was sent or came back damaged.
   for (;;) {
     const old = yield* readBegun(sql`SELECT id, payment_id FROM shop_orders
-      WHERE paid_at IS NULL AND status <> 'placed' AND updated_at < ${before}
+      WHERE paid_at IS NULL AND released_at IS NULL AND status <> 'placed'
+        AND updated_at < ${before}
+        AND NOT EXISTS (SELECT 1 FROM shop_parcels WHERE order_id = shop_orders.id AND state <> 'packed')
       ORDER BY updated_at LIMIT ${atOnce}`);
     yield* forgetBegun(old);
     if (old.length < atOnce) return;

@@ -67,7 +67,7 @@ export const dropCopies = Effect.fnUntraced(function* (table: string, dropped: r
   const gone = JSON.stringify(keys);
   return [
     sql.unsafe<object>(
-      `UPDATE pakshi_entries SET draft = ${without("draft")}, summary = ${inEachLanguage("summary")},
+      `UPDATE pakshi_entries SET draft = ${without("draft")}, summary = ${inEachLanguage("summary")}, folded = ${inEachLanguage("folded")},
         planned = iif(planned IS NULL, NULL, ${without("planned")}),
         live = ${live} WHERE collection = ?2`,
       [patch, name],

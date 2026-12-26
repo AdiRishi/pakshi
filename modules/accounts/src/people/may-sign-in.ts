@@ -33,9 +33,11 @@ export const isBlocked = Effect.fnUntraced(function* (email: string) {
 });
 
 /** An account that is there already goes on, also if somebody who is blocked reads its mailbox. */
-export const canSignIn = Effect.fnUntraced(function* (person: Known) {
+export const canSignIn = Effect.fnUntraced(function* (person: PersonRow) {
   const { email, may_sign_in: hasAccount } = person;
-  if (email === null || !maySignIn(yield* joinOf, person)) return false;
+  const join = yield* joinOf;
+  if (join === "app") return person.user_id !== null;
+  if (email === null || person.user_id !== null || !maySignIn(join, person)) return false;
   return hasAccount || !(yield* isBlocked(email));
 });
 
@@ -54,8 +56,10 @@ const isAtOneOf = (domains: readonly string[]) =>
 /** The same for everybody in `accounts` who has an account. */
 export const isAccount = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const domains = domainsIn(yield* joinOf);
-  const has = sql`accounts.may_sign_in = 1 AND accounts.blocked_at IS NULL`;
+  const join = yield* joinOf;
+  if (join === "app") return sql`accounts.user_id IS NOT NULL`;
+  const domains = domainsIn(join);
+  const has = sql`accounts.user_id IS NULL AND accounts.may_sign_in = 1 AND accounts.blocked_at IS NULL`;
   if (!domains) return has;
   return sql`${has} AND (accounts.is_exception = 1 OR ${yield* isAtOneOf(domains)})`;
 });
@@ -65,7 +69,7 @@ const readCount = rowsOf(Schema.Struct({ count: Schema.Int }));
 export const countUninvited = Effect.gen(function* () {
   const { sql } = yield* Database;
   const join = yield* joinOf;
-  if (join === "anyone") return 0;
+  if (join === "anyone" || join === "app") return 0;
   const [found] = yield* readCount(sql`SELECT count(*) AS count FROM accounts
     WHERE email IS NOT NULL AND may_sign_in = 0 AND blocked_at IS NULL
       AND unfinished_since IS NULL AND NOT ${yield* isAtOneOf(domainsIn(join) ?? [])}`);

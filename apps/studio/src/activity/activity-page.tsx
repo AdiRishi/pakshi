@@ -40,7 +40,10 @@ const abouts = {
   },
   files: { kinds: ["medium"], isHere: () => true },
   orders: { kinds: ["order"], isHere: ({ shop }: Site) => shop !== null },
-  products: { kinds: ["stock", "delivery", "code"], isHere: ({ shop }: Site) => shop !== null },
+  products: {
+    kinds: ["stock", "delivery", "code", "ways_to_pay"],
+    isHere: ({ shop }: Site) => shop !== null,
+  },
   payments: {
     kinds: ["payment", "subscription"],
     isHere: ({ payments }: Site) => payments,

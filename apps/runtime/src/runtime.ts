@@ -1,6 +1,8 @@
 import { accountPages } from "@repo/accounts/runtime";
 import type { SiteDefinition } from "@repo/definition";
 import {
+  type BackupAction,
+  type Night,
   answerUnknownRelease,
   deployPath,
   releaseHeaderName,
@@ -9,7 +11,7 @@ import {
   restoringTable,
   rewindingTable,
 } from "@repo/definition/hosting";
-import { closedPath, requestingPage, onlyPreviewPath } from "@repo/definition/wire";
+import { appUserHeader, closedPath, onlyPreviewPath, requestingPage } from "@repo/definition/wire";
 import { findRelease } from "@repo/kernel";
 import { answerAndLog, logRoutes, type Work } from "@repo/module/host";
 import { asStaff, Call, CurrentWork, Refusal } from "@repo/module/runtime";
@@ -27,6 +29,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 
 import { openWork } from "./background.ts";
+import { backUpNight } from "./backup/night.ts";
 import { type Bound, SiteObject, Versions } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { doorHeader, type Door } from "./door.ts";
@@ -267,7 +270,8 @@ export function open(host: ObjectHost<Bound>) {
         isClosed = isBeingFilled();
         waitsForSite = isRestored();
       }
-    if (isClosed) return answerWhileClosed(request, door, "closed", await findDefinition());
+    if (isClosed || waitsForSite)
+      return answerWhileClosed(request, door, "closed", await findDefinition());
     if (!hasTables()) return answerWhileClosed(request, door, "soon", null);
     if (door.door === "site" || door.door === "preview") {
       if (follower && pathname === releasePath) return introduce(follower, request);
@@ -278,7 +282,17 @@ export function open(host: ObjectHost<Bound>) {
       const host = hostFor(work, door.release ?? found, onlyReads);
       if (pathname === "/call") return calls.handler(request, host);
       const page = showPage(request, host, onlyReads ? previewed : pages);
-      return run(calling({ actor: "visitor", visitor: readVisitor(request) }, page), host);
+      return run(
+        calling(
+          {
+            actor: "visitor",
+            visitor: readVisitor(request),
+            appUser: request.headers.get(appUserHeader),
+          },
+          page,
+        ),
+        host,
+      );
     }
     if (bound.SIMULATED && pathname.startsWith("/simulation/"))
       return deployer.handler(request, ours);
@@ -289,6 +303,8 @@ export function open(host: ObjectHost<Bound>) {
   }
 
   return {
+    backup: (night: Night, action: BackupAction) =>
+      backUpNight(storage, bound.FILES, version, night, action),
     async fetch(request: Request): Promise<Response> {
       const door: Door = readDoor(request.headers.get(doorHeader) ?? "{}");
       try {

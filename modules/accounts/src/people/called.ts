@@ -18,8 +18,8 @@ export const phoneKeys = (fields: AccountFields) =>
 export const callPeople = Effect.fnUntraced(function* (rows: readonly PersonRow[]) {
   const seesPeople = mayDo((yield* Call).staff, "people.read");
   return new Map(
-    rows.flatMap(({ id, name, email, phone }) => {
-      const called = name || (seesPeople && (email || phone));
+    rows.flatMap(({ id, name, email, phone, user_id }) => {
+      const called = name || (seesPeople && (email || phone || user_id));
       return called ? [[id, called] as const] : [];
     }),
   );

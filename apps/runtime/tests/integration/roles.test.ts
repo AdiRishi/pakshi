@@ -2,63 +2,40 @@ import { shopCollections, type SiteDefinition } from "@repo/definition";
 import { createStaffClient } from "@repo/staff-client";
 import { expect, it } from "vitest";
 
-import { openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import { openAsColleague, openAsOwner, openSite, setPrices, siteOf } from "../support/studio.ts";
 
 const shop = { deliverTo: ["GB"], fields: {} };
 const siteWith = (collections: SiteDefinition["collections"]) =>
   siteOf({
     payments: { currencies: { GBP: "stripe" } },
     shop,
-    collections: { ...collections, ...shopCollections(shop, "GBP") },
+    collections: { ...collections, ...shopCollections(shop) },
   });
-const pounds = (amount: number) => ({ $money: [amount * 100, "GBP"] });
 
-it("lets an editor write about sizes, and only whoever may change prices change those", async () => {
+it("lets an editor write about sizes, and only whoever may change prices gives them one", async () => {
   await openSite(siteWith({}));
   const olga = await openAsOwner();
   const ed = await openAsColleague(olga, "Ed", "editor");
-  const hat = { collection: "shop/products", id: "hat", language: "en", seo: null };
-  const small = { id: "s", price: pounds(20), was: pounds(25), sku: "HAT" };
-  const { revision } = await olga.call("content.save_draft", {
+  const hat = { collection: "shop/products", id: "hat" };
+  const { revision } = await ed.call("content.save_draft", {
     ...hat,
-    values: { title: "Hat", variants: [small] },
+    language: "en",
+    seo: null,
+    values: { title: "Hat", variants: [{ id: "s", sku: "HAT-S" }] },
     revision: null,
   });
-  // They see no amount, so Studio sends it back as hidden. A new size starts without one.
-  const hidden = { ...small, price: { $money: null }, was: { $money: null } };
-  const saved = await ed.call("content.save_draft", {
-    ...hat,
-    values: {
-      variants: [
-        { ...hidden, sku: "HAT-S" },
-        { id: "m", price: null },
-      ],
-    },
-    revision,
+  const publish = () => ed.call("content.publish", { ...hat, languages: ["en"], revision });
+  await expect(publish()).rejects.toMatchObject({
+    code: "invalid",
+    problems: [{ path: "variants.1.price" }],
   });
-  const { languages } = await olga.call("content.open", { collection: hat.collection, id: hat.id });
-  expect(languages[0]?.values).toMatchObject({
-    variants: [
-      { ...small, sku: "HAT-S" },
-      { id: "m", price: null },
-    ],
-  });
-  // Without its size a price would be gone as well.
-  for (const variant of [
-    { ...hidden, price: pounds(1) },
-    { ...hidden, id: "l", price: pounds(1) },
-    { id: "m", price: { $money: null } },
-  ])
-    await expect(
-      ed.call("content.save_draft", {
-        ...hat,
-        values: { variants: [variant] },
-        revision: saved.revision,
-      }),
-    ).rejects.toMatchObject({
-      code: "not_allowed",
-      message: expect.stringContaining('"Price"'),
-    });
+  await expect(setPrices(ed, hat.id, { s: 100 })).rejects.toMatchObject({ code: "not_allowed" });
+  await setPrices(olga, hat.id, { s: 2000 });
+  await publish();
+  // They see that there is a price, but not which.
+  expect(await ed.call("shop.prices", { products: [hat.id] })).toMatchObject([
+    { variant: "s", isOnSale: true, price: { $money: null } },
+  ]);
 });
 
 it("shows an owner what a role sees, and lets them change nothing meanwhile", async () => {

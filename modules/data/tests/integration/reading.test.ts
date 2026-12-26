@@ -647,7 +647,7 @@ it("reads a price as its field is now, after the site dropped a currency or took
   await site.create("courses", { name: "Tala", price: { USD: dollars, INR: rupees } });
   await site.create("courses", { name: "Laya", price: { USD: dollars, INR: rupees } });
   await site.rows(
-    `UPDATE records_courses SET more = json_set(more, '$."price:price"', json('[["INR",499900]]'))
+    `UPDATE records_courses SET more = json_set(more, '$."price:price"', json('[{"INR":499900}]'))
       WHERE "name:text" = 'Laya'`,
   );
   // One at a time, because the cursor behind a price that lacks the currency must go on too.

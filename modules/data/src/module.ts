@@ -76,7 +76,13 @@ import {
   recordsThing,
 } from "./studio/thing.ts";
 import { tidy } from "./tidy.ts";
-import { copyRecords, eraseRecords, recordsOpened, renewLinks } from "./writing/for-accounts.ts";
+import {
+  claimRecords,
+  copyRecords,
+  eraseRecords,
+  recordsOpened,
+  renewLinks,
+} from "./writing/for-accounts.ts";
 import { approveWhatWasThere } from "./writing/moderation.ts";
 import { recordsModule } from "./writing/records.ts";
 import { write } from "./writing/write.ts";
@@ -149,6 +155,7 @@ export const dataModule: Module<Services> = {
     doing(forgetJob, forgetSome),
   ],
   answers: [
+    answerTo(accounts, "claimed", claimRecords),
     answerTo(accounts, "erased", eraseRecords),
     answerTo(accounts, "copied", copyRecords),
     answerTo(accounts, "readdressed", renewLinks),

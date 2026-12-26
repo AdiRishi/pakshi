@@ -101,7 +101,7 @@ export const checkAccount = Effect.fnUntraced(function* (
   const { id } = yield* Account;
   const { edge, sites, runtimes, siteCandidates, previews, builds } = namesFor(prefix);
   const website = `${prefix}-website`;
-  const { worker, site, spaces, bucket, workflows, directories } = yield* Effect.all(
+  const { worker, site, spaces, bucket, workflows, backups, directories } = yield* Effect.all(
     {
       worker: settings(edge),
       site: lookAtSite(website),
@@ -113,6 +113,7 @@ export const checkAccount = Effect.fnUntraced(function* (
         answer: Schema.Array(Schema.Struct({ namespace_name: Schema.String })),
       }),
       bucket: findBucket(builds),
+      backups: findWorkflow(`${prefix}-backups`),
       workflows: findWorkflow(`${prefix}-workflows`),
       directories: call({
         doing: "look for the directory of sites",
@@ -138,6 +139,7 @@ export const checkAccount = Effect.fnUntraced(function* (
   if (!saved && (site.site || site.runtime)) return yield* occupied(website);
   if (worker && (!saved || worker.get("INSTALLATION")?.text !== prefix))
     return yield* occupied(edge);
+  if (backups && !saved) return yield* occupied(`${prefix}-backups`);
   if (workflows && !saved) return yield* occupied(`${prefix}-workflows`);
   const directory = directories.find((d) => d.title === `${prefix}-directory`)?.id;
   if (saved && directory !== saved.directory)

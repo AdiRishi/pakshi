@@ -36,8 +36,18 @@ export const variantFacts = {
   },
 } as const satisfies Fields;
 
+/**
+ * What staff write about the price of a variant. It isn't a part of the product, because it counts as soon
+ * as somebody saves it, and one change can be about many products.
+ */
+export const priceFields = (currency: string) =>
+  ({
+    price: { kind: "money", currency, label: "Price" },
+    recommended: { kind: "money", currency, optional: true, label: "Recommended price" },
+  }) as const satisfies Fields;
+
 /** What every product has. The ID of an item in `variants` is the ID of the variant. */
-const productFields = (currency: string): Fields => ({
+const productFields: Fields = {
   title,
   description: { kind: "richText", translated: true, optional: true },
   images: { kind: "list", label: "Pictures", optional: true, fields: { image: { kind: "image" } } },
@@ -50,14 +60,6 @@ const productFields = (currency: string): Fields => ({
         optional: true,
         help: "Such as Size: S. A product that comes in one kind has none.",
         fields: { name: { kind: "text" }, value: { kind: "text" } },
-      },
-      price: { kind: "money", currency, changeNeeds: "prices.edit" },
-      was: {
-        kind: "money",
-        currency,
-        changeNeeds: "prices.edit",
-        optional: true,
-        label: "Price before the sale",
       },
       sku: { kind: "text", optional: true, label: "SKU" },
       ...variantFacts,
@@ -74,11 +76,11 @@ const productFields = (currency: string): Fields => ({
   },
   tags: { ...tags, help: "Words with commas between them, such as: linen, summer." },
   slug,
-});
+};
 
 /** The names that a site can't give to its own fields of a product. */
 export const productNames: ReadonlySet<string> = new Set([
-  ...Object.keys(productFields("GBP")),
+  ...Object.keys(productFields),
   // A shop shows a product in the language of the page, so a book can say what it is written in.
   ...ownNamesOf({ made: "content", path: "/" }).filter((name) => name !== "language"),
   "categories",
@@ -89,14 +91,13 @@ export const productNames: ReadonlySet<string> = new Set([
 /** Products are content like any other, so they have drafts, languages, versions and addresses. */
 export const shopCollections = (
   { path, fields }: NonNullable<SiteDefinition["shop"]>,
-  currency: string,
   names: NonNullable<SiteDefinition["studio"]>["names"] = {},
 ): SiteDefinition["collections"] => ({
   [productsCollection]: {
     made: "content",
     label: names.products ?? "Products",
     ...(path !== undefined && { path }),
-    fields: { ...productFields(currency), ...fields },
+    fields: { ...productFields, ...fields },
   },
   [categoriesCollection]: {
     made: "content",

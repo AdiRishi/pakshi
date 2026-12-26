@@ -53,7 +53,7 @@ pinged.on("ping.anything", { name: "x", run: () => {} });
 ```
 
 ```text
-Argument of type '"ping.anything"' is not assignable to parameter of type '"ping.anything" & Problem<"There is no event \"ping.anything\". Pakshi sends content.published, form.submitted, account.created, account.joined, account.deleted, access.started, access.ended, payment.paid, payment.refunded, subscription.renewed, subscription.payment_failed, subscription.cancelled, subscription.ended, product.published, product.unpublished, stock.changed, order.paid, order.ready, order.sent, order.collected, order.reverted, order.reported, order.returned and order.cancelled. Name one of your own in events of defineSite.">'.
+Argument of type '"ping.anything"' is not assignable to parameter of type '"ping.anything" & Problem<"There is no event \"ping.anything\". Pakshi sends content.published, form.submitted, account.created, account.joined, account.deleted, access.started, access.ended, payment.paid, payment.refunded, subscription.renewed, subscription.payment_failed, subscription.cancelled, subscription.ended, product.published, product.unpublished, stock.changed, order.placed, order.paid, order.ready, order.sent, order.collected, order.reverted, order.reported, order.returned and order.cancelled. Name one of your own in events of defineSite.">'.
 ```
 
 ## 98. An extension that adds accounts
@@ -63,7 +63,7 @@ setup: (own, _options: {}) => ({ invite: (email: string) => own.system.accounts.
 ```
 
 ```text
-Property 'add' does not exist on type 'Omit<AccountsSystem<{ name: string; timeZone: string; languages: readonly [string]; data: {}; events: {}; } & { email: { from: string; }; } & { accounts: { join…'.
+Property 'add' does not exist on type 'Omit<Directory<{ name: string; timeZone: string; languages: readonly [string]; data: {}; events: {}; } & { email: { from: string; }; } & { accounts: { join: "an…'.
 ```
 
 ## 128. An extension that sends emails without asking for it

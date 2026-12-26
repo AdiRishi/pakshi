@@ -1,0 +1,130 @@
+import { decimalsOf, readDecimal } from "@repo/definition/values";
+import { wireMoney } from "@repo/definition/wire";
+import { toast, type Column } from "@repo/ui";
+import { useQuery } from "@tanstack/react-query";
+import { useState, type ClipboardEvent } from "react";
+
+import { ask } from "../../api.ts";
+import { Button } from "../../components/button.tsx";
+import { LeaveGuard } from "../../components/leave-guard.tsx";
+import { Alert } from "../../components/states.tsx";
+import { useExplain } from "../../errors.ts";
+import { useWords } from "../../i18n/words.ts";
+import { AmountInput } from "../../money/amount-input.tsx";
+import { useMoney } from "../../money/names.ts";
+import { useCan } from "../../shell/me.ts";
+import { words } from "./list-words.ts";
+import { usePricing } from "./use-pricing.ts";
+
+/** What each product costs, with a field for each size when somebody edits the column. */
+export function usePriceColumn<Row extends { readonly id: string; readonly title: string }>(
+  rows: readonly Row[],
+) {
+  const text = useWords(words);
+  const money = useMoney();
+  const explain = useExplain();
+  const can = useCan();
+  const seesMoney = can("payments.read");
+  const [editing, setEditing] = useState(false);
+  const { data = [], error } = useQuery({
+    ...ask("shop.price_list", { products: rows.map(({ id }) => id) }),
+    enabled: seesMoney && rows.length > 0,
+  });
+  const prices = new Map(data.map((price) => [price.product, price]));
+  const ordered = rows.flatMap(({ id }) =>
+    (prices.get(id)?.variants ?? []).map((one) => ({ ...one, product: id })),
+  );
+  const pricing = usePricing(ordered);
+  const { currency, count, save } = pricing;
+
+  function paste(event: ClipboardEvent, variant: string) {
+    const cells = event.clipboardData.getData("text/plain").trimEnd().split(/\r?\n/u);
+    if (cells.length < 2 && !cells[0]?.includes("\t")) return;
+    event.preventDefault();
+    const start = ordered.findIndex((one) => one.variant === variant);
+    const amounts = cells.map((cell) => readDecimal(cell, decimalsOf(currency))?.units);
+    if (
+      cells.some((cell) => cell.includes("\t")) ||
+      start + cells.length > ordered.length ||
+      amounts.some((n) => n === undefined || !Number.isSafeInteger(n) || n < 0)
+    )
+      return toast.error(text.pasteProblem);
+    for (const [index, amount] of amounts.entries()) {
+      const row = ordered[start + index];
+      if (row && amount !== undefined)
+        pricing.type(row.product, [row.variant], "price", wireMoney(amount, currency));
+    }
+  }
+
+  const cell = ({ id, title }: Row) => {
+    const price = prices.get(id);
+    if (!price) return "";
+    if (!editing) {
+      if (!price.from || !price.to) return text.noPrice;
+      const [from, to] = [money(price.from), money(price.to)];
+      return from === to ? from : text.fromTo(from, to);
+    }
+    return (
+      <div className="grid justify-items-end gap-2">
+        {price.variants.map(({ variant, name }) => (
+          <div
+            key={variant}
+            className="flex flex-wrap items-center justify-end gap-2"
+            onPaste={(event) => paste(event, variant)}
+          >
+            {name && <span className="text-muted-foreground text-sm">{name}</span>}
+            <span className="w-36">
+              <AmountInput
+                label={[title, name, text.price].filter(Boolean).join(", ")}
+                column="price"
+                currency={currency}
+                value={pricing.value(variant, "price")}
+                readOnly={save.isPending}
+                onChange={(next) => pricing.type(id, [variant], "price", next)}
+              />
+            </span>
+          </div>
+        ))}
+      </div>
+    );
+  };
+  const columns: Column<Row>[] = seesMoney
+    ? [{ name: "price", label: text.price, isNumber: true, cell }]
+    : [];
+  const problem = error ?? save.error;
+  return {
+    columns,
+    choice: can("prices.edit") && (
+      <Button
+        disabled={save.isPending}
+        onClick={() => {
+          if (editing) pricing.discard();
+          setEditing(!editing);
+        }}
+      >
+        {editing ? (count ? text.discardPrices : text.done) : text.editPrices}
+      </Button>
+    ),
+    footer: (
+      <>
+        {problem && <Alert>{explain(problem)}</Alert>}
+        {editing && (
+          <div className="bg-paper border-line sticky bottom-0 z-10 flex flex-wrap items-center gap-3 border-t py-3">
+            <Button
+              variant="primary"
+              pending={save.isPending}
+              disabled={!count || pricing.isWrong}
+              onClick={() => save.mutate(undefined)}
+            >
+              {text.savePrices}
+            </Button>
+            <p className="text-muted-foreground flex-1 basis-60 text-sm text-pretty">
+              {text.priceHelp}
+            </p>
+          </div>
+        )}
+        <LeaveGuard isUnsaved={() => count > 0} warns={count > 0} />
+      </>
+    ),
+  };
+}

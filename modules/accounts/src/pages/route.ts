@@ -38,7 +38,8 @@ export const accountRoute = <Services>(
   method,
   path,
   answer: Effect.fnUntraced(function* (visit: Visit, form: FormData) {
-    if ((yield* Call).release.definition.accounts) return yield* answer(visit, form);
+    const { accounts } = (yield* Call).release.definition;
+    if (accounts && accounts.join !== "app") return yield* answer(visit, form);
     const say = forVisitors.in(visit.language);
     const body = html`<p class="lead">${say("noneWhy")}</p>`;
     return yield* show(visit, { title: say("none"), status: 404, body });

@@ -1,6 +1,8 @@
+import type { Join } from "@repo/definition";
+
 import { currentContext, isPressed, originOf } from "../calling/context.ts";
 import type { NewCookie } from "../calling/cookies.ts";
-import { rememberInAddress, signedInRedirect } from "../calling/redirect.ts";
+import { leadOn, rememberInAddress } from "../calling/redirect.ts";
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import type { Scope } from "../scope.ts";
@@ -32,7 +34,7 @@ export interface OpenedSignIn {
    * Whose first sign-in also makes the account: that of anyone, of whoever has an address at one of
    * these domains, or of nobody.
    */
-  readonly join: "anyone" | "invited" | { readonly domains: readonly string[] };
+  readonly join: Join;
 }
 
 interface ReturnTo {
@@ -111,7 +113,7 @@ export function signInClient({ ask, definition }: Pick<Scope, "ask" | "definitio
         waiting: context.waiting,
         returnTo: returnTo ?? cameFrom,
       });
-      if (isSignedIn) throw signedInRedirect(context, opened.returnTo);
+      if (isSignedIn) throw leadOn(context, opened.returnTo);
       leave(cookies);
       return opened;
     },
