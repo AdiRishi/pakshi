@@ -1,0 +1,117 @@
+import {
+  Database,
+  defineModule,
+  doing,
+  type ExplainJob,
+  type FindAttention,
+} from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SqlSchema from "effect/sql/SqlSchema";
+
+import { invoices } from "./contract/index.ts";
+import { aboutCountry, listIssuers, removeIssuer, saveIssuer } from "./issuers/operations.ts";
+import { issuerThing } from "./issuers/thing.ts";
+import { catchUp, issueLater, issueLaterJob } from "./issuing/catch-up.ts";
+import { issue } from "./issuing/issue.ts";
+import { catchUpJob, keepJob, tidyJob } from "./jobs.ts";
+import { filesInSql } from "./keeping/files.ts";
+import { keep } from "./keeping/keep.ts";
+import { sameNumberJob } from "./keeping/read-back.ts";
+import { tidy } from "./keeping/tidy.ts";
+import { previewIssuer } from "./page/preview.ts";
+import { downloadAddress } from "./reading/download.ts";
+import { findDocuments, listDocuments } from "./reading/list.ts";
+import { documentsAbout, forEmail, saveRegistration, showDocument } from "./reading/one.ts";
+import { documentsThing } from "./reading/thing.ts";
+import { migrations } from "./tables.ts";
+import { forStaff } from "./texts/staff/index.ts";
+
+const numberIn = Schema.decodeUnknownOption(Schema.Struct({ number: Schema.String }));
+
+const explainJob: ExplainJob = (name, payload) => {
+  const { number } = Option.getOrElse(numberIn(payload), () => ({ number: "" }));
+  const needs = "payments.read";
+  switch (name) {
+    case keepJob._tag:
+      return {
+        needs,
+        title: forStaff.said("job.keep", { number }),
+        advice: forStaff.said("job.keepAdvice"),
+      };
+    case sameNumberJob._tag:
+      return { needs, title: forStaff.said("sameNumber.title", { number }) };
+    case issueLaterJob._tag:
+      return { needs, title: forStaff.said("job.issue") };
+    default:
+      return { needs, title: forStaff.said("job.other") };
+  }
+};
+
+const Owed = Schema.Struct({ count: Schema.Int, at: Schema.NullOr(Schema.Int) });
+
+/** Money doesn't wait for a name, but its invoice does. */
+const findOwed: FindAttention<never> = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const read = SqlSchema.findOne({
+    Request: Schema.Void,
+    Result: Owed,
+    execute: () => sql`SELECT count(*) AS count, min(asked_at) AS at FROM invoices_owed
+      WHERE NOT EXISTS (SELECT 1 FROM invoices_issuers)`,
+  });
+  const owed = yield* Effect.orDie(read());
+  if (owed.count === 0) return [];
+  return [
+    {
+      section: "problem",
+      needs: "settings.edit",
+      title: forStaff.said("owed.title", { count: owed.count }),
+      detail: forStaff.said("owed.why"),
+      count: null,
+      at: owed.at,
+      by: null,
+      opens: { place: "issuers" },
+    },
+  ];
+});
+
+/** Makes invoices and credit notes with consecutive numbers, for the shop and for payments. */
+export const invoicesModule = defineModule(invoices, {
+  migrations,
+  handlers: {
+    issue,
+    about: documentsAbout,
+    attach: forEmail,
+    registered: saveRegistration,
+    issuers: () => listIssuers,
+    country: aboutCountry,
+    preview: previewIssuer,
+    save_issuer: saveIssuer,
+    remove_issuer: removeIssuer,
+    list: listDocuments,
+    get: showDocument,
+    download: downloadAddress,
+  },
+  jobs: [
+    // The queue brings it again, for hours.
+    doing(keepJob, (work) => Effect.catchTag(keep(work), "PrintFailed", Effect.die)),
+    doing(catchUpJob, () => catchUp),
+    doing(issueLaterJob, issueLater),
+    doing(tidyJob, () => tidy),
+  ],
+  things: { issuer: issuerThing, documents: documentsThing },
+  finds: findDocuments,
+  attention: findOwed,
+  explainJob,
+  backup: { files: filesInSql, without: ["invoices_downloads"] },
+  schedules: () => [
+    {
+      name: tidyJob._tag,
+      job: tidyJob._tag,
+      payload: {},
+      cron: "23 * * * *",
+      timeZone: "UTC",
+    },
+  ],
+});

@@ -18,7 +18,7 @@ pnpm dev
 A site is two Workers. The **site's Worker** has the pages and the owner's own code. The **Runtime** has everything that Pakshi does. It is the same program for every site, and it reads the site's definition from its database.
 
 ```text
-visitor ─> site's Worker ─> Runtime Worker ─> site's object ─> R2, Queues, Vectorize, Workers AI
+visitor ─> site's Worker ─> Runtime Worker ─> site's object ─> R2, Queues, Vectorize, Workers AI, Browser Run
                 ^                                  │
                 └──────────── handlers ────────────┘
 staff ─> Studio ─> Runtime Worker ─> site's object
@@ -54,6 +54,7 @@ An object is one program in one place, and it does one thing at a time. So long 
 | `modules/stripe`            | Collects money for `modules/payments` with Stripe.                                                                             |
 | `modules/razorpay`          | Collects money for `modules/payments` with Razorpay.                                                                           |
 | `modules/mips`              | Collects money for `modules/payments` with mIPS.                                                                               |
+| `modules/invoices`          | Makes invoices and credit notes with consecutive numbers, for the shop and for payments.                                       |
 | `modules/shop`              | Sells goods with stock, delivery and discount codes, and keeps the orders.                                                     |
 | `modules/search`            | Finds what staff have published, by its meaning and by its words.                                                              |
 | `modules/transcripts`       | Writes down what is said in a recording that staff uploaded.                                                                   |
