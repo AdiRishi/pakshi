@@ -73,11 +73,13 @@ const refuseLostPrivate = Effect.fnUntraced(function* (
   if (!privateLeftOut(fields, given).length) return;
   const [lost] = privateLeftOut(fields, given, yield* readStored(collection, target));
   if (lost === undefined) return;
-  const [group = lost] = lost.split(".");
+  const { path, canBeEmpty } = lost;
+  const [group = path] = path.split(".");
+  const orEmpty = canBeEmpty ? `, or send ${path.split(".").at(-1)}: null to empty it` : "";
   return yield* new Refusal({
     code: "invalid",
-    message: `${collection.name}.${lost} is private and has a value, and this write leaves it out. A group changes as a whole.`,
-    fix: `Read the record with withPrivate: true and send all of ${group}, or send ${lost.split(".").at(-1)}: null to empty it.`,
+    message: `${collection.name}.${path} is private and has a value, and this write leaves it out. A group changes as a whole.`,
+    fix: `Read the record with withPrivate: true and send all of ${group}${orEmpty}.`,
     collection: collection.name,
     fields: [group],
   });

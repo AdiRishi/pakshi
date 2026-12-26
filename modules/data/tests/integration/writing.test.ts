@@ -534,6 +534,8 @@ it("keeps a group, an address and a JSON value whole, and never a part of the on
     opens: { kind: "time" },
     closes: { kind: "time", optional: true },
     code: { kind: "text", private: true, optional: true },
+    // Left out, it is what it was, so nobody has to send it.
+    guarded: { kind: "boolean", private: true },
   };
   const site = await openSite(siteWith(hours));
   // A dollar means nothing in it, and an empty value is a value.
@@ -541,7 +543,7 @@ it("keeps a group, an address and a JSON value whole, and never a part of the on
   const leeds = { line1: "1 The Headrow", city: "Leeds", postcode: "ls61ah", country: "GB" };
   const shop = await site.create("shops", {
     name: "Leeds",
-    hours: { opens: "09:00", closes: "17:00", code: "1234" },
+    hours: { opens: "09:00", closes: "17:00", code: "1234", guarded: false },
     address: leeds,
     answer,
   });
