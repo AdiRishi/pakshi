@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { Database } from "./database/database.ts";
+import { never } from "./jobs/jobs.ts";
 
 /**
  * For a check that trusts what an earlier release had. One that visitors never got proves nothing:
@@ -41,4 +42,6 @@ export const forgetOldReleases = Effect.gen(function* () {
     AND coalesce(asked_at, 0) < ${before}
     AND (live_at IS NULL OR ${before} > coalesce(
       (SELECT min(n.live_at) FROM pakshi_releases n WHERE n.live_at > r.live_at), ${now}))`;
+  yield* sql`DELETE FROM pakshi_jobs WHERE due_at = ${never}
+    AND release NOT IN (SELECT number FROM pakshi_releases)`;
 });

@@ -1,5 +1,6 @@
 import { jobRetries } from "@repo/definition/hosting";
 import type { Json } from "@repo/definition/wire";
+import { never } from "@repo/module/host";
 import { type Call, Database, Jobs, log, type Refusal, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -107,6 +108,12 @@ export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
 });
 
 const readFrom = rowsOf(Schema.Struct({ number: Schema.Int, live_at: Schema.Int }));
+const liveNow = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const [live] = yield* readFrom(sql`SELECT number, live_at FROM pakshi_releases
+    WHERE live_at IS NOT NULL ORDER BY live_at DESC, number DESC LIMIT 1`);
+  return live;
+});
 /**
  * The release with which a job runs, or `null` for the live one. A visitor can have a newer one before
  * it is live, and only that one knows what they sent. A job from before the live release went live
@@ -118,11 +125,26 @@ export const releaseOf = Effect.fnUntraced(function* ({
 }: Pick<Taken, "release" | "saved_at">) {
   if (release === null || savedAt === null) return null;
   const { sql } = yield* Database;
-  const [live] = yield* readFrom(sql`SELECT number, live_at FROM pakshi_releases
-    WHERE live_at IS NOT NULL ORDER BY live_at DESC, number DESC LIMIT 1`);
+  const live = yield* liveNow;
   if (live && (release <= live.number || savedAt < live.live_at)) return null;
   const stored = yield* sql`SELECT 1 FROM pakshi_releases WHERE number = ${release}`;
   return stored.length ? release : null;
+});
+
+/**
+ * Whether a release after the live one has saved a job. It isn't live yet, or somebody went back from
+ * it and can go forward again.
+ */
+export const isOfLaterRelease = Effect.fnUntraced(function* ({ release }: Pick<Taken, "release">) {
+  const live = yield* liveNow;
+  return release !== null && (live === undefined || release > live.number);
+});
+
+/** Leaves a job that was taken to the release that saved it. The live one doesn't know what it is. */
+export const leaveToRelease = Effect.fnUntraced(function* ({ id, revision }: Taken) {
+  const { sql } = yield* Database;
+  yield* sql`UPDATE pakshi_jobs SET is_running = 0, attempts = 0, due_at = ${never}
+    WHERE id = ${id} AND revision = ${revision}`;
 });
 
 /** Longer work belongs into a workflow. */

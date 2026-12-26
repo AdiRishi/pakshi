@@ -1,4 +1,4 @@
-import { StoredDefinition } from "@repo/module/host";
+import { never, StoredDefinition } from "@repo/module/host";
 import {
   type Release,
   Database,
@@ -113,6 +113,7 @@ export const activateRelease = Effect.fn("activateRelease")(function* (
   const now = yield* Clock.currentTimeMillis;
   yield* batch([
     sql`UPDATE pakshi_releases SET live_at = ${now} WHERE number = ${number}`,
+    sql`UPDATE pakshi_jobs SET due_at = ${now} WHERE release <= ${number} AND due_at = ${never}`,
     guard(
       "no release",
       sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pakshi_releases WHERE number = ${number})`,
