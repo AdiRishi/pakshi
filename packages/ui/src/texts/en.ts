@@ -108,9 +108,11 @@ export const english = {
   table: {
     views: "Lists",
     saveView: "Save this list",
-    saveViewHint: "Keeps the search, the filters, the order and the columns under a name.",
+    saveViewHint:
+      "Keeps the search, the filters, the order and the columns under a name. Your whole team sees it.",
     saveViewConfirm: "Save list",
     viewName: "Name",
+    countView: "Show beside its name how many there are",
     viewSaved: "List saved",
     resetView: "Reset",
     replaceView: "Save changes to this list",

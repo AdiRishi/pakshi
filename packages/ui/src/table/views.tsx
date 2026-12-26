@@ -1,10 +1,11 @@
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
+import clsx from "clsx";
 import { useState } from "react";
 
 import { Button } from "../actions/button.tsx";
 import { ActionMenu } from "../actions/menu.tsx";
 import { useUi } from "../app/context.ts";
-import { SelectField } from "../form/choice-field.tsx";
+import { CheckField, SelectField } from "../form/choice-field.tsx";
 import { FormDialog } from "../form/form-dialog.tsx";
 import { TextField } from "../form/text-field.tsx";
 import { useForm } from "../form/use-form.ts";
@@ -15,7 +16,12 @@ export interface ViewsProps {
   view: ListView;
   onView: (view: ListView) => void;
   /** Stores what the list shows now under a new name, and gives back the view that this makes. */
-  onSaveView?: ((name: string, view: KeptView) => Promise<SavedView>) | undefined;
+  onSaveView?:
+    | ((
+        view: KeptView,
+        about: { readonly name: string; readonly isCounted: boolean },
+      ) => Promise<SavedView>)
+    | undefined;
   onReplaceView?: ((id: string, view: KeptView) => Promise<void>) | undefined;
   onDeleteView?: ((id: string) => Promise<void>) | undefined;
 }
@@ -33,10 +39,10 @@ export function Views({
   const { id: _, ...kept } = view;
   const [isNaming, setIsNaming] = useState(false);
   const form = useForm({
-    saved: { name: "" },
+    saved: { name: "", isCounted: false },
     required: ["name"],
-    save: async ({ name }) => {
-      if (onSaveView) onView(openView(await onSaveView(name, kept)));
+    save: async (about) => {
+      if (onSaveView) onView(openView(await onSaveView(kept, about)));
     },
   });
   const open = views.find(({ id }) => id === view.id);
@@ -48,7 +54,13 @@ export function Views({
     return !group || id === (all.find((one) => one.id === view.id) ?? all[0])?.id;
   });
   return (
-    <div className="border-border flex items-end gap-2 border-b print:hidden">
+    <div
+      className={clsx(
+        "border-border flex items-end gap-2 border-b print:hidden",
+        // On a phone, the two buttons would leave room for one name.
+        isChanged && onSaveView && "@max-xl:flex-wrap @max-xl:[&>.ui-views]:w-full",
+      )}
+    >
       <SegmentedControl
         aria-label={texts.table.views}
         value={view.id}
@@ -116,6 +128,7 @@ export function Views({
         done={texts.table.viewSaved}
       >
         <TextField label={texts.table.viewName} maxLength={60} {...form.field("name")} />
+        <CheckField label={texts.table.countView} {...form.field("isCounted")} />
       </FormDialog>
     </div>
   );
