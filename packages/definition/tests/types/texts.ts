@@ -30,6 +30,12 @@ export const leftOut = translation<typeof en>()({
   tries: "Encore {count}.",
 });
 
+export const leftOutOfMany = translation<typeof en>()({
+  pay: "Payer {amount}",
+  // @ts-expect-error "other" leaves out {count}.
+  tries: { one: "Encore un.", other: "Encore quelques-uns." },
+});
+
 // @ts-expect-error Visitors read five languages.
 visitorTexts("bakery", { en, fr: right });
 

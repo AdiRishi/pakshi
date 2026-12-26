@@ -38,8 +38,8 @@ export const fr = translation<typeof en>()({
   gone: "{thing} n'est plus en vente et ne fait donc pas partie de votre commande.",
   soldOut: "{thing} est épuisé et ne fait donc pas partie de votre commande.",
   fewer: {
-    one: "Il ne reste qu'un exemplaire de {thing}, votre commande en a donc un seul.",
-    other: "Il ne reste que {count} exemplaires de {thing}, votre commande en a donc {count}.",
+    one: "{thing} : il n'en reste plus qu'un, votre commande n'en contient donc qu'un.",
+    other: "{thing} : il n'en reste que {count}, votre commande en contient donc {count}.",
   },
   price: "Le prix de {thing} est passé de {from} à {to}.",
   nothing: "Il ne reste rien à commander",

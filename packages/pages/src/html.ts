@@ -44,6 +44,7 @@ export const attributes = (all: {
 
 /** A sentence with one part of it in bold, such as an address. */
 export const inBold = (sentence: string, part: string) => {
-  const [before = "", ...after] = sentence.split(part);
-  return html`${before}<strong>${part}</strong>${after.join(part)}`;
+  const at = part ? sentence.indexOf(part) : -1;
+  if (at === -1) return html`${sentence}`;
+  return html`${sentence.slice(0, at)}<strong>${part}</strong>${sentence.slice(at + part.length)}`;
 };

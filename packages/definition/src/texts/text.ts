@@ -27,7 +27,11 @@ type CheckText<English, Own> = [OnlyIn<Own, English>] extends [never]
     ? [OnlyIn<English, Own>] extends [never]
       ? unknown
       : Problem<`This leaves out {${OnlyIn<English, Own>}}.`>
-    : unknown
+    : Own extends { readonly other: infer Other }
+      ? [OnlyIn<English, Other>] extends [never]
+        ? unknown
+        : Problem<`"other" leaves out {${OnlyIn<English, Other>}}.`>
+      : unknown
   : Problem<`The English text has no {${OnlyIn<Own, English>}}.`>;
 type Checked<English, Own> = {
   readonly [K in keyof Own]: K extends keyof English

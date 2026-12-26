@@ -162,6 +162,8 @@ it("speaks a language that only the site has, and stops a build for a name that 
   await save("texts/de.json", '{ "accounts.signIn": "Hereinspaziert" }');
   await expect.poll(open).toContain(">Hereinspaziert</h1>");
 
+  await save("texts/de.json", '{ "accounts.codeLead": "Der Code ist unterwegs." }');
+  await see("leaves out {email}, {minutes}");
   await save("texts/de.json", '{ "fields.required": "Bitte ausfüllen." }');
   await build(site);
   await save("texts/de.json", '{ "accounts.signin": "Anmelden" }');

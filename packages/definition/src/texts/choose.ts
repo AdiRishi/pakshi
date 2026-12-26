@@ -34,17 +34,17 @@ export const readerOf = (tag: string, { texts = {} }: Pick<Site, "texts">): Read
 export const inEnglish = (said: Said) => write(said, readerOf("en", {}));
 
 /**
- * The language of the visitor among those of the site. If nobody has texts in any of these, it is the
- * one of Pakshi's that the visitor prefers.
+ * The language of the visitor among those of the site that somebody has texts in. If nobody has any,
+ * the page follows the site all the same, with its sentences in English.
  */
 export function chooseLanguage(acceptLanguage: string, site: Site): Reader {
   const ofSite = site.languages.filter((tag) => speaks(readerOf(tag, site)));
-  const offered = ofSite.length ? ofSite : ours;
+  const offered = ofSite.length ? ofSite : site.languages;
   for (const wanted of wantedIn(acceptLanguage)) {
     const found =
       offered.find((tag) => tag.toLowerCase() === wanted) ??
       offered.find((tag) => mainPart(tag) === mainPart(wanted));
     if (found) return readerOf(found, site);
   }
-  return readerOf(offered[0] ?? "en", site);
+  return readerOf(offered[0] ?? site.languages[0], site);
 }

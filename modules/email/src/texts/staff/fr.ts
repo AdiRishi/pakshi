@@ -22,7 +22,7 @@ export const fr = translation<typeof en>()({
   tooLate:
     "Il n'a pas pu partir avant que son code ou son lien cesse de fonctionner. Cette personne peut en demander un autre.",
   "refused.sender":
-    "Cloudflare ne laisse pas encore le site envoyer depuis {from}, et personne ne reçoit ses e-mails. La personne qui s'occupe du site configure le domaine de cette adresse dans Cloudflare Email Service.",
+    "Cloudflare n'autorise pas encore le site à envoyer des e-mails depuis {from}, donc personne ne les reçoit. La personne qui s'occupe du site doit configurer le domaine de cette adresse dans Cloudflare Email Service.",
   "job.many": {
     one: "{count} e-mail n'a pas été envoyé",
     other: "{count} e-mails n'ont pas été envoyés",

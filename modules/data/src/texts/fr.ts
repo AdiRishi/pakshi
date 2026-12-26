@@ -13,14 +13,14 @@ export const fr = translation<typeof en>()({
   mustBeAfter: "« {later} » doit venir après « {earlier} ».",
   stillNeeded: "{collection} en a encore besoin. Supprimez-le d'abord là-bas.",
   "range.below": "« {field} » ne peut pas passer sous {limit}.",
-  "range.above": "« {field} » ne peut pas passer au-dessus de {limit}.",
+  "range.above": "« {field} » ne peut pas dépasser {limit}.",
   "full.any": "Il n'y a pas assez de place dans {collection}.",
-  "full.anyThen": "Il n'y a pas assez de place dans {collection} à ce moment-là.",
+  "full.anyThen": "Il n'y a pas assez de place dans {collection} pour ce créneau.",
   "full.choice": "Il n'y a pas assez de place dans {collection} pour ce choix de « {field} ».",
   "full.choiceThen":
-    "Il n'y a pas assez de place dans {collection} pour ce choix de « {field} » à ce moment-là.",
+    "Il n'y a pas assez de place dans {collection} pour ce choix de « {field} » pour ce créneau.",
   "full.rule": "Il n'y a pas assez de place dans {collection} pour « {rule} ».",
-  "full.ruleThen": "Il n'y a pas assez de place dans {collection} pour « {rule} » à ce moment-là.",
+  "full.ruleThen": "Il n'y a pas assez de place dans {collection} pour « {rule} » pour ce créneau.",
   "preview.only": "Ceci n'est qu'un aperçu",
   "preview.onlyWhy":
     "Ce que vous avez essayé ne fonctionne pas ici. Dans un aperçu, rien n'est enregistré, envoyé ni payé.",

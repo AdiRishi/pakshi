@@ -23,7 +23,7 @@ export const ar = translation<typeof en>()({
   tooFew: "أضف {least} على الأقل. يوجد الآن {has}.",
   tooFewNone: "أضف {least} على الأقل. لا يوجد شيء بعد.",
   tooLarge: "لا يمكن أن يزيد هذا عن {most}.",
-  tooLong: "استخدم {most} حرفًا على الأكثر. يوجد الآن {has}.",
+  tooLong: "استخدم {most} من الأحرف على الأكثر. يوجد الآن {has}.",
   tooMany: "أبقِ {most} على الأكثر. يوجد الآن {has}.",
   tooSmall: "لا يمكن أن يقل هذا عن {least}.",
   url: "اكتب عنوان موقع، مثل https://example.com.",

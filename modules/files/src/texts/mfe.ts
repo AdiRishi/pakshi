@@ -11,5 +11,5 @@ export const mfe = translation<typeof en>()({
   "image.heic": "Navigater pa kapav montre foto HEIC. Fer li vinn enn JPEG avan.",
   "image.kinds": "Servi enn zimaz JPEG, PNG, WebP, GIF ouswa AVIF.",
   "image.none": "Sa pa enn zimaz, ouswa li abime.",
-  "image.tooLong": "Sa zimaz-la depas {pixels} pixel. Fer li pli tipti.",
+  "image.tooLong": "Sa zimaz-la depas {pixels} piksel. Fer li pli tipti.",
 });

@@ -73,7 +73,7 @@ describe("texts", () => {
     ["de", ["fr", "en"], "fr"],
     ["fr", ["hi"], "hi"],
     ["ar", ["en", "de"], "en"],
-    ["de", ["pt"], "en"],
+    ["de", ["pt"], "pt"],
     ["nl-BE", ["en", "nl"], "nl"],
   ])("for a browser that asks for %s on a site in %j, writes %s", (browser, languages, tag) => {
     const texts = { nl: { "bakery.pay": "Betaal {amount}" } };
@@ -95,20 +95,35 @@ describe("texts", () => {
   });
 
   it("names each mistake in a site's file", () => {
-    const texts = {
-      hi: {
+    // As a file can be, whatever the types say.
+    const texts = JSON.parse(`{
+      "hi": {
         "bakery.pays": "चुकाएँ",
         "shop.pay": "चुकाएँ",
         "bakery.pay": "{sum} चुकाएँ",
-        "bakery.thanks": { other: "धन्यवाद" },
+        "bakery.thanks": { "other": "धन्यवाद" }
       },
-      de: { "bakery.thanks": "Danke, {name}" },
-    };
-    expect(checkTexts({ languages: ["en", "hi"], texts }, english)).toEqual([
+      "en": {
+        "bakery.pay": "Pay now",
+        "bakery.thanks": " ",
+        "bakery.tries": { "one": "The last one!", "other": "A few left." }
+      },
+      "fr": ["Payer"],
+      "ar": { "bakery.pay": 5, "bakery.tries": { "one": "محاولة" } },
+      "de": { "bakery.thanks": "Danke, {name}" }
+    }`);
+    const languages = ["en", "hi", "fr", "ar"] as const;
+    expect(checkTexts({ languages, texts }, english)).toEqual([
       'src/texts/hi.json: "bakery.pays" isn\'t a text of Pakshi. All of them are in node_modules/pakshi/docs/texts.json.',
       'src/texts/hi.json: "shop.pay" isn\'t a text of Pakshi. Did you mean "bakery.pay"? All of them are in node_modules/pakshi/docs/texts.json.',
       'src/texts/hi.json: "bakery.pay" has {sum}, which nothing fills in. It has {amount}.',
       'src/texts/hi.json: "bakery.thanks" counts nothing. Write one sentence.',
+      'src/texts/en.json: "bakery.pay" leaves out {amount}.',
+      'src/texts/en.json: "bakery.thanks" is empty. Without this line, Pakshi says it itself.',
+      'src/texts/en.json: "bakery.tries", other, leaves out {count}.',
+      'src/texts/fr.json must be an object, such as { "accounts.signIn": "Come in" }.',
+      'src/texts/ar.json: "bakery.pay" isn\'t a sentence.',
+      'src/texts/ar.json: "bakery.tries" needs a sentence for each form, and one for "other".',
       'src/texts/de.json is for a language that the site doesn\'t have. Add "de" to languages in src/site.ts, or remove the file.',
     ]);
   });

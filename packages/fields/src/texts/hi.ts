@@ -12,7 +12,7 @@ export const hi = translation<typeof en>()({
   fileGone: "यह फ़ाइल अब नहीं है। इसे फिर से चुनें।",
   letters: "अक्षर या अंक इस्तेमाल करें।",
   noPicture: "एक तस्वीर चुनें, या यह हिस्सा हटा दें।",
-  notHere: "यह यहाँ नहीं चलेगा।",
+  notHere: "इसका इस्तेमाल यहाँ नहीं किया जा सकता।",
   number: "एक संख्या लिखें।",
   option: "दिए गए विकल्पों में से एक चुनें।",
   phone: "फ़ोन नंबर लिखें।",
@@ -27,7 +27,7 @@ export const hi = translation<typeof en>()({
   tooMany: "ज़्यादा से ज़्यादा {most} रखें। अभी {has} हैं।",
   tooSmall: "यह {least} से कम नहीं हो सकता।",
   url: "वेब पता लिखें, जैसे https://example.com।",
-  wholeNumber: "पूरी संख्या लिखें।",
+  wholeNumber: "पूर्ण संख्या लिखें, बिना दशमलव के।",
   yes: "हाँ",
   no: "नहीं",
 });

@@ -5,7 +5,6 @@ import { acceptedFormats, refuseFormat } from "./site/format.ts";
 import type { Needs, Permission } from "./site/permissions.ts";
 import type { CollectionDefinition, Handlers, SiteDefinition } from "./site/site.ts";
 import type { Said, SiteTexts, Value } from "./texts/said.ts";
-import type { Text } from "./texts/text.ts";
 import type { OutgoingEmail } from "./wire/email.ts";
 import type { SitePaymentProvider } from "./wire/payment-provider.ts";
 import { StaffMoney, WireDate, WireImage, WireMoney, WireText } from "./wire/wire-schema.ts";
@@ -38,21 +37,9 @@ export const SaidSchema: Schema.Codec<Said> = Schema.Union([
   Several,
 ]);
 
-const OneText: Schema.Codec<Text> = Schema.Union([
-  Schema.String,
-  Schema.Struct({
-    zero: optional(Schema.String),
-    one: optional(Schema.String),
-    two: optional(Schema.String),
-    few: optional(Schema.String),
-    many: optional(Schema.String),
-    other: Schema.String,
-  }),
-]);
-export const SiteTextsSchema: Schema.Codec<SiteTexts> = Schema.Record(
-  Name,
-  Schema.Record(Name, OneText),
-);
+// SAFETY: `checkTexts` says in sentences what is wrong with them, before a release is prepared. A
+// schema would refuse the same with an error that nobody can use.
+export const SiteTextsSchema = Schema.Record(Name, Schema.Json) as Schema.Codec<SiteTexts>;
 
 export const PermissionSchema: Schema.Codec<Permission> = Schema.TemplateLiteral([
   Schema.String,

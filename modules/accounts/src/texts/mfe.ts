@@ -4,7 +4,7 @@ import type { en } from "./en.ts";
 
 export const mfe = translation<typeof en>()({
   "file.replace": "Ou finn met enn deza. Swazir enn lot pou ranplas li.",
-  none: "Sa paz-la pa existe",
+  none: "Sa paz-la pa egziste",
   noneWhy: "Sa sit-la pena kont.",
   signIn: "Konekte",
   signInLead: "Nou pou avoy ou enn kod par imel.",
@@ -21,9 +21,9 @@ export const mfe = translation<typeof en>()({
   over: "Sa finn pran tro letan, ouswa kod-la finn deza servi. Rekoumanse.",
   usedUp: "Finn ena tro boukou move kod. Demann enn nouvo.",
   notInvited:
-    "{email} pena kont isi. Zis dimounn ki finn invite kapav konekte, avek ladres kot invitasion-la finn al.",
+    "{email} pena kont isi. Zis dimounn ki finn invite kapav konekte, avek ladres kot invitasion-la finn ale.",
   codeTitle: "Met ou kod",
-  codeLead: "Nou finn avoy enn imel {email}. So kod marse pou {minutes} minit.",
+  codeLead: "Nou finn avoy enn imel lor {email}. So kod marse pou {minutes} minit.",
   code: "Kod",
   codeHelp: "8 sif. Si ou pa trouv imel-la, get dan spam.",
   codeWrong: "Sa pa kod ki dan dernie imel ki nou finn avoye.",
@@ -40,10 +40,10 @@ export const mfe = translation<typeof en>()({
   signedInAs: "Konekte kouma {email}",
   details: "Detay",
   name: "Nom",
-  nameTooLong: "Servi {most} karakter omaximem.",
+  nameTooLong: "Servi {most} karakter omaksimom.",
   save: "Anrezistre",
   saved: "Ou bann detay finn anrezistre.",
-  signingOut: "Dekonexion",
+  signingOut: "Dekoneksion",
   everywhereWhy:
     "Si ou ti konekte lor enn telefonn ouswa ordinater ki ou nepli ena, dekonekte partou.",
   everywhere: "Dekonekte partou",
@@ -53,12 +53,12 @@ export const mfe = translation<typeof en>()({
   deleteTitle: "Efas ou kont?",
   deleteWhy:
     "Sa efas kont {email} ek tou seki pou li, aster ek pou touletan. Personn pa kapav fer li revini.",
-  deletePaid: "Ou bann abonnman arete osi.",
+  deletePaid: "Ou bann labonnman arete osi.",
   deleteYes: "Efas pou touletan",
   deleteNo: "Gard mo kont",
   deleteAgain: "Konekte ankor avan",
   deleteAgainWhy:
-    "Ou ti konekte enn bon moman desela. Pou nou sir ki sa ou mem, konekte enn fwa ankor, apre ou kapav efas ou kont.",
+    "Ou ti konekte ena inpe letan. Pou nou sir ki sa oumem, konekte enn fwa ankor, apre ou kapav efas ou kont.",
   goOn: "Kontigne",
   "mail.code": "{code} se ou kod pou {site}",
   "mail.codeText":

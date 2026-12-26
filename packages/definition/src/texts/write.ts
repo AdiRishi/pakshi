@@ -57,7 +57,8 @@ function writeSentence({ key, values = {} }: Sentence, reader: Reader) {
       isolate(writeValue(values[name] ?? "", reader)),
     );
   }
-  // Saved by an earlier version, whose text is gone since.
+  // An earlier version may have saved it, and the text is gone since.
+  console.error(`Pakshi has no text "${key}".`);
   return key;
 }
 

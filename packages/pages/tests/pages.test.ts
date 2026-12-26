@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { palettesFor } from "../src/index.ts";
+import { inBold, palettesFor } from "../src/index.ts";
 
 /** The contrast of two colours, as https://www.w3.org/TR/WCAG22/#dfn-contrast-ratio has it. */
 function contrast(one: string, other: string) {
@@ -45,4 +45,12 @@ it("has one look for everybody on a site with one background, and two with a dar
   const two = palettesFor({ ...look, dark: { background: "#0c2121", accent: "#58dcb9" } });
   expect(two.light).toEqual(one.light);
   expect(two.dark).toMatchObject({ background: "#0c2121", accent: "#58dcb9" });
+});
+
+it("puts one part of a sentence in bold, and nothing if it isn't there", () => {
+  expect(inBold("Sent to a@b.example & on", "a@b.example").text).toBe(
+    "Sent to <strong>a@b.example</strong> &amp; on",
+  );
+  expect(inBold("Sent.", "a@b.example").text).toBe("Sent.");
+  expect(inBold("Sent.", "").text).toBe("Sent.");
 });

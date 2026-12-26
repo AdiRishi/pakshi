@@ -12,7 +12,7 @@ export const ar = translation<typeof en>()({
   discount: "خصم {code}",
   beforeDelivery: "قبل التوصيل",
   email: "البريد الإلكتروني",
-  emailHelp: "لإرسال الإيصال، ولإخبارك عندما يخرج طلبك أو يصبح جاهزًا.",
+  emailHelp: "لإرسال الإيصال، ولإخبارك عندما يُشحن طلبك أو يصبح جاهزًا.",
   emailWrong: "اكتب عنوان بريد إلكتروني، مثل asha@example.com.",
   name: "الاسم",
   phone: "رقم الهاتف",
@@ -34,7 +34,7 @@ export const ar = translation<typeof en>()({
   goOnWhy: "سترى المبلغ كاملًا قبل أن تدفع.",
   back: "العودة إلى سلتك",
   changed: "تغيّر شيء في طلبك منذ أن فتحت هذه الصفحة. يرجى مراجعته مجددًا.",
-  tooLittle: "مبلغ هذا الطلب أقل من أن يُدفع. أضف إليه شيئًا آخر.",
+  tooLittle: "قيمة هذا الطلب أقل من الحد الأدنى للدفع. أضف إليه منتجًا آخر.",
   gone: "لم نعد نبيع {thing}، لذلك ليس ضمن طلبك.",
   soldOut: "نفدت كمية {thing}، لذلك ليس ضمن طلبك.",
   fewer: {
@@ -70,5 +70,5 @@ export const ar = translation<typeof en>()({
   "mail.ready": "طلبك {number} جاهز",
   "mail.readyText": "مرحبًا {name}، طلبك {number} جاهز. يمكنك الحضور لاستلامه.",
   "mail.to": "سيصل إلى:",
-  "mail.track": "تابع مكانه:\n{link}",
+  "mail.track": "تتبّع طلبك:\n{link}",
 });
