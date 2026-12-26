@@ -71,6 +71,7 @@ catalog:
   marked: 18.4.4
   mime: 4.1.2
   parse5: 8.1.1
+  oxc-resolver: 11.25.0
   oxfmt: 0.83.0
   oxlint-tsgolint: 7.1.2000
   oxlint: 1.98.0

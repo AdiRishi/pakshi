@@ -21,6 +21,7 @@
     "@repo/definition": "workspace:*",
     "lightningcss": "catalog:",
     "miniflare": "catalog:",
+    "oxc-resolver": "catalog:",
     "postcss": "catalog:"
   },
   "devDependencies": {

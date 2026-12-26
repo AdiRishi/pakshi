@@ -25,8 +25,9 @@ const main = `import { greet } from "../handlers/greet";
 
 export default { fetch: greet, async scheduled() {} } satisfies ExportedHandler;
 `;
+const manifest = { type: "module", dependencies: { pakshi: "1.0.0" } };
 const app = {
-  "package.json": JSON.stringify({ type: "module", dependencies: { pakshi: "1.0.0" } }),
+  "package.json": JSON.stringify(manifest),
   "vite.config.ts": "export default { plugins: [cloudflare()] };\n",
   "cloudflare.config.ts": config(""),
   "src/server/main.ts": main,
@@ -77,6 +78,26 @@ it("adds Pakshi to an app without changing its files, and says what is left to d
     'import { school } from "../school";\n\nschool.on("form.submitted", {});\n',
   );
   expect((await pakshi("check")).stdout).toContain("Pakshi doesn't load src/handlers/emails.ts");
+});
+
+it("distinguishes aliases for the Pakshi site from aliases for the app's site configuration", async () => {
+  const { pakshi, read } = await openApp({
+    ...app,
+    "package.json": JSON.stringify({
+      ...manifest,
+      imports: { "#config/*": "./src/config/*.ts" },
+    }),
+    "tsconfig.json": JSON.stringify({ compilerOptions: { paths: { "@/*": ["./src/*"] } } }),
+    "src/config/site.ts": 'export const label = "Orchard";',
+    "src/handlers/title.ts": 'import { label } from "#config/site";\ndocument.title = label;',
+    "src/handlers/menu.ts": 'import { label } from "@/config/site";\ndocument.body.append(label);',
+    "src/handlers/emails.ts": 'import { site } from "@/site";\nsite.on("form.submitted", {});',
+  });
+  expect((await pakshi("add")).code).toBe(0);
+  const generated = await read("src/pakshi.gen.ts");
+  expect(generated).toContain('"./handlers/emails"');
+  expect(generated).not.toContain("handlers/title");
+  expect(generated).not.toContain("handlers/menu");
 });
 
 it("refuses an app that isn't on Cloudflare, and writes nothing", async () => {

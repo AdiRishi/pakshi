@@ -27,6 +27,7 @@
     "cf": "catalog:",
     "lightningcss": "catalog:",
     "miniflare": "catalog:",
+    "oxc-resolver": "catalog:",
     "postcss": "catalog:"
   },
   "devDependencies": {
