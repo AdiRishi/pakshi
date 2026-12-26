@@ -73,13 +73,11 @@ A file in `src/routes` is a page. Its name is its address, and `$slug` stands fo
 
 ```tsx title="src/routes/index.tsx"
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { seoHead } from "pakshi/react";
 
 import { openHome } from "../pages";
 
 export const Route = createFileRoute("/")({
   loader: () => openHome(),
-  head: ({ loaderData }) => seoHead(loaderData?.home.seo),
   component: Home,
 });
 
@@ -100,13 +98,12 @@ function Home() {
 
 ```tsx title="src/routes/news.$slug.tsx"
 import { createFileRoute } from "@tanstack/react-router";
-import { Image, RichText, seoHead } from "pakshi/react";
+import { Image, RichText } from "pakshi/react";
 
 import { openArticle } from "../pages";
 
 export const Route = createFileRoute("/news/$slug")({
   loader: ({ params }) => openArticle(params),
-  head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: Article,
 });
 

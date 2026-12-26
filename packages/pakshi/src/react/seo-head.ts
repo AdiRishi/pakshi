@@ -1,11 +1,15 @@
 import type { Seo } from "@repo/module/site";
 
-interface RouteHead {
+export interface RouteHead {
   meta: { title?: string; name?: string; property?: string; content?: string }[];
   links: { rel: string; href: string; hrefLang?: string }[];
 }
 
-/** For `head` in a route: the title, description, share picture and address that search engines and social media read, as in `head: ({ loaderData }) => seoHead(loaderData?.seo)`. */
+/**
+ * The title, description, share picture and address that search engines and social media read. The page
+ * of an entry has them by itself. This is for an entry at another address than its own:
+ * `head: ({ loaderData }) => seoHead(loaderData?.seo)`.
+ */
 export function seoHead(seo: Seo | undefined): RouteHead {
   if (!seo) return { meta: [], links: [] };
   const { title, description, image, url, languages } = seo;

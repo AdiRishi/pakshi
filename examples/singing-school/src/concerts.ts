@@ -18,7 +18,6 @@ export async function readConcert(slug: string) {
   const concert = await site.data.concerts.get({ slug }, { currency: await currencyOfVisitor() });
   if (!concert) throw notFound();
   return {
-    seo: concert.seo,
     slug: concert.slug,
     title: concert.title,
     tamil: concert.tamil,

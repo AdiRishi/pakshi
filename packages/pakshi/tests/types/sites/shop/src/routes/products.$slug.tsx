@@ -1,12 +1,11 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Image, RichText, seoHead, useAction } from "pakshi/react";
+import { Image, RichText, useAction } from "pakshi/react";
 import { useState } from "react";
 
 import { addToCart, openProduct } from "../shop";
 
 export const Route = createFileRoute("/products/$slug")({
   loader: ({ params }) => openProduct(params),
-  head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: ProductPage,
 });
 

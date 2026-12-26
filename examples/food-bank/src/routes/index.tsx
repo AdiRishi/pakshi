@@ -1,5 +1,4 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { seoHead } from "pakshi/react";
 
 import { showDay } from "../calendar";
 import { Bay } from "../components/shelf";
@@ -8,7 +7,6 @@ import { openHome } from "../functions/public";
 
 export const Route = createFileRoute("/")({
   loader: () => openHome(),
-  head: ({ loaderData }) => seoHead(loaderData?.info.seo),
   component: Home,
 });
 
