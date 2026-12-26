@@ -16,6 +16,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
+import type { FileOwner } from "../files.ts";
 import { Addresses } from "../serving/addresses.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { cleanName } from "./checks.ts";
@@ -23,14 +24,11 @@ import { cleanUpJob, keepFormer } from "./clean-up.ts";
 import { forgetFiles } from "./forget.ts";
 import { Stored, storedColumns } from "./library.ts";
 
-const Alt = Schema.Record(Schema.String, Schema.String);
-
 const { id: _, ...stored } = Stored.fields;
 const Row = Schema.Struct({
   ...stored,
   id: Schema.String,
   added_at: Schema.Int,
-  alt: Schema.fromJsonString(Alt),
   /** How many need it. An earlier version isn't one of them. */
   users: Schema.Int,
 });
@@ -55,19 +53,37 @@ export interface Medium {
   readonly focus: { readonly x: number; readonly y: number };
   readonly addedAt: number;
   /** What it shows, by language. A place that gets the file starts with this. */
-  readonly alt: typeof Alt.Type;
+  readonly alt: { readonly [language: string]: string };
   readonly isUsed: boolean;
 }
 
-export interface Former extends Pick<Medium, "url" | "name" | "type" | "bytes"> {
+export interface Former extends Pick<
+  Medium,
+  "id" | "url" | "name" | "type" | "bytes" | "width" | "height"
+> {
   /** Until then it can come back, and its old address opens it. */
   readonly until: number;
 }
 
+/**
+ * What somebody may see. A file that is only used in `others` isn't there for them. What isn't a
+ * collection, such as the emails, hides nothing.
+ */
+export interface Sight {
+  readonly theirs: readonly string[];
+  readonly others: readonly string[];
+}
+
 interface Wanted {
+  readonly sight: Sight;
   readonly search: string | null;
   readonly kind: keyof typeof kinds;
+  /** `undescribed` lacks a description in one of these languages. */
   readonly show: keyof typeof shows;
+  readonly languages: readonly string[];
+  /** Only what a field takes. */
+  readonly types?: readonly string[] | undefined;
+  readonly maxBytes?: number | undefined;
   readonly orderBy: keyof typeof orders;
   readonly limit?: number;
   readonly cursor: string | null;
@@ -75,6 +91,29 @@ interface Wanted {
 }
 
 type Change = Partial<Pick<Medium, "name" | "alt" | "focus">>;
+
+/** What whoever changes a file knows of it, and what else the same batch saves. */
+interface Knowing {
+  /** All that used it when they looked. Nothing changes if there is another one by now. */
+  readonly seen: readonly Pick<FileOwner, "collection" | "id">[];
+  readonly also: readonly Statement<object>[];
+}
+interface Exchange extends Knowing {
+  /** Only these collections may hold it. */
+  readonly users: readonly string[];
+}
+
+/**
+ * What another module saves when there is another file behind an ID, such as what it knows from
+ * listening to the last one.
+ */
+export const NewContents = Context.Reference<
+  (file: {
+    readonly id: string;
+    readonly name: string;
+    readonly type: string;
+  }) => Effect.Effect<readonly Statement<object>[], SqlError, Call>
+>("@repo/files/NewContents", { defaultValue: () => () => Effect.succeed([]) });
 
 const readAll = Schema.decodeUnknownEffect(Schema.Array(Row));
 
@@ -88,10 +127,21 @@ const kinds = {
 const shows = {
   all: "1",
   unused: `NOT ${isUsed}`,
-  undescribed: "f.width > 0 AND f.alt = '{}'",
+  undescribed: `f.width > 0 AND EXISTS (SELECT 1 FROM json_each(?) l
+    WHERE NOT EXISTS (SELECT 1 FROM json_each(f.alt) a WHERE a.key = l.value))`,
 };
+const usedIn = `EXISTS (SELECT 1 FROM files_used u WHERE u.file_id = f.id
+  AND u.collection IN (SELECT value FROM json_each(?)))`;
+const isSeen = `(${usedIn} OR NOT ${usedIn})`;
+const seenBy = ({ theirs, others }: Sight) => ({
+  text: isSeen,
+  values: [JSON.stringify(theirs), JSON.stringify(others)],
+});
 const orders = { newest: "f.added_at", largest: "f.bytes" };
-const columnsHere = `f.id, f.added_at, f.alt, ${isUsed} AS users, ${columnsOf("f")}`;
+const columnsHere = `f.id, f.added_at, ${isUsed} AS users, ${columnsOf("f")}`;
+
+const writeAlt = (alt: Medium["alt"]) =>
+  JSON.stringify(Object.fromEntries(Object.entries(alt).filter(([, words]) => words.trim())));
 
 /** The files of the website, for staff. */
 export class Shelf extends Context.Service<
@@ -107,26 +157,36 @@ export class Shelf extends Context.Service<
     >;
     /** How much room all of it takes, with what somebody replaced lately. */
     readonly size: Effect.Effect<{ readonly files: number; readonly bytes: number }, SqlError>;
+    /** With what it was in the last 30 days, the latest first. */
     readonly find: (
       id: string,
-    ) => Effect.Effect<Medium & { readonly former: Former | null }, Refusal | SqlError>;
-    readonly change: (id: string, change: Change) => Effect.Effect<void, Refusal | SqlError>;
+      sight: Sight,
+    ) => Effect.Effect<Medium & { readonly former: readonly Former[] }, Refusal | SqlError>;
+    readonly change: (
+      id: string,
+      change: Change,
+      knowing: Knowing,
+    ) => Effect.Effect<void, Refusal | SqlError>;
     /**
      * Puts another file behind the ID, for everything that names it. `by` is an upload that nothing
-     * uses yet. Only `users` may hold the file, which are the names of collections.
+     * uses yet, and `alt` says what it shows.
      */
     readonly replace: (
       id: string,
-      by: string,
-      users: readonly string[],
-    ) => Effect.Effect<void, Refusal | SqlError>;
+      next: Pick<Medium, "alt"> & { readonly by: string },
+      exchange: Exchange,
+    ) => Effect.Effect<void, Refusal | SqlError, Call>;
     /** Puts back what it was before. What it is now can come back in the same way. */
     readonly bringBack: (
       id: string,
-      users: readonly string[],
-    ) => Effect.Effect<void, Refusal | SqlError>;
+      former: string,
+      exchange: Exchange,
+    ) => Effect.Effect<void, Refusal | SqlError, Call>;
     /** Deletes files that nothing needs. Earlier versions lose them. */
-    readonly remove: (ids: readonly string[]) => Effect.Effect<void, Refusal | SqlError, Call>;
+    readonly remove: (
+      ids: readonly string[],
+      sight: Sight,
+    ) => Effect.Effect<void, Refusal | SqlError, Call>;
   }
 >()("@repo/files/Shelf") {}
 
@@ -136,7 +196,7 @@ const make = Effect.gen(function* () {
   const addresses = yield* Addresses;
   const jobs = yield* Jobs;
 
-  const readRows = (text: string, values: readonly (string | number)[]) =>
+  const readRows = (text: string, values: readonly string[]) =>
     SqlSchema.findAll({
       Request: Schema.Void,
       Result: Row,
@@ -146,15 +206,16 @@ const make = Effect.gen(function* () {
     Request: Schema.String,
     Result: FormerRow,
     execute: (id) => sql`SELECT ${sql.literal(columnsOf("f"))}, replaced_at FROM files_former f
-      WHERE file_id = ${id} ORDER BY replaced_at DESC LIMIT 1`,
+      WHERE file_id = ${id} ORDER BY replaced_at DESC, object`,
   });
   const findFormer = (id: string) =>
-    readFormer(id).pipe(
-      Effect.map(([row]) => row),
-      Effect.catchTag("SchemaError", Effect.die),
-    );
-  const findRow = Effect.fnUntraced(function* (id: string) {
-    const [row] = yield* readRows("WHERE f.id = ? AND f.in_library", [id]);
+    readFormer(id).pipe(Effect.catchTag("SchemaError", Effect.die));
+  const findRow = Effect.fnUntraced(function* (id: string, sight?: Sight) {
+    const seen = sight ? seenBy(sight) : { text: "1", values: [] };
+    const [row] = yield* readRows(`WHERE f.id = ? AND f.in_library AND ${seen.text}`, [
+      id,
+      ...seen.values,
+    ]);
     return row ?? (yield* staffRefusal("not_found", forStaff.said("media.gone")));
   });
   const toMedium = ({ id, name, type, bytes, width, height, alt, ...row }: typeof Row.Type) => ({
@@ -174,20 +235,30 @@ const make = Effect.gen(function* () {
   /** Runs statements that no colleague may come between. */
   const change = (statements: readonly Statement<object>[]) =>
     batch(statements).pipe(
-      Effect.catchTag("RuleBroken", ({ rule }) =>
-        rule === "media.used" || rule === "media.held"
+      Effect.catchTag("RuleBroken", ({ rule }) => {
+        if (rule === "media.gone") return staffRefusal("not_found", forStaff.said(rule));
+        return rule === "media.used" || rule === "media.held"
           ? staffRefusal("in_use", forStaff.said(rule))
-          : staffRefusal("condition", forStaff.said("media.changed")),
-      ),
+          : staffRefusal("condition", forStaff.said("media.changed"));
+      }),
+    );
+
+  const isStillSeen = (id: string, seen: Knowing["seen"]) =>
+    guard(
+      "media.changed",
+      sql`SELECT 1 FROM files_used WHERE file_id = ${id} AND NOT is_weak
+        AND (collection, owner_id) NOT IN (SELECT value ->> 0, value ->> 1 FROM json_each(
+          ${JSON.stringify(seen.map((owner) => [owner.collection, owner.id]))}))`,
     );
 
   /** What the file is now becomes the former one, and it gets these bytes, address and name. */
   const exchange = Effect.fnUntraced(function* (
     { id, object }: typeof Row.Type,
     next: Omit<typeof FormerRow.Type, "replaced_at">,
-    { users, taken }: { readonly users: readonly string[]; readonly taken: Statement<object> },
+    { users, seen, also, taken }: Exchange & { readonly taken: Statement<object> },
   ) {
     const now = yield* Clock.currentTimeMillis;
+    const others = yield* (yield* NewContents)({ id, name: next.name, type: next.type });
     const former = sql.literal(storedColumns);
     yield* change([
       guard(
@@ -195,6 +266,7 @@ const make = Effect.gen(function* () {
         sql`SELECT 1 FROM files_used WHERE file_id = ${id}
           AND collection NOT IN (SELECT value FROM json_each(${JSON.stringify(users)}))`,
       ),
+      isStillSeen(id, seen),
       guard(
         "media.changed",
         sql`SELECT 1 WHERE NOT EXISTS (
@@ -206,24 +278,58 @@ const make = Effect.gen(function* () {
       guard("media.changed", sql`SELECT 1 WHERE changes() <> 1`),
       sql`UPDATE files SET object = ${next.object}, public_id = ${next.public_id},
         name = ${next.name}, type = ${next.type}, bytes = ${next.bytes}, width = ${next.width},
-        height = ${next.height}, focus_x = ${next.focus_x}, focus_y = ${next.focus_y}
-        WHERE id = ${id}`,
+        height = ${next.height}, focus_x = ${next.focus_x}, focus_y = ${next.focus_y},
+        alt = ${writeAlt(next.alt)} WHERE id = ${id}`,
+      ...others,
+      ...also,
     ]);
   });
 
   return Shelf.of({
-    list: Effect.fn("Shelf.list")(function* ({ search, kind, show, orderBy, ...page }) {
+    list: Effect.fn("Shelf.list")(function* ({
+      sight,
+      search,
+      kind,
+      show,
+      languages,
+      types,
+      maxBytes,
+      orderBy,
+      ...page
+    }) {
       const words = search?.trim();
-      const text = [
-        "f.in_library",
-        kinds[kind],
-        shows[show],
-        ...(words ? ["(instr(lower(f.name), lower(?)) OR instr(lower(f.alt), lower(?)))"] : []),
-      ].join(" AND ");
+      const conditions: readonly { readonly text: string; readonly values?: readonly string[] }[] =
+        [
+          { text: "f.in_library" },
+          seenBy(sight),
+          { text: kinds[kind] },
+          { text: shows[show], values: show === "undescribed" ? [JSON.stringify(languages)] : [] },
+          ...(types
+            ? [
+                {
+                  text: "f.type IN (SELECT value FROM json_each(?))",
+                  values: [JSON.stringify(types)],
+                },
+              ]
+            : []),
+          ...(maxBytes === undefined ? [] : [{ text: `f.bytes <= ${Math.floor(maxBytes)}` }]),
+          ...(words
+            ? [
+                {
+                  text: `(instr(lower(f.name), lower(?)) OR EXISTS (
+                  SELECT 1 FROM json_each(f.alt) a WHERE instr(lower(a.value), lower(?))))`,
+                  values: [words, words],
+                },
+              ]
+            : []),
+        ];
       const { rows, ...found } = yield* readPage<object>({
         columns: columnsHere,
         from: "files f",
-        where: { text, values: words ? [words, words] : [] },
+        where: {
+          text: conditions.map(({ text }) => text).join(" AND "),
+          values: conditions.flatMap(({ values = [] }) => values),
+        },
         order: [
           { value: orders[orderBy], is: "number", direction: "desc" },
           { value: "f.id", is: "text", direction: "desc" },
@@ -231,7 +337,7 @@ const make = Effect.gen(function* () {
         limit: yield* checkLimit(page.limit),
         cursor: page.cursor,
         total: page.total,
-        list: ["media", words ?? null, kind, show, orderBy],
+        list: ["media", words ?? null, kind, show, orderBy, types ?? null, maxBytes ?? null],
       }).pipe(Effect.provideService(Database, database));
       return { ...found, items: (yield* Effect.orDie(readAll(rows))).map(toMedium) };
     }),
@@ -244,61 +350,70 @@ const make = Effect.gen(function* () {
       ([size = { files: 0, bytes: 0 }]) => size,
     ),
 
-    find: Effect.fn("Shelf.find")(function* (id) {
-      const medium = toMedium(yield* findRow(id));
-      const former = yield* findFormer(id);
-      return {
-        ...medium,
-        former: former
-          ? {
-              url: addresses.makePublic(former),
-              name: former.name,
-              type: former.type,
-              bytes: former.bytes,
-              until: former.replaced_at + keepFormer,
-            }
-          : null,
-      };
+    find: Effect.fn("Shelf.find")(function* (id, sight) {
+      const medium = toMedium(yield* findRow(id, sight));
+      const former = (yield* findFormer(id)).map((row) => ({
+        id: row.object,
+        url: addresses.makePublic(row),
+        name: row.name,
+        type: row.type,
+        bytes: row.bytes,
+        width: row.width,
+        height: row.height,
+        until: row.replaced_at + keepFormer,
+      }));
+      return { ...medium, former };
     }),
 
-    change: Effect.fn("Shelf.change")(function* (id, { name, alt, focus }) {
+    change: Effect.fn("Shelf.change")(function* (id, { name, alt, focus }, { seen, also }) {
       const row = yield* findRow(id);
-      const written = Object.entries(alt ?? row.alt).filter(([, words]) => words.trim());
-      yield* sql`UPDATE files SET name = ${name === undefined ? row.name : cleanName(name)},
-        alt = ${JSON.stringify(Object.fromEntries(written))},
-        focus_x = ${focus?.x ?? row.focus_x}, focus_y = ${focus?.y ?? row.focus_y}
-        WHERE id = ${id} AND in_library`;
+      yield* change([
+        isStillSeen(id, seen),
+        sql`UPDATE files SET name = ${name === undefined ? row.name : cleanName(name)},
+          alt = ${writeAlt(alt ?? row.alt)},
+          focus_x = ${focus?.x ?? row.focus_x}, focus_y = ${focus?.y ?? row.focus_y}
+          WHERE id = ${id} AND in_library`,
+        ...also,
+      ]);
     }),
 
-    replace: Effect.fn("Shelf.replace")(function* (id, by, users) {
+    replace: Effect.fn("Shelf.replace")(function* (id, { by, alt }, options) {
       const row = yield* findRow(id);
       const [next] = yield* readRows("WHERE f.id = ? AND NOT f.in_library", [by]);
       if (!next) return yield* staffRefusal("not_found", forStaff.said("media.noUpload"));
-      if (next.width > 0 !== row.width > 0)
-        return yield* staffRefusal(
-          "invalid",
-          forStaff.said(row.width > 0 ? "media.needsPicture" : "media.needsDocument"),
-        );
-      yield* exchange(row, next, {
-        users,
-        taken: sql`DELETE FROM files WHERE id = ${by}
+      yield* exchange(
+        row,
+        { ...next, alt },
+        {
+          ...options,
+          taken: sql`DELETE FROM files WHERE id = ${by}
           AND NOT EXISTS (SELECT 1 FROM files_used WHERE file_id = files.id)`,
-      });
+        },
+      );
     }),
 
-    bringBack: Effect.fn("Shelf.bringBack")(function* (id, users) {
+    bringBack: Effect.fn("Shelf.bringBack")(function* (id, wanted, options) {
       const row = yield* findRow(id);
-      const former = yield* findFormer(id);
+      const former = (yield* findFormer(id)).find(({ object }) => object === wanted);
       if (!former) return yield* staffRefusal("not_found", forStaff.said("media.noFormer"));
       yield* exchange(row, former, {
-        users,
+        ...options,
         taken: sql`DELETE FROM files_former WHERE object = ${former.object}`,
       });
     }),
 
-    remove: Effect.fn("Shelf.remove")(function* (ids) {
-      const these = sql`(SELECT value FROM json_each(${JSON.stringify(ids)}))`;
+    remove: Effect.fn("Shelf.remove")(function* (ids, sight) {
+      const list = JSON.stringify(ids);
+      const these = sql`(SELECT value FROM json_each(${list}))`;
+      const seen = seenBy(sight);
       yield* change([
+        guard(
+          "media.gone",
+          sql.unsafe<object>(
+            `SELECT 1 FROM files f WHERE f.id IN (SELECT value FROM json_each(?)) AND NOT ${seen.text}`,
+            [list, ...seen.values],
+          ),
+        ),
         guard(
           "media.used",
           sql`SELECT 1 FROM files_used WHERE file_id IN ${these} AND NOT is_weak`,

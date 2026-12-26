@@ -1,10 +1,12 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
-import type { Json, StoredFile, StoredImage } from "@repo/definition/wire";
+import type { Json } from "@repo/definition/wire";
+import type { Accepts, DescribedFile } from "@repo/files";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { amountsOf, keptAmounts } from "../money.ts";
-import { changeParts, partsIn } from "../text/rich-text.ts";
+import { changeLinks, changeParts, linkedFile, linkedFiles, partsIn } from "../text/rich-text.ts";
+import { acceptsOf, anImage, anyFile } from "./accepts.ts";
 import { keyOf } from "./keys.ts";
 import { fallbackOf, fromScalar, isOptional, textOf } from "./scalars.ts";
 import type { Stored, Values } from "./values.ts";
@@ -21,11 +23,13 @@ const readLines = Schema.Array(
 export const readTranscript = orNothing(Schema.Tuple([Schema.String, readLines, Schema.String]));
 export const readItems = orNothing(Schema.Array(Schema.JsonObject));
 
-export type FoundFile = StoredFile & Pick<StoredImage, "width" | "height" | "focus">;
+export type FoundFile = Omit<DescribedFile, "isInLibrary">;
 
 export interface FileUse {
   readonly id: string;
   readonly private: boolean;
+  /** What else could stand here. Anything can be the end of a link. */
+  readonly accepts: Accepts;
   /** What a picture shows, as somebody described it here. */
   readonly alt?: string;
 }
@@ -36,7 +40,9 @@ export const storedOr = (name: string, field: FieldDefinition, stored: Stored): 
 
 const pictureUse = (value: Json, isPrivate: boolean): readonly FileUse[] => {
   const [id, alt] = readImage(value) ?? [];
-  return id === undefined ? [] : [{ id, private: isPrivate, ...(alt !== undefined && { alt }) }];
+  return id === undefined
+    ? []
+    : [{ id, private: isPrivate, accepts: anImage, ...(alt !== undefined && { alt }) }];
 };
 
 /** The files that these values name. */
@@ -49,16 +55,18 @@ export function filesIn(fields: Fields, stored: Stored, isPrivate = false): read
       itemsIn(field, value).flatMap((item) => filesIn(item.fields, item.values, hidden));
     switch (field.kind) {
       case "file":
-        return [{ id: textOf(value), private: hidden }];
+        return [{ id: textOf(value), private: hidden, accepts: acceptsOf(field) }];
       case "image":
         return pictureUse(value, hidden);
       case "transcript":
-        return [{ id: readTranscript(value)?.[0] ?? "", private: hidden }];
+        return [{ id: readTranscript(value)?.[0] ?? "", private: hidden, accepts: anyFile }];
       case "richText":
         return [
           ...partsIn(documentIn(value)).flatMap((part) => {
             return part.type === "image" ? pictureUse(part.attrs.image, hidden) : [];
           }),
+          // A link has the public address, wherever it stands.
+          ...linkedFiles(documentIn(value)).map((id) => ({ id, private: false, accepts: anyFile })),
           ...inItems(),
         ];
       default:
@@ -108,10 +116,18 @@ export function itemsIn(field: FieldDefinition, value: Json): readonly Inside[] 
   }
 }
 
-/** A picture in wire form. */
-export const describeImage = ({ id, url, width, height, focus }: FoundFile, alt: string): Json => ({
-  $image: { id, url, alt, width, height, focus: { ...focus } },
-});
+/**
+ * A picture in wire form. Where the place doesn't say what it shows, the library does, in the first
+ * of these languages that it has.
+ */
+export const describeImage = (
+  { id, url, width, height, focus, alt }: FoundFile,
+  own: string,
+  languages: readonly string[] = [],
+): Json => {
+  const said = [own, ...languages.map((one) => alt[one] ?? "")].find((one) => one.trim()) ?? "";
+  return { $image: { id, url, alt: said, width, height, focus: { ...focus } } };
+};
 
 interface Decoding {
   readonly withPrivate: boolean;
@@ -120,7 +136,9 @@ interface Decoding {
    * text is always there, as the site's types say.
    */
   readonly whole: boolean;
-  readonly fileOf: (use: FileUse) => FoundFile | undefined;
+  /** For visitors, who get the description of the library where the page has none of its own. */
+  readonly languages?: readonly string[];
+  readonly fileOf: (use: Pick<FileUse, "id" | "private">) => FoundFile | undefined;
   /**
    * The currency in which a price is read, for a page. A price that has no amount in it comes in
    * the first currency of its field that it has one in. Without it, a price has every amount that is
@@ -136,18 +154,24 @@ export function decode(
   options: Decoding,
   isPrivate = false,
 ): Values {
-  const { withPrivate, whole, fileOf } = options;
+  const { withPrivate, whole, languages, fileOf } = options;
 
   const decodeImage = (value: Json, hidden: boolean): Json => {
     const [id = "", alt = ""] = readImage(value) ?? [];
     const file = fileOf({ id, private: hidden });
-    return file ? describeImage(file, alt) : null;
+    return file ? describeImage(file, alt, languages) : null;
   };
   const decodeFile = (id: string, hidden: boolean): Json => {
     const file = fileOf({ id, private: hidden });
     if (!file) return null;
     const { url, name, type, bytes } = file;
     return { $stored: { id, url, name, type, bytes } };
+  };
+  /** A file that is gone leaves the words of its link. */
+  const addressOf = (link: string) => {
+    const id = linkedFile(link);
+    if (id === undefined) return link;
+    return fileOf({ id, private: false })?.url;
   };
   const decodeInside = (fields: Fields, values: Stored, hidden: boolean) =>
     decode(fields, values, { ...options, whole: true }, hidden);
@@ -156,7 +180,7 @@ export function decode(
     value: Json,
     hidden: boolean,
   ) =>
-    changeParts(value, ({ type, attrs }) =>
+    changeParts(changeLinks(value, addressOf), ({ type, attrs }) =>
       type === "image"
         ? { image: decodeImage(attrs.image, hidden) }
         : { ...attrs, values: decodeInside(blocks[attrs.block] ?? {}, attrs.values, hidden) },

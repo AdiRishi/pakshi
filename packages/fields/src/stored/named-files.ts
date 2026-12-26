@@ -2,7 +2,7 @@ import type { Json } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { changeParts, partsIn } from "../text/rich-text.ts";
+import { changeLinks, changeParts, linkedFile, linkedFiles, partsIn } from "../text/rich-text.ts";
 import { textOf } from "./scalars.ts";
 import type { Stored } from "./values.ts";
 
@@ -11,6 +11,8 @@ const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 /** What a key such as `photo:image` says that its value is. */
 const kindIn = (key: string) => key.split(":")[1] ?? "";
 const firstOf = (value: Json) => textOf(Array.isArray(value) ? value[0] : value);
+
+const documentOf = (value: Json) => (Array.isArray(value) ? (value[0] ?? null) : null);
 
 /** Whether the value under this key can name files. */
 export const canNameFiles = (key: string) =>
@@ -29,9 +31,12 @@ export function namedFiles(stored: Stored): readonly string[] {
       case "file":
         return [firstOf(value)];
       case "richText":
-        return partsIn(Array.isArray(value) ? (value[0] ?? null) : null).flatMap((part) =>
-          part.type === "image" ? [firstOf(part.attrs.image)] : namedFiles(part.attrs.values),
-        );
+        return [
+          ...partsIn(documentOf(value)).flatMap((part) =>
+            part.type === "image" ? [firstOf(part.attrs.image)] : namedFiles(part.attrs.values),
+          ),
+          ...linkedFiles(documentOf(value)),
+        ];
       case "list":
       case "blocks":
         return (Array.isArray(value) ? value : []).flatMap((item: Json) =>
@@ -62,7 +67,10 @@ export function withoutFiles(stored: Stored, gone: ReadonlySet<string>): Stored 
               : attrs
             : { ...attrs, values: withoutFiles(attrs.values, gone) },
         );
-        return [cleaned, ...rest];
+        const unlinked = changeLinks(cleaned, (link) =>
+          gone.has(linkedFile(link) ?? "") ? undefined : link,
+        );
+        return [unlinked, ...rest];
       }
       case "list":
       case "blocks":

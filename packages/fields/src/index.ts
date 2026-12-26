@@ -24,6 +24,7 @@ export {
   storedOr,
 } from "./stored/decode.ts";
 export { encode } from "./stored/encode.ts";
+export { misfit } from "./stored/accepts.ts";
 export {
   type Filtered,
   type Test,

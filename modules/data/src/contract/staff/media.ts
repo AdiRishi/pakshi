@@ -25,7 +25,7 @@ const Medium = Schema.Struct({
   height: Schema.Int,
   focus: Focus,
   addedAt: Time,
-  /** A place that gets the picture starts with this, and can say something else. */
+  /** What a page says that has no description of its own for the picture. */
   alt: Alt,
   isUsed: Schema.Boolean,
 });
@@ -34,7 +34,8 @@ const id = Schema.String;
 
 /**
  * The pictures and files of the website, which stay until staff delete them. Those of records,
- * orders, forms and private fields aren't here.
+ * orders, forms and private fields aren't here. One that is only on pages which somebody may not read
+ * isn't there for them either.
  */
 export const mediaCalls = [
   call("media.list", {
@@ -44,6 +45,9 @@ export const mediaCalls = [
       kind: Schema.Literals(["all", "picture", "recording", "document"]),
       show: Schema.Literals(["all", "unused", "undescribed"]),
       orderBy: Schema.Literals(["newest", "largest"]),
+      /** Only what a field takes. */
+      types: Schema.optionalKey(Schema.Array(Schema.String)),
+      maxBytes: Schema.optionalKey(Schema.Finite),
     },
     output: Schema.Struct({
       ...pageOf(Medium),
@@ -57,13 +61,17 @@ export const mediaCalls = [
     input: { id },
     output: Schema.Struct({
       medium: Medium,
-      /** What it was before somebody replaced it. */
-      former: Schema.NullOr(
+      /** What it was before somebody replaced it, the latest first. */
+      former: Schema.Array(
         Schema.Struct({
+          /** For `media.bring_back`. */
+          id: Schema.String,
           url: Schema.String,
           name: Schema.String,
           type: Schema.String,
           bytes: Schema.Int,
+          width: Schema.Int,
+          height: Schema.Int,
           /** Until then it can come back, and links to it still work. */
           until: Time,
         }),
@@ -74,10 +82,12 @@ export const mediaCalls = [
           id: Schema.String,
           title: Schema.String,
           state: Schema.Literals(["online", "planned", "draft", "deleted"]),
-          /** What the picture shows there. `null` for all languages together. */
+          /** What the page says itself that it shows. `null` for all languages together. */
           alt: Schema.Array(
             Schema.Struct({ language: Schema.NullOr(Schema.String), text: Schema.String }),
           ),
+          /** Whether a place there says what the library says. */
+          follows: Schema.Boolean,
         }),
       ),
       /** How many others this person may not see. */
@@ -86,8 +96,14 @@ export const mediaCalls = [
       isHeld: Schema.Boolean,
       /** Whether an earlier version of an entry has it, which loses it with the file. */
       isInVersions: Schema.Boolean,
-      /** Whether this person may replace it, or bring the former one back. */
-      canReplace: Schema.Boolean,
+      /** Whether this person may change it, replace it, or bring a former one back. */
+      canChange: Schema.Boolean,
+      /** What fits all the places that have it, for one that replaces it. */
+      accepts: Schema.Struct({
+        image: Schema.Boolean,
+        types: Schema.NullOr(Schema.Array(Schema.String)),
+        maxMb: Schema.NullOr(Schema.Finite),
+      }),
     }),
     staff,
     reads: true,
@@ -99,6 +115,11 @@ export const mediaCalls = [
     staff,
     thing: "medium",
   }),
+  /**
+   * All of it counts at once on every page. So whoever may publish does it if the website shows the
+   * file, plans to, or somebody has asked for a review of a page with it. The same is true for
+   * `media.replace` and `media.bring_back`.
+   */
   call("media.change", {
     input: { id, name: Schema.NonEmptyString, alt: Alt, focus: Focus },
     output: Schema.Null,
@@ -107,16 +128,20 @@ export const mediaCalls = [
   }),
   /**
    * Puts a file that somebody has just uploaded in the place of this one, wherever the website uses
-   * it. A picture takes the place of a picture. Whoever can publish may do it if the website shows
-   * the file, plans to, or somebody has asked for a review of a page with it.
+   * it. It has to fit all of those places, and the refusal names the first that it doesn't fit.
    */
   call("media.replace", {
-    input: { id, by: id },
+    input: { id, by: id, /** What the new one shows. */ alt: Alt },
     output: Schema.Null,
     staff,
     thing: "medium",
   }),
-  call("media.bring_back", { input: { id }, output: Schema.Null, staff, thing: "medium" }),
+  call("media.bring_back", {
+    input: { id, former: Schema.String },
+    output: Schema.Null,
+    staff,
+    thing: "medium",
+  }),
   /** `in_use` if a page needs one of them, also a draft or a deleted one that can come back. */
   call("media.delete", {
     input: { ids: Schema.Array(id).check(Schema.isMinLength(1), Schema.isMaxLength(100)) },

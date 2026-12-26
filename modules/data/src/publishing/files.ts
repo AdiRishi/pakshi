@@ -1,10 +1,71 @@
-import { filesIn, namedFiles } from "@repo/fields";
-import { Files } from "@repo/files";
+import { filesIn, inside, namedFiles, problemAt, refuseProblems } from "@repo/fields";
+import { type Accepts, Files } from "@repo/files";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { type Collection, fieldsOf } from "../schema/layout.ts";
 import type { Draft, EntryName } from "./draft.ts";
+
+interface Place {
+  readonly id: string;
+  readonly private: boolean;
+  readonly accepts: Accepts;
+  /** The field that has it. The texts for search engines have none. */
+  readonly field?: string;
+}
+
+/** Each place of a draft that has a file, as the site's definition is now. */
+export const placesOf = (
+  { definition }: Collection,
+  { shared, languages, seo }: Draft,
+): readonly Place[] => [
+  ...[shared, ...Object.values(languages)].flatMap((values) =>
+    Object.entries(fieldsOf(definition)).flatMap(([field, one]) =>
+      filesIn({ [field]: one }, values).map((use) => ({ ...use, field })),
+    ),
+  ),
+  ...Object.values(seo).flatMap(({ image }) =>
+    image ? [{ id: image[0], private: false, accepts: { image: true } }] : [],
+  ),
+];
+
+/**
+ * Refuses a file that somebody has kept for something else: for a record, a form or a private field.
+ * On a page, everybody could open it. `before` is the draft that this one changes.
+ */
+export const refuseKeptFiles = Effect.fnUntraced(function* (
+  collection: Collection,
+  entry: string,
+  before: Draft,
+  draft: Draft,
+) {
+  const keyOf = ({ id, private: isPrivate }: Place) => `${isPrivate} ${id}`;
+  const known = new Set(placesOf(collection, before).map(keyOf));
+  const added = placesOf(collection, draft).filter((place) => place.id && !known.has(keyOf(place)));
+  if (!added.length) return;
+  const files = yield* Files;
+  const ids = [...new Set(added.map(({ id }) => id))];
+  const found = yield* files.describe(ids, { private: false });
+  const users = Map.groupBy(yield* files.usersOf(ids), ({ file }) => file);
+  const isKept = ({ id, private: isPrivate }: Place) => {
+    const file = found.get(id);
+    const owners = users.get(id) ?? [];
+    if (!file || file.isInLibrary || !owners.length) return false;
+    const isOwn = owners.every(
+      ({ owner }) => owner.collection === collection.name && owner.id.startsWith(`${entry}/`),
+    );
+    // Subtitles are never in the library, and an earlier version can give them back.
+    if (isOwn && (isPrivate || file.type === subtitles)) return false;
+    return !(isPrivate && owners.every(({ owner }) => owner.collection === collection.name));
+  };
+  const problems = added.filter(isKept).map(({ field }) =>
+    problemAt(inside([], field ?? "seo", (field && fieldsOf(collection.definition)[field]) || {}), {
+      is: "file gone",
+    }),
+  );
+  yield* refuseProblems(collection.name, problems);
+});
+const subtitles = "text/vtt";
 
 /** The files that a draft or a version names, in any language and for any release. */
 export const filesOfDraft = ({ shared, languages, seo }: Draft) => {

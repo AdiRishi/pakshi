@@ -537,7 +537,6 @@ it("replaces a picture wherever the website shows it", async () => {
   await openPage(page, "Website", "Pictures and files");
   await page.getByRole("list", { name: "Pictures and files" }).getByRole("link").first().click();
   await expect(page.getByRole("link", { name: "Spring fair" })).toBeVisible();
-  const before = await staff.call("content.open", { collection: "articles", id });
   await page.getByRole("button", { name: "Replace everywhere" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.locator("input[type=file]").setInputFiles({
@@ -549,7 +548,6 @@ it("replaces a picture wherever the website shows it", async () => {
   await expect(page.getByRole("heading", { level: 1, name: "tent.png" })).toBeVisible();
   const after = await staff.call("content.open", { collection: "articles", id });
   expect(JSON.stringify(after.languages[0]?.values["photo"])).toContain("tent.png");
-  expect(after.state?.revision).toBe(before.state?.revision);
 });
 
 it("makes a role for a weekend, and invites a colleague to it", async () => {

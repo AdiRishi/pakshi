@@ -23,6 +23,14 @@ export interface FileOwner {
   readonly isWeak?: boolean;
 }
 
+/** A file as it is shown. */
+export interface DescribedFile extends StoredFile, Pick<StoredImage, "width" | "height" | "focus"> {
+  /** What a picture shows, by language, for a place that doesn't say it itself. */
+  readonly alt: { readonly [language: string]: string };
+  /** Whether it belongs to the website, and to no record, form or private field. */
+  readonly isInLibrary: boolean;
+}
+
 /** Photos and documents that staff and visitors upload. */
 export class Files extends Context.Service<
   Files,
@@ -91,10 +99,8 @@ export class Files extends Context.Service<
     readonly describe: (
       ids: readonly string[],
       options: { readonly private: boolean },
-    ) => Effect.Effect<
-      ReadonlyMap<string, StoredFile & Pick<StoredImage, "width" | "height" | "focus">>,
-      SqlError,
-      Call
-    >;
+    ) => Effect.Effect<ReadonlyMap<string, DescribedFile>, SqlError, Call>;
+    /** The IDs of the files whose public address these links are, now or before a replacement. */
+    readonly idsAt: (links: readonly string[]) => Effect.Effect<ReadonlyMap<string, string>>;
   }
 >()("@repo/files/Files") {}

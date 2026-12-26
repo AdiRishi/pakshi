@@ -63,6 +63,12 @@ const describeDraft = Effect.fnUntraced(function* (collection: Collection, draft
       ...(written.image ? [{ id: written.image[0], private: false }] : []),
     ]),
   );
+  const pictures = inEach.flatMap(({ stored, written }) => [
+    ...filesIn(fields, stored)
+      .filter((use) => use.accepts.image && !use.private)
+      .map(({ id }) => id),
+    ...(written.image ? [written.image[0]] : []),
+  ]);
   const pictureOf = (image: readonly [string, string] | undefined): Json => {
     const file = image && fileOf({ id: image[0], private: false });
     return image && file ? describeImage(file, image[1]) : null;
@@ -73,6 +79,7 @@ const describeDraft = Effect.fnUntraced(function* (collection: Collection, draft
     languages: inEach.map(({ language, stored, written }) => {
       const shown = decode(fields, withoutHidden(collection, stored, language), {
         ...forVisitors,
+        languages: [language, known[0]],
         fileOf,
       });
       const own = seoFrom(collection, shown);
@@ -91,6 +98,12 @@ const describeDraft = Effect.fnUntraced(function* (collection: Collection, draft
         },
       };
     }),
+    described: Object.fromEntries(
+      pictures.flatMap((id) => {
+        const file = fileOf({ id, private: false });
+        return file ? [[id, file.alt]] : [];
+      }),
+    ),
     titles: yield* titlesAndNames(yield* (yield* Collections).forStaff, references, known[0]),
   };
 });

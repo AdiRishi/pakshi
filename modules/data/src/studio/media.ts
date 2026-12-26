@@ -1,6 +1,7 @@
-import { permissionOn, type Verb } from "@repo/definition";
-import { filesIn } from "@repo/fields";
-import { Files, Shelf } from "@repo/files";
+import { labelOf, permissionOn, type Verb } from "@repo/definition";
+import type { Said } from "@repo/definition/texts";
+import { filesIn, misfit } from "@repo/fields";
+import { type Accepts, Files, Shelf, type Sight } from "@repo/files";
 import { Call, Database, mayDo, staffRefusal, type ReadThing } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -9,36 +10,53 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { StaffInput } from "../contract/staff.ts";
 import { Draft } from "../publishing/draft.ts";
+import { placesOf } from "../publishing/files.ts";
+import { readOnline } from "../publishing/online.ts";
 import { isAsked } from "../publishing/review.ts";
+import { stepOf } from "../publishing/step.ts";
 import { valuesIn } from "../publishing/values-in.ts";
 import { Collections } from "../schema/collections.ts";
-import { fieldsOf } from "../schema/layout.ts";
+import { fieldsOf, type ShownCollection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { readersClock, titleOfValues } from "../titles/title.ts";
 import { isForContent } from "./find.ts";
 
-/** The names of all content, with those that this person may use in this way. */
+/** All content, and whether this person may use any of it in this way. */
 const contentFor = Effect.fnUntraced(function* (verb: Verb) {
   const { staff } = yield* Call;
   const all = [...(yield* (yield* Collections).all).values()].filter(isForContent);
   const names = all.map(({ name }) => name);
+  return { names, isTheirs: names.some((name) => mayDo(staff, permissionOn(name, verb))) };
+});
+
+/** A file that only pages have which this person may not read isn't there for them. */
+const readSight = Effect.gen(function* () {
+  const { staff } = yield* Call;
+  const names = [...(yield* (yield* Collections).all).keys()];
+  const reads = (name: string) => mayDo(staff, permissionOn(name, "read"));
   return {
-    names,
-    theirs: new Set(names.filter((name) => mayDo(staff, permissionOn(name, verb)))),
-  };
+    theirs: names.filter(reads),
+    others: names.filter((name) => !reads(name)),
+  } satisfies Sight;
 });
 
 const notTheirs = () => staffRefusal("not_allowed", forStaff.said("media.notYours"));
 
 const check = Effect.fnUntraced(function* (verb: Verb) {
   const content = yield* contentFor(verb);
-  return content.theirs.size ? content : yield* notTheirs();
+  return content.isTheirs ? content.names : yield* notTheirs();
 });
 
+const DraftText = Schema.fromJsonString(Draft);
 const Row = Schema.Struct({
   collection: Schema.String,
   id: Schema.String,
-  draft: Schema.fromJsonString(Draft),
+  draft: DraftText,
+  planned: Schema.NullOr(DraftText),
+  /** The languages in which visitors see it. */
+  live: Schema.fromJsonString(Schema.Array(Schema.String)),
+  /** All that decides who may change what it shows. */
+  standing: Schema.String,
   isDeleted: Schema.BooleanFromBit,
   isPlanned: Schema.BooleanFromBit,
   isAsked: Schema.BooleanFromBit,
@@ -50,6 +68,11 @@ const readOwner = (owner: string) => {
     /^(.*)\/(draft|planned|online|version)(?:\/[^/]*)?$/u.exec(owner) ?? [];
   return { id, part };
 };
+
+const standingOf = (alias: string) =>
+  `json_array(${["revision", "live", "publish_at", "review", "deleted_at"]
+    .map((column) => `${alias}.${column}`)
+    .join(", ")})`;
 
 /** The entries that need a file. */
 const usesOf = Effect.fnUntraced(function* (file: string, content: readonly string[]) {
@@ -66,7 +89,9 @@ const usesOf = Effect.fnUntraced(function* (file: string, content: readonly stri
   const rows = yield* SqlSchema.findAll({
     Request: Schema.Void,
     Result: Row,
-    execute: () => sql`SELECT e.collection, e.id, e.draft, e.deleted_at IS NOT NULL AS "isDeleted",
+    execute: () => sql`SELECT e.collection, e.id, e.draft, e.planned,
+        (SELECT json_group_array(key) FROM json_each(e.live)) AS live,
+        ${sql.literal(standingOf("e"))} AS standing, e.deleted_at IS NOT NULL AS "isDeleted",
         e.publish_at IS NOT NULL AS "isPlanned",
         coalesce(e.${sql.literal(isAsked)}, 0) AS "isAsked"
       FROM json_each(${`[${needed.map(([key]) => key).join()}]`}) w CROSS JOIN pakshi_entries e
@@ -78,6 +103,7 @@ const usesOf = Effect.fnUntraced(function* (file: string, content: readonly stri
       parts: parts.get(JSON.stringify([row.collection, row.id])) ?? new Set<string>(),
     })),
     isHeld: users.some((user) => !isOfContent(user)),
+    seen: users.map(({ owner }) => owner),
     isInVersions: users.some(({ owner }) => owner.isWeak),
   };
 });
@@ -91,48 +117,105 @@ function stateOf({ isDeleted, isPlanned, parts }: Use) {
 
 export const listMedia = Effect.fn("media.list")(function* (input: StaffInput<"media.list">) {
   yield* check("read");
+  const { languages } = (yield* Call).release.definition;
   const shelf = yield* Shelf;
-  return { ...(yield* shelf.list(input)), size: yield* shelf.size };
+  const found = yield* shelf.list({ ...input, languages, sight: yield* readSight });
+  return { ...found, size: yield* shelf.size };
 });
 
-export const openMedium = Effect.fn("media.open")(function* ({ id }: StaffInput<"media.open">) {
-  const { names, theirs } = yield* check("read");
-  const { former, ...medium } = yield* (yield* Shelf).find(id);
-  const { entries, isHeld, isInVersions } = yield* usesOf(id, names);
-  const { languages } = (yield* Call).release.definition;
+/** The places of an entry that have a file: in its draft, in its plan and on the website. */
+const placesIn = Effect.fnUntraced(function* (use: Use, file: string) {
+  const collection = (yield* (yield* Collections).all).get(use.collection);
+  if (!collection) return [];
+  const drafts = [
+    ...(use.parts.has("draft") ? [use.draft] : []),
+    ...(use.parts.has("planned") && use.planned ? [use.planned] : []),
+    ...(use.parts.has("online") ? [yield* readOnline(use, use.live)] : []),
+  ];
+  return drafts.flatMap((draft) => placesOf(collection, draft)).filter(({ id }) => id === file);
+});
+
+/** What a page is called, for somebody who may read it. */
+const nameOfUse = Effect.fnUntraced(function* (use: Use) {
+  const { staff, release } = yield* Call;
+  const [first] = release.definition.languages;
   const collections = yield* (yield* Collections).forStaff;
-  const clock = yield* readersClock;
-  const seen = entries.filter(({ collection }) => theirs.has(collection));
-  const uses = yield* Effect.forEach(seen, (use) =>
+  const collection = collections.get(use.collection);
+  if (!collection || !mayDo(staff, permissionOn(use.collection, "read"))) return undefined;
+  const values = valuesIn(collection, use.draft, first, first);
+  const title = yield* titleOfValues(
+    collections,
+    use.collection,
+    values,
+    first,
+    yield* readersClock,
+  );
+  return title || labelOf(collection.name, collection.definition);
+});
+/** The same inside a sentence. */
+const sayUse = (use: Use) =>
+  Effect.map(nameOfUse(use), (title) =>
+    title === undefined ? forStaff.said("media.hiddenPage") : forStaff.said("quoted", { title }),
+  );
+
+/** How the pictures of a draft are described on the page itself, by language if that matters. */
+function descriptionsIn(collection: ShownCollection, { shared, languages }: Draft, file: string) {
+  const fields = fieldsOf(collection.definition);
+  return [[null, shared] as const, ...Object.entries(languages)].flatMap(([language, values]) =>
+    filesIn(fields, values).flatMap(({ id, alt }) =>
+      id === file && alt !== undefined ? [{ language, text: alt.trim() }] : [],
+    ),
+  );
+}
+
+export const openMedium = Effect.fn("media.open")(function* ({ id }: StaffInput<"media.open">) {
+  const names = yield* check("read");
+  const { former, ...medium } = yield* (yield* Shelf).find(id, yield* readSight);
+  const { entries, isHeld, isInVersions } = yield* usesOf(id, names);
+  const collections = yield* (yield* Collections).forStaff;
+  const uses = yield* Effect.forEach(entries, (use) =>
     Effect.gen(function* () {
+      const title = yield* nameOfUse(use);
       const collection = collections.get(use.collection);
-      if (!collection) return [];
-      const { shared, languages: own } = use.draft;
-      const fields = fieldsOf(collection.definition);
-      const described = [[null, shared] as const, ...Object.entries(own)].flatMap(
-        ([language, values]) =>
-          filesIn(fields, values).flatMap(({ id: file, alt = "" }) =>
-            file === id && alt.trim() ? [{ language, text: alt.trim() }] : [],
-          ),
-      );
-      const values = valuesIn(collection, use.draft, languages[0], languages[0]);
-      const title = yield* titleOfValues(collections, use.collection, values, languages[0], clock);
+      if (title === undefined || !collection) return [];
+      const described = descriptionsIn(collection, use.draft, id);
       return [
-        { collection: use.collection, id: use.id, title, state: stateOf(use), alt: described },
+        {
+          collection: use.collection,
+          id: use.id,
+          title,
+          state: stateOf(use),
+          alt: described.filter(({ text }) => text),
+          follows: described.some(({ text }) => !text),
+        },
       ];
     }),
   );
+  const places = (yield* Effect.forEach(entries, (use) => placesIn(use, id))).flat();
   return {
     medium,
     former,
     uses: uses.flat(),
-    hidden: entries.length - seen.length,
+    hidden: entries.length - uses.flat().length,
     isHeld,
     isInVersions,
-    canReplace:
-      !isHeld && (yield* contentFor("edit")).theirs.size > 0 && (yield* mayReplace(entries)),
+    canChange: (yield* contentFor("edit")).isTheirs && (yield* mayChange(entries)),
+    accepts: allOf(places.map(({ accepts }) => accepts)),
   };
 });
+
+/** What fits all of them. */
+function allOf(places: readonly Accepts[]) {
+  const types = places.flatMap((one) => (one.types ? [one.types] : []));
+  const sizes = places.flatMap(({ maxMb }) => maxMb ?? []);
+  return {
+    image: places.some(({ image }) => image),
+    types: types.length
+      ? (types[0] ?? []).filter((one) => types.every((all) => all.includes(one)))
+      : null,
+    maxMb: sizes.length ? Math.min(...sizes) : null,
+  };
+}
 
 export const addMedia = Effect.fn("media.add")(function* ({ ids }: StaffInput<"media.add">) {
   yield* check("edit");
@@ -144,17 +227,8 @@ export const addMedia = Effect.fn("media.add")(function* ({ ids }: StaffInput<"m
   return null;
 });
 
-export const changeMedium = Effect.fn("media.change")(function* ({
-  id,
-  ...change
-}: StaffInput<"media.change">) {
-  yield* check("edit");
-  yield* (yield* Shelf).change(id, change);
-  return null;
-});
-
 /** What visitors see, or soon could without another look, changes only through somebody who publishes. */
-const mayReplace = Effect.fnUntraced(function* (entries: readonly Use[]) {
+const mayChange = Effect.fnUntraced(function* (entries: readonly Use[]) {
   const { staff } = yield* Call;
   return entries.every((use) => {
     const isSeen = stateOf(use) === "online" || use.parts.has("planned") || use.isAsked;
@@ -162,42 +236,104 @@ const mayReplace = Effect.fnUntraced(function* (entries: readonly Use[]) {
   });
 });
 
-const checkEverywhere = Effect.fnUntraced(function* (id: string) {
-  const { names } = yield* check("edit");
-  const { entries } = yield* usesOf(id, names);
-  return (yield* mayReplace(entries))
-    ? names
-    : yield* staffRefusal("not_allowed", forStaff.said("media.needsPublish"));
+/**
+ * Finds a file for whoever may change it wherever it is used. `tellPages` gives each of the pages
+ * another revision, so that whoever has one open looks at it before they publish it.
+ */
+const findToChange = Effect.fnUntraced(function* (id: string) {
+  const names = yield* check("edit");
+  const medium = yield* (yield* Shelf).find(id, yield* readSight);
+  const { entries, seen } = yield* usesOf(id, names);
+  if (!(yield* mayChange(entries)))
+    return yield* staffRefusal("not_allowed", forStaff.said("media.needsPublish"));
+  const { sql, guard } = yield* Database;
+  const tellPages = Effect.fnUntraced(function* (did: "replace" | "change") {
+    const pages = JSON.stringify(entries.map((use) => [use.collection, use.id, use.standing]));
+    const step = yield* stepOf(`${did}_${medium.width > 0 ? "picture" : "file"}`);
+    return [
+      // One of them can go online in this moment, and then it takes somebody who may publish.
+      guard(
+        "media.changed",
+        sql`SELECT 1 FROM json_each(${pages}) p WHERE NOT EXISTS (
+          SELECT 1 FROM pakshi_entries e WHERE e.collection = p.value ->> 0
+            AND e.id = p.value ->> 1 AND ${sql.literal(standingOf("e"))} = p.value ->> 2)`,
+      ),
+      sql<object>`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, last_step = ${step}
+        WHERE (collection, id) IN
+          (SELECT value ->> 0, value ->> 1 FROM json_each(${pages}))`,
+    ];
+  });
+  return { medium, entries, seen, users: names, tellPages };
+});
+
+export const changeMedium = Effect.fn("media.change")(function* ({
+  id,
+  ...change
+}: StaffInput<"media.change">) {
+  const { seen, tellPages } = yield* findToChange(id);
+  yield* (yield* Shelf).change(id, change, { seen, also: yield* tellPages("change") });
+  return null;
+});
+
+/** Refuses a file that one of the pages couldn't have, and names the first of them. */
+const checkFits = Effect.fnUntraced(function* (
+  id: string,
+  next: Parameters<typeof misfit>[0],
+  entries: readonly Use[],
+) {
+  for (const use of entries)
+    for (const { accepts } of yield* placesIn(use, id)) {
+      const why = misfit(next, accepts);
+      if (!why) continue;
+      const page = yield* sayUse(use);
+      const says = {
+        picture: () => forStaff.said("media.needsPicture", { page }),
+        type: () =>
+          forStaff.said("media.needsType", { page, types: { oneOf: accepts.types ?? [] } }),
+        size: () => forStaff.said("media.tooLarge", { page, size: accepts.maxMb ?? 0 }),
+      }[why];
+      return yield* staffRefusal("invalid", says());
+    }
 });
 
 export const replaceMedium = Effect.fn("media.replace")(function* ({
   id,
   by,
+  alt,
 }: StaffInput<"media.replace">) {
-  const names = yield* checkEverywhere(id);
-  yield* (yield* Shelf).replace(id, by, names);
+  const { entries, users, seen, tellPages } = yield* findToChange(id);
+  const next = (yield* (yield* Files).describe([by], { private: false })).get(by);
+  if (next) yield* checkFits(id, next, entries);
+  yield* (yield* Shelf).replace(
+    id,
+    { by, alt },
+    { users, seen, also: yield* tellPages("replace") },
+  );
   return null;
 });
 
 export const bringBackMedium = Effect.fn("media.bring_back")(function* ({
   id,
+  former,
 }: StaffInput<"media.bring_back">) {
-  const names = yield* checkEverywhere(id);
-  yield* (yield* Shelf).bringBack(id, names);
+  const { medium, entries, users, seen, tellPages } = yield* findToChange(id);
+  const next = medium.former.find((one) => one.id === former);
+  if (next) yield* checkFits(id, next, entries);
+  yield* (yield* Shelf).bringBack(id, former, { users, seen, also: yield* tellPages("replace") });
   return null;
 });
 
 export const deleteMedia = Effect.fn("media.delete")(function* ({
   ids,
 }: StaffInput<"media.delete">) {
-  yield* check("edit");
+  const names = yield* check("edit");
   const shelf = yield* Shelf;
   yield* shelf
-    .remove(ids)
+    .remove(ids, yield* readSight)
     .pipe(
       Effect.catchTag("Refusal", (refusal) =>
         refusal.code === "in_use"
-          ? Effect.flatMap(whoNeeds(ids), Effect.fail)
+          ? Effect.flatMap(whoNeeds(ids, names), Effect.fail)
           : Effect.fail(refusal),
       ),
     );
@@ -206,23 +342,19 @@ export const deleteMedia = Effect.fn("media.delete")(function* ({
 
 const mostNamed = 5;
 /** Names the pages, so that staff know where to take the file out. */
-const whoNeeds = Effect.fnUntraced(function* (ids: readonly string[]) {
-  const titles: string[] = [];
+const whoNeeds = Effect.fnUntraced(function* (ids: readonly string[], names: readonly string[]) {
+  const pages = new Map<string, Said>();
   for (const id of ids) {
-    if (titles.length >= mostNamed) break;
-    const { uses } = yield* openMedium({ id });
-    titles.push(...uses.map(({ title }) => title));
+    if (pages.size >= mostNamed) break;
+    for (const use of (yield* usesOf(id, names)).entries) {
+      const page = yield* sayUse(use);
+      pages.set(JSON.stringify(page), page);
+    }
   }
   return staffRefusal(
     "in_use",
-    titles.length
-      ? forStaff.said("media.usedBy", {
-          titles: {
-            all: [...new Set(titles)]
-              .slice(0, mostNamed)
-              .map((title) => forStaff.said("quoted", { title })),
-          },
-        })
+    pages.size
+      ? forStaff.said("media.usedBy", { titles: { all: [...pages.values()].slice(0, mostNamed) } })
       : forStaff.said("media.used"),
   );
 });
@@ -234,13 +366,16 @@ const readNames = Schema.decodeUnknownOption(
   }),
 );
 
+/** The operation has asked already whether this person sees the file. */
+const everywhere: Sight = { theirs: [], others: [] };
+
 /** A file of the library for the activity log, or several. */
 export const mediumThing: ReadThing<Shelf> = Effect.fnUntraced(function* (input) {
   const { id, ids = [] } = Option.getOrUndefined(readNames(input)) ?? {};
   const { languages } = (yield* Call).release.definition;
   const shelf = yield* Shelf;
   return yield* Effect.forEach(id === undefined ? ids : [id], (one) =>
-    shelf.find(one).pipe(
+    shelf.find(one, everywhere).pipe(
       Effect.map(({ name, alt, focus }) => ({
         kind: "medium",
         id: one,

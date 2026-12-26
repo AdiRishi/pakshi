@@ -17,7 +17,7 @@ import { findCollection } from "../schema/collections.ts";
 import { type Collection, fieldsOf, isContent } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { compareWithLive, isSameIn, Live } from "./changed.ts";
-import { filesOfDraft, keepInLibrary, ownerOf } from "./files.ts";
+import { filesOfDraft, keepInLibrary, ownerOf, refuseKeptFiles } from "./files.ts";
 import { summaryOf } from "./summary.ts";
 import { valuesIn, withChanges } from "./values-in.ts";
 
@@ -178,7 +178,9 @@ export const saveDraft = Effect.fn("data.saveDraft")(function* (input: ToSave) {
     });
   const { id, revision } = input;
   const entry = revision === null ? undefined : { ...(yield* findEntry(input)), revision };
-  const draft = yield* writeInto(collection, entry?.draft ?? emptyDraft, input);
+  const before = entry?.draft ?? emptyDraft;
+  const draft = yield* writeInto(collection, before, input);
+  yield* refuseKeptFiles(collection, id, before, draft);
   return yield* storeDrafts(collection, [{ id, draft, before: entry }]);
 });
 

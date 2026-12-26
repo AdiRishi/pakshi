@@ -8,7 +8,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { Files } from "../files.ts";
 import { cleanPicture, readPicture } from "../pictures/image.ts";
-import { Addresses } from "../serving/addresses.ts";
+import { Addresses, publicIdIn } from "../serving/addresses.ts";
 import { checkFile, cleanName, megabyte, mostImageMb } from "./checks.ts";
 import { cleanUpJob } from "./clean-up.ts";
 import { forgetFiles, isUnused } from "./forget.ts";
@@ -25,10 +25,12 @@ export const Stored = Schema.Struct({
   height: Schema.Int,
   focus_x: Schema.Finite,
   focus_y: Schema.Finite,
+  /** What it shows, by language. */
+  alt: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
 });
 /** The columns of that, which a former file has too. */
 export const storedColumns =
-  "object, public_id, name, type, bytes, width, height, focus_x, focus_y";
+  "object, public_id, name, type, bytes, width, height, focus_x, focus_y, alt";
 
 /** The subtitles of a day-long film are smaller than this. */
 const mostTextBytes = 5 * megabyte;
@@ -48,8 +50,8 @@ const make = Effect.gen(function* () {
 
   const readStored = SqlSchema.findAll({
     Request: Schema.fromJsonString(Schema.Array(Schema.String)),
-    Result: Stored,
-    execute: (ids) => sql`SELECT id, ${sql.literal(storedColumns)} FROM files
+    Result: Schema.Struct({ ...Stored.fields, in_library: Schema.BooleanFromBit }),
+    execute: (ids) => sql`SELECT id, in_library, ${sql.literal(storedColumns)} FROM files
       WHERE id IN (SELECT value FROM json_each(${ids}))`,
   });
 
@@ -171,7 +173,7 @@ const make = Effect.gen(function* () {
       if (!ids.length) return new Map();
       const rows = yield* readStored(ids).pipe(Effect.catchTag("SchemaError", Effect.die));
       const described = yield* Effect.forEach(rows, (row) => {
-        const { id, name, type, bytes, width, height, focus_x: x, focus_y: y } = row;
+        const { id, name, type, bytes, width, height, focus_x: x, focus_y: y, alt } = row;
         const url = options.private
           ? addresses.makePrivate(row, call)
           : Effect.succeed(addresses.makePublic(row));
@@ -184,9 +186,26 @@ const make = Effect.gen(function* () {
           width,
           height,
           focus: { x, y },
+          alt,
+          isInLibrary: row.in_library,
         }));
       });
       return new Map(described.map((file) => [file.id, file]));
+    }),
+
+    idsAt: Effect.fnUntraced(function* (links) {
+      const named = links.flatMap((link) => {
+        const publicId = publicIdIn(link);
+        return publicId === undefined ? [] : [{ link, publicId }];
+      });
+      if (!named.length) return new Map();
+      const found = yield* sql<{ link: string; id: string }>`
+        SELECT l.value ->> 'link' AS link, coalesce(f.id, o.file_id) AS id
+        FROM json_each(${JSON.stringify(named)}) l
+          LEFT JOIN files f ON f.public_id = l.value ->> 'publicId'
+          LEFT JOIN files_former o ON o.public_id = l.value ->> 'publicId'
+        WHERE coalesce(f.id, o.file_id) IS NOT NULL`.pipe(Effect.orDie);
+      return new Map(found.map(({ link, id }) => [link, id]));
     }),
   });
 });

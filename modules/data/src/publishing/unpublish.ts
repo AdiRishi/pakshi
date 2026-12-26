@@ -54,6 +54,12 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
       ownerOf.online(input),
       left.length ? filesOfDraft(yield* readOnline(input, left)) : [],
     ),
+    // A colleague can take the other languages offline in this moment.
+    files.forgetUnnamed(
+      collection.name,
+      sql`SELECT ${ownerOf.online(input).id} AS owner, '' AS names FROM pakshi_entries
+        WHERE collection = ${collection.name} AND id = ${input.id} AND live = '{}'`,
+    ),
     ...(yield* (yield* PublishedChanges)(
       sql`SELECT ${collection.name} AS collection, ${input.id} AS id`,
     )),

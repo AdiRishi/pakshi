@@ -41,6 +41,8 @@ export function partsIn(document: Json): readonly Part[] {
 const readMarks = Schema.decodeUnknownOption(
   Schema.Struct({ marks: Schema.Array(Schema.JsonObject) }),
 );
+const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
+const readAttributes = (attrs: Json | undefined) => Option.getOrElse(readObject(attrs), () => ({}));
 const readAddress = Schema.decodeUnknownOption(Schema.Struct({ href: Schema.String }));
 
 /**
@@ -56,6 +58,43 @@ export function linksIn(document: Json): readonly string[] {
       .map(({ attrs }) => Option.getOrUndefined(readAddress(attrs))?.href ?? ""),
     ...(Option.getOrUndefined(readHolder(document))?.content ?? []).flatMap(linksIn),
   ];
+}
+
+const toFile = "pakshi-file:";
+/** How a text keeps a link to a stored file. */
+export const linkTo = (id: string) => `${toFile}${id}`;
+/** The file that a kept link opens, or `undefined` for any other link. */
+export const linkedFile = (link: string) =>
+  link.startsWith(toFile) ? link.slice(toFile.length) : undefined;
+
+/** The files that the links of a kept document open. */
+export const linkedFiles = (document: Json): readonly string[] =>
+  linksIn(document).flatMap((link) => linkedFile(link) ?? []);
+
+/**
+ * The same document with other addresses for its links. One that gets none is no link any more, and
+ * its words stay.
+ */
+export function changeLinks(document: Json, change: (link: string) => string | undefined): Json {
+  const changeMark = (mark: { readonly [name: string]: Json }) => {
+    const link = mark.type === "link" ? Option.getOrUndefined(readAddress(mark.attrs)) : undefined;
+    if (!link) return [mark];
+    const href = change(link.href);
+    return href === undefined ? [] : [{ ...mark, attrs: { ...readAttributes(mark.attrs), href } }];
+  };
+  const visit = (node: Json): Json => {
+    if (Option.isSome(readPart(node))) return node;
+    const whole = Option.getOrUndefined(readObject(node));
+    if (!whole) return node;
+    const marks = Option.getOrUndefined(readMarks(node))?.marks;
+    const content = Option.getOrUndefined(readHolder(node))?.content;
+    return {
+      ...whole,
+      ...(marks && { marks: marks.flatMap(changeMark) }),
+      ...(content && { content: content.map(visit) }),
+    };
+  };
+  return visit(document);
 }
 
 /**

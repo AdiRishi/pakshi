@@ -19,7 +19,7 @@ export const migrations: Migrations = [
       object TEXT PRIMARY KEY, file_id TEXT NOT NULL REFERENCES files (id),
       public_id TEXT NOT NULL UNIQUE, name TEXT NOT NULL, type TEXT NOT NULL, bytes INTEGER NOT NULL,
       width INTEGER NOT NULL, height INTEGER NOT NULL, focus_x REAL NOT NULL, focus_y REAL NOT NULL,
-      replaced_at INTEGER NOT NULL) STRICT`,
+      alt TEXT NOT NULL, replaced_at INTEGER NOT NULL) STRICT`,
     `CREATE INDEX files_former_of ON files_former (file_id, replaced_at)`,
     /* A weak use keeps a file from the nightly clean-up, and doesn't stop staff from deleting it. */
     `CREATE TABLE files_used (

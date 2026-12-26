@@ -38,6 +38,10 @@ const worksFor = 3_600_000;
 const pathOf = (id: string, name: string) =>
   `/pakshi/files/${id}/${name.replaceAll(/[^\w.-]+/gu, "-").slice(-80)}`;
 
+/** Which file a link opens, whatever it was called when somebody copied it. */
+export const publicIdIn = (link: string) =>
+  /^(?:https?:\/\/[^/]+)?\/pakshi\/files\/([\w-]+)\//u.exec(link)?.[1];
+
 /** Everything that the browser can prove, the strongest first. A guest who signs in stays a guest. */
 const holdersOf = ({ visitor, staff }: Call["Service"]) => [
   ...(staff ? [`staff:${staff.id}`] : []),

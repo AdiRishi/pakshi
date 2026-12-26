@@ -28,10 +28,11 @@ export const noFiles = Layer.merge(
     readPart: () => Effect.undefined,
     use: () => [],
     forget: () => nobody("Nothing is deleted for good"),
-    forgetUnnamed: () => nobody("Nothing is deleted for good"),
+    forgetUnnamed: (_, owners) => owners,
     erase: () => Effect.succeed([]),
     keep: () => nobody("Nobody uploads"),
     usersOf: () => Effect.succeed([]),
     describe: () => Effect.succeed(new Map()),
+    idsAt: () => Effect.succeed(new Map()),
   }),
 );

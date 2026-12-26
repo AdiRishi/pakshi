@@ -53,36 +53,37 @@ const tidyJob = call("data.tidy", { input: {}, output: Schema.Void });
 const DataJobs = calls(publishJob, notifyJob, tidyJob, forgetJob);
 
 /** Content, singles, records and forms: everything in `data` of a site. */
-export const dataModule: Module<Accounts | Database | Collections | Files | Shelf | Site | Studio> = {
-  id: "data",
-  migrations: dataMigrations,
-  backup: { without: ["pakshi_previews"] },
-  calls: DataCalls,
-  staff: DataStaffCalls,
-  jobs: DataJobs,
-  prepare,
-  goesLive: () => foldEmails,
-  leavesBehind,
-  finds: findCollections,
-  chooses: {
-    "records.list": choosing(RecordsAsked, chooseRecords),
-    "content.list": choosing(EntriesAsked, chooseEntries),
-  },
-  waits: findWaiting,
-  attention: dataAttention,
-  emails: [formEmail],
-  explainJob: explainDataJob,
-  things: {
-    entry: entryThing,
-    collection: collectionThing,
-    report: reportThing,
-    records: recordsThing,
-    medium: mediumThing,
-  },
-  schedules: ({ timeZone }) => [
-    { name: "data.tidy", job: tidyJob._tag, payload: {}, cron: "20 3 * * *", timeZone },
-  ],
-};
+export const dataModule: Module<Accounts | Database | Collections | Files | Shelf | Site | Studio> =
+  {
+    id: "data",
+    migrations: dataMigrations,
+    backup: { without: ["pakshi_previews"] },
+    calls: DataCalls,
+    staff: DataStaffCalls,
+    jobs: DataJobs,
+    prepare,
+    goesLive: () => foldEmails,
+    leavesBehind,
+    finds: findCollections,
+    chooses: {
+      "records.list": choosing(RecordsAsked, chooseRecords),
+      "content.list": choosing(EntriesAsked, chooseEntries),
+    },
+    waits: findWaiting,
+    attention: dataAttention,
+    emails: [formEmail],
+    explainJob: explainDataJob,
+    things: {
+      entry: entryThing,
+      collection: collectionThing,
+      report: reportThing,
+      records: recordsThing,
+      medium: mediumThing,
+    },
+    schedules: ({ timeZone }) => [
+      { name: "data.tidy", job: tidyJob._tag, payload: {}, cron: "20 3 * * *", timeZone },
+    ],
+  };
 
 type Services =
   | Database

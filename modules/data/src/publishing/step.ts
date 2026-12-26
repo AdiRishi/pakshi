@@ -5,7 +5,17 @@ import * as Schema from "effect/Schema";
 
 /** What somebody did last to where an entry stands. "due" is a plan whose time came. */
 export const LastStep = Schema.Struct({
-  did: Schema.Literals(["publish", "due", "unpublish", "schedule", "unschedule"]),
+  did: Schema.Literals([
+    "publish",
+    "due",
+    "unpublish",
+    "schedule",
+    "unschedule",
+    "replace_picture",
+    "replace_file",
+    "change_picture",
+    "change_file",
+  ]),
   /** Nobody if it was the site's own code or a plan. */
   by: Schema.NullOr(Schema.Struct({ id: Schema.String, name: Schema.String })),
   at: Schema.Int,

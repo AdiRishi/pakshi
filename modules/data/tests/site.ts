@@ -103,10 +103,13 @@ function filesInMemory() {
                   width: 40,
                   height: 30,
                   focus: { x: 0.5, y: 0.5 },
+                  alt: {},
+                  isInLibrary: false,
                 },
               ]),
             ),
           ),
+        idsAt: () => Effect.succeed(new Map()),
       }),
     ),
   );
