@@ -1,5 +1,6 @@
 {
 "number": 1,
+"why": "The first one.",
 "parts": {
 "GET /deploy/backup": {"input":{"shape":{"type":"object","additionalProperties":true},"names":{}},"output":{"shape":{"anyOf":[{"type":"object","properties":{"version":{"type":"string"},"migrations":{"type":"object","additionalProperties":{"type":"integer"}},"rules":{"type":"object","properties":{"without":{"type":"array","items":{"type":"string"}},"files":{"type":"array","items":{"type":"string"}},"afterwards":{"type":"array","items":{"type":"string"}},"withoutKey":{"type":"array","items":{"type":"string"}}},"required":["without","files","afterwards","withoutKey"],"additionalProperties":true}},"required":["version","migrations","rules"],"additionalProperties":true}]},"names":{}}},
 "GET /deploy/backup/files": {"input":{"shape":{"type":"object","additionalProperties":true},"names":{}},"output":{"shape":{"anyOf":[{"type":"array","items":{"type":"object","properties":{"key":{"type":"string"},"bytes":{"type":"integer"}},"required":["key","bytes"],"additionalProperties":true}}]},"names":{}}},

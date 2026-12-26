@@ -20,10 +20,14 @@ export interface Promised {
   readonly asks: string;
   /** Such as "Runtime". */
   readonly answers: string;
-  /** Of this version, and the oldest one that it still works with. */
-  readonly number: { readonly now: number; readonly oldest: number };
-  /** What to do for a change that breaks somebody. */
-  readonly raise: string;
+  /** Why each number is another one than that before it. How many there are is the number of now. */
+  readonly reasons: readonly string[];
+  /** The oldest number with which this version still works. */
+  readonly oldest: number;
+  /** The newest one that anybody outside can have. */
+  readonly released: number;
+  /** The file that has all three. */
+  readonly numbers: string;
   readonly parts: { readonly [name: string]: Part };
   /** What another contract promises already. Here it counts as anything. */
   readonly apart?: Schema.Top;
@@ -67,6 +71,7 @@ export const partsOf = (groups: readonly AnyCalls[]) =>
 
 interface Written {
   readonly number: number;
+  readonly why: string;
   readonly parts: {
     readonly [name: string]: { readonly input?: Described; readonly output?: Described };
   };
@@ -110,12 +115,13 @@ function leaveOut({ shape, names }: Described, apart: Shape): Described {
   };
 }
 
-function describeAll({ number, parts, apart }: Promised): Written {
+function describeAll({ reasons, parts, apart }: Promised): Written {
   const without = apart && describe(apart).shape;
   const inWords = (schema: Schema.Top) =>
     without ? leaveOut(describe(schema), without) : describe(schema);
   return {
-    number: number.now,
+    number: reasons.length,
+    why: reasons.at(-1) ?? "",
     parts: Object.fromEntries(
       Object.entries(parts)
         .toSorted(([one], [other]) => (one < other ? -1 : 1))
@@ -128,8 +134,8 @@ function describeAll({ number, parts, apart }: Promised): Written {
 }
 
 /** Each part has one line, so that a pull request shows which ones have changed. */
-const textOf = ({ number, parts }: Written) =>
-  `{\n"number": ${number},\n"parts": {\n${Object.entries(parts)
+const textOf = ({ number, why, parts }: Written) =>
+  `{\n"number": ${number},\n"why": ${JSON.stringify(why)},\n"parts": {\n${Object.entries(parts)
     .map(([name, part]) => `${JSON.stringify(name)}: ${JSON.stringify(part)}`)
     .join(",\n")}\n}\n}\n`;
 
@@ -162,10 +168,10 @@ const listed = (problems: readonly string[]) => problems.map((one) => `- ${one}\
 /**
  * Compares a contract with what is written down of it, and says in words what would break. It throws
  * if they differ, until somebody has written the file again. For a change that breaks somebody older,
- * that only works with a higher number.
+ * that only works with a higher number, or with another sentence about a number that nobody has yet.
  */
 export async function keepPromise(promised: Promised) {
-  const { file, asks, answers, number, raise } = promised;
+  const { file, asks, answers, oldest, released, numbers } = promised;
   const now = describeAll(promised);
   const text = textOf(now);
   const before = await readFile(file, "utf8");
@@ -174,10 +180,17 @@ export async function keepPromise(promised: Promised) {
   // SAFETY: `textOf` wrote it.
   const written = JSON.parse(before) as Written;
   const breaks = broken(written, now, `an older ${asks}`, `this ${answers}`);
-  const isAllowed = breaks.length === 0 || number.oldest > written.number;
-  if (!isAllowed)
+  const nobodyHasIt = written.number > released;
+  const isExplained =
+    oldest > written.number ||
+    (nobodyHasIt && now.why !== written.why && now.why.startsWith(written.why));
+  if (breaks.length && !isExplained)
     throw new Error(
-      `This change breaks a ${asks} from before it:\n${listed(breaks)}Change it so that both work, or ${raise}`,
+      `This change breaks a ${asks} from before it:\n${listed(breaks)}Change it so that both work, or say why in ${numbers}: ${
+        nobodyHasIt
+          ? `add a sentence to the last reason, because no release has the number ${written.number} yet.`
+          : `add a reason, and let the oldest number be the new one. Everybody with a ${asks} from before it needs a new one.`
+      } Then run tooling/e2e/scripts/build-earlier.ts.`,
     );
   if (process.env["WRITE_PROMISE"]) return writeFile(file, text);
   const newer = broken(now, written, `a new ${asks}`, `an older ${answers}`);

@@ -24,14 +24,19 @@ async function openContract() {
   const folder = await mkdtemp(join(tmpdir(), "promise-"));
   onTestFinished(() => rm(folder, { recursive: true }));
   const file = join(folder, "site.json");
-  await writeFile(file, `{ "number": 0, "parts": {} }`);
-  const keep = (parts: { readonly [name: string]: Part }, version = 1) =>
+  await writeFile(file, `{ "number": 0, "why": "", "parts": {} }`);
+  const keep = (
+    parts: { readonly [name: string]: Part },
+    { reasons = ["The first one."], released = 1 } = {},
+  ) =>
     keepPromise({
       file,
       asks: "site",
       answers: "Runtime",
-      number: { now: version, oldest: version },
-      raise: "raise the number.",
+      reasons,
+      oldest: reasons.length,
+      released,
+      numbers: "format.ts",
       parts,
     });
   const write = async (...asked: Parameters<typeof keep>) => {
@@ -71,8 +76,20 @@ it("lets nobody break an older site without a higher number, and says what break
   expect(await readFile(file, "utf8")).toBe(written);
 
   vi.unstubAllEnvs();
-  await write(after, 2);
-  await keep(after, 2);
+  const more = { reasons: ["The first one.", "A booking names the parent."] };
+  await write(after, more);
+  await keep(after, more);
+});
+
+it("takes another sentence about a number that no release has yet", async () => {
+  const { keep, write } = await openContract();
+  const after = { book: before.book };
+  await expect(write(after, { released: 0 })).rejects.toThrow("add a sentence to the last reason");
+  const other = { released: 0, reasons: ["Nobody can cancel."] };
+  await expect(write(after, other)).rejects.toThrow("add a sentence to the last reason");
+  const more = { released: 0, reasons: ["The first one. Nobody can cancel."] };
+  await write(after, more);
+  await keep(after, more);
 });
 
 it("only asks to write down what breaks nobody", async () => {

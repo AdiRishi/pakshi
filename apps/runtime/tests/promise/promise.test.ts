@@ -1,9 +1,9 @@
 import { join } from "node:path";
 
 import { ImportCalls } from "@repo/data/contract/importing";
-import { acceptedFormats, siteFormat } from "@repo/definition";
+import { acceptedFormats, formatReasons, releasedFormat } from "@repo/definition";
 import { DeploymentApi } from "@repo/definition/deployment-api";
-import { commandVersion } from "@repo/definition/hosting";
+import { commandReasons, commandVersion, releasedCommandVersion } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { filesModule } from "@repo/files/runtime";
 import { isForSite } from "@repo/module/host";
@@ -25,9 +25,10 @@ it("goes on with sites that were built before", async () => {
     file: join(import.meta.dirname, "site.json"),
     asks: "site",
     answers: "Runtime",
-    number: { now: siteFormat, oldest: acceptedFormats.oldest },
-    raise:
-      "add a reason in packages/definition/src/site/format.ts and set `oldest` there to the new format. Everybody with a site from before it has to build it again. Then run tooling/e2e/scripts/build-earlier.ts.",
+    reasons: formatReasons,
+    oldest: acceptedFormats.oldest,
+    released: releasedFormat,
+    numbers: "packages/definition/src/site/format.ts",
     parts: {
       "a definition": { input: SiteDefinitionSchema },
       "a message": { input: SiteMessage },
@@ -44,11 +45,12 @@ it("goes on with commands from before", async () => {
     file: join(import.meta.dirname, "command.json"),
     asks: "command",
     answers: "Runtime",
-    number: { now: commandVersion, oldest: commandVersion },
+    reasons: commandReasons,
+    oldest: commandVersion,
+    released: releasedCommandVersion,
+    numbers: "packages/definition/src/deployment-api/command-version.ts",
     // Its format says who can read it.
     apart: SiteDefinitionSchema,
-    raise:
-      "add a reason in packages/definition/src/deployment-api/command-version.ts. Everybody with a command from before it has to update it. Then run tooling/e2e/scripts/build-earlier.ts.",
     parts: {
       ...endpointsOf(DeploymentApi),
       ...partsOf([ImportCalls]),

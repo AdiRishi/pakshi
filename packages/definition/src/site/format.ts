@@ -1,8 +1,12 @@
+/** The newest format that anybody outside can have. Each release of Pakshi sets it to `siteFormat`. */
+export const releasedFormat = 0;
+
 /**
- * Why each format is another one than that before it. Add a sentence for a change that a site or a
- * Runtime of the version before can't read. `apps/runtime/tests/promise` finds such a change.
+ * Why each format is another one than that before it. A change that a site or a Runtime of the version
+ * before can't read needs a reason of its own if that version is released. If it isn't, nobody has
+ * such a site, so add a sentence to the last reason. `apps/runtime/tests/promise` finds such a change.
  */
-const reasons = [
+export const formatReasons = [
   "The first one.",
   "A definition says what each role may do.",
   "A site has its texts in several languages.",
@@ -14,7 +18,7 @@ const reasons = [
  * The form of a site's definition, and of the messages between the site and the Runtime. The build
  * writes it into the definition, and each message belongs to a release, which has one.
  */
-export const siteFormat = reasons.length;
+export const siteFormat = formatReasons.length;
 
 export interface FormatRange {
   readonly oldest: number;

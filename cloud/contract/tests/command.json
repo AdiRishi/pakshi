@@ -1,5 +1,6 @@
 {
 "number": 1,
+"why": "The first one.",
 "parts": {
 "DELETE /api/login": {"input":{"shape":{"type":"object","additionalProperties":true},"names":{}},"output":{"shape":{"not":{}},"names":{}}},
 "DELETE /api/projects/:project": {"input":{"shape":{"type":"object","additionalProperties":true},"names":{}},"output":{"shape":{"anyOf":[{"type":"object","properties":{"dataGoesAt":{"type":"string"}},"required":["dataGoesAt"],"additionalProperties":true}]},"names":{}}},
