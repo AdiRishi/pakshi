@@ -1,4 +1,5 @@
 import { WireImage } from "@repo/definition/schema";
+import { isDay } from "@repo/definition/values";
 import { contract, listing, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -6,6 +7,7 @@ import { stockReasons, takenOut } from "../stock/reasons.ts";
 import { Options } from "./index.ts";
 
 const Text = Schema.NullOr(Schema.String);
+const Day = Schema.String.check(Schema.makeFilter(isDay));
 const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
 /** `null` for something that nobody counts and that never runs out. */
 const Units = Schema.NullOr(Schema.Int);
@@ -19,7 +21,7 @@ const Standing = Schema.Struct({
   sku: Text,
   image: Schema.NullOr(WireImage),
   isOnSale: Schema.Boolean,
-  /** Whether staff have ever said how many there are. Until then nobody can buy it. */
+  /** Whether staff have counted the shelf. */
   isCounted: Schema.Boolean,
   /** Increases only when staff count this variant, including a switch to unlimited stock. */
   revision: Schema.Int,
@@ -34,10 +36,15 @@ const Standing = Schema.Struct({
   onShelf: Units,
   /** How many of these are sold and wait to be sent. */
   promised: Schema.Int,
-  /** The rest, which buyers can still have. Below zero if they have paid for more than there is. */
+  /** Shelf stock less promised pieces. Negative while orders wait for stock. */
   free: Units,
   /** How many of the free ones are kept for people who are paying now. */
   held: Schema.Int,
+  /** Includes advance orders, before checkout holds. */
+  available: Units,
+  incoming: Schema.Int,
+  /** Of the incoming units, how many staff offer before arrival. */
+  sells: Schema.Int,
 });
 export type Standing = typeof Standing.Type;
 
@@ -49,6 +56,22 @@ const things = Schema.Array(Schema.Struct({ variant: Schema.String, units: Count
   Schema.isMinLength(1),
   Schema.isMaxLength(100),
 );
+
+export const stockBatch = (limit: number) => ({
+  once,
+  note,
+  changes: Schema.Array(
+    Schema.Struct({
+      /** A variant that isn't published yet belongs to it from then on. */
+      product: Schema.String,
+      variant: Schema.String,
+      /** The revision read with `from`, or zero for a new variant. */
+      revision: Schema.Int,
+      from: Units,
+      to: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+    }),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(limit)),
+});
 
 const editing = { business: true, staff: { can: "stock.edit" } } as const;
 const ofStock = { thing: "stock" } as const;
@@ -67,14 +90,61 @@ export const stock = contract("stock", {
       reads: true,
     }),
     list: operation({
-      says: "The variants on sale. `low` are those that nobody has counted yet and those of which few are free, the fewest first. `warnings` leaves out uncounted variants. `out` are the ones that nobody can buy. `all` goes by their names. The search finds words of the name, a SKU or a barcode.",
+      says: "The variants on sale. `expected` finds open deliveries, including sizes taken off sale. `low` are those that nobody has counted yet and those of which few are free, the fewest first. `warnings` leaves out uncounted variants. `out` are the ones that nobody can buy. `all` goes by their names. The search finds words of the name, a SKU or a barcode.",
       input: {
         ...listing,
-        show: Schema.Literals(["low", "out", "all", "warnings"]),
+        show: Schema.Literals(["low", "out", "all", "warnings", "expected"]),
       },
       output: Schema.Struct({ ...pageOf(Standing), usual: Count }),
       who: editing,
       reads: true,
+    }),
+    expected: operation({
+      says: "Open deliveries of this variant, with the orders waiting for each. Only staff who can read orders see the buyers.",
+      input: { variant: Schema.String },
+      output: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          day: Day,
+          units: Count,
+          note: Text,
+          sells: Schema.Boolean,
+          late: Schema.Boolean,
+          canTell: Schema.Boolean,
+          waiting: Schema.Int,
+          buyers: Schema.Array(Schema.Struct({ number: Schema.String, name: Schema.String })),
+        }),
+      ),
+      reads: true,
+      who: editing,
+    }),
+    expect: operation({
+      says: "Record goods on their way. Give each delivery a fresh UUID. Set sells to let buyers order them until the end of that day. An overdue batch pauses advance orders for that size until staff receive it or change the day.",
+      input: {
+        id: once,
+        variant: Schema.String,
+        day: Day,
+        units: Count,
+        note,
+        sells: Schema.Boolean,
+      },
+      output: Schema.Void,
+      who: editing,
+      thing: "expected",
+    }),
+    reschedule: operation({
+      says: "Change the expected day. Staff who fulfil orders can email the buyers whose wait changes.",
+      input: { id: once, from: Day, day: Day, tellBuyers: Schema.Boolean },
+      output: Schema.Void,
+      who: editing,
+      thing: "expected",
+    }),
+    arrive: operation({
+      says: "Close a delivery and put only what arrived on the shelf. Zero closes it without adding anything.",
+      input: { id: once, units: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)) },
+      output: Schema.Void,
+      who: editing,
+      thing: "expected",
     }),
     set_warnings: operation({
       says: "Warn when fewer than this many units are free. Set the usual number for the shop, exceptions for up to 100 variants, or both. Clear an exception with null.",
@@ -90,21 +160,7 @@ export const stock = contract("stock", {
     }),
     count: operation({
       says: "Says how many are on the shelf. `from` is the number that the person saw, and only the difference counts, so nothing is lost when somebody buys or sends one in the meantime. `null` is something that never runs out. It is refused with `condition` if someone counted this variant since that revision or fewer than none would be there.",
-      input: {
-        once,
-        note,
-        changes: Schema.Array(
-          Schema.Struct({
-            /** A variant that isn't published yet belongs to it from then on. */
-            product: Schema.String,
-            variant: Schema.String,
-            /** The revision read with `from`, or zero for a new variant. */
-            revision: Schema.Int,
-            from: Units,
-            to: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
-          }),
-        ).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
-      },
+      input: stockBatch(100),
       output: Schema.Void,
       who: editing,
       ...ofStock,

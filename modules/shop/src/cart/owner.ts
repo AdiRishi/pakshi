@@ -9,11 +9,14 @@ export const currentBuyer = Effect.gen(function* () {
   return { accountId, guest: visitor?.guest ?? null };
 });
 
+/** Guest cookies and account IDs can contain the same text. */
+export const guestCart = (guest: string | null) => (guest === null ? null : `guest:${guest}`);
+
 /** Whose cart it is. A guest's browser remembers it from then on. */
 export const cartOwner = Effect.gen(function* () {
   const { visitor, rememberGuest } = yield* Call;
   const { accountId, guest } = yield* currentBuyer;
-  const owner = accountId ?? guest;
+  const owner = accountId ?? guestCart(guest);
   if (!visitor || owner === null)
     return yield* new Refusal({
       code: "invalid",

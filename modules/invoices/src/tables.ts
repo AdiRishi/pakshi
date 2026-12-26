@@ -72,4 +72,5 @@ export const migrations: Migrations = [
        bucket, which knows nothing of what was issued since the backup. */
     `CREATE TABLE invoices_bucket (name TEXT NOT NULL) STRICT`,
   ],
+  ["CREATE TABLE invoices_expired (key TEXT PRIMARY KEY, remove_at INTEGER NOT NULL) STRICT"],
 ];

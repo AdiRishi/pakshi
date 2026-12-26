@@ -12,6 +12,14 @@ const money = `(SELECT goods AS order_id,
   FROM payments WHERE goods IS NOT NULL GROUP BY goods)`;
 
 const rules = {
+  "two labels wait for the same order": `SELECT order_id FROM shop_bookings
+    WHERE parcel IS NULL AND state IN ('asked', 'booked', 'cancelling') GROUP BY order_id HAVING count(*) > 1`,
+  "a label belongs to the wrong parcel": `SELECT b.id FROM shop_bookings b
+    LEFT JOIN shop_parcels p ON p.order_id = b.order_id AND p.number = b.parcel
+    WHERE b.parcel IS NOT NULL AND (p.id IS NULL OR p.state = 'packed' OR b.state <> 'booked'
+      OR (p.once IS NOT b.id AND p.decided IS NOT 'again'))`,
+  "a parcel left without its booked label": `SELECT p.id FROM shop_parcels p JOIN shop_bookings b
+    ON b.order_id = p.order_id AND p.once = b.id WHERE b.parcel IS NOT p.number`,
   "a line has more pieces gone than it had": `SELECT id FROM shop_order_lines
     WHERE cancelled + sent + stranded > quantity OR returned > sent
       OR min(cancelled, sent, returned, stranded) < 0`,
@@ -19,7 +27,7 @@ const rules = {
     WHERE (state = 'packed') = EXISTS (SELECT 1 FROM shop_parcel_lines x WHERE x.parcel_id = p.id)`,
   "a parcel has pieces of another order, or of none": `SELECT x.line_id FROM shop_parcel_lines x
     LEFT JOIN shop_parcels p ON p.id = x.parcel_id LEFT JOIN shop_order_lines l ON l.id = x.line_id
-    WHERE p.order_id IS NOT l.order_id OR p.order_id IS NULL OR l.kind <> 'item'`,
+    WHERE p.order_id IS NOT l.order_id OR p.order_id IS NULL`,
   "two parcels of an order are packed, or have the same number": `SELECT order_id FROM shop_parcels
     GROUP BY order_id HAVING sum(state = 'packed') > 1 OR count(*) > count(DISTINCT number)`,
   "a line doesn't count what its parcels carry": `SELECT id FROM shop_order_lines l
@@ -31,11 +39,21 @@ const rules = {
       SELECT 1 FROM shop_parcel_lines x WHERE x.parcel_id = p.id AND unfit > 0))`,
   "a cancelled order waits for a decision": `SELECT o.id FROM shop_orders o
     JOIN shop_order_lines l ON l.order_id = o.id WHERE status = 'cancelled' AND stranded > 0`,
-  "a line without pieces is worth something, or its tax is more than it is worth": `SELECT l.id
-    FROM shop_order_lines l WHERE (cancelled + returned = quantity
-        AND (unbilled_value > 0 OR EXISTS (SELECT 1 FROM json_each(unbilled_taxes) t WHERE t.value ->> 'amount' > 0)))
-      OR unbilled_value < (SELECT coalesce(sum(t.value ->> 'amount'), 0) FROM json_each(unbilled_taxes) t)
-      OR value <> amount - discount`,
+  "a pool without pieces is worth something, or its tax is more than it is worth": `SELECT l.id
+    FROM shop_order_lines l, json_each(json_array(
+      json_array(quantity - cancelled - sent, unbilled_value, json(unbilled_taxes)),
+      json_array(sent - returned, sent_value, json(sent_taxes)))) pool
+    WHERE (pool.value ->> 0 = 0 AND (pool.value ->> 1 > 0
+        OR EXISTS (SELECT 1 FROM json_each(pool.value -> 2) t WHERE t.value ->> 'amount' > 0)))
+      OR pool.value ->> 1 < (SELECT coalesce(sum(t.value ->> 'amount'), 0)
+        FROM json_each(pool.value -> 2) t)
+      OR l.value <> amount - discount`,
+  "a line is worth more or less than its parcels and what is here": `SELECT l.id
+    FROM shop_order_lines l WHERE cancelled = 0 AND returned = 0
+      AND EXISTS (SELECT 1 FROM shop_orders o WHERE o.id = l.order_id AND o.status = 'placed')
+      AND (unbilled_value + sent_value <> value OR sent_value <> (
+        SELECT coalesce(sum(x.value), 0) FROM shop_parcel_lines x JOIN shop_parcels p
+          ON p.id = x.parcel_id WHERE line_id = l.id AND state NOT IN ('back', 'lost')))`,
   "a line has no tax and doesn't say why, or has one and says why not": `SELECT id
     FROM shop_order_lines WHERE (json_array_length(taxes) = 0) <> (no_tax IS NOT NULL)`,
   "the tax of a line isn't that of its rate": `SELECT l.id FROM shop_order_lines l, json_each(l.taxes) t
@@ -80,16 +98,34 @@ const rules = {
     WHERE o.status = 'draft' AND (m.there > 0 OR m.processing > 0)`,
   "a cancelled order has money, or can be paid": `SELECT o.id FROM shop_orders o
     JOIN ${money} m ON m.order_id = o.id
-    WHERE o.status = 'cancelled' AND (m.there > 0 OR m.open > 0)`,
+    WHERE o.status = 'cancelled' AND (m.open > 0 OR (m.there > 0 AND NOT EXISTS (
+      SELECT 1 FROM shop_parcels p WHERE p.order_id = o.id AND cash_payment IS NOT NULL)))`,
   "an order that is paid counts as unpaid": `SELECT o.id FROM shop_orders o
     JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed' AND o.paid_at IS NULL
-      AND m.there >= (SELECT sum(value) FROM shop_order_lines l WHERE l.order_id = o.id)`,
+      AND m.there > 0 AND m.there >= (SELECT iif(o.pay_by = 'cash',
+        sum(unbilled_value + sent_value), sum(value)) FROM shop_order_lines l WHERE l.order_id = o.id)`,
   "an order is to be packed, and nobody has paid it": `SELECT o.id FROM shop_orders o
-    LEFT JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed' AND o.paid_at IS NOT NULL
+    LEFT JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed'
+      AND o.released_at IS NOT NULL AND o.pay_by = 'online'
       AND o.fulfilment_state IN ('unsent', 'packed', 'part_sent') AND coalesce(m.paid, 0) = 0`,
   "an order waits for nothing": `SELECT o.id FROM shop_orders o
     LEFT JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed' AND o.paid_at IS NULL
-      AND coalesce(m.open + m.processing + m.paid, 0) = 0`,
+      AND o.pay_by = 'online' AND coalesce(m.open + m.processing + m.paid, 0) = 0`,
+  "a parcel doesn't say what to collect, or one that is paid does": `SELECT p.id FROM shop_parcels p
+    JOIN shop_orders o ON o.id = p.order_id
+    WHERE p.state <> 'packed' AND (p.collect IS NOT NULL) <> (o.pay_by = 'cash')`,
+  "a parcel was delivered without its cash, or has some although it wasn't": `SELECT p.id
+    FROM shop_parcels p WHERE iif(cash_payment IS NULL, state = 'delivered' AND collect > 0,
+      state <> 'delivered' AND decided IS NULL)`,
+  "the books have other cash than the couriers brought": `SELECT o.id FROM shop_orders o
+    LEFT JOIN ${money} m ON m.order_id = o.id WHERE o.pay_by = 'cash' AND o.status = 'placed'
+      AND coalesce(m.paid, 0) <> (SELECT count(cash_payment) FROM shop_parcels WHERE order_id = o.id)`,
+  "the couriers bring other money than the order costs": `SELECT o.id FROM shop_orders o
+    WHERE o.pay_by = 'cash' AND o.status = 'placed' AND o.fulfilment_state IN ('sent', 'delivered')
+      AND NOT EXISTS (SELECT 1 FROM shop_order_lines l WHERE l.order_id = o.id AND cancelled > 0)
+      AND (SELECT sum(value) FROM shop_order_lines l WHERE l.order_id = o.id) <>
+        (SELECT sum(collect) FROM shop_parcels p WHERE p.order_id = o.id
+          AND state IN ('sent', 'refused', 'delivered'))`,
   "an order is late, and the clock has forgotten it": `SELECT o.id FROM shop_orders o
     WHERE o.status = 'placed' AND o.paid_at IS NULL AND o.pay_until <= $now
       AND o.fulfilment_state = 'unsent'`,
@@ -115,7 +151,9 @@ export async function keptTooMuch(shop: Shop) {
   const [kept] = await shop.rows(
     `SELECT coalesce(sum(max(0, held - max(0, free))), 0) AS amount FROM (
       SELECT sum(h.amount) AS held, coalesce(
-        (SELECT stock FROM shop_variants WHERE id = h.key AND h.kind = 'stock'),
+        (SELECT stock + coalesce((SELECT sum(units) FROM shop_expected
+          WHERE variant = h.key AND sells = 1 AND received IS NULL), 0)
+          FROM shop_variants WHERE id = h.key AND h.kind = 'stock'),
         (SELECT most - used FROM shop_codes WHERE code = h.key AND h.kind = 'code')) AS free
       FROM shop_holds h JOIN shop_orders o ON o.id = h.order_id
       WHERE o.held_until > ? GROUP BY h.kind, h.key) WHERE free IS NOT NULL`,
@@ -136,6 +174,7 @@ export async function brokenRules(shop: Shop) {
 
 const tables = [
   "orders",
+  "bookings",
   "order_lines",
   "holds",
   "parcels",
@@ -143,6 +182,7 @@ const tables = [
   "variants",
   "stock_moves",
   "stock_settings",
+  "expected",
   "codes",
   "returns",
 ] as const;

@@ -9,8 +9,9 @@ const protectionFor = (site: string) => ({
     `img-src 'self' blob: data: ${site}/pakshi/files/`,
     // TipTap and the lists that somebody sorts use inline styles.
     "style-src 'self' 'unsafe-inline'",
-    // The page of the site beside the editor.
-    `frame-src ${site}`,
+    // The page of the site beside the editor, a page of the site's own, and the label of a parcel,
+    // which prints from a frame.
+    `frame-src 'self' ${site} blob:`,
     "base-uri 'none'",
     "form-action 'self'",
     // No other page can show Studio inside itself and guide somebody's click.
@@ -52,4 +53,39 @@ export async function studioFile(
   if (found.status === 404) return missing("Not found");
   const lasts = path.startsWith(studioAssets);
   return answer(found, lasts ? "public, max-age=31536000, immutable" : "no-cache");
+}
+
+/** The sandbox also applies when this address is opened outside the iframe. No session or network. */
+export function studioFrame() {
+  return new Response(
+    `<!doctype html><meta charset="utf-8"><body><div id="root"></div>
+<script>
+if (parent !== window) addEventListener("message", event => {
+  if (event.source !== parent) return;
+  const style = document.createElement("style");
+  style.textContent = event.data.css;
+  document.head.append(style);
+  const script = document.createElement("script");
+  script.textContent = event.data.frame;
+  document.body.append(script);
+  window.startPage(event.data, event.ports[0]);
+}, { once: true });
+</script>`,
+    {
+      headers: {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": [
+          "sandbox allow-scripts",
+          "frame-ancestors 'self'",
+          "default-src 'none'",
+          "script-src 'unsafe-inline'",
+          "style-src 'unsafe-inline'",
+          "base-uri 'none'",
+          "form-action 'none'",
+        ].join("; "),
+      },
+    },
+  );
 }

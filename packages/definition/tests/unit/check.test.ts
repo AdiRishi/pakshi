@@ -357,12 +357,12 @@ it("lists all mistakes at once", () => {
 });
 
 it("lets a payment provider ask only for keys with its own name in front", () => {
-  expect(checkProvider("kitepay", ["KITEPAY_KEY"])).toEqual([]);
-  expect(checkProvider("kitepay", ["STRIPE_SECRET_KEY"])).toEqual([
+  expect(checkProvider("kitepay", ["KITEPAY_KEY"], "payment provider")).toEqual([]);
+  expect(checkProvider("kitepay", ["STRIPE_SECRET_KEY"], "payment provider")).toEqual([
     'STRIPE_SECRET_KEY can\'t be a secret of the payment provider "kitepay". Begin its name with KITEPAY_.',
   ]);
   for (const id of ["stripe", "pakshi", "google"])
-    expect(checkProvider(id, [`${id.toUpperCase()}_KEY`])).toEqual([
+    expect(checkProvider(id, [`${id.toUpperCase()}_KEY`], "payment provider")).toEqual([
       `"${id}" can't be the id of a payment provider, because Pakshi uses it itself.`,
     ]);
 });

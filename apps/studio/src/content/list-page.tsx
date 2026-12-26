@@ -201,7 +201,7 @@ function Entries({ collection, add }: EntriesProps) {
   const tree = isWhole && found ? additionsTo(name).arrange?.(found) : undefined;
   const rows = tree?.rows ?? found;
   const playing = usePlaying();
-  const { title, columns, recordings } = useEntryColumns({
+  const { title, columns, recordings, added } = useEntryColumns({
     collection,
     rows: rows ?? [],
     titles: query.data?.titles ?? [],
@@ -235,6 +235,7 @@ function Entries({ collection, add }: EntriesProps) {
         total={total}
         title={{ ...title, linkTo, depthOf: tree?.depthOf }}
         columns={columns}
+        look={{ choice: added.choice }}
         filters={[
           ...filters,
           ...own.filters,
@@ -256,6 +257,7 @@ function Entries({ collection, add }: EntriesProps) {
         }}
         empty={{ title: text.none, text: text.noneWhy, ...(add && { action: add }) }}
       />
+      {added.footer}
       {many.dialog}
       <PlayingNow
         playing={playing}
@@ -300,7 +302,7 @@ function useEntryColumns({ collection, rows, ...options }: EntryColumnsOptions) 
       onPhone: "beside",
       cell: (row) => <EntryMark state={row} collection={collection.name} />,
     },
-    ...added,
+    ...added.columns,
     // The state stands beside the title already.
     ...ofFields.columns.map((column) =>
       column.onPhone === "beside" ? { ...column, onPhone: "below" as const } : column,
@@ -334,7 +336,7 @@ function useEntryColumns({ collection, rows, ...options }: EntryColumnsOptions) 
         text.lastChangeBy(moment(updatedAt), updatedBy ?? text.byCode),
     },
   ];
-  return { ...ofFields, columns };
+  return { ...ofFields, columns, added };
 }
 
 /** What somebody can bring back for 30 days. */

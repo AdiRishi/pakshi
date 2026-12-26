@@ -156,6 +156,7 @@ export const cloud = Effect.gen(function* () {
       PREVIEWS: previews,
       DIRECTORY: directory,
       BUILDS: builds,
+      BACKUPS: Cloudflare.Workflow("NightlyBackup", { workflowName: `${prefix}-backups` }),
       WORKFLOWS: Cloudflare.Workflow("ProjectWorkflow", { workflowName: `${prefix}-workflows` }),
       EMAIL: Cloudflare.Email.SendEmail("EMAIL"),
       USAGE: Cloudflare.DurableObject("Usage"),

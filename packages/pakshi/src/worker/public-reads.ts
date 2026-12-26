@@ -14,6 +14,8 @@ import { relativeDates } from "../data/encode.ts";
 
 function isPublic({ site, onlyLooks, isOpened }: Context, message: CallMessage) {
   const { call, input, visitor } = message;
+  // The app's own user isn't in the message.
+  if (site.definition.accounts?.join === "app") return false;
   if (!isOpened || onlyLooks || !message.inQuery || message.extension !== null) return false;
   if (message.actor !== "visitor" || visitor?.session !== null || visitor.preview !== null)
     return false;

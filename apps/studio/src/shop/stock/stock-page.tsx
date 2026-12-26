@@ -2,6 +2,7 @@ import { productsCollection } from "@repo/definition";
 import { nameOfThing } from "@repo/definition/values";
 import { StaffRefusal } from "@repo/staff-client";
 import {
+  Button,
   DataTable,
   FieldRow,
   Form,
@@ -31,6 +32,7 @@ import { Page } from "../../shell/page.tsx";
 import { followsSales, type Stock } from "../data.ts";
 import { useColumn } from "../orders/use-column.ts";
 import { readCount } from "./counting.ts";
+import { Expected } from "./expected.tsx";
 import { StockHistory } from "./history.tsx";
 import { words } from "./words.ts";
 import {
@@ -44,7 +46,7 @@ import {
 } from "./writing-down.ts";
 
 const { useSearch } = getRouteApi("/studio/inventory");
-const shows = ["low", "out", "all"] as const;
+const shows = ["low", "out", "expected", "all"] as const;
 const pageSize = 50;
 
 /** Whoever scans or looks for something wants it wherever it is. */
@@ -120,6 +122,7 @@ export function StockPage() {
   const seesProducts = useCan()("products.read");
   const { rows = [], table, answeredSearch, usual } = useList();
   const [work, setWork] = useState<Work>("count");
+  const [incoming, setIncoming] = useState<Row>();
   const [opened, setOpened] = useState<Row>();
   /** Names what somebody writes down until it is saved, or they discard it. */
   const once = useRef("");
@@ -207,15 +210,16 @@ export function StockPage() {
     write(pasted);
   }, answeredSearch);
 
-  const freeOf = ({ isCounted, free, held, isLow }: Row) => {
+  const freeOf = ({ isCounted, free, held, isLow, sells, available }: Row) => {
     if (!isCounted) return <Mark tone="waiting">{text.uncounted}</Mark>;
     if (free === null) return text.endless;
-    if (free < 0) return <Mark tone="bad">{text.missing(number(-free))}</Mark>;
-    if (free === 0) return <Mark tone="bad">{text.soldOut}</Mark>;
+    if (free + sells < 0) return <Mark tone="bad">{text.missing(number(-free - sells))}</Mark>;
+    if ((available ?? 0) <= 0) return <Mark tone="bad">{text.soldOut}</Mark>;
+    const left = number(Math.max(0, free));
     return (
       <>
-        {isLow && <Mark tone="waiting">{text.low}</Mark>}{" "}
-        {held > 0 ? text.held(number(free), number(held)) : number(free)}
+        {isLow && free > 0 && <Mark tone="waiting">{text.low}</Mark>}{" "}
+        {held > 0 ? text.held(left, number(held)) : left}
         {/* A phone has no heading above it. */}
         <span className="@2xl:hidden"> {text.freeOnes}</span>
       </>
@@ -255,6 +259,19 @@ export function StockPage() {
           <span className="@2xl:hidden"> {text.promisedOnes}</span>
         </>
       ),
+    },
+    {
+      name: "incoming",
+      label: text.expected,
+      onPhone: "below",
+      cell: (row) =>
+        row.incoming > 0 && (
+          <Button
+            variant="quiet"
+            label={text.coming(number(row.incoming))}
+            onAction={() => setIncoming(row)}
+          />
+        ),
     },
     { name: "free", label: text.free, isNumber: true, onPhone: "below", cell: freeOf },
     ...(work === "count"
@@ -339,6 +356,9 @@ export function StockPage() {
                   onAction: () => setOpened(row),
                 },
               ],
+              row.onShelf === null
+                ? []
+                : [{ label: text.expected, onAction: () => setIncoming(row) }],
               work === "count"
                 ? [
                     isEndless(row)
@@ -362,6 +382,7 @@ export function StockPage() {
           />
         </div>
       </Form>
+      {incoming && <Expected item={incoming} close={() => setIncoming(undefined)} />}
       <StockHistory
         variant={opened?.variant ?? ""}
         name={opened ? nameOfThing(opened) : ""}

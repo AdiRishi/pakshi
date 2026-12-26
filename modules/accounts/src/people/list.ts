@@ -1,6 +1,14 @@
-import { type Permission, permissionOn, type Where } from "@repo/definition";
+import { foldText, type Permission, permissionOn, type Where } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import { decode, filesIn, findFiles, holdsMoney } from "@repo/fields";
+import {
+  foldedIn,
+  searchPhrase,
+  decode,
+  filesIn,
+  findFiles,
+  holdsMoney,
+  phoneNumber,
+} from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
 import {
   Call,
@@ -33,7 +41,6 @@ import { groupsOfPeople } from "./groups.ts";
 import { findSameMailbox } from "./mailbox.ts";
 import { isAccount } from "./may-sign-in.ts";
 import {
-  AccountRow,
   describeRows,
   findPerson,
   hasSignedIn,
@@ -46,14 +53,13 @@ type Input<Name extends keyof (typeof accounts)["operations"]> = InputOf<typeof 
 
 const mostWords = 8;
 const checkPeople = checkRows(PersonRow);
-const readAccounts = Schema.decodeUnknownEffect(Schema.Array(Schema.toType(AccountRow)));
 
 type OrderBy = NonNullable<Input<"list">["orderBy"]>;
 
 /** From À to ÿ. SQLite would put a name that begins with one of them behind Z. */
 const plainLetters = "aaaaaaaceeeeiiiidnooooo×ouuuuyþsaaaaaaaceeeeiiiidnooooo÷ouuuuyþy";
 /** Somebody without a name stands where Studio calls them by something else. */
-const called = "coalesce(name, email, phone, '')";
+const called = "coalesce(name, email, phone, user_id, '')";
 const sortedAs = `iif(unicode(${called}) BETWEEN 192 AND 255,
   substr('${plainLetters}', unicode(${called}) - 191, 1) || lower(substr(${called}, 2)),
   lower(${called}))`;
@@ -110,39 +116,43 @@ export const pageOfAccounts = Effect.fn("accounts.page")(function* ({
   const wanted = sql`${yield* isAccount} AND (${yield* filterAccounts(where, "site")})`;
   const howMuch = yield* checkPage(page);
   const { rows, nextCursor, total } = yield* readPeople(wanted, [where], howMuch);
-  const items = yield* describeRows(yield* Effect.orDie(readAccounts(rows)));
+  const items = yield* describeRows(rows);
   return { items, nextCursor, total };
 });
 
 /**
- * Every word is in their name or address. Digits also find them by a part of a phone number, however
- * somebody has written that.
+ * Every word is in their name, address or app user ID. Digits also find them by part of a phone
+ * number, however somebody has written it.
  */
 const matching = Effect.fnUntraced(function* (search: string | null) {
   const { sql } = yield* Database;
-  const fields = accountFields((yield* Call).release.definition);
+  const { definition } = (yield* Call).release;
+  const fields = accountFields(definition);
   const phones = phoneKeys(fields);
   const words = (search ?? "").split(/\s+/u).filter(Boolean).slice(0, mostWords);
   const digits = (search ?? "").replaceAll(/[\s().+-]/gu, "");
-  const hasPhone = /^\d{3,}$/u.test(digits)
-    ? sql`(instr(${digitsOf(sql, "phone")}, ${digits}) > 0 OR EXISTS (
-        SELECT 1 FROM json_each(fields) f
-        WHERE f.key IN (SELECT value FROM json_each(${JSON.stringify(phones)}))
-          AND instr(${digitsOf(sql, "f.value")}, ${digits}) > 0))`
-    : sql`0`;
+  const full = phoneNumber(search ?? "", definition.languages[0]);
+  const inNumber = (column: string) => {
+    const value = digitsOf(sql, column);
+    return full.startsWith("+") && full.slice(1) !== digits
+      ? sql`(instr(${value}, ${digits}) > 0 OR ${value} = ${full.slice(1)})`
+      : sql`instr(${value}, ${digits}) > 0`;
+  };
   const hasWords = sql.and([
     sql`1`,
-    ...words.map((word) => {
-      const small = word.toLocaleLowerCase();
-      // SQLite only knows the small letters from a to z, so an "É" stays as it is.
-      const written = [small, small.charAt(0).toLocaleUpperCase() + small.slice(1)];
-      return sql.or(
-        written.map(
-          (one) => sql`instr(lower(concat_ws(char(10), name, email)), lower(${one})) > 0`,
-        ),
-      );
+    ...words.map(foldText).map((word) => {
+      const phrase = searchPhrase(word);
+      const matches = sql`instr(concat_ws(char(10), folded ->> 'name', folded ->> 'email', folded ->> 'user_id'), ${word}) > 0`;
+      return phrase
+        ? sql`rowid IN (SELECT rowid FROM ${sql(foldedIn("accounts"))} WHERE folded MATCH ${phrase}) AND ${matches}`
+        : matches;
     }),
   ]);
+  if (!/^\d{3,}$/u.test(digits)) return sql`unfinished_since IS NULL AND ${hasWords}`;
+  const hasPhone = sql`(${inNumber("phone")} OR EXISTS (
+        SELECT 1 FROM json_each(fields) f
+        WHERE f.key IN (SELECT value FROM json_each(${JSON.stringify(phones)}))
+          AND ${inNumber("f.value")}))`;
   return sql`unfinished_since IS NULL AND (${hasWords} OR ${hasPhone})`;
 });
 
@@ -225,9 +235,21 @@ export const listAccounts = Effect.fn("accounts.list")(function* (asked: Input<"
 
 const showListed = (
   all: AccountFields,
-  { id, email, name, phone, language, fields, may_sign_in, blocked_at, created_at }: PersonRow,
+  {
+    id,
+    user_id,
+    email,
+    name,
+    phone,
+    language,
+    fields,
+    may_sign_in,
+    blocked_at,
+    created_at,
+  }: PersonRow,
 ) => ({
   id,
+  ...(user_id !== null && { userId: user_id }),
   email,
   name,
   phone,

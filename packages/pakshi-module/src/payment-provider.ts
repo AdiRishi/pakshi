@@ -151,7 +151,7 @@ export function definePaymentProvider<
 export function definePaymentProvider(provider: NewPaymentProvider<Currency, string>) {
   const { id, title, secrets, account, testKeys, least } = provider;
   const { renewals, refunds, notices, takenBack, history } = provider;
-  const problems = checkProvider(id, Object.keys(secrets));
+  const problems = checkProvider(id, Object.keys(secrets), "payment provider");
   if (problems.length) throw new Error(problems.join("\n"));
 
   async function answer({ question, secrets: keys }: Asked): Promise<ProviderAnswer> {

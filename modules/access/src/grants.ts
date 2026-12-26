@@ -140,3 +140,23 @@ export const accessServiceLayer = Layer.effect(
     });
   }),
 );
+
+export const claimGrants = Effect.fnUntraced(function* ({
+  account,
+  person,
+}: {
+  readonly account: string;
+  readonly person: string | null;
+}) {
+  if (!person) return;
+  const { sql, batch } = yield* Database;
+  yield* batch([
+    ...(yield* withNews(
+      account,
+      sql`UPDATE OR IGNORE access_grants SET account_id = ${account}
+      WHERE account_id = ${person}`,
+    )),
+    sql`DELETE FROM access_grants WHERE account_id = ${person}`,
+    sql`DELETE FROM access_told WHERE account_id = ${person}`,
+  ]);
+});

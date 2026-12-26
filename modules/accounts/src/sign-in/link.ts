@@ -4,7 +4,7 @@ import { Call, isSignedBy, lineFor, Refusal, sign, Site } from "@repo/module/run
 import * as Effect from "effect/Effect";
 
 import { addAccount } from "../people/by-site.ts";
-import { accountSettings, cleanEmail, findAccountByEmail } from "../people/rows.ts";
+import { accountSettings, cleanEmail, findAccountByEmail, pakshiSignIn } from "../people/rows.ts";
 import { personThing } from "../people/thing.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { Auth } from "./auth.ts";
@@ -36,6 +36,7 @@ export const linkForAccount = Effect.fn("linkForAccount")(function* (
   text: string,
   { invites = false }: { readonly invites?: boolean } = {},
 ) {
+  yield* pakshiSignIn;
   yield* accountSettings;
   const { name } = (yield* Call).release.definition;
   const email = cleanEmail(text);

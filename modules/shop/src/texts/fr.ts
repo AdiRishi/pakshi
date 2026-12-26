@@ -5,6 +5,13 @@ import type { en } from "./en.ts";
 export const fr = translation<typeof en>()({
   "account.order":
     "Une commande n'est pas encore payée ou est encore en route. Une fois qu'elle est arrivée ou annulée, la suppression sera possible.",
+  stockLate: "Cette livraison est en retard.",
+  stockUndated: "Nous n’avons pas encore de date.",
+  expected: "Nous prévoyons de recevoir cet article le {day}.",
+  "mail.expected": "La date a changé pour la commande {number}",
+  "mail.expectedHeading": "Une nouvelle date pour votre commande",
+  "mail.expectedText":
+    "Bonjour {name}, la date prévue pour l'arrivée de cet article en stock a changé.",
   notEnough: "Il n'y a plus assez d'un article de la commande.",
   title: "Finaliser la commande",
   lead: "Où faut-il envoyer votre commande ?",
@@ -36,6 +43,12 @@ export const fr = translation<typeof en>()({
   placeFirst: "Indiquez votre adresse pour voir comment votre commande peut vous parvenir.",
   showDeliveries: "Afficher les livraisons",
   pay: "Payer {amount}",
+  orderFor: "Commander pour {amount}",
+  howToPay: "Comment voulez-vous payer ?",
+  payNow: "Payer maintenant",
+  payNowHelp: "Vous payez à la page suivante.",
+  cash: "Paiement à la livraison",
+  cashHelp: "Vous payez la personne qui vous livre.",
   placeOrder: "Passer la commande",
   totalNow:
     "Avec {delivery}, votre commande s'élève à {amount} au total. Appuyez encore une fois sur le bouton.",
@@ -56,14 +69,22 @@ export const fr = translation<typeof en>()({
   lost: "Cette commande n'existe pas",
   lostWhy:
     "Ouvrez cette page dans le navigateur où vous avez rempli votre panier, ou recommencez-y.",
-  "cart.gone": "Cet article n'est plus en vente.",
-  "cart.soldOut": "Cet article est épuisé.",
-  "cart.only": { other: "Il n'en reste que {count}." },
+  "cart.gone": "{thing} n'est plus en vente.",
+  "cart.soldOut": "{thing} est épuisé.",
+  "cart.only": {
+    one: "Il ne reste que {count} exemplaire de {thing}.",
+    other: "Il ne reste que {count} exemplaires de {thing}.",
+  },
   "code.unknown": "Ce code n'existe pas.",
   "code.notYet": "Ce code est utilisable à partir du {day}.",
   "code.over": "Ce code n'est plus valable.",
   "code.usedUp": "Ce code a déjà été entièrement utilisé.",
   "code.tooLittle": "Ce code vaut pour les commandes de {amount} ou plus.",
+  "mail.placed": "Votre commande {number}",
+  "mail.placedHeading": "Nous avons votre commande",
+  "mail.placedText":
+    "Bonjour {name}, merci pour votre commande {number}. Nous vous écrirons quand elle sera en route.",
+  "mail.toPay": "À payer à la livraison",
   "mail.sent": "Votre commande {number} est en route",
   "mail.sentText": "Bonjour {name}, nous avons envoyé votre commande {number}.",
   "mail.ready": "Votre commande {number} est prête",
@@ -87,6 +108,8 @@ export const fr = translation<typeof en>()({
   "mail.tax": "{amount} de {name} ({percent})",
   "mail.taxes": "Le total comprend {taxes}.",
   "page.thanks": "Merci, {name}",
+  "page.placedWhy":
+    "Nous avons votre commande {number}. Vous payez à la livraison, et nous vous écrirons quand elle sera en route.",
   "page.thanksWhy":
     "Nous avons reçu votre commande {number} et votre paiement. Nous vous écrirons quand elle sera en route.",
   "page.thanksCollect":

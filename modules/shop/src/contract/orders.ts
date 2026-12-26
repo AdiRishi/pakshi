@@ -52,8 +52,11 @@ const Listed = Schema.Struct({
   status: Schema.Literals(orderStatuses),
   /** How many pieces buyers have paid for that aren't there. The latest orders have to wait for them. */
   missing: Schema.Int,
+  waiting: Schema.Int,
+  comesOn: Text,
   /** Staff have written something down about it, for each other. */
   hasNotes: Schema.Boolean,
+  label: Schema.NullOr(Schema.Literals(["asked", "booked"])),
   buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
   /** What is still to be sent. If that is nothing, what the buyer has or waits for. */
   things: Schema.Array(Named),
@@ -62,6 +65,8 @@ const Listed = Schema.Struct({
   /** What the way of delivery was called. */
   delivery: Schema.String,
   total: StaffMoney,
+  /** The buyer pays at the door, and the couriers haven't brought all of it. */
+  isDueAtDoor: Schema.Boolean,
   /** What Pakshi or the bank gave back, or is about to. */
   refunded: Schema.NullOr(StaffMoney),
   /** When it was placed, or else when the buyer went on to pay. */
@@ -92,6 +97,13 @@ export const ReturnedThings = Schema.fromJsonString(Things);
 
 /** Some pieces of a line, for a parcel. */
 const Piece = Schema.Struct({ line: Schema.String, quantity: Count });
+export const ParcelItems = Schema.Array(
+  Schema.Struct({
+    ...Piece.fields,
+    /** How many of the line the person saw to be sent. It is refused if that has changed. */
+    of: Schema.optionalKey(Schema.Int),
+  }),
+).check(Schema.isMinLength(1));
 
 /** The search finds a number, and the beginning of a name, an email or a part of a phone number. */
 export const OrdersAsked = Schema.Struct({
@@ -166,6 +178,8 @@ export const orders = contract("orders", {
             toSend: Schema.Int,
             /** Of these, how many aren't there. */
             missing: Schema.Int,
+            waiting: Schema.Int,
+            comesOn: Text,
             /** How many are in parcels that are back or lost, until somebody decides. */
             stranded: Schema.Int,
             /** How many the buyer has, or are on their way. */
@@ -185,6 +199,10 @@ export const orders = contract("orders", {
         /** What `total` includes, or `null` if the site has no tax. */
         tax: Schema.NullOr(StaffMoney),
         paidAt: Schema.NullOr(Time),
+        /** What the buyer paid, before refunds. */
+        paid: StaffMoney,
+        /** Staff may pack it, because it is paid or because the buyer pays at the door. */
+        isReleased: Schema.Boolean,
         /** An unpaid one ends then. `null` while the bank has the money. */
         payUntil: Schema.NullOr(Time),
         /**
@@ -206,6 +224,8 @@ export const orders = contract("orders", {
                 unfit: Schema.Int,
               }),
             ),
+            /** What the courier asks for at the door, or `null` if the buyer has paid before. */
+            collect: Schema.NullOr(StaffMoney),
             reportedAt: Schema.NullOr(Time),
             /** Whether somebody still has to say what of one that is back can be sold. */
             isUnseen: Schema.Boolean,
@@ -223,12 +243,20 @@ export const orders = contract("orders", {
           }),
         ),
         cancelledAt: Schema.NullOr(Time),
-        /** The payment in `money.payment`, with its refunds. */
+        /** `cash`: the buyer pays at the door. */
+        payBy: Schema.Literals(["online", "cash"]),
+        /** For the way to pay, as a line of the order. */
+        fee: Schema.NullOr(Schema.Struct({ title: Schema.String, amount: StaffMoney })),
+        /** What they still have to pay there. `null` if they pay online, or if the order is cancelled. */
+        due: Schema.NullOr(StaffMoney),
+        /** The payment in `money.payment`, with its refunds. The last one if couriers brought several. */
         payment: Text,
         /** Whether all of `refunded` has arrived. */
         isBack: Schema.Boolean,
         /** Why some of it hasn't, such as a bank that refused it, in sentences for staff. */
         refundProblems: Schema.Array(Schema.String),
+        /** Whether the buyer paid for items left out or in a parcel that never arrived. */
+        canRefundUnsent: Schema.Boolean,
         /**
          * What staff can leave out before it is sent. `some` is all but the last piece, because an order
          * without anything is a cancelled one.
@@ -253,7 +281,7 @@ export const orders = contract("orders", {
       reads: true,
     }),
     slips: operation({
-      says: "What goes into some parcels, and to whom, in the order that you ask for them.",
+      says: "Prepare slips in the requested order. The next bulk send checks the quantities on the latest slip.",
       input: {
         orders: Schema.Array(Schema.String).check(Schema.isMaxLength(1000)),
         /** Of a single order: the parcel that has left, or what somebody has chosen for the next one. */
@@ -272,7 +300,10 @@ export const orders = contract("orders", {
           delivery: Schema.String,
           /** The language that the buyer reads, such as "en-GB". */
           language: Schema.String,
+          /** When it was paid, or placed if the buyer pays at the door. */
           paidAt: Time,
+          /** What the courier has to ask for at the door, such as "₹1,876", or `null`. */
+          collect: Text,
           /** What goes in now, or everything that the buyer has if nothing waits. */
           things: Schema.Array(Slipped),
           /** What comes in another parcel, because it isn't there or stays here for now. */
@@ -280,22 +311,14 @@ export const orders = contract("orders", {
         }),
       ),
       who: reading,
-      reads: true,
+      log: "never",
     }),
     send: operation({
       says: "Says that a parcel of an order was sent, with everything that is there or with some of it. The buyer gets an email about it.",
       input: {
         id: Schema.String,
         /** What is in it. Without it, everything that still has to be sent and isn't missing. */
-        items: Schema.optionalKey(
-          Schema.Array(
-            Schema.Struct({
-              ...Piece.fields,
-              /** How many of the line the person saw to be sent. It is refused if that has changed. */
-              of: Schema.optionalKey(Schema.Int),
-            }),
-          ).check(Schema.isMinLength(1)),
-        ),
+        items: Schema.optionalKey(ParcelItems),
         /**
          * Names this parcel in its order, so a second call with the same things sends nothing more. With
          * other things it is refused. Once the parcel is taken back, the name is free again.
@@ -417,8 +440,8 @@ export const orders = contract("orders", {
       ...ofOrder,
     }),
     price_of: operation({
-      says: "What the buyer paid for some things of an order, to suggest it before a refund.",
-      input: { id: Schema.String, things: Things },
+      says: "What the buyer paid for some things of an order, to suggest it before a refund. Ask with `shelf` for things of a parcel that is back or lost.",
+      input: { id: Schema.String, from, things: Things },
       output: WireMoney,
       who: { ...editing, business: true },
       reads: true,
@@ -437,6 +460,14 @@ export const orders = contract("orders", {
       who: { ...refunding, business: true },
       waits: true,
       ...ofOrder,
+    }),
+    prepare_cancel: operation({
+      says: "How much goes back if staff cancel the order, and who gives it back.",
+      input: { id: Schema.String },
+      output: Schema.Struct({ left: WireMoney, byHandAt: Text, wasByHand: Schema.Boolean }),
+      who: refunding,
+      reads: true,
+      waits: true,
     }),
     cancel: operation({
       says: "Cancels a whole order and gives back all that is left of the money. What wasn't sent goes back into the stock. The site hears `order.cancelled`.",

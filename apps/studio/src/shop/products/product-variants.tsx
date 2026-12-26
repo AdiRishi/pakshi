@@ -15,8 +15,6 @@ export function ProductVariants({
   const [first] = useState<Item>(() => ({
     id: crypto.randomUUID(),
     options: [],
-    price: null,
-    was: null,
     sku: null,
     image: null,
   }));

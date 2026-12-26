@@ -170,4 +170,5 @@ export const dataMigrations: Migrations = [
       one INTEGER PRIMARY KEY CHECK (one = 1), secret TEXT NOT NULL) STRICT`,
     "INSERT INTO pakshi_import_key VALUES (1, lower(hex(randomblob(32))))",
   ],
+  ["ALTER TABLE pakshi_entries ADD COLUMN folded TEXT NOT NULL DEFAULT '{}'"],
 ];

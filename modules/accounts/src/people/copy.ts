@@ -17,7 +17,7 @@ export const copyPerson = Effect.fn("accounts.copy")(function* ({
   const row = (yield* findPerson(id)) ?? (yield* noAccount(id));
   yield* checkVersion(row, version);
   const { sql } = yield* Database;
-  const addresses = yield* findAddresses(id, row.email);
+  const addresses = yield* findAddresses(row);
   const known = sql`SELECT value FROM json_each(${JSON.stringify(addresses)})`;
   const parts = yield* tell(accounts, "copied", { account: id, addresses });
   const { values, files } = yield* copyValues(
@@ -30,6 +30,7 @@ export const copyPerson = Effect.fn("accounts.copy")(function* ({
     data: {
       person: {
         id,
+        ...(row.user_id !== null && { userId: row.user_id }),
         name: row.name,
         email: row.email,
         phone: row.phone,

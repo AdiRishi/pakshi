@@ -41,6 +41,9 @@ interface ShopEvents<S extends SiteDefinition> {
   /** The product as visitors last saw it in this language. */
   "product.unpublished": { readonly product: ProductOf<S>; readonly language: Language<S> };
   "stock.changed": StockChange;
+  /** The buyer placed an order. Check order.payBy before shipping. */
+  "order.placed": { readonly order: Order };
+  /** The shop received the full amount, including cash collected by the courier. */
   "order.paid": { readonly order: Order };
   /** One parcel left the shop. Use orders.get with the order ID for tracking and buyer details. */
   "order.sent": {
@@ -167,7 +170,7 @@ type OwnEvents<E> = E extends object
   : {};
 export type NoSuchEvent<E extends string> = E extends `payment.${string}`
   ? Problem<`There is no "${E}". There are payment.paid and payment.refunded. If nobody pays, what it would create is gone by itself. A renewal sends subscription.renewed or subscription.payment_failed.`>
-  : Problem<`There is no event "${E}". Pakshi sends content.published, form.submitted, account.created, account.joined, account.deleted, access.started, access.ended, payment.paid, payment.refunded, subscription.renewed, subscription.payment_failed, subscription.cancelled, subscription.ended, product.published, product.unpublished, stock.changed, order.paid, order.ready, order.sent, order.collected, order.reverted, order.reported, order.returned and order.cancelled. Name one of your own in events of defineSite.`>;
+  : Problem<`There is no event "${E}". Pakshi sends content.published, form.submitted, account.created, account.joined, account.deleted, access.started, access.ended, payment.paid, payment.refunded, subscription.renewed, subscription.payment_failed, subscription.cancelled, subscription.ended, product.published, product.unpublished, stock.changed, order.placed, order.paid, order.ready, order.sent, order.collected, order.reverted, order.reported, order.returned and order.cancelled. Name one of your own in events of defineSite.`>;
 export type HandlerWithoutName =
   Problem<'Give the handler a name, and put the function in run: site.on("payment.paid", { name: "Send the ticket", run: async (event) => { ... } }).'>;
 /** The events that a feature brings, for the message when it is off. */

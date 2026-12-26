@@ -1,4 +1,5 @@
 import type { FieldDefinition } from "@repo/definition";
+import { readCsv, type CsvRow } from "@repo/definition/csv";
 import { decimalsOf } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
@@ -6,7 +7,6 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import type { Target } from "./convert.ts";
-import { readCsv, type CsvRow } from "./csv.ts";
 import type { Mistake, NamedEntry } from "./read-folder.ts";
 import { readText } from "./read-text.ts";
 

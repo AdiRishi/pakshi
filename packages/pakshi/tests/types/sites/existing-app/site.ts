@@ -1,0 +1,47 @@
+import { defineSite, field, query } from "pakshi";
+import { joinApp } from "pakshi/app";
+
+const site = defineSite({
+  name: "Harbour",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  accounts: { fields: { member: field.boolean({ default: false }) } },
+  pages: { signIn: "/enter" },
+  data: {},
+});
+
+declare module "pakshi" {
+  interface Register {
+    site: typeof site;
+  }
+}
+
+export const member = query({
+  signedIn: true,
+  run: ({ account }) => (account.member ? account.userId : null),
+});
+
+interface Env {
+  auth: {
+    getSession(
+      request: Request,
+    ): Promise<{ id: string; email: string; emailVerified: boolean } | null>;
+  };
+}
+
+const { withPakshi } = joinApp({ site });
+export default withPakshi(
+  {
+    async fetch(_request: Request, _env: Env) {
+      const person = await site.accounts.current();
+      return Response.json(person?.email?.toLowerCase() ?? person?.userId);
+    },
+  },
+  {
+    visitor: (request, env) => env.auth.getSession(request),
+  },
+);
+
+export async function onDeletion(userId: string) {
+  await site.system.accounts.delete({ userId });
+}

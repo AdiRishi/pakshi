@@ -1,4 +1,4 @@
-import { isOneOf } from "@repo/module/runtime";
+import { Call, isOneOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { totalOf } from "../rules/money.ts";
@@ -42,8 +42,12 @@ export const runningPlansOf = Effect.fnUntraced(function* (
 ) {
   const { sql, subscriptions, payments, holdings } = yield* Books;
   const timeZone = yield* siteTimeZone;
+  const byAddress =
+    buyer.accountId !== null && (yield* Call).release.definition.accounts?.join === "app"
+      ? null
+      : (buyer.email?.toLowerCase() ?? null);
   const found = yield* subscriptions.find(sql`state IN ('active', 'waiting') AND (
-    account_id = ${buyer.accountId} OR lower(buyer_email) = ${buyer.email?.toLowerCase() ?? null}
+    account_id = ${buyer.accountId} OR lower(buyer_email) = ${byAddress}
     OR (record_collection = ${record?.collection ?? null} AND record_id = ${record?.id ?? null}))`);
   // Those that wait for each other can have different buyers.
   const ids = found.map(({ id }) => id);

@@ -165,8 +165,8 @@ async function publish(
   languages: readonly string[],
   values: Readonly<Record<string, Json>>,
   french?: Readonly<Record<string, Json>>,
+  id: string = crypto.randomUUID(),
 ) {
-  const id = crypto.randomUUID();
   const entry = { collection, id, seo: null };
   let { revision } = await staff.call("content.save_draft", {
     ...entry,
@@ -233,17 +233,27 @@ export async function addFair() {
 /** Staff sell a jumper of the school in two sizes, by post. It gives the IDs of the sizes. */
 export async function addJumper(title: string, stock: number) {
   const [small, medium] = [crypto.randomUUID(), crypto.randomUUID()];
-  const product = await publish("shop/products", ["en-GB"], {
-    title,
-    variants: [
-      [small, "S"],
-      [medium, "M"],
-    ].map(([id = "", value = ""]) => ({
-      id,
-      options: [{ name: "Size", value }],
-      price: { $money: [1800, "GBP"] },
+  const product = crypto.randomUUID();
+  await staff.call("shop.set_prices", {
+    changes: [small, medium].map((variant) => ({
+      product,
+      variant,
+      price: { from: null, to: { $money: [1800, "GBP"] } },
     })),
   });
+  await publish(
+    "shop/products",
+    ["en-GB"],
+    {
+      title,
+      variants: [
+        { id: small, options: [{ name: "Size", value: "S" }] },
+        { id: medium, options: [{ name: "Size", value: "M" }] },
+      ],
+    },
+    undefined,
+    product,
+  );
   await staff.call("stock.count", {
     once: crypto.randomUUID(),
     changes: [small, medium].map((variant) => ({

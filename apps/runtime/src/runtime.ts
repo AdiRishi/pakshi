@@ -2,6 +2,8 @@ import { accountPages } from "@repo/accounts/runtime";
 import { OnPublish } from "@repo/data/runtime";
 import type { SiteDefinition } from "@repo/definition";
 import {
+  type BackupAction,
+  type Night,
   answerUnknownRelease,
   deployPath,
   releaseHeaderName,
@@ -11,6 +13,7 @@ import {
   rewindingTable,
 } from "@repo/definition/hosting";
 import {
+  appUserHeader,
   closedPath,
   onlyPreviewPath,
   publicReadHeader,
@@ -33,6 +36,7 @@ import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 
 import { openWork } from "./background.ts";
+import { backUpNight } from "./backup/night.ts";
 import { type Bound, SiteObject, Versions } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { doorHeader, type Door } from "./door.ts";
@@ -257,9 +261,9 @@ export function open(host: ObjectHost<Bound>) {
     return knowsItself;
   }
 
-  // A previous instance can have left answers at the edge.
   const lifetime = publicReadSeconds * 1000;
-  let keptUntil = Date.now() + lifetime;
+  // Online, a previous instance can have left answers at the edge.
+  let keptUntil = bound.SIMULATED ? 0 : Date.now() + lifetime;
 
   async function answer(request: Request, door: Door, work: Work): Promise<Response> {
     const { pathname } = new URL(request.url);
@@ -276,7 +280,8 @@ export function open(host: ObjectHost<Bound>) {
         isClosed = isBeingFilled();
         waitsForSite = isRestored();
       }
-    if (isClosed) return answerWhileClosed(request, door, "closed", await findDefinition());
+    if (isClosed || waitsForSite)
+      return answerWhileClosed(request, door, "closed", await findDefinition());
     if (!hasTables()) return answerWhileClosed(request, door, "soon", null);
     if (door.door === "site" || door.door === "preview") {
       if (follower && pathname === releasePath) return introduce(follower, request);
@@ -290,7 +295,17 @@ export function open(host: ObjectHost<Bound>) {
         return calls.handler(request, host);
       }
       const page = showPage(request, host, onlyReads ? previewed : pages);
-      return run(calling({ actor: "visitor", visitor: readVisitor(request) }, page), host);
+      return run(
+        calling(
+          {
+            actor: "visitor",
+            visitor: readVisitor(request),
+            appUser: request.headers.get(appUserHeader),
+          },
+          page,
+        ),
+        host,
+      );
     }
     if (pathname.startsWith("/pakshi/files/"))
       return run(calling({ actor: "visitor" }, showFileToStaff(request, ours)), ours);
@@ -301,11 +316,13 @@ export function open(host: ObjectHost<Bound>) {
     });
     const response = await own.handler(request, staff);
     const left = until - Date.now();
-    if (!bound.SIMULATED && left > 0) await scheduler.wait(left);
+    if (left > 0) await scheduler.wait(left);
     return response;
   }
 
   return {
+    backup: (night: Night, action: BackupAction) =>
+      backUpNight(storage, bound.FILES, version, night, action),
     async fetch(request: Request): Promise<Response> {
       const door: Door = readDoor(request.headers.get(doorHeader) ?? "{}");
       try {

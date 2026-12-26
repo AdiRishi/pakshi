@@ -1,15 +1,17 @@
 import type { Subject } from "@repo/accounts/contract";
-import { labelOf } from "@repo/definition";
-import { copyValues } from "@repo/fields";
+import { type Fields, labelOf } from "@repo/definition";
+import { keyOf, copyValues } from "@repo/fields";
 import {
   Call,
   Database,
   keepThingsOf,
+  rowsOf,
   readCopyRows,
   storedDefinitions,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { addressField } from "../forms/reply-values.ts";
 import { readSaved, valuesIn } from "../reading/rows.ts";
@@ -21,6 +23,7 @@ import {
   fieldsOf,
   describingFields,
   collectionOf,
+  isContent,
   newToken,
   storedValue,
   tablesOf,
@@ -49,17 +52,19 @@ const includingEarlier = Effect.gen(function* () {
 
 /** An owner takes precedence over anything typed in a form. Only the reply address identifies a sender. */
 function belongingTo(collection: Collection, { account, addresses }: Subject) {
-  if (collection.definition.owned) return { text: "e.account_id = ?", values: [account] };
-  if (collection.definition.made !== "form" || !addresses.length) return null;
+  const own = { text: "e.account_id = ?", values: [account] };
+  if (collection.definition.owned) return own;
+  if (collection.definition.made !== "form") return null;
+  if (!addresses.length) return own;
   const email =
     addressField(collection) ??
     describingFields(collection).find(
       ({ field }) => field.kind === "text" && field.format === "email",
     );
-  if (!email) return null;
+  if (!email) return own;
   return {
-    text: `e.account_id IS NULL AND lower(${storedValue(email, "e")}) IN (SELECT value FROM json_each(?))`,
-    values: [JSON.stringify(addresses)],
+    text: `(e.account_id = ? OR (e.account_id IS NULL AND lower(${storedValue(email, "e")}) IN (SELECT value FROM json_each(?))))`,
+    values: [account, JSON.stringify(addresses)],
   };
 }
 
@@ -244,4 +249,81 @@ export const recordsOpened = Effect.fnUntraced(function* ({
     }),
   );
   return found.flat();
+});
+
+/** The keys include the field kind. The same key can occur in several items of a list. */
+function accountKeys(fields: Fields): string[] {
+  return Object.entries(fields).flatMap(([name, field]) => {
+    switch (field.kind) {
+      case "account":
+        return [keyOf(name, field)];
+      case "group":
+      case "list":
+        return accountKeys(field.fields);
+      case "blocks":
+        return Object.values(field.types).flatMap(accountKeys);
+      case "richText":
+        return Object.values(field.blocks ?? {}).flatMap(accountKeys);
+      default:
+        return [];
+    }
+  });
+}
+
+const readPaths = rowsOf(Schema.Struct({ row: Schema.Int, path: Schema.String }));
+
+export const claimRecords = Effect.fnUntraced(function* ({
+  account,
+  person,
+}: {
+  readonly account: string;
+  readonly person: string | null;
+}) {
+  if (!person) return;
+  const { sql, batch } = yield* Database;
+  const collections = yield* (yield* Collections).all;
+  const changes = [
+    sql`UPDATE pakshi_imported SET account_id = ${account} WHERE account_id = ${person}`,
+  ];
+
+  // A site's own JSON can contain arbitrary keys, even ones that look like account fields.
+  const inJson = Effect.fnUntraced(function* (table: string, column: string, keys: string[]) {
+    const paths = yield* readPaths(sql`SELECT e.rowid AS row, f.fullkey AS path
+      FROM ${sql(table)} e, json_tree(e.${sql(column)}) f
+      WHERE instr(e.${sql(column)}, ${person}) AND f.atom = ${person}
+        AND f.key IN (SELECT value FROM json_each(${JSON.stringify(keys)}))
+        AND f.path NOT LIKE '%:json"%'`);
+    for (const { row, path } of paths)
+      changes.push(sql`UPDATE ${sql(table)} SET ${sql(column)} = json_set(${sql(column)}, ${path}, ${account})
+        WHERE rowid = ${row}`);
+  });
+
+  const drafts = new Set<string>();
+  for (const { table, fields, definition } of tablesOf(collections.values())) {
+    if (definition.owned)
+      changes.push(
+        sql`UPDATE ${sql(table)} SET account_id = ${account} WHERE account_id = ${person}`,
+      );
+    const keys = new Set<string>();
+    for (const { name, key, field, place } of fields.values()) {
+      if (place === "more") {
+        for (const nested of accountKeys({ [name]: field })) keys.add(nested);
+        continue;
+      }
+      if (field.kind !== "account") continue;
+      if (isContent(definition)) drafts.add(key);
+      changes.push(
+        sql`UPDATE ${sql(table)} SET ${sql(key)} = ${account} WHERE ${sql(key)} = ${person}`,
+      );
+    }
+    if (isContent(definition)) for (const key of keys) drafts.add(key);
+    if (keys.size) yield* inJson(table, "more", [...keys]);
+  }
+  if (drafts.size) {
+    for (const column of ["draft", "summary", "planned"])
+      yield* inJson("pakshi_entries", column, [...drafts]);
+    yield* inJson("pakshi_versions", "draft", [...drafts]);
+    changes.push(sql`UPDATE pakshi_previews SET revision = '' WHERE instr(rows, ${person})`);
+  }
+  yield* batch(changes);
 });

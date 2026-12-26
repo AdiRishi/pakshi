@@ -14,6 +14,10 @@ import { list, makeWish, mine, vote, wish, wishes } from "../wishes";
 export const Route = createFileRoute("${path}")({ ${code} });
 `;
 const files = {
+  "src/texts/en.json": JSON.stringify({
+    "browser.broke": "Check your wishes before sending this one again.",
+    "browser.pageFailed": "Please tell the Wishes team about error {id}.",
+  }),
   "src/site.ts": `
 import { defineSite, field, records, single } from "pakshi";
 
@@ -168,7 +172,7 @@ it("gives a page its queries and actions, and none of the code beside them", asy
   ]);
   for (const answer of failed) {
     const text = await answer.text();
-    expect(text).toContain("The number for the log is");
+    expect(text).toContain("Please tell the Wishes team about error");
     expect(text).not.toContain("The bank said");
   }
 
@@ -188,6 +192,10 @@ it("gives a page its queries and actions, and none of the code beside them", asy
     await page.getByRole("button", { name: "Send" }).click();
   };
 
+  await page.context().setOffline(true);
+  await send("A wheel");
+  await expect(said).toHaveText("failed: Check your wishes before sending this one again.");
+  await page.context().setOffline(false);
   await send("");
   await expect(said).toHaveText("invalid: Please fill this in.");
   await send("damn");
