@@ -20,13 +20,15 @@ export type Decoded<Wire> = [Json] extends [Wire]
     ? Date
     : Wire extends WireMoney
       ? Money
-      : Wire extends { readonly $image: unknown }
-        ? ImageValue
-        : Wire extends { readonly $text: unknown }
-          ? RichTextValue
-          : Wire extends object
-            ? { readonly [Key in keyof Wire]: Decoded<Wire[Key]> }
-            : Wire;
+      : Wire extends { readonly $path: string }
+        ? string
+        : Wire extends { readonly $image: unknown }
+          ? ImageValue
+          : Wire extends { readonly $text: unknown }
+            ? RichTextValue
+            : Wire extends object
+              ? { readonly [Key in keyof Wire]: Decoded<Wire[Key]> }
+              : Wire;
 
 /** Turns what the Runtime sent into what the site's code reads. */
 export function decode(value: Json): Value {

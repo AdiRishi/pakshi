@@ -21,6 +21,16 @@ export const site = defineSite({
   payments: { currencies: { GBP: "stripe", MUR: "mips" } },
   roles: { helper: { label: "Helper", can: ["visits.edit"] } },
   shop: { deliverTo: ["GB", "US", "IN", "AE"] },
+  menus: {
+    main: {
+      label: "Main menu",
+      default: [
+        { path: "/", label: { "en-GB": "Home", fr: "Accueil" } },
+        { path: "/visit", label: { "en-GB": "Visit us", fr: "Nous rendre visite" } },
+      ],
+    },
+    footer: { label: "Footer" },
+  },
   data: {
     homepage: single({
       path: "/",

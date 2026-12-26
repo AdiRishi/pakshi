@@ -4,6 +4,7 @@ import type { AddressInfo } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { SiteDefinition } from "@repo/definition";
+import { menusWithoutLanguage } from "@repo/definition/check";
 import { untranslatedTexts } from "@repo/definition/texts";
 import type { OutgoingEmail } from "@repo/definition/wire";
 import type { Connect, EnvironmentModuleNode, HotPayload, ViteDevServer } from "vite";
@@ -122,7 +123,12 @@ export async function develop(server: ViteDevServer, options: Options) {
     const definition: SiteDefinition = JSON.parse(text);
     if (text !== development.definition) await makeLive(definition, text);
     sayWhichAreMissing(definition.secrets);
-    sayWhatIsUntranslated(untranslatedTexts(definition, await textsOfRuntime()).join("\n"));
+    sayInEachLanguage(
+      [
+        ...untranslatedTexts(definition, await textsOfRuntime()),
+        ...menusWithoutLanguage(definition),
+      ].join("\n"),
+    );
     if (refusal !== undefined) client.hot.send({ type: "full-reload" });
     refusal = undefined;
   }
@@ -151,10 +157,11 @@ export async function develop(server: ViteDevServer, options: Options) {
     missingBefore = lines;
   }
 
-  let untranslatedBefore = "";
-  function sayWhatIsUntranslated(lines: string) {
-    if (lines && lines !== untranslatedBefore) logger.warn(lines, { timestamp: true });
-    untranslatedBefore = lines;
+  let saidBefore = "";
+  /** What only some of the languages of the site have. */
+  function sayInEachLanguage(lines: string) {
+    if (lines && lines !== saidBefore) logger.warn(lines, { timestamp: true });
+    saidBefore = lines;
   }
 
   /** Says in the terminal why something failed, and returns that. */

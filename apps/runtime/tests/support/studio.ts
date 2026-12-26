@@ -117,6 +117,7 @@ export async function askAsSite(
   pressedBy: PressedBy | null,
   /** The session cookie of a visitor, if a page asks for them. */
   session: string | null = null,
+  release = 1,
 ) {
   const message = {
     actor: session === null ? "business" : "visitor",
@@ -128,7 +129,7 @@ export async function askAsSite(
     pressedBy,
   };
   return exports
-    .default({ props: { door: "site", release: 1 } })
+    .default({ props: { door: "site", release } })
     .fetch(new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }));
 }
 

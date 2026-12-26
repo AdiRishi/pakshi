@@ -25,6 +25,9 @@ export type {
   CapacityRule,
   CollectionDefinition,
   Handlers,
+  MenuEntryDefinition,
+  MenuLabel,
+  MenuLinkDefinition,
   SiteDefinition,
   Where,
 } from "./site/site.ts";

@@ -15,7 +15,8 @@ export function baseDefinition(
   site: SiteDefinition,
   extensions: readonly (readonly [key: string, ExtensionParts])[],
 ): Omit<Definition, "handlers"> {
-  const { name, timeZone, languages, data, email, accounts, search, permissions, roles } = site;
+  const { name, timeZone, languages, data, email, accounts, search, menus, permissions, roles } =
+    site;
   const shop = site.shop && { ...site.shop, fields: fieldDefinitions(site.shop.fields) };
   const payments = site.payments && paymentsDefinition(site.payments);
   const currency = shopCurrency(payments);
@@ -54,6 +55,7 @@ export function baseDefinition(
     ...(payments && { payments }),
     ...(shop && { shop }),
     ...(search && { search }),
+    ...(menus && { menus }),
     ...(permissions && { permissions }),
     // SAFETY: `checkDefinition` refuses a name that is no permission.
     ...(roles && { roles: roles as NonNullable<Definition["roles"]> }),
