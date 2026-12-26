@@ -185,6 +185,10 @@ export function pakshi(): PluginOption {
       };
     },
     configResolved(config) {
+      if (/^\/./u.test(config.base))
+        throw new Error(
+          `A Pakshi site begins at the root of its address, so its pages can't all be below "${config.base}". Take base out of vite.config.ts.`,
+        );
       root = config.root;
       entries = new Map(
         [routerEntry, ...between.keys()].flatMap((name) => [

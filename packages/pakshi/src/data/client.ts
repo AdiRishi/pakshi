@@ -1,7 +1,7 @@
 import type { Change } from "@repo/data/contract";
 import { otherNames, refuseToRun, type Value, type ValueObject } from "@repo/module/site";
 
-import { noteHeadOf } from "../calling/context.ts";
+import { isInQuery, noteHeadOf } from "../calling/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
 import { changesOf, type Condition, type GivenId } from "./changes.ts";
 import { encodeFilter, encodeRecord } from "./encode.ts";
@@ -122,7 +122,7 @@ function readsOf(scope: Scope, name: string) {
       if (!(key instanceof Object)) refuseToRun("plainKey");
       const { id } = key;
       const isByKey = id === undefined;
-      const asked = isByKey ? withPage(scope, name, options) : options;
+      const asked = isByKey || isInQuery() ? withPage(scope, name, options) : options;
       const entry = await scope.ask("data.get", {
         ...reading(scope, name, options),
         ...shaping(asked),

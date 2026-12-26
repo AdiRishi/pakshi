@@ -34,10 +34,18 @@ export const openHome = query(async () => (await site.data.home.get()).title);
 export const listNews = query(async () =>
   (await site.data.articles.all()).map(({ title, slug }) => ({ title, slug })),
 );
+export const findArticle = query({
+  input: { slug: field.text() },
+  run: async ({ input }) => {
+    const { items } = await site.data.articles.list({ where: input, limit: 1 });
+    const [{ id } = { id: "none" }] = items;
+    return site.data.articles.get({ id }, { select: { title: true, isOver: true } });
+  },
+});
 export const openArticle = query({
   input: { slug: field.text() },
   run: async ({ input }) => {
-    const article = await site.data.articles.get(input, { select: { title: true, isOver: true } });
+    const article = await findArticle(input);
     if (!article || article.isOver) return notFound();
     return article.title;
   },
@@ -58,7 +66,10 @@ import { listNews } from "../news";
 
 export const Route = createFileRoute("/news")({
   loader: () => listNews(),
-  head: () => ({ meta: [{ title: "All news" }, { name: "author", content: "The desk" }] }),
+  head: () => ({
+    meta: [{ title: "All news" }, { name: "author", content: "The desk" }],
+    links: [{ rel: "canonical", href: "/all-news" }],
+  }),
   component: () => (
     <main>
       <Link to="/">Home</Link>
@@ -71,13 +82,28 @@ export const Route = createFileRoute("/news")({
 });
 `,
   "src/routes/news.$slug.tsx": `
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { openArticle } from "../news";
 
 export const Route = createFileRoute("/news/$slug")({
-  loader: ({ params }) => openArticle(params),
-  head: ({ params }) => (params.slug === "own" ? { meta: [{ title: "Written in code" }] } : {}),
-  component: () => <h1>{Route.useLoaderData()}</h1>,
+  loader: async ({ params }) => {
+    const title = await openArticle(params);
+    if (title === "Moved") throw notFound();
+    return title;
+  },
+  head: ({ match }) => ({
+    meta: [
+      match.params.slug === "own" ? { title: "Written in code" } : undefined,
+      match.search.sent ? { title: "Thanks" } : undefined,
+    ],
+    links: [undefined],
+  }),
+  component: () => (
+    <>
+      <h1>{Route.useLoaderData()}</h1>
+      <Link from={Route.fullPath} to="." search={{}}>Go on</Link>
+    </>
+  ),
   notFoundComponent: () => <h1>Not here</h1>,
 });
 `,
@@ -96,10 +122,12 @@ it("gives a page the title and the description that staff wrote for it, and lets
       revision: null,
     });
     await staff.call("content.publish", { ...entry, languages: ["en-GB"], revision });
+    return entry;
   };
-  await publish({ title: "Storm", slug: "storm" });
+  const storm = await publish({ title: "Storm", slug: "storm" });
   await publish({ title: "Own", slug: "own" });
-  await publish({ title: "Old secret", slug: "old", isOver: true });
+  await publish({ title: "Old", slug: "old", isOver: true });
+  await publish({ title: "Moved", slug: "moved" });
 
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
@@ -121,19 +149,35 @@ it("gives a page the title and the description that staff wrote for it, and lets
   await expect(page).toHaveTitle("Welcome");
   await page.getByRole("link", { name: "News" }).click();
   await expect(page).toHaveTitle("All news");
-  await expect(tag('link[rel="canonical"]')).toHaveCount(0);
+  await expect(tag('link[rel="canonical"]')).toHaveAttribute("href", "/all-news");
   await page.getByRole("link", { name: "Storm" }).click();
   await expect(page).toHaveTitle("Storm for Google");
   await expect(tag('meta[name="description"]')).toHaveCount(1);
+  await expect(tag('link[rel="canonical"]')).toHaveAttribute("href", `${address}/news/storm`);
 
   await page.getByRole("link", { name: "Own" }).click();
   await expect(page).toHaveTitle("Written in code");
   await expect(tag('meta[name="description"]')).toHaveAttribute("content", "Two boats are home.");
+
+  await page.goto(`${address}/news/storm?sent=1`, { waitUntil: "networkidle" });
+  await expect(page).toHaveTitle("Thanks");
+  await page.getByRole("link", { name: "Go on" }).click();
+  await expect(page).toHaveTitle("Storm for Google");
   expect(problems).toEqual([]);
 
-  const over = await fetch(`${address}/news/old`);
-  expect(over.status).toBe(404);
-  expect(await over.text()).not.toContain("for Google");
+  // The browser has read it before, and the link is still there.
+  await staff.call("content.unpublish", { ...storm, languages: ["en-GB"] });
+  await page.getByRole("link", { name: "Own" }).click();
+  await page.getByRole("link", { name: "Storm" }).click();
+  await expect(page.getByRole("heading")).toHaveText("Not here");
+  await expect(page).not.toHaveTitle("Storm for Google");
+  await expect(tag('meta[name="description"]')).toHaveCount(0);
+
+  for (const path of ["old", "moved"]) {
+    const gone = await fetch(`${address}/news/${path}`);
+    expect(gone.status).toBe(404);
+    expect(await gone.text()).not.toContain("for Google");
+  }
 }, 60_000);
 
 const counterRoute = (title: string) => `

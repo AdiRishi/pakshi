@@ -138,6 +138,7 @@ A **query** reads what a page shows. An **action** does what a button or a form 
 The page of an entry has its title, description, share picture and languages by itself. You write nothing for it. That holds for `content()` and `single()` with a `path` and for products of the shop, if a query of the page reads the entry with `get`.
 
 - **Staff can write each of them in Studio.** What they leave empty comes from the entry. An entry without any text has the site's name as its title.
+- **A page has one canonical address,** the one of its entry. One that a layout or `__root.tsx` writes is left out there.
 - **What the page writes in `head` wins,** tag by tag. A page with a title of its own no longer shows the one of staff, and `npm run dev` says so.
 - **For an entry at another address than its own,** such as an article on the page for another language, pass its `seo` on: `head: ({ loaderData }) => seoHead(loaderData?.seo)`, with `seoHead` from `pakshi/react`. An entry that a query read with `list` needs that too.
 - **Pakshi serves `/sitemap.xml`** with every entry that has an address.
