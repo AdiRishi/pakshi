@@ -30,6 +30,32 @@ const deploy = Command.make(
   answerWith(() => import("./commands/deploy.ts").then(({ deploy }) => deploy)),
 ).pipe(Command.withDescription("Build the site and put it online"));
 
+const installation = {
+  name: Flag.String("name").pipe(
+    Flag.withDefault("pakshi"),
+    Flag.withDescription("The installation in this account, such as pakshi"),
+  ),
+};
+const host = Command.make(
+  "host",
+  installation,
+  answerWith(() => import("./commands/host.ts").then(({ host }) => host)),
+).pipe(
+  Command.withDescription("Install or update Pakshi for an organization in its Cloudflare account"),
+  Command.withSubcommands([
+    Command.make(
+      "token",
+      installation,
+      answerWith(() => import("./commands/host.ts").then(({ replaceToken }) => replaceToken)),
+    ).pipe(Command.withDescription("Check a new Cloudflare token and give it to the engine")),
+    Command.make(
+      "admin",
+      { ...installation, email: Argument.String("email") },
+      answerWith(() => import("./commands/host.ts").then(({ recover }) => recover)),
+    ).pipe(Command.withDescription("Make somebody an administrator and give them a sign-in link")),
+  ]),
+);
+
 const runtime = Command.make(
   "runtime",
   {},
@@ -437,6 +463,7 @@ Command.make("pakshi").pipe(
     dev,
     generate,
     deploy,
+    host,
     runtime,
     preview,
     rollback,

@@ -1,14 +1,27 @@
-import type { organization } from "@repo/cloud-contract/organization";
 import { workerCompatibility } from "@repo/definition/hosting";
+import * as Schema from "effect/Schema";
 
 import { version } from "../package.json" with { type: "json" };
 
-export interface Organization {
-  readonly name: string;
-  readonly domains: readonly [string, ...string[]];
-  readonly email: string;
-  readonly look: { readonly [Key in keyof typeof organization.look]: `#${string}` };
-}
+const color = Schema.TemplateLiteral(["#", Schema.String]).check(
+  Schema.isPattern(/^#[0-9a-f]{6}$/iu),
+);
+export const Organization = Schema.Struct({
+  name: Schema.NonEmptyString.check(Schema.isMaxLength(60), Schema.isPattern(/^[^<>\r\n]+$/u)),
+  domains: Schema.NonEmptyArray(Schema.String),
+  email: Schema.String,
+  look: Schema.Struct({ accent: color, background: color, text: color }),
+});
+export type Organization = typeof Organization.Type;
+
+export const namesFor = (prefix: string) => ({
+  edge: `${prefix}-edge`,
+  sites: `${prefix}-sites`,
+  runtimes: `${prefix}-runtimes`,
+  siteCandidates: `${prefix}-site-candidates`,
+  previews: `${prefix}-previews`,
+  builds: `${prefix}-builds`,
+});
 
 interface Settings {
   readonly prefix: string;
@@ -28,12 +41,7 @@ export function hostedWorkers(
     directory,
     sitesDomain,
     domainsZone,
-    edge: `${prefix}-edge`,
-    sites: `${prefix}-sites`,
-    runtimes: `${prefix}-runtimes`,
-    siteCandidates: `${prefix}-site-candidates`,
-    previews: `${prefix}-previews`,
-    builds: `${prefix}-builds`,
+    ...namesFor(prefix),
   };
   const common = {
     ...workerCompatibility,

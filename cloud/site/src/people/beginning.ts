@@ -18,7 +18,7 @@ export async function begin() {
   const teamId =
     items[0]?.id ?? (await site.system.data.teams.upsert({ name: organization.name }, {})).id;
   await invitePerson(null, {
-    email: named,
+    email: named.split("\n")[0] ?? "",
     isAdministrator: true,
     // With several teams, the administrator chooses.
     team: items.length > 1 ? null : { id: teamId, role: "lead" },
