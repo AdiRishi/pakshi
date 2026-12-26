@@ -2,7 +2,7 @@ import { staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Collections } from "../schema/collections.ts";
-import { isContent, type Collection } from "../schema/layout.ts";
+import { isContent, type Collection, type ShownCollection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 /** A collection for a call of Studio, twice, so that whoever uses it says which one. */
@@ -10,7 +10,7 @@ export interface Found {
   /** As the site wrote it: for every write, for the site's own rules and filters, and for its code. */
   readonly whole: Collection;
   /** Without what the site hides from staff: for everything that answers the person. */
-  readonly seen: Collection;
+  readonly seen: ShownCollection;
 }
 
 /** Finds a collection for a call. One that the site hides from staff isn't there for them. */

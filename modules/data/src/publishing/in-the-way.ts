@@ -18,7 +18,11 @@ export const inTheWay = Effect.fnUntraced(function* (
   refusal: Refusal,
 ) {
   const { sql } = yield* Database;
-  const collections = yield* (yield* Collections).all;
+  const { all, forStaff: shown } = yield* Collections;
+  const collections = yield* all;
+  // The place is a rule of the site, and the names are for staff.
+  const known = yield* shown;
+  const named = known.get(collection.name);
   const { languages } = (yield* Call).release.definition;
   const [[language, first] = [languages[0], {}]] = values;
   const stored = withoutHidden(collection, first, language);
@@ -31,7 +35,7 @@ export const inTheWay = Effect.fnUntraced(function* (
     ({ place, rule }) =>
       rule.name === refusal.rule && [...place, ...(rule.during ?? [])].join() === fields.join(),
   );
-  if (!broken) return refusal;
+  if (!broken || !named) return refusal;
 
   const { rule, place, table, takes, value } = broken;
   const [starts, ends] = rule.during ?? [];
@@ -45,14 +49,14 @@ export const inTheWay = Effect.fnUntraced(function* (
       : []),
   ];
   const found = yield* sql.unsafe<{ title: string | number | null }>(
-    `SELECT ${titleColumn(collections, collection, "e", languages[0])} AS title FROM ${table} e
+    `SELECT ${titleColumn(known, named, "e", languages[0])} AS title FROM ${table} e
       WHERE e.id <> ? AND ${takes("e")} ${tests.map(({ text }) => `AND ${text}`).join(" ")}
       ORDER BY e.language = ? DESC LIMIT 3`,
     [id, ...tests.map(({ bound }) => bound), languages[0]],
   );
   if (!found.length) return refusal;
   const { code, collection: name, message, says = message } = refusal;
-  const read = titleReader(collections, collection, yield* readersClock);
+  const read = titleReader(known, named, yield* readersClock);
   const titles = found.map(({ title }) => forStaff.said("quoted", { title: read(title) }));
   return staffRefusal(code, [says, forStaff.said("taken", { titles: { all: titles } })], {
     ...(name !== undefined && { collection: name }),

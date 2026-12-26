@@ -11,7 +11,7 @@ import * as Schema from "effect/Schema";
 
 import { columnsOf, type SavedRow, storedIn } from "../reading/rows.ts";
 import { Collections } from "../schema/collections.ts";
-import type { Collection } from "../schema/layout.ts";
+import type { Collection, ShownCollection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { referencesIn } from "../titles/references.ts";
@@ -53,7 +53,7 @@ const hasPrivate = (fields: Fields): boolean =>
   );
 
 /** The form without its private fields. So none of them is in the subject or in "Reply-To" either. */
-function withoutPrivate({ fields, definition, ...collection }: Collection): Collection {
+function withoutPrivate({ fields, definition, ...collection }: ShownCollection): ShownCollection {
   const open = openFields(definition.fields);
   return {
     ...collection,
@@ -67,7 +67,7 @@ function withoutPrivate({ fields, definition, ...collection }: Collection): Coll
  * at once.
  */
 const compose = Effect.fnUntraced(function* (
-  collection: Collection,
+  collection: ShownCollection,
   isWhole: boolean,
   row: SavedRow,
   reader: Reader,

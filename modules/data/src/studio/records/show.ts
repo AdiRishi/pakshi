@@ -9,12 +9,15 @@ import { fittingColumn, fittingIn } from "../../actions/actions.ts";
 import type { SavedRecord } from "../../contract/staff/records.ts";
 import { columnsOf, storedIn, type SavedRow } from "../../reading/rows.ts";
 import { Collections } from "../../schema/collections.ts";
-import { fieldsOf, type Collection } from "../../schema/layout.ts";
+import { fieldsOf, type ShownCollection } from "../../schema/layout.ts";
 import { referencesIn } from "../../titles/references.ts";
 import { readersClock, titleColumn, titleReader, titlesOf } from "../../titles/title.ts";
 
 /** What `showRecords` needs of a row `e`. */
-export const recordColumns = Effect.fnUntraced(function* (collection: Collection, whole: boolean) {
+export const recordColumns = Effect.fnUntraced(function* (
+  collection: ShownCollection,
+  whole: boolean,
+) {
   const { all, forStaff } = yield* Collections;
   const collections = yield* forStaff;
   // Whether a button fits is the site's own filter, which may look at what staff don't see.
@@ -31,7 +34,7 @@ const timeOf = (value: string | number | null | undefined) =>
 
 /** Turns rows into what staff see, with every private value. */
 export const showRecords = Effect.fnUntraced(function* (
-  collection: Collection,
+  collection: ShownCollection,
   rows: readonly SavedRow[],
   whole: boolean,
 ) {

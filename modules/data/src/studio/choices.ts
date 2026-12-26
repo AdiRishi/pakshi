@@ -6,7 +6,7 @@ import type { StaffInput } from "../contract/staff.ts";
 import { isOnline } from "../publishing/summary.ts";
 import { chooseLanguage } from "../reading/scope.ts";
 import { Collections } from "../schema/collections.ts";
-import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
+import { fieldsOf, isContent, type Collection, type ShownCollection } from "../schema/layout.ts";
 import { pointsInto } from "../titles/references.ts";
 import { readersClock, titleColumn, titleReader, titleSource } from "../titles/title.ts";
 import { findForContent, findForRecords } from "./find.ts";
@@ -23,7 +23,7 @@ interface Choosing {
 
 /** The entries of a collection that somebody can choose, the newest first. */
 export const chooseFrom = Effect.fnUntraced(function* (
-  target: Collection,
+  target: ShownCollection,
   { language: asked, search, isDraftFine }: Choosing,
 ) {
   const { sql } = yield* Database;
