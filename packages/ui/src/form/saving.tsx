@@ -13,7 +13,7 @@ import {
 
 import type { DoAction, NeedsPerson, Question } from "../actions/action.ts";
 import { Button, SubmitButton } from "../actions/button.tsx";
-import { askAndRun } from "../actions/question.tsx";
+import { askAndRun, askToLeave } from "../actions/question.tsx";
 import { useUi } from "../app/context.ts";
 import { inBackground } from "../app/in-background.ts";
 import { useEnter } from "./use-enter.ts";
@@ -55,8 +55,11 @@ export interface SavingOptions {
   kept?: { readonly discard?: DoAction | undefined } | undefined;
   /** Runs when all of it is stored, such as to go to the page of what is new. */
   onSaved?: () => void;
-  /** So that the app's router can ask before somebody leaves. */
-  onHasChanges?: (hasChanges: boolean) => void;
+  /**
+   * For the app's router, which calls `ask` before somebody leaves, as long as there is one. If they
+   * agree, what they typed is gone, also when they stay on a page with the same address.
+   */
+  onHasChanges?: (ask: (() => Promise<boolean>) | null) => void;
 }
 
 /**
@@ -146,7 +149,21 @@ export function Saving({
   const hasBar = hasChanges || (isNew && all.length > 0);
   useShortcut(hasBar ? "mod+s" : null, saveFromKeyboard, { allowInInput: true });
   const canGetLost = hasChanges && !kept;
-  useEffect(() => onHasChanges?.(canGetLost), [onHasChanges, canGetLost]);
+  const latest = useRef(all);
+  useEffect(() => {
+    latest.current = all;
+  }, [all]);
+  useEffect(() => {
+    onHasChanges?.(
+      canGetLost
+        ? async () => {
+            const agrees = await askToLeave();
+            if (agrees) for (const form of latest.current) form.discard();
+            return agrees;
+          }
+        : null,
+    );
+  }, [onHasChanges, canGetLost]);
   useEffect(() => {
     if (!canGetLost) return undefined;
     const stay = (event: BeforeUnloadEvent) => event.preventDefault();
