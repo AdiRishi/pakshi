@@ -18,12 +18,15 @@ export const forgetFiles = (
 ): readonly Statement<object>[] => {
   const gone = sql`(SELECT id FROM files WHERE ${which})`;
   return [
+    ...(removeAt === 0
+      ? [
+          sql`INSERT OR IGNORE INTO files_erased SELECT object FROM files WHERE ${which}
+        UNION ALL SELECT object FROM files_former WHERE file_id IN ${gone}`,
+        ]
+      : []),
     sql`INSERT INTO files_deleted SELECT object,${removeAt} FROM files_former WHERE file_id IN ${gone}`,
     sql`DELETE FROM files_former WHERE file_id IN ${gone}`,
     sql`INSERT INTO files_deleted SELECT object,${removeAt} FROM files WHERE ${which}`,
     sql`DELETE FROM files WHERE ${which}`,
-    ...(removeAt === 0
-      ? [sql`INSERT OR IGNORE INTO files_erased SELECT id FROM files_deleted WHERE remove_at=0`]
-      : []),
   ];
 };

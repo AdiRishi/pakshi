@@ -1,5 +1,5 @@
 import type { Json } from "@repo/definition/wire";
-import { exports } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
@@ -9,6 +9,7 @@ import {
   openAsOwner,
   openSite,
   siteOf,
+  settle,
   studioAddress,
 } from "../support/studio.ts";
 import { openDeployer } from "./deployer.ts";
@@ -307,4 +308,23 @@ it("keeps the files that a record has now, whatever a release takes away", async
     { name: "offer 2.pdf" },
     { name: "offer 3.pdf" },
   ]);
+});
+
+it("removes an erased person's upload without waiting for the nights to expire", async () => {
+  const { olga, tilda, tom } = await openSchool();
+  const homework = {
+    collection: "homework",
+    id: "sums",
+    change: "create",
+    values: { scan: { $file: 0 }, teacherId: tom.id },
+  };
+  await ask(tilda, "visitor", "data.write", { changes: [homework] }, pdf("Four"));
+  const uploaded = await env.FILES.list({ prefix: "files/" });
+  const keys = uploaded.objects.map((file) => file.key);
+  expect(keys).toHaveLength(1);
+  await olga.call("accounts.delete", { id: tilda.id });
+  await settle();
+  expect((await env.FILES.list({ prefix: "files/" })).objects).toEqual([]);
+  const deployer = await openDeployer();
+  expect(await (await deployer.get("/deploy/backup/erased")).json()).toMatchObject({ files: keys });
 });
