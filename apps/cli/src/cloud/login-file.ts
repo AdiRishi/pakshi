@@ -7,9 +7,15 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
-/** Where Pakshi Cloud is. Only somebody who tries another installation sets the variable. */
-export const cloudAddress = Config.String("PAKSHI_CLOUD").pipe(
-  Config.withDefault("https://cloud.arishi.dev"),
+export const cloudAddress = Config.NonEmptyString("PAKSHI_CLOUD").pipe(
+  Effect.mapError(
+    () =>
+      ({
+        _tag: "CloudAddressNeeded",
+        message:
+          "Set PAKSHI_CLOUD to the address of your organization's Pakshi website. You can copy the login command from your account page there.",
+      }) as const,
+  ),
 );
 
 const folder = Config.String("XDG_CONFIG_HOME").pipe(

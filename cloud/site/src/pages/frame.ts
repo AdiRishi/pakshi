@@ -43,6 +43,7 @@ export const openFrame = query({
     ]);
     return {
       organization: organization.name,
+      address: new URL(site.url("/")).origin,
       id: account.id,
       email: account.email,
       name: account.name,

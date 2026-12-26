@@ -38,3 +38,10 @@ it("refuses to bind a site on Pakshi Cloud to another Worker, before it builds a
     stderr: expect.stringContaining("can't be bound to other Workers"),
   });
 });
+
+it("asks where to sign in before it shares the name of this computer", async () => {
+  const { pakshi } = await openFolder();
+  const { code, stdout, stderr } = await pakshi("login");
+  expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
+  expect(stderr).toContain("PAKSHI_CLOUD");
+});
