@@ -84,6 +84,29 @@ it("refuses more choices than max allows, and none where one is needed", async (
   });
 });
 
+it("delivers no sales when a row is invalid, even partway through a batch", async () => {
+  const event = "seats.sold";
+  const extension = "pakshi-seats";
+  const definition = siteOf({});
+  const site = await openSite({
+    ...definition,
+    events: { [event]: { extension, fields: { row: { kind: "number", min: 1 } } } },
+    handlers: { ...definition.handlers, events: [{ event, name: "Record sale" }] },
+  });
+  const sale = (row: number) => ({ event, values: { row }, once: null });
+  const sell = (...rows: number[]) =>
+    site.call("data.write", { changes: [], events: rows.map(sale) }, { extension });
+  const refusal = { code: "out_of_range", fields: ["row"] };
+  await expect(site.call("events.emit", sale(0), { extension })).rejects.toMatchObject(refusal);
+  await expect(sell(5, 0)).rejects.toMatchObject(refusal);
+  await site.settle();
+  expect(site.events).toEqual([]);
+
+  await sell(5, 6);
+  await site.settle();
+  expect(site.events).toMatchObject([{ event: { row: 5 } }, { event: { row: 6 } }]);
+});
+
 it("leaves nothing behind when one change of a batch is refused", async () => {
   const site = await openSite(siteOf({ supplies }));
   const soap = (await site.create("supplies", { name: "Soap", left: 3 })).id;
