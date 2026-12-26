@@ -18,6 +18,7 @@ export const en = {
   "check.noAnswer":
     "The website's own check doesn't answer, so nothing was saved. Try again in a moment. If it stays like this, tell whoever looks after the website.",
   collectionGone: "This part of the site isn't there any more.",
+  filterGone: "Nothing can be found by this any more. Take the filter away.",
   "deleted.justNow": "Somebody has just deleted this.",
   "deleted.over": "This was deleted more than 30 days ago, or it is back already.",
   "did.content.ask_review": "Asked for a review of {thing}",
@@ -141,6 +142,7 @@ export const en = {
   "media.usedBy": "This is still needed in {titles}. Take it out there first.",
   "needed.first": "The website needs this. Fill it in and publish it.",
   onlySite: "Only the site itself changes this.",
+  people: "People",
   "preview.noPage": "This has no page of its own, so there is nothing to show.",
   "publish.chooseLanguage": "Choose a language.",
   "publish.onlyPublishers":

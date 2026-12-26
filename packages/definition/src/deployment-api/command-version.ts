@@ -6,7 +6,7 @@ export const releasedCommandVersion = 0;
  * change adds a sentence to its reason, as for the format of a site.
  */
 export const commandReasons = [
-  "The first one. A rewind gives the Runtime the state of today, so that the site can close itself, and `secret renew` says whether it is part of a rewind. A project on Pakshi Cloud moves to another team, and not to another person. A site can be near visitors in Japan and Korea.",
+  "The first one. A rewind gives the Runtime the state of today, so that the site can close itself, and `secret renew` says whether it is part of a rewind. A project on Pakshi Cloud moves to another team, and not to another person. A site can be near visitors in Japan and Korea. The status of a project on Pakshi Cloud says who took it offline and why. An import knows people, says of whom a record is, and makes its IDs with a key of the site.",
 ];
 
 /**

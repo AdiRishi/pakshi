@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 
 /** The owner's personal account. The proof never touches another one. */
 export const account = "34c911069f69b7cc1f38573958c3db45";
-export const prefix = "pakshi-try-cloud";
+export const prefix = "pakshitrycloud";
 
 const readJson = <A>(text: string, schema: Schema.Codec<A, unknown>) =>
   Schema.decodeUnknownSync(schema)(JSON.parse(text));
@@ -24,7 +24,7 @@ export const token = readToken();
 
 /**
  * Keys for R2's S3 API, which only the owner can make: in the dashboard under R2, "Manage API
- * tokens", with "Object Read & Write" for the bucket `pakshi-try-cloud-builds` alone.
+ * tokens", with "Object Read & Write" for the bucket `pakshitrycloud-builds` alone.
  */
 const { BUCKET_KEY_ID, BUCKET_KEY_SECRET } = process.env;
 export const bucketKeys =

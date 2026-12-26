@@ -1,4 +1,4 @@
-import { call, orNull } from "@repo/deploy/shared";
+import { at, call, orNull } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -33,7 +33,7 @@ export const findHostname = Effect.fn("findHostname")(function* (zone: string, h
     doing: `look for the domain ${hostname}`,
     permission,
     method: "GET",
-    path: `/zones/${zone}/custom_hostnames`,
+    path: at`/zones/${zone}/custom_hostnames`,
     query: { "hostname.exact": hostname },
     answer: Schema.Array(CustomHostname),
   });
@@ -50,7 +50,7 @@ export const listHostnames = Effect.fn("listHostnames")(function* (zone: string)
       doing: "list the domains of customers",
       permission,
       method: "GET",
-      path: `/zones/${zone}/custom_hostnames`,
+      path: at`/zones/${zone}/custom_hostnames`,
       query: { page: String(page), per_page: String(hostnamesAtOnce) },
       answer: Schema.Array(CustomHostname),
     });
@@ -64,7 +64,7 @@ export const createHostname = (zone: string, hostname: string) =>
     doing: `add the domain ${hostname}`,
     permission,
     method: "POST",
-    path: `/zones/${zone}/custom_hostnames`,
+    path: at`/zones/${zone}/custom_hostnames`,
     body: { hostname, ssl },
     answer: CustomHostname,
   });
@@ -75,7 +75,7 @@ export const checkHostnameAgain = (zone: string, { id, hostname }: CustomHostnam
     doing: `look at the domain ${hostname} again`,
     permission,
     method: "PATCH",
-    path: `/zones/${zone}/custom_hostnames/${id}`,
+    path: at`/zones/${zone}/custom_hostnames/${id}`,
     body: { ssl },
     answer: CustomHostname,
   });
@@ -86,7 +86,7 @@ export const deleteHostname = (zone: string, { id, hostname }: CustomHostname) =
       doing: `delete the domain ${hostname}`,
       permission,
       method: "DELETE",
-      path: `/zones/${zone}/custom_hostnames/${id}`,
+      path: at`/zones/${zone}/custom_hostnames/${id}`,
       answer: Schema.Unknown,
     }),
   );

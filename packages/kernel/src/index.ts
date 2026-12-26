@@ -10,6 +10,7 @@ export { releaseOf, type Rooms, runTaken, takeJobs, type Taken } from "./jobs/ru
 export { tick } from "./jobs/schedules.ts";
 export { jobMigrations, jobsModule } from "./jobs/tables.ts";
 export { limitsModule } from "./limits/tables.ts";
+export { notesModule } from "./notes/notes.ts";
 export { problemsModule, type TellStaff } from "./problems/module.ts";
 export {
   activateRelease,

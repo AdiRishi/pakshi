@@ -1,5 +1,5 @@
 import { nothingToPreview } from "@repo/cloud-contract/preview";
-import { entrypoints, newPreviewName } from "@repo/cloud-edge/names";
+import { entrypoints, newPreviewName, scriptNames } from "@repo/cloud-edge/names";
 import {
   type BuildManifest,
   openPage,
@@ -11,13 +11,13 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { deleteObject, readObject, writeObject } from "../account/bucket.ts";
+import { deleteObject, jsonObject } from "../account/bucket.ts";
 import { deleteScript, uploadScript } from "../account/scripts.ts";
 import { readRuntime } from "../builds/runtimes.ts";
 import { folderOf, readBuild } from "../builds/store.ts";
 import { holding } from "../lease.ts";
 import { Refused } from "../outcome.ts";
-import { Platform, type Project } from "../platform.ts";
+import { addressAt, Platform, type Project } from "../platform.ts";
 import { checkBuild } from "./check-build.ts";
 import { orCantStart } from "./deploy-release.ts";
 import type { SiteLabel } from "./labels.ts";
@@ -27,36 +27,31 @@ import { settingsOf, siteScript, uploadFiles, versionOf } from "./site-script.ts
 import { edgeOf } from "./to-edge.ts";
 
 /** What the bucket knows of a project's preview, so that everything that ends it can find it. */
-const Placed = Schema.fromJsonString(
-  Schema.Struct({
-    /** Of its script, and the start of its address. */
-    name: Schema.String,
-    build: Schema.String,
-  }),
-);
+const Placed = Schema.Struct({
+  /** Of its script, and the start of its address. */
+  name: Schema.String,
+  build: Schema.String,
+});
 const placeOf = (project: Project) => `${folderOf(project)}preview`;
+const fileOf = (project: Project) => jsonObject(placeOf(project), Placed);
 
 /** `null` if the project has none. */
-export const findPreview = Effect.fnUntraced(function* (project: Project) {
-  const found = yield* readObject(placeOf(project));
-  if (!found) return null;
-  return yield* Effect.orDie(Schema.decodeEffect(Placed)(new TextDecoder().decode(found.bytes)));
-});
+export const findPreview = (project: Project) => fileOf(project).read;
 
+const scriptOf = (name: string) =>
+  Effect.map(Platform, ({ prefix, previews }) => ({
+    namespace: previews,
+    name: scriptNames.site(prefix, name),
+  }));
 /** Where people find a preview. */
 export const addressOf = (name: string) =>
-  Effect.map(Platform, ({ sitesDomain }) => `https://${name}.${sitesDomain}`);
+  Effect.map(Platform, ({ sitesDomain }) => addressAt(name, sitesDomain));
 
 /** What a project is now, for a record that should say the same. */
 export const findLive = Effect.fn("findLive")(function* (project: Project) {
   const { site, mark } = yield* lookAt(project);
   const preview = yield* findPreview(project);
   return seenIn(site, mark, preview && (yield* addressOf(preview.name)));
-});
-
-const writeDown = Effect.fnUntraced(function* (project: Project, placed: typeof Placed.Type) {
-  const text = yield* Effect.orDie(Schema.encodeEffect(Placed)(placed));
-  yield* writeObject(placeOf(project), new TextEncoder().encode(text));
 });
 
 /**
@@ -115,19 +110,18 @@ const place = Effect.fnUntraced(function* (project: Project, build: string, reco
     settings: settings.settings,
   };
 
-  yield* Effect.promise(record.claim);
+  yield* Effect.promise(() => record.claim());
   const before = yield* findPreview(project);
   const name = before?.name ?? newPreviewName(project.name);
   // Before the script, because nobody would find one that isn't written down.
-  if (!before) yield* writeDown(project, { name, build });
-  const { previews } = yield* Platform;
-  const script = { namespace: previews, name };
+  if (!before) yield* fileOf(project).write({ name, build });
+  const script = yield* scriptOf(name);
   const { script: content, rules } = yield* siteScript(project, manifest, settings, label);
   const proof = yield* uploadFiles(project, script, manifest, null);
   yield* orCantStart(
     uploadScript(script, { ...content, assets: { proof, workerFirst: false, rules } }),
   );
-  if (before) yield* writeDown(project, { name, build });
+  if (before) yield* fileOf(project).write({ name, build });
   const address = yield* addressOf(name);
   yield* Effect.promise(() => record.note(address));
   return { address, label };
@@ -182,8 +176,7 @@ export const removePreview = Effect.fnUntraced(function* (
   project: Project,
   { name }: Pick<typeof Placed.Type, "name">,
 ) {
-  const { previews } = yield* Platform;
-  yield* deleteScript({ namespace: previews, name });
+  yield* deleteScript(yield* scriptOf(name));
   yield* deleteObject(placeOf(project));
 });
 
@@ -196,7 +189,7 @@ export const endPreview = Effect.fn("endPreview")(
     holding(
       project,
       Effect.gen(function* () {
-        const found = (yield* Effect.promise(isOver)) ? yield* findPreview(project) : null;
+        const found = (yield* Effect.promise(() => isOver())) ? yield* findPreview(project) : null;
         if (found) yield* removePreview(project, found);
         return {};
       }),

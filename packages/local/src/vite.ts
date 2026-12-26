@@ -389,7 +389,7 @@ function isPartOf(file: string, modules: readonly EnvironmentModuleNode[]) {
  * builds, as Astro does, and nobody ever visits that.
  */
 function beforeListening(server: ViteDevServer, root: string, start: () => Promise<void>) {
-  const { listen } = server;
+  const listen = server.listen.bind(server);
   server.listen = async (...args) => {
     server.listen = listen;
     const { leftOut } = await handlersOfApp(root);

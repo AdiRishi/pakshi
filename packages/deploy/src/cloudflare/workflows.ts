@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
-import { call, orNull } from "./client.ts";
+import { at, call, orNull } from "./client.ts";
 
 const permission = "Workers Scripts: Edit";
 
@@ -13,7 +13,7 @@ export const findWorkflow = Effect.fn("findWorkflow")(function* (name: string) {
       doing: `look for the workflow ${name}`,
       permission,
       method: "GET",
-      path: `/accounts/${id}/workflows/${name}`,
+      path: at`/accounts/${id}/workflows/${name}`,
       answer: Schema.Struct({ name: Schema.String }),
     }),
   );
@@ -34,7 +34,7 @@ export const createWorkflow = Effect.fn("createWorkflow")(function* (
     doing: `create the workflow ${name}`,
     permission,
     method: "PUT",
-    path: `/accounts/${id}/workflows/${name}`,
+    path: at`/accounts/${id}/workflows/${name}`,
     body: { script_name: worker, class_name: className },
     answer: Schema.Unknown,
   });
@@ -48,7 +48,7 @@ export const deleteWorkflow = Effect.fn("deleteWorkflow")(function* (name: strin
       doing: `delete the workflow ${name}`,
       permission,
       method: "DELETE",
-      path: `/accounts/${id}/workflows/${name}`,
+      path: at`/accounts/${id}/workflows/${name}`,
       answer: Schema.Unknown,
     }),
   );
