@@ -3,6 +3,7 @@ import { refuseToRun } from "@repo/module/site";
 import { currentContext, requireVisitor } from "./calling/context.ts";
 import { runBatch } from "./data/batch.ts";
 import { collectionClient } from "./data/client.ts";
+import { modulesClient } from "./definition/added-module.ts";
 import { accessClient, accessSystem } from "./features/access.ts";
 import { accountsClient, accountsSystem } from "./features/accounts.ts";
 import { emailClient } from "./features/email.ts";
@@ -81,6 +82,7 @@ function partsOf<Accounts, Access>(
   return {
     data: Object.fromEntries(collections.map((name) => [name, collectionClient(scope, name)])),
     batch: (write: Parameters<typeof runBatch>[2]) => runBatch(scope, collections, write),
+    modules: modulesClient(scope),
     get accounts() {
       return definition.accounts ? accounts : refuseToRun("accounts");
     },

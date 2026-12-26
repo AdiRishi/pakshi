@@ -4,7 +4,6 @@ import {
   filesToKeep,
   fingerprint,
   runtimeBindings,
-  runtimeModule,
   runtimeScript,
   siteObjectClass,
   uploadAssets,
@@ -12,7 +11,7 @@ import {
 import * as Effect from "effect/Effect";
 
 import { type NewScript, pathOf, type Script, uploadScript } from "../account/scripts.ts";
-import { findRuntime, type StoredRuntime } from "../builds/runtimes.ts";
+import { findRuntimeOf, type ProjectRuntime } from "../builds/runtimes.ts";
 import { folderOf } from "../builds/store.ts";
 import { namesOf, type Project, siteAddress, studioAddress } from "../platform.ts";
 import { type RuntimeLabel, writeRuntimeLabel } from "./labels.ts";
@@ -91,22 +90,26 @@ export const keptBy = ({ keeps = "" }: RuntimeLabel) => keeps.split(",").filter(
  * of the version `before` stay.
  */
 export const readyToUpload = Effect.fnUntraced(function* (
-  runtime: StoredRuntime,
+  project: Project,
+  runtime: ProjectRuntime,
   { bindings, label }: RuntimeSettings,
-  kept: readonly StoredRuntime[],
+  kept: readonly ProjectRuntime[],
   before: RuntimeLabel | null,
 ) {
   const files = yield* runtime.readFiles;
-  const keptModules = yield* Effect.forEach(kept, ({ version, readFiles }) =>
-    Effect.map(readFiles, ({ code }) => runtimeModule(version, code)),
+  const keptModules = yield* Effect.forEach(kept, ({ readFiles }) =>
+    Effect.map(readFiles, ({ modules }) => modules),
   );
   const replaced = new Set(runtime.studio.map(({ path }) => path));
   const earlier = kept.length
     ? [
         ...new Map(kept.flatMap(({ studio }) => studio).map((file) => [file.path, file])).values(),
       ].filter(({ path }) => !replaced.has(path))
-    : filesToKeep((before && (yield* findRuntime(before.runtime)))?.studio ?? [], runtime.studio);
-  const script = runtimeScript(keptModules, runtimeModule(runtime.version, files.code));
+    : filesToKeep(
+        (before && (yield* findRuntimeOf(project, before.runtime)))?.studio ?? [],
+        runtime.studio,
+      );
+  const script = runtimeScript(keptModules.flat(), runtime.version, files.modules);
   const keeps = kept.map(({ version }) => version).join(",");
   const code: Omit<NewScript, "assets"> = {
     main: script.main,

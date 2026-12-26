@@ -10,7 +10,7 @@ import { checkCode, goToGoogle, sendAgain, sendCode, startOver } from "./sign-in
 const words = {
   /** With `join: "anyone"`, whoever is new gets an account. */
   anyone: "If you are new here, the code also makes your account.",
-  invited: "We'll email you a code.",
+  others: "We'll email you a code.",
   email: "Email address",
   send: "Email me a code",
   or: "or",
@@ -60,7 +60,7 @@ function AskWho({ signIn: { ways, join, returnTo } }: { readonly signIn: OpenedS
         <ActionForm action={sendCode} noValidate className="grid gap-4">
           {(form) => (
             <>
-              <p className="m-0">{words[join]}</p>
+              <p className="m-0">{join === "anyone" ? words.anyone : words.others}</p>
               <div>
                 <label htmlFor={form.field("email").id} className={label}>
                   {words.email}

@@ -14,8 +14,10 @@ import type { Statement } from "effect/sql/Statement";
 
 export const releaseMigrations: Migrations = [
   [
+    /* A forgotten release never gives its number to another one, because the object remembers what it
+       has read of a release by that number. */
     `CREATE TABLE pakshi_releases (
-      number INTEGER PRIMARY KEY, definition TEXT NOT NULL,
+      number INTEGER PRIMARY KEY AUTOINCREMENT, definition TEXT NOT NULL,
       prepared_at INTEGER NOT NULL, live_at INTEGER) STRICT`,
     /* Database.guard writes here to undo a batch, and nothing is ever stored. */
     `CREATE TABLE pakshi_guard (rule TEXT NOT NULL) STRICT`,
@@ -73,10 +75,8 @@ export const addRelease = Effect.fn("addRelease")(function* (definition: Release
   const { sql } = yield* Database;
   const text = yield* Schema.encodeEffect(StoredDefinition)(definition).pipe(Effect.orDie);
   const now = yield* Clock.currentTimeMillis;
-  const [added] = yield* readNames(sql`INSERT INTO pakshi_releases
-    (number, definition, prepared_at)
-    SELECT coalesce(max(number), 0) + 1, ${text}, ${now} FROM pakshi_releases
-    RETURNING number, prepared_at`);
+  const [added] = yield* readNames(sql`INSERT INTO pakshi_releases (definition, prepared_at)
+    VALUES (${text}, ${now}) RETURNING number, prepared_at`);
   return added?.number ?? (yield* Effect.die(new Error("The new release has no number.")));
 });
 

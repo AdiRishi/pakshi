@@ -44,7 +44,7 @@ The live site starts empty. What you wrote in Studio on your computer stays ther
 
 ## On Pakshi Cloud
 
-Pakshi Cloud runs a site for somebody without a Cloudflare account. For now, only people who were invited can use it. Make a project on [its website](https://cloud.arishi.dev) first, and then run this in the site's folder:
+An organization can run Pakshi Cloud for its own teams, so that nobody needs a Cloudflare account. Whoever has an address of the organization can sign in on [its website](https://cloud.arishi.dev), and whom an administrator invited. A lead of your team makes a project there first. Then run this in the site's folder:
 
 ```sh
 npx pakshi login
@@ -54,7 +54,7 @@ npx pakshi deploy
 1. `pakshi login` prints a link. Open it and let the computer in, and the page shows a code. Type it when the command asks. If nobody can answer questions there, run `npx pakshi login <code>`. You need this once for each computer.
 2. `pakshi deploy` asks where the site should run and which project it is, and keeps the answer in `pakshi.json`: `{ "cloud": "marlow-dental" }`. It shows each step, and ends with the address. The first time, it also prints a link with which you become the owner of the live Studio.
 
-All other commands work as below. [`preview`](#show-a-change-before-visitors-get-it), [`pull`](#go-on-with-it-on-another-computer) and [`transfer`](#hand-it-over-to-its-owner) are only for Pakshi Cloud. The project's page on the website shows the same as `status`, and an admin can also change secrets and domains there. These things are different:
+All other commands work as below. [`preview`](#show-a-change-before-visitors-get-it), [`pull`](#go-on-with-it-on-another-computer) and [`transfer`](#move-it-to-another-team) are only for Pakshi Cloud. The project's page on the website shows the same as `status`, and you can also change secrets and domains there. These things are different:
 
 - After a rollback, the site has a new release number, because Pakshi Cloud tests the earlier version again before visitors get it.
 - Pakshi Cloud updates Pakshi's Runtime by itself. The site keeps its code and its data, and gets a new release number for that too.
@@ -87,7 +87,7 @@ It builds the site in this folder and prints an address, such as `https://marlow
 - **Changes of the definition** are prepared in the live database, as in a deployment. That only adds to it, and the live site goes on. A definition that doesn't fit the stored data is refused.
 - **Staff can't use it.** Studio always shows the live release. For the draft of an entry, staff have [a preview of their own](./content.mdx#what-you-get-without-code).
 
-Search engines don't list a preview. It ends when somebody deletes the project or takes its records back with `npx pakshi rewind`. In rare cases, it ends when Pakshi Cloud updates Pakshi's Runtime and the build of the preview is too old for it. It also ends when somebody who could deploy the project is removed or isn't an admin any more, and when a deploy key ends, because its code can be theirs.
+Search engines don't list a preview. It ends when somebody deletes the project or takes its records back with `npx pakshi rewind`. In rare cases, it ends when Pakshi Cloud updates Pakshi's Runtime and the build of the preview is too old for it. It also ends when somebody who could deploy the project leaves the team, is removed or isn't an administrator any more, and when a deploy key ends, because its code can be theirs.
 
 ### Go on with it on another computer
 
@@ -115,18 +115,37 @@ Saving needs `git` on the computer that deploys. A file can have 31 MB, and all 
 
 ### Work on it with others
 
-Under **People**, an admin invites somebody by email, to one project or to the whole organization.
+A project belongs to a team, and everybody in the team works on it. A team sees only its own projects.
 
 | Role | Can do |
 | --- | --- |
-| Developer | Deploy, make a preview, roll back, get the source, import, sign in on the site as any visitor, and see everything about the project |
-| Admin | The same, and change people, deploy keys, secrets and domains, make links into Studio, back up, restore and rewind the data, hand the project over, and delete it |
+| Developer | Deploy, make a preview, roll back, get the source, set and delete secrets, import, sign in on the site as any visitor, and see everything about the team's projects |
+| Lead | The same, and make projects, change domains and deploy keys, make links into Studio, back up, restore and rewind the data, move a project to another team, delete it, and choose who is in the team |
+| Administrator | The same in every team, and invite people from outside, make teams, and remove somebody from the organization |
 
-Whoever can deploy can also read all data of the site, because their code can. With `npx pakshi sign-in`, they can act as any visitor. With `npx pakshi import --publish`, they can publish content without an account in Studio. A backup also has the passwords and the open sign-ins of staff, so only an admin can make one. Somebody who is removed can do nothing from that moment on, also on a computer that is still logged in. If they have an account in the site's Studio, an owner of the site removes it there.
+Whoever can deploy can also read all data of the site, because their code can. With `npx pakshi sign-in`, they can act as any visitor. With `npx pakshi import --publish`, they can publish content without an account in Studio. A backup also has the passwords and the open sign-ins of staff, so only a lead can make one.
+
+**When somebody leaves the organization,** close their mailbox and its aliases first. Then an administrator opens **People**, chooses them and presses **Remove from …**. At that moment:
+
+- They are signed out and can't sign in again. Nobody can make a new account in the same mailbox either, such as with `eve+2@`. Their computers and deploy keys stop working.
+- A deployment of theirs that isn't online yet stops, also one that waits for a secret. It never goes online later by itself. A colleague can deploy the same files, and is then the one who did it. A rewind of theirs that hasn't begun ends too.
+- The previews of their teams end.
+- Within a minute, or as soon as the site answers, Pakshi Cloud takes them off the staff of every site, with the links to Studio that they have asked for.
+
+The page says what is **still open**, and it is tried again every few minutes. **Try again** does it at once. A site whose records somebody takes back or restores is asked when that is over, because the earlier records can have the person on the staff again.
+
+A removal is about one person. If somebody else has an account with the same mailbox, the page names them, and they keep their access. For somebody who has deleted their own account, use **Remove an address** under **People**.
+
+A removal can't end these:
+
+- **What they know.** The page lists the secrets that they have set, the copies of data that they have made, and the links with which they signed in as a visitor. Renew those secrets.
+- **Another account in a Studio.** An owner can have invited their own private address there. The page names whom they have invited, as far as the site knows it, and who has the same mailbox. Look in each Studio for people whom you don't know.
+- **An earlier account after a rewind.** You can give the address of a removed person to somebody new, once nothing is open on the page of the removed person. If you take the records of a site back to a time before that, look in its Studio for the earlier account.
+- **Another mailbox or an alias of your organization that they can read,** such as `info@`. Whoever reads it can sign in with it, so close it to them too.
 
 ### Deploy from a CI
 
-Under **Keys**, an admin makes a deploy key for one project. Store it in your CI as the secret `PAKSHI_DEPLOY_KEY`, and the command uses it in place of a login:
+Under **Keys**, a lead makes a deploy key for one project. Store it in your CI as the secret `PAKSHI_DEPLOY_KEY`, and the command uses it in place of a login:
 
 ```yaml
 - run: npx pakshi deploy
@@ -134,35 +153,19 @@ Under **Keys**, an admin makes a deploy key for one project. Store it in your CI
     PAKSHI_DEPLOY_KEY: ${{ secrets.PAKSHI_DEPLOY_KEY }}
 ```
 
-The key can deploy, make a preview, roll back and read the status, and nothing else. Its deployments save the source too, but it can't read it. You see it once. It ends when an admin ends it, or when whoever made it isn't an admin of the project any more. It doesn't come back if they become one again.
+The key can deploy, make a preview, roll back and read the status, and nothing else. Its deployments save the source too, but it can't read it. You see it once. It ends when a lead ends it, when the project moves to another team, or when whoever made it doesn't lead the team any more. It doesn't come back if they become one again.
 
-### Hand it over to its owner
-
-You made a site for somebody else, and now it should be theirs. An admin of the project offers it to one person:
+### Move it to another team
 
 ```sh
-npx pakshi transfer owner@clinic.example
+npx pakshi transfer "Client sites"
 ```
 
-If nobody can answer questions, add `--confirm marlow-dental`. **Hand over this project** on the project's page does the same. The command prints a link, and that person also gets it by email. It works only for somebody who signs in with this address, so it does no harm in the wrong hands. Nothing changes until they confirm it. The offer ends after a week, and `npx pakshi transfer --cancel` takes it back. It also ends if whoever made it isn't an admin of the project any more.
+**Move it to another team** on the project's page does the same. If you lead both teams, it moves at once. Otherwise a lead of the other team gets an email and accepts it on the website, and nothing changes until then. `npx pakshi transfer --cancel` takes it back.
 
-| | After they have taken it |
-| --- | --- |
-| The site | Stays online as it is, with its data, files, domains and Studio |
-| Its admin | The new owner. It counts as one of their projects. If they have no room for it, nothing changes |
-| You and everybody else who worked on it | You can't open or deploy it any more, unless the new owner ticks the box that keeps you as a developer |
-| Deploy keys, and a preview | They end |
-| Source | The new owner gets it with `npx @pakshi/cli pull marlow-dental` |
+The site stays online as it is, with its data, files, domains, secrets and Studio. Only the other team can open and deploy it afterwards. The deploy keys and the preview end, so make a new key for your CI.
 
-Three ways in can stay. The new owner gets an email with a list of what is left to do, and closes them right after:
-
-1. **Accounts in Studio.** The new owner becomes an owner in Studio with a button on the page, and removes there who shouldn't have an account.
-2. **Secrets.** Nobody can read them on Pakshi Cloud, but whoever set them may still know them. **Payments go to the account that the keys belong to,** so agree first whose account that is. Saved cards and memberships stay in the old one.
-3. **The domain.** Whoever can sign in where it is managed decides where it leads. Move it to an account of the new owner.
-
-A copy of the data can stay too. Everybody who could deploy the site could read all of it, and an admin could make a backup, which also has the passwords of staff as hashes. Ask for backups to be deleted, and let staff choose new passwords in Studio.
-
-The code of the site comes from whoever made it. Let the person or agent who goes on with it read it before the next deployment. All other admins of your organization get an email when you offer the project, and when it is gone.
+To give a site to somebody outside of the organization, [restore a backup](./recover-a-site.mdx#move-a-site) in their own Cloudflare account.
 
 ## Try the site as a visitor
 
@@ -295,7 +298,7 @@ One deployment is enough. Nothing is copied: Pakshi keeps the values under the f
 
 ## Go back
 
-`npx pakshi rollback` puts the version before the live one online again, and `npx pakshi rollback 12` puts release 12 there. The data stays as it is. Undo the change in the code too, or the next deployment brings it back.
+`npx pakshi rollback` puts the version before the live one online again, and `npx pakshi rollback 12` puts release 12 there. The data stays as it is, and so do the versions of [modules by other authors](./modules.mdx). Undo the change in the code too, or the next deployment brings it back.
 
 `npx pakshi status` shows what is live, and where.
 
@@ -365,9 +368,8 @@ Records, settings and accounts stay. The guides in `node_modules/pakshi/docs` th
 | `This account already has ..., and Pakshi didn't make it` | Choose another name in `pakshi.json`. |
 | `The site needs WEATHER_KEY, and Pakshi has no value for it` | Run the command in the message. |
 | `This computer has no login for Pakshi Cloud` | Run `npx pakshi login`. |
-| `The offer has changed a moment ago` | Load the page again. Somebody took it back, or made a new one. |
-| `This deploy key doesn't work any more` | An admin makes a new one on the project's page. |
-| `Only an admin can do this` | Ask an admin of the organization, or let them change your role. |
+| `This deploy key doesn't work any more` | A lead makes a new one on the project's page. |
+| `Only a lead of the team can do this` | Ask one of them, or let them change your role. |
 | `Something else works on this project now` | A deployment or another change is running. Run the command again in a minute. |
 | `You have no project "..." on Pakshi Cloud` | Make it on the website, or correct the name in `pakshi.json`. |
 | `The source of release 9 ... wasn't saved` | Whoever deployed it still has it. The next deployment saves it. |

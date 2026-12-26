@@ -1,0 +1,34 @@
+import type { JsonObject } from "@repo/module/site";
+import { type AddedModule, addedModuleFrom, type AnyContract } from "pakshi/extension";
+
+/**
+ * What a site puts into `modules` of `defineSite`. Give it the type of your contract, so that the site
+ * gets its operations with their types, and import that with `import type`: then the site's own code
+ * has nothing of your module but this.
+ *
+ * ```ts
+ * import type { reviews as contract } from "./contract.ts";
+ *
+ * export const reviews = (options: { about: string }) =>
+ *   siteModule<typeof contract>({ id: "acme-reviews", package: "acme-reviews", options });
+ * ```
+ *
+ * The site then asks `site.modules.reviews.list(...)` for the visitor, if `who` of the operation has
+ * `visitor`, and `site.system.modules.reviews.list(...)` for the business. What `who` gives only to
+ * staff or to other modules, its code can't ask for.
+ */
+export const siteModule = <One extends AnyContract>({
+  options = {},
+  ...parts
+}: {
+  /** The ID of the contract. It is permanent, and has a hyphen, such as "acme-reviews". */
+  readonly id: One["id"];
+  /**
+   * The name of your package. Its `exports` need "./runtime", whose default export is what
+   * `defineModule` gives. For a module in the site's own folder, a name from `imports` in its
+   * package.json, such as "#reviews".
+   */
+  readonly package: string;
+  /** What the site chose. The module reads it with `optionsOf`. */
+  readonly options?: JsonObject;
+}): AddedModule<One> => addedModuleFrom<One>({ ...parts, options });

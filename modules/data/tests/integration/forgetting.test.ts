@@ -186,3 +186,18 @@ it("deletes a large number of old records in runs that follow each other", async
   await site.settle();
   expect(await left()).toBe(1);
 });
+
+it("never takes a new release for one that it has forgotten", async () => {
+  const notes = (fields: Fields) => siteOf({ notes: collection("records", fields) });
+  const site = await openSite(notes({ title: text }));
+  await site.release(notes({ title: text, lead: short }));
+  // Somebody goes back, and the newest release is the one that is forgotten.
+  pass(day);
+  await site.activate(1);
+  pass(40 * day);
+  await site.runJob("data.tidy", {});
+  await site.release(notes({ title: text, author: short }));
+  expect(await site.create("notes", { title: "Rain", author: "Asha" })).toMatchObject({
+    author: "Asha",
+  });
+});

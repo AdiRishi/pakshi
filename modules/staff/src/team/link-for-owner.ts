@@ -36,14 +36,18 @@ const tellOwners = Effect.fnUntraced(function* (email: string, isMember: boolean
 /**
  * For the command line, whose user already has power over everything. The first owner has nobody to
  * invite them. Somebody who is on the staff gets a link for a new password instead, because the only
- * owner of a site without emails could never get back in otherwise.
+ * owner of a site without emails could never get back in otherwise. `askedBy` is the address of whoever
+ * asked on Pakshi Cloud, and the link ends if they are removed there.
  */
-export const linkForOwner = Effect.fn("linkForOwner")(function* (text: string) {
+export const linkForOwner = Effect.fn("linkForOwner")(function* (
+  text: string,
+  askedBy: string | null = null,
+) {
   const email = yield* cleanAddress(text);
   const member = yield* findMember(email);
   const link = member
-    ? yield* addPasswordLink(member.id, copiedPasswordLinkLasts)
-    : yield* addInvitation({ email, role: ownerRole, invitedBy: null });
+    ? yield* addPasswordLink(member.id, copiedPasswordLinkLasts, askedBy)
+    : yield* addInvitation({ email, role: ownerRole, invitedBy: null, askedBy });
   const thing = yield* onlyRefusals(memberThing(member ? { id: member.id } : { email }));
   const { statement } = yield* lineFor({
     operation: "staff.link_for_owner",

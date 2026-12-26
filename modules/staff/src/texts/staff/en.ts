@@ -39,6 +39,7 @@ export const en = {
     "Somebody who can deploy the website made a link into Studio for {thing}",
   "did.staff.make_password_link": "Made a link for a new password for {thing}",
   "did.staff.remove": "Took {thing} off the team",
+  "did.staff.remove_from_outside": "Whoever runs the hosting took {thing} off the team",
   "did.staff.renew_recovery_codes": "Made new recovery codes",
   "did.staff.save_role": "Changed the role {thing}",
   "did.staff.save_settings": "Changed their own settings",

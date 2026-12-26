@@ -1,8 +1,14 @@
-import { CloudflareError, createBucket, createVectors, findBucket } from "@repo/deploy/shared";
+import {
+  CloudflareError,
+  createBucket,
+  createVectors,
+  findBucket,
+  hasOtherModules,
+} from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { hasObjects, type NewScript, type Script, uploadScript } from "../account/scripts.ts";
-import { findRuntime } from "../builds/runtimes.ts";
+import { findRuntimeOf } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
 import { Refused } from "../outcome.ts";
 import { namesOf } from "../platform.ts";
@@ -54,8 +60,10 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   const names = (inCharge === null ? there : [inCharge]).filter(
     (version) => version !== runtime.version,
   );
-  const kept = (yield* Effect.forEach(names, findRuntime)).flatMap((stored) => stored ?? []);
-  const upload = yield* readyToUpload(runtime, runtimeSettings, kept, found.runtime);
+  const kept = (yield* Effect.forEach(names, (name) => findRuntimeOf(project, name))).flatMap(
+    (stored) => stored ?? [],
+  );
+  const upload = yield* readyToUpload(project, runtime, runtimeSettings, kept, found.runtime);
   yield* step("Uploading Pakshi's Runtime", upload(script));
   // Some of Cloudflare's servers go on with the script from before for a few seconds.
   yield* open(runtime.version)
@@ -69,18 +77,17 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
 
 /** Uploads the Runtime's script again as its label says that it was. */
 const uploadBefore = Effect.fnUntraced(function* (
-  { runtimeSettings }: Deployment,
+  { project, runtimeSettings }: Deployment,
   { runtime: before }: Found,
   script: Script,
 ) {
   if (!before) return;
-  const [newest, ...others] = (yield* Effect.forEach(
-    [before.runtime, ...keptBy(before)],
-    findRuntime,
+  const [newest, ...others] = (yield* Effect.forEach([before.runtime, ...keptBy(before)], (name) =>
+    findRuntimeOf(project, name),
   )).flatMap((stored) => stored ?? []);
   if (newest?.version !== before.runtime) return;
   const settings = { bindings: runtimeSettings.bindings, label: before };
-  yield* (yield* readyToUpload(newest, settings, others, null))(script);
+  yield* (yield* readyToUpload(project, newest, settings, others, null))(script);
 });
 
 /**
@@ -97,11 +104,17 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
   if (!isUpload(found.runtime, runtimeSettings.label)) yield* uploadRuntime(deployment, found);
   const next = open(runtime.version);
   const release = yield* step("Preparing the database", next.prepare(manifest.definition));
-  if ((yield* next.status).runtimes.live !== runtime.version)
+  const { runtimes } = yield* next.status;
+  if (runtimes.live !== runtime.version)
     yield* step("Starting Pakshi's Runtime", next.switchRuntime(runtime.version));
   // The site is tested with it next, so it has to be there.
   yield* open().status;
-  return release;
+  const before = runtimes.live;
+  const goBack =
+    runtimes.all.includes(before) && hasOtherModules(before, runtime.version)
+      ? Effect.ignore(next.switchRuntime(before))
+      : Effect.void;
+  return { release, goBack };
 });
 
 /** The build that visitors get now, if this one replaces another. */
@@ -136,7 +149,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
   const { project, want, manifest, siteSettings, open, step } = deployment;
   const scripts = yield* scriptsOf(project);
   const before = yield* findBuildBefore(deployment, found);
-  const [release, candidateFiles] = yield* Effect.all(
+  const [{ release, goBack }, candidateFiles] = yield* Effect.all(
     [
       prepareRelease(deployment, found),
       step(
@@ -161,7 +174,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
       ...script,
       assets: { proof: candidateFiles, workerFirst: false, rules },
     }),
-  );
+  ).pipe(Effect.tapError(() => goBack));
   const [files] = yield* step(
     `Testing release ${release} before visitors get it`,
     Effect.all(
@@ -171,6 +184,9 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
       ],
       { concurrency: "unbounded" },
     ),
+  ).pipe(
+    // Visitors still get the site from before, with the modules that it was built with.
+    Effect.tapErrorTag("Refused", () => goBack),
   );
   yield* (yield* NoteRelease)(release);
   yield* step(

@@ -6,6 +6,7 @@ import type { SiteTexts } from "../texts/said.ts";
 import type { SitePaymentProvider } from "../wire/payment-provider.ts";
 import type { Json } from "../wire/wire.ts";
 import { acceptedFormats, refuseFormat } from "./format.ts";
+import type { Join } from "./join.ts";
 import type { SiteLook } from "./look.ts";
 
 const optional = Schema.optionalKey;
@@ -35,6 +36,11 @@ export const RecordsViewSchema = Schema.Union([
   Schema.Struct({ board: Name }),
   /** The field with the day or the time, or one for the beginning and one for the end. */
   Schema.Struct({ calendar: Schema.Union([Name, Schema.Tuple([Name, Name])]) }),
+]);
+
+export const JoinSchema: Schema.Codec<Join> = Schema.Union([
+  Schema.Literals(["anyone", "invited"]),
+  Schema.Struct({ domains: Schema.NonEmptyArray(Name) }),
 ]);
 
 export const Collection = Schema.Struct({
@@ -201,7 +207,7 @@ export const SiteDefinitionSchema = Schema.Struct({
   ),
   accounts: optional(
     Schema.Struct({
-      join: Schema.Literals(["anyone", "invited"]),
+      join: JoinSchema,
       signInWith: Schema.Array(Schema.Literals(["email", "google"])),
       fields: FieldsSchema,
     }),
@@ -263,6 +269,19 @@ export const SiteDefinitionSchema = Schema.Struct({
   /** What extensions tell the site, under the name that it listens to, such as "seats.sold". */
   extensionEvents: optional(
     Schema.Record(Name, Schema.Struct({ extension: Name, fields: FieldsSchema })),
+  ),
+  /** The modules by other authors, under the names that the site gave them. */
+  modules: optional(
+    Schema.Record(
+      Name,
+      Schema.Struct({
+        id: Name,
+        /** Where the build finds its part for the Runtime. */
+        package: Name,
+        /** What the site chose. Only the module itself knows what it means. */
+        options: AnyJson,
+      }),
+    ),
   ),
   handlers: Handlers,
 });

@@ -24,6 +24,7 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
     "blume": "catalog:",
+    "effect": "catalog:",
     "pakshi": "workspace:*",
     "react": "catalog:",
     "react-dom": "catalog:",

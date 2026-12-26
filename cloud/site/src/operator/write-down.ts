@@ -2,9 +2,10 @@ import { Refused } from "@repo/cloud-contract";
 import type { Seen } from "@repo/cloud-projects";
 import { refused } from "pakshi";
 
+import { neverChecked } from "../people/studios";
 import { foundIn, openPlatform } from "../platform";
 import { previewIsOver } from "../projects/previews";
-import { isFull, type Project } from "../projects/projects";
+import type { Project } from "../projects/projects";
 import { noteLive } from "../projects/record";
 import { findCommit } from "../projects/source";
 import { site } from "../site";
@@ -55,7 +56,6 @@ export async function writeDown(
       { if: { run: null } },
     );
   } catch (error) {
-    if (refused(error, "full")) throw isFull();
     if (refused(error, "condition"))
       throw new Refused({ reason: "Something happens to it now. Try again in a minute." });
     throw error;
@@ -69,19 +69,18 @@ export async function lookAndWriteDown({ id, name }: Pick<Project, "id" | "name"
   return seen;
 }
 
-/** Gives a project that Cloudflare has, and no record, to the organization that it belongs to. */
+/** Gives a project that Cloudflare has, and no record, to the team that it belongs to. */
 export async function addFromCloudflare(
-  organizationId: string,
+  teamId: string,
   { id, name }: { readonly id: string; readonly name: string },
 ) {
   const seen = foundIn(await openPlatform().findLive({ id, name }));
   if (!seen.known) throw new Refused({ reason: `Cloudflare has no site ${name} with this ID.` });
   try {
-    await site.system.data.projects.create({ organizationId, name }, { id });
+    await site.system.data.projects.create({ teamId, name, staffCheckedAt: neverChecked }, { id });
   } catch (error) {
     if (refused(error, "duplicate"))
       throw new Refused({ reason: "There is a record with this name or this ID already." });
-    if (refused(error, "full")) throw isFull();
     throw error;
   }
   await writeDown({ id, name }, seen);

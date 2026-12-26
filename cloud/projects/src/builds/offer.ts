@@ -20,18 +20,19 @@ const sizeOf = (files: readonly { readonly size: number }[]) =>
   files.reduce((sum, { size }) => sum + size, 0);
 
 /** Why the platform doesn't take a build, or `null`. */
-function refuse({ compatibility, modules, assets }: BuildManifest) {
+function refuse({ compatibility, modules, assets, added }: BuildManifest) {
   const flags = compatibility.flags.filter(
     (flag) => !workerCompatibility.compatibilityFlags.includes(flag),
   );
   if (flags.length)
     return `Pakshi Cloud doesn't allow the compatibility flag ${flags.join(", ")}. Remove it from the site's vite.config.ts.`;
-  const files = [...modules, ...assets];
+  const code = added ? [...modules, added] : modules;
+  const files = [...code, ...assets];
   if (files.length > mostFiles)
     return `The site has ${files.length} files, and Pakshi Cloud takes ${mostFiles}. Move photos into Studio.`;
   if (files.some(({ size }) => size > largestFile))
     return "The site has a file of more than 10 MB. Make it smaller, or upload it in Studio.";
-  if (sizeOf(modules) > mostCode)
+  if (sizeOf(code) > mostCode)
     return "The site has more than 20 MB of code for the server. Remove large packages from it, or move their data into files.";
   if (sizeOf(files) > mostBytes)
     return "The site has more than 500 MB of files. Move photos and videos into Studio.";

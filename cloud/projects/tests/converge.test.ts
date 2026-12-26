@@ -54,6 +54,18 @@ it("keeps the search of a project for the builds before", async () => {
   expect(walks.boundTo("AI")).toBeDefined();
 });
 
+it("runs the modules that the site of a project added, until another site is live", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one", {}, { added: "the module follow" }));
+  expect(walks.addedModules()).toBe("the module follow");
+  expect((await walks.askRuntime("/studio/index.html")).status).toBe(200);
+  const broken = await walks.deploy(buildOf("broken page", {}, { added: "the module count" }));
+  expect(broken).toMatchObject({ status: "refused" });
+  expect(walks.addedModules()).toBe("the module follow");
+  await walks.deploy(buildOf("two", {}, { added: "the module count" }));
+  expect(walks.addedModules()).toBe("the module count");
+});
+
 it("gives Studio to the Runtime, and keeps its scripts for open pages", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one"), "first");
@@ -79,7 +91,8 @@ it("tells the Runtime the project's own domain", async () => {
 
 it("lets somebody else give orders to the live Runtime", async () => {
   const walks = await openWalks();
-  const open = (purpose: "import" | "backup") => walks.cloud.openDoor(walks.project, purpose);
+  const open = (purpose: "import" | "backup") =>
+    walks.cloud.openDoor(walks.project, purpose, "ann");
   expect(await open("backup")).toMatchObject({ status: "refused" });
   await walks.deploy(buildOf("one"));
   const { url, headers } = foundBy(await open("backup"));
@@ -292,7 +305,7 @@ it("leaves the last requests of Cloudflare's limit to others, whatever is asked"
     cloud.setSecret(project, { name: "CRM_KEY", value: "a", reader: "site" }),
     cloud.isNameTaken("songs"),
     cloud.listSecrets(project),
-    cloud.linkForOwner(project, "ada@walks.example"),
+    cloud.linkForOwner(project, { email: "ada@walks.example", askedBy: "tom@walks.example" }),
     cloud.reconcile([]),
   ]);
   expect(new Set(answers.map(({ status }) => status))).toEqual(new Set(["later"]));

@@ -8,6 +8,7 @@ import { type Browser, type BrowserContext, chromium, expect, type Page } from "
 import { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { passOnCode } from "@repo/cloud-projects/testing/pass-on";
 import { type SiteDefinition, siteFormat } from "@repo/definition";
+import { addedModulesFile, noAddedModules } from "@repo/definition/hosting";
 import { noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { it, onTestFinished } from "vitest";
@@ -68,6 +69,7 @@ async function openFolder(cloud: string, redirect: string) {
   );
   const build = ".cloudflare/output/v1";
   await write(`${build}/definition.json`, JSON.stringify(definition));
+  await write(`${build}/${addedModulesFile}`, noAddedModules);
   const worker = { compatibilityDate: "2026-12-01", manifest: { mainModule: "index.js" } };
   await write(`${build}/workers/default/worker.config.json`, JSON.stringify(worker));
   await write(`${build}/workers/default/assets/walks.txt`, "Up the hill");
@@ -123,30 +125,23 @@ async function makeProject(page: Page, name: string, visitors: string) {
   await expect(page.getByText("Not online yet")).toBeVisible();
 }
 
-/** Invites somebody as the operator, signs them in, and lets them make a project. */
-async function invite(
-  browser: Browser,
-  { address, studio, see, printed }: CloudSite,
-  name: string,
-) {
-  const operator = await browser.newPage();
-  await operator.goto(studio);
-  await operator.getByRole("link", { name: "People" }).first().click();
-  await operator.getByRole("link", { name: "New person" }).first().click();
-  await operator.getByRole("textbox", { name: "Email" }).fill("asha@example.com");
-  await operator.getByRole("button", { name: "Add and invite" }).click();
-  await see(/Email to asha@example\.com/u);
+/** Signs somebody in with the code that the printed email has. */
+async function signIn(page: Page, { see, printed }: CloudSite, email: string) {
+  const door = page.frameLocator("iframe");
+  await door.getByLabel("Email address").fill(email);
+  await door.getByRole("button", { name: "Email me a code" }).click();
+  await see(new RegExp(`Email to ${RegExp.escape(email)}[\\s\\S]+\\d{4} \\d{4} is your code`, "u"));
+  const sent = [...printed().matchAll(/(\d{4} \d{4}) is your code/gu)].at(-1);
+  await door.getByLabel("Code").fill(sent?.[1] ?? "");
+  await door.getByRole("button").first().click();
+}
 
+/** Opens a new installation as its first administrator, who makes a project. */
+async function begin(browser: Browser, cloud: CloudSite, name: string) {
   const person = await browser.newContext();
   const page = await person.newPage();
-  await page.goto(`${address}/projects`);
-  const signIn = page.frameLocator("iframe");
-  await signIn.getByLabel("Email address").fill("asha@example.com");
-  await signIn.getByRole("button", { name: "Email me a code" }).click();
-  await see(/\d{4} \d{4} is your code/u);
-  const [, code = ""] = /(\d{4} \d{4}) is your code/u.exec(printed()) ?? [];
-  await signIn.getByLabel("Code").fill(code);
-  await signIn.getByRole("button").first().click();
+  await page.goto(`${cloud.address}/projects`);
+  await signIn(page, cloud, "ada@acme.example");
   await makeProject(page, name, "Africa");
   return { person, page };
 }
@@ -163,13 +158,13 @@ async function connect(person: BrowserContext, { pakshi }: Awaited<ReturnType<ty
 
 it("takes somebody from an invitation to a site online, lets them look after it, and moves its data", async () => {
   const cloud = await startCloudSite();
-  const { address, see, printed, account, redirect } = cloud;
+  const { address, see, account, redirect } = cloud;
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
-  const { person, page } = await invite(browser, cloud, "walks");
+  const { person, page } = await begin(browser, cloud, "walks");
   const site = await openFolder(address, redirect);
   const { computer, folder, write, writeDefinition, writePage, pakshi } = site;
-  const terminal = await connect(person, site);
+  await connect(person, site);
   expect((await stat(join(computer, "pakshi/login.json"))).mode & 0o777).toBe(0o600);
 
   await write("pakshi.json", JSON.stringify({ cloud: "walks" }));
@@ -217,14 +212,6 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await comeBack();
   await expect(page.getByText("Release 4 has been online")).toBeVisible();
   await expect(page.getByText("npx @pakshi/cli pull walks")).toBeVisible();
-
-  await page.getByRole("link", { name: "People" }).click();
-  await page.getByLabel("Email address").fill("ravi@example.com");
-  await page.getByRole("button", { name: "Invite" }).click();
-  await see(/Email to ravi@example\.com[\s\S]+invited you to the project walks/u);
-  await expect(page.getByRole("combobox", { name: "Role of ravi@example.com" })).toHaveValue(
-    "developer",
-  );
 
   await page.getByRole("link", { name: "Domains" }).click();
   await page.getByLabel("Add a domain of your own").fill("www.walks.example");
@@ -284,32 +271,37 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await expect(page.getByText("Release 1 has been online")).toBeVisible();
 
   await write("pakshi.json", JSON.stringify({ cloud: "walks" }));
-  const { answer: offered } = await pakshi("transfer", "owner@walks.example", "--confirm", "walks");
-  const [link = ""] = /http\S+\/take/u.exec(offered) ?? [];
-  const owner = await (await browser.newContext()).newPage();
-  await owner.goto(link);
-  const door = owner.frameLocator("iframe");
-  await door.getByLabel("Email address").fill("owner@walks.example");
-  await door.getByRole("button", { name: "Email me a code" }).click();
-  await see(/Email to owner@walks\.example[\s\S]+\d{4} \d{4} is your code/u);
-  const sent = [...printed().matchAll(/(\d{4} \d{4}) is your code/gu)].at(-1);
-  await door.getByLabel("Code").fill(sent?.[1] ?? "");
-  await door.getByRole("button").first().click();
-  await owner.getByLabel("Keep asha@example.com").waitFor();
-  await owner.getByRole("button", { name: "Take over walks" }).click();
-  await expect(owner.getByText("walks is yours")).toBeVisible();
-  await owner.getByRole("button", { name: "Become an owner" }).click();
-  await expect(owner.getByRole("link", { name: "Open Studio" })).toBeVisible();
-  await expect(pakshi("status")).rejects.toThrow("You have no project");
-  await terminal.goto(link);
-  await expect(terminal.getByText("Nobody offers you this project")).toBeVisible();
+  await page.getByRole("link", { name: "People", exact: true }).first().click();
+  await page.getByLabel("Name of a new team").fill("Clients");
+  await page.getByRole("button", { name: "Make the team" }).click();
+  await expect(page.getByRole("heading", { name: "Clients" })).toBeVisible();
+  await page.goto(`${address}/people`);
+  await page.getByLabel("Email address").fill("ravi@elsewhere.example");
+  await page.getByRole("combobox", { name: "Team" }).selectOption("Clients");
+  await page.getByRole("button", { name: "Invite" }).click();
+  await see(/Email to ravi@elsewhere\.example[\s\S]+added you to the team Clients/u);
+
+  const { answer: moved } = await pakshi("transfer", "Clients", "--confirm", "walks");
+  expect(moved).toContain("walks is in the team Clients now");
+  const ravi = await (await browser.newContext()).newPage();
+  await ravi.goto(`${address}/projects/walks`);
+  await signIn(ravi, cloud, "ravi@elsewhere.example");
+  await expect(ravi.getByRole("heading", { name: "walks" })).toBeVisible();
+
+  await page.goto(`${address}/people`);
+  await page.getByRole("link", { name: "ravi@elsewhere.example" }).click();
+  await page.getByRole("button", { name: /^Remove from/u }).click();
+  await page.getByRole("button", { name: "Remove ravi@elsewhere.example" }).click();
+  await expect(page.getByText("removed them")).toBeVisible();
+  await ravi.reload();
+  await expect(ravi.getByRole("heading", { name: "Open your projects" })).toBeVisible();
 }, 120_000);
 
 it("saves the source of each release without secrets, and gets an earlier one back", async () => {
   const cloud = await startCloudSite();
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
-  const { person, page } = await invite(browser, cloud, "hills");
+  const { person, page } = await begin(browser, cloud, "hills");
   const site = await openFolder(cloud.address, cloud.redirect);
   const { computer, folder, write, writePage, pakshi, withKey } = site;
   await connect(person, site);

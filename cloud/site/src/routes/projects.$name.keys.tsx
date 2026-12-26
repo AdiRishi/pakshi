@@ -14,7 +14,7 @@ const project = getRouteApi("/projects/$name");
 
 function Keys() {
   const keys = Route.useLoaderData();
-  const { isAdmin } = project.useLoaderData();
+  const { isLead } = project.useLoaderData();
   const { name } = Route.useParams();
   const { run: stop, pending, refused } = useAction(stopKey);
   return (
@@ -36,7 +36,7 @@ function Keys() {
                     : `${used ? `Last used ${used}` : "Never used"}, made by ${madeBy}`}
                 </span>
               </span>
-              {isAdmin && (
+              {isLead && (
                 <Sure
                   label="End"
                   yes={`End ${keyName}`}
@@ -51,10 +51,10 @@ function Keys() {
         </ul>
       )}
       <Problem>{whyNot(refused)}</Problem>
-      {isAdmin ? (
+      {isLead ? (
         <NewKey />
       ) : (
-        <p className="text-muted mt-4">Only an admin can make and end deploy keys.</p>
+        <p className="text-muted mt-4">Only a lead of the team can make and end deploy keys.</p>
       )}
     </section>
   );
@@ -72,7 +72,7 @@ function NewKey() {
         </div>
         <p className="mt-4">
           Store it in your service as the secret <Code>PAKSHI_DEPLOY_KEY</Code>, and let the service
-          run <Code>npx pakshi deploy</Code>. It stops working when you aren’t an admin of this
+          run <Code>npx pakshi deploy</Code>. It stops working when you don’t lead the team of this
           project any more.
         </p>
       </output>

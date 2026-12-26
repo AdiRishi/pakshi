@@ -1,4 +1,9 @@
-import { FieldsSchema, PermissionSchema, RecordsViewSchema } from "@repo/definition/schema";
+import {
+  FieldsSchema,
+  JoinSchema,
+  PermissionSchema,
+  RecordsViewSchema,
+} from "@repo/definition/schema";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -82,7 +87,7 @@ export const studio = contract("studio", {
         accounts: Schema.NullOr(
           Schema.Struct({
             /** `invited` lets nobody in whom staff or the site's code didn't add. */
-            join: Schema.Literals(["anyone", "invited"]),
+            join: JoinSchema,
             /**
              * What the site keeps about each person besides a name and an email address. The person
              * can't change a field with `visitor: "read"`, and staff can.

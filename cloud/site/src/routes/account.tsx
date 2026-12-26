@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { Account, useAction } from "pakshi/react";
 
 import { Problem, Quiet, whyNot } from "../components";
@@ -10,15 +10,8 @@ export const Route = createFileRoute("/account")({
   component: AccountPage,
 });
 
-const steps = {
-  "delete projects":
-    "still has projects. Delete them first. Your account can go once their data is gone, a week later.",
-  "name an admin": "has other people in it. Make one of them an admin, and then leave it.",
-  leave: "has other people in it. Leave it first, and another admin goes on with it.",
-};
-
 function AccountPage() {
-  const { computers, loginDays, kept } = Route.useLoaderData();
+  const { computers, loginDays, isAdministrator } = Route.useLoaderData();
   const { run: disconnect, pending, refused } = useAction(disconnectComputer);
   return (
     <main className="page py-8 sm:py-12">
@@ -50,25 +43,10 @@ function AccountPage() {
           A computer that nobody has used for {loginDays} days is disconnected by itself.
         </p>
       </section>
-      {kept.length > 0 && (
-        <section className="mt-12 max-w-xl">
-          <h2>Before you delete your account</h2>
-          <ul className="mt-2 space-y-2">
-            {kept.map(({ id, name, first }) => (
-              <li key={id}>
-                The organization{" "}
-                <Link
-                  to={first === "delete projects" ? "/projects" : "/organizations/$id"}
-                  params={{ id }}
-                  className="link font-semibold break-words"
-                >
-                  {name}
-                </Link>{" "}
-                {steps[first]}
-              </li>
-            ))}
-          </ul>
-        </section>
+      {isAdministrator && (
+        <p className="mt-12 max-w-xl">
+          You are an administrator. Before you can delete your account, another one has to end that.
+        </p>
       )}
       <div className="mt-12 max-w-xl">
         <Account />

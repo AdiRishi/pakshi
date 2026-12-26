@@ -5,6 +5,7 @@ import {
   type SiteDefinition as Definition,
 } from "@repo/definition";
 
+import { modulesDefinition } from "./added-module.ts";
 import { collectionDefinitions, fieldDefinitions } from "./collection-definitions.ts";
 import type { ExtensionParts } from "./extension-parts.ts";
 import { paymentsDefinition } from "./payment-provider.ts";
@@ -15,8 +16,19 @@ export function baseDefinition(
   site: SiteDefinition,
   extensions: readonly (readonly [key: string, ExtensionParts])[],
 ): Omit<Definition, "handlers"> {
-  const { name, timeZone, languages, data, email, accounts, search, menus, permissions, roles } =
-    site;
+  const {
+    name,
+    timeZone,
+    languages,
+    data,
+    email,
+    accounts,
+    search,
+    menus,
+    modules,
+    permissions,
+    roles,
+  } = site;
   const shop = site.shop && { ...site.shop, fields: fieldDefinitions(site.shop.fields) };
   const payments = site.payments && paymentsDefinition(site.payments);
   const currency = shopCurrency(payments);
@@ -56,6 +68,7 @@ export function baseDefinition(
     ...(shop && { shop }),
     ...(search && { search }),
     ...(menus && { menus }),
+    ...(modules && { modules: modulesDefinition(modules) }),
     ...(permissions && { permissions }),
     // SAFETY: `checkDefinition` refuses a name that is no permission.
     ...(roles && { roles: roles as NonNullable<Definition["roles"]> }),

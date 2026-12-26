@@ -27,9 +27,9 @@ function describe({
     return `${name} isn't online yet. Run \`npx pakshi deploy\`.`;
   return [
     dataGoesAt
-      ? `${name} is deleted, so visitors find no site. Its data goes on ${day(dataGoesAt)} UTC. Until then, an admin can bring it back on the project's page.`
+      ? `${name} is deleted, so visitors find no site. Its data goes on ${day(dataGoesAt)} UTC. Until then, a lead of its team can bring it back on the project's page.`
       : suspended
-        ? `Pakshi Cloud has suspended ${name}, so visitors find no site. Its data is still there.`
+        ? `${name} was taken offline, so visitors find no site. Its data is still there.`
         : live
           ? `Release ${live.release} of ${name} is live at ${address}, since ${day(live.since)} UTC.`
           : `${name} isn't online yet.`,

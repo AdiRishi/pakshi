@@ -28,3 +28,4 @@ export {
   type SavedMethod,
   type TakenBack,
 } from "./payment-provider.ts";
+export { siteModule } from "./site-module.ts";

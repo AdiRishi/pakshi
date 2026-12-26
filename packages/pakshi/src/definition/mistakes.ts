@@ -254,9 +254,9 @@ type UnknownKey<K> = K extends "collections" | "schema" | "models" | "tables"
           ? 'Write payments: { currencies: { GBP: "stripe" } }.'
           : K extends "routes"
             ? "Pages are files in src/routes."
-            : K extends "plugins" | "modules"
+            : K extends "plugins"
               ? 'Pakshi calls this "extensions".'
-              : `Pakshi has no "${K & string}". Put another author's feature in extensions.`;
+              : `Pakshi has no "${K & string}". Put another author's feature in modules or extensions.`;
 
 /** What a site must say about itself. A missing one is reported by its name. */
 export type Missing<S> = GaveUp<S> extends true ? unknown : MustSay<S>;

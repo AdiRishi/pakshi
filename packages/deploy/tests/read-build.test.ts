@@ -4,6 +4,7 @@ import { dirname, join } from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { siteFormat } from "@repo/definition";
+import { addedModulesFile, noAddedModules } from "@repo/definition/hosting";
 import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 import { expect, it, onTestFinished } from "vitest";
@@ -30,6 +31,7 @@ async function viteBuild(home: string, changed: { readonly [property: string]: J
   const files = {
     "config.json": "{}",
     "definition.json": JSON.stringify({ ...definition, ...changed }),
+    [addedModulesFile]: noAddedModules,
     "workers/default/worker.config.json": JSON.stringify({
       name: "shop",
       compatibilityDate: "2026-12-01",

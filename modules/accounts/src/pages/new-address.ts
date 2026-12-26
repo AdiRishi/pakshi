@@ -16,6 +16,7 @@ import {
 } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
+import { canSignIn } from "../people/may-sign-in.ts";
 import { accountSettings, cleanEmail } from "../people/rows.ts";
 import { tooOften } from "../sign-in/code.ts";
 import { codeMinutes, readCode } from "../sign-in/digits.ts";
@@ -120,6 +121,12 @@ export const newAddressRoutes = [
           error: say("emailWrong"),
         });
       if (email === account.email) return yield* goOn(visit, accountPath);
+      if (!(yield* Effect.orDie(canSignIn({ ...account, email }))))
+        return yield* askForAddress(visit, {
+          status: 422,
+          value: email,
+          error: say("newAddressClosed"),
+        });
       const minutes = yield* takeEmail(email, (yield* Call).visitor?.address ?? null);
       if (minutes !== null) {
         const problem = write(tooOften("tooMany", minutes), visit.language);

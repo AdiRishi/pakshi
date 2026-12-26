@@ -1,11 +1,12 @@
 import { Files } from "@repo/files";
-import { Call, Database, rowsOf } from "@repo/module/runtime";
+import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { Accounts } from "./accounts.ts";
 import { callPeople } from "./people/called.ts";
+import { canSignIn } from "./people/may-sign-in.ts";
 import { describeRows, findPeopleByIds, findPerson } from "./people/rows.ts";
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
@@ -34,8 +35,7 @@ export const accountsServiceLayer = Layer.effect(
         ),
       canSignIn: Effect.fnUntraced(function* (id) {
         const person = yield* findPerson(id);
-        const { accounts } = (yield* Call).release.definition;
-        return person?.may_sign_in || (accounts?.join === "anyone" && person?.email != null);
+        return person !== null && (yield* canSignIn(person));
       }, Effect.provideContext(services)),
       exists: (id) => sql`SELECT 1 FROM accounts WHERE id = ${id}`,
       versionOf: (id) =>

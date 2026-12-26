@@ -24,6 +24,7 @@ import {
   answerSignIn,
   answerStaff,
   linkForOwner,
+  removeAddresses,
   staffAddressesServiceLayer,
   staffLayer,
   madeKeysHeader,
@@ -187,7 +188,8 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
 
   const owner = openBrowser();
   /** What `pakshi owner` prints. */
-  const linkFor = async (email: string) => (await during(linkForOwner(email))).url;
+  const linkFor = async (email: string, askedBy?: string) =>
+    (await during(linkForOwner(email, askedBy))).url;
   await owner.accept(await linkFor("owner@birds.example"), "Olga");
   let app: Promise<() => Promise<string>> | undefined;
   /** The next code that the owner's authenticator app shows, because each works once. */
@@ -202,6 +204,8 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
     release,
     site: definition,
     linkFor,
+    /** What Pakshi Cloud asks once somebody was removed there. */
+    removeOutside: async (emails: readonly string[]) => during(removeAddresses(emails)),
     openBrowser,
     settle,
     rows,

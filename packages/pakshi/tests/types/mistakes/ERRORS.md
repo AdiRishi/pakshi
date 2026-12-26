@@ -175,7 +175,7 @@ defineSite({ ...basics, data: {}, acounts: { join: "anyone" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'join' does not exist in type 'Problem<"Pakshi has no \"acounts\". Put another author's feature in extensions.">'.
+Object literal may only specify known properties, and 'join' does not exist in type 'Problem<"Pakshi has no \"acounts\". Put another author's feature in modules or extensions.">'.
 ```
 
 ## 18. A shop without payments

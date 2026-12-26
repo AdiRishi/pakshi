@@ -4,6 +4,7 @@
   "description": "Everything that the author of a module imports: its part of a site, its contract, and what it can use in the Runtime.",
   "type": "module",
   "exports": {
+    "./added": "./dist/added.js",
     "./contract": "./dist/contract.js",
     "./host": "./dist/host.js",
     "./log": "./dist/log.js",
