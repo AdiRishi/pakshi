@@ -1,7 +1,6 @@
 import { dayOf } from "@repo/definition/values";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { Button } from "../../components/button.tsx";
 import { Choices } from "../../components/choices.tsx";
@@ -9,11 +8,14 @@ import { FormDialog } from "../../components/dialog.tsx";
 import { TextField } from "../../components/field.tsx";
 import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
+import { words as fieldWords } from "../../fields/words.ts";
 import { addDays, fromLocalInput } from "../../format/clock.ts";
+import { useWords } from "../../i18n/words.ts";
 import { AmountInput, type Amount } from "../../money/amount-input.tsx";
 import { useClock } from "../../shell/site.ts";
 import type { Code } from "../data.ts";
 import { useShopCall } from "../use-shop-call.ts";
+import { words } from "./words.ts";
 
 interface CodeFormProps {
   currency: string;
@@ -29,7 +31,8 @@ const readWhole = (text: string, most = 1_000_000) => {
 
 /** What a discount code takes off, and who can use it. */
 export function CodeForm({ currency, code, onClose }: CodeFormProps) {
-  const { t } = useTranslation();
+  const labels = useWords(words);
+  const fieldText = useWords(fieldWords);
   const explain = useExplain();
   const clock = useClock();
   const [name, setName] = useState(code?.code ?? "");
@@ -50,7 +53,7 @@ export function CodeForm({ currency, code, onClose }: CodeFormProps) {
   const [tried, setTried] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const save = useShopCall("shop.save_code", () => {
-    toasts.add({ title: t("common.saved") });
+    toasts.add({ title: labels.saved });
     onClose();
   });
 
@@ -65,9 +68,9 @@ export function CodeForm({ currency, code, onClose }: CodeFormProps) {
   if (isDeleting && code) return <DeleteCode code={code} onClose={onClose} />;
   return (
     <FormDialog
-      title={code ? t("codes.change", { code: code.code }) : t("codes.add")}
-      description={t("codes.help")}
-      action={t("common.save")}
+      title={code ? labels.change(code.code) : labels.add}
+      description={labels.help}
+      action={labels.save}
       pending={save.isPending}
       problem={save.error ? explain(save.error) : undefined}
       onClose={onClose}
@@ -88,49 +91,49 @@ export function CodeForm({ currency, code, onClose }: CodeFormProps) {
     >
       {!code && (
         <TextField
-          label={t("codes.code")}
-          help={t("codes.codeHelp")}
+          label={labels.code}
+          help={labels.codeHelp}
           autoComplete="off"
           autoCapitalize="characters"
           spellCheck={false}
           value={name}
           onChange={({ target }) => setName(target.value.toUpperCase())}
-          error={tried && !name.trim() ? t("fields.required") : undefined}
+          error={tried && !name.trim() ? labels.required : undefined}
         />
       )}
       <Choices
-        label={t("codes.takes")}
+        label={labels.takes}
         value={kind}
         onChange={setKind}
         options={[
-          { value: "percent", label: t("codes.percent") },
-          { value: "amount", label: t("codes.amount") },
+          { value: "percent", label: labels.percent },
+          { value: "amount", label: labels.amount },
         ]}
       />
       {kind === "percent" ? (
         <TextField
-          label={t("codes.howManyPercent")}
+          label={labels.howManyPercent}
           tag="%"
           inputMode="numeric"
           autoComplete="off"
           value={percent}
           onChange={({ target }) => setPercent(target.value)}
-          error={tried && !share ? t("codes.percentWrong") : undefined}
+          error={tried && !share ? labels.percentWrong : undefined}
         />
       ) : (
         <AmountInput
-          label={t("codes.howMuch")}
+          label={labels.howMuch}
           currency={currency}
           value={amount}
           onChange={setAmount}
           tried={tried}
-          error={tried && !takes ? t("fields.aboveZero") : undefined}
+          error={tried && !takes ? labels.aboveZero : undefined}
         />
       )}
       <AmountInput
-        label={t("codes.least")}
-        tag={t("fields.optional")}
-        help={t("codes.leastHelp")}
+        label={labels.least}
+        tag={labels.optional}
+        help={labels.leastHelp}
         currency={currency}
         value={least}
         onChange={setLeast}
@@ -138,35 +141,35 @@ export function CodeForm({ currency, code, onClose }: CodeFormProps) {
       />
       <div className="grid items-start gap-5 sm:grid-cols-2">
         <TextField
-          label={t("codes.first")}
-          tag={t("fields.optional")}
+          label={labels.first}
+          tag={labels.optional}
           type="date"
           value={first}
           onChange={({ target }) => setFirst(target.value)}
         />
         <TextField
-          label={t("codes.last")}
-          tag={t("fields.optional")}
+          label={labels.last}
+          tag={labels.optional}
           type="date"
           value={last}
           onChange={({ target }) => setLast(target.value)}
-          error={tried && isBackwards ? t("codes.backwards") : undefined}
+          error={tried && isBackwards ? labels.backwards : undefined}
         />
       </div>
       <TextField
-        label={t("codes.most")}
-        tag={t("fields.optional")}
-        help={t("codes.mostHelp")}
+        label={labels.most}
+        tag={labels.optional}
+        help={labels.mostHelp}
         inputMode="numeric"
         autoComplete="off"
         value={most}
         onChange={({ target }) => setMost(target.value)}
-        error={tried && limit === undefined ? t("fields.notWhole") : undefined}
+        error={tried && limit === undefined ? fieldText.notWhole : undefined}
       />
       {code && (
         <div>
           <Button variant="quiet" icon={<Trash2 aria-hidden />} onClick={() => setIsDeleting(true)}>
-            {t("common.delete")}
+            {labels.delete}
           </Button>
         </div>
       )}
@@ -175,17 +178,17 @@ export function CodeForm({ currency, code, onClose }: CodeFormProps) {
 }
 
 function DeleteCode({ code: { code }, onClose }: { code: Code; onClose: () => void }) {
-  const { t } = useTranslation();
+  const labels = useWords(words);
   const explain = useExplain();
   const remove = useShopCall("shop.delete_code", () => {
-    toasts.add({ title: t("common.deleted") });
+    toasts.add({ title: labels.deleted });
     onClose();
   });
   return (
     <FormDialog
-      title={t("common.deleteTitle", { title: code })}
-      description={t("codes.deleteHelp")}
-      action={t("common.delete")}
+      title={labels.deleteTitle(code)}
+      description={labels.deleteHelp}
+      action={labels.delete}
       danger
       pending={remove.isPending}
       problem={remove.error ? explain(remove.error) : undefined}
