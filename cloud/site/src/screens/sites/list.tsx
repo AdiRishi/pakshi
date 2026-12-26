@@ -95,9 +95,8 @@ export function Sites() {
         last && (
           <span className="grid">
             <span className="truncate">{describe(last)}</span>
-            <span className="text-muted-foreground truncate">
-              {momentInside(last.createdAt.getTime())}, {last.by}
-            </span>
+            <span className="text-muted-foreground wrap-anywhere">{last.by}</span>
+            <span className="text-muted-foreground">{momentInside(last.createdAt.getTime())}</span>
           </span>
         ),
     },

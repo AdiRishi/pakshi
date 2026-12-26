@@ -83,6 +83,11 @@ export async function listSites(
     total: true,
     ...(cursor !== null && { cursor }),
   });
+  const changedBy = new Set(items.flatMap(({ lastDeed }) => (lastDeed ? [lastDeed.by] : [])));
+  const people = await Array.fromAsync(
+    site.system.accounts.all({ where: { email: { in: [...changedBy] } } }),
+  );
+  const nameOf = new Map(people.map(({ email, name }) => [email, name]));
   return {
     items: items.map((project) => ({
       id: project.id,
@@ -93,7 +98,11 @@ export async function listSites(
       team: names.get(project.teamId) ?? "",
       host: new URL(mainAddressOf(project.name, project.mainDomain)).host,
       studio: addressesOf(project.name).studio,
-      last: project.lastDeed && { ...project.lastDeed, project: project.name },
+      last: project.lastDeed && {
+        ...project.lastDeed,
+        by: nameOf.get(project.lastDeed.by) ?? project.lastDeed.by,
+        project: project.name,
+      },
     })),
     nextCursor,
     total,
