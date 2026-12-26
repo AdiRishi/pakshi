@@ -1,5 +1,5 @@
 import type { InputOf } from "@repo/module/contract";
-import { Database, needsAuthenticator, staffRefusal } from "@repo/module/runtime";
+import { Database, needsAuthenticator, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -65,12 +65,11 @@ export const checkOwnPassword = Effect.fnUntraced(function* (password: string, f
 export const changePassword = Effect.fnUntraced(function* (
   input: InputOf<typeof own, "change_password">,
 ) {
-  const { batch } = yield* Database;
   const { id } = yield* Member;
   const { ask } = yield* Browser;
   yield* checkNewPassword(input.next, "next");
   yield* checkOwnPassword(input.current, "current");
-  yield* batch(yield* replacePassword(id, yield* newHash));
+  yield* transaction(replacePassword(id, yield* newHash));
   // Also this browser gets a new session, because a stranger may have a copy of the old one.
   yield* ask((api, headers) =>
     api.openSession({ body: { userId: id }, headers, returnHeaders: true }),

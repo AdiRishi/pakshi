@@ -27,7 +27,13 @@ export {
 export { asksForCode, needsAuthenticator } from "./calls/codes.ts";
 export { onlyRefusals } from "./calls/failure.ts";
 export { inModule } from "./calls/in-module.ts";
-export { Database, letOthersIn, RuleBroken, type SiteStorage } from "./database/database.ts";
+export {
+  Database,
+  letOthersIn,
+  RuleBroken,
+  type SiteStorage,
+  transaction,
+} from "./database/database.ts";
 export { isOneOf, rowsOf } from "./database/rows.ts";
 export type { Migrations } from "./database/migrations.ts";
 export {
@@ -46,7 +52,7 @@ export { Limits, networkOf, type Limit } from "./limits/limits.ts";
 export { choosing, type Chosen } from "./lists/choosing.ts";
 export type { Order } from "./lists/cursor.ts";
 export { checkLimit, readPage } from "./lists/page.ts";
-export type { Module } from "./module.ts";
+export type { Module, Pages } from "./module.ts";
 export { defineModule } from "./operations/define-module.ts";
 export { answerTo } from "./operations/hook.ts";
 export { ModuleFailed } from "./operations/in-one-go.ts";

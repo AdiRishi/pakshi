@@ -9,6 +9,7 @@ import {
   hash,
   readerFor,
   staffRefusal,
+  transaction,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -101,7 +102,7 @@ const findInvitation = SqlSchema.findOneOption({
     ),
 });
 
-const openInvitation = Effect.fnUntraced(function* (token: string) {
+export const openInvitation = Effect.fnUntraced(function* (token: string) {
   const tokenHash = yield* hash(token);
   const now = yield* Clock.currentTimeMillis;
   const found = yield* findInvitation({ tokenHash, now });
@@ -121,34 +122,27 @@ export const readInvitation = Effect.fnUntraced(function* ({
 export const acceptInvitation = Effect.fnUntraced(function* (
   input: InputOf<typeof signIn, "accept_invitation">,
 ) {
-  const { sql, batch, guard } = yield* Database;
+  const { sql } = yield* Database;
   const { ask, language } = yield* Browser;
   const name = yield* cleanName(input.name);
   yield* checkNewPassword(input.password);
-  yield* openInvitation(input.token);
-  const tokenHash = yield* hash(input.token);
   const password = yield* newHash;
-  const millis = yield* Clock.currentTimeMillis;
-  const now = new Date(millis).toISOString();
+  const now = new Date(yield* Clock.currentTimeMillis).toISOString();
   const id = crypto.randomUUID();
-  yield* batch([
-    guard(
-      "staff_invitation",
-      sql`SELECT 1 WHERE NOT EXISTS (
-        SELECT 1 FROM staff_invitations WHERE token_hash = ${tokenHash} AND expires_at > ${millis})`,
-    ),
+  const join = Effect.gen(function* () {
+    const { email, role } = yield* openInvitation(input.token);
     // The link came to this address, or an owner gave it to the person by hand.
-    sql`INSERT INTO staff_users
+    yield* sql`INSERT INTO staff_users
         (id, name, email, emailVerified, createdAt, updatedAt, role, getsEmails, language,
           twoFactorEnabled)
-      SELECT ${id}, ${name}, email, 1, ${now}, ${now}, role, ${input.getsEmails ? 1 : 0},
-        ${language}, 0
-      FROM staff_invitations WHERE token_hash = ${tokenHash}`,
-    sql`INSERT INTO staff_accounts
+      VALUES (${id}, ${name}, ${email}, 1, ${now}, ${now}, ${role}, ${input.getsEmails ? 1 : 0},
+        ${language}, 0)`;
+    yield* sql`INSERT INTO staff_accounts
         (id, accountId, providerId, userId, password, createdAt, updatedAt)
-      VALUES (${crypto.randomUUID()}, ${id}, 'credential', ${id}, ${password}, ${now}, ${now})`,
-    sql`DELETE FROM staff_invitations WHERE token_hash = ${tokenHash}`,
-  ]).pipe(Effect.catchTag("RuleBroken", linkIsOver));
+      VALUES (${crypto.randomUUID()}, ${id}, 'credential', ${id}, ${password}, ${now}, ${now})`;
+    yield* sql`DELETE FROM staff_invitations WHERE email = ${email}`;
+  });
+  yield* transaction(join);
   yield* ask((api, headers) =>
     api.openSession({ body: { userId: id }, headers, returnHeaders: true }),
   ).pipe(Effect.orDie);

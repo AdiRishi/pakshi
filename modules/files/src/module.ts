@@ -8,6 +8,7 @@ import type { SqlError } from "effect/sql/SqlError";
 import { FileStaffCalls } from "./contract/index.ts";
 import { Files } from "./files.ts";
 import { Addresses } from "./serving/addresses.ts";
+import { fileRoutes } from "./serving/routes.ts";
 import { cleanUp, cleanUpJob } from "./storing/clean-up.ts";
 import { filesServiceLayer } from "./storing/library.ts";
 import { shelfLayer } from "./storing/shelf.ts";
@@ -19,7 +20,10 @@ import { uploadWhole } from "./uploads/whole.ts";
 
 const FileJobs = calls(cleanUpJob);
 
-export const filesModule: Module = {
+/** What its pages use of its own. */
+export type FileServices = Addresses | Database | Storage;
+
+export const filesModule: Module<FileServices> = {
   id: "files",
   migrations,
   staff: FileStaffCalls,
@@ -30,6 +34,8 @@ export const filesModule: Module = {
       UNION ALL SELECT 'files/' || object, bytes FROM files_former`,
   },
   jobs: FileJobs,
+  pages: fileRoutes,
+  pagesInPreview: fileRoutes,
   schedules: () => [
     {
       name: "files.clean_up",

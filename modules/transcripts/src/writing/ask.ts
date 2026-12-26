@@ -23,7 +23,7 @@ import { gone } from "../sound/refusals.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { pieceSeconds } from "./lines.ts";
 import { readLines, readProgress } from "./progress.ts";
-import { stillWaits, tooQuiet, type Work, writeJob } from "./write.ts";
+import { tooQuiet, type Work, writeJob } from "./write.ts";
 
 interface Asked {
   readonly recording: string;
@@ -116,7 +116,6 @@ export const writeAgain = Layer.effect(
 );
 
 export const ask = Effect.fn("transcripts.ask")(function* ({ recording }: Asked) {
-  const { batch } = yield* Database;
   const jobs = yield* Jobs;
   const { name, needs } = yield* findRecording(recording);
   if (!(yield* listening)) return yield* staffRefusal("condition", noEar);
@@ -124,15 +123,9 @@ export const ask = Effect.fn("transcripts.ask")(function* ({ recording }: Asked)
   if (before.state === "done" || (before.state === "writing" && before.why === null)) return before;
   const { at = 0, round = crypto.randomUUID() } = (yield* readProgress(recording)) ?? {};
   const work = { recording, name, needs, round, at };
-  yield* batch([
-    yield* waitingFor(work),
-    yield* stillWaits(work),
-    jobs.forgetFailure(writeJob, { key: recording }),
-    yield* jobs.save(writeJob, work, { key: recording }),
-  ]).pipe(
-    // It went on by itself in this moment.
-    Effect.catchTag("RuleBroken", () => Effect.void),
-  );
+  yield* yield* waitingFor(work);
+  yield* jobs.forgetFailure(writeJob, { key: recording });
+  yield* yield* jobs.save(writeJob, work, { key: recording });
   return yield* show(recording);
 });
 

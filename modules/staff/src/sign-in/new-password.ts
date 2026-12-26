@@ -8,6 +8,7 @@ import {
   Limits,
   networkOf,
   staffRefusal,
+  transaction,
   type Limit,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -98,11 +99,11 @@ const findLink = SqlSchema.findOneOption({
     ),
 });
 
-const openLink = Effect.fnUntraced(function* (token: string) {
+export const openLink = Effect.fnUntraced(function* (token: string) {
   const tokenHash = yield* hash(token);
   const found = yield* findLink({ tokenHash, now: yield* Clock.currentTimeMillis });
   if (Option.isNone(found)) return yield* linkIsOver();
-  return { tokenHash, ...found.value };
+  return found.value;
 });
 
 export const readPasswordLink = Effect.fnUntraced(function* ({
@@ -117,18 +118,10 @@ export const setPassword = Effect.fnUntraced(function* ({
   token,
   password,
 }: InputOf<typeof signIn, "set_password">) {
-  const { sql, batch, guard } = yield* Database;
   yield* checkNewPassword(password);
-  const { tokenHash, id, email } = yield* openLink(token);
-  const statements = yield* replacePassword(id, yield* newHash);
-  yield* batch([
-    // First, because the statements delete the link.
-    guard(
-      "staff_password_link",
-      sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM staff_password_links WHERE token_hash = ${tokenHash})`,
-    ),
-    ...statements,
-  ]).pipe(Effect.catchTag("RuleBroken", linkIsOver));
+  const next = yield* newHash;
+  const use = Effect.tap(openLink(token), ({ id }) => replacePassword(id, next));
+  const { email } = yield* transaction(use);
   return yield* signInWithPassword(email, password);
 });
 

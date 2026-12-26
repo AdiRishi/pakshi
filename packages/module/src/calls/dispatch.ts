@@ -1,4 +1,3 @@
-import { describeIssue, strictly } from "@repo/definition/schema";
 import type { Json } from "@repo/definition/wire";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -13,6 +12,7 @@ import type { Runnable, RunnableOperation } from "../operations/run.ts";
 import { Refusal, staffRefusal } from "../refusal.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { Call } from "./call.ts";
+import { decodeInput } from "./input.ts";
 
 /** What the other side gets. `failed` is for people to read, and the cause is in the log. */
 export type Answer =
@@ -30,17 +30,6 @@ export interface AnyCalls {
   readonly requests: ReadonlyMap<string, AnyCall>;
 }
 type Run = (input: CallInput) => Effect.Effect<unknown, Refusal, Call>;
-
-/** Checks what somebody sent and refuses properties that the schema doesn't have. */
-export const decodeInput = <Input>(schema: Schema.Codec<Input, unknown>) => {
-  const decode = Schema.decodeUnknownEffect(schema, strictly);
-  return (value: Json | File) =>
-    decode(value).pipe(
-      Effect.mapError(
-        ({ issue }) => new Refusal({ code: "invalid", message: describeIssue(issue) }),
-      ),
-    );
-};
 
 const doneAlready = () => staffRefusal("condition", forStaff.said("doneAlready"));
 
