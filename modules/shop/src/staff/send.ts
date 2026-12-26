@@ -5,18 +5,37 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { orders } from "../contract/orders.ts";
-import { countParcels, hasLeft, parcelById, parcelsOf } from "../orders/parcels.ts";
+import { cashFor, ridesAlong } from "../orders/cash.ts";
+import {
+  countParcels,
+  hasLeft,
+  moves,
+  moveValues,
+  parcelById,
+  parcelsOf,
+} from "../orders/parcels.ts";
 import { followMoney } from "../orders/paying.ts";
-import { hereOf, itemsIn, type LineRow, linesOf } from "../orders/rows.ts";
+import {
+  hereOf,
+  itemsIn,
+  type LineRow,
+  linesOf,
+  poolHere,
+  poolOut,
+  writeHere,
+  writeOut,
+  writeTaxes,
+} from "../orders/rows.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
+import { add, drop } from "../rules/books.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./list.ts";
 import { missingOf } from "./missing.ts";
-import { onlyIf, paidOrder, refuseWith, saveOnce } from "./refuse.ts";
+import { onlyIf, releasedOrder, refuseWith, saveOnce } from "./refuse.ts";
 
 /** Checks that somebody paid an order, and that it reaches its buyer in this way. */
 const orderThat = Effect.fnUntraced(function* (way: "is sent" | "is collected", id: string) {
-  const { collects } = yield* paidOrder(id);
+  const { collects } = yield* releasedOrder(id);
   if (collects === (way === "is collected")) return;
   const why = forStaff.said(collects ? "order.isCollected" : "order.isSent");
   return yield* staffRefusal("condition", why);
@@ -43,16 +62,27 @@ interface Change {
   readonly tracking?: string | null;
   readonly tracking_url?: string | null;
   readonly once?: string | null;
+  readonly collect?: number | null;
 }
 /** Pieces of lines. */
 type Pieces = readonly { readonly line: string; readonly quantity: number }[];
 type Chosen = NonNullable<InputOf<typeof orders, "send">["items"]>;
+
+const unitsOf = (all: Pieces, line: string) =>
+  all.reduce((sum, one) => sum + (one.line === line ? one.quantity : 0), 0);
+
+const linesOfOrder = Effect.fnUntraced(function* (id: string) {
+  return (yield* linesOf([id])).get(id) ?? [];
+});
 
 /**
  * The next parcel of an order: the one that is packed, or a new one. It gives its ID, and the statements
  * that change it and put these pieces into it. They stop if a colleague sent some of them meanwhile.
  */
 const nextParcel = Effect.fnUntraced(function* (order: string, change: Change, pieces: Pieces) {
+  const lines = yield* linesOfOrder(order);
+  // The first parcel carries the delivery, which is on nobody's shelf.
+  const rides = pieces.length ? lines.filter(ridesAlong) : [];
   const { sql } = yield* Database;
   const refuse = yield* refuseWith;
   const all = (yield* parcelsOf([order])).get(order) ?? [];
@@ -73,8 +103,18 @@ const nextParcel = Effect.fnUntraced(function* (order: string, change: Change, p
     ),
     sql<object>`INSERT INTO shop_parcels ${sql.insert({ id, order_id: order, number, ...change })}
       ON CONFLICT (id) DO UPDATE SET ${sql.update({ ...change })}`,
-    sql<object>`INSERT INTO shop_parcel_lines (parcel_id, line_id, units)
-      SELECT ${id}, line_id, units FROM (${taken})`,
+    ...lines.flatMap((line) => {
+      const units = rides.includes(line) ? line.quantity : unitsOf(pieces, line.id);
+      if (units === 0 || units > hereOf(line)) return [];
+      const { gone, left } = drop(poolHere(line), units);
+      const { value } = gone;
+      const row = { parcel_id: id, line_id: line.id, units, value, taxes: writeTaxes(gone.taxes) };
+      const now = { ...writeHere(left), ...writeOut(add(poolOut(line), gone)) };
+      return [
+        sql<object>`INSERT INTO shop_parcel_lines ${sql.insert(row)}`,
+        sql<object>`UPDATE shop_order_lines SET ${sql.update(now)} WHERE id = ${line.id}`,
+      ];
+    }),
     ...countParcels(sql, order),
   ];
   return { id, number, statements };
@@ -86,12 +126,6 @@ const pieces = (lines: readonly LineRow[], of: (line: LineRow) => number): Piece
     .map((line) => ({ line: line.id, quantity: of(line) }))
     .filter(({ quantity }) => quantity > 0);
 
-const linesOfOrder = Effect.fnUntraced(function* (id: string) {
-  return (yield* linesOf([id])).get(id) ?? [];
-});
-
-const unitsOf = (all: Pieces, line: string) =>
-  all.reduce((sum, one) => sum + (one.line === line ? one.quantity : 0), 0);
 /** Whether both have the same pieces, however they are written down. */
 const isSame = (some: Pieces, others: Pieces) =>
   [...some, ...others].every(({ line }) => unitsOf(some, line) === unitsOf(others, line));
@@ -142,11 +176,11 @@ export const markSent = Effect.fn("orders.send")(function* ({
     return yield* staffRefusal("condition", why);
   }
   const at = yield* Clock.currentTimeMillis;
-  const parcel = yield* nextParcel(
-    id,
-    { state: "sent", sent_at: at, once: once ?? null, ...typed },
-    wanted,
+  const collect = cashFor(yield* releasedOrder(id), lines, parcels ?? [], (line) =>
+    ridesAlong(line) ? line.quantity : unitsOf(wanted, line.id),
   );
+  const change = { state: "sent", sent_at: at, once: once ?? null, collect, ...typed } as const;
+  const parcel = yield* nextParcel(id, change, wanted);
   yield* saveOnce([
     yield* onlyIf(id, hasStatus(sql, "to_send", "part_sent")),
     ...parcel.statements,
@@ -215,10 +249,12 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
       sql`SELECT 1 FROM shop_order_lines l JOIN shop_parcel_lines x ON x.line_id = l.id
         WHERE x.parcel_id = ${parcel} AND l.returned > l.sent - x.units`,
     ),
+    ...(yield* moveValues(found, yield* linesOfOrder(id), moves.back)),
     sql`DELETE FROM shop_parcel_lines WHERE parcel_id = ${parcel}`,
     staysPacked
       ? // Its name goes too, because whoever sends it again means it.
-        sql`UPDATE shop_parcels SET state = 'packed', sent_at = NULL, once = NULL WHERE id = ${parcel}`
+        sql`UPDATE shop_parcels SET state = 'packed', sent_at = NULL, once = NULL,
+          collect = NULL WHERE id = ${parcel}`
       : sql`DELETE FROM shop_parcels WHERE id = ${parcel}`,
     ...countParcels(sql, id),
     ...(yield* (yield* Events).save("order.reverted", { orderId: id, parcel: found.number, from })),

@@ -1,6 +1,7 @@
 import type { Place } from "@repo/addresses";
 import { addressLines } from "@repo/addresses/world";
 import type { Reader } from "@repo/definition/texts";
+import { moneyText } from "@repo/definition/values";
 import type { EmailPart } from "@repo/definition/wire";
 import { Call, Database, defineEmail, mayDo } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -12,6 +13,7 @@ import { inLanguage, listDeliveries } from "../delivery/rows.ts";
 import { orderUrl } from "../order-page/url.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { dueAtDoor } from "./cash.ts";
 import { hasLeft, linesIn, type ParcelRow, parcelsOf } from "./parcels.ts";
 import {
   costOf,
@@ -43,7 +45,17 @@ interface ParcelNews extends OrderNews {
   readonly address: Place | null;
   readonly tracking: string | null;
   readonly trackingUrl: string | null;
+  /** What the courier asks for at the door. */
+  readonly due: { readonly minorUnits: number; readonly currency: string } | null;
 }
+/** What to have ready at the door. */
+const toPay = (
+  { minorUnits, currency }: { readonly minorUnits: number; readonly currency: string },
+  reader: Reader,
+): EmailPart => ({
+  facts: [[forVisitors.in(reader)("mail.toPay"), moneyText(minorUnits, currency, reader.locale)]],
+});
+
 interface PickUpNews extends OrderNews {
   /** Where the buyer comes for it, and when. */
   readonly place: string;
@@ -82,6 +94,7 @@ export const sentNews = Effect.fnUntraced(function* (order: OrderRow, parcel: Pa
     address: order.address,
     tracking: parcel.tracking,
     trackingUrl: parcel.tracking_url,
+    due: parcel.collect ? amountOf(parcel.collect, order) : null,
   };
 });
 
@@ -170,7 +183,51 @@ const ashasParcel: ParcelNews = {
   later: [],
   tracking: null,
   trackingUrl: "https://track.example/IN4839201",
+  due: null,
 };
+
+interface PlacedNews extends OrderNews {
+  readonly address: Place | null;
+  readonly due: { readonly minorUnits: number; readonly currency: string };
+}
+
+const amountOf = (minorUnits: number, { currency }: OrderRow) => ({ minorUnits, currency });
+
+export const placedNews = Effect.fnUntraced(function* (order: OrderRow) {
+  const lines = yield* linesOfOrder(order);
+  const parcels = (yield* parcelsOf([order.id])).get(order.id) ?? [];
+  return {
+    ...(yield* newsOf(order, lines)),
+    address: order.address,
+    due: amountOf(dueAtDoor(order, lines, parcels) ?? 0, order),
+  };
+});
+
+/** Somebody ordered and pays at the door. With money online, the receipt says all of this. */
+export const orderPlaced = defineEmail({
+  id: "shop.placed",
+  title: forStaff.said("email.placed"),
+  when: forStaff.said("email.placedWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.placed",
+    heading: "mail.placedHeading",
+    opening: "mail.placedText",
+    button: "page.see",
+  },
+  labels,
+  write: ({ number, name, url, address, due, ...order }: PlacedNews, reader) => ({
+    values: { number, name },
+    url,
+    parts: [thingsOf(order), toPay(due, reader), ...whereItGoes(address, name, reader)],
+  }),
+  example: Effect.succeed({
+    ...asha,
+    address: ashasParcel.address,
+    due: { minorUnits: 187_600, currency: "INR" },
+  }),
+  real: lastOrder((sql) => sql`pay_by = 'cash'`, placedNews),
+});
 
 export const orderSent = defineEmail({
   id: "shop.sent",
@@ -185,7 +242,7 @@ export const orderSent = defineEmail({
   },
   labels,
   write: (order: ParcelNews, reader) => {
-    const { number, name, url, address, later, tracking, trackingUrl } = order;
+    const { number, name, url, address, later, tracking, trackingUrl, due } = order;
     const say = forVisitors.in(reader);
     return {
       values: { number, name },
@@ -194,6 +251,7 @@ export const orderSent = defineEmail({
         ...(trackingUrl === null ? [] : [{ link: { label: say("mail.track"), url: trackingUrl } }]),
         thingsOf(order),
         ...(tracking === null ? [] : [{ facts: [[say("mail.tracking"), tracking] as const] }]),
+        ...(due ? [toPay(due, reader)] : []),
         ...(later.length ? [{ text: say("mail.later") }, thingsOf({ things: later })] : []),
         ...whereItGoes(address, name, reader),
       ],
@@ -201,13 +259,20 @@ export const orderSent = defineEmail({
   },
   example: Effect.succeed(ashasParcel),
   real: lastOrder(
-    (sql) => sql`paid_at IS NOT NULL AND collects = 0`,
+    (sql) => sql`released_at IS NOT NULL AND collects = 0`,
     // The last parcel, or else what it would say of all that waits.
     Effect.fnUntraced(function* (order) {
       const last = (yield* parcelsOf([order.id])).get(order.id)?.findLast(hasLeft);
       if (last) return yield* sentNews(order, last);
       const news = yield* orderNews(order);
-      return { ...news, address: order.address, later: [], tracking: null, trackingUrl: null };
+      return {
+        ...news,
+        address: order.address,
+        later: [],
+        tracking: null,
+        trackingUrl: null,
+        due: null,
+      };
     }),
   ),
 });

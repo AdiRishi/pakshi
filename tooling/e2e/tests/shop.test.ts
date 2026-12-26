@@ -350,7 +350,7 @@ it("receives one return for an order shipped by staff, even when the site retrie
     });
     expect(await orders.get({ id: link })).toBeNull();
     const things = [{ line: order?.lines[0]?.id ?? "", quantity: 1, restock: true }];
-    const refund = await orders.priceOf({ id }, things);
+    const refund = await orders.priceOf({ id }, { from: "buyer", things });
     expect(refund.text).toBe("£12.00");
     const report = { state: "delivered", parcel: 1 } as const;
     await orders.report({ id }, report);

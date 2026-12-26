@@ -33,6 +33,8 @@ export function newsOf(order: Known, toCome: OpenedOrder["toCome"]): OpenedOrder
       return "not_arrived";
     case "delivered":
       return "arrived";
+    case "placed":
+      return order.parcels.length ? "again" : "placed";
     case "paid":
       if ((back > 0 && back >= total.$money[0]) || !toCome.length) return "nothing";
       if (order.parcels.length) return "again";

@@ -127,13 +127,14 @@ function Item({ line, isHere, hasPicture, hasWish, isCancelled }: ItemProps) {
 function Sums({ order }: { order: Order }) {
   const text = useWords(words);
   const money = useMoney();
-  const { discount, delivery, deliveryPrice, total, tax, refunded, isBack } = order;
+  const { discount, delivery, deliveryPrice, fee, total, tax, refunded, isBack } = order;
   return (
     <dl className="grid gap-1">
       {discount && <Sum name={text.code(discount.code)}>−{money(discount.amount)}</Sum>}
       <Sum name={delivery || text.delivery}>
         {deliveryPrice.$money?.[0] === 0 ? text.free : money(deliveryPrice)}
       </Sum>
+      {fee && <Sum name={fee.title}>{money(fee.amount)}</Sum>}
       <Sum name={<strong>{text.total}</strong>}>
         <strong>{money(total)}</strong>
       </Sum>

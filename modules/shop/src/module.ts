@@ -36,7 +36,7 @@ import { buyers, eraseOrders } from "./customers/orders-of.ts";
 import { getOrder } from "./order-page/open.ts";
 import { orderRoutes } from "./order-page/page.ts";
 import { closeUnpaidJob, closeUnpaidOrder } from "./orders/close-unpaid.ts";
-import { orderLink, orderReady, orderSent, orderUnpaid } from "./orders/emails.ts";
+import { orderLink, orderPlaced, orderReady, orderSent, orderUnpaid } from "./orders/emails.ts";
 import { describeOnReceipt, endsUnpaid, followMoney } from "./orders/paying.ts";
 import { listMine } from "./orders/present.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
@@ -48,6 +48,7 @@ import { sales } from "./parts/sales.ts";
 import type { Services } from "./parts/services.ts";
 import { stock } from "./parts/stock.ts";
 import { taxes } from "./parts/taxes.ts";
+import { ways } from "./parts/ways.ts";
 import { findAttention, findWaiting } from "./staff/attention.ts";
 import { findOrders } from "./staff/finds.ts";
 import { lowStockEmail, lowStockJob, tellLowStock } from "./stock/email.ts";
@@ -68,7 +69,8 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email |
   staff: ShopStaffCalls,
   ...orders,
   operations: [
-    ...(orders.operations ?? []),
+    ...orders.operations,
+    ...ways.operations,
     ...(stock.operations ?? []),
     ...(taxes.operations ?? []),
   ],
@@ -78,6 +80,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email |
     ...stock.things,
     ...codes.things,
     ...deliveries.things,
+    ...ways.things,
     ...taxes.things,
   },
   jobs: ShopJobs,
@@ -102,7 +105,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email |
   finds: findOrders,
   waits: findWaiting,
   attention: findAttention,
-  emails: [orderSent, orderReady, orderUnpaid, orderLink, lowStockEmail],
+  emails: [orderPlaced, orderSent, orderReady, orderUnpaid, orderLink, lowStockEmail],
   prepare: ({ shop }) => {
     const unknown = shop?.deliverTo.filter((country) => !countries.includes(country)) ?? [];
     return unknown.length
