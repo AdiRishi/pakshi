@@ -1,9 +1,10 @@
 import { readGiven } from "@repo/fields";
-import { Call, Refusal, type Thing, transaction } from "@repo/module/runtime";
+import { Call, Refusal, tell, type Thing, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 
 import { hasCheck } from "../checks/ask-site.ts";
+import { goods } from "../contract/goods.ts";
 import type { ImportedEntry, ImportInput, Outcomes } from "../contract/importing.ts";
 import {
   emptyDraft,
@@ -142,13 +143,22 @@ const saveDrafts = Effect.fnUntraced(function* (collection: Collection, toSave: 
       })),
     { concurrency: queriesAtOnce },
   );
-  yield* storeDrafts(collection, drafts, [
+  const also = [
     yield* rememberImported(
       collection,
       toSave.map(({ entry: { id }, source }) => ({ id, source })),
     ),
     ...(yield* keepOldPaths(collection.name, entries)),
-  ]);
+  ];
+  const prices = entries.flatMap(({ id, prices: written = [] }) =>
+    written.map((price) => ({ product: id, ...price })),
+  );
+  yield* transaction(
+    Effect.gen(function* () {
+      yield* storeDrafts(collection, drafts, also);
+      if (prices.length) yield* tell(goods, "priced", { prices });
+    }),
+  );
 });
 
 export const saveImported = Effect.fn("data.saveImported")(function* ({

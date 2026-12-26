@@ -6,6 +6,7 @@
   "exports": {
     ".": "./dist/index.js",
     "./check": "./dist/check.js",
+    "./csv": "./dist/csv.js",
     "./deployment-api": "./dist/deployment-api/index.js",
     "./hosting": "./dist/hosting.js",
     "./schema": "./dist/schema.js",

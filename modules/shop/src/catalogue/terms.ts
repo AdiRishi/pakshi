@@ -16,6 +16,7 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { refuseWithoutPrice } from "../prices/set.ts";
 import { again, changed } from "../refusals.ts";
 import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
@@ -93,6 +94,7 @@ const followProducts = Effect.fnUntraced(function* (products: readonly string[])
     ids: products,
     fields: Object.keys(variantFacts),
   });
+  yield* refuseWithoutPrice(shown);
   yield* checkKinds(
     shown.flatMap(({ values: { taxClass } }) => (typeof taxClass === "string" ? [taxClass] : [])),
   );

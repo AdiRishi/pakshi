@@ -11,6 +11,7 @@
     "./contract/staff/ways": "./dist/contract/staff/ways.js",
     "./contract/stock": "./dist/contract/stock.js",
     "./pretend": "./dist/pretend.js",
+    "./products-file": "./dist/rules/products-file.js",
     "./runtime": "./dist/runtime.js"
   },
   "scripts": {

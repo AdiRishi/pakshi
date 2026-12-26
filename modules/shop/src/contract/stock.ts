@@ -50,6 +50,22 @@ const things = Schema.Array(Schema.Struct({ variant: Schema.String, units: Count
   Schema.isMaxLength(100),
 );
 
+export const stockBatch = (limit: number) => ({
+  once,
+  note,
+  changes: Schema.Array(
+    Schema.Struct({
+      /** A variant that isn't published yet belongs to it from then on. */
+      product: Schema.String,
+      variant: Schema.String,
+      /** The revision read with `from`, or zero for a new variant. */
+      revision: Schema.Int,
+      from: Units,
+      to: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+    }),
+  ).check(Schema.isMinLength(1), Schema.isMaxLength(limit)),
+});
+
 const editing = { business: true, staff: { can: "stock.edit" } } as const;
 const ofStock = { thing: "stock" } as const;
 
@@ -90,21 +106,7 @@ export const stock = contract("stock", {
     }),
     count: operation({
       says: "Says how many are on the shelf. `from` is the number that the person saw, and only the difference counts, so nothing is lost when somebody buys or sends one in the meantime. `null` is something that never runs out. It is refused with `condition` if someone counted this variant since that revision or fewer than none would be there.",
-      input: {
-        once,
-        note,
-        changes: Schema.Array(
-          Schema.Struct({
-            /** A variant that isn't published yet belongs to it from then on. */
-            product: Schema.String,
-            variant: Schema.String,
-            /** The revision read with `from`, or zero for a new variant. */
-            revision: Schema.Int,
-            from: Units,
-            to: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
-          }),
-        ).check(Schema.isMinLength(1), Schema.isMaxLength(100)),
-      },
+      input: stockBatch(100),
       output: Schema.Void,
       who: editing,
       ...ofStock,

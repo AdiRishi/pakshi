@@ -57,11 +57,18 @@ async function walk(seed: number) {
   const pick = <T>(all: readonly T[]) => all[Math.floor(next() * all.length)];
   const buyers = ["asha", "ben", "cara"].map((name) => browserOf(shop, name));
   const story: string[] = [];
-  /** What staff have counted, with all that came back. */
+  /** What staff have counted, less the losses of orders that the shop has forgotten. */
   let counted = 4;
-  let restore: { readonly run: () => Promise<void>; readonly counted: number } | null = null;
+  let restore: {
+    readonly run: () => Promise<void>;
+    readonly counted: number;
+    readonly free: number;
+  } | null = null;
   const today = () => new Date(shop.now()).toISOString().slice(0, 10);
   const stock = async () => (await stockOf(shop, jumper.id))(variant);
+  // After a restore, the bank can still settle a payment made since the backup.
+  const startingStock = async (step: string) =>
+    step === "backup" && restore ? restore.free : ((await stock())?.stock ?? 0);
   const carts = () => Promise.all(buyers.map(async (buyer) => (await buyer.cart()).count));
 
   const idsOf = async (query: string) => (await shop.rows(query)).map(({ id }) => String(id));
@@ -93,7 +100,7 @@ async function walk(seed: number) {
   const misread: string[] = [];
   /** Buyers change their own cart in these. */
   const ofBuyers = {
-    /** Staff change what the post costs, or where it goes, while the page of a buyer is open. */
+    /** Staff change a price or where the post goes, while the page of a buyer is open. */
     payWhatTheyRead: async () => {
       const buyer = pick(buyers);
       if (!buyer) return;
@@ -101,7 +108,13 @@ async function walk(seed: number) {
       const url = await buyer.checkout();
       const page = await buyer.get(url);
       const [, read = ""] = /Pay £([\d.]+)/u.exec(page.text) ?? [];
-      await changePost(shop, 100 * Math.ceil(next() * 4), pick(["GB", "GB", "GB", "IE"]) ?? "GB");
+      const [current] = await shop.staff("shop.prices", { products: [jumper.id] });
+      const amountSeen = current?.price?.$money;
+      if (amountSeen && next() < 0.5) {
+        const price = { from: pounds(amountSeen[0]), to: pounds(1000 + Math.floor(next() * 500)) };
+        await shop.staff("shop.set_prices", { changes: [{ product: jumper.id, variant, price }] });
+      } else
+        await changePost(shop, 100 * Math.ceil(next() * 4), pick(["GB", "GB", "GB", "IE"]) ?? "GB");
       const { bank } = await buyer.pressPay(url, page, { delivery: "post" });
       const [asked] = await shop.rows("SELECT amount FROM payments_attempts WHERE id = ?", bank);
       const amount = Number(asked?.["amount"]) / 100;
@@ -330,7 +343,7 @@ async function walk(seed: number) {
     },
     backup: async () => {
       if (!restore) {
-        restore = { run: await shop.backUp(), counted };
+        restore = { run: await shop.backUp(), counted, free: (await stock())?.stock ?? 0 };
         return;
       }
       await restore.run();
@@ -345,7 +358,15 @@ async function walk(seed: number) {
     },
     month: async () => {
       await shop.advance(32 * day);
+      // An unpaid order can have had a parcel already. Its damaged pieces stay lost after cleanup.
+      const losses = await shop.rows(`SELECT o.id, sum(x.unfit) AS quantity FROM shop_orders o
+        JOIN shop_parcels p ON p.order_id = o.id JOIN shop_parcel_lines x ON x.parcel_id = p.id
+        WHERE o.status = 'cancelled' AND o.paid_at IS NULL AND p.decided IS NOT NULL
+        GROUP BY o.id HAVING sum(x.unfit) > 0`);
       await shop.during(tidy());
+      for (const { id, quantity } of losses)
+        if (!(await shop.rows("SELECT 1 FROM shop_orders WHERE id = ?", String(id))).length)
+          counted -= Number(quantity);
     },
   };
 
@@ -381,7 +402,7 @@ async function walk(seed: number) {
     );
     const [name, work] = pick([...all, ...often, ...often]) ?? ["nothing", async () => {}];
     story.push(name);
-    const freeBefore = (await stock())?.stock ?? 0;
+    const freeBefore = await startingStock(name);
     const heard = shop.events.length;
     const [before, tables] = [await carts(), await shopTables(shop)];
     const tooMuch = await keptTooMuch(shop);
@@ -419,7 +440,7 @@ async function walk(seed: number) {
       isOfBuyers || ["month", "cash", "payLate", "backup", "hour", "day"].includes(name);
     const isKeptTwice = isOfBuyers && (await keptTooMuch(shop)) > tooMuch;
     expect({ ...after, change, isKeptTwice, changed, misread }).toEqual({
-      change: name === "backup" ? 0 : free - freeBefore,
+      change: free - freeBefore,
       story,
       changed: [],
       pieces: counted,

@@ -51,5 +51,5 @@ export function publishing(scope: Scope, { staff, settle }: Studio) {
   }
 
   const publish = async (...args: Parameters<typeof prepare>) => (await prepare(...args)).publish();
-  return { saveDraft, prepare, publish };
+  return { prepare, publish };
 }
