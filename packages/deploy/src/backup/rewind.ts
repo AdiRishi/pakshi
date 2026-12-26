@@ -8,7 +8,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Progress } from "../progress.ts";
+import { report } from "../progress.ts";
 import { type KnownError, NotTakenBack } from "./errors.ts";
 import { type AskDatabase, readAs } from "./progress.ts";
 import { quoted } from "./tables.ts";
@@ -61,7 +61,6 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
   const { rules } = yield* about;
   const [before] = yield* askDatabase([allReleases]);
   const ofToday = yield* readReleases(before);
-  const report = yield* Progress;
 
   const work = Effect.gen(function* () {
     yield* report("Taking the records back to the earlier time");

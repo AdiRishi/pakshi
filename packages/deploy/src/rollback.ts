@@ -2,7 +2,7 @@ import { refuseFormat } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
 import { listLiveVersions, listVersions } from "./cloudflare/workers.ts";
-import { Progress } from "./progress.ts";
+import { report } from "./progress.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
 import { DefinitionRefused, NoSuchRelease } from "./site/errors.ts";
 import { lookAtLiveSite } from "./site/finding/look.ts";
@@ -16,7 +16,6 @@ import { switchTo } from "./site/versions/switch.ts";
  */
 export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: number | null) {
   const { site, runtime, bucket, release: live } = yield* lookAtLiveSite(name);
-  const report = yield* Progress;
   const client = (yield* openRuntime(runtime, bucket))();
   if (wanted === live) {
     yield* client.activate(live);

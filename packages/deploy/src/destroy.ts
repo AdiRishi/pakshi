@@ -7,7 +7,7 @@ import { deleteBucket } from "./cloudflare/storage.ts";
 import { deleteVectors, findVectors } from "./cloudflare/vectors.ts";
 import { deleteWorker } from "./cloudflare/workers.ts";
 import { deleteWorkflow } from "./cloudflare/workflows.ts";
-import { Progress } from "./progress.ts";
+import { report } from "./progress.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
 import { type FoundSite, lookAtSite } from "./site/finding/look.ts";
 import { addressBinding } from "./site/versions/bindings.ts";
@@ -55,7 +55,7 @@ const disconnect = Effect.fnUntraced(function* ({
 }: Pick<FoundSite, "runtime" | "bucket">) {
   // Without a label there is only a placeholder. The key for the Runtime needs the bucket.
   if (!runtime?.label || bucket === null) return [];
-  yield* (yield* Progress)("Looking for webhooks at payment providers");
+  yield* report("Looking for webhooks at payment providers");
   return yield* openRuntime(runtime, bucket).pipe(
     Effect.flatMap((open) => open().disconnect),
     Effect.orElseSucceed(() => null),

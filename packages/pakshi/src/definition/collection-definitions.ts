@@ -25,7 +25,7 @@ function collectionDefinition(
 ): CollectionDefinition {
   return {
     ...options,
-    fields: withFullNames(fields, extension),
+    fields: pointAtOwn(fields, extension),
     ...(showIf && { showIf: mapValues(showIf, (when) => encodeFilter(name, when)) }),
     ...(capacity && {
       capacity: [capacity].flat().map(({ where, ...rule }) => ({
@@ -43,16 +43,16 @@ function collectionDefinition(
 /** The fields of an account, a product, a button or anything else that isn't a collection. */
 export const fieldDefinitions = (fields: Fields = {}, extension: string | null = null) =>
   // SAFETY: Only `field` makes one, and it is its definition.
-  withFullNames(fields as FieldDefinitions, extension);
+  pointAtOwn(fields as FieldDefinitions, extension);
 
 /** The references of an extension point at its own collections, which have longer names here. */
-function withFullNames(fields: FieldDefinitions, extension: string | null): FieldDefinitions {
+function pointAtOwn(fields: FieldDefinitions, extension: string | null): FieldDefinitions {
   if (extension === null) return fields;
   return mapValues(fields, (field): FieldDefinition => {
     if (field.kind === "reference") return { ...field, to: nameWithOwner(field.to, extension) };
-    if (field.kind === "list") return { ...field, fields: withFullNames(field.fields, extension) };
+    if (field.kind === "list") return { ...field, fields: pointAtOwn(field.fields, extension) };
     if (field.kind === "blocks")
-      return { ...field, types: mapValues(field.types, (type) => withFullNames(type, extension)) };
+      return { ...field, types: mapValues(field.types, (type) => pointAtOwn(type, extension)) };
     return field;
   });
 }

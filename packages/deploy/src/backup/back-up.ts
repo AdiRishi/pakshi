@@ -9,7 +9,7 @@ import * as Stream from "effect/Stream";
 
 import { Account } from "../cloudflare/account.ts";
 import { exportObject } from "../cloudflare/objects.ts";
-import { Progress } from "../progress.ts";
+import { report } from "../progress.ts";
 import {
   type BackupCalls,
   type DatabaseCalls,
@@ -45,7 +45,6 @@ const downloadFiles = Effect.fnUntraced(function* <E, R>(
   wanted: readonly WantedFile[],
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const report = yield* Progress;
   const sizeOf = (key: string) =>
     fs.stat(fileOf(key)).pipe(
       Effect.map(({ size }) => Number(size)),
@@ -113,7 +112,6 @@ const takeExport = Effect.fnUntraced(function* <
   CopyR,
 >(site: SiteToBackUp<E, R, CopyE, CopyR>, path: string) {
   const fs = yield* FileSystem.FileSystem;
-  const report = yield* Progress;
   const folder = `${path}.export`;
   const zip = `${folder}.zip`;
   const { bookmark, at } = yield* site.runtime.momentNow;
@@ -199,7 +197,6 @@ export const backUp = Effect.fn("backUp")(
     const { version, migrations, rules } = yield* site.runtime.about;
     const at = yield* openFolder(folder);
     yield* claimFolder(at, site.from);
-    const report = yield* Progress;
 
     // Before the rows, because a file can be deleted soon after they are copied.
     yield* report("Downloading files");

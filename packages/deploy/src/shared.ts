@@ -42,7 +42,7 @@ export { exportObject } from "./cloudflare/objects.ts";
 export { createBucket, deleteBucket, deleteFiles, findBucket } from "./cloudflare/storage.ts";
 export { createVectors, deleteVectors, findVectors, listVectors } from "./cloudflare/vectors.ts";
 export { codeUpdate, type NewBinding } from "./cloudflare/workers.ts";
-export { Progress } from "./progress.ts";
+export { Progress, report } from "./progress.ts";
 export {
   aboutRuntime,
   deploymentCalls,
