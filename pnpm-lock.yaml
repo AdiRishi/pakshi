@@ -2175,6 +2175,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
+      '@repo/staff-client':
+        specifier: workspace:*
+        version: link:../staff-client
       lightningcss:
         specifier: 'catalog:'
         version: 1.33.0

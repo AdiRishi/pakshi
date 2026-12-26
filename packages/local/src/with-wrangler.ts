@@ -1,16 +1,14 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, statSync, watch } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { connect } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-import { AnotherCopy, runBeside, type Terminal } from "./beside.ts";
+import { runBeside, type Terminal } from "./beside.ts";
 import { freePort } from "./free-port.ts";
 import { readLook } from "./look.ts";
 import { registerApp } from "./register.ts";
@@ -78,23 +76,6 @@ export async function writeGenerated(root: string) {
   return problems;
 }
 
-/** Whether the list has a Worker of this name that still runs. One that was killed can stand there too. */
-async function isRunning(workersList: string, name: string) {
-  const file = await readFile(join(workersList, name), "utf8").catch(() => null);
-  if (file === null) return false;
-  // SAFETY: Cloudflare's tools write this file. Without an address it is one of another version.
-  const { debugPortAddress } = JSON.parse(file) as { readonly debugPortAddress?: string };
-  if (debugPortAddress === undefined) return false;
-  const { hostname, port } = new URL(`http://${debugPortAddress}`);
-  const socket = connect(Number(port), hostname);
-  const isThere = await once(socket, "connect").then(
-    () => true,
-    () => false,
-  );
-  socket.destroy();
-  return isThere;
-}
-
 /** So long after a saved file the app can have another definition. Wrangler builds it first. */
 const patience = 10_000;
 
@@ -133,7 +114,6 @@ export async function developWithWrangler(
   for (const problem of await writeGenerated(root)) terminal.warn(problem);
   const port = typeof asked === "string" ? Number(asked) : await freePort(dev.port ?? usualPort);
   const workersList = workersListOf(process.env);
-  if (await isRunning(workersList, runtime)) throw new AnotherCopy();
   const pakshi = await runBeside({
     root,
     name: runtime,

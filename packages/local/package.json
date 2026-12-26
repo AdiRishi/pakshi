@@ -18,6 +18,7 @@
     "@cloudflare/vite-plugin": "catalog:",
     "@cloudflare/vitest-plugin": "catalog:",
     "@repo/definition": "workspace:*",
+    "@repo/staff-client": "workspace:*",
     "lightningcss": "catalog:",
     "miniflare": "catalog:",
     "postcss": "catalog:"
