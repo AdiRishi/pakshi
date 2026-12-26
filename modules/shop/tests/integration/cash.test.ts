@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import { addDeliveries, addProduct, allowCash, browserOf, stockOf } from "../buyer.ts";
 import { brokenRules } from "../order-rules.ts";
-import { openShop, pounds } from "../site.ts";
+import { day, openShop, pounds } from "../site.ts";
 
 /** Asha has ordered three jumpers for £10.33 each, with £2.00 for paying at the door. */
 async function orderThree() {
@@ -151,4 +151,28 @@ it("never refunds a refused parcel out of the cash for a delivered one", async (
   expect(await order()).toMatchObject({ canRefundUnsent: false });
   await shop.staff("orders.cancel_parcel", parcel);
   expect(await order()).toMatchObject({ refunded: null, due: pounds(0) });
+});
+
+it("keeps the original payment date and the sale of two jumpers after a refund for one", async () => {
+  const { shop, id, order, send, report, line } = await orderThree();
+  await send(3);
+  await report(1, "delivered");
+  const { paidAt } = await order();
+  await shop.advance(day);
+  await shop.staff("orders.take_back_and_refund", {
+    id,
+    once: "one",
+    from: "buyer",
+    things: [{ line, quantity: 1, restock: true }],
+    amount: pounds(1002),
+  });
+  expect(await order()).toMatchObject({ paidAt, isDueAtDoor: false, due: pounds(0) });
+  expect(
+    await shop.staff("shop.sales", { from: shop.now() - 2 * day, until: shop.now() }),
+  ).toMatchObject({
+    orders: 1,
+    total: pounds(3600),
+    refunded: pounds(1002),
+    things: [{ quantity: 2 }],
+  });
 });
