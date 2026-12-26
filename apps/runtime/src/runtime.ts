@@ -16,7 +16,6 @@ import { findRelease } from "@repo/kernel";
 import { answerAndLog, logRoutes, type Work } from "@repo/module/host";
 import { asStaff, Call, CurrentWork, Refusal } from "@repo/module/runtime";
 import { sayClosed } from "@repo/pages";
-import { pretendRoutes } from "@repo/payments/pretend";
 import { readStaff } from "@repo/staff/runtime";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -36,9 +35,9 @@ import { doorHeader, type Door } from "./door.ts";
 import { followSite } from "./follow-site.ts";
 import { pages as modulePages, pagesInPreview } from "./modules.ts";
 import { addressRoute, studioAddressRoute } from "./routes/addresses.ts";
-import { deploymentRoutes, simulationRoutes } from "./routes/deployer.ts";
-import { emailRoutes } from "./routes/emails.ts";
+import { deploymentRoutes } from "./routes/deployer.ts";
 import { releaseRoute } from "./routes/release.ts";
+import * as routes from "./routes/simulation.ts";
 import { siteRoutes } from "./routes/site.ts";
 import { staffRoutes } from "./routes/staff.ts";
 import { studioRoutes } from "./routes/studio.ts";
@@ -88,6 +87,7 @@ function answerWhileClosed(
  */
 export function open(host: ObjectHost<Bound>) {
   const { storage, env: bound, version, versions } = host;
+  const local = LOCAL_BUILD && bound.SIMULATED ? routes : undefined;
   /** What goes on after an answer can save a job. */
   const state = {
     waitUntil: (after: Promise<unknown>) => host.waitUntil(after.finally(() => jobs.plan())),
@@ -119,8 +119,8 @@ export function open(host: ObjectHost<Bound>) {
     openAgain,
   );
   const pages = HttpRouter.toWebHandler(
-    (bound.SIMULATED
-      ? Layer.mergeAll(visitorRoutes, pretendRoutes, emailRoutes)
+    (local
+      ? Layer.mergeAll(visitorRoutes, local.pretendRoutes, local.emailRoutes)
       : visitorRoutes
     ).pipe(Layer.provideMerge(base)),
     options,
@@ -138,7 +138,7 @@ export function open(host: ObjectHost<Bound>) {
   );
   const always = Layer.mergeAll(deploymentRoutes, staffRoutes, studioRoutes, studioAddressRoute);
   const own = HttpRouter.toWebHandler(
-    (bound.SIMULATED ? Layer.mergeAll(always, simulationRoutes) : always).pipe(
+    (local ? Layer.mergeAll(always, local.simulationRoutes) : always).pipe(
       Layer.provideMerge(base),
     ),
     options,
@@ -213,11 +213,7 @@ export function open(host: ObjectHost<Bound>) {
     run: (one) => run(one, hostFor(null)),
     // Without tables there is nothing to do. A test and a developer's computer move the time themselves.
     isOpen: () =>
-      !isClosed &&
-      !waitsForSite &&
-      !host.resting.get() &&
-      bound.SIMULATED === undefined &&
-      hasTables(),
+      !isClosed && !waitsForSite && !host.resting.get() && local === undefined && hasTables(),
     isLive: () => versions.live() === version,
     mostAMinute: Number(bound.JOBS_A_MINUTE ?? Infinity),
   });
@@ -306,7 +302,7 @@ export function open(host: ObjectHost<Bound>) {
       try {
         return await answerAndLog(
           request,
-          { door: door.door ?? "studio", isQuiet: Boolean(bound.SIMULATED) },
+          { door: door.door ?? "studio", isQuiet: Boolean(local) },
           (work) => answer(request, door, work),
         );
       } finally {
