@@ -18,7 +18,9 @@
     "@cloudflare/vite-plugin": "catalog:",
     "@cloudflare/vitest-plugin": "catalog:",
     "@repo/definition": "workspace:*",
-    "miniflare": "catalog:"
+    "lightningcss": "catalog:",
+    "miniflare": "catalog:",
+    "postcss": "catalog:"
   },
   "devDependencies": {
     "@repo/runtime-bundle": "workspace:*",

@@ -1,0 +1,43 @@
+import { fillIn, type Reader, write } from "@repo/definition/texts";
+import type { EmailPart, EmailText } from "@repo/definition/wire";
+import type { EmailContent, EmailPlace, ShownEmail } from "@repo/module/runtime";
+
+import { withAddresses } from "./addresses.ts";
+
+/** What staff say in one email in one language. Pakshi says the rest. */
+export type OwnTexts = { readonly [Place in EmailPlace]?: string };
+
+/** Puts the sentences into their places, and what must be in the email below them. */
+export function writeEmail(
+  { texts }: Pick<ShownEmail, "texts">,
+  { values, instead = {}, url, parts }: EmailContent,
+  reader: Reader,
+  own: OwnTexts = {},
+) {
+  const say = (place: EmailPlace) => {
+    const only = instead[place];
+    if (only !== undefined) return only;
+    const theirs = own[place];
+    if (theirs !== undefined) return fillIn(theirs, values, reader);
+    const key = texts[place];
+    return key === undefined ? "" : write({ key, values }, reader);
+  };
+  /** With links in what the site or its staff wrote. Pakshi's own sentences have none. */
+  const text = (place: EmailPlace): EmailText => {
+    const only = instead[place];
+    if (only !== undefined) return withAddresses(only);
+    const theirs = own[place];
+    return theirs === undefined
+      ? say(place)
+      : withAddresses(theirs, (piece) => fillIn(piece, values, reader));
+  };
+  const label = say("button");
+  const all: readonly EmailPart[] = [
+    { heading: say("heading") },
+    { text: text("opening") },
+    ...(say("note") ? [{ text: text("note") }] : []),
+    ...(url !== undefined && label ? [{ button: { label, url } }] : []),
+    ...parts,
+  ];
+  return { subject: say("subject"), parts: all, language: reader.tag };
+}

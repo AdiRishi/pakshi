@@ -35,6 +35,8 @@ export const OrderRow = Schema.Struct({
   account_id: Text,
   guest: Text,
   language: Schema.String,
+  /** Whether the site named no language, so that the page has that of whoever reads it. */
+  follows_browser: Schema.BooleanFromBit,
   return_to: Schema.String,
   came_from: Schema.String,
   email: Text,

@@ -315,7 +315,10 @@ it("answers a message with the person's own email program", async () => {
   await expect(page.getByRole("table", { name: "Enquiries" })).toContainText("pottery club");
 });
 
-async function openRepeating(page: Page) {
+/** Opens it from a list. The list has a "More" too, so this waits for the page of the entry. */
+async function openRepeating(page: Page, name: string) {
+  await page.getByRole("link", { name }).click();
+  await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
   await page.getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Repeat every week" }).click();
   return page.getByRole("dialog");
@@ -337,9 +340,7 @@ it("repeats an absence every week, without the day that somebody leaves out", as
   await staff.call("records.create", { collection: "absences", id, values });
   const page = await openStudio();
   await openPage(page, "Day to day", "Absences");
-  await page.getByRole("link", { name: "Noé" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Noé" })).toBeVisible();
-  const dialog = await openRepeating(page);
+  const dialog = await openRepeating(page, "Noé");
   await dialog.getByRole("radio", { name: "Day" }).click();
   await fillUntil(dialog, "31/05/2027");
   await dialog.getByRole("checkbox", { name: /17 May/u }).click();
@@ -372,8 +373,7 @@ it("says why a week can't be added when a rule allows only one of something", as
   await staff.call("records.create", { ...absence, values });
   const page = await openStudio();
   await openPage(page, "Day to day", "Absences");
-  await page.getByRole("link", { name: "Ida" }).click();
-  const dialog = await openRepeating(page);
+  const dialog = await openRepeating(page, "Ida");
   await fillUntil(dialog, "10/05/2027");
   await dialog.getByRole("button", { name: "Add 1" }).click();
   await expect(dialog.getByRole("alert")).toContainText(
@@ -393,8 +393,7 @@ it("repeats an event on the website once, also when the first answer never comes
     return route.abort();
   });
   await openPage(page, "Website", "News");
-  await page.getByRole("link", { name: "Spring fair" }).click();
-  const dialog = await openRepeating(page);
+  const dialog = await openRepeating(page, "Spring fair");
   await fillUntil(dialog, "08/05/2027");
   await dialog.getByRole("button", { name: "Add 1" }).click();
   await expect(dialog.getByRole("alert")).toBeVisible();

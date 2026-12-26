@@ -42,8 +42,16 @@ export const AccountsCalls = calls(
     input: {
       /** `email`, perhaps `name`, and the site's own fields. */
       person: Values,
-      /** Tells them by email how to sign in, unless they had an account. */
-      invite: Schema.Boolean,
+      /** Tells them by email how to sign in, unless they had an account. `null` doesn't. */
+      invite: Schema.NullOr(
+        Schema.Struct({
+          /** Who invites. Without it, the site does. */
+          from: Schema.optionalKey(Schema.String),
+          /** In place of what every invitation says there. */
+          subject: Schema.optionalKey(Schema.String),
+          text: Schema.optionalKey(Schema.String),
+        }),
+      ),
     },
     output: Account,
     thing: "account",

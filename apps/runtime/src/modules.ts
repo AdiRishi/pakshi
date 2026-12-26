@@ -4,7 +4,7 @@ import { accountsModule } from "@repo/accounts/runtime";
 import type { Collections, Published } from "@repo/data";
 import { dataModule } from "@repo/data/runtime";
 import type { Email } from "@repo/email";
-import { emailModule } from "@repo/email/runtime";
+import { type Delivery, emailModule } from "@repo/email/runtime";
 import type { Files } from "@repo/files";
 import { filesModule } from "@repo/files/runtime";
 import {
@@ -18,7 +18,17 @@ import {
   siteModule,
   whenLiveOf,
 } from "@repo/kernel";
-import type { Database, Events, Jobs, Module, Site, Studio, WorkersAi } from "@repo/module/runtime";
+import type {
+  Database,
+  Events,
+  Jobs,
+  Limits,
+  Module,
+  ShownEmail,
+  Site,
+  Studio,
+  WorkersAi,
+} from "@repo/module/runtime";
 import type { Books, Providers } from "@repo/payments";
 import { paymentsModule } from "@repo/payments/runtime";
 import { searchModule, type SearchIndex } from "@repo/search/runtime";
@@ -33,10 +43,12 @@ type Services =
   | Accounts
   | CurrentAccount
   | Database
+  | Delivery
   | Email
   | Events
   | Files
   | Jobs
+  | Limits
   | Site
   | Studio
   | WorkersAi
@@ -52,7 +64,7 @@ const parts: readonly Module<Services>[] = [
   activityModule,
   siteModule,
   filesModule,
-  emailModule,
+  emailModule(() => emails),
   dataModule,
   accountsModule,
   accessModule,
@@ -62,6 +74,9 @@ const parts: readonly Module<Services>[] = [
   transcriptsModule,
   staffModule,
 ];
+
+/** Every email that Pakshi sends for a site. */
+export const emails: readonly ShownEmail<Services>[] = parts.flatMap(({ emails = [] }) => emails);
 
 /** Everything that Pakshi can do, in the order in which their tables are made. */
 export const modules: readonly Module<Services>[] = [

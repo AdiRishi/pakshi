@@ -2,12 +2,13 @@ import type { SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import {
   cloudflareDelivery,
-  emailLayer,
+  emailServiceLayer,
   emailModule,
   simulatedDelivery,
   simulatedEmailMigrations,
   simulatedEmails,
 } from "@repo/email/runtime";
+import { noFiles } from "@repo/files/pretend";
 import { activityModule } from "@repo/kernel";
 import type { Answer } from "@repo/module/host";
 import { codeFrom } from "@repo/testing/authenticator";
@@ -132,7 +133,8 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
   const { context, run, during, serve, settle, rows, release } = await openModules({
     definition,
     modules: [
-      { ...emailModule, migrations: [...emailModule.migrations, ...simulatedEmailMigrations] },
+      emailModule<never>(() => []),
+      { id: "email-simulation", migrations: simulatedEmailMigrations },
       staffModule,
       shopModule,
     ],
@@ -140,11 +142,12 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
       db: env.DB,
       secret: Redacted.make("a secret that the site and Pakshi share"),
     }).pipe(
-      Layer.provideMerge(emailLayer),
+      Layer.provideMerge(emailServiceLayer),
       Layer.provideMerge(
-        Layer.merge(
+        Layer.mergeAll(
           losesEmails ? cloudflareDelivery({ send: async () => refuse() }) : simulatedDelivery,
           staffAddressesServiceLayer,
+          noFiles,
         ),
       ),
     ),

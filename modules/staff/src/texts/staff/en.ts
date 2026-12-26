@@ -47,19 +47,37 @@ export const en = {
   "log.name": "Name",
   "log.role": "Role",
   "mail.guessed": "Somebody is guessing your codes for {site}",
+  "mail.guessedHeading": "Somebody is guessing your codes",
   "mail.guessedText":
-    "Somebody who is signed in to the Studio of {site} as you has entered ten wrong codes. Codes for your account don't work for {minutes} minutes.\n\nIf this wasn't you, somebody else has your session. Change your password in Studio, under your settings. That signs out every other browser. Then tell an owner of the site.\n\nIf it was you, wait {minutes} minutes, and check that the clock of your phone is right.",
+    "Somebody who is signed in to the Studio of {site} as you has entered ten wrong codes. Codes for your account don't work for {minutes} minutes.",
+  "mail.guessedDo":
+    "If this wasn't you, somebody else has your session. Change your password in Studio, under your settings. That signs out every other browser. Then tell an owner of the site.\n\nIf it was you, wait {minutes} minutes, and check that the clock of your phone is right.",
+  "mail.invitedText": "You can work on the website with Studio. Choose a password to start.",
+  "mail.choose": "Choose a password",
+  "mail.invitedCare":
+    "This works once, for seven days. If you didn't expect this email, you can ignore it.",
+  "mail.ownerHeading": "Somebody made a link into Studio",
+  "mail.ownerText":
+    "{what} It was made with `pakshi owner`, by somebody who can deploy the website.",
+  "mail.ownerDo":
+    'If you didn\'t expect this, ask whoever looks after your website, and look under "Team" in Studio who is in it.',
+  "mail.passwordHeading": "Choose a new password",
+  "mail.passwordText":
+    "Somebody asked for a new password for your account at {site}. If it was you, choose one within an hour.",
+  "mail.passwordCare": "If it wasn't you, you can ignore this email. Your password stays as it is.",
+  "email.guessed": "Somebody guesses codes",
+  "email.invited": "Invitation to Studio",
+  "email.owner": "A link for an owner",
+  "email.password": "New password",
+  "value.site": "Name of the site",
+  "value.minutes": "Minutes",
+  "value.name": "Who invited",
+  "value.what": "What the link does",
   "mail.invited": "{name} invited you to {site}",
-  "mail.invitedText":
-    "{name} invited you to work on the website of {site}. Open this link to choose a password:\n\n{link}\n\nIt works once, for seven days. If you didn't expect this email, you can ignore it.",
   "mail.owner": "Somebody made a link into the Studio of {site}",
   "mail.ownerNew": "With this link, {email} becomes an owner of {site} in Studio.",
   "mail.ownerPassword": "With this link, {email} chooses a new password for Studio.",
-  "mail.ownerText":
-    '{what} It was made with `pakshi owner`, by somebody who can deploy the website.\n\nIf you didn\'t expect this, ask whoever looks after your website, and look under "Team" in Studio who is in it.',
   "mail.password": "Choose a new password for {site}",
-  "mail.passwordText":
-    "Somebody asked for a new password for your account at {site}. If it was you, choose one here within an hour:\n\n{link}\n\nIf it wasn't you, you can ignore this email. Your password stays as it is.",
   "many.broken": "Something went wrong with this one. Open it to see how it is now.",
   "many.fewer": {
     one: "There is one less in this list since you opened it. Look at the list again before you go on. Nothing was done.",

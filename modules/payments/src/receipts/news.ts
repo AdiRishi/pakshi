@@ -8,14 +8,25 @@ import * as Schema from "effect/Schema";
 import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { RecordName as RecordNameSchema, type Payment, type Subscription } from "../books/rows.ts";
-import { dateText, moneyText } from "../money-text.ts";
+import { Goods, soldBy } from "../goods.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
 import { graceDays } from "../rules/renewals.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
-import { forVisitors } from "../texts/index.ts";
 import { newsKinds } from "./announce.ts";
+import {
+  backEmail,
+  disputedEmail,
+  failedEmail,
+  freeEmail,
+  lateEmail,
+  overEmail,
+  paidEmail,
+  startsLaterEmail,
+  stoppedEmail,
+  toPayEmail,
+} from "./emails.ts";
 
 const day = 86_400_000;
 
@@ -101,138 +112,107 @@ const eventAbout = Effect.fnUntraced(function* ({ news, payment, one }: Subject)
   return null;
 });
 
-const sendEmail = Effect.fnUntraced(function* (subject: Subject) {
-  const { news, payment, one } = subject;
-  const to = (payment ?? one)?.buyerEmail;
-  const written = to ? yield* write(subject) : null;
-  if (!to || !written) return;
-  const { send } = yield* Email;
-  const [title, ...paragraphs] = written;
-  yield* send({
-    to,
-    subject: title,
-    text: paragraphs.filter((text) => text !== null).join("\n\n"),
-    once: `payments:${news.id}`,
-    secret: false,
-  }).pipe(
-    // The site has no email any more, or the address can't be one. The money is where it should be.
-    Effect.catchTag("Refusal", (refusal) =>
-      Effect.logWarning("An email about a payment wasn't sent", refusal),
-    ),
-  );
-});
+/** Tells the buyer, in the language in which they bought it. */
+const sendEmail = Effect.fnUntraced(
+  function* ({ news, payment, one }: Subject) {
+    const { definition } = (yield* Call).release;
+    const subject = payment ?? one;
+    const to = subject?.buyerEmail;
+    if (!subject || !to) return;
+    const { tell } = yield* Email;
+    const reader = yield* readerFor(subject.language);
+    const sending = { to, reader, once: `payments:${news.id}`, secret: false } as const;
+    const { title, currency } = subject;
+    const money = (minor: number) => ({ minor, currency });
+    const on = (day: number) => ({ day, timeZone: definition.timeZone });
+    const manage = one ? yield* manageUrl(one) : null;
+    const { amount: back = 0, disputed = false } = news.details;
 
-type Written = readonly [subject: string, ...paragraphs: (string | null)[]];
-
-/** The words of the email, or `null` if there is none for this. */
-const write = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
-  const { definition } = (yield* Call).release;
-  const subject = payment ?? one;
-  if (!subject) return null;
-  const reader = yield* readerFor(subject.language);
-  const say = forVisitors.in(reader);
-  const { title, currency } = subject;
-  const money = (minor: number) => moneyText({ minor, currency }, reader.locale);
-  const date = (time: number) => dateText(time, reader.locale, definition.timeZone);
-  const manage = one ? say("mail.manage", { link: yield* manageUrl(one) }) : null;
-  const graceEnds = one ? date(one.paidUntil + graceDays * day) : "";
-
-  switch (news.what) {
-    case "paid": {
-      if (!payment || (payment.amount === 0 && !one)) return null;
-      const { tax } = definition.payments ?? {};
-      const isAutomatic = one !== null && (yield* willCharge(one));
-      return [
-        say("mail.receipt", { title }),
-        payment.amount > 0
-          ? say("mail.paid", {
-              amount: money(payment.amount),
-              title,
-              day: date(payment.paidAt ?? payment.createdAt),
-            })
-          : say("mail.nothing", { title }),
-        payment.lines.length > 0
-          ? payment.lines.map((line) => `${line.title}: ${money(line.minor)}`).join("\n")
-          : null,
-        payment.credit > 0 ? say("mail.credit", { amount: money(payment.credit) }) : null,
-        tax && payment.amount > 0
-          ? say("mail.tax", { percent: tax.percent, tax: tax.name, number: tax.number })
-          : null,
-        one &&
-          (isAutomatic
-            ? say("mail.renews", {
-                amount: money(one.price),
-                every: say(one.every),
-                day: date(one.paidUntil),
-              })
-            : say("mail.renewsByLink", { amount: money(one.price), day: date(one.paidUntil) })),
-        manage,
-      ] satisfies Written;
+    switch (news.what) {
+      case "paid": {
+        if (!payment) return;
+        const renewal = one && {
+          amount: money(one.price),
+          every: one.every,
+          on: on(one.paidUntil),
+          isAutomatic: yield* willCharge(one),
+        };
+        const { amount, paidAt, createdAt, lines, credit } = payment;
+        if (amount === 0) {
+          if (one) yield* tell(freeEmail, { title, renewal, manage }, sending);
+          return;
+        }
+        const sold = soldBy(payment);
+        const receipt = {
+          title,
+          amount: money(amount),
+          on: on(paidAt ?? createdAt),
+          lines,
+          credit: credit > 0 ? money(credit) : null,
+          tax: definition.payments?.tax ?? null,
+          renewal,
+          manage,
+          about: sold ? yield* (yield* Goods).receipt(sold, reader) : [],
+        };
+        return yield* tell(paidEmail, receipt, sending);
+      }
+      case "starts_later": {
+        if (!payment || !one || manage === null) return;
+        const amount = money(payment.amount);
+        return yield* tell(
+          startsLaterEmail,
+          { title, amount, on: on(one.startsAt), manage },
+          sending,
+        );
+      }
+      case "refunded":
+        if (back === 0) return;
+        return yield* tell(
+          disputed ? disputedEmail : backEmail,
+          { title, amount: money(back) },
+          sending,
+        );
+      case "came_too_late":
+        return yield* tell(lateEmail, { title, amount: money(back) }, sending);
+      case "payment_failed": {
+        if (!payment) return;
+        const failed = {
+          title,
+          amount: money(payment.amount),
+          pay: payment.state === "open" ? yield* payUrl(payment) : null,
+          ends: one && on(one.paidUntil + graceDays * day),
+          manage,
+        };
+        return yield* tell(failedEmail, failed, sending);
+      }
+      case "to_pay": {
+        if (payment?.state !== "open" || !one || manage === null) return;
+        const bill = {
+          title,
+          amount: money(payment.amount),
+          due: on(one.paidUntil),
+          ends: on(one.paidUntil + graceDays * day),
+          pay: yield* payUrl(payment),
+          manage,
+        };
+        return yield* tell(toPayEmail, bill, sending);
+      }
+      case "cancelled":
+        if (!one || manage === null) return;
+        return yield* tell(
+          stoppedEmail,
+          { title, ends: on(yield* endOfPlan(one)), manage },
+          sending,
+        );
+      case "ended":
+        if (one?.endedBecause === "payment_failed") yield* tell(overEmail, { title }, sending);
     }
-    case "starts_later":
-      return payment && one
-        ? ([
-            say("mail.starts", { title }),
-            say("mail.startsWhy", { amount: money(payment.amount), day: date(one.startsAt) }),
-            manage,
-          ] satisfies Written)
-        : null;
-    case "refunded": {
-      const { amount = 0, disputed = false } = news.details;
-      if (amount === 0) return null;
-      return (
-        disputed
-          ? [
-              say("mail.disputed", { title }),
-              say("mail.disputedWhy", { amount: money(amount), title }),
-            ]
-          : [say("mail.back", { title }), say("mail.backWhy", { amount: money(amount), title })]
-      ) satisfies Written;
-    }
-    case "came_too_late":
-      return [
-        say("mail.back", { title }),
-        say("mail.late", { amount: money(news.details.amount ?? 0), title }),
-      ] satisfies Written;
-    case "payment_failed": {
-      if (!payment) return null;
-      const link = say("mail.failedLink", { link: yield* payUrl(payment) });
-      return [
-        say("mail.failed", { title }),
-        say("mail.failedWhy", { amount: money(payment.amount), title }),
-        one ? say("mail.failedPlan", { day: graceEnds }) : null,
-        payment.state === "open" ? link : say("mail.failedSale"),
-        manage,
-      ] satisfies Written;
-    }
-    case "to_pay":
-      return payment?.state === "open" && one
-        ? ([
-            say("mail.toPay", { title }),
-            say("mail.toPayWhy", {
-              amount: money(payment.amount),
-              title,
-              day: date(one.paidUntil),
-            }),
-            say("mail.payHere", { link: yield* payUrl(payment) }),
-            say("mail.toPayEnds", { day: graceEnds }),
-            manage,
-          ] satisfies Written)
-        : null;
-    case "cancelled":
-      return one
-        ? ([
-            say("mail.stopped", { title }),
-            say("mail.stoppedWhy", { day: date(yield* endOfPlan(one)) }),
-            say("mail.stoppedKeep", { link: yield* manageUrl(one) }),
-          ] satisfies Written)
-        : null;
-    case "ended":
-      return one?.endedBecause === "payment_failed"
-        ? ([say("mail.over", { title }), say("mail.overWhy")] satisfies Written)
-        : null;
-  }
-});
+  },
+  // The site has no email any more, or the address can't be one. The money is where it should be.
+  Effect.catchTag("Refusal", (refusal) =>
+    Effect.logWarning("An email about a payment wasn't sent", refusal),
+  ),
+);
 
 const willCharge = (one: Subscription) =>
   hoursToCharge(one).pipe(

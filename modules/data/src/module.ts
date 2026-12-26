@@ -22,6 +22,7 @@ import { DataStaffCalls } from "./contract/staff.ts";
 import { EntriesAsked } from "./contract/staff/content.ts";
 import { RecordsAsked } from "./contract/staff/records.ts";
 import { emit } from "./emit.ts";
+import { formEmail } from "./forms/notice.ts";
 import { notify, notifyJob } from "./forms/notify.ts";
 import { questionsOf } from "./forms/questions.ts";
 import { importHandlers } from "./importing/handlers.ts";
@@ -49,7 +50,7 @@ const tidyJob = call("data.tidy", { input: {}, output: Schema.Void });
 const DataJobs = calls(publishJob, notifyJob, tidyJob);
 
 /** Content, singles, records and forms: everything in `data` of a site. */
-export const dataModule: Module<Accounts | Database | Collections | Files | Site> = {
+export const dataModule: Module<Accounts | Database | Collections | Files | Site | Studio> = {
   id: "data",
   migrations: dataMigrations,
   backup: { without: ["pakshi_previews"] },
@@ -65,6 +66,7 @@ export const dataModule: Module<Accounts | Database | Collections | Files | Site
   },
   waits: findWaiting,
   attention: dataAttention,
+  emails: [formEmail],
   explainJob: explainDataJob,
   things: {
     entry: entryThing,

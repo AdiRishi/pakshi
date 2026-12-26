@@ -91,4 +91,8 @@ export const en = {
   "state.collected": "Collected",
   "state.cancelled": "Cancelled",
   "export.tooMany": "There are more than {most} orders in this time. Choose a shorter one.",
+  "email.sent": "The order is on its way",
+  "email.ready": "The order can be collected",
+  "value.number": "Number of the order",
+  "value.name": "Name of the buyer",
 } as const;

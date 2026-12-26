@@ -6,6 +6,7 @@ import * as Redacted from "effect/Redacted";
 import { Browsers } from "./browser/browser.ts";
 import { cleanUp } from "./clean-up.ts";
 import { team } from "./contract/index.ts";
+import { colleagueEmail, guessedEmail, ownerEmail, passwordEmail } from "./emails.ts";
 import { linkForColleague } from "./sign-in/new-password.ts";
 import { Signatures } from "./signatures.ts";
 import { migrations } from "./tables.ts";
@@ -40,6 +41,7 @@ export const staffModule = defineModule(team, {
   goesLive: forgetPermissions,
   finds: findColleagues,
   attention: findLostPermissions,
+  emails: [colleagueEmail, passwordEmail, guessedEmail, ownerEmail],
   handlers: {
     list: () => list,
     invite,

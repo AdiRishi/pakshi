@@ -71,6 +71,7 @@ export const migrations: Migrations = [
       state TEXT NOT NULL CHECK (state IN ('open', 'processing', 'paid', 'sent', 'collected',
         'cancelled', 'closed')),
       account_id TEXT, guest TEXT, language TEXT NOT NULL,
+      follows_browser INTEGER NOT NULL DEFAULT 0,
       return_to TEXT NOT NULL, came_from TEXT NOT NULL,
       email TEXT, name TEXT, phone TEXT, address TEXT, country TEXT,
       delivery_id TEXT, delivery_name TEXT, collects INTEGER NOT NULL DEFAULT 0,

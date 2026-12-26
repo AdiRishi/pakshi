@@ -16,7 +16,7 @@ import { currentPerson } from "../starting/people.ts";
 import { saleOf } from "../starting/sale.ts";
 import { confirm, isNoLongerKept } from "./confirm.ts";
 import { showEntrance } from "./entrance.ts";
-import { cameFrom, message, toReturn, writingFor } from "./look.ts";
+import { cameFrom, languageOf, message, toReturn, writingFor } from "./look.ts";
 import { showOffer, type Tried } from "./offer-page.ts";
 import { offerFor } from "./offer.ts";
 
@@ -29,6 +29,12 @@ const findPayment = Effect.fnUntraced(function* (visit: Visit) {
   const { sql, payments } = yield* Books;
   const [payment] = yield* payments.find(sql`secret = ${secretIn(visit)}`);
   return payment ?? null;
+});
+
+/** With the page in the language of what is paid. */
+const openPage = Effect.fnUntraced(function* (asked: Visit) {
+  const payment = yield* findPayment(asked);
+  return { payment, visit: { ...asked, language: yield* languageOf(payment, asked.language) } };
 });
 
 const nowhere = Effect.fnUntraced(function* (visit: Visit) {
@@ -88,8 +94,8 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   };
 });
 
-export const showPayment = Effect.fnUntraced(function* (visit: Visit) {
-  const payment = yield* findPayment(visit);
+export const showPayment = Effect.fnUntraced(function* (asked: Visit) {
+  const { payment, visit } = yield* openPage(asked);
   if (!payment) return yield* nowhere(visit);
   if (payment.state !== "open") return yield* instead(visit, payment);
   return yield* showLatest(visit, payment, {});
@@ -108,8 +114,8 @@ const textIn = (answers: FormData, name: string) => {
   return value instanceof File || value === null ? null : value.trim();
 };
 
-export const answerPayment = Effect.fnUntraced(function* (visit: Visit, answers: FormData) {
-  const payment = yield* findPayment(visit);
+export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers: FormData) {
+  const { payment, visit } = yield* openPage(asked);
   if (!payment) return yield* nowhere(visit);
   if (payment.state !== "open") return yield* instead(visit, payment);
   const buyer = yield* asBuyer(visit, payment);
@@ -197,8 +203,8 @@ const wentBackAtOnce = Effect.fnUntraced(function* ({ paidBy }: Payment) {
 });
 
 /** Where the buyer comes back to, paid or not. It asks the provider, and believes nothing else. */
-export const comeBack = Effect.fnUntraced(function* (visit: Visit) {
-  const payment = yield* findPayment(visit);
+export const comeBack = Effect.fnUntraced(function* (asked: Visit) {
+  const { payment, visit } = yield* openPage(asked);
   const { say } = yield* writingFor(visit);
   if (!payment) return yield* nowhere(visit);
   const { latest, outcomes, waitsFor } = yield* look(payment);

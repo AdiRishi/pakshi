@@ -98,4 +98,8 @@ export const fr = translation<typeof en>()({
   "state.cancelled": "Annulée",
   "export.tooMany":
     "Il y a plus de {most} commandes dans cette période. Choisissez-en une plus courte.",
+  "email.sent": "La commande est en route",
+  "email.ready": "La commande peut être retirée",
+  "value.number": "Numéro de la commande",
+  "value.name": "Nom de l'acheteur",
 });

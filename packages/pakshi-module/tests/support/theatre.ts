@@ -1,7 +1,7 @@
 import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { dataLayer, dataModule } from "@repo/data/runtime";
-import { Email } from "@repo/email";
+import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
 import { Settings, type Site } from "@repo/module/runtime";
 import { Books, Providers } from "@repo/payments";
@@ -65,7 +65,7 @@ const others = Layer.mergeAll(
   Layer.mock(CurrentAccount, { id: Effect.succeed(null) }),
   Layer.mock(Accounts, { describe: () => Effect.succeed(new Map()) }),
   Layer.mock(Files, { use: () => [] }),
-  Layer.mock(Email, { send: () => Effect.void }),
+  pretendEmail(() => undefined),
 );
 
 type Sale = Partial<PaymentsInput<"payments.start">>;

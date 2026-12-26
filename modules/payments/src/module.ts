@@ -37,6 +37,7 @@ import {
   listPayments,
   listSubscriptions,
 } from "./reading/calls.ts";
+import { paymentEmails } from "./receipts/emails.ts";
 import { sendNews } from "./receipts/news.ts";
 import { refund } from "./refunding/refund.ts";
 import { sendRefund } from "./refunding/send.ts";
@@ -108,6 +109,7 @@ export const paymentsModule = (
   staff: PaymentsStaffCalls,
   things: { payment: paymentThing, subscription: subscriptionThing },
   jobs: PaymentsJobs,
+  emails: paymentEmails,
   prepare: Effect.fn("payments.prepare")(function* (site) {
     const unknown = providersIn(site).find((name) => find(site, name) === null);
     if (unknown !== undefined)

@@ -27,6 +27,14 @@ export { onlyRefusals } from "./calls/failure.ts";
 export { inModule } from "./calls/in-module.ts";
 export { Database, RuleBroken } from "./database/database.ts";
 export type { Migrations } from "./database/migrations.ts";
+export {
+  defineEmail,
+  type EmailContent,
+  type EmailKind,
+  type EmailPlace,
+  emailPlaces,
+  type ShownEmail,
+} from "./emails/kind.ts";
 export { Events, type EventPayload } from "./events.ts";
 export type { Finder, Finds, Found } from "./finding/finder.ts";
 export { hash } from "./hash.ts";

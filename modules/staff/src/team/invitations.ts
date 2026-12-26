@@ -6,7 +6,6 @@ import {
   Call,
   checkSecondStep,
   Database,
-  forEachStudioLanguage,
   hash,
   readerFor,
   staffRefusal,
@@ -22,6 +21,7 @@ import { Browser } from "../browser/browser.ts";
 import { rememberBrowser } from "../browser/known-browser.ts";
 import type { signIn, team } from "../contract/index.ts";
 import { ownerRole } from "../contract/role.ts";
+import { colleagueEmail } from "../emails.ts";
 import { cleanName } from "../own/name.ts";
 import { invitationLasts, linkIsOver, linkTo } from "../sign-in/links.ts";
 import { findMember } from "../sign-in/new-password.ts";
@@ -75,17 +75,12 @@ export const invite = Effect.fnUntraced(function* (input: InputOf<typeof team, "
   const link = yield* addInvitation({ email, role: input.role, invitedBy: inviter.id });
   const emailed = definition.email !== undefined;
   if (emailed)
-    yield* (yield* Email).sendToStaff({
-      to: email,
-      texts: yield* forEachStudioLanguage((reader) => {
-        const say = forStaff.in(reader);
-        const about = { name: inviter.name, site: definition.name, link: link.url };
-        return { subject: say("mail.invited", about), text: say("mail.invitedText", about) };
-      }),
+    yield* (yield* Email).tellStaff(
+      colleagueEmail,
+      { name: inviter.name, site: definition.name, link: link.url },
       // Colleagues mostly speak the same one.
-      otherwise: inviter.language,
-      secret: { until: link.expiresAt },
-    });
+      { to: email, otherwise: inviter.language, secret: { until: link.expiresAt } },
+    );
   return { ...link, emailed };
 });
 

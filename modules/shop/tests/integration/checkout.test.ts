@@ -84,6 +84,41 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
   });
 });
 
+const inFrench = {
+  pages: ["Livraison", "Votre commande"],
+  subjects: ["Votre reçu : Commande 1001", "Votre commande 1001 est en route"],
+  address: "Adresse de livraison\nAsha Verma\n1 Mill Street\nLeeds\nLS1 1AA\nRoyaume-Uni",
+};
+const inEnglish = {
+  pages: ["Delivery", "Your order"],
+  subjects: ["Your receipt: Order 1001", "Your order 1001 is on its way"],
+  address: "It goes to\nAsha Verma\n1 Mill Street\nLeeds\nLS1 1AA\nUnited Kingdom",
+};
+
+it.each([
+  ["the site's, also if it is its first", "en-GB", "fr", inEnglish],
+  ["the site's", "fr", "en", inFrench],
+  ["the browser's if the site names none", null, "fr", inFrench],
+])("has one language from the checkout to the last email: %s", async (_, asked, reads, says) => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const asha = browserOf(shop, "guest-1", null, asked, reads);
+  await asha.add(jumper.ids["S"] ?? "");
+  const checkout = await asha.get(await asha.checkout());
+  for (const title of says.pages) expect(checkout.text).toContain(title);
+  const payment = await asha.goToPay(post);
+  expect((await asha.get(payment)).html).toContain(checkout.html.match(/<html[^>]*>/u)?.[0]);
+  const { bank } = await asha.agree(payment);
+  await shop.pay(bank ?? "");
+  const back = await asha.comeBack(payment);
+  const id = new URL(back.location ?? "", "https://loom.example").searchParams.get("order") ?? "";
+  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  await shop.settle();
+  expect(shop.emails.map(({ subject }) => subject)).toEqual(says.subjects);
+  for (const { text } of shop.emails) expect(text).toContain(says.address);
+});
+
 it("shows a new price before anybody pays it", async () => {
   const shop = await openShop();
   await addDeliveries(shop);

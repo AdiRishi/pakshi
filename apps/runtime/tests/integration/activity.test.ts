@@ -198,3 +198,17 @@ it("forgets who somebody was together with their account", async () => {
   expect(lines[1]?.changes).toMatchObject([{ label: "Name", before: null, after: null }]);
   expect(JSON.stringify(lines)).not.toMatch(/asha r|asha@/iu);
 });
+
+it("writes down who put an email into other words, in which language", async () => {
+  await openSite(site);
+  const olga = await openAsOwner();
+  const email = { id: "payments.paid", language: "fr" };
+  await olga.call("email.change", { ...email, texts: { subject: "Merci" } });
+  await olga.call("email.change", { ...email, texts: { subject: "Merci : {title}" } });
+  const [line] = await linesFor(olga);
+  expect(line).toMatchObject({
+    says: 'Changed the words of the email "Receipt"',
+    thing: { kind: "email", id: "payments.paid" },
+    changes: [{ label: "Subject (français)", before: "Merci", after: "Merci : {title}" }],
+  });
+});
