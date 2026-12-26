@@ -1,4 +1,5 @@
 import { Access } from "@repo/access";
+import { Accounts } from "@repo/accounts";
 import { inEnglish } from "@repo/definition/texts";
 import { newSecret } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
@@ -243,12 +244,17 @@ const open = Effect.fnUntraced(function* (
     ? isOthers
       ? nextTerms(kept, kept, sale, nobodyNew)
       : nextTerms(kept, input, sale, buyer)
-    : newPayment(input, sale, buyer, {
-        purchase: names[0] ?? null,
-        extension,
-        createdAt: yield* Clock.currentTimeMillis,
-        language: input.language ?? (yield* Call).release.definition.languages[0],
-      });
+    : newPayment(
+        input,
+        sale,
+        { ...buyer, accountId: yield* memberFor(sale, buyer) },
+        {
+          purchase: names[0] ?? null,
+          extension,
+          createdAt: yield* Clock.currentTimeMillis,
+          language: input.language ?? (yield* Call).release.definition.languages[0],
+        },
+      );
   const hold = yield* prepareHold(row, sale, kept, saveGoods);
   const save = transaction(
     Effect.gen(function* () {
@@ -281,6 +287,19 @@ const open = Effect.fnUntraced(function* (
   if (row.price > 0) return { id: row.id, url: yield* payUrl(row) };
   yield* saveForNothing(row.id);
   return { id: row.id, url: yield* returnUrl(input.returnTo, row) };
+});
+
+/**
+ * The account that a new payment is for. The business can write a bill to an address that somebody has
+ * signed in with, and then they find it at once. A plan waits for whoever has the card.
+ */
+const memberFor = Effect.fnUntraced(function* (
+  { every }: Sale,
+  { accountId, email, emailIsGiven }: KnownBuyer,
+) {
+  const isWritten = emailIsGiven && (yield* Call).visitor === null && every === null;
+  if (accountId !== null || email === null || !isWritten) return accountId;
+  return yield* (yield* Accounts).findByEmail(email, { proven: true });
 });
 
 /** Says nothing about who buys, so that what is known stays. */

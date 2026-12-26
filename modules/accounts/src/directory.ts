@@ -25,9 +25,10 @@ export const accountsServiceLayer = Layer.effect(
       titles: Effect.fnUntraced(function* (ids) {
         return ids.length ? yield* callPeople(yield* findPeopleByIds(ids)) : new Map();
       }, Effect.provideContext(services)),
-      findByEmail: (email) =>
+      findByEmail: (email, { proven } = { proven: false }) =>
         Effect.map(
-          readIds(sql`SELECT id FROM accounts WHERE email = ${email.toLowerCase()}`),
+          readIds(sql`SELECT id FROM accounts WHERE email = ${email.toLowerCase()}
+            AND email_proven >= ${Number(proven)}`),
           ([found]) => found?.id ?? null,
         ),
       canSignIn: Effect.fnUntraced(function* (id) {

@@ -447,8 +447,10 @@ it("lets nobody in with Google on an invited site who only ordered or is a stran
   }
   // So staff can still correct the address.
   expect(await site.rows("SELECT email_proven FROM accounts")).toEqual([{ email_proven: 0 }]);
+  expect(await site.provenOwnerOf("ines@gmail.com")).toBeNull();
   await site.ask("accounts.add", { person: { email: "ines@gmail.com" }, invite: null });
   const browser = site.browser();
   await site.comeWithGoogle(browser, "ines@gmail.com");
   expect(visitorOf(browser).session).not.toBeNull();
+  expect(await site.provenOwnerOf("Ines@gmail.com")).not.toBeNull();
 });

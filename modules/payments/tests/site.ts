@@ -178,7 +178,11 @@ export async function openSite({ definition: site = definition, bankIs }: Option
           describe,
           titles: () => Effect.succeed(new Map()),
           canSignIn: () => Effect.succeed(true),
-          findByEmail: (email) => Effect.succeed(email.split("@")[0] ?? null),
+          // Of all of them, only the member has signed in with their address.
+          findByEmail: (email, { proven } = { proven: false }) =>
+            Effect.succeed(
+              proven && email !== "member@home.example" ? null : (email.split("@")[0] ?? null),
+            ),
           exists: () => sql<object>`SELECT 1`,
           versionOf: () => Effect.succeed("1"),
         }),

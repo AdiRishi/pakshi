@@ -67,6 +67,19 @@ it.each([
   expect(await site.bank.payments()).toHaveLength(1);
 });
 
+it("shows a bill at once to the account whose address the business wrote on it", async () => {
+  const { site, id, url, anna } = await openBill(typed("member"));
+  const member = browserOf(site, "member");
+  expect(await member.payment(id)).toMatchObject({ status: "unpaid", accountId: "member" });
+  await anna.payAt(url);
+  expect(await member.payment(id)).toMatchObject({ status: "paid", buyer: typed("member") });
+  await expect(anna.refund(id)).rejects.toMatchObject(gone);
+
+  // Somebody who types the address gives nothing to its owner.
+  const gift = await anna.start({ title: "A gift", ...typed("member") });
+  expect(await member.payment(gift.id)).toBeNull();
+});
+
 it("tells whoever tried to pay that their bank said no", async () => {
   const { site, url, anna } = await openBill();
   await anna.payAt(url, { answers: typed("anna"), days: 2, bounces: true });
