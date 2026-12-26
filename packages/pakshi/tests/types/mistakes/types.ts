@@ -625,6 +625,7 @@ is<Same<typeof shop.answer, readonly { score: number }[]>>();
 await shops.update(shop.id, { address: shop.address, hours: { ...shop.hours, code: "5678" } });
 
 // What another service answers often has something that can be missing.
+declare const answerId: string & { brand: "answer" };
 const answers = defineSite({
   name: "x",
   timeZone: "Asia/Kolkata",
@@ -634,7 +635,12 @@ const answers = defineSite({
       staff: "read",
       fields: {
         any: field.json(),
-        said: field.json<{ text: string; note?: string; tags?: readonly string[] }>(),
+        said: field.json<{
+          id: string & { brand: "answer" };
+          text: string;
+          note?: string;
+          tags?: readonly string[];
+        }>(),
         table: field.json<number[][]>(),
       },
     }),
@@ -642,7 +648,7 @@ const answers = defineSite({
 }).data.answers;
 const said = await answers.create({
   any: { a: [1, null] },
-  said: { text: "Yes" },
+  said: { id: answerId, text: "Yes" },
   table: [[1, 2]],
 });
 is<Same<(typeof said)["said"]["note"], string | undefined>>();

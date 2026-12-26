@@ -124,9 +124,18 @@ type SpecialIn<V> =
   | IsSpecial<V>
   | (V extends readonly (infer One)[]
       ? IsSpecial<One>
-      : V extends object
-        ? { [K in keyof V]-?: IsSpecial<V[K]> }[keyof V]
-        : never);
+      : V extends string | number
+        ? never
+        : V extends object
+          ? { [K in keyof V]-?: IsSpecial<V[K]> }[keyof V]
+          : never);
+/** The same as a sentence, for a `field.json`. */
+type NotJson<K, X> =
+  X extends Field<"json", infer V, any, any, any, any, any>
+    ? [NotPlain<V>] extends [never]
+      ? never
+      : `${K & string} keeps plain data, and a Date or a File in it would come back as something else. Write a day as a text, or use field.datetime() or field.file().`
+    : never;
 
 /** What the one input that a form has for a field can't send. */
 type NotInForm<M extends Made, K, X> = M extends "form"
@@ -139,17 +148,15 @@ type NotInForm<M extends Made, K, X> = M extends "form"
 /** Only the first of these, because the second would be wrong advice. */
 type JsonProblem<M extends Made, K, X, Staff> = M extends "form"
   ? `Nobody types JSON into a form. Remove ${K & string}, or write records() from your own code.`
-  : X extends Field<"json", infer V, any, any, any, any, any>
-    ? [NotPlain<V>] extends [never]
-      ? M extends "content" | "single"
-        ? NobodyFills<M, K, X, Staff>
-        : Staff extends "read" | "hidden"
+  : [NotJson<K, X>] extends [never]
+    ? M extends "content" | "single"
+      ? NobodyFills<M, K, X, Staff>
+      : Staff extends "read" | "hidden"
+        ? never
+        : X extends { optional: true }
           ? never
-          : X extends { optional: true }
-            ? never
-            : `Only your code writes ${K & string}, so staff couldn't add a record. Set staff: "read" on the collection, or optional: true here.`
-      : `${K & string} keeps plain data, and a Date or a File in it would come back as something else. Write a day as a text, or use field.datetime() or field.file().`
-    : never;
+          : `Only your code writes ${K & string}, so staff couldn't add a record. Set staff: "read" on the collection, or optional: true here.`
+    : NotJson<K, X>;
 /** Staff save a list and a text as a whole, so what they don't get would be lost. */
 type LostInList<K, X> = X extends { staff: "hidden" }
   ? `${K & string} is hidden from staff inside a list, a group or a text, and staff save that as a whole, so its value would be lost. Put the field beside it.`
@@ -164,6 +171,7 @@ type InItems<M extends Made, G, Staff, Names> =
         | LostInList<K, G[K]>
         | ForAccounts<K, G[K]>
         | NobodyFills<M, K, G[K], Staff>
+        | NotJson<K, G[K]>
         | Inside<M, G[K], Staff>;
     }[keyof G]
   | Taken<G, Names>;

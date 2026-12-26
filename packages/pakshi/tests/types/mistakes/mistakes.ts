@@ -1255,3 +1255,11 @@ records({ fields: { body: field.richText({ default: "**Soon**" }) } });
 // 226. An address by another name
 // @ts-expect-error
 records({ fields: { where: field.location() } });
+// 227. A Date in a JSON value inside a group
+records({
+  staff: "read",
+  fields: {
+    // @ts-expect-error
+    last: field.group({ fields: { answer: field.json<{ asked: Date }>() } }),
+  },
+});

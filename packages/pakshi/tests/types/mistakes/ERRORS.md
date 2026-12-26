@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 218 mistakes.
-- 125 answer with a sentence of Pakshi's in the first line.
+- 219 mistakes.
+- 126 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
 - 85 are TypeScript's own message.
 
@@ -2249,4 +2249,14 @@ records({ fields: { where: field.location() } });
 
 ```text
 Property 'kind' is missing in type 'Unavailable<"Use field.address(), or two field.number() for a point on a map.">' but required in type '{ readonly kind: string; }'.
+```
+
+## 227. A Date in a JSON value inside a group
+
+```ts
+last: field.group({ fields: { answer: field.json<{ asked: Date }>() } }),
+```
+
+```text
+Property '"answer keeps plain data, and a Date or a File in it would come back as something else. Write a day as a text, or use field.datetime() or field.file()."' is missing in type 'GroupField<{ readonly answer: JsonField<{ asked: Date; }, false, false>; }, false, false, "edit">' but required in type 'Problem<"answer keeps plain data, and a Date or a File in it would come back as something else. Write a day as a text, or use field.datetime() or field.file().">'.
 ```
