@@ -3,10 +3,10 @@ import { useQueryClient } from "@tanstack/react-query";
 
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
-import type { Collection } from "../shell/site.ts";
+import { useClock, type Collection } from "../shell/site.ts";
 import { refreshRecords, type SavedRecord } from "./data.ts";
 import { RepeatDialog } from "./repeat-dialog.tsx";
-import { datesIn, wasSavedBefore } from "./repeat.ts";
+import { datesIn, daysBetween, movedBy, wasSavedBefore } from "./repeat.ts";
 import { editable } from "./use-record-form.ts";
 import { words } from "./words.ts";
 
@@ -19,6 +19,7 @@ interface RepeatRecordProps {
 export function RepeatRecord({ collection, record, onClose }: RepeatRecordProps) {
   const { untitled } = useWords(words);
   const client = useQueryClient();
+  const clock = useClock();
   const fields = editable(collection.fields);
   const [first] = datesIn(fields, record.values);
   if (first === undefined) return null;
@@ -33,16 +34,24 @@ export function RepeatRecord({ collection, record, onClose }: RepeatRecordProps)
         onClose();
         refreshRecords(client).catch(reportError);
       }}
-      add={async (move, id) => {
-        try {
-          await api.call("records.create", {
-            collection: collection.name,
-            id,
-            values: { ...move(own), ...(record.account && { accountId: record.account.id }) },
-          });
-        } catch (error) {
-          if (!(error instanceof StaffRefusal && wasSavedBefore(error))) throw error;
+      add={async (copies, dates) => {
+        const failed: { day: string; error: Error }[] = [];
+        for (const { id, day } of copies) {
+          const values = movedBy(daysBetween(dates.day, day), dates, own, clock);
+          try {
+            await api.call("records.create", {
+              collection: collection.name,
+              id,
+              values: { ...values, ...(record.account && { accountId: record.account.id }) },
+            });
+          } catch (error) {
+            if (!(error instanceof Error)) throw error;
+            // A full room on one day must not stop the others.
+            if (!(error instanceof StaffRefusal && wasSavedBefore(error)))
+              failed.push({ day, error });
+          }
         }
+        return failed;
       }}
     />
   );

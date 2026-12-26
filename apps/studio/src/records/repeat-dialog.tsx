@@ -18,7 +18,7 @@ import type { Values } from "../fields/values.ts";
 import { addDays } from "../format/clock.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock } from "../shell/site.ts";
-import { datesFrom, daysBetween, movedBy, startsIn, weeksAfter } from "./repeat.ts";
+import { datesFrom, startsIn, weeksAfter, type Dates } from "./repeat.ts";
 import { words } from "./words.ts";
 
 interface Repeating {
@@ -27,15 +27,27 @@ interface Repeating {
   without: readonly string[];
 }
 
+export interface Copy {
+  /** The same if somebody tries again. */
+  readonly id: string;
+  readonly day: string;
+}
+
 interface RepeatDialogProps {
   title: string;
   fields: Fields;
+  /** At least its dates. */
   values: Values;
   /** The date that moves unless somebody chooses another one. */
   first: string;
+  /** What somebody should know about the copies. */
+  note?: string | undefined;
   needsPerson?: NeedsPerson | undefined;
-  /** Makes the one of another day. The ID is the same if somebody tries again. */
-  add: (move: (values: Values) => Values, id: string) => Promise<void>;
+  /** Makes the copies. It says why some of them couldn't be made, or fails if none could. */
+  add: (
+    copies: readonly Copy[],
+    dates: Dates & { readonly start: string },
+  ) => Promise<readonly { readonly day: string; readonly error: Error }[]>;
   onClose: () => void;
 }
 
@@ -45,6 +57,7 @@ export function RepeatDialog({
   fields,
   values,
   first,
+  note,
   needsPerson,
   add,
   onClose,
@@ -73,24 +86,23 @@ export function RepeatDialog({
       const { day } = dates;
       const keyOf = (one: string) => `${start} ${one}`;
       const wanted = weeksAfter(day, until ?? day).filter((one) => !without.includes(one));
-      const added = [...done];
-      const failed: string[] = [];
-      for (const one of wanted.filter((next) => !done.includes(keyOf(next)))) {
-        const id = ids.get(keyOf(one)) ?? crypto.randomUUID();
-        ids.set(keyOf(one), id);
-        try {
-          await add((old) => movedBy(daysBetween(day, one), dates, old, clock), id);
-          added.push(keyOf(one));
-        } catch (error) {
-          // A full room on one day must not stop the others.
-          failed.push(
-            text.dayFailed(write(one), error instanceof Error ? explain(error) : String(error)),
-          );
-        }
-      }
-      setDone(added);
+      const copies = wanted
+        .filter((one) => !done.includes(keyOf(one)))
+        .map((one) => {
+          const id = ids.get(keyOf(one)) ?? crypto.randomUUID();
+          ids.set(keyOf(one), id);
+          return { id, day: one };
+        });
+      const failed = await add(copies, { ...dates, start });
+      const added = copies.filter((copy) => !failed.some((one) => one.day === copy.day));
+      setDone([...done, ...added.map((copy) => keyOf(copy.day))]);
       if (added.length) toast.success(text.addedSome(added.length));
-      if (failed.length) return { problem: failed.join(" ") };
+      if (failed.length)
+        return {
+          problem: failed
+            .map((one) => text.dayFailed(write(one.day), explain(one.error)))
+            .join(" "),
+        };
       onClose();
       return undefined;
     },
@@ -114,6 +126,7 @@ export function RepeatDialog({
       submit={text.addSome(left.length)}
       needsPerson={needsPerson}
     >
+      {note !== undefined && <p>{note}</p>}
       {starts.length > 1 && (
         <RadioField
           label={text.whichMoves}

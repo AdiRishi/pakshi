@@ -53,6 +53,8 @@ export const words = inLanguages({
     whichMoves: "Which date moves to the new week?",
     moves: (dates: string) => `Moves to the new week: ${dates}.`,
     repeatOnlineWhy: "Visitors see all of them at once.",
+    repeatOnlyOnline: "Changes that nobody has published yet aren't in the copies.",
+    repeatNoDate: "Visitors don't see a date here yet. Publish your changes first.",
     until: "Until",
     untilHint: "At most a year.",
     onDays: "On these days",
@@ -149,6 +151,10 @@ export const words = inLanguages({
     whichMoves: "Quelle date passe à la nouvelle semaine ?",
     moves: (dates) => `Passe à la nouvelle semaine : ${dates}.`,
     repeatOnlineWhy: "Les visiteurs les voient tous aussitôt.",
+    repeatOnlyOnline:
+      "Les changements que personne n'a encore publiés ne sont pas dans les copies.",
+    repeatNoDate:
+      "Les visiteurs ne voient pas encore de date ici. Publiez d'abord vos changements.",
     until: "Jusqu'au",
     untilHint: "Un an au plus.",
     onDays: "Ces jours-là",

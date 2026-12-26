@@ -379,15 +379,16 @@ it("says why a week can't be added when a rule allows only one of something", as
   await expect(page.getByText("1 is added")).toBeHidden();
 });
 
-it("goes on with a repeated event whose first try saved it and couldn't publish it", async () => {
+it("repeats an event on the website once, also when the first answer never comes", async () => {
   await addFair();
   const page = await openStudio();
   let isDown = true;
-  await page.route("**/staff/call", (route) =>
-    isDown && route.request().postData()?.includes('"content.publish"')
-      ? route.abort()
-      : route.fallback(),
-  );
+  await page.route("**/staff/call", async (route) => {
+    if (!isDown || !route.request().postData()?.includes('"content.repeat"'))
+      return route.fallback();
+    await route.fetch();
+    return route.abort();
+  });
   await openPage(page, "Website", "News");
   await page.getByRole("link", { name: "Spring fair" }).click();
   const dialog = await openRepeating(page);

@@ -180,7 +180,9 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
           editing={editing}
           steps={steps}
           onStep={start}
-          canRepeat={made === "content" && datesIn(fields, values).length > 0}
+          canRepeat={
+            made === "content" && collection.can.create && datesIn(fields, values).length > 0
+          }
           isBeside={isBeside}
           onBeside={() => setBeside(true)}
         />
