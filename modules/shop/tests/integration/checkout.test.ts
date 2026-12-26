@@ -64,21 +64,21 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
   expect(receipt).toContain("Moor jumper, S × 2 (with SPRING10): £32.40");
   expect(receipt).toContain("Moor jumper, M (with SPRING10): £18.45");
   expect(receipt).toContain("Royal Mail: £3.95");
-  expect(await shop.staff("shop.order", { id })).toMatchObject({
+  expect(await shop.staff("orders.get", { order: id })).toMatchObject({
     address: { line1: "1 Mill Street", postcode: "LS1 1AA", country: "GB" },
     discount: { code: "SPRING10", amount: pounds(565) },
     // A sixth of £54.80.
     tax: pounds(914),
   });
 
-  await shop.staff("shop.mark_sent", { id, trackingUrl: "https://post.example/AB1" });
+  await shop.staff("orders.send", { id, trackingUrl: "https://post.example/AB1" });
   await shop.settle();
   expect(await asha.order(id)).toMatchObject({
     status: "sent",
     trackingUrl: "https://post.example/AB1",
   });
   expect(shop.emails[1]).toMatchObject({ subject: "Your order 1001 is on its way" });
-  await expect(shop.staff("shop.mark_sent", { id, trackingUrl: null })).rejects.toMatchObject({
+  await expect(shop.staff("orders.send", { id, trackingUrl: null })).rejects.toMatchObject({
     code: "condition",
   });
 });
@@ -112,7 +112,7 @@ it.each([
   await shop.pay(bank ?? "");
   const back = await asha.comeBack(payment);
   const id = new URL(back.location ?? "", "https://loom.example").searchParams.get("order") ?? "";
-  await shop.staff("shop.mark_sent", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, trackingUrl: null });
   await shop.settle();
   expect(shop.emails.map(({ subject }) => subject)).toEqual(says.subjects);
   for (const { text } of shop.emails) expect(text).toContain(says.address);
@@ -144,7 +144,7 @@ it("shows a new price before anybody pays it", async () => {
   await shop.pay(bank ?? "");
   await asha.comeBack(payment);
   expect(
-    (await shop.staff("shop.orders", { status: null, search: "", cursor: null })).items,
+    (await shop.staff("orders.list", { show: "all", search: null, cursor: null })).items,
   ).toEqual([expect.objectContaining({ total: pounds(2495) })]);
 });
 
@@ -226,7 +226,7 @@ it("sends an order for nothing without a payment", async () => {
     codeProblem: "This code has been used up.",
     discount: null,
   });
-  await shop.staff("shop.cancel_order", { id });
+  await shop.staff("orders.cancel", { id });
   expect(await ben.useCode("gift")).toMatchObject({ codeProblem: null });
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
 });

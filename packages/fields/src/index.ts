@@ -37,6 +37,7 @@ export {
   isComparable,
   readTests,
 } from "./stored/filters.ts";
+export { chooseIn, inOrderOf, type MoneyTable, pageOfIds } from "./stored/money-list.ts";
 export { findFiles } from "./stored/find-files.ts";
 export { plainText } from "./text/rich-text.ts";
 export { withoutUnfinished } from "./checking/unfinished.ts";

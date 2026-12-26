@@ -37,18 +37,17 @@ const changes = [
   "records.list",
   "records.open",
   "access.list",
-  "shop.orders",
-  "shop.order",
-  "shop.count_orders",
+  "orders.list",
+  "orders.get",
+  "orders.waiting",
   "shop.stock",
   "shop.low_stock",
   "shop.sales",
-  "shop.slips",
-  "shop.awaited_orders",
+  "orders.slips",
   "shop.stock_changes",
   "shop.codes",
   "shop.deliveries",
-  "shop.price_things",
+  "orders.price_of",
 ];
 
 /** After a change, everything that could show the old state is read again. */

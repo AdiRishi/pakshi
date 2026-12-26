@@ -14,7 +14,7 @@ export function PrintSlips({ orders }: { orders: readonly Pick<ListedOrder, "id"
   const { t } = useTranslation();
   const explain = useExplain();
   const print = useMutation({
-    mutationFn: () => api.call("shop.slips", { orders: orders.map(({ id }) => id) }),
+    mutationFn: () => api.call("orders.slips", { orders: orders.map(({ id }) => id) }),
     onError: (error) => toasts.add({ type: "error", title: explain(error) }),
   });
   return (

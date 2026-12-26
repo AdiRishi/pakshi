@@ -131,11 +131,34 @@ interface Goods<S extends SiteDefinition> {
   /** All of them, in the order of their titles, for a menu. */
   categories(options?: InLanguage<Language<S>>): Promise<readonly Category[]>;
 }
+/** Which orders. One that is packed and not sent is "paid". */
+export interface WithStatus {
+  status?: Order["status"];
+}
 /** For the business. */
 export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
   readonly orders: {
     /** Any order. */
     get(which: { readonly id: string }): Promise<Order | null>;
+    /** One page of the orders, at most `limit`, the newest first. Some may still wait for their money. */
+    list<T extends boolean = false, Many extends number = never>(
+      options: Paged<T, Many> & WithStatus,
+    ): Promise<Page<Order, T>>;
+    /** @deprecated */
+    list(): Unavailable<Say<"noLimit">>;
+    /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
+    all(options?: WithStatus): Everything<Order>;
+    /**
+     * Says that a paid order is on its way, as staff do in Studio. The buyer gets the email with the
+     * link. It is refused as "condition" if the order was sent, collected or cancelled already, if nobody
+     * has paid it, and if the buyer collects it, so that its `address` is `null`.
+     */
+    send(which: { readonly id: string }, options?: { trackingUrl?: string }): Promise<void>;
+    /**
+     * Cancels a whole order and gives all of its money back. What wasn't sent can be bought again.
+     * Your handlers hear "order.cancelled". A second time changes nothing.
+     */
+    cancel(which: { readonly id: string }): Promise<void>;
     readonly mine: Wrong<Say<"noCart">>;
   };
   readonly cart: Unavailable<Say<"noCart">>;
@@ -197,6 +220,10 @@ export function shopClient(scope: Scope) {
         language: languageOf(scope, language),
       }),
     );
+  const readOrders = async ({ status }: WithStatus, listing: ReturnType<typeof listingOf>) =>
+    showPage<Answer<"orders.all">["items"][number], boolean>(
+      await ask("orders.all", { status: status ?? null, ...listing }),
+    );
   return {
     products: {
       get: async (
@@ -240,6 +267,15 @@ export function shopClient(scope: Scope) {
     orders: {
       get: async ({ id }: { readonly id: string }) => ask("shop.orders.get", { id }),
       mine: async () => ask("shop.orders.mine", {}),
+      list: async (options: WithStatus & PageOptions = {}) =>
+        readOrders(options, listingOf(options)),
+      all: (options: WithStatus = {}) =>
+        everything("orders", (listing) => readOrders(options, listing)),
+      send: async (
+        { id }: { readonly id: string },
+        { trackingUrl }: { readonly trackingUrl?: string } = {},
+      ) => ask("orders.send", { id, trackingUrl: trackingUrl ?? null }),
+      cancel: async ({ id }: { readonly id: string }) => ask("orders.cancel", { id }),
     },
   };
 }

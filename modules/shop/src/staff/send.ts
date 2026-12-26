@@ -1,21 +1,22 @@
 import { partsOfPlace, type Place, readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
 import { isEmailAddress } from "@repo/definition/values";
+import type { InputOf } from "@repo/module/contract";
 import { Call, Database, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
 import { Books, startRefund } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import type { StaffInput } from "../contract/staff.ts";
+import type { orders } from "../contract/orders.ts";
 import { followMoney } from "../orders/paying.ts";
 import { writeAddress } from "../orders/rows.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
 import { countToSend } from "../orders/to-send.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { hasStatus } from "./orders.ts";
-import { shownOrder, refuseWith, saveOnce } from "./refuse.ts";
+import { hasStatus } from "./list.ts";
+import { paidOrder, placedOrder, refuseWith, saveOnce } from "./refuse.ts";
 
 /** Stops a batch if a colleague was faster, so that this step doesn't fit the order any more. */
 const onlyIf = Effect.fnUntraced(function* (id: string, fits: Statement<object>) {
@@ -25,6 +26,14 @@ const onlyIf = Effect.fnUntraced(function* (id: string, fits: Statement<object>)
     forStaff.said("order.changed"),
     sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM shop_orders WHERE id = ${id} AND (${fits}))`,
   );
+});
+
+/** An order that somebody paid and that reaches its buyer in this way. */
+const orderThat = Effect.fnUntraced(function* (way: "is sent" | "is collected", id: string) {
+  const { collects } = yield* paidOrder(id);
+  if (collects === (way === "is collected")) return;
+  const why = forStaff.said(collects ? "order.isCollected" : "order.isSent");
+  return yield* staffRefusal("condition", why);
 });
 
 const readTracking = Effect.fnUntraced(function* (trackingUrl: string | null) {
@@ -51,47 +60,47 @@ const moveParcel = Effect.fnUntraced(function* (
   ];
 });
 
-export const markSent = Effect.fn("shop.markSent")(function* ({
+export const markSent = Effect.fn("orders.send")(function* ({
   id,
   trackingUrl,
-}: StaffInput<"shop.mark_sent">) {
+  canTakeBack,
+}: InputOf<typeof orders, "send">) {
   const { sql } = yield* Database;
   const tracking = yield* readTracking(trackingUrl);
+  yield* orderThat("is sent", id);
   yield* saveOnce([
-    yield* onlyIf(id, sql`${hasStatus(sql, "paid")} AND collects = 0`),
+    yield* onlyIf(id, hasStatus(sql, "to_send")),
     ...(yield* moveParcel(id, {
       state: "sent",
       sent_at: yield* Clock.currentTimeMillis,
       tracking_url: tracking,
     })),
-    ...(yield* emailBuyer(id, "sent")),
+    yield* emailBuyer(id, "sent", canTakeBack),
   ]);
-  return null;
 });
 
-export const correctSent = Effect.fn("shop.correctSent")(function* ({
+export const correctSent = Effect.fn("orders.correctTracking")(function* ({
   id,
   trackingUrl,
   tellBuyer,
-}: StaffInput<"shop.correct_sent">) {
+}: InputOf<typeof orders, "correct_tracking">) {
   const { sql } = yield* Database;
   const tracking = yield* readTracking(trackingUrl);
   yield* saveOnce([
     yield* onlyIf(id, hasStatus(sql, "sent")),
     sql`UPDATE shop_parcels SET tracking_url = ${tracking} WHERE order_id = ${id}`,
-    ...(tellBuyer ? yield* emailBuyer(id, "sent") : []),
+    ...(tellBuyer ? [yield* emailBuyer(id, "sent")] : []),
   ]);
-  return null;
 });
 
 /**
  * The tracking link stays, for whoever only wants to correct something and send it again. If staff have
  * found out meanwhile that nobody paid, the order waits for its money, because it is here again.
  */
-export const stepBack = Effect.fn("shop.stepBack")(function* ({
+export const stepBack = Effect.fn("orders.stepBack")(function* ({
   id,
   from,
-}: StaffInput<"shop.step_back">) {
+}: InputOf<typeof orders, "step_back">) {
   const { sql } = yield* Database;
   yield* saveOnce([
     yield* onlyIf(id, hasStatus(sql, from)),
@@ -106,7 +115,6 @@ export const stepBack = Effect.fn("shop.stepBack")(function* ({
     ...countToSend(sql, id),
   ]);
   yield* followMoney({ order: id });
-  return null;
 }, transaction);
 
 /** The address as the post writes it, or a sentence for each part that can't be right. */
@@ -128,15 +136,15 @@ const placeOf = Effect.fnUntraced(function* (typed: Place | null, phone: string 
   return yield* staffRefusal("invalid", says, { problems });
 });
 
-export const changeBuyer = Effect.fn("shop.changeBuyer")(function* ({
+export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
   id,
   name: typed,
   email,
   phone,
   address,
-}: StaffInput<"shop.change_buyer">) {
+}: InputOf<typeof orders, "change_buyer">) {
   const { sql, payments } = yield* Books;
-  const order = yield* shownOrder(id);
+  const order = yield* paidOrder(id);
   const name = typed.trim();
   if (!isEmailAddress(email))
     return yield* staffRefusal("invalid", forStaff.said("order.email"), { fields: ["email"] });
@@ -146,59 +154,55 @@ export const changeBuyer = Effect.fn("shop.changeBuyer")(function* ({
     return yield* staffRefusal("invalid", forStaff.said("order.name"), { fields: ["name"] });
   const place = order.collects ? null : yield* placeOf(address, phone);
   yield* saveOnce([
-    yield* onlyIf(id, sql`${hasStatus(sql, "paid")} OR ${hasStatus(sql, "ready")}`),
+    yield* onlyIf(id, hasStatus(sql, "to_send", "to_collect", "ready")),
     sql`UPDATE shop_orders SET ${sql.update({
       name,
       email,
       phone: phone?.trim() || null,
       address: place && writeAddress(place),
     })} WHERE id = ${id}`,
-    ...writeOrderTerms(sql, { ...order, name, email }),
+    ...writeOrderTerms(sql, { ...order, name, email, phone }),
     // Emails about the money go there too.
     payments.update(order.payment_id ?? "", { buyerName: name, buyerEmail: email }),
   ]);
-  return null;
 });
 
-export const markReady = Effect.fn("shop.markReady")(function* ({
+export const markReady = Effect.fn("orders.ready")(function* ({
   id,
-}: StaffInput<"shop.mark_ready">) {
+  canTakeBack,
+}: InputOf<typeof orders, "ready">) {
   const { sql } = yield* Database;
+  yield* orderThat("is collected", id);
   yield* saveOnce([
-    yield* onlyIf(id, sql`${hasStatus(sql, "paid")} AND collects = 1`),
+    yield* onlyIf(id, hasStatus(sql, "to_collect")),
     ...(yield* moveParcel(id, { state: "packed", packed_at: yield* Clock.currentTimeMillis })),
-    ...(yield* emailBuyer(id, "ready")),
+    yield* emailBuyer(id, "ready", canTakeBack),
   ]);
-  return null;
 });
 
-export const markCollected = Effect.fn("shop.markCollected")(function* ({
+export const markCollected = Effect.fn("orders.collected")(function* ({
   id,
-}: StaffInput<"shop.mark_collected">) {
+}: InputOf<typeof orders, "collected">) {
   const { sql } = yield* Database;
+  yield* orderThat("is collected", id);
   yield* saveOnce([
-    yield* onlyIf(
-      id,
-      sql`collects = 1 AND (${hasStatus(sql, "paid")} OR ${hasStatus(sql, "ready")})`,
-    ),
+    yield* onlyIf(id, hasStatus(sql, "to_collect", "ready")),
     ...(yield* moveParcel(id, { state: "delivered", sent_at: yield* Clock.currentTimeMillis })),
   ]);
-  return null;
 });
 
 /** The payment engine gives the money back, and tells the order that it is cancelled. */
-export const cancelOrder = Effect.fn("shop.cancelOrder")(function* ({
+export const cancelOrder = Effect.fn("orders.cancel")(function* ({
   id,
-}: StaffInput<"shop.cancel_order">) {
-  const order = yield* shownOrder(id);
-  if (order.status === "cancelled" || order.payment_id === null) return null;
+}: InputOf<typeof orders, "cancel">) {
+  const order = yield* placedOrder(id);
+  if (order.status === "cancelled" || order.payment_id === null) return;
   const { staff } = yield* Call;
   yield* startRefund({
     target: { payment: order.payment_id },
     amount: null,
     keep: false,
     once: null,
-    cause: { _tag: "staff", name: staff?.name ?? "" },
+    cause: staff ? { _tag: "staff", name: staff.name } : { _tag: "site" },
   });
-  return null;
 });

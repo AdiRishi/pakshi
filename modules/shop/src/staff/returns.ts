@@ -1,25 +1,28 @@
 import { wireMoney } from "@repo/definition/wire";
+import type { InputOf } from "@repo/module/contract";
 import { Call, Database, staffRefusal } from "@repo/module/runtime";
 import { startRefund } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import type { StaffInput, StaffOutput } from "../contract/staff.ts";
+import type { orders, OrderShown } from "../contract/orders.ts";
 import {
+  isPaid,
   type LineRow,
   linesOf,
+  type OrderRow,
   poolOf,
-  type ShownOrder,
+  type PaidOrder,
   stillTheirs,
   writeTaxes,
 } from "../orders/rows.ts";
 import { countToSend } from "../orders/to-send.ts";
 import { drop } from "../rules/books.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { shownOrder, refuseWith, saveOnce } from "./refuse.ts";
+import { paidOrder, refuseWith, saveOnce } from "./refuse.ts";
 
-type Things = StaffInput<"shop.take_back">["things"];
+type Things = InputOf<typeof orders, "take_back">["things"];
 
 /** How many of a line come back, also if some go on the shelf and others don't. */
 const unitsOf = (things: Things, line: string) =>
@@ -29,8 +32,8 @@ const unitsOf = (things: Things, line: string) =>
 export const priceThings = Effect.fnUntraced(function* ({
   id,
   things,
-}: StaffInput<"shop.price_things">) {
-  const { currency } = yield* shownOrder(id);
+}: InputOf<typeof orders, "price_of">) {
+  const { currency } = yield* paidOrder(id);
   const lines = (yield* linesOf([id])).get(id) ?? [];
   const minorUnits = lines.reduce((sum, line) => {
     const pool = poolOf(line);
@@ -41,11 +44,12 @@ export const priceThings = Effect.fnUntraced(function* ({
 
 /** Which of the things that are left can come back. The batch of `takeIn` holds to the same. */
 export const canComeBack = (
-  order: ShownOrder,
+  order: OrderRow,
   lines: readonly LineRow[],
-): StaffOutput<"shop.order">["canComeBack"] => {
+): OrderShown["canComeBack"] => {
   const isHere = ["unsent", "packed"].includes(order.fulfilment_state);
-  if (!stillTheirs(lines).length || (order.status === "cancelled" && isHere)) return "none";
+  if (!isPaid(order) || !stillTheirs(lines).length || (order.status === "cancelled" && isHere))
+    return "none";
   return isHere ? "some" : "all";
 };
 
@@ -68,7 +72,7 @@ const isTakenIn = Effect.fnUntraced(function* (
 
 /** Everything that changes in the shop when things come back, for one batch. */
 const takeIn = Effect.fnUntraced(function* (
-  { id, status, fulfilment_state: state }: ShownOrder,
+  { id, status, fulfilment_state: state }: PaidOrder,
   once: string,
   things: Things,
   amount: number | null,
@@ -121,31 +125,30 @@ const takeIn = Effect.fnUntraced(function* (
   ];
 });
 
-export const takeBack = Effect.fn("shop.takeBack")(function* ({
+export const takeBack = Effect.fn("orders.takeBack")(function* ({
   id,
   once,
   things,
-}: StaffInput<"shop.take_back">) {
-  if (yield* isTakenIn(once, things, null)) return null;
-  yield* saveOnce(yield* takeIn(yield* shownOrder(id), once, things, null), "shop_returns.");
-  return null;
+}: InputOf<typeof orders, "take_back">) {
+  if (yield* isTakenIn(once, things, null)) return;
+  yield* saveOnce(yield* takeIn(yield* paidOrder(id), once, things, null), "shop_returns.");
 });
 
-export const takeBackAndRefund = Effect.fn("shop.takeBackAndRefund")(function* ({
+export const takeBackAndRefund = Effect.fn("orders.takeBackAndRefund")(function* ({
   id,
   once,
   things,
   amount: {
     $money: [minorUnits, currency],
   },
-}: StaffInput<"shop.take_back_and_refund">) {
-  const order = yield* shownOrder(id);
+}: InputOf<typeof orders, "take_back_and_refund">) {
+  const order = yield* paidOrder(id);
   if (minorUnits <= 0 || currency !== order.currency || order.payment_id === null)
     return yield* staffRefusal(
       "invalid",
       forStaff.said("return.amount", { currency: order.currency }),
     );
-  if (yield* isTakenIn(once, things, minorUnits)) return null;
+  if (yield* isTakenIn(once, things, minorUnits)) return;
   const { staff } = yield* Call;
   yield* startRefund({
     target: { payment: order.payment_id },
@@ -155,5 +158,4 @@ export const takeBackAndRefund = Effect.fn("shop.takeBackAndRefund")(function* (
     cause: { _tag: "staff", name: staff?.name ?? "" },
     also: yield* takeIn(order, once, things, minorUnits),
   });
-  return null;
 });

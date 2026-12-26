@@ -51,7 +51,7 @@ export const closeUnpaidOrder = Effect.fn("shop.closeUnpaid")(function* ({
       // The payment tells the order, which then ends by itself.
       yield* closeUnpaid(order.payment_id);
       if ((yield* orderById(id))?.status === "cancelled")
-        yield* carryOut(yield* emailBuyer(id, "unpaid"));
+        yield* carryOut([yield* emailBuyer(id, "unpaid")]);
     }),
   );
 });

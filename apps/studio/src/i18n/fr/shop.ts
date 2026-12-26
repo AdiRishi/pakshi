@@ -51,8 +51,19 @@ export const shop: typeof english = {
     things: "Quoi",
     delivery: "Livraison",
     total: "Total",
+    withoutNumber: "Une commande sans numéro",
+    show: {
+      to_send: "À envoyer",
+      to_collect: "À retirer",
+      unpaid: "Impayées",
+      sent: "Envoyées",
+      all: "Toutes",
+    },
     status: {
-      paid: "À préparer",
+      started: "Allait payer",
+      unpaid: "Impayée",
+      to_send: "À envoyer",
+      to_collect: "À préparer",
       ready: "Prête, à retirer",
       sent: "Envoyée",
       collected: "Retirée",
@@ -61,10 +72,6 @@ export const shop: typeof english = {
     none: "Aucune commande ici",
     nothingToPack: "Rien à préparer",
     nothingToPackHelp: "Les nouvelles commandes s'affichent ici dès qu'elles sont payées.",
-    onTheirWay_one:
-      "La banque n'a pas encore confirmé l'argent d'une commande. Ne la préparez pas encore. Elle rejoint la liste d'elle-même :",
-    onTheirWay_other:
-      "La banque n'a pas encore confirmé l'argent de {{count}} commandes. Ne les préparez pas encore. Elles rejoignent la liste d'elles-mêmes :",
     printSlips_one: "Imprimer le bon de préparation",
     printSlips_other: "Imprimer {{count}} bons de préparation",
     position: "{{at}} sur {{count}}",

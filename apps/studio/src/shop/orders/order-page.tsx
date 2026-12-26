@@ -28,7 +28,7 @@ export function OrderPage() {
   const names = usePageNames();
   const { id } = route.useParams();
   const { shop } = useSite();
-  const query = useQuery({ ...ask("shop.order", { id }), enabled: shop !== null });
+  const query = useQuery({ ...ask("orders.get", { order: id }), enabled: shop !== null });
   if (!shop) return <NotFound />;
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
   if (query.data) return <OneOrder key={id} order={query.data} />;
@@ -48,21 +48,22 @@ function OneOrder({ order }: { order: Order }) {
   const names = usePageNames();
   const clock = useClock();
   const money = useMoney();
-  const { number, status, buyer, total, paidAt } = order;
+  const { number, status, buyer, total, at } = order;
+  const isHere = status === "to_send" || status === "to_collect" || status === "ready";
   const queue = useQueue(order.id);
   return (
     <Page
-      title={t("orders.title", { number })}
+      title={number === null ? t("orders.withoutNumber") : t("orders.title", { number })}
       back={{ to: { to: "/shop/orders" }, label: names.orders }}
       note={
         <span className="flex flex-wrap gap-x-5 gap-y-1">
           <OrderMark status={status} />
           <span>
-            {[buyer.name, money(total), formatMoment(paidAt, clock)].filter(Boolean).join(", ")}
+            {[buyer.name, money(total), formatMoment(at, clock)].filter(Boolean).join(", ")}
           </span>
         </span>
       }
-      actions={status === "paid" && queue.count > 1 && <Others {...queue} />}
+      actions={status === "to_send" && queue.count > 1 && <Others {...queue} />}
     >
       {order.refundProblems.map((words) => (
         <div key={words} className="mb-6">
@@ -70,7 +71,7 @@ function OneOrder({ order }: { order: Order }) {
         </div>
       ))}
       <div className="grid gap-x-12 gap-y-9 lg:grid-cols-[minmax(0,1fr)_21rem] lg:grid-rows-[auto_1fr] lg:items-start">
-        {(status === "paid" || status === "ready") && <Parcel order={order} />}
+        {isHere && <Parcel order={order} />}
         <aside
           aria-label={t("actions.title")}
           className="grid gap-7 lg:col-start-2 lg:row-span-2 lg:row-start-1"
@@ -90,8 +91,8 @@ function OneOrder({ order }: { order: Order }) {
 
 /** Where an order stands among those that wait, and which one comes after it. */
 function useQueue(id: string) {
-  const { data = [] } = useInfiniteQuery(ordersQuery({ status: "paid", search: "" }));
-  const count = useOrderCounts()?.paid ?? data.length;
+  const { data = [] } = useInfiniteQuery(ordersQuery({ show: "to_send", search: null }));
+  const count = useOrderCounts()?.toSend ?? data.length;
   const at = data.findIndex((one) => one.id === id);
   return {
     count,
@@ -108,7 +109,7 @@ function Others({ count, at, before, next }: Queue) {
   const { t } = useTranslation();
   const iconClass = buttonClass({ variant: "quiet", iconOnly: true });
   return (
-    <nav aria-label={t("orders.status.paid")} className="flex items-center gap-1">
+    <nav aria-label={t("orders.show.to_send")} className="flex items-center gap-1">
       {before && (
         <Link
           to="/shop/orders/$id"
