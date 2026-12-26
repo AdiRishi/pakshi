@@ -43,6 +43,8 @@ interface Options {
   readonly secrets: ReadonlySet<string> | null;
   /** The app was there before Pakshi. It has a Worker of its own, and prints its addresses itself. */
   readonly isApp: boolean;
+  /** Whether the pages are in `src/routes`, as TanStack Start has them. */
+  readonly hasRoutes: boolean;
 }
 
 /** The port that Studio had here before, because a browser keeps its settings for each port. */
@@ -198,7 +200,7 @@ export async function develop(server: ViteDevServer, options: Options) {
       [
         ...untranslatedTexts(definition, await textsOfRuntime()),
         ...menusWithoutLanguage(definition),
-        ...(await findShortRoutes(options.root, definition)),
+        ...(options.hasRoutes ? await findShortRoutes(options.root, definition) : []),
       ].join("\n"),
     );
     if (refusal !== undefined) client.hot.send({ type: "full-reload" });

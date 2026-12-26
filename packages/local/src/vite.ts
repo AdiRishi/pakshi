@@ -281,6 +281,7 @@ export function pakshi(): PluginOption {
           // An app can keep them elsewhere.
           secrets: isApp ? null : new Set(secrets.keys()),
           isApp,
+          hasRoutes: hasTanStack(server.config),
         });
         ({ siteChanged } = development);
       };
