@@ -313,7 +313,7 @@ export const Route = createFileRoute("/contact")({
 ```
 
 - For a list beside its pages use `journal.index.tsx` and `journal.$slug.tsx`. A parent `journal.tsx` must render `<Outlet />` or it hides the article.
-- For an entry with a `path`, leave the title out of `head`. A route title overrides the title staff write in Studio. Set `head` on other pages as on the contact page.
+- Put a short required text field first for the default title. For an entry with a `path`, leave the title out of `head`. A route title overrides the title staff write in Studio. Set `head` on other pages as on the contact page.
 - `npm run dev` and `npm run check` write `src/routeTree.gen.ts`. Run one of them if TypeScript doesn't know a new page.
 - `form.field("note")` gives an input its name, type and limits. `form.errors.note` is what is wrong with it, and what somebody typed stays. `values` is for what nobody types, such as an ID. `thanks` works on `<ActionForm>` too, and `form.done` says that it worked, for a form that stays. Both forms include spam checks.
 - Import a stylesheet once, in `src/routes/__root.tsx`: `import css from "../styles.css?url"`, and `head: () => ({ links: [{ rel: "stylesheet", href: css }] })`. For Tailwind, run `npm install tailwindcss @tailwindcss/vite`, and add `tailwindcss()` to `plugins` in `vite.config.ts`. Files in `public/` are served as they are.

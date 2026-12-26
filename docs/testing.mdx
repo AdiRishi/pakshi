@@ -40,9 +40,11 @@ it("keeps notes private", async () => {
 });
 ```
 
-Run `npm test`. Start one site per test file and keep the starter's Vite plugins. Each file starts empty. Replace the starter's homepage test when its example no longer matches your site.
+Run `npm test`. Start one site per test file and keep the starter's Vite plugins. Each file starts empty. The test runner loads `src/handlers` automatically. Replace the starter's homepage test when its example no longer matches your site.
 
 - Call `local.visitor()` for a guest. Each visitor keeps cookies between calls. Use `visitor.fetch("/")` for HTML or pass a private file's whole URL.
+- Give `local.visitor({ email, familyId })` the fields of a signed-in account. `visitor.accountId` is null for guests. `await visitor.run(() => site.accounts.current())` reads the visitor in server code. For a test header, use `await local.visitor(undefined, { headers: { "cf-ipcountry": "IN" } })`. See [the family download test](./families.mdx) for `local.publish` with a file and `local.press(collection, action, id, input)`.
+- Use `await local.approve(collection, id)` to [approve a suggestion](./suggestions.mdx). For an existing article, pass `{ id }` as the third argument to `local.publish`.
 - For staff data use `local.publish("articles", values)` or `visitor.run(() => site.system.data.rooms.create(values))`. Use `local.addPerson({ name: "Jo" })` for someone without email.
 - Run an action inside `visitor.run`. A refusal returns `ok: false`. An unexpected error throws. For a payment check `answer.ok` and `answer.go`, then use `await local.pay(answer.go)` or pass `"declined"` as the second argument.
 - See [the enquiry test](./forms.mdx) for `await local.submit("enquiries", values)`. Use `local.press` for a Studio button and `local.emails()` for the messages. Advance the clock with `await local.advance("1 day")` to run jobs and renewals.

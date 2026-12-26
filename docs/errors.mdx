@@ -31,7 +31,7 @@ An action returns `ok: false`, a `code`, a visitor-facing `message` and `fields`
 | `sign_in`      | Use [sign-in](./accounts.mdx). Submit through an action form to preserve input.                             |
 | `failed`       | Check the connection and request number. Verify whether the change took effect before retrying.             |
 
-Other action codes come from the site's `refusals`. Search its source for the code.
+For a custom permission check, declare your own code in `refusals`, such as `forbidden: "This page is for members."`, then `return refuse("forbidden")`. If revealing the record would disclose private information, use `not_found`.
 
 ## During development
 

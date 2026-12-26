@@ -42,9 +42,11 @@ export const chooseBranch = action({
 });
 ```
 
-Use ordinary links to `/pakshi/sign-in`, `/pakshi/account` and `/pakshi/sign-out`. Add the `/desk` page or omit `afterSignIn`. That setting chooses where people land without a previous page. It grants no permissions. Staff accounts in Studio are separate.
+Use ordinary links to `/pakshi/sign-in`, `/pakshi/account` and `/pakshi/sign-out`. To take someone back to a particular page, use `<a href="/pakshi/sign-in?returnTo=/members">Sign in</a>`. For a path with a query string, build the parameter with `new URLSearchParams({ returnTo })`. A query with `signedIn: true` sends guests back to the page that asked automatically.
 
-Invite a person in Studio or call `await site.system.accounts.add({ email, name }, { invite: true })` in authorized code. An existing account stays unchanged. Open registration uses `join: "anyone"`. For a school use `join: { domains: ["school.example"] }`. Staff can also invite someone outside that domain.
+Add the `/desk` page or omit `afterSignIn`. That setting chooses where people land without a previous page. It grants no permissions. Staff accounts in Studio are separate.
+
+Invite a person in Studio or call `await site.system.accounts.add({ email, name }, { invite: true })` in authorized code. An existing account stays unchanged. To look up or change someone else in authorized server code, use `await site.system.accounts.get({ email })` and `await site.system.accounts.update(id, { branch: "West" })`. A lookup returns null when there is no account. A change of email requires verification. Open registration uses `join: "anyone"`. For a school use `join: { domains: ["school.example"] }`. Staff can also invite someone outside that domain.
 
 `name`, `phone` and `email` are built in. Put `"phone"` in `required` to collect a number. People sign in with an email code by default and can register a passkey. For Google add `signInWith: ["email", "google"]`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` with [the secret command](./deploy.mdx). Register `/pakshi/auth/callback/google` on the site origin with Google. For someone without email, [book by phone](./phone-bookings.mdx).
 

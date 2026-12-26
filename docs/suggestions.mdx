@@ -4,7 +4,7 @@ description: "Let a member propose an event and keep the last approved version v
 ---
 
 ```ts title="src/site.ts"
-import { defineSite, field, records } from "pakshi";
+import { content, defineSite, field, records } from "pakshi";
 
 export const site = defineSite({
   name: "Parents Club",
@@ -13,6 +13,10 @@ export const site = defineSite({
   email: { from: "office@club.example" },
   accounts: { join: "invited" },
   data: {
+    events: content({
+      label: "Club events",
+      fields: { title: field.text(), day: field.date() },
+    }),
     ideas: records({
       label: "Event proposals",
       owned: true,
@@ -36,9 +40,17 @@ export const suggest = action({
   },
 });
 
-export const proposals = query(() =>
-  site.data.ideas.all({ select: { title: true, day: true }, orderBy: { day: "asc" } }),
-);
+export const calendar = query(async () => {
+  const upcoming = {
+    where: { day: { gte: site.today() } },
+    select: { title: true, day: true },
+  } as const;
+  const [events, approved] = await Promise.all([
+    site.data.events.all(upcoming),
+    site.data.ideas.all(upcoming),
+  ]);
+  return [...events, ...approved].sort((a, b) => a.day.localeCompare(b.day));
+});
 
 export const mySubmissions = query({
   signedIn: true,
@@ -46,8 +58,36 @@ export const mySubmissions = query({
 });
 ```
 
-Give reviewers `ideas.publish` in [Studio](./roles.mdx). Staff approve a proposal or send it back with a note. The author's page can show `moderation.state`, `moderation.note` and `moderation.isOnline`. The states are `"waiting"`, `"approved"` and `"sent_back"`.
+Use `calendar` in the public loader. It combines the events staff publish with approved proposals, in date order. Both reads use the same filter and return the same public fields. Keep each event in one collection so it appears once.
+
+Give reviewers `ideas.read` and `ideas.publish` in [Studio](./roles.mdx). Staff approve a proposal or send it back with a note. The author's page can show `moderation.state`, `moderation.note` and `moderation.isOnline`. The states are `"waiting"`, `"approved"` and `"sent_back"`.
 
 Use `site.data.ideas.update(id, changes)` in a signed-in action for a correction. Only the owner can change their submission. Read `.latest` for the author's version. Ordinary reads return approved versions for everyone. Keep personal details out of the public query.
 
-Test with two visitors. Before approval the author sees a waiting submission and the second visitor sees nothing. Call `await local.approve("ideas", id)`, edit the title as the author, and check that the second visitor still reads the earlier title.
+Test with two visitors. The reader sees only the staff event until someone approves the proposal. After an edit, the public calendar keeps the approved title.
+
+```ts title="tests/ideas.test.ts"
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+import { calendar, mySubmissions, suggest } from "../src/ideas";
+import { site } from "../src/site";
+
+const local = await startTestSite(site, { now: "2027-04-01" });
+afterAll(() => local.stop());
+
+it("keeps a correction out of the public list until staff approve it", async () => {
+  const author = await local.visitor({ email: "jo@example.com" });
+  const reader = await local.visitor();
+  await local.publish("events", { title: "Picnic", day: "2027-06-01" });
+  await author.run(() => suggest({ title: "Concert", day: "2027-05-01" }));
+  const [idea] = await author.run(() => mySubmissions());
+  if (!idea) throw new Error("Missing proposal.");
+  expect(await reader.run(() => calendar())).toMatchObject([{ title: "Picnic" }]);
+  await local.approve("ideas", idea.id);
+  await author.run(() => site.data.ideas.update(idea.id, { title: "Spring concert" }));
+  expect(await reader.run(() => calendar())).toMatchObject([
+    { title: "Concert" },
+    { title: "Picnic" },
+  ]);
+});
+```
