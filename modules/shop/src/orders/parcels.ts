@@ -31,8 +31,16 @@ const ParcelRow = Schema.Struct({
   once: Text,
   /** When the buyer got an email about it. */
   told_at: Time,
+  /** When staff or the courier said what became of it. */
+  reported_at: Time,
+  /** When somebody in the shop said what of it can be sold. Only for one that is back. */
+  looked_at: Time,
+  /** When it arrived after all, until staff have seen that. They had decided about it before. */
+  arrived_at: Time,
+  /** What staff decided about one that is back or lost. */
+  decided: Schema.NullOr(Schema.Literals(["again", "cancelled"])),
   things: Schema.fromJsonString(
-    Schema.Array(Schema.Struct({ line: Schema.String, quantity: Schema.Int })),
+    Schema.Array(Schema.Struct({ line: Schema.String, quantity: Schema.Int, unfit: Schema.Int })),
   ),
 });
 export type ParcelRow = typeof ParcelRow.Type;
@@ -43,7 +51,7 @@ export const parcelsOf = Effect.fnUntraced(function* (orders: readonly string[])
   const { sql } = yield* Database;
   const rows =
     yield* sql<object>`SELECT p.*, (SELECT json_group_array(json_object('line', x.line_id,
-      'quantity', x.units)) FROM shop_parcel_lines x WHERE x.parcel_id = p.id) AS things
+      'quantity', x.units, 'unfit', x.unfit)) FROM shop_parcel_lines x WHERE x.parcel_id = p.id) AS things
     FROM json_each(${JSON.stringify(orders)}) wanted
       JOIN shop_parcels p ON p.order_id = wanted.value ORDER BY p.order_id, p.number`;
   return Map.groupBy(yield* checkParcels(rows), (parcel) => parcel.order_id);
@@ -53,8 +61,17 @@ export const parcelById = Effect.fnUntraced(function* (order: string, id: string
   return (yield* parcelsOf([order])).get(order)?.find((parcel) => parcel.id === id) ?? null;
 });
 
+/** What is true of the parcels that wait for staff, in the words of their index. */
+export const parcelsThatWait = `(arrived_at IS NOT NULL OR (state IN ('back', 'lost') AND decided IS NULL)
+  OR (state = 'back' AND looked_at IS NULL))`;
+
 /** One that has left the shop. */
 export const hasLeft = ({ state }: ParcelRow) => state !== "packed";
+/** One that didn't reach the buyer and won't. */
+export const isStranded = ({ state }: Pick<ParcelRow, "state">) =>
+  state === "back" || state === "lost";
+/** One that the buyer has, or that is on its way to them. */
+export const isOut = (parcel: ParcelRow) => hasLeft(parcel) && !isStranded(parcel);
 
 /** The lines with what is in a parcel of each. */
 export const linesIn = ({ things }: ParcelRow, lines: readonly LineRow[]) =>
@@ -64,24 +81,31 @@ export const linesIn = ({ things }: ParcelRow, lines: readonly LineRow[]) =>
   });
 
 /**
- * Works out again what follows from the parcels: how many pieces of each line have left and how many are
- * still to be sent, and how far the whole order is. It follows, in the same batch, whatever changes the
+ * Works out again what follows from the parcels: how many pieces of each line are out, how many wait for
+ * a decision and how many are still to be sent, and how far the whole order is. It follows, in the same batch, whatever changes the
  * order, its parcels or its lines.
  */
 export const countParcels = (sql: SqlClient, order: string): readonly Statement<object>[] => [
-  sql<object>`UPDATE shop_order_lines SET sent = coalesce((SELECT sum(x.units)
+  sql<object>`UPDATE shop_order_lines SET (sent, stranded) = (SELECT
+        coalesce(sum(x.units) FILTER (WHERE p.state NOT IN ('back', 'lost')), 0),
+        coalesce(sum(x.units) FILTER (WHERE p.state IN ('back', 'lost') AND p.decided IS NULL), 0)
       FROM shop_parcels p JOIN shop_parcel_lines x ON x.parcel_id = p.id
-      WHERE p.order_id = ${order} AND x.line_id = shop_order_lines.id), 0)
+      WHERE p.order_id = ${order} AND x.line_id = shop_order_lines.id)
     WHERE order_id = ${order}`,
   sql<object>`UPDATE shop_order_lines SET to_send = iif(kind = 'item' AND EXISTS (
       SELECT 1 FROM shop_orders WHERE id = ${order} AND status = 'placed'),
-      quantity - cancelled - sent, 0) WHERE order_id = ${order}`,
+      quantity - cancelled - sent - stranded, 0) WHERE order_id = ${order}`,
   sql<object>`UPDATE shop_orders SET fulfilment_state = CASE
-      WHEN NOT EXISTS (SELECT 1 FROM shop_parcels WHERE order_id = ${order} AND state <> 'packed')
-        THEN iif(EXISTS (SELECT 1 FROM shop_parcels WHERE order_id = ${order}), 'packed', 'unsent')
+      WHEN NOT EXISTS (SELECT 1 FROM shop_order_lines WHERE order_id = ${order}
+          AND sent + stranded > 0)
+        THEN iif(EXISTS (SELECT 1 FROM shop_parcels WHERE order_id = ${order} AND state = 'packed'),
+          'packed', 'unsent')
       WHEN EXISTS (SELECT 1 FROM shop_order_lines WHERE order_id = ${order} AND to_send > 0)
         THEN 'part_sent'
-      WHEN EXISTS (SELECT 1 FROM shop_parcels WHERE order_id = ${order} AND state = 'sent')
+      WHEN EXISTS (SELECT 1 FROM shop_order_lines WHERE order_id = ${order} AND stranded > 0)
+        THEN 'stranded'
+      WHEN EXISTS (SELECT 1 FROM shop_parcels WHERE order_id = ${order}
+          AND state IN ('sent', 'refused'))
         THEN 'sent'
       ELSE 'delivered' END WHERE id = ${order}`,
 ];

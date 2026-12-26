@@ -20,6 +20,7 @@ import {
   orderStatuses,
 } from "../contract/orders.ts";
 import { havingAll } from "../finding/terms.ts";
+import { parcelsThatWait } from "../orders/parcels.ts";
 import { presenterFor } from "../orders/present.ts";
 import { findOrders, linesOf } from "../orders/rows.ts";
 import { orderNumberIn, orderTermsIn } from "../orders/terms.ts";
@@ -37,7 +38,9 @@ const conditions: Record<ListedOrder["status"], string> = {
   ready: `${isPaid} = 'packed' AND collects = 1`,
   part_sent: `${isPaid} = 'part_sent'`,
   sent: `${isPaid} = 'sent'`,
-  collected: `${isPaid} = 'delivered'`,
+  not_delivered: `${isPaid} = 'stranded'`,
+  delivered: `${isPaid} = 'delivered' AND collects = 0`,
+  collected: `${isPaid} = 'delivered' AND collects = 1`,
   cancelled: "status = 'cancelled'",
 };
 export const hasStatus = (sql: SqlClient, ...statuses: readonly ListedOrder["status"][]) =>
@@ -53,8 +56,9 @@ const stillHere = "fulfilment_state IN ('unsent', 'packed', 'part_sent')";
 const views: Record<Show, string> = {
   to_send: `${stillHere} AND ((${conditions.to_send}) OR (${conditions.part_sent}))`,
   to_collect: `${stillHere} AND status = 'placed' AND paid_at IS NOT NULL AND collects = 1`,
+  to_decide: `id IN (SELECT order_id FROM shop_parcels WHERE ${parcelsThatWait})`,
   unpaid: `${stillHere} AND ((${conditions.started}) OR (${conditions.unpaid}))`,
-  sent: "+status = 'placed' AND +fulfilment_state IN ('sent', 'delivered')",
+  sent: "+status = 'placed' AND +fulfilment_state IN ('stranded', 'sent', 'delivered')",
   all: "(+status <> 'draft' OR payment_id IS NOT NULL)",
 };
 const isQueue = (show: Show) => show === "to_send" || show === "to_collect";
@@ -139,9 +143,18 @@ export const findQueues = Effect.gen(function* () {
   );
 });
 
+/** How many orders have a parcel that waits for staff. */
+export const countUndecided = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const [found] = yield* sql<{ count: number }>`SELECT count(*) AS count FROM (
+    SELECT DISTINCT order_id FROM shop_parcels WHERE ${sql.literal(parcelsThatWait)}
+    LIMIT ${mostCounted})`;
+  return found?.count ?? 0;
+});
+
 export const countWaiting = Effect.fnUntraced(function* () {
   const [toSend, toCollect] = (yield* findQueues).map(({ count }) => count);
-  return { toSend: toSend ?? 0, toCollect: toCollect ?? 0 };
+  return { toSend: toSend ?? 0, toCollect: toCollect ?? 0, toDecide: yield* countUndecided };
 });
 
 const statesOf: Record<Order["status"], readonly ListedOrder["status"][]> = {
@@ -149,6 +162,8 @@ const statesOf: Record<Order["status"], readonly ListedOrder["status"][]> = {
   paid: ["to_send", "to_collect", "ready"],
   part_sent: ["part_sent"],
   sent: ["sent"],
+  not_delivered: ["not_delivered"],
+  delivered: ["delivered"],
   collected: ["collected"],
   cancelled: ["cancelled"],
 };

@@ -1,3 +1,4 @@
+import { StaffRefusal } from "@repo/staff-client";
 import { Notice, TextLink, toast, useFormat, useUi } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "@tanstack/react-router";
@@ -27,7 +28,20 @@ declare module "@tanstack/react-router" {
   }
 }
 
-type Refused = readonly { readonly order: JustDone["orders"][number]; readonly why: string }[];
+type Done = JustDone["orders"][number];
+type Refused = readonly {
+  readonly order: Done;
+  readonly why: string;
+  /** Nobody refused it, so it can still work. */
+  readonly canTryAgain: boolean;
+}[];
+
+/** Whether a parcel is in the shop as it was before the step, whoever took it back. */
+const isBack = async (order: string, parcel: string) => {
+  const { status, parcels } = await api.call("orders.get", { order });
+  const now = parcels.find(({ id }) => id === parcel);
+  return status !== "cancelled" && (!now || (now.state === "packed" && now.sentAt === null));
+};
 
 /** The buyer hears of a step after half a minute. The way back ends a little before that. */
 const mindChanges = 25_000;
@@ -60,10 +74,49 @@ function Done({ done: { orders, step, at } }: { done: JustDone }) {
   if (!first) return null;
   const [name, count] = [first.name, number(orders.length)];
   const isOne = !others.length;
+  const takeBack = (some: readonly Done[]) => ({
+    label: text.takeBack,
+    about:
+      some.length === 1
+        ? text.order(some[0]?.name ?? "")
+        : text.sendManyTitle(some.length, number(some.length)),
+    // It stays in its place, so that nothing moves under a finger.
+    isDisabled: isOver,
+    onAction: async () => {
+      const failed = await inTurns(some, async ({ id, parcel }) => {
+        try {
+          await api.call("orders.step_back", { id, parcel, from: step });
+        } catch (error) {
+          // The answer to the first try can have got lost, and then it is taken back already.
+          if (!(error instanceof StaffRefusal) || !(await isBack(id, parcel))) throw error;
+        }
+      });
+      await refreshShopAndMoney(client);
+      const now = [
+        ...refused.filter(({ canTryAgain }) => !canTryAgain),
+        ...[...failed].map(([order, why]) => ({
+          order,
+          why: explain(why),
+          canTryAgain: !(why instanceof StaffRefusal),
+        })),
+      ];
+      setRefused(now);
+      if (now.length) return;
+      toast.success(isOne ? text.isTakenBack(name) : text.areTakenBack(orders.length, count));
+      await (isOne
+        ? navigate({ to: "/orders/$order", params: { order: name } })
+        : navigate({ to: "/orders", search: { list: "to_send" } }));
+    },
+  });
   if (refused.length) {
+    const again = refused.flatMap(({ order, canTryAgain }) => (canTryAgain ? [order] : []));
     const back = orders.length - refused.length;
     return (
-      <Notice tone="bad" title={text.notTakenBack(refused.length, number(refused.length))}>
+      <Notice
+        tone="bad"
+        title={text.notTakenBack(refused.length, number(refused.length))}
+        actions={again.length ? [takeBack(again)] : []}
+      >
         {back > 0 && <p>{text.areTakenBack(back, number(back))}</p>}
         <ul>
           {refused.map(({ order, why }) => (
@@ -79,29 +132,7 @@ function Done({ done: { orders, step, at } }: { done: JustDone }) {
     );
   }
   return (
-    <Notice
-      tone="good"
-      actions={[
-        {
-          label: text.takeBack,
-          about: isOne ? text.order(name) : text.sendManyTitle(orders.length, count),
-          // It stays in its place, so that nothing moves under a finger.
-          isDisabled: isOver,
-          onAction: async () => {
-            const failed = await inTurns(orders, async ({ id, parcel }) => {
-              await api.call("orders.step_back", { id, parcel, from: step });
-            });
-            await refreshShopAndMoney(client);
-            if (failed.size)
-              return setRefused([...failed].map(([order, why]) => ({ order, why: explain(why) })));
-            toast.success(isOne ? text.isTakenBack(name) : text.areTakenBack(orders.length, count));
-            await (isOne
-              ? navigate({ to: "/orders/$order", params: { order: name } })
-              : navigate({ to: "/orders", search: { list: "to_send" } }));
-          },
-        },
-      ]}
-    >
+    <Notice tone="good" actions={[takeBack(orders)]}>
       {!isOne
         ? text.areSent(orders.length, count)
         : step === "sent"

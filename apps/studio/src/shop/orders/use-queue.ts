@@ -39,8 +39,13 @@ export function useQueue(order: Order) {
      * whoever was left out before comes again.
      */
     findNext: async () => {
-      const waiting = namesOf(await client.query({ ...queue, staleTime: 1000 }));
-      return others.find((one) => one !== name && waiting.includes(one));
+      try {
+        const waiting = namesOf(await client.query({ ...queue, staleTime: 1000 }));
+        return others.find((one) => one !== name && waiting.includes(one));
+      } catch {
+        // This order is sent all the same, and the list says so with the way back.
+        return undefined;
+      }
     },
   };
 }

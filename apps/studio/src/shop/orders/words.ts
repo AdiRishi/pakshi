@@ -8,6 +8,7 @@ export const words = inLanguages({
     lists: {
       to_send: "To send",
       to_collect: "To collect",
+      to_decide: "To decide",
       unpaid: "Unpaid",
       sent: "Sent",
       all: "All",
@@ -15,6 +16,7 @@ export const words = inLanguages({
     none: {
       to_send: "Everything is sent",
       to_collect: "Nobody has anything to collect",
+      to_decide: "No parcel waits for you",
       unpaid: "Every order is paid",
       sent: "Nothing is sent yet",
       all: "No orders yet",
@@ -48,6 +50,13 @@ export const words = inLanguages({
     sendWithoutWhy: "Their buyers can't follow the parcel. You can add the number later.",
     areSent: (count: number, shown: string) =>
       count === 1 ? "1 order is sent" : `${shown} orders are sent`,
+    markDelivered: (count: string) => `Mark ${count} as delivered`,
+    areOthers: (count: number, shown: string) =>
+      count === 1
+        ? "1 order was left alone. It isn't on its way."
+        : `${shown} orders were left alone. They aren't on their way.`,
+    areDelivered: (count: number, shown: string) =>
+      count === 1 ? "1 order is delivered" : `${shown} orders are delivered`,
     areTakenBack: (count: number, shown: string) =>
       count === 1 ? "1 order waits again." : `${shown} orders wait again.`,
     notTakenBack: (count: number, shown: string) =>
@@ -62,6 +71,8 @@ export const words = inLanguages({
       ready: "Ready to collect",
       part_sent: "Part sent",
       sent: "Sent",
+      not_delivered: "Not delivered",
+      delivered: "Delivered",
       collected: "Collected",
       cancelled: "Cancelled",
     },
@@ -114,6 +125,46 @@ export const words = inLanguages({
     left: (name: string) => `${name} went on to pay and left`,
     leftWhy: "Nothing is kept for them any more. This goes 30 days after they were here.",
 
+    parcelIsBack: (number: number) => `Parcel ${number} came back`,
+    parcelIsLost: (number: number) => `Parcel ${number} is lost`,
+    strandedWhy: "Nobody sends its things again until you decide.",
+    parcelArrived: (number: number) => `Parcel ${number} arrived after all`,
+    arrivedAgain: "Its things were to be sent again. That is taken back, so don't pack them.",
+    arrivedTwice: "Its things have left once more, so the buyer gets them twice.",
+    arrivedCancelled: "Its things were cancelled, so the buyer may have them for nothing.",
+    seen: "I've seen it",
+    lookWhy: "Look into it and say what of it can be sold. Until then nobody can buy any of it.",
+    sayUnfit: "Say what can be sold…",
+    sendAgain: "Send again",
+    waitsAgain: (order: string) => `Order ${order} waits to be sent again`,
+    cancelParcel: "Cancel these items…",
+    cancelParcelTitle: "Cancel what was in the parcel",
+    cancelParcelHelp: (things: string) => `${things}. What can be sold goes back into the stock.`,
+    reports: {
+      sent: "It's still on its way",
+      delivered: "It was delivered",
+      refused: "The buyer refused it",
+      back: "It came back…",
+      lost: "It got lost",
+    },
+    reportedAt: {
+      delivered: (when: string) => `Delivered: ${when}`,
+      refused: (when: string) => `Refused at the door: ${when}`,
+      back: (when: string) => `Came back: ${when}`,
+      lost: (when: string) => `Lost: ${when}`,
+    },
+    isReported: "Saved",
+    unfit: (count: number) =>
+      count === 1 ? "1 can't be sold any more." : `${count} can't be sold any more.`,
+    correctUnfit: "Correct what can be sold…",
+    unfitHelp: "How many of these can't you sell any more? Leave it at 0 if everything is fine.",
+    decided: {
+      again: "Its things are to be sent again, or were.",
+      cancelled: "Its things are cancelled.",
+    },
+    isGoneMeanwhile: (order: string) =>
+      `Somebody else has finished order ${order} while you had it open, so nothing of yours was sent.`,
+
     whereIsIt: "Where is it?",
     sentAt: (when: string) => `Sent: ${when}`,
     collectedAt: (when: string) => `Collected: ${when}`,
@@ -144,6 +195,7 @@ export const words = inLanguages({
     wish: (note: string) => `The buyer's wish: ${note}`,
     sentOf: (sent: number, waits: number) => `${sent} sent, ${waits} to send`,
     isGone: "Already sent",
+    didNotArrive: (count: number) => `${count} didn't arrive`,
     wasLeftOut: (count: number) => `${count} left out`,
     cameBack: (count: number) => `${count} came back`,
     itemsMissing: (count: number) => `${count} missing`,
@@ -192,7 +244,8 @@ export const words = inLanguages({
     refundAndCancel: "Refund and cancel",
     cancelRestocks: "Everything in it goes back into the stock.",
     cancelRestocksRest: "What hasn't been sent goes back into the stock.",
-    cancelSent: "What was sent isn't in the stock. When it comes back, choose “Return…” here.",
+    cancelSent:
+      "What was sent isn't in the stock. When its parcel comes back, say so at the parcel.",
     cancelUnpaid: "Nobody can pay it any more. Money that still arrives goes back by itself.",
     isCancelled: (number: string) => `Order ${number} is cancelled`,
 
@@ -225,6 +278,16 @@ export const words = inLanguages({
       ready: "It was ready to be collected.",
       sent: "It was sent.",
       parcelSent: (number: number) => `Parcel ${number} was sent.`,
+      parcelReported: {
+        delivered: (number: number) => `Parcel ${number} was delivered.`,
+        refused: (number: number) => `The buyer refused parcel ${number}.`,
+        back: (number: number) => `Parcel ${number} came back.`,
+        lost: (number: number) => `Parcel ${number} got lost.`,
+      },
+      parcelCancelled: (who: string, things: string) =>
+        `${who} cancelled what didn't arrive, without money: ${things}.`,
+      parcelCancelledWithMoney: (who: string, things: string, amount: string) =>
+        `${who} cancelled what didn't arrive and asked for ${amount} to go back: ${things}.`,
       leftOut: (who: string, things: string) => `${who} left this out, without money: ${things}.`,
       leftOutWithMoney: (who: string, things: string, amount: string) =>
         `${who} left this out and asked for ${amount} to go back: ${things}.`,
@@ -241,6 +304,7 @@ export const words = inLanguages({
     lists: {
       to_send: "À envoyer",
       to_collect: "À retirer",
+      to_decide: "À décider",
       unpaid: "Impayées",
       sent: "Envoyées",
       all: "Toutes",
@@ -248,6 +312,7 @@ export const words = inLanguages({
     none: {
       to_send: "Tout est envoyé",
       to_collect: "Personne n'a rien à retirer",
+      to_decide: "Aucun colis ne vous attend",
       unpaid: "Toutes les commandes sont payées",
       sent: "Rien n'est encore envoyé",
       all: "Aucune commande pour l'instant",
@@ -282,6 +347,13 @@ export const words = inLanguages({
       "Leurs acheteurs ne peuvent pas suivre le colis. Vous pourrez ajouter le numéro plus tard.",
     areSent: (count: number, shown: string) =>
       count === 1 ? "1 commande est envoyée" : `${shown} commandes sont envoyées`,
+    markDelivered: (count: string) => `Marquer comme livrées : ${count}`,
+    areOthers: (count: number, shown: string) =>
+      count === 1
+        ? "1 commande est restée telle quelle : elle n'est pas en route."
+        : `${shown} commandes sont restées telles quelles : elles ne sont pas en route.`,
+    areDelivered: (count: number, shown: string) =>
+      count === 1 ? "1 commande est livrée" : `${shown} commandes sont livrées`,
     areTakenBack: (count: number, shown: string) =>
       count === 1 ? "1 commande attend de nouveau." : `${shown} commandes attendent de nouveau.`,
     notTakenBack: (count: number, shown: string) =>
@@ -298,6 +370,8 @@ export const words = inLanguages({
       ready: "Prête à retirer",
       part_sent: "Envoyée en partie",
       sent: "Envoyée",
+      not_delivered: "Non livrée",
+      delivered: "Livrée",
       collected: "Retirée",
       cancelled: "Annulée",
     },
@@ -354,8 +428,51 @@ export const words = inLanguages({
     left: (name: string) => `${name} est allé payer et n'a pas continué`,
     leftWhy: "Plus rien n'est gardé. Ceci disparaît 30 jours après la visite.",
 
+    parcelIsBack: (number: number) => `Le colis ${number} est revenu`,
+    parcelIsLost: (number: number) => `Le colis ${number} est perdu`,
+    strandedWhy: "Personne ne renvoie ses articles avant votre décision.",
+    parcelArrived: (number: number) => `Le colis ${number} est finalement arrivé`,
+    arrivedAgain: "Ses articles étaient à renvoyer. C'est annulé : ne les emballez pas.",
+    arrivedTwice: "Ses articles sont repartis entre-temps : l'acheteur les reçoit deux fois.",
+    arrivedCancelled:
+      "Ses articles étaient annulés : l'acheteur les a peut-être sans les avoir payés.",
+    seen: "J'ai vu",
+    lookWhy:
+      "Regardez dedans et indiquez ce qui peut être vendu. D'ici là, personne ne peut l'acheter.",
+    sayUnfit: "Indiquer ce qui peut être vendu…",
+    sendAgain: "Renvoyer",
+    waitsAgain: (order: string) => `La commande ${order} est de nouveau à envoyer`,
+    cancelParcel: "Annuler ces articles…",
+    cancelParcelTitle: "Annuler le contenu du colis",
+    cancelParcelHelp: (things: string) =>
+      `${things}. Ce qui peut être vendu retourne dans le stock.`,
+    reports: {
+      sent: "Il est encore en route",
+      delivered: "Il a été livré",
+      refused: "L'acheteur l'a refusé",
+      back: "Il est revenu…",
+      lost: "Il est perdu",
+    },
+    reportedAt: {
+      delivered: (when: string) => `Livré : ${when}`,
+      refused: (when: string) => `Refusé à la livraison : ${when}`,
+      back: (when: string) => `Revenu : ${when}`,
+      lost: (when: string) => `Perdu : ${when}`,
+    },
+    isReported: "Enregistré",
+    unfit: (count: number) =>
+      count === 1 ? "1 ne peut plus être vendu." : `${count} ne peuvent plus être vendus.`,
+    correctUnfit: "Corriger ce qui peut être vendu…",
+    unfitHelp: "Combien ne pouvez-vous plus vendre ? Laissez 0 si tout est en bon état.",
+    decided: {
+      again: "Ses articles sont à renvoyer, ou l'ont été.",
+      cancelled: "Ses articles sont annulés.",
+    },
+    isGoneMeanwhile: (order: string) =>
+      `Quelqu'un d'autre a terminé la commande ${order} pendant qu'elle était ouverte chez vous. Rien de votre part n'a été envoyé.`,
+
     whereIsIt: "Où est-elle ?",
-    sentAt: (when: string) => `Envoyée : ${when}`,
+    sentAt: (when: string) => `Envoyé : ${when}`,
     collectedAt: (when: string) => `Retirée : ${when}`,
     told: "L'acheteur a reçu l'e-mail.",
     isTold: "L'acheteur reçoit un e-mail dans un instant.",
@@ -385,6 +502,7 @@ export const words = inLanguages({
     wish: (note: string) => `Souhait de l'acheteur : ${note}`,
     sentOf: (sent: number, waits: number) => `Envoyés : ${sent}, à envoyer : ${waits}`,
     isGone: "Déjà envoyé",
+    didNotArrive: (count: number) => (count === 1 ? "1 non livré" : `${count} non livrés`),
     wasLeftOut: (count: number) => (count === 1 ? "1 retiré" : `${count} retirés`),
     cameBack: (count: number) => (count === 1 ? "1 revenu" : `${count} revenus`),
     itemsMissing: (count: number) => (count === 1 ? "1 manquant" : `${count} manquants`),
@@ -434,7 +552,7 @@ export const words = inLanguages({
     cancelRestocks: "Tous les articles retournent en stock.",
     cancelRestocksRest: "Ce qui n'est pas envoyé retourne en stock.",
     cancelSent:
-      "Ce qui est envoyé n'est pas en stock. Quand cela reviendra, choisissez « Retour… » ici.",
+      "Ce qui est envoyé n'est pas en stock. Quand le colis reviendra, indiquez-le près du colis.",
     cancelUnpaid:
       "Personne ne peut plus la payer. L'argent qui arrive encore repart automatiquement.",
     isCancelled: (number: string) => `La commande ${number} est annulée`,
@@ -469,6 +587,16 @@ export const words = inLanguages({
       ready: "Elle était prête à retirer.",
       sent: "Elle a été envoyée.",
       parcelSent: (number: number) => `Le colis ${number} a été envoyé.`,
+      parcelReported: {
+        delivered: (number: number) => `Le colis ${number} a été livré.`,
+        refused: (number: number) => `L'acheteur a refusé le colis ${number}.`,
+        back: (number: number) => `Le colis ${number} est revenu.`,
+        lost: (number: number) => `Le colis ${number} a été perdu.`,
+      },
+      parcelCancelled: (who: string, things: string) =>
+        `${who} a annulé ce qui n'est pas arrivé, sans argent : ${things}.`,
+      parcelCancelledWithMoney: (who: string, things: string, amount: string) =>
+        `${who} a annulé ce qui n'est pas arrivé et demandé un remboursement de ${amount} : ${things}.`,
       leftOut: (who: string, things: string) => `${who} a retiré ceci, sans argent : ${things}.`,
       leftOutWithMoney: (who: string, things: string, amount: string) =>
         `${who} a retiré ceci et demandé un remboursement de ${amount} : ${things}.`,

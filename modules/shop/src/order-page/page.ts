@@ -1,6 +1,6 @@
-import type { Reader } from "@repo/definition/texts";
+import type { Reader, Value } from "@repo/definition/texts";
 import { describeThing, moneyText } from "@repo/definition/values";
-import type { WireMoney } from "@repo/definition/wire";
+import type { WireDate, WireMoney } from "@repo/definition/wire";
 import { Call, readerFor } from "@repo/module/runtime";
 import { html, notice, pageRoutes, type PageRoute, show, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
@@ -9,37 +9,46 @@ import type { OpenedOrder } from "../contract/index.ts";
 import { forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { describeOrder, orderOfLink } from "./open.ts";
 
+type Parcel = OpenedOrder["parcels"][number];
+
 /** What matters now: the heading, and a sentence below it if there is more to say. */
 function newsIn(
   order: OpenedOrder,
   say: SayToBuyers,
-  timeZone: string,
+  dayOf: (date: WireDate) => { readonly day: Value },
 ): readonly [string, string?] {
-  const { status, number, buyerName, toPay, collect, parcels, total, refunded, goingBack } = order;
-  const sentAt = parcels.at(-1)?.sentAt;
-  const back = refunded.$money[0] + goingBack.$money[0];
-  switch (status) {
-    case "cancelled":
-      return [say("mail.unpaidHeading")];
-    case "unpaid":
-      return toPay ? [say("page.toPay", { number })] : [say("page.paying"), say("page.payingWhy")];
-    case "part_sent":
-      return [say("page.partSent")];
-    case "sent":
-      return [
-        sentAt
-          ? say("page.sent", { day: { day: Date.parse(sentAt.$date), timeZone } })
-          : say("mail.sentHeading"),
-      ];
-    case "collected":
-      return [say("page.collected")];
-    case "paid":
-      if (back > 0 && back >= total.$money[0]) return [say("order", { number })];
-      if (collect?.isReady) return [say("mail.readyHeading")];
+  const { news, number, buyerName, collect, parcels } = order;
+  const last = parcels.findLast(({ state }) => state === "sent");
+  switch (news) {
+    case "to_pay":
+      return [say("page.toPay", { number })];
+    case "paying":
+      return [say("page.paying"), say("page.payingWhy")];
+    case "thanks":
       return [
         say("page.thanks", { name: buyerName ?? "" }),
         say(collect ? "page.thanksCollect" : "page.thanksWhy", { number }),
       ];
+    case "ready":
+      return [say("mail.readyHeading")];
+    case "part_sent":
+      return [say("page.partSent")];
+    case "sent":
+      return [last ? say("page.sent", dayOf(last.sentAt)) : say("mail.sentHeading")];
+    case "part_arrived":
+      return [say("page.partArrived")];
+    case "arrived":
+      return [say("page.arrived")];
+    case "not_arrived":
+      return [say("page.notArrived"), say("page.notArrivedWhy")];
+    case "again":
+      return [say("page.again"), say("page.againWhy")];
+    case "collected":
+      return [say("page.collected")];
+    case "cancelled":
+      return [say("mail.unpaidHeading")];
+    case "nothing":
+      return [say("order", { number })];
   }
 }
 
@@ -48,18 +57,33 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
   const money = ({ $money: [amount, currency] }: WireMoney) =>
     moneyText(amount, currency, language.locale);
   const { number, status, lines, discount, delivery, total, refunded, goingBack } = order;
-  const { toPay, collect, address, parcels, leftOut } = order;
+  const { toPay, toCome, collect, address, parcels, leftOut } = order;
   const isInParts = status === "part_sent" || parcels.length > 1;
-  const waiting = lines.flatMap((line) => {
-    const quantity = line.quantity - line.cancelled - line.sent;
-    return quantity > 0 ? [{ ...line, quantity }] : [];
-  });
   const listed = (things: readonly Parameters<typeof describeThing>[0][]) =>
     html`<ul>
       ${things.map((thing) => html`<li>${describeThing(thing)}</li>`)}
     </ul>`;
-  const [title, why] = newsIn(order, say, timeZone);
-  const isPaying = status === "unpaid" && !toPay;
+  const dayOf = ({ $date }: WireDate) => ({ day: { day: Date.parse($date), timeZone } });
+  const aboutParcel = (parcel: Parcel) => {
+    const { number: place, things, tracking, trackingUrl, state, reportedAt, isUndecided } = parcel;
+    const isComing = state === "sent" || state === "refused";
+    const didntArrive = state === "refused" || state === "back" || state === "lost";
+    const isKnown = state === "refused" || isUndecided;
+    return html`${
+      isInParts &&
+      html`<h2>${say("page.parcel", { number: String(place) })}</h2>
+        ${listed(things)}`
+    }
+    ${state === "delivered" && reportedAt && html`<p>${say("page.arrivedOn", dayOf(reportedAt))}</p>`}
+    ${
+      isInParts &&
+      didntArrive &&
+      html`<p>${say("page.parcelNotArrived")} ${isKnown && say("page.notArrivedWhy")}</p>`
+    }
+    ${isComing && trackingUrl !== null && html`<p><a class="button" href="${trackingUrl}">${say("mail.track")}</a></p>`}
+    ${tracking !== null && html`<p>${say("mail.tracking")}: <bdi>${tracking}</bdi></p>`}`;
+  };
+  const [title, why] = newsIn(order, say, dayOf);
   const row = (name: string, amount: string) =>
     html`<div>
       <dt>${name}</dt>
@@ -71,25 +95,16 @@ function orderPage(order: OpenedOrder, language: Reader, timeZone: string) {
   return {
     title,
     // The money can come at any moment, and nobody has to press anything for that.
-    ...(isPaying && { refreshAfter: 60 }),
+    ...(order.news === "paying" && { refreshAfter: 60 }),
     body: html`${why !== undefined && html`<p class="lead">${why}</p>`}
       ${toPay && html`<p><a class="button" href="${toPay.url}">${say("pay", { amount: money(toPay.amount) })}</a></p>`}
-      ${parcels.map(
-        ({ number: place, things, tracking, trackingUrl }) =>
-          html`${
-            isInParts &&
-            html`<h2>${say("page.parcel", { number: String(place) })}</h2>
-              ${listed(things)}`
-          }
-          ${trackingUrl !== null && html`<p><a class="button" href="${trackingUrl}">${say("mail.track")}</a></p>`}
-          ${tracking !== null && html`<p>${say("mail.tracking")}: <bdi>${tracking}</bdi></p>`}`,
-      )}
+      ${parcels.map(aboutParcel)}
       ${
         status === "part_sent" &&
         html`<p>${say("mail.later")}</p>
-          ${listed(waiting)}`
+          ${listed(toCome)}`
       }
-      <h2>${title === say("order", { number }) ? say("yourOrder") : say("order", { number })}</h2>
+      <h2>${order.news === "nothing" ? say("yourOrder") : say("order", { number })}</h2>
       <dl class="sums">
         ${lines.map(
           (line) =>
