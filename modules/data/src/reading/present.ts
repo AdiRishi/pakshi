@@ -10,6 +10,7 @@ import type { Row } from "../contract/index.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { pathOf, Seo, seoOf, type PublishedIn } from "./pages.ts";
 import { parseAddresses, storedIn, type SavedRow } from "./rows.ts";
+import type { Selected } from "./select.ts";
 
 export interface Shown {
   readonly withPrivate: boolean;
@@ -23,6 +24,8 @@ export interface Shown {
   /** Whether a visitor may read an entry themselves. Its private files then have an address that lasts. */
   readonly byRight?: ((id: string) => boolean) | undefined;
   readonly whole: boolean;
+  /** Which fields somebody asks for. Without it, all of them. */
+  readonly needs?: Selected["needs"] | undefined;
   /** The currency in which to give a price, as `currencyOf` reads it. */
   readonly currency?: string | undefined;
 }
@@ -50,11 +53,14 @@ export const present = Effect.fnUntraced(function* (
   shown: Shown,
 ) {
   const { definition } = collection;
+  const { needs = () => true } = shown;
   const { languages, name: siteName } = (yield* Call).release.definition;
   // The site gets one amount of a price, never all of them as staff edit them.
   const currency = yield* currencyOf(shown.currency);
   const all = fieldsOf(definition);
   const isPrivate = !isContent(definition);
+  const withSeo = needs("seo");
+  const looked = Object.fromEntries(Object.entries(all).filter(([name]) => withSeo || needs(name)));
   const entries = rows.map((row) => ({
     row,
     stored: storedIn(collection, row),
@@ -66,8 +72,8 @@ export const present = Effect.fnUntraced(function* (
       entries.flatMap(({ row, stored, seo }) =>
         isTheirs(row) === byRight
           ? [
-              ...filesIn(all, stored, isPrivate),
-              ...(seo.image ? [{ id: seo.image[0], private: false }] : []),
+              ...filesIn(looked, stored, isPrivate),
+              ...(seo.image && withSeo ? [{ id: seo.image[0], private: false }] : []),
             ]
           : [],
       ),
@@ -85,7 +91,7 @@ export const present = Effect.fnUntraced(function* (
     const decoded = decode(
       fields,
       stored,
-      { withPrivate, whole: shown.whole, languages: heard, fileOf, currency, locale },
+      { withPrivate, whole: shown.whole, languages: heard, fileOf, currency, locale, needs },
       isPrivate,
     );
     const values =
@@ -118,6 +124,8 @@ export const present = Effect.fnUntraced(function* (
     };
     if (definition.path === undefined) return entry;
     const address: PublishedIn = addresses.find(([one]) => one === language) ?? [language];
+    const page = needs("url") && { url: { $path: pathOf(collection, address) } };
+    if (!withSeo) return { ...entry, ...page };
     const open = decode(fields, stored, {
       withPrivate: false,
       whole: false,
@@ -133,7 +141,7 @@ export const present = Effect.fnUntraced(function* (
     };
     return {
       ...entry,
-      url: { $path: pathOf(collection, address) },
+      ...page,
       seo: seoOf(collection, open, written, address, published, siteName),
     };
   });

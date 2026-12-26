@@ -63,6 +63,52 @@ it("leaves private fields out of every answer until somebody asks", async () => 
   expect((await site.list("talks", { ...byVideo, withPrivate: true })).items).toHaveLength(1);
 });
 
+it("brings only what select names, with what include and the address of a page need", async () => {
+  const site = await openSite(
+    siteOf({
+      teachers: collection("content", { name: text }),
+      courses: collection(
+        "content",
+        {
+          title: text,
+          slug: { kind: "slug", from: "title" },
+          about: { kind: "text", optional: true },
+          code: { kind: "text", private: true, optional: true },
+          teacherId: { kind: "reference", to: "teachers" },
+        },
+        { path: "/courses/$slug" },
+      ),
+    }),
+  );
+  const add = async (name: string, id: string, values: Record<string, Json>) => {
+    const entry = { collection: name, id };
+    const draft = { ...entry, language: null, values, revision: null };
+    const { revision } = await site.during(saveDraft(draft));
+    await site.during(publish({ ...entry, languages: ["en"], revision }));
+  };
+  await add("teachers", "asha", { name: "Asha" });
+  await add("courses", "yoga", { title: "Yoga", about: "Slow", code: "1", teacherId: "asha" });
+
+  const listed = async (select: readonly string[], include: readonly string[] = []) =>
+    (await site.list("courses", { select, include })).items;
+  expect(await listed(["title", "url"])).toEqual([
+    { id: "yoga", title: "Yoga", url: { $path: "/courses/yoga" } },
+  ]);
+  expect(await listed(["title"], ["teacher"])).toEqual([
+    { id: "yoga", title: "Yoga", teacher: expect.objectContaining({ name: "Asha" }) },
+  ]);
+  expect(await site.get("courses", "yoga", { select: ["code"], withPrivate: true })).toEqual({
+    id: "yoga",
+    opened: true,
+    code: "1",
+  });
+  expect(await site.get("courses", "yoga", { select: ["seo"] })).toMatchObject({
+    seo: { title: expect.stringContaining("Yoga") },
+  });
+  for (const select of [["code"], ["titel"]])
+    await expect(listed(select)).rejects.toMatchObject({ code: "invalid" });
+});
+
 it("brings private fields to a visitor only for what they may open", async () => {
   const site = await openSite(
     siteOf({

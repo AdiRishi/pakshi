@@ -178,6 +178,8 @@ interface Decoding {
   readonly currency?: string;
   /** In whose language an address names its country. */
   readonly locale?: string;
+  /** Which fields somebody asks for. Without it, all of them. */
+  readonly needs?: (name: string) => boolean;
 }
 
 /** Turns stored values into those of the wire. It never fails, whatever an old release saved. */
@@ -187,7 +189,7 @@ export function decode(
   options: Decoding,
   isPrivate = false,
 ): Values {
-  const { withPrivate, whole, languages, fileOf, locale = "en" } = options;
+  const { withPrivate, whole, languages, fileOf, locale = "en", needs = () => true } = options;
 
   const decodeImage = (value: Json, hidden: boolean): Json => {
     const [id = "", alt = ""] = readImage(value) ?? [];
@@ -276,7 +278,8 @@ export function decode(
 
   const values = Object.entries(fields).flatMap(([name, field]): [string, Json][] => {
     const isSecret = field.kind === "privateLink" || ("private" in field && field.private === true);
-    if ((isSecret && !withPrivate) || (field.kind === "transcript" && !whole)) return [];
+    if (!needs(name) || (isSecret && !withPrivate) || (field.kind === "transcript" && !whole))
+      return [];
     const value = isOutdated(
       fields,
       field,

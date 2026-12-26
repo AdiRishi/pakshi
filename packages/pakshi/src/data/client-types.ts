@@ -22,7 +22,7 @@ import type {
 } from "@repo/module/site";
 
 import type { otherWrites } from "./client.ts";
-import type { Args, Differs, One, PricedIn, Reads, reads, With } from "./reads.ts";
+import type { Args, Differs, HiddenIn, One, PricedIn, Reads, reads, With } from "./reads.ts";
 
 type LeftOf<C> = C extends Collection<any, infer F, any, infer O, infer Q> ? Left<F, Q, O> : never;
 
@@ -50,18 +50,22 @@ interface SingleClient<C, A, All, L, Needs, Cur> {
    * shows nothing for what is `null`, or says that it comes soon. Published in one language, it has
    * the fields that aren't translated in every language.
    */
-  get<I extends keyof All = never, P extends boolean = false>(
+  get<
+    I extends keyof All = never,
+    P extends boolean = false,
+    S extends keyof ReadOne<C, true, L> = never,
+  >(
     ...options: Args<
       Needs,
       L,
-      One<I, P, Cur> &
+      One<I, P, Cur, S, HiddenIn<C, P>> &
         (A extends "visitor"
           ? {
               withPrivate?: Problem<"Nobody gets access to a single(), so a page never has its private fields. Read them with site.system.data.">;
             }
           : unknown)
     >
-  ): Promise<With<C, A, All, I, P, L>>;
+  ): Promise<With<C, A, All, I, P, L, true, S>>;
 }
 
 export type Condition<C, W> = {
