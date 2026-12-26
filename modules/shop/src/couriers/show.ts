@@ -1,19 +1,29 @@
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, type ReadThing, staffRefusal } from "@repo/module/runtime";
+import {
+  Call,
+  checkPerson,
+  Database,
+  mayDo,
+  type ReadThing,
+  Site,
+  staffRefusal,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import type { couriers } from "../contract/couriers.ts";
+import { Connection, type couriers } from "../contract/couriers.ts";
 import { weightsOf } from "../delivery/rows.ts";
 import { linesOf, orderById, toSendOf } from "../orders/rows.ts";
 import { idIn } from "../staff/thing.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { askCourier } from "./ask.ts";
 import {
   bookingById,
   type BookingRow,
   findBookings,
   findSender,
   markOf,
+  writeBoxes,
   writeSender,
 } from "./rows.ts";
 import { Couriers } from "./service.ts";
@@ -27,43 +37,68 @@ export const aboutCourier = Effect.fnUntraced(function* (id: string) {
 });
 
 export const showCouriers = Effect.fnUntraced(function* () {
+  const { staff, release } = yield* Call;
+  if (!mayDo(staff, "settings.edit")) yield* checkPerson("orders.fulfil");
   const { missing } = yield* Couriers;
-  const all = Object.entries((yield* Call).release.definition.shop?.couriers ?? {});
+  const { address } = yield* Site;
+  const all = Object.entries(release.definition.shop?.couriers ?? {});
   return {
-    couriers: yield* Effect.forEach(all, ([id, { title, secrets }]) =>
-      Effect.map(missing(id), (names) => ({
-        id,
-        title,
-        missing: names.map((name) => ({ name, help: secrets[name] ?? "" })),
-      })),
+    couriers: yield* Effect.forEach(
+      all,
+      Effect.fnUntraced(function* ([id, { title, secrets, notices }]) {
+        const names = yield* missing(id);
+        const state = names.length
+          ? ("missing" as const)
+          : yield* askCourier(id, { ask: "check", about: null }, Connection).pipe(
+              Effect.catchTag("CourierUnclear", () => Effect.succeed("unclear" as const)),
+            );
+        return {
+          id,
+          title,
+          state,
+          missing: names.map((name) => ({ name, help: secrets[name] ?? "" })),
+          noticesTo: notices ? new URL(`/pakshi/couriers/${id}`, address).href : null,
+        };
+      }),
+      { concurrency: 3 },
     ),
-    sender: yield* findSender,
+    ...(yield* findSender),
   };
 });
 
-export const saveSender = Effect.fnUntraced(function* ({ sender }: Input<"save_sender">) {
+export const saveSender = Effect.fnUntraced(function* ({ sender, boxes }: Input<"save">) {
   const { sql } = yield* Database;
   if (!sender.name || !sender.line1 || !sender.city || !sender.country)
     return yield* staffRefusal("invalid", forStaff.said("courier.sender"), { fields: ["sender"] });
-  yield* sql`INSERT INTO shop_sender (id, sender) VALUES (1, ${writeSender(sender)})
-    ON CONFLICT (id) DO UPDATE SET sender = excluded.sender`;
+  yield* sql`INSERT INTO shop_sender (id, sender, boxes) VALUES (1, ${writeSender(sender)}, ${writeBoxes(boxes)})
+    ON CONFLICT (id) DO UPDATE SET sender = excluded.sender, boxes = excluded.boxes`;
 });
 
 export const presentBooking = Effect.fnUntraced(function* (row: BookingRow) {
+  if (
+    !row.items ||
+    row.state === "offered" ||
+    row.price === null ||
+    row.currency === null ||
+    row.service === null
+  )
+    return yield* Effect.die(new Error("An offer has no booking yet."));
   const { title, cancels } = yield* aboutCourier(row.courier);
   const order = yield* orderById(row.order_id);
   return {
     id: row.id,
     courier: title,
-    service: row.service ?? "",
-    price: wireMoney(row.price ?? 0, row.currency ?? ""),
-    state: row.state === "offered" ? ("asked" as const) : row.state,
+    service: row.service,
+    items: row.items,
+    said: row.said,
+    price: wireMoney(row.price, row.currency),
+    state: row.state,
     tracking: row.tracking,
     trackingUrl: row.tracking_url,
     because: row.because,
     parcel: row.parcel,
     isForOldAddress: order !== null && row.address !== (yield* markOf(order)),
-    canCancel: cancels && row.state === "booked" && row.parcel === null,
+    canCancel: cancels && row.state === "booked" && (!row.said || row.said.state === "waiting"),
     at: row.at,
   };
 });
@@ -72,20 +107,17 @@ export const showBookings = Effect.fnUntraced(function* ({ order: id }: Input<"o
   const { sql } = yield* Database;
   const rows = yield* findBookings(sql`b.order_id = ${id} AND b.state <> 'offered'`);
   const [last] = yield* findBookings(
-    sql`b.id = (SELECT id FROM shop_bookings ORDER BY at DESC LIMIT 1)`,
+    sql`b.id = (SELECT id FROM shop_bookings WHERE state = 'booked' ORDER BY at DESC LIMIT 1)`,
   );
   const order = yield* orderById(id);
   const lines = order ? toSendOf(order, (yield* linesOf([id])).get(id) ?? []) : [];
   const weightOf = yield* weightsOf(lines.flatMap(({ variant }) => variant ?? []));
-  const weights = lines.map(({ variant, quantity }) => {
-    const grams = weightOf(variant ?? "");
-    return grams === null ? null : grams * quantity;
-  });
+  const [lastService] = yield* sql<{ service: string }>`SELECT service FROM shop_bookings
+    WHERE delivery_id = ${order?.delivery_id ?? null} AND state = 'booked' ORDER BY at DESC LIMIT 1`;
   return {
     bookings: yield* Effect.forEach(rows, presentBooking),
-    grams: weights.includes(null)
-      ? null
-      : weights.reduce((sum: number, one) => sum + (one ?? 0), 0),
+    weights: Object.fromEntries(lines.map(({ id, variant }) => [id, weightOf(variant ?? "")])),
+    usual: lastService?.service ?? null,
     box: last?.box ?? null,
   };
 });

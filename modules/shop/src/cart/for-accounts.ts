@@ -3,7 +3,6 @@ import { Books } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { forgetBookings } from "../couriers/rows.ts";
 import { newLink } from "../order-page/url.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
@@ -103,21 +102,14 @@ export const readdressOrders = Effect.fnUntraced(function* ({
   ]);
 });
 
-/** The cart goes with its owner, and so do the labels with their address. */
-export const forgetCart = Effect.fnUntraced(function* ({
-  account,
-  addresses,
-}: {
-  readonly account: string;
-  readonly addresses: readonly string[];
-}) {
+/** The cart goes with its owner. */
+export const forgetCart = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
   const { sql, batch } = yield* Database;
   yield* batch([
     sql`DELETE FROM shop_holds WHERE order_id IN
         (SELECT order_id FROM shop_carts WHERE owner = ${account})`,
     sql`DELETE FROM shop_cart_lines WHERE owner = ${account}`,
     sql`DELETE FROM shop_carts WHERE owner = ${account}`,
-    yield* forgetBookings(account, addresses),
   ]);
 });
 

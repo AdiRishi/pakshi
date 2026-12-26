@@ -11,11 +11,10 @@ import { chosenOf, type Items } from "../orders/counts.tsx";
 import { Pieces, piecesOf, usePackTitle } from "../orders/pieces.tsx";
 import { nameOf } from "../orders/use-queue.ts";
 import { useScanOnButton } from "../orders/use-scan-on-button.ts";
-import { type StepProps, useSend } from "../orders/use-send.ts";
+import { type StepProps, useSend, withCounts } from "../orders/use-send.ts";
 import { words as ofOrders } from "../orders/words.ts";
 import { BoxFields, boxOf, firstBox, type Values } from "./box-fields.tsx";
 import type { Couriers, Packing } from "./data.ts";
-import { keepBooked } from "./pretended.ts";
 import { PriceField } from "./price-field.tsx";
 import { type Offer, usePrices } from "./prices.ts";
 import { loadLabel } from "./print-label.ts";
@@ -149,10 +148,13 @@ function useBook(props: StepProps) {
   const { explain } = useUi();
   const client = useQueryClient();
   const send = useSend(props);
-  return async ({ booking: id, id: offer, service }: Offer, items: Items) => {
+  return async ({ booking: id, id: offer }: Offer, items: Items) => {
     try {
-      keepBooked(id, { order: order.id, delivery: order.delivery, service, items });
-      const { state, tracking, trackingUrl } = await api.call("couriers.book", { id, offer });
+      const { state, tracking, trackingUrl } = await api.call("couriers.book", {
+        id,
+        offer,
+        items: withCounts(order, items),
+      });
       if (state !== "booked") return;
       try {
         const print = await loadLabel(id, nameOf(order));

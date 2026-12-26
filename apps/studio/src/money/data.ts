@@ -47,7 +47,6 @@ const changes = [
   "money.payouts",
   "orders.slips",
   "couriers.of_order",
-  "couriers.labels",
   "shop.stock_changes",
   "shop.codes",
   "shop.deliveries",

@@ -64,7 +64,7 @@ export type BookingAnswer =
       readonly tracking?: string | null | undefined;
       /** Where the buyer can follow it. */
       readonly trackingUrl?: string | null | undefined;
-      /** Where the label is, as a PDF. Pakshi copies it once and keeps it private. */
+      /** Where the label is, as a PDF. Pakshi fetches it each time staff print. */
       readonly label: string;
     }
   /** Nothing was booked, or it was cancelled. Nobody pays for it. */
@@ -86,6 +86,7 @@ export type CourierNotice = { readonly reference: string } | { readonly tracking
 
 /** What the Runtime asks a courier. */
 export interface CourierQuestions {
+  readonly check: null;
   readonly offers: CourierParcel;
   readonly book: CourierBooking;
   readonly look: CourierBooking;
@@ -103,6 +104,9 @@ export type CourierQuestion = {
   };
 }[keyof CourierQuestions];
 export type CourierAnswer =
+  | "ready"
+  | "test"
+  | "refused"
   | readonly CourierOffer[]
   | BookingAnswer
   | ParcelStanding

@@ -5,6 +5,7 @@ const en = {
   "courier.cancelThere": "Pakshi can't give a label of {title} back. Do that at {title}.",
   "courier.gone": "The site doesn't work with this courier any more.",
   "courier.moved": "The address of the order has changed since. Ask for the prices again.",
+  "courier.old": "The label has the old address. Cancel it first.",
   "courier.noLabel": "There is no label for this parcel any more.",
   "courier.saidNo": "{title} says: {why}",
   "courier.sender":
@@ -15,7 +16,7 @@ const en = {
     "This order has a label that waits already. Send the parcel with it, or cancel it first.",
   "did.couriers.book": "Booked a courier for order {thing}",
   "did.couriers.cancel": "Cancelled the courier of order {thing}",
-  "did.couriers.save_sender": "Changed from where parcels are sent",
+  "did.couriers.save": "Changed from where parcels are sent",
   "home.asked": "Nobody knows whether {title} booked the parcel of order {number}",
   "home.askedWhy":
     "It hasn't answered for an hour. Pakshi goes on asking. Look there before you send the parcel in another way.",
@@ -29,6 +30,7 @@ const fr = translation<typeof en>()({
     "Pakshi ne peut pas annuler une étiquette de {title}. Faites-le chez {title}.",
   "courier.gone": "Le site ne travaille plus avec ce transporteur.",
   "courier.moved": "L'adresse de la commande a changé depuis. Demandez les prix à nouveau.",
+  "courier.old": "L'étiquette porte l'ancienne adresse. Annulez-la d'abord.",
   "courier.noLabel": "Il n'y a plus d'étiquette pour ce colis.",
   "courier.saidNo": "{title} indique : {why}",
   "courier.sender":
@@ -39,7 +41,7 @@ const fr = translation<typeof en>()({
     "Cette commande a déjà une étiquette en attente. Envoyez le colis avec elle, ou annulez-la d'abord.",
   "did.couriers.book": "A réservé un transporteur pour la commande {thing}",
   "did.couriers.cancel": "A annulé le transporteur de la commande {thing}",
-  "did.couriers.save_sender": "A modifié l'adresse d'expédition des colis",
+  "did.couriers.save": "A modifié l'adresse d'expédition des colis",
   "home.asked": "Personne ne sait si {title} a réservé le colis de la commande {number}",
   "home.askedWhy":
     "Pas de réponse depuis une heure. Pakshi continue de demander. Vérifiez là-bas avant d'envoyer le colis autrement.",

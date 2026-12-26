@@ -1,5 +1,5 @@
 import { call } from "@repo/module/contract";
-import { Call, Database, Jobs, Limits, log, networkOf } from "@repo/module/runtime";
+import { Call, Database, Jobs, Limits, log, networkOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -11,7 +11,7 @@ import type { Services } from "../parts/services.ts";
 import { reportParcel } from "../staff/report.ts";
 import { Noticed, Standing } from "./answers.ts";
 import { askCourier } from "./ask.ts";
-import { bookingById, type BookingRow, findBookings } from "./rows.ts";
+import { bookingById, type BookingRow, findBookings, writeSaid } from "./rows.ts";
 
 const hour = 60 * 60_000;
 const apart = 6 * hour;
@@ -34,20 +34,28 @@ export const followAt = Effect.fnUntraced(function* (booking: string, at: number
 
 /** Has the order say what the courier says, unless it said the same before. Staff may have corrected that. */
 const report = Effect.fnUntraced(function* (row: BookingRow, parcel: number, tracking: string) {
-  const { id, courier, offer, reference, said, order_id: order } = row;
+  const { id, courier, offer, reference, order_id: order } = row;
   const about = { id, offer: offer ?? "", reference, tracking };
   const standing = yield* askCourier(courier, { ask: "follow", about }, Standing);
-  if (!standing || standing.state === "waiting") return;
-  const { state, at } = standing;
-  const now = `${state} ${at.toISOString()}`;
-  if (said === now) return;
-  const { sql } = yield* Database;
-  yield* reportParcel({ id: order, parcel, state, at: at.getTime() }).pipe(
-    Effect.catchTag("Refusal", (refusal) =>
-      log.warning("What a courier said about a parcel doesn't fit its order", refusal),
-    ),
+  if (!standing) return;
+  const { state } = standing;
+  const at = standing.at.getTime();
+  yield* transaction(
+    Effect.gen(function* () {
+      const current = yield* bookingById(id);
+      if (current?.parcel !== parcel || current.state !== "booked") return;
+      const { said } = current;
+      if (said && (said.at > at || (said.at === at && said.state === state))) return;
+      if (state !== "waiting")
+        yield* reportParcel({ id: order, parcel, state, at }).pipe(
+          Effect.catchTag("Refusal", (refusal) =>
+            log.warning("What a courier said about a parcel doesn't fit its order", refusal),
+          ),
+        );
+      const { sql } = yield* Database;
+      yield* sql`UPDATE shop_bookings SET said = ${writeSaid({ state, at })} WHERE id = ${id}`;
+    }),
   );
-  yield* sql`UPDATE shop_bookings SET said = ${now} WHERE id = ${id}`;
 });
 
 /** Asks where a parcel is, as long as it is on its way, and then again some hours later. */
@@ -61,8 +69,9 @@ export const followParcel = Effect.fn("shop.followParcel")(function* ({
   const now = yield* Clock.currentTimeMillis;
   if (row?.state !== "booked" || row.tracking === null || now - row.at > longest) return;
   const [parcel] = yield* sql<{ number: number; state: string }>`SELECT number, state
-    FROM shop_parcels WHERE order_id = ${row.order_id} AND once = ${id} AND state <> 'packed'`;
-  if (parcel && !["sent", "refused"].includes(parcel.state)) return;
+    FROM shop_parcels WHERE order_id = ${row.order_id} AND number = ${row.parcel} AND state <> 'packed'`;
+  if (parcel && !["sent", "refused"].includes(parcel.state) && row.said?.state === parcel.state)
+    return;
   if (parcel)
     yield* report(row, parcel.number, row.tracking).pipe(
       Effect.catchTag("CourierUnclear", (unclear) =>

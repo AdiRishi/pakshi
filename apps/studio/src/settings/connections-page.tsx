@@ -16,7 +16,6 @@ import { attentionQuery } from "../home/attention.ts";
 import { Problems } from "../home/problems.tsx";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
-import { useCan } from "../shell/me.ts";
 import { useSite } from "../shell/site.ts";
 import { couriersQuery, type Courier } from "../shop/couriers/data.ts";
 import { useBackToSettings } from "./back.tsx";
@@ -29,13 +28,12 @@ type Provider = Answer<"money.providers">[number];
 export function ConnectionsPage() {
   const text = useWords(words);
   const { payments, shop } = useSite();
-  const can = useCan();
   const attention = useQuery(attentionQuery);
   return (
     <Page title={text.pages.connections} back={useBackToSettings()}>
       <div className="grid max-w-2xl gap-10">
         {payments && <Payments />}
-        {shop && can("orders.fulfil") && <Couriers />}
+        {shop?.hasCouriers && <Couriers />}
         <Emails />
         <Section title={text.failed} description={text.failedWhy}>
           <Loaded from={attention}>

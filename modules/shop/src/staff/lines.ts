@@ -36,6 +36,7 @@ export const orderLine = (
   refunded: number,
   missingOf: (line: LineRow) => number,
   hasNotes: boolean,
+  label: ListedOrder["label"],
 ): ListedOrder => {
   const { total, delivery } = costOf(lines);
   const waiting = toSendOf(order, lines);
@@ -45,6 +46,7 @@ export const orderLine = (
     status: statusOf(order),
     missing: lines.reduce((sum, line) => sum + missingOf(line), 0),
     hasNotes,
+    label,
     buyer: { name: order.name ?? "", email: order.email ?? "" },
     things: (waiting.length ? waiting : stillTheirs(order, lines)).map(
       ({ title, options, quantity }) => ({

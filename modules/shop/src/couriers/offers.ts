@@ -47,7 +47,7 @@ export const showOffers = Effect.fn("couriers.offers")(function* ({
   const before = yield* bookingById(id);
   if (before && before.state !== "offered") return yield* refused(forStaff.said("courier.waits"));
   const { name, phone, email, address } = yield* orderToBook(orderId);
-  const sender = yield* findSender;
+  const { sender } = yield* findSender;
   if (!sender || !address) return yield* refused(forStaff.said("courier.sender"));
   const question = {
     ask: "offers",

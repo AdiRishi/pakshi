@@ -48,6 +48,13 @@ interface Parcel {
   readonly tracking: string | null;
 }
 
+/** A colleague who sent some of the same thing has changed what is left. */
+export const withCounts = (order: Order, items: Items) =>
+  items.map((item) => ({
+    ...item,
+    of: order.lines.find(({ id }) => id === item.line)?.toSend ?? 0,
+  }));
+
 /** Says that a parcel was sent, and goes on with the next order. */
 export function useSend(props: Going) {
   const { order } = props;
@@ -57,11 +64,7 @@ export function useSend(props: Going) {
     const at = Date.now();
     const { parcel } = await call("orders.send", {
       id: order.id,
-      // Whoever sends some of the same thing at this moment has changed what is left of it.
-      items: items.map((item) => ({
-        ...item,
-        of: order.lines.find(({ id }) => id === item.line)?.toSend ?? 0,
-      })),
+      items: withCounts(order, items),
       once,
       tracking,
       canTakeBack: true,

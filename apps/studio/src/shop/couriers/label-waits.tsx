@@ -4,8 +4,6 @@ import { useWords } from "../../i18n/words.ts";
 import { useMoney } from "../../money/names.ts";
 import { useCan } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
-import { chosenOf } from "../orders/counts.tsx";
-import { piecesOf } from "../orders/pieces.tsx";
 import { nameOf } from "../orders/use-queue.ts";
 import { type StepProps, useSend } from "../orders/use-send.ts";
 import { words as ofOrders } from "../orders/words.ts";
@@ -31,8 +29,7 @@ export function LabelWaits({ booking, ...props }: StepProps & { booking: Booking
   const cancelLabel = useCancelLabel(order);
   const send = useSend(props);
   const { id, courier, tracking, trackingUrl, isForOldAddress, canCancel } = booking;
-  const { lines, counts } = piecesOf(order);
-  const items = booking.items ?? chosenOf(lines, counts);
+  const { items } = booking;
   const consequence = sendWhy(order.buyer.name);
   const form = useForm({
     saved: {},

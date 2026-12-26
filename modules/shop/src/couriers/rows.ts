@@ -5,7 +5,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
-import { bookingStates, Box, Sender } from "../contract/couriers.ts";
+import { bookingStates, Box, Boxes, SaidByCourier, Sender } from "../contract/couriers.ts";
+import { ParcelItems } from "../contract/orders.ts";
 import type { OrderRow } from "../orders/rows.ts";
 
 const Text = Schema.NullOr(Schema.String);
@@ -24,6 +25,11 @@ export const writeOffers = Schema.encodeSync(Offers);
 const BoxText = Schema.fromJsonString(Box);
 export const writeBox = Schema.encodeSync(BoxText);
 
+const Items = Schema.fromJsonString(ParcelItems);
+export const writeItems = Schema.encodeSync(Items);
+const SaidText = Schema.fromJsonString(SaidByCourier);
+export const writeSaid = Schema.encodeSync(SaidText);
+
 const BookingRow = Schema.Struct({
   id: Schema.String,
   order_id: Schema.String,
@@ -40,7 +46,8 @@ const BookingRow = Schema.Struct({
   tracking_url: Text,
   because: Text,
   /** What the courier last said about the parcel, and when that happened. */
-  said: Text,
+  said: Schema.NullOr(SaidText),
+  items: Schema.NullOr(Items),
   address: Schema.String,
   box: BoxText,
   at: Schema.Int,
@@ -50,12 +57,12 @@ const BookingRow = Schema.Struct({
 export type BookingRow = typeof BookingRow.Type;
 const readBookings = rowsOf(BookingRow);
 
-/** What follows WHERE, the latest first. The parcel that leaves with a booking is called as the booking. */
+/** What follows WHERE, the latest first. */
 export const findBookings = Effect.fnUntraced(function* (where: Statement<object>) {
   const { sql } = yield* Database;
-  return yield* readBookings(sql`SELECT b.*, (SELECT p.number FROM shop_parcels p
-      WHERE p.order_id = b.order_id AND p.once = b.id AND p.state <> 'packed') AS parcel
-    FROM shop_bookings b WHERE ${where} ORDER BY b.at DESC, b.id`);
+  return yield* readBookings(
+    sql`SELECT b.* FROM shop_bookings b WHERE ${where} ORDER BY b.at DESC, b.id`,
+  );
 });
 
 export const bookingById = Effect.fnUntraced(function* (id: string) {
@@ -76,24 +83,23 @@ const nowhere: Place = { line1: "", line2: "", city: "", region: "", postcode: "
 
 const SenderText = Schema.fromJsonString(Sender);
 export const writeSender = Schema.encodeSync(SenderText);
-const readSender = rowsOf(Schema.Struct({ sender: SenderText }));
+const BoxesText = Schema.fromJsonString(Boxes);
+export const writeBoxes = Schema.encodeSync(BoxesText);
+const readSender = rowsOf(Schema.Struct({ sender: SenderText, boxes: BoxesText }));
 
 export const findSender = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const [row] = yield* readSender(sql`SELECT sender FROM shop_sender`);
-  return row?.sender ?? null;
+  const [row] = yield* readSender(sql`SELECT sender, boxes FROM shop_sender`);
+  return row ?? { sender: null, boxes: [] };
 });
 
 export const refused = (says: Said) => staffRefusal("condition", says);
 
-/** The parcels that were booked for a person go with them, because a booking opens a label with their address. */
-export const forgetBookings = Effect.fnUntraced(function* (
-  account: string,
-  addresses: readonly string[],
-) {
+/** Waiting labels for a page of orders. */
+export const waitingLabels = Effect.fnUntraced(function* (orders: readonly string[]) {
   const { sql } = yield* Database;
-  const theirs = JSON.stringify(addresses.map((address) => address.toLowerCase()));
-  return sql`DELETE FROM shop_bookings WHERE order_id IN (SELECT id FROM shop_orders
-    WHERE account_id = ${account} OR (account_id IS NULL
-      AND lower(email) IN (SELECT value FROM json_each(${theirs}))))`;
+  const rows = yield* sql<{ order_id: string; state: "asked" | "booked" }>`
+    SELECT order_id, state FROM shop_bookings WHERE parcel IS NULL AND state IN ('asked', 'booked')
+    AND order_id IN (SELECT value FROM json_each(${JSON.stringify(orders)}))`;
+  return new Map(rows.map(({ order_id, state }) => [order_id, state]));
 });

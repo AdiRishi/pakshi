@@ -4,7 +4,6 @@ import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 
 import { useWords } from "../../i18n/words.ts";
-import { useCan } from "../../shell/me.ts";
 import { useSite } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
 import { canBookWith, couriersQuery } from "../../shop/couriers/data.ts";
@@ -117,7 +116,7 @@ function WithCourier() {
   const text = useWords(courierWords);
   const { states } = useWords(settingsWords);
   const { language } = useUi();
-  const { data } = useQuery({ ...couriersQuery, enabled: useCan()("orders.fulfil") });
+  const { data } = useQuery({ ...couriersQuery, enabled: Boolean(useSite().shop?.hasCouriers) });
   if (!data?.couriers.length) return null;
   const { couriers, sender, boxes } = data;
   const broken = couriers.find((courier) => !canBookWith(courier));

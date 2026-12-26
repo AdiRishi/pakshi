@@ -3,10 +3,27 @@ import { StaffMoney } from "@repo/definition/schema";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
+import { reports } from "../rules/order.ts";
+import { ParcelItems } from "./orders.ts";
+
 const Text = Schema.NullOr(Schema.String);
 const Positive = Schema.Finite.check(Schema.isGreaterThan(0));
 /** The outside of a box, in centimetres. */
 export const Box = Schema.Struct({ length: Positive, width: Positive, height: Positive });
+
+export const Boxes = Schema.Array(
+  Schema.Struct({
+    ...Box.fields,
+    id: Schema.NonEmptyString,
+    name: Schema.NonEmptyString,
+    grams: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
+  }),
+);
+export const SaidByCourier = Schema.Struct({
+  state: Schema.Literals(["waiting", ...reports]),
+  at: Schema.Int,
+});
+export const Connection = Schema.Literals(["ready", "test", "pretend", "refused", "unclear"]);
 
 /** From where the shop sends its parcels. A courier calls or writes there if one can't arrive. */
 export const Sender = Schema.Struct({ ...AddressSchema.fields, email: Schema.String });
@@ -29,6 +46,8 @@ const Booking = Schema.Struct({
   service: Schema.String,
   price: StaffMoney,
   state: Schema.Literals(bookingStates),
+  items: ParcelItems,
+  said: Schema.NullOr(SaidByCourier),
   tracking: Text,
   trackingUrl: Text,
   /** Why it failed, in the words of the courier. */
@@ -58,18 +77,22 @@ export const couriers = contract("couriers", {
           Schema.Struct({
             id: Schema.String,
             title: Schema.String,
+            state: Schema.Union([Connection, Schema.Literal("missing")]),
+            noticesTo: Text,
             /** The keys that have no value, each with where the owner finds it. */
             missing: Schema.Array(Schema.Struct({ name: Schema.String, help: Schema.String })),
           }),
         ),
         sender: Schema.NullOr(Sender),
+        boxes: Boxes,
       }),
-      who: sending,
+      who: { staff: { can: "any staff" } },
+      waits: true,
       reads: true,
     }),
-    save_sender: operation({
+    save: operation({
       says: "Says from where the shop sends its parcels.",
-      input: { sender: Sender },
+      input: { sender: Sender, boxes: Boxes },
       output: Schema.Void,
       who: { staff: { can: "settings.edit" } },
     }),
@@ -78,8 +101,10 @@ export const couriers = contract("couriers", {
       input: { order: Schema.String },
       output: Schema.Struct({
         bookings: Schema.Array(Booking),
-        /** Of all that still has to be sent. `null` if a product doesn't say what it weighs. */
-        grams: Schema.NullOr(Schema.Finite),
+        /** Grams per piece, by order line. */
+        weights: Schema.Record(Schema.String, Schema.NullOr(Schema.Finite)),
+        /** The service last booked for this way of delivery. */
+        usual: Text,
         /** The one of the last parcel. */
         box: Schema.NullOr(Box),
       }),
@@ -110,7 +135,7 @@ export const couriers = contract("couriers", {
     }),
     book: operation({
       says: "Books one of these offers, which costs its price. The same call again books nothing more. If the courier doesn't answer, the booking stays `asked` and Pakshi finds out what became of it.",
-      input: { id, offer: Schema.String },
+      input: { id, offer: Schema.String, items: ParcelItems },
       output: Booking,
       who: sending,
       waits: true,

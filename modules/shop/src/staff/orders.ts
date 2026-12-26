@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 
 import { offeredBy } from "../catalogue/product.ts";
 import type { orders as contract, OrderShown } from "../contract/orders.ts";
+import { waitingLabels } from "../couriers/rows.ts";
 import { linesIn, parcelsOf } from "../orders/parcels.ts";
 import {
   costOf,
@@ -60,6 +61,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const lines = (yield* linesOf([id])).get(id) ?? [];
   const refunded = yield* refundedOf([order]);
   const missing = yield* missingOf([id]);
+  const labels = yield* waitingLabels([id]);
   const isNoted = yield* notedAmong([id]);
   const pictureOf = yield* picturesOf(order, itemsIn(lines));
   const { isBack, problems } = yield* refundsOf(order.payment_id ?? "");
@@ -71,7 +73,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const money = (minorUnits: number) => wireMoney(minorUnits, order.currency);
   const { discount, delivery, tax } = costOf(lines);
   return {
-    ...orderLine(order, lines, refunded(order), missing, isNoted(id)),
+    ...orderLine(order, lines, refunded(order), missing, isNoted(id), labels.get(id) ?? null),
     language: order.language,
     phone: order.phone,
     address: presentAddress(order.address, order.name, (yield* staffReader).locale),

@@ -15,7 +15,7 @@ const { operations } = defineModule(contract, {
   migrations: [],
   handlers: {
     all: showCouriers,
-    save_sender: saveSender,
+    save: saveSender,
     of_order: showBookings,
     offers: showOffers,
     book: bookParcel,

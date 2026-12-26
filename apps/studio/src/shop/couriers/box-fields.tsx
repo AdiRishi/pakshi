@@ -2,8 +2,7 @@ import { NumberField, SelectField, type useForm, useFormat } from "@repo/ui";
 
 import { useWords } from "../../i18n/words.ts";
 import type { Chosen } from "../orders/counts.tsx";
-import type { Packing } from "./data.ts";
-import type { UsualBox } from "./pretended.ts";
+import type { Packing, Couriers } from "./data.ts";
 import type { Box } from "./prices.ts";
 import { words } from "./words.ts";
 
@@ -28,7 +27,7 @@ export interface Values extends BoxValues {
 const sides = ["length", "width", "height"] as const;
 
 /** The one of the last parcel, or else the first of the usual ones. */
-export function firstBox(boxes: readonly UsualBox[], last: Packing["box"]): BoxValues {
+export function firstBox(boxes: Couriers["boxes"], last: Packing["box"]): BoxValues {
   const same = boxes.find((box) => sides.every((side) => box[side] === last?.[side]));
   const { length = null, width = null, height = null } = last ?? {};
   return { box: (same ?? boxes[0])?.id ?? other, length, width, height };
@@ -36,7 +35,7 @@ export function firstBox(boxes: readonly UsualBox[], last: Packing["box"]): BoxV
 
 export function boxOf(
   { box, length, width, height }: BoxValues,
-  boxes: readonly UsualBox[],
+  boxes: Couriers["boxes"],
 ): Box | null {
   const usual = boxes.find(({ id }) => id === box);
   if (usual) return { length: usual.length, width: usual.width, height: usual.height };
@@ -51,7 +50,7 @@ function useSizeText() {
 
 interface BoxFieldsProps {
   form: ReturnType<typeof useForm<Values>>;
-  boxes: readonly UsualBox[];
+  boxes: Couriers["boxes"];
   /** What somebody typed, or what the things and the box weigh. */
   grams: number | null;
   /** Whether Studio knows what everything in it weighs. */

@@ -1,12 +1,13 @@
-import { nameOfThing } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
 import { Database, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { orders } from "../contract/orders.ts";
+import { bookingById, markOf, refused, waitingLabels } from "../couriers/rows.ts";
 import { countParcels, hasLeft, parcelById, parcelsOf } from "../orders/parcels.ts";
 import { followMoney } from "../orders/paying.ts";
+import { checkChosen, samePieces } from "../orders/pieces.ts";
 import { hereOf, itemsIn, type LineRow, linesOf } from "../orders/rows.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -16,8 +17,9 @@ import { onlyIf, paidOrder, refuseWith, saveOnce } from "./refuse.ts";
 
 /** Checks that somebody paid an order, and that it reaches its buyer in this way. */
 const orderThat = Effect.fnUntraced(function* (way: "is sent" | "is collected", id: string) {
-  const { collects } = yield* paidOrder(id);
-  if (collects === (way === "is collected")) return;
+  const order = yield* paidOrder(id);
+  const { collects } = order;
+  if (collects === (way === "is collected")) return order;
   const why = forStaff.said(collects ? "order.isCollected" : "order.isSent");
   return yield* staffRefusal("condition", why);
 });
@@ -46,7 +48,6 @@ interface Change {
 }
 /** Pieces of lines. */
 type Pieces = readonly { readonly line: string; readonly quantity: number }[];
-type Chosen = NonNullable<InputOf<typeof orders, "send">["items"]>;
 
 /**
  * The next parcel of an order: the one that is packed, or a new one. It gives its ID, and the statements
@@ -77,7 +78,7 @@ const nextParcel = Effect.fnUntraced(function* (order: string, change: Change, p
       SELECT ${id}, line_id, units FROM (${taken})`,
     ...countParcels(sql, order),
   ];
-  return { id, statements };
+  return { id, number, statements };
 });
 
 /** So many of each line, without those that have none. */
@@ -90,30 +91,6 @@ const linesOfOrder = Effect.fnUntraced(function* (id: string) {
   return (yield* linesOf([id])).get(id) ?? [];
 });
 
-const unitsOf = (all: Pieces, line: string) =>
-  all.reduce((sum, one) => sum + (one.line === line ? one.quantity : 0), 0);
-/** Whether both have the same pieces, however they are written down. */
-const isSame = (some: Pieces, others: Pieces) =>
-  [...some, ...others].every(({ line }) => unitsOf(some, line) === unitsOf(others, line));
-
-/** Says what is wrong with a choice, to whoever has to correct it. */
-const checkChosen = Effect.fnUntraced(function* (chosen: Chosen, lines: readonly LineRow[]) {
-  const items = itemsIn(lines);
-  for (const [id, some] of Map.groupBy(chosen, ({ line }) => line)) {
-    const line = items.find((one) => one.id === id);
-    const wrong = { fields: ["items"] };
-    if (!line) return yield* staffRefusal("invalid", forStaff.said("order.noLine", { id }), wrong);
-    const here = hereOf(line);
-    // Two people look at the same order, and one of them was faster.
-    if (some.some(({ of = here }) => of !== here))
-      return yield* staffRefusal("condition", forStaff.said("order.changed"));
-    if (some.reduce((sum, { quantity }) => sum + quantity, 0) > here) {
-      const says = forStaff.said("order.tooMany", { most: String(here), thing: nameOfThing(line) });
-      return yield* staffRefusal("condition", says, wrong);
-    }
-  }
-});
-
 export const markSent = Effect.fn("orders.send")(function* ({
   id,
   items,
@@ -123,7 +100,7 @@ export const markSent = Effect.fn("orders.send")(function* ({
 }: InputOf<typeof orders, "send">) {
   const { sql } = yield* Database;
   const typed = yield* readTracking(tracking);
-  yield* orderThat("is sent", id);
+  const order = yield* orderThat("is sent", id);
   const lines = yield* linesOfOrder(id);
   const missing = yield* missingOf([id]);
   const wanted = items ?? pieces(lines, (line) => hereOf(line) - missing(line));
@@ -131,9 +108,24 @@ export const markSent = Effect.fn("orders.send")(function* ({
   const before = parcels?.find((one) => once !== undefined && one.once === once);
   if (before) {
     // Nobody may hear that something left if it is still here.
-    const isRepeated = items ? isSame(items, before.things) : !wanted.length;
+    const isRepeated = items ? samePieces(items, before.things) : !wanted.length;
     if (hasLeft(before) && isRepeated) return { parcel: before.id };
     return yield* staffRefusal("condition", forStaff.said("order.once", { once: once ?? "" }));
+  }
+  const booking = once && (yield* bookingById(once));
+  if (booking) {
+    if (
+      booking.order_id !== id ||
+      booking.state !== "booked" ||
+      booking.parcel !== null ||
+      !booking.items ||
+      !samePieces(wanted, booking.items)
+    )
+      return yield* refused(forStaff.said("order.changed"));
+    if (booking.address !== (yield* markOf(order)))
+      return yield* refused(forStaff.said("courier.old"));
+  } else if ((yield* waitingLabels([id])).has(id)) {
+    return yield* refused(forStaff.said("courier.waits"));
   }
   if (items) yield* checkChosen(items, lines);
   if (!wanted.length) {
@@ -150,6 +142,9 @@ export const markSent = Effect.fn("orders.send")(function* ({
   yield* saveOnce([
     yield* onlyIf(id, hasStatus(sql, "to_send", "part_sent")),
     ...parcel.statements,
+    ...(booking
+      ? [sql`UPDATE shop_bookings SET parcel = ${parcel.number} WHERE id = ${booking.id}`]
+      : []),
     yield* emailBuyer(id, { about: "sent", parcel: parcel.id }, canTakeBack),
   ]);
   return { parcel: parcel.id };
@@ -191,6 +186,12 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
   const refuse = yield* refuseWith;
   const found = yield* parcelById(id, parcel);
   if (!found) return yield* noParcel;
+  const booking = found.once && (yield* bookingById(found.once));
+  if (booking) {
+    if (booking.said && booking.said.state !== "waiting")
+      return yield* refused(forStaff.said("courier.used"));
+    if ((yield* waitingLabels([id])).has(id)) return yield* refused(forStaff.said("courier.waits"));
+  }
   // One that the courier delivered has a report, which a later one corrects.
   if (from === "collected") yield* orderThat("is collected", id);
   // A parcel that is ready again was ready before the buyer collected it. One that is sent keeps its
@@ -210,6 +211,7 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
       sql`SELECT 1 FROM shop_order_lines l JOIN shop_parcel_lines x ON x.line_id = l.id
         WHERE x.parcel_id = ${parcel} AND l.returned > l.sent - x.units`,
     ),
+    ...(booking ? [sql`UPDATE shop_bookings SET parcel = NULL WHERE id = ${booking.id}`] : []),
     sql`DELETE FROM shop_parcel_lines WHERE parcel_id = ${parcel}`,
     staysPacked
       ? // Its name goes too, because whoever sends it again means it.

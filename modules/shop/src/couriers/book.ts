@@ -6,12 +6,14 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { couriers } from "../contract/couriers.ts";
+import { checkChosen, samePieces } from "../orders/pieces.ts";
+import { linesOf } from "../orders/rows.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { Booked, Known } from "./answers.ts";
 import { askCourier } from "./ask.ts";
 import { followAt } from "./follow.ts";
 import { orderToBook } from "./offers.ts";
-import { bookingById, type BookingRow, markOf, refused, writeOffers } from "./rows.ts";
+import { bookingById, type BookingRow, markOf, refused, writeItems, writeOffers } from "./rows.ts";
 import { presentBooking } from "./show.ts";
 
 const minute = 60_000;
@@ -57,21 +59,29 @@ const settle = Effect.fnUntraced(function* (id: string, answer: BookingAnswer | 
 export const bookParcel = Effect.fn("couriers.book")(function* ({
   id,
   offer,
+  items,
 }: InputOf<typeof couriers, "book">) {
   const { sql, batch } = yield* Database;
   const begun = yield* transaction(
     Effect.gen(function* () {
       const row = yield* bookingById(id);
       if (!row) return yield* staffRefusal("not_found", forStaff.said("courier.askAgain"));
-      if (row.state !== "offered") return null;
+      if (row.state !== "offered") {
+        if (row.offer !== offer || !row.items || !samePieces(row.items, items))
+          return yield* refused(forStaff.said("order.changed"));
+        return null;
+      }
       const chosen = row.offers.find((one) => one.id === offer);
       if (!chosen) return yield* staffRefusal("not_found", forStaff.said("courier.askAgain"));
       const order = yield* orderToBook(row.order_id);
+      yield* checkChosen(items, (yield* linesOf([order.id])).get(order.id) ?? []);
       if (row.address !== (yield* markOf(order)))
         return yield* refused(forStaff.said("courier.moved"));
       yield* batch([
         sql`UPDATE shop_bookings SET ${sql.update({
           state: "asked",
+          items: writeItems(items),
+          delivery_id: order.delivery_id,
           offers: writeOffers([]),
           offer,
           service: chosen.service,
@@ -98,7 +108,7 @@ export const bookParcel = Effect.fn("couriers.book")(function* ({
   const row = yield* bookingById(id);
   return row
     ? yield* presentBooking(row)
-    : yield* Effect.die(new Error(`The booking ${id} is gone.`));
+    : yield* staffRefusal("not_found", forStaff.said("courier.noLabel"));
 });
 
 /** Asks how a booking stands, by the reference if there is one, and else by its offer. */
@@ -115,8 +125,8 @@ export const lookAtBooking = Effect.fn("shop.lookAtBooking")(function* ({
   const row = yield* bookingById(id);
   if (row?.state !== "asked") return;
   yield* lookAt(row).pipe(
-    // The question of this booking is over for a minute at least, so the courier would have it.
-    Effect.flatMap((answer) => settle(id, answer ?? { state: "failed" })),
+    // An empty search can mean that the courier hasn't indexed a paid label yet.
+    Effect.flatMap((answer) => (answer ? settle(id, answer) : Effect.void)),
     Effect.catchTag("CourierUnclear", (unclear) =>
       log.warning("Nobody knows yet what became of a booking", unclear),
     ),

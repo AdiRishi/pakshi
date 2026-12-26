@@ -1,0 +1,202 @@
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import { expect, it } from "vitest";
+
+import { Couriers, CourierUnclear } from "../../src/runtime.ts";
+import { addDeliveries, addProduct, browserOf } from "../buyer.ts";
+import { quote, sending } from "../courier.ts";
+import { minute, mira, openShop, pounds } from "../site.ts";
+
+async function pack() {
+  const post = {
+    answer: "yes" as "yes" | "lost" | "no",
+    visible: true,
+    charges: 0,
+    label: "first",
+    state: "waiting" as "waiting" | "sent" | "back",
+  };
+  const courier = Layer.succeed(Couriers, {
+    missing: () => Effect.succeed([]),
+    ask: (_id, { ask, about }) => {
+      switch (ask) {
+        case "check":
+          return Effect.succeed("ready");
+        case "offers":
+          return Effect.succeed([
+            { id: "tracked", service: "Tracked 48", price: { minorUnits: 420, currency: "GBP" } },
+          ]);
+        case "book":
+          if (post.answer === "no") return Effect.succeed({ refused: "Too large" });
+          post.charges += 420;
+          if (post.answer === "lost")
+            return Effect.fail(new CourierUnclear({ message: "Timed out" }));
+          return Effect.succeed({
+            state: "booked",
+            reference: about.id,
+            tracking: "AB1",
+            label: "https://post.example/label",
+          });
+        case "look":
+          return Effect.succeed(
+            post.visible
+              ? {
+                  state: "booked",
+                  reference: about.id,
+                  tracking: "AB1",
+                  label: "https://post.example/label",
+                }
+              : null,
+          );
+        case "readNotice":
+          return Effect.succeed({ tracking: "AB1" });
+        case "follow":
+          return Effect.succeed({ state: post.state, at: new Date(shop.now()).toISOString() });
+        case "cancel":
+          return Effect.succeed(null);
+      }
+    },
+    loadLabel: () => Effect.succeed(new TextEncoder().encode(post.label)),
+  });
+  const shop = await openShop({ courier });
+  await shop.staff("couriers.save", sending);
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 4] }, grams: 300 });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "", 2);
+  const order = await asha.buy({ delivery: "post" });
+  const get = () => shop.staff("orders.get", { order });
+  const line = (await get()).lines[0]?.id ?? "";
+  const items = [{ line, quantity: 2, of: 2 }];
+  const request = { ...(await quote(shop, order)), items };
+  const book = () => shop.staff("couriers.book", request);
+  const packing = () => shop.staff("couriers.of_order", { order });
+  const label = () => shop.staff("couriers.label", { id: request.id });
+  const send = () =>
+    shop.staff("orders.send", { id: order, once: request.id, tracking: "AB1", items });
+  return { shop, post, order, get, request, book, packing, label, send, line };
+}
+
+it("keeps a paid label pending through an empty search and recovers it without buying another", async () => {
+  const { shop, post, order, book, packing } = await pack();
+  post.answer = "lost";
+  post.visible = false;
+  expect(await book()).toMatchObject({ state: "asked" });
+  await shop.advance(3 * minute);
+  expect(await book()).toMatchObject({ state: "asked" });
+  await expect(quote(shop, order)).rejects.toThrow("label");
+  post.visible = true;
+  await shop.advance(4 * minute);
+  expect((await packing()).bookings).toMatchObject([{ state: "booked", tracking: "AB1" }]);
+  expect(post.charges).toBe(420);
+});
+
+it("charges once across a retry, remembers the selected pieces and gets a fresh label for each print", async () => {
+  const { post, request, book, packing, label, line } = await pack();
+  const first = await book();
+  expect(await book()).toEqual(first);
+  expect(post.charges).toBe(420);
+  expect(await packing()).toMatchObject({
+    usual: "Tracked 48",
+    weights: { [line]: 300 },
+    box: { length: 30, width: 20, height: 10 },
+    bookings: [{ items: request.items, price: pounds(420) }],
+  });
+  expect(await label()).toEqual({ pdf: btoa("first") });
+  post.label = "replacement";
+  expect(await label()).toEqual({ pdf: btoa("replacement") });
+});
+
+it("lets only one of two packers buy a label and keeps the order out of bulk sending", async () => {
+  const { shop, post, order, request, book } = await pack();
+  const second = { ...(await quote(shop, order)), items: request.items };
+  const both = await Promise.allSettled([
+    book(),
+    shop.staff("couriers.book", second, { staff: { ...mira, id: "ben" } }),
+  ]);
+  expect(both.map(({ status }) => status).sort()).toEqual(["fulfilled", "rejected"]);
+  expect(post.charges).toBe(420);
+  const list = await shop.staff("orders.list", { show: "to_send", cursor: null, search: null });
+  expect(list.items).toMatchObject([{ id: order, label: "booked" }]);
+  await expect(shop.staff("orders.send", { id: order, tracking: null })).rejects.toThrow("label");
+});
+
+it("keeps a label with an old address for cancellation but refuses to send it", async () => {
+  const { shop, order, book, packing, send } = await pack();
+  await book();
+  await shop.staff("orders.change_buyer", {
+    id: order,
+    name: "Asha Verma",
+    email: "asha@home.example",
+    phone: null,
+    address: {
+      line1: "2 Mill Street",
+      line2: "",
+      city: "Leeds",
+      region: "",
+      country: "GB",
+      postcode: "LS1 1AA",
+    },
+  });
+  expect((await packing()).bookings).toMatchObject([{ isForOldAddress: true, canCancel: true }]);
+  await expect(send()).rejects.toThrow("old address");
+});
+
+it("lets staff return the unused label after cancelling the order", async () => {
+  const { shop, order, book, request, get, label } = await pack();
+  await book();
+  await shop.staff("orders.cancel", { id: order });
+  expect(await get()).toMatchObject({ status: "cancelled", label: "booked" });
+  await shop.staff("couriers.cancel", { id: request.id });
+  expect((await get()).label).toBeNull();
+  await expect(label()).rejects.toThrow("no label");
+});
+
+it("offers another booking only after the courier says it refused the first", async () => {
+  const { shop, post, book, order, request } = await pack();
+  post.answer = "no";
+  expect(await book()).toMatchObject({ state: "failed", because: "Too large" });
+  post.answer = "yes";
+  expect(
+    await shop.staff("couriers.book", { ...(await quote(shop, order)), items: request.items }),
+  ).toMatchObject({ state: "booked" });
+  expect(post.charges).toBe(420);
+});
+
+it("asks the courier about a forged delivery and keeps a returned parcel's label with that parcel", async () => {
+  const { shop, post, order, book, get, packing, send } = await pack();
+  await book();
+  await send();
+  const notice = async () => {
+    const response = await shop.fetchPage(
+      new Request("https://loom.example/pakshi/couriers/post", {
+        method: "POST",
+        body: JSON.stringify({ tracking: "AB1", state: "delivered" }),
+      }),
+    );
+    expect(response.status).toBe(204);
+    await shop.settle();
+  };
+  await notice();
+  expect((await get()).status).toBe("sent");
+  expect((await packing()).bookings).toMatchObject([
+    { parcel: 1, canCancel: true, said: { state: "waiting" } },
+  ]);
+  post.state = "sent";
+  await notice();
+  expect((await packing()).bookings).toMatchObject([{ canCancel: false, said: { state: "sent" } }]);
+  post.state = "back";
+  await notice();
+  expect(await get()).toMatchObject({ status: "not_delivered", parcels: [{ state: "back" }] });
+  await shop.staff("orders.report", { id: order, parcel: 1, state: "back", unfit: [] });
+  await shop.staff("orders.send_again", { id: order, parcel: 1 });
+  expect(await get()).toMatchObject({ status: "to_send", label: null });
+  expect((await packing()).bookings).toMatchObject([{ parcel: 1, said: { state: "back" } }]);
+});
+
+it("forgets the label when the buyer is erased", async () => {
+  const { shop, book, send, label } = await pack();
+  await book();
+  await send();
+  await shop.erase("asha");
+  await expect(label()).rejects.toThrow("no label");
+});

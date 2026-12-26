@@ -54,6 +54,7 @@ const Listed = Schema.Struct({
   missing: Schema.Int,
   /** Staff have written something down about it, for each other. */
   hasNotes: Schema.Boolean,
+  label: Schema.NullOr(Schema.Literals(["asked", "booked"])),
   buyer: Order.fields.buyer,
   /** What is still to be sent. If that is nothing, what the buyer has or waits for. */
   things: Schema.Array(Named),
@@ -90,6 +91,13 @@ const Things = Schema.Array(
 
 /** Some pieces of a line, for a parcel. */
 const Piece = Schema.Struct({ line: Schema.String, quantity: Count });
+export const ParcelItems = Schema.Array(
+  Schema.Struct({
+    ...Piece.fields,
+    /** How many of the line the person saw to be sent. It is refused if that has changed. */
+    of: Schema.optionalKey(Schema.Int),
+  }),
+).check(Schema.isMinLength(1));
 
 /** The search finds a number, and the beginning of a name, an email or a part of a phone number. */
 export const OrdersAsked = Schema.Struct({
@@ -285,15 +293,7 @@ export const orders = contract("orders", {
       input: {
         id: Schema.String,
         /** What is in it. Without it, everything that still has to be sent and isn't missing. */
-        items: Schema.optionalKey(
-          Schema.Array(
-            Schema.Struct({
-              ...Piece.fields,
-              /** How many of the line the person saw to be sent. It is refused if that has changed. */
-              of: Schema.optionalKey(Schema.Int),
-            }),
-          ).check(Schema.isMinLength(1)),
-        ),
+        items: Schema.optionalKey(ParcelItems),
         /**
          * Names this parcel in its order, so a second call with the same things sends nothing more. With
          * other things it is refused. Once the parcel is taken back, the name is free again.

@@ -1,28 +1,27 @@
 import { queryOptions, useQuery } from "@tanstack/react-query";
 
-import { api } from "../../api.ts";
+import { api, type Answer } from "../../api.ts";
+import { useSite } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
-import { withBoxes, withPieces } from "./pretended.ts";
 
 export const couriersQuery = queryOptions({
   queryKey: ["couriers.all"],
-  queryFn: async () => withBoxes(await api.call("couriers.all", {})),
+  queryFn: () => api.call("couriers.all", {}),
   staleTime: 5 * 60_000,
 });
-export type Couriers = ReturnType<typeof withBoxes>;
+export type Couriers = Answer<"couriers.all">;
 export type Courier = Couriers["couriers"][number];
 
 /** What was booked for an order, and what its next parcel probably is. */
 export const packingQuery = (order: Order) =>
   queryOptions({
     queryKey: ["couriers.of_order", order.id, order.lines],
-    queryFn: async () =>
-      withPieces(order, await api.call("couriers.of_order", { order: order.id })),
+    queryFn: () => api.call("couriers.of_order", { order: order.id }),
     // It changes at the courier, and nobody here hears of it.
     refetchInterval: ({ state: { data } }) =>
       data && waitingOf(data)?.state === "asked" ? 5000 : false,
   });
-export type Packing = ReturnType<typeof withPieces>;
+export type Packing = Answer<"couriers.of_order">;
 export type Booking = Packing["bookings"][number];
 
 /** The label that waits for its parcel, or may be about to. An order has one at most. */
@@ -38,9 +37,9 @@ export const isSetUp = ({ couriers, sender }: Couriers) =>
 
 /** What was booked for an order, for a page that shows it beside something else. */
 export function usePacking(order: Order, enabled: boolean) {
-  const all = useQuery({ ...couriersQuery, enabled });
+  const { shop } = useSite();
   return useQuery({
     ...packingQuery(order),
-    enabled: enabled && Boolean(all.data?.couriers.length),
+    enabled: enabled && Boolean(shop?.hasCouriers),
   }).data;
 }

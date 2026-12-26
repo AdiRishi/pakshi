@@ -6,7 +6,6 @@ import type { ReactNode } from "react";
 import { attentionQuery } from "../home/attention.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
-import { useCan } from "../shell/me.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { couriersQuery } from "../shop/couriers/data.ts";
 import { toneOfEmails } from "./connections-page.tsx";
@@ -76,13 +75,12 @@ function useFew() {
 function useConnections(enabled: boolean): Line {
   const { pages, states, works, nobodyCanPay, sendsNone, hasFailed, emailStates } = useWords(words);
   const { payments, shop } = useSite();
-  const can = useCan();
   const { data: providers = [] } = useQuery({ ...providersQuery, enabled: enabled && payments });
   const { data: emails } = useQuery({ ...emailStandingQuery, enabled });
   const { data: items = [] } = useQuery({ ...attentionQuery, enabled });
   const { data: sending } = useQuery({
     ...couriersQuery,
-    enabled: enabled && shop !== null && can("orders.fulfil"),
+    enabled: enabled && Boolean(shop?.hasCouriers),
   });
   const failed = items.filter(({ section }) => section === "problem").length;
   const noEmails = emails?.from && toneOfEmails(emails) === "bad";

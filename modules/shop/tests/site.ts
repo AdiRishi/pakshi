@@ -57,11 +57,18 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
 
+import type { couriers } from "../src/contract/couriers.ts";
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
 import type { taxes } from "../src/contract/taxes.ts";
-import { pretendCouriers, shopLayer, shopModule, shopPages } from "../src/runtime.ts";
+import {
+  type Couriers,
+  pretendCouriers,
+  shopLayer,
+  shopModule,
+  shopPages,
+} from "../src/runtime.ts";
 
 declare global {
   namespace Cloudflare {
@@ -173,6 +180,7 @@ const kendal: IssuerForm = {
 export const pounds = (minorUnits: number): WireMoney => ({ $money: [minorUnits, "GBP"] });
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
 interface ShopOptions {
+  readonly courier?: Layer.Layer<Couriers>;
   readonly missingKeys?: readonly string[];
   readonly deliverTo?: readonly string[];
   /** Whether staff have written down their business. */
@@ -183,6 +191,7 @@ interface ShopOptions {
   readonly also?: Module<never>;
 }
 export async function openShop({
+  courier,
   missingKeys = [],
   deliverTo = ["GB", "IE"],
   seller = true,
@@ -190,7 +199,19 @@ export async function openShop({
   also,
 }: ShopOptions = {}) {
   const plain = siteWith(deliverTo);
-  const definition = { ...plain, collections: { ...plain.collections, ...collections } };
+  const definition = {
+    ...plain,
+    ...(courier && {
+      shop: {
+        ...shop,
+        deliverTo,
+        couriers: {
+          post: { title: "Post", secrets: {}, cancels: true, notices: true, follows: true },
+        },
+      },
+    }),
+    collections: { ...plain.collections, ...collections },
+  };
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
   let rowsRead = 0;
   /** On Workers the clock moves with every answer from outside. */
@@ -235,7 +256,7 @@ export async function openShop({
     }),
   );
   const outside = Layer.mergeAll(
-    pretendCouriers,
+    courier ?? pretendCouriers,
     noFiles,
     pretendPrinter,
     Layer.succeed(Bucket, env.FILES),
@@ -336,7 +357,8 @@ export async function openShop({
     },
     advance: (time: number) => site.advanceTo(clock.now + time),
     staff: site.asking<
-      CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money | typeof orders | typeof taxes>
+      | CallsOf<typeof ShopStaffCalls>
+      | OperationsOf<typeof money | typeof orders | typeof taxes | typeof couriers>
     >(),
     call: site.asking<CallsOf<typeof ShopCalls> | OperationsOf<typeof payments>>(),
     data: site.asking<OperationsOf<typeof data>>(),

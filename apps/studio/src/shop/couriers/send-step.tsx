@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useWords } from "../../i18n/words.ts";
 import { useCan } from "../../shell/me.ts";
+import { useSite } from "../../shell/site.ts";
 import { piecesOf, usePackTitle } from "../orders/pieces.tsx";
 import { SendByHand } from "../orders/send-by-hand.tsx";
 import type { StepProps } from "../orders/use-send.ts";
@@ -18,12 +19,12 @@ import { words } from "./words.ts";
 export function SendStep(props: StepProps) {
   const { order } = props;
   const text = useWords(words);
-  const all = useQuery(couriersQuery);
-  const hasCourier = Boolean(all.data?.couriers.length);
+  const hasCourier = Boolean(useSite().shop?.hasCouriers);
+  const all = useQuery({ ...couriersQuery, enabled: hasCourier });
   const packing = useQuery({ ...packingQuery(order), enabled: hasCourier });
   const [isByHand, setIsByHand] = useState(false);
   const title = usePackTitle(order, piecesOf(order).counts);
-  if (all.isPending || (hasCourier && packing.isPending))
+  if (hasCourier && (all.isPending || packing.isPending))
     return (
       <NextStep title={title}>
         <Loading lines={3} />

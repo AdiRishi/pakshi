@@ -164,6 +164,11 @@ export const shippo = () =>
       SHIPPO_TOKEN:
         "In Shippo, open Settings, then API. A test token makes labels that take no parcel anywhere.",
     },
+    check: async ({ SHIPPO_TOKEN }) => {
+      const result = await orRefused(ask<object>(SHIPPO_TOKEN, "/carrier_accounts/?results=1"));
+      if ("refused" in result) return "refused";
+      return SHIPPO_TOKEN.trim().startsWith("shippo_test_") ? "test" : "ready";
+    },
     offers: async ({ from, to, grams, box }, { SHIPPO_TOKEN }) => {
       if (needsCustoms(from.country, to.country))
         return {

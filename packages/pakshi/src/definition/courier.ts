@@ -30,6 +30,8 @@ export interface NewCourier<Secret extends string> {
    * the `id` in capital letters, as in `{ SWIFTPOST_KEY: "In Swiftpost, open Settings, then Keys." }`.
    */
   readonly secrets: Readonly<Record<Secret, string>>;
+  /** Whether the keys work. Throw if the company doesn't answer. */
+  readonly check?: (secrets: Keys<NoInfer<Secret>>) => Promise<"ready" | "test" | "refused">;
   /** The ways in which your company would take a parcel. Nothing is booked yet. Staff read why it refuses. */
   readonly offers: (
     parcel: CourierParcel,
@@ -41,7 +43,7 @@ export interface NewCourier<Secret extends string> {
     secrets: Keys<NoInfer<Secret>>,
   ) => Promise<BookingAnswer | Refused>;
   /**
-   * How a booking stands now, or `null` if your company has none for this offer. Pakshi asks it when the
+   * How a booking stands now, or `null` if your company cannot find it yet. Only `failed` rules out a charge. Pakshi asks it when the
    * answer of `book` got lost, so it has to find the booking also without a `reference`.
    */
   readonly look: (
@@ -98,6 +100,8 @@ export function defineCourier(courier: NewCourier<string>): Courier {
   async function answer({ question, secrets: keys }: Asked): Promise<CourierAnswer> {
     const { ask, about } = question;
     switch (ask) {
+      case "check":
+        return courier.check?.(keys) ?? "ready";
       case "offers":
         return courier.offers(about, keys);
       case "book":

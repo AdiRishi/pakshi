@@ -13,13 +13,13 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
+import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { atFields } from "../../saving/refused.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
 import { couriersQuery, type Couriers } from "../../shop/couriers/data.ts";
-import { saveSending } from "../../shop/couriers/pretended.ts";
 import { CourierStanding } from "../connections-page.tsx";
 import { BoxesField, type BoxRow, sides } from "./boxes-field.tsx";
 import { words } from "./courier-words.ts";
@@ -90,7 +90,7 @@ function Sending({ couriers: { sender, boxes } }: { couriers: Couriers }) {
       ),
     save: ({ place, boxes: rows, ...who }) =>
       atFields(async () => {
-        await saveSending({
+        await api.call("couriers.save", {
           sender: { ...who, ...place },
           boxes: rows.map(({ length, width, height, grams, ...box }) => ({
             ...box,

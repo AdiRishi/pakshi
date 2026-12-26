@@ -124,7 +124,11 @@ export const studio = contract("studio", {
         tax: Schema.NullOr(Schema.Struct({ name: Schema.String, percent: Schema.Finite })),
         /** `null` without a shop. The currency and the countries are the only ones that it has. */
         shop: Schema.NullOr(
-          Schema.Struct({ currency: Schema.String, deliverTo: Schema.Array(Schema.String) }),
+          Schema.Struct({
+            currency: Schema.String,
+            deliverTo: Schema.Array(Schema.String),
+            hasCouriers: Schema.Boolean,
+          }),
         ),
         /** Those that staff arrange, if this person sees the website. */
         menus: Schema.Array(Schema.Struct({ name: Schema.String, label: Schema.String })),

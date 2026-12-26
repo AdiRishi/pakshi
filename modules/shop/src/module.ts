@@ -68,7 +68,11 @@ export const shopModule: Module<PaymentsServices | Collections | Couriers | File
   calls: ShopCalls,
   staff: ShopStaffCalls,
   ...orders,
-  operations: [...(orders.operations ?? []), ...(taxes.operations ?? []), ...(couriers.operations ?? [])],
+  operations: [
+    ...(orders.operations ?? []),
+    ...(taxes.operations ?? []),
+    ...(couriers.operations ?? []),
+  ],
   things: {
     ...orders.things,
     ...products.things,
