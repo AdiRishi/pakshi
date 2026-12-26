@@ -1,6 +1,7 @@
 import { testPaymentProvider } from "@pakshi/module/testing";
-import { kitepay } from "guide:kitepay";
-import { PretendKitepay } from "guide:pretend-kitepay";
+
+import { kitepay } from "./support/kitepay.ts";
+import { PretendKitepay } from "./support/pretend-kitepay.ts";
 
 testPaymentProvider(kitepay, {
   company: () => new PretendKitepay(),

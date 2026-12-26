@@ -23,7 +23,6 @@
     "tooling/e2e/earlier/built/**",
     "**/worker-configuration.d.ts",
     "pnpm-lock.yaml",
-    "docs/**/*.mdx",
     "**/tests/types/**/ERRORS.md"
   ]
 }
