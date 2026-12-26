@@ -34,6 +34,23 @@ const readingCalls = all.flatMap((one) => {
 const png =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const bookings = { collection: "bookings", mine: false, language: null };
+const issuer = {
+  legalName: "Walks Ltd",
+  legalForm: "",
+  timeZone: "Europe/London",
+  place: { line1: "", line2: "", city: "", region: "", postcode: "", country: "GB" },
+  taxNumberName: "VAT",
+  taxNumber: "",
+  otherNumbers: [],
+  footer: "",
+  yearStarts: 1,
+  invoiceFormat: "W",
+  creditFormat: "C",
+  width: 1,
+  keepsFor: 6,
+  isMain: true,
+  collects: [],
+};
 const withFields = { include: [], withPrivate: true };
 /** What each of them is asked for. A new one needs a line here. */
 const inputs = (booking: string, account: string, file: string) => ({
@@ -56,6 +73,13 @@ const inputs = (booking: string, account: string, file: string) => ({
   "email.open": { id: "payments.paid" },
   "email.preview": { id: "payments.paid", language: "en" },
   "forms.questions": { forms: ["questions"] },
+  "invoices.country": { country: "GB" },
+  "invoices.about": { source: "test", sourceId: "1" },
+  "invoices.preview": { issuer, next: { invoice: null, credit_note: null } },
+  "invoices.get": { id: "invoice" },
+  "invoices.issuers": {},
+  "invoices.list": { search: null, cursor: null, kind: null, issuer: null, days: null },
+  "menus.get": { name: "main", language: null },
   "payments.all": { from: null, until: null, accountId: null, cursor: null },
   "payments.bills": { record: { bookings: booking } },
   "payments.get": { id: "1" },
@@ -80,6 +104,7 @@ it.each(["live", "preview"] as const)(
     body.set("photo", new File([Uint8Array.fromBase64(png)], "hill.png", { type: "image/png" }));
     await walks.open(live, "/book", { method: "POST", body });
     await walks.signIn("asha@walks.example");
+    await walks.addInvoice();
     const before = await walks.readAll();
     const id = (table: string) => JSON.stringify(before[table]?.[0]?.["id"]).slice(1, -1);
     const asked = inputs(id("records_bookings"), id("accounts"), id("files"));

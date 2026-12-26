@@ -2,6 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { SiteDefinition } from "@repo/definition";
+import { menusWithoutLanguage } from "@repo/definition/check";
 import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import { checkTexts, untranslatedTexts } from "@repo/definition/texts";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
@@ -61,7 +62,7 @@ export async function describeBuild(output: string, warn: (line: string) => void
     const texts = await textsOfRuntime();
     const mistakes = checkTexts(definition, texts);
     if (mistakes.length) throw new Error(mistakes.join("\n"));
-    untranslatedTexts(definition, texts).forEach(warn);
+    [...untranslatedTexts(definition, texts), ...menusWithoutLanguage(definition)].forEach(warn);
     await writeFile(join(output, "definition.json"), `${answer}\n`);
   } finally {
     await miniflare.dispose();

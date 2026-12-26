@@ -40,6 +40,8 @@ export const start = {
     stock: "Stock",
     codes: "Discount codes",
     media: "Pictures and files",
+    menus: "Menus",
+    oldAddresses: "Old addresses",
     people: "People",
     payments: "Payments",
     settings: "Settings",

@@ -1,6 +1,5 @@
-import { toCsv, type Cell } from "@repo/data";
 import { wireMoney } from "@repo/definition/wire";
-import { staffReader } from "@repo/module/runtime";
+import { type Cell, staffReader, toCsv } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";

@@ -7,6 +7,8 @@ import type { RecordName } from "./taking-over.ts";
 /** What somebody buys, and what it costs. */
 export interface Sale {
   readonly title: string;
+  /** What the tax office calls it, for the invoice. */
+  readonly taxCode: string | null;
   readonly amount: { readonly minorUnits: number; readonly currency: string };
   /** What it is made of, which adds up to the amount. Empty if the title says everything. */
   readonly lines: readonly { readonly title: string; readonly minorUnits: number }[];

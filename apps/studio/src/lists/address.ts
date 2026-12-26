@@ -1,7 +1,7 @@
 import type { FieldDefinition } from "@repo/definition";
 import { dayOf, type Clock } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
-import type { Column, FilterValue, ListView } from "@repo/ui";
+import type { Column, FilterValue, ListView, OpenDays } from "@repo/ui";
 import * as z from "zod/mini";
 
 import { addDays, fromLocalInput } from "../format/clock.ts";
@@ -111,8 +111,12 @@ export const withKnownColumns = (
 
 type Where = Record<string, Json>;
 
-const periodDays = (period: string, { timeZone }: Clock) =>
-  isPeriod(period) ? daysOf(period, dayOf(Date.now(), timeZone)) : ([null, null] as const);
+/** The days that somebody chose for a filter, as they are today. */
+export function daysIn(value: FilterValue | undefined, { timeZone }: Clock): OpenDays {
+  if (value && "days" in value) return value.days;
+  const isNamed = value && "period" in value && isPeriod(value.period);
+  return isNamed ? daysOf(value.period, dayOf(Date.now(), timeZone)) : [null, null];
+}
 
 function valueOf(field: FieldDefinition, value: FilterValue, clock: Clock): Json | undefined {
   if ("choices" in value || "picked" in value) {
@@ -125,7 +129,7 @@ function valueOf(field: FieldDefinition, value: FilterValue, clock: Clock): Json
     return chosen.length > 1 ? { in: chosen } : first;
   }
   if ("days" in value || "period" in value) {
-    const [from, until] = "days" in value ? value.days : periodDays(value.period, clock);
+    const [from, until] = daysIn(value, clock);
     if (field.kind === "date")
       return { ...(from !== null && { gte: from }), ...(until !== null && { lte: until }) };
     const midnight = (day: string) =>

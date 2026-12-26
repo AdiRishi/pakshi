@@ -6,6 +6,7 @@ import { collectionClient } from "./data/client.ts";
 import { accessClient, accessSystem } from "./features/access.ts";
 import { accountsClient } from "./features/accounts.ts";
 import { emailClient } from "./features/email.ts";
+import { menusClient } from "./features/menus.ts";
 import { paymentsClient } from "./features/payments.ts";
 import { searchClient } from "./features/search.ts";
 import { shopClient } from "./features/shop.ts";
@@ -25,6 +26,7 @@ export function clientOf(scope: Scope, collections: readonly string[], registry:
   const shop = shopClient(scope);
   const email = emailClient(scope);
   const search = searchClient(scope);
+  const menus = menusClient(scope);
   return {
     data: Object.fromEntries(collections.map((name) => [name, collectionClient(scope, name)])),
     batch: (write: Parameters<typeof runBatch>[2]) => runBatch(scope, collections, write),
@@ -45,6 +47,9 @@ export function clientOf(scope: Scope, collections: readonly string[], registry:
     },
     get search() {
       return definition.search ? search : refuseToRun("search");
+    },
+    get menus() {
+      return definition.menus ? menus : refuseToRun("menus");
     },
     system: {
       get access() {

@@ -124,15 +124,20 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
     const visit = { ...context, visitor, questions, onlyLooks };
     const answered = await runIn(visit, () => handler.fetch(request));
     const response = await leadToOwnPages(request, answered);
+    const isThere = async (page: URL) =>
+      (await runIn(visit, () => handler.fetch(new Request(page, request)))).status !== 404;
     const isRead = request.method === "GET" || request.method === "HEAD";
+    if (madeByPakshi.has(pathname) && !hasOwn(response)) return env.PAKSHI.fetch(request);
     const sameWithoutSlash = isRead ? slashRedirect(request, response) : null;
     if (isRead && (response.status === 404 || sameWithoutSlash)) {
       const { search } = new URL(request.url);
       const moved = await runIn(visit, () => ask("data.find_moved", { path: pathname + search }));
-      if (moved !== null) return movedTo(new URL(moved, origin));
+      // A page wins, and the router sent this on before it knew whether there is one.
+      const hasPage =
+        moved !== null && sameWithoutSlash !== null && (await isThere(sameWithoutSlash));
+      if (moved !== null && !hasPage) return movedTo(new URL(moved, origin));
     }
     if (sameWithoutSlash) return movedTo(sameWithoutSlash);
-    if (madeByPakshi.has(pathname) && !hasOwn(response)) return env.PAKSHI.fetch(request);
     const page = visit.hasNoScripts ? withoutScripts(response) : response;
     const shown = onlyLooks ? asPreview(page, draft) : page;
     return nameVersion(request, env, rememberGuest(visit, shown));

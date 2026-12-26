@@ -15,3 +15,11 @@ export { firstDayKept } from "./values/retain.ts";
 export { isDay, isTimeOfDay } from "./values/time-of-day.ts";
 export { isSigned, newSecret, sha256 } from "./values/secrets.ts";
 export { isEmailAddress, plainDigits } from "./values/written.ts";
+export {
+  isNeverOld,
+  oldPathOf,
+  pathOnSite,
+  readLink,
+  readPlace,
+  withoutQuery,
+} from "./values/places.ts";

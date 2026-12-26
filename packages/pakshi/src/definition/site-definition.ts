@@ -21,6 +21,34 @@ export interface PaymentProvider<C extends Currency = Currency> {
   readonly id: string;
 }
 
+/** One text for every language, or one for each, as in `{ en: "News", fr: "Actualités" }`. */
+export type MenuLabel = string | { readonly [language: string]: string };
+type MenuLinkStart =
+  | {
+      /** A `single()` that has a path. It is left out until staff publish it. */
+      page: string;
+      /** Without it, the title of the page. */
+      label?: MenuLabel;
+    }
+  | {
+      /** An address of the site. With a language in it, write "/$language/news". */
+      path: `/${string}`;
+      label: MenuLabel;
+    };
+/** A menu that staff arrange. */
+export interface Menu {
+  /** What staff read, such as "Main menu". */
+  label: string;
+  /**
+   * What is in it until staff change it for the first time, with at most two levels. They can go back
+   * to this at any time.
+   */
+  default?: readonly (
+    | (MenuLinkStart & { items?: readonly MenuLinkStart[] })
+    | { label: MenuLabel; items: readonly MenuLinkStart[] }
+  )[];
+}
+
 /**
  * The colours and the fonts of your stylesheet, for the pages that Pakshi serves. If a colour can't be
  * read on the background, Pakshi makes it darker or lighter.
@@ -64,8 +92,8 @@ export interface SiteDefinition {
   payments?: {
     /** Who collects each currency, as in `{ INR: "razorpay", GBP: "stripe" }`. Another company needs a provider from `definePaymentProvider` in `@pakshi/module` or a package that uses it. */
     currencies: { readonly [C in Currency]?: "stripe" | "razorpay" | "mips" | PaymentProvider };
-    /** Prices include it. Receipts show it. */
-    tax?: { name: string; percent: number; number: string };
+    /** Prices include it, and every payment gets an invoice. Staff write the legal name and the tax number in Studio, so neither stands here. */
+    tax?: { name: string; percent: number };
   };
   /** A catalogue with stock, a cart, discounts, delivery and orders. Adds `site.shop`. Needs `payments`. */
   shop?: {
@@ -82,6 +110,10 @@ export interface SiteDefinition {
    * field can be in it: the entry is then found, and its words stay hidden.
    */
   search?: { readonly [collection: string]: readonly string[] };
+  /**
+   * Menus that staff arrange in Studio, as in `{ main: { label: "Main menu" } }`. Adds `site.menus`.
+   */
+  menus?: { readonly [name: string]: Menu };
   /**
    * Pakshi serves pages for signing in (/pakshi/sign-in), the visitor's payments and details
    * (/pakshi/account), paying, and the address and delivery of an order. To use a page of your own,

@@ -116,7 +116,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
     leftBehind:
       client && site?.label && !isInCharge
         ? yield* client.leftBehind(build.definition)
-        : { values: [], keptUntil: 0 },
+        : { values: [], remarks: [], keptUntil: 0 },
   };
   return plan;
 });

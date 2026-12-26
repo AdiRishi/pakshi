@@ -1,5 +1,6 @@
 import type {
   Ai,
+  BrowserRun,
   DurableObjectLocationHint,
   DurableObjectNamespace,
   Fetcher,
@@ -28,6 +29,8 @@ export interface Bound {
   readonly JOBS?: JobQueue;
   /** Workers AI. A local Runtime has none, so it looks only for words and listens to nothing. */
   readonly AI?: Ai;
+  /** Cloudflare Browser Run, which makes the PDFs of invoices. */
+  readonly BROWSER?: BrowserRun;
   /** Vectorize, on a site with a search. */
   readonly VECTORS?: Vectorize;
   /** How long a site on Pakshi Cloud may let the AI listen to recordings. */

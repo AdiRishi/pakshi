@@ -73,6 +73,7 @@ export const runtimeBindings = ({
     FILES: { type: "r2_bucket", bucket_name: bucket },
     IMAGES: { type: "images" },
     AI: { type: "ai" },
+    BROWSER: { type: "browser" },
     [studioBinding]: { type: "assets" },
     ...(searchIndex !== null && { VECTORS: { type: "vectorize", index_name: searchIndex } }),
     [addressBinding]: { type: "plain_text", text: address },

@@ -32,6 +32,7 @@ export const advice = {
   email: 'Add email: { from: "hello@your-domain.example" } to defineSite in src/site.ts.',
   search:
     'Add search: { articles: ["title", "body"] } to defineSite in src/site.ts, with the collections and fields to look in.',
+  menus: 'Add menus: { main: { label: "Main menu" } } to defineSite in src/site.ts.',
   createContent:
     "Only staff write content, in Studio. If your code writes this, make the collection with records().",
   changeContent:

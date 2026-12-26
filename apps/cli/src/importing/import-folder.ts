@@ -11,6 +11,7 @@ import { checkAll, refuseMistakes, slugsOf } from "./check.ts";
 import { convertEntry, type Converted, type Target } from "./convert.ts";
 import { type ImportFile, lookAtFile, openFile } from "./files.ts";
 import { inGroups } from "./groups.ts";
+import { withoutTwins } from "./old-addresses.ts";
 import { type NamedEntry, readFolder } from "./read-folder.ts";
 import { readTable } from "./read-table.ts";
 import type { FileField } from "./values.ts";
@@ -136,7 +137,8 @@ export const importFolder = Effect.fn("importFolder")(function* (
   const staff = createStaffClient({ send });
   const opened = yield* ask(() => staff.call("import.open", { collection }));
   const target: Target = { ...opened, collection, now: yield* Clock.currentTimeMillis };
-  const { entries, mistakes } = yield* readEntries(folder, target);
+  const { entries: written, mistakes } = yield* readEntries(folder, target);
+  const { entries, leftOut } = withoutTwins(written);
   yield* report(`Checking ${count(entries.length)}`);
   const files = yield* lookAtFiles(folder, target, entries);
   const all = findOut(target, entries, files);
@@ -145,17 +147,15 @@ export const importFolder = Effect.fn("importFolder")(function* (
     ({ plan, isPublished }) =>
       publish && target.made !== "records" && plan !== "left" && !(plan === "same" && isPublished),
   );
-  yield* refuseMistakes([
-    ...mistakes,
-    ...(yield* checkAll(
-      staff,
-      target,
-      all.map(({ converted }) => converted),
-      new Set([...toSave, ...toPublish].map(({ converted }) => converted)),
-      files,
-      publish,
-    )),
-  ]);
+  const checked = yield* checkAll(
+    staff,
+    target,
+    all.map(({ converted }) => converted),
+    new Set([...toSave, ...toPublish].map(({ converted }) => converted)),
+    files,
+    publish,
+  );
+  yield* refuseMistakes([...mistakes, ...checked.mistakes]);
   const left = new Set(all.flatMap((one) => (one.plan === "left" ? [one.converted.name] : [])));
 
   if (!dryRun) {
@@ -248,5 +248,6 @@ export const importFolder = Effect.fn("importFolder")(function* (
     same: namesOf(all.filter(({ plan }) => plan === "same")),
     left: [...left],
     published: namesOf(toPublish),
+    remarks: [...leftOut, ...checked.remarks],
   };
 });
