@@ -1,10 +1,22 @@
-import { contract, hook, operation } from "@repo/module/contract";
+import { contract, hook, operation, siteListing, sitePageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-const who = { modules: true } as const;
+import { By, Row } from "./row.ts";
 
 const EntryName = Schema.Struct({ collection: Schema.String, id: Schema.String });
 export type EntryName = typeof EntryName.Type;
+
+const reads = { who: { modules: true }, reads: true } as const;
+const collection = Schema.String;
+const ids = Schema.Array(Schema.String);
+/** `null` on a site with one language. */
+const language = Schema.NullOr(Schema.String);
+
+/** A paragraph, or a line of subtitles with the second when it is said. */
+const Line = Schema.Struct({ at: Schema.NullOr(Schema.Finite), text: Schema.String });
+export type Line = typeof Line.Type;
+const FieldText = Schema.Struct({ field: Schema.String, lines: Schema.Array(Line) });
+export type FieldText = typeof FieldText.Type;
 
 /**
  * What visitors can read now, for a module that finds it in another way or keeps something of its
@@ -12,17 +24,57 @@ export type EntryName = typeof EntryName.Type;
  */
 export const published = contract("published", {
   operations: {
+    find: operation({
+      says: "One entry as `data.get` finds it, also a draft that this browser previews.",
+      input: { collection, by: By, language },
+      output: Schema.NullOr(Row),
+      ...reads,
+    }),
+    list: operation({
+      says: "A page of entries as `data.list` answers, the newest first.",
+      input: { collection, language, ...siteListing },
+      output: Schema.Struct(sitePageOf(Row)),
+      ...reads,
+    }),
+    read: operation({
+      says: "The entries as a list shows them, by their ID. One that isn't published is left out.",
+      input: { collection, ids, language, currency: Schema.optional(Schema.String) },
+      output: Schema.Record(Schema.String, Row),
+      ...reads,
+    }),
+    texts: operation({
+      says: "What the entries say in these fields. There is one for each language that they are published in.",
+      input: {
+        collection,
+        ids,
+        fields: Schema.Array(Schema.String),
+        languages: Schema.Array(Schema.String),
+      },
+      output: Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          language: Schema.String,
+          fields: Schema.Array(FieldText),
+        }),
+      ),
+      ...reads,
+    }),
     items: operation({
       says: "The items in a list of these entries, in any language. An entry that isn't published is left out.",
       input: {
-        collection: Schema.String,
+        collection,
         /** The name of a field with `list`. */
         list: Schema.String,
-        ids: Schema.Array(Schema.String),
+        ids,
       },
       output: Schema.Array(Schema.Struct({ entry: Schema.String, item: Schema.String })),
-      who,
-      reads: true,
+      ...reads,
+    }),
+    ids: operation({
+      says: "The IDs of all entries of a collection that are published in some language.",
+      input: { collection },
+      output: ids,
+      ...reads,
     }),
   },
   hooks: {

@@ -1,9 +1,8 @@
-import { Published } from "@repo/data";
-import type { Row } from "@repo/data/contract";
+import { published, type Row } from "@repo/data/contract";
 import { categoriesCollection, productsCollection } from "@repo/definition";
 import { WireImage, WireMoney, WireText } from "@repo/definition/schema";
 import { wireMoney } from "@repo/definition/wire";
-import { Call } from "@repo/module/runtime";
+import { ask, Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -61,11 +60,14 @@ export const presentProducts = Effect.fnUntraced(function* (
   language: string | null,
 ) {
   const { currency, fields, path } = yield* shopOfSite;
-  const published = yield* Published;
   const products = yield* Effect.forEach(rows, productOf);
   const free = yield* freeStock(products.flatMap(({ variants }) => variants.map(({ id }) => id)));
   const named = [...new Set(products.flatMap(({ categoryIds }) => categoryIds ?? []))];
-  const categories = yield* published.read(categoriesCollection, named, language);
+  const categories = yield* ask(published, "read", {
+    collection: categoriesCollection,
+    ids: named,
+    language,
+  });
 
   return yield* Effect.forEach(products, (product, index) =>
     Effect.gen(function* () {
@@ -74,7 +76,7 @@ export const presentProducts = Effect.fnUntraced(function* (
       const own = [...Object.keys(fields), ...(path === undefined ? [] : ["url", "seo"])];
       // One that isn't published in this language has no name to show.
       const theirs = (categoryIds ?? [])
-        .map((one) => categories.get(one))
+        .map((one) => categories[one])
         .filter((one) => one !== undefined);
       return {
         ...Object.fromEntries(own.map((name) => [name, row[name] ?? null])),
@@ -119,14 +121,17 @@ export const offeredBy = Effect.fnUntraced(function* (
   products: readonly string[],
   language: string,
 ) {
-  const published = yield* Published;
   const { languages } = (yield* Call).release.definition;
   const rows: Row[] = [];
   let missing = [...new Set(products)];
   for (const one of new Set([language, ...languages])) {
-    const found = yield* published.read(productsCollection, missing, one);
-    rows.push(...found.values());
-    missing = missing.filter((id) => !found.has(id));
+    const found = yield* ask(published, "read", {
+      collection: productsCollection,
+      ids: missing,
+      language: one,
+    });
+    rows.push(...Object.values(found));
+    missing = missing.filter((id) => !Object.hasOwn(found, id));
   }
   return new Map(
     (yield* Effect.forEach(rows, productOf)).flatMap(({ id, title, images, variants }) =>

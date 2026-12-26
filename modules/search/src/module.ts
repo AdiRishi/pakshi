@@ -1,7 +1,13 @@
-import type { Published } from "@repo/data";
 import { published } from "@repo/data/contract";
 import { calls } from "@repo/module/contract";
-import { answerTo, Database, inModule, Jobs, type Module } from "@repo/module/runtime";
+import {
+  answerTo,
+  Database,
+  inModule,
+  Jobs,
+  type Module,
+  type Modules,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -14,7 +20,7 @@ import { indexTables, migrations } from "./indexing/tables.ts";
 import { work, workJob } from "./indexing/work.ts";
 
 const SearchJobs = calls(workJob);
-type Services = Database | SearchIndex | Published | Jobs;
+type Services = Database | SearchIndex | Modules | Jobs;
 
 /** Finds what staff have published, by its meaning and by its words. */
 export const searchModule: Module<Services> = {
@@ -59,5 +65,5 @@ const JobsLayer = SearchJobs.toLayer(
   })),
 );
 
-/** Needs `SearchIndex` and `Published`. */
+/** Needs `SearchIndex`. */
 export const searchLayer = Layer.mergeAll(CallsLayer, JobsLayer);

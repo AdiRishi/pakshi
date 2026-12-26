@@ -1,4 +1,4 @@
-import { orRefuse, Published } from "@repo/data";
+import { orRefuse } from "@repo/data";
 import { type EntryName, published, type Row } from "@repo/data/contract";
 import { productsCollection, type Fields, type SiteDefinition } from "@repo/definition";
 import { WireDate } from "@repo/definition/schema";
@@ -6,6 +6,7 @@ import { keyOf, textOf } from "@repo/fields";
 import { call } from "@repo/module/contract";
 import { ask, Call, Database, isOneOf, Jobs, letOthersIn } from "@repo/module/runtime";
 import { wordsOf } from "@repo/search";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -88,6 +89,9 @@ export const writeTerms = Effect.fn("shop.writeTerms")(function* () {
   while (yield* again(writeSome)) yield* letOthersIn;
 });
 
+/** A value of a statement can have 2 MB. */
+const listedAtOnce = 10_000;
+
 /** Puts every product on the list if a release finds them by other texts, or by none. */
 export const renewTerms = Effect.fnUntraced(function* ({ shop, languages }: SiteDefinition) {
   const { sql, batch } = yield* Database;
@@ -98,10 +102,13 @@ export const renewTerms = Effect.fnUntraced(function* ({ shop, languages }: Site
   const madeFor = JSON.stringify(shop ? [languages, own] : null);
   const [made] = yield* sql<{ what: string }>`SELECT what FROM shop_terms_made_for`;
   if (made?.what === madeFor) return;
+  const products = shop ? yield* ask(published, "ids", { collection: productsCollection }) : [];
   const renewed = shop
     ? [
-        sql`INSERT OR REPLACE INTO shop_changed (product)
-          SELECT id FROM (${yield* (yield* Published).names(productsCollection)})`,
+        ...Arr.chunksOf(products, listedAtOnce).map(
+          (some) => sql`INSERT OR REPLACE INTO shop_changed (product)
+            SELECT value FROM json_each(${JSON.stringify(some)})`,
+        ),
         yield* (yield* Jobs).save(termsJob, {}, { key: "changes" }),
       ]
     : [sql`DELETE FROM shop_terms`];
@@ -115,15 +122,15 @@ export const renewTerms = Effect.fnUntraced(function* ({ shop, languages }: Site
 /** Whether there may be more. */
 const writeSome = Effect.gen(function* () {
   const { sql, batch, guard } = yield* Database;
-  const published = yield* Published;
   const { languages } = (yield* Call).release.definition;
   const waiting = yield* sql<{ number: number; product: string }>`
     SELECT number, product FROM shop_changed ORDER BY number LIMIT ${atOnce}`;
   if (!waiting.length) return false;
   const products = waiting.map(({ product }) => product);
   const found = yield* Effect.forEach(languages, (language) =>
-    Effect.flatMap(published.read(productsCollection, products, language), (rows) =>
-      Effect.forEach([...rows.values()], (row) => describe(row, language)),
+    Effect.flatMap(
+      ask(published, "read", { collection: productsCollection, ids: products, language }),
+      (rows) => Effect.forEach(Object.values(rows), (row) => describe(row, language)),
     ),
   );
   const numbers = JSON.stringify(waiting.map(({ number }) => number));

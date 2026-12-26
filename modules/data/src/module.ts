@@ -42,8 +42,7 @@ import { publishDue, publishJob } from "./publishing/schedule.ts";
 import { get } from "./reading/get.ts";
 import { count, list } from "./reading/list.ts";
 import { findMoved } from "./reading/moved.ts";
-import { publishedModule } from "./reading/published-module.ts";
-import { Published } from "./reading/published.ts";
+import { publishedModule } from "./reading/published.ts";
 import { forgetJob, forgetSome } from "./retaining.ts";
 import { Collections } from "./schema/collections.ts";
 import { foldEmails } from "./schema/emails.ts";
@@ -158,11 +157,7 @@ const JobsLayer = DataJobs.toLayer(
   })),
 );
 
-/** Answers the calls and jobs, and gives `Records`, `Published` and `Collections` to other modules. */
-export const dataLayer = Layer.mergeAll(
-  CallsLayer,
-  staffHandlers,
-  importHandlers,
-  JobsLayer,
-  Published.layer,
-).pipe(Layer.provideMerge(Collections.layer));
+/** Answers the calls and jobs, and gives `Collections` to other modules. */
+export const dataLayer = Layer.mergeAll(CallsLayer, staffHandlers, importHandlers, JobsLayer).pipe(
+  Layer.provideMerge(Collections.layer),
+);

@@ -2,7 +2,7 @@ import type { Access } from "@repo/access";
 import { accessModule } from "@repo/access/runtime";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { accountsModule, rateLimitModule } from "@repo/accounts/runtime";
-import type { Collections, Published } from "@repo/data";
+import type { Collections } from "@repo/data";
 import { dataModule } from "@repo/data/runtime";
 import type { Email } from "@repo/email";
 import { type Delivery, emailModule } from "@repo/email/runtime";
@@ -63,7 +63,6 @@ type Services =
   | Studio
   | WorkersAi
   | Collections
-  | Published
   | Providers
   | SearchIndex;
 
