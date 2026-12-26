@@ -1,6 +1,7 @@
 import { countPasskeyOwners, linkForAccount } from "@repo/accounts/runtime";
 import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import { DeploymentApi } from "@repo/definition/deployment-api";
+import { listGivenUp } from "@repo/kernel";
 import { keepReleases } from "@repo/module/host";
 import { Refusal } from "@repo/module/runtime";
 import { disconnectProviders } from "@repo/payments/runtime";
@@ -81,6 +82,14 @@ const removeStaff = Effect.fnUntraced(function* (emails: readonly string[]) {
 export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment", (calls) =>
   calls
     .handle("status", () => status)
+    .handle("problems", () =>
+      calling({ actor: "business" }, listGivenUp(modules)).pipe(
+        // Before the first release is live there is none.
+        Effect.catchTag("Refusal", () => Effect.succeed([])),
+        Effect.map((problems) => ({ problems })),
+        orRefuse,
+      ),
+    )
     .handle("switchRuntime", ({ payload }) => switchRuntime(payload.to))
     .handle("leftBehind", ({ payload }) => leftBehind(payload))
     .handle("prepare", ({ payload }) =>

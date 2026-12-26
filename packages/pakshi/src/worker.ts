@@ -33,10 +33,10 @@ export { endHandlers, startHandlers } from "./handlers/loading.ts";
 export { connect, serve } from "./page/connect.ts";
 export {
   findFunction,
+  prepareRouter,
   watchFunction,
   watchRequest,
   watchRouter,
-  withHeads,
 } from "./worker/tanstack.ts";
 
 /** What a deployment gives to the site's Worker, beside one text for each of its secrets. */

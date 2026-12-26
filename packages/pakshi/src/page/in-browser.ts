@@ -1,5 +1,5 @@
 import type { InputsOfForm } from "@repo/definition";
-import { cameFromHeader } from "@repo/definition/wire";
+import { cameFromHeader, pageHeader } from "@repo/definition/wire";
 import type { ValueObject } from "@repo/module/site";
 import { isRedirect, type AnyRouter } from "@tanstack/react-router";
 
@@ -21,10 +21,16 @@ interface ServerFunction {
   (options: {
     readonly data: ValueObject | FormData;
     readonly headers?: HeadersInit;
+    readonly fetch?: typeof fetch;
   }): Promise<Returned>;
   readonly url: string;
 }
 type FindRouter = () => AnyRouter | Promise<AnyRouter>;
+
+/** The page that the data is for, which the browser may still be on its way to. */
+const pageOf = ({ latestLocation }: AnyRouter) => ({
+  [pageHeader]: new URL(latestLocation.publicHref, location.href).href,
+});
 
 /**
  * The page that the visitor leaves, for a query of the next one. The browser already names that one
@@ -36,14 +42,21 @@ function pageBefore({ state: { resolvedLocation } }: AnyRouter) {
   return before === undefined || before === href ? {} : { [cameFromHeader]: before };
 }
 
+/**
+ * Chromium keeps a request back while another one asks at the same address, in case the answer can be
+ * kept. That one can be for a page in the language that the visitor has just left.
+ */
+const fetchAtOnce: typeof fetch = (input, init) => fetch(input, { ...init, cache: "no-store" });
+
 /** A query, as the browser has it. */
 export function query(serverFunction: ServerFunction, findRouter: FindRouter) {
   followRedirects(findRouter);
   const read = async (input: ValueObject = {}) => {
     const data = pack(input);
     if (data instanceof FormData) throw new Error("A query takes no file. Use an action.");
-    const headers = pageBefore(await findRouter());
-    const sent = await serverFunction({ data, headers });
+    const router = await findRouter();
+    const headers = { ...pageOf(router), ...pageBefore(router) };
+    const sent = await serverFunction({ data, headers, fetch: fetchAtOnce });
     if (sent instanceof Response) return saveFile(sent);
     // SAFETY: `serve` answers a query in no other form.
     const { answer, heads } = sent as Shown;
@@ -93,7 +106,10 @@ export function action(serverFunction: ServerFunction, findRouter: FindRouter) {
     };
     let sent: Returned;
     try {
-      sent = await serverFunction({ data: data instanceof FormData ? data : pack(data) });
+      sent = await serverFunction({
+        data: data instanceof FormData ? data : pack(data),
+        headers: pageOf(router),
+      });
     } catch (error) {
       if (!isRedirect(error)) {
         console.error(error);
@@ -135,8 +151,9 @@ export function action(serverFunction: ServerFunction, findRouter: FindRouter) {
     const data = new FormData();
     data.set(parts.comeBack, forWhom);
     try {
+      const headers = pageOf(await findRouter());
       // SAFETY: `serve` answers this in no other form.
-      return (await serverFunction({ data })) as ComeBack;
+      return (await serverFunction({ data, headers })) as ComeBack;
     } catch {
       return { goesOn: false, message: connectionBroke() };
     }

@@ -1,4 +1,4 @@
-import { LeftBehindSchema } from "@repo/definition/deployment-api";
+import { GivenUp, LeftBehindSchema } from "@repo/definition/deployment-api";
 import { placeNames } from "@repo/definition/hosting";
 import { strictly } from "@repo/definition/schema";
 import { BuildId, BuildManifest } from "@repo/deploy/shared";
@@ -112,6 +112,15 @@ const project = HttpApiGroup.make("project")
       NeedsRole,
       "deployer",
     ),
+    /**
+     * What Pakshi has given up in the live site, or `null` if its Runtime couldn't say. It isn't in
+     * `status`, because a deployment asks for that every second.
+     */
+    HttpApiEndpoint.get("problems", "/problems", {
+      params,
+      success: Schema.Struct({ problems: Schema.NullOr(Schema.Array(GivenUp)) }),
+      error: [Refused, NotNow],
+    }).annotate(NeedsRole, "deployer"),
     /** `offerBuild` in `cloud/projects`. */
     HttpApiEndpoint.post("offer", "/builds", {
       params,

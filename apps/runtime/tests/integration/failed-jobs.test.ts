@@ -1,15 +1,19 @@
 import { expect, it } from "vitest";
 
+import { rows } from "../support/database.ts";
 import {
   advanceTo,
+  askAsSite,
   handlersSeen,
   onSite,
   openAsColleague,
   openAsOwner,
   openSite,
+  readEmails,
   settle,
   siteOf,
 } from "../support/studio.ts";
+import { openDeployer } from "./deployer.ts";
 
 it("lets staff try again what Pakshi has given up, or dismiss it", async () => {
   const start = new Date(Date.now() + 3_600_000);
@@ -43,6 +47,7 @@ it("lets staff try again what Pakshi has given up, or dismiss it", async () => {
 const event = "form.submitted";
 const heardBy = (...names: readonly string[]) =>
   siteOf({
+    roles: { helper: { label: "Helper", can: ["enquiries.edit"] } },
     collections: { enquiries: { made: "form", fields: { town: { kind: "text" } } } },
     handlers: {
       events: names.map((name) => ({ event, name })),
@@ -56,18 +61,20 @@ async function submit() {
   const body = new FormData();
   body.set("pakshi.opened", String(Date.now() - 60_000));
   body.set("town", "Leeds");
-  await onSite("/pakshi/forms/enquiries", {
+  const response = await onSite("/pakshi/forms/enquiries", {
     method: "POST",
     body,
     headers: { Origin: "https://site.example", Accept: "application/json" },
   });
+  expect(response.status).toBe(200);
 }
+const hour = 3_600_000;
 
 it("runs only the handler of an event again that failed, and names it for staff", async () => {
   await openSite(heardBy("broken", "Tell the desk"));
   const owner = await openAsOwner();
   await submit();
-  await advanceTo(Date.now() + 7 * 3_600_000);
+  await advanceTo(Date.now() + 7 * hour);
 
   const seen = (await handlersSeen()).filter((handler) => handler.startsWith("event:"));
   expect(seen.filter((handler) => handler === `event:${event}:Tell the desk`)).toHaveLength(1);
@@ -93,4 +100,154 @@ it("gives up at once what waited for a handler that has another name now, and sa
       failedJobs: expect.objectContaining({ canRunAgain: false }),
     }),
   );
+});
+
+it("writes to whoever can do something about each kind of problem, over three days", async () => {
+  const start = new Date().setUTCHours(32, 0, 0, 0);
+  const at = (days: number, hours: number, minutes = 0) =>
+    start + ((days - 1) * 24 + hours - 8) * hour + minutes * 60_000;
+  const { handlers, collections } = heardBy("broken");
+  await openSite(
+    siteOf({
+      timeZone: "UTC",
+      roles: {
+        writer: { label: "Writer", can: ["articles.publish"] },
+        till: { label: "Till", can: ["payments.record"] },
+      },
+      collections: {
+        ...collections,
+        articles: {
+          made: "content",
+          path: "/news/$slug",
+          fields: { title: { kind: "text" }, slug: { kind: "slug", from: "title" } },
+        },
+      },
+      payments: { currencies: { GBP: "stripe" } },
+      handlers: { ...handlers, workflows: [{ name: "follow-up", input: {} }] },
+    }),
+  );
+  await advanceTo(start);
+  const olga = await openAsOwner("Olga");
+  const wes = await openAsColleague(olga, "Wes", "writer");
+  await openAsColleague(olga, "Till", "till");
+  let seen = (await readEmails()).length;
+  /** Who got which problems until then. */
+  const toldUntil = async (time: number) => {
+    await advanceTo(time);
+    const emails = (await readEmails()).slice(seen);
+    seen += emails.length;
+    return emails
+      .filter(({ subject }) => subject.endsWith("something went wrong"))
+      .map(({ to, text }) => ({
+        to: to.replace("@site.example", ""),
+        about: ['"broken" failed', '"follow-up" failed', "Storm", "Membership"].filter((title) =>
+          text.includes(title),
+        ),
+        text,
+      }));
+  };
+  const save = (id: string, title: string, revision: string | null) =>
+    wes.call("content.save_draft", {
+      collection: "articles",
+      id,
+      language: "en",
+      values: { title, slug: "storm" },
+      seo: null,
+      revision,
+    });
+
+  // A handler fails for three visitors. Pakshi gives up after almost six hours.
+  for (const _ of [1, 2, 3]) await submit();
+  expect(await toldUntil(at(1, 13))).toEqual([]);
+  const first = await toldUntil(at(1, 14));
+  expect(first).toMatchObject([{ to: "olga", about: ['"broken" failed'] }]);
+  expect(first[0]?.text).toContain("This happened 3 times, first on");
+
+  // Another kind goes out as soon as an hour has passed.
+  const ended = await askAsSite(
+    "workflows.failed",
+    {
+      workflow: "follow-up",
+      id: "run",
+      from: null,
+      error: "Asha is gone",
+      refusal: { code: "invalid", says: "Asha Patel has a place already." },
+    },
+    null,
+  );
+  expect(ended.status).toBe(200);
+  expect(await toldUntil(at(1, 14, 30))).toEqual([]);
+  expect(await toldUntil(at(1, 15))).toMatchObject([{ to: "olga", about: ['"follow-up" failed'] }]);
+
+  // A planned page can't go online, and the writer can do something about that.
+  const taken = await save("first", "The first one", null);
+  await wes.call("content.publish", {
+    collection: "articles",
+    id: "first",
+    languages: ["en"],
+    revision: taken.revision,
+  });
+  const storm = { collection: "articles", id: "storm" };
+  const { revision } = await save("storm", "Storm", null);
+  await wes.call("content.schedule", { ...storm, languages: ["en"], at: at(1, 18), revision });
+  await submit();
+  expect(await toldUntil(at(1, 19))).toMatchObject([
+    { to: "olga", about: ["Storm"] },
+    { to: "wes", about: ["Storm"] },
+  ]);
+
+  // The bank of a buyer takes the money back in the evening. Pakshi asks the provider at night.
+  const { ok: sale } = await (
+    await askAsSite(
+      "payments.start",
+      {
+        title: "Membership",
+        amount: { $money: [2000, "GBP"] },
+        returnTo: "/thanks",
+        cameFrom: "/",
+        taxCode: null,
+        times: null,
+        metadata: {},
+        buyer: { name: null, email: "asha@example.com", place: null },
+        creates: null,
+        opens: null,
+        until: null,
+        every: null,
+        first: null,
+        for: null,
+        once: null,
+      },
+      null,
+    )
+  ).json<{ ok: { url: string } }>();
+  await (
+    await openDeployer()
+  ).post("/simulation/pay", JSON.stringify({ url: sale.url, outcome: "paid" }));
+  await settle();
+  await rows(`INSERT INTO pretend_bank (kind, id, value)
+    SELECT 'refund', 'dispute', json_object('id', 'dispute', 'payment', 'checkout/' || id,
+      'minorUnits', 2000, 'currency', 'GBP', 'why', 'dispute', 'ours', json('false'),
+      'at', ${at(1, 19)}, 'fails', json('false'), 'decided', NULL)
+    FROM pretend_bank WHERE kind = 'checkout'`);
+  const page = await wes.call("content.open", storm);
+  await save("storm", "Storm on Friday", page.state?.revision ?? null);
+  expect(await toldUntil(at(2, 4))).toMatchObject([
+    { to: "olga", about: ["Membership"] },
+    { to: "till", about: ["Membership"] },
+  ]);
+
+  // The handler failed again in the first night. That waits until about a day after the first email.
+  expect(await toldUntil(at(2, 12))).toEqual([]);
+  expect(await toldUntil(at(2, 14))).toMatchObject([{ to: "olga", about: ['"broken" failed'] }]);
+  expect(await toldUntil(at(3, 24))).toEqual([]);
+
+  // Whoever deploys reads what failed, and nothing about a visitor.
+  const answer = await (await (await openDeployer()).get("/deploy/problems")).text();
+  expect(JSON.parse(answer)).toMatchObject({
+    problems: [
+      { what: `event:${event}:broken`, count: 4, request: expect.any(String) },
+      { what: "workflow:follow-up", count: 1 },
+    ],
+  });
+  expect(answer).not.toContain("Asha");
 });
