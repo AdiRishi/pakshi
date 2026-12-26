@@ -11,13 +11,19 @@ import { isTheirs } from "../rules/purchase.ts";
 import { payUrl } from "../starting/addresses.ts";
 import { currentPerson } from "../starting/people.ts";
 import { nameOf } from "../starting/sale.ts";
-import { presentPayment, presentPayments, presentSubscription } from "./present.ts";
-import { mayAsk, mayRead, owns } from "./theirs.ts";
+import {
+  asPaidByAnother,
+  presentPayment,
+  presentPayments,
+  presentSubscription,
+} from "./present.ts";
+import { hasPaid, mayAsk, owns } from "./theirs.ts";
 
 export const getPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof payments, "get">) {
   const payment = yield* (yield* Books).payments.one(id);
-  if (!payment || !(yield* mayRead(payment))) return null;
-  return yield* presentPayment(payment);
+  if (!payment) return null;
+  if ((yield* mayAsk)(payment)) return yield* presentPayment(payment);
+  return (yield* hasPaid(payment)) ? asPaidByAnother(yield* presentPayment(payment)) : null;
 });
 
 /**
@@ -36,9 +42,7 @@ export const listPayments = Effect.fnUntraced(function* ({
   const presented = yield* presentPayments(payments);
   return presented.map((shown, index) => {
     const payment = payments[index];
-    if (visitor === null || (payment && mine(payment))) return shown;
-    const { id: name, title, amount, status, refunded, paidAt } = shown;
-    return { id: name, title, amount, status, refunded, paidAt, buyer: null };
+    return visitor === null || (payment && mine(payment)) ? shown : asPaidByAnother(shown);
   });
 });
 

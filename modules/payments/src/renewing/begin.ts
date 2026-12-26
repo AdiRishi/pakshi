@@ -13,6 +13,8 @@ import { take, totalOf } from "../rules/money.ts";
 import { decide } from "../rules/taking-over.ts";
 import { NotAsAgreed } from "../settling/not-as-agreed.ts";
 import { siteTimeZone } from "../site.ts";
+import { needsAccount } from "../starting/buyer.ts";
+import { saleOf } from "../starting/sale.ts";
 import { changeAccess, endAccess, giveAccess } from "./access.ts";
 import { periodOf, periodUntilReplaced, periodWhileCharging } from "./calendar.ts";
 import { saveNewSubscription, saveSubscription } from "./saving.ts";
@@ -73,6 +75,16 @@ const stoppedBy = Effect.fnUntraced(function* (
 });
 
 /**
+ * After a restore, nobody may know who bought a plan. Then nobody could be told of the next charge or
+ * stop it, or the plan opens nothing for whoever is charged.
+ */
+const mayRenew = Effect.fnUntraced(function* (payment: Payment, collector: Collector | null) {
+  if (payment.accountId !== null) return true;
+  if (payment.buyerEmail === null) return false;
+  return !(collector?.method && (yield* needsAccount(saleOf(payment))));
+});
+
+/**
  * Starts the plan that a payment is the first one of, or writes down that it starts later. The older
  * plans that it replaces stop with it.
  */
@@ -115,7 +127,7 @@ export const beginPlan = Effect.fnUntraced(function* (
     language: payment.language,
     returnTo: payment.returnTo,
     state: waits ? "waiting" : "active",
-    renews: true,
+    renews: yield* mayRenew(payment, collector),
     startsAt: deal.starts,
     countedFrom: waits ? deal.starts : deal.calendar.from,
     periods: waits ? 0 : deal.calendar.periods,

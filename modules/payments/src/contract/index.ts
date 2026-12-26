@@ -49,7 +49,7 @@ export const Payment = Schema.Struct({
   renewal: Schema.Boolean,
 });
 export type Payment = typeof Payment.Type;
-/** What somebody else paid for the same record. */
+/** What another one bought or paid. */
 const PaidByAnother = Schema.Struct({ ...paid, buyer: Schema.Null });
 
 /** An order of the shop, and the payment that something happens to. */
@@ -95,7 +95,7 @@ export const payments = contract("payments", {
     get: operation({
       says: "One payment. A visitor finds only what is theirs or what they paid for somebody else.",
       input: { id: Schema.String },
-      output: Schema.NullOr(Payment),
+      output: Schema.NullOr(Schema.Union([Payment, PaidByAnother])),
       who: byVisitor,
       reads: true,
     }),
