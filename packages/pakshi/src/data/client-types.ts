@@ -171,6 +171,24 @@ interface OwnRecords<
 type LinkKey<F extends Fields> = {
   [K in keyof F]: F[K] extends { kind: "privateLink" } ? { readonly [Q in K]: string } : never;
 }[keyof F];
+/** Records without an owner that name their readers. */
+interface SharedRecords<D extends Collections, N extends keyof D, All, L, Cur> extends Reads<
+  D,
+  N,
+  "visitor",
+  All,
+  L,
+  false,
+  Cur
+> {
+  readonly left: LeftOf<D[N]>;
+  readonly create: Wrong<OnlyBusinessWrites<N>>;
+  readonly update: Wrong<OnlyBusinessWrites<N>>;
+  readonly upsert: Wrong<OnlyBusinessWrites<N>>;
+  readonly delete: Wrong<OnlyBusinessWrites<N>>;
+}
+type OnlyBusinessWrites<N> =
+  `${N & string} has no owner, so only the business writes its records. Use site.system.data.${N & string}. Add owned: true if each one belongs to the visitor who made it.`;
 type OnlyBusiness<N> =
   `${N & string} has no owner, so only the business reaches its records. Use site.system.data.${N & string}, and return only what this visitor may see. Add owned: true if each one belongs to the visitor who made it.`;
 /** What a page can do with records that aren't the visitor's: ask how many places are left. */
@@ -204,9 +222,11 @@ type VisitorsClient<
   ? Unavailable<Say<"formsAreRead">>
   : O extends true
     ? OwnRecords<D, N, F, All, L, PricedIn<D>>
-    : [LinkKey<F>] extends [never]
-      ? OthersRecords<D[N], N>
-      : LinkClient<D, N, F, All, L, PricedIn<D>>;
+    : D[N] extends { readonly shared: true }
+      ? SharedRecords<D, N, All, L, PricedIn<D>>
+      : [LinkKey<F>] extends [never]
+        ? OthersRecords<D[N], N>
+        : LinkClient<D, N, F, All, L, PricedIn<D>>;
 
 export type DataClient<D extends Collections, A extends Actor, Account, L, Needs> = {
   readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>

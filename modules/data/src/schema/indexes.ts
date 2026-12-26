@@ -26,7 +26,7 @@ export const placeFields = ({ max, per = [] }: CapacityRule) => [
  */
 export function indexesOf(collection: Collection): readonly Index[] {
   const { table, definition } = collection;
-  const { indexes = [], unique = [], capacity = [], owned } = definition;
+  const { indexes = [], unique = [], capacity = [], owned, readers = [] } = definition;
   const content = isContent(definition);
   // Every index of SQLite ends with the row's own number, which says who was first in one batch.
   const newest = content ? ["published_at", "id"] : ["created_at"];
@@ -65,6 +65,7 @@ export function indexesOf(collection: Collection): readonly Index[] {
       .filter((names) => names.length)
       .map((names) => make(names.map(value))),
     ...(owned ? [make(["account_id", ...newest])] : []),
+    ...readers.map((name) => make([value(name), ...newest])),
     ...(content
       ? []
       : [

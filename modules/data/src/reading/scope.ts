@@ -3,6 +3,7 @@ import type { Scalar } from "@repo/fields";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import { valueOf } from "../conditions/sql.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { visible } from "./rows.ts";
 
@@ -15,11 +16,11 @@ export interface Condition {
 /** Whether somebody asks for themselves. The business and staff reach the records of everybody. */
 export const asksForThemselves = Effect.map(Call, ({ actor }) => actor === "visitor");
 
-/** Nobody owns these, so only the business can say who may see one. */
-const notTheirs = ({ name }: Collection) =>
+/** Nobody owns these, so only the business can say who may see or change one. */
+const notTheirs = ({ name }: Collection, does: "reaches" | "writes") =>
   new Refusal({
     code: "invalid",
-    message: `${name} has no owner, so only the business reaches its records.`,
+    message: `${name} has no owner, so only the business ${does} its records.`,
     fix: `Use site.system.data.${name}, and return only what this visitor may see. If each record belongs to the visitor who made it, add owned: true to ${name}.`,
     collection: name,
   });
@@ -27,7 +28,7 @@ const notTheirs = ({ name }: Collection) =>
 /** The account whose records somebody writes. `null` for the business, which writes those of anybody. */
 export const ownerToWrite = Effect.fnUntraced(function* (collection: Collection) {
   if (!(yield* asksForThemselves)) return null;
-  if (!collection.definition.owned) return yield* notTheirs(collection);
+  if (!collection.definition.owned) return yield* notTheirs(collection, "writes");
   return yield* (yield* CurrentAccount).require;
 });
 
@@ -35,27 +36,37 @@ export const ownerToWrite = Effect.fnUntraced(function* (collection: Collection)
 const nobody = "";
 
 /**
- * Whose records and files somebody may name in what they write: only their own, so nobody reaches
- * what somebody else has by pointing at it. `null` for the business, which names anybody's. Ask it
- * only where the values come from whoever asks.
+ * Who names records and files in what they write. They may name the files that are their own and the
+ * records that they may read, so nobody reaches what somebody else has by pointing at it. `null` for
+ * the business, which names anybody's. Ask it only where the values come from whoever asks.
  */
 export const namesOnlyOf = Effect.gen(function* () {
   if (!(yield* Call).visitor) return null;
   return (yield* (yield* CurrentAccount).id) ?? nobody;
 });
 
+/** What says whose a record is: its owner, and each person whom `readers` names. As SQL. */
+export const readersOf = (collection: Collection, table: string): readonly string[] => [
+  ...(collection.definition.owned ? [`${table}.account_id`] : []),
+  ...(collection.definition.readers ?? []).map((name) => valueOf(collection, name, table)),
+];
+
 /**
  * Which records of a collection somebody may read. Content is for everybody. Of the rest, a visitor
- * gets their own, and none as long as they aren't signed in.
+ * gets their own and those that name them in `readers`, and none as long as they aren't signed in.
  */
 export const readableTo = Effect.fnUntraced(function* (collection: Collection, table: string) {
   const { definition } = collection;
   const all: Condition = { text: "1", values: [] };
   if (isContent(definition) || !(yield* asksForThemselves)) return all;
-  if (!definition.owned) return yield* notTheirs(collection);
+  const people = readersOf(collection, table);
+  if (!people.length) return yield* notTheirs(collection, "reaches");
   const account = yield* (yield* CurrentAccount).id;
   if (account === null) return { ...all, text: "0" };
-  return { text: `${table}.account_id = ?`, values: [account] } satisfies Condition;
+  return {
+    text: `(${people.map((value) => `${value} = ?`).join(" OR ")})`,
+    values: people.map(() => account),
+  } satisfies Condition;
 });
 
 /** The language to read, which is the first one of the site unless somebody asks for another. */
