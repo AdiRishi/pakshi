@@ -12,6 +12,7 @@ import { wasTried } from "../rules/attempts.ts";
 import { endOf } from "../rules/periods.ts";
 import { afterReminder } from "../rules/renewals.ts";
 import { siteTimeZone } from "../site.ts";
+import { tellOrder } from "./order-changed.ts";
 import { freePlaces } from "./places.ts";
 
 export interface Failure {
@@ -54,9 +55,10 @@ export const giveUp = Effect.fnUntraced(function* (
 const saleUnpaid = Effect.fnUntraced(function* (attempt: Attempt, payment: Payment) {
   const { payments } = yield* Books;
   const failedAt = yield* Clock.currentTimeMillis;
-  if (recordFor(payment) !== null || payment.bill !== null)
+  if (recordFor(payment) !== null || payment.bill !== null) {
     yield* payments.update(payment.id, { failedAt, state: "open" });
-  else {
+    yield* tellOrder(payment.goods);
+  } else {
     yield* payments.close(payment.id, "failed");
     yield* payments.update(payment.id, { failedAt });
     yield* freePlaces(payment);
