@@ -11,7 +11,7 @@ import {
 
 import { TheirChange, type FieldProps } from "./field.tsx";
 import { useSaving } from "./saving.tsx";
-import { findUnreadable } from "./unreadable.tsx";
+import { findUnreadable, TriedContext } from "./unreadable.tsx";
 import type { FormHandle } from "./use-form.ts";
 
 interface FormProps {
@@ -69,7 +69,6 @@ export function FormElement({ form, onForm, onSubmit, children }: FormElementPro
       id={id}
       tabIndex={-1}
       noValidate
-      data-tried={hasTried || undefined}
       className="grid grid-cols-[minmax(0,1fr)] gap-5 outline-none"
       onSubmit={(event) => {
         event.preventDefault();
@@ -78,7 +77,7 @@ export function FormElement({ form, onForm, onSubmit, children }: FormElementPro
         onSubmit(complete);
       }}
     >
-      {children}
+      <TriedContext value={hasTried}>{children}</TriedContext>
     </form>
   );
 }

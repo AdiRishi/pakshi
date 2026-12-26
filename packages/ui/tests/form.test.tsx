@@ -186,6 +186,15 @@ test("no key publishes, only a press on the button", async () => {
   expect(published).toEqual(["My kurta"]);
 });
 
+test("whoever hears a field hears its mistake with it, also one that no form has checked", async () => {
+  show(<TextField label="Name" value="Aurelia" maxLength={5} onChange={() => {}} />);
+  const field = screen.getByLabelText("Name");
+  await settle(250);
+  expect(field.getAttribute("aria-invalid")).toBe("true");
+  const described = field.getAttribute("aria-describedby") ?? "";
+  expect(document.getElementById(described)?.textContent).toMatch(/2/u);
+});
+
 test("a day that doesn't exist isn't left out in silence", async () => {
   const sent: string[] = [];
   show(<TwoForms onSend={(what) => void sent.push(what)} />);
@@ -194,7 +203,7 @@ test("a day that doesn't exist isn't left out in silence", async () => {
   await press("Save");
   await settle(250);
   expect(sent).toEqual([]);
-  expect(screen.getByText("This isn't a day that you can choose.")).toBeTruthy();
+  expect(screen.getByLabelText("From").getAttribute("aria-invalid")).toBe("true");
 });
 
 test.each([
@@ -274,7 +283,7 @@ test("going from the day to its time isn't leaving the field", async () => {
   fireEvent.input(day, { target: { value: "28/12/2026" } });
   act(() => screen.getByRole("spinbutton", { name: "hour" }).focus());
   await settle(250);
-  const isSeen = () => !screen.getByText("Add a time.").classList.contains("hidden");
+  const isSeen = () => screen.queryAllByText("Add a time.").length > 0;
   expect(isSeen()).toBe(false);
   act(() => screen.getByRole("spinbutton", { name: "hour" }).blur());
   await settle(250);
