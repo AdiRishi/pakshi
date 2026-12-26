@@ -51,3 +51,17 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 | A new route fails type checking                            | Regenerate the route tree with `npm run dev`. For a detail page hidden by a list, see [pages](./pages.mdx). |
 | `This folder has no Pakshi site`                           | Run the command where the site's `package.json` lists `pakshi`.                                             |
 | `The log has nothing with the ID`                          | Check the target, time and complete request number.                                                         |
+
+## In a shop
+
+| Message or symptom                    | What to do                                                                                                            |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `This site has no shop`               | Set `payments.currencies` and `shop.deliverTo` in [the definition](./shop.mdx).                                       |
+| `Nobody can order yet`                | In **Settings**, add a [way of delivery](./checkout.mdx) or collection.                                               |
+| `No rate yet`                         | Ask the owner to check the standard rate in [Tax](./checkout.mdx) for that destination.                               |
+| `Nobody knows what these columns are` | Check the headings in [products.csv](./products.mdx). The importer skips those columns.                               |
+| Published but sold out                | Check the variant's [inventory](./products.mdx), including uncounted goods, promises and overdue deliveries.          |
+| `full` or a smaller cart total        | Show the [cart's problems](./cart.mdx). The last units may be on hold for another checkout.                           |
+| `This checkout isn't open any more`   | Start again from the cart. Keep the query string on [the checkout route](./checkout.mdx).                             |
+| `condition` when placing an order     | Refresh the quote. Submit the new `seen` for the selected delivery and payment only after the buyer agrees.           |
+| `Shippo needs a live key`             | Check `SHIPPO_TOKEN` for [live postage](./orders.mdx). For a pending purchase, check the courier before trying again. |

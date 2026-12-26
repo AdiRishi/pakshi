@@ -1,0 +1,135 @@
+---
+title: "Let buyers change their cart"
+description: "Let buyers change quantities, remove items and apply a discount code."
+---
+
+```ts title="src/cart.ts"
+import { action, field, query } from "pakshi";
+import { site } from "./site";
+
+export const cart = query(() => site.shop.cart.get());
+export const quantity = action({
+  input: { lineId: field.text(), quantity: field.number({ min: 0 }) },
+  run: ({ input }) => site.shop.cart.set(input.lineId, input.quantity),
+});
+export const discount = action({
+  input: { code: field.text() },
+  run: ({ input }) => site.shop.cart.applyCode(input.code),
+});
+export const checkout = action(() => site.shop.checkout.start());
+```
+
+```tsx title="src/routes/cart.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm, Time } from "pakshi/react";
+import { cart, checkout, discount, quantity } from "../cart";
+
+export const Route = createFileRoute("/cart")({
+  loader: () => cart(),
+  component: Cart,
+});
+
+function Cart() {
+  const { lines, total, problems, discount: applied } = Route.useLoaderData();
+  return (
+    <main>
+      <h1>Your cart</h1>
+      {lines.map((line) => (
+        <ActionForm key={line.id} action={quantity} values={{ lineId: line.id }}>
+          {(form) => (
+            <>
+              <p>
+                {line.title} {Object.values(line.options).join(", ")} {line.total.text}
+              </p>
+              {line.comesOn && (
+                <p>
+                  Expected in stock on <Time value={line.comesOn} />
+                </p>
+              )}
+              <label>
+                Quantity, or zero to remove
+                <input {...form.field("quantity")} defaultValue={line.quantity} />
+              </label>
+              <button disabled={form.pending}>Update</button>
+              {form.refused && <p role="alert">{form.refused.message}</p>}
+            </>
+          )}
+        </ActionForm>
+      ))}
+      <ActionForm action={discount}>
+        {(form) => (
+          <>
+            <label>
+              Discount code <input {...form.field("code")} />
+            </label>
+            <button disabled={form.pending}>Apply</button>
+            {form.refused && <p role="alert">{form.refused.message}</p>}
+          </>
+        )}
+      </ActionForm>
+      {applied && (
+        <p>
+          {applied.code} saves {applied.amount.text}
+        </p>
+      )}
+      {problems.map((problem) => (
+        <p role="alert" key={problem}>
+          {problem}
+        </p>
+      ))}
+      <p>Before delivery {total.text}</p>
+      <ActionForm action={checkout}>
+        {(form) => (
+          <>
+            <button disabled={!lines.length || form.pending}>Check out</button>
+            {form.refused && <p role="alert">{form.refused.message}</p>}
+          </>
+        )}
+      </ActionForm>
+      <a href="/">Keep shopping</a>
+    </main>
+  );
+}
+```
+
+Use the [shop definition and product page](./shop.mdx). The cart belongs to the visitor. Adding takes a variant ID. Changing a quantity takes the cart line ID. Two mugs with different inscriptions can have the same variant ID. For an inscription use `site.shop.cart.add(variantId, 1, { note })` and show `line.note`.
+
+Staff create codes in Studio. A code the shop can't accept puts a message in `problems`. Calling `applyCode("")` removes a code. Use the returned amounts. A cart can contain more than the shop can still sell.
+
+## Test the amount the buyer pays
+
+```ts title="tests/cart.test.ts"
+import { money } from "pakshi";
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+import { cart, checkout, discount, quantity } from "../src/cart";
+import { site } from "../src/site";
+
+const local = await startTestSite(site);
+afterAll(() => local.stop());
+
+it("discounts the mugs and charges delivery once", async () => {
+  await local.shop.addDelivery({ name: "Post", price: money(4, "GBP") });
+  await local.shop.addCode({ code: "SPRING", percent: 10 });
+  const { variantIds } = await local.shop.addProduct({
+    title: "Blue mug",
+    variants: [{ price: money(15, "GBP"), stock: 2 }],
+  });
+  const buyer = await local.visitor();
+  const result = await buyer.run(async () => {
+    await site.shop.cart.add(variantIds[0] ?? "");
+    const [line] = (await cart()).lines;
+    if (!line) throw new Error("Empty cart");
+    await quantity({ lineId: line.id, quantity: 2 });
+    await discount({ code: "SPRING" });
+    expect((await cart()).total.text).toBe("£27.00");
+    return checkout();
+  });
+  if (!result.ok || !result.go) throw new Error("Checkout failed");
+  await local.pay(result.go);
+  const orders = await buyer.run(() => site.system.shop.orders.all());
+  expect(orders).toMatchObject([{ status: "paid", total: { text: "£31.00" } }]);
+});
+```
+
+The test creates delivery and stock in an empty test site. On the real site, [set up checkout in Studio](./checkout.mdx) before taking orders. Starting checkout holds stock. Adding to a cart alone reserves nothing.

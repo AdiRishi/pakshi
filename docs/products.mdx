@@ -1,0 +1,38 @@
+---
+title: "Import products and count stock"
+description: "Bring a spreadsheet into the shop, then let staff take orders for goods that are on their way."
+---
+
+```text title="goods/products.csv"
+Product,Categories,Option 1,Value 1,Price,Recommended price,Stock,SKU,Weight in grams
+Moor scarf,Scarves,Size,Short,30,39,4,MOOR-S,180
+Moor scarf,,Size,Long,35,42,3,MOOR-L,250
+Blue mug,Pottery > Mugs,,,15,,6,BLUE,320
+```
+
+```sh
+npx pakshi import shop/products goods --local --dry-run --publish
+npx pakshi import shop/products goods --local --publish
+```
+
+Use [the shop definition](./shop.mdx). Keep `npm run dev` running and run these in a second terminal. Pass the folder containing `products.csv`. Expect two products and three variants. Check the prices, stock and categories in **Products** in Studio. Without `--local` the command changes the deployed shop.
+
+## Prepare the sheet
+
+Use one row per variant. Repeat the product name. Give each size its own SKU. Write prices in pounds here, without a currency symbol. Add `Option 2` and `Value 2` for colour. You can use three pairs. For pictures put filenames in `Pictures` and the files beside the sheet. Use `Description` for HTML, `Address` for the slug and `Tags` for comma-separated words. Quote cells containing commas.
+
+Read the dry run's line numbers and list of ignored columns. Include `--publish` in the dry run to check publication too. Without publication, new categories and descriptions wait in drafts. **Prices and stock take effect on import**, even when the text stays in draft.
+
+## Update a price without replacing stock
+
+Send only `Product`, `SKU` and `Price`. The importer looks for the SKU, then the address, or the product name when there is no address. Missing columns and omitted sizes stay as they are. A blank price is an error. A blank recommended price clears it.
+
+`Stock` counts everything on the shelf, including goods promised to buyers. A blank leaves the count alone. Use `∞` only for goods that never run out. A repeat counts again only if the sheet's value changes. To correct a count after a sale, use **Inventory**.
+
+## Sell the next delivery
+
+In **Products**, open **Inventory**. On the size, choose **Incoming stock**, then **Add a delivery**. Enter the quantity and expected day. Turn on **Take orders before these arrive** only with the owner's agreement.
+
+`variant.inStock` includes those pieces. Show `variant.comesOn` for one piece and `line.comesOn` in the [cart](./cart.mdx) for the whole quantity. These dates say when the shop expects the stock. Avoid promising arrival at the buyer's door.
+
+When the delivery comes, choose **They are here** and enter the actual count, even zero. The oldest orders get stock first. A late delivery pauses advance sales for that size. Change the date and notify waiting buyers, or close the delivery. Staff can send part of an order. Collection waits for all of it.

@@ -42,10 +42,12 @@ async function samples(page: string) {
           : link.replace("node_modules/pakshi", installed),
       );
   }
-  const source =
-    page === join(docs, "pages.md")
-      ? (await readFile(join(docs, "content.md"), "utf8")) + text
-      : text;
+  const name = parse(page).name;
+  const base = new Map([
+    ["pages", "content"],
+    ["cart", "shop"],
+  ]).get(name);
+  const source = base ? (await readFile(join(docs, base + ".md"), "utf8")) + text : text;
   for (const [, language, info, code] of source.matchAll(
     /^```(tsx?|css|json)\b(.*)\n([\s\S]*?)^```$/gmu,
   )) {
@@ -79,9 +81,12 @@ for (const page of pages) {
     await mkdir(dirname(path), { recursive: true });
     await writeFile(path, code);
   }
-  if (name === "blocks") {
+  if (name === "blocks" || name === "checkout") {
     await cp(join(starter, "package.json"), join(folder, "package.json"));
-    execFileSync("pakshi", ["add", "header"], { cwd: folder, stdio: "inherit" });
+    if (name === "checkout") await writeFile(join(folder, "src/styles.css"), "");
+    const blocks = name === "blocks" ? ["header"] : ["checkout", "order"];
+    execFileSync("pakshi", ["add", ...blocks], { cwd: folder, stdio: "inherit" });
+    await rm(join(folder, "package.json"));
   }
   await new Generator({ config: getConfig({ disableLogging: true }, folder), root: folder }).run();
 }

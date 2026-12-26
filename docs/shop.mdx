@@ -1,0 +1,122 @@
+---
+title: "Sell products in a shop"
+description: "List the goods staff publish in Studio and let buyers choose a size at its own price."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field } from "pakshi";
+
+export const site = defineSite({
+  name: "Moor & Loom",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "orders@moor.example" },
+  payments: { currencies: { GBP: "stripe" } },
+  shop: {
+    path: "/products/$slug",
+    deliverTo: ["GB"],
+    fields: { care: field.text({ label: "Care instructions", optional: true }) },
+  },
+  data: {},
+});
+```
+
+```ts title="src/catalogue.ts"
+import { notFound } from "@tanstack/react-router";
+import { action, field, go, query } from "pakshi";
+import { site } from "./site";
+
+export const catalogue = query(async () =>
+  (await site.shop.products.all()).map(({ slug, title, from }) => ({
+    slug,
+    title,
+    price: from.text,
+  })),
+);
+
+export const product = query({
+  input: { slug: field.text() },
+  run: async ({ input }) => (await site.shop.products.get(input)) ?? notFound(),
+});
+
+export const add = action({
+  input: { variantId: field.text() },
+  run: async ({ input }) => {
+    await site.shop.cart.add(input.variantId);
+    return go("/cart");
+  },
+});
+```
+
+```tsx title="src/routes/index.tsx"
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { catalogue } from "../catalogue";
+
+export const Route = createFileRoute("/")({
+  loader: () => catalogue(),
+  component: () => (
+    <main>
+      <h1>Moor &amp; Loom</h1>
+      {Route.useLoaderData().map(({ slug, title, price }) => (
+        <p key={slug}>
+          <Link to="/products/$slug" params={{ slug }}>
+            {title}, from {price}
+          </Link>
+        </p>
+      ))}
+    </main>
+  ),
+});
+```
+
+```tsx title="src/routes/products.$slug.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm, Image, RichText, Time } from "pakshi/react";
+import { add, product } from "../catalogue";
+
+export const Route = createFileRoute("/products/$slug")({
+  loader: ({ params }) => product(params),
+  component: Product,
+});
+
+function Product() {
+  const item = Route.useLoaderData();
+  return (
+    <main>
+      <h1>{item.title}</h1>
+      {item.images.map((image) => (
+        <Image key={image.url} image={image} />
+      ))}
+      <RichText value={item.description} />
+      {item.care && <p>{item.care}</p>}
+      {item.variants.map((size) => (
+        <ActionForm key={size.id} action={add} values={{ variantId: size.id }}>
+          {(form) => (
+            <>
+              {size.comesOn && (
+                <p>
+                  Expected in stock on <Time value={size.comesOn} />
+                </p>
+              )}
+              <button disabled={!size.inStock || form.pending}>
+                {Object.values(size.options).join(", ")} {size.price.text}
+                {size.inStock ? " Add to cart" : " Sold out"}
+              </button>
+              {form.refused && <p role="alert">{form.refused.message}</p>}
+            </>
+          )}
+        </ActionForm>
+      ))}
+      <a href="/cart">View cart</a>
+    </main>
+  );
+}
+```
+
+Add [the cart at `/cart`](./cart.mdx) and set up [delivery and checkout](./checkout.mdx). Buyers can order as guests. For accounts add [sign-in](./accounts.mdx). Put the shop in `defineSite`. Keep the site's other collections in `data`.
+
+In Studio, open **Products**. Give the scarf a title and two sizes, each with a price and stock. Publish it or [import a spreadsheet](./products.mdx). A mug with no choices still has one variant. Pass its ID to the cart. Use the product ID for a reference such as `productId: field.reference({ to: "shop/products" })`.
+
+The first currency in `payments.currencies` sets the currency for the shop. Staff can change prices in **Products**, under **Edit prices**. Saved prices apply immediately, even with an unpublished description. `recommended` is the manufacturer's suggested price. It says nothing about a previous selling price.
+
+Use `await site.shop.categories()` for a menu. For a longer list use `site.shop.products.list({ category: "scarves", options: { Size: "Long" }, inStock: true, limit: 24 })`. A category slug includes its subcategories. Pass `nextCursor` as `cursor` for the next page. You can also filter by `tag` or `search`. An awaited `all()` takes up to 1,000 products.

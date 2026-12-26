@@ -7,6 +7,52 @@ export default defineConfig({
     "An open-source framework for business websites on Cloudflare, built by your coding agent.",
   deployment: { site: "https://adirishi.github.io", base: "/pakshi" },
   github: { owner: "AdiRishi", repo: "pakshi" },
+  navigation: {
+    sidebar: [
+      "/",
+      "/agents",
+      "/what-to-use",
+      "/limits",
+      {
+        label: "Pages and data",
+        items: [
+          "/pages",
+          "/actions",
+          "/content",
+          "/singles",
+          "/records",
+          "/forms",
+          "/suggestions",
+          "/import",
+          "/files",
+          "/search",
+          "/texts",
+          "/blocks",
+        ],
+      },
+      {
+        label: "People and payments",
+        items: [
+          "/accounts",
+          "/access",
+          "/families",
+          "/phone-bookings",
+          "/payments",
+          "/subscriptions",
+        ],
+      },
+      { label: "Shop", items: ["/shop", "/products", "/cart", "/checkout", "/orders"] },
+      { label: "Studio", items: ["/studio", "/roles", "/views", "/staff-language"] },
+      {
+        label: "Services",
+        items: ["/email", "/events-and-jobs", "/webhooks-in", "/webhooks-out", "/modules"],
+      },
+      {
+        label: "Launch and support",
+        items: ["/testing", "/deploy", "/visits", "/faults", "/errors"],
+      },
+    ],
+  },
   theme: {
     accent: { light: "#086356", dark: "#5eead4" },
     mode: "system",
