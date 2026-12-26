@@ -13,8 +13,6 @@ const Link = Schema.Struct({
 
 const owners = { staff: { can: "staff.edit" } } as const;
 
-// Better Auth keeps the accounts of staff, and it works with promises. So nothing here that changes
-// something can run in one transaction, and each of those says `waits: true`.
 /** The people who work on the site, and their roles. Only owners can ask for these. */
 export const team = contract("staff", {
   operations: {
@@ -51,6 +49,7 @@ export const team = contract("staff", {
       output: Schema.Struct({ ...Link.fields, emailed: Schema.Boolean }),
       who: owners,
       thing: "member",
+      // The email with the link goes straight into the queue, so that no table keeps the link.
       waits: true,
     }),
     cancel_invitation: operation({
@@ -59,7 +58,6 @@ export const team = contract("staff", {
       output: Schema.Void,
       who: owners,
       thing: "member",
-      waits: true,
     }),
     change_role: operation({
       says: "Gives somebody on the staff another role. It counts at once.",
@@ -67,7 +65,6 @@ export const team = contract("staff", {
       output: Schema.Void,
       who: owners,
       thing: "member",
-      waits: true,
     }),
     remove: operation({
       says: "Takes somebody off the staff, and signs them out everywhere.",
@@ -75,7 +72,6 @@ export const team = contract("staff", {
       output: Schema.Void,
       who: owners,
       thing: "member",
-      waits: true,
     }),
     make_password_link: operation({
       says: "A link for a colleague who forgot their password, on a site that sends no emails.",
@@ -83,7 +79,6 @@ export const team = contract("staff", {
       output: Link,
       who: owners,
       thing: "member",
-      waits: true,
     }),
 
     roles: operation({
@@ -128,7 +123,6 @@ export const team = contract("staff", {
       output: Schema.Void,
       who: owners,
       thing: "role",
-      waits: true,
     }),
     delete_role: operation({
       says: "Deletes a role that nobody has.",
@@ -136,7 +130,6 @@ export const team = contract("staff", {
       output: Schema.Void,
       who: owners,
       thing: "role",
-      waits: true,
     }),
   },
 });

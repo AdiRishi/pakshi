@@ -49,8 +49,6 @@ export const transcripts = contract("transcripts", {
       output: Transcript,
       who: { staff: { can: "any staff" } },
       thing: "recording",
-      // Looking up the recording signs its address, which is a hash.
-      waits: true,
     }),
   },
 });

@@ -7,8 +7,8 @@ import { RoleName } from "./role.ts";
 const Language = Schema.Literals(["en", "fr"]);
 const who = { staff: { can: "any staff" } } as const;
 
-// Better Auth keeps the accounts of staff, and it works with promises. So nothing here that changes
-// something can run in one transaction, and each of those says `waits: true`.
+// Better Auth keeps the sessions, passwords and authenticator apps of staff, and it works with
+// promises. So whatever asks it says `waits: true`.
 /** What staff ask about themselves. */
 export const own = contract("staff", {
   operations: {
@@ -49,7 +49,6 @@ export const own = contract("staff", {
       output: Schema.Void,
       who,
       thing: "member",
-      waits: true,
     }),
     choose_language: operation({
       says: "Chooses the language of Studio, on every device of this person.",
@@ -57,7 +56,6 @@ export const own = contract("staff", {
       output: Schema.Void,
       who,
       log: "never",
-      waits: true,
     }),
     change_password: operation({
       says: "Changes one's own password. Every other browser of this person is signed out.",
