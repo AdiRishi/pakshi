@@ -1,5 +1,3 @@
-import { randomBytes } from "node:crypto";
-
 import {
   addedModulesFile,
   fromPakshi,
@@ -8,6 +6,7 @@ import {
   noAddedModules,
   workerCompatibility,
 } from "@repo/definition/hosting";
+import { newSecret } from "@repo/definition/values";
 import {
   Miniflare,
   Response as WorkerResponse,
@@ -111,7 +110,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   const door = sharedAs ?? "pakshi-door";
   const name = `${door}-runtime`;
   const studio = `${door}-studio`;
-  const proof = { [localProofHeader]: randomBytes(32).toString("hex") };
+  const proof = { [localProofHeader]: newSecret() };
   const { site } = options;
   const siteBinding =
     typeof site === "function"

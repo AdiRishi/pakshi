@@ -12,6 +12,7 @@ export const logOnly = Logger.layer([
     const work = fiber.getRef(CurrentWork);
     const isBad = logLevel === "Error" || logLevel === "Fatal";
     if (!cause.reasons.length && !isBad) return;
+    if (work && isBad) work.hasFailed = true;
     writeLine(isBad ? "error" : "warn", {
       what: "Something else was logged",
       request: work?.request ?? null,
