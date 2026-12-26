@@ -26,6 +26,7 @@ export const en = {
   "did.content.delete": "Deleted {thing}",
   "did.content.free_address": "Gave up an old address of {thing}",
   "did.content.publish": "Published {thing}",
+  "did.content.put_into": "Changed where {thing} belongs",
   "did.content.repeat": "Repeated {thing} on other days",
   "did.content.restore_version": "Went back to an earlier version of {thing}",
   "did.content.run_action": 'Pressed "{note}" on {thing}',
