@@ -42,7 +42,7 @@ export const dropCopies = Effect.fnUntraced(function* (table: string, keys: read
   const files = yield* Files;
   const { name, isContent } = collectionOf(table);
   const owners = isContent
-    ? sql<{ owner: string; names: string }>`
+    ? sql<object>`
         SELECT id || '/draft' AS owner, draft AS names FROM pakshi_entries
           WHERE collection = ${name}
         UNION ALL SELECT id || '/planned', planned FROM pakshi_entries
@@ -54,7 +54,7 @@ export const dropCopies = Effect.fnUntraced(function* (table: string, keys: read
           GROUP BY entry
         UNION ALL SELECT entry || '/version/' || id, draft FROM pakshi_versions
           WHERE collection = ${name}`
-    : sql.unsafe<{ owner: string; names: string }>(
+    : sql.unsafe<object>(
         `SELECT e.id || '/' || k.value AS owner, '' AS names
           FROM ${identifier(table)} e, json_each(?) k`,
         [JSON.stringify(keys)],

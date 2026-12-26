@@ -1,7 +1,7 @@
 import { Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import type { SavedRow } from "../../reading/rows.ts";
+import { readSaved } from "../../reading/rows.ts";
 import { identifier } from "../../schema/text.ts";
 import { forStaff } from "../../texts/staff/index.ts";
 import type { RecordName } from "../../writing/looking.ts";
@@ -14,10 +14,12 @@ export const openRecord = Effect.fn("records.open")(function* ({
 }: RecordName) {
   const { sql } = yield* Database;
   const { seen: collection } = yield* findForRecords(name);
-  const rows = yield* sql.unsafe<SavedRow>(
-    `SELECT ${yield* recordColumns(collection, true)} FROM ${identifier(collection.table)} e
+  const rows = yield* readSaved(
+    sql.unsafe(
+      `SELECT ${yield* recordColumns(collection, true)} FROM ${identifier(collection.table)} e
       WHERE e.id = ? AND e.held_until IS NULL`,
-    [id],
+      [id],
+    ),
   );
   const { records, titles } = yield* showRecords(collection, rows, true);
   const [record] = records;

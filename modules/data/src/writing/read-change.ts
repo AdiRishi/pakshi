@@ -1,5 +1,5 @@
 import { checkLocked, namedFiles, privateLeftOut, withHiddenAmounts } from "@repo/fields";
-import { Call, Database, Refusal } from "@repo/module/runtime";
+import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -8,7 +8,7 @@ import { filterOf } from "../conditions/sql.ts";
 import { readWhere } from "../conditions/tests.ts";
 import type { Change as Asked, Row } from "../contract/index.ts";
 import { keyCondition } from "../reading/get.ts";
-import { columnsOf, type SavedRow, storedIn } from "../reading/rows.ts";
+import { columnsOf, readSaved, storedIn } from "../reading/rows.ts";
 import { signedIn, type Condition } from "../reading/scope.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
@@ -55,10 +55,12 @@ const byId = (id: string): Condition => ({ text: "e.id = ?", values: [id] });
 const readStored = Effect.fnUntraced(function* (collection: Collection, target: Target) {
   const { sql } = yield* Database;
   const { text, values } = targeted(target);
-  const [row] = yield* sql.unsafe<SavedRow>(
-    `SELECT ${columnsOf(collection, "e", true)} FROM ${identifier(collection.table)} e
-      WHERE ${text}`,
-    values,
+  const [row] = yield* readSaved(
+    sql.unsafe(
+      `SELECT ${columnsOf(collection, "e", true)} FROM ${identifier(collection.table)} e
+        WHERE ${text}`,
+      values,
+    ),
   );
   return row ? storedIn(collection, row) : {};
 });
@@ -175,6 +177,8 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
   }
 });
 
+const readId = rowsOf(Schema.Struct({ id: Schema.String }));
+
 /** An upsert with a file has to know the record that will use it. */
 const existingId = Effect.fnUntraced(function* (
   collection: Collection,
@@ -184,9 +188,8 @@ const existingId = Effect.fnUntraced(function* (
   if (!namedFiles(values).length) return id;
   const { sql } = yield* Database;
   const { text, values: bound } = targeted(target);
-  const [row] = yield* sql.unsafe<{ id: string }>(
-    `SELECT e.id FROM ${identifier(collection.table)} e WHERE ${text}`,
-    bound,
+  const [row] = yield* readId(
+    sql.unsafe(`SELECT e.id FROM ${identifier(collection.table)} e WHERE ${text}`, bound),
   );
   return row?.id ?? id;
 });
