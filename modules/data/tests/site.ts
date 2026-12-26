@@ -147,6 +147,8 @@ const accountsInMemory = Layer.effectContext(
         query: Effect.map(id, (known) => sql`SELECT ${known} AS account_id`),
       }),
       Context.add(Accounts, {
+        bringIn: () => Effect.die(new Error("Nobody imports people here.")),
+        countUninvited: Effect.succeed(0),
         describe: (ids) =>
           Effect.succeed(
             new Map(

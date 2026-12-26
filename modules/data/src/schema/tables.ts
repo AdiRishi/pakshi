@@ -150,4 +150,9 @@ export const dataMigrations: Migrations = [
       PRIMARY KEY (collection, id)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX pakshi_moderated_waiting ON pakshi_moderated (collection, state, since)`,
   ],
+  [
+    /* The person whom a row of a file about people became. They stay named here when they are gone, so
+       that the next import doesn't bring them back. */
+    "ALTER TABLE pakshi_imported ADD COLUMN account_id TEXT",
+  ],
 ];

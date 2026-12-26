@@ -1,3 +1,4 @@
+import { isEmailAddress } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import type { Output, StaffCall } from "@repo/staff-client";
 
@@ -31,7 +32,11 @@ export interface Converted {
   /** Where it is, for messages. */
   readonly file: string;
   /** As the Runtime takes it. */
-  readonly entry: { readonly id: string; readonly languages: readonly InOneLanguage[] };
+  readonly entry: {
+    readonly id: string;
+    readonly account?: string;
+    readonly languages: readonly InOneLanguage[];
+  };
   readonly publishedAt: number | null;
   readonly references: readonly NamedReference[];
   readonly files: readonly { readonly file: string; readonly field: FileField }[];
@@ -45,8 +50,8 @@ const isOldAddress = (text: string) =>
   new URL(text, "https://site").pathname !== "/";
 
 export function convertEntry(
-  { collection, made, fields, hasPages, languages, timeZone, now }: Target,
-  { name, file, entry }: NamedEntry,
+  { collection, made, owner, fields, hasPages, languages, timeZone, now }: Target,
+  { name, file, entry, account }: NamedEntry,
   idOf: Conversion["idOf"],
 ): Converted {
   const mistakes: (Mistake & { readonly field: string })[] = [];
@@ -76,6 +81,7 @@ export function convertEntry(
       language,
       values: convertFields(fields, written.fields, {
         timeZone,
+        namesPeople: made === "records",
         report,
         refer: (reference) => references.push(reference),
         idOf(named, field, why) {
@@ -88,6 +94,9 @@ export function convertEntry(
     };
   });
 
+  if (account === undefined ? owner === "required" : !isEmailAddress(account))
+    own("account", "needs the email address of whom this belongs to.");
+
   const written = entry.publishedAt;
   const publishedAt = written === undefined ? null : (readTime(written, timeZone) ?? NaN);
   if (Number.isNaN(publishedAt)) own("publishedAt", 'needs a time, such as "2019-05-04T09:30".');
@@ -97,7 +106,11 @@ export function convertEntry(
     name,
     file,
     // The only entry of a single is called like the single.
-    entry: { id: made === "single" ? collection : entryIdOf(collection, name), languages: inEach },
+    entry: {
+      id: made === "single" ? collection : entryIdOf(collection, name),
+      ...(account !== undefined && { account }),
+      languages: inEach,
+    },
     publishedAt,
     references,
     files,

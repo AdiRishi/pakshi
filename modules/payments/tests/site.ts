@@ -199,6 +199,8 @@ export async function openSite({ definition: site = definition, bankIs, seller }
         query: Effect.map(id, (name) => sql<object>`SELECT ${name}`),
       }).pipe(
         Context.add(Accounts, {
+          bringIn: () => Effect.die(new Error("Nobody imports people here.")),
+          countUninvited: Effect.succeed(0),
           describe,
           titles: () => Effect.succeed(new Map()),
           canSignIn: () => Effect.succeed(true),

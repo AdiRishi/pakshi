@@ -8,10 +8,12 @@ import { Time, Values } from "./staff/shared.ts";
 const Entry = Schema.Struct({
   /** The same whenever the same entry is imported. */
   id: Schema.String,
+  /** The email address of whom a record belongs to, in a collection with accounts. */
+  account: Schema.optionalKey(Schema.String),
   languages: Schema.Array(
     Schema.Struct({
       language: Schema.String,
-      /** As in `content.save_draft`. */
+      /** As in `content.save_draft`. A person in a `field.account` is their email address. */
       values: Values,
       seo: Schema.Struct({
         title: Schema.NullOr(Schema.String),
@@ -47,13 +49,15 @@ export type Outcomes = typeof Outcomes.Type;
 export const importing = contract("import", {
   operations: {
     open: operation({
-      says: "What the collection takes, and which of its entries an import has made.",
+      says: 'What the collection takes, and which of its entries an import has made. "accounts" has the people.',
       input: { collection: Schema.String },
       output: Schema.Struct({
-        made: Schema.Literals(["content", "single", "records"]),
+        made: Schema.Literals(["content", "single", "records", "people"]),
         fields: FieldsSchema,
         /** What no two records share. A row of a spreadsheet is found again by it. */
         unique: Schema.Array(Schema.Array(Schema.String)),
+        /** Whether each record needs the address of its owner. `null` where nobody has one. */
+        owner: Schema.NullOr(Schema.Literals(["required", "optional"])),
         /** Records that nobody reads before they are approved, which `import.publish` does. */
         moderated: Schema.Boolean,
         /** Its entries have pages, so an old address can lead to one. */
@@ -126,6 +130,11 @@ export const importing = contract("import", {
       },
       output: Outcomes,
       waits: true,
+    }),
+    uninvited: operation({
+      says: "How many people have an address and can't sign in yet, because staff invite everybody here.",
+      input: {},
+      output: Schema.Int,
     }),
     /** The site's handlers don't hear about it, because an old article is no news. */
     publish: operation({

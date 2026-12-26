@@ -144,6 +144,8 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
         query: Effect.map(id, (one) => sql<object>`SELECT ${one}`),
       }).pipe(
         Context.add(Accounts, {
+          bringIn: () => Effect.die(new Error("Nobody imports people here.")),
+          countUninvited: Effect.succeed(0),
           describe,
           titles: () => Effect.succeed(new Map()),
           canSignIn: () => Effect.succeed(true),

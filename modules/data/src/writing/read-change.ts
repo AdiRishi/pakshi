@@ -29,6 +29,9 @@ const ownerIn = Effect.fnUntraced(function* (
   if (!definition.owned) return { accountId: null, rest: values };
   const { accountId, ...rest } = values;
   if (account !== null && accountId === undefined) return { accountId: account, rest };
+  // As a record is there whose account was deleted.
+  if (account === null && accountId === null && definition.whenAccountDeleted === "keep")
+    return { accountId: null, rest };
   const given = Option.getOrUndefined(Schema.decodeUnknownOption(Schema.NonEmptyString)(accountId));
   if (account === null && given !== undefined) return { accountId: given, rest };
   return yield* new Refusal({

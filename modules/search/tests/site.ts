@@ -87,6 +87,8 @@ const nobody = Layer.mergeAll(
       describe: () => Effect.succeed(new Map()),
       titles: () => Effect.succeed(new Map()),
       canSignIn: () => Effect.succeed(false),
+      bringIn: () => Effect.die(new Error("Nobody imports people here.")),
+      countUninvited: Effect.succeed(0),
       findByEmail: () => Effect.succeed(null),
       exists: () => sql<object>`SELECT 1`,
       versionOf: () => Effect.succeed("1"),

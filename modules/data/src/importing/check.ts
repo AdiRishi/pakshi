@@ -14,7 +14,8 @@ import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { referencesIn, type Reference } from "../titles/references.ts";
 import { readNew } from "../writing/read-values.ts";
 import { checkOldPaths } from "./old-paths.ts";
-import { checkRecord } from "./records.ts";
+import { people, savePerson } from "./people.ts";
+import { checkRecord, onlyCheck } from "./records.ts";
 import { draftOf } from "./save.ts";
 import { listImported } from "./standing.ts";
 
@@ -155,7 +156,6 @@ export const checkImport = Effect.fn("data.checkImport")(function* ({
   files: announced,
   publish,
 }: ImportInput<"import.check">) {
-  const collection = yield* findCollection(name);
   const files = yield* Files;
   const coming = new Map(
     announced.map((file): [string, DescribedFile] => [
@@ -172,18 +172,23 @@ export const checkImport = Effect.fn("data.checkImport")(function* ({
       },
     ]),
   );
-  const check = isContent(collection.definition)
-    ? checkEntries(collection, entries, publish)
-    : Effect.forEach(
-        entries,
-        (entry) =>
-          checkRow(collection, entry).pipe(
-            Effect.catchTag("Refusal", (refusal) =>
-              Effect.succeed({ ...nothingFound, problems: problemsOf(refusal) }),
+  const collection = name === people ? undefined : yield* findCollection(name);
+  const check =
+    collection && isContent(collection.definition)
+      ? checkEntries(collection, entries, publish)
+      : Effect.forEach(
+          entries,
+          (entry) =>
+            (collection
+              ? checkRow(collection, entry)
+              : Effect.as(onlyCheck(savePerson(entry)), nothingFound)
+            ).pipe(
+              Effect.catchTag("Refusal", (refusal) =>
+                Effect.succeed({ ...nothingFound, problems: problemsOf(refusal) }),
+              ),
             ),
-          ),
-        { concurrency: queriesAtOnce },
-      );
+          { concurrency: queriesAtOnce },
+        );
   return yield* check.pipe(
     // They are uploaded once everything is right, so nothing can look them up yet.
     Effect.provideService(Files, {

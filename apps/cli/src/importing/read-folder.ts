@@ -31,6 +31,8 @@ export interface NamedEntry {
   /** Where it is, for messages. */
   readonly file: string;
   readonly entry: EntryFile;
+  /** The email address of whom a record belongs to. */
+  readonly account?: string;
 }
 export interface Mistake {
   readonly file: string;

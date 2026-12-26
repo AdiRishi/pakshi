@@ -62,6 +62,16 @@ const definition: SiteDefinition = {
     },
     shelves: { made: "records", staff: "hidden", fields: { name: { kind: "text" } } },
     visits: { made: "records", fields: { day: { kind: "date" } } },
+    loans: {
+      made: "records",
+      owned: true,
+      whenAccountDeleted: "refuse",
+      unique: [["accountId", "tool"]],
+      fields: {
+        tool: { kind: "text" },
+        helperId: { kind: "account", optional: true },
+      },
+    },
     quotes: {
       made: "records",
       moderated: true,
@@ -70,6 +80,12 @@ const definition: SiteDefinition = {
     },
   },
   pages: {},
+  accounts: {
+    join: { domains: ["school.example"] },
+    signInWith: ["email"],
+    fields: { city: { kind: "text" } },
+  },
+  email: { from: "hello@site.example" },
   secrets: [],
   handlers: {
     events: [{ event: "content.published", name: "Send the news" }],
@@ -495,6 +511,69 @@ it("approves records only if whoever imports them says so", async () => {
   expect(await run("quotes", "sheets", "--publish")).toMatchObject({ published: { length: 2 } });
   expect(await countOnline()).toBe(2);
   expect(await run("quotes", "sheets", "--publish")).toMatchObject({ published: [] });
+});
+
+it("knows people by their addresses, and says how many can't sign in yet", async () => {
+  const lines = ["email,name,city", "zoe@school.example,Zoe,", "Asha@Home.example,Asha Rao,Leeds"];
+  await folder.write("sheets/accounts.csv", lines.join("\n"));
+  expect(await run("accounts", "sheets")).toMatchObject({
+    new: ["zoe@school.example", "asha@home.example"],
+  });
+  const table = (...lines: string[]) =>
+    folder.write("sheets/loans.csv", ["account,tool,helperId", ...lines].join("\n"));
+  await table("ASHA@home.example,Drill,", "tom@home.example,Saw,asha@HOME.example");
+  expect(await run("loans", "sheets")).toMatchObject({ new: { length: 2 }, uninvited: 2 });
+  await table("asha@home.example,Drill,", "Tom@home.example,Saw,asha@home.example");
+  expect(await run("loans", "sheets")).toMatchObject({ new: [], same: { length: 2 } });
+
+  const people = await staff.call("accounts.list", { ...listing, where: {} });
+  expect(Object.fromEntries(people.items.map(({ email, name }) => [email, name]))).toEqual({
+    "tom@home.example": null,
+    "asha@home.example": "Asha Rao",
+    "zoe@school.example": "Zoe",
+  });
+  const loans = await staff.call("records.list", { collection: "loans", show: "all", ...listing });
+  const owners = loans.items.map(({ title, account }) => [title, account?.email]);
+  expect(Object.fromEntries(owners)).toEqual({
+    Drill: "asha@home.example",
+    Saw: "tom@home.example",
+  });
+
+  // Whoever is gone stays away, also if the file says something new about them.
+  const [zoe] = (await staff.call("accounts.list", { ...listing, where: {} })).items.filter(
+    ({ email }) => email === "zoe@school.example",
+  );
+  await staff.call("accounts.delete", { id: zoe?.id ?? "" });
+  await folder.write("sheets/accounts.csv", "email,name\nzoe@school.example,Zoe Again\n");
+  expect(await run("accounts", "sheets")).toMatchObject({ left: ["zoe@school.example"] });
+
+  // With a number of its own, a row can go to somebody else.
+  await folder.write("moved/loans.csv", "id,account,tool\n7,asha@home.example,Rope\n");
+  await run("loans", "moved");
+  await folder.write("moved/loans.csv", "id,account,tool\n7,tom@home.example,Rope\n");
+  expect(await run("loans", "moved")).toMatchObject({ changed: ["7"] });
+  const { items } = await staff.call("records.list", {
+    collection: "loans",
+    show: "all",
+    ...listing,
+  });
+  expect(items.find(({ title }) => title === "Rope")?.account?.email).toBe("tom@home.example");
+
+  await table(
+    "asha,Axe,",
+    ",Rake,",
+    "asha@home.example,Hoe,tom",
+    "a@home.example,Fork,",
+    "A@home.example,Fork,",
+  );
+  const { stderr } = await folder.pakshi("import", "loans", "sheets", "--local");
+  for (const mistake of [
+    "loans.csv line 2: account needs the email address",
+    "loans.csv line 3: account needs the email address",
+    "loans.csv line 4: helperId needs the email address",
+    "loans.csv line 6: has the same account and tool as line 5",
+  ])
+    expect(stderr).toContain(mistake);
 });
 
 it("finds what a row points at, also where staff don't see it", async () => {

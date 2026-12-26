@@ -36,9 +36,11 @@ interface ToImport {
   readonly isPublished: boolean;
 }
 
-const sourceOf = ({ entry }: NamedEntry, { files }: Converted, found: Found) =>
+const sourceOf = ({ entry, account }: NamedEntry, { files }: Converted, found: Found) =>
   createHash("sha256")
-    .update(JSON.stringify([entry, files.map(({ file }) => found.get(file)?.hash ?? null)]))
+    .update(
+      JSON.stringify([entry, files.map(({ file }) => found.get(file)?.hash ?? null), account]),
+    )
     .digest("hex");
 
 type Found = ReadonlyMap<string, ImportFile>;
@@ -121,7 +123,8 @@ const count = (entries: number) => (entries === 1 ? "1 entry" : `${entries} entr
 
 /** What the folder has for this collection: one file for each entry, or a spreadsheet of records. */
 const readEntries = Effect.fnUntraced(function* (folder: string, target: Target) {
-  if (target.made === "records") return yield* readTable(folder, target);
+  if (target.made === "records" || target.made === "people")
+    return yield* readTable(folder, target);
   const { entries, mistakes } = yield* readFolder(folder);
   const [, second] = entries;
   if (target.made !== "single" || !second) return { entries, mistakes };
@@ -167,6 +170,7 @@ export const importFolder = Effect.fn("importFolder")(function* (
   const toPublish = all.filter(
     ({ plan, isPublished }) =>
       publish &&
+      target.made !== "people" &&
       (target.made !== "records" || target.moderated) &&
       plan !== "left" &&
       !(plan === "same" && isPublished),
@@ -271,8 +275,15 @@ export const importFolder = Effect.fn("importFolder")(function* (
 
   const namesOf = (some: readonly ToImport[]) =>
     some.map(({ converted }) => converted.name).filter((name) => !left.has(name));
+  const bringsPeople =
+    target.made === "people" ||
+    all.some(({ converted: { entry } }) => entry.account !== undefined) ||
+    Object.values(target.fields).some(({ kind }) => kind === "account");
+  const uninvited =
+    bringsPeople && !dryRun ? yield* ask(() => staff.call("import.uninvited", {})) : 0;
   return {
     made: target.made,
+    uninvited,
     moderated: target.moderated,
     new: namesOf(all.filter(({ plan }) => plan === "new")),
     changed: namesOf(all.filter(({ plan }) => plan === "changed")),

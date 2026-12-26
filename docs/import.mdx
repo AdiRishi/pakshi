@@ -3,11 +3,12 @@ title: "Import content and records"
 description: "Bring in the articles of an old website, the first texts of a new one, and records from a spreadsheet."
 ---
 
-`pakshi import` checks a folder on your computer and puts what is in it into one collection. Use it for three jobs:
+`pakshi import` checks a folder on your computer and puts what is in it into one collection. Use it for four jobs:
 
 - **The articles of an old website,** with their pictures, dates and addresses. You write one JSON file for each article, from an export, a feed or the pages themselves.
 - **The first texts of a new site,** so that the owner sees real pages and not empty ones. They are the same JSON files, for a `content()` or a [`single()`](#fill-in-a-single).
 - **Records from a spreadsheet,** such as a stock list or a list of guests. See [Records from a spreadsheet](#records-from-a-spreadsheet).
+- **People and what belongs to them,** such as the members of a club with their loans. See [People and their records](#people-and-their-records).
 
 This site has articles and their authors:
 
@@ -152,7 +153,40 @@ The records are there at once, because records have no drafts. So there is no `-
 
 An amount with more decimals than its currency has is refused, because `1.250` EUR usually means 1250. Write `1250`.
 
-Lists, sections, groups, addresses and JSON don't fit into a cell, so leave those columns out. Records with `owned: true` can't be imported, because each belongs to an account. A row can't point at another row of the same file.
+Lists, sections, groups, addresses and JSON don't fit into a cell, so leave those columns out. For records with `owned: true`, see [People and their records](#people-and-their-records). A row can't point at another row of the same file.
+
+## People and their records
+
+`npx pakshi import accounts <folder>` brings in people, on a site with [accounts](./accounts.mdx). The file is `accounts.csv`, with `email`, `name`, `phone`, `language` and your own account fields:
+
+```text title="club/accounts.csv"
+email,name,phone,city
+asha@example.com,Asha Rao,,Leeds
+```
+
+A collection with `owned: true` has one more column, `account`, with the email address of the person:
+
+```text title="club/loans.csv"
+account,tool,from
+asha@example.com,Drill,2027-03-02
+tom@example.com,Ladder,2027-03-05
+```
+
+```sh
+npx pakshi import accounts club --local
+npx pakshi import loans club --local
+```
+
+- **Nobody hears of it.** New people have no account yet, so `account.created` doesn't run and nobody gets an email. When they first sign in with this address, they find their records, and the event runs then.
+- **With `join: "invited"` they can't sign in before staff invite them,** and neither can somebody whose address is at none of the `domains` in `join`. The command says how many there are. Staff choose them in Studio under **People**, and invite many at once.
+- **You can leave out the people.** A record adds somebody whom the site doesn't know, with their address alone.
+- **Whoever is there already keeps what stands there.** The file only fills in what is missing, also when you run it again.
+- **Somebody whose account was deleted stays away,** also if you run the import again. A record that names their address in another file would add them as somebody new.
+- An account field that is required can be missing in the file. The site asks for it when they first sign in.
+- Write an address in small or large letters. It is the same person.
+- `account` can be left empty only in a collection with `whenAccountDeleted: "keep"`. The record then belongs to nobody.
+- `field.account()` takes an address in its cell too.
+- **A `unique` rule with `accountId` finds a row again** by the columns `account` and the others of the rule. With a column `id` instead, a row can go to somebody else later.
 
 ## What a file can say
 
