@@ -160,7 +160,7 @@ it("replaces a picture on every page, and gives each former one back that staff 
   const preview = now.former.at(-1)?.url ?? "";
   const shown = await olga.get(preview);
   expect(shown.headers.get("Content-Disposition")).toContain("owl.png");
-  expect(shown.headers.get("Cache-Control")).toBe("private, no-store");
+  expect(shown.headers.get("Cache-Control")).toBe("private, no-cache");
   expect((await onSite(preview, { redirect: "manual" })).headers.get("Location")).toBe(
     now.medium.url,
   );
