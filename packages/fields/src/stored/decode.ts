@@ -3,7 +3,7 @@ import type { Json, StoredFile, StoredImage } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { amountsOf, priceInWire } from "../money.ts";
+import { amountsOf, keptAmounts } from "../money.ts";
 import { changeParts, partsIn } from "../text/rich-text.ts";
 import { keyOf } from "./keys.ts";
 import { fallbackOf, fromScalar, isOptional, textOf } from "./scalars.ts";
@@ -117,8 +117,8 @@ interface Decoding {
   readonly fileOf: (use: FileUse) => FoundFile | undefined;
   /**
    * The currency in which a price is read, for a page. A price that has no amount in it comes in
-   * the first currency of its field that it has one in. Without it, a price has all its amounts, as
-   * staff edit them.
+   * the first currency of its field that it has one in. Without it, a price has every amount that is
+   * kept, as staff edit them, also one in a currency that the site has dropped.
    */
   readonly currency?: string;
 }
@@ -185,8 +185,9 @@ export function decode(
       case "amount":
         return amountsOf(field, value)[0] ?? null;
       case "price": {
+        if (options.currency === undefined)
+          return Object.fromEntries(keptAmounts(value).map((amount) => [amount.$money[1], amount]));
         const amounts = amountsOf(field, value);
-        if (options.currency === undefined) return priceInWire(amounts);
         const asked = amounts.find(({ $money: [, currency] }) => currency === options.currency);
         return asked ?? amounts[0] ?? null;
       }

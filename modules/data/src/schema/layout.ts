@@ -180,9 +180,22 @@ export function storedValue({ key, place, field }: StoredField, alias: string) {
   return `(${alias}.more ${isJson ? "->" : "->>"} ${pathOf(key)})`;
 }
 
-/** One amount of a price as a number. `currency` must be one of the field's own, which are names. */
+/** One amount of a price as a number. */
 export const amountIn = ({ key }: StoredField, currency: string, alias: string) =>
-  `(${alias}.more ->> ${literal(`$."${key}"."${currency}"`)})`;
+  `(SELECT value ->> 1 FROM json_each(${alias}.more, ${pathOf(key)})
+    WHERE value ->> 0 = ${literal(currency)})`;
+
+/** Takes the amounts in currencies that its field no longer has out of a price, as SQL. */
+export function withoutDroppedIn({ key, field }: StoredField, alias: string) {
+  if (field.kind !== "price") return undefined;
+  const amounts = `json_each(${alias}.more, ${pathOf(key)})`;
+  const isOurs = `value ->> 0 IN (${field.currencies.map(literal).join(", ")})`;
+  return {
+    set: `more = json_set(more, ${pathOf(key)},
+      (SELECT json_group_array(json(value)) FROM ${amounts} WHERE ${isOurs}))`,
+    when: `EXISTS (SELECT 1 FROM ${amounts} WHERE NOT ${isOurs})`,
+  };
+}
 
 /** What follows SET to change one value with SQL. Lists are given as JSON text. */
 export function assignment({ key, place, field }: StoredField, value: string) {

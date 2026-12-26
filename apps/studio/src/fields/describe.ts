@@ -52,7 +52,7 @@ export function useDescribe() {
         return money ? moneyText(...money, locale) : "";
       }
       case "price":
-        return Object.values(readPrice(value))
+        return Object.values(readPrice(field.currencies, value).amounts)
           .map(({ $money }) => moneyText(...$money, locale))
           .join(", ");
       case "boolean":

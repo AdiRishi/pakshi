@@ -6,6 +6,8 @@ export const words = inLanguages({
     isEmpty: "Nothing filled in",
     fromRecord: "Days that it has already",
     currency: "Currency",
+    dropped: (amounts: string) =>
+      `${amounts} is still kept here, and the website no longer uses it. It goes when you save.`,
     zone: (zone: string) => `This is the time of your site: ${zone}.`,
 
     address: "Web address",
@@ -34,6 +36,8 @@ export const words = inLanguages({
     isEmpty: "Rien de rempli",
     fromRecord: "Jours déjà indiqués",
     currency: "Devise",
+    dropped: (amounts) =>
+      `${amounts} est encore gardé ici, et le site ne l'utilise plus. Il disparaît à l'enregistrement.`,
     zone: (zone) => `C'est l'heure de votre site : ${zone}.`,
 
     address: "Adresse web",

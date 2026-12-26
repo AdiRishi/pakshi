@@ -1,5 +1,5 @@
 import { type FieldDefinition, type Fields } from "@repo/definition";
-import { dayText } from "@repo/definition/values";
+import { dayText, moneyText } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import {
   Button,
@@ -286,7 +286,8 @@ function AmountEdit({ value, onChange, ...props }: EditProps<"amount">) {
 function PriceEdit({ value, onChange, ...props }: EditProps<"price">) {
   const { language } = useUi();
   const names = new Intl.DisplayNames(language, { type: "currency" });
-  const amounts = readPrice(value);
+  const { dropped: stillKept } = useWords(words);
+  const { amounts, dropped } = readPrice(props.field.currencies, value);
   return (
     <Group {...useFrame(props)}>
       <div className="flex flex-wrap gap-4">
@@ -305,6 +306,11 @@ function PriceEdit({ value, onChange, ...props }: EditProps<"price">) {
           />
         ))}
       </div>
+      {dropped.length > 0 && (
+        <p className="text-muted-foreground pt-1.5 text-sm text-pretty">
+          {stillKept(dropped.map((money) => moneyText(...money, language)).join(", "))}
+        </p>
+      )}
     </Group>
   );
 }

@@ -4,7 +4,12 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-const readAmounts = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Int));
+import { keyOf } from "./stored/keys.ts";
+import type { Stored } from "./stored/values.ts";
+
+const readAmounts = Schema.decodeUnknownOption(
+  Schema.Array(Schema.Tuple([Schema.String, Schema.Int])),
+);
 
 /**
  * Whether the value of this field is money, which some of the staff may not see. Every kind has its
@@ -99,17 +104,34 @@ export function amountsOf(field: FieldDefinition, value: Json): readonly WireMon
         : [];
     }
     case "price": {
-      const amounts = Option.getOrUndefined(readAmounts(value)) ?? {};
-      return field.currencies.flatMap((currency) => {
-        const minor = amounts[currency];
-        return minor === undefined ? [] : [wireMoney(minor, currency)];
-      });
+      const amounts = keptAmounts(value);
+      return field.currencies.flatMap(
+        (currency) => amounts.find(({ $money }) => $money[1] === currency) ?? [],
+      );
     }
     default:
       return [];
   }
 }
 
-/** A price with all its amounts, as staff edit it: `{ INR: ..., GBP: ... }`. */
-export const priceInWire = (amounts: readonly WireMoney[]): Json =>
-  Object.fromEntries(amounts.map((amount) => [amount.$money[1], amount]));
+/** Every amount in the stored value of a price, also one in a currency that the site has dropped. */
+export const keptAmounts = (value: Json): readonly WireMoney[] =>
+  Option.getOrElse(readAmounts(value), () => []).map(([currency, minor]) =>
+    wireMoney(minor, currency),
+  );
+
+/** The prices without the amounts in currencies that their fields no longer have. */
+export const withoutDropped = (fields: Fields, stored: Stored): Stored =>
+  Object.fromEntries(
+    Object.entries(stored).map(([key, value]) => {
+      const field = Object.entries(fields).find(([name, one]) => keyOf(name, one) === key)?.[1];
+      return [
+        key,
+        field?.kind === "price" && value !== null ? storedPrice(amountsOf(field, value)) : value,
+      ];
+    }),
+  );
+
+/** How a price is kept: pairs, and not an object, as `Stored` asks. */
+export const storedPrice = (amounts: readonly WireMoney[]): Json =>
+  amounts.map(({ $money: [minor, currency] }) => [currency, minor]);

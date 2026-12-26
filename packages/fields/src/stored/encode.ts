@@ -1,5 +1,5 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
-import { isSafeLink, type Json } from "@repo/definition/wire";
+import { isSafeLink, wireMoney, type Json } from "@repo/definition/wire";
 import { Files, type Accepts } from "@repo/files";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -15,6 +15,7 @@ import {
   type Place,
   type Problem,
 } from "../checking/problems.ts";
+import { storedPrice } from "../money.ts";
 import { changeParts, linksIn, partsIn, plainText, type Part } from "../text/rich-text.ts";
 import { toSlug } from "../text/slugs.ts";
 import { decodeSubtitles, readSubtitles, toWebVtt, writeSubtitles } from "../text/subtitles.ts";
@@ -259,10 +260,10 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
         // lack a currency. Whoever publishes it, or writes a record, hears which one.
         const amounts = field.currencies.flatMap((currency) => {
           const read = toAmount([currency], written[currency] ?? null);
-          return read ? [[currency, read[0]] as const] : [];
+          return read ? [wireMoney(...read)] : [];
         });
         return amounts.length && amounts.length === Object.keys(written).length
-          ? Object.fromEntries(amounts)
+          ? storedPrice(amounts)
           : undefined;
       }
       case "slug":

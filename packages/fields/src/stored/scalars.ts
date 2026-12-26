@@ -166,7 +166,7 @@ export function isNothingInSql(field: FieldDefinition, value: string) {
   if (field.kind !== "price") return `${value} IS NULL`;
   // An amount in a currency that the field no longer has is as if it weren't there.
   const currencies = field.currencies.map((currency) => `'${currency}'`).join(", ");
-  return `NOT EXISTS (SELECT 1 FROM json_each(coalesce(${value}, '{}')) WHERE key IN (${currencies}))`;
+  return `NOT EXISTS (SELECT 1 FROM json_each(coalesce(${value}, '[]')) WHERE value ->> 0 IN (${currencies}))`;
 }
 
 /** What a developer can do about a field that is required while something has no value for it. */

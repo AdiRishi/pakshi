@@ -1,3 +1,4 @@
+import type { Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
@@ -391,7 +392,8 @@ it("reads a price as its field is now, after the site dropped a currency or took
   await site.create("courses", { name: "Tala", price: { USD: dollars, INR: rupees } });
   await site.create("courses", { name: "Laya", price: { USD: dollars, INR: rupees } });
   await site.rows(
-    `UPDATE records_courses SET more = json_remove(more, '$."price:price"."USD"') WHERE "name:text" = 'Laya'`,
+    `UPDATE records_courses SET more = json_set(more, '$."price:price"', json('[["INR",499900]]'))
+      WHERE "name:text" = 'Laya'`,
   );
   // One at a time, because the cursor behind a price that lacks the currency must go on too.
   for (const [direction, names] of [
@@ -417,4 +419,40 @@ it("reads a price as its field is now, after the site dropped a currency or took
     code: "invalid",
     message: expect.stringContaining("courses.price is required, but 3 entries"),
   });
+});
+
+it("keeps nothing of a price in a currency that the site dropped, once somebody saves it again", async () => {
+  const siteWith = (currencies: string[]) => {
+    const fields: Fields = { name: text, price: { kind: "price", currencies } };
+    return siteOf(
+      { pages: collection("content", fields), courses: collection("records", fields) },
+      { payments: { currencies: { GBP: "stripe", INR: "razorpay" } } },
+    );
+  };
+  const pounds = (minor: number) => ({ $money: [minor, "GBP"] });
+  const price = { GBP: pounds(4900), INR: { $money: [499_900, "INR"] } };
+  const site = await openSite(siteWith(["GBP", "INR"]));
+  const page = { collection: "pages", id: "raga" };
+  const save = async (values: Row) => {
+    const [entry] = await site.rows("SELECT revision FROM pakshi_entries");
+    const before = entry ? String(entry.revision) : null;
+    const { revision } = await site.during(
+      saveDraft({ ...page, language: null, revision: before, values }),
+    );
+    await site.during(publish({ ...page, languages: ["en"], revision }));
+  };
+  await save({ name: "Raga", price });
+  const course = await site.create("courses", { name: "Raga", price });
+  const tala = await site.create("courses", { name: "Tala", price });
+
+  await site.release(siteWith(["GBP"]));
+  await save({ price: { GBP: pounds(9900) } });
+  await site.update("courses", course.id, { price: { GBP: pounds(9900) } });
+  await site.update("courses", tala.id, { name: "Tala at dawn" });
+  await site.release(siteWith(["GBP", "INR"]));
+
+  const inRupees = { currency: "INR" };
+  expect((await site.get("pages", "raga", inRupees))?.price).toEqual(pounds(9900));
+  expect((await site.get("courses", course.id, inRupees))?.price).toEqual(pounds(9900));
+  expect((await site.get("courses", tala.id, inRupees))?.price).toEqual(pounds(4900));
 });
