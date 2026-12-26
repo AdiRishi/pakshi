@@ -10,3 +10,16 @@ export function pageOf({ url, headers }: Request) {
   const page = new URL(from);
   return page.origin === origin ? page.pathname + page.search : "/";
 }
+
+/**
+ * The languages that a visitor reads, as a browser writes them. A page of a site with several languages
+ * usually has its own in the address.
+ */
+export const languagesReadBy = (
+  { headers }: Request,
+  page: string,
+  { languages }: { readonly languages: readonly string[] },
+) =>
+  languages.find((language) => page.split(/[/?]/u).includes(language)) ??
+  headers.get("Accept-Language") ??
+  "";

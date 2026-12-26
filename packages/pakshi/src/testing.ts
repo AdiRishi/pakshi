@@ -226,8 +226,16 @@ export async function startTestSite<S extends AnySite>(
     } while (runs.areBusy);
   }
 
+  const caller = { extension: null, signInPath: signInPath(definition) };
+  const scope = {
+    extension: null,
+    definition,
+    ask: callerOf({ ...caller, actor: "visitor" }),
+    askAsBusiness: callerOf({ ...caller, actor: "business" }),
+  };
   const surroundings = contextOf({
     work: beginWork(crypto.randomUUID(), false),
+    site: scope,
     askRuntime,
     findSecret: (name) => secrets.get(name),
     workflows: runs.binding,
@@ -235,7 +243,8 @@ export async function startTestSite<S extends AnySite>(
     origin: address,
   });
   const run = async <T>(code: () => PromiseLike<T>, request: Request, visitor: Visitor | null) => {
-    const context = { ...surroundings, visitor };
+    const reads = request.headers.get("Accept-Language") ?? "";
+    const context = { ...surroundings, visitor, reads };
     const work = async () =>
       runWithStartContext(
         {
@@ -261,13 +270,6 @@ export async function startTestSite<S extends AnySite>(
     const result = await promise;
     await settle();
     return result;
-  };
-  const caller = { extension: null, signInPath: signInPath(definition) };
-  const scope = {
-    extension: null,
-    definition,
-    ask: callerOf({ ...caller, actor: "visitor" }),
-    askAsBusiness: callerOf({ ...caller, actor: "business" }),
   };
   const accounts = accountsClient(scope);
 

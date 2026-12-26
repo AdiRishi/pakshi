@@ -31,7 +31,9 @@ export const rateLimitLayer = LimitCalls.toLayer(
           const ofVisitor = Effect.gen(function* () {
             const accountId = yield* account.id;
             if (accountId !== null) return [limit(["account", accountId], times)];
-            const { visitor } = yield* Call;
+            const { visitor, rememberGuest } = yield* Call;
+            // Otherwise their browser is somebody new with every request.
+            rememberGuest();
             return [
               limit(["guest", visitor?.guest ?? ""], times),
               // Whoever deletes the cookie is somebody new each time, but comes from one place.

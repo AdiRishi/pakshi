@@ -8,6 +8,15 @@ export {
 } from "./fields/fields.ts";
 export { acceptedFormats, type FormatRange, refuseFormat, siteFormat } from "./site/format.ts";
 export { isGallery } from "./fields/gallery.ts";
+export {
+  isBlankText,
+  isMinorUnits,
+  readFileType,
+  readPlain,
+  usualMostMb,
+  wrongInNumber,
+  wrongInText,
+} from "./fields/plain-rules.ts";
 export { hasParts, isLeftEmpty } from "./fields/left-empty.ts";
 export { blockLabelOf, labelOf } from "./fields/labels.ts";
 export {

@@ -70,6 +70,8 @@ const inputs = (booking: string, account: string, file: string) => ({
   "data.left": { collection: "bookings", place: {} },
   "data.list": { ...bookings, ...withFields, where: {}, orderBy: [], ...firstPage },
   "data.preview": {},
+  "data.read_input": { fields: { name: { kind: "text" } }, values: { name: "Ana" }, files: {} },
+  "data.say_why": { code: "full", problems: [], fields: [], inputs: [], id: "1", reads: "en" },
   "email.list": {},
   "email.logo": {},
   "email.open": { id: "payments.paid" },
