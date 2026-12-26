@@ -1,5 +1,5 @@
 // What the inferred types must be, exactly.
-import type { ChangesOf, RecordOf } from "pakshi";
+import type { ChangesOf, Money, RecordOf } from "pakshi";
 
 import { site as food } from "../sites/foodbank/src/site";
 import { site as paper } from "../sites/newspaper/src/site";
@@ -575,3 +575,11 @@ const meals = defineSite({
 const meal = (await meals.get("id", { include: { cook: true } }))!;
 is<Same<typeof meal.cook, { readonly id: string; readonly name: string | null } | null>>();
 await meals.list({ where: { cookId: meal.cookId } });
+
+// Amounts add up when both can only be in one currency, or once the code has looked.
+look(money.add(money(1, "GBP"), money(2, "GBP"), money(3, "GBP")));
+const some = (await classes.list({ currency: "GBP" })).items[0]!;
+if (some.price.currency === "GBP") look(money.subtract(some.price, money(1, "GBP")));
+const sumOf = <C extends "INR" | "GBP">(first: Money<C>, second: Money<C>) =>
+  money.add(first, second);
+look(sumOf);

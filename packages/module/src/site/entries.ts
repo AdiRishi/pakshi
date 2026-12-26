@@ -100,10 +100,28 @@ export type Checked<W, Allowed> = {
 type Prices<F extends Fields> = {
   [K in keyof F]: F[K]["kind"] extends "price" ? K : never;
 }[keyof F];
+/**
+ * What somebody may try to filter by and can't. Each has its sentence, because a name that a filter
+ * doesn't know is otherwise answered with the whole type of the filter.
+ */
 type NoPrices<F extends Fields> = {
   readonly [
     K in Prices<F>
   ]?: Problem<`A price has an amount for each currency, so nothing filters by ${K & string}. Sort by it with orderBy and currency, or filter in your code.`>;
+} & {
+  readonly [
+    K in keyof F as F[K] extends { kind: "amount" } ? K : never
+  ]?: Problem<`${K & string} can be in several currencies, and an amount in one is neither more nor less than one in another. Filter in your code.`>;
+} & {
+  readonly [
+    K in keyof F & string as F[K] extends { kind: "reference" | "account" }
+      ? K extends `${infer Name}Ids`
+        ? `${Name}s`
+        : K extends `${infer Name}Id`
+          ? Name
+          : never
+      : never
+  ]?: Problem<`Filter by ${K}.`>;
 };
 export type OrderOf<C> =
   C extends Collection<infer M, infer F, any, any>

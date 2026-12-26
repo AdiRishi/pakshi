@@ -334,7 +334,9 @@ items[0]?.price; // money(4999, "INR")
 
 - **A read gives one amount,** in the `currency` that it asks for. Staff fill in every currency in Studio, and a write without one of them is refused.
 - **Sort by a price with `orderBy`.** It can't be filtered, and neither can an amount in several currencies, because rupees are neither more nor less than pounds.
-- **A currency that you add later is empty in the old records.** Such a price comes in the first currency of the field, so check `price.currency` before you charge it.
+- **A currency that you add later is empty in the old records.** Such a price comes in the first currency of the field that it has an amount in, so check `price.currency` before you charge it. In a sorted list it comes last.
+- **A currency that you take out of the field is gone for every read,** though its amounts stay stored. A release is refused while an entry would have no amount left in any currency of the field.
+- **`money.add` and `money.subtract` take amounts that are known to be in one currency.** A price can be in either, so look first: `if (price.currency === "GBP")`.
 
 Cloudflare tells the site from which country a visitor comes:
 

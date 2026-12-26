@@ -1,6 +1,6 @@
 import { decimalsOf, moneyText } from "@repo/definition/values";
 
-import type { Unavailable } from "./advice.ts";
+import type { Problem, Unavailable } from "./advice.ts";
 import { refuseText } from "./refuse-text.ts";
 
 export type Currency =
@@ -43,11 +43,26 @@ export interface Amount<C extends Currency> {
   readonly minor: Unavailable<"Money has no minor. Show it with price.text. For sums use money.add and money.times, and minorUnits where a number is needed.">;
 }
 
+/**
+ * Two amounts that are added must be known to be in one currency. A price that can be in rupees or
+ * in pounds is neither, until somebody has looked.
+ */
+type OneCurrency<First, Other> = [First, Other] extends [Other, First]
+  ? unknown
+  : Problem<'Both amounts have to be in one currency, and one of these can be in another. Look first, as in if (price.currency === "GBP").'>;
+
 interface MoneyFunctions {
   <const C extends Currency>(amount: number | string, currency: C): Money<C>;
-  add<C extends Currency>(first: Money<C>, ...rest: Money<NoInfer<C>>[]): Money<C>;
+  /** It throws if the amounts aren't in one currency. */
+  add<C extends Currency, const Rest extends readonly Money[]>(
+    first: Money<C>,
+    ...rest: { readonly [K in keyof Rest]: Rest[K] & OneCurrency<Money<C>, Rest[K]> }
+  ): Money<C>;
   /** What is left, such as the rest after a deposit. It throws below zero. */
-  subtract<C extends Currency>(from: Money<C>, amount: Money<NoInfer<C>>): Money<C>;
+  subtract<C extends Currency, const Other extends Money>(
+    from: Money<C>,
+    amount: Other & OneCurrency<Money<C>, Other>,
+  ): Money<C>;
   /** Rounds half up. `money.times(price, 0.9)` takes 10% off. */
   times<C extends Currency>(amount: Money<C>, factor: number): Money<C>;
   /** Nothing, in this currency. */

@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 201 mistakes.
-- 111 answer with a sentence of Pakshi's in the first line.
+- 206 mistakes.
+- 115 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
-- 82 are TypeScript's own message.
+- 83 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -124,7 +124,7 @@ await paper.data.articles.list({ language: "en", where: { section: "id" } });
 ```
 
 ```text
-Type '"id"' is not assignable to type '"id" & Problem<"Filter by sectionId.">'.
+Type 'string' is not assignable to type 'Problem<"Filter by sectionId.">'.
 ```
 
 ## 13. A read inside a batch
@@ -2071,4 +2071,54 @@ retain: "a year",
 
 ```text
 Type '"a year"' is not assignable to type '`${number} day` | `${number} days` | `${number} month` | `${number} months` | `${number} year` | `${number} years` | undefined'.
+```
+
+## 210. An amount added to a price that can be in another currency
+
+```ts
+money.add(priced.price, money(5, "GBP"));
+```
+
+```text
+Argument of type 'Amount<"GBP">' is not assignable to parameter of type 'Amount<"GBP"> & Problem<"Both amounts have to be in one currency, and one of these can be in another. Look first, as in if (price.currency === \"GBP\").">'.
+```
+
+## 211. A read in a currency that no price of the site has
+
+```ts
+await courses.list({ currency: "EUR", orderBy: { price: "asc" } });
+```
+
+```text
+Type '"EUR"' is not assignable to type '"GBP" | "INR" | undefined'.
+```
+
+## 212. A filter by an amount that can be in several currencies
+
+```ts
+await courses.list({ where: { paid: money(25, "GBP") } });
+```
+
+```text
+Property '"paid can be in several currencies, and an amount in one is neither more nor less than one in another. Filter in your code."' is missing in type 'Amount<"GBP">' but required in type 'Problem<"paid can be in several currencies, and an amount in one is neither more nor less than one in another. Filter in your code.">'.
+```
+
+## 213. A field that names a person, in a site without accounts
+
+```ts
+data: { meals: records({ fields: { cookId: field.account() } }) },
+```
+
+```text
+Property '"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { cookId: Field<"account", string, string, false, false, false, "edit", May>; }, [], false, {}, "edit", boolean, true>' but required in type 'Problem<"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
+```
+
+## 214. A filter by the person and not by the field that holds the ID
+
+```ts
+await cooked.list({ where: { cook: "u1" } });
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"Filter by cookId.">'.
 ```

@@ -1144,3 +1144,27 @@ records({
   // @ts-expect-error
   retain: "a year",
 });
+// 210. An amount added to a price that can be in another currency
+const priced = (await courses.list({ currency: "GBP" })).items[0]!;
+// @ts-expect-error
+money.add(priced.price, money(5, "GBP"));
+// 211. A read in a currency that no price of the site has
+// @ts-expect-error
+await courses.list({ currency: "EUR", orderBy: { price: "asc" } });
+// 212. A filter by an amount that can be in several currencies
+// @ts-expect-error
+await courses.list({ where: { paid: money(25, "GBP") } });
+// 213. A field that names a person, in a site without accounts
+defineSite({
+  ...basics,
+  // @ts-expect-error
+  data: { meals: records({ fields: { cookId: field.account() } }) },
+});
+// 214. A filter by the person and not by the field that holds the ID
+const cooked = defineSite({
+  ...basics,
+  accounts: { join: "anyone" },
+  data: { meals: records({ fields: { cookId: field.account() } }) },
+}).data.meals;
+// @ts-expect-error
+await cooked.list({ where: { cook: "u1" } });

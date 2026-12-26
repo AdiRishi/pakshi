@@ -83,5 +83,5 @@ export const tidy = Effect.fn("data.tidy")(function* () {
     forgetOldReleases,
     dropUnused(),
   ]);
-  if (Result.isFailure(started)) return yield* Effect.fail(started.failure);
+  if (Result.isFailure(started)) return yield* started.failure;
 });

@@ -174,7 +174,8 @@ const enquiries = records({
 });
 ```
 
-- **Pakshi deletes each record for good once it is that old,** counted from when it was made, in the night. Write days, months or years, as in `"90 days"`.
+- **Pakshi deletes each record for good once it is that old,** in the night. It counts whole days on the site's calendar from the day that the record was made, so nothing goes early. Write days, months or years, as in `"90 days"`, and no more than 100 years.
+- **A site with many old records needs several nights' worth of runs,** and Pakshi starts them one after another by itself.
 - **What `whenDeleted: "delete"` deletes with a record goes with it.** A record that something still needs with `whenDeleted: "refuse"` stays, and the others go all the same. Studio's first page then says how many stayed and what needs them.
 - **Your code hears nothing about it.** No [event](./events-and-jobs.mdx#events) is sent.
 - A form takes `retain` too.

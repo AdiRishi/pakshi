@@ -17,7 +17,7 @@ import type {
   Changes,
   New,
   Simplify,
-  Currency,
+  Field,
   Fields,
   OtherNames,
   Problem,
@@ -31,13 +31,28 @@ export type Page<T> = {
   readonly nextCursor: string | null;
 };
 
-export type One<I extends PropertyKey, P> = {
+/** The currencies that the prices of a site are in. A read in any other one would find no amount. */
+export type PricedIn<D extends Collections> = {
+  [N in keyof D]: D[N] extends Collection<any, infer F, any, any>
+    ? {
+        [K in keyof F]: F[K] extends Field<"price", infer Value, any, any, any, any, any, any>
+          ? Value extends { readonly currency: infer Cur }
+            ? Cur
+            : never
+          : never;
+      }[keyof F]
+    : never;
+}[keyof D];
+
+export type One<I extends PropertyKey, P, Cur> = {
   /** Brings what a reference points at. It is `null` if that isn't published. */
   include?: { readonly [K in I]?: true };
   /** Adds the fields marked `private`. Check that this visitor may see them first. */
   withPrivate?: P;
-  /** The currency of a `field.price`. The default is the first one that the site collects. A price without an amount in it comes in its own first currency. */
-  currency?: Currency;
+  /** The currency of a `field.price`. The default is the first one that the site collects. A price without an amount in it comes in the first currency of its field that it has one in. */
+  currency?: [Cur] extends [never]
+    ? Problem<"No collection of this site has a field.price, so a read has no currency to choose.">
+    : Cur;
   /** @deprecated */ populate?: Problem<"Use include, as in include: { course: true }.">;
   /** @deprecated */ with?: Problem<"Use include, as in include: { course: true }.">;
   /** @deprecated */ depth?: Problem<"Use include, as in include: { course: true }.">;
@@ -90,7 +105,7 @@ type Args<Needs, L, O> = Needs extends true
 
 /** Reads are the same for every collection. */
 declare const reads: unique symbol;
-interface Reads<C, All, L, Needs, Key = KeyOf<C>, Allowed = WhereOf<C>> extends OtherNames<
+interface Reads<C, All, L, Needs, Cur, Key = KeyOf<C>, Allowed = WhereOf<C>> extends OtherNames<
   typeof otherReads
 > {
   /** For the types only. */
@@ -98,22 +113,22 @@ interface Reads<C, All, L, Needs, Key = KeyOf<C>, Allowed = WhereOf<C>> extends 
   /** One, by its ID or by something unique, as in `get({ slug })`. `null` if there is none. */
   get<const K extends string | Key, I extends keyof All = never, P extends boolean = false>(
     idOrKey: K & (K extends string ? unknown : ExactKey<K, Key>),
-    ...options: Args<Needs, L, One<I, P>>
+    ...options: Args<Needs, L, One<I, P, Cur>>
   ): Promise<With<C, All, I, P, L> | null>;
   /** One page of them. */
   list<const W extends Allowed, I extends keyof All = never, P extends boolean = false>(
-    ...options: Args<Needs, L, Filtered<Allowed, W> & Sorted<C> & Paged & One<I, P>>
+    ...options: Args<Needs, L, Filtered<Allowed, W> & Sorted<C> & Paged & One<I, P, Cur>>
   ): Promise<Page<With<C, All, I, P, L, false>>>;
   /** Every match, for a `for await` loop in a job. */
   all<const W extends Allowed, I extends keyof All = never, P extends boolean = false>(
-    ...options: Args<Needs, L, Filtered<Allowed, W> & Sorted<C> & One<I, P>>
+    ...options: Args<Needs, L, Filtered<Allowed, W> & Sorted<C> & One<I, P, Cur>>
   ): AsyncIterable<With<C, All, I, P, L, false>>;
   count<const W extends Allowed>(...options: Args<Needs, L, Filtered<Allowed, W>>): Promise<number>;
 }
 
 type LeftOf<C> = C extends Collection<any, infer F, any, infer O, infer Q> ? Left<F, Q, O> : never;
 
-interface ContentClient<C, All, L, Needs> extends Reads<C, All, L, Needs> {
+interface ContentClient<C, All, L, Needs, Cur> extends Reads<C, All, L, Needs, Cur> {
   /** How much more staff can plan, by the collection's `capacity`. */
   readonly left: LeftOf<C>;
   readonly create: Wrong<Say<"createContent">>;
@@ -122,11 +137,11 @@ interface ContentClient<C, All, L, Needs> extends Reads<C, All, L, Needs> {
   readonly delete: Wrong<Say<"deleteContent">>;
 }
 
-interface SingleClient<C, All, L, Needs> {
+interface SingleClient<C, All, L, Needs, Cur> {
   readonly [reads]?: { readonly of: C; readonly language: L };
   /** Before staff first publish it, a field has its default, and `null` if it has none. So a page shows nothing for what is `null`, or says that it comes soon. Published in one language, it has the fields that aren't translated in every language. */
   get<I extends keyof All = never, P extends boolean = false>(
-    ...options: Args<Needs, L, One<I, P>>
+    ...options: Args<Needs, L, One<I, P, Cur>>
   ): Promise<With<C, All, I, P, L>>;
 }
 
@@ -176,31 +191,32 @@ interface Writes<C, F extends Fields, O, Mine, L> extends OtherNames<typeof othe
   ): Promise<void>;
 }
 
-interface RecordsClient<C, F extends Fields, O, All, L>
-  extends Reads<C, All, L, false>, Writes<C, F, O, false, L> {
+interface RecordsClient<C, F extends Fields, O, All, L, Cur>
+  extends Reads<C, All, L, false, Cur>, Writes<C, F, O, false, L> {
   /** How many places are left, by the collection's `capacity`. With several rules it is what one more record may take: 0 if any of them is full, and otherwise the fewest that `counts` leaves, or the smallest number if none has `counts`. For a period it is the fewest at any moment in it. Places that are held while someone pays are taken, except the visitor's own. Many calls at once are one query. If a rule has a `name`, `left("bus")` and `left("tables", { tableId })` ask about that one alone. */
   readonly left: LeftOf<C>;
   /** The same methods, for the visitor's own records only. Someone else's is `null`. */
-  readonly mine: O extends true ? Mine<C, F, O, All, L> : Unavailable<Say<"notOwned">>;
+  readonly mine: O extends true ? Mine<C, F, O, All, L, Cur> : Unavailable<Say<"notOwned">>;
 }
 /** Only the records of the visitor. Anyone who isn't signed in goes to the sign-in page. */
-export interface Mine<C, F extends Fields, O, All, L>
+export interface Mine<C, F extends Fields, O, All, L, Cur>
   extends
-    Reads<C, All, L, false, Without<KeyOf<C>, "accountId">, Omit<WhereOf<C>, "accountId">>,
+    Reads<C, All, L, false, Cur, Without<KeyOf<C>, "accountId">, Omit<WhereOf<C>, "accountId">>,
     Writes<C, F, O, true, L> {}
 
 export type DataClient<D extends Collections, Account, L, Needs> = {
   readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>
     ? M extends "content"
-      ? ContentClient<D[N], Included<D, D[N], Account, L>, L, Needs>
+      ? ContentClient<D[N], Included<D, D[N], Account, L>, L, Needs, PricedIn<D>>
       : M extends "single"
         ? SingleClient<
             D[N],
             Included<D, D[N], Account, L>,
             L,
-            Needs extends true ? Differs<D[N]> : false
+            Needs extends true ? Differs<D[N]> : false,
+            PricedIn<D>
           >
-        : RecordsClient<D[N], F, O, Included<D, D[N], Account, L>, L>
+        : RecordsClient<D[N], F, O, Included<D, D[N], Account, L>, L, PricedIn<D>>
     : never;
 };
 
