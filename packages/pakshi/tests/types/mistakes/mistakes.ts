@@ -15,6 +15,7 @@ import {
   type RichTextValue,
 } from "pakshi";
 
+import { site as cinema } from "../sites/cinema/src/site";
 import { site as clinic } from "../sites/clinic/src/site";
 import { site as food } from "../sites/foodbank/src/site";
 import { site as paper } from "../sites/newspaper/src/site";
@@ -1663,4 +1664,22 @@ hall.webhook("printer", {
 hall.webhook("scale", {
   signedWith: { secret: "DOOR_KEY", as: { header: "X-Signature", hmac: "sha256" } },
   run: () => {},
+});
+// 381. Which price to charge when a collection has several
+// @ts-expect-error
+await cinema.payments.start({ title: "Club", price: { plans: true }, returnTo: "/" });
+// 382. A field that is not a price
+await school.payments.start({
+  title: "Course",
+  // @ts-expect-error
+  price: { courses: "id", field: "title" },
+  returnTo: "/",
+});
+// 383. An amount that overrides the published price
+// @ts-expect-error
+await school.payments.start({
+  title: "Course",
+  price: { courses: "id" },
+  amount: money(1, "INR"),
+  returnTo: "/",
 });

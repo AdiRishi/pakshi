@@ -1,3 +1,4 @@
+import { publish, saveDraft } from "@repo/data";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vitest";
 
@@ -13,6 +14,44 @@ const booksAgree = async (site: TestSite) => {
   expect(ours).toEqual(bank);
   expect(site.failures).toEqual([]);
 };
+
+it("charges a private price only after publication and only to someone who can read it", async () => {
+  const site = await openSite({
+    definition: {
+      ...definition,
+      collections: {
+        ...definition.collections,
+        classes: {
+          made: "content",
+          fields: {
+            fee: { kind: "money", currency: "GBP" },
+            member: { kind: "money", currency: "GBP", private: true },
+          },
+        },
+      },
+    },
+  });
+  const entry = { collection: "classes", id: "pottery" };
+  const { revision } = await site.during(
+    saveDraft({
+      ...entry,
+      language: null,
+      revision: null,
+      values: { fee: money(2000), member: money(1200) },
+    }),
+  );
+  const asha = browserOf(site, "asha");
+  const amount = { entry: { classes: "pottery" }, field: "member", language: null, quantity: 2 };
+  await expect(asha.start({ amount })).rejects.toMatchObject({ code: "not_found" });
+  await site.during(publish({ ...entry, revision, languages: definition.languages }));
+  await expect(asha.start({ amount })).rejects.toMatchObject({ code: "not_found" });
+  await expect(asha.start({ amount: { ...amount, field: null } })).rejects.toMatchObject({
+    code: "invalid",
+  });
+  await asha.buy({ opens: { classes: "pottery" } });
+  const id = await asha.buy({ amount });
+  expect(await asha.payment(id)).toMatchObject({ amount: money(2400) });
+});
 
 it("holds a place, sells it, and tells the site and the buyer once", async () => {
   const site = await openSite();

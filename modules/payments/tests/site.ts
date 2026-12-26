@@ -115,7 +115,7 @@ export const definition: SiteDefinition = {
 
 type StartInput = InputOf<typeof payments, "start">;
 export type Sale = Partial<Omit<StartInput, "amount">> & {
-  readonly amount?: number;
+  readonly amount?: number | Exclude<StartInput["amount"], WireMoney>;
   readonly currency?: string;
   readonly email?: string;
 };

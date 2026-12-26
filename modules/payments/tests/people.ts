@@ -51,7 +51,7 @@ export const startAs =
       "payments.start",
       {
         title: "A sale",
-        amount: money(amount, currency),
+        amount: typeof amount === "number" ? money(amount, currency) : amount,
         returnTo: "/thanks",
         cameFrom: "/shop",
         buyer: { name: null, place: null, email: email ?? null },
@@ -67,7 +67,7 @@ export const startAs =
         once: null,
         ...sale,
       },
-      { visitor },
+      { visitor, actor: visitor ? "visitor" : "business" },
     );
 
 /** Starts a payment as a handler does, for nobody who is there. */

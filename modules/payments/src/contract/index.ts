@@ -71,7 +71,16 @@ export const payments = contract("payments", {
         title: Schema.NonEmptyString,
         /** What the tax office calls it, for the invoice. */
         taxCode: Text,
-        amount: WireMoney,
+        amount: Schema.Union([
+          WireMoney,
+          Schema.Struct({
+            entry: OneRecord,
+            field: Text,
+            language: Text,
+            currency: Schema.optionalKey(Schema.String),
+            quantity: Schema.Int.check(Schema.isGreaterThan(0)),
+          }),
+        ]),
         returnTo: Schema.String.check(Schema.isStartingWith("/")),
         /** The page that the visitor was on, where somebody who doesn't pay goes back to. */
         cameFrom: Schema.String,

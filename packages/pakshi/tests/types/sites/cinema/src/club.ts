@@ -1,5 +1,5 @@
 import { notFound } from "@tanstack/react-router";
-import { action, field, money, query } from "pakshi";
+import { action, field, query } from "pakshi";
 
 import { site } from "./site";
 
@@ -15,7 +15,8 @@ export const book = action({
     if (!evening || evening.starts < site.now()) return notFound();
     return site.payments.start({
       title: `${evening.film}, ${input.people} seats`,
-      amount: money.times(evening.price, input.people),
+      price: { evenings: evening.id },
+      quantity: input.people,
       creates: { bookings: input },
       buyer: { email: input.email },
       returnTo: "/booked",
@@ -45,14 +46,11 @@ export const joinClub = action({
   refusals: { no_price: "Nobody can join yet. Please come back in a few days." },
   run: async ({ input: { plan, every }, refuse }) => {
     const prices = await site.data.plans.get();
-    const amount = {
-      friend: { month: prices.friendMonth, year: prices.friendYear },
-      patron: { month: prices.patronMonth, year: prices.patronYear },
-    }[plan][every];
-    if (!amount) return refuse("no_price");
+    const field = `${plan}${every === "month" ? "Month" : "Year"}` as const;
+    if (!prices[field]) return refuse("no_price");
     return site.payments.start({
       title: plan === "friend" ? "Friend of the club" : "Patron",
-      amount,
+      price: { plans: true, field },
       every,
       opens: plan === "friend" ? { articles: "all" } : { articles: "all", talks: "all" },
       returnTo: "/articles",

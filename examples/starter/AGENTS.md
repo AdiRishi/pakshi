@@ -181,7 +181,7 @@ export const book = action({
     if (!trip || trip.starts <= site.now()) return refuse("not_found");
     return site.payments.start({
       title: trip.title,
-      amount: trip.price,
+      price: { trips: trip.id },
       creates: { bookings: { tripId: trip.id } },
       opens: { trips: trip.id },
       returnTo: `/trips/${trip.slug}`,
@@ -212,7 +212,7 @@ export const sendIdea = action({
 - **Read:** `get({ id })` or `get({ slug })`, `list({ where, orderBy, limit })` with `items` and `nextCursor`, `all({ where })`, `count({ where })`, `sum("price", { by })` and `left({ tripId })`. `select: { title: true }` brings only what a page shows. In `where`, a value means "is equal to", and there are `not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains`, `startsWith`, `has` and `or`.
 - **Write:** `create(values)`, `update(id, changes)`, `delete(id)` and `upsert(key, values)`. `site.batch((data) => { ... })` does several or none.
 - **Refuse with your own sentence:** `return refuse("too_late")`, with `too_late` in `refusals`. Pakshi's own codes are `full`, `duplicate`, `condition`, `out_of_range`, `not_found`, `in_use`, `too_many`, `cannot_pay` and `sign_in`.
-- **Go to another page** with `return go("/thanks")`. To pay, return what `site.payments.start` gives. `creates` holds the place while they pay, and the record is there once the money is. `opens` gives access to an entry. The price comes from the entry and never from the browser.
+- **Go to another page** with `return go("/thanks")`. To pay, return what `site.payments.start` gives. `creates` holds the place while they pay, and the record is there once the money is. `opens` gives access to an entry. Pakshi reads the published price when payment starts. With several prices, use `price: { trips: trip.id, field: "adult" }`. Pass `quantity` for several places. For a donation, pass `amount` instead.
 - **Private fields** come only with `withPrivate: true`, and only where `opened` is `true`. Staff can also give access in Studio, and code with `site.system.access.give`. A whole collection for members is `site.access.has("trips", "all")`.
 - **Format dates here, with the time zone of the business,** and use `site.now()`, `site.today()` and `site.at(day, time)` instead of `new Date()`.
 - **Keep other code out of a file with queries and actions.** A page can import nothing else from it. Types can stay. What a page needs too goes into a file that uses neither `field` nor `site`, such as `src/shared.ts`.
