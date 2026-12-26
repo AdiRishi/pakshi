@@ -26,7 +26,7 @@ export const holdLonger = Effect.fnUntraced(function* (payment: Payment, until: 
   yield* (yield* Books).payments.update(id, {
     heldUntil: Math.max(until, payment.heldUntil ?? 0),
   });
-  if (goods !== null) return yield* Effect.asVoid(askOrder(goods));
+  if (goods !== null) return yield* askOrder(goods);
   const hold = { until, by: holderOf(payment) };
   yield* ask(records, "keep", { records: yield* stillThere(creates), hold });
 });

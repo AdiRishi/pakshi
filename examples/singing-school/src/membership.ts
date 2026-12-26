@@ -47,10 +47,12 @@ export async function offerMembership(currency: Pays) {
 
 /** Joins, and also changes between the month and the year. */
 export async function startMembership(buyer: Buyer, every: "month" | "year") {
-  const { price, first } = (await offerMembership(await settleCurrency(buyer)))[every];
+  const currency = await settleCurrency(buyer);
+  const { first } = (await offerMembership(currency))[every];
   return site.payments.start({
     title: every === "month" ? "Membership by the month" : "Membership by the year",
-    amount: price,
+    price: { teaching: true, field: every },
+    currency,
     first,
     every,
     opens: { courses: "all" },

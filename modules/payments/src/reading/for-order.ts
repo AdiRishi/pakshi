@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import type { OrderPayment, orderMoney } from "../contract/orders.ts";
 import { wayOf } from "../rules/by-hand.ts";
-import { totalOf } from "../rules/money.ts";
+import { takenOutside, totalOf } from "../rules/money.ts";
 import { payUrl } from "../starting/addresses.ts";
 
 export const paymentsOfOrder = Effect.fnUntraced(function* ({
@@ -41,9 +41,7 @@ export const paymentsOfOrder = Effect.fnUntraced(function* ({
         paidAt,
         refunded,
         goingBack: totalOf(own.filter((one) => one.state !== "done")),
-        takenOutside: totalOf(
-          outside.flatMap(({ took }) => took.filter(({ refund }) => refund === null)),
-        ),
+        takenOutside: takenOutside(outside),
         isCancelled: payment.cancelledAt !== null && payment.instead === null,
         isMistaken: payment.mistaken,
       },

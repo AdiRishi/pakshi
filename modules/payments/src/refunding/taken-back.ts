@@ -7,7 +7,7 @@ import { names } from "../books/names.ts";
 import { newRefund, type Attempt, type Cause, type Payment, type Refund } from "../books/rows.ts";
 import type { PaymentProvider, TakenBack } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
-import { announce } from "../receipts/announce.ts";
+import { announceRefund } from "../receipts/announce.ts";
 import { tellOrder } from "../settling/order-changed.ts";
 import { pausePlans, takenAlert, takenIsDecided } from "./decide.ts";
 import { isUnsent, linkToOurs, type Sent } from "./link.ts";
@@ -187,7 +187,7 @@ const writeOnce = Effect.fnUntraced(function* (asked: Asked, taken: TakenBack) {
   });
   yield* refunds.insert({ ...refund, countsAt: countsAt ?? createdAt });
   if (total > 0)
-    yield* announce("refunded", [id, payment.id], about, {
+    yield* announceRefund(id, payment.id, {
       amount: total,
       disputed: cause._tag === "dispute",
     });
