@@ -1,4 +1,4 @@
-import { defineSite, field, records } from "pakshi";
+import { content, defineSite, field } from "pakshi";
 import { createSiteWorker } from "pakshi/worker";
 import { expect, it, vi } from "vitest";
 
@@ -6,7 +6,7 @@ const site = defineSite({
   name: "Saanjh",
   timeZone: "Europe/London",
   languages: ["en"],
-  data: { notes: records({ fields: { text: field.text() } }) },
+  data: { notes: content({ fields: { text: field.text() } }) },
 });
 
 /** A site beside a Runtime that has never heard of it, and says `learns` to its definition. */
