@@ -1,6 +1,5 @@
 export const en = {
   accountChanged: "Somebody has changed this person in the meantime. Have a look before you go on.",
-  accountGone: "This account isn't there any more.",
   cantSee:
     "Your role doesn't show \"{label}\", so you can't give access to it. Ask somebody who may see it.",
   dayPassed: "Choose a day that is still to come.",

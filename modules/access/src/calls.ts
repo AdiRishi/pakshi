@@ -1,4 +1,4 @@
-import { Accounts, CurrentAccount } from "@repo/accounts";
+import { accountGone, Accounts, CurrentAccount } from "@repo/accounts";
 import { labelOf, permissionToSee, type SiteDefinition } from "@repo/definition";
 import type { InputOf } from "@repo/module/contract";
 import {
@@ -77,16 +77,9 @@ export const opened = Effect.fnUntraced(function* ({
 });
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
-const noAccount = (id: string) =>
-  new Refusal({
-    code: "not_found",
-    message: `There is no account ${id}.`,
-    says: forStaff.said("accountGone"),
-  });
-
 const checkAccount = Effect.fnUntraced(function* (id: string, seen: string | undefined) {
   const version = yield* (yield* Accounts).versionOf(id);
-  if (version === null) return yield* noAccount(id);
+  if (version === null) return yield* accountGone(id);
   if (seen !== undefined && seen !== version)
     return yield* staffRefusal("condition", forStaff.said("accountChanged"));
 });
