@@ -20,9 +20,9 @@ const outcomes: Outcomes = {
   "content.run_action": pressed,
   "accounts.invite": are("invited"),
   "accounts.delete": are("deleted"),
-  "access.give": (_, shown) => `${shown} can open it now`,
-  "access.end": (count, shown) =>
-    count === 1 ? "The access of 1 has ended" : `The access of ${shown} has ended`,
+  "access.give": (count, shown) =>
+    `${shown} ${count === 1 ? "has" : "have"} access now. Opening it takes an account`,
+  "access.end": (count, shown) => `What ${shown} ${count === 1 ? "was" : "were"} given has ended`,
 };
 
 const sont = (one: string, several: string) => (count: number, shown: string) =>
@@ -41,9 +41,9 @@ const issues: Outcomes = {
   "accounts.invite": sont("invité", "invités"),
   "accounts.delete": sont("supprimé", "supprimés"),
   "access.give": (count, shown) =>
-    count === 1 ? "1 peut l'ouvrir maintenant" : `${shown} peuvent l'ouvrir maintenant`,
+    `${shown} ${count === 1 ? "a" : "ont"} l'accès maintenant. Il faut un compte pour l'ouvrir`,
   "access.end": (count, shown) =>
-    count === 1 ? "L'accès de 1 est retiré" : `L'accès de ${shown} est retiré`,
+    count === 1 ? "L'accès donné à 1 est retiré" : `Les accès donnés à ${shown} sont retirés`,
 };
 
 export const words = inLanguages({

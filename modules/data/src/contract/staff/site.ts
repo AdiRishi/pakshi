@@ -86,6 +86,8 @@ export const siteCalls = [
           fields: FieldsSchema,
           /** Those of them that `where` of `accounts.list` can use. */
           filters: Schema.Array(Schema.String),
+          /** Somebody can have a membership, which ends when they are deleted. */
+          hasMemberships: Schema.Boolean,
           /** The collections that `access.give` can open something in. */
           opens: Schema.Array(
             Schema.Struct({

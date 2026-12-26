@@ -365,6 +365,74 @@ it("gives access to everybody in the list at once", async () => {
   expect(await Promise.all(grants)).toMatchObject([[{ because: "gift" }], [{ because: "gift" }]]);
 });
 
+it("deletes nobody whom a colleague has changed since somebody chose them", async () => {
+  await openSite(studio);
+  const olga = await openAsOwner("Olga");
+  const add = async (name: string) =>
+    (await olga.call("accounts.create", { person: { name, level: 1 }, invite: false })).id;
+  const ids = [];
+  for (let number = 10; number < 40; number += 1) ids.push(await add(`Pupil ${number}`));
+  const orderBy = [["name", "asc"]] as const;
+  const list = { search: null, where: { level: 1 }, orderBy };
+  const { total, seen } = await olga.call("accounts.list", { ...list, cursor: null, total: true });
+  const everybody = { list, total: total ?? 0, seen: seen ?? "", except: [] };
+  const change = async (id: string) => {
+    const { version } = await olga.call("accounts.open", { id });
+    await olga.call("accounts.change", { id, version, values: { name: "Stays with us" } });
+  };
+
+  // It stops after the first few. A colleague changes one of the others, and it goes on.
+  const id = crypto.randomUUID();
+  const stopping = new AbortController();
+  const stopped = olga.callMany("accounts.delete", {}, everybody, {
+    id,
+    signal: stopping.signal,
+    onProgress: (done) => {
+      if (done > 0) stopping.abort();
+    },
+  });
+  await expect(stopped).rejects.toMatchObject({ name: "AbortError" });
+  const changed = ids.at(-1) ?? "";
+  await change(changed);
+  expect(await olga.goOnWithMany("accounts.delete", { id })).toMatchObject({
+    done: 29,
+    refused: [{ id: changed, name: "Stays with us" }],
+  });
+  await olga.call("accounts.open", { id: changed });
+
+  // The page of a person asks for the same.
+  const { version } = await olga.call("accounts.open", { id: changed });
+  await olga.call("accounts.change", { id: changed, version, values: { level: 2 } });
+  await expect(olga.call("accounts.delete", { id: changed, version })).rejects.toMatchObject({
+    code: "condition",
+  });
+});
+
+it("says why somebody keeps what they can open when what they were given ends", async () => {
+  await openSite(studio);
+  const olga = await openAsOwner("Olga");
+  const add = async (name: string) =>
+    (await olga.call("accounts.create", { person: { name }, invite: false })).id;
+  const [all, one, none] = [await add("All"), await add("One"), await add("None")];
+  const give = (accountId: string, courses: string) =>
+    olga.call("access.give", { accountId, opens: { courses }, until: null });
+  await give(all, "all");
+  await give(one, "piano");
+  const ended = await olga.callMany(
+    "access.end",
+    { opens: { courses: "piano" } },
+    { list: { search: null }, ids: [all, one, none] },
+    { id: crypto.randomUUID() },
+  );
+  expect(ended).toMatchObject({
+    done: 1,
+    refused: [
+      { id: all, message: expect.stringContaining("given everything") },
+      { id: none, message: expect.stringContaining("weren't given") },
+    ],
+  });
+});
+
 it("narrows and sorts the list of people, and invites those whom it finds", async () => {
   await openSite(studio);
   const olga = await openAsOwner("Olga");
@@ -372,19 +440,24 @@ it("narrows and sorts the list of people, and invites those whom it finds", asyn
     (await olga.call("accounts.create", { person, invite: false })).id;
   const zoe = await add({ name: "zoe", phone: "+44 20 7946 0958" });
   const asha = await add({ email: "asha@home.example", name: "Asha", role: "Leader" });
+  const elodie = await add({ name: "Élodie" });
   const bela = await add({ email: "bela@home.example", role: "Leader" });
   await add({ email: "carl@home.example", name: "Carl" });
   const idsOf = async (asked: Partial<Parameters<typeof olga.call<"accounts.list">>[1]>) =>
     (await olga.call("accounts.list", { search: null, cursor: null, ...asked })).items.map(
       ({ id }) => id,
     );
-  expect(await idsOf({ where: { hasAccount: false } })).toEqual([zoe]);
+  expect(await idsOf({ where: { hasAccount: false }, orderBy: [["name", "asc"]] })).toEqual([
+    elodie,
+    zoe,
+  ]);
+  expect(await idsOf({ search: "élo" })).toEqual([elodie]);
   const leaders = { search: null, where: { role: "Leader" }, orderBy: [["name", "asc"]] } as const;
   expect(await idsOf(leaders)).toEqual([asha, bela]);
   expect((await idsOf({ orderBy: [["name", "desc"]] }))[0]).toBe(zoe);
   await expect(idsOf({ orderBy: [["phone", "asc"]] })).rejects.toMatchObject({ code: "invalid" });
 
-  const everybody = { list: { search: null }, total: 4, except: [] };
+  const everybody = { list: { search: null }, total: 5, except: [elodie] };
   const { seen } = await olga.call("accounts.list", { search: null, cursor: null, total: true });
   const id = crypto.randomUUID();
   const invited = await olga.callMany(

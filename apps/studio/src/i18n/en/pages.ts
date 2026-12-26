@@ -15,7 +15,6 @@ export const pages = {
     notDecimal: "Write a number, such as 1250 or 1250.50.",
     aboveZero: "Write an amount above zero.",
     nothing: "Not filled in",
-    gone: "Not there any more",
     picture: "Picture",
     items_one: "{{count}} item",
     items_other: "{{count}} items",

@@ -35,6 +35,8 @@ function NewPerson({ accounts }: { accounts: Accounts }) {
   const made = useRef<string>(undefined);
   const form = useRecordForm({
     fields,
+    // Whoever has an address gets an account.
+    isWhole: ({ email }) => Boolean(readText(email)?.trim()),
     saved: { ...startsOf(fields), ...(name !== undefined && { name }) },
     send: async (person) => {
       const { id } = await api.call("accounts.create", { person, invite: email !== undefined });

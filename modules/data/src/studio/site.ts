@@ -77,7 +77,13 @@ export const openStudio = Effect.fn("studio.open")(function* () {
       has("people.read") && accounts
         ? {
             join: accounts.join,
-            fields: accounts.fields,
+            // An amount that they don't see isn't in the answers either.
+            fields: Object.fromEntries(
+              Object.entries(accounts.fields).filter(
+                ([, one]) => seesAmounts(call) || !isMoney(one),
+              ),
+            ),
+            hasMemberships: payments !== undefined,
             filters: Object.entries(accounts.fields).flatMap(([field, one]) =>
               isComparable(one) && (seesAmounts(call) || !holdsMoney(one)) ? [field] : [],
             ),

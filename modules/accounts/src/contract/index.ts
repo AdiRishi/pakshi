@@ -59,6 +59,11 @@ export const PeopleAsked = Schema.Struct({
   ),
 });
 
+/** All that `accounts.list` finds can be chosen. */
+const many = { list: "accounts.list", version: "version" } as const;
+/** From `accounts.open`. If the account has changed since, that is refused with `condition`. */
+const versionSeen = { version: Schema.optionalKey(Schema.String) };
+
 /** `site.accounts` asks for these in a page as well, where its own code checks who is there. */
 const site = { visitor: true } as const;
 const reading = { staff: { can: "people.read" } } as const;
@@ -190,19 +195,19 @@ export const accounts = contract("accounts", {
     }),
     invite: operation({
       says: "Sends the email from `create`, also a second time, and gives them an account if they had none.",
-      input: id,
+      input: { ...id, ...versionSeen },
       output: Schema.Void,
       who: changing,
-      many: { list: "accounts.list" },
+      many,
       waits: true,
       thing: "account",
     }),
     delete: operation({
       says: "Deletes a person with everything that belongs to them.",
-      input: id,
+      input: { ...id, ...versionSeen },
       output: Schema.Void,
       who: changing,
-      many: { list: "accounts.list" },
+      many,
       thing: "account",
     }),
 

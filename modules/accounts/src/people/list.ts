@@ -21,7 +21,7 @@ import type { accounts } from "../contract/index.ts";
 import { accountFields, type AccountFields } from "../fields/kinds.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { phoneKeys } from "./called.ts";
-import { comparable, createdAt, filterAccounts } from "./filter.ts";
+import { changedAt, comparable, createdAt, filterAccounts } from "./filter.ts";
 import {
   AccountRow,
   describeRows,
@@ -30,7 +30,6 @@ import {
   noAccount,
   personColumns,
   PersonRow,
-  versionOf,
 } from "./rows.ts";
 
 type Input<Name extends keyof (typeof accounts)["operations"]> = InputOf<typeof accounts, Name>;
@@ -48,9 +47,16 @@ interface Asked {
 }
 type OrderBy = NonNullable<Input<"list">["orderBy"]>;
 
+/** From À to ÿ. SQLite would put a name that begins with one of them behind Z. */
+const plainLetters = "aaaaaaaceeeeiiiidnooooo×ouuuuyþsaaaaaaaceeeeiiiidnooooo÷ouuuuyþy";
+/** Somebody without a name stands where Studio calls them by something else. */
+const called = "coalesce(name, email, phone, '')";
+const sortedAs = `iif(unicode(${called}) BETWEEN 192 AND 255,
+  substr('${plainLetters}', unicode(${called}) - 191, 1) || lower(substr(${called}, 2)),
+  lower(${called}))`;
+
 const orders = new Map<string, Pick<Order, "value" | "is">>([
-  // Somebody without a name stands where Studio calls them by something else.
-  ["name", { value: "lower(coalesce(name, email, phone, ''))", is: "text" }],
+  ["name", { value: sortedAs, is: "text" }],
   ["createdAt", { value: "created_at", is: "text" }],
 ]);
 
@@ -121,7 +127,16 @@ const matching = Effect.fnUntraced(function* (search: string | null) {
     : sql`0`;
   const hasWords = sql.and([
     sql`1`,
-    ...words.map((word) => sql`instr(lower(concat_ws(char(10), name, email)), lower(${word})) > 0`),
+    ...words.map((word) => {
+      const small = word.toLocaleLowerCase();
+      // SQLite only knows the small letters from a to z, so an "É" stays as it is.
+      const written = [small, small.charAt(0).toLocaleUpperCase() + small.slice(1)];
+      return sql.or(
+        written.map(
+          (one) => sql`instr(lower(concat_ws(char(10), name, email)), lower(${one})) > 0`,
+        ),
+      );
+    }),
   ]);
   return sql`unfinished_since IS NULL AND (${hasWords} OR ${hasPhone})`;
 });
@@ -193,7 +208,9 @@ export const chooseAccounts = Effect.fnUntraced(function* (asked: Wanted) {
   return {
     ...(yield* rowsOf(yield* wantedByStaff(asked), asked.orderBy)),
     id: "id",
+    version: "version",
     addedAt: createdAt,
+    changedAt,
     names: yield* namedIn(asked.where ?? {}),
   };
 });
@@ -212,7 +229,7 @@ export const showPerson = Effect.fnUntraced(function* (row: PersonRow) {
     ...showListed(fields, row),
     joinedAt: row.joined_at,
     hasSignedIn: hasSignedIn(row),
-    version: yield* versionOf(row),
+    version: String(row.version),
     values: decode(fields, row.fields, { withPrivate: true, whole: true, fileOf }, true),
   };
 });

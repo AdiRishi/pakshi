@@ -17,7 +17,6 @@ export const pages: typeof english = {
     notDecimal: "Écrivez un nombre, comme 1250 ou 1250,50.",
     aboveZero: "Écrivez un montant au-dessus de zéro.",
     nothing: "Non rempli",
-    gone: "N'existe plus",
     picture: "Image",
     items_one: "{{count}} élément",
     items_other: "{{count}} éléments",

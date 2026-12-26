@@ -29,8 +29,11 @@ const forStaff = new Map<string, FieldDefinition>([
   ["hasAccount", { kind: "boolean" }],
   ["createdAt", { kind: "datetime" }],
 ]);
-/** Better Auth keeps it as a text, which SQLite takes for larger than any number. */
-export const createdAt = "CAST(round(unixepoch(created_at, 'subsec') * 1000) AS INTEGER)";
+/** Better Auth keeps times as texts, which SQLite takes for larger than any number. */
+const millisOf = (column: string) =>
+  `CAST(round(unixepoch(${column}, 'subsec') * 1000) AS INTEGER)`;
+export const createdAt = millisOf("created_at");
+export const changedAt = millisOf("updated_at");
 const sqlNames = new Map([
   ["hasAccount", "may_sign_in"],
   ["createdAt", createdAt],

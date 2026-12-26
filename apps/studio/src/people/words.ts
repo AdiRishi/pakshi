@@ -1,3 +1,4 @@
+import { de } from "../i18n/french.ts";
 import { inLanguages } from "../i18n/words.ts";
 import { words as ofLists } from "../lists/words.ts";
 
@@ -53,6 +54,7 @@ export const words = inLanguages({
     inviteWhyNew: (email: string) =>
       `${email} gets an account, and a link to the page where they sign in on your website.`,
     inviteConfirm: "Send",
+    inviteManyTitle: (count: string) => `Invite ${count}?`,
     inviteManyWhy:
       "Each of them gets a link to the page where they sign in, and an account if they have none. Nobody without an email address can be invited.",
 
@@ -61,6 +63,11 @@ export const words = inLanguages({
     deleteWhy:
       "They're signed out, and lose what they could open. What belongs to them is deleted too. Nobody can bring it back.",
     deleteWhyNoAccount: "What belongs to them is deleted too. Nobody can bring it back.",
+    deleteManyTitle: (count: string) => `Delete ${count}?`,
+    deleteManyWhy:
+      "Whoever is signed in is signed out. What belongs to each of them, and what they could open, goes with them. Nobody can bring it back.",
+    membershipEnds: "A membership ends at once, and no money goes back.",
+    membershipsEnd: "Their memberships end at once, and no money goes back.",
     deleteConfirm: (count: string) => `Delete ${count}`,
     deleted: (name: string) => `${name} is deleted`,
 
@@ -79,6 +86,9 @@ export const words = inLanguages({
     give: "Give access…",
     giveTitle: (whom: string) => `Give access to ${whom}`,
     giveWhy: "They don't pay for it. They can open it on the website at once.",
+    giveWhyNoAccount: "They don't pay for it. They can open it once they have an account.",
+    giveManyWhy:
+      "They don't pay for it. Whoever has an account can open it on the website at once, and the others once they have one.",
     giveConfirm: "Give access",
     part: "Part of the website",
     what: "What can they open?",
@@ -89,6 +99,7 @@ export const words = inLanguages({
     lastDay: "Last day",
     lastDayHint: "Leave this empty if it's for good.",
     given: (name: string) => `${name} can open it now`,
+    givenNoAccount: (name: string) => `${name} can open it once they have an account`,
     end: "End access",
     endMany: "End access…",
     endTitle: "End this access?",
@@ -97,7 +108,9 @@ export const words = inLanguages({
       `They can't open “${what}” any more, unless they paid for it as well.`,
     endAllWhy:
       "This ends everything that was given in the same part. What they paid for stays open.",
-    endManyWhy: "What they paid for stays open. Whoever wasn't given this keeps what they have.",
+    endManyWhy: "Only what was given as a present ends. What they paid for stays open.",
+    endAllManyWhy:
+      "This ends everything that each of them was given in the same part, also single ones. What they paid for stays open.",
     ended: "The access has ended",
   },
   fr: {
@@ -154,16 +167,24 @@ export const words = inLanguages({
     inviteWhyNew: (email) =>
       `${email} reçoit un compte, et un lien vers la page de connexion de votre site.`,
     inviteConfirm: "Envoyer",
+    inviteManyTitle: (count) =>
+      count === "1" ? "Inviter 1 personne ?" : `Inviter ${count} personnes ?`,
     inviteManyWhy:
       "Chaque personne reçoit un lien vers la page de connexion, et un compte si elle n'en a pas. Sans adresse e-mail, l'invitation n'est pas possible.",
 
     delete: "Supprimer",
-    deleteTitle: (name) => `Supprimer la fiche de ${name} ?`,
+    deleteTitle: (name) => `Supprimer la fiche ${de(name)} ?`,
     deleteWhy:
       "Cette personne est déconnectée et perd ses accès. Ce qui lui appartient est supprimé aussi. Personne ne peut le rétablir.",
     deleteWhyNoAccount: "Ce qui lui appartient est supprimé aussi. Personne ne peut le rétablir.",
+    deleteManyTitle: (count) =>
+      count === "1" ? "Supprimer 1 fiche ?" : `Supprimer ${count} fiches ?`,
+    deleteManyWhy:
+      "Les personnes connectées sont déconnectées. Ce qui appartient à chacune, et ce qu'elle pouvait ouvrir, disparaît avec sa fiche. Personne ne peut le rétablir.",
+    membershipEnds: "Un abonnement s'arrête aussitôt, sans remboursement.",
+    membershipsEnd: "Leurs abonnements s'arrêtent aussitôt, sans remboursement.",
     deleteConfirm: (count) => `En supprimer ${count}`,
-    deleted: (name) => `La fiche de ${name} est supprimée`,
+    deleted: (name) => `La fiche ${de(name)} est supprimée`,
 
     access: "Ses accès",
     accessNone: "Rien de plus que ce que tout le monde peut ouvrir.",
@@ -180,6 +201,9 @@ export const words = inLanguages({
     give: "Donner un accès…",
     giveTitle: (whom) => `Donner un accès à ${whom}`,
     giveWhy: "Sans paiement. L'accès sur le site est immédiat.",
+    giveWhyNoAccount: "Sans paiement. L'accès s'ouvre dès que la personne a un compte.",
+    giveManyWhy:
+      "Sans paiement. L'accès est immédiat avec un compte. Les autres l'ont dès qu'ils en ont un.",
     giveConfirm: "Donner l'accès",
     part: "Partie du site",
     what: "Que voulez-vous ouvrir ?",
@@ -190,6 +214,7 @@ export const words = inLanguages({
     lastDay: "Dernier jour",
     lastDayHint: "Laissez vide si c'est sans limite de temps.",
     given: (name) => `${name} peut l'ouvrir maintenant`,
+    givenNoAccount: (name) => `${name} pourra l'ouvrir avec un compte`,
     end: "Retirer l'accès",
     endMany: "Retirer un accès…",
     endTitle: "Retirer cet accès ?",
@@ -198,7 +223,9 @@ export const words = inLanguages({
       `Cette personne ne peut plus ouvrir « ${what} », sauf si elle l'a aussi payé.`,
     endAllWhy:
       "Ceci retire tout ce qui a été donné dans la même partie. Ce qui a été payé reste ouvert.",
-    endManyWhy: "Ce qui a été payé reste ouvert. Les autres accès ne changent pas.",
+    endManyWhy: "Seul ce qui a été offert est retiré. Ce qui a été payé reste ouvert.",
+    endAllManyWhy:
+      "Ceci retire tout ce qui a été offert à chaque personne dans la même partie, même un seul élément. Ce qui a été payé reste ouvert.",
     ended: "L'accès est retiré",
   },
 });

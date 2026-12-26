@@ -11,7 +11,7 @@ import { useState } from "react";
 
 import { useWords } from "../i18n/words.ts";
 import { searchPeople, useChoices } from "../lists/filters.ts";
-import { titleIn } from "./describe.ts";
+import { useTitleOf } from "./describe.ts";
 import { useOwn, type EditProps } from "./edit.tsx";
 import { useEditing } from "./editing.ts";
 import { readText, readTexts } from "./values.ts";
@@ -22,6 +22,7 @@ export function ReferenceField({ value, onChange, ...props }: EditProps<"referen
   const { to, many = false, max = Infinity } = props.field;
   const text = useWords(words);
   const { titles } = useEditing();
+  const titleOf = useTitleOf();
   const own = useOwn(props);
   const search = useSearch(to);
   const [picked, setPicked] = useState<readonly Found[]>([]);
@@ -31,7 +32,7 @@ export function ReferenceField({ value, onChange, ...props }: EditProps<"referen
     (id): Found =>
       picked.find((found) => found.value === id) ?? {
         value: id,
-        label: titleIn(titles, to, id) || text.untitled,
+        label: titleOf(titles, to, id),
       },
   );
   const keep = (found: Found) => setPicked((now) => [...now, found]);

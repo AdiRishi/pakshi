@@ -21,10 +21,12 @@ import { useWords } from "../i18n/words.ts";
 import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lists/address.ts";
 import { recordingIn, useFieldColumns } from "../lists/field-columns.tsx";
 import { useFieldFilters, usePeriods } from "../lists/filters.ts";
+import { LostFilters } from "../lists/lost-filters.tsx";
 import { PlayingNow, usePlaying } from "../lists/playing.tsx";
 import { useTeamViews } from "../lists/team-views.ts";
 import { useWhileHere } from "../lists/use-while-here.ts";
 import { keepWay } from "../lists/way.ts";
+import { mostAtOnce } from "../many/use-send.ts";
 import { useClock, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
 import { deletedQuery, entriesPage, refreshLists } from "./data.ts";
@@ -221,6 +223,7 @@ function Entries({ collection, add }: EntriesProps) {
 
   return (
     <>
+      <LostFilters asked={wanted} known={known} />
       <DataTable
         label={label}
         rows={rows}
@@ -237,7 +240,7 @@ function Entries({ collection, add }: EntriesProps) {
         onView={useShow(collection)}
         views={lists}
         {...savingOf(view)}
-        {...(many.bulkActions && { bulkActions: many.bulkActions })}
+        {...(many.bulkActions && { bulkActions: many.bulkActions, mostAtOnce })}
         pages={pages(query.data?.nextCursor)}
         isLoading={query.isPlaceholderData}
         error={query.error}

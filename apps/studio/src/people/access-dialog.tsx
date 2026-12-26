@@ -30,12 +30,14 @@ interface AccessDialogProps {
   parts: Accounts["opens"];
   does: "give" | "end";
   title: string;
+  /** What happens, whether they choose one thing or a whole part. */
+  why: (scope: "one" | "all" | null) => string;
   send: (opens: Given["opens"], until: Given["until"]) => Promise<void>;
   onClose: () => void;
 }
 
 /** Asks what to open for somebody as a present, or what to close: one thing or a whole part. */
-export function AccessDialog({ parts, does, title, send, onClose }: AccessDialogProps) {
+export function AccessDialog({ parts, does, title, why, send, onClose }: AccessDialogProps) {
   const text = useWords(words);
   const clock = useClock();
   const gives = does === "give";
@@ -70,7 +72,7 @@ export function AccessDialog({ parts, does, title, send, onClose }: AccessDialog
       form={form}
       title={title}
       submit={gives ? text.giveConfirm : text.end}
-      needsPerson={{ kind: "allow", consequence: gives ? text.giveWhy : text.endManyWhy }}
+      needsPerson={{ kind: "allow", consequence: why(scope) }}
     >
       {parts.length > 1 && (
         <SelectField

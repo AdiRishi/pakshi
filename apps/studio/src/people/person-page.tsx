@@ -80,6 +80,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
   const form = useRecordForm({
     fields: { ...own, ...about, ...languageField },
     saved,
+    isWhole: () => hasAccount,
     send: async (_, values) => {
       const isSaved = await saveOver({
         saved,
@@ -179,7 +180,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
             />
           </Section>
         )}
-        <Access accountId={id} name={name} />
+        <Access accountId={id} name={name} hasAccount={hasAccount} />
         <div className="empty:hidden">
           <MoneyAbout about={{ accountId: id }} {...(email && { email })} />
         </div>
@@ -207,7 +208,8 @@ interface PersonActions {
 }
 
 function useActions(person: Person): PersonActions {
-  const { id, email, hasAccount } = person;
+  const { id, email, hasAccount, version } = person;
+  const hasMemberships = useSite().accounts?.hasMemberships === true;
   const text = useWords(words);
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -236,7 +238,7 @@ function useActions(person: Person): PersonActions {
       label: text.delete,
       icon: <Trash2 aria-hidden />,
       onAction: async () => {
-        await api.call("accounts.delete", { id });
+        await api.call("accounts.delete", { id, version });
         toast.success(text.deleted(name));
         await navigate({
           to: "/people",
@@ -248,7 +250,10 @@ function useActions(person: Person): PersonActions {
       asks: {
         kind: "delete",
         question: text.deleteTitle(name),
-        consequence: hasAccount ? text.deleteWhy : text.deleteWhyNoAccount,
+        consequence: [
+          hasAccount ? text.deleteWhy : text.deleteWhyNoAccount,
+          ...(hasMemberships ? [text.membershipEnds] : []),
+        ].join(" "),
         confirm: text.delete,
       },
     },

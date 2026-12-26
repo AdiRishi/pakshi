@@ -148,6 +148,7 @@ const accountsInMemory = Layer.effectContext(
         canSignIn: () => Effect.succeed(true),
         findByEmail: () => Effect.succeed(null),
         exists: (one) => sql`SELECT 1 WHERE ${one} <> 'nobody'`,
+        versionOf: () => Effect.succeed("1"),
       }),
     );
   }),

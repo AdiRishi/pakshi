@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { api, ask, type Answer } from "../api.ts";
-import { titleIn } from "../fields/describe.ts";
+import { useTitleOf } from "../fields/describe.ts";
 import { useWords } from "../i18n/words.ts";
 import { linkToRecord } from "../records/link.ts";
 import { useCan } from "../shell/me.ts";
@@ -18,16 +18,18 @@ type Grant = Answer<"access.list">[number];
 interface AccessProps {
   accountId: string;
   name: string;
+  hasAccount: boolean;
 }
 
 /** What somebody may open on the website, and why. */
-export function Access({ accountId, name }: AccessProps) {
+export function Access({ accountId, name, hasAccount }: AccessProps) {
   const text = useWords(words);
   const { momentInside } = useFormat();
   const client = useQueryClient();
   const { accounts, collections } = useSite();
   const canEdit = useCan()("people.edit");
   const parts = useParts();
+  const titleOf = useTitleOf();
   const [isGiving, setIsGiving] = useState(false);
   const query = useQuery(ask("access.list", { accountId }));
   const titles = useTitles(
@@ -41,7 +43,7 @@ export function Access({ accountId, name }: AccessProps) {
   const whatIs = ({ collection, opens }: Grant) =>
     opens === everything
       ? text.everythingIn(partOf(collection))
-      : text.oneIn(titleIn(titles, collection, opens) || text.untitled, partOf(collection));
+      : text.oneIn(titleOf(titles, collection, opens), partOf(collection));
   const linkTo = ({ collection, opens }: Grant) => {
     const known = collections.find((one) => one.name === collection);
     return known && opens !== everything ? <Link {...linkToRecord(known, opens)} /> : undefined;
@@ -105,9 +107,10 @@ export function Access({ accountId, name }: AccessProps) {
           parts={parts}
           does="give"
           title={text.giveTitle(name)}
+          why={() => (hasAccount ? text.giveWhy : text.giveWhyNoAccount)}
           send={async (opens, until) => {
             await api.call("access.give", { accountId, opens, until });
-            toast.success(text.given(name));
+            toast.success(hasAccount ? text.given(name) : text.givenNoAccount(name));
             await refreshPeople(client);
           }}
           onClose={() => setIsGiving(false)}

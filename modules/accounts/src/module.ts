@@ -84,7 +84,7 @@ export const accountsModule = defineModule(accounts, {
     change: forStudio(changePerson),
     change_address: forStudio(changeAddress),
     invite: forStudio(invitePerson),
-    delete: forStudio(({ id }) => deleteAccount(id)),
+    delete: forStudio(({ id, version }) => deleteAccount(id, version)),
     find_or_add: findOrAdd,
   },
   finds: findPeople,

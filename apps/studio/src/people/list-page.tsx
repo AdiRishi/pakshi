@@ -20,10 +20,12 @@ import { useWords } from "../i18n/words.ts";
 import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lists/address.ts";
 import { useFieldColumns } from "../lists/field-columns.tsx";
 import { useFieldFilters, usePeriods } from "../lists/filters.ts";
+import { LostFilters } from "../lists/lost-filters.tsx";
 import { usePlaying } from "../lists/playing.tsx";
 import { useTeamViews } from "../lists/team-views.ts";
 import { useWhileHere } from "../lists/use-while-here.ts";
 import { keepWay } from "../lists/way.ts";
+import { mostAtOnce } from "../many/use-send.ts";
 import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useSite, useSiteLanguageName } from "../shell/site.ts";
@@ -221,6 +223,7 @@ function People({ accounts }: { accounts: Accounts }) {
   });
   return (
     <Page title={text.title} {...(canEdit && { mainAction: add })}>
+      <LostFilters asked={search} known={wanted} />
       <DataTable
         label={text.title}
         rows={rows}
@@ -240,7 +243,7 @@ function People({ accounts }: { accounts: Accounts }) {
         onView={show}
         views={lists}
         {...savingOf(view)}
-        {...(canEdit && { bulkActions: many.bulkActions })}
+        {...(canEdit && { bulkActions: many.bulkActions, mostAtOnce })}
         pages={pages(query.data?.nextCursor)}
         isLoading={query.isPlaceholderData}
         error={query.error}

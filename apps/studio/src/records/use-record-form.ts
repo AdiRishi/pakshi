@@ -34,20 +34,30 @@ interface Options {
   saved: Values;
   /** Also needed, beside the fields of the site. */
   required?: readonly string[];
+  /** Whether the fields that the site needs are needed already. They are if it is left out. */
+  isWhole?: (values: Values) => boolean;
   /** Sends what somebody changed, or everything of something new. */
   send: (values: Values, changes: Values) => Promise<Refused<Record<string, Json>> | void>;
 }
 
 /** A form for fields that the site defines. What the server refuses stands at its field. */
-export function useRecordForm({ fields, saved, required = [], send }: Options): RecordForm {
+export function useRecordForm({
+  fields,
+  saved,
+  required = [],
+  isWhole,
+  send,
+}: Options): RecordForm {
   const [refused, setRefused] = useState<readonly Problem[]>([]);
   const [changed, setChanged] = useState<readonly string[]>([]);
   const form = useForm<Record<string, Json>>({
     saved: Object.fromEntries(
       [...Object.keys(fields), ...required].map((name) => [name, saved[name] ?? null]),
     ),
-    required: [
-      ...Object.keys(fields).filter((name) => fields[name] && isNeeded(fields[name])),
+    required: (values) => [
+      ...(isWhole?.(values) === false
+        ? []
+        : Object.keys(fields).filter((name) => fields[name] && isNeeded(fields[name]))),
       ...required,
     ],
     save: async (values, changes) => {

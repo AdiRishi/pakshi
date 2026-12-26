@@ -3,18 +3,17 @@ import { isEmailAddress } from "@repo/definition/values";
 import { Email } from "@repo/email";
 import { refuseProblems } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
-import { Call, staffRefusal } from "@repo/module/runtime";
+import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { accounts } from "../contract/index.ts";
 import { givenAddressEmail } from "../emails.ts";
-import { forStaff } from "../texts/staff/index.ts";
 import { updatePerson } from "./change.ts";
 import { addPerson, addressTaken, asAccount, problemWithEmail, writtenEmail } from "./create.ts";
 import { emailInvitation, signInLink } from "./invitation.ts";
 import { showPerson } from "./list.ts";
 import { readdress } from "./readdress.ts";
-import { cleanEmail, findPerson, noAccount, versionOf } from "./rows.ts";
+import { checkVersion, cleanEmail, findPerson, noAccount } from "./rows.ts";
 
 type Input<Name extends keyof (typeof accounts)["operations"]> = InputOf<typeof accounts, Name>;
 
@@ -51,8 +50,7 @@ export const changeAddress = Effect.fn("accounts.change_address")(function* ({
   if (!isEmailAddress(address))
     yield* refuseProblems("accounts", [problemWithEmail({ is: "badly written", format: "email" })]);
   const person = (yield* findPerson(id)) ?? (yield* noAccount(id));
-  if (version !== (yield* versionOf(person)))
-    return yield* staffRefusal("condition", forStaff.said("person.changed"));
+  yield* checkVersion(person, version);
   if (address === person.email) return yield* showPerson(person);
   const reader = chooseLanguage(person.language ?? "", definition);
   const done = yield* readdress(id, { address, by: "staff", reader });
@@ -67,7 +65,10 @@ export const changeAddress = Effect.fn("accounts.change_address")(function* ({
 });
 
 /** Also gives an account to somebody who had none. */
-export const invitePerson = Effect.fn("accounts.invite")(function* ({ id }: Input<"invite">) {
-  const row = yield* updatePerson(id, {}, { letIn: true });
+export const invitePerson = Effect.fn("accounts.invite")(function* ({
+  id,
+  version,
+}: Input<"invite">) {
+  const row = yield* updatePerson(id, {}, { letIn: true, version });
   yield* emailInvitation(yield* asAccount(row), yield* whoAsks);
 });
