@@ -8,8 +8,8 @@ export interface Term {
   readonly text: string;
   /** Longer terms that begin with it count too, because somebody may still be typing. */
   readonly isStart: boolean;
-  /** Another one that is as good, such as digits that can be a number or a part of a phone number. */
-  readonly or?: Term;
+  /** Others that are as good, such as digits that can be a number or a part of a phone number. */
+  readonly or?: readonly Term[];
 }
 
 /** Where the terms are, and whose they are. */
@@ -22,8 +22,11 @@ interface Terms {
   readonly of: Statement<object>;
 }
 
-const isLike = (sql: SqlClient, { text, isStart }: Term) =>
-  isStart ? sql`(term >= ${text} AND term <= ${`${text}\u{10FFFF}`})` : sql`term = ${text}`;
+const isLike = (sql: SqlClient, { text, isStart, or = [] }: Term): Statement<object> =>
+  sql`${sql.or([
+    isStart ? sql`(term >= ${text} AND term <= ${`${text}\u{10FFFF}`})` : sql`term = ${text}`,
+    ...or.map((other) => isLike(sql, other)),
+  ])}`;
 
 const few = 1000;
 /** More words than this find nothing else, and each costs a look. */
@@ -42,9 +45,7 @@ export const havingAll = Effect.fnUntraced(function* (
   const wanted = terms
     .toSorted((one, other) => other.text.length - one.text.length)
     .slice(0, mostTerms)
-    .map(({ or, ...term }) =>
-      or ? sql`(${isLike(sql, term)} OR ${isLike(sql, or)})` : isLike(sql, term),
-    );
+    .map((term) => isLike(sql, term));
   if (!wanted.length) return { where: sql`1`, isShort: false };
   const counted = yield* batch(
     wanted.map(

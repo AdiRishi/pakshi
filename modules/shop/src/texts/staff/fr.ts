@@ -29,7 +29,8 @@ export const fr = translation<typeof en>()({
   "home.countWhy": "Personne ne peut les acheter avant que vous indiquiez leur nombre.",
   "home.noDelivery": "Personne ne peut encore acheter",
   "home.noDeliveryWhy": "La boutique a des articles, mais aucun prix de livraison.",
-  "home.pack": "Commandes à préparer",
+  "home.to_send": "Commandes à envoyer",
+  "home.to_collect": "Commandes à retirer",
   "job.follow": "Un article peut manquer dans ses catégories et dans la recherche",
   "job.closeUnpaid": "Une commande que personne n'a payée est peut-être encore ouverte",
   "job.tellBuyer": "Un acheteur n'a pas reçu l'e-mail au sujet de sa commande",
@@ -62,6 +63,8 @@ export const fr = translation<typeof en>()({
   "order.phone":
     "Écrivez un numéro de téléphone. Les livreurs y appellent l'acheteur avant de venir.",
   "order.isCancelled": "Cette commande est annulée : personne n'a plus rien à payer.",
+  "order.isCollected": "Le client vient chercher cette commande : personne ne l'envoie.",
+  "order.isSent": "Cette commande est envoyée au client : personne ne vient la chercher.",
   "order.unpaid": "Cette commande n'est pas encore payée.",
   "order.none": "Cette commande n'existe pas.",
   "order.tracking": "Collez l'adresse entière, comme https://www.laposte.fr/suivi/AB123.",

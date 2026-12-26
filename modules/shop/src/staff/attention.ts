@@ -12,18 +12,14 @@ import * as Effect from "effect/Effect";
 
 import { findOrders } from "../orders/rows.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { hasStatus } from "./list.ts";
+import { findQueues } from "./list.ts";
 
-/** Orders to pack, and what nobody can buy yet because staff haven't counted it. */
+/** Orders to send and to collect, and what nobody can buy yet because staff haven't counted it. */
 export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
   const { release, staff } = yield* Call;
   if (!release.definition.shop) return [];
   const { sql } = yield* Database;
-  const [orders] = mayDo(staff, "orders.fulfil")
-    ? yield* sql<{ count: number; oldest: number | null }>`
-        SELECT count(*) AS count, min(paid_at) AS oldest FROM (SELECT paid_at FROM shop_orders
-          WHERE ${hasStatus(sql, "to_send", "to_collect")} ORDER BY paid_at LIMIT ${mostCounted})`
-    : [];
+  const queues = mayDo(staff, "orders.fulfil") ? yield* findQueues : [];
   const [uncounted] = mayDo(staff, "stock.edit")
     ? yield* sql<{ count: number }>`SELECT count(*) AS count FROM (SELECT 1 FROM shop_variants
         WHERE on_sale = 1 AND stock IS NOT NULL AND counted = 0 LIMIT ${mostCounted})`
@@ -38,15 +34,15 @@ export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
       newest: null,
       opens: { place: "stock" },
     },
-    {
+    ...queues.map(({ show, count, oldest }): Waiting => ({
       needs: "orders.fulfil",
-      title: forStaff.said("home.pack"),
-      count: orders?.count ?? 0,
-      oldest: orders?.oldest ?? null,
+      title: forStaff.said(`home.${show}`),
+      count,
+      oldest,
       // They are packed in their order.
       newest: null,
-      opens: { place: "orders" },
-    },
+      opens: { place: "orders", show },
+    })),
   ];
   return all.filter(({ count }) => count > 0);
 });

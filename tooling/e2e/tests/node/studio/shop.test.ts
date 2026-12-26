@@ -43,7 +43,7 @@ it("packs and sends two orders in a row, the oldest first, on a phone", async ()
   const page = await openStudio(phone);
   await page
     .getByRole("main")
-    .getByRole("link", { name: /Orders to pack/u })
+    .getByRole("link", { name: /Orders to send/u })
     .click();
   await page
     .getByRole("main")

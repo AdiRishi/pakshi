@@ -1,6 +1,13 @@
 import { chooseIn, inOrderOf, type MoneyTable, pageOfIds } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
-import { checkPage, checkRows, Database, isOneOf, readPage } from "@repo/module/runtime";
+import {
+  checkPage,
+  checkRows,
+  Database,
+  isOneOf,
+  mostCounted,
+  readPage,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
@@ -15,7 +22,7 @@ import {
 import { havingAll } from "../finding/terms.ts";
 import { presentOrder } from "../orders/present.ts";
 import { findOrders, linesOf } from "../orders/rows.ts";
-import { orderTermsIn } from "../orders/terms.ts";
+import { orderNumberIn, orderTermsIn } from "../orders/terms.ts";
 import { orderLine, refundedOf } from "./lines.ts";
 import { missingOf } from "./missing.ts";
 
@@ -70,13 +77,23 @@ const ordersTable: MoneyTable = {
 /** All of them, for whoever chooses many. */
 export const chooseOrders = Effect.fnUntraced(function* (asked: typeof OrdersAsked.Type) {
   const { sql } = yield* Database;
-  const { where } = yield* havingAll(orderTermsIn(asked.search ?? ""), {
+  const typed = asked.search?.trim() ?? "";
+  const terms = orderTermsIn(typed);
+  const { where } = yield* havingAll(terms, {
     rows: sql`shop_order_terms WHERE 1`,
     owner: sql`order_id`,
     of: sql`shop_orders.id`,
   });
-  const wanted = sql`${sql.literal(views[asked.show])} AND ${where}`;
-  return yield* chooseIn(ordersTable, wanted, asked, isQueue(asked.show) ? "asc" : "desc");
+  // Signs without a word find nothing.
+  const isFound = typed && !terms.length ? sql`0` : where;
+  const wanted = sql`${sql.literal(views[asked.show])} AND ${isFound}`;
+  const number = orderNumberIn(typed);
+  const [named] = yield* sql<object>`SELECT 1 FROM shop_orders WHERE number = ${number}`;
+  return yield* chooseIn(ordersTable, wanted, asked, {
+    usually: isQueue(asked.show) ? "asc" : "desc",
+    // Whoever has these digits in their phone number comes after it.
+    ...(named && { first: `number IS ${number}` }),
+  });
 });
 
 export const listOrders = Effect.fn("orders.list")(function* (
@@ -98,18 +115,28 @@ export const listOrders = Effect.fn("orders.list")(function* (
   };
 });
 
-const mostCounted = 100;
-const checkCounts = checkRows(Schema.Struct({ toSend: Schema.Int, toCollect: Schema.Int }));
+const queues = ["to_send", "to_collect"] as const;
+const checkQueue = checkRows(
+  Schema.Struct({ count: Schema.Int, oldest: Schema.NullOr(Schema.Int) }),
+);
+
+/** How many orders each of the two queues has, as its view shows them, and since when the first waits. */
+export const findQueues = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  return yield* Effect.forEach(queues, (show) =>
+    Effect.map(
+      sql<object>`SELECT count(*) AS count, min(at) AS oldest FROM (SELECT ${sql.literal(at)} AS at
+        FROM shop_orders WHERE ${sql.literal(views[show])} ORDER BY 1 LIMIT ${mostCounted})`.pipe(
+        Effect.flatMap(checkQueue),
+      ),
+      ([found]) => ({ show, count: found?.count ?? 0, oldest: found?.oldest ?? null }),
+    ),
+  );
+});
 
 export const countWaiting = Effect.fnUntraced(function* () {
-  const { sql } = yield* Database;
-  const count = (show: Show) => sql`(SELECT count(*) FROM (SELECT 1 FROM shop_orders
-    WHERE ${sql.literal(views[show])} LIMIT ${mostCounted}))`;
-  const [counts] = yield* checkCounts(
-    yield* sql<object>`SELECT ${count("to_send")} AS "toSend",
-      ${count("to_collect")} AS "toCollect"`,
-  );
-  return counts ?? { toSend: 0, toCollect: 0 };
+  const [toSend, toCollect] = (yield* findQueues).map(({ count }) => count);
+  return { toSend: toSend ?? 0, toCollect: toCollect ?? 0 };
 });
 
 const statesOf: Record<Order["status"], readonly ListedOrder["status"][]> = {

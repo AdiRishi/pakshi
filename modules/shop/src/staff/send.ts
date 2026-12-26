@@ -28,6 +28,14 @@ const onlyIf = Effect.fnUntraced(function* (id: string, fits: Statement<object>)
   );
 });
 
+/** An order that somebody paid and that reaches its buyer in this way. */
+const orderThat = Effect.fnUntraced(function* (way: "is sent" | "is collected", id: string) {
+  const { collects } = yield* paidOrder(id);
+  if (collects === (way === "is collected")) return;
+  const why = forStaff.said(collects ? "order.isCollected" : "order.isSent");
+  return yield* staffRefusal("condition", why);
+});
+
 const readTracking = Effect.fnUntraced(function* (trackingUrl: string | null) {
   const tracking = trackingUrl?.trim() || null;
   if (tracking === null || /^https?:$/u.test(URL.parse(tracking)?.protocol ?? "")) return tracking;
@@ -59,6 +67,7 @@ export const markSent = Effect.fn("orders.send")(function* ({
 }: InputOf<typeof orders, "send">) {
   const { sql } = yield* Database;
   const tracking = yield* readTracking(trackingUrl);
+  yield* orderThat("is sent", id);
   yield* saveOnce([
     yield* onlyIf(id, hasStatus(sql, "to_send")),
     ...(yield* moveParcel(id, {
@@ -163,6 +172,7 @@ export const markReady = Effect.fn("orders.ready")(function* ({
   canTakeBack,
 }: InputOf<typeof orders, "ready">) {
   const { sql } = yield* Database;
+  yield* orderThat("is collected", id);
   yield* saveOnce([
     yield* onlyIf(id, hasStatus(sql, "to_collect")),
     ...(yield* moveParcel(id, { state: "packed", packed_at: yield* Clock.currentTimeMillis })),
@@ -174,6 +184,7 @@ export const markCollected = Effect.fn("orders.collected")(function* ({
   id,
 }: InputOf<typeof orders, "collected">) {
   const { sql } = yield* Database;
+  yield* orderThat("is collected", id);
   yield* saveOnce([
     yield* onlyIf(id, hasStatus(sql, "to_collect", "ready")),
     ...(yield* moveParcel(id, { state: "delivered", sent_at: yield* Clock.currentTimeMillis })),

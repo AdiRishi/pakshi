@@ -150,7 +150,8 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     all(options?: WithStatus): Everything<Order>;
     /**
      * Says that a paid order is on its way, as staff do in Studio. The buyer gets the email with the
-     * link. It is refused as "condition" if the order was sent, collected or cancelled already.
+     * link. It is refused as "condition" if the order was sent, collected or cancelled already, if nobody
+     * has paid it, and if the buyer collects it, so that its `address` is `null`.
      */
     send(which: { readonly id: string }, options?: { trackingUrl?: string }): Promise<void>;
     /**

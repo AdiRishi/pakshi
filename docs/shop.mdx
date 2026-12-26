@@ -253,7 +253,7 @@ export const Route = createFileRoute("/checkout")({
 
 ## What staff do in Studio
 
-- **Orders.** "Orders to pack" is on their first page, beside what runs out, and the oldest order comes first. They tick off what goes in, print a packing slip, and mark it as sent with a tracking link or without. The next order then opens. For an order that the buyer collects, they press "Ready to collect". In both cases the buyer gets an email.
+- **Orders.** "Orders to send" and "Orders to collect" are on their first page, beside what runs out, and the oldest order comes first. They tick off what goes in, print a packing slip, and mark it as sent with a tracking link or without. The next order then opens. For an order that the buyer collects, they press "Ready to collect". In both cases the buyer gets an email.
 - **Corrections.** They change the address until an order is sent, correct a tracking link, take back some things with their money or without, and cancel an order. Studio says before each click what goes back to the buyer and into the stock. If a bank refuses to give money back, the order says so, and Pakshi tries again.
 - **Products.** They add sizes and colours, and Studio makes the variants. They set one price for all or one for each, choose a picture for a colour, and copy a product.
 - **Stock.** They see what is nearly gone or was never counted, and type the numbers one after the other. If somebody buys something while they count, Pakshi takes it off the new number.
@@ -297,6 +297,8 @@ site.job("parcels", {
   cron: "0 * * * *",
   async run() {
     for await (const order of site.system.shop.orders.all({ status: "paid" })) {
+      // The buyer collects this one, so nobody sends it.
+      if (order.address === null) continue;
       const answer = await fetch(`https://warehouse.example/parcels/${order.number}`);
       if (!answer.ok) continue;
       const trackingUrl = await answer.text();

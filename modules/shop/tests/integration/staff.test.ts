@@ -224,15 +224,50 @@ it("cancels an order whose money is still on its way, and gives it back when it 
 
 it("finds an order by any part of a phone number, however its country is written", async () => {
   const { shop, asha, jumper } = await sellOne();
-  await asha.add(jumper.ids["S"] ?? "");
-  await asha.buy({ ...post, phone: "+44 7700 900123" });
+  const buy = async (phone: string) => {
+    await asha.add(jumper.ids["S"] ?? "");
+    await asha.buy({ ...post, phone });
+  };
   const find = async (search: string) =>
     (await shop.staff("orders.list", { show: "all", search, cursor: null })).items.map(
       ({ number }) => number,
     );
-  for (const typed of ["07700 900123", "0044 (0)7700 900123", "900123", "9001", "1002"])
+  await buy("+44 7700 900123");
+  for (const typed of ["07700 900123", "0044 (0)7700 900123", "7700 90012", "900123", "9001"])
     expect([typed, await find(typed)]).toEqual([typed, ["1002"]]);
   expect(await find("07700 900124")).toEqual([]);
+  // The buyer left the country out, and staff read it from the display of their phone.
+  await buy("4641234");
+  for (const typed of ["+230 464 1234", "+230 4641", "230464123"])
+    expect([typed, await find(typed)]).toEqual([typed, ["1003"]]);
+});
+
+it("has the order with the typed number first, and finds no phone by letters", async () => {
+  const { shop, asha, jumper } = await sellOne();
+  await asha.add(jumper.ids["S"] ?? "");
+  await asha.buy({ ...post, phone: "07700 100123", email: "anna.brown@home.example" });
+  const find = async (search: string) =>
+    (await shop.staff("orders.list", { show: "all", search, cursor: null })).items.map(
+      ({ number }) => number,
+    );
+  expect(await find("1001")).toEqual(["1001", "1002"]);
+  expect(await find("#1001")).toEqual(["1001"]);
+  expect(await find("tel")).toEqual([]);
+  expect(await find("%")).toEqual([]);
+  expect(await find("anna.br")).toEqual(["1002"]);
+});
+
+it("counts on the first page what the views show, and says why an order can't be sent", async () => {
+  const { shop, asha, jumper } = await sellOne();
+  await asha.add(jumper.ids["S"] ?? "");
+  const id = await asha.buy({ delivery: "collect" });
+  expect(await shop.waits()).toEqual([
+    { title: "Orders to send", count: 1 },
+    { title: "Orders to collect", count: 1 },
+  ]);
+  await expect(shop.staff("orders.send", { id, trackingUrl: null })).rejects.toThrow(
+    "The buyer collects this order",
+  );
 });
 
 it("says which orders have to wait if buyers have paid for more than there is", async () => {

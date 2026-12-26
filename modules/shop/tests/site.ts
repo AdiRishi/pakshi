@@ -232,6 +232,11 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       const items = await during(shopModule.attention ?? Effect.succeed([]));
       return items.map(({ title, count }) => ({ title: inEnglish(title), count }));
     },
+    /** What waits for staff there. */
+    waits: async () => {
+      const items = await during(shopModule.waits ?? Effect.succeed([]));
+      return items.map(({ title, count }) => ({ title: inEnglish(title), count }));
+    },
     advance: (time: number) => site.advanceTo(clock.now + time),
     staff: site.asking<
       CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money | typeof orders>

@@ -52,7 +52,8 @@ Measured with 20,000 products of three sizes and 100,000 orders of two lines, of
 | An order by its number or a part of a phone number | 14             |
 | Orders by a name                                   | 1,900          |
 | Orders by a name and a surname                     | 2,900          |
-| Orders with their number, or by their amount       | all of them    |
+| Orders with how many there are                     | all of them    |
+| Orders by their amount                             | 8 for each     |
 | The orders of a day (1,440) as a file              | 11,500         |
 | What is nearly gone, 50 variants                   | 170            |
 
@@ -66,7 +67,8 @@ Measured with 20,000 products of three sizes and 100,000 orders of two lines, of
 - An order to collect that is packed is `ready` only for staff. The buyer has an email with the place and the times of the delivery, and the site still sees it as `paid`.
 - The views "To send" and "To collect" come with the oldest first, and all others with the newest first. If buyers have paid for more than there is, the latest orders have to wait (`src/staff/missing.ts`).
 - The email about a step waits for half a minute if the person can still take the step back. The job looks again whether the step is still true, and only then writes `told_at`.
-- Any part of a phone number is found, because each of its ends is a term of the order (`src/orders/terms.ts`).
+- Any part of a phone number is found, because each of its ends is a term of the order (`src/orders/terms.ts`). From eight digits on, or with a plus, staff find it with the code of the country and without, whichever the buyer wrote.
+- A typed order number has that order first, and then the orders with these digits in their phone number.
 - The database adds up the sales of a time. `shop.export_orders` has all of its orders in memory, so it takes 10,000 at most.
 - `shop.tidy` deletes carts that nobody touched for 30 days, and drafts and unpaid orders after the same time.
 - `src/pretend.ts` fills in the page for `pakshi/testing`.

@@ -45,13 +45,14 @@ export interface MoneyTable {
 
 /**
  * Everything that a list finds. `wanted` is what the page says itself, and what somebody typed.
- * `usually` is the order if nobody asks for one: a queue has whoever has waited longest first.
+ * `usually` is the order if nobody asks for one: a queue has whoever has waited longest first. `first`
+ * is what is true of what stands before all others, as SQL.
  */
 export const chooseIn = Effect.fnUntraced(function* (
   { name, amount, latest, createdAt, filters: own }: MoneyTable,
   wanted: Statement<object>,
   { where = {}, orderBy = [] }: Pick<SortedListing, "where" | "orderBy">,
-  usually: "asc" | "desc" = "desc",
+  { usually = "desc", first }: { readonly usually?: "asc" | "desc"; readonly first?: string } = {},
 ) {
   const call = yield* Call;
   // Whoever may read no amounts can't find them out by a filter or an order either.
@@ -71,6 +72,7 @@ export const chooseIn = Effect.fnUntraced(function* (
   // Those of one amount stay in the order of their time.
   const inTime = by === "at" ? direction : "desc";
   const order: readonly Order[] = [
+    ...(first === undefined ? [] : [{ value: first, is: "number", direction: "desc" } as const]),
     ...(by === "amount" && sees ? [{ value: amount, is: "number", direction } as const] : []),
     { value: latest, is: "number", direction: inTime },
     { value: "id", is: "text", direction: inTime },
