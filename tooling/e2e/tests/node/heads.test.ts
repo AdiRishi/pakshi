@@ -221,6 +221,50 @@ function Counter() {
 }
 `;
 
+it("says in development which input of a form nobody gets", async () => {
+  const site = await copySite("examples/starter", "tooling/e2e");
+  await writeFile(
+    join(site, "src/site.ts"),
+    `
+import { defineSite, field, form } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour News",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: { tips: form({ fields: { words: field.text(), from: field.address({ optional: true }) } }) },
+});
+`,
+  );
+  await writeFile(
+    join(site, "src/routes/index.tsx"),
+    `
+import { createFileRoute } from "@tanstack/react-router";
+import { Form } from "pakshi/react";
+
+export const Route = createFileRoute("/")({
+  component: () => (
+    <Form to="tips" button={<button name="how">Send</button>} thanks="Thank you">
+      <textarea name="words" />
+      <input name="from.city" />
+      <input name="emial" />
+    </Form>
+  ),
+});
+`,
+  );
+  const { address } = await startDev(site);
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage();
+  const warnings: string[] = [];
+  page.on("console", (line) => line.type() === "warning" && warnings.push(line.text()));
+  await page.goto(address, { waitUntil: "networkidle" });
+  expect(warnings).toEqual([
+    '<Form to="tips"> on / has an input called "emial" and no such field, so nobody gets what is typed there. Its fields are words and from.',
+  ]);
+});
+
 it("wakes a page up, and shows a saved change of its route without loading it again", async () => {
   const site = await copySite("examples/starter", "tooling/e2e");
   const save = (title: string) =>
