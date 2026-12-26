@@ -28,6 +28,7 @@ export const words = inLanguages({
     removed: (item: string) => `Removed “${item}”`,
     undo: "Undo",
     needsAttention: "Something is missing in here",
+    isUnfinished: "Unfinished",
 
     heading: "Heading",
     smallHeading: "Smaller heading",
@@ -62,6 +63,7 @@ export const words = inLanguages({
     removed: (item) => `« ${item} » est retiré`,
     undo: "Annuler",
     needsAttention: "Il manque quelque chose ici",
+    isUnfinished: "À finir",
 
     heading: "Titre",
     smallHeading: "Petit titre",

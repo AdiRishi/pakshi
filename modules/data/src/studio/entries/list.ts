@@ -34,7 +34,8 @@ const scopes = {
 const scopeOf = Effect.fnUntraced(function* (show: StaffInput<"content.list">["show"]) {
   if (Predicate.isString(show)) return scopes[show];
   const language = yield* chooseLanguage(show.missingIn);
-  return `${isOnline} AND e.live -> ${literal(`$."${language}"`)} IS NULL`;
+  const isLacking = `EXISTS (SELECT 1 FROM json_each(e.lacking) WHERE value = ${literal(language)})`;
+  return `${isOnline} AND (e.live -> ${literal(`$."${language}"`)} IS NULL OR ${isLacking})`;
 });
 
 const findDrafts = Effect.fnUntraced(function* (

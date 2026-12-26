@@ -65,7 +65,7 @@ export const keepVersion = Effect.fnUntraced(function* (
   const { staff, release } = yield* Call;
   const { languages } = release.definition;
   const { name } = collection;
-  const values = valuesIn(collection, draft, publishedIn?.[0] ?? languages[0], languages[0]);
+  const values = valuesIn(collection, draft, publishedIn?.[0] ?? languages[0], languages);
   // Everybody reads it later, in whatever language.
   const clock = clockOf(languages[0], release.definition);
   const collections = yield* Effect.orDie((yield* Collections).forStaff);
@@ -137,8 +137,8 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
   for (const language of languages)
     yield* checkLocked(
       fieldsOf(collection.definition),
-      valuesIn(collection, draft, language, languages[0]),
-      valuesIn(collection, version, language, languages[0]),
+      valuesIn(collection, draft, language, languages),
+      valuesIn(collection, version, language, languages),
     );
   const same = yield* sql`SELECT 1 FROM pakshi_versions
     WHERE collection = ${input.collection} AND entry = ${input.id} AND draft = ${writeDraft(draft)}`;

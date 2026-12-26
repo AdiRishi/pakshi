@@ -123,7 +123,7 @@ export const migrations: Migrations = [
       method TEXT NOT NULL, provider TEXT NOT NULL, account TEXT NOT NULL,
       PRIMARY KEY (method, provider, account)) STRICT, WITHOUT ROWID`,
 
-    /* The records that the last deletion took, for the batch that deleted them. */
+    /* Nothing uses it any more, and a migration only adds. */
     `CREATE TABLE payments_gone (collection TEXT NOT NULL, id TEXT NOT NULL) STRICT`,
 
     /* Money on its way back. `id` is our name for it, or the provider's own if we didn't ask. */

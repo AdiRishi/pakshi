@@ -1,5 +1,6 @@
-import { isTranslated } from "@repo/definition";
+import { onlyItems } from "@repo/definition";
 import {
+  keyOf,
   problemsIn,
   refuseProblems,
   withoutUnfinished,
@@ -23,10 +24,10 @@ const valuesOf = Effect.fnUntraced(function* (
   draft: Draft,
   languages: readonly string[],
 ) {
-  const [first] = (yield* Call).release.definition.languages;
+  const { languages: known } = (yield* Call).release.definition;
   return yield* withoutDeleted(
     collection,
-    new Map(languages.map((language) => [language, valuesIn(collection, draft, language, first)])),
+    new Map(languages.map((language) => [language, valuesIn(collection, draft, language, known)])),
   );
 });
 
@@ -34,11 +35,15 @@ const valuesOf = Effect.fnUntraced(function* (
 const problemsOf = (collection: Collection, stored: Stored, language: string): readonly Problem[] =>
   problemsIn(fieldsOf(collection.definition), withoutHidden(collection, stored, language));
 
+/** The IDs of the items that a language leaves out of its page. */
+type LeavesOut = ReadonlyMap<string, ReadonlySet<string>>;
+
 /** The finished values of each language, or a refusal that lists what is missing. */
 export const finished = Effect.fnUntraced(function* (
   collection: Collection,
   draft: Draft,
   languages: readonly string[],
+  leavesOut: LeavesOut = new Map(),
 ) {
   const { languages: known } = (yield* Call).release.definition;
   const { name } = collection;
@@ -52,18 +57,37 @@ export const finished = Effect.fnUntraced(function* (
     });
   // In the order of the site, so that a slug for all languages comes from the first.
   const chosen = known.filter((language) => languages.includes(language));
-  const values = yield* valuesOf(collection, draft, chosen);
-  const fields = fieldsOf(collection.definition);
+  const values = new Map(
+    [...(yield* valuesOf(collection, draft, chosen))].map(([language, stored]) => [
+      language,
+      withoutItems(collection, stored, leavesOut.get(language)),
+    ]),
+  );
   const problems = [...values].flatMap(([language, stored]) =>
-    problemsOf(collection, stored, language).map((problem) => {
-      const field = fields[problem.field];
-      return known.length > 1 && field && isTranslated(field) ? { ...problem, language } : problem;
-    }),
+    problemsOf(collection, stored, language).map((problem) =>
+      known.length > 1 && problem.isOwn ? { ...problem, language } : problem,
+    ),
   );
   // What all languages share is missing in each of them, and somebody fills it in once.
   yield* refuseProblems(name, Arr.dedupe(problems));
   return values;
 });
+
+function withoutItems(
+  { definition }: Collection,
+  stored: Stored,
+  ids: ReadonlySet<string> = new Set(),
+): Stored {
+  if (!ids.size) return stored;
+  const kept = Object.entries(fieldsOf(definition)).flatMap(([name, field]) => {
+    const key = keyOf(name, field);
+    const value = stored[key];
+    return value === undefined
+      ? []
+      : [[key, onlyItems(field, value, (id) => !ids.has(id), keyOf)] as const];
+  });
+  return { ...stored, ...Object.fromEntries(kept) };
+}
 
 /**
  * What a preview shows: the draft without the items and blocks that aren't finished. A language

@@ -9,7 +9,7 @@ import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
-import { actAt } from "../jobs.ts";
+import { doAt, lateDocumentJob } from "../jobs.ts";
 import { isTestAccount } from "../provider-tools/account.ts";
 import { personOf } from "../starting/people.ts";
 import { lateCreditNoteEmail, lateInvoiceEmail } from "./emails.ts";
@@ -77,10 +77,7 @@ const issue = Effect.fnUntraced(function* (
   payment: Payment,
   document: Pick<InputOf<typeof invoices, "issue">, "once" | "kind" | "suppliedAt" | "lines">,
 ) {
-  const { id: sourceId, currency, language, buyerPlace } = payment;
-  // Elsewhere the law takes the place of the seller for what is sold here, wherever the buyer is.
-  const isAsked = (yield* ask(invoices, "needs_place", {}))?.region === true;
-  const { country, region } = buyerPlace ?? { country: "", region: "" };
+  const { id: sourceId, currency, language } = payment;
   const issuing = ask(invoices, "issue", {
     ...document,
     source,
@@ -89,7 +86,7 @@ const issue = Effect.fnUntraced(function* (
     currency,
     language,
     buyer: yield* buyerOf(payment),
-    place: isAsked && country ? { country, region } : null,
+    place: null,
   });
   yield* (yield* Database).transaction(issuing);
   return yield* ask(invoices, "attach", { once: document.once });
@@ -164,7 +161,7 @@ export const sendIfLate = Effect.fnUntraced(function* ({
   const payment = yield* payments.one(sourceId);
   // One that is forgotten was told long ago.
   if ((news && news.told_at === null) || payment?.buyerEmail == null) return nothing;
-  yield* yield* actAt("late_document", once);
+  yield* doAt(lateDocumentJob, once);
   return { registers: false, sends: true };
 });
 

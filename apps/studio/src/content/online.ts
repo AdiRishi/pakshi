@@ -1,4 +1,4 @@
-import { isTranslated } from "@repo/definition";
+import { differsByLanguage } from "@repo/definition";
 
 import type { Collection } from "../shell/site.ts";
 import type { EntryState } from "./draft.ts";
@@ -15,7 +15,8 @@ export function standingOf(
   return state.rewritten.includes(language) || isUnsaved(language) ? "changed" : "published";
 }
 
-const hasTranslation = (fields: Collection["fields"]) => Object.values(fields).some(isTranslated);
+const hasTranslation = (fields: Collection["fields"]) =>
+  Object.values(fields).some(differsByLanguage);
 
 /** The languages that are ticked before somebody chooses. */
 export const languagesToOffer = (

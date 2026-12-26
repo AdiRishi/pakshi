@@ -42,6 +42,8 @@ export const words = inLanguages({
     isSentBack: "Sent back",
     languages: "Languages",
     inAll: "All",
+    lacksSome: (languages: readonly string[]) =>
+      `Not all of it in ${new Intl.ListFormat("en").format(languages)}`,
     lacks: (languages: readonly string[]) =>
       `Not in ${new Intl.ListFormat("en").format(languages)}`,
     lastChange: "Last change",
@@ -84,6 +86,8 @@ export const words = inLanguages({
     isSentBack: "Renvoyé",
     languages: "Langues",
     inAll: "Toutes",
+    lacksSome: (languages) =>
+      `Incomplet en ${new Intl.ListFormat("fr").format(languages.map(inside))}`,
     lacks: (languages) => `Pas en ${new Intl.ListFormat("fr").format(languages.map(inside))}`,
     lastChange: "Dernière modification",
     lastChangeBy: (moment, name) => `${moment}, ${name}`,

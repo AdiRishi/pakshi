@@ -141,7 +141,8 @@ async function giveBack(id: string) {
 - `{ count: { add: 1 } }` changes a number in one step, so two people at once both count. `min` and `max` hold.
 - `upsert` needs a `unique` rule, and finds the record by it. Prefer it in handlers and jobs, which can run twice.
 - A `field.list` changes as a whole. Read the record, change its items, and pass all of them with their `id`. An item without an `id` is a new one.
-- A `field.group` changes as a whole too. Read the record, and pass all of the group with what is different. If a field in it is `private`, read it with `withPrivate: true`. A write that leaves out a private value which is there is refused, and `null` empties it.
+- A `field.group` changes as a whole too. Read the record, and pass all of the group with what is different.
+- If a field in a group or in a list is `private`, read the record with `withPrivate: true` before you change that. A write that leaves out a private value which is there is refused, and `null` empties it. An item that you leave out is deleted with all that it has.
 - `ChangesOf<typeof site.data.loans>` from `pakshi` is the type of what `update` takes, for a function of your own that passes changes on. `RecordOf` is the type of what a read returns, and `BatchOf<typeof site>` that of `data` in a batch.
 - `delete` frees the place of the record. Staff find it in Studio for 30 days. With `forever: true` [nothing of it is kept](#forget-personal-data).
 
@@ -209,6 +210,7 @@ What is left, and for how long:
 | A [backup](./recover-a-site.mdx#make-a-backup) that somebody made | Until they delete it |
 | Payments, with the name and the email address of the buyer | They stay, because the owner needs them for the books |
 | Emails that a button sent, in Studio's activity | The address and the subject are forgotten with the account, and with a record that is gone for good, if somebody pressed the button on that record or it has the address in a field with `format: "email"`, also inside a list |
+| An email or a form that Pakshi couldn't deliver to your code or to somebody | It goes with the record or the account. What Pakshi is still trying stays in Cloudflare's queue until it works or until Pakshi gives up, which takes some hours |
 | Emails that the site sent | In the inbox of whoever got them |
 
 So details that must be gone after a year need `retain: "1 year"`, or `forever: true` in your own job. A plain `delete` would have to come after 335 days. The records of an account with [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) and `whenAccountDeleted: "delete"` are deleted with the account, and then stay in Studio for 30 days like after any `delete`.

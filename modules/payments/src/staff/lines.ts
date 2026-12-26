@@ -1,7 +1,7 @@
 import { Accounts } from "@repo/accounts";
 import { write } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
-import { Call, staffReader } from "@repo/module/runtime";
+import { Call, isOneOf, rowsOf, staffReader } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
@@ -47,26 +47,33 @@ function standingOf(payment: Payment): PaymentLine["standing"] {
   }
 }
 
+const readSum = rowsOf(Schema.Struct({ minorUnits: Schema.Int }));
+const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+
 /** What went back of the payments whose IDs this finds. */
 export const sumRefunded = Effect.fnUntraced(function* (ids: Statement<object>) {
   const { sql } = yield* Books;
-  const [row] = yield* sql<{ minorUnits: number }>`SELECT coalesce(sum(refunded), 0) AS minorUnits
-    FROM payments WHERE id IN (${ids})`;
+  const [row] = yield* readSum(sql`SELECT coalesce(sum(refunded), 0) AS minorUnits
+    FROM payments WHERE id IN (${ids})`);
   return row?.minorUnits ?? 0;
 });
 
 /** Those of these payments of which some money is still on its way back. */
 export const stillGoingBack = Effect.fnUntraced(function* (payments: readonly string[]) {
   const { sql } = yield* Books;
-  const rows = yield* sql<{ source: string }>`SELECT source FROM payments_refunds
-    WHERE ${sql.in("source", [...payments, ""])} AND state <> 'done'`;
-  return new Set(rows.map(({ source }) => source));
+  const rows = yield* readIds(sql`SELECT source AS id FROM payments_refunds
+    WHERE ${isOneOf(sql, "source", payments)} AND state <> 'done'`);
+  return new Set(rows.map(({ id }) => id));
 });
 
 export const paymentLines = Effect.fnUntraced(function* (payments: readonly Payment[]) {
   const { sql } = yield* Books;
-  const tests = yield* sql<{ id: string }>`SELECT id FROM payments
-    WHERE ${sql.in("id", [...payments.map(({ id }) => id), ""])} AND ${yield* isTestPayment}`;
+  const tests = yield* readIds(sql`SELECT id FROM payments
+    WHERE ${isOneOf(
+      sql,
+      "id",
+      payments.map(({ id }) => id),
+    )} AND ${yield* isTestPayment}`);
   const isTest = new Set(tests.map(({ id }) => id));
   const goingBack = yield* stillGoingBack(payments.map(({ id }) => id));
   return yield* Effect.forEach(payments, (payment) =>
@@ -137,14 +144,13 @@ export const accountOfBuyer = Effect.fnUntraced(function* ({
 export const staffName = Effect.map(Call, ({ staff }) => staff?.name ?? "");
 
 const Told = Schema.Struct({ at: Schema.Int, note: Schema.fromJsonString(Note) });
-const readStory = Schema.decodeUnknownEffect(Schema.Array(Told));
+const readStory = rowsOf(Told);
 
 export const storyOf = Effect.fnUntraced(function* (about: Statement<object>) {
   const { sql } = yield* Books;
   const theirs = yield* staffReader;
-  const rows = yield* sql<object>`SELECT at, note FROM payments_story WHERE ${about}
-    ORDER BY number`;
-  const story = yield* Effect.orDie(readStory(rows));
+  const story = yield* readStory(sql`SELECT at, note FROM payments_story WHERE ${about}
+    ORDER BY number`);
   return story.map(({ at, note }) => ({ at, words: write(sayNote(note), theirs) }));
 });
 

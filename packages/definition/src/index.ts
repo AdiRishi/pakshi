@@ -50,8 +50,26 @@ export {
   hasOneText,
   fieldsIn,
   isSameEverywhere,
-  isTranslated,
 } from "./fields/translated.ts";
+export {
+  differsByLanguage,
+  divideWords,
+  hasOwnWords,
+  type InLanguages,
+  isTranslated,
+  keyOfWords,
+  valueIn,
+  idsWithin,
+  onlyItems,
+  onlyWords,
+  withOtherIds,
+  wordsById,
+  wordsKeyOf,
+  wordsPutBack,
+  writtenWords,
+  withLeftOut,
+  wordsOfThose,
+} from "./fields/own-words.ts";
 export {
   categoriesCollection,
   isOfShop,

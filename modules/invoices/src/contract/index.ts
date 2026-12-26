@@ -87,7 +87,10 @@ export const invoices = contract("invoices", {
         currency: Schema.String,
         language: Schema.String,
         buyer: Buyer,
-        /** `null` for where the issuer is. A credit note has that of its invoice. */
+        /**
+         * `null` for the region of the buyer if the tax there depends on it, and else for where the
+         * issuer is. A credit note has that of its invoice.
+         */
         place: Schema.NullOr(SupplyPlace),
         /** In milliseconds since 1970. The time zone of the issuer says which day that was. */
         suppliedAt: Schema.Int,

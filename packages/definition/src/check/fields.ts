@@ -1,5 +1,6 @@
 import { storedName, type FieldDefinition, type Fields } from "../fields/fields.ts";
-import { defaultsOf, isTranslated } from "../fields/translated.ts";
+import { isTranslated } from "../fields/own-words.ts";
+import { defaultsOf } from "../fields/translated.ts";
 import type { CollectionDefinition, SiteDefinition } from "../site/site.ts";
 import { isDay, isTimeOfDay } from "../values/time-of-day.ts";
 import { findTwice } from "./find.ts";
@@ -19,18 +20,27 @@ export function checkFields(
   }: Pick<SiteDefinition, "collections" | "languages" | "accounts">,
   made: CollectionDefinition["made"] | null,
 ) {
-  /** `where` is set for a field that isn't one of the collection's own. */
-  const visit = (fields: Fields, path: string, where: Where | null): string[] =>
+  /**
+   * `where` is set for a field that isn't one of the collection's own. `parted` is the field around
+   * it of which each language has its own, or a formatted text, which has no parts to share.
+   */
+  const visit = (
+    fields: Fields,
+    path: string,
+    where: Where | null,
+    parted: string | null = null,
+  ): string[] =>
     Object.entries(fields).flatMap(([key, field]) => {
       const place = `${path}.${key}`;
+      const around = parted ?? (isTranslated(field) || field.kind === "richText" ? place : null);
       const visitEach = (blocks: { readonly [name: string]: Fields }, inner: Where) =>
         Object.entries(blocks).flatMap(([block, inside]) =>
-          visit(inside, `${place}.${block}`, inner),
+          visit(inside, `${place}.${block}`, inner, around),
         );
       return [
         ...checkField(place, field, fields, collections, made),
         ...checkRenamed(path, key, field, fields),
-        ...checkLanguagesOf(place, field, languages, made, where),
+        ...checkLanguagesOf(place, field, languages, made, parted),
         ...(where ? checkNested(place, field, where) : []),
         ...("changeNeeds" in field && !(name === "accounts" && made === null)
           ? [`${place} has changeNeeds, and only a field of accounts can. Remove it.`]
@@ -41,8 +51,8 @@ export function checkFields(
               `${place} names a person with an account, and the site has no accounts. Add accounts: { join: "anyone" } or "invited".`,
             ]
           : []),
-        ...(field.kind === "list" ? visit(field.fields, place, "inside a list") : []),
-        ...(field.kind === "group" ? visit(field.fields, place, "inside a group") : []),
+        ...(field.kind === "list" ? visit(field.fields, place, "inside a list", around) : []),
+        ...(field.kind === "group" ? visit(field.fields, place, "inside a group", around) : []),
         ...(field.kind === "blocks" ? visitEach(field.types, "inside a list") : []),
         ...(field.kind === "richText" ? visitEach(field.blocks ?? {}, "inside a text") : []),
       ];
@@ -224,24 +234,16 @@ function checkLanguagesOf(
   field: FieldDefinition,
   languages: SiteDefinition["languages"],
   made: CollectionDefinition["made"] | null,
-  where: Where | null,
+  parted: string | null,
 ) {
   if (isTranslated(field)) {
     if (made !== "content" && made !== "single")
       return [
         `${place} is translated, and only content and single have languages. Remove translated.`,
       ];
-    if (where === "inside a text")
+    if (parted !== null)
       return [
-        `${place} is translated inside a text. Remove translated here, and add it to the text, so that each language has its own blocks.`,
-      ];
-    if (where === "inside a group")
-      return [
-        `${place} is translated inside a group, and a group is the same in every language. Put the field beside the group.`,
-      ];
-    if (where)
-      return [
-        `${place} is translated inside a list, and a list is the same in every language. Remove translated, or use a translated field.richText with blocks instead of the list.`,
+        `${place} is translated inside ${parted}, and only the whole of that can be. Remove translated here, and set it on ${parted}.`,
       ];
   }
   const defaults = defaultsOf(field);

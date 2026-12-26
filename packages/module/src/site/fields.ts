@@ -155,10 +155,14 @@ interface InLanguages<T extends boolean, D = never> {
 
 type ProblemsInText<F> = {
   readonly [
-    N in keyof F as F[N] extends { private: true } | { kind: "reference" } ? N : never
+    N in keyof F as F[N] extends { private: true } | { kind: "reference" } | { translated: true }
+      ? N
+      : never
   ]: F[N] extends { private: true }
     ? Problem<"A block in a text can't have a private field, because the text goes to the page as a whole. Make a private field beside it.">
-    : Problem<"include doesn't reach into a text. Make the reference a field beside it.">;
+    : F[N] extends { translated: true }
+      ? Problem<"A text goes to a language as a whole, with its blocks. Set translated: true on the field.richText.">
+      : Problem<"include doesn't reach into a text. Make the reference a field beside it.">;
 };
 
 /** What a field is called elsewhere. */
@@ -484,9 +488,20 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     P extends boolean = false,
     S extends May = "edit",
     V extends May = "edit",
+    T extends boolean = false,
   >(
-    options: Common<O, P, S, V> & { fields: F; min?: number; max?: number },
-  ): ListField<F, O, P, S>;
+    options: Common<O, P, S, V> & {
+      /**
+       * A text in an item can be `translated`. The languages then share the items and their order, and
+       * each has its own words.
+       */
+      fields: F;
+      min?: number;
+      max?: number;
+      /** Each language has a list of its own, with other items. */
+      translated?: T;
+    },
+  ): ListField<F, O, P, S> & InLanguages<T>;
 
   /**
    * Fields that belong together and have one value each, such as the opening hours of a day. Your
@@ -530,9 +545,15 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     P extends boolean = false,
     S extends May = "edit",
     V extends May = "edit",
+    T extends boolean = false,
   >(
-    options: Common<O, P, S, V> & { types: B },
-  ): BlocksField<FieldsOfBlocks<B>, O, P, S>;
+    options: Common<O, P, S, V> & {
+      /** A text in one can be `translated`, as in a `field.list`. */
+      types: B;
+      /** Each language has sections of its own, in an order of its own. */
+      translated?: T;
+    },
+  ): BlocksField<FieldsOfBlocks<B>, O, P, S> & InLanguages<T>;
 }
 
 const isLabelled = (block: Block): block is LabelledBlock =>

@@ -10,6 +10,7 @@ export const words = inLanguages({
       emails: "Emails",
       team: "Team",
       roles: "Roles",
+      activity: "Who did what",
       website: "Website",
     },
 
@@ -53,6 +54,7 @@ export const words = inLanguages({
     copyAddress: "Copy the address",
     said: (answer: string) => `The answer was: ${answer}`,
 
+    activityWhy: "What your team changed, sent and downloaded",
     whoGetsEmails: "Who gets emails",
     whoGetsEmailsWhy:
       "When somebody fills in a form or something needs attention. Each person decides this in their own account.",
@@ -80,6 +82,7 @@ export const words = inLanguages({
       emails: "E-mails",
       team: "Équipe",
       roles: "Rôles",
+      activity: "Qui a fait quoi",
       website: "Site web",
     },
 
@@ -126,6 +129,7 @@ export const words = inLanguages({
     copyAddress: "Copier l'adresse",
     said: (answer) => `Réponse reçue : ${answer}`,
 
+    activityWhy: "Ce que votre équipe a modifié, envoyé et téléchargé",
     whoGetsEmails: "Qui reçoit des e-mails",
     whoGetsEmailsWhy:
       "Quand quelqu'un remplit un formulaire ou que quelque chose demande votre attention. Chacun le décide dans son propre compte.",

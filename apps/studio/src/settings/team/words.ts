@@ -64,6 +64,8 @@ export const words = inLanguages({
     countsFor: (names: readonly string[]) =>
       `It counts for ${new Intl.ListFormat("en").format(names)} as soon as you save.`,
     countsForNobody: "Nobody has this role yet, so nothing changes for anybody.",
+    look: "See Studio with this role",
+    saveToLook: "Save to see Studio with this role",
     duplicate: "Make another one from it",
     delete: "Delete…",
     deleteTitle: (name: string) => `Delete the role ${name}?`,
@@ -163,6 +165,8 @@ export const words = inLanguages({
     countsFor: (names) =>
       `Cela compte pour ${new Intl.ListFormat("fr").format(names)} dès que vous enregistrez.`,
     countsForNobody: "Personne n'a encore ce rôle, donc rien ne change pour personne.",
+    look: "Voir Studio avec ce rôle",
+    saveToLook: "Enregistrez pour voir Studio avec ce rôle",
     duplicate: "En faire un autre à partir de celui-ci",
     delete: "Supprimer…",
     deleteTitle: (name) => `Supprimer le rôle ${name} ?`,

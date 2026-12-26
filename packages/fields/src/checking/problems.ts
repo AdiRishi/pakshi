@@ -1,4 +1,4 @@
-import { blockLabelOf, labelOf, type FieldDefinition } from "@repo/definition";
+import { blockLabelOf, isTranslated, labelOf, type FieldDefinition } from "@repo/definition";
 import { inEnglish } from "@repo/definition/texts";
 import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -15,19 +15,31 @@ export interface Problem {
   readonly path: string;
   /** What people call that place, such as "Sections, 2, Title". */
   readonly label: string;
+  /** What people call the innermost part of it, such as "Title". */
+  readonly name: string;
   readonly reason: Reason;
   /** The language of a draft. */
   readonly language?: string;
+  /** Whether each language has a value of its own there. */
+  readonly isOwn: boolean;
 }
 
 /** Where some values are: in the fields of a collection, or in an item of a list in it. */
-export type Place = readonly { readonly name: string; readonly label: string }[];
+export type Place = readonly {
+  readonly name: string;
+  readonly label: string;
+  /** Whether each language has a value of its own. */
+  readonly isOwn?: boolean;
+}[];
 
 export const inside = (
   place: Place,
   name: string,
   field: Parameters<typeof labelOf>[1] | FieldDefinition,
-): Place => [...place, { name, label: labelOf(name, field) }];
+): Place => [
+  ...place,
+  { name, label: labelOf(name, field), isOwn: "kind" in field && isTranslated(field) },
+];
 export const itemOf = (place: Place, index: number): Place => [
   ...place,
   { name: String(index + 1), label: String(index + 1) },
@@ -49,6 +61,8 @@ export const problemAt = (place: Place, reason: Reason): Problem => ({
   field: place[0]?.name ?? "",
   path: place.map(({ name }) => name).join("."),
   label: place.map(({ label }) => label).join(", "),
+  name: place.at(-1)?.label ?? "",
+  isOwn: place.some(({ isOwn = false }) => isOwn),
   reason,
 });
 

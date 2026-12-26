@@ -111,6 +111,18 @@ export async function openAsColleague(owner: Studio, name: string, role: string)
 export const listing = { search: null, where: {}, orderBy: [], limit: 25, cursor: null };
 
 /** Asks as the site's own code does. */
+/** Brings one job, as the queue does. */
+export const deliverJob = async (
+  job: { readonly id: string; readonly name: string; readonly payload: Json },
+  attempts = 1,
+) =>
+  exports.default({ props: { door: "platform" } }).fetch(
+    new Request("https://runtime/job", {
+      method: "POST",
+      body: JSON.stringify({ job, attempts, dead: false }),
+    }),
+  );
+
 export async function askAsSite(
   call: string,
   input: Json,

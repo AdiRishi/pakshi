@@ -1,4 +1,4 @@
-export { paymentsLayer, paymentsModule } from "./module.ts";
+export { paymentsModule } from "./module.ts";
 export { noticeRoute } from "./notices/receive.ts";
 export { disconnectProviders } from "./notices/webhooks.ts";
 export { paymentRoutes } from "./page/routes.ts";
