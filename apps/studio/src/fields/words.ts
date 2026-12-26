@@ -22,6 +22,11 @@ export const words = inLanguages({
     removed: (item: string) => `Removed “${item}”`,
     undo: "Undo",
     needsAttention: "Something is missing in here",
+
+    heading: "Heading",
+    smallHeading: "Smaller heading",
+    notDescribed: "Without a description",
+    noPicture: "A picture that nobody has chosen yet",
   },
   fr: {
     untitled: "Sans titre",
@@ -45,5 +50,10 @@ export const words = inLanguages({
     removed: (item) => `« ${item} » est retiré`,
     undo: "Annuler",
     needsAttention: "Il manque quelque chose ici",
+
+    heading: "Titre",
+    smallHeading: "Petit titre",
+    notDescribed: "Sans description",
+    noPicture: "Une image que personne n'a encore choisie",
   },
 });

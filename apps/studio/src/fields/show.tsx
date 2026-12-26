@@ -11,6 +11,8 @@ import { formatBytes } from "../format/bytes.ts";
 import { linkToRecord } from "../records/link.ts";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
 import { nameOf, titleIn, useDescribe, type Titles } from "./describe.ts";
+import { Formatted } from "./formatted.tsx";
+import { richLines } from "./lines.ts";
 import { isRecording, Player } from "./player.tsx";
 import {
   isBlank,
@@ -18,7 +20,6 @@ import {
   readImage,
   readItems,
   readPrivateLink,
-  readRichText,
   readText,
   readTexts,
   type Values,
@@ -119,7 +120,7 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
       );
     }
     case "richText":
-      return <span className="whitespace-pre-line">{readRichText(value)?.plain}</span>;
+      return <Formatted field={field} lines={richLines(value)} titles={titles} />;
     case "list":
     case "blocks": {
       const inside = field.kind === "list" ? Object.entries(field.fields) : [];

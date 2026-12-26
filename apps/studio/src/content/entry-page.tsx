@@ -35,7 +35,7 @@ import { NotFound } from "../shell/not-found.tsx";
 import { useCollection, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { Addresses } from "./addresses.tsx";
 import { entryQuery } from "./data.ts";
-import { changedKeys, Differences, useKeyName } from "./differences.tsx";
+import { changedKeys, Differences, useKeyName, useSharingFields } from "./differences.tsx";
 import { keyFor, partsOf, seoKey, shared, type Opened, type Seo } from "./draft.ts";
 import { words } from "./editor-words.ts";
 import { EntryFields, valuesIn } from "./entry-fields.tsx";
@@ -167,6 +167,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
   const online = useOnline(entry, fields, state);
   const changed = online ? changedKeys(online.values, now) : [];
   const nameOfKey = useKeyName(fields);
+  const sharing = useSharingFields();
   const isOnline = Boolean(state?.published.length);
   const isEdited = draft.isUnsaved || !isOnline || Boolean(state?.changed.length);
 
@@ -451,7 +452,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
             clashes={clash.keys.map((key) => ({
               key,
               label: nameOfKey(key),
-              field: fields[partsOf(key).name] ?? { kind: "text" },
+              field: fields[partsOf(key).name] ?? sharing,
             }))}
             mine={edits}
             theirs={saved}

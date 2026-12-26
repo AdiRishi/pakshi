@@ -2,11 +2,11 @@ import type { FieldDefinition, Fields } from "@repo/definition";
 import { Button } from "@repo/ui";
 
 import { nameOf, type Titles } from "../fields/describe.ts";
-import { Show } from "../fields/show.tsx";
-import { readObject, readText, type Values } from "../fields/values.ts";
+import { readObject, type Values } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { isSame } from "../saving/merge.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
+import { ChangeOf, Inside } from "./change-of.tsx";
 import { partsOf, shared } from "./draft.ts";
 import { words } from "./editor-words.ts";
 
@@ -25,6 +25,16 @@ export function useKeyName(fields: Fields) {
     return language === shared || languages.length === 1
       ? what
       : `${what} (${languageName(language)})`;
+  };
+}
+
+/** What search engines and shared links get, as fields. */
+export function useSharingFields(): Fields {
+  const text = useWords(words);
+  return {
+    title: { kind: "text", label: text.title },
+    description: { kind: "text", label: text.description },
+    image: { kind: "image", label: text.picture },
   };
 }
 
@@ -54,14 +64,11 @@ export function Differences({
 }: DifferencesProps) {
   const text = useWords(words);
   const nameOfKey = useKeyName(fields);
+  const sharing = useSharingFields();
   return (
     <ul className="divide-border border-border grid divide-y border-y">
       {changedKeys(before, now).map((key) => {
         const field = fields[partsOf(key).name];
-        const sides = [
-          [beforeName, before[key]],
-          [text.now, now[key]],
-        ] as const;
         return (
           <li key={key} className="grid gap-2 py-4">
             <div className="flex items-center justify-between gap-3">
@@ -74,24 +81,26 @@ export function Differences({
                 />
               )}
             </div>
-            <dl className="grid gap-3 sm:grid-cols-2">
-              {sides.map(([side, value]) => (
-                <div key={side} className="min-w-0">
-                  <dt className="text-muted-foreground text-xs">{side}</dt>
-                  <dd className="max-h-60 min-w-0 overflow-y-auto wrap-anywhere">
-                    {field ? <Show field={field} value={value} titles={titles} /> : seoText(value)}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+            {field ? (
+              <ChangeOf
+                field={field}
+                before={before[key]}
+                now={now[key]}
+                titles={titles}
+                beforeName={beforeName}
+              />
+            ) : (
+              <Inside
+                fields={sharing}
+                before={readObject(before[key]) ?? {}}
+                now={readObject(now[key]) ?? {}}
+                titles={titles}
+                beforeName={beforeName}
+              />
+            )}
           </li>
         );
       })}
     </ul>
   );
-}
-
-function seoText(value: Values[string] | undefined) {
-  const { title, description } = readObject(value) ?? {};
-  return [readText(title), readText(description)].filter(Boolean).join(". ");
 }

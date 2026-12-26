@@ -13,7 +13,7 @@ import {
  * The part of a value that somebody chose. The address of a private file is another one each time,
  * and the words of a formatted text follow from it.
  */
-function chosen(value: Json | undefined): Json {
+export function chosen(value: Json | undefined): Json {
   if (value === undefined || isBlank(value)) return null;
   const image = readImage(value);
   if (image) return [image.id, image.alt];

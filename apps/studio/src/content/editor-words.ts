@@ -86,6 +86,17 @@ export const words = inLanguages({
     changedWhy: "Visitors see what stands under “Online”.",
     online: "Online",
     now: "Now",
+    looksSame: "Something is different here that you can't see, such as a space.",
+    onlyLooks: "The words are the same. The formatting or a link is different.",
+    otherFile: "This is another file with the same name.",
+    nothingHere: "Nothing",
+    itemIs: {
+      new: (item: string) => `New: ${item}`,
+      gone: (item: string) => `Gone: ${item}`,
+      moved: (item: string, from: number, to: number) =>
+        from === to ? `Moved: ${item}` : `Moved from place ${from} to ${to}: ${item}`,
+      changed: (item: string) => `Changed: ${item}`,
+    },
     putBack: "Put back",
     discard: "Discard changes…",
     discardTitle: "Discard what changed since it went online?",
@@ -221,6 +232,19 @@ export const words = inLanguages({
     changedWhy: "Les visiteurs voient ce qui est sous « En ligne ».",
     online: "En ligne",
     now: "Maintenant",
+    looksSame: "Il y a ici une différence qui ne se voit pas, comme une espace.",
+    onlyLooks: "Les mots sont les mêmes. La mise en forme ou un lien est différent.",
+    otherFile: "C'est un autre fichier du même nom.",
+    nothingHere: "Rien",
+    itemIs: {
+      new: (item) => `Nouveau : ${item}`,
+      gone: (item) => `Retiré : ${item}`,
+      moved: (item, from, to) =>
+        from === to
+          ? `Déplacé : ${item}`
+          : `Déplacé de la place ${from} à la place ${to} : ${item}`,
+      changed: (item) => `Modifié : ${item}`,
+    },
     putBack: "Rétablir",
     discard: "Abandonner les modifications…",
     discardTitle: "Abandonner ce qui a changé depuis la mise en ligne ?",
