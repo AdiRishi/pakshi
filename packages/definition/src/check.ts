@@ -16,6 +16,7 @@ import { checkShowIf } from "./check/show-if.ts";
 import { checkStudio } from "./check/studio.ts";
 import { checkTodo } from "./check/todo.ts";
 import { checkViews } from "./check/views.ts";
+import { checkWebhooks } from "./check/webhooks.ts";
 import { findSameLabel } from "./fields/labels.ts";
 import { isOfShop } from "./site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site/site.ts";
@@ -65,6 +66,7 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...checkStudio(site),
     ...checkPermissions(site),
     ...checkEvents(site),
+    ...checkWebhooks(site),
     ...(site.handlers?.jobs ?? []).flatMap(({ name, cron }) => checkSchedule(name, cron)),
   ];
 }

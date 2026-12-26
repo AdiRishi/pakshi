@@ -44,7 +44,7 @@ it("keeps an order without its buyer once they are erased, and not while it is o
   const before = await shop.staff("orders.get", { order: id });
   // They begin another one on their phone, without signing in, and their card is declined.
   const phone = browserOf(shop, "phone");
-  await phone.add(ids["S"] ?? "");
+  await phone.add(ids["S"] ?? "", 1, "Engrave for Asha");
   await phone.goToPay(post);
   expect(await shop.rows("SELECT id FROM shop_orders")).toHaveLength(2);
   await expect(shop.erase("asha")).rejects.toMatchObject({ code: "in_use" });
@@ -52,6 +52,7 @@ it("keeps an order without its buyer once they are erased, and not while it is o
   await shop.staff("orders.send", { id, tracking: null });
   await shop.settle();
   await shop.erase("asha");
+  expect((await phone.cart()).lines).toEqual([]);
   const after = await shop.staff("orders.get", { order: before.number ?? "" });
   expect(after).toMatchObject({ id, total: before.total, address: null, phone: null });
   const left = await shop.rows("SELECT * FROM shop_orders");

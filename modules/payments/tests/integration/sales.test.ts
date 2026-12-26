@@ -1,8 +1,17 @@
+import { publish, saveDraft } from "@repo/data";
 import * as Effect from "effect/Effect";
 import { expect, it, vi } from "vitest";
 
 import type { PaymentProvider } from "../../src/provider/index.ts";
-import { browserOf, business, checkBooks, createRecord, listOf, notify } from "../people.ts";
+import {
+  browserOf,
+  business,
+  checkBooks,
+  createRecord,
+  listOf,
+  notify,
+  startAs,
+} from "../people.ts";
 import { day, definition, money, openSite, type TestSite } from "../site.ts";
 
 const place = { creates: { bookings: [{ day: "2027-04-01" }] } };
@@ -13,6 +22,44 @@ const booksAgree = async (site: TestSite) => {
   expect(ours).toEqual(bank);
   expect(site.failures).toEqual([]);
 };
+
+it("charges a private price only after publication and only to someone who can read it", async () => {
+  const site = await openSite({
+    definition: {
+      ...definition,
+      collections: {
+        ...definition.collections,
+        classes: {
+          made: "content",
+          fields: {
+            fee: { kind: "money", currency: "GBP" },
+            member: { kind: "money", currency: "GBP", private: true },
+          },
+        },
+      },
+    },
+  });
+  const entry = { collection: "classes", id: "pottery" };
+  const { revision } = await site.during(
+    saveDraft({
+      ...entry,
+      language: null,
+      revision: null,
+      values: { fee: money(2000), member: money(1200) },
+    }),
+  );
+  const asha = browserOf(site, "asha");
+  const amount = { entry: { classes: "pottery" }, field: "member", language: null, quantity: 2 };
+  await expect(asha.start({ amount })).rejects.toMatchObject({ code: "not_found" });
+  await site.during(publish({ ...entry, revision, languages: definition.languages }));
+  await expect(asha.start({ amount })).rejects.toMatchObject({ code: "not_found" });
+  await expect(asha.start({ amount: { ...amount, field: null } })).rejects.toMatchObject({
+    code: "invalid",
+  });
+  await asha.buy({ opens: { classes: "pottery" } });
+  const id = await asha.buy({ amount });
+  expect(await asha.payment(id)).toMatchObject({ amount: money(2400) });
+});
 
 it("holds a place, sells it, and tells the site and the buyer once", async () => {
   const site = await openSite();
@@ -278,6 +325,60 @@ it("gives back a second payment for the same thing", async () => {
   expect(await site.bank.refunds()).toHaveLength(1);
   expect(await listOf(site, "bookings")).toHaveLength(1);
   await booksAgree(site);
+});
+
+it("tells the site and the extension about the same sale, keeping its records with the extension", async () => {
+  const site = await openSite({
+    definition: {
+      ...definition,
+      collections: {
+        ...definition.collections,
+        "seats/tickets": { made: "records", fields: { name: { kind: "text" } } },
+      },
+      handlers: {
+        ...definition.handlers,
+        events: [
+          ...definition.handlers.events,
+          { event: "seats/payment.paid", name: "Hear it" },
+          { event: "seats/payment.refunded", name: "Hear it" },
+        ],
+      },
+    },
+  });
+  const asha = browserOf(site, "asha");
+  const { id, url } = await startAs(
+    site,
+    asha.visitor,
+    "seats",
+  )({
+    creates: { "seats/tickets": [{ name: "Asha" }] },
+  });
+  await asha.payAt(url);
+  const payment = { id, source: "extension:seats", amount: money(1000) };
+  expect(site.events.map(({ name }) => name).toSorted()).toEqual([
+    "payment.paid",
+    "seats/payment.paid",
+  ]);
+  expect(site.events.find(({ name }) => name === "payment.paid")?.event["created"]).toEqual({});
+  expect(
+    site.events.find(({ name }) => name === "seats/payment.paid")?.event["created"],
+  ).toMatchObject({
+    "seats/tickets": [{ name: "Asha" }],
+  });
+  for (const { event } of site.events) expect(event["payment"]).toMatchObject(payment);
+  await site.call(
+    "payments.refund",
+    { payment: id, record: null, amount: null, keep: null, once: null },
+    { extension: "seats" },
+  );
+  await site.settleDown();
+  const refunds = site.events.filter(({ name }) => name.endsWith("payment.refunded"));
+  expect(refunds.map(({ name }) => name).toSorted()).toEqual([
+    "payment.refunded",
+    "seats/payment.refunded",
+  ]);
+  for (const { event } of refunds) expect(event).toMatchObject({ payment, amount: money(1000) });
+  expect(refunds.find(({ name }) => name === "payment.refunded")?.event["removed"]).toEqual({});
 });
 
 it("reads notices from the provider, and nothing from anybody else", async () => {

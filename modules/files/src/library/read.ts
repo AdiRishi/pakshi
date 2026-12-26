@@ -86,15 +86,21 @@ export const list = Effect.fn("files.list")(function* ({
 export const open = Effect.fn("files.open")(function* ({ id, sight }: Opening) {
   const addresses = yield* Addresses;
   const row = yield* findRow(id, sight);
-  const former = (yield* findFormer(id)).map((one) => ({
-    id: one.object,
-    url: addresses.makePublic(one),
-    name: one.name,
-    type: one.type,
-    bytes: one.bytes,
-    width: one.width,
-    height: one.height,
-    until: one.replaced_at + keepFormer,
-  }));
+  const call = yield* Call;
+  const former = yield* Effect.forEach(
+    yield* findFormer(id),
+    Effect.fnUntraced(function* (one) {
+      return {
+        id: one.object,
+        url: yield* addresses.makePrivate({ id: one.public_id, name: one.name }, call),
+        name: one.name,
+        type: one.type,
+        bytes: one.bytes,
+        width: one.width,
+        height: one.height,
+        until: one.replaced_at + keepFormer,
+      };
+    }),
+  );
   return { medium: (yield* showing)(row), former };
 });

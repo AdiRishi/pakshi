@@ -241,6 +241,27 @@ const addMembership = (order: Order) =>
     }),
   );
 
+/** Two maps that somebody has bought, and that wait to be sent. */
+const addOrder = (order: Order) =>
+  order(
+    "database",
+    JSON.stringify({
+      batch: [
+        {
+          sql: `INSERT INTO shop_orders (id, secret, link, number, status, language, return_to, came_from,
+              currency, updated_at, placed_at, paid_at)
+            VALUES ('order', 'three', 'four', 1001, 'placed', 'en', '/', '/', 'GBP', 0, 0, 0)`,
+        },
+        {
+          sql: `INSERT INTO shop_order_lines (id, order_id, position, kind, title, options, note,
+              quantity, price, amount, discount, value, taxes, unbilled_value, unbilled_taxes, to_send)
+            VALUES ('maps', 'order', 0, 'item', 'Map', '{}', '', 2, 500, 1000, 0, 1000, '[]', 1000,
+              '[]', 2)`,
+        },
+      ],
+    }),
+  );
+
 /** The project "walks" with release 1 online, and release 2 as its preview. */
 export async function openWalks() {
   const order = await openDeployer();
@@ -305,6 +326,8 @@ export async function openWalks() {
     addInvoice: () => addInvoice(order),
     /** Its ID is "membership", and that of its payment "payment". */
     addMembership: () => addMembership(order),
+    /** Its ID is "order", and that of its line "maps". */
+    addOrder: () => addOrder(order),
     /** Everything that is in the project's database. */
     readAll: () => readAll(order),
   };

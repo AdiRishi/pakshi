@@ -51,6 +51,23 @@ async function showPreview(request: Request, env: Addresses, name: string) {
   return shown;
 }
 
+// KV can itself return the old project for 30 seconds, leaving 30 of the minute for this isolate.
+const seconds = 30;
+const domains = new Map<string, { project: string; until: number }>();
+
+async function projectAt({ DIRECTORY, INSTALLATION }: Addresses, hostname: string) {
+  const key = `${INSTALLATION}:${hostname}`;
+  const known = domains.get(key);
+  const now = Date.now();
+  if (known && now < known.until) return known.project;
+  const project = await DIRECTORY.get(directory.domain(hostname), { cacheTtl: seconds });
+  if (project !== null) {
+    if (domains.size >= 1024) domains.clear();
+    domains.set(key, { project, until: now + seconds * 1000 });
+  }
+  return project;
+}
+
 /** Finds the Worker for an address, or gives `null`. */
 async function answer(request: Request, env: Addresses) {
   const { hostname } = new URL(request.url);
@@ -67,7 +84,7 @@ async function answer(request: Request, env: Addresses) {
     if (refuseProjectName(name)) return null;
     return askSite(request, env, "SITES", name);
   }
-  return askSite(request, env, "SITES", await env.DIRECTORY.get(directory.domain(hostname)));
+  return askSite(request, env, "SITES", await projectAt(env, hostname));
 }
 
 /**

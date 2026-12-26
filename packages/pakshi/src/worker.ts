@@ -9,13 +9,14 @@ import { requestIdOf } from "@repo/module/log";
 import type { CloudflareStep, RunEvent } from "./calling/cloudflare-workflows.ts";
 import { runIn } from "./calling/context.ts";
 import { leaveCookies } from "./calling/cookies.ts";
+import { withoutScripts } from "./worker/html.ts";
 import { joinSite, type SiteBindings, type SiteParts } from "./worker/join-site.ts";
 import { beginWork, catchPageErrors, tellRequest, type Work } from "./worker/log.ts";
-import { withoutScripts } from "./worker/no-scripts.ts";
-import { keepPrivate } from "./worker/page.ts";
+import { protectPage } from "./worker/page.ts";
 import { answerPostedForm, postedAction } from "./worker/posted-form.ts";
 import { asPreview } from "./worker/preview.ts";
 import { leadToOwnPages, movedTo } from "./worker/redirects.ts";
+import { sitemapOf } from "./worker/sitemap.ts";
 
 export type { SiteBindings } from "./worker/join-site.ts";
 export { endHandlers, startHandlers } from "./handlers/loading.ts";
@@ -39,6 +40,7 @@ export function createSiteWorker({ handler, ...parts }: SiteWorker) {
   catchPageErrors();
   const joined = joinSite(parts);
   const { ask } = joined;
+  const sitemap = sitemapOf(joined, handler);
 
   async function answer(
     request: Request,
@@ -51,10 +53,11 @@ export function createSiteWorker({ handler, ...parts }: SiteWorker) {
     if (early) return nameVersion(request, env, early);
     if (pathname.startsWith("/pakshi/")) return joined.answerPakshi(request, env, work, caller);
 
-    const { visit: opened, draft } = await joined.open(
-      request,
-      joined.contextFor(request, env, work),
-    );
+    const {
+      visit: opened,
+      draft,
+      studio,
+    } = await joined.open(request, joined.contextFor(request, env, work));
     const visit = { ...opened, wordsAsked: joined.askForWords(request, opened) };
     const toSite = (one: Request) => runIn(visit, () => handler.fetch(one));
     const action = postedAction(request, parts.serverFunctions);
@@ -64,7 +67,13 @@ export function createSiteWorker({ handler, ...parts }: SiteWorker) {
     const response = await leadToOwnPages(request, answered);
     const isThere = async (page: URL) => (await toSite(new Request(page, request))).status !== 404;
     const isRead = request.method === "GET" || request.method === "HEAD";
-    if (madeByPakshi.has(pathname) && !hasOwn(response)) return joined.passOn(request, env, work);
+    if (madeByPakshi.has(pathname) && !hasOwn(response)) {
+      if (pathname === "/sitemap.xml") {
+        if (!isRead) return new Response(null, { status: 405 });
+        if (request.method === "GET") return sitemap(request, visit.routes, env, work);
+      }
+      return joined.passOn(request, env, work);
+    }
     const sameWithoutSlash = isRead ? slashRedirect(request, response) : null;
     if (isRead && (response.status === 404 || sameWithoutSlash)) {
       const { search } = new URL(request.url);
@@ -78,7 +87,8 @@ export function createSiteWorker({ handler, ...parts }: SiteWorker) {
     const finished = visit.hasNoScripts ? withoutScripts(response) : response;
     const shown = visit.onlyLooks ? asPreview(finished, draft) : finished;
     const answer = leaveCookies(visit, shown);
-    return nameVersion(request, env, visit.hasPrivateLink ? keepPrivate(answer) : answer);
+    visit.countPage?.(request, answer);
+    return nameVersion(request, env, protectPage(answer, studio, visit.hasPrivateLink));
   }
 
   return {

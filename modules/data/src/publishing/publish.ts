@@ -1,4 +1,4 @@
-import { differsByLanguage, isTranslated } from "@repo/definition";
+import { differsByLanguage, isOfShop, isTranslated } from "@repo/definition";
 import type { Stored } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, type Events, Refusal, tell } from "@repo/module/runtime";
@@ -12,6 +12,7 @@ import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
 import { checkContent } from "../checks/content.ts";
 import { published } from "../contract/published.ts";
+import { queriesAtOnce } from "../queries.ts";
 import { readTyped } from "../reading/links.ts";
 import { writeSeo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
@@ -19,7 +20,7 @@ import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { type Part, saveAll, toPart } from "../writing/parts.ts";
+import { type Part, toPart } from "../writing/parts.ts";
 import { savingRules } from "../writing/rules.ts";
 import { divide } from "../writing/saving.ts";
 import {
@@ -48,6 +49,7 @@ import { addressesOfDraft, filesOfDraft, keepInLibrary, ownerOf } from "./files.
 import { finished } from "./finished.ts";
 import { inTheWay } from "./in-the-way.ts";
 import { onlyIn, readOnline } from "./online.ts";
+import { savePublication } from "./products.ts";
 import { stepOf } from "./step.ts";
 import { tellSite } from "./tell-site.ts";
 import { withoutGone } from "./values-in.ts";
@@ -83,7 +85,6 @@ export interface Ready extends ToPublish {
 /** Without a revision, it is the draft that is there when this starts. */
 type AsItIsNow = Omit<ToPublish, "revision"> & Partial<Pick<ToPublish, "revision">>;
 
-const queriesAtOnce = 6;
 /** Nobody else gets an answer from the site's object while a batch runs. */
 const mostStatements = 800;
 
@@ -273,7 +274,11 @@ const publishValues = Effect.fnUntraced(function* (
       says: forStaff.said("publish.tooMany"),
       collection: name,
     });
-  yield* saveAll(parts).pipe(
+  yield* savePublication(
+    name,
+    ready.flatMap(({ id, imported }) => (imported ? [] : [id])),
+    parts,
+  ).pipe(
     Effect.catchTag("Refusal", (refusal): Effect.Effect<never, Refusal | SlugTaken> =>
       refusal.code === "duplicate"
         ? new SlugTaken({
@@ -394,7 +399,7 @@ const showEntry = Effect.fnUntraced(function* (
       [shownNow, elsewhere].flatMap(addressesOfDraft),
     ),
     ...(yield* keepInLibrary(collection, shownNow, first)),
-    ...(imported ? [] : yield* tellSite(collection, id, rows, { now, isNew })),
+    ...(imported || isOfShop(name) ? [] : yield* tellSite(collection, id, rows, { now, isNew })),
   ];
 });
 

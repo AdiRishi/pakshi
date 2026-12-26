@@ -14,6 +14,8 @@ export const fr = translation<typeof en>()({
   "can.payments.record":
     "Arrêter des abonnements, et marquer des problèmes de paiement comme réglés",
   "can.payments.refund": "Rembourser. Demande chaque fois le code de leur téléphone.",
+  "can.people.export":
+    "Télécharger toutes les données personnelles, y compris les commandes, les paiements et les réponses privées",
   "can.people.edit": "Modifier et supprimer des personnes, et leur donner accès",
   "can.people.read": "Voir les personnes",
   "can.prices.edit": "Modifier les prix et les codes de réduction",

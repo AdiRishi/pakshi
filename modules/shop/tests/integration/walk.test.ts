@@ -45,11 +45,12 @@ const changePost = (shop: Shop, price: number, country: string) =>
   });
 
 async function walk(seed: number) {
-  const shop = await openShop();
+  const shop = await openShop({ hear: ["stock.changed"] });
   await addDeliveries(shop);
   await changePost(shop, 400, "GB");
   await addCode(shop, { code: "THIRD", takes: { percent: 33 }, most: 3 });
   const jumper = await addProduct(shop, { sizes: { S: [1000, 4] } });
+  await shop.settle();
   const variant = jumper.ids["S"] ?? "";
   const next = numbersFrom(seed);
   const pick = <T>(all: readonly T[]) => all[Math.floor(next() * all.length)];
@@ -180,11 +181,32 @@ async function walk(seed: number) {
         await shop.staff("money.take_bill_back", { payment: id, cancels: false });
     },
     count: async () => {
-      const from = (await stock())?.stock ?? 0;
-      const to = Math.max(0, from + (pick([-3, -1, 1, 2, 3]) ?? 0));
-      const changes = [{ product: jumper.id, variant, from, to }];
-      await shop.staff("shop.change_stock", { once: `count ${story.length}`, changes });
-      counted += to - from;
+      const [seen] = await shop.staff("stock.of", { products: [jumper.id] });
+      const { onShelf: from, revision } = seen!;
+      const to = Math.max(0, (from ?? 0) + (pick([-3, -1, 1, 2, 3]) ?? 0));
+      const changes = [{ product: jumper.id, variant, revision, from, to }];
+      await shop.staff("stock.count", { once: `count ${story.length}`, changes });
+      counted += to - (from ?? 0);
+    },
+    warning: async () => {
+      const lowAt = pick([null, 1, 4, 8]) ?? null;
+      await shop.staff("stock.set_warnings", {
+        usual: pick([2, 5, 7]) ?? 4,
+        changes: [{ variant, lowAt }],
+      });
+    },
+    receive: async () => {
+      const things = [{ variant, units: 1 + Math.floor(next() * 3) }];
+      // Somebody presses twice.
+      for (const _ of ["once", "again"])
+        await shop.staff("stock.receive", { once: `receive ${story.length}`, things });
+      counted += things[0]?.units ?? 0;
+    },
+    takeOut: async () => {
+      const reason = pick(["damaged", "lost", "sold"] as const) ?? "lost";
+      const once = `out ${story.length}`;
+      await shop.staff("stock.take_out", { once, reason, things: [{ variant, units: 1 }] });
+      counted -= 1;
     },
     send: () =>
       withOrder("collects = 0", (id) => shop.staff("orders.send", { id, tracking: null })),
@@ -329,12 +351,13 @@ async function walk(seed: number) {
     // Once staff have decided, what is torn or lost is neither in the stock nor anybody's.
     const [gone] = await shop.rows(`SELECT coalesce(sum(unfit), 0) AS quantity
       FROM shop_parcel_lines x JOIN shop_parcels p ON p.id = x.parcel_id WHERE decided IS NOT NULL`);
-    const pieces =
-      Number(out?.["quantity"]) + Number(gone?.["quantity"]) + ((await stock())?.stock ?? 0);
+    const free = (await stock())?.stock ?? 0;
+    const pieces = Number(out?.["quantity"]) + Number(gone?.["quantity"]) + free;
     const broken = await brokenRules(shop);
     return {
       story: [...story],
       pieces,
+      free,
       broken,
       unheard: await unheard(shop),
       carts: await carts(),
@@ -352,6 +375,8 @@ async function walk(seed: number) {
     );
     const [name, work] = pick([...all, ...often, ...often]) ?? ["nothing", async () => {}];
     story.push(name);
+    const freeBefore = (await stock())?.stock ?? 0;
+    const heard = shop.events.length;
     const [before, tables] = [await carts(), await shopTables(shop)];
     const tooMuch = await keptTooMuch(shop);
     let changed: readonly string[] = [];
@@ -371,20 +396,23 @@ async function walk(seed: number) {
           "comesBack",
           "count",
           "report",
-
           "decide",
+          "takeOut",
         ].includes(name)
       )
         changed = await changedIn(shop, tables);
     }
     await shop.settle();
     await shop.compareWithBank();
-    const after = await now();
+    const { free, ...after } = await now();
+    const moves = shop.events.slice(heard).filter(({ name }) => name === "stock.changed");
+    const change = moves.reduce((sum, { event }) => sum + Number(event["units"]), 0);
     // Money by hand and late money place an order, and old carts are forgotten after a month.
     const mayChange =
       isOfBuyers || ["month", "cash", "payLate", "backup", "hour", "day"].includes(name);
     const isKeptTwice = isOfBuyers && (await keptTooMuch(shop)) > tooMuch;
-    expect({ ...after, isKeptTwice, changed, misread }).toEqual({
+    expect({ ...after, change, isKeptTwice, changed, misread }).toEqual({
+      change: name === "backup" ? 0 : free - freeBefore,
       story,
       changed: [],
       pieces: counted,

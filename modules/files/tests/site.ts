@@ -62,13 +62,17 @@ export async function openSite() {
     { disableLogger: true },
   );
   // As the Runtime Worker does it in front of the site's object.
-  const open = serve(async (request, call) =>
-    withStoredBody(
-      { bucket: env.FILES, images: env.IMAGES },
+  const open = serve(async (request, call) => {
+    const waiting: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (work: Promise<unknown>) => waiting.push(work) };
+    const response = await withStoredBody(
+      { bucket: env.FILES, images: env.IMAGES, ctx },
       request,
       await web.handler(request, call),
-    ),
-  );
+    );
+    await Promise.all(waiting);
+    return response;
+  });
 
   return {
     /** Somebody with a browser of their own. */

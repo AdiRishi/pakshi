@@ -95,7 +95,7 @@ it("puts back only what hasn't left when an order in parts is cancelled", async 
   await shop.staff("orders.cancel", { id });
   await shop.settle();
   expect(await stock()).toEqual({ stock: 8, held: 0, toSend: 0 });
-  expect(shop.events.at(-1)).toMatchObject({
+  expect(shop.events.find(({ name }) => name === "order.cancelled")).toMatchObject({
     name: "order.cancelled",
     event: { order: { lines: [{ cancelled: 1, sent: 1 }, { cancelled: 1 }] } },
   });

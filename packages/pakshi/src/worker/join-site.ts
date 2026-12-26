@@ -3,6 +3,7 @@ import {
   isTruePath,
   localProofHeader,
   requestHeaderName,
+  studioOriginPath,
   type SiteCaller,
 } from "@repo/definition/hosting";
 import { cameFromHeader, type HandleAnswer, type HandleMessage } from "@repo/definition/wire";
@@ -56,13 +57,14 @@ export interface SiteParts {
 interface Opened {
   readonly visit: Context;
   readonly draft: Draft | null;
+  readonly studio: string | null;
 }
 
 const isForRuntime = (path: string) => path === "/pakshi/handle" || path === "/pakshi/definition";
 
 /** What the site's Worker does for Pakshi, whoever answers for the pages. */
 export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
-  const { definition, registry, beforeRequest } = partsOfSite(site, texts, look);
+  const { definition, registry, sitemap, beforeRequest } = partsOfSite(site, texts, look);
   const release = introduce(definition);
   const own = { extension: null, signInPath: signInPath(definition) };
   const ask = callerOf({ ...own, actor: "visitor" });
@@ -105,11 +107,7 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
       return {
         // SAFETY: Every handler gets an object.
         ok: await runIn({ ...context, run, pressedBy }, () =>
-          registry.run(
-            name,
-            // Another service can write an object that looks like a value of Pakshi.
-            (registry.isWebhook(name) ? input : decode(input)) as ValueObject,
-          ),
+          registry.run(name, (registry.takesJson(name) ? input : decode(input)) as ValueObject),
         ),
       };
     } catch (error) {
@@ -132,11 +130,12 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
       // The page says it once.
       newCookies: done === null ? [] : [{ kept: "done", value: null, seconds: 0 }],
     };
-    return { visit, draft: null };
+    return { visit, draft: null, studio: null };
   }
 
   return {
     definition,
+    sitemap,
     /** The Runtime authenticates its binding separately, including on a developer's computer. */
     beforeRequest(request: Request, pathname: string) {
       if (isForRuntime(pathname)) return;
@@ -184,7 +183,10 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
       const visitor = { ...visiting, preview: draft && visiting.preview };
       const { visit } = openWithoutAsking(request, context);
       const onlyLooks = context.onlyLooks || draft !== null;
-      return { draft, visit: { ...visit, visitor, onlyLooks } };
+      // Studio frames the live page before the first draft exists.
+      const framed = request.headers.get("Sec-Fetch-Dest") === "iframe";
+      const studio = framed || draft !== null ? await studioOrigin(context) : null;
+      return { draft, studio, visit: { ...visit, visitor, onlyLooks } };
     },
 
     /** What staff wrote for the forms of the page, which it only needs when it renders. */
@@ -225,6 +227,11 @@ async function isFromRuntime(
   await answer.body?.cancel();
   const said = answer.headers.get(localProofHeader);
   return said === null ? null : said === "true";
+}
+
+async function studioOrigin({ askRuntime }: Context) {
+  const response = await askRuntime(new Request(new URL(studioOriginPath, "https://runtime")));
+  return response.ok ? (URL.parse(await response.text())?.origin ?? null) : null;
 }
 
 function findText(env: SiteBindings, name: string) {

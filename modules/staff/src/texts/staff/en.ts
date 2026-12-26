@@ -8,6 +8,7 @@ export const en = {
   "can.payments.read": "See amounts, payments and reports about money",
   "can.payments.record": "Stop subscriptions, and mark problems with payments as solved",
   "can.payments.refund": "Refund payments. Asks for the code from their phone each time.",
+  "can.people.export": "Download all personal data, including orders, payments and private answers",
   "can.people.edit": "Change and delete people, and give them access",
   "can.people.read": "See people",
   "can.prices.edit": "Change prices and discount codes",

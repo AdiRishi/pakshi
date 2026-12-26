@@ -12,6 +12,7 @@ const shipped = join(dirname(fileURLToPath(import.meta.resolve("pakshi"))), "blo
 const blocks = await Promise.all(
   [
     "parts.ts",
+    "consent.tsx",
     "sign-in.tsx",
     "sign-in-actions.ts",
     "account.tsx",
@@ -62,6 +63,25 @@ export const buy = action({
     await site.shop.cart.add(input.variant, 2);
     return site.shop.checkout();
   },
+});
+`,
+  "src/routes/visit.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { Consent } from "../blocks/consent";
+
+export const Route = createFileRoute("/visit")({
+  component: () => (
+    <>
+      <Consent for="media" name="Our studio tour on Film">
+        <iframe title="Our studio" src="https://film.example/tour" />
+      </Consent>
+      <footer>
+        <Consent for="statistics">
+          <script async src="https://counts.example/script.js" />
+        </Consent>
+      </footer>
+    </>
+  ),
 });
 `,
   "src/routes/pots.tsx": `
@@ -156,6 +176,37 @@ async function openPottery(options: BrowserContextOptions = {}) {
   };
   return { address, runtime, browser, page, askForCode, type };
 }
+
+it("loads a film on its own and stops outside statistics when the visitor changes their mind", async () => {
+  const { address, page } = await openPottery();
+  const outside: string[] = [];
+  await page.route("https://*.example/**", async (route) => {
+    outside.push(route.request().url());
+    await route.fulfill({ body: "", contentType: "text/javascript" });
+  });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  const response = await page.goto(address + "/visit", { waitUntil: "networkidle" });
+  expect(await response?.text()).not.toMatch(/(?:film|counts)\.example/u);
+  await button("No").click();
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(button("Yes")).toBeHidden();
+  expect(outside).toEqual([]);
+
+  await button("Load Our studio tour on Film").click();
+  await expect.poll(() => outside).toEqual(["https://film.example/tour"]);
+  await button("Cookie settings").click();
+  await button("Yes").click();
+  await expect.poll(() => outside).toContain("https://counts.example/script.js");
+  await page.reload({ waitUntil: "networkidle" });
+  await expect(page.getByTitle("Our studio")).toBeHidden();
+  await expect(page.locator('script[src="https://counts.example/script.js"]')).toBeAttached();
+  await button("Cookie settings").click();
+  outside.length = 0;
+  await Promise.all([page.waitForEvent("load"), button("No").click()]);
+  await page.waitForLoadState("networkidle");
+  await expect(button("Yes")).toBeHidden();
+  expect(outside).toEqual([]);
+}, 60_000);
 
 it("signs somebody in on the site's own page, and does what they had begun", async () => {
   const { address, page, askForCode, type } = await openPottery();
@@ -303,9 +354,9 @@ it("leads whoever has paid to the page of their order, which opens on another de
     revision: null,
   });
   await staff.call("content.publish", { ...entry, languages: [language], revision });
-  await staff.call("shop.change_stock", {
+  await staff.call("stock.count", {
     once: "first",
-    changes: [{ product: entry.id, variant, from: 0, to: 5 }],
+    changes: [{ product: entry.id, variant, revision: 0, from: 0, to: 5 }],
   });
   await staff.call("shop.save_delivery", {
     id: "post",

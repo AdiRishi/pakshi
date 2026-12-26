@@ -12,6 +12,7 @@ import { literal } from "../schema/text.ts";
 import { currenciesFor } from "./currencies.ts";
 import { get } from "./get.ts";
 import { list } from "./list.ts";
+import { rightsTo } from "./opened.ts";
 import { present } from "./present.ts";
 import { columnsOf, readSaved, storedIn } from "./rows.ts";
 import { chooseLanguage } from "./scope.ts";
@@ -21,7 +22,14 @@ type Input<Name extends keyof (typeof published)["operations"]> = InputOf<typeof
 
 const asVisitors = { include: [], withPrivate: false } as const;
 
-const read = Effect.fnUntraced(function* (asked: Input<"read">) {
+/** Reads live entries in the caller's language and currency, even in a preview. */
+export const readPublished = Effect.fnUntraced(function* (
+  asked: Input<"read"> & {
+    readonly withPrivate?: boolean;
+    readonly whole?: boolean;
+    readonly needs?: (name: string) => boolean;
+  },
+) {
   if (!asked.ids.length) return {};
   const { sql } = yield* Database;
   const collection = yield* findCollection(asked.collection);
@@ -29,14 +37,16 @@ const read = Effect.fnUntraced(function* (asked: Input<"read">) {
   // Ordered by nothing, or SQLite walks through the whole collection to save the sorting.
   const rows = yield* readSaved(
     sql.unsafe(
-      `SELECT ${columnsOf(collection, "e", false)} FROM json_each(?) wanted
+      `SELECT ${columnsOf(collection, "e", asked.whole ?? false, asked.needs)} FROM json_each(?) wanted
         CROSS JOIN ${collection.source} e ON e.id = wanted.value AND e.language = ?`,
       [JSON.stringify(asked.ids), language],
     ),
   );
   const shown = yield* present(collection, rows, {
     withPrivate: false,
-    whole: false,
+    ...(asked.withPrivate && (yield* rightsTo(collection, rows, { withPrivate: true }))),
+    needs: asked.needs,
+    whole: asked.whole ?? false,
     currencies: yield* currenciesFor(asked.currency),
   });
   return Object.fromEntries(shown.map((item) => [textOf(item.id), item]));
@@ -114,7 +124,7 @@ export const publishedModule = defineModule(published, {
         Collections,
         collectionsToRead,
       ),
-    read,
+    read: readPublished,
     texts,
     items,
     ids,

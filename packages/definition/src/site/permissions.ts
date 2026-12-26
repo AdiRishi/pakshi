@@ -8,6 +8,7 @@ export const partPermissions = [
   "website.publish",
   "people.read",
   "people.edit",
+  "people.export",
   "payments.read",
   "payments.record",
   "payments.refund",
@@ -91,6 +92,7 @@ export function permissionsIn({
   const all: [Permission, readonly Permission[]][] = [
     ["people.read", []],
     ["people.edit", ["people.read"]],
+    ["people.export", ["people.read"]],
     ["activity.read", []],
     ["settings.edit", []],
   ];

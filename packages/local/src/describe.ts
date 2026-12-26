@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { appendFile, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import type { SiteDefinition } from "@repo/definition";
@@ -11,8 +11,8 @@ import type { Alias } from "vite";
 import { buildAddedModules, definitionOf } from "./added-modules.ts";
 import { builtWorker } from "./built.ts";
 import { textsOfRuntime } from "./bundled-runtime.ts";
+import { textsOfApp } from "./existing-app/find-files.ts";
 import { nameWorker } from "./name-worker.ts";
-import { textsOfApp } from "./register.ts";
 import { findShortRoutes } from "./short-routes.ts";
 
 interface Checked {
@@ -52,6 +52,9 @@ export async function checkApp(
   const definition = { ...(await definitionOf(root, alias)), texts: await readTexts(root) };
   await checkSite({ root, definition, ...how });
 }
+
+/** Vite names these files by content. A file copied from public/assets can keep the same name. */
+export const hashedAssets = "assets/hashed";
 
 /**
  * Starts a site that was just built, asks it for its definition, and writes that beside the build, with
@@ -107,6 +110,10 @@ export async function describeBuild(root: string, output: string, warn: (line: s
     await writeFile(join(output, "definition.json"), `${answer}\n`);
     const added = await buildAddedModules(root, definition.modules);
     await writeFile(join(output, addedModulesFile), added.code);
+    await appendFile(
+      join(output, "workers/default/assets/_headers"),
+      `\n/${hashedAssets}/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n`,
+    );
     await nameWorker(root, output, definition);
   } finally {
     await miniflare.dispose();

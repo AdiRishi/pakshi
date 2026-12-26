@@ -105,7 +105,11 @@ const add = Command.make(
     ),
   },
   answerWith(() => import("./commands/add.ts").then(({ add }) => add)),
-).pipe(Command.withDescription("Copy a finished part of a page into the site, such as its header"));
+).pipe(
+  Command.withDescription(
+    "Copy a finished part of a page into the site, such as its header. In an app without Pakshi, add Pakshi to it",
+  ),
+);
 
 const update = Command.make(
   "update",
@@ -151,6 +155,18 @@ const generate = Command.make(
     "Write src/pakshi.gen.ts again, before Wrangler builds an app without Vite",
   ),
 );
+
+const check = Command.make(
+  "check",
+  {},
+  answerWith(() =>
+    import("./commands/check.ts").then(
+      ({ check }) =>
+        () =>
+          check,
+    ),
+  ),
+).pipe(Command.withDescription("Say what an app that has its own Worker still lacks for Pakshi"));
 
 const doctor = Command.make(
   "doctor",
@@ -460,6 +476,7 @@ Command.make("pakshi").pipe(
     add,
     update,
     doctor,
+    check,
     dev,
     generate,
     deploy,

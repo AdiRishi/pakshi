@@ -181,7 +181,7 @@ export const book = action({
     if (!trip || trip.starts <= site.now()) return refuse("not_found");
     return site.payments.start({
       title: trip.title,
-      amount: trip.price,
+      price: { trips: trip.id },
       creates: { bookings: { tripId: trip.id } },
       opens: { trips: trip.id },
       returnTo: `/trips/${trip.slug}`,
@@ -212,7 +212,7 @@ export const sendIdea = action({
 - **Read:** `get({ id })` or `get({ slug })`, `list({ where, orderBy, limit })` with `items` and `nextCursor`, `all({ where })`, `count({ where })`, `sum("price", { by })` and `left({ tripId })`. `select: { title: true }` brings only what a page shows. In `where`, a value means "is equal to", and there are `not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains`, `startsWith`, `has` and `or`.
 - **Write:** `create(values)`, `update(id, changes)`, `delete(id)` and `upsert(key, values)`. `site.batch((data) => { ... })` does several or none.
 - **Refuse with your own sentence:** `return refuse("too_late")`, with `too_late` in `refusals`. Pakshi's own codes are `full`, `duplicate`, `condition`, `out_of_range`, `not_found`, `in_use`, `too_many`, `cannot_pay` and `sign_in`.
-- **Go to another page** with `return go("/thanks")`. To pay, return what `site.payments.start` gives. `creates` holds the place while they pay, and the record is there once the money is. `opens` gives access to an entry. The price comes from the entry and never from the browser.
+- **Go to another page** with `return go("/thanks")`. To pay, return what `site.payments.start` gives. `creates` holds the place while they pay, and the record is there once the money is. `opens` gives access to an entry. Pakshi reads the published price when payment starts. With several prices, use `price: { trips: trip.id, field: "adult" }`. Pass `quantity` for several places. For a donation, pass `amount` instead.
 - **Private fields** come only with `withPrivate: true`, and only where `opened` is `true`. Staff can also give access in Studio, and code with `site.system.access.give`. A whole collection for members is `site.access.has("trips", "all")`.
 - **Format dates here, with the time zone of the business,** and use `site.now()`, `site.today()` and `site.at(day, time)` instead of `new Date()`.
 - **Keep other code out of a file with queries and actions.** A page can import nothing else from it. Types can stay. What a page needs too goes into a file that uses neither `field` nor `site`, such as `src/shared.ts`.
@@ -332,12 +332,14 @@ import { site } from "../site";
 
 site.on("payment.paid", {
   name: "Confirm a booking",
-  async run({ payment, created }) {
-    for (const { tripId } of created.bookings) {
+  async run({ payment, created, eventId }) {
+    if (payment.source !== "site" || payment.renewal) return;
+    for (const { id, tripId } of created.bookings) {
       const trip = await site.system.data.trips.get({ id: tripId });
       if (!trip || !payment.buyer?.email) continue;
       await site.system.email.send({
         to: payment.buyer.email,
+        once: `${eventId}:${id}`,
         subject: `See you on ${trip.title}`,
         text: `Bring a warm jacket. Your booking is here: ${trip.url}`,
       });
@@ -376,7 +378,7 @@ site.action("bookings", "cancel", {
 });
 ```
 
-There is no visitor here, so only `site.system` works. The `name` of a handler is what staff read when it fails. The events are `content.published`, `form.submitted`, `account.created`, `account.joined`, `account.deleted`, `access.started`, `access.ended`, `payment.paid`, `payment.refunded`, `order.paid`, `order.cancelled` and those of subscriptions. No event tells you that code or staff changed a record. Pakshi itself sends sign-in codes, receipts and notices of a refund, so don't write those.
+There is no visitor here, so only `site.system` works. The `name` of a handler is what staff read when it fails. The events are `content.published`, `form.submitted`, `account.created`, `account.joined`, `account.deleted`, `access.started`, `access.ended`, `payment.paid`, `payment.refunded`, `order.paid`, `order.cancelled` and those of subscriptions. `payment.paid` covers every payment. Its `payment.source` is `"site"`, `"shop"`, `"staff"` or `"extension:<id>"`. A renewal also sends `subscription.renewed` with the same `payment.id`. Count the money in one handler. On `payment.refunded`, `amount` is this refund and `payment.refunded` is the running total. For shop payments, `payment.orderId` names the order. Use `eventId` as `once` when a retry could send something twice. No event tells you that code or staff changed a record. Pakshi itself sends sign-in codes, receipts and notices of a refund, so don't write those.
 
 ## First texts
 

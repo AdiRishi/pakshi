@@ -20,6 +20,7 @@ export const fr = translation<typeof en>()({
   "did.accounts.change_address": "A donné une autre adresse e-mail à {thing}",
   "did.accounts.new_address": "{thing} a changé sa propre adresse e-mail",
   "did.accounts.create": "A ajouté {thing}",
+  "did.accounts.copy": "A téléchargé les données personnelles de {thing}",
   "did.accounts.delete": "A supprimé la fiche d'une personne",
   "did.accounts.invite": "A invité {thing} à se connecter",
   "did.accounts.link":

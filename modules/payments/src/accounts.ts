@@ -1,3 +1,4 @@
+import type { Subject } from "@repo/accounts/contract";
 import { Jobs, keepThingsOf, readerFor } from "@repo/module/runtime";
 import { html } from "@repo/pages";
 import * as Clock from "effect/Clock";
@@ -5,6 +6,7 @@ import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "./books/books.ts";
+import { forgetBuyer, guestOf } from "./books/personal.ts";
 import { sweepJob } from "./jobs.ts";
 import { writingFor } from "./page/look.ts";
 import { tellOrder } from "./settling/order-changed.ts";
@@ -118,20 +120,13 @@ export const readdressBooks = Effect.fnUntraced(function* ({ before, now, ...own
 });
 
 /**
- * Their subscriptions are over, and nobody can pay what is open. The books stay as they are. What they
- * paid as a guest stays theirs too, or else whoever comes next with the same address would have it. The
- * job does the rest, as for a record that goes.
+ * End subscriptions and close unpaid purchases before removing the buyer. The sweep still has the
+ * references it needs to settle late money and forget unused cards.
  */
-export const closeBooks = Effect.fnUntraced(function* ({
-  account,
-  addresses,
-}: {
-  readonly account: string;
-  readonly addresses: readonly string[];
-}) {
+export const closeBooks = Effect.fnUntraced(function* (who: Subject) {
+  const { account } = who;
   const { sql, payments, subscriptions, attempts } = yield* Books;
-  const asGuest = sql`account_id IS NULL
-    AND lower(buyer_email) IN (SELECT lower(value) FROM json_each(${JSON.stringify(addresses)}))`;
+  const asGuest = guestOf(sql, who);
   yield* payments.updateAll(asGuest, { accountId: account, guest: null });
   yield* subscriptions.updateAll(asGuest, { accountId: account, guest: null });
   yield* keepBooksOf(account);
@@ -156,6 +151,7 @@ export const closeBooks = Effect.fnUntraced(function* ({
   );
   yield* subscriptions.endAll(running, "removed", now);
   for (const order of new Set(open.map(({ goods }) => goods))) yield* tellOrder(order);
+  yield* forgetBuyer(who);
   yield* yield* (yield* Jobs).save(sweepJob, {}, { key: "soon" });
 });
 

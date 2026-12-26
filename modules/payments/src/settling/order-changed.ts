@@ -9,11 +9,9 @@ import { orderMoney } from "../contract/orders.ts";
  * can still go back, and let the refusal pass. Tell once the money has moved, or goes back to its buyer.
  */
 
-/** The shop can refuse, and then nothing happens. It answers whether it tells the site itself. */
+/** The shop can refuse, and then nothing happens. */
 export const askOrder = (order: string | null) =>
-  order === null
-    ? Effect.succeed(false)
-    : Effect.map(tell(orderMoney, "changed", { order }), (answers) => answers.some(Boolean));
+  order === null ? Effect.void : Effect.asVoid(tell(orderMoney, "changed", { order }));
 
 /** Whether the shop cancels the order of a payment that nobody makes by its last day. */
 export const endsUnpaid = ({ goods: order, dueOn }: Pick<Payment, "goods" | "dueOn">) =>
@@ -23,7 +21,7 @@ export const endsUnpaid = ({ goods: order, dueOn }: Pick<Payment, "goods" | "due
 
 /** Nobody can refuse it any more. */
 export const tellOrder = (order: string | null) =>
-  transaction(Effect.asVoid(askOrder(order))).pipe(
+  transaction(askOrder(order)).pipe(
     Effect.catchTag("Refusal", (refusal) =>
       log.error("An order doesn't follow its money", refusal),
     ),

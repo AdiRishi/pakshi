@@ -85,6 +85,19 @@ const factsIn = (facts: Facts) =>
     }),
   );
 
+/** A refused or failed call can still be an HTTP 200. */
+export function keepSummary(
+  { request, hasFailed }: { readonly request: string; readonly hasFailed: boolean },
+  { status, code, outcome }: Facts,
+) {
+  if (hasFailed || code !== undefined || (status !== undefined && status >= 400)) return true;
+  if (outcome !== undefined && outcome !== "done") return true;
+  // FNV-1a puts the same request in the sample on both Workers, even for sequential request IDs.
+  let hash = 2_166_136_261;
+  for (const letter of request) hash = Math.imul(hash ^ letter.charCodeAt(0), 16_777_619);
+  return (hash >>> 0) % 10 === 0;
+}
+
 type Level = "info" | "warn" | "error";
 
 /**

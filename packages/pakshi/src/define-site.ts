@@ -18,6 +18,7 @@ import { ownProviders } from "./definition/payment-provider.ts";
 import type { SiteDefinition } from "./definition/site-definition.ts";
 import { signInPath } from "./features/accounts.ts";
 import { eventsOf } from "./handlers/emit.ts";
+import { addWebhooks } from "./handlers/outgoing.ts";
 import { addPaymentProvider, addProvider } from "./handlers/providers.ts";
 import { HandlerRegistry } from "./handlers/registry.ts";
 import type { Scope } from "./scope.ts";
@@ -61,6 +62,7 @@ export function defineSite(written: Written) {
     visitor: scopeOf(extension, "visitor"),
     business: scopeOf(extension, "business"),
   });
+  addWebhooks(scopeOf(null, "business"), registry, site.webhooks ?? {});
   const describe = eventsOf(site.events ?? {}, null);
   const own = clientOf(scopesOf(null), Object.keys(site.data), registry, describe);
   const client = Object.assign(own, {
@@ -72,7 +74,12 @@ export function defineSite(written: Written) {
       ]),
     ),
   });
-  defined.set(client, { definition, registry, beforeRequest: site.beforeRequest });
+  defined.set(client, {
+    definition,
+    registry,
+    sitemap: site.sitemap ?? [],
+    beforeRequest: site.beforeRequest,
+  });
   // SAFETY: `Site` describes this client, narrowed to what this definition has.
   return client as never;
 }
@@ -95,6 +102,7 @@ const ownClient = (
 
 const defined = new WeakMap<object, Defined>();
 interface Defined {
+  readonly sitemap: readonly string[];
   readonly beforeRequest: SiteDefinition["beforeRequest"];
   readonly definition: Scope["definition"];
   readonly registry: HandlerRegistry;

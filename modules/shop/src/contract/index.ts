@@ -80,6 +80,10 @@ export const Order = Schema.Struct({
   lines: Schema.Array(
     Schema.Struct({
       id: Schema.String,
+      productId: Schema.String,
+      variantId: Schema.String,
+      sku: Text,
+      price: WireMoney,
       title: Schema.String,
       options: Options,
       quantity: Schema.Int,
@@ -98,7 +102,7 @@ export const Order = Schema.Struct({
   total: WireMoney,
   /** `null` if the buyer collects it. */
   address: Schema.NullOr(Address),
-  buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
+  buyer: Schema.Struct({ name: Schema.String, email: Schema.String, phone: Text }),
   accountId: Text,
   /** Those that have left, the first one first. */
   parcels: Schema.Array(Parcel),
@@ -186,6 +190,7 @@ const Product = Schema.StructWithRest(
     variants: Schema.Array(
       Schema.Struct({
         id: Schema.String,
+        sku: Text,
         options: Options,
         price: WireMoney,
         was: Schema.NullOr(WireMoney),
