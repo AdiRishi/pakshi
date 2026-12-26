@@ -5,7 +5,12 @@ import * as Predicate from "effect/Predicate";
 
 import { valueOf } from "../conditions/sql.ts";
 import type { Condition } from "../reading/scope.ts";
-import { assignment, type Collection, type StoredField } from "../schema/layout.ts";
+import {
+  assignment,
+  type Collection,
+  type StoredField,
+  withoutDroppedIn,
+} from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 import type { ChangeOf, Edit, NewRecord, Target } from "./changes.ts";
 import { deleted, mustExist, targeted, type Bound, type Step } from "./steps.ts";
@@ -64,6 +69,18 @@ function update(collection: Collection, target: Target, edit: Edit, now: number)
       text: `UPDATE ${place} AS e SET ${set.join(", ")} WHERE ${text}`,
       values: [...bound, ...values],
     },
+    // Whoever saves a record sees every price that it has, and none in a currency that is gone.
+    ...[...collection.fields.values()].flatMap((field) => {
+      const dropped = withoutDroppedIn(field, "e");
+      return dropped
+        ? [
+            {
+              text: `UPDATE ${place} AS e SET ${dropped.set} WHERE ${text} AND ${dropped.when}`,
+              values,
+            },
+          ]
+        : [];
+    }),
     ...[...edit.add].flatMap(([name, amount]) => {
       const field = collection.fields.get(name);
       if (field?.field.kind !== "number") return [];

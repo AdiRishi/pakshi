@@ -9,15 +9,15 @@ export const address = "https://bank.invalid/";
 export const secret = "pretend";
 const day = 86_400_000;
 
-const { id, minor, currency, title, returnUrl, email, expiresAt, saves } = Checkout.fields;
+const { id, minorUnits, currency, title, returnUrl, email, expiresAt, saves } = Checkout.fields;
 const NewCheckout = Schema.fromJsonString(
-  Schema.Struct({ id, minor, currency, title, returnUrl, email, expiresAt, saves }),
+  Schema.Struct({ id, minorUnits, currency, title, returnUrl, email, expiresAt, saves }),
 );
 const NewCharge = Schema.fromJsonString(
-  Schema.Struct({ id, minor, currency, method: Charge.fields.method }),
+  Schema.Struct({ id, minorUnits, currency, method: Charge.fields.method }),
 );
 const NewRefund = Schema.fromJsonString(
-  Schema.Struct({ id, payment: Refund.fields.payment, minor, currency }),
+  Schema.Struct({ id, payment: Refund.fields.payment, minorUnits, currency }),
 );
 
 const no = (message: string, status = 400) => Response.json({ message }, { status });

@@ -311,7 +311,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
           number,
           provider: providerName,
           account: provider.account,
-          amount: amount.minor,
+          amount: amount.minorUnits,
           currency: amount.currency,
           asked: JSON.stringify(asked),
           terms: payment.terms,

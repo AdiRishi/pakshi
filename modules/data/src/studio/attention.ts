@@ -9,6 +9,7 @@ import * as Schema from "effect/Schema";
 import { PublishProblem } from "../publishing/draft.ts";
 import { isAsked, Review } from "../publishing/review.ts";
 import { missingIn } from "../reading/singles.ts";
+import { keptLonger } from "../retaining.ts";
 import { Collections } from "../schema/collections.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -245,8 +246,29 @@ const whyStopped = ({ publish_problem }: Changed) =>
     why: Option.getOrElse(readProblem(publish_problem), (): Said => ""),
   });
 
+/** The collections that still have records which they promised to forget by now. */
+const overdue = Effect.gen(function* () {
+  const collections = yield* (yield* Collections).forStaff;
+  return (yield* keptLonger).flatMap(({ collection, count, why }): Noticed[] => {
+    const found = collections.get(collection);
+    if (!found) return [];
+    return [
+      {
+        needs: permissionOn(collection, "edit"),
+        section: "problem",
+        title: labelOf(collection, found.definition),
+        detail: forStaff.said("keptLonger", { count, why }),
+        count: null,
+        at: null,
+        by: null,
+        opens: { place: "collection", collection, show: "all" },
+      },
+    ];
+  });
+});
+
 export const dataAttention = Effect.map(
-  Effect.all([needed, arrived, entries], { concurrency: 4 }),
+  Effect.all([needed, arrived, entries, overdue], { concurrency: 4 }),
   (all) => all.flat(),
 );
 

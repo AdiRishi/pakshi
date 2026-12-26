@@ -1,6 +1,14 @@
 import { labelOf, type FieldDefinition, type Fields } from "@repo/definition";
 import { wireMoney } from "@repo/definition/wire";
-import { asText, filesIn, keyOf, storedOr, type Stored } from "@repo/fields";
+import {
+  amountsOf,
+  asText,
+  filesIn,
+  keyOf,
+  storedOr,
+  withoutMoney,
+  type Stored,
+} from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, seesAmounts } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -9,7 +17,7 @@ import * as Effect from "effect/Effect";
 
 import { Collections } from "../../schema/collections.ts";
 import { referencesIn } from "../../titles/references.ts";
-import { titlesOf } from "../../titles/title.ts";
+import { titlesAndNames } from "../../titles/title.ts";
 import type { Cell } from "./csv.ts";
 
 type Words = Parameters<typeof asText>[2];
@@ -24,7 +32,11 @@ export interface SheetColumn {
 export const wordsIn = Effect.fnUntraced(function* (fields: Fields, all: readonly Stored[]) {
   const { timeZone, languages } = (yield* Call).release.definition;
   const references = all.flatMap((stored) => referencesIn(fields, stored));
-  const titles = yield* titlesOf(yield* (yield* Collections).forStaff, references, languages[0]);
+  const titles = yield* titlesAndNames(
+    yield* (yield* Collections).forStaff,
+    references,
+    languages[0],
+  );
   const fileIds = all.flatMap((stored) => filesIn(fields, stored, true).map(({ id }) => id));
   const files = yield* (yield* Files).describe([...new Set(fileIds)], { private: true });
   const names = new Map([
@@ -34,14 +46,14 @@ export const wordsIn = Effect.fnUntraced(function* (fields: Fields, all: readonl
   return { timeZone, nameOf: (id: string) => names.get(id) } satisfies Words;
 });
 
-/** Without the amounts, for whoever may not see them. */
+/** Without the amounts, also those inside a list, for whoever may not see them. */
 export const columnsOf = (
   fields: Fields,
   words: Words,
 ): Effect.Effect<readonly SheetColumn[], never, Call> =>
   Effect.map(Call, (call) =>
-    Object.entries(fields).flatMap(([name, field]) =>
-      field.kind === "money" && !seesAmounts(call) ? [] : columnFor(name, field, words),
+    Object.entries(seesAmounts(call) ? fields : withoutMoney(fields)).flatMap(([name, field]) =>
+      columnFor(name, field, words),
     ),
   );
 
@@ -53,6 +65,12 @@ function columnFor(name: string, field: FieldDefinition, words: Words): readonly
   const ifNumber = (write: (value: number) => Cell) => (stored: Stored) =>
     valueIn(stored) === null ? "" : write(Number(valueIn(stored)));
   if (field.kind === "number") return [{ heading, cell: ifNumber((value) => value) }];
+  if (field.kind === "price")
+    return field.currencies.map((currency) => ({
+      heading: `${heading} (${currency})`,
+      cell: (stored) =>
+        amountsOf(field, valueIn(stored)).find(({ $money }) => $money[1] === currency) ?? "",
+    }));
   if (field.kind === "money") {
     const { currency } = field;
     return [

@@ -57,8 +57,21 @@ const oneDelivery = createRoute({
 const emails = createRoute({
   getParentRoute: () => root,
   path: "emails",
-  component: lazyPage(() => import("./emails-page.tsx"), "EmailSettings"),
   staticData: { isHere: isPageHere.emails },
+});
+
+const allEmails = createRoute({
+  getParentRoute: () => emails,
+  path: "/",
+  component: lazyPage(() => import("./emails/list-page.tsx"), "EmailsPage"),
+});
+
+const oneEmail = createRoute({
+  getParentRoute: () => emails,
+  path: "$id",
+  validateSearch: z.object({ language: z.catch(z.optional(z.string()), undefined) }),
+  component: lazyPage(() => import("./emails/email-page.tsx"), "EmailPage"),
+  staticData: { isHere: ({ can }) => can("settings.edit") },
 });
 
 const team = createRoute({
@@ -105,7 +118,7 @@ export const settingsRoute = root.addChildren([
   index,
   payments,
   delivery.addChildren([deliveries, newDelivery, oneDelivery]),
-  emails,
+  emails.addChildren([allEmails, oneEmail]),
   team,
   roles.addChildren([allRoles, newRole, oneRole]),
   website,

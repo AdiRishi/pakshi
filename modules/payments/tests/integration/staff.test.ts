@@ -12,7 +12,8 @@ async function lookAtRefund(site: TestSite, payment: string) {
   return (amount: number, keep: boolean, once: string) =>
     site.staff("money.refund", { payment, amount: money(amount), keep, seen, once });
 }
-const wentBack = async (site: TestSite) => (await site.bank.refunds()).map(({ minor }) => minor);
+const wentBack = async (site: TestSite) =>
+  (await site.bank.refunds()).map(({ minorUnits }) => minorUnits);
 
 async function bookStay(site: TestSite) {
   const guest = browserOf(site, null, "guest-1");
@@ -84,7 +85,7 @@ it("doesn't give back what else was paid for a locker unless staff write that am
     await lookAtRefund(site, locker)
   )(500, false, "click");
   await site.settleDown();
-  expect((await wentBack(site)).reduce((sum, minor) => sum + minor, 0)).toBe(500);
+  expect((await wentBack(site)).reduce((sum, minorUnits) => sum + minorUnits, 0)).toBe(500);
   expect(await listOf(site, "lockers")).toEqual([]);
   expect(await asha.plans()).toEqual([]);
 });

@@ -20,11 +20,11 @@ export const priceThings = Effect.fnUntraced(function* ({
 }: StaffInput<"shop.price_things">) {
   const { currency } = yield* placedOrder(id);
   const lines = (yield* linesOf([id])).get(id) ?? [];
-  const minor = things.reduce((sum, { line, quantity }) => {
+  const minorUnits = things.reduce((sum, { line, quantity }) => {
     const found = lines.find((one) => one.id === line);
     return found ? sum + paidFor(found, found.returned, quantity) : sum;
   }, 0);
-  return wireMoney(minor, currency);
+  return wireMoney(minorUnits, currency);
 });
 
 /** Which of the things that are left can come back. The batch of `takeIn` holds to the same. */
@@ -119,24 +119,24 @@ export const takeBackAndRefund = Effect.fn("shop.takeBackAndRefund")(function* (
   once,
   things,
   amount: {
-    $money: [minor, currency],
+    $money: [minorUnits, currency],
   },
 }: StaffInput<"shop.take_back_and_refund">) {
   const order = yield* placedOrder(id);
-  if (minor <= 0 || currency !== order.currency || order.payment_id === null)
+  if (minorUnits <= 0 || currency !== order.currency || order.payment_id === null)
     return yield* staffRefusal(
       "invalid",
       forStaff.said("return.amount", { currency: order.currency }),
     );
-  if (yield* isTakenIn(once, things, minor)) return null;
+  if (yield* isTakenIn(once, things, minorUnits)) return null;
   const { staff } = yield* Call;
   yield* startRefund({
     target: { payment: order.payment_id },
-    amount: { minor, currency },
+    amount: { minorUnits, currency },
     keep: true,
     once: `shop:${once}`,
     cause: { _tag: "staff", name: staff?.name ?? "" },
-    also: yield* takeIn(order, once, things, minor),
+    also: yield* takeIn(order, once, things, minorUnits),
   });
   return null;
 });

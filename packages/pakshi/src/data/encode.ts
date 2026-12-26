@@ -25,6 +25,8 @@ type Definition<Kind extends FieldKind> = Extract<FieldDefinition, { kind: Kind 
 /** What each kind of field is on the site's side. The kinds that aren't here are already JSON. */
 interface Written {
   readonly money: Money;
+  readonly amount: Money;
+  readonly price: { readonly [currency: string]: Money };
   readonly datetime: Date;
   readonly image: File | StoredImage;
   readonly file: File | StoredFile;
@@ -54,7 +56,15 @@ type Encoders = {
 const attach = (file: File, { files }: Place) => ({ $file: files.push(file) - 1 });
 
 const encoders: Encoders = {
-  money: ({ minor, currency }) => wireMoney(minor, currency),
+  money: ({ minorUnits, currency }) => wireMoney(minorUnits, currency),
+  amount: ({ minorUnits, currency }) => wireMoney(minorUnits, currency),
+  price: (amounts) =>
+    Object.fromEntries(
+      Object.entries(amounts).map(([name, { minorUnits, currency }]) => [
+        name,
+        wireMoney(minorUnits, currency),
+      ]),
+    ),
   datetime: (date, _field, place) => encodeDate(date, place.name),
   image: (image, _field, place) =>
     image instanceof File ? attach(image, place) : { $image: { ...image } },
@@ -177,7 +187,7 @@ export const encodeRecord = (
 });
 
 const isMoney = (value: ValueObject): value is ValueObject & Money =>
-  "minor" in value && "currency" in value;
+  "minorUnits" in value && "currency" in value;
 
 function encodeTest(name: string, value: Value): Json {
   if (value === undefined)
@@ -187,7 +197,7 @@ function encodeTest(name: string, value: Value): Json {
   if (!(value instanceof Object)) return value;
   // SAFETY: Dates and lists are gone, so this is an amount or a test such as `{ gte: 2 }`.
   const test = value as ValueObject;
-  return isMoney(test) ? wireMoney(test.minor, test.currency) : encodeFilter(name, test);
+  return isMoney(test) ? wireMoney(test.minorUnits, test.currency) : encodeFilter(name, test);
 }
 
 /** Writes a `where`, an `if` or the `when` of a button. `name` is the collection. */

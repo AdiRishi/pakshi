@@ -25,7 +25,7 @@ function writeInput(value: Value, timeZone: string): string | File | null {
       .toString({ smallestUnit: "minute" });
   if (!(value instanceof Object)) return String(value);
   // SAFETY: A form has no lists, so this is an amount.
-  const { minor, currency } = value as Money;
+  const { minorUnits, currency } = value as Money;
   const decimals = decimalsOf(currency);
-  return (minor / 10 ** decimals).toFixed(decimals);
+  return (minorUnits / 10 ** decimals).toFixed(decimals);
 }

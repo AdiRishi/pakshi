@@ -20,5 +20,5 @@ This site runs on Pakshi. You haven't seen this framework before, so read its gu
 - For what belongs to the visitor, use `site.data.<name>.mine`. Without `mine` you reach everybody's records.
 - In a component, call a server function through `useServerFn`. Otherwise its redirect to a payment or sign-in page does nothing.
 - The page in `returnTo` doesn't prove that somebody paid. The `payment.paid` event and `site.access` do.
-- Show money with `price.text`. `price.minor` is in pence or paise.
+- Show money with `price.text`. `price.minorUnits` is in pence or paise.
 - The pages for signing in and paying are white with black buttons until `pages.look` in `src/site.ts` has the colours and fonts of this site.

@@ -12,8 +12,12 @@ export const en = {
   "person.changed": "This account has changed in the meantime. Open it again to see how.",
   "person.gone": "This account isn't there any more.",
   "email.code": "Code for signing in",
+  "email.codeWhen": "When somebody signs in with their email address.",
   "email.stranger": "No account for this address",
+  "email.strangerWhen": "When somebody without an account tries to sign in.",
   "email.invited": "Invitation to the website",
+  "email.invitedWhen":
+    "When somebody on the team adds a person and invites them, or your website does.",
   "value.site": "Name of the site",
   "value.code": "Code",
   "value.minutes": "Minutes",

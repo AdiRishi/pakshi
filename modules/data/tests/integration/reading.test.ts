@@ -1,3 +1,4 @@
+import type { Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
@@ -305,4 +306,153 @@ it("brings the records of one batch back in the order in which they were made", 
   };
   expect(await read("asc")).toEqual(names);
   expect(await read("desc")).toEqual(names.toReversed());
+});
+
+it("gives and sorts a price in the currency that a page asks for, and refuses a third one", async () => {
+  const currencies = ["INR", "GBP"];
+  const site = await openSite(
+    siteOf(
+      {
+        courses: collection("records", {
+          name: text,
+          price: { kind: "price", currencies },
+          paid: { kind: "amount", currencies, optional: true },
+        }),
+      },
+      { payments: { currencies: { INR: "razorpay", GBP: "stripe" } } },
+    ),
+  );
+  const price = { INR: { $money: [499900, "INR"] }, GBP: { $money: [4900, "GBP"] } };
+  const paid = { $money: [4900, "GBP"] };
+  const created = await site.create("courses", { name: "Raga", price, paid });
+
+  expect(created).toMatchObject({ price: price.INR, paid });
+  expect(await site.get("courses", created.id, { currency: "GBP" })).toMatchObject({
+    price: price.GBP,
+    paid,
+  });
+  // Dearer in rupees and cheaper in pounds than the first one.
+  const dear = { INR: { $money: [999900, "INR"] }, GBP: { $money: [900, "GBP"] } };
+  await site.create("courses", { name: "Tala", price: dear });
+  const cheapestIn = async (currency: string) => {
+    const { items } = await site.list("courses", { currency, orderBy: [["price", "asc"]] });
+    return items.map((course) => course.price);
+  };
+  expect(await cheapestIn("GBP")).toEqual([dear.GBP, price.GBP]);
+  expect(await cheapestIn("INR")).toEqual([price.INR, dear.INR]);
+  await expect(cheapestIn("USD")).rejects.toMatchObject({ code: "invalid", fields: ["price"] });
+  const inPounds = await site.list("courses", {
+    currency: "GBP",
+    orderBy: [["price", "asc"]],
+    limit: 1,
+  });
+  await expect(
+    site.list("courses", {
+      currency: "INR",
+      orderBy: [["price", "asc"]],
+      limit: 1,
+      cursor: inPounds.nextCursor,
+    }),
+  ).rejects.toMatchObject({ code: "invalid" });
+
+  const refused = { code: "invalid", fields: ["price"] };
+  await expect(
+    site.create("courses", { name: "Laya", price: { INR: price.INR } }),
+  ).rejects.toMatchObject(refused);
+  await expect(
+    site.create("courses", { name: "Laya", price: { ...price, USD: { $money: [1, "USD"] } } }),
+  ).rejects.toMatchObject(refused);
+  await expect(
+    site.create("courses", { name: "Laya", price, paid: { $money: [1, "USD"] } }),
+  ).rejects.toMatchObject({ code: "invalid", fields: ["paid"] });
+});
+
+it("reads a price as its field is now, after the site dropped a currency or took a new one", async () => {
+  const siteWith = (currencies: string[]) =>
+    siteOf(
+      { courses: collection("records", { name: text, price: { kind: "price", currencies } }) },
+      { payments: { currencies: { INR: "razorpay", GBP: "stripe" } } },
+    );
+  const site = await openSite(siteWith(["GBP", "INR"]));
+  const rupees = { $money: [499_900, "INR"] };
+  const raga = await site.create("courses", {
+    name: "Raga",
+    price: { GBP: { $money: [4900, "GBP"] }, INR: rupees },
+  });
+  const priceIn = async (currency: string) =>
+    (await site.get("courses", raga.id, { currency }))?.price;
+
+  // The pounds are still stored, and nobody may be charged them any more.
+  await site.release(siteWith(["INR"]));
+  expect(await priceIn("GBP")).toEqual(rupees);
+
+  await site.release(siteWith(["USD", "INR"]));
+  expect(await priceIn("USD")).toEqual(rupees);
+  const dollars = { $money: [9900, "USD"] };
+  await site.create("courses", { name: "Tala", price: { USD: dollars, INR: rupees } });
+  await site.create("courses", { name: "Laya", price: { USD: dollars, INR: rupees } });
+  await site.rows(
+    `UPDATE records_courses SET more = json_set(more, '$."price:price"', json('[["INR",499900]]'))
+      WHERE "name:text" = 'Laya'`,
+  );
+  // One at a time, because the cursor behind a price that lacks the currency must go on too.
+  for (const [direction, names] of [
+    ["asc", ["Tala", "Raga", "Laya"]],
+    ["desc", ["Tala", "Laya", "Raga"]],
+  ] as const) {
+    const found = [];
+    let cursor: string | null = null;
+    do {
+      const page = await site.list("courses", {
+        currency: "USD",
+        orderBy: [["price", direction]],
+        limit: 1,
+        cursor,
+      });
+      found.push(...page.items.map(({ name }) => name));
+      cursor = page.nextCursor;
+    } while (cursor !== null);
+    expect(found).toEqual(names);
+  }
+
+  await expect(site.prepareRelease(siteWith(["EUR"]))).rejects.toMatchObject({
+    code: "invalid",
+    message: expect.stringContaining("courses.price is required, but 3 entries"),
+  });
+});
+
+it("keeps nothing of a price in a currency that the site dropped, once somebody saves it again", async () => {
+  const siteWith = (currencies: string[]) => {
+    const fields: Fields = { name: text, price: { kind: "price", currencies } };
+    return siteOf(
+      { pages: collection("content", fields), courses: collection("records", fields) },
+      { payments: { currencies: { GBP: "stripe", INR: "razorpay" } } },
+    );
+  };
+  const pounds = (minor: number) => ({ $money: [minor, "GBP"] });
+  const price = { GBP: pounds(4900), INR: { $money: [499_900, "INR"] } };
+  const site = await openSite(siteWith(["GBP", "INR"]));
+  const page = { collection: "pages", id: "raga" };
+  const save = async (values: Row) => {
+    const [entry] = await site.rows("SELECT revision FROM pakshi_entries");
+    const before = entry ? String(entry.revision) : null;
+    const { revision } = await site.during(
+      saveDraft({ ...page, language: null, revision: before, values }),
+    );
+    await site.during(publish({ ...page, languages: ["en"], revision }));
+  };
+  await save({ name: "Raga", price });
+  const course = await site.create("courses", { name: "Raga", price });
+  const tala = await site.create("courses", { name: "Tala", price });
+
+  await site.release(siteWith(["GBP"]));
+  await save({ price: { GBP: pounds(9900) } });
+  await site.update("courses", course.id, { price: { GBP: pounds(9900) } });
+  await site.update("courses", tala.id, { name: "Tala at dawn" });
+  await site.release(siteWith(["GBP", "INR"]));
+
+  const inRupees = { currency: "INR" };
+  expect((await site.get("pages", "raga", inRupees))?.price).toEqual(pounds(9900));
+  expect((await site.get("courses", course.id, inRupees))?.price).toEqual(pounds(9900));
+  expect((await site.get("courses", tala.id, inRupees))?.price).toEqual(pounds(4900));
 });

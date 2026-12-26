@@ -38,6 +38,8 @@ export interface CollectionDefinition {
   readonly staff?: May;
   /** Which records staff still have to do something with. */
   readonly todo?: Where;
+  /** How long a record is kept after it was made, as in "1 year". Then it is deleted for good. */
+  readonly retain?: string;
   readonly staffQuestions?: boolean;
   /** "staff", or the addresses that hear about each new entry of a form. */
   readonly notify?: "staff" | readonly string[];

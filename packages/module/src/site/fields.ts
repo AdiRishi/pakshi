@@ -135,6 +135,7 @@ interface Common<O extends boolean, P extends boolean, S extends May, V extends 
   private?: P;
 }
 type Has<D> = [D] extends [never] ? false : true;
+type CurrenciesOf<W> = W extends readonly (infer C)[] ? C : W;
 /** Whether each language has its own value, and the default of a text as it was written. */
 interface InLanguages<T extends boolean, D = never> {
   readonly translated: T;
@@ -241,17 +242,47 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     readonly whole: [Parts] extends [never] ? true : false;
   };
 
-  /** An amount that staff or your code set, in one of the currencies in `payments`. A default is `money(25, "GBP")`. */
+  /**
+   * An amount that staff or your code set. Name its currency, or several if a record can be in any
+   * one of them, as the total of an order in rupees or in pounds:
+   * `field.money({ currency: ["INR", "GBP"] })`. Only an amount in one currency can be filtered and
+   * sorted by. A default is `money(25, "GBP")`. For a price that staff type once for each currency,
+   * use `field.price`.
+   */
   money<
-    const C extends Currency,
+    const W extends Currency | readonly [Currency, ...Currency[]],
     O extends boolean = false,
     P extends boolean = false,
     S extends May = "edit",
     V extends May = "edit",
-    D extends Money<NoInfer<C>> = never,
+    D extends Money<NoInfer<CurrenciesOf<W>>> = never,
   >(
-    options: Common<O, P, S, V> & { currency: C; default?: D },
-  ): Field<"money", Money<C>, Money<C>, O, Has<D>, P, S, V>;
+    options: Common<O, P, S, V> & { currency: W; default?: D },
+  ): Field<
+    W extends Currency ? "money" : "amount",
+    Money<CurrenciesOf<W>>,
+    Money<CurrenciesOf<W>>,
+    O,
+    Has<D>,
+    P,
+    S,
+    V
+  >;
+
+  /**
+   * What something costs, with one amount for each currency that the site sells in. Staff fill in
+   * each one, and your code writes it as `{ INR: money(4999, "INR"), GBP: money(49, "GBP") }`. A
+   * read gives one amount: in the `currency` that it asks for, or in the first one that the site
+   * collects.
+   */
+  price<
+    const C extends Currency,
+    O extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
+  >(
+    options: Omit<Common<O, false, S, V>, "private"> & { currencies: readonly [C, ...C[]] },
+  ): Field<"price", Money<C>, { readonly [K in C]: Money<K> }, O, false, false, S, V>;
 
   boolean<P extends boolean = false, S extends May = "edit", V extends May = "edit">(
     options?: Omit<Common<false, P, S, V>, "optional"> & { default?: boolean },
@@ -374,6 +405,15 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     },
   ): ReferenceField<To, M, O, S, V>;
 
+  /**
+   * A person with an account, in a field called like `cookId`. `include: { cook: true }` adds their
+   * `id` and `name`, or `null` once the account is gone. A write that names an account which isn't
+   * there is refused.
+   */
+  account<O extends boolean = false, S extends May = "edit">(
+    options?: Omit<Common<O, false, S, "edit">, "private" | "visitor">,
+  ): Field<"account", string, string, O, false, false, S>;
+
   /** An unguessable address that Pakshi makes for each record. Whoever has it may open the page, so reads leave it out until you pass `withPrivate: true`. Studio shows it with a copy button. */
   privateLink(
     options: Named & { path: `/${string}` },
@@ -425,6 +465,9 @@ function divideBlocks(blocks: { readonly [name: string]: Block }) {
   };
 }
 
+const isOneCurrency = (currency: string | readonly string[]): currency is string =>
+  !(currency instanceof Object);
+
 const kind = (name: FieldDefinition["kind"]) => (options?: Without<FieldDefinition, "kind">) =>
   // SAFETY: A field is its definition as data. What else is in its type, such as `hasDefault`, is
   // only there for the compiler, and nothing reads it when the site runs.
@@ -441,11 +484,13 @@ export const field: FieldFunctions = {
     return kind("richText")({ ...options, blocks: fields, ...labels });
   },
   number: kind("number"),
-  money: ({ default: amount, ...options }) =>
-    kind("money")({
-      ...options,
-      ...(amount && { default: wireMoney(amount.minor, amount.currency) }),
-    }),
+  money: ({ default: amount, currency, ...options }) => {
+    const start = amount && { default: wireMoney(amount.minorUnits, amount.currency) };
+    return isOneCurrency(currency)
+      ? kind("money")({ ...options, currency, ...start })
+      : kind("amount")({ ...options, currencies: currency, ...start });
+  },
+  price: kind("price"),
   boolean: kind("boolean"),
   date: kind("date"),
   datetime: kind("datetime"),
@@ -455,6 +500,7 @@ export const field: FieldFunctions = {
   file: kind("file"),
   transcript: kind("transcript"),
   reference: kind("reference"),
+  account: kind("account"),
   privateLink: kind("privateLink"),
   list: kind("list"),
   blocks: ({ types, ...options }) => {

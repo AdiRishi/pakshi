@@ -31,5 +31,5 @@ export const find = Effect.fnUntraced(function* (asked: Asked & { readonly words
       ),
     { concurrency: "unbounded" },
   );
-  return yield* show(rankAll(found), asked.limit);
+  return yield* show(rankAll(found), asked);
 });

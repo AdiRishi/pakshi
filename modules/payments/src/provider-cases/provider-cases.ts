@@ -8,10 +8,10 @@ export { Connection, now, type PretendCompany };
 /** A map and postage, for 20 of the currency. */
 export const checkoutOf = (currency: string, change: Partial<Checkout> = {}): Checkout => ({
   id: crypto.randomUUID(),
-  amount: { minor: 2000, currency },
+  amount: { minorUnits: 2000, currency },
   lines: [
-    { title: "Printed map", amount: { minor: 1750, currency } },
-    { title: "Postage", amount: { minor: 250, currency } },
+    { title: "Printed map", amount: { minorUnits: 1750, currency } },
+    { title: "Postage", amount: { minorUnits: 250, currency } },
   ],
   buyer: { email: "asha@home.example", name: "Asha Rao" },
   returnUrl: "https://walks.example/pakshi/pay/1",
@@ -40,7 +40,7 @@ export function providerCases(
     /** What people say, and what this company wants to read. */
     readonly amounts: readonly {
       readonly currency: string;
-      readonly minor: number;
+      readonly minorUnits: number;
       readonly asked: string;
     }[];
   },
@@ -144,7 +144,7 @@ export function providerCases(
     const checkout = checkoutOf(currency);
     await connection.run(provider.open(checkout));
     company.pay(checkout.id);
-    const less = { ...checkout, amount: { minor: 1900, currency } };
+    const less = { ...checkout, amount: { minorUnits: 1900, currency } };
     expect(await connection.run(provider.look(less))).toMatchObject({
       state: "paid",
       amount: checkout.amount,
@@ -154,7 +154,7 @@ export function providerCases(
   it("charges a saved card once, also if the first answer is lost", async ({ skip }) => {
     const { provider, company, connection } = start();
     if (provider.renewals.kind === "by_link") return skip("The buyer pays each renewal.");
-    const amount = { minor: 2000, currency };
+    const amount = { minorUnits: 2000, currency };
     const agreement = {
       every: "month",
       amount,
@@ -191,7 +191,7 @@ export function providerCases(
     const refund = {
       id: crypto.randomUUID(),
       payment: standing.reference,
-      amount: { minor: 500, currency },
+      amount: { minorUnits: 500, currency },
     };
     expect(await connection.run(provider.lookRefund(refund))).toBeNull();
     for (const line of ["broken", "lost"] as const) {
@@ -202,7 +202,7 @@ export function providerCases(
     for (const question of [provider.refund(refund), provider.refund(refund)])
       expect(["done", "processing"]).toContain((await connection.run(question)).state);
     // Pakshi finds out from this that the money went back for something else.
-    const less = { ...refund, amount: { minor: 400, currency } };
+    const less = { ...refund, amount: { minorUnits: 400, currency } };
     const known = await connection.run(provider.lookRefund(less));
     expect(known).not.toBeNull();
     expect(known?.state === "done" ? known.amount : refund.amount).toEqual(refund.amount);
@@ -245,9 +245,9 @@ export function providerCases(
     });
   });
 
-  it.each(amounts)("asks for $asked when somebody owes $minor $currency", async (example) => {
+  it.each(amounts)("asks for $asked when somebody owes $minorUnits $currency", async (example) => {
     const { provider, company, connection } = start();
-    const amount = { minor: example.minor, currency: example.currency };
+    const amount = { minorUnits: example.minorUnits, currency: example.currency };
     const checkout = checkoutOf(currency, { amount, lines: [{ title: "Printed map", amount }] });
     const { reference } = await connection.run(provider.open(checkout));
     expect(company.amountOf(checkout.id)).toBe(example.asked);

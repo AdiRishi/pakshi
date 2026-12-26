@@ -3,6 +3,7 @@ import type { Json, StoredFile, StoredImage } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { amountsOf, keptAmounts } from "../money.ts";
 import { changeParts, partsIn } from "../text/rich-text.ts";
 import { keyOf } from "./keys.ts";
 import { fallbackOf, fromScalar, isOptional, textOf } from "./scalars.ts";
@@ -68,6 +69,8 @@ export const insideOf = (
 ): Fields => (field.kind === "list" ? field.fields : (field.types[textOf(item.type)] ?? {}));
 
 interface Inside {
+  /** What tells it from the others. It stays the same while staff move it or change what it has. */
+  readonly id: string;
   readonly fields: Fields;
   readonly values: Stored;
 }
@@ -78,13 +81,20 @@ export function itemsIn(field: FieldDefinition, value: Json): readonly Inside[] 
     case "list":
     case "blocks":
       return (readItems(value) ?? []).map((item) => ({
+        id: textOf(item.id),
         fields: insideOf(field, item),
         values: item,
       }));
     case "richText":
       return partsIn(documentIn(value)).flatMap((part) =>
         part.type === "block"
-          ? [{ fields: field.blocks?.[part.attrs.block] ?? {}, values: part.attrs.values }]
+          ? [
+              {
+                id: part.attrs.id,
+                fields: field.blocks?.[part.attrs.block] ?? {},
+                values: part.attrs.values,
+              },
+            ]
           : [],
       );
     default:
@@ -105,6 +115,12 @@ interface Decoding {
    */
   readonly whole: boolean;
   readonly fileOf: (use: FileUse) => FoundFile | undefined;
+  /**
+   * The currency in which a price is read, for a page. A price that has no amount in it comes in
+   * the first currency of its field that it has one in. Without it, a price has every amount that is
+   * kept, as staff edit them, also one in a currency that the site has dropped.
+   */
+  readonly currency?: string;
 }
 
 /** Turns stored values into those of the wire. It never fails, whatever an old release saved. */
@@ -166,6 +182,15 @@ export function decode(
           const { id = "", type = "" } = item;
           return field.kind === "list" ? { id, ...inside } : { id, type, ...inside };
         });
+      case "amount":
+        return amountsOf(field, value)[0] ?? null;
+      case "price": {
+        if (options.currency === undefined)
+          return Object.fromEntries(keptAmounts(value).map((amount) => [amount.$money[1], amount]));
+        const amounts = amountsOf(field, value);
+        const asked = amounts.find(({ $money: [, currency] }) => currency === options.currency);
+        return asked ?? amounts[0] ?? null;
+      }
       case "select":
       case "reference":
         return value;
@@ -178,7 +203,9 @@ export function decode(
     const isSecret = field.kind === "privateLink" || ("private" in field && field.private === true);
     if ((isSecret && !withPrivate) || (field.kind === "transcript" && !whole)) return [];
     const value = storedOr(name, field, stored);
-    return [[name, value === null ? null : decodeValue(field, value, isPrivate || isSecret)]];
+    if (value !== null) return [[name, decodeValue(field, value, isPrivate || isSecret)]];
+    // Nobody has to ask whether a list is there before going through it.
+    return [[name, field.kind === "list" || field.kind === "blocks" ? [] : null]];
   });
   return Object.fromEntries(values);
 }

@@ -1,6 +1,6 @@
 import { notFound } from "@tanstack/react-router";
 
-import { currencyOfVisitor, priceOf, settleCurrency } from "./buyers";
+import { currencyOfVisitor, settleCurrency, type Pays } from "./buyers";
 import { site } from "./site";
 
 interface Module {
@@ -10,8 +10,13 @@ interface Module {
 export const lessonsOf = <M extends Module>({ modules }: { modules: readonly M[] }) =>
   modules.flatMap(({ lessons }): readonly M["lessons"][number][] => lessons);
 
-export async function listCourses() {
-  const { items } = await site.data.courses.list({ orderBy: { publishedAt: "asc" }, limit: 100 });
+/** Their prices are in `currency`, or in rupees for whoever shows none. */
+export async function listCourses(currency: Pays = "INR") {
+  const { items } = await site.data.courses.list({
+    orderBy: { publishedAt: "asc" },
+    limit: 100,
+    currency,
+  });
   return items;
 }
 
@@ -44,12 +49,11 @@ export function goOnWith<M extends Module>(
 }
 
 export async function readCourse(slug: string) {
-  const course = await site.data.courses.get({ slug });
+  const course = await site.data.courses.get({ slug }, { currency: await currencyOfVisitor() });
   if (!course) throw notFound();
-  const [open, progress, currency] = await Promise.all([
+  const [open, progress] = await Promise.all([
     site.access.has("courses", course.id),
     listProgress(course.id),
-    currencyOfVisitor(),
   ]);
   const done = new Set(progress.filter((lesson) => lesson.done).map(({ lessonId }) => lessonId));
   return {
@@ -59,7 +63,7 @@ export async function readCourse(slug: string) {
     title: course.title,
     tamil: course.tamil,
     summary: course.summary,
-    price: priceOf(currency, course).text,
+    price: course.price.text,
     open,
     started: progress.length > 0,
     done: done.size,
@@ -82,7 +86,10 @@ const mayOpen = async (courseId: string, lesson: { free: boolean }) =>
   lesson.free || site.access.has("courses", courseId);
 
 export async function readLesson(slug: string, lessonId: string) {
-  const course = await site.data.courses.get({ slug }, { withPrivate: true });
+  const course = await site.data.courses.get(
+    { slug },
+    { withPrivate: true, currency: await currencyOfVisitor() },
+  );
   const lessons = course ? lessonsOf(course) : [];
   const at = lessons.findIndex(({ id }) => id === lessonId);
   const lesson = lessons[at];
@@ -92,7 +99,7 @@ export async function readLesson(slug: string, lessonId: string) {
       open: false as const,
       title: lesson.title,
       course: course.title,
-      price: priceOf(await currencyOfVisitor(), course).text,
+      price: course.price.text,
     };
   const next = lessons[at + 1];
   const stopped = (await listProgress(course.id)).find((entry) => entry.lessonId === lessonId);
@@ -131,11 +138,11 @@ export async function keepProgress(practice: {
 
 export async function buyCourse(slug: string) {
   const paysIn = await settleCurrency();
-  const course = await site.data.courses.get({ slug });
+  const course = await site.data.courses.get({ slug }, { currency: paysIn });
   if (!course) throw notFound();
   return site.payments.start({
     title: course.title,
-    amount: priceOf(paysIn, course),
+    amount: course.price,
     opens: { courses: course.id },
     returnTo: `/courses/${slug}`,
   });

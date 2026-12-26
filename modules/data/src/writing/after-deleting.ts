@@ -14,3 +14,16 @@ export const AfterDeleting = Context.Reference<
 /** A subquery with the `collection` and the `id` of everything that the batch deletes. */
 export const deletedRecords =
   "(SELECT collection, id FROM pakshi_touched WHERE change = 'deleted')";
+
+/** For something that has no end yet, in the place of the moment when it ended. */
+export const stillGoing = Number.MAX_SAFE_INTEGER;
+
+/**
+ * Until when another module needed a record, as SQL that gives milliseconds since 1970: `stillGoing`
+ * while somebody pays for it, and 0 if nobody ever did. `retain` counts from there, so that it never
+ * ends what somebody pays for. `collection` and `id` are SQL too.
+ */
+export const NeededUntil = Context.Reference<(collection: string, id: string) => string>(
+  "@repo/data/NeededUntil",
+  { defaultValue: () => () => "0" },
+);

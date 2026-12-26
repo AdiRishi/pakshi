@@ -99,7 +99,9 @@ export const fr = translation<typeof en>()({
   "export.tooMany":
     "Il y a plus de {most} commandes dans cette période. Choisissez-en une plus courte.",
   "email.sent": "La commande est en route",
+  "email.sentWhen": "Quand quelqu'un de l'équipe marque une commande comme envoyée.",
   "email.ready": "La commande peut être retirée",
+  "email.readyWhen": "Quand quelqu'un de l'équipe marque une commande comme prête à retirer.",
   "value.number": "Numéro de la commande",
   "value.name": "Nom de l'acheteur",
 });

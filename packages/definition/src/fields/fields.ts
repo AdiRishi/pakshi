@@ -60,6 +60,14 @@ export type FieldDefinition =
       readonly currency: string;
       readonly default?: WireMoney;
     })
+  /** One amount that is in one of several currencies, such as the total of an order. */
+  | (Common & {
+      readonly kind: "amount";
+      readonly currencies: readonly string[];
+      readonly default?: WireMoney;
+    })
+  /** What something costs, with one amount for each currency. */
+  | (Omit<Common, "private"> & { readonly kind: "price"; readonly currencies: readonly string[] })
   | (Common & { readonly kind: "boolean"; readonly default?: boolean })
   | (Common & { readonly kind: "date"; readonly default?: string })
   | (Common & { readonly kind: "datetime" })
@@ -92,6 +100,8 @@ export type FieldDefinition =
       readonly max?: number;
       readonly whenDeleted?: "refuse" | "delete" | "clear";
     })
+  /** A person with an account, by their ID. */
+  | (Omit<Common, "private" | "visitor"> & { readonly kind: "account" })
   | (Named & { readonly kind: "privateLink"; readonly path: string })
   | (Common & {
       readonly kind: "list";

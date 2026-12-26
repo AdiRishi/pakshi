@@ -1,3 +1,4 @@
+import { languageName } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import { Files } from "@repo/files";
 import {
@@ -48,7 +49,7 @@ export const emailThing =
             {
               label: forStaff.said(`place.${place}`),
               // In itself, because readers of the log have different languages.
-              of: new Intl.DisplayNames([language], { type: "language" }).of(language) ?? language,
+              of: languageName(language, language),
               value: text,
             },
           ]),

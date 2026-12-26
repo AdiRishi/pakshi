@@ -254,7 +254,7 @@ With `every` and neither `creates`, `opens` nor `for`, it is a monthly gift.
 
 | Code or message | What to do |
 | --- | --- |
-| `invalid` for a zero amount | A subscription needs a price in `amount`. For a free trial, pass `first: money(0, "GBP")`, or [give access](./access.mdx#ask-and-give) with `until` and no payment at all. |
+| `invalid` for a zero amount | A subscription needs a price in `amount`. For a free trial, pass `first: money.zero("GBP")`, or [give access](./access.mdx#ask-and-give) with `until` and no payment at all. |
 | `not_found` from `cancel` | The subscription belongs to somebody else, or is over. |
 | `A payment that renews has no end date` | Leave `until` out. |
 | `A subscription has no name` | Leave `once` out when you pass `every`. |

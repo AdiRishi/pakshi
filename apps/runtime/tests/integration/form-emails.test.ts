@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import {
+  askAsSite,
   listing,
   onSite,
   openAsColleague,
@@ -11,9 +12,11 @@ import {
   siteOf,
 } from "../support/studio.ts";
 
+const pounds = { kind: "money", currency: "GBP" } as const;
 const site = siteOf({
+  payments: { currencies: { GBP: "stripe" } },
   roles: {
-    helper: { label: "Helper", can: ["enquiries.read"] },
+    helper: { label: "Helper", can: ["enquiries.read", "pledges.read"] },
     guide: { label: "Guide", can: ["people.read"] },
   },
   collections: {
@@ -25,6 +28,17 @@ const site = siteOf({
         firstTime: { kind: "boolean" },
       },
       notify: "staff",
+    },
+    pledges: {
+      made: "form",
+      fields: {
+        gift: pounds,
+        monthly: { ...pounds, optional: true },
+        name: { kind: "text" },
+        funds: { kind: "list", fields: { fund: { kind: "text" }, part: pounds } },
+        extras: { kind: "list", fields: { extra: pounds } },
+      },
+      notify: ["desk@site.example", "hal@site.example"],
     },
     tips: {
       made: "form",
@@ -114,4 +128,29 @@ it("keeps what is private out of the email, also out of its subject and its repl
     ),
   });
   expect(JSON.stringify(told)).not.toMatch(/minister|source@/u);
+});
+
+it("names an amount without telling it to staff who see none, also inside a list", async () => {
+  await openSite(site);
+  await openAsColleague(await openAsOwner(), "Hal", "helper");
+  const amount = (minor: number) => ({ $money: [minor, "GBP"] });
+  const values = {
+    gift: amount(12_300),
+    name: "Asha",
+    funds: [{ id: "a", fund: "Roof", part: amount(4500) }],
+    extras: [{ id: "b", extra: amount(6700) }],
+  };
+  const pledge = { change: "create", collection: "pledges", mine: false, id: "asha", values };
+  await askAsSite("data.write", { changes: [pledge] }, null);
+  await settle();
+  const told = (await readEmails()).filter(({ subject }) => subject === "Pledges: Asha");
+  const textTo = (address: string) => told.find(({ to }) => to === address)?.text;
+  const hidden = "An amount, which your role doesn't show";
+  expect(textTo("hal@site.example")).toContain(
+    `Gift\n${hidden}\n\nName\nAsha\n\nFunds\nRoof\n\nExtras\n${hidden}\n\nOpen it in Studio`,
+  );
+  // The site's own code names this address, and it isn't of anybody on the staff.
+  expect(textTo("desk@site.example")).toContain(
+    "Gift\n£123.00\n\nName\nAsha\n\nFunds\nRoof: £45.00\n\nExtras\n£67.00\n\nOpen it in Studio",
+  );
 });

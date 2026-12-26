@@ -29,8 +29,22 @@ export type Read<F extends Fields, P extends boolean, Whole extends boolean = tr
         ? Long<F[K], Whole, K>
         : never
       : Long<F[K], Whole, K>
-  ]: ValueOf<F[K], P> | (F[K] extends { optional: true } ? null : never);
+  ]: ValueOf<F[K], P> | (F[K] extends { optional: true } ? Empty<F[K]> : never);
 }>;
+/**
+ * The same for what somebody fills in for a button or a workflow. A price there isn't read in one
+ * currency: it has every amount, as `create` takes it.
+ */
+export type Filled<F extends Fields> = Read<WithWholePrices<F>, true>;
+type WithWholePrices<F extends Fields> = {
+  readonly [K in keyof F]: F[K] extends Field<"price", any, infer All, infer O, any, any, any, any>
+    ? Field<"prices", All, All, O, false, false>
+    : F[K] extends ListField<infer Inside, infer O, infer P>
+      ? ListField<WithWholePrices<Inside>, O, P>
+      : F[K];
+};
+/** A list without items is an empty list, so only other fields can be `null`. */
+type Empty<X> = X extends { kind: "list" | "blocks" } ? never : null;
 
 type InputOf<X, InTest extends boolean = false> =
   X extends ListField<infer F, any, any>
@@ -103,6 +117,7 @@ export type Filter<X> =
             ? { readonly has: string }
             : Test<string>
           : never)
+      | (K extends "account" ? Test<string> : never)
       | (O extends true ? null | { readonly not: null } : never)
     : never;
 
@@ -116,6 +131,7 @@ type Filterable =
   | "boolean"
   | "select"
   | "reference"
+  | "account"
   | "money";
 /** Every line must match. Leave a line out to match all. `undefined` is an error. */
 export type Where<F extends Fields> = {

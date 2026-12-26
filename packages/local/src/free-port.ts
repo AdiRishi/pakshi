@@ -13,8 +13,11 @@ async function isFree(port: number) {
   return true;
 }
 
-/** Above these, the system hands out ports to other programs, also between a look and its use. */
-const anyPort = () => 10_000 + Math.floor(Math.random() * 20_000);
+/**
+ * Above these, the system hands out ports to other programs, also between a look and its use. Below
+ * them is 10080, which `fetch` and browsers refuse.
+ */
+const anyPort = () => 11_000 + Math.floor(Math.random() * 19_000);
 
 /** This port if nothing uses it, or else any that is free. */
 export async function freePort(wanted = anyPort()) {

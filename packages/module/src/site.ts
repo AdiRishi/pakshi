@@ -40,6 +40,7 @@ export type {
   Simplify,
   BlockValues,
   Read,
+  Filled,
   New,
   Changes,
   Filter,

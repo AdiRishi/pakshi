@@ -31,7 +31,7 @@ export const prepareRefund = Effect.fnUntraced(function* ({
   yield* askFirst(yield* readFacts({ payment }));
   const facts = yield* readFacts({ payment });
   const { currency, opens, subscriptionId, accountId } = payment;
-  const money = (minor: number) => wireMoney(minor, currency);
+  const money = (minorUnits: number) => wireMoney(minorUnits, currency);
   const leftOf = (one: string) =>
     totalOf(facts.payments.find((other) => other.id === one)?.holdings ?? []);
   const everything = { target: { payment: id }, amount: null, currency: null, keep: false };
@@ -92,10 +92,10 @@ export const refundByStaff = Effect.fnUntraced(function* ({
   if (!found) return yield* missing();
   // Staff can refund what an extension sold too.
   const call = yield* Call;
-  const [minor, currency] = amount.$money;
+  const [minorUnits, currency] = amount.$money;
   yield* startRefund({
     target: { payment },
-    amount: { minor, currency },
+    amount: { minorUnits, currency },
     keep,
     once: `staff:${once}`,
     cause: { _tag: "staff", name: yield* staffName },
@@ -176,7 +176,7 @@ export const refundWasMarked = ({ about }: StaffInput<"money.refund_was_marked">
       const marked = yield* refunds.one(ids.marked.refund);
       const owed = yield* refunds.one(ids.owed.refund);
       if (!taken || !marked || !owed) return yield* missing();
-      const took = [{ payment: marked.paymentId, amount: amount.minor, refund: marked.id }];
+      const took = [{ payment: marked.paymentId, amount: amount.minorUnits, refund: marked.id }];
       yield* save(
         together(
           {

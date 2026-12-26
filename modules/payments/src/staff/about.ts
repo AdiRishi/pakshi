@@ -38,10 +38,10 @@ const ofRecord = Effect.fnUntraced(function* (record: { collection: string; id: 
 export const moneyAbout = Effect.fnUntraced(function* ({ about }: StaffInput<"money.about">) {
   const { sql, payments, subscriptions } = yield* Books;
   const found = yield* "record" in about ? ofRecord(about.record) : ofPerson(about.accountId);
-  const paid = yield* sql<{ currency: string; minor: number }>`
-    SELECT currency, sum(amount - refunded) AS minor FROM payments
+  const paid = yield* sql<{ currency: string; minorUnits: number }>`
+    SELECT currency, sum(amount - refunded) AS minorUnits FROM payments
     WHERE ${found.payments} AND state = 'paid' AND NOT ${yield* isTestPayment}
-    GROUP BY currency HAVING minor > 0 ORDER BY minor DESC`;
+    GROUP BY currency HAVING minorUnits > 0 ORDER BY minorUnits DESC`;
   const open = yield* payments.find(sql`${found.payments} AND ${yield* isBill}`);
   const running = yield* subscriptions.find(
     sql`${found.memberships} AND state IN ('active', 'waiting')`,
@@ -51,7 +51,7 @@ export const moneyAbout = Effect.fnUntraced(function* ({ about }: StaffInput<"mo
     most,
   );
   return {
-    paid: paid.map(({ currency, minor }) => wireMoney(minor, currency)),
+    paid: paid.map(({ currency, minorUnits }) => wireMoney(minorUnits, currency)),
     open: yield* paymentLines(open),
     memberships: running.map(membershipLine),
     payments: yield* paymentLines(items),

@@ -12,7 +12,7 @@ import { useClock, useSite, type Collection } from "../shell/site.ts";
 import { nothing, takesOne } from "./address.ts";
 import { words } from "./words.ts";
 
-/** Whom something can belong to. Two people can have the same name, and never the same address. */
+/** Whom something can belong to. Two people can have the same name, so the address or the phone number stands beside it. */
 export const searchPeople: SearchFound = async (text, options) => {
   const { items } = await api.call(
     "accounts.list",
@@ -20,11 +20,11 @@ export const searchPeople: SearchFound = async (text, options) => {
     options,
   );
   return {
-    items: items.map((person) => ({
-      value: person.id,
-      label: nameOfPerson(person),
-      ...(person.name && { hint: person.email }),
-    })),
+    items: items.map((person) => {
+      const { id, name, email, phone } = person;
+      const hint = name && (email || phone);
+      return { value: id, label: nameOfPerson(person), ...(hint && { hint }) };
+    }),
     hasMore: false,
   };
 };

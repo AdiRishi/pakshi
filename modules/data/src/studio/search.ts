@@ -1,4 +1,5 @@
 import type { Where } from "@repo/definition";
+import { holdsMoney } from "@repo/fields";
 import { Call, seesAmounts, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -57,7 +58,10 @@ const checkAmounts = Effect.fnUntraced(function* (
 ) {
   if (seesAmounts(yield* Call)) return;
   const names = [...Object.keys(where), ...orderBy.map(([name]) => name)];
-  const amount = names.find((name) => fields[name]?.kind === "money");
+  const amount = names.find((name) => {
+    const field = fields[name];
+    return field !== undefined && holdsMoney(field);
+  });
   if (amount !== undefined)
     return yield* staffRefusal("not_allowed", forStaff.said("noAmounts"), { fields: [amount] });
 });

@@ -1,11 +1,11 @@
 import type { FieldDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import { Button } from "@repo/ui";
+import { Button, toast } from "@repo/ui";
 import { Copy } from "lucide-react";
 
 import { nameOf, type Titles } from "../fields/describe.ts";
 import { Show } from "../fields/show.tsx";
-import { isBlank } from "../fields/values.ts";
+import { hidesAmounts, isBlank } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { useSiteLanguageName } from "../shell/site.ts";
 import { words } from "./editor-words.ts";
@@ -43,7 +43,10 @@ export function OtherLanguage({
           isIconOnly
           label={`${text.copyOver}: ${nameOf(name, field)}`}
           icon={<Copy aria-hidden />}
-          onAction={() => onCopy(value)}
+          onAction={() => {
+            onCopy(value);
+            if (hidesAmounts(value)) toast(text.copiedUnseen);
+          }}
         />
       )}
     </div>

@@ -49,7 +49,7 @@ it("sells the last place once, and frees it again with a refund", async () => {
     const [booking] = (await site.data.bookings.list()).items;
     expect(booking).toMatchObject({ name: "asha", paymentId: asha.id });
     expect(await site.payments.list({ bookings: booking?.id ?? "" })).toMatchObject([
-      { status: "paid", buyer: null, amount: { minor: 1250 } },
+      { status: "paid", buyer: null, amount: { minorUnits: 1250 } },
     ]);
     expect(await site.data.bookings.left({ eveningId: evening.id })).toBe(0);
   });
@@ -77,9 +77,13 @@ it("sells the first month for less, and lists both payments with what went back"
   await local.refund(id);
   const payments = await mira.run(async () => Array.fromAsync(site.payments.all()));
   expect(payments).toMatchObject([
-    { id, amount: { minor: 100 }, refunds: [{ amount: { minor: 100 }, at: expect.any(Date) }] },
     {
-      amount: { minor: 800 },
+      id,
+      amount: { minorUnits: 100 },
+      refunds: [{ amount: { minorUnits: 100 }, at: expect.any(Date) }],
+    },
+    {
+      amount: { minorUnits: 800 },
       renewal: true,
       refunds: [],
       subscription: { opens: { songs: ["all"] } },

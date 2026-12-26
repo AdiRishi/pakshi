@@ -1,7 +1,7 @@
 import { labelOf } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
 import { inEnglish, type Said } from "@repo/definition/texts";
-import { holdsMany } from "@repo/fields";
+import { fieldsWithin, holdsMany } from "@repo/fields";
 import { Refusal } from "@repo/module/runtime";
 import * as Predicate from "effect/Predicate";
 
@@ -12,7 +12,7 @@ import type { SiteCollections } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 import { forVisitors } from "../texts/index.ts";
-import { fieldsInside, pointsInto } from "../titles/references.ts";
+import { pointsInto } from "../titles/references.ts";
 import { usedInside, type cascade } from "./deleting.ts";
 import { targeted, type Step } from "./steps.ts";
 
@@ -252,7 +252,7 @@ export function deletingRules(
   const inLists = [...collections.values()].flatMap((from) =>
     [...from.fields.values()].flatMap(({ name, field }) =>
       deleted
-        .filter((to) => fieldsInside(field).some((fields) => pointsInto(fields, to)))
+        .filter((to) => fieldsWithin(field).some((fields) => pointsInto(fields, to)))
         .map((to) => ({ refusal: inUse(from, name, to), text: usedInside(from, to) })),
     ),
   );

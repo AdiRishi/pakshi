@@ -1,5 +1,5 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
-import { isSafeLink, type Json } from "@repo/definition/wire";
+import { isSafeLink, wireMoney, type Json } from "@repo/definition/wire";
 import { Files, type Accepts } from "@repo/files";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -15,14 +15,16 @@ import {
   type Place,
   type Problem,
 } from "../checking/problems.ts";
+import { storedPrice } from "../money.ts";
 import { changeParts, linksIn, partsIn, plainText, type Part } from "../text/rich-text.ts";
 import { toSlug } from "../text/slugs.ts";
 import { decodeSubtitles, readSubtitles, toWebVtt, writeSubtitles } from "../text/subtitles.ts";
 import { keyOf } from "./keys.ts";
-import { toScalar } from "./scalars.ts";
+import { toAmount, toScalar } from "./scalars.ts";
 import type { Stored, Values } from "./values.ts";
 
 const readList = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
+const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 const readUpload = Schema.decodeUnknownOption(Schema.Struct({ $file: Schema.Int }));
 const readImage = Schema.decodeUnknownOption(
   Schema.Struct({
@@ -247,6 +249,22 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
         );
         const document = changeParts(text.document, (_, index) => parts[index] ?? null);
         return [document, plainText(document)];
+      }
+      case "amount": {
+        const amount = toAmount(field.currencies, value);
+        return amount && [...amount];
+      }
+      case "price": {
+        const written = Option.getOrUndefined(readObject(value)) ?? {};
+        // In the order of the field, so that the same price is always the same value. A draft may
+        // lack a currency. Whoever publishes it, or writes a record, hears which one.
+        const amounts = field.currencies.flatMap((currency) => {
+          const read = toAmount([currency], written[currency] ?? null);
+          return read ? [wireMoney(...read)] : [];
+        });
+        return amounts.length && amounts.length === Object.keys(written).length
+          ? storedPrice(amounts)
+          : undefined;
       }
       case "slug":
         return Predicate.isString(value) ? toSlug(value) || undefined : undefined;

@@ -10,7 +10,7 @@ testPaymentProvider(kitepay, {
     KITEPAY_NOTICES: "right-notices",
   },
   amounts: [
-    { currency: "MUR", minor: 1999, asked: "1999" },
-    { currency: "EUR", minor: 500, asked: "500" },
+    { currency: "MUR", minorUnits: 1999, asked: "1999" },
+    { currency: "EUR", minorUnits: 500, asked: "500" },
   ],
 });

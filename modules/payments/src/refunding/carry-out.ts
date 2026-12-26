@@ -111,9 +111,9 @@ export const carryOut = Effect.fnUntraced(function* (
     yield* Effect.forEach(
       Map.groupBy(plan.parts, ({ payment }) => payment),
       ([payment, parts]) => {
-        const minor = totalOf(parts);
+        const minorUnits = totalOf(parts);
         const currency = rows.payments.get(payment)?.currency ?? "GBP";
-        const amount = { minor, currency };
+        const amount = { minorUnits, currency };
         return note({ payment }, { _tag: "going_back", amount, cause: asked.cause });
       },
     ),

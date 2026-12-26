@@ -7,9 +7,9 @@ import type { RecordName } from "./taking-over.ts";
 /** What somebody buys, and what it costs. */
 export interface Sale {
   readonly title: string;
-  readonly amount: { readonly minor: number; readonly currency: string };
+  readonly amount: { readonly minorUnits: number; readonly currency: string };
   /** What it is made of, which adds up to the amount. Empty if the title says everything. */
-  readonly lines: readonly { readonly title: string; readonly minor: number }[];
+  readonly lines: readonly { readonly title: string; readonly minorUnits: number }[];
   /** The ID of an order of the shop. */
   readonly goods: string | null;
   /** Records to save once it is paid. */
@@ -63,7 +63,7 @@ export function purchaseName(sale: Sale, purchaser: Purchaser | null, extension:
   if (!purchaser) return null;
   const isGift = !creates.length && !opens;
   const thing = isGift
-    ? [title, amount.minor, amount.currency]
+    ? [title, amount.minorUnits, amount.currency]
     : [creates.map(({ collection, values }) => [collection, values]), opens, until];
   return JSON.stringify([extension, purchaser, every, thing]);
 }
@@ -71,7 +71,7 @@ export function purchaseName(sale: Sale, purchaser: Purchaser | null, extension:
 /** Whether a sale that is paid once costs nothing, or opens only what they have for good. */
 export function nothingToPay(sale: Sale, owns: Opens): "free" | "owned" | null {
   if (sale.every !== null) return null;
-  if (sale.amount.minor === 0) return "free";
+  if (sale.amount.minorUnits === 0) return "free";
   const onlyOpens = !sale.creates.length && !sale.for && sale.opens !== null;
   return onlyOpens && covers(owns, sale.opens) ? "owned" : null;
 }

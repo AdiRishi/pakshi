@@ -1,11 +1,8 @@
 {
   "fields": {
-    "monthInr": 1500,
-    "monthGbp": 24,
-    "yearInr": 15000,
-    "yearGbp": 240,
-    "lessonInr": 2000,
-    "lessonGbp": 30,
+    "month": { "INR": 1500, "GBP": 24 },
+    "year": { "INR": 15000, "GBP": 240 },
+    "lesson": { "INR": 2000, "GBP": 30 },
     "callLink": "https://zoom.example/alone"
   }
 }

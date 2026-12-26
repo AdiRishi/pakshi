@@ -14,6 +14,7 @@ import {
   readItems,
   readMoment,
   readMoney,
+  readPrice,
   readNumber,
   readPrivateLink,
   readRichText,
@@ -45,10 +46,15 @@ export function useDescribe() {
     switch (field.kind) {
       case "number":
         return readNumber(value)?.toLocaleString(locale) ?? "";
-      case "money": {
+      case "money":
+      case "amount": {
         const money = readMoney(value);
         return money ? moneyText(...money, locale) : "";
       }
+      case "price":
+        return Object.values(readPrice(field.currencies, value).amounts)
+          .map(({ $money }) => moneyText(...$money, locale))
+          .join(", ");
       case "boolean":
         return t(readBoolean(value) ? "common.yes" : "common.no");
       case "date":
@@ -65,6 +71,8 @@ export function useDescribe() {
         const ids = field.many ? readTexts(value) : [readText(value) ?? ""];
         return list.format(ids.map((id) => titleIn(titles, field.to, id) || t("common.untitled")));
       }
+      case "account":
+        return titleIn(titles, "accounts", readText(value) ?? "") || t("common.untitled");
       case "image":
         return readImage(value)?.alt || t("fields.picture");
       case "file":

@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 
 import type { Found } from "../contract/index.ts";
 import type { Passage } from "../indexing/passages.ts";
+import type { Asked } from "./among.ts";
 
 /** An entry can have been withdrawn a moment ago, and then another one takes its place. */
 export const inReserve = 5;
@@ -15,7 +16,10 @@ const nameOf = (...names: readonly string[]) => names.join("/");
  * Shows each entry as it is now, with its best passage that it still says, in the language of that
  * passage. The index can be behind, and it never decides what a visitor may read.
  */
-export const show = Effect.fnUntraced(function* (ranked: readonly Passage[], limit: number) {
+export const show = Effect.fnUntraced(function* (
+  ranked: readonly Passage[],
+  { limit, currency }: Pick<Asked, "limit" | "currency">,
+) {
   const { search = {}, collections } = (yield* Call).release.definition;
   const { read, texts } = yield* Published;
   const candidates = [
@@ -31,7 +35,7 @@ export const show = Effect.fnUntraced(function* (ranked: readonly Passage[], lim
       const fields = search[collection] ?? [];
       const [entries, now] = yield* Effect.all(
         [
-          read(collection, ids, language),
+          read(collection, ids, language, currency),
           texts(collection, ids, { fields, languages: [language] }),
         ],
         { concurrency: 2 },

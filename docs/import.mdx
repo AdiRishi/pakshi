@@ -142,11 +142,15 @@ The records are there at once, because records have no drafts. So there is no `-
 | `text`, `date`, `datetime` | As in a JSON file, such as `2019-05-04` |
 | `time` | `18:30` |
 | `number`, `money` | `1250.5`. In a file that divides its cells with semicolons, also `1250,5`. |
+| `money` with several currencies | `25 GBP` |
+| `price` | `4999 INR, 60 GBP`, with an amount for each currency |
 | `boolean` | `yes` or `no`, `true` or `false`, `1` or `0`, `oui` or `non` |
 | `select` and `reference` with `many` | The options or names, with commas between them |
 | `reference` | The name of a file, or the key of a row, from the import of the other collection. Import that one first. For anything else, its ID. |
 | `image`, `file` | The name of a file beside the CSV |
 | An empty cell | The field is empty, or has its default |
+
+An amount with more decimals than its currency has is refused, because `1.250` EUR usually means 1250. Write `1250`.
 
 Lists and sections don't fit into a cell, so leave those columns out. Records with `owned: true` can't be imported, because each belongs to an account. A row can't point at another row of the same file.
 
@@ -165,6 +169,8 @@ Lists and sections don't fit into a cell, so leave those columns out. Records wi
 | --- | --- |
 | `text`, `slug`, `select` | A text. Leave `slug` out to make it from the title. |
 | `number`, `money` | A number, such as `25.5` |
+| `money` with several currencies | `{ "GBP": 25 }` |
+| `price` | `{ "INR": 4999, "GBP": 60 }`, with an amount for each currency |
 | `boolean` | `true` or `false` |
 | `date` | `"2019-05-04"` |
 | `time` | `"18:30"` |

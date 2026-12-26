@@ -12,7 +12,7 @@ import { columnsOf, storedIn, type SavedRow } from "../../reading/rows.ts";
 import { Collections } from "../../schema/collections.ts";
 import { fieldsOf, type ShownCollection } from "../../schema/layout.ts";
 import { referencesIn } from "../../titles/references.ts";
-import { readersClock, titleColumn, titleReader, titlesOf } from "../../titles/title.ts";
+import { readersClock, titleColumn, titleReader, titlesAndNames } from "../../titles/title.ts";
 
 /** What `showRecords` needs of a row `e`. */
 export const recordColumns = Effect.fnUntraced(function* (
@@ -74,5 +74,5 @@ export const showRecords = Effect.fnUntraced(function* (
     };
   });
   const references = all.flatMap(({ stored }) => referencesIn(fields, stored));
-  return { records, titles: yield* titlesOf(collections, references, languages[0]) };
+  return { records, titles: yield* titlesAndNames(collections, references, languages[0]) };
 });

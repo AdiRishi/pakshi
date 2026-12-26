@@ -27,7 +27,7 @@ it("sells the last one once, and says so to the other buyer before they pay", as
   expect(await ben.order(id)).toMatchObject({ lines: [{ options: { Size: "S" } }, {}] });
   await shop.pay(bank ?? "");
   await shop.compareWithBank();
-  expect(await shop.refunds()).toMatchObject([{ minor: 2195 }]);
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 2195 }]);
   expect(await stockOf(shop, jumper.id).then((of) => of(jumper.ids["S"]))).toEqual({
     stock: 0,
     held: 0,
@@ -76,7 +76,7 @@ it("gives the money back if it comes when somebody else has bought the last one"
     });
   await change(1, 0);
   await shop.advance(4 * day);
-  expect(await shop.refunds()).toMatchObject([{ minor: 2195 }]);
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 2195 }]);
   expect(shop.events).toEqual([]);
   expect(shop.emails).toMatchObject([{ subject: "Your money goes back: Order 1001" }]);
   expect(await asha.get(`${paying}/back`)).toMatchObject({

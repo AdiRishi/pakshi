@@ -89,10 +89,10 @@ const describeOffer = Effect.fnUntraced(function* (visit: Visit, payment: Paymen
   const first = deal?.waits ? say("dueOn", { day: date(deal.starts) }) : say("dueNow");
   return html`<dl class="sums">
       ${lines.map(
-        ({ title, minor }) =>
+        ({ title, minorUnits }) =>
           html`<div>
             <dt>${title}</dt>
-            <dd>${money(minor, currency)}</dd>
+            <dd>${money(minorUnits, currency)}</dd>
           </div>`,
       )}
       ${

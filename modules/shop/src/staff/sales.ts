@@ -105,7 +105,7 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* (
     timeZone: release.definition.timeZone,
   });
   const rows = (yield* paidIn(time)).map(({ order, lines, refunded }): readonly Cell[] => {
-    const amount = (minor: number) => wireMoney(minor, order.currency);
+    const amount = (minorUnits: number) => wireMoney(minorUnits, order.currency);
     const { name, address } = order;
     return [
       order.number ?? "",

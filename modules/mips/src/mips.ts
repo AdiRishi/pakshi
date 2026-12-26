@@ -48,7 +48,7 @@ export function make(keys: MipsSettings): PaymentProvider {
     // mIPS looks for an order only for its own merchant, so an order that can't exist is enough.
     check: Effect.gen(function* () {
       const reference = referenceOf(crypto.randomUUID()) ?? "";
-      yield* orders(api).find(reference, { minor: least, currency: currencies[0] ?? "MUR" });
+      yield* orders(api).find(reference, { minorUnits: least, currency: currencies[0] ?? "MUR" });
     }),
   };
 }

@@ -60,7 +60,10 @@ export interface CollectionOptions {
   readonly todo?: ValueObject;
   readonly staffQuestions?: boolean;
   readonly notify?: "staff" | readonly string[];
+  readonly retain?: Retain;
 }
+
+type Retain = `${number} ${"day" | "month" | "year"}${"" | "s"}`;
 
 type WhenAccountDeleted = NonNullable<CollectionDefinition["whenAccountDeleted"]>;
 export type Scalar<F extends Fields> = keyof Where<F> & string;
@@ -103,6 +106,14 @@ type NobodyFills<M extends Made, K, X, Staff> = X extends { staff: "read" | "hid
 /** `visitor` is for what a person may do with their own account. */
 type ForAccounts<K, X> = X extends { visitor: "read" | "hidden" }
   ? `visitor belongs to a field of accounts. Remove it from ${K & string}: owned says whose a record is, and staff what staff may do.`
+  : never;
+/** What the one input that a form has for a field can't send. */
+type NotInForm<M extends Made, K, X> = M extends "form"
+  ? X extends { kind: "amount" | "price" }
+    ? `A form has one input for ${K & string}, so it takes an amount in one currency, as in field.money({ currency: "GBP" }).`
+    : X extends { kind: "account" }
+      ? `Nobody types the ID of an account into a form. Remove ${K & string}, or write records() from your own code.`
+      : never
   : never;
 /** Staff save a list and a text as a whole, so what they don't get would be lost. */
 type LostInList<K, X> = X extends { staff: "hidden" }
@@ -158,8 +169,16 @@ type OtherProblem<M extends Made, F, K extends keyof F, Staff> =
         ? never
         : `Call this field ${K & string}Id. It holds an ID, and include adds ${K & string}.`
       : never)
+  | (F[K] extends { kind: "account" }
+      ? K extends `${string}Id`
+        ? never
+        : K extends `${infer One}Ids`
+          ? `field.account() names one person. Call it ${One}Id, and for several people make a collection with a record for each.`
+          : `Call this field ${K & string}Id. It holds the ID of an account, and include adds ${K & string}.`
+      : never)
   | FromWrong<F, K>
   | ForAccounts<K, F[K]>
+  | NotInForm<M, K, F[K]>
   | NobodyFills<M, K, F[K], Staff>
   | Inside<M, F[K], Staff>;
 /**
@@ -300,6 +319,11 @@ export function records<
     | "updatedAt"
     | readonly (Scalar<F> | OwnedName<O> | "createdAt" | "updatedAt")[]
   )[];
+  /**
+   * How long a record is kept after it was made, as in "1 year" or "90 days". Pakshi then deletes
+   * it for good, with its files, in the night. Use it for what you promised to forget.
+   */
+  retain?: Retain;
   /** What staff may do in Studio. The default is "edit". */
   staff?: V;
   /**
@@ -333,6 +357,11 @@ export function form<
   staffQuestions?: Q;
   /** Who gets an email about each one. It needs `email` in the definition. */
   notify?: T;
+  /**
+   * How long a record is kept after it was made, as in "1 year" or "90 days". Pakshi then deletes
+   * it for good, with its files, in the night. Use it for what you promised to forget.
+   */
+  retain?: Retain;
 }): Collection<"form", Q extends true ? F & { readonly answers: AnswersField } : F, [], false> & {
   readonly notifies: [T] extends [never] ? false : true;
 };

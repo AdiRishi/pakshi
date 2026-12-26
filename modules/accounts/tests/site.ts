@@ -144,7 +144,7 @@ export async function openSite({
                 refusesEmails === undefined ? simulatedDelivery : refusing(refusesEmails),
                 Layer.succeed(StaffAddresses, {
                   list: () => Effect.succeed([]),
-                  find: (email) => Effect.succeed({ email, language: null }),
+                  find: (email) => Effect.succeed({ email, language: null, permissions: null }),
                 }),
               ),
             ),

@@ -23,7 +23,7 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
     const site = await openSite();
     const next = numbersFrom(seed);
     const pick = <Item>(all: readonly Item[]) => all[Math.floor(next() * all.length)];
-    const partOf = (minor: number) => Math.max(1, Math.floor(minor * next()));
+    const partOf = (minorUnits: number) => Math.max(1, Math.floor(minorUnits * next()));
     const guest = browserOf(site, null, "guest-1");
     const booking = { creates: { bookings: [{ day: "2027-04-01" }] }, amount: 10_000 };
     const bought = [
@@ -38,13 +38,13 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
     let marks: {
       readonly refund: string;
       readonly reference: string;
-      readonly minor: number;
+      readonly minorUnits: number;
       readonly later: string | null;
     }[] = [];
     let marksInBackup = 0;
     const transfersOf = (all: typeof marks) => all.filter(({ later }) => later === null);
-    const sum = (all: readonly { readonly minor: number }[]) =>
-      all.reduce((total, { minor }) => total + minor, 0);
+    const sum = (all: readonly { readonly minorUnits: number }[]) =>
+      all.reduce((total, { minorUnits }) => total + minorUnits, 0);
 
     /** Refunds that a person has given back. They don't do it twice. */
     const given = new Set<string>();
@@ -66,18 +66,18 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
         .catch(() => null);
       const owed = await read();
       if (owed["state"] === "done") return null;
-      const [reference, minor] = [String(owed["reference"]), Number(owed["amount"])];
+      const [reference, minorUnits] = [String(owed["reference"]), Number(owed["amount"])];
       if (way === "again") return site.staff("money.refund_again", { refund });
       if (way === "transfer" || way === "markFirst") {
         await site.staff("money.refund_is_done", { refund });
         given.add(refund);
         const isMade =
-          way === "markFirst" && (await site.bank.takeBack(reference, "refund", minor));
+          way === "markFirst" && (await site.bank.takeBack(reference, "refund", minorUnits));
         const later = isMade ? ((await site.bank.refunds()).at(-1)?.id ?? null) : null;
-        marks.push({ refund, reference, minor, later });
+        marks.push({ refund, reference, minorUnits, later });
         return null;
       }
-      if (!(await site.bank.takeBack(reference, "refund", minor))) return null;
+      if (!(await site.bank.takeBack(reference, "refund", minorUnits))) return null;
       given.add(refund);
       // Not everybody marks it.
       return way === "dashboard" ? null : site.staff("money.refund_is_done", { refund });
@@ -94,8 +94,8 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
     };
     const things = {
       refund: async () => {
-        const minor = pick([1000, 1000, 1000, 1000, partOf(8000)]) ?? 1000;
-        const amount = money(minor);
+        const minorUnits = pick([1000, 1000, 1000, 1000, partOf(8000)]) ?? 1000;
+        const amount = money(minorUnits);
         const wanted = { payment: pick(bought) ?? "", record: null, amount };
         const keep = next() < 0.7;
         const once = `${next()}`;
@@ -104,14 +104,14 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
           () => true,
           () => false,
         );
-        if (isDecided) due += minor;
+        if (isDecided) due += minorUnits;
       },
       takenBack: async () => {
         const paid = pick(await site.bank.payments());
         const why = pick(["refund", "dispute"] as const) ?? "refund";
-        const minor = partOf((paid?.minor ?? 0) / 2);
-        const isTaken = paid && (await site.bank.takeBack(paid.reference, why, minor));
-        if (isTaken && why === "refund") due += minor;
+        const minorUnits = partOf((paid?.minorUnits ?? 0) / 2);
+        const isTaken = paid && (await site.bank.takeBack(paid.reference, why, minorUnits));
+        if (isTaken && why === "refund") due += minorUnits;
       },
       decision: async () => {
         const open = (await site.bank.refunds()).filter(
@@ -187,13 +187,13 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
       JOIN payments_refunds ours ON ours.id = took.value ->> 'refund'
     WHERE other.cause ->> '_tag' = 'dashboard' AND ours.counts_at IS NULL`);
     const isLinked = new Set(linked.map(({ refund }) => refund));
-    const alike = Map.groupBy(marks, ({ reference, minor }) => `${reference} ${minor}`);
+    const alike = Map.groupBy(marks, ({ reference, minorUnits }) => `${reference} ${minorUnits}`);
     for (const same of alike.values()) {
-      const [{ reference, minor } = { reference: "", minor: 0 }] = same;
+      const [{ reference, minorUnits } = { reference: "", minorUnits: 0 }] = same;
       const transfers = transfersOf(same).length;
       const others = same.filter(({ refund }) => isLinked.has(refund)).length;
       const once = Math.max(0, others - (same.length - transfers));
-      bank[reference] = (bank[reference] ?? 0) - (transfers - once) * minor;
+      bank[reference] = (bank[reference] ?? 0) - (transfers - once) * minorUnits;
     }
     // A bank can take more than the books still have. Staff hear of that, and the books stay at nothing.
     const beyond = await site.rows(`SELECT payment_id AS payment, reference FROM payments_attempts
@@ -211,7 +211,7 @@ it.each([26, 76, 80, 94, 95, 120, 135])(
     const isBeyond = new Set(beyond.map(({ payment }) => payment));
     const { items } = await site.call("payments.all", time);
     for (const { refunded, refunds } of items.filter(({ id }) => !isBeyond.has(id)))
-      expect(sum(refunds.map(({ amount }) => ({ minor: amount.$money[0] })))).toBe(
+      expect(sum(refunds.map(({ amount }) => ({ minorUnits: amount.$money[0] })))).toBe(
         refunded?.$money[0] ?? 0,
       );
     const silent = await site.rows(`SELECT id FROM payments_refunds r WHERE state <> 'done'

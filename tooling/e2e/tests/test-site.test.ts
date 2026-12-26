@@ -92,7 +92,7 @@ it("needs no language for a single that is the same in all of them", async () =>
 it("gives a single its amounts and days before anybody publishes it", async () => {
   const visitor = await local.visitor();
   const { month, until } = await visitor.run(() => site.data.fees.get());
-  expect(month).toMatchObject({ minor: 25_000, currency: "MUR" });
+  expect(month).toMatchObject({ minorUnits: 25_000, currency: "MUR" });
   expect(until).toBe("2031-12-31");
 });
 
@@ -107,7 +107,12 @@ it("sends a form as a visitor, tells staff, and says what is wrong with one", as
   const visitor = await local.visitor();
   const { items } = await visitor.run(() => site.data.tips.list());
   expect(items).toMatchObject([
-    { message: "The quay is sinking", seen, cost: { minor: 125_050 }, kinds: ["Sea", "Money"] },
+    {
+      message: "The quay is sinking",
+      seen,
+      cost: { minorUnits: 125_050 },
+      kinds: ["Sea", "Money"],
+    },
   ]);
   expect(await local.emails()).toMatchObject([
     { to: "developer@example.com", text: expect.stringContaining("The quay is sinking") },

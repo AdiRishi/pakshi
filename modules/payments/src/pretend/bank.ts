@@ -8,7 +8,7 @@ import type { Store } from "./store.ts";
 /** What the pretend bank writes down. Times are milliseconds since 1970. */
 export const Checkout = Schema.Struct({
   id: Schema.String,
-  minor: Schema.Int,
+  minorUnits: Schema.Int,
   currency: Schema.String,
   title: Schema.String,
   returnUrl: Schema.String,
@@ -28,7 +28,7 @@ export type Checkout = typeof Checkout.Type;
 
 export const Charge = Schema.Struct({
   id: Schema.String,
-  minor: Schema.Int,
+  minorUnits: Schema.Int,
   currency: Schema.String,
   method: Schema.String,
   madeAt: Schema.Int,
@@ -40,7 +40,7 @@ export type Charge = typeof Charge.Type;
 export const Refund = Schema.Struct({
   id: Schema.String,
   payment: Schema.String,
-  minor: Schema.Int,
+  minorUnits: Schema.Int,
   currency: Schema.String,
   why: Schema.Literals(["refund", "dispute"]),
   /** Pakshi asked for it, and wrote its own name on it. */
@@ -125,14 +125,14 @@ export function pretendBank(store: Store) {
     const bought = (yield* store.all("checkout")).map(checkouts.read);
     const charged = (yield* store.all("charge")).map(charges.read);
     return [
-      ...bought.flatMap(({ id, minor, currency, arrivesAt, bounces }) =>
+      ...bought.flatMap(({ id, minorUnits, currency, arrivesAt, bounces }) =>
         arrivesAt !== null && arrivesAt <= now && !bounces
-          ? [{ reference: `checkout/${id}`, minor, currency }]
+          ? [{ reference: `checkout/${id}`, minorUnits, currency }]
           : [],
       ),
-      ...charged.flatMap(({ id, minor, currency, arrivesAt, outcome }) =>
+      ...charged.flatMap(({ id, minorUnits, currency, arrivesAt, outcome }) =>
         outcome === "paid" && arrivesAt <= now
-          ? [{ reference: `charge/${id}`, minor, currency }]
+          ? [{ reference: `charge/${id}`, minorUnits, currency }]
           : [],
       ),
     ];
@@ -146,8 +146,8 @@ export function pretendBank(store: Store) {
         ({ payment, fails, id, decided }) =>
           payment === refund.payment && !fails && decided !== "won" && id !== refund.id,
       )
-      .reduce((sum, { minor }) => sum + minor, 0);
-    if (!paid || back + refund.minor > paid.minor) return false;
+      .reduce((sum, { minorUnits }) => sum + minorUnits, 0);
+    if (!paid || back + refund.minorUnits > paid.minorUnits) return false;
     const at = yield* Clock.currentTimeMillis;
     yield* store.add("refund", refund.id, refunds.write({ ...refund, at, decided: null }));
     return true;
@@ -193,8 +193,16 @@ export function pretendBank(store: Store) {
       yield* store.change("mood", "now", was, moods.write({ ...(yield* mood), ...change }));
     }),
     /** The buyer asks their bank for the money, or staff give it back in the bank's dashboard. */
-    takeBack: (payment: string, why: Refund["why"], minor: number, currency: string) =>
-      refund({ id: crypto.randomUUID(), payment, minor, currency, why, ours: false, fails: false }),
+    takeBack: (payment: string, why: Refund["why"], minorUnits: number, currency: string) =>
+      refund({
+        id: crypto.randomUUID(),
+        payment,
+        minorUnits,
+        currency,
+        why,
+        ours: false,
+        fails: false,
+      }),
     /** The buyer's bank sends a refund back that had arrived there. */
     returnRefund: (id: string) => changeRefund(id, { fails: true }),
     /** The bank says who gets the money of a dispute. */

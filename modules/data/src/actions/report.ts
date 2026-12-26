@@ -10,7 +10,7 @@ import { columnsOf, sheetName, wordsIn } from "../studio/sheets/columns.ts";
 import { toCsv } from "../studio/sheets/csv.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { referencesIn } from "../titles/references.ts";
-import { titlesOf } from "../titles/title.ts";
+import { titlesAndNames } from "../titles/title.ts";
 import { showFields } from "./fill-in.ts";
 
 const mostShown = 1000;
@@ -47,7 +47,7 @@ export const runReport = Effect.fn("reports.run")(function* ({ name }: StaffInpu
   return {
     rows: yield* showFields(report.columns, rows),
     isCut,
-    titles: yield* titlesOf(yield* (yield* Collections).forStaff, references, languages[0]),
+    titles: yield* titlesAndNames(yield* (yield* Collections).forStaff, references, languages[0]),
   };
 });
 

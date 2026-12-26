@@ -95,6 +95,8 @@ export const en = {
   "alert.triesAgain": "Pakshi tries again.",
   "alert.anotherWay":
     "Give it back another way, for example by bank transfer, and then say at the payment that it's done.",
+  "alert.refund_unseen":
+    "Money has to go back to the buyer, and that needs somebody. Whoever sees money finds it under Payments.",
   "alert.refund_unclear":
     "{amount} should go back, and Pakshi can't tell whether it did. It keeps looking.",
   "alert.refund_short":
@@ -160,15 +162,27 @@ export const en = {
     "Which one was it at {provider}? If it was the marked one, the buyer still has to get the other one.",
   "refund.answered": "Somebody has answered this already.",
   "email.paid": "Receipt",
+  "email.paidWhen": "When a payment arrives, also each time that a subscription is renewed.",
   "email.free": "Receipt for something that costs nothing",
+  "email.freeWhen": "When a subscription starts that costs nothing at first.",
   "email.starts_later": "A subscription starts later",
+  "email.starts_laterWhen":
+    "When somebody buys a subscription that begins after the one that they have.",
   "email.back": "Money goes back",
+  "email.backWhen": "When you give money back.",
   "email.disputed": "The bank took the money back",
+  "email.disputedWhen": "When the bank of a buyer takes a payment back.",
   "email.late": "Paid too late, all goes back",
+  "email.lateWhen":
+    "When money arrives for something that is sold out or gone. All of it goes back.",
   "email.failed": "A payment didn't work",
+  "email.failedWhen": "When the bank refuses a payment, such as for a renewal.",
   "email.to_pay": "Time to pay",
+  "email.to_payWhen": "When a renewal is due and the buyer has to approve it.",
   "email.stopped": "A subscription was stopped",
+  "email.stoppedWhen": "When somebody stops their subscription.",
   "email.over": "A subscription has ended",
+  "email.overWhen": "When a subscription ends because nobody paid.",
   "value.title": "What was bought",
   "value.amount": "Amount",
   "value.paidOn": "Day of the payment",

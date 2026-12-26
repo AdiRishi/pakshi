@@ -197,7 +197,7 @@ function moneyOf(payment: KitepayPayment): MoneyAnswer {
     case "paid":
       return {
         state: "paid",
-        amount: { minor: cents, currency },
+        amount: { minorUnits: cents, currency },
         at: new Date(paidAt),
         reference,
         method: card && { reference: card.token, label: `Card ${card.lastDigits}` },
@@ -215,7 +215,7 @@ function refundOf({ status, cents, currency, doneAt, reason }: KitepayRefund): R
     case "pending":
       return { state: "processing" };
     case "done":
-      return { state: "done", amount: { minor: cents, currency }, at: new Date(doneAt) };
+      return { state: "done", amount: { minorUnits: cents, currency }, at: new Date(doneAt) };
     case "failed":
       return { state: "failed", because: reason };
     default:
@@ -244,7 +244,7 @@ export const kitepay = definePaymentProvider({
 
   async open({ id, amount, lines, buyer, returnUrl, expiresAt, agreement }, { KITEPAY_KEY }) {
     const response = await call(KITEPAY_KEY, "PUT", `payments/${id}`, {
-      cents: amount.minor,
+      cents: amount.minorUnits,
       currency: amount.currency,
       title: lines.map(({ title }) => title).join(", "),
       email: buyer.email,
@@ -270,7 +270,7 @@ export const kitepay = definePaymentProvider({
     savesForNothing: true,
     async charge({ id, amount, method, description }, { KITEPAY_KEY }) {
       const response = await call(KITEPAY_KEY, "PUT", `charges/${id}`, {
-        cents: amount.minor,
+        cents: amount.minorUnits,
         currency: amount.currency,
         cardToken: method.reference,
         title: description,
@@ -289,7 +289,7 @@ export const kitepay = definePaymentProvider({
     async make({ id, payment, amount }, { KITEPAY_KEY }) {
       const response = await call(KITEPAY_KEY, "PUT", `refunds/${id}`, {
         payment,
-        cents: amount.minor,
+        cents: amount.minorUnits,
         currency: amount.currency,
       });
       if (response.status === 422) return { refused: await response.text() };
@@ -318,7 +318,7 @@ export const kitepay = definePaymentProvider({
       .map(({ id, number, kind, cents, currency, doneAt, winner }) => ({
         id: id ?? number,
         why: kind,
-        amount: { minor: cents, currency },
+        amount: { minorUnits: cents, currency },
         at: new Date(doneAt),
         decided: winner && (winner === "merchant" ? "won" : "lost"),
       }));
@@ -491,8 +491,8 @@ testPaymentProvider(kitepay, {
     KITEPAY_NOTICES: "right-notices",
   },
   amounts: [
-    { currency: "MUR", minor: 1999, asked: "1999" },
-    { currency: "EUR", minor: 500, asked: "500" },
+    { currency: "MUR", minorUnits: 1999, asked: "1999" },
+    { currency: "EUR", minorUnits: 500, asked: "500" },
   ],
 });
 ```
