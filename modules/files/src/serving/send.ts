@@ -40,7 +40,7 @@ interface Asked {
 
 /** Answers with a file, or with the part or the smaller copy of it that a browser asks for. */
 export function sendFile(storage: Kept, file: File, { width, isPublic, headers }: Asked) {
-  const lasting = isPublic ? publicFile : "private, no-store";
+  const lasting = isPublic ? publicFile : "private, no-cache";
   /** The Worker in front of the site's object sends the bytes that `more` names. */
   const respond = (status: number, more: Record<string, string>) =>
     HttpServerResponse.raw(

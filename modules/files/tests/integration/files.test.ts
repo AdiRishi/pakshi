@@ -46,6 +46,28 @@ async function phonePhoto(place: string) {
   return new File([jpeg.slice(0, 2), segment, jpeg.slice(2)], "IMG_1.jpg", { type: "image/jpeg" });
 }
 
+it.each([
+  ["public", "public, max-age=3600, stale-while-revalidate=604800"],
+  ["private", "private, no-cache"],
+] as const)(
+  "lets a browser revalidate a %s picture without downloading it again",
+  async (access, policy) => {
+    const asha = site.browser({ guest: "asha" });
+    const file = await asha.describe(await asha.save(png(), image), access);
+    assert(file);
+    const first = await asha.open(file.url);
+    expect(first.status).toBe(200);
+    expect(first.headers.get("Cache-Control")).toBe(policy);
+    const tag = first.headers.get("ETag");
+    assert(tag);
+    const checked = await asha.open(file.url, { "If-None-Match": tag });
+    expect(checked.status).toBe(304);
+    expect(checked.body).toBeNull();
+    expect(checked.headers.get("ETag")).toBe(tag);
+    expect(checked.headers.get("Cache-Control")).toBe(policy);
+  },
+);
+
 it("opens a private file for a day, and only in the browser that asked", async () => {
   const asha = site.browser({ guest: "asha" });
   const id = await asha.save(png(), image);
@@ -53,7 +75,8 @@ it("opens a private file for a day, and only in the browser that asked", async (
   assert(file);
   const opened = await asha.open(file.url);
   expect(opened.status).toBe(200);
-  expect(opened.headers.get("Cache-Control")).toBe("private, no-store");
+  const tag = opened.headers.get("ETag");
+  assert(tag);
   // She keeps her page open while she signs in.
   expect((await site.browser({ guest: "asha", session: "new" }).open(file.url)).status).toBe(200);
 
@@ -64,7 +87,7 @@ it("opens a private file for a day, and only in the browser that asked", async (
   vi.setSystemTime(new Date("2027-05-02T09:59:59Z"));
   expect((await asha.open(file.url)).status).toBe(200);
   vi.setSystemTime(new Date("2027-05-02T10:00:00Z"));
-  expect((await asha.open(file.url)).status).toBe(403);
+  expect((await asha.open(file.url, { "If-None-Match": tag })).status).toBe(403);
 });
 
 it("opens a private file for the member of staff who asked", async () => {
@@ -166,7 +189,9 @@ it("serves a public file without its bucket until staff delete it", async () => 
   await env.FILES.delete(`files/${id}`);
   const second = await visitor.open(file.url);
   expect(new TextDecoder().decode(await second.bytes())).toBe("Open at dawn");
-  expect(second.headers.get("Cache-Control")).toContain("no-cache");
+  expect(second.headers.get("Cache-Control")).toBe(
+    "public, max-age=3600, stale-while-revalidate=604800",
+  );
   await site.delete(id);
   expect((await visitor.open(file.url)).status).toBe(404);
 });

@@ -36,7 +36,7 @@ export const storedBody = (body: StoredBody) => ({
   [header]: Schema.encodeSync(StoredBody)(body),
 });
 
-export const publicFile = "public, no-cache";
+export const publicFile = "public, max-age=3600, stale-while-revalidate=604800";
 
 interface Serving {
   readonly bucket: R2Bucket;
