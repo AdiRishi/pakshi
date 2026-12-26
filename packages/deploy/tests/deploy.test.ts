@@ -411,6 +411,14 @@ it("only takes and deletes what is Pakshi's", async () => {
   expect([...account.buckets]).toEqual(["shop"]);
 });
 
+it("puts a site online under the name of one that was deleted", async () => {
+  const shop = openShop();
+  await shop.deploy(withSearch("one"));
+  await shop.destroy();
+  await shop.deploy(withSearch("two"));
+  expect(await shop.page()).toEqual(online("two", 1));
+});
+
 it("deletes a site whose webhook stays at the payment provider, and says so", async () => {
   const webhook = {
     provider: "Stripe",

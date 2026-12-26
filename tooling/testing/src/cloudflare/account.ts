@@ -175,6 +175,7 @@ export function fakeAccount() {
   /** The files of all buckets, by the name of the bucket, a slash and the key. */
   const files = new Map<string, Uint8Array>();
   const indexes = new Map<string, { mark: string; filters: Set<string> }>();
+  const deletedIndexes = new Set<string>();
   /** The Worker that has the class of each one. */
   const workflows = new Map<string, string>();
   const domains = new Map<string, string>();
@@ -442,8 +443,14 @@ export function fakeAccount() {
       return answer({ name: made.name });
     }
     const index = indexes.get(name);
-    if (!index) return refuse(404, 3000, "vectorize.index.not_found");
-    if (method === "DELETE") indexes.delete(name);
+    if (!index)
+      return deletedIndexes.has(name)
+        ? refuse(410, 3005, "vectorize.index.deleted")
+        : refuse(404, 3000, "vectorize.index.not_found");
+    if (method === "DELETE") {
+      indexes.delete(name);
+      deletedIndexes.add(name);
+    }
     if (method === "GET" && part === undefined) return answer({ name, description: index.mark });
     if (part === "list")
       return answer({
