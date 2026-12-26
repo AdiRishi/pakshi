@@ -125,6 +125,7 @@ A **query** reads what a page shows. An **action** does what a button or a form 
 
 ## Rules that cost people time
 
+- **Start reads together that don't need each other.** The records of a site are in one place, and each read is a trip there: about 300 ms for a visitor on the other side of the world. `const [classes, teachers] = await Promise.all([site.data.classes.all(), site.data.teachers.all()])` takes one trip, and two lines with `await` take two. `site.accounts.current()` takes one trip for each page that somebody signed in opens, and none for everybody else.
 - **If TypeScript doesn't know the address of a new page,** run `npm run check`. It writes `src/routeTree.gen.ts` first. In a shell, quote a file name with a `$` in it.
 - **Use `site` only in server code.** That is `run` of a query or an action, a server route, or a file in `src/handlers`. In a loader or a component, `npm run build` stops, and `npm run dev` shows the error in the browser.
 - **Keep other code out of a file with queries and actions.** The browser gets such a file with nothing in it but the queries and actions, so a page can't import anything else from it. The build stops and names what the page wants. Move that to another file, such as `src/shared.ts`. Types can stay.

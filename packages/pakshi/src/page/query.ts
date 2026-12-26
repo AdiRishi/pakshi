@@ -59,7 +59,7 @@ export function query(written: Written | Run) {
         console.warn(`${known.name ?? "A query"} got an input that doesn't fit. ${error.message}`);
       throw notFound();
     });
-    const account = signedIn ? await whoIsHere(context) : undefined;
+    const account = signedIn ? await runAs("query", () => whoIsHere(context)) : undefined;
     if (account === null) throw signInRedirect(context, signInPath(context.site.definition));
     const heads: Seo[] = [];
     // SAFETY: The input was read by the fields that the type of `run` comes from.
