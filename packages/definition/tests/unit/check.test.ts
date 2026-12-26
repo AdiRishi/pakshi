@@ -13,7 +13,7 @@ const siteOf = (
   collections: SiteDefinition["collections"],
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 3,
+  format: 4,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en-GB"],
@@ -81,6 +81,20 @@ it.each<[string, SiteDefinition, string]>([
     "shirts.size has changeNeeds, and only a field of accounts can. Remove it.",
   ],
   [
+    "a field of content that staff couldn't write, though only they write content",
+    siteOf({ news: { made: "content", fields: { score: { kind: "number", staff: "hidden" } } } }),
+    'news.score has staff: "hidden", and only staff write this, so nobody could fill it in. Keep it in a collection made with records().',
+  ],
+  [
+    "a value in a list that staff would lose when they save the list",
+    siteOf({
+      shirts: records({
+        sizes: { kind: "list", fields: { name: text, cost: { kind: "number", staff: "hidden" } } },
+      }),
+    }),
+    "shirts.sizes.cost is hidden from staff inside a list, and staff save that as a whole, so its value would be lost. Put the field beside it.",
+  ],
+  [
     "a new field with the name that another one had",
     siteOf({
       shirts: records({ cost: { ...text, renamedFrom: "price" }, price: { kind: "number" } }),
@@ -104,8 +118,8 @@ it.each<[string, SiteDefinition, string]>([
   ],
   [
     "records that all wait for staff",
-    siteOf({ parcels: { ...records({ name: text }), waiting: {} } }),
-    `The waiting of parcels is empty, so every record would wait for staff forever. Name what is still to be done, as in waiting: { status: "New" }.`,
+    siteOf({ parcels: { ...records({ name: text }), todo: {} } }),
+    `The todo of parcels is empty, so staff would have something to do with every record forever. Name what is still to be done, as in todo: { status: "New" }.`,
   ],
   [
     "a reference to nothing",

@@ -12,7 +12,6 @@ import { Crash } from "./shell/crash.tsx";
 import { elsewhereRoute, rootRoute, shellRoute, signOutRoute } from "./shell/route.ts";
 import { shopRoute } from "./shop/routes.ts";
 import { invitationRoute, newPasswordRoute } from "./sign-in/routes.ts";
-import { teamRoute } from "./team/routes.ts";
 
 /** One line for each part of Studio. Its route says what it adds to the menu, in this order. */
 const routeTree = rootRoute.addChildren([
@@ -26,7 +25,6 @@ const routeTree = rootRoute.addChildren([
     moneyRoute,
     peopleRoute,
     reportsRoute,
-    teamRoute,
     settingsRoute,
     meRoute,
     signOutRoute,

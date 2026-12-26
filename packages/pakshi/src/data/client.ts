@@ -1,5 +1,4 @@
 import type { Change } from "@repo/data/contract";
-import type { CollectionDefinition } from "@repo/definition";
 import { otherNames, refuseToRun, type Value, type ValueObject } from "@repo/module/site";
 
 import { requireVisitor } from "../calling/context.ts";
@@ -136,29 +135,16 @@ function readsOf(scope: Scope, name: string, mine: boolean) {
 }
 
 function singleClient(scope: Scope, name: string) {
-  const { fields, fullName } = collectionOf(scope, name);
+  const { fullName } = collectionOf(scope, name);
   return {
-    async get(options: ReadOptions = {}) {
-      const entry = await scope.ask("data.get", {
+    get: async (options: ReadOptions = {}) =>
+      scope.ask("data.get", {
         ...reading(scope, name, false, options),
         ...shaping(options),
         by: { id: fullName },
-      });
-      if (entry) return entry;
-      const missing = Object.keys(fields).find((field) => !readsWithoutStaff(fields[field]));
-      throw new Error(
-        `Nobody has published ${name} yet${missing ? `, and ${missing} has no default` : ""}. Publish it in Studio.`,
-      );
-    },
+      }),
   };
 }
-
-/** Whether a field has a value before anybody wrote one. */
-const readsWithoutStaff = (field: CollectionDefinition["fields"][string] | undefined) =>
-  !field ||
-  field.kind === "boolean" ||
-  ("optional" in field && field.optional === true) ||
-  ("default" in field && field.default !== undefined);
 
 function leftOf(scope: Scope, name: string) {
   const { capacity, fields, fullName } = collectionOf(scope, name);

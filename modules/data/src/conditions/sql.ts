@@ -52,7 +52,7 @@ const asText: TestWriter = {
   has: (list, value) => `instr(${list}, ${literal(JSON.stringify(value))}) > 0`,
 };
 
-/** A filter of the definition itself, such as `when` in a capacity. */
+/** A filter of the definition itself, such as `where` in a capacity. */
 export const conditionOf = (collection: Collection, where: Where, alias: string) =>
   allOf(
     conditionsOf(testsOf(collection, where), (name) => valueOf(collection, name, alias), asText),

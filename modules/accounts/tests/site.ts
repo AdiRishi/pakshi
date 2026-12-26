@@ -50,7 +50,7 @@ const definitionWith = (
   accounts: Partial<Accounts> = {},
   site: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 3,
+  format: 4,
   name: "Tom & <Asha>",
   timeZone: "Asia/Kolkata",
   languages: ["en-GB", "fr"],

@@ -19,10 +19,11 @@ export async function startCourse(slug: string) {
 
 export async function startMembership() {
   await site.accounts.require();
-  const membership = await site.data.membership.get();
+  const { title, pricePerYear } = await site.data.membership.get();
+  if (!title || !pricePerYear) throw new Error("Nobody has published the membership yet.");
   return site.payments.start({
-    title: membership.title,
-    amount: membership.pricePerYear,
+    title,
+    amount: pricePerYear,
     every: "year",
     opens: { courses: "all" },
     returnTo: "/account",

@@ -98,9 +98,11 @@ type TakenFields<F, Names> = {
 type AccountFields<F> = {
   readonly [K in keyof F]: K extends keyof Account
     ? Problem<Taken<Pick<F, K>, keyof Account>>
-    : F[K] extends { readOnly: true; optional: false; hasDefault: false }
-      ? Problem<`A new account has no ${K & string} yet, and visitors can't set it. Give it a default or optional: true.`>
-      : F[K];
+    : F[K] extends { staff: "read" | "hidden" }
+      ? Problem<`Staff change what the site keeps about a person. Remove staff from ${K & string}. To leave a field to some of them, use changeNeeds.`>
+      : F[K] extends { visitor: "read" | "hidden"; optional: false; hasDefault: false }
+        ? Problem<`A new account has no ${K & string} yet, and visitors can't set it. Give it a default or optional: true.`>
+        : F[K];
 };
 /** Search looks in what staff published. */
 type SearchProblems<D, X> = {

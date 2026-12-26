@@ -22,7 +22,7 @@ const runtime = await startLocalRuntime({
 afterAll(() => runtime.stop());
 
 const definition: SiteDefinition = {
-  format: 3,
+  format: 4,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],

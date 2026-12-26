@@ -40,7 +40,7 @@ export const readRecords = Effect.fnUntraced(function* (collection: Collection, 
 });
 
 export const listRecords = Effect.fn("records.list")(function* (input: StaffInput<"records.list">) {
-  const collection = yield* findForRecords(input.collection);
+  const { seen: collection } = yield* findForRecords(input.collection);
   const limit = yield* checkLimit(input.limit);
   const { rows, nextCursor } = yield* readRecords(collection, { ...input, limit });
   const { records, titles } = yield* showRecords(collection, rows, false);

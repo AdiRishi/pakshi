@@ -3,13 +3,14 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
-import { ask } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { deliveriesQuery } from "./delivery/data.ts";
 import { words as deliveryWords } from "./delivery/words.ts";
 import { useSettingsPages } from "./pages.ts";
+import { rolesQuery, teamQuery } from "./team/data.ts";
+import { words as teamWords } from "./team/words.ts";
 import { words } from "./words.ts";
 
 interface Line {
@@ -28,6 +29,7 @@ export function SettingsPage() {
     delivery: useDelivery(has("delivery")),
     emails: team.emails,
     team: team.people,
+    roles: useRoles(has("roles")),
     website: useWebsite(),
   };
   return (
@@ -86,7 +88,7 @@ function useDelivery(enabled: boolean): Line {
 function useTeam(enabled: boolean): Record<"people" | "emails", Line> {
   const { howMany, getEmails, nobodyGets } = useWords(words);
   const few = useFew();
-  const { data } = useQuery({ ...ask("staff.list", {}), enabled });
+  const { data } = useQuery({ ...teamQuery, enabled });
   if (!data) return { people: {}, emails: {} };
   const reached = data.members.filter((member) => member.getsEmails).map(({ name }) => name);
   return {
@@ -94,6 +96,16 @@ function useTeam(enabled: boolean): Record<"people" | "emails", Line> {
     emails: reached.length
       ? { detail: getEmails(few(reached), reached.length) }
       : { end: <Mark tone="waiting">{nobodyGets}</Mark> },
+  };
+}
+
+function useRoles(enabled: boolean): Line {
+  const { lostShort } = useWords(teamWords);
+  const few = useFew();
+  const { data } = useQuery({ ...rolesQuery, enabled });
+  return {
+    detail: data && few(data.roles.map(({ label }) => label)),
+    end: data?.roles.some(({ lost }) => lost.length) && <Mark tone="waiting">{lostShort}</Mark>,
   };
 }
 

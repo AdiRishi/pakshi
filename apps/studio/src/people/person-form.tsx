@@ -19,7 +19,7 @@ import { personQuery, refreshPeople, type Person } from "./data.ts";
 type Accounts = NonNullable<Site["accounts"]>;
 
 /**
- * The name and the site's own fields. `readOnly` is about the person, so staff can change those too.
+ * The name and the site's own fields. `visitor` is about the person, so staff can change those too.
  * Only `changeNeeds` keeps one from somebody on the staff.
  */
 function useFields({ fields }: Accounts): Fields {
@@ -30,7 +30,8 @@ function useFields({ fields }: Accounts): Fields {
     ...Object.fromEntries(
       Object.entries(fields).map(([name, field]) => {
         const needed = "changeNeeds" in field ? field.changeNeeds : undefined;
-        return [name, { ...field, readOnly: needed !== undefined && !can(needed) }];
+        const mayChange = needed === undefined || can(needed);
+        return [name, { ...field, staff: mayChange ? "edit" : "read" }];
       }),
     ),
   };

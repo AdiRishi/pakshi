@@ -48,6 +48,7 @@ export const joinClub = createServerFn({ method: "POST" })
       friend: { month: prices.friendMonth, year: prices.friendYear },
       patron: { month: prices.patronMonth, year: prices.patronYear },
     }[plan][every];
+    if (!amount) throw new Error("Nobody has published the prices yet.");
     const { url } = await site.payments.start({
       title: plan === "friend" ? "Friend of the club" : "Patron",
       amount,

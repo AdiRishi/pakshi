@@ -15,7 +15,11 @@ const site = defineSite({
   },
   data: {
     songs: content({ fields: { title: field.text() } }),
-    absences: records({ owned: true, fields: { evening: field.date() } }),
+    absences: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: { evening: field.date() },
+    }),
     scores: records({
       label: "Borrowed scores",
       owned: true,
@@ -29,6 +33,12 @@ const site = defineSite({
       fields: { name: field.text() },
     }),
     rehearsals: records({ fields: { roomId: field.reference({ to: "rooms" }) } }),
+    fees: records({
+      label: "Fees",
+      owned: true,
+      whenAccountDeleted: "keep",
+      fields: { term: field.text() },
+    }),
   },
 });
 const local = await startTestSite(site);
@@ -97,6 +107,20 @@ it("keeps an account only while others need what it has", async () => {
   );
   await host.run(() => site.data.rehearsals.delete(rehearsal.id));
   expect((await deleteAccount(host)).status).toBe(303);
+});
+
+it("keeps what the business must keep when an account goes, without its owner", async () => {
+  const mira = await local.visitor({ email: "mira@choir.example", voice: "soprano" });
+  const other = await local.visitor({ email: "omar@choir.example", voice: "tenor" });
+  const { id } = await mira.run(() => site.data.fees.mine.create({ term: "Spring 2027" }));
+
+  expect((await deleteAccount(mira)).status).toBe(303);
+  await other.run(async () => {
+    expect(await site.data.fees.get(id)).toMatchObject({ term: "Spring 2027", accountId: null });
+    expect((await site.data.fees.mine.list()).items).toEqual([]);
+    expect((await site.data.fees.list({ where: { accountId: null } })).items).toHaveLength(1);
+  });
+  await deleteAccount(other);
 });
 
 it("finds the accounts that want letters, and knows from which country somebody comes", async () => {

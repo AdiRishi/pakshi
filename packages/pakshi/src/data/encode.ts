@@ -190,7 +190,7 @@ function encodeTest(name: string, value: Value): Json {
   return isMoney(test) ? wireMoney(test.minor, test.currency) : encodeFilter(name, test);
 }
 
-/** Writes a `where`, an `if` or a `when`. `name` is the collection. */
+/** Writes a `where`, an `if` or the `when` of a button. `name` is the collection. */
 export const encodeFilter = (name: string, filter: ValueObject): JsonObject =>
   Object.fromEntries(
     Object.entries(filter).map(([field, value]) => [field, encodeTest(`${name}.${field}`, value)]),

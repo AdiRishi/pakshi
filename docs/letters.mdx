@@ -24,6 +24,7 @@ export const site = defineSite({
     /** One for each account, for the link in the emails. */
     letterLinks: records({
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "hidden",
       fields: { link: field.privateLink({ path: "/letters/$token" }) },
       unique: [["accountId"]],

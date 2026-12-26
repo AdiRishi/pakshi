@@ -15,11 +15,14 @@ import { readersClock, titleColumn, titleReader, titlesOf } from "../../titles/t
 
 /** What `showRecords` needs of a row `e`. */
 export const recordColumns = Effect.fnUntraced(function* (collection: Collection, whole: boolean) {
-  const collections = yield* (yield* Collections).all;
+  const { all, forStaff } = yield* Collections;
+  const collections = yield* forStaff;
+  // Whether a button fits is the site's own filter, which may look at what staff don't see.
+  const asWritten = (yield* all).get(collection.name) ?? collection;
   const { handlers, languages } = (yield* Call).release.definition;
   return `${columnsOf(collection, "e", whole)}, e.deleted_at,
     ${titleColumn(collections, collection, "e", languages[0])} AS title,
-    CASE WHEN e.deleted_at IS NULL THEN ${fittingColumn(collection, handlers, "e")} END AS fitting`;
+    CASE WHEN e.deleted_at IS NULL THEN ${fittingColumn(asWritten, handlers, "e")} END AS fitting`;
 });
 
 const readName = Schema.decodeUnknownOption(Schema.String);
@@ -33,7 +36,7 @@ export const showRecords = Effect.fnUntraced(function* (
   whole: boolean,
 ) {
   const { languages } = (yield* Call).release.definition;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* (yield* Collections).forStaff;
   const readTitle = titleReader(collections, collection, yield* readersClock);
   const fields = fieldsOf(collection.definition);
   const all = rows.map((row) => ({ row, stored: storedIn(collection, row) }));

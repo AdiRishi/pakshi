@@ -26,7 +26,11 @@ const site = defineSite({
         }),
       },
     }),
-    readers: records({ owned: true, fields: { paper: field.text() } }),
+    readers: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: { paper: field.text() },
+    }),
     tips: form({
       fields: {
         message: field.text(),

@@ -33,6 +33,7 @@ export const site = defineSite({
     }),
     bookings: records({
       owned: true,
+      whenAccountDeleted: "delete",
       fields: { classId: field.reference({ to: "classes" }) },
       unique: [["accountId", "classId"]],
       capacity: { max: { classId: "places" } },

@@ -53,7 +53,7 @@ export function useFieldColumns<Row extends FieldRow>({
 }: Options) {
   const text = useWords(words);
   const describe = useDescribe();
-  const { made, title, fields, columns, waiting } = collection;
+  const { made, title, fields, columns, todo } = collection;
   const isForm = made === "form";
   const isSortable = (name: string) => !isInOneOrder && canSort(collection, name);
 
@@ -81,7 +81,7 @@ export function useFieldColumns<Row extends FieldRow>({
     }
     const said = describe(field, value, titles);
     if (name !== main || !said) return said;
-    return <Mark tone={waiting?.[name] === value ? "waiting" : "neutral"}>{said}</Mark>;
+    return <Mark tone={todo?.[name] === value ? "waiting" : "neutral"}>{said}</Mark>;
   };
 
   const shown = order.flatMap((name, at): Column<Row>[] => {

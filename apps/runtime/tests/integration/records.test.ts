@@ -1,5 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
+import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import {
@@ -26,7 +28,7 @@ const desk: SiteDefinition = siteOf({
         day: { kind: "date" },
         paid: { kind: "money", currency: "GBP" },
         classId: { kind: "reference", to: "classes", optional: true },
-        source: { kind: "text", readOnly: true, default: "Studio" },
+        source: { kind: "text", staff: "read", default: "Studio" },
       },
       capacity: [{ max: 2, per: ["day"] }],
     },
@@ -41,9 +43,18 @@ const desk: SiteDefinition = siteOf({
           default: "Needs a yes",
         },
       },
-      waiting: { status: "Needs a yes" },
+      todo: { status: "Needs a yes" },
     },
     votes: { made: "records", fields: { vote: { kind: "text" } }, staff: "read" },
+    visits: {
+      made: "records",
+      label: "Visits",
+      fields: {
+        family: { kind: "text" },
+        // What a social worker told the site, which the desk must not read.
+        concern: { kind: "text", staff: "hidden", optional: true },
+      },
+    },
     secrets: { made: "records", fields: { token: { kind: "text" } }, staff: "hidden" },
     enquiries: {
       made: "form",
@@ -54,6 +65,8 @@ const desk: SiteDefinition = siteOf({
         people: { kind: "number", min: 1, optional: true },
         arrives: { kind: "datetime", optional: true },
         photo: { kind: "image", optional: true },
+        // What the visitor tells the site alone, such as why they need help.
+        reason: { kind: "text", staff: "hidden", optional: true },
       },
       staffQuestions: true,
       notify: ["desk@site.example", "not an address"],
@@ -80,6 +93,14 @@ const desk: SiteDefinition = siteOf({
         needs: "bookings.edit",
         when: { day: { gte: "2027-01-01" } },
         input: { day: { kind: "date" } },
+      },
+      {
+        collection: "visits",
+        name: "tell",
+        label: "Tell the desk",
+        needs: "visits.edit",
+        when: { concern: { not: null } },
+        input: {},
       },
     ],
     reports: [
@@ -272,6 +293,93 @@ it("stops programs, and says so to a person that it takes for one", async () => 
   expect(await elsewhere.json()).toEqual({ sent: true });
 });
 
+/** What the site's own code asks the Runtime, for nobody in particular. */
+async function askAsSite(call: string, input: Json) {
+  const visitor = { session: null, guest: "new", preview: null, address: null };
+  const message = {
+    call,
+    input,
+    visitor,
+    extension: null,
+    run: null,
+    pressedBy: null,
+    actor: "business",
+  };
+  const answer = await exports.default({ props: { door: "site" } }).fetch(
+    new Request("https://runtime/call", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(message),
+    }),
+  );
+  return answer.json<{ ok: Json }>();
+}
+
+it("keeps a field that the site hides from staff out of everything that Studio gets", async () => {
+  await openSite(desk);
+  const olga = await openAsOwner();
+  const id = crypto.randomUUID();
+  const values = { family: "Okafor", concern: "Asked us not to phone." };
+  const written = { change: "create", collection: "visits", mine: false, id, values };
+  await askAsSite("data.write", { changes: [written] });
+
+  const visits = { collection: "visits", show: "all" } as const;
+  const everything = JSON.stringify([
+    await olga.call("studio.open", {}),
+    await olga.call("records.list", { ...visits, ...listing }),
+    await olga.call("records.list", { ...visits, ...listing, search: "phone" }),
+    await olga.call("records.open", { collection: "visits", id }),
+    await olga.call("records.export", { ...visits, search: null, where: {}, orderBy: [] }),
+  ]);
+  expect(everything).toContain("Okafor");
+  expect(everything).not.toContain("concern");
+  expect(everything).not.toContain("phone.");
+
+  const { record } = await olga.call("records.open", { collection: "visits", id });
+  const change = { collection: "visits", id, version: record.version };
+  await expect(
+    olga.call("records.change", { ...change, values: { concern: "Nothing." } }),
+  ).rejects.toMatchObject({ problems: [{ field: "concern" }] });
+  // A guess at its name is answered like any name that no field has.
+  const refused = await Promise.allSettled(
+    ["nothing", "concern"].map((name) =>
+      olga.call("records.change", { ...change, values: { [name]: "x" } }),
+    ),
+  );
+  const [guess = "", hidden] = refused.map((one) =>
+    JSON.stringify(one.status === "rejected" && one.reason),
+  );
+  expect(hidden).toContain('"code":"invalid"');
+  expect(hidden).toBe(guess.replaceAll("nothing", "concern").replaceAll("Nothing", "Concern"));
+  await olga.call("records.change", { ...change, values: { family: "Okafor-Lee" } });
+
+  // The site's own filter and its own code read what the site wrote.
+  expect(record.actions).toEqual(["tell"]);
+  expect(
+    await olga.call("records.run_action", {
+      collection: "visits",
+      id,
+      action: "tell",
+      language: "en",
+      input: {},
+    }),
+  ).toEqual({ message: "Told the desk: Asked us not to phone." });
+
+  // An email to staff is read by a person too.
+  await submit({ name: "Ravi", email: "ravi@example.com", reason: "Lost my job in March" });
+  await settle();
+  expect(JSON.stringify(await readEmails())).not.toContain("Lost my job");
+  const { ok } = await askAsSite("data.get", {
+    collection: "visits",
+    mine: false,
+    language: null,
+    include: [],
+    withPrivate: false,
+    by: { id },
+  });
+  expect(ok).toMatchObject({ family: "Okafor-Lee", concern: "Asked us not to phone." });
+});
+
 it("exports what visitors wrote without letting Excel run it", async () => {
   await openSite(desk);
   const olga = await openAsOwner();
@@ -303,6 +411,7 @@ it("lets staff change what the site allows, and nothing that changed under their
     ["bookings", true, true],
     ["referrals", true, true],
     ["votes", false, false],
+    ["visits", true, true],
     ["enquiries", false, false],
   ]);
   await expect(

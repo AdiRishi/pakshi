@@ -55,7 +55,7 @@ const rules = {
     most: 4,
   },
   "one at a time, if it is here": {
-    rule: { max: 1, during, when: { where: "here" } },
+    rule: { max: 1, during, where: { where: "here" } },
     places: (stay) => (stay.where === "here" ? nights(stay) : []),
     amount: () => 1,
     most: 1,
@@ -262,7 +262,7 @@ it("says which of several rules is full, and what is left by one of them", async
           label: "Guests",
           capacity: [
             { name: "barn", max: 3 },
-            { name: "bus", max: 1, when: { byBus: true } },
+            { name: "bus", max: 1, where: { byBus: true } },
             { name: "tables", max: 1, per: ["tableId"] },
           ],
         },

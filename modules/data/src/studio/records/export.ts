@@ -30,7 +30,7 @@ const readEmail = Schema.decodeUnknownOption(Schema.Struct({ email: Schema.Strin
 export const exportRecords = Effect.fn("records.export")(function* (
   input: StaffInput<"records.export">,
 ) {
-  const collection = yield* findForRecords(input.collection);
+  const { seen: collection } = yield* findForRecords(input.collection);
   const { definition } = collection;
 
   const rows: SavedRow[] = [];

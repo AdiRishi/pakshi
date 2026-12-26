@@ -11,7 +11,7 @@ Studio speaks English and French. Each member of staff chooses the language in "
 
 The menu shows the pages that the site has and that the role of a person includes. Studio shortens a long menu by putting the lists that nobody has to answer under "Day to day". "Find" (Ctrl+K, or Command+K on a Mac) finds a page, a person, an order, a payment or an entry from everywhere.
 
-- **Home:** what waits for somebody, such as orders to pack, what failed, and what goes online next. A shop also has its sales here and what runs out, and before its first order the steps until it can sell. A [`single()`](./content.mdx#rules-that-cost-people-time) that the pages need and that nobody has published is here too. For records, [`waiting`](./records.mdx#say-what-waits-for-staff) says which ones need a person.
+- **Home:** what waits for somebody, such as orders to pack, what failed, and what goes online next. A shop also has its sales here and what runs out, and before its first order the steps until it can sell. A [`single()`](./content.mdx#rules-that-cost-people-time) that the pages need and that nobody has published is here too. For records, [`todo`](./records.mdx#say-what-waits-for-staff) says which ones need a person.
 - **Content:** drafts, preview, publishing, scheduling, versions, and the title and picture for search engines
 - **Lists of content:** the same table as for records, with where each entry stands. Above it stand the drafts, what has changes that visitors don't see, what is planned, and for each language what is online elsewhere and missing there.
 - **Records:** a table with search, filters for each kind of field and the columns that somebody chooses, one page for each to change it, an export, and deleted ones for 30 days. What the table shows is in its address, so staff can send it to a colleague.
@@ -26,7 +26,7 @@ The menu shows the pages that the site has and that the role of a person include
 
 ## Who may do what
 
-Each member of staff has one role, and a role is a list of permissions. Owners invite people, give them a role in **Settings**, under **Team**, and can change what a role may do. A change counts at once. What somebody can't do isn't in their Studio.
+Each member of staff has one role, and a role is a list of permissions. Owners invite people and give them a role in **Settings**, under **Team**. Under **Roles** they change what a role may do, or make a new one from one that is there. They tick sentences such as "Pack and send orders", and the menu that the role gets stands beside them. A change counts at once. What somebody can't do isn't in their Studio.
 
 These roles are there from the start, if the site has what they are for:
 
@@ -34,7 +34,7 @@ These roles are there from the start, if the site has what they are for:
 | --- | --- |
 | Owner | Everything, also the team and the settings |
 | Manager | Everything except change the team and the settings |
-| Packer, with a shop | Pack and send orders, and count stock. No amounts. |
+| Packer, with a shop | Pack and send orders, see products and count their stock. No amounts. |
 | Editor | Write and publish content and products. No amounts, no records and no messages. |
 | Writer | The same as an editor, as drafts that somebody else publishes |
 | Bookkeeper, with payments | See payments and orders, and change nothing |
@@ -60,7 +60,7 @@ export const site = defineSite({
 
 - **The name of a permission is a collection and a verb:** `lessons.read` and `lessons.edit`, and `news.publish` for content. `website.read`, `website.edit` and `website.publish` are all content together, also what you add later.
 - **Pakshi's own parts have these:** `people.read` and `.edit`, `payments.read`, `.record` and `.refund`, `orders.read`, `.fulfil` and `.edit`, `products.read`, `.edit` and `.publish`, `prices.edit`, `stock.edit` and `settings.edit`. Only an owner has `staff.edit`, for the team and its roles.
-- **Some come with others.** Whoever has `lessons.edit` has `lessons.read` too.
+- **Some come with others.** Whoever has `lessons.edit` has `lessons.read` too. `stock.edit` comes with `products.read`, because the page for stock lists the products.
 - **Without `payments.read` somebody sees no amount,** in orders, records, reports and downloads. A text that names an amount still shows it. A site without `payments` shows its prices to all staff.
 - **Whoever can edit a product changes its prices only with `prices.edit`.** Without it they still write texts, add sizes and choose pictures. A new size then has no price until somebody else writes it, and a size that has a price stays.
 - **A collection that you take out of the site leaves the roles too.** An owner sees in Studio which roles lost something. If a collection with that name comes back, also through a rollback, the owner has to add it to the role again. A role that nobody changed in Studio always has what your code says.
@@ -106,7 +106,7 @@ export const site = defineSite({
         classId: field.reference({ to: "classes", label: "Class" }),
         name: field.text(),
         email: field.text({ format: "email" }),
-        came: field.boolean({ readOnly: true }),
+        came: field.boolean({ staff: "read" }),
       },
       capacity: { max: { classId: "places" } },
     }),
@@ -228,7 +228,7 @@ It shows up to 1,000 rows. **Download** gives all of them as a file for Excel, w
 ## Rules that cost people time
 
 - **Write `label` and `help` for people who never see the code.** Without a `label`, Studio makes one out of the name.
-- **Staff can edit records directly,** and no code of yours runs then. Set `readOnly: true` on a field that only a button may change, or `staff: "read"` on the whole collection. The page of such a record then leaves out what is empty.
+- **Staff can edit records directly,** and no code of yours runs then. Set `staff: "read"` on a field that only a button may change, or on the whole collection. The page of such a record then leaves out what is empty.
 - **Work that can fail halfway goes in the right order.** Do first what may be repeated, and save last, so that the button is still there.
 - **`record` has the private fields too.** It is for staff.
 
@@ -241,4 +241,4 @@ It shows up to 1,000 rows. **Download** gives all of them as a file for Excel, w
 | `needs of the button move has "booking.edit", and this site has no such permission` | Use the name of the collection, as in `"bookings.edit"`. |
 | `"orders" is the name of a part of Pakshi` | A collection can't have the name of one of Pakshi's parts, because their permissions would be the same. Choose another one. |
 | `There is no "date" to filter by` | `when` uses the fields of the collection. |
-| `Staff can't fill in came when they add a record` | A `readOnly` field needs a default, `optional: true`, or `staff: "read"` on the collection. |
+| `Staff can't fill in came when they add a record` | A field with `staff: "read"` or `"hidden"` needs a default, `optional: true`, or `staff: "read"` on the collection. |

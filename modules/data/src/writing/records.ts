@@ -10,6 +10,8 @@ import type { Statement } from "effect/sql/Statement";
 
 import type { Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
+import type { Collection } from "../schema/layout.ts";
+import { identifier } from "../schema/text.ts";
 import type { Change, NewRecord } from "./changes.ts";
 import { useFiles } from "./files.ts";
 import { describe, find, goingWith, type FoundRecord, type RecordName } from "./looking.ts";
@@ -84,7 +86,7 @@ export class Records extends Context.Service<
     /**
      * The same for everything that belongs to an account. The batch is refused while a collection
      * with `whenAccountDeleted: "refuse"` has something of it, and while others still need what goes
-     * with one that has "refuseIfUsed".
+     * with one that has "refuseIfUsed". The records of one with "keep" stay, and lose their owner.
      */
     readonly deleteAllOf: (accountId: string) => Statements;
   }
@@ -157,23 +159,35 @@ export class Records extends Context.Service<
         const collections = yield* (yield* Collections).all;
         const target = { where: { text: "e.account_id = ?", values: [accountId] }, account: null };
         const owned = [...collections.values()].filter(({ definition }) => definition.owned);
-        const rules = accountRules(owned, accountId).map(yield* toStatement);
-        const deletions = yield* build(
-          owned.map((collection): Change => {
-            return {
-              change: "delete",
-              collection,
-              target,
-              condition: null,
-              mayBeGone: true,
-              // A person can delete their account whatever points at it, unless the site says so.
-              evenIfUsed: collection.definition.whenAccountDeleted !== "refuseIfUsed",
-              forever: false,
-            };
+        const run = yield* toStatement;
+        const rules = accountRules(owned, accountId).map(run);
+        const isKept = ({ definition }: Collection) => definition.whenAccountDeleted === "keep";
+        const now = yield* Clock.currentTimeMillis;
+        const left = owned.filter(isKept).map(({ table }) =>
+          run({
+            text: `UPDATE ${identifier(table)} SET account_id = NULL, version = ?, updated_at = ?
+              WHERE account_id = ?`,
+            values: [crypto.randomUUID(), now, accountId],
           }),
+        );
+        const deletions = yield* build(
+          owned
+            .filter((collection) => !isKept(collection))
+            .map((collection): Change => {
+              return {
+                change: "delete",
+                collection,
+                target,
+                condition: null,
+                mayBeGone: true,
+                // A person can delete their account whatever points at it, unless the site says so.
+                evenIfUsed: collection.definition.whenAccountDeleted !== "refuseIfUsed",
+                forever: false,
+              };
+            }),
           "account",
         );
-        return [...rules, ...deletions];
+        return [...rules, ...left, ...deletions];
       });
 
       return Records.of({

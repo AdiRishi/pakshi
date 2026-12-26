@@ -13,6 +13,7 @@ export const isPageHere = {
   delivery: ({ site, can }: PageContext) => site.shop !== null && can("settings.edit"),
   emails: ({ can }: PageContext) => can("staff.edit"),
   team: ({ can }: PageContext) => can("staff.edit"),
+  roles: ({ can }: PageContext) => can("staff.edit"),
   website: ({ can }: PageContext) => can("settings.edit"),
 };
 type SettingsPage = keyof typeof isPageHere;
@@ -21,10 +22,11 @@ const links = {
   payments: { to: "/settings/payments" },
   delivery: { to: "/settings/delivery" },
   emails: { to: "/settings/emails" },
-  team: { to: "/team" },
+  team: { to: "/settings/team" },
+  roles: { to: "/settings/roles" },
   website: { to: "/settings/website" },
 } as const satisfies Record<SettingsPage, LinkProps>;
-const all: readonly SettingsPage[] = ["payments", "delivery", "emails", "team", "website"];
+const all: readonly SettingsPage[] = ["payments", "delivery", "emails", "team", "roles", "website"];
 
 export const hasSettings = (context: PageContext) => all.some((page) => isPageHere[page](context));
 

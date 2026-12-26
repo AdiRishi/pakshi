@@ -14,12 +14,12 @@ const root = createRoute({
     menu: ({ site }) =>
       site.collections
         .filter(({ made }) => made === "records" || made === "form")
-        .map(({ name, label, made, waiting }) => ({
+        .map(({ name, label, made, todo }) => ({
           part: "records",
           label,
           icon: made === "form" ? ClipboardList : Table2,
           link: { to: "/records/$collection", params: { collection: name } },
-          ...(waiting && { useWaiting: () => useWaitingIn(name) }),
+          ...(todo && { useWaiting: () => useWaitingIn(name) }),
         })),
   },
 });

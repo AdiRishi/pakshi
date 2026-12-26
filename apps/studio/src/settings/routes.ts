@@ -1,5 +1,6 @@
 import { createRoute } from "@tanstack/react-router";
 import { Settings2 } from "lucide-react";
+import * as z from "zod/mini";
 
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
@@ -60,6 +61,39 @@ const emails = createRoute({
   staticData: { isHere: isPageHere.emails },
 });
 
+const team = createRoute({
+  getParentRoute: () => root,
+  path: "team",
+  component: lazyPage(() => import("./team/team-page.tsx"), "TeamPage"),
+  staticData: { isHere: isPageHere.team },
+});
+
+const roles = createRoute({
+  getParentRoute: () => root,
+  path: "roles",
+  staticData: { isHere: isPageHere.roles },
+});
+
+const allRoles = createRoute({
+  getParentRoute: () => roles,
+  path: "/",
+  component: lazyPage(() => import("./team/roles-page.tsx"), "RolesPage"),
+});
+
+const newRole = createRoute({
+  getParentRoute: () => roles,
+  path: "new",
+  // The role that it starts from.
+  validateSearch: z.object({ from: z.catch(z.optional(z.string()), undefined) }),
+  component: lazyPage(() => import("./team/role-page.tsx"), "NewRole"),
+});
+
+const oneRole = createRoute({
+  getParentRoute: () => roles,
+  path: "$id",
+  component: lazyPage(() => import("./team/role-page.tsx"), "RolePage"),
+});
+
 const website = createRoute({
   getParentRoute: () => root,
   path: "website",
@@ -72,5 +106,7 @@ export const settingsRoute = root.addChildren([
   payments,
   delivery.addChildren([deliveries, newDelivery, oneDelivery]),
   emails,
+  team,
+  roles.addChildren([allRoles, newRole, oneRole]),
   website,
 ]);

@@ -51,7 +51,7 @@ const records = (
 ): CollectionDefinition => ({ made: "records", fields, ...more });
 
 export const definition: SiteDefinition = {
-  format: 3,
+  format: 4,
   name: "A school",
   timeZone: "Europe/London",
   languages: ["en-GB", "fr"],
@@ -68,7 +68,7 @@ export const definition: SiteDefinition = {
       stayId: { kind: "reference", to: "stays", whenDeleted: "delete" },
     }),
     lockers: records({ number: { kind: "number" } }, { unique: [["number"]] }),
-    horses: records({ name: text }, { owned: true }),
+    horses: records({ name: text }, { owned: true, whenAccountDeleted: "delete" }),
   },
   pages: {},
   secrets: [],

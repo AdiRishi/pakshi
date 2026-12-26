@@ -22,7 +22,7 @@ const forVisitors = { withPrivate: false, whole: false };
 
 /** An entry as it is on somebody's desk, in all languages. */
 export const openEntry = Effect.fn("content.open")(function* ({ collection: name, id }: EntryName) {
-  const collection = yield* findForContent(name);
+  const { seen: collection } = yield* findForContent(name);
   const { definition } = collection;
   const { languages: known } = (yield* Call).release.definition;
   const state = (yield* readState(collection, id)) ?? null;
@@ -73,7 +73,7 @@ export const openEntry = Effect.fn("content.open")(function* ({ collection: name
     }),
     addresses: yield* listAddresses(collection, id),
     actions: yield* fittingActions(collection, id),
-    titles: yield* titlesOf(yield* (yield* Collections).all, references, known[0]),
+    titles: yield* titlesOf(yield* (yield* Collections).forStaff, references, known[0]),
   };
 });
 

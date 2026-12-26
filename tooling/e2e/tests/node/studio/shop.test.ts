@@ -86,7 +86,7 @@ it("takes one of two things back with its money, and cancels the rest", async ()
   const { product, small, medium } = await addJumper("Rain coat", 3);
   await order([small, medium]);
   const page = await openStudio();
-  await page.getByRole("link", { name: /^Orders/u }).click();
+  await openPage(page, "Orders");
   await page
     .getByRole("link", { name: /Asha Verma/u })
     .last()

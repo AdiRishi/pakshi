@@ -16,7 +16,7 @@ export const titlesOfEntries = Effect.fn("entries.titles")(function* ({
     .filter(({ collection }) => mayDo(staff, permissionOn(collection, "read")))
     .map(({ collection, id }) => ({ to: collection, id }));
   const { languages } = release.definition;
-  return yield* titlesOf(yield* (yield* Collections).all, references, languages[0]);
+  return yield* titlesOf(yield* (yield* Collections).forStaff, references, languages[0]);
 });
 
 export const findEntries = Effect.fn("entries.find")(function* ({
@@ -24,7 +24,7 @@ export const findEntries = Effect.fn("entries.find")(function* ({
   search,
 }: StaffInput<"entries.find">) {
   const { languages } = (yield* Call).release.definition;
-  return yield* chooseFrom(yield* findForStaff(collection), {
+  return yield* chooseFrom((yield* findForStaff(collection)).seen, {
     language: languages[0],
     search,
     isDraftFine: false,

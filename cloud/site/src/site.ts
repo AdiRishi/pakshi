@@ -14,7 +14,7 @@ export const site = defineSite({
     join: "invited",
     fields: {
       guest: field.boolean({
-        readOnly: true,
+        visitor: "hidden",
         label: "Guest",
         help: "Somebody else invited them to a project or an organization. Take it away, and they get an organization of their own the next time that they open the website.",
       }),
@@ -76,7 +76,7 @@ export const site = defineSite({
         role,
       },
       unique: [["accountId", "organizationId"]],
-      capacity: { max: mostPeople, per: ["organizationId"] },
+      capacity: { max: mostPeople, per: ["organizationId"], where: "all" },
       indexes: ["organizationId"],
     }),
     /** For people who work on one project, and don't see the others of the organization. */
@@ -84,6 +84,7 @@ export const site = defineSite({
       label: "Memberships in one project",
       staff: "read",
       owned: true,
+      whenAccountDeleted: "delete",
       fields: {
         projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
         // It only counts while the project is in this one. Whoever takes a project over gets nobody.
@@ -91,7 +92,7 @@ export const site = defineSite({
         role,
       },
       unique: [["accountId", "projectId", "organizationId"]],
-      capacity: { max: mostPeople, per: ["projectId", "organizationId"] },
+      capacity: { max: mostPeople, per: ["projectId", "organizationId"], where: "all" },
       indexes: ["projectId", ["accountId", "organizationId"]],
     }),
     projects: records({
@@ -171,7 +172,7 @@ export const site = defineSite({
         }),
       },
       unique: ["name"],
-      capacity: { max: { organizationId: "projectLimit" }, when: { dataGoesAt: null } },
+      capacity: { max: { organizationId: "projectLimit" }, where: { dataGoesAt: null } },
       indexes: [
         ["organizationId", "name"],
         "progressAt",
@@ -182,7 +183,7 @@ export const site = defineSite({
         "skippedRuntime",
         "previewUntil",
       ],
-      waiting: { trouble: { not: null } },
+      todo: { trouble: { not: null } },
     }),
     builds: records({
       label: "Builds",
@@ -259,7 +260,7 @@ export const site = defineSite({
         newestFormat: field.number({ label: "Newest format of a build that it takes" }),
       },
       unique: ["name"],
-      waiting: { problem: { not: null } },
+      todo: { problem: { not: null } },
     }),
     /** Each time that this site itself was brought back from a backup, or its records taken back. */
     restores: records({
@@ -273,7 +274,7 @@ export const site = defineSite({
         }),
         toldAt: field.datetime({ optional: true, label: "The admins were told" }),
       },
-      waiting: { toldAt: null },
+      todo: { toldAt: null },
     }),
     /** One record, which `restores.ts` compares with the time in the bucket. */
     lastTime: records({ staff: "hidden", fields: { time: field.datetime() } }),
@@ -287,7 +288,7 @@ export const site = defineSite({
         problem: field.text({ optional: true, label: "What Cloudflare says" }),
       },
       unique: [["projectId", "hostname"]],
-      capacity: { max: 10, per: ["projectId"] },
+      capacity: { max: 10, per: ["projectId"], where: "all" },
     }),
     deployKeys: records({
       staff: "hidden",
@@ -305,6 +306,7 @@ export const site = defineSite({
     }),
     logins: records({
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "hidden",
       fields: {
         hash: field.text(),
@@ -317,6 +319,7 @@ export const site = defineSite({
     /** Between the page that shows a code and the command that gets it. */
     loginRequests: records({
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "hidden",
       fields: {
         /** The hash of a secret that only one CLI has. */

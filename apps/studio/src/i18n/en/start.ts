@@ -39,7 +39,6 @@ export const start = {
     codes: "Discount codes",
     people: "People",
     payments: "Payments",
-    team: "Team",
     settings: "Settings",
   },
   productFields: {

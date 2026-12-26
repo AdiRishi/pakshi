@@ -7,6 +7,7 @@ import {
   addClub,
   addPerson,
   openBrowser,
+  openPage,
   openStudio,
   sell,
   settle,
@@ -45,7 +46,7 @@ it("finds a payment, gives a part back, and then the rest with the booking", asy
   const creates = { clubPlaces: [{ child: "Léa", clubId }] };
   await sell({ title: "Pottery club", amount: 4500, creates, buyer: nora });
   const page = await openStudio();
-  await page.getByRole("link", { name: "Payments" }).first().click();
+  await openPage(page, "Payments");
   await page.getByRole("textbox", { name: "Search Payments" }).fill("45.00");
   await page.getByRole("link", { name: "Nora Lind" }).click();
 
@@ -83,7 +84,7 @@ it("asks a colleague for an authenticator app first, and then goes on with the r
   await page.getByLabel("Your name").fill("Mira");
   await page.getByLabel("Choose a password").fill("frogs in the pond");
   await page.getByRole("button", { name: "Get started" }).click();
-  await page.getByRole("link", { name: "Payments" }).first().click();
+  await openPage(page, "Payments");
   await page.getByRole("link", { name: "Nora Lind" }).first().click();
   await expect(page).toHaveURL(new RegExp(id, "u"));
 
@@ -110,8 +111,7 @@ it("gives money back by hand and ticks it off, on a phone", async () => {
   const buyer = { name: "Anaïs Leclezio", email: "anais@example.com" };
   await sell({ title: "School trip", amount: 900_000, currency: "MUR", buyer });
   const page = await openStudio(phone);
-  await page.getByRole("button", { name: "Menu" }).click();
-  await page.getByRole("link", { name: "Payments" }).click();
+  await openPage(page, "Payments");
   await page.getByRole("link", { name: "Anaïs Leclezio" }).click();
   await page.getByRole("button", { name: "Give money back" }).click();
   await expect(refundOf(page)).toContainText("Pakshi can't send money back with mIPS.");
@@ -158,7 +158,7 @@ it("goes from a person to their membership and ends it, and copies the link of a
 
   const page = await openStudio();
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page.getByRole("link", { name: "School visits" }).first().click();
+  await openPage(page, "School visits");
   await page.getByRole("link", { name: "The Okafors" }).click();
   await page.getByRole("button", { name: "Copy the link: Lunch" }).click();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);

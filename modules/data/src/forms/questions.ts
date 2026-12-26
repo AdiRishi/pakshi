@@ -39,7 +39,7 @@ export const questionsOf = Effect.fnUntraced(function* ({ forms }: DataInput<"fo
 export const openQuestions = Effect.fnUntraced(function* ({
   collection: form,
 }: StaffInput<"records.questions">) {
-  yield* mayDo(yield* findForRecords(form), "changeQuestions");
+  yield* mayDo((yield* findForRecords(form)).whole, "changeQuestions");
   const found = (yield* readQuestions([form])).get(form);
   return { questions: found?.questions ?? [], revision: found?.revision ?? null };
 });
@@ -55,9 +55,9 @@ export const saveQuestions = Effect.fnUntraced(function* ({
 }: StaffInput<"records.save_questions">) {
   const { sql, batch } = yield* Database;
   const refuse = yield* refuseIf;
-  const { name } = yield* findForRecords(form).pipe(
-    Effect.tap((collection) => mayDo(collection, "changeQuestions")),
-  );
+  const { whole } = yield* findForRecords(form);
+  yield* mayDo(whole, "changeQuestions");
+  const { name } = whole;
   const next = crypto.randomUUID();
   const text = writeQuestions(questions);
   yield* batch([

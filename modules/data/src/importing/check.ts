@@ -115,7 +115,7 @@ const checkRow = Effect.fnUntraced(function* (collection: Collection, entry: Imp
 /** Says which of these point at nothing. */
 const findMissing = Effect.fnUntraced(function* (references: readonly Reference[]) {
   const { languages } = (yield* Call).release.definition;
-  const found = yield* titlesOf(yield* (yield* Collections).all, references, languages[0]);
+  const found = yield* titlesOf(yield* (yield* Collections).forStaff, references, languages[0]);
   const there = new Set(found.map(({ collection, id }) => `${collection}/${id}`));
   return ({ to, id }: Reference) => !there.has(`${to}/${id}`);
 });

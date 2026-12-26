@@ -3,8 +3,8 @@
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
 - 8 mistakes.
-- 5 answer with a sentence of Pakshi's in the first line.
-- 0 have the sentence in a later line.
+- 4 answer with a sentence of Pakshi's in the first line.
+- 1 have the sentence in a later line.
 - 3 are TypeScript's own message.
 
 ## 23. A wrong argument of an outside feature
@@ -30,11 +30,12 @@ Property '"seats needs payments. Add it to defineSite."' is missing in type 'Ext
 ## 83. An extension with owned records that doesn't ask for accounts
 
 ```ts
-data: { notes: records({ owned: true, fields: { text: field.text() } }) },
+notes: records({ owned: true, whenAccountDeleted: "delete", fields: { text: field.text() } }),
 ```
 
 ```text
-Type 'Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean>' is not assignable to type 'Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean> & Problem<"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
+Type 'Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, [], true, {}, "edit", boolean, …' is not assignable to type 'Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, [], true, {}, "edit", boolean, …'.
+Property '"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, [], true, {}, "edit", boolean, …' but required in type 'Problem<"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
 ```
 
 ```ts
@@ -42,7 +43,7 @@ setup: (_own, _options: {}) => ({}),
 ```
 
 ```text
-Type '(_own: Own<{ readonly notes: Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {…' is not assignable to type '(own: Own<{ readonly notes: Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}…'.
+Type '(_own: Own<{ readonly notes: Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, []…' is not assignable to type '(own: Own<{ readonly notes: Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, [],…'.
 ```
 
 ## 84. An event that an extension doesn't have
