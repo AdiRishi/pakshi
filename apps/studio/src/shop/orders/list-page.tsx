@@ -12,6 +12,7 @@ import { Table, type Column } from "../../listing/table.tsx";
 import type { ListView } from "../../listing/view.ts";
 import { useMoney } from "../../money/names.ts";
 import { words as ofMoney } from "../../money/words.ts";
+import { NoteMark } from "../../notes/notes.tsx";
 import { useCan } from "../../shell/me.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { useClock } from "../../shell/site.ts";
@@ -96,7 +97,12 @@ export function OrdersPage() {
             name: "things",
             label: t("orders.things"),
             isSortable: false,
-            cell: ({ things }) => describe(things),
+            cell: ({ things, hasNotes }) => (
+              <span className="flex flex-wrap gap-x-3">
+                {describe(things)}
+                {hasNotes && <NoteMark />}
+              </span>
+            ),
           },
           {
             name: "delivery",

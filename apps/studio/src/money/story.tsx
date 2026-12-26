@@ -21,6 +21,7 @@ export function Story({ story, about }: StoryProps) {
   const items = [...happened, ...notes.items].toSorted((one, other) => other.at - one.at);
   return (
     <Section title={text.story} action={notes.action}>
+      {notes.failure}
       <Timeline label={text.story} items={items} />
       {notes.dialog}
     </Section>

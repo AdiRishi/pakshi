@@ -1,9 +1,9 @@
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-export const Kind = Schema.Literals(["order", "person", "payment", "subscription", "entry"]);
+const Kind = Schema.Literals(["order", "person", "payment", "subscription", "entry"]);
 /** What a note is about, named as in the activity log. */
-const About = Schema.Struct({
+export const About = Schema.Struct({
   kind: Kind,
   /** Of an entry. */
   collection: Schema.NullOr(Schema.String),
@@ -44,7 +44,7 @@ export const notes = contract("notes", {
     }),
     delete: operation({
       says: "Deletes a note for good. Only an owner can delete one of somebody else.",
-      input: { id: Schema.String },
+      input: { about: About, id: Schema.String },
       output: Schema.Void,
       who,
       thing: "noted",

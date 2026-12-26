@@ -2,6 +2,7 @@ import {
   ActionMenu,
   FormDialog,
   LongTextField,
+  Notice,
   Section,
   Timeline,
   toast,
@@ -9,11 +10,12 @@ import {
   type Action,
   type Happening,
 } from "@repo/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { NotebookPen, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { api, ask, type Answer, type Question } from "../api.ts";
+import { useExplain } from "../errors.ts";
 import { useWords } from "../i18n/words.ts";
 import { words } from "./words.ts";
 
@@ -27,14 +29,16 @@ type Note = Answer<"notes.list">[number];
 export function useNotes(about: About) {
   const text = useWords(words);
   const [isWriting, setIsWriting] = useState(false);
-  const { data = [] } = useQuery(ask("notes.list", { about }));
+  const query = useQuery(ask("notes.list", { about }));
   return {
-    items: data.map((note): Happening => ({
+    items: (query.data ?? []).map((note): Happening => ({
       id: note.id,
       at: note.at,
       title: text.wrote(note.by),
       detail: <Written note={note} about={about} />,
     })),
+    /** Stands above the list. Without it, a page would look as if nobody had written anything. */
+    failure: <DidNotLoad query={query} />,
     /** Writes one. */
     action: {
       label: text.write,
@@ -49,12 +53,65 @@ export function useNotes(about: About) {
 /** Notes about something whose page has no other list of what happened. */
 export function Notes({ about }: { about: About }) {
   const text = useWords(words);
-  const { items, action, dialog } = useNotes(about);
+  const { items, failure, action, dialog } = useNotes(about);
   return (
     <Section title={text.notes} action={action}>
+      {failure}
       {items.length > 0 && <Timeline label={text.notes} items={items} />}
       {dialog}
     </Section>
+  );
+}
+
+/**
+ * The newest note, for the place where whoever does the next step looks first. The others are further
+ * down, in the list of what happened.
+ */
+export function NewestNote({ about }: { about: About }) {
+  const text = useWords(words);
+  const query = useQuery(ask("notes.list", { about }));
+  const [newest, ...others] = query.data ?? [];
+  if (!newest) return <DidNotLoad query={query} />;
+  return (
+    <Notice title={text.wrote(newest.by)}>
+      <p className="line-clamp-6 wrap-anywhere whitespace-pre-line">{newest.text}</p>
+      {others.length > 0 && (
+        <p className="text-muted-foreground mt-1">{text.more(others.length)}</p>
+      )}
+    </Notice>
+  );
+}
+
+/** Says in a list that something has notes, which are on its page. */
+export function NoteMark() {
+  const text = useWords(words);
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <NotebookPen aria-hidden className="size-4 shrink-0" />
+      {text.note}
+    </span>
+  );
+}
+
+function DidNotLoad({ query }: { query: UseQueryResult<readonly Note[]> }) {
+  const text = useWords(words);
+  const explain = useExplain();
+  if (!query.error || query.data) return null;
+  return (
+    <Notice
+      tone="bad"
+      title={text.failed}
+      actions={[
+        {
+          label: text.tryAgain,
+          onAction: async () => {
+            await query.refetch();
+          },
+        },
+      ]}
+    >
+      {explain(query.error)}
+    </Notice>
   );
 }
 
@@ -70,28 +127,30 @@ function Written({ note, about }: { note: Note; about: About }) {
     <span className="flex items-start justify-between gap-4">
       <span className="text-foreground min-w-0 wrap-anywhere whitespace-pre-line">{note.text}</span>
       {note.canDelete && (
-        <ActionMenu
-          label={text.about(note.by)}
-          groups={[
-            [
-              {
-                label: text.delete,
-                icon: <Trash2 aria-hidden />,
-                onAction: async () => {
-                  await api.call("notes.delete", { id: note.id });
-                  toast.success(text.deleted);
-                  await readAgain();
+        <span className="shrink-0">
+          <ActionMenu
+            label={text.about(note.by)}
+            groups={[
+              [
+                {
+                  label: text.delete,
+                  icon: <Trash2 aria-hidden />,
+                  onAction: async () => {
+                    await api.call("notes.delete", { about, id: note.id });
+                    toast.success(text.deleted);
+                    await readAgain();
+                  },
+                  asks: {
+                    kind: "delete",
+                    question: text.deleteTitle,
+                    consequence: text.deleteWhy,
+                    confirm: text.delete,
+                  },
                 },
-                asks: {
-                  kind: "delete",
-                  question: text.deleteTitle,
-                  consequence: text.deleteWhy,
-                  confirm: text.delete,
-                },
-              },
-            ],
-          ]}
-        />
+              ],
+            ]}
+          />
+        </span>
       )}
     </span>
   );
