@@ -11,8 +11,8 @@ import type { Alias } from "vite";
 import { buildAddedModules, definitionOf } from "./added-modules.ts";
 import { builtWorker } from "./built.ts";
 import { textsOfRuntime } from "./bundled-runtime.ts";
+import { textsOfApp } from "./existing-app/find-files.ts";
 import { nameWorker } from "./name-worker.ts";
-import { textsOfApp } from "./register.ts";
 import { findShortRoutes } from "./short-routes.ts";
 
 interface Checked {
