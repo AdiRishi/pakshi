@@ -1,11 +1,13 @@
-import type { Scalar } from "@repo/fields";
-import { hash, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+
+import { hash } from "../hash.ts";
+import { Refusal } from "../refusal.ts";
 
 export interface Order {
   /** The value to sort by, as SQL. */
   readonly value: string;
+  readonly is: "text" | "number";
   readonly direction: "asc" | "desc";
 }
 
@@ -24,9 +26,18 @@ export const fingerprint = (query: readonly Schema.Json[]) =>
 export const writeCursor = (query: string, keys: readonly Key[]) =>
   Effect.orDie(Schema.encodeEffect(Cursor)({ query, keys }));
 
+const isText = Schema.is(Schema.String);
+/** Anybody can write a cursor. Only what breaks ties is never empty. */
+const fits = (keys: readonly Key[], order: readonly Order[]) =>
+  keys.length === order.length &&
+  order.every(({ is }, index) => {
+    const key = keys[index] ?? null;
+    return key === null ? index < order.length - 1 : isText(key) === (is === "text");
+  });
+
 export const readCursor = (cursor: string, query: string, order: readonly Order[]) =>
   Schema.decodeEffect(Cursor)(cursor).pipe(
-    Effect.filterOrFail((page) => page.query === query && page.keys.length === order.length),
+    Effect.filterOrFail((page) => page.query === query && fits(page.keys, order)),
     Effect.mapBoth({
       onSuccess: ({ keys }) => keys,
       onFailure: () =>
@@ -40,7 +51,7 @@ export const readCursor = (cursor: string, query: string, order: readonly Order[
 
 export interface Part {
   readonly text: string;
-  readonly values: readonly Scalar[];
+  readonly values: readonly (string | number)[];
   /** Only what can still differ, because SQLite would sort by a value that all rows share. */
   readonly order: readonly Order[];
 }
@@ -59,7 +70,7 @@ export function partsAfter(order: readonly Order[], keys: readonly Key[]): reado
       keys[at] == null ? `${one.value} IS NULL` : `${one.value} = ?`,
     );
     const values = keys.slice(0, index).flatMap((one) => one ?? []);
-    const add = (condition: string, bound: readonly Scalar[], from: number) =>
+    const add = (condition: string, bound: readonly (string | number)[], from: number) =>
       parts.push({
         text: [...equal, condition].join(" AND "),
         values: [...values, ...bound],

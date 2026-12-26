@@ -45,7 +45,7 @@ const readMessage = messageReader(Message);
 const groups = modules.flatMap(({ calls }) => calls ?? []);
 const operations = modules.flatMap((one) => one.operations ?? []);
 const { answer } = dispatcherOf(groups, operations);
-const logging = activityAt("site", modules);
+const { around } = activityAt("site", modules);
 const known = new Map(operations.map(({ name, about }) => [name, about]));
 const calls = new Map(groups.flatMap(({ requests }) => [...requests]));
 const reads = new Set([
@@ -114,7 +114,9 @@ export const siteRoutes = HttpRouter.add(
       Effect.andThen(
         Effect.all([refuseVisitor(call), refuseInPreview(call), refuseForStaff(call, input)]),
         // What the code of a button does is done by whoever pressed it.
-        message.pressedBy ? logging(call, input, answer(call, input)) : answer(call, input),
+        message.pressedBy
+          ? around(call, input, answer(call, input), { together: message.pressedBy.press })
+          : answer(call, input),
       ).pipe(
         Effect.catchTag("Refusal", (refusal) =>
           Effect.succeed({ refused: Schema.encodeSync(Refusal)(refusal) }),

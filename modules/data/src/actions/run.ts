@@ -35,6 +35,8 @@ const readAnswer = Schema.decodeUnknownEffect(
 const run = Effect.fnUntraced(function* (
   collection: Collection,
   { id, action: name, language: asked, input }: StaffInput<"records.run_action">,
+  /** The version of it that they had before them. */
+  seen: string | undefined,
 ) {
   const { sql } = yield* Database;
   const { staff, release } = yield* Call;
@@ -49,10 +51,11 @@ const run = Effect.fnUntraced(function* (
   const language = yield* chooseLanguage(asked);
   const inLanguage = isContent(collection.definition) ? "e.language = ?" : "1";
   const [row] = yield* sql.unsafe<SavedRow>(
-    `SELECT ${columnsOf(collection, "e", true)}, ${fittingColumn(collection, handlers, "e")} AS fitting
+    `SELECT ${columnsOf(collection, "e", true)}, ${fittingColumn(collection, handlers, "e")} AS fitting,
+        ${isContent(collection.definition) ? "(SELECT revision FROM pakshi_entries WHERE collection = ? AND id = e.id)" : "e.version"} AS seen
       FROM ${identifier(collection.table)} e
       WHERE e.id = ? AND ${visible(collection, "e")} AND ${inLanguage}`,
-    isContent(collection.definition) ? [id, language] : [id],
+    isContent(collection.definition) ? [collection.name, id, language] : [id],
   );
   if (!row)
     return yield* refuse(
@@ -61,6 +64,8 @@ const run = Effect.fnUntraced(function* (
         ? forStaff.said("button.publishFirst")
         : forStaff.said("gone"),
     );
+  if (seen !== undefined && row.seen !== seen)
+    return yield* refuse("condition", forStaff.said("record.changed"));
   if (!fittingIn(row.fitting).includes(name))
     return yield* refuse("condition", forStaff.said("button.doesNotFit", { button: action.label }));
 
@@ -92,10 +97,10 @@ const run = Effect.fnUntraced(function* (
 export const runOnContent = Effect.fn("content.run_action")(function* (
   input: StaffInput<"content.run_action">,
 ) {
-  return yield* run((yield* findForContent(input.collection)).whole, input);
+  return yield* run((yield* findForContent(input.collection)).whole, input, input.revision);
 });
 export const runOnRecord = Effect.fn("records.run_action")(function* (
   input: StaffInput<"records.run_action">,
 ) {
-  return yield* run((yield* findForRecords(input.collection)).whole, input);
+  return yield* run((yield* findForRecords(input.collection)).whole, input, input.version);
 });

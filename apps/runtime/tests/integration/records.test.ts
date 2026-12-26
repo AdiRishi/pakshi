@@ -237,16 +237,19 @@ it("tells staff how many records wait for them, until their state changes", asyn
       title: "Families",
       detail: "Needs a yes",
       count: 2,
-      opens: { collection: "referrals", where: { status: "Needs a yes" } },
+      opens: { collection: "referrals", isWaiting: true },
     },
   ]);
 
   const { id, version } = okafor;
   const values = { status: "Yes" };
   await olga.call("records.change", { collection: "referrals", id, version, values });
-  expect(await olga.call("records.count_waiting", {})).toEqual([
-    { collection: "referrals", count: 1 },
+  // The number in the menu is only for whoever can do something about it.
+  expect(await olga.call("attention.waiting", {})).toMatchObject([
+    { count: 1, opens: { place: "collection", collection: "referrals", isWaiting: true } },
   ]);
+  const wren = await openAsColleague(olga, "Wren", "writer");
+  expect(await wren.call("attention.waiting", {})).toEqual([]);
   await olga.call("records.delete", {
     collection: "referrals",
     id: patel.id,

@@ -23,6 +23,7 @@ export const fr = translation<typeof en>()({
   "did.shop.step_back": "A remis la commande {thing} à l'étape précédente",
   "did.shop.take_back": "A repris des articles de la commande {thing}",
   "did.shop.take_back_and_refund": "A repris et remboursé des articles de la commande {thing}",
+  "find.orders": "Commandes",
   "home.count": "Stock à compter",
   "home.countWhy": "Personne ne peut les acheter avant que vous indiquiez leur nombre.",
   "home.noDelivery": "Personne ne peut encore acheter",

@@ -1,7 +1,14 @@
 export type { LoggedField, LoggedValue, ReadThing, Thing } from "./activity/thing.ts";
 export { savedWith, writeLineNow } from "./activity/alongside.ts";
 export { forgetInActivity, lineFor } from "./activity/write.ts";
-export type { ExplainJob, FindAttention, Noticed } from "./attention/attention.ts";
+export {
+  type ExplainJob,
+  type FindAttention,
+  type FindWaiting,
+  mostCounted,
+  type Noticed,
+  type Waiting,
+} from "./attention/attention.ts";
 export type { BackupRules } from "./backup.ts";
 export { asStaff, Call, type Release, type Staff, type Visitor } from "./calls/call.ts";
 export { forEachStudioLanguage, readerFor, staffReader, studioLanguage } from "./calls/reader.ts";
@@ -29,10 +36,14 @@ export {
   type ShownEmail,
 } from "./emails/kind.ts";
 export { Events, type EventPayload } from "./events.ts";
+export type { Finder, Finds, Found } from "./finding/finder.ts";
 export { hash } from "./hash.ts";
 export { Jobs, QueueFailed } from "./jobs/jobs.ts";
 export type { Schedule } from "./jobs/schedule.ts";
 export { Limits, networkOf, type Limit } from "./limits/limits.ts";
+export { choosing, type Chosen } from "./lists/choosing.ts";
+export type { Order } from "./lists/cursor.ts";
+export { checkLimit, readPage } from "./lists/page.ts";
 export type { Module } from "./module.ts";
 export { defineModule } from "./operations/define-module.ts";
 export { doing } from "./operations/job.ts";

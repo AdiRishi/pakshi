@@ -1,5 +1,13 @@
 import { staffCallPath, staffSignInPath, staffUploadPath } from "@repo/definition/hosting";
-import type { Input, Output, Refusal, Tag } from "@repo/module/contract";
+import type {
+  Input,
+  ManyAsked,
+  ManyDone,
+  Output,
+  Refusal,
+  Selection,
+  Tag,
+} from "@repo/module/contract";
 
 import type { SignInCall, StaffCall } from "./contracts.ts";
 import { StaffCallFailed, StaffRefusal } from "./errors.ts";
@@ -30,6 +38,22 @@ export interface StaffClient {
     options?: { readonly files?: readonly File[]; readonly signal?: AbortSignal },
   ) => Promise<Output<StaffCall, Name>>;
   /**
+   * Does an operation to each of what somebody chose, a few at a time. One that is refused doesn't
+   * stop the others, and neither does one that a colleague has changed since. If it throws
+   * `StaffCallFailed`, the same call with the same `id` goes on where it stopped, for a day.
+   */
+  readonly callMany: <const Name extends Tag<StaffCall>>(
+    call: Name,
+    input: Omit<Input<StaffCall, Name>, "id" | "accountId" | "version" | "revision">,
+    selection: Selection,
+    options: {
+      /** `crypto.randomUUID()` for each time that somebody begins, and not for each try. */
+      readonly id: string;
+      readonly onProgress?: (done: number) => void;
+      readonly signal?: AbortSignal;
+    },
+  ) => Promise<Omit<ManyDone, "left">>;
+  /**
    * Uploads a photo, a document or a video of up to 5 GB. If it throws `StaffCallFailed`, the same
    * call with the same file goes on where it stopped.
    */
@@ -42,6 +66,13 @@ export interface StaffClient {
     call: Name,
     input: Input<SignInCall, Name>,
   ) => Promise<Output<SignInCall, Name>>;
+}
+
+/** What the door reads. The Runtime checks it, and the types of `StaffClient` say what fits. */
+interface Message {
+  readonly call: string;
+  readonly input: unknown;
+  readonly many?: ManyAsked;
 }
 
 interface Options {
@@ -91,12 +122,16 @@ export function createStaffClient({
     signal?: AbortSignal,
   ) =>
     ask<Value>(path, { method: "POST", body: bodyOf(message, files), ...(signal && { signal }) });
-  const call: StaffClient["call"] = async (call, input, { files, signal } = {}) => {
+  /** Sends it again with a code as long as the Runtime asks for one and somebody gives it. */
+  async function askWithCode<Value>(
+    message: Message,
+    { files, signal }: { readonly files?: readonly File[]; readonly signal?: AbortSignal } = {},
+  ): Promise<Value> {
     let code: string | null | undefined;
     for (;;)
       try {
         // Without `await`, a refusal would pass by the `catch`.
-        return await post(staffCallPath, JSON.stringify({ call, input, code }), files, signal);
+        return await post(staffCallPath, JSON.stringify({ ...message, code }), files, signal);
       } catch (error) {
         const takesCode =
           error instanceof StaffRefusal &&
@@ -105,10 +140,30 @@ export function createStaffClient({
         code = takesCode ? await askForCode?.(error) : null;
         if (code === null || code === undefined) throw error;
       }
+  }
+  const call: StaffClient["call"] = (call, input, options) => askWithCode({ call, input }, options);
+  const callMany: StaffClient["callMany"] = async (
+    call,
+    input,
+    selection,
+    { id, onProgress, signal },
+  ) => {
+    const goOn = (chosen: Selection | null) => {
+      const many: ManyAsked = { id, selection: chosen };
+      return askWithCode<ManyDone>({ call, input, many }, signal && { signal });
+    };
+    let answer = await goOn(selection);
+    while (answer.left > 0) {
+      onProgress?.(answer.done);
+      answer = await goOn(null);
+    }
+    onProgress?.(answer.done);
+    return { done: answer.done, refused: answer.refused };
   };
 
   return {
     call,
+    callMany,
     upload: (file, options) =>
       uploadFile(file, options, {
         sendWhole: (whole, accepts, signal) =>

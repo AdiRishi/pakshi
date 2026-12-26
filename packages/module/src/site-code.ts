@@ -50,6 +50,7 @@ export class Site extends Context.Service<
         const pressedBy = by && {
           id: by.id,
           name: by.name,
+          press: pressed?.press ?? crypto.randomUUID(),
           button: button?.label ?? pressed?.button ?? null,
           permissions: by.permissions,
           hasAuthenticator: by.hasAuthenticator,

@@ -45,8 +45,9 @@ import { compareTakenBack } from "./refunding/taken-back.ts";
 import { doWhatIsDue } from "./renewing/due.ts";
 import { settle } from "./settling/settle.ts";
 import { moneyAbout } from "./staff/about.ts";
-import { alertsAbout, findAttention, markSolved } from "./staff/alerts.ts";
+import { alertsAbout, findAttention, findWaiting, markSolved } from "./staff/alerts.ts";
 import { exportPayments } from "./staff/export.ts";
+import { findPayments } from "./staff/finds.ts";
 import { searchMemberships, showMembership, stopMembership } from "./staff/memberships.ts";
 import { searchPayments, showPayment } from "./staff/payments.ts";
 import { listProviders } from "./staff/providers.ts";
@@ -97,7 +98,9 @@ const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefi
 });
 
 /** `find` describes the providers, because they are other modules. */
-export const paymentsModule = (find: FindProvider): Module<Database | Providers | Site> => ({
+export const paymentsModule = (
+  find: FindProvider,
+): Module<Books | Database | Providers | Site> => ({
   id: "payments",
   migrations,
   // Pakshi makes these secrets again when a release goes live.
@@ -120,6 +123,8 @@ export const paymentsModule = (find: FindProvider): Module<Database | Providers 
     yield* checkRenewals(site);
   }),
   whenLive: connectProviders,
+  finds: findPayments,
+  waits: findWaiting,
   attention: findAttention,
   explainJob: () => ({
     needs: "payments.record",

@@ -20,6 +20,8 @@ export {
   type OperationsOf,
   type StaffOperationsOf,
 } from "./operations/operation.ts";
+export { listing, pageOf } from "./lists/form.ts";
+export type { ManyAsked, ManyDone, Selection } from "./lists/selection.ts";
 export { job } from "./operations/job.ts";
 export { decodeInput } from "./calls/dispatch.ts";
 export { Problem, Refusal } from "./refusal.ts";

@@ -1,3 +1,4 @@
+import { listing as everyList } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 /** Milliseconds since 1970. Dates inside `values` have their wire form, `{ $date }`. */
@@ -16,20 +17,16 @@ export const Values = Schema.Record(Schema.String, Schema.Json);
 /** As in `site.data`, such as `{ status: "waiting", evening: { gte: "2027-03-01" } }`. */
 export const Filter = Schema.Record(Schema.String, Schema.Json);
 
-/** What every list takes. */
+/** What a list of entries takes. */
 export const listing = {
+  ...everyList,
   /** Words to look for in the short texts. `null` for all. */
   search: Schema.NullOr(Schema.String),
   /** With the names in `filters` of the collection. `{}` for all. */
   where: Filter,
   /** With the names in `filters`. `[]` is the newest first. */
   orderBy: Schema.Array(Schema.Tuple([Schema.String, Schema.Literals(["asc", "desc"])])),
-  /** From 1 to 100. */
-  limit: Schema.Int,
-  /** `nextCursor` of the page before. `null` for the first page. */
-  cursor: Schema.NullOr(Schema.String),
 };
-export const nextCursor = Schema.NullOr(Schema.String);
 
 /**
  * What to show instead of the IDs in references. An entry that is gone isn't in it. The collection

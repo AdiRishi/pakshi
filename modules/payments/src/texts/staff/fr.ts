@@ -13,6 +13,8 @@ export const fr = translation<typeof en>()({
   "did.payments.cancel": "A arrêté {thing}",
   "did.payments.refund": "A remboursé {thing}",
   "did.payments.start": "A demandé un paiement, {thing}",
+  "find.payments": "Paiements",
+  "home.alerts": "Paiements à vérifier",
   "log.failed": "Remboursement échoué",
   "log.isOver": "Terminé",
   "log.onItsWay": "Remboursement en cours",

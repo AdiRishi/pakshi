@@ -11,6 +11,8 @@ export class Member extends Context.Service<
   Member,
   {
     readonly id: string;
+    /** Where they are signed in. */
+    readonly session: string;
     readonly name: string;
     readonly email: string;
     readonly role: { readonly id: string; readonly label: string };
@@ -36,6 +38,7 @@ export const readMember = Effect.gen(function* () {
   const roles = yield* readRoles;
   return Member.of({
     id: user.id,
+    session: session.id,
     name: user.name,
     email: user.email,
     role: nameRole(roles, user.role, yield* readerFor(language)),

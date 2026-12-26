@@ -1,0 +1,136 @@
+import type { Reader } from "@repo/definition/texts";
+import type { Json } from "@repo/definition/wire";
+import type { Selection } from "@repo/module/contract";
+import { type Answer, type Many, type ManyAsked, ManyDone } from "@repo/module/host";
+import { type Chosen, forReader, Refusal, staffRefusal } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { Statement } from "effect/sql/Statement";
+
+import { forStaff } from "../texts/staff/index.ts";
+import {
+  beginWork,
+  findWork,
+  inputFor,
+  type Item,
+  markDone,
+  markRefused,
+  nameRefused,
+  nextItems,
+  progressOf,
+} from "./work.ts";
+
+/** Each of them asks the database several times, and one request can only wait for so much. */
+const atOnce = 20;
+const besides = 4;
+
+interface Input {
+  readonly [name: string]: Json;
+}
+
+interface Doing<R> extends ManyAsked {
+  readonly operation: string;
+  readonly input: Input;
+  readonly many: Many;
+  readonly staffId: string;
+  readonly reader: Reader;
+  /** Refuses whoever may not do this at all. */
+  readonly check: (input: Json) => Effect.Effect<void, Refusal, R>;
+  /** What the list finds for a question, if this member of staff may ask it. */
+  readonly choose: (asked: Json) => Effect.Effect<Chosen, Refusal, R>;
+  /** Does it to one of them, with their rights. It saves the statements together with the change. */
+  readonly doOne: (
+    input: Json,
+    marks: readonly Statement<object>[],
+  ) => Effect.Effect<Answer, Refusal, R>;
+  /** What one of them is called. */
+  readonly nameOf: (input: Input) => Effect.Effect<string | null, Refusal, R>;
+}
+
+/** An ID or a version of one collection means nothing in another. */
+const checkSame = Effect.fnUntraced(function* ({ list }: Selection, input: Input) {
+  const other = Object.keys(input).find(
+    (name) => name in list && JSON.stringify(list[name]) !== JSON.stringify(input[name]),
+  );
+  if (other !== undefined)
+    return yield* new Refusal({
+      code: "invalid",
+      message: `The list has another ${other} than what is done to the chosen ones.`,
+    });
+});
+
+const encodeDone = Schema.encodeSync(ManyDone);
+
+/**
+ * Begins a piece of work or does the next few of it. Each of them is asked for as if it were the
+ * only one, so it has the same rights, the same rules and a line of its own in the log. One that is
+ * refused doesn't stop the others.
+ */
+export const doMany = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
+  const { id, selection, operation, input, staffId, check, choose } = doing;
+  const find = Effect.map(findWork(id, staffId), (work) =>
+    work?.operation === operation ? work : undefined,
+  );
+  let known = yield* find;
+  // What was written down counts, and not what this request says.
+  yield* check(known?.input ?? input);
+  if (!known) {
+    if (!selection) return yield* over();
+    yield* checkSame(selection, input);
+    const chosen = yield* choose(selection.list);
+    yield* beginWork({ id, staffId, operation, input, selection, chosen });
+    known = yield* find;
+    // Somebody else has this ID, or it was for another operation.
+    if (!known) return yield* over();
+  } else if (!selection) {
+    const stopped = yield* doNext({ ...doing, input: known.input });
+    if (stopped) return stopped;
+  }
+  return { ok: encodeDone(yield* progressOf(id)) } satisfies Answer;
+});
+
+const over = () => staffRefusal("not_found", forStaff.said("many.over"));
+
+/**
+ * Does the next few. If they need a code first, or if this person may not do it any more, nothing of
+ * them is done, and it answers that.
+ */
+const doNext = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
+  const [first, ...others] = yield* nextItems(doing.id, atOnce);
+  if (!first) return undefined;
+  const by = crypto.randomUUID();
+  // It is the same for all of them, so the first one says it for the others.
+  const stopped = yield* doItem(doing, first, by);
+  if (stopped) return stopped;
+  const more = yield* Effect.forEach(others, (item) => doItem(doing, item, by), {
+    concurrency: besides,
+  });
+  return more.find((one) => one !== undefined);
+});
+
+/** Whether it is about the person, so that the others would be refused too. */
+const stopsAll = ({ code, fields = [] }: typeof Refusal.Encoded, { takes = "id" }: Many) =>
+  code === "second_step" || (code === "not_allowed" && !fields.includes(takes));
+
+/** Does one of them and marks how it went. It gives the answer that has to stop the others. */
+const doItem = Effect.fnUntraced(function* <R>(
+  { input, many, reader, doOne, nameOf }: Doing<R>,
+  item: Item,
+  by: string,
+) {
+  const one = inputFor(item, input, many);
+  const refuse = Effect.fnUntraced(function* (message: string) {
+    if (!(yield* markRefused(item, { by, message }))) return;
+    const name = yield* nameOf(one);
+    if (name !== null) yield* nameRefused(item, name);
+  });
+  if (!item.is_listed) return yield* refuse(forStaff.in(reader)("many.notThere"));
+  const answer = yield* doOne(one, yield* markDone(item, by));
+  if ("ok" in answer) return undefined;
+  if ("refused" in answer && stopsAll(answer.refused, many)) return answer;
+  return yield* refuse(
+    "refused" in answer
+      ? forReader(answer.refused, reader).message
+      : forStaff.in(reader)("many.broken"),
+  );
+});
