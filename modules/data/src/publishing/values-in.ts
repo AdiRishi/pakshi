@@ -1,6 +1,5 @@
 import { fieldIn, isTranslated } from "@repo/definition";
-import { type Json } from "@repo/definition/wire";
-import { keyOf, type Stored, storedOr, withoutDropped } from "@repo/fields";
+import { keyOf, type Stored, storedOr, type StoredValue, withoutDropped } from "@repo/fields";
 
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import type { Draft } from "./draft.ts";
@@ -15,19 +14,21 @@ export function valuesIn(
   language: string,
   first: string,
 ): Stored {
-  const values = Object.entries(fieldsOf(definition)).map(([name, field]): [string, Json] => {
-    const key = keyOf(name, field);
-    const own = languages[isTranslated(field) ? language : first] ?? {};
-    // A value that staff cleared is there, as `null`. Only one that nobody wrote isn't.
-    const known = isTranslated(field)
-      ? key in own || language !== first
-        ? own
-        : shared
-      : key in shared
-        ? shared
-        : own;
-    return [key, known[key] ?? storedOr(name, fieldIn(field, language), {})];
-  });
+  const values = Object.entries(fieldsOf(definition)).map(
+    ([name, field]): [string, StoredValue] => {
+      const key = keyOf(name, field);
+      const own = languages[isTranslated(field) ? language : first] ?? {};
+      // A value that staff cleared is there, as `null`. Only one that nobody wrote isn't.
+      const known = isTranslated(field)
+        ? key in own || language !== first
+          ? own
+          : shared
+        : key in shared
+          ? shared
+          : own;
+      return [key, known[key] ?? storedOr(name, fieldIn(field, language), {})];
+    },
+  );
   return Object.fromEntries(values);
 }
 

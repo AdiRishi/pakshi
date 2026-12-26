@@ -114,6 +114,10 @@ type NoPrices<F extends Fields> = {
   ]?: Problem<`${K & string} can be in several currencies, and an amount in one is neither more nor less than one in another. Filter in your code.`>;
 } & {
   readonly [
+    K in keyof F as F[K] extends { kind: "group" | "address" | "json" } ? K : never
+  ]?: Problem<`Nothing filters by what is inside ${K & string}. Put what you filter by into a field of its own.`>;
+} & {
+  readonly [
     K in keyof F & string as F[K] extends { kind: "reference" | "account" }
       ? K extends `${infer Name}Ids`
         ? `${Name}s`

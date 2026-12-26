@@ -13,9 +13,9 @@ export interface Objects {
   readonly depth: number;
 }
 
-/** What is inside a field: the items of a list, or the blocks of one type. */
+/** What is inside a field: a group, the items of a list, or the blocks of one type. */
 export interface Contents {
-  /** `null` for a list, whose items are all alike. */
+  /** `null` for a group and for a list, whose items are all alike. */
   readonly type: string | null;
   readonly fields: Fields;
   readonly objects: Objects;
@@ -35,7 +35,8 @@ export function contentsIn(
     depth: depth + 1,
   };
   switch (field.kind) {
-    case "list": {
+    case "list":
+    case "group": {
       // SQLite gives one row without a value for a list that is `null`.
       const objects = { ...items, tests: [...tests, `${row}.value IS NOT NULL`] };
       return [{ type: null, fields: field.fields, objects }];

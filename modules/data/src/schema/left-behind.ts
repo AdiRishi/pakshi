@@ -126,7 +126,7 @@ function unusedInside(
 }
 
 function fieldsInside(field: FieldDefinition, type: string | null): Fields | undefined {
-  if (field.kind === "list") return field.fields;
+  if (field.kind === "list" || field.kind === "group") return field.fields;
   if (type === null) return undefined;
   if (field.kind === "blocks") return field.types[type];
   return field.kind === "richText" ? field.blocks?.[type] : undefined;

@@ -4,7 +4,6 @@ import {
   conditionsOf,
   fallbackOf,
   isOptional,
-  textOf,
   type Test,
   type TestWriter,
 } from "@repo/fields";
@@ -35,9 +34,9 @@ function withFallback(stored: StoredField, alias: string) {
   if (field.kind === "slug") return `coalesce(${value}, ${alias}.id)`;
   const fallback = isOptional(field) ? undefined : fallbackOf(field);
   if (fallback === undefined) return value;
-  if (field.kind === "text" && Predicate.isObject(fallback)) {
-    const texts = Object.entries(fallback).map(
-      ([language, text]) => `WHEN ${literal(language)} THEN ${literal(textOf(text))}`,
+  if (field.kind === "text" && field.default instanceof Object) {
+    const texts = Object.entries(field.default).map(
+      ([language, text]) => `WHEN ${literal(language)} THEN ${literal(text)}`,
     );
     return `coalesce(${value}, CASE ${alias}.language ${texts.join(" ")} END)`;
   }

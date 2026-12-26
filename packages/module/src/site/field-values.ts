@@ -1,17 +1,20 @@
-import type { BlocksField, Field, Fields, ListField } from "./fields.ts";
+import type { Problem } from "./advice.ts";
+import type { BlocksField, Field, Fields, GroupField, ListField } from "./fields.ts";
 
 export type Simplify<T> = { [K in keyof T]: T[K] } & {};
 
 type ValueOf<X, P extends boolean> =
   X extends ListField<infer F, any, any>
     ? readonly Simplify<{ readonly id: string } & Read<F, P>>[]
-    : X extends BlocksField<infer B, any, any>
-      ? readonly {
-          [K in keyof B]: Simplify<{ readonly id: string; readonly type: K } & Read<B[K], P>>;
-        }[keyof B][]
-      : X extends Field<any, infer V, any, any, any, any>
-        ? V
-        : never;
+    : X extends GroupField<infer F, any, any>
+      ? Read<F, P>
+      : X extends BlocksField<infer B, any, any>
+        ? readonly {
+            [K in keyof B]: Simplify<{ readonly id: string; readonly type: K } & Read<B[K], P>>;
+          }[keyof B][]
+        : X extends Field<any, infer V, any, any, any, any>
+          ? V
+          : never;
 
 /** What a page gets for each part inside a text. Plain values, so that it can go to the browser. */
 export type BlockValues<B extends Record<string, Fields>> = {
@@ -41,7 +44,9 @@ type WithWholePrices<F extends Fields> = {
     ? Field<"prices", All, All, O, false, false>
     : F[K] extends ListField<infer Inside, infer O, infer P>
       ? ListField<WithWholePrices<Inside>, O, P>
-      : F[K];
+      : F[K] extends GroupField<infer Inside, infer O, infer P>
+        ? GroupField<WithWholePrices<Inside>, O, P>
+        : F[K];
 };
 /** A list without items is an empty list, so only other fields can be `null`. */
 type Empty<X> = X extends { kind: "list" | "blocks" } ? never : null;
@@ -49,15 +54,21 @@ type Empty<X> = X extends { kind: "list" | "blocks" } ? never : null;
 type InputOf<X, InTest extends boolean = false> =
   X extends ListField<infer F, any, any>
     ? readonly Simplify<{ readonly id?: string } & New<F, InTest>>[]
-    : X extends BlocksField<infer B, any, any>
-      ? readonly BlockInput<B, InTest>[]
-      : X extends Field<any, any, infer V, any, any, any>
-        ? V | (InTest extends true ? TextInTest<X> : never)
-        : never;
+    : X extends GroupField<infer F, any, any>
+      ? New<F, InTest>
+      : X extends BlocksField<infer B, any, any>
+        ? readonly BlockInput<B, InTest>[]
+        : X extends Field<any, any, infer V, any, any, any>
+          ? V | (InTest extends true ? TextInTest<X> : NotAString<X>)
+          : never;
+/** Nothing has this type. It is what the compiler says about a text in the place of a formatted one. */
+type NotAString<X> = X extends { kind: "richText" }
+  ? Problem<"Write formatted text with markdown() or html().">
+  : never;
 type BlockInput<B extends Record<string, Fields>, InTest extends boolean> = {
   [K in keyof B]: Simplify<{ readonly id?: string; readonly type: K } & New<B[K], InTest>>;
 }[keyof B];
-/** Only Studio makes formatted text. A test writes its paragraphs, with blocks between them. */
+/** A test writes the paragraphs of a formatted text as they are, with blocks between them. */
 type TextInTest<X> = X extends {
   kind: "richText";
   blocks: infer B extends Record<string, Fields>;
@@ -73,7 +84,7 @@ type Needed<F extends Fields> = {
       : K;
 }[keyof F];
 
-/** What your code writes. A test can also write formatted text. */
+/** What your code writes. A test can also write the blocks of a formatted text. */
 export type New<F extends Fields, InTest extends boolean = false> = Simplify<
   { readonly [K in Needed<F>]: InputOf<F[K], InTest> } & {
     readonly [K in Exclude<keyof F, Needed<F>>]?:

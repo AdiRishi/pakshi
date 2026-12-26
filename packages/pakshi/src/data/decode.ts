@@ -75,6 +75,7 @@ function decodeWireValue(value: WireValue): Value {
     } as const;
     return refuseText(text, "This is formatted text. Use .plain, or show it with <RichText>.");
   }
+  if ("$json" in value) return value.$json;
   if ("$transcript" in value) return withAddress(value.$transcript);
   if ("$stored" in value) return withAddress(value.$stored);
   throw new Error("The Runtime answered with a file, which only the site can send.");

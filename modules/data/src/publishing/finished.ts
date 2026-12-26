@@ -1,3 +1,4 @@
+import { isTranslated } from "@repo/definition";
 import {
   problemsIn,
   refuseProblems,
@@ -6,6 +7,7 @@ import {
   type Stored,
 } from "@repo/fields";
 import { Call, Refusal } from "@repo/module/runtime";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 
 import { withoutHidden } from "../conditions/hidden.ts";
@@ -51,12 +53,15 @@ export const finished = Effect.fnUntraced(function* (
   // In the order of the site, so that a slug for all languages comes from the first.
   const chosen = known.filter((language) => languages.includes(language));
   const values = yield* valuesOf(collection, draft, chosen);
+  const fields = fieldsOf(collection.definition);
   const problems = [...values].flatMap(([language, stored]) =>
-    problemsOf(collection, stored, language).map((problem) =>
-      known.length > 1 ? { ...problem, language } : problem,
-    ),
+    problemsOf(collection, stored, language).map((problem) => {
+      const field = fields[problem.field];
+      return known.length > 1 && field && isTranslated(field) ? { ...problem, language } : problem;
+    }),
   );
-  yield* refuseProblems(name, problems);
+  // What all languages share is missing in each of them, and somebody fills it in once.
+  yield* refuseProblems(name, Arr.dedupe(problems));
   return values;
 });
 

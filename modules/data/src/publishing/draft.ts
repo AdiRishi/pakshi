@@ -1,6 +1,6 @@
 import { isSameEverywhere } from "@repo/definition";
 import { SaidSchema } from "@repo/definition/schema";
-import { checkLocked, encode, refuseProblems, withHiddenAmounts } from "@repo/fields";
+import { checkLocked, encode, refuseProblems, Stored, withHiddenAmounts } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, Refusal, type RuleBroken } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -27,13 +27,11 @@ import {
 import { summaryOf } from "./summary.ts";
 import { valuesIn, withChanges } from "./values-in.ts";
 
-const Values = Schema.Record(Schema.String, Schema.Json);
-
 /** What staff have written, finished or not. */
 export const Draft = Schema.Struct({
   /** What is the same in every language. */
-  shared: Values,
-  languages: Schema.Record(Schema.String, Values),
+  shared: Stored,
+  languages: Schema.Record(Schema.String, Stored),
   seo: Schema.Record(Schema.String, Seo),
 });
 export type Draft = typeof Draft.Type;

@@ -36,6 +36,7 @@
     "@repo/deploy": "workspace:*",
     "@repo/fields": "workspace:*",
     "@repo/files": "workspace:*",
+    "@repo/formatted-text": "workspace:*",
     "@repo/local": "workspace:*",
     "@repo/module": "workspace:*",
     "@repo/packaging": "workspace:*",
@@ -45,7 +46,6 @@
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
     "effect": "catalog:",
-    "parse5": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

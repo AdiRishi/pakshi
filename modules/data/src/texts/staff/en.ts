@@ -97,7 +97,7 @@ export const en = {
   taken: "It is taken by {titles}.",
   quoted: '"{title}"',
   "needed.more": "The website needs this in {languages} too. Fill it in and publish it.",
-  paidFor: "Somebody still pays for it, or has a bill for it.",
+  paidFor: "Somebody still pays for it.",
   "publish.stopped": "This couldn't go online. {why}",
   "publish.languages": "In {languages}.",
   "repeat.stopped": "Nothing was added, because {day} isn't free.",

@@ -5,7 +5,7 @@ import {
   readGiven,
   type Problem,
   type Reason,
-  type Stored,
+  Stored,
   type Values,
 } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 import type { AccountFields } from "./kinds.ts";
 
 /** The site's own fields as an account keeps them, also those that only another release knows. */
-export const StoredFields: Schema.Codec<Stored, string> = Schema.fromJsonString(Schema.JsonObject);
+export const StoredFields = Schema.fromJsonString(Stored);
 
 /** What is wrong with each answer, for the page that asked. */
 export type Faults = ReadonlyMap<string, Reason>;
