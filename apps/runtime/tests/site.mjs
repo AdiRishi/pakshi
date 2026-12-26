@@ -1,5 +1,8 @@
 /** Stands in for a site. It remembers what the Runtime asked, and fails once if a handler says so. */
 let failed = false;
+/** The definitions that it has now, more than one during a deployment in steps. Each answers in turn. */
+let deployed = [];
+let asked = 0;
 const seen = [];
 /** As the Runtime refused something that the button did, with the words that it has for staff. */
 const full = {
@@ -24,8 +27,18 @@ const answers = {
 };
 export default {
   async fetch(request, _, { props }) {
-    if (new URL(request.url).pathname === "/seen") return Response.json(seen);
+    const { pathname } = new URL(request.url);
+    if (pathname === "/seen") return Response.json(seen);
+    if (pathname === "/deploy") {
+      deployed = await request.json();
+      return new Response();
+    }
     if (props.from !== "pakshi") return new Response("Not found", { status: 404 });
+    if (pathname === "/pakshi/definition") {
+      if (!deployed.length) return new Response("An empty page");
+      asked += 1;
+      return Response.json(deployed[asked % deployed.length]);
+    }
     const { handler, input } = await request.json();
     if (handler === "job:flaky" && !failed) {
       failed = true;

@@ -116,7 +116,7 @@ interface ShellBound {
   /** Makes the smaller copies of photos. */
   readonly IMAGES: ImagesBinding;
   /** Studio's files. */
-  readonly STUDIO?: Fetcher;
+  readonly ASSETS?: Fetcher;
   readonly SITE_ADDRESS: string;
 }
 
@@ -252,9 +252,9 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
     override async fetch(request: Request) {
       const { props } = this.ctx;
       const { pathname } = new URL(request.url);
-      const { FILES: bucket, IMAGES: images, STUDIO, SITE_ADDRESS: siteAddress } = this.env;
+      const { FILES: bucket, IMAGES: images, ASSETS, SITE_ADDRESS: siteAddress } = this.env;
       if (props.door === undefined && request.method === "GET" && pathname.startsWith(studioAssets))
-        return studioFile(STUDIO, { request, path: pathname, siteAddress });
+        return studioFile(ASSETS, { request, path: pathname, siteAddress });
       try {
         const answer = await this.#ask(request, props);
         // It has the salt of somebody's password in it. The object only asks whoever can answer, and

@@ -31,7 +31,10 @@ export default defineConfig({
   test: {
     projects: [
       mergeConfig(besideASite({ SIMULATED: "true" }), {
-        test: { name: "simulated", exclude: ["tests/versions/**", "tests/cut-off/**"] },
+        test: {
+          name: "simulated",
+          exclude: ["tests/versions/**", "tests/cut-off/**", "tests/following/**"],
+        },
       }),
       // A Runtime Worker with two versions of the Runtime, as during a deployment.
       {
@@ -49,6 +52,15 @@ export default defineConfig({
           ...besideASite({}).test,
           name: "cut off",
           include: ["tests/cut-off/**/*.test.ts"],
+        },
+      },
+      // One whose site is deployed by its owner, with a tool of their own.
+      {
+        ...besideASite({ FOLLOWS_SITE: "true" }),
+        test: {
+          ...besideASite({}).test,
+          name: "following",
+          include: ["tests/following/**/*.test.ts"],
         },
       },
       // One that would talk to the real companies.

@@ -15,7 +15,13 @@ import { type AskDatabase, readAs } from "./progress.ts";
 import { quoted } from "./tables.ts";
 
 const readReleases = readAs(
-  Schema.Tuple([Schema.Int, Schema.String, Schema.Int, Schema.NullOr(Schema.Int)]),
+  Schema.Tuple([
+    Schema.Int,
+    Schema.String,
+    Schema.Int,
+    Schema.NullOr(Schema.Int),
+    Schema.NullOr(Schema.String),
+  ]),
 );
 const readNumbers = readAs(Schema.Tuple([Schema.Int]));
 const decodeDefinition = Schema.decodeEffect(Schema.fromJsonString(SiteDefinitionSchema));
@@ -62,7 +68,9 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
   const { about, prepare, switchRuntime, askDatabase, momentNow, renewKey, goTo } = open(today);
   const { rules } = yield* about;
   const [before] = yield* askDatabase([
-    { sql: `SELECT number, definition, prepared_at, live_at FROM pakshi_releases ORDER BY number` },
+    {
+      sql: `SELECT number, definition, prepared_at, live_at, name FROM pakshi_releases ORDER BY number`,
+    },
   ]);
   const releases = yield* readReleases(before);
   const { key } = yield* momentNow;
@@ -92,8 +100,8 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
     yield* askDatabase([
       { sql: `DELETE FROM pakshi_releases` },
       ...releases.map((params) => ({
-        sql: `INSERT INTO pakshi_releases (number, definition, prepared_at, live_at)
-          VALUES (?, ?, ?, ?)`,
+        sql: `INSERT INTO pakshi_releases (number, definition, prepared_at, live_at, name)
+          VALUES (?, ?, ?, ?, ?)`,
         params,
       })),
       ...rules.without.map((table) => ({ sql: `DELETE FROM ${quoted(table)}` })),

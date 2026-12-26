@@ -14,7 +14,7 @@ export function fillShop(
       id TEXT PRIMARY KEY, taken_at INTEGER NOT NULL, restored_at INTEGER NOT NULL) STRICT;
     CREATE TABLE pakshi_releases (
       number INTEGER PRIMARY KEY, definition TEXT NOT NULL,
-      prepared_at INTEGER NOT NULL, live_at INTEGER) STRICT;
+      prepared_at INTEGER NOT NULL, live_at INTEGER, name TEXT UNIQUE) STRICT;
     CREATE TABLE bookings (
       person TEXT NOT NULL REFERENCES people (id) ON DELETE CASCADE, night INTEGER NOT NULL,
       token TEXT, PRIMARY KEY (person, night)) STRICT, WITHOUT ROWID;
@@ -38,7 +38,9 @@ export function fillShop(
     INSERT INTO sessions VALUES ('secret');
     INSERT INTO work VALUES ('now', 1), ('in a year', ${Date.UTC(2100, 0)});
     INSERT INTO photos VALUES ('files/a', 5), ('files/b', 5), ('files/lost', 5);`);
-  sql.prepare("INSERT INTO pakshi_releases VALUES (1, ?, 0, 0)").run(JSON.stringify(definition));
+  sql
+    .prepare("INSERT INTO pakshi_releases VALUES (1, ?, 0, 0, NULL)")
+    .run(JSON.stringify(definition));
   bucket.set("shop-files/files/a", Buffer.from("photo"));
   bucket.set("shop-files/files/b", Buffer.from("other"));
 }

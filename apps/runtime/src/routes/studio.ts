@@ -16,12 +16,12 @@ const toStudio = HttpServerResponse.redirect("/studio/", { status: 302 });
  */
 const serveStudio = Effect.gen(function* () {
   const request = yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest);
-  const { STUDIO, SITE_ADDRESS: siteAddress } = yield* Bindings;
+  const { ASSETS, SITE_ADDRESS: siteAddress } = yield* Bindings;
   // The router ignores a slash at the end, and the files need it.
   if (new URL(request.url).pathname === "/studio") return toStudio;
   const path = `/studio/v/${(yield* Versions).own}/`;
   return HttpServerResponse.raw(
-    yield* Effect.promise(() => studioFile(STUDIO, { request, path, siteAddress })),
+    yield* Effect.promise(() => studioFile(ASSETS, { request, path, siteAddress })),
   );
 });
 

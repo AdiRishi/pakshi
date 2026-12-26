@@ -1,0 +1,80 @@
+import type { SiteDefinition } from "@repo/definition";
+import { restoredTable, restoringTable, rewindingTable } from "@repo/definition/hosting";
+import { simulatedEmailMigrations } from "@repo/email/runtime";
+import { activateRelease, addRelease, findRelease } from "@repo/kernel";
+import { migrate } from "@repo/module/host";
+import { Database, Refusal } from "@repo/module/runtime";
+import { pretendMigrations } from "@repo/payments/pretend";
+import * as Effect from "effect/Effect";
+
+import { Bindings, SiteObject } from "./bindings.ts";
+import { calling, Host } from "./calling.ts";
+import { hasTable } from "./has-table.ts";
+import { modules, whenLive } from "./modules.ts";
+import { simulationMigrations } from "./simulation/clock.ts";
+
+/** Half of a site's data looks like all of it, so nothing goes online with that. */
+const refuseHalfRestored = Effect.gen(function* () {
+  if (yield* hasTable(restoringTable))
+    return yield* new Refusal({
+      code: "invalid",
+      message: "A restore into this site hasn't finished, so not all of its data is there.",
+      fix: "Run `npx pakshi restore` again with the same folder, or delete this site and make another one.",
+    });
+});
+
+/** Only the rewind itself knows what has to go and what has to happen before visitors come back. */
+export const refuseHalfRewound = Effect.gen(function* () {
+  if (yield* hasTable(rewindingTable))
+    return yield* new Refusal({
+      code: "invalid",
+      message: "The records of this site are from an earlier time, and the rewind hasn't finished.",
+      fix: "Run the same `npx pakshi rewind` again, and it goes on.",
+    });
+});
+
+export const liveRelease = Effect.gen(function* () {
+  if (!(yield* hasTable("pakshi_releases"))) return null;
+  return yield* findRelease("live").pipe(Effect.catchTag("Refusal", () => Effect.succeed(null)));
+});
+
+/** Makes the tables that this version of the Runtime needs for a definition. */
+const makeFit = Effect.fnUntraced(function* (definition: SiteDefinition | null) {
+  const simulation = {
+    id: "simulation",
+    migrations: [...simulationMigrations, ...simulatedEmailMigrations, ...pretendMigrations],
+  };
+  const all = (yield* Bindings).SIMULATED ? [...modules, simulation] : modules;
+  yield* migrate(all.map(({ id, migrations }) => ({ module: id, migrations })));
+  if (definition)
+    yield* Effect.forEach(modules, ({ prepare }) => prepare?.(definition) ?? Effect.void, {
+      discard: true,
+    });
+});
+
+/** For a Runtime that was just deployed, and that no command prepares. */
+export const bringUpToDate = Effect.gen(function* () {
+  yield* refuseHalfRestored;
+  yield* makeFit((yield* liveRelease)?.definition ?? null);
+});
+
+/** Stores a release that the database fits, and gives its number. The live one goes on. */
+export const prepareRelease = Effect.fnUntraced(function* (
+  definition: SiteDefinition,
+  name: string | null = null,
+) {
+  yield* refuseHalfRestored;
+  yield* makeFit(definition);
+  return yield* addRelease(definition, name);
+});
+
+export const goLive = Effect.fnUntraced(function* (release: number) {
+  yield* refuseHalfRewound;
+  const switched = Effect.flatMap(whenLive.save, (jobs) => activateRelease(release, jobs));
+  yield* calling({ actor: "business" }, switched).pipe(
+    Effect.updateService(Host, (host) => ({ ...host, release })),
+  );
+  const { sql } = yield* Database;
+  yield* sql`DROP TABLE IF EXISTS ${sql(restoredTable)}`;
+  (yield* SiteObject).resting.set(false);
+});

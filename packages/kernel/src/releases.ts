@@ -14,9 +14,10 @@ import type { Statement } from "effect/sql/Statement";
 
 export const releaseMigrations: Migrations = [
   [
+    /* `name` is only there for one that the Runtime found by itself: see `releaseHeaderName`. */
     `CREATE TABLE pakshi_releases (
       number INTEGER PRIMARY KEY, definition TEXT NOT NULL,
-      prepared_at INTEGER NOT NULL, live_at INTEGER) STRICT`,
+      prepared_at INTEGER NOT NULL, live_at INTEGER, name TEXT UNIQUE) STRICT`,
     /* Database.guard writes here to undo a batch, and nothing is ever stored. */
     `CREATE TABLE pakshi_guard (rule TEXT NOT NULL) STRICT`,
     `CREATE TRIGGER pakshi_guard_stops BEFORE INSERT ON pakshi_guard
@@ -36,6 +37,7 @@ export const releasesModule: Module = {
 };
 
 const readNames = rowsOf(Schema.Struct({ number: Schema.Int, prepared_at: Schema.Int }));
+const readNumber = rowsOf(Schema.Struct({ number: Schema.Int }));
 const readStored = rowsOf(Schema.Struct({ number: Schema.Int, definition: StoredDefinition }));
 
 /**
@@ -68,14 +70,24 @@ export const findRelease = Effect.fn("findRelease")(function* (asked: number | "
   return release ?? (yield* Effect.die(new Error(`Release ${number} went away.`)));
 });
 
+/** The number of the release that calls itself so, or `null`. */
+export const findNamedRelease = Effect.fnUntraced(function* (name: string) {
+  const { sql } = yield* Database;
+  const [found] = yield* readNumber(sql`SELECT number FROM pakshi_releases WHERE name = ${name}`);
+  return found?.number ?? null;
+});
+
 /** Stores a definition as the next release. It answers from now on, but isn't live yet. */
-export const addRelease = Effect.fn("addRelease")(function* (definition: Release["definition"]) {
+export const addRelease = Effect.fn("addRelease")(function* (
+  definition: Release["definition"],
+  name: string | null = null,
+) {
   const { sql } = yield* Database;
   const text = yield* Schema.encodeEffect(StoredDefinition)(definition).pipe(Effect.orDie);
   const now = yield* Clock.currentTimeMillis;
   const [added] = yield* readNames(sql`INSERT INTO pakshi_releases
-    (number, definition, prepared_at)
-    SELECT coalesce(max(number), 0) + 1, ${text}, ${now} FROM pakshi_releases
+    (number, definition, prepared_at, name)
+    SELECT coalesce(max(number), 0) + 1, ${text}, ${now}, ${name} FROM pakshi_releases
     RETURNING number, prepared_at`);
   return added?.number ?? (yield* Effect.die(new Error("The new release has no number.")));
 });

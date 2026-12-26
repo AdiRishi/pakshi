@@ -24,6 +24,7 @@ export {
   rewindingTable,
 } from "./hosting/restoring.ts";
 export { fromPakshi, type SiteCaller } from "./hosting/site-caller.ts";
+export { releaseHeaderName, releasePath, unknownRelease } from "./hosting/naming-releases.ts";
 export { siteObjectName } from "./hosting/site-object.ts";
 export { nameOfPlace, type Place, placeNames, places } from "./hosting/places.ts";
 export { ownBindings } from "./hosting/own-bindings.ts";
