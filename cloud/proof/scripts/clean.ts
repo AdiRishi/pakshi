@@ -10,7 +10,6 @@ const cloud = openCloud({
   installation: await findInstallation(),
   account,
   token,
-  masterSecret: "not needed to delete",
   bucketKeys: bucketKeys ?? { id: "none", secret: "none" },
   fetch: front.passOn,
 });

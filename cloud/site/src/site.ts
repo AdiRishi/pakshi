@@ -40,8 +40,6 @@ export const site = defineSite({
     // The account of the projects, and what may change it.
     "CLOUDFLARE_ACCOUNT",
     "CLOUDFLARE_TOKEN",
-    // Every project's own secrets follow from it, so it never changes.
-    "MASTER_SECRET",
     "BUILDS_KEY_ID",
     "BUILDS_KEY_SECRET",
   ],
@@ -290,6 +288,8 @@ export const site = defineSite({
       staff: "read",
       fields: {
         hostname: field.text(),
+        // The TXT record of its owner has it, so that no other project can take the domain over.
+        proof: field.text(),
         projectId: field.reference({ to: "projects", whenDeleted: "delete" }),
         state: field.select({ options: ["unproven", "waiting", "ready"] }),
         problem: field.text({ optional: true, label: "What Cloudflare says" }),

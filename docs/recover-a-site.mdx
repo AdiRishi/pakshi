@@ -23,6 +23,7 @@ This takes all records of the site back to that time, in a few seconds. Cloudfla
 - The site keeps its newest version. While the command runs, visitors and staff see that the records are being restored.
 - If the command is stopped in the middle, the site stays closed. Run the same command again. It begins with the records from before the first one, so nothing gets lost.
 - Visitors and staff have to sign in again.
+- If you renewed the [site's key](./deploy.mdx#secrets) since then, the old one doesn't come back. The site gets another new one, and staff connect their authenticator apps again.
 - Files that were deleted since then don't come back.
 - Invoices that buyers got since then come back by themselves, because no number may be given twice.
 - Something that was planned for a time in between, such as publishing a page, happens again.
@@ -47,7 +48,7 @@ The folder gets the records as they were at one moment, and every file that they
 
 Nobody waits for a backup, however large the site is. Cloudflare keeps a copy of the records of its own, and the command downloads that one. It takes about 10 seconds for a site that is quiet. If somebody has just saved something, the command first waits until Cloudflare's copy has it, which takes up to two minutes. It says so while it waits.
 
-If the command stops before it says that the folder has the records, there is no backup yet. `restore` refuses such a folder.
+If the command stops before it says that the folder has the records, there is no backup yet. `restore` refuses such a folder. If somebody could copy the folder while the command was running, or if the computer went off in the middle, run `npx pakshi secret renew`: Cloudflare's copy has the sessions of staff, and the command deletes it when it ends.
 
 **The folder is a secret.** It has the names, addresses and messages of real people, and it isn't encrypted. Keep it outside of the site's repository, and store it as you store passwords.
 

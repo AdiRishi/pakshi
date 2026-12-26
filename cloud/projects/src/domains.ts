@@ -1,6 +1,5 @@
 import { Hostname } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { connectDomain, disconnectDomain } from "./account/directory.ts";
@@ -16,7 +15,7 @@ import { claimDomain, hasDomain, listOwnDomains, releaseDomain } from "./claims.
 import { lookAt } from "./deploy/look.ts";
 import { holding } from "./lease.ts";
 import { Refused } from "./outcome.ts";
-import { deriveSecret, Platform, type Project } from "./platform.ts";
+import { Platform, type Project } from "./platform.ts";
 
 const checkHostname = Effect.fnUntraced(function* (hostname: string) {
   yield* Schema.decodeEffect(Hostname)(hostname).pipe(
@@ -27,6 +26,13 @@ const checkHostname = Effect.fnUntraced(function* (hostname: string) {
     return yield* new Refused({ reason: `${hostname} belongs to Pakshi Cloud. Use your own.` });
 });
 
+/** A hostname that somebody says is theirs. */
+export interface ClaimedDomain {
+  readonly hostname: string;
+  /** A random text that this project alone has for it, always the same one. */
+  readonly proof: string;
+}
+
 /**
  * What the owner of a hostname sets in their DNS. The TXT record proves that it is theirs, and says
  * it for this project only: without it, another project could take over a domain whose owner has
@@ -34,11 +40,10 @@ const checkHostname = Effect.fnUntraced(function* (hostname: string) {
  */
 export const domainRecords = Effect.fn("domainRecords")(function* (
   project: Project,
-  hostname: string,
+  { hostname, proof }: ClaimedDomain,
 ) {
   yield* checkHostname(hostname);
   const { sitesDomain } = yield* Platform;
-  const proof = Redacted.value(yield* deriveSecret(`DOMAIN ${hostname}`, project)).slice(0, 32);
   return {
     proof: { type: "TXT", name: `_pakshi.${hostname}`, value: `pakshi-project=${proof}` },
     address: { type: "CNAME", name: hostname, value: `${project.name}.${sitesDomain}` },
@@ -64,8 +69,12 @@ const problemOf = ({ verification_errors: errors, ssl }: CustomHostname) =>
  * Brings a customer's own hostname one step further, and says how far it is. Asking again does no
  * harm. It works for visitors at `ready`, and never before its owner has proven that it is theirs.
  */
-export const setDomain = Effect.fn("setDomain")(function* (project: Project, hostname: string) {
-  const records = yield* domainRecords(project, hostname);
+export const setDomain = Effect.fn("setDomain")(function* (
+  project: Project,
+  domain: ClaimedDomain,
+) {
+  const { hostname } = domain;
+  const records = yield* domainRecords(project, domain);
   const { domainsZone } = yield* Platform;
   if (domainsZone === null)
     return yield* new Refused({

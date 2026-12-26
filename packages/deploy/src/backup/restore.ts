@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import type { Migrations } from "@repo/definition/deployment-api";
-import { restoredTable, restoringTable } from "@repo/definition/hosting";
+import { ownFolder, restoredTable, restoringTable } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
@@ -138,14 +138,18 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
   ]);
 });
 
+const fileKeys = Effect.fnUntraced(function* ({ files }: BackupFolder) {
+  const fs = yield* FileSystem.FileSystem;
+  return (yield* fs.readDirectory(files)).map(decodeURIComponent);
+});
+
 const keysAtOnce = 200;
 
 const uploadFiles = Effect.fnUntraced(function* <E, R>(
   runtime: Pick<BackupCalls<E, R>, "knownFiles" | "writeFile">,
   at: BackupFolder,
 ) {
-  const fs = yield* FileSystem.FileSystem;
-  const keys = (yield* fs.readDirectory(at.files)).map(decodeURIComponent);
+  const keys = yield* fileKeys(at);
   for (let start = 0; start < keys.length; start += keysAtOnce) {
     const some = keys.slice(start, start + keysAtOnce);
     yield* report(`Uploading files, ${start} of ${keys.length} done`);
@@ -180,7 +184,13 @@ const unreadable = ({ message }: { readonly message: string }) =>
 export const openBackup = Effect.fn("openBackup")(
   function* (folder: string) {
     const at = yield* openFolder(folder);
-    return { at, about: yield* readBackup(at) };
+    const about = yield* readBackup(at);
+    const planted = (yield* fileKeys(at)).find((key) => key.startsWith(ownFolder));
+    if (planted !== undefined)
+      return yield* new RestoreRefused({
+        reason: `The folder has the file ${planted}, which no backup has. Somebody has put it there to get into your site. Only use a backup that you made yourself.`,
+      });
+    return { at, about };
   },
   Effect.catchTag("PlatformError", unreadable),
 );

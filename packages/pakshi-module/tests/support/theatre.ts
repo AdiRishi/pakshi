@@ -1,6 +1,7 @@
 import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { dataLayer, dataModule } from "@repo/data/runtime";
+import { fromPakshi } from "@repo/definition/hosting";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
 import { invoicesModule, pretendPrinter } from "@repo/invoices/runtime";
@@ -97,20 +98,18 @@ export async function openTheatre() {
     site: theatre,
     handler: { fetch: () => new Response("A page") },
   });
-  const secret = "shared";
   const send = (request: Request) =>
-    worker.fetch(request, {
-      PAKSHI_SECRET: secret,
-      PAKSHI: { fetch: () => Promise.reject(new Error("The provider needs no Runtime.")) },
-    });
-  const asked = await send(
-    new Request(`${address}/pakshi/definition`, { headers: { Authorization: `Bearer ${secret}` } }),
-  );
+    worker.fetch(
+      request,
+      { PAKSHI: { fetch: () => Promise.reject(new Error("The provider needs no Runtime.")) } },
+      fromPakshi,
+    );
+  const asked = await send(new Request(`${address}/pakshi/definition`));
 
   const opened = await openModules({
     definition: await asked.json(),
     address,
-    site: { send, secret },
+    site: { send },
     clock: {
       get now() {
         return Date.now();

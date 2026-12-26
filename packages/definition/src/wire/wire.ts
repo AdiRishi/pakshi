@@ -143,7 +143,7 @@ export type CallAnswer =
   | { readonly refused: WireRefusal }
   | { readonly failed: string };
 
-/** What the Runtime sends to the site, as `POST /pakshi/handle` with the secret they share. */
+/** What the Runtime sends to the site, as `POST /pakshi/handle` through a binding that says who asks. */
 export interface HandleMessage {
   /** From `handlerName`. */
   readonly handler: string;

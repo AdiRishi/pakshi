@@ -116,9 +116,7 @@ const email = emailModule<never>(() => [parcel, code]);
 export async function openSite({ binding, answer, staff = [] }: Options = {}) {
   const outside = answer
     ? siteDelivery.pipe(
-        Layer.provide(
-          Site.layer({ send: answer, secret: "secret", address: "https://site.example" }),
-        ),
+        Layer.provide(Site.layer({ send: answer, address: "https://site.example" })),
       )
     : binding
       ? cloudflareDelivery(binding)

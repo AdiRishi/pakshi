@@ -1,8 +1,5 @@
-import { randomBytes } from "node:crypto";
-
 import { jobRetries } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
 
 import type { AssetWithBytes } from "./build/files.ts";
 import { runtimeVersionOf, studioPageOf } from "./build/runtime-build.ts";
@@ -18,7 +15,7 @@ import {
   uploadVersion,
 } from "./cloudflare/workers.ts";
 import { createWorkflow } from "./cloudflare/workflows.ts";
-import { everyMinute, isPaired, type Plan } from "./plan.ts";
+import { everyMinute, type Plan } from "./plan.ts";
 import { report } from "./progress.ts";
 import { type OpenRuntime, openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
 import { SecretsMissing } from "./site/errors.ts";
@@ -64,19 +61,6 @@ type Storage = Effect.Success<ReturnType<typeof createStorage>>;
 /** Puts data into the database and the bucket, before the Runtime makes them fit the release. */
 export type Fill<E, R> = (runtime: RuntimeClient) => Effect.Effect<void, E, R>;
 
-/** What the site and a new Runtime share. A new secret for both, unless they have the same one. */
-interface Pair {
-  readonly id: string;
-  readonly secret: Redacted.Redacted | null;
-}
-
-const randomHex = (bytes: number) => randomBytes(bytes).toString("hex");
-
-const pairOf = ({ found }: Plan): Pair =>
-  isPaired(found) && found.site?.label
-    ? { id: found.site.label.pair, secret: null }
-    : { id: randomHex(4), secret: Redacted.make(randomHex(32)) };
-
 /** Uploads the files for browsers, and keeps the scripts that a page from before can still ask for. */
 const uploadFiles = Effect.fn("uploadFiles")(function* (
   { name, live, label }: ClaimedWorker,
@@ -109,7 +93,6 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   { runtime: code, found, place }: Plan,
   workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
   { searchIndex }: Storage,
-  pair: Pair,
   open: OpenRuntime,
 ) {
   const { site, runtime } = workers;
@@ -152,11 +135,9 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
           searchIndex,
           address: readText(runtime.live, addressBinding) ?? site.url,
           studioAddress: runtime.url,
-          secret: pair.secret,
           label: {
             build: runtimeFingerprint(code),
             secrets: runtime.label?.secrets ?? 0,
-            pair: pair.id,
           },
           studio,
         }),
@@ -187,14 +168,13 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   plan: Plan,
   workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
   storage: Storage,
-  pair: Pair,
   fill: Fill<E, R>,
 ) {
   const { build, runtime: code, found } = plan;
   const open = yield* openRuntime(workers.runtime, found.names.bucket);
   if (plan.uploadRuntime) {
     yield* report("Uploading Pakshi's Runtime");
-    yield* uploadRuntime(plan, workers, storage, pair, open);
+    yield* uploadRuntime(plan, workers, storage, open);
   }
   yield* report("Preparing the database");
   const next = open(code.version);
@@ -253,10 +233,9 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
     return { release: unchanged.release, address, changed: false, isEverywhere: true };
   }
 
-  const pair = pairOf(plan);
   const [{ client, release }, { proof, kept }] = yield* Effect.all(
     [
-      prepareRelease(plan, workers, storage, pair, fill).pipe(
+      prepareRelease(plan, workers, storage, fill).pipe(
         Effect.tap(() => connectRuntime(plan, storage)),
       ),
       uploadFiles(site, build.assets),
@@ -282,9 +261,6 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
           class_name: workflowClass,
         },
         VERSION: { type: "version_metadata" },
-        PAKSHI_SECRET: pair.secret
-          ? { type: "secret_text", text: pair.secret }
-          : { type: "inherit", version_id: site.live.id },
       }),
       ...build.definition.secrets.map((name): NewBinding => ({
         type: "inherit",
@@ -298,7 +274,6 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
       release,
       format: build.definition.format,
       secrets: site.label?.secrets ?? 0,
-      pair: pair.id,
     }),
   });
   const isEverywhere = yield* switchTo(site, { version, release }, client, connectWorkflows(plan));

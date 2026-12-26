@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { workerCompatibility } from "@repo/definition/hosting";
+import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import type { HandleMessage } from "@repo/definition/wire";
 import { builtWorker } from "@repo/local";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
@@ -110,7 +110,6 @@ async function openBuiltSite() {
           manifest: await builtWorker(join(site, ".cloudflare/output/v1")),
           tailConsumers: [{ worker: "tail" }],
           env: {
-            PAKSHI_SECRET: { type: "text", value: "shared" },
             // Only a deployed Worker has one.
             VERSION: { type: "json", value: { id: "v1" } },
             PAKSHI: {
@@ -121,6 +120,22 @@ async function openBuiltSite() {
                   : WorkerResponse.json({ ok: null }),
             },
           },
+        },
+      },
+      {
+        config: {
+          name: "runtime",
+          ...workerCompatibility,
+          manifest: {
+            mainModule: "index.js",
+            modules: {
+              "index.js": {
+                type: "esm",
+                contents: "export default { fetch: (request, env) => env.SITE.fetch(request) }",
+              },
+            },
+          },
+          env: { SITE: { type: "worker", worker: "site", props: fromPakshi } },
         },
       },
       {
@@ -146,9 +161,13 @@ async function openBuiltSite() {
     ],
   });
   onTestFinished(() => miniflare.dispose());
-  const worker = await miniflare.getWorker("site");
-  /** What the site wrote while it answered, without the line that each request has. */
-  return async (path: string, init: { method?: string; body?: string; headers?: object } = {}) => {
+  /** What the site wrote while it answered somebody, and the text of the answer. */
+  return async (
+    path: string,
+    init: { method?: string; body?: string; headers?: object } = {},
+    from: "site" | "runtime" = "site",
+  ) => {
+    const worker = await miniflare.getWorker(from);
     told.length = 0;
     const response = await worker.fetch(`https://site.example${path}`, {
       redirect: "manual",
@@ -235,11 +254,11 @@ it("writes one line for each error of a site's own code, and nothing that a visi
   ]);
 
   const job: HandleMessage = { handler: "job:tidy", input: {}, run: "1", pressedBy: null };
-  const handled = await failuresOf("/pakshi/handle", {
-    method: "POST",
-    body: JSON.stringify(job),
-    headers: { Authorization: "Bearer shared" },
-  });
+  const handled = await failuresOf(
+    "/pakshi/handle",
+    { method: "POST", body: JSON.stringify(job) },
+    "runtime",
+  );
   expect(handled).toMatchObject([
     { level, request, handler: "job:tidy", message: "The room is locked." },
     done,
