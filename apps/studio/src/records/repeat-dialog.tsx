@@ -1,3 +1,4 @@
+import type { Fields } from "@repo/definition";
 import {
   ChecksField,
   DateField,
@@ -5,20 +6,23 @@ import {
   toast,
   useForm,
   useFormat,
+  useUi,
   type NeedsPerson,
 } from "@repo/ui";
 import { useState } from "react";
 
 import { useExplain } from "../errors.ts";
+import { nameOf } from "../fields/describe.ts";
 import { addDays } from "../format/clock.ts";
 import { useWords } from "../i18n/words.ts";
-import { weeksAfter } from "./repeat.ts";
+import { weeksAfter, type Dates } from "./repeat.ts";
 import { words } from "./words.ts";
 
 interface RepeatDialogProps {
   title: string;
-  /** The day of the one that is there. */
-  day: string;
+  /** Of the one that is there. */
+  dates: Dates;
+  fields: Fields;
   needsPerson?: NeedsPerson | undefined;
   /** Makes the one of this day. The ID is the same if somebody tries again. */
   add: (day: string, id: string) => Promise<void>;
@@ -26,9 +30,17 @@ interface RepeatDialogProps {
 }
 
 /** Copies something to the same day of the next weeks, without those that somebody leaves out. */
-export function RepeatDialog({ title, day, needsPerson, add, onClose }: RepeatDialogProps) {
+export function RepeatDialog({
+  title,
+  dates: { day, moving, staying },
+  fields,
+  needsPerson,
+  add,
+  onClose,
+}: RepeatDialogProps) {
   const text = useWords(words);
   const { day: write } = useFormat();
+  const { language } = useUi();
   const explain = useExplain();
   const [ids] = useState(() => new Map<string, string>());
   const [done, setDone] = useState<readonly string[]>([]);
@@ -69,6 +81,10 @@ export function RepeatDialog({ title, day, needsPerson, add, onClose }: RepeatDi
   const { until, without } = form.values;
   const days = until === null ? [] : weeksAfter(day, until).filter((one) => !done.includes(one));
   const left = days.filter((one) => !without.includes(one));
+  const named = (names: readonly string[]) =>
+    new Intl.ListFormat(language).format(
+      names.flatMap((name) => (fields[name] ? [nameOf(name, fields[name])] : [])),
+    );
   return (
     <FormDialog
       isOpen
@@ -81,6 +97,12 @@ export function RepeatDialog({ title, day, needsPerson, add, onClose }: RepeatDi
       submit={text.addSome(left.length)}
       needsPerson={needsPerson}
     >
+      {moving.length + staying.length > 1 && (
+        <p>
+          {text.moves(named(moving))}
+          {staying.length > 0 && ` ${text.stays(named(staying))}`}
+        </p>
+      )}
       <DateField
         label={text.until}
         hint={text.untilHint}

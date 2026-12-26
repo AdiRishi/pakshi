@@ -111,7 +111,9 @@ export const site = defineSite({
         child: field.text(),
         day: field.date(),
         reason: field.text({ multiline: true, optional: true }),
+        note: field.text({ optional: true, label: "Number of the doctor's note" }),
       },
+      unique: ["note"],
       indexes: ["day"],
     }),
     enquiries: form({

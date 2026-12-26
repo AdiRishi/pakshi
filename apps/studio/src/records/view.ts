@@ -50,6 +50,27 @@ export const toAddress = ({ id, search, filters, sort, columns }: ListView): Lis
   ...(columns && { columns }),
 });
 
+/** The database would sort a reference by its ID, which means nothing to anybody. */
+export const canSort = ({ fields, filters }: Collection, name: string) =>
+  filters.includes(name) && fields[name]?.kind !== "reference";
+
+/** Without what an old address asks for and isn't there any more: a list, a filter or an order. */
+export function stillThere(
+  { list, filters = {}, sort, ...address }: ListAddress,
+  collection: Collection,
+  lists: readonly { readonly id: string }[],
+): ListAddress {
+  const known = Object.entries(filters).filter(
+    ([name]) => collection.filters.includes(name) || (collection.owned && name === "accountId"),
+  );
+  return {
+    ...address,
+    ...(lists.some(({ id }) => id === list) && { list }),
+    ...(known.length > 0 && { filters: Object.fromEntries(known) }),
+    ...(sort && canSort(collection, sort.by) && { sort }),
+  };
+}
+
 type Where = Record<string, Json>;
 
 /** Stands for a field that nobody has filled in. */

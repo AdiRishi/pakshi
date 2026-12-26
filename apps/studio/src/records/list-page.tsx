@@ -13,7 +13,7 @@ import { recordingIn, useColumns, type Row } from "./columns.tsx";
 import { keepWay, recordsQuery, useWaitingCount } from "./data.ts";
 import { useFilters, useLists } from "./filters.ts";
 import { PlayingNow, usePlaying } from "./playing.tsx";
-import { toAddress, toView, whereOf } from "./view.ts";
+import { stillThere, toAddress, toView, whereOf } from "./view.ts";
 import { words } from "./words.ts";
 
 const route = getRouteApi("/studio/records/$collection/");
@@ -40,14 +40,15 @@ function Records({ collection }: { collection: Collection }) {
   const text = useWords(words);
   const clock = useClock();
   const navigate = useNavigate();
-  const address = route.useSearch();
   const { name, label, made, can } = collection;
   const isForm = made === "form";
   const { first, count } = useFirstList(collection);
 
-  const view = toView(address, first ?? "all");
-  const isDeleted = view.id === "deleted";
+  const search = route.useSearch();
+  const isDeleted = search.list === "deleted";
   const lists = useLists(collection, count, isDeleted);
+  const address = stillThere(search, collection, lists);
+  const view = toView(address, first ?? "all");
   const list = lists.find(({ id }) => id === view.id);
   const { cursor, pages } = useCursorPages(view);
   const asked = {

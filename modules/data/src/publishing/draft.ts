@@ -233,6 +233,7 @@ export const storeDrafts = Effect.fnUntraced(function* (
               message: `${name} has an entry with this ID already.`,
               words: { en: "This was saved before.", fr: "C'est déjà enregistré." },
               collection: name,
+              fields: ["id"],
             }),
           )
         : orRefuse(broken),

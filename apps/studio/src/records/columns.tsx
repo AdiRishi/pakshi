@@ -11,6 +11,7 @@ import { mainFilter } from "../listing/main-filter.ts";
 import { nameOfPerson } from "../people/data.ts";
 import type { Collection } from "../shell/site.ts";
 import { PlayButton, type Playing } from "./playing.tsx";
+import { canSort } from "./view.ts";
 import { words } from "./words.ts";
 
 export type Row = Answer<"records.list">["items"][number];
@@ -42,11 +43,9 @@ export function useColumns({ collection, titles, playing, isDeleted }: Options) 
   const text = useWords(words);
   const describe = useDescribe();
   const { moment } = useFormat();
-  const { made, title, fields, filters, columns, waiting, owned } = collection;
+  const { made, title, fields, columns, waiting, owned } = collection;
   const isForm = made === "form";
-  /** The database would sort a reference by its ID, which means nothing to anybody. */
-  const isSortable = (name: string) =>
-    !isDeleted && filters.includes(name) && fields[name]?.kind !== "reference";
+  const isSortable = (name: string) => !isDeleted && canSort(collection, name);
 
   const picture = columns.find((name) => {
     const field = fields[name];

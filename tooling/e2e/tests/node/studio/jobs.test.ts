@@ -1,8 +1,9 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { it } from "vitest";
 
 import {
   addClub,
+  addFair,
   addPerson,
   advanceTo,
   emails,
@@ -322,11 +323,7 @@ it("repeats an absence every week, without the day that somebody leaves out", as
   const page = await openStudio();
   await openPage(page, "Day to day", "Absences");
   await page.getByRole("link", { name: "Noé" }).click();
-  await page.getByRole("button", { name: "More" }).click();
-  await page.getByRole("menuitem", { name: "Repeat every week" }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("textbox", { name: "Until" }).fill("31/05/2027");
-  await dialog.getByRole("textbox", { name: "Until" }).press("Tab");
+  const dialog = await repeatUntil(page, "31/05/2027");
   await dialog.getByRole("checkbox", { name: /17 May/u }).click();
   await dialog.getByRole("button", { name: "Add 3" }).click();
   await expect(page.getByText("3 are added")).toBeVisible();
@@ -346,6 +343,66 @@ it("repeats an absence every week, without the day that somebody leaves out", as
     "2027-05-31",
   ]);
   expect(items.every(({ account }) => account?.id === accountId)).toBe(true);
+});
+
+/** Opens the dialog that repeats what the page shows, up to a day such as "10/05/2027". */
+async function repeatUntil(page: Page, until: string) {
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Repeat every week" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Until" }).fill(until);
+  await dialog.getByRole("textbox", { name: "Until" }).press("Tab");
+  return dialog;
+}
+
+it("says why a week can't be added when a rule allows only one of something", async () => {
+  await addPerson({ email: "lena@example.com", name: "Lena Koch" });
+  const { items: people } = await staff.call("accounts.list", { search: "lena", cursor: null });
+  const values = { accountId: people[0]?.id ?? "", child: "Ida", day: "2027-05-03", note: "A-12" };
+  const absence = { collection: "absences", id: crypto.randomUUID() };
+  await staff.call("records.create", { ...absence, values });
+  const page = await openStudio();
+  await openPage(page, "Day to day", "Absences");
+  await page.getByRole("link", { name: "Ida" }).click();
+  const dialog = await repeatUntil(page, "10/05/2027");
+  await dialog.getByRole("button", { name: "Add 1" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    'There is one with the same "Number of the doctor\'s note" already',
+  );
+  await expect(page.getByText("1 is added")).toBeHidden();
+});
+
+it("goes on with a repeated event whose first try saved it and couldn't publish it", async () => {
+  await addFair();
+  const page = await openStudio();
+  let isDown = true;
+  await page.route("**/staff/call", (route) =>
+    isDown && route.request().postData()?.includes('"content.publish"')
+      ? route.abort()
+      : route.fallback(),
+  );
+  await openPage(page, "Website", "News");
+  await page.getByRole("link", { name: "Spring fair" }).click();
+  const dialog = await repeatUntil(page, "08/05/2027");
+  await dialog.getByRole("button", { name: "Add 1" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  isDown = false;
+  await dialog.getByRole("button", { name: "Add 1" }).click();
+  await expect(page.getByText("1 is added")).toBeVisible();
+  const { items } = await staff.call("content.list", {
+    collection: "articles",
+    language: "en-GB",
+    show: "all",
+    search: "Spring fair",
+    where: {},
+    orderBy: [["eventDate", "asc"]],
+    limit: 10,
+    cursor: null,
+  });
+  expect(items.map(({ values, published }) => [values["eventDate"], published.length])).toEqual([
+    ["2027-05-01", 2],
+    ["2027-05-08", 2],
+  ]);
 });
 
 it("invites a colleague who only looks after what comes in", async () => {

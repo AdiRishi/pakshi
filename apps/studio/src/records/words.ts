@@ -67,6 +67,8 @@ export const words = inLanguages({
     repeat: "Repeat every week…",
     repeatTitle: (name: string) => `Repeat “${name}” every week`,
     repeatWhy: "Each new one is a copy with another day. Change one later without the others.",
+    moves: (dates: string) => `Moves to the new week: ${dates}.`,
+    stays: (dates: string) => `Stays the same: ${dates}.`,
     repeatOnlineWhy: "Visitors see all of them at once.",
     until: "Until",
     untilHint: "At most a year.",
@@ -186,6 +188,8 @@ export const words = inLanguages({
     repeatTitle: (name) => `Répéter « ${name} » chaque semaine`,
     repeatWhy:
       "Chaque nouveau est une copie à un autre jour. Vous pouvez en modifier un seul ensuite.",
+    moves: (dates) => `Passe à la nouvelle semaine : ${dates}.`,
+    stays: (dates) => `Reste pareil : ${dates}.`,
     repeatOnlineWhy: "Les visiteurs les voient tous aussitôt.",
     until: "Jusqu'au",
     untilHint: "Un an au plus.",

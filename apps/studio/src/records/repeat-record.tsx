@@ -6,7 +6,7 @@ import { useWords } from "../i18n/words.ts";
 import { useClock, type Collection } from "../shell/site.ts";
 import { refreshRecords, type SavedRecord } from "./data.ts";
 import { RepeatDialog } from "./repeat-dialog.tsx";
-import { daysBetween, dayOfEntry, movedBy } from "./repeat.ts";
+import { datesOf, daysBetween, movedBy, wasSavedBefore } from "./repeat.ts";
 import { editable } from "./use-record-form.ts";
 import { words } from "./words.ts";
 
@@ -21,19 +21,20 @@ export function RepeatRecord({ collection, record, onClose }: RepeatRecordProps)
   const clock = useClock();
   const client = useQueryClient();
   const fields = editable(collection.fields);
-  const day = dayOfEntry(fields, record.values, clock);
-  if (day === undefined) return null;
+  const dates = datesOf(fields, record.values, clock);
+  if (!dates) return null;
   const own = Object.fromEntries(Object.entries(record.values).filter(([name]) => name in fields));
   return (
     <RepeatDialog
       title={record.title || untitled}
-      day={day}
+      dates={dates}
+      fields={fields}
       onClose={() => {
         onClose();
         refreshRecords(client).catch(reportError);
       }}
       add={async (next, id) => {
-        const values = movedBy(daysBetween(day, next), fields, own, clock);
+        const values = movedBy(daysBetween(dates.day, next), dates, own, clock);
         try {
           await api.call("records.create", {
             collection: collection.name,
@@ -41,8 +42,7 @@ export function RepeatRecord({ collection, record, onClose }: RepeatRecordProps)
             values: { ...values, ...(record.account && { accountId: record.account.id }) },
           });
         } catch (error) {
-          // It is there already, from a try whose answer never came.
-          if (!(error instanceof StaffRefusal) || error.code !== "duplicate") throw error;
+          if (!(error instanceof StaffRefusal && wasSavedBefore(error))) throw error;
         }
       }}
     />
