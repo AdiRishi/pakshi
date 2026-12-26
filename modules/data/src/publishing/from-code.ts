@@ -11,8 +11,17 @@ import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { savedAs } from "../writing/saving.ts";
 import { deleteEntry } from "./delete-entry.ts";
-import { type Draft, type Entry, findContent, findEntry, noEntry, readEntries } from "./draft.ts";
+import {
+  type Draft,
+  type Entry,
+  type EntryName,
+  findContent,
+  findEntry,
+  noEntry,
+  readEntries,
+} from "./draft.ts";
 import { saveDraft } from "./save-draft.ts";
+import { stateAfter } from "./state.ts";
 import { draftsOf } from "./summary.ts";
 import { valuesIn } from "./values-in.ts";
 
@@ -86,6 +95,24 @@ const show = Effect.fnUntraced(function* (
     // A page without an address of its own has its ID there, and a draft has none yet.
     ...Object.fromEntries(slugs.flatMap((name) => (row[name] === id ? [[name, null]] : []))),
   }));
+});
+
+/** A draft as the calls of staff take it back, for a module that writes into it. */
+export const openDraft = Effect.fnUntraced(function* (name: EntryName, language: string) {
+  const collection = yield* findContent(name.collection);
+  const entry = yield* findEntry(name);
+  const [values = {}] = yield* show(collection, [entry], {
+    language,
+    withPrivate: true,
+    whole: true,
+  });
+  const state = yield* stateAfter(name);
+  const isCurrent =
+    state.published.some((one) => one.language === language) &&
+    !state.changed.length &&
+    !state.scheduled &&
+    !state.review;
+  return { revision: entry.revision, isCurrent, values };
 });
 
 /** Writes a draft that staff publish. */

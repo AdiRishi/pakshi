@@ -476,6 +476,9 @@ importers:
       '@repo/runtime-bundle':
         specifier: workspace:*
         version: link:../../packages/runtime-bundle
+      '@repo/shop':
+        specifier: workspace:*
+        version: link:../../modules/shop
       '@repo/staff-client':
         specifier: workspace:*
         version: link:../../packages/staff-client

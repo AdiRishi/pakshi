@@ -16,8 +16,8 @@ interface NewProduct {
     /** Such as { Size: "S" }. Leave it out for a product that comes in one kind. */
     readonly options?: { readonly [name: string]: string };
     readonly price: Money;
-    /** The price before a sale. */
-    readonly was?: Money;
+    /** What its maker prints on it or suggests. */
+    readonly recommended?: Money;
     /** How many there are. Without it, this never runs out. */
     readonly stock?: number;
     /** The picture of just this one. */
@@ -83,11 +83,7 @@ const wire = ({ minorUnits, currency }: Money) => wireMoney(minorUnits, currency
 
 type Publishing = ReturnType<typeof publishing>;
 
-function productsAsStaff(
-  language: string,
-  { staff, settle }: Studio,
-  { prepare, publish, saveDraft }: Publishing,
-) {
+function productsAsStaff({ staff, settle }: Studio, { prepare, publish }: Publishing) {
   /** The product of each variant that a test made. */
   const products = new Map<string, string>();
   const categories = new Map<string, string>();
@@ -138,22 +134,32 @@ function productsAsStaff(
     }: NewProduct & ValueObject) {
       const categoryIds: string[] = [];
       for (const title of titles) categoryIds.push(await categoryOf(title));
-      const made = variants.map(({ options = {}, price, was, stock = null, image, ...facts }) => ({
-        stock,
-        item: {
-          id: crypto.randomUUID(),
-          options: Object.entries(options).map(([name, value]) => ({ name, value })),
+      const made = variants.map(
+        ({ options = {}, price, recommended, stock = null, image, ...facts }) => ({
+          stock,
           price,
-          was: was ?? null,
-          image: image ?? null,
-          ...facts,
-        },
-      }));
+          recommended,
+          item: {
+            id: crypto.randomUUID(),
+            options: Object.entries(options).map(([name, value]) => ({ name, value })),
+            image: image ?? null,
+            ...facts,
+          },
+        }),
+      );
       const draft = await prepare(productsCollection, {
         ...values,
         images: images.map((image) => ({ image })),
         categoryIds,
         variants: made.map(({ item }) => item),
+      });
+      await staff.call("shop.set_prices", {
+        changes: made.map(({ item, price, recommended }) => ({
+          product: draft.id,
+          variant: item.id,
+          price: { from: null, to: wire(price) },
+          ...(recommended && { recommended: { from: null, to: wire(recommended) } }),
+        })),
       });
       for (const { item } of made) products.set(item.id, draft.id);
       await count(made.map(({ item, stock }) => [item.id, stock]));
@@ -161,16 +167,14 @@ function productsAsStaff(
       return { id: draft.id, variantIds: made.map(({ item }) => item.id) };
     },
     async setPrice(variantId: string, price: Money) {
-      const entry = { collection: productsCollection, id: productOf(variantId) };
-      const { state, languages } = await staff.call("content.open", entry);
-      const values = languages.find((one) => one.language === language)?.values ?? {};
-      // SAFETY: Every product has this list, and Pakshi keeps the form of its items.
-      const variants = values["variants"] as readonly { readonly id: string }[];
-      const priced = variants.map((variant) =>
-        variant.id === variantId ? { ...variant, price: wire(price) } : variant,
-      );
-      const draft = await saveDraft(entry, language, { variants: priced }, state?.revision ?? null);
-      await draft.publish();
+      const product = productOf(variantId);
+      const known = await staff.call("shop.prices", { products: [product] });
+      const now = known.find(({ variant }) => variant === variantId)?.price?.$money;
+      const from = now ? wireMoney(...now) : null;
+      await staff.call("shop.set_prices", {
+        changes: [{ product, variant: variantId, price: { from, to: wire(price) } }],
+      });
+      await settle();
     },
     setStock: async (variantId: string, stock: number) => count([[variantId, stock]]),
   };
@@ -229,7 +233,7 @@ export function shopAsStaff(definition: Definition, studio: Studio, content: Pub
   const [language] = definition.languages;
   const { staff } = studio;
   return {
-    ...productsAsStaff(language, studio, content),
+    ...productsAsStaff(studio, content),
     ...ordersAsStaff(studio),
     async addDelivery({
       name,

@@ -40,6 +40,8 @@ const changes = [
   "orders.list",
   "orders.get",
   "orders.waiting",
+  "shop.prices",
+  "shop.price_list",
   "stock.of",
   "stock.list",
   "shop.sales",
