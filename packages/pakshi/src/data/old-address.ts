@@ -7,15 +7,15 @@ import type { ReadOptions } from "./client.ts";
 
 const wordsIn = (path: string) => [...path.matchAll(/\$(\w+)/gu)].flatMap(([, word]) => word ?? []);
 
-/** What `leaveOldAddress` needs of an entry, also if a page selects only its title. */
-export function withOwnAddress<Options extends ReadOptions>(
+/** What `leaveOldAddress` and the head of the page need, also if a page selects only a photo. */
+export function withPage<Options extends ReadOptions>(
   scope: Scope,
   name: string,
   options: Options,
 ): Options {
   const { path, fields } = collectionOf(scope, name);
   if (path === undefined || !options.select || !Object.keys(options.select).length) return options;
-  const needed = ["url", ...wordsIn(path).filter((word) => word in fields)];
+  const needed = ["url", "seo", ...wordsIn(path).filter((word) => word in fields)];
   return {
     ...options,
     select: {
@@ -25,7 +25,7 @@ export function withOwnAddress<Options extends ReadOptions>(
   };
 }
 
-/** The entry without what only `withOwnAddress` had asked for. */
+/** The entry without what only `withPage` had asked for. */
 export const onlyChosen = (
   entry: ValueObject,
   { select = {}, include = {} }: ReadOptions,

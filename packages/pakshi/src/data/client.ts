@@ -1,10 +1,11 @@
 import type { Change } from "@repo/data/contract";
 import { otherNames, refuseToRun, type Value, type ValueObject } from "@repo/module/site";
 
+import { noteHeadOf } from "../calling/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
 import { changesOf, type Condition, type GivenId } from "./changes.ts";
 import { encodeFilter, encodeRecord } from "./encode.ts";
-import { leaveOldAddress, onlyChosen, withOwnAddress } from "./old-address.ts";
+import { leaveOldAddress, onlyChosen, withPage } from "./old-address.ts";
 import { everything, listingOf, type PageOptions, showPage } from "./pages.ts";
 
 export interface ReadOptions {
@@ -85,7 +86,7 @@ const shaping = ({ include = {}, withPrivate = false, select = {}, currency }: R
 };
 
 function readsOf(scope: Scope, name: string) {
-  const { fields } = collectionOf(scope, name);
+  const { fields, path } = collectionOf(scope, name);
 
   const read = async (options: FindOptions, listing: ReturnType<typeof listingOf>) =>
     showPage(
@@ -121,7 +122,7 @@ function readsOf(scope: Scope, name: string) {
       if (!(key instanceof Object)) refuseToRun("plainKey");
       const { id } = key;
       const isByKey = id === undefined;
-      const asked = isByKey ? withOwnAddress(scope, name, options) : options;
+      const asked = isByKey ? withPage(scope, name, options) : options;
       const entry = await scope.ask("data.get", {
         ...reading(scope, name, options),
         ...shaping(asked),
@@ -130,6 +131,7 @@ function readsOf(scope: Scope, name: string) {
           : // SAFETY: The types only let in a text, and the Runtime names anything else.
             { id: id as string },
       });
+      if (path !== undefined) noteHeadOf(entry);
       if (isByKey) leaveOldAddress(scope, name, key, entry, options);
       return entry && asked !== options ? onlyChosen(entry, options) : entry;
     },
@@ -154,14 +156,18 @@ function readsOf(scope: Scope, name: string) {
 }
 
 function singleClient(scope: Scope, name: string) {
-  const { fullName } = collectionOf(scope, name);
+  const { fullName, path } = collectionOf(scope, name);
   return {
-    get: async (options: ReadOptions = {}) =>
-      scope.ask("data.get", {
+    async get(options: ReadOptions = {}) {
+      const asked = withPage(scope, name, options);
+      const entry = await scope.ask("data.get", {
         ...reading(scope, name, options),
-        ...shaping(options),
+        ...shaping(asked),
         by: { id: fullName },
-      }),
+      });
+      if (path !== undefined) noteHeadOf(entry);
+      return entry && asked !== options ? onlyChosen(entry, options) : entry;
+    },
   };
 }
 

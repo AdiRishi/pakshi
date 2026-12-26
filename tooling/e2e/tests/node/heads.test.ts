@@ -1,0 +1,169 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { chromium, expect } from "@playwright/test";
+import { createStaffClient } from "@repo/staff-client";
+import { it, onTestFinished } from "vitest";
+
+import { buildSite, openBuiltSite } from "./built-site";
+import { copySite, startDev } from "./dev-server";
+
+const files = {
+  "src/site.ts": `
+import { content, defineSite, field, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour News",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    home: single({ path: "/", fields: { title: field.text({ default: "Welcome" }) } }),
+    articles: content({
+      path: "/news/$slug",
+      fields: { title: field.text(), slug: field.slug({ from: "title" }), isOver: field.boolean() },
+    }),
+  },
+});
+`,
+  "src/news.ts": `
+import { notFound } from "@tanstack/react-router";
+import { field, query } from "pakshi";
+import { site } from "./site";
+
+export const openHome = query(async () => (await site.data.home.get()).title);
+export const listNews = query(async () =>
+  (await site.data.articles.all()).map(({ title, slug }) => ({ title, slug })),
+);
+export const openArticle = query({
+  input: { slug: field.text() },
+  run: async ({ input }) => {
+    const article = await site.data.articles.get(input, { select: { title: true, isOver: true } });
+    if (!article || article.isOver) return notFound();
+    return article.title;
+  },
+});
+`,
+  "src/routes/index.tsx": `
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { openHome } from "../news";
+
+export const Route = createFileRoute("/")({
+  loader: () => openHome(),
+  component: () => <main><h1>{Route.useLoaderData()}</h1><Link to="/news">News</Link></main>,
+});
+`,
+  "src/routes/news.tsx": `
+import { createFileRoute, Link, Outlet } from "@tanstack/react-router";
+import { listNews } from "../news";
+
+export const Route = createFileRoute("/news")({
+  loader: () => listNews(),
+  head: () => ({ meta: [{ title: "All news" }, { name: "author", content: "The desk" }] }),
+  component: () => (
+    <main>
+      <Link to="/">Home</Link>
+      {Route.useLoaderData().map(({ title, slug }) => (
+        <Link key={slug} to="/news/$slug" params={{ slug }}>{title}</Link>
+      ))}
+      <Outlet />
+    </main>
+  ),
+});
+`,
+  "src/routes/news.$slug.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { openArticle } from "../news";
+
+export const Route = createFileRoute("/news/$slug")({
+  loader: ({ params }) => openArticle(params),
+  head: ({ params }) => (params.slug === "own" ? { meta: [{ title: "Written in code" }] } : {}),
+  component: () => <h1>{Route.useLoaderData()}</h1>,
+  notFoundComponent: () => <h1>Not here</h1>,
+});
+`,
+};
+
+it("gives a page the title and the description that staff wrote for it, and lets the page say otherwise", async () => {
+  const { address, runtime } = await openBuiltSite(await buildSite(files));
+  const staff = createStaffClient({ send: runtime.askAsStaff });
+  const publish = async (values: { title: string; slug: string; isOver?: boolean }) => {
+    const entry = { collection: "articles", id: crypto.randomUUID() };
+    const { revision } = await staff.call("content.save_draft", {
+      ...entry,
+      language: "en-GB",
+      values: { isOver: false, ...values },
+      seo: { title: `${values.title} for Google`, description: "Two boats are home.", image: null },
+      revision: null,
+    });
+    await staff.call("content.publish", { ...entry, languages: ["en-GB"], revision });
+  };
+  await publish({ title: "Storm", slug: "storm" });
+  await publish({ title: "Own", slug: "own" });
+  await publish({ title: "Old secret", slug: "old", isOver: true });
+
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage();
+  const problems: string[] = [];
+  page.on("console", (line) => line.type() === "error" && problems.push(line.text()));
+  const tag = (selector: string) => page.locator(selector);
+
+  // The server writes it, and the browser's own reading of the page changes nothing.
+  const html = await (await fetch(`${address}/news/storm`)).text();
+  expect(html).toContain("<title>Storm for Google</title>");
+  await page.goto(`${address}/news/storm`, { waitUntil: "networkidle" });
+  await expect(page).toHaveTitle("Storm for Google");
+  await expect(tag('meta[name="description"]')).toHaveAttribute("content", "Two boats are home.");
+  await expect(tag('link[rel="canonical"]')).toHaveAttribute("href", `${address}/news/storm`);
+  await expect(tag('meta[name="author"]')).toHaveCount(1);
+
+  await page.getByRole("link", { name: "Home" }).click();
+  await expect(page).toHaveTitle("Welcome");
+  await page.getByRole("link", { name: "News" }).click();
+  await expect(page).toHaveTitle("All news");
+  await expect(tag('link[rel="canonical"]')).toHaveCount(0);
+  await page.getByRole("link", { name: "Storm" }).click();
+  await expect(page).toHaveTitle("Storm for Google");
+  await expect(tag('meta[name="description"]')).toHaveCount(1);
+
+  await page.getByRole("link", { name: "Own" }).click();
+  await expect(page).toHaveTitle("Written in code");
+  await expect(tag('meta[name="description"]')).toHaveAttribute("content", "Two boats are home.");
+  expect(problems).toEqual([]);
+
+  const over = await fetch(`${address}/news/old`);
+  expect(over.status).toBe(404);
+  expect(await over.text()).not.toContain("for Google");
+}, 60_000);
+
+const counterRoute = (title: string) => `
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+
+export const Route = createFileRoute("/counter")({
+  head: () => ({ meta: [{ title: "${title}" }] }),
+  component: Counter,
+});
+
+function Counter() {
+  const [count, setCount] = useState(0);
+  return <button onClick={() => setCount(count + 1)}>{count} times</button>;
+}
+`;
+
+it("wakes a page up, and shows a saved change of its route without loading it again", async () => {
+  const site = await copySite("examples/starter", "tooling/e2e");
+  const save = (title: string) =>
+    writeFile(join(site, "src/routes/counter.tsx"), counterRoute(title));
+  await save("Counter");
+  const { address } = await startDev(site);
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(`${address}/counter`, { waitUntil: "networkidle" });
+  await page.getByRole("button").click();
+  await expect(page.getByRole("button")).toHaveText("1 times");
+  await save("Another title");
+  await expect(page).toHaveTitle("Another title");
+  await expect(page.getByRole("button")).toHaveText("1 times");
+});
