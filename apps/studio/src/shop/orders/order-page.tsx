@@ -19,6 +19,7 @@ import { ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
 import { wayOf } from "../../lists/way.ts";
 import { Refund } from "../../money/refund.tsx";
+import { NewestNote } from "../../notes/notes.tsx";
 import { useCan } from "../../shell/me.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { NotFound } from "../../shell/not-found.tsx";
@@ -167,6 +168,9 @@ function OneOrder({ order }: { order: Order }) {
           {problem}
         </Notice>
       ))}
+      <div className="empty:hidden">
+        <NewestNote about={{ kind: "order", collection: null, id }} />
+      </div>
       <div className={clsx("empty:hidden", here && "max-md:order-2")}>
         <First order={order} findNext={queue.findNext} payment={payment} />
       </div>
