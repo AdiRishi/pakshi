@@ -3,8 +3,8 @@ import { Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { heldByOthers } from "../catalogue/stock.ts";
-import { soldOut } from "../refusals.ts";
+import { checkHeldStock, dropLostStock, holdStock } from "../stock/hold.ts";
+import { heldByOthers } from "./held.ts";
 import type { OrderRow } from "./rows.ts";
 
 /*
@@ -26,19 +26,13 @@ const isHeld = Effect.fnUntraced(function* ({ held_until: until }: Pick<OrderRow
 const checkHolds = Effect.fnUntraced(function* (order: string, others: "all" | "older") {
   const { sql } = yield* Database;
   const refuse = yield* refuseIf;
-  const theirs = (kind: "stock" | "code") => heldByOthers(kind, "h.key", order, others);
   return [
-    refuse(
-      soldOut,
-      sql`SELECT 1 FROM shop_holds h LEFT JOIN shop_variants v ON v.id = h.key
-        WHERE h.order_id = ${order} AND h.kind = 'stock'
-          AND (v.id IS NULL OR v.stock < h.amount + ${yield* theirs("stock")})`,
-    ),
+    yield* checkHeldStock(order, others),
     refuse(
       usedUp,
       sql`SELECT 1 FROM shop_holds h JOIN shop_codes c ON c.code = h.key
         WHERE h.order_id = ${order} AND h.kind = 'code'
-          AND c.most < c.used + h.amount + ${yield* theirs("code")}`,
+          AND c.most < c.used + h.amount + ${yield* heldByOthers("code", "h.key", order, others)}`,
     ),
   ];
 });
@@ -60,17 +54,11 @@ export const holdThings = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { id } = order;
-  const list = JSON.stringify(things.map(({ variant, quantity }) => [variant, quantity]));
   return [
     (yield* isHeld(order))
-      ? // Staff can have counted less since then.
-        sql<object>`DELETE FROM shop_holds AS h WHERE order_id = ${id} AND kind = 'stock'
-          AND amount > (SELECT v.stock - ${yield* heldByOthers("stock", "v.id", id)}
-            FROM shop_variants v WHERE v.id = h.key)`
+      ? yield* dropLostStock(id)
       : sql<object>`DELETE FROM shop_holds WHERE order_id = ${id}`,
-    sql<object>`INSERT INTO shop_holds (order_id, kind, key, amount)
-      SELECT ${id}, 'stock', value ->> 0, sum(value ->> 1) FROM json_each(${list}) GROUP BY 3
-      ON CONFLICT DO UPDATE SET amount = max(amount, excluded.amount)`,
+    yield* holdStock(id, things),
     ...(yield* checkHolds(id, "all")),
     yield* holdUntil(id, until),
   ];

@@ -16,6 +16,7 @@ const outcomes: Outcomes = {
   "records.run_action": pressed,
   "content.publish": are("on your website"),
   "content.unpublish": are("off your website"),
+  "content.put_into": are("changed"),
   "content.delete": are("deleted"),
   "content.bring_back": (count, shown) =>
     count === 1 ? "1 is back, as a draft" : `${shown} are back, as drafts`,
@@ -41,6 +42,7 @@ const issues: Outcomes = {
   "records.run_action": appuye,
   "content.publish": sont("sur votre site", "sur votre site"),
   "content.unpublish": sont("hors ligne", "hors ligne"),
+  "content.put_into": sont("modifié", "modifiés"),
   "content.delete": sont("supprimé", "supprimés"),
   "content.bring_back": sont("de retour, en brouillon", "de retour, en brouillon"),
   "content.run_action": appuye,
@@ -127,6 +129,13 @@ export const words = inLanguages({
     leftOut: "Pages in other languages may change too",
     leftOutWhy:
       "A new section or item isn't on a page until its words in that language are online, and the filter “Missing in…” finds those entries. One that somebody took out goes from the pages in all languages.",
+    linkTitle: (label: string, count: string) => `${label} of ${count}`,
+    linkHow: "What do you want to do?",
+    linkIn: "Put them in",
+    linkOut: "Take them out",
+    linkWhy:
+      "Visitors see it at once, if you may publish. One with other changes keeps it in its draft.",
+    linkConfirm: (count: string) => `Change ${count}`,
     takeOffline: "Take offline",
     offlineTitle: (count: string) => `Take ${count} offline?`,
     offlineWhy: "Visitors don't see them any more, in any language. The texts stay here as drafts.",
@@ -205,6 +214,13 @@ export const words = inLanguages({
     leftOut: "Les pages dans d'autres langues peuvent changer aussi",
     leftOutWhy:
       "Une nouvelle section ou un nouvel élément n'est pas sur une page tant que ses textes dans cette langue ne sont pas en ligne, et le filtre « Manque en… » trouve ces contenus. Ce que quelqu'un a retiré disparaît des pages dans toutes les langues.",
+    linkTitle: (label, count) => `${label} : ${count}`,
+    linkHow: "Que voulez-vous faire ?",
+    linkIn: "Les y mettre",
+    linkOut: "Les en retirer",
+    linkWhy:
+      "Les visiteurs le voient tout de suite, si vous pouvez publier. Ce qui a d'autres modifications le garde dans son brouillon.",
+    linkConfirm: (count) => `Modifier ${count}`,
     takeOffline: "Mettre hors ligne",
     offlineTitle: (count) => `En mettre ${count} hors ligne ?`,
     offlineWhy:

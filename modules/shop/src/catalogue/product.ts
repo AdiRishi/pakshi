@@ -10,8 +10,8 @@ import type { Product } from "../contract/index.ts";
 import { pricesNow } from "../prices/now.ts";
 import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
+import { fits, freeStock } from "../stock/free.ts";
 import { presentCategoryName } from "./categories.ts";
-import { fits, freeStock } from "./stock.ts";
 
 const Text = Schema.NullOr(Schema.String);
 

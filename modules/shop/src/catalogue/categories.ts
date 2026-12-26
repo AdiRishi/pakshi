@@ -63,14 +63,23 @@ export const listCategories = Effect.fn("shop.categories")(function* ({
       (one.position ?? Infinity) - (other.position ?? Infinity) || compare(one.title, other.title),
   );
   const inside = Map.groupBy(all, ({ parentId }) => parentId);
+  const shown = new Set<string>();
   const present = (
     { id, slug, title, image, description }: CategoryRow,
     parent: string | null,
-  ): readonly Category[] => [
-    { slug, title, parent, image, description },
-    ...(inside.get(id) ?? []).flatMap((one) => present(one, slug)),
-  ];
-  return (inside.get(null) ?? []).flatMap((one) => present(one, null));
+  ): readonly Category[] => {
+    if (shown.has(id)) return [];
+    shown.add(id);
+    const others = inside.get(id) ?? [];
+    return [
+      { slug, title, parent, image, description },
+      ...others.flatMap((one) => present(one, slug)),
+    ];
+  };
+  const known = new Set(all.map(({ id }) => id));
+  const isInside = ({ parentId }: CategoryRow) => parentId !== null && known.has(parentId);
+  // One stands by itself if the one above isn't online, or if they are inside of each other.
+  return [...all.filter((one) => !isInside(one)), ...all].flatMap((one) => present(one, null));
 });
 
 /** A category by its slug in a language, as far as a list of its products needs it. */

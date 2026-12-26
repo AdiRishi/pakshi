@@ -216,7 +216,8 @@ export async function addDeliveries(shop: Shop) {
   const way = {
     name: { "en-GB": "Royal Mail", fr: "Par la poste" },
     help: { "en-GB": "Two to three days." },
-    countries: ["GB"],
+    goesTo: ["GB"],
+    notTo: [],
     collects: false,
     price: pounds(395),
     freeFrom: pounds(10_000),
@@ -226,7 +227,7 @@ export async function addDeliveries(shop: Shop) {
     ...way,
     id: "ireland",
     name: { "en-GB": "An Post" },
-    countries: ["IE"],
+    goesTo: ["IE"],
     price: pounds(900),
     freeFrom: null,
   });
@@ -234,7 +235,7 @@ export async function addDeliveries(shop: Shop) {
     ...way,
     id: "collect",
     name: { "en-GB": "Collect it in Hebden" },
-    countries: [],
+    goesTo: [],
     collects: true,
     price: pounds(0),
     freeFrom: null,
