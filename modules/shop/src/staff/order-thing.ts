@@ -25,6 +25,8 @@ const OrderRow = Schema.Struct({
   ready_at: Time,
   sent_at: Time,
   cancelled_at: Time,
+  parcels: Schema.Int,
+  left_out: Schema.Int,
   returned: Schema.Int,
   given_back: Schema.Int,
 });
@@ -37,11 +39,16 @@ export const orderThing: ReadThing<Database> = Effect.fnUntraced(function* (inpu
   const read = SqlSchema.findAll({
     Request: Schema.Void,
     Result: OrderRow,
-    execute: () => sql`SELECT o.id, number, currency, account_id, name, email, phone, address,
-        coalesce(p.tracking, p.tracking_url) AS tracking, p.packed_at AS ready_at, p.sent_at, cancelled_at,
+    execute: () => sql`SELECT o.id, o.number, currency, account_id, name, email, phone, address,
+        group_concat(coalesce(p.tracking, p.tracking_url), ', ') AS tracking,
+        max(p.packed_at) AS ready_at, max(p.sent_at) AS sent_at, cancelled_at,
+        coalesce(sum(p.state <> 'packed'), 0) AS parcels,
+        (SELECT coalesce(sum(cancelled), 0) FROM shop_order_lines WHERE order_id = o.id
+          AND kind = 'item') AS left_out,
         (SELECT coalesce(sum(returned), 0) FROM shop_order_lines WHERE order_id = o.id) AS returned,
         (SELECT coalesce(sum(amount), 0) FROM shop_returns WHERE order_id = o.id) AS given_back
-      FROM shop_orders o LEFT JOIN shop_parcels p ON p.order_id = o.id WHERE o.id = ${id}`,
+      FROM shop_orders o LEFT JOIN shop_parcels p ON p.order_id = o.id WHERE o.id = ${id}
+      GROUP BY o.id`,
   });
   const [row] = yield* read();
   if (!row) return null;
@@ -54,6 +61,7 @@ export const orderThing: ReadThing<Database> = Effect.fnUntraced(function* (inpu
     fields: {
       ready: { label: forStaff.said("log.ready"), value: timeOf(row.ready_at) },
       sent: { label: forStaff.said("log.sent"), value: timeOf(row.sent_at) },
+      parcels: { label: forStaff.said("log.parcels"), value: row.parcels },
       cancelled: { label: forStaff.said("log.cancelled"), value: timeOf(row.cancelled_at) },
       tracking: { label: forStaff.said("log.tracking"), value: row.tracking },
       name: { label: forStaff.said("log.name"), value: row.name },
@@ -63,6 +71,7 @@ export const orderThing: ReadThing<Database> = Effect.fnUntraced(function* (inpu
         label: forStaff.said("log.address"),
         value: row.address && addressLines(row.address, language).join(", "),
       },
+      leftOut: { label: forStaff.said("log.leftOut"), value: row.left_out },
       returned: {
         label: forStaff.said("log.returned"),
         value: row.returned,

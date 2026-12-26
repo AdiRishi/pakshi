@@ -76,7 +76,7 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
   await shop.settle();
   expect(await asha.order(id)).toMatchObject({
     status: "sent",
-    trackingUrl: "https://post.example/AB1",
+    parcels: [{ trackingUrl: "https://post.example/AB1" }],
   });
   expect(shop.emails[1]).toMatchObject({ subject: "Your order 1001 is on its way" });
   await expect(shop.staff("orders.send", { id, tracking: null })).rejects.toMatchObject({

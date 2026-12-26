@@ -12,7 +12,11 @@ import { words } from "./words.ts";
 /** A step that somebody has just taken with one order or many, before they went on to another page. */
 interface JustDone {
   /** With what people call each of them. */
-  readonly orders: readonly { readonly id: string; readonly name: string }[];
+  readonly orders: readonly {
+    readonly id: string;
+    readonly parcel: string;
+    readonly name: string;
+  }[];
   readonly step: "sent" | "ready";
   readonly at: number;
 }
@@ -84,8 +88,8 @@ function Done({ done: { orders, step, at } }: { done: JustDone }) {
           // It stays in its place, so that nothing moves under a finger.
           isDisabled: isOver,
           onAction: async () => {
-            const failed = await inTurns(orders, async ({ id }) => {
-              await api.call("orders.step_back", { id, from: step });
+            const failed = await inTurns(orders, async ({ id, parcel }) => {
+              await api.call("orders.step_back", { id, parcel, from: step });
             });
             await refreshShopAndMoney(client);
             if (failed.size)
