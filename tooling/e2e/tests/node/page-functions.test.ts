@@ -39,13 +39,13 @@ import { site } from "./site";
 
 /** Whatever stands beside the queries, none of it may reach a browser. */
 const words = "only-on-the-server";
-export const addOne = () => site.data.wishes.create({ text: words });
+export const addOne = () => site.system.data.wishes.create({ text: words });
 export interface Wish { readonly text: string }
 
-export const wishes = query(() => site.data.wishes.all({ orderBy: { createdAt: "asc" } }));
+export const wishes = query(() => site.system.data.wishes.all({ orderBy: { createdAt: "asc" } }));
 export const wish = query({
   input: { text: field.text() },
-  run: async ({ input }) => (await site.data.wishes.get(input)) ?? notFound(),
+  run: async ({ input }) => (await site.system.data.wishes.get(input)) ?? notFound(),
 });
 export const list = query({
   input: { year: field.number() },
@@ -64,7 +64,7 @@ export const makeWish = action({
   run: async ({ input, refuse }) => {
     if (input.text === "damn") return refuse("rude");
     if (input.text === "break") throw new Error(words);
-    const { photo } = await site.data.wishes.create(input);
+    const { photo } = await site.system.data.wishes.create(input);
     return input.text === "Go" ? go("/thanks") : (photo?.name ?? null);
   },
 });
