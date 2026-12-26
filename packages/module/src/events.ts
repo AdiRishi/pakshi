@@ -6,11 +6,24 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Call } from "./calls/call.ts";
+import { Database } from "./database/database.ts";
+import { rowsOf } from "./database/rows.ts";
 import { Jobs } from "./jobs/jobs.ts";
 import { job } from "./operations/job.ts";
 import { hash } from "./secrets.ts";
 
-export const runHandler = job("site.run", { handler: Schema.String, input: Schema.Json });
+export const runHandler = job("site.run", {
+  handler: Schema.String,
+  input: Schema.Json,
+  /**
+   * How many handlers in a row have led to this one, each with an event that the one before caused.
+   * Missing for the first.
+   */
+  rounds: Schema.optionalKey(Schema.Int),
+});
+/** More than that is a handler that sets itself off again. */
+export const mostRounds = 10;
+const readRounds = rowsOf(Schema.Struct({ rounds: Schema.NullOr(Schema.Int) }));
 export type EventPayload = { readonly [name: string]: Schema.Json };
 
 /** Tells the site's handlers, and those of extensions, that something happened. */
@@ -34,6 +47,15 @@ export class Events extends Context.Service<
     Events,
     Effect.gen(function* () {
       const jobs = yield* Jobs;
+      const { sql } = yield* Database;
+      /** Of the job that asks for this event, if one does. */
+      const roundsBefore = Effect.fnUntraced(function* () {
+        const { run } = yield* Call;
+        if (run === null) return 0;
+        const [found] = yield* readRounds(sql`SELECT payload ->> 'rounds' AS rounds
+          FROM pakshi_jobs WHERE id = ${run} AND name = ${runHandler._tag}`);
+        return found ? (found.rounds ?? 0) + 1 : 0;
+      }, Effect.orDie);
       return Events.of({
         save: Effect.fnUntraced(function* (
           event,
@@ -43,15 +65,22 @@ export class Events extends Context.Service<
         ) {
           const { release } = yield* Call;
           const full = nameWithOwner(event, extension);
+          const hearing = release.definition.handlers.events.filter((one) => one.event === full);
+          if (!hearing.length) return [];
+          const rounds = yield* roundsBefore();
           // Each is a job of its own, so one that fails runs again alone. Each also has an ID of its own:
           // with a shared one, what one of them sends or charges would count as done for the others.
           return yield* Effect.forEach(
-            release.definition.handlers.events.filter((one) => one.event === full),
+            hearing,
             Effect.fnUntraced(function* (one) {
               const own = yield* hash(eventId, one.name);
               return yield* jobs.save(
                 runHandler,
-                { handler: eventHandlerName(one), input: { ...payload, eventId: own } },
+                {
+                  handler: eventHandlerName(one),
+                  input: { ...payload, eventId: own },
+                  ...(rounds > 0 && { rounds }),
+                },
                 { key: own },
               );
             }),

@@ -36,7 +36,7 @@ const make = Effect.gen(function* () {
    * `about` is all of it, because one run can send several to the same person.
    */
   const nameOf = Effect.fnUntraced(function* <About>({ once }: Sending, about: About) {
-    if (once !== undefined) return { key: `once:${once}`, forgetAt: null };
+    if (once !== undefined) return { key: yield* hash("once", once), forgetAt: null };
     const { run } = yield* Call;
     if (run === null) return null;
     const same = yield* hash(JSON.stringify(about));

@@ -1528,3 +1528,43 @@ await bunkhouse.system.data.stays.groupBy({ by: ["dormId"] });
 // 355. A row for each moment instead of each month
 // @ts-expect-error
 await bunkhouse.system.data.stays.count({ by: ["createdAt"] });
+// 343. An event of one's own that Pakshi could send
+defineSite({
+  ...basics,
+  data: {},
+  // @ts-expect-error
+  events: { "payment.late": { id: field.text() } },
+});
+const workshops = defineSite({
+  ...basics,
+  data: {},
+  events: { "workshop.confirmed": { requestId: field.text(), on: field.date({ optional: true }) } },
+});
+await workshops.emit("workshop.confirmed", { requestId: "1" }, { once: "1" });
+workshops.on("workshop.confirmed", {
+  name: "x",
+  run: ({ requestId, on }) => look([requestId, on]),
+});
+// 344. An event that carries something else than it says
+// @ts-expect-error
+await workshops.emit("workshop.confirmed", { request: "1" });
+// 345. An event that isn't in the definition
+// @ts-expect-error
+await workshops.emit("workshop.confirm", { requestId: "1" });
+// 346. A site without events of its own
+// @ts-expect-error
+await cookery.emit("workshop.confirmed", { requestId: "1" });
+// 366. An event with a field that Pakshi fills in
+defineSite({
+  ...basics,
+  data: {},
+  // @ts-expect-error
+  events: { "workshop.moved": { eventId: field.text() } },
+});
+// 367. An event that starts with a capital letter
+defineSite({
+  ...basics,
+  data: {},
+  // @ts-expect-error
+  events: { "Workshop.moved": { id: field.text() } },
+});
