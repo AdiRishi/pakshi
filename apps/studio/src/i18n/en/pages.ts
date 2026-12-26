@@ -36,6 +36,9 @@ export const pages = {
     removePicture: "Remove the picture",
     dropPicture: "Or drop one here.",
     alt: "What the picture shows",
+    altFromLibrary: "This comes from the library. What you write here counts on this page only.",
+    altOwn:
+      "This page says it in its own words. The library says “{{said}}”. Empty this to use that.",
     altHelp: "People who can't see the picture hear this.",
     altLater: "People who can't see the picture hear this. You can add it later.",
     chooseFile: "Choose a file",

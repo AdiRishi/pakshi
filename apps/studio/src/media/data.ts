@@ -32,11 +32,13 @@ export const shown = (medium: Pick<Medium, "id" | "name" | "url" | "type" | "wid
 
 const pageSize = 40;
 
-/** Finds files of the library for somebody who puts one on a page. `fits` leaves others out. */
+/** What a field takes. The list leaves out everything else. */
+export type Wanted = Pick<Question<"media.list">, "kind" | "types" | "maxBytes">;
+
+/** Finds files of the library for somebody who puts one on a page. */
 export function searchLibrary(
-  kind: Question<"media.list">["kind"],
+  wanted: Wanted,
   onFound: (media: readonly Medium[]) => void,
-  fits: (medium: Medium) => boolean = () => true,
 ): SearchMedia {
   const cursors = new Map<string, string | null>();
   return async (text, { signal, page }) => {
@@ -44,22 +46,38 @@ export function searchLibrary(
     const cursor = page === 0 ? null : (cursors.get(`${text} ${page}`) ?? null);
     const found = await api.call(
       "media.list",
-      { search, kind, show: "all", orderBy: "newest", limit: pageSize, cursor },
+      { ...wanted, search, show: "all", orderBy: "newest", limit: pageSize, cursor },
       { signal },
     );
     cursors.set(`${text} ${page + 1}`, found.nextCursor);
-    const items = found.items.filter(fits);
-    onFound(items);
-    return { items: items.map(shown), hasMore: found.nextCursor !== null };
+    onFound(found.items);
+    return { items: found.items.map(shown), hasMore: found.nextCursor !== null };
   };
 }
 
+type Accepts = Answer<"media.open">["accepts"];
+
 /** Sends a file, which goes away after a day if nothing uses it. */
-export const uploadFile: Upload = async (file, { signal, onProgress }) => {
-  const stored = await api.upload(file, {
-    accepts: { image: file.type.startsWith("image/"), types: null, maxMb: null },
-    signal,
-    onProgress,
-  });
-  return { id: stored.id, name: stored.name, url: stored.url, kind: kindOf(stored) };
-};
+const uploadAs =
+  (acceptsOf: (file: File) => Accepts): Upload =>
+  async (file, { signal, onProgress }) => {
+    const stored = await api.upload(file, { accepts: acceptsOf(file), signal, onProgress });
+    return { id: stored.id, name: stored.name, url: stored.url, kind: kindOf(stored) };
+  };
+const isImage = ({ type }: File) => type.startsWith("image/");
+
+export const uploadFile = uploadAs((file) => ({ image: isImage(file), types: null, maxMb: null }));
+
+/** For a file that takes the place of another one, which was stored as a picture or wasn't. */
+export const uploadInPlaceOf = ({ medium, accepts }: Answer<"media.open">) =>
+  uploadAs((file) => ({
+    ...accepts,
+    image: accepts.image || (medium.width > 0 && isImage(file)),
+  }));
+
+/** The most files that one call takes. */
+const inOneCall = 100;
+/** Does something to files in as many calls as it takes. */
+export async function inGroups(ids: readonly string[], send: (ids: string[]) => Promise<null>) {
+  for (let at = 0; at < ids.length; at += inOneCall) await send(ids.slice(at, at + inOneCall));
+}

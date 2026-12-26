@@ -45,6 +45,7 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
     ],
     addresses: [],
     actions: [],
+    described: {},
     titles: [],
   });
   const save = (language: string, values: Entry, by = "Olga") => {

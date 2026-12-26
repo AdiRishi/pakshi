@@ -19,6 +19,11 @@ export const words = inLanguages({
       unpublish: (name: string) => `${name} took this offline since you opened it`,
       schedule: (name: string) => `${name} planned when this goes online since you opened it`,
       unschedule: (name: string) => `${name} took back the plan for this since you opened it`,
+      replace_picture: (name: string) => `${name} replaced a picture in this since you opened it`,
+      replace_file: (name: string) => `${name} replaced a file in this since you opened it`,
+      change_picture: (name: string) =>
+        `${name} changed the name, the point or the description of a picture in this since you opened it`,
+      change_file: (name: string) => `${name} renamed a file in this since you opened it`,
     },
     wentOnlineAsPlanned: "This went online as planned since you opened it",
     gotIt: "OK",
@@ -199,6 +204,11 @@ export const words = inLanguages({
       schedule: (name) => `${name} a prévu la mise en ligne depuis que vous l'avez ouvert`,
       unschedule: (name) =>
         `${name} a annulé la mise en ligne prévue depuis que vous l'avez ouvert`,
+      replace_picture: (name) => `${name} a remplacé une image ici depuis que vous l'avez ouvert`,
+      replace_file: (name) => `${name} a remplacé un fichier ici depuis que vous l'avez ouvert`,
+      change_picture: (name) =>
+        `${name} a modifié le nom, le point ou la description d'une image ici depuis que vous l'avez ouvert`,
+      change_file: (name) => `${name} a renommé un fichier ici depuis que vous l'avez ouvert`,
     },
     wentOnlineAsPlanned: "La mise en ligne prévue a eu lieu depuis que vous l'avez ouvert",
     gotIt: "OK",

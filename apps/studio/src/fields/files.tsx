@@ -1,7 +1,7 @@
 import type { Json, StoredImage } from "@repo/definition/wire";
 import clsx from "clsx";
 import { FileText, ImagePlus, Trash2, Upload } from "lucide-react";
-import { useRef, useState, type DragEvent, type ReactNode } from "react";
+import { createContext, use, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
@@ -9,7 +9,7 @@ import { TextField } from "../components/field.tsx";
 import { useExplain } from "../errors.ts";
 import { formatBytes } from "../format/bytes.ts";
 import { FromLibrary } from "../media/from-library.tsx";
-import { useClock } from "../shell/site.ts";
+import { useClock, useSite } from "../shell/site.ts";
 import { useFrame, type EditProps } from "./edit.tsx";
 import { useEditing } from "./editing.ts";
 import { Group } from "./group.tsx";
@@ -110,6 +110,10 @@ export function Drop({ accept, action, hint, icon, upload, children, remove, lib
   );
 }
 
+type Descriptions = Readonly<Record<string, string>>;
+/** What the library says about the pictures of the entry that somebody has open, by their ID. */
+export const Described = createContext<Readonly<Record<string, Descriptions>>>({});
+
 /** A picture with the words that stand in for it. */
 export function Picture({
   image,
@@ -125,6 +129,11 @@ export function Picture({
   onChange: (change: (now: StoredImage | undefined) => StoredImage | null) => void;
 }) {
   const { t } = useTranslation();
+  const [first] = useSite().languages;
+  const described = use(Described);
+  const [picked, setPicked] = useState<{ id: string; alt: Descriptions }>();
+  const alts = image && (picked?.id === image.id ? picked.alt : described[image.id]);
+  const said = library === null ? undefined : (alts?.[library] ?? alts?.[first]);
   const upload = useUpload({ image: true, types: null, maxMb: null }, (file) =>
     onChange(() => ({
       id: file.id,
@@ -148,10 +157,11 @@ export function Picture({
           library={
             library !== null && (
               <FromLibrary
-                kind="picture"
-                onPick={({ id, url, width, height, focus, alt }) =>
-                  onChange(() => ({ id, url, width, height, focus, alt: alt[library] ?? "" }))
-                }
+                wanted={{ kind: "picture" }}
+                onPick={({ id, url, width, height, focus, alt }) => {
+                  setPicked({ id, alt });
+                  onChange(() => ({ id, url, width, height, focus, alt: "" }));
+                }}
               />
             )
           }
@@ -179,7 +189,14 @@ export function Picture({
       {image && (
         <TextField
           label={t("files.alt")}
-          help={t(image.alt ? "files.altHelp" : "files.altLater")}
+          help={
+            image.alt
+              ? said
+                ? t("files.altOwn", { said })
+                : t("files.altHelp")
+              : t(said ? "files.altFromLibrary" : "files.altLater")
+          }
+          placeholder={said}
           value={image.alt}
           readOnly={readOnly}
           onChange={({ target }) => onChange((now) => (now ? { ...now, alt: target.value } : null))}
@@ -244,10 +261,11 @@ export function FileField(props: EditProps<"file">) {
         library={
           library !== null && (
             <FromLibrary
-              kind="all"
-              fits={({ type, bytes }) =>
-                (types?.includes(type) ?? true) && bytes <= (maxMb ?? Infinity) * 1024 * 1024
-              }
+              wanted={{
+                kind: "all",
+                ...(types && { types }),
+                ...(maxMb !== undefined && { maxBytes: maxMb * 1024 * 1024 }),
+              }}
               onPick={({ id, url, name, type, bytes }) =>
                 props.onChange({ $stored: { id, url, name, type, bytes } })
               }

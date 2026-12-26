@@ -66,7 +66,7 @@ const tones: Record<Opened["uses"][number]["state"], Tone> = {
 };
 
 function Medium({ opened }: { opened: Opened }) {
-  const { medium, former, uses, hidden, isHeld, isInVersions, canReplace } = opened;
+  const { medium, former, uses, hidden, isHeld, isInVersions, canChange } = opened;
   const { id, name, url, width, height, bytes } = medium;
   const text = useWords(words);
   const { momentInside, day } = useFormat();
@@ -75,7 +75,8 @@ function Medium({ opened }: { opened: Opened }) {
   const languageName = useSiteLanguageName();
   const client = useQueryClient();
   const navigate = useNavigate();
-  const canChange = useMayChangeMedia();
+  const mayDelete = useMayChangeMedia();
+  const canReplace = canChange && !isHeld;
   const [isReplacing, setIsReplacing] = useState(false);
   const isPicture = width > 0;
   const count = uses.length + hidden;
@@ -102,8 +103,8 @@ function Medium({ opened }: { opened: Opened }) {
     await navigate({ to: "/media", ignoreBlocker: true });
     await refreshMedia(client);
   }
-  async function bringBack() {
-    await api.call("media.bring_back", { id });
+  async function bringBack(wanted: string) {
+    await api.call("media.bring_back", { id, former: wanted });
     toast.success(text.isBack);
     await refreshMedia(client);
   }
@@ -136,7 +137,7 @@ function Medium({ opened }: { opened: Opened }) {
           : []),
       ]}
       more={
-        canChange && !count && !isHeld
+        mayDelete && !count && !isHeld
           ? [
               [
                 {
@@ -182,39 +183,43 @@ function Medium({ opened }: { opened: Opened }) {
                 }))}
               />
             )}
-            {hidden > 0 && uses.length > 0 && (
-              <p className="text-muted-foreground">{text.hidden(hidden)}</p>
-            )}
+            {hidden > 0 && <p className="text-muted-foreground">{text.hidden(hidden)}</p>}
             {isHeld && <p className="text-muted-foreground">{text.isHeld}</p>}
-            {canChange && !canReplace && !isHeld && (
+            {mayDelete && !canChange && (
               <p className="text-muted-foreground">{text.needsPublish}</p>
             )}
           </Section>
-          {former && (
-            <Section title={text.former}>
-              {isPicture && (
-                <img src={former.url} alt="" className="bg-muted max-h-40 max-w-full" />
-              )}
-              <p className="text-muted-foreground">
-                {text.formerWhy(
-                  former.name,
-                  day(new Date(former.until).toISOString().slice(0, 10)),
-                )}
-              </p>
-              {canReplace && (
-                <div>
-                  <Button
-                    label={text.bringBack}
-                    onAction={bringBack}
-                    asks={{
-                      kind: "publish",
-                      question: `${text.bringBack}?`,
-                      consequence: text.bringBackWhy,
-                      confirm: text.bringBackConfirm,
-                    }}
-                  />
-                </div>
-              )}
+          {former.length > 0 && (
+            <Section title={text.former(former.length)} description={text.formerWhy}>
+              <ul className="grid gap-5">
+                {former.map((one) => (
+                  <li key={one.id} className="grid justify-items-start gap-2">
+                    {one.width > 0 && (
+                      <img src={one.url} alt="" className="bg-muted max-h-32 max-w-full" />
+                    )}
+                    <p className="wrap-anywhere">
+                      {one.name}
+                      <br />
+                      <span className="text-muted-foreground">
+                        {text.until(day(new Date(one.until).toISOString().slice(0, 10)))}
+                      </span>
+                    </p>
+                    {canReplace && (
+                      <Button
+                        label={text.bringBack}
+                        about={one.name}
+                        onAction={() => bringBack(one.id)}
+                        asks={{
+                          kind: "publish",
+                          question: text.bringBackTitle(one.name),
+                          consequence: text.bringBackWhy,
+                          confirm: text.bringBack,
+                        }}
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
             </Section>
           )}
         </>

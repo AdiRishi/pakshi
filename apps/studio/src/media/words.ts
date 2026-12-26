@@ -40,7 +40,7 @@ export const words = inLanguages({
     describe: "What it shows",
     describeIn: (language: string) => `What it shows, in ${language}`,
     describeWhy:
-      "People who can't see the picture hear this. A page that gets it can say it otherwise.",
+      "People who can't see the picture hear this, on every page that doesn't say it otherwise.",
     focus: "Point to keep in view",
     focusWhy: "Press on the picture. Where a page cuts it, this point stays visible.",
     addedAt: (moment: string) => `added ${moment}`,
@@ -49,9 +49,12 @@ export const words = inLanguages({
     usedNowhere: "No page uses it",
     usedNowhereWhy: "You can delete it, or put it on a page.",
     hidden: (count: number) =>
-      count === 1 ? "1 more that you can't open." : `${count} more that you can't open.`,
+      count === 1
+        ? "A page that your role doesn't show."
+        : `${count} pages that your role doesn't show.`,
     isHeld: "Something beside the website uses it too, such as an order. So nobody can replace it.",
-    needsPublish: "Visitors see it, or soon could, so somebody who may publish can replace it.",
+    needsPublish:
+      "Visitors see it, or soon could. Only somebody who may publish those pages can change it.",
     untitled: "Untitled",
     states: {
       online: "Online",
@@ -76,14 +79,17 @@ export const words = inLanguages({
     otherProportions:
       "The new picture has another shape. Where a page cuts it, look at the result.",
     stillTrue: "Is this still true for the new picture?",
-    pagesSay: "Pages describe it like this. Change it there if it isn't true any more.",
+    pagesFollow: (count: number) =>
+      count === 1 ? "1 page says this too." : `${count} pages say this too.`,
+    pagesSay:
+      "These pages say it in their own words, which stay. Change them there if you have to:",
     isReplaced: "The new one is in its place",
-    former: "Former file",
-    formerWhy: (name: string, until: string) =>
-      `“${name}” can come back until ${until}. Links to it work until then.`,
-    bringBack: "Bring the former one back",
-    bringBackWhy: "Every page that uses it shows the former one again at once.",
-    bringBackConfirm: "Bring it back",
+    former: (count: number): string => (count === 1 ? "Former file" : "Former files"),
+    formerWhy: "An address of it that somebody copied works until then too.",
+    until: (day: string) => `Can come back until ${day}`,
+    bringBack: "Bring it back",
+    bringBackTitle: (name: string) => `Bring “${name}” back?`,
+    bringBackWhy: "Every page that uses this file shows the former one again at once.",
     isBack: "The former one is back",
   },
   fr: {
@@ -126,7 +132,7 @@ export const words = inLanguages({
     describe: "Ce que montre l'image",
     describeIn: (language) => `Ce que montre l'image, en ${inside(language)}`,
     describeWhy:
-      "Les personnes qui ne voient pas l'image l'entendent. Une page qui la reçoit peut le dire autrement.",
+      "Les personnes qui ne voient pas l'image l'entendent, sur chaque page qui ne le dit pas autrement.",
     focus: "Point à garder visible",
     focusWhy: "Appuyez sur l'image. Quand une page la recadre, ce point reste visible.",
     addedAt: (moment) => `ajouté ${moment}`,
@@ -136,12 +142,12 @@ export const words = inLanguages({
     usedNowhereWhy: "Vous pouvez le supprimer, ou le mettre sur une page.",
     hidden: (count) =>
       count === 1
-        ? "1 autre que vous ne pouvez pas ouvrir."
-        : `${count} autres que vous ne pouvez pas ouvrir.`,
+        ? "Une page que votre rôle ne montre pas."
+        : `${count} pages que votre rôle ne montre pas.`,
     isHeld:
       "Quelque chose en dehors du site l'utilise aussi, comme une commande. Personne ne peut donc le remplacer.",
     needsPublish:
-      "Les visiteurs le voient, ou le pourraient bientôt. Une personne qui peut publier peut le remplacer.",
+      "Les visiteurs le voient, ou le pourraient bientôt. Seule une personne qui peut publier ces pages peut le modifier.",
     untitled: "Sans titre",
     states: {
       online: "En ligne",
@@ -166,14 +172,17 @@ export const words = inLanguages({
     otherProportions:
       "La nouvelle image a une autre forme. Là où une page la recadre, regardez le résultat.",
     stillTrue: "Est-ce encore vrai pour la nouvelle image ?",
-    pagesSay: "Les pages la décrivent ainsi. Modifiez-le là si ce n'est plus vrai.",
+    pagesFollow: (count) =>
+      count === 1 ? "1 page le dit aussi." : `${count} pages le disent aussi.`,
+    pagesSay:
+      "Ces pages le disent avec leurs propres mots, qui restent. Modifiez-les là si nécessaire :",
     isReplaced: "Le nouveau est à sa place",
-    former: "Ancien fichier",
-    formerWhy: (name, until) =>
-      `« ${name} » peut revenir jusqu'au ${until}. Les liens vers lui fonctionnent jusque-là.`,
-    bringBack: "Rétablir l'ancien",
-    bringBackWhy: "Chaque page qui l'utilise montre aussitôt de nouveau l'ancien.",
-    bringBackConfirm: "Le rétablir",
+    former: (count) => (count === 1 ? "Ancien fichier" : "Anciens fichiers"),
+    formerWhy: "Une adresse que quelqu'un a copiée fonctionne aussi jusque-là.",
+    until: (day) => `Peut revenir jusqu'au ${day}`,
+    bringBack: "Le rétablir",
+    bringBackTitle: (name) => `Rétablir « ${name} » ?`,
+    bringBackWhy: "Chaque page qui utilise ce fichier montre aussitôt de nouveau l'ancien.",
     isBack: "L'ancien est de retour",
   },
 });

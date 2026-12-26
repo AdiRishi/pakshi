@@ -25,6 +25,7 @@ import { usePreviewRoom } from "../components/use-width.ts";
 import { useExplain } from "../errors.ts";
 import { useDescribe } from "../fields/describe.ts";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
+import { Described } from "../fields/files.tsx";
 import type { Values } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { wayOf } from "../lists/way.ts";
@@ -102,13 +103,15 @@ function OpenEntry({ collection: name, id, isNew }: EntryPageProps) {
     return <NotFound />;
   if (query.data || isEmpty)
     return (
-      <Entry
-        collection={collection}
-        id={id}
-        opened={query.data}
-        isNew={isNew}
-        isDeleted={isMissing}
-      />
+      <Described value={query.data?.described ?? {}}>
+        <Entry
+          collection={collection}
+          id={id}
+          opened={query.data}
+          isNew={isNew}
+          isDeleted={isMissing}
+        />
+      </Described>
     );
   if (isMissing && !isNew) return <NotFound />;
   return (

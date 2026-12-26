@@ -1,11 +1,12 @@
-import { FormDialog, MediaField, TextField, toast, useForm, type Medium } from "@repo/ui";
+import { FormDialog, MediaField, TextField, TextLink, toast, useForm, type Medium } from "@repo/ui";
 import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
-import { refreshMedia, uploadFile } from "./data.ts";
+import { refreshMedia, uploadInPlaceOf } from "./data.ts";
 import type { Opened } from "./medium-page.tsx";
 import { words } from "./words.ts";
 
@@ -24,13 +25,13 @@ const isAlike = (one: Proportions, other: Proportions) =>
 
 /** Puts another file in the place of this one. It says first what that changes. */
 export function ReplaceDialog({ opened, onClose }: ReplaceDialogProps) {
-  const { medium, uses, hidden, isInVersions } = opened;
+  const { medium, uses, hidden, isInVersions, accepts } = opened;
   const text = useWords(words);
   const client = useQueryClient();
   const { languages } = useSite();
   const languageName = useSiteLanguageName();
   const [size, setSize] = useState<Proportions>();
-  const isPicture = medium.width > 0;
+  const [upload] = useState(() => uploadInPlaceOf(opened));
   const count = uses.length + hidden;
   const form = useForm<{ files: readonly Medium[] } & Record<`alt ${string}`, string>>({
     saved: {
@@ -40,26 +41,22 @@ export function ReplaceDialog({ opened, onClose }: ReplaceDialogProps) {
     required: ["files"],
     save: async ({ files: [next], ...alts }) => {
       if (!next) return;
-      await api.call("media.replace", { id: medium.id, by: next.id });
       const alt = Object.fromEntries(
         languages.map((one) => [one, String(alts[`alt ${one}`] ?? "")]),
       );
-      if (isPicture)
-        await api.call("media.change", {
-          id: medium.id,
-          name: next.name,
-          alt,
-          focus: { x: 0.5, y: 0.5 },
-        });
+      await api.call("media.replace", {
+        id: medium.id,
+        by: next.id,
+        alt: next.kind === "image" ? alt : {},
+      });
       toast.success(text.isReplaced);
       onClose();
       await refreshMedia(client);
     },
   });
   const [next] = form.values.files;
-  const said = [...new Set(uses.flatMap(({ alt }) => alt.map(({ text: words }) => words)))].filter(
-    (one) => !Object.values(medium.alt).includes(one),
-  );
+  const following = uses.filter(({ follows }) => follows).length;
+  const own = uses.filter(({ alt }) => alt.length > 0);
   const why = [text.replaceWhy, isInVersions && text.versionsToo].filter(Boolean).join(" ");
   return (
     <FormDialog
@@ -75,11 +72,14 @@ export function ReplaceDialog({ opened, onClose }: ReplaceDialogProps) {
     >
       <MediaField
         label={text.newFile}
-        upload={uploadFile}
-        {...(isPicture && { accept: "image/*" })}
+        upload={upload}
+        {...(accepts.image
+          ? { accept: "image/*" }
+          : accepts.types && { accept: accepts.types.join(",") })}
+        {...(accepts.maxMb !== null && { maxSize: accepts.maxMb * 1024 * 1024 })}
         {...form.field("files")}
       />
-      {isPicture && next && (
+      {next?.kind === "image" && (
         <>
           <div className="grid grid-cols-2 gap-4">
             {(
@@ -101,7 +101,7 @@ export function ReplaceDialog({ opened, onClose }: ReplaceDialogProps) {
               </figure>
             ))}
           </div>
-          {size && !isAlike(size, medium) && <p>{text.otherProportions}</p>}
+          {size && medium.width > 0 && !isAlike(size, medium) && <p>{text.otherProportions}</p>}
           <fieldset className="grid gap-4">
             <legend className="mb-3 font-semibold">{text.stillTrue}</legend>
             {languages.map((one) => (
@@ -112,12 +112,28 @@ export function ReplaceDialog({ opened, onClose }: ReplaceDialogProps) {
                 label={languages.length > 1 ? text.describeIn(languageName(one)) : text.describe}
               />
             ))}
-            {said.length > 0 && (
+            {following > 0 && <p>{text.pagesFollow(following)}</p>}
+            {own.length > 0 && (
               <div>
                 <p>{text.pagesSay}</p>
-                <ul className="text-muted-foreground list-disc ps-5">
-                  {said.map((one) => (
-                    <li key={one}>{one}</li>
+                <ul className="list-disc ps-5">
+                  {own.map(({ collection, id, title, alt }) => (
+                    <li key={`${collection} ${id}`}>
+                      <TextLink
+                        link={
+                          <Link
+                            to="/content/$collection/$id"
+                            params={{ collection, id }}
+                            target="_blank"
+                          />
+                        }
+                      >
+                        {title}
+                      </TextLink>
+                      <span className="text-muted-foreground block">
+                        {[...new Set(alt.map(({ text: words }) => words))].join(" / ")}
+                      </span>
+                    </li>
                   ))}
                 </ul>
               </div>

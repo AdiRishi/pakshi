@@ -22,13 +22,12 @@ import { formatBytes } from "../format/bytes.ts";
 import { useWords } from "../i18n/words.ts";
 import { toAddress, toView } from "../lists/address.ts";
 import { useClock } from "../shell/site.ts";
-import { mediaQuery, refreshMedia, shown, uploadFile, type Medium } from "./data.ts";
+import { inGroups, mediaQuery, refreshMedia, shown, uploadFile, type Medium } from "./data.ts";
 import { useMayChangeMedia } from "./may-change.ts";
 import { words } from "./words.ts";
 
 const route = getRouteApi("/studio/media/");
 const pageSize = 48;
-const mostAtOnce = 50;
 
 type Asked = Question<"media.list">;
 interface List extends SavedView {
@@ -141,7 +140,7 @@ export function LibraryPage() {
                 icon: <Trash2 aria-hidden />,
                 onAction: async () => {
                   if (selection.kind !== "rows") return;
-                  await api.call("media.delete", { ids: selection.ids });
+                  await inGroups(selection.ids, (ids) => api.call("media.delete", { ids }));
                   clear();
                   toast.success(text.isDeleted(count));
                   await refreshMedia(client);
@@ -169,7 +168,10 @@ function AddDialog({ onClose }: { onClose: () => void }) {
     saved: { files: [] },
     required: ["files"],
     save: async ({ files }) => {
-      await api.call("media.add", { ids: files.map(({ id }) => id) });
+      await inGroups(
+        files.map(({ id }) => id),
+        (ids) => api.call("media.add", { ids }),
+      );
       toast.success(text.isAdded(files.length));
       onClose();
       await refreshMedia(client);
@@ -188,7 +190,7 @@ function AddDialog({ onClose }: { onClose: () => void }) {
       <MediaField
         label={text.addFiles}
         upload={uploadFile}
-        max={mostAtOnce}
+        max={Infinity}
         {...form.field("files")}
       />
     </FormDialog>
