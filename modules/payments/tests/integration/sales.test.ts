@@ -336,15 +336,20 @@ it("speaks the language of whoever reads it, for a payment, a bill and a subscri
   // What the code says comes first.
   const said = await start({ ...toChloe, title: "Said", language: "en-GB" });
   expect(await languageAt(said.url, "fr")).toBe("en-GB");
-  // Then what the payment has already, also if the next page is in another language.
-  const lesson = { title: "Lesson", email, amount: 2500 };
-  const first = await guest.start({ ...lesson, cameFrom: "/fr/lessons" });
-  const again = await guest.start({ ...lesson, cameFrom: "/en-GB/lessons" });
-  expect(again.id).toBe(first.id);
-  expect(await languageAt(again.url)).toBe("fr");
-  // Then the account, for the buyer on a page, for a link and for a bill of staff.
+  // Then the page that the buyer is on, whatever their account says or they read before.
   const own = await chloe.start({ title: "Own", amount: 3000, cameFrom: "/en-GB/lessons" });
-  expect(await languageAt(own.url)).toBe("fr");
+  expect(await languageAt(own.url, "fr")).toBe("en-GB");
+  const lesson = { title: "Lesson", email, amount: 2500 };
+  const first = await guest.start({ ...lesson, cameFrom: "/en-GB/lessons" });
+  const second = await guest.start({ ...lesson, cameFrom: "/fr/lessons" });
+  expect(second.id).toBe(first.id);
+  expect(await languageAt(second.url)).toBe("fr");
+  // Then what the payment has already, if the page has no language in its address.
+  await guest.start({ ...lesson, cameFrom: "/lessons" });
+  expect(await languageAt(second.url)).toBe("fr");
+  // Then the account, for the buyer on such a page, for a link and for a bill of staff.
+  const other = await chloe.start({ title: "Other", amount: 3000, cameFrom: "/lessons" });
+  expect(await languageAt(other.url)).toBe("fr");
   expect(await languageAt((await start({ ...toChloe, title: "Sent" })).url)).toBe("fr");
   const ask = (once: string, to: string) =>
     site.staff("money.ask", {

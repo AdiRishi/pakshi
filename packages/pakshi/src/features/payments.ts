@@ -180,8 +180,8 @@ interface Sale<S extends SiteDefinition> {
   /** Your own notes, which every event about this payment brings back. */
   metadata?: { readonly [key: string]: string };
   /**
-   * For the payment page, the receipt and the emails. Pakshi finds it by itself: that of the buyer's
-   * account, or else of the page that they pay from, or else of the browser that opens the `url`.
+   * For the payment page, the receipt and the emails. Pakshi finds it by itself: that of the page
+   * that the buyer pays from, or else of their account, or else of the browser that opens the `url`.
    */
   language?: Language<S>;
 }

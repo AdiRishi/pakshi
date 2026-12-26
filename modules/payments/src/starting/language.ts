@@ -20,8 +20,8 @@ interface Sold {
 }
 
 /**
- * What the buyer reads. It belongs to them, so the page only counts if they are the one on it. If
- * nobody knows it, the browser that opens the page for paying says it.
+ * What the buyer reads. Whoever presses a button on a page has just said it by that, but only if the
+ * buyer is the one on it. If nobody knows it, the browser that opens the page for paying says it.
  */
 export const languageOfBuyer = Effect.fnUntraced(function* (sold: Sold) {
   const { visitor, release } = yield* Call;
@@ -36,9 +36,9 @@ export const languageOfBuyer = Effect.fnUntraced(function* (sold: Sold) {
   const page = visitor === null ? null : URL.parse(cameFrom, "https://site.example");
   const language =
     ofSite(said) ??
+    (page ? languageInAddress(page, languages) : undefined) ??
     ofSite(known?.followsBrowser ? null : known?.language) ??
-    ofSite(person?.language) ??
-    (page ? languageInAddress(page, languages) : undefined);
+    ofSite(person?.language);
   return {
     language: language ?? languages[0],
     followsBrowser: language === undefined,
