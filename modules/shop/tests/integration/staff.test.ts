@@ -182,8 +182,7 @@ it("shows staff whose money is on its way, and how many orders there are", async
   const { shop, jumper } = await sellOne();
   const ben = browserOf(shop, "ben");
   await ben.add(jumper.ids["S"] ?? "", 2);
-  const paying = await ben.goToPay({ ...post, name: "Ben Hale" });
-  const { bank } = await ben.agree(paying);
+  const { url: paying, bank } = await ben.goToPay({ ...post, name: "Ben Hale" });
   await shop.pay(bank ?? "", { days: 3 });
   await ben.comeBack(paying);
   // Cara leaves at the payment, so she has no number.
@@ -209,8 +208,7 @@ it("cancels an order whose money is still on its way, and gives it back when it 
   const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
   const asha = browserOf(shop, "asha");
   await asha.add(jumper.ids["S"] ?? "");
-  const url = await asha.goToPay(post);
-  const { bank } = await asha.agree(url);
+  const { url, bank } = await asha.goToPay(post);
   await shop.pay(bank ?? "", { days: 3 });
   await asha.comeBack(url);
   const [row] = await shop.rows("SELECT id FROM shop_orders");

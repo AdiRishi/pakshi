@@ -315,7 +315,7 @@ export async function fakeRuntime(
       database.staff = staff.filter((email) => !emails.includes(email));
       return Response.json({
         removed: staff.filter((email) => emails.includes(email)),
-        hasOwner: !staff.length || database.staff.length > 0,
+        hasOwner: database.staff.length > 0,
         staying: [],
       });
     }

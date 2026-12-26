@@ -8,21 +8,22 @@ import { keptBy } from "../deploy/runtime-script.ts";
 import type { Project } from "../platform.ts";
 import { buildKey, buildsFolder, fileKey, listFiles, readBuild } from "./store.ts";
 
-/** Beside the live one, which a rollback can have made much older. */
-const keptForRollback = 10;
+/** Builds that nobody has put online, such as those of earlier previews. The newest ones stay. */
+const mostOthers = 9;
 /** Of one project. The offered build, the live one and the preview always fit, with 500 MB each. */
 const mostBytes = 2_000_000_000;
 
 const sumOf = (sizes: Iterable<number>) => [...sizes].reduce((sum, size) => sum + size, 0);
 
 /**
- * Deletes the builds that no rollback can want, and the files that only they have. A project keeps
- * the live build, that of its preview and those that were offered last, as long as they fit. Returns
- * the size of each file that is left, by its hash.
+ * Deletes the builds that nobody needs any more, and the files that only they have. A project keeps the
+ * live build and that of its preview, then `needed` in this order, and then the ones that were offered
+ * last, as long as they fit. Returns the size of each file that is left, by its hash.
  */
 export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
   project: Project,
   offered: { readonly build: string; readonly manifest: BuildManifest },
+  needed: readonly string[],
 ) {
   const [builds, stored] = yield* Effect.all(
     [listObjects(buildsFolder(project)), listFiles(project)],
@@ -30,7 +31,7 @@ export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
   );
   const coming = [...filesOf(offered.manifest)].filter(([hash]) => !stored.has(hash));
   const bytes = sumOf(stored.values()) + sumOf(coming.map(([, { size }]) => size));
-  if (builds.length <= keptForRollback + 1 && bytes <= mostBytes) return stored;
+  if (builds.length <= mostOthers + 1 && bytes <= mostBytes) return stored;
 
   const { site, runtime } = yield* lookAt(project);
   const preview = yield* findPreview(project);
@@ -38,9 +39,11 @@ export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
   const newestFirst = builds
     .toSorted((a, b) => b.writtenAt - a.writtenAt)
     .map(({ key }) => key.replace(/\.json$/u, ""));
+  const first = new Set([offered.build, ...inUse, ...needed]);
+  const others = newestFirst.filter((build) => !first.has(build)).slice(0, mostOthers);
   const keptBuilds = new Set<string>();
   const kept = new Map<string, number>();
-  for (const build of new Set([offered.build, ...inUse, ...newestFirst])) {
+  for (const build of [...first, ...others]) {
     const manifest =
       build === offered.build
         ? offered.manifest
@@ -50,8 +53,7 @@ export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
           );
     if (!manifest) continue;
     const more = [...filesOf(manifest)].filter(([hash]) => !kept.has(hash));
-    const needed = sumOf(kept.values()) + sumOf(more.map(([, { size }]) => size));
-    if (keptBuilds.size > keptForRollback || needed > mostBytes) break;
+    if (sumOf(kept.values()) + sumOf(more.map(([, { size }]) => size)) > mostBytes) break;
     keptBuilds.add(build);
     for (const [hash, { size }] of more) kept.set(hash, size);
   }

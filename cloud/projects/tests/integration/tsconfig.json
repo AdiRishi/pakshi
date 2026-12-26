@@ -1,0 +1,7 @@
+{
+  "extends": "@repo/typescript-config/tests.json",
+  "compilerOptions": {
+    "types": ["node", "@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
+  },
+  "include": ["**/*.ts"]
+}

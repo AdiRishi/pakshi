@@ -1,11 +1,22 @@
 import { expect, it } from "vitest";
 
 import { addKey, endKey, listKeys } from "../src/command/keys";
+import { findDifferences } from "../src/installation/reconcile";
+import { tryRuntime } from "../src/installation/upgrades";
 import { addToTeam, leaveTeam, listMembers } from "../src/people/members";
 import { openTeamFor } from "../src/people/people";
 import { dropPreview } from "../src/projects/previews";
 import { site } from "../src/site";
-import { before, type Invited, invite, local, openRuntime, outside, publish } from "./cloud";
+import {
+  before,
+  invite,
+  type Invited,
+  local,
+  openInstallation,
+  openRuntime,
+  outside,
+  publish,
+} from "./cloud";
 
 const show = async ({ ask, params, upload }: Invited, page: "one" | "two" | "broken") => {
   const build = await upload(page);
@@ -54,9 +65,9 @@ it("ends a preview after its week, and with the project", async () => {
   expect([await read(first.address), (await wim.status()).preview]).toEqual([null, null]);
 
   const second = await show(wim, "two");
-  await local.press("projects", "suspend", wim.projectId);
+  await wim.takeOffline();
   expect([await read(second.address), (await wim.status()).preview]).toEqual([null, null]);
-  await local.press("projects", "bring-back", wim.projectId);
+  await wim.bringBack();
   expect(await read(second.address)).toBeNull();
 });
 
@@ -133,19 +144,21 @@ it("makes one preview for two who ask at the same moment, and knows it", async (
 });
 
 it("keeps a preview through a deployment and a new Runtime, if that takes its build", async () => {
+  const { visitor: ada, by } = await openInstallation();
   const uma = await invite("uma");
   await uma.deploy("one");
   const { address } = await show(uma, "two");
-  // The preview has release 2, which is no sign of a record that is too old.
+  // The platform counts the preview too, which is no sign of a record that is too old.
   await uma.deploy("two");
-  expect(await uma.status()).toMatchObject({ live: { release: 3 }, preview: { address } });
-  const rows = await local.report("cloudflare");
-  expect(rows.filter(({ project }) => project === "uma-site")).toEqual([]);
+  expect(await uma.status()).toMatchObject({ live: { release: 2 }, preview: { address } });
+  const differences = await uma.visitor.run(findDifferences);
+  expect(differences.filter((one) => "name" in one && one.name === "uma-site")).toEqual([]);
   const upgrade = async (version: string) => {
     await publish(uma, version);
     await local.advance("2 minutes");
     const { id } = await openRuntime(uma, version);
-    await local.press("runtimes", "try", id, { projectId: uma.projectId });
+    const actor = await by();
+    await ada.run(() => tryRuntime(actor, id, "uma-site"));
     expect(await uma.record()).toMatchObject({ liveRuntime: version, trouble: null });
   };
   await upgrade("7.0.0-next");

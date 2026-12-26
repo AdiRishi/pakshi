@@ -6,7 +6,9 @@ import type { Usage } from "./usage.ts";
 import type { ProjectRun } from "./workflows.ts";
 
 export interface Bindings {
-  /** A script has the name of its project in each of these three. */
+  /** The name of the installation, which starts the names of all scripts. */
+  readonly INSTALLATION: string;
+  /** `scriptNames` says what a project's script is called in each of these three. */
   readonly SITES: DispatchNamespace;
   readonly RUNTIMES: DispatchNamespace;
   /** What a deployment tests before anybody else gets it. */

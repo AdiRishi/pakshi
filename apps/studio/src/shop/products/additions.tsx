@@ -1,12 +1,18 @@
 import { productsCollection } from "@repo/definition";
-import type { Column } from "@repo/ui";
+import type { Json } from "@repo/definition/wire";
+import type { Column, Filter, ListView } from "@repo/ui";
 import { lazy, type ComponentType } from "react";
 
 import { api } from "../../api.ts";
+import type { ListWords } from "../../content/list-words.ts";
 import type { EditProps } from "../../fields/edit.tsx";
 import type { Values } from "../../fields/values.ts";
+import type { Language } from "../../i18n/index.ts";
 import { loadPart } from "../../shell/part.ts";
+import { listWords } from "./list-words.ts";
+import { usePriceColumn } from "./price-column.ts";
 import { useStockColumn } from "./stock-column.ts";
+import { useStockFilter } from "./stock-filter.ts";
 
 /** What a feature adds to the pages of the entries that belong to it. */
 interface Additions {
@@ -17,18 +23,30 @@ interface Additions {
   readonly useColumns: <Row extends { readonly id: string }>(
     rows: readonly Row[],
   ) => readonly Column<Row>[];
+  readonly useFilters: () => OwnFilters;
+  /** What the list and the page say here in place of their usual words. */
+  readonly words?: Readonly<Record<Language, Partial<ListWords>>>;
   /** Copies an entry with more than its fields, such as the stock of a product. */
   readonly copyEntry?: (id: string, copy: string) => Promise<null>;
 }
 
-const nothing: Additions = { fields: {}, useColumns: () => [] };
+/** Filters that only the feature knows, and what each of its answers is for the server. */
+interface OwnFilters {
+  readonly filters: readonly Filter[];
+  readonly whereOf: (filters: ListView["filters"]) => Readonly<Record<string, Json>>;
+}
+
+const noFilters: OwnFilters = { filters: [], whereOf: () => ({}) };
+const nothing: Additions = { fields: {}, useColumns: () => [], useFilters: () => noFilters };
 const forProducts: Additions = {
   fields: {
     variants: lazy(async () => ({
       default: (await loadPart(() => import("./product-variants.tsx"))).ProductVariants,
     })),
   },
-  useColumns: (rows) => [useStockColumn(rows)],
+  useColumns: (rows) => [...usePriceColumn(rows), ...useStockColumn(rows)],
+  useFilters: useStockFilter,
+  words: listWords,
   copyEntry: (product, copy) => api.call("shop.copy_product", { product, copy }),
 };
 
