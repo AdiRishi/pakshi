@@ -63,7 +63,9 @@ export function charges(api: StripeApi) {
       const { email } = charge.buyer;
       // They can have another address by now, and Stripe sends its receipts to this one.
       if (email !== null)
-        yield* Effect.ignore(api.post(`customers/${customer}`, Schema.Struct({}), { email }));
+        yield* api
+          .post(`customers/${customer}`, Schema.Struct({}), { email })
+          .pipe(Effect.ignore({ log: "Warn", message: "Stripe didn't take a new address" }));
       return yield* api
         .post(
           "payment_intents",
