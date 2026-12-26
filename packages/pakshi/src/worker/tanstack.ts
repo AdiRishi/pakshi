@@ -62,7 +62,7 @@ const sayUnused: Compare = (path, own, entry) => {
 
 /** What the queries of this request have read about the entry with this address. */
 const find = (path: string | undefined) =>
-  currentContext().heads.findLast(({ url }) => pathOf(url) === path);
+  currentContext().heads.findLast(({ href }) => pathOf(href) === path);
 
 /**
  * Puts what staff wrote about an entry into the head of its page, waits for what they wrote for its
@@ -73,8 +73,8 @@ export const prepareRouter =
   async () => {
     const router = await getRouter();
     const headOf = (path: string) => {
-      const seo = find(path);
-      return seo && seoHead(seo);
+      const head = find(path);
+      return head && seoHead(head.seo);
     };
     fillHeads(router, headOf, currentWork()?.isOnline ? undefined : sayUnused);
     const { languages } = currentContext().site.definition;
@@ -84,10 +84,10 @@ export const prepareRouter =
     router.options.dehydrate = async () => {
       const context = currentContext();
       context.words = (await context.wordsAsked) ?? context.words;
-      const seo = find(pathOfPage(router.state.matches));
+      const head = find(pathOfPage(router.state.matches));
       return {
         ...(await dehydrate?.call(router.options)),
-        pakshi: { languages, seo },
+        pakshi: { languages, head },
       } satisfies HandedOver;
     };
     return router;

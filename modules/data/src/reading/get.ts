@@ -7,6 +7,7 @@ import { valueOf } from "../conditions/sql.ts";
 import type { DataInput, Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
+import { withoutOwners } from "./approved.ts";
 import { currenciesFor } from "./currencies.ts";
 import { include } from "./include.ts";
 import { rightsTo } from "./opened.ts";
@@ -14,10 +15,12 @@ import { present } from "./present.ts";
 import { columnsOf, parseMore, readSaved, type SavedRow, visible } from "./rows.ts";
 import {
   asksForThemselves,
-  chooseLanguage,
+  type Condition,
+  type InLanguage,
+  languagesFor,
   namesOnlyOf,
   scopeOf,
-  type Condition,
+  seenIn,
 } from "./scope.ts";
 import { needsAddresses, readSelect } from "./select.ts";
 import { unfinishedGroups, unknownIn, withoutWords } from "./singles.ts";
@@ -25,21 +28,22 @@ import { unfinishedGroups, unknownIn, withoutWords } from "./singles.ts";
 /** Finds one by its ID or by something that no two share. `null` if there is none. */
 export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
   const { sql } = yield* Database;
-  const collection = yield* findCollection(input.collection);
+  const found = yield* findCollection(input.collection);
+  // The link is the key to the record as its owner has it.
+  const isByLink = "key" in input.by && isPrivateLink(found, input.by.key);
+  const isLatest = input.latest || (isByLink && found.approved !== undefined);
+  const collection = yield* seenIn(found, input, isLatest);
   const { needs, pick } = yield* readSelect(collection, input);
   // Whoever holds a private link reads the record, whoever it belongs to.
-  const scope =
-    "key" in input.by && isPrivateLink(collection, input.by.key)
-      ? { text: visible(collection, "e"), values: [] }
-      : yield* scopeOf(collection, input);
+  const scope = isByLink
+    ? { text: visible(collection, "e"), values: [] }
+    : yield* scopeOf(collection);
   const by: Condition =
     "id" in input.by
       ? { text: "e.id = ?", values: [input.by.id] }
       : yield* keyCondition(collection, input.by.key, input);
   const single =
-    collection.definition.made === "single"
-      ? yield* readSingle(collection, input.language)
-      : undefined;
+    collection.definition.made === "single" ? yield* readSingle(collection, input) : undefined;
   const rows = single
     ? [single.row]
     : yield* readSaved(
@@ -49,9 +53,9 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
           [...scope.values, ...by.values],
         ),
       );
-  const { withPrivate, language } = input;
+  const { withPrivate } = input;
   const currencies = yield* currenciesFor(input.currency);
-  const found = yield* present(collection, rows, {
+  const shown = yield* present(collection, rows, {
     withPrivate,
     ...(yield* rightsTo(collection, rows, { withPrivate })),
     whole: true,
@@ -60,16 +64,14 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
   });
   const collections = yield* (yield* Collections).all;
   const written = single
-    ? found.map((row): Row => ({
+    ? shown.map((row): Row => ({
         ...row,
         ...Object.fromEntries(single.gaps.map((name) => [name, null])),
       }))
-    : found;
-  const all = yield* include(collections, collection, written, input.include, {
-    language,
-    currencies,
-  });
-  const [one] = all;
+    : shown;
+  const asked = { ...input, currencies };
+  const all = yield* include(collections, collection, written, input.include, asked);
+  const [one] = yield* withoutOwners(collection, all);
   return one ? pick(one) : null;
 });
 
@@ -82,17 +84,21 @@ const isPrivateLink = ({ fields }: Collection, key: Row) => {
 export const keyCondition = Effect.fnUntraced(function* (
   collection: Collection,
   key: Row,
-  { language }: { readonly language: string | null },
+  asked: InLanguage,
 ) {
   const { name, definition, fields } = collection;
   const names = Object.keys(key);
   const same = (rule: readonly string[]) =>
     rule.length === names.length && rule.every((one) => names.includes(one));
   const isForThemselves = yield* asksForThemselves;
+  // Everybody's are there, so what each account has once finds none of them.
+  const unique = (definition.unique ?? []).filter(
+    (rule) => !(isForThemselves && collection.latest && rule.includes("accountId")),
+  );
   const withoutOwner = (rule: readonly string[]) => rule.filter((one) => one !== "accountId");
   const rules = [
     // A visitor finds their own by such a rule, so they don't name an account.
-    ...(definition.unique ?? []).map(isForThemselves ? withoutOwner : (rule) => rule),
+    ...unique.map(isForThemselves ? withoutOwner : (rule) => rule),
     ...[...fields.values()]
       .filter(({ field }) => field.kind === "slug" || field.kind === "privateLink")
       .map((field) => [field.name]),
@@ -123,20 +129,24 @@ export const keyCondition = Effect.fnUntraced(function* (
   const [first] = names;
   const known = values.flatMap((value) => value ?? []);
   if (isContent(definition) && first !== undefined) {
-    const inLanguage = yield* chooseLanguage(language);
+    const languages = yield* languagesFor(asked);
     // A draft that was never published has no address there yet.
     const ofDraft = collection.isPreview
-      ? `(SELECT s.id FROM ${collection.source} s WHERE s.language = ? AND ${valueOf(collection, first, "s")} = ?), `
+      ? `(SELECT s.id FROM json_each(?) l CROSS JOIN ${collection.everyLanguage} s
+          ON s.language = l.value AND ${valueOf(collection, first, "s")} = ?
+          ORDER BY l.key LIMIT 1), `
       : "";
-    // Every address that the entry ever had is there, so an old link still finds it.
+    // Every address that the entry ever had is there, so an old link still finds it. A slug that all
+    // languages share has none.
     return {
-      text: `e.id = coalesce(${ofDraft}(SELECT entry FROM pakshi_addresses WHERE collection = ?
-        AND key = ? AND language IN ('', ?) AND slug = ?), ?)`,
+      text: `e.id = coalesce(${ofDraft}(SELECT a.entry FROM json_each(?) l
+        CROSS JOIN pakshi_addresses a ON a.collection = ? AND a.key = ? AND a.language = l.value
+          AND a.slug = ? ORDER BY l.key LIMIT 1), ?)`,
       values: [
-        ...(collection.isPreview ? [inLanguage, ...known] : []),
+        ...(collection.isPreview ? [JSON.stringify(languages), ...known] : []),
+        JSON.stringify(["", ...languages]),
         name,
         collection.fields.get(first)?.key ?? "",
-        inLanguage,
         ...known,
         ...known,
       ],
@@ -145,9 +155,7 @@ export const keyCondition = Effect.fnUntraced(function* (
   // Somebody can also read the records of others, which can have the same values.
   const isOwn =
     isForThemselves &&
-    (definition.unique ?? []).some(
-      (rule) => rule.includes("accountId") && same(withoutOwner(rule)),
-    );
+    unique.some((rule) => rule.includes("accountId") && same(withoutOwner(rule)));
   return {
     text: [
       ...names.map((one) => `${valueOf(collection, one, "e")} = ?`),
@@ -163,18 +171,20 @@ export const keyCondition = Effect.fnUntraced(function* (
  * has neither is `null` until then, also a field that staff must fill in. `gaps` names the groups in
  * which something is missing.
  */
-const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: string | null) {
+const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: InLanguage) {
   const { sql } = yield* Database;
   const { name } = collection;
-  const language = yield* chooseLanguage(asked);
+  const languages = yield* languagesFor({ ...asked, fallback: true });
+  const [language] = languages;
   const [row] = yield* readSaved(
     sql.unsafe(
-      `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
-      WHERE e.id = ? ORDER BY e.language = ? DESC LIMIT 1`,
-      [name, language],
+      `SELECT ${columnsOf(collection, "e", true)} FROM json_each(?) l
+      CROSS JOIN ${collection.everyLanguage} e ON e.id = ? AND e.language = l.value
+      ORDER BY l.key LIMIT 1`,
+      [JSON.stringify(languages), name],
     ),
   );
-  if (row?.language === language) return { row, gaps: [] };
+  if (row && (asked.fallback || row.language === language)) return { row, gaps: [] };
 
   const keys = new Set(unknownIn(collection, row !== undefined).map(({ key }) => key));
   const elsewhere = Object.entries(parseMore(row?.more ?? "{}")).filter(([key]) => !keys.has(key));

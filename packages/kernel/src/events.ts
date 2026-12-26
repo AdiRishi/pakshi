@@ -3,7 +3,7 @@ import { checkDefinition } from "@repo/definition/check";
 import { checkTexts, type Said, textsOfVisitors } from "@repo/definition/texts";
 import { handlerName, readEventHandler, ownerOf } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { runHandler } from "@repo/module/host";
+import { mostRounds, runHandler } from "@repo/module/host";
 import {
   Call,
   type Database,
@@ -79,6 +79,15 @@ const refuseGone = Effect.fnUntraced(function* (handler: string) {
   );
 });
 
+/** Each round would lead to another one, for ever. */
+const refuseLoop = (handler: string) =>
+  Effect.die(
+    new CantRunAgain({
+      message: `${handler} would run after ${mostRounds} handlers that led to each other. Look for one whose change sends the event that it hears.`,
+      says: forStaff.said("job.loop"),
+    }),
+  );
+
 export const siteModule: Module<Database | Jobs | Site> = {
   id: "site",
   migrations: [],
@@ -87,8 +96,9 @@ export const siteModule: Module<Database | Jobs | Site> = {
   work: [
     doing(
       runHandler,
-      Effect.fnUntraced(function* ({ handler, input }) {
+      Effect.fnUntraced(function* ({ handler, input, rounds = 0 }) {
         yield* refuseGone(handler);
+        if (rounds >= mostRounds) return yield* refuseLoop(handler);
         yield* Effect.orDie((yield* Site).run(handler, input));
       }),
     ),

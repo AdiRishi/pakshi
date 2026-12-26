@@ -46,6 +46,7 @@ export const SiteMessage = Schema.Struct({
   pressedBy: Schema.NullOr(PressedBySchema),
   actor: Schema.Literals(["visitor", "business"]),
   inQuery: Schema.optionalKey(Schema.Boolean),
+  inCheck: Schema.optionalKey(Schema.Boolean),
 });
 const readMessage = messageReader(SiteMessage);
 
@@ -126,10 +127,14 @@ export const siteRoutes = HttpRouter.add(
   "/call",
   Effect.gen(function* () {
     const { message, files } = yield* readMessage;
-    const { call, input, visitor: browser, inQuery: _, ...caller } = message;
+    const { call, input, visitor: browser, inQuery: _, inCheck = false, ...caller } = message;
     if (isChangeInQuery(message))
       return HttpServerResponse.jsonUnsafe({
         failed: `${call} changes something, and a query only reads, because any link can lead to its page. Do this in an action().`,
+      } satisfies CallAnswer);
+    if (inCheck && !reads.has(call))
+      return HttpServerResponse.jsonUnsafe({
+        failed: `${call} changes something, and a site.check() only looks, because the entry may still be refused. Do this in site.on(), once it is saved.`,
       } satisfies CallAnswer);
     // Without a visitor, every module takes the one who asks for the business.
     const visitor = caller.actor === "visitor" ? browser : null;

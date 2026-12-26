@@ -273,7 +273,7 @@ async function swapDays(first: string, second: string) {
 }
 ```
 
-`create` in a batch returns the ID that the record will have, so a later line can point at it. Sorted by `createdAt`, the records of one batch are in the order in which you created them. A batch holds up to 100 changes.
+`create` in a batch returns the ID that the record will have, so a later line can point at it. Sorted by `createdAt`, the records of one batch are in the order in which you created them. A batch holds up to 100 changes and events. Its function gets a second argument with `emit`, which [sends an event of your own](./events-and-jobs.mdx#send-an-event-of-your-own) together with them.
 
 Every record gets an ID of its own. Give one yourself only if something else knows the record by it already, as in `create(values, { id })`. That is for records that you move here, and for a call that a program may send twice: the second time is refused as `"duplicate"`.
 
@@ -485,6 +485,82 @@ The batch saves both or neither, so nobody uses up a free class for a class that
 
 `unique` stops two records with the same values, as in `unique: [["accountId", "classId"]]` for one booking per person and class.
 
+## Records that staff approve
+
+Visitors write something that everybody should read, and staff look at it first: reviews, a guest book, the listings of a market. `moderated: true` does that:
+
+```ts
+const market = defineSite({
+  name: "Seed Swap",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  accounts: { join: "anyone" },
+  email: { from: "hello@seedswap.example" },
+  data: {
+    seeds: content({ path: "/seeds/$slug", fields: { name: field.text(), slug: field.slug({ from: "name" }) } }),
+    reviews: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      moderated: true,
+      unique: [["accountId", "seedId"]],
+      fields: {
+        seedId: field.reference({ to: "seeds" }),
+        stars: field.number({ min: 1, max: 5 }),
+        words: field.text({ multiline: true }),
+      },
+    }),
+  },
+});
+
+/** Below a kind of seed, for everybody. */
+const openReviews = query({
+  input: { seedId: field.text() },
+  run: async ({ input: { seedId } }) => {
+    const { items } = await market.data.reviews.list({
+      where: { seedId },
+      orderBy: { createdAt: "desc" },
+      include: { account: true },
+      limit: 20,
+    });
+    return items.map(({ id, stars, words, account }) => ({ id, stars, words, by: account?.name }));
+  },
+});
+
+/** The page "Your reviews". */
+const openMine = query(async () => {
+  const { items } = await market.data.reviews.latest.list({ include: { seed: true }, limit: 20 });
+  return items.map(({ id, words, seed, moderation }) => ({
+    id,
+    words,
+    about: seed?.name ?? "A seed that we don't have any more",
+    standing:
+      moderation.state === "waiting"
+        ? "We read it before others can."
+        : moderation.state === "sent_back"
+          ? `Please change it: ${moderation.note}`
+          : "Online",
+  }));
+});
+
+/** What the form for a review starts with. */
+const openOwn = query({
+  input: { seedId: field.text() },
+  run: ({ input: { seedId } }) => market.data.reviews.latest.get({ seedId }),
+});
+```
+
+- **`site.data.reviews` has what staff approved,** for everybody, also signed out. `site.system.data.reviews` has the same.
+- **`latest` has each record as it was last written,** whether it waits or not. In a page these are the visitor's own, and with `site.system` everybody's. It has `get`, `list`, `all`, `count` and `sum`. Use it for a page where somebody changes what they wrote.
+- **`moderation` in each of them says how it stands:** `state` is `"approved"`, `"waiting"` or `"sent_back"`, and `note` is what staff wrote when they sent it back. `isOnline` says whether everybody reads a version of it, which can be an earlier one. `where: { moderation: "waiting" }` finds what waits.
+- **A change waits too,** and everybody goes on reading the approved version. That also counts for a change by `site.system` or by staff. If somebody goes back to the approved words, nothing waits any more.
+- **`moderated: { except: ["stock"] }` names fields that change at once,** such as how many are left. A field that your code counts up belongs there.
+- **Nobody learns whose a record is.** For other people, `accountId` and `paymentId` are `null` in a page, and `include: { account: true }` brings only the `name`. To show no name either, leave the `include` out. This is only about the owner: a `field.account()` in the record gives everybody the ID of that person, and `include` their name.
+- **A private field stays private.** It comes only for the owner, and for `site.system`. Everybody sees the pictures and files of an approved record.
+- **`delete` takes a record away at once,** in both versions. One that staff bring back waits again.
+- **Staff find what waits on Home and in the list "For review".** They see all that waits and what is different, and approve it or send it back with a note, also several at once. A role needs `reviews.publish` for that.
+- **If you add `moderated` to a collection that has records,** those count as approved. The same is true if you take it out and put it back later, also through a rollback: what was written in between counts as approved. What waited then still waits. After more than 30 days without `moderated`, everything there counts as approved, also what waited and what staff had sent back.
+- Nobody gets an email. For a daily one to staff, use a [job](./events-and-jobs.mdx) with `latest.count({ where: { moderation: "waiting" } })`.
+
 ## Say what waits for staff
 
 Some records need a person: a family that needs a yes, a parcel that isn't packed. `todo` says which ones, with a filter like `where`:
@@ -531,7 +607,7 @@ const lessons = records({
 - **A calendar** shows a `field.datetime()` in weeks and months, and a `field.date()` in months. With two fields, something lasts from one to the other. In a week, staff carry it to another time, and `capacity` still holds there. A day or more, such as a camp, stands above the hours.
 - Search and filters are the same in all of them. To choose many at once, staff use the table.
 
-A [form](./forms.mdx) has no `todo` and no `views`. If staff have to decide something about what visitors send, write records from an [action](./actions.mdx), and give them a field for the state.
+A [form](./forms.mdx) has no `views`, and its `todo` names a field [that visitors don't fill in](./forms.mdx#what-became-of-a-message).
 
 ## Keep what another service answered
 

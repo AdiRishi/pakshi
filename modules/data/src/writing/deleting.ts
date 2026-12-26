@@ -1,6 +1,6 @@
 import { holdsMany } from "@repo/fields";
 
-import type { SiteCollections } from "../schema/collections.ts";
+import type { LeftApproved, SiteCollections } from "../schema/collections.ts";
 import {
   assignment,
   isContent,
@@ -11,6 +11,7 @@ import {
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier, literal } from "../schema/text.ts";
 import type { ChangeOf } from "./changes.ts";
+import { isModerated, type Moderated, withdraw, withdrawApproved } from "./moderation.ts";
 import { everSaved, held, mustExist, targeted, type Step } from "./steps.ts";
 
 /** A field that points at entries of a collection, and what happens to its entry when they go. */
@@ -30,7 +31,8 @@ export const pointersOf = (collections: SiteCollections): readonly Pointer[] =>
     ),
   );
 
-const deletedOf = (name: string) =>
+/** What the batch takes away, as a query for its IDs. */
+export const deletedOf = (name: string) =>
   `(SELECT id FROM pakshi_touched WHERE collection = ${literal(name)} AND change = 'deleted')`;
 /** What the batch takes out for good. */
 export const erasedOf = (name: string) =>
@@ -50,7 +52,9 @@ const pointing = (pointer: Pointer) =>
   `${pointingAt(pointer, deletedOf(pointer.to))} AND ${isThere(pointer.from, "e")}`;
 
 /** Takes away what `pakshi_touched` lists as deleted in this collection. */
-function remove({ name, table, definition }: Collection, now: number): readonly Step[] {
+function remove(collection: Collection, now: number, left: LeftApproved): readonly Step[] {
+  const { name, table, definition } = collection;
+  const approved = collection.approved?.table ?? left.get(name);
   const ids = deletedOf(name);
   if (!isContent(definition))
     return [
@@ -58,6 +62,7 @@ function remove({ name, table, definition }: Collection, now: number): readonly 
         text: `UPDATE ${identifier(table)} SET deleted_at = ${now}
           WHERE id IN ${ids} AND deleted_at IS NULL`,
       },
+      ...(approved === undefined ? [] : withdraw(name, approved, ids)),
     ];
   return [
     { text: `DELETE FROM ${identifier(table)} WHERE id IN ${ids}` },
@@ -81,6 +86,7 @@ export function goesWith({ from, field }: Pointer) {
 export function deleteRecords(
   { collection, target, condition, mayBeGone, forever }: ChangeOf<"delete">,
   now: number,
+  left: LeftApproved,
 ): readonly Step[] {
   const { name, table } = collection;
   const { text, values } = targeted(target);
@@ -102,7 +108,7 @@ export function deleteRecords(
         SELECT ${literal(name)}, e.id, 'deleted' FROM ${identifier(table)} e WHERE ${text}`,
       values,
     },
-    ...remove(collection, now),
+    ...remove(collection, now, left),
   ];
 }
 
@@ -158,12 +164,25 @@ function clear(pointer: Pointer, now: number): Step {
   };
 }
 
+/** Without what it points at, nobody reads the approved version any more, and the latest one waits. */
+const lose = ({ latest, ...pointer }: Pointer & { readonly latest: Moderated }, now: number) =>
+  withdrawApproved(
+    latest,
+    `(SELECT e.id FROM ${identifier(pointer.from.table)} e WHERE ${pointing(pointer)})`,
+    now,
+  );
+
 /**
  * Follows `whenDeleted` from the entries that a batch deletes. The definition's own check makes
  * sure that no two collections delete each other, so each one is visited once, after all that it
  * depends on.
  */
-export function cascade(collections: SiteCollections, deleted: Iterable<string>, now: number) {
+export function cascade(
+  collections: SiteCollections,
+  deleted: Iterable<string>,
+  now: number,
+  left: LeftApproved,
+) {
   const pointers = pointersOf(collections);
   const deleting = pointers.filter(({ whenDeleted }) => whenDeleted === "delete");
   const order: string[] = [];
@@ -174,6 +193,10 @@ export function cascade(collections: SiteCollections, deleted: Iterable<string>,
   };
   for (const name of deleted) visit(name);
 
+  // What is approved can still point at something else than the latest version does.
+  const approved = pointers.flatMap(({ from, ...pointer }) =>
+    isModerated(from) ? [{ ...pointer, from: from.approved, latest: from }] : [],
+  );
   const steps = order.flatMap((name): readonly Step[] => {
     const collection = collections.get(name);
     if (!collection) return [];
@@ -187,10 +210,15 @@ export function cascade(collections: SiteCollections, deleted: Iterable<string>,
             WHERE ${pointing(pointer)}`,
       })),
       ...(own ?? []).map(followOwn),
-      ...remove(collection, now),
+      ...remove(collection, now, left),
       ...pointers
         .filter(({ whenDeleted, to }) => whenDeleted === "clear" && to === name)
         .map((pointer) => clear(pointer, now)),
+      ...approved
+        .filter(({ to }) => to === name)
+        .flatMap((pointer) =>
+          pointer.whenDeleted === "clear" ? [clear(pointer, now)] : lose(pointer, now),
+        ),
     ];
   });
   const refusing = pointers.filter(
@@ -204,6 +232,8 @@ export function cascade(collections: SiteCollections, deleted: Iterable<string>,
       text: `SELECT 1 FROM ${identifier(pointer.from.table)} e WHERE ${pointing(pointer)}`,
     })),
     names: order,
+    /** The collections in which something may say less now. `afterLosing` looks at them. */
+    changed: new Set(approved.flatMap(({ to, latest }) => (order.includes(to) ? [latest] : []))),
   };
 }
 

@@ -918,7 +918,7 @@ records({ fields: request, todo: { state: "Yes" } });
 // 163. Something waits for staff where they can't see it
 // @ts-expect-error
 records({ fields: request, todo: { status: "Needs a yes" }, staff: "hidden" });
-// 164. Something waits in a form, where every new entry does
+// 164. What a visitor sent waits for staff, who can't change it
 // @ts-expect-error
 form({ fields: request, todo: { status: "Needs a yes" } });
 // 166. A language that the site doesn't have
@@ -1050,6 +1050,9 @@ school.report("totals", {
 });
 
 // 196 to 197: which records take a place
+// 356. A field for staff in a form, with nothing in it when the form is sent
+// @ts-expect-error
+form({ fields: { message: field.text(), answeredAt: field.datetime({ visitor: "hidden" }) } });
 // 196. A capacity beside a status, without saying which records take a place
 records({
   fields: {
@@ -1528,7 +1531,82 @@ await bunkhouse.system.data.stays.groupBy({ by: ["dormId"] });
 // 355. A row for each moment instead of each month
 // @ts-expect-error
 await bunkhouse.system.data.stays.count({ by: ["createdAt"] });
-// 356. A currency from a field that accounts don't have
+// 343. An event of one's own that Pakshi could send
+defineSite({
+  ...basics,
+  data: {},
+  // @ts-expect-error
+  events: { "payment.late": { id: field.text() } },
+});
+const workshops = defineSite({
+  ...basics,
+  data: {},
+  events: { "workshop.confirmed": { requestId: field.text(), on: field.date({ optional: true }) } },
+});
+await workshops.emit("workshop.confirmed", { requestId: "1" }, { once: "1" });
+workshops.on("workshop.confirmed", {
+  name: "x",
+  run: ({ requestId, on }) => look([requestId, on]),
+});
+// 344. An event that carries something else than it says
+// @ts-expect-error
+await workshops.emit("workshop.confirmed", { request: "1" });
+// 345. An event that isn't in the definition
+// @ts-expect-error
+await workshops.emit("workshop.confirm", { requestId: "1" });
+// 346. A site without events of its own
+// @ts-expect-error
+await cookery.emit("workshop.confirmed", { requestId: "1" });
+// 366. An event with a field that Pakshi fills in
+defineSite({
+  ...basics,
+  data: {},
+  // @ts-expect-error
+  events: { "workshop.moved": { eventId: field.text() } },
+});
+// 367. An event that starts with a capital letter
+defineSite({
+  ...basics,
+  data: {},
+  // @ts-expect-error
+  events: { "Workshop.moved": { id: field.text() } },
+});
+// 357. An account without the name that the site requires
+const orchestra = defineSite({
+  ...basics,
+  accounts: { join: "invited", required: ["name"] },
+  data: {},
+});
+const player = await orchestra.system.accounts.add({ email: "ada@example.com", name: "Ada" });
+look(player.name.length);
+// @ts-expect-error
+await orchestra.system.accounts.add({ email: "ada@example.com" });
+// 360. Reviews that nobody could approve
+records({
+  fields: { words: field.text() },
+  // @ts-expect-error
+  moderated: true,
+  staff: "hidden",
+});
+const gallery = defineSite({
+  ...basics,
+  accounts: { join: "anyone" },
+  data: {
+    reviews: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      moderated: true,
+      fields: { words: field.text() },
+    }),
+  },
+});
+// 361. Whose a review is, for everybody
+// @ts-expect-error
+await gallery.data.reviews.all({ where: { accountId: "x" } });
+// 362. What waits, among what is approved
+// @ts-expect-error
+await gallery.data.reviews.all({ where: { moderation: "waiting" } });
+// 368. A currency from a field that accounts don't have
 defineSite({
   ...basics,
   data: {},
@@ -1536,7 +1614,7 @@ defineSite({
   // @ts-expect-error
   payments: { currencies: { GBP: "stripe" }, currencyFrom: "paysIn" },
 });
-// 357. A currency from a field that isn't a choice
+// 369. A currency from a field that isn't a choice
 defineSite({
   ...basics,
   data: {},

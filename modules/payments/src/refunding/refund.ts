@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "../books/books.ts";
+import { keptOnce } from "../books/names.ts";
 import type { Cause, Payment } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
 import type { payments } from "../contract/index.ts";
@@ -149,7 +150,9 @@ const subjectOf = Effect.fnUntraced(function* (request: RefundRequest) {
   const { target, amount, once } = request;
   const { sql, payments, refunds } = yield* Books;
   if (once !== null) {
-    const [before] = yield* refunds.find(sql`target = ${nameOfTarget(request)} AND once = ${once}`);
+    const [before] = yield* refunds.find(
+      sql`target = ${nameOfTarget(request)} AND once = ${yield* keptOnce(once)}`,
+    );
     if (before && before.asked === (amount?.minorUnits ?? null)) return null;
     if (before)
       return yield* new Refusal({

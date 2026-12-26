@@ -59,7 +59,7 @@ export interface Context {
   readonly signingIn: string | null;
   readonly waiting: string | null;
   /** What the entries say about their pages that the queries of this request have read. */
-  readonly heads: Seo[];
+  readonly heads: HeadAt[];
   /** What the answer leaves in the browser. A text is a whole `Set-Cookie` header of the Runtime. */
   readonly newCookies: (NewCookie | string)[];
   /** Names one event or job, and stays the same when it runs again. `null` for a visitor. */
@@ -101,25 +101,45 @@ const contexts = /* @__PURE__ */ new AsyncLocalStorage<Context>();
 export const runIn = <Result>(context: Context, work: () => Result) => contexts.run(context, work);
 
 interface PageFunction {
-  readonly kind: "query" | "action";
+  readonly kind: "query" | "action" | "check";
   /** What the entries that it read say about their pages. */
-  readonly heads: Seo[];
+  readonly heads: HeadAt[];
 }
 const pageFunctions = /* @__PURE__ */ new AsyncLocalStorage<PageFunction>();
 
 /**
  * Runs the author's part of a query or an action. An action that a query calls still only reads, because
- * a link of anybody can lead to a page that asks it.
+ * a link of anybody can lead to a page that asks it. So does all that a rule of the site calls.
  */
-export const runAs = <Result>(kind: PageFunction["kind"], work: () => Result, heads: Seo[] = []) =>
-  pageFunctions.run({ kind: isInQuery() ? "query" : kind, heads }, work);
+export const runAs = <Result>(
+  kind: "query" | "action",
+  work: () => Result,
+  heads: HeadAt[] = [],
+) => {
+  const around = isInCheck() ? "check" : isInQuery() ? "query" : kind;
+  return pageFunctions.run({ kind: around, heads }, work);
+};
 export const isInQuery = () => pageFunctions.getStore()?.kind === "query";
-/** Hands on what staff wrote about the page of an entry that has an address, for the query that reads it. */
-export function noteHeadOf(entry: Value) {
-  if (!(entry instanceof Object) || !("seo" in entry)) return;
-  // SAFETY: The Runtime gives this to what has an address, and no field may have its name.
-  pageFunctions.getStore()?.heads.push(entry["seo"] as Value & Seo);
+/** What staff wrote about an entry, and the address of the page that shows it. */
+export interface HeadAt {
+  readonly href: string;
+  readonly seo: Seo;
 }
+
+/**
+ * Hands on what staff wrote about the page of an entry that has an address, for the query that reads it.
+ * `asked` is the address that it was read by, which can be another one than its `url`.
+ */
+export function noteHeadOf(entry: Value, asked?: string) {
+  if (!(entry instanceof Object) || !("seo" in entry)) return;
+  // SAFETY: The Runtime gives both to what has an address, and no field may have their names.
+  const { seo, url } = entry as Value & HeadAt["seo"] & { seo: Seo; url: string };
+  pageFunctions.getStore()?.heads.push({ href: asked ?? url, seo });
+}
+/** A rule of the site, which only looks at what somebody wants to save. */
+export const runAsCheck = <Result>(work: () => Result) =>
+  pageFunctions.run({ kind: "check", heads: [] }, work);
+export const isInCheck = () => pageFunctions.getStore()?.kind === "check";
 /** Whether a visitor has pressed something here. Whoever only opens a page has perhaps followed a link. */
 export const isPressed = () =>
   pageFunctions.getStore()?.kind === "action" || (!isInQuery() && !currentContext().isOpened);

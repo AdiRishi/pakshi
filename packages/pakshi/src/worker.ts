@@ -13,7 +13,7 @@ import type { ValueObject } from "@repo/module/site";
 import { callerOf } from "./calling/calls.ts";
 import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./calling/cloudflare-workflows.ts";
 import { contextOf, runIn, type Context } from "./calling/context.ts";
-import { leaveCookies, readCookie, visitorOf } from "./calling/cookies.ts";
+import { leaveCookies, readCookie, signInOf, visitorOf } from "./calling/cookies.ts";
 import { decode } from "./data/decode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
@@ -147,9 +147,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
       wordsAsked: runIn({ ...context, visitor }, () => askForWords(asked, definition, ask)),
       onlyLooks,
       done,
-      lastAccount: readCookie(request, "last"),
-      signingIn: readCookie(request, "signing-in"),
-      waiting: readCookie(request, "waiting"),
+      ...signInOf(request),
       heads: [],
       // The page says it once.
       newCookies: done === null ? [] : [{ kept: "done", value: null, seconds: 0 }],

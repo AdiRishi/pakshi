@@ -76,13 +76,19 @@ export const importEntries = Effect.fnUntraced(function* ({
     sentences.push(
       `${isTable ? "Staff or the site have changed or deleted" : "Staff have changed, planned, withdrawn or deleted"} these since the last import, so they stay as they are: ${list(done.left)}.`,
     );
-  if (isTable) return { text: sentences.join("\n"), data: { ...done, dryRun } } satisfies Answer;
+  if (isTable && !done.moderated)
+    return { text: sentences.join("\n"), data: { ...done, dryRun } } satisfies Answer;
   sentences.push(...done.remarks);
-  if (publish)
-    sentences.push(`${dryRun ? "This would publish" : "Published"} ${done.published.length}.`);
-  else if (done.new.length)
+  if (publish) {
+    const [would, did] = isTable
+      ? ["This would approve", "Approved"]
+      : ["This would publish", "Published"];
+    sentences.push(`${dryRun ? would : did} ${done.published.length}.`);
+  } else if (done.new.length)
     sentences.push(
-      "The new ones are drafts, which only staff see. Publish them in Studio, or add --publish to the same command.",
+      isTable
+        ? "The new ones wait until staff approve them in Studio. To approve them now, add --publish to the same command."
+        : "The new ones are drafts, which only staff see. Publish them in Studio, or add --publish to the same command.",
     );
   return { text: sentences.join("\n"), data: { ...done, dryRun } } satisfies Answer;
 });

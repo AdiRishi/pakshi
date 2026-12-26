@@ -133,7 +133,7 @@ npx pakshi import prints sheets --local
 npx pakshi import prints sheets
 ```
 
-The records are there at once, because records have no drafts. So there is no `--publish`, and `--dry-run` shows what would come in.
+The records are there at once, because records have no drafts. So there is no `--publish`, and `--dry-run` shows what would come in. Only in a collection with [`moderated`](./records.mdx#records-that-staff-approve) do they wait until staff approve them. There, `--publish` approves them at once.
 
 **You can run it again, and nothing comes in twice.** Pakshi finds a row again by the fields of a `unique` rule, here the `title`. If the collection has no `unique` rule, add a column `id` with a number or a name for each row. A row that you changed changes its record. A record that staff or your code have changed since stays as it is, and the command names it. A row that you took out deletes nothing.
 

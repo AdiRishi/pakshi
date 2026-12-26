@@ -17,13 +17,13 @@ Each module describes its calls in `src/contract`, and `Ask` in `src/calling/cal
 
 - `data.get` for a `single()` has the collection's name as `id`. Answer the defaults before staff first publish it, and in a language in which they haven't, what all languages share with the defaults of the rest. Answer `null` only if a required field has no default, and the SDK names that field.
 - `data.write` with an `upsert` has a new `id` for the case that there is no record yet.
-- For the actor "visitor", `data` has published content and the visitor's own records. `include` and a filter through a reference stop there too. Any other records are refused, except for `data.get` by a private link, and `data.left`. For the actor "business", `data` has everything.
+- For the actor "visitor", `data` has published content, the visitor's own records, and in a collection with `moderated` what staff approved. `include` and a filter through a reference stop there too. Any other records are refused, except for `data.get` by a private link, and `data.left`. For the actor "business", `data` has everything.
 - For the actor "visitor", `payments` and `shop` have what the visitor paid or ordered. About a record of their own, `payments.list` also says that somebody else paid, with `buyer: null`. `payments.refund` answers `not_found` for anything that isn't theirs.
 - `include: ["account"]` names the owner of a record: with the ID and the name for a visitor, and whole for the business.
 - `actor` says for whom the site asks: the visitor with `site`, the business with `site.system`. An operation that isn't for visitors is then refused. `data`, whose calls have no `contract()` yet, looks at it for each collection.
 - With `withPrivate`, each entry of `data.get` and `data.list` says in `opened` whether its private fields are there. A visitor opens their own records, and content that they have access to.
 - `access.has` answers `false` for a visitor who isn't signed in.
-- `events.emit` starts the handler `event:<event>`. The first part of the event's name is the extension's key in `defineSite`, not its `id`.
+- `events.emit` starts the handlers `event:<event>:<name>`. For an event of an extension, the first part of its name is the extension's key in `defineSite`, not its `id`. An event of the site has the name that is in its definition.
 - In a handler, `run` in the message says which emails are repeats.
 - `pressedBy` is what the member of staff may do who pressed the button. The Runtime sends it to the handler, and the SDK sends it back with each call, also from a workflow that the button starts. A call that asks staff for a code each time, such as `payments.refund`, is refused unless they may do it and Studio has checked their code before the button ran, which it does for a button with `needs: "payments.refund"`. The others have the rights of the business. So is another value in a field of an account with `changeNeeds`.
 - Products and categories are the collections `shop/products` and `shop/categories` in the definition, which `defineSite` adds for a shop.
@@ -35,6 +35,8 @@ The site asks for `data.find_moved` when no page of its own answers.
 The site asks for `forms.thanks` before it renders a page with `?sent=<form>`. It is what staff say there in Studio, or `null` for the words of the site.
 
 The site asks for `forms.questions` before it renders a page, if a form in the definition has `staffQuestions`.
+
+The site asks for `forms.check_sender` before it runs an action for an `<ActionForm>`, if nobody is signed in and something is typed in the form. It refuses with `invalid` what a program has filled in, and with `too_many` what comes too often from one network.
 
 ## Addresses that browsers use
 

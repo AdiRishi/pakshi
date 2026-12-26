@@ -26,6 +26,13 @@ export const readCookie = (
   kept: "last" | "done" | "waiting" | "signing-in",
 ) => readVisitorCookie(headers, kept, new URL(url));
 
+/** How far this browser is with a sign-in. */
+export const signInOf = (request: Request) => ({
+  lastAccount: readCookie(request, "last"),
+  signingIn: readCookie(request, "signing-in"),
+  waiting: readCookie(request, "waiting"),
+});
+
 const oneYear = 365 * 24 * 60 * 60;
 
 /**

@@ -63,7 +63,7 @@ setup: (own, _options: {}) => ({ invite: (email: string) => own.system.accounts.
 ```
 
 ```text
-Property 'add' does not exist on type 'Omit<AccountsSystem<{ name: string; timeZone: string; languages: readonly [string]; data: {}; } & { email: { from: string; }; } & { accounts: { join: "anyone"; …'.
+Property 'add' does not exist on type 'Omit<AccountsSystem<{ name: string; timeZone: string; languages: readonly [string]; data: {}; events: {}; } & { email: { from: string; }; } & { accounts: { join…'.
 ```
 
 ## 128. An extension that sends emails without asking for it

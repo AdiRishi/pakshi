@@ -93,6 +93,12 @@ export type One<
 export type HiddenIn<C, P> = [P] extends [true]
   ? never
   : Exclude<keyof ReadOne<C, true>, keyof ReadOne<C, false>>;
+/** Nobody learns in a page whose the approved records are. */
+type HiddenOwner<A, C> = A extends "visitor"
+  ? C extends { readonly moderated: true }
+    ? "accountId"
+    : never
+  : never;
 type Filtered<Allowed, W> = {
   /** As in `{ status: "open", seats: { gte: 2 }, repliedAt: null }`. Every line must match. */
   where?: W & Checked<W, Allowed>;
@@ -164,8 +170,7 @@ type Grouping<F extends Fields> = {
 /** What `by` takes: a field, or a part of a day or a moment. */
 type By<C, Hidden> =
   C extends Collection<infer M, infer F, any, infer O>
-    ? | Exclude<Grouping<F>, Hidden>
-      | (O extends true ? "accountId" : never)
+    ? | Exclude<Grouping<F> | (O extends true ? "accountId" : never), Hidden>
       | { readonly [K in TimePart]?: Exclude<Moment<M, F>, Hidden> }
     : never;
 type Joined<U> = (U extends unknown ? (one: U) => void : never) extends (one: infer All) => void
@@ -204,18 +209,34 @@ type Tallied<Allowed, W, B, P> = Filtered<Allowed, W> & {
 type Selected<Entry, S extends PropertyKey> = [S] extends [never]
   ? Entry
   : Pick<Entry, Extract<keyof Entry, S | "id">>;
-/** Somebody whom `readers` names gets `null` for a private link, which is only for the owner. */
-type OwnersLink<One, A, C> = A extends "visitor"
-  ? C extends { readonly shared: true }
-    ? { [K in keyof One]: [One[K]] extends [PrivateLink] ? One[K] | null : One[K] }
-    : One
-  : One;
+/**
+ * Somebody whom `readers` names gets `null` for a private link, which is only for the owner. What staff
+ * have approved has none for anybody, because the link opens the latest version.
+ */
+type OwnersLink<One, A, C> = C extends { readonly moderated: true }
+  ? MaybeLink<One>
+  : A extends "visitor"
+    ? C extends { readonly shared: true }
+      ? MaybeLink<One>
+      : One
+    : One;
+type MaybeLink<One> = {
+  [K in keyof One]: [One[K]] extends [PrivateLink] ? One[K] | null : One[K];
+};
 type Added<One, All, I extends keyof All> = Simplify<One & Pick<All, I>>;
 
 /** For whatever is different in each language. */
 export interface InLanguage<L> {
   /** Another language than the one of the page. In a handler, the default is the site's first. */
   language?: L;
+}
+/** For what staff publish in some languages and not in others. */
+export interface ReadIn<L> extends InLanguage<L> {
+  /**
+   * Also brings what isn't published in this language, in the first language of the site that it has,
+   * with what `include` adds. `language` of each entry says which one that is.
+   */
+  fallback?: boolean;
 }
 
 /** Also for something that is a text or a key, whichever a function got. */
@@ -230,26 +251,26 @@ type KeyProblem<K, Key> = [Extract<K, string>] extends [never]
 export declare const reads: unique symbol;
 export interface Reads<
   D extends Collections,
-  N extends keyof D,
+  C,
   A,
   All,
   L,
   Cur,
-  Key = KeyOf<D[N], A>,
-  Allowed = Filters<D, D[N], A>,
+  Key = KeyOf<C, A>,
+  Allowed = Filters<D, C, A>,
 > extends OtherNames<typeof otherReads> {
   /** For the types only. */
-  readonly [reads]?: { readonly of: D[N]; readonly language: L };
+  readonly [reads]?: { readonly of: C; readonly language: L };
   /** One, by its ID or by something unique, as in `get({ slug })`. `null` if there is none. */
   get<
     const K extends string | Key,
     I extends keyof All = never,
     P extends boolean = false,
-    S extends keyof ReadOne<D[N], true, L> = never,
+    S extends keyof ReadOne<C, true, L> = never,
   >(
     key: K & KeyProblem<K, Key>,
-    options?: InLanguage<L> & One<I, P, Cur, S, HiddenIn<D[N], P>>,
-  ): Promise<With<D[N], A, All, I, P, L, true, S> | null>;
+    options?: ReadIn<L> & One<I, P, Cur, S, HiddenIn<C, P>>,
+  ): Promise<With<C, A, All, I, P, L, true, S> | null>;
   /** One page of them, at most `limit`. */
   list<
     const W extends Allowed,
@@ -257,14 +278,14 @@ export interface Reads<
     P extends boolean = false,
     T extends boolean = false,
     Many extends number = never,
-    S extends keyof ReadOne<D[N], true, L, false> = never,
+    S extends keyof ReadOne<C, true, L, false> = never,
   >(
-    options: InLanguage<L> &
+    options: ReadIn<L> &
       Filtered<Allowed, W> &
-      Sorted<D[N]> &
+      Sorted<C> &
       Paged<T, Many> &
-      One<I, P, Cur, S, HiddenIn<D[N], P>>,
-  ): Promise<Page<With<D[N], A, All, I, P, L, false, S>, T>>;
+      One<I, P, Cur, S, HiddenIn<C, P>>,
+  ): Promise<Page<With<C, A, All, I, P, L, false, S>, T>>;
   /** @deprecated */
   list(): Unavailable<Say<"noLimit">>;
   /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
@@ -272,13 +293,10 @@ export interface Reads<
     const W extends Allowed,
     I extends keyof All = never,
     P extends boolean = false,
-    S extends keyof ReadOne<D[N], true, L, false> = never,
+    S extends keyof ReadOne<C, true, L, false> = never,
   >(
-    options?: InLanguage<L> &
-      Filtered<Allowed, W> &
-      Sorted<D[N]> &
-      One<I, P, Cur, S, HiddenIn<D[N], P>>,
-  ): Everything<With<D[N], A, All, I, P, L, false, S>>;
+    options?: ReadIn<L> & Filtered<Allowed, W> & Sorted<C> & One<I, P, Cur, S, HiddenIn<C, P>>,
+  ): Everything<With<C, A, All, I, P, L, false, S>>;
   /**
    * How many match. With `by` it is a row for each group, as in `count({ by: ["status"] })`, which gives
    * `[{ status: "new", count: 4 }]`.
@@ -286,13 +304,11 @@ export interface Reads<
   count<
     const W extends Allowed,
     P extends boolean = false,
-    const B extends readonly By<D[N], HiddenIn<D[N], P>>[] = never,
+    const B extends readonly By<C, HiddenIn<C, P> | HiddenOwner<A, C>>[] = never,
   >(
-    options?: InLanguage<L> & Tallied<Allowed, W, B, P>,
+    options?: ReadIn<L> & Tallied<Allowed, W, B, P>,
   ): Promise<
-    [B] extends [never]
-      ? number
-      : readonly Simplify<GroupOf<D[N], B> & { readonly count: number }>[]
+    [B] extends [never] ? number : readonly Simplify<GroupOf<C, B> & { readonly count: number }>[]
   >;
   /**
    * Adds up a number or an amount, as in `sum("total")`, or for each group, as in
@@ -300,19 +316,19 @@ export interface Reads<
    * each of them.
    */
   sum<
-    const X extends keyof FieldsOf<D[N]>,
+    const X extends keyof FieldsOf<C>,
     const W extends Allowed,
     P extends boolean = false,
-    const B extends readonly By<D[N], HiddenIn<D[N], P>>[] = never,
+    const B extends readonly By<C, HiddenIn<C, P> | HiddenOwner<A, C>>[] = never,
   >(
-    field: X & SumProblem<D[N], X, HiddenIn<D[N], P>>,
-    options?: InLanguage<L> & Tallied<Allowed, W, B, P>,
+    field: X & SumProblem<C, X, HiddenIn<C, P>>,
+    options?: ReadIn<L> & Tallied<Allowed, W, B, P>,
   ): Promise<
     [B] extends [never]
-      ? Summed<FieldsOf<D[N]>[X]>
+      ? Summed<FieldsOf<C>[X]>
       : readonly Simplify<
-          GroupOf<D[N], B> & {
-            readonly sum: Summed<FieldsOf<D[N]>[X]>;
+          GroupOf<C, B> & {
+            readonly sum: Summed<FieldsOf<C>[X]>;
             /** How many match, also those without this amount. */
             readonly count: number;
           }

@@ -105,6 +105,8 @@ export interface SiteDefinition {
     join: "anyone" | "invited" | { domains: readonly [string, ...string[]] };
     /** The default is ["email"], a code by email. */
     signInWith?: readonly ("email" | "google")[];
+    /** Pakshi keeps a name and a phone number for each person. Name those that everybody has to give. */
+    required?: readonly ("name" | "phone")[];
     /** What else you keep about each account. The sign-in page asks for the required ones, unless they say `visitor: "read"` or `"hidden"`. Only your code and staff set those. Give one that opens doors, such as a role, `changeNeeds: "staff.edit"`, so that only owners set it in Studio. */
     fields?: Fields;
   };
@@ -192,6 +194,11 @@ export interface SiteDefinition {
    * `{ teacher: { label: "Teacher", can: ["lessons.edit"] } }`. An owner changes them in Studio.
    */
   roles?: { readonly [name: string]: { readonly label: string; readonly can: readonly string[] } };
+  /**
+   * Events of your own, with what each one carries, as in
+   * `{ "workshop.confirmed": { requestId: field.text() } }`. `site.emit` sends one, and `site.on` hears it.
+   */
+  events?: { readonly [name: string]: Fields };
   /** Names of keys for other services, such as ["SMS_KEY"]. `pakshi secret set SMS_KEY` stores the value. */
   secrets?: readonly string[];
   /**

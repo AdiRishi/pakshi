@@ -27,6 +27,9 @@ export function useFilters(collection: Collection): readonly Filter[] {
   ];
 }
 
+/** The list of what staff have to approve. */
+export const reviewList = "for_review";
+
 export interface List extends SavedView {
   /** What the server narrows it by, beside what somebody filters. */
   readonly where: NonNullable<Collection["todo"]>;
@@ -38,7 +41,7 @@ export interface List extends SavedView {
  */
 export function useLists(
   collection: Collection,
-  waitingCount: number | undefined,
+  waiting: { readonly todo: number; readonly review: number } | undefined,
   isDeleted: boolean,
 ) {
   const text = useWords(words);
@@ -48,12 +51,24 @@ export function useLists(
   const states = field?.options.filter((option) => option !== waits) ?? [];
   const everything: List = { id: "all", name: text.all, view: {}, where: {} };
   const lists: readonly List[] = [
+    ...(collection.moderated
+      ? [
+          {
+            id: reviewList,
+            name: text.review,
+            count: waiting?.review || undefined,
+            empty: { title: text.reviewDone, text: text.reviewDoneWhy },
+            view: {},
+            where: {},
+          },
+        ]
+      : []),
     ...(todo
       ? [
           {
             id: "waiting",
             name: field?.options.find((option) => option === waits) ?? text.waiting,
-            count: waitingCount || undefined,
+            count: waiting?.todo || undefined,
             empty: { title: text.waitingDone },
             view: {},
             where: todo,

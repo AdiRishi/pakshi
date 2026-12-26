@@ -48,9 +48,7 @@ export function StoryTeaser({
         <LanguageNote language={story.language} edition={edition} />
       </p>
       <Title lang={story.language}>
-        <Link to="/$language/articles/$slug" params={{ language: edition, slug: story.slug }}>
-          {story.title}
-        </Link>
+        <a href={story.url}>{story.title}</a>
       </Title>
       {story.photo && <Photo image={story.photo} sizes={sizes} priority={lead} />}
       {story.standfirst && <p lang={story.language}>{story.standfirst}</p>}
@@ -69,14 +67,9 @@ export function Register({ stories, edition }: { stories: readonly Teaser[]; edi
           <li key={story.id}>
             <time dateTime={story.publishedAt}>{story.time}</time>
             <div>
-              <Link
-                className="register-title"
-                lang={story.language}
-                to="/$language/articles/$slug"
-                params={{ language: edition, slug: story.slug }}
-              >
+              <a className="register-title" lang={story.language} href={story.url}>
                 {story.title}
-              </Link>
+              </a>
               <p className="teaser-top">
                 <SectionLink name={story.section} edition={edition} />
                 <LanguageNote language={story.language} edition={edition} />
