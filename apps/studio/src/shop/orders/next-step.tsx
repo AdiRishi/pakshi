@@ -90,7 +90,7 @@ function Send(props: StepProps) {
   // Whoever packs sends what is there, unless they choose something else.
   const [isPart, setIsPart] = useState(missing > 0);
   // It names this parcel, so that nothing goes twice if the first answer gets lost.
-  const [once] = useState(() => crypto.randomUUID());
+  const [once, setOnce] = useState(() => crypto.randomUUID());
   const form = useForm({
     saved: {
       tracking: before?.tracking ?? before?.trackingUrl ?? "",
@@ -115,6 +115,8 @@ function Send(props: StepProps) {
             tracking: typed || null,
             canTakeBack: true,
           });
+          // The order can stay open, and what goes next is another parcel.
+          setOnce(crypto.randomUUID());
           await goOn("sent", { parcel, at });
         } catch (error) {
           // The page shows what a colleague did, and this form is gone with what was typed.

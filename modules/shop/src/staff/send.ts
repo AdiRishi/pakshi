@@ -5,7 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { orders } from "../contract/orders.ts";
-import { countParcels, parcelById, parcelsOf } from "../orders/parcels.ts";
+import { countParcels, hasLeft, parcelById, parcelsOf } from "../orders/parcels.ts";
 import { followMoney } from "../orders/paying.ts";
 import { hereOf, itemsIn, type LineRow, linesOf } from "../orders/rows.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
@@ -90,6 +90,12 @@ const linesOfOrder = Effect.fnUntraced(function* (id: string) {
   return (yield* linesOf([id])).get(id) ?? [];
 });
 
+const unitsOf = (all: Pieces, line: string) =>
+  all.reduce((sum, one) => sum + (one.line === line ? one.quantity : 0), 0);
+/** Whether both have the same pieces, however they are written down. */
+const isSame = (some: Pieces, others: Pieces) =>
+  [...some, ...others].every(({ line }) => unitsOf(some, line) === unitsOf(others, line));
+
 /** Says what is wrong with a choice, to whoever has to correct it. */
 const checkChosen = Effect.fnUntraced(function* (chosen: Chosen, lines: readonly LineRow[]) {
   const items = itemsIn(lines);
@@ -118,14 +124,18 @@ export const markSent = Effect.fn("orders.send")(function* ({
   const { sql } = yield* Database;
   const typed = yield* readTracking(tracking);
   yield* orderThat("is sent", id);
-  const before = (yield* parcelsOf([id]))
-    .get(id)
-    ?.find((one) => once !== undefined && one.once === once);
-  if (before) return { parcel: before.id };
   const lines = yield* linesOfOrder(id);
-  if (items) yield* checkChosen(items, lines);
   const missing = yield* missingOf([id]);
   const wanted = items ?? pieces(lines, (line) => hereOf(line) - missing(line));
+  const parcels = (yield* parcelsOf([id])).get(id);
+  const before = parcels?.find((one) => once !== undefined && one.once === once);
+  if (before) {
+    // Nobody may hear that something left if it is still here.
+    const isRepeated = items ? isSame(items, before.things) : !wanted.length;
+    if (hasLeft(before) && isRepeated) return { parcel: before.id };
+    return yield* staffRefusal("condition", forStaff.said("order.once", { once: once ?? "" }));
+  }
+  if (items) yield* checkChosen(items, lines);
   if (!wanted.length) {
     const isDone = !lines.some((line) => hereOf(line) > 0);
     const why = forStaff.said(isDone ? "order.changed" : "order.allMissing");
@@ -200,7 +210,8 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
     ),
     sql`DELETE FROM shop_parcel_lines WHERE parcel_id = ${parcel}`,
     staysPacked
-      ? sql`UPDATE shop_parcels SET state = 'packed', sent_at = NULL WHERE id = ${parcel}`
+      ? // Its name goes too, because whoever sends it again means it.
+        sql`UPDATE shop_parcels SET state = 'packed', sent_at = NULL, once = NULL WHERE id = ${parcel}`
       : sql`DELETE FROM shop_parcels WHERE id = ${parcel}`,
     ...countParcels(sql, id),
   ]);

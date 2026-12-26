@@ -152,3 +152,28 @@ it("says which line is wrong, and how many are left", async () => {
   await expect(send(jumper.ids["S"] ?? "", 1)).rejects.toThrow("not the ID of a variant");
   await expect(send(jumpers, 3)).rejects.toThrow("Only 2 of Moor jumper, S can still be sent");
 });
+
+it("names a parcel for a single time, and never says that something left which didn't", async () => {
+  const { shop, id, order, jumpers, scarf } = await sellThree();
+  const send = (line: string) =>
+    shop.staff("orders.send", {
+      id,
+      items: [{ line, quantity: 1 }],
+      once: "shipment 7",
+      tracking: null,
+    });
+  const { parcel } = await send(jumpers);
+  await send(jumpers);
+  expect((await order()).parcels).toHaveLength(1);
+  await expect(send(scarf)).rejects.toThrow("The name shipment 7 was used before");
+  await expect(
+    shop.staff("orders.send", { id, once: "shipment 7", tracking: null }),
+  ).rejects.toThrow("The name shipment 7 was used before");
+
+  await shop.staff("orders.step_back", { id, parcel, from: "sent" });
+  await send(jumpers);
+  expect(await order()).toMatchObject({
+    status: "part_sent",
+    parcels: [{ state: "sent", things: [{ line: jumpers, quantity: 1 }] }],
+  });
+});

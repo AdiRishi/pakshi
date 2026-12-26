@@ -38,6 +38,8 @@ const en = {
   "order.isCancelled": "This order is cancelled, so nobody has to pay for it.",
   "order.isCollected": "The buyer collects this order, so nobody sends it.",
   "order.isSent": "This order is sent to the buyer, so nobody collects it.",
+  "order.once":
+    "The name {once} was used before, for a parcel with other things. Give this one a name of its own.",
   "order.noLine":
     "The order has no line {id}. Pass the ID of one of its lines, and not the ID of a variant.",
   "order.tooMany": "Only {most} of {thing} can still be sent.",
@@ -117,6 +119,8 @@ const fr = translation<typeof en>()({
   "order.isCancelled": "Cette commande est annulée : personne n'a plus rien à payer.",
   "order.isCollected": "Le client vient chercher cette commande : personne ne l'envoie.",
   "order.isSent": "Cette commande est envoyée au client : personne ne vient la chercher.",
+  "order.once":
+    "Le nom {once} a déjà servi, pour un colis avec d'autres articles. Donnez à celui-ci son propre nom.",
   "order.noLine":
     "La commande n'a pas de ligne {id}. Indiquez l'ID d'une de ses lignes, et pas celui d'une variante.",
   "order.tooMany": "Il reste {most} de {thing} à envoyer, pas plus.",

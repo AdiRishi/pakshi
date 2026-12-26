@@ -255,7 +255,10 @@ export const orders = contract("orders", {
             }),
           ).check(Schema.isMinLength(1)),
         ),
-        /** Names this parcel in its order. A second call with the same name changes nothing. */
+        /**
+         * Names this parcel in its order, so a second call with the same things sends nothing more. With
+         * other things it is refused. Once the parcel is taken back, the name is free again.
+         */
         once: Schema.optionalKey(once),
         /** The number that the courier gave the parcel, or the web address where the buyer follows it. */
         tracking: Text,

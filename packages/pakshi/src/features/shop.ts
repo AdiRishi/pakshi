@@ -170,7 +170,7 @@ export type SendOptions = {
       items: readonly { readonly line: string; readonly quantity: number }[];
       /**
        * Names this parcel in its order, as in `once: shipment.id`. A handler that runs again sends it a
-       * single time.
+       * single time. The same name with other `items` is refused as "condition".
        */
       once: string;
     }
