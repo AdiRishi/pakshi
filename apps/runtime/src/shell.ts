@@ -18,6 +18,8 @@ import {
 import { newSecret } from "@repo/definition/values";
 import { type JobDelivery, type JobOutcome } from "@repo/definition/wire";
 import { withStoredBody } from "@repo/files/runtime";
+import { answerBroken, requestIdOf } from "@repo/module/host";
+import { problemOf, writeLine } from "@repo/module/log";
 import {
   madeKeysHeader,
   mostWithPassword,
@@ -159,6 +161,14 @@ async function readShort(request: Request, most: number) {
   return new Blob(parts).text();
 }
 
+/** The object writes the line of each request that it answers, so this is for one that it didn't. */
+function failed<Thrown>(request: Request, what: string, thrown?: Thrown) {
+  const id = requestIdOf(request);
+  const why = thrown === undefined ? {} : problemOf(thrown);
+  writeLine("error", { what, request: id, method: request.method, ...why });
+  return answerBroken(request, id);
+}
+
 interface Sending {
   /** The text of a call, which can be sent more than once. */
   readonly body?: string;
@@ -222,12 +232,16 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       const { FILES: bucket, IMAGES: images, STUDIO, SITE_ADDRESS: siteAddress } = this.env;
       if (props.door === undefined && request.method === "GET" && pathname.startsWith(studioAssets))
         return studioFile(STUDIO, { request, path: pathname, siteAddress });
-      const answer = await this.#ask(request, props);
-      // It has the salt of somebody's password in it. The object only asks whoever can answer, and
-      // this holds also if it is wrong about that.
-      if (answer.headers.has(wantedKeysHeader))
-        return new Response("Pakshi made a mistake.", { status: 500 });
-      return withStoredBody({ bucket, images }, answer);
+      try {
+        const answer = await this.#ask(request, props);
+        // It has the salt of somebody's password in it. The object only asks whoever can answer, and
+        // this holds also if it is wrong about that.
+        if (answer.headers.has(wantedKeysHeader))
+          return failed(request, "The site's object asked somebody for keys who can't make them");
+        return await withStoredBody({ bucket, images }, request, answer);
+      } catch (error) {
+        return failed(request, "The site's object gave no answer", error);
+      }
     }
 
     /** Each job succeeds or fails alone, so one that fails doesn't make the queue repeat the others. */

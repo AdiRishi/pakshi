@@ -1,8 +1,8 @@
 import { SaidSchema } from "@repo/definition/schema";
 import type { Said } from "@repo/definition/texts";
 import type { Json } from "@repo/definition/wire";
-import type { JobMessage } from "@repo/module/host";
-import { type Call, Database, Refusal } from "@repo/module/runtime";
+import { beginWork, finishWork, type JobMessage } from "@repo/module/host";
+import { type Call, CurrentWork, Database, log, note, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -27,6 +27,17 @@ const saysWhy = Schema.is(Schema.Struct({ says: SaidSchema }));
 /** Cloudflare or Pakshi Cloud cut off each attempt, so the job itself couldn't say why. */
 const cutOff = forStaff.said("job.cutOff");
 
+const readRequest = rowsOf(Schema.Struct({ request: Schema.NullOr(Schema.String) }));
+/** All attempts of a job have one ID, so the one that Studio shows finds each of them in the log. */
+const requestOf = Effect.fnUntraced(function* ({ message, attempts }: Delivery) {
+  const { sql } = yield* Database;
+  const [before] =
+    attempts > 1
+      ? yield* readRequest(sql`SELECT request FROM pakshi_jobs_failed WHERE id = ${message.id}`)
+      : [];
+  return before?.request ?? crypto.randomUUID();
+});
+
 /**
  * Runs one job from the queue. `false` asks the queue to bring it again. Staff can see a job that
  * failed, with the error in words, from its first failure until it succeeds.
@@ -37,6 +48,7 @@ export const deliver = Effect.fn("deliver")(
     run: (name: string, payload: Json) => Effect.Effect<unknown, Refusal, Services | Call>,
   ) {
     const { sql } = yield* Database;
+    const request = (yield* CurrentWork)?.request ?? null;
     const { id, name, payload, shown } = message;
     const kept = JSON.stringify(shown ?? payload);
     const canRunAgain = shown === undefined ? 1 : 0;
@@ -48,28 +60,32 @@ export const deliver = Effect.fn("deliver")(
       const says = reason && JSON.stringify(reason);
       const now = yield* Clock.currentTimeMillis;
       // A job with a key can be saved again with newer data, so only a first attempt replaces it.
-      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, failed_at)
-        VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, ${status}, ${attempts}, ${error}, ${says}, ${now})
+      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at)
+        VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, ${status}, ${attempts}, ${error}, ${says}, ${request}, ${now})
         ON CONFLICT (id) DO UPDATE SET status = excluded.status, attempts = excluded.attempts,
-          error = excluded.error, says = excluded.says, failed_at = excluded.failed_at,
+          error = excluded.error, says = excluded.says, request = excluded.request, failed_at = excluded.failed_at,
           payload = CASE WHEN ${attempts} = 1 THEN excluded.payload ELSE payload END`;
     });
     if (dead) {
-      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, failed_at)
+      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at)
         VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, 'failed', ${attempts},
-          ${"It didn't end in time."}, ${JSON.stringify(cutOff)}, ${yield* Clock.currentTimeMillis})
+          ${"It didn't end in time."}, ${JSON.stringify(cutOff)}, ${request},
+          ${yield* Clock.currentTimeMillis})
         ON CONFLICT (id) DO UPDATE SET status = excluded.status`;
+      yield* note({ outcome: "given_up" });
       return true;
     }
     const exit = yield* Effect.exit(run(name, payload));
     if (Exit.isSuccess(exit)) {
       if (attempts > 1) yield* sql`DELETE FROM pakshi_jobs_failed WHERE id = ${id}`;
+      yield* note({ outcome: "done" });
       return true;
     }
     const error = Cause.squash(exit.cause);
-    yield* Effect.logError("A job failed", exit.cause);
+    yield* log.error("A job failed", exit.cause);
     // Trying again gives the same refusal.
     const hopeless = error instanceof Refusal;
+    yield* note(hopeless ? { outcome: "refused", code: error.code } : { outcome: "again" });
     yield* record(
       hopeless ? "failed" : "retrying",
       error instanceof Error ? error.message : String(error),
@@ -77,6 +93,18 @@ export const deliver = Effect.fn("deliver")(
     );
     return hopeless;
   },
-  (effect, { message, attempts }) =>
-    Effect.annotateLogs(effect, { job: message.name, jobId: message.id, attempt: attempts }),
+  (effect, delivery) =>
+    Effect.gen(function* () {
+      const began = yield* Clock.currentTimeMillis;
+      const finished = yield* effect;
+      yield* finishWork({ ms: (yield* Clock.currentTimeMillis) - began });
+      return finished;
+    }).pipe(
+      Effect.provideServiceEffect(
+        CurrentWork,
+        Effect.map(requestOf(delivery), (request) =>
+          beginWork(request, { job: delivery.message.name, attempt: delivery.attempts }),
+        ),
+      ),
+    ),
 );

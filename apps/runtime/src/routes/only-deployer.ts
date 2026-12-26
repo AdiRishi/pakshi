@@ -8,7 +8,7 @@ import {
 } from "@repo/definition/hosting";
 import { describeIssue } from "@repo/definition/schema";
 import { MigrationFailed } from "@repo/module/host";
-import { Refusal } from "@repo/module/runtime";
+import { log, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -65,7 +65,7 @@ export const onlyDeployer = Layer.effect(
         const purposes = ["everything", ...Context.get(endpoint.annotations, AlsoFor)] as const;
         const isAllowed = yield* isDeployer(purposes).pipe(
           Effect.provideContext(services),
-          Effect.tapError((error) => Effect.logError("Nobody knows whose key this is", error)),
+          Effect.tapError((error) => log.error("Nobody knows whose key this is", error)),
           Effect.orElseSucceed(() => null),
         );
         // A command asks again after this. It isn't the key's fault.

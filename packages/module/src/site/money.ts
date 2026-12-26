@@ -92,13 +92,18 @@ export function fromMinor(minorUnits: number, currency: Currency): Money {
   return refuseText(amount as Money, "Show an amount with its text, as in ${price.text}.");
 }
 
+/** A visitor can have written the amount, so the log keeps this message out. */
+class AmountError extends RangeError {
+  override readonly name = "AmountError";
+}
+
 function parse(amount: string, currency: Currency) {
   const decimals = decimalsOf(currency);
   const [, whole, part = ""] = /^(\d+)(?:\.(\d+))?$/u.exec(amount.trim()) ?? [];
   if (whole === undefined)
-    throw new RangeError(`"${amount}" isn't an amount. Write it as in money("25.00", "GBP").`);
+    throw new AmountError(`"${amount}" isn't an amount. Write it as in money("25.00", "GBP").`);
   if (part.length > decimals)
-    throw new RangeError(`${amount} has too many decimals. ${currency} has ${decimals}.`);
+    throw new AmountError(`${amount} has too many decimals. ${currency} has ${decimals}.`);
   return Number(whole + part.padEnd(decimals, "0"));
 }
 

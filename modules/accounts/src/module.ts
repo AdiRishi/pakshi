@@ -32,7 +32,7 @@ import {
   findAccountByEmail,
   findSignedIn,
 } from "./people/rows.ts";
-import { accountThing } from "./people/thing.ts";
+import { accountThing, emailThing } from "./people/thing.ts";
 import { currentAccountServiceLayer } from "./sessions/current-account.ts";
 import { migrations } from "./tables.ts";
 import { tidy } from "./tidy.ts";
@@ -85,7 +85,7 @@ export const accountsModule = defineModule(accounts, {
     without: ["accounts_sessions", "accounts_codes"],
     withoutKey: ["DELETE FROM accounts_codes"],
   },
-  things: { account: accountThing },
+  things: { account: accountThing, sent_email: emailThing },
   jobs: [doing(tidyJob, () => tidy), doing(dropUnusedJob, () => dropUnused)],
   prepare: prepareAccounts,
   leavesBehind,

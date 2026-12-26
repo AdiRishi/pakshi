@@ -183,7 +183,7 @@ This is for visitors. For Studio, use `pakshi owner`.
 - **R2 turned on.** The owner opens **R2** once in the Cloudflare dashboard and accepts its terms.
 - **The Workers Paid plan,** if the site sends email to visitors, also for sign-in codes.
 - **The domain of `email.from`** set up in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Until then no email arrives, so nobody can sign in with a code. `pakshi deploy` says when it is missing and where to add it, and puts the site online all the same.
-- **An API token,** if you use one, with these permissions for the account: Workers Scripts, Workers R2 Storage and Queues to edit, and Account Settings to read. A domain also needs Zone to read, and so does the check of `email.from`, with Email Sending to read. A site with `search` needs Vectorize to edit.
+- **An API token,** if you use one, with these permissions for the account: Workers Scripts, Workers R2 Storage and Queues to edit, and Account Settings to read. A domain also needs Zone to read, and so does the check of `email.from`, with Email Sending to read. A site with `search` needs Vectorize to edit. `npx pakshi failures` needs Workers Observability to read.
 
 ## Secrets
 
@@ -310,7 +310,38 @@ On Pakshi Cloud, `destroy` takes the site offline at once, and its data goes a w
 
 ## Look for problems
 
-Staff see in Studio what needs them, such as an email or a job that failed. Errors in your code are in the logs of the two Workers in the Cloudflare dashboard. `<name>` is the site, and `<name>-runtime` is Pakshi.
+Staff see in Studio what needs them, such as an email or a job that failed. Everything else is in the logs of the two Workers in your Cloudflare account, for seven days. `<name>` is the site, and `<name>-runtime` is Pakshi.
+
+`npx pakshi failures` shows the last 20 things that broke, in your code and in Pakshi. If there are more, it says how many, and `--limit 100` shows more of them:
+
+```txt
+2027-03-04 09:12:40  A handler failed, event:order.paid
+  TypeError, at sendTicket (worker.js:14:3)
+  The list of seats is empty.
+  The site's own code, ID 8f2c41d09b7e3a15
+```
+
+When something breaks in Studio, its message has such an ID. `npx pakshi failures <id>` shows everything that the logs have about it, in both Workers. A coding agent adds `--json`. A new line takes up to a minute to arrive. An API token needs the permission Workers Observability to read for this. The command doesn't work for a project on Pakshi Cloud yet.
+
+To watch the lines as they come, run `npx wrangler tail <name>-runtime --format json`. Every request and every job has one, with how long it took in `ms`, and with `code` if Pakshi refused something.
+
+**Each error that your own code throws makes one line,** in a loader, a server function, a page while it renders, a handler, or a step of a workflow. So does a promise that fails and that nobody waits for. The line has the ID, the place and the `message`. So don't put what a visitor wrote into the message of an error: everybody who may open your Cloudflare account can read the logs. A refusal that a server function throws has a line with its `code`, and it doesn't count as a failure. What your code writes with `console.log` is there as you write it.
+
+**Throw errors, and no texts.** Of a text that your code throws, the line only says that it was one.
+
+Pakshi can't see what fails after an answer has begun, except in a page. If a stream of a server route breaks halfway or code in `setTimeout` throws, Cloudflare writes the whole message itself. If a server function has returned a promise or a generator that fails later, only the browser hears of it. None of these has an ID, so `npx pakshi failures <id>` doesn't find them. Catch the error inside the stream or the timer, and `await` a promise before the function answers.
+
+Any other error only has its kind and its place, because its message can have a value in it: those of Pakshi, of a database, of `JSON.parse`, of `Intl` and of a schema such as Zod, and also one of yours that has such an error as its `cause`. On your own computer, `npm run dev` shows the whole error.
+
+Pakshi writes no value of a field, no address, no words that somebody searched for and no link. The name of a step comes from your code, so it is there, with `#` in place of each number.
+
+A job has the same ID each time that Pakshi tries it again, and so has a workflow. Studio shows it where it says that they failed.
+
+### See why something is slow
+
+Cloudflare can also keep a trace of each request, with how long each query and each request to another company took. It is off. Turn it on in the Cloudflare dashboard for a day, and off again: open the Worker, then **Settings** and **Observability**, and turn on traces.
+
+**A trace has the path of each request in it,** also that of a [private link](./records.mdx), which anybody who has it can open. It has the town and the browser of the visitor too. Cloudflare adds these by itself, and keeps them for seven days.
 
 ## Take a new version of Pakshi
 

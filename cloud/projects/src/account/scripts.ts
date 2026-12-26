@@ -1,3 +1,4 @@
+import { observability } from "@repo/definition/hosting";
 import {
   Account,
   type ApiCall,
@@ -115,7 +116,7 @@ export const uploadScript = Effect.fn("uploadScript")(function* (
     bindings: bindings.map((binding) =>
       binding.type === "secret_text" ? { ...binding, text: Redacted.value(binding.text) } : binding,
     ),
-    observability: { enabled: true },
+    observability,
     // Cloudflare's guides only have it for a deployment, and a namespace has none. An upload took it on
     // 26 Dec 2026: without it, an object that never rested kept its old code for up to five minutes.
     ...(objects.length > 0 && { code_update_strategy: codeUpdate }),

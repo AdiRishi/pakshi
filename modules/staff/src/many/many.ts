@@ -2,7 +2,14 @@ import type { Reader } from "@repo/definition/texts";
 import type { Json } from "@repo/definition/wire";
 import type { Selection } from "@repo/module/contract";
 import { type Answer, type Many, type ManyAsked, ManyDone } from "@repo/module/host";
-import { type Chosen, forReader, letOthersIn, Refusal, staffRefusal } from "@repo/module/runtime";
+import {
+  type Chosen,
+  forReader,
+  letOthersIn,
+  note,
+  Refusal,
+  staffRefusal,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
@@ -67,7 +74,7 @@ const encodeDone = Schema.encodeSync(ManyDone);
  * refused doesn't stop the others.
  */
 export const doMany = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
-  const { id, selection, operation, input, staffId, check, choose } = doing;
+  const { id, selection, operation, input, staffId, reader, check, choose } = doing;
   const find = Effect.map(findWork(id, staffId), (work) =>
     work?.operation === operation ? work : undefined,
   );
@@ -86,7 +93,11 @@ export const doMany = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
     const stopped = yield* doNext({ ...doing, input: known.input });
     if (stopped) return stopped;
   }
-  return { ok: encodeDone(yield* progressOf(id)) } satisfies Answer;
+  // That one of them was refused doesn't refuse the request.
+  yield* note({ code: undefined });
+  return {
+    ok: encodeDone(yield* progressOf(id, forStaff.in(reader)("many.notThere"))),
+  } satisfies Answer;
 });
 
 const over = () => staffRefusal("not_found", forStaff.said("many.over"));

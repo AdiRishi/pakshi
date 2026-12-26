@@ -3,7 +3,15 @@ import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
-import { openAsOwner, openSite, openStudio, onSite, siteOf, studioAddress } from "../support/studio.ts";
+import {
+  openAsOwner,
+  openSite,
+  openStudio,
+  onSite,
+  settle,
+  siteOf,
+  studioAddress,
+} from "../support/studio.ts";
 import { openDeployer } from "./deployer.ts";
 
 it("lets the first owner in with a link from the command line", async () => {
@@ -94,6 +102,7 @@ it("sends another code after the site got another key", async () => {
       body: new URLSearchParams({ email: "asha@home.example", returnTo: "/" }),
     });
   expect((await askForCode()).status).toBe(200);
+  await settle();
   await (await openDeployer(studioAddress)).post("/deploy/key", "");
   expect((await askForCode()).status).toBe(200);
 });
