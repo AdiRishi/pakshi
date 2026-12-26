@@ -1,8 +1,10 @@
 import { Button as BaseButton } from "@ui-sdk/react/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { LoaderCircle } from "lucide-react";
+import { use } from "react";
 
 import { useUi } from "../app/context.ts";
+import { IsReceivingContext } from "../form/unreadable.tsx";
 import { isDestructive, type Action, type NeedsPerson } from "./action.ts";
 import { runAction } from "./question.tsx";
 
@@ -55,7 +57,9 @@ interface SubmitButtonProps {
 }
 
 /** Sends the form around it. Only forms render it, so none is without its mark. */
-export function SubmitButton({ label, isBusy, needsPerson }: SubmitButtonProps) {
+export function SubmitButton({ label, isBusy: isSaving, needsPerson }: SubmitButtonProps) {
+  const isReceiving = use(IsReceivingContext);
+  const isBusy = isSaving || isReceiving;
   return (
     <BaseButton
       type="submit"

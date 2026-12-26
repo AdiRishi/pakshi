@@ -1,9 +1,9 @@
-import { MediaField, type Medium } from "@repo/ui";
+import { FormDialog, MediaField, useForm, type Medium } from "@repo/ui";
 import { fireEvent, screen } from "@testing-library/react";
 import { useState } from "react";
 import { expect, test } from "vitest";
 
-import { settle, show } from "./show.tsx";
+import { press, settle, show } from "./show.tsx";
 
 const picture = (id: string): Medium => ({ id, name: id, url: `/${id}`, kind: "image" });
 
@@ -57,4 +57,52 @@ test("a picture too many is refused, and no other one goes for it", async () => 
   await settle();
   expect(ids()).toEqual(["a", "b", "c", "d"]);
   expect(screen.getByText("e is one too many. Up to 4 fit here.")).toBeTruthy();
+});
+
+test("a form waits for a file that is on its way, and says so on its button", async () => {
+  const sent: string[] = [];
+  let finish = () => {};
+  function Replace() {
+    const form = useForm<{ files: readonly Medium[] }>({
+      saved: { files: [] },
+      required: ["files"],
+      save: async ({ files }) => {
+        sent.push(...files.map(({ id }) => id));
+      },
+    });
+    return (
+      <FormDialog
+        isOpen
+        onOpenChange={() => {}}
+        form={form}
+        title="Another file"
+        submit="Replace it"
+      >
+        <MediaField
+          label="File"
+          {...form.field("files")}
+          upload={({ name }) =>
+            new Promise((resolve) => {
+              finish = () => resolve(picture(name));
+            })
+          }
+        />
+      </FormDialog>
+    );
+  }
+  show(<Replace />);
+  const input = document.querySelector("input[type=file]");
+  if (!input) throw new Error("There is nowhere to put a file.");
+  fireEvent.change(input, { target: { files: [new File(["x"], "tent", { type: "image/png" })] } });
+  await settle();
+
+  const button = screen.getByRole("button", { name: "Replace it" });
+  expect(button.getAttribute("aria-disabled")).toBe("true");
+  await press("Replace it");
+  expect(screen.queryByText("This is needed.")).toBeNull();
+
+  finish();
+  await settle();
+  await press("Replace it");
+  expect(sent).toEqual(["tent"]);
 });

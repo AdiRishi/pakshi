@@ -43,6 +43,8 @@ export interface FormHandle {
   readonly id: string;
   readonly hasChanges: boolean;
   readonly isSaving: boolean;
+  /** A file is on its way into one of its fields, so it can't be sent yet. */
+  readonly isReceiving: boolean;
   readonly problem: string | undefined;
   /** Counts the times that mistakes were found, so that the first one gets the focus each time. */
   readonly refusals: number;
@@ -155,6 +157,7 @@ export function useForm<Values extends object>({
     change,
     hasChanges: Object.keys(changes).length > 0,
     isSaving,
+    isReceiving: false,
     problem: [refused.problem, ...elsewhere].filter(Boolean).join(" ") || undefined,
     refusals,
     mistakeAt: (path) => mistakes.get(path),

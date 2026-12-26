@@ -556,6 +556,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
               isWritten &&
               (can.publish || (can.change && review?.kind !== "asked")),
             isSaving: isSending,
+            isReceiving: false,
             problem: undefined,
             refusals: tries,
             check: () => true,
