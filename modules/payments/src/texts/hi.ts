@@ -98,6 +98,7 @@ export const hi = translation<typeof en>()({
   cardOnce: "अगली बार दूसरा कार्ड इस्तेमाल करें",
   cardOnceWhy: "अगले भुगतान के लिए हम आपको ईमेल से लिंक भेजेंगे, और कार्ड आप वहाँ चुनेंगे।",
   cardSaved: "आपका कार्ड बदल गया है।",
+  onBreak: "यह {day} तक रुका हुआ है। तब तक कोई पैसा नहीं कटेगा।",
   stopped: "यह अपने आप रिन्यू नहीं होगा।",
   kept: "यह पहले की तरह चलता रहेगा।",
   payments: "भुगतान",
@@ -166,6 +167,11 @@ export const hi = translation<typeof en>()({
   "mail.toPayWhy":
     '"{title}" के लिए {amount} का अगला भुगतान {day} को देना है। आपकी मंज़ूरी के बिना कोई पैसा नहीं कटेगा।',
   "mail.toPayEnds": "भुगतान न होने पर यह प्लान {day} को ख़त्म हो जाएगा।",
+  "mail.break": "थोड़ा विराम: {title}",
+  "mail.breakHeading": "अभी विराम है",
+  "mail.breakWhy":
+    '"{title}" आज से रुका हुआ है और {day} को फिर शुरू होगा। जिस समय का पैसा आप दे चुके हैं, वह इस बीच कम नहीं होगा।',
+  "mail.breakNext": "{amount} का अगला भुगतान {day} को है।",
   "mail.stopped": 'आपने "{title}" को बंद कर दिया',
   "mail.stoppedWhy": "यह प्लान {day} तक चलेगा, और कोई और पैसा नहीं कटेगा।",
   "mail.over": '"{title}" ख़त्म हो गया है',

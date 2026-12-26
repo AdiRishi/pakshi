@@ -201,6 +201,7 @@ const owePeriod = Effect.fnUntraced(function* (
     paidUntil: starts,
     lastPayment: before.at(-1)?.id ?? null,
     nextPayment: id,
+    pausedUntil: null,
     owedSince: now,
     failedAt: now,
     failures: 0,

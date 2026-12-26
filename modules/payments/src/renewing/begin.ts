@@ -150,6 +150,7 @@ export const beginPlan = Effect.fnUntraced(function* (
     ),
     needsBuyer: false,
     paused: false,
+    pausedUntil: null,
     owedSince: null,
     replacedBy: null,
     changing: null,
@@ -176,6 +177,11 @@ export const beginPlan = Effect.fnUntraced(function* (
     // Money that is on its way counts only if the deal gives the time that it pays for to the old plan.
     const isOnItsWay = yield* closeUnpaid(old, !stopsNow && at > old.paidUntil);
     yield* saveSubscription(old.id, {
+      // Its pause is over with that, as `runningPlansOf` has worked it out.
+      pausedUntil: null,
+      countedFrom: old.countedFrom,
+      periods: old.periods,
+      paidUntil: old.paidUntil,
       replacedBy: subscription.id,
       changing: null,
       ...(stopsNow && { state: "replaced", endedAt: now }),

@@ -61,6 +61,7 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
       ${state === "waiting" ? say("starts", { day: date(one.startsAt) }) : say("lasts", { day: date(paidUntil) })}
     </p>
     ${one.times !== null && html`<p>${say("partsPaid", { paid: String(one.timesPaid), times: String(one.times) })}</p>`}
+    ${one.pausedUntil !== null && html`<p>${say("onBreak", { day: date(one.pausedUntil) })}</p>`}
     ${failedAt !== null && trouble(say("failed"))}
     ${
       due?.state === "open" &&

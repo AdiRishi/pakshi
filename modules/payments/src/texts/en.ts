@@ -93,6 +93,7 @@ export const en = {
   cardOnce: "Use another card next time",
   cardOnceWhy: "We'll email you a link for the next payment, and you choose the card there.",
   cardSaved: "Your card is changed.",
+  onBreak: "It is paused until {day}. Nothing is charged until then.",
   stopped: "It won't renew.",
   kept: "It goes on as before.",
   payments: "Payments",
@@ -159,6 +160,11 @@ export const en = {
   "mail.toPayWhy":
     'The next payment of {amount} for "{title}" is due on {day}. Nothing is charged until you approve it.',
   "mail.toPayEnds": "Without a payment, it ends on {day}.",
+  "mail.break": "A break: {title}",
+  "mail.breakHeading": "It takes a break",
+  "mail.breakWhy":
+    '"{title}" is paused from today, and goes on on {day}. The time that you have paid for doesn\'t run meanwhile.',
+  "mail.breakNext": "The next payment of {amount} is on {day}.",
   "mail.stopped": 'You stopped "{title}"',
   "mail.stoppedWhy": "It lasts until {day}, and nothing more will be charged.",
   "mail.over": '"{title}" has ended',

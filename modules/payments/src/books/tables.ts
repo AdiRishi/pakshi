@@ -237,5 +237,6 @@ export const migrations: Migrations = [
     `ALTER TABLE payments_subscriptions ADD COLUMN times_paid INTEGER NOT NULL DEFAULT 0`,
     /* The buyer gets an email before the next charge, because they may have forgotten it by then. */
     `ALTER TABLE payments_subscriptions ADD COLUMN warns INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN paused_until INTEGER`,
   ],
 ];

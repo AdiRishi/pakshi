@@ -26,6 +26,8 @@ export interface RenewalState {
   readonly warns: boolean;
   /** Staff have to decide about its money first. */
   readonly isPaused: boolean;
+  /** It opens nothing until then, because staff paused it. */
+  readonly pausedUntil: number | null;
   /** The buyer has a week from then on to pay the running period, by the link in their email. */
   readonly owedSince: number | null;
   /** Another plan pays for the same thing from now on, so this one only runs out. */
@@ -39,8 +41,8 @@ export interface RenewalState {
 
 export interface RenewalStep {
   readonly at: number;
-  /** `start`: the older plans are over, and this one takes their place. */
-  readonly what: "charge" | "warn" | "remind" | "end" | "start";
+  /** `go_on`: a pause is over. `start`: the older plans are over, and this one takes their place. */
+  readonly what: "go_on" | "charge" | "warn" | "remind" | "end" | "start";
 }
 
 /** Whether nobody has to pay for it any more, because the last part of its price is paid. */
@@ -54,6 +56,7 @@ export const isPaidUp = ({ times, timesPaid }: Pick<RenewalState, "times" | "tim
 export function nextStep(state: RenewalState): RenewalStep | null {
   const { paidUntil, isReplaced, startsAt, isPaused, renews } = state;
   if (isReplaced) return { at: paidUntil, what: "end" };
+  if (state.pausedUntil !== null) return { at: state.pausedUntil, what: "go_on" };
   if (isPaidUp(state)) return null;
   const step = isPaused && renews ? null : nextPayment(state);
   if (startsAt === null || (step !== null && step.at < startsAt)) return step;
@@ -98,6 +101,21 @@ export const wantsWarning = (
   },
   { until, now }: { readonly until: number; readonly now: number },
 ) => (every === "year" || waits || paid < price) && until - now > warnsBefore + day;
+
+type PaidTime = Pick<RenewalState, "paidUntil" | "pausedUntil">;
+
+/** Moves what is paid by as long as a pause lasts. The next period is counted from its end. */
+export const withPause = ({ paidUntil }: PaidTime, pausedUntil: number, now: number) => {
+  const until = paidUntil + pausedUntil - now;
+  return { pausedUntil, paidUntil: until, countedFrom: until, periods: 0 };
+};
+/** The same plan if its pause were over now. */
+export const withoutPause = <Plan extends PaidTime>(plan: Plan, now: number) => {
+  const { paidUntil, pausedUntil } = plan;
+  if (pausedUntil === null) return plan;
+  const until = paidUntil - Math.max(0, pausedUntil - now);
+  return { ...plan, pausedUntil: null, paidUntil: until, countedFrom: until, periods: 0 };
+};
 
 /** Two emails for each period: one before it ends and one on the day, or one if that is over. */
 export const afterReminder = (

@@ -25,6 +25,7 @@ export const Subscription = Schema.Struct({
   for: Schema.NullOr(OneRecord),
   every: Every,
   paidUntil: WireDate,
+  pausedUntil: Schema.NullOr(WireDate),
   /** `paid`: the last part of the price is paid, and nothing more is charged. */
   renewal: Schema.Literals(["automatic", "by_link", "off", "paid"]),
   /** For a price in parts: how many payments are made, and how many there are. */

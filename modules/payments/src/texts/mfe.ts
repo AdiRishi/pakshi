@@ -99,6 +99,7 @@ export const mfe = translation<typeof en>()({
   cardOnce: "Servi enn lot kart prosin fwa",
   cardOnceWhy: "Nou pou avoy ou enn lien par imel pou prosin peyman, ek laba ou swazir kart-la.",
   cardSaved: "Ou kart finn sanze.",
+  onBreak: "Li an poz ziska {day}. Nou pa pou pran nanye avan sa.",
   stopped: "Li pa pou renouvle.",
   kept: "Li kontigne kouma avan.",
   payments: "Bann peyman",
@@ -166,6 +167,11 @@ export const mfe = translation<typeof en>()({
   "mail.toPayWhy":
     'Prosin peyman {amount} pou "{title}" bizin peye le {day}. Nou pa pran nanye tanki ou pa dakor.',
   "mail.toPayEnds": "San enn peyman, li fini le {day}.",
+  "mail.break": "Enn poz: {title}",
+  "mail.breakHeading": "Li pran enn poz",
+  "mail.breakWhy":
+    '"{title}" an poz depi zordi, ek li rekoumanse le {day}. Letan ki ou finn peye pa pase pandan sa.',
+  "mail.breakNext": "Prosin peyman {amount} se le {day}.",
   "mail.stopped": 'Ou finn aret "{title}"',
   "mail.stoppedWhy": "Li dire ziska {day}, ek nou pa pou pran nanye ankor.",
   "mail.over": '"{title}" finn fini',

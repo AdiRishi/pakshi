@@ -509,6 +509,35 @@ export const toPayEmail = defineEmail({
   })),
 });
 
+export const breakEmail = defineEmail({
+  id: "payments.break",
+  title: forStaff.said("email.break"),
+  when: forStaff.said("email.breakWhen"),
+  says: forVisitors,
+  texts: { subject: "mail.break", heading: "mail.breakHeading", opening: "mail.breakWhy" },
+  labels: { ...labels, day: forStaff.said("value.goesOn") },
+  write: (
+    { title, day, amount, due, manage }: Sale & { day: Day; due: Day; manage: string },
+    reader,
+  ) => {
+    const say = forVisitors.in(reader);
+    return {
+      values: { title, day },
+      parts: [
+        { text: say("mail.breakNext", { amount: reading(reader).money(amount), day: due }) },
+        ...links(say("mail.manage"), manage),
+      ],
+    };
+  },
+  example: Effect.map(example, ({ title, amount, today, nextMonth, link }) => ({
+    title,
+    day: today,
+    amount,
+    due: nextMonth,
+    manage: link,
+  })),
+});
+
 export const stoppedEmail = defineEmail({
   id: "payments.stopped",
   title: forStaff.said("email.stopped"),
@@ -553,6 +582,7 @@ export const paymentEmails = [
   billEmail,
   chargeSoonEmail,
   toPayEmail,
+  breakEmail,
   stoppedEmail,
   overEmail,
 ];

@@ -234,6 +234,14 @@ With `every` and neither `creates`, `opens` nor `for`, it is a monthly gift.
 
 Pakshi writes to the buyer a week before a charge that they may have forgotten: for each new year, after a first price that was free or lower, and for a plan that starts when an older one ends. The email has the day, the amount, the card and the link to stop it. You write no code for that. For other periods, the receipt has just said it, so there is no email.
 
+## A pause
+
+Staff pause a membership in Studio until a day, for example over the summer. It opens nothing and nothing is charged until then, and the buyer gets an email with both days. On that day it goes on with the time that was paid for already. Staff can end the pause earlier, and the buyer can still cancel.
+
+`pausedUntil` is that day, or `null`. If your site does something for its members by itself, such as packing a weekly box, look at `pausedUntil` first.
+
+`access.ended` is sent when a pause begins, with the reason `"removed"`, and `access.started` when it is over.
+
 ## When it ends
 
 | What happens | What it means |

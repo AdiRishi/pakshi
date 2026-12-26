@@ -44,6 +44,7 @@ export const presentSubscription = Effect.fnUntraced(function* (one: Subscriptio
     for: oneRecord(recordOf(one)),
     every: one.every,
     paidUntil: wireDate(new Date(one.paidUntil)),
+    pausedUntil: one.pausedUntil === null ? null : wireDate(new Date(one.pausedUntil)),
     renewal: renewalOf(one, hours !== null),
     parts: one.times === null ? null : { paid: one.timesPaid, of: one.times },
     lastPaymentFailed: one.failedAt !== null,
