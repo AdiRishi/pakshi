@@ -25,6 +25,7 @@ export const fr = translation<typeof en>()({
   "check.noAnswer":
     "Le contrôle du site web ne répond pas, donc rien n'a été enregistré. Réessayez dans un instant. Si cela continue, prévenez la personne qui s'occupe du site web.",
   collectionGone: "Cette partie du site n'existe plus.",
+  filterGone: "On ne peut plus chercher avec ce filtre. Retirez-le.",
   "deleted.justNow": "Quelqu'un vient de le supprimer.",
   "deleted.over": "La suppression date de plus de 30 jours, ou c'est déjà rétabli.",
   "did.content.ask_review": "A demandé une relecture de {thing}",
@@ -53,6 +54,8 @@ export const fr = translation<typeof en>()({
   "did.media.delete": "A supprimé {thing}",
   "did.media.replace": "A remplacé {thing} partout",
   "did.data.write": "A modifié {thing}",
+  "did.drafts.save": "A écrit sur {thing}",
+  "did.drafts.delete": "A supprimé {thing}",
   "did.import.run": "A importé dans {thing}",
   "did.records.approve": "A approuvé {thing}",
   "did.records.bring_back": "A rétabli {thing}",

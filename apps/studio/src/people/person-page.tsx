@@ -24,6 +24,7 @@ import { isBlank } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { wayOf } from "../lists/way.ts";
 import { MoneyAbout, useHasMoney } from "../money/about.tsx";
+import { Notes } from "../notes/notes.tsx";
 import { RecordsOf } from "../records/related.tsx";
 import { editable, isSetBySite, useRecordForm } from "../records/use-record-form.ts";
 import { saveOver } from "../saving/merge.ts";
@@ -241,6 +242,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
             </ul>
           </Section>
         )}
+        <Notes about={{ kind: "person", collection: null, id }} />
         <Access accountId={id} name={name} hasAccount={hasAccount} />
         <div id="money" className="empty:hidden">
           <MoneyAbout about={{ accountId: id }} {...(email && { email })} />

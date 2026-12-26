@@ -43,6 +43,8 @@ const Listed = Schema.Struct({
   status: Schema.Literals(orderStatuses),
   /** How many pieces buyers have paid for that aren't there. The latest orders have to wait for them. */
   missing: Schema.Int,
+  /** Staff have written something down about it, for each other. */
+  hasNotes: Schema.Boolean,
   buyer: Order.fields.buyer,
   /** What is in it, without what came back. */
   things: Schema.Array(Named),

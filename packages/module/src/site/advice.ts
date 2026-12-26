@@ -39,9 +39,11 @@ export const advice = {
     'Add search: { articles: ["title", "body"] } to defineSite in src/site.ts, with the collections and fields to look in.',
   menus: 'Add menus: { main: { label: "Main menu" } } to defineSite in src/site.ts.',
   createContent:
-    "Only staff write content, in Studio. If your code writes this, make the collection with records().",
+    "Only staff publish content, in Studio. Your code prepares a draft with site.system.data.<name>.drafts.create({ ... }). For entries that your code owns, make the collection with records().",
   changeContent:
-    "Only staff change content. Keep what your code changes in a collection made with records().",
+    "Only staff change what is online. Your code prepares a draft with site.system.data.<name>.drafts.update(id, { ... }). Keep what your code owns in a collection made with records().",
+  draftsOfVisitor:
+    "Drafts aren't for visitors. Use site.system.data.<name>.drafts, in a handler or for somebody whom your code has checked.",
   deleteContent: "Only staff remove content, in Studio.",
   noCapacity:
     'Add capacity to this collection in src/site.ts, as in capacity: { max: { classId: "places" } }.',

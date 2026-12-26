@@ -1,7 +1,7 @@
 import type { Notice } from "@repo/cloud-contract";
 
+import { say } from "../say";
 import { site } from "../site";
-import { say } from "../words";
 import type { readLastRewind } from "./rewinds";
 
 const day = 24 * 60 * 60 * 1000;
@@ -51,4 +51,4 @@ export function noticesFor({
   return notices;
 }
 
-export const rewindCommand = (to: Date) => `npx pakshi rewind ${to.toISOString()}`;
+const rewindCommand = (to: Date) => `npx pakshi rewind ${to.toISOString()}`;

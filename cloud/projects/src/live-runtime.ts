@@ -2,6 +2,7 @@ import type { DeployerPurpose } from "@repo/definition/hosting";
 import { orderHeaders } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
+import { readBuild } from "./builds/store.ts";
 import { lookAt } from "./deploy/look.ts";
 import { closeDoors, keyFor, openRuntime } from "./deploy/runtime-client.ts";
 import { Refused } from "./outcome.ts";
@@ -40,6 +41,16 @@ export const linkForAccount = Effect.fn("linkForAccount")(function* (
 /** What Pakshi has given up in a project. `null` if its Runtime couldn't say. */
 export const findGivenUp = Effect.fn("findGivenUp")(function* (project: Project) {
   return { problems: yield* (yield* openLive(project)).runtime.problems };
+});
+
+/** Which saved values a build would leave behind that the project has. It changes nothing. */
+export const findLeftBehind = Effect.fn("findLeftBehind")(function* (
+  project: Project,
+  build: string,
+) {
+  const { definition } = yield* readBuild(project, build);
+  const open = yield* openRuntime(project);
+  return { leftBehind: yield* open().leftBehind(definition) };
 });
 
 /** Gives the site another key for what it signs. Everybody has to sign in again. */

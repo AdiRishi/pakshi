@@ -2,6 +2,7 @@ import type { Seen, Wanted } from "@repo/cloud-projects";
 import { type ChangesOf, type RecordOf, refused } from "pakshi";
 
 import { site } from "../site";
+import { noteRelease } from "./releases";
 
 // What the record of a project says, and what is written into it about Cloudflare.
 
@@ -35,9 +36,9 @@ export async function saveFor(
 }
 
 export const isOffline = ({
-  suspended,
+  takenOffline,
   dataGoesAt,
-}: Pick<RunningProject, "suspended" | "dataGoesAt">) => suspended || dataGoesAt !== null;
+}: Pick<RunningProject, "takenOffline" | "dataGoesAt">) => takenOffline || dataGoesAt !== null;
 
 /** What a project's record wants, in the words of the platform. */
 export function wantedOf(project: Omit<RunningProject, "rewind">): Wanted {
@@ -56,7 +57,7 @@ export function wantedOf(project: Omit<RunningProject, "rewind">): Wanted {
 /** A project that is online, and to which nothing happens now. */
 export const atRest = {
   run: null,
-  suspended: false,
+  takenOffline: false,
   dataGoesAt: null,
   restoring: null,
   liveBuildId: { not: null },
@@ -74,11 +75,13 @@ export async function noteLive(
   const { build: hash, runtime, release, format } = online;
   const key = { projectId, hash };
   let build = await site.system.data.builds.get(key);
-  if (build?.release !== release)
+  const isNew = build?.release !== release;
+  if (isNew)
     build = await site.system.data.builds.upsert(key, {
       release,
-      liveAt: site.now(),
       ...(format !== undefined && { format }),
     });
+  if (!build) throw new Error("The build has no record.");
+  await noteRelease(projectId, build);
   return { liveBuildId: build.id, liveRuntime: runtime };
 }

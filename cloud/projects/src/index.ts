@@ -21,6 +21,7 @@ import { BucketKeys } from "./account/bucket.ts";
 import { exportDatabase, planBackup } from "./backup.ts";
 import { offerBuild } from "./builds/offer.ts";
 import { findFormats, listRuntimes, publishRuntime } from "./builds/runtimes.ts";
+import { listBuilds } from "./builds/store.ts";
 import { refuseUpgrade } from "./deploy/check-build.ts";
 import { converge } from "./deploy/converge.ts";
 import { isNameTaken, type Seen } from "./deploy/look.ts";
@@ -32,6 +33,7 @@ import { lastTime, noteTime } from "./last-time.ts";
 import {
   type DoorPurpose,
   findGivenUp,
+  findLeftBehind,
   linkForAccount,
   linkForOwner,
   openDoor,
@@ -43,7 +45,7 @@ import { type Installation, Platform, type Project } from "./platform.ts";
 import { reconcile, type Reconciled } from "./reconcile.ts";
 import { findMoment, rewind } from "./rewind.ts";
 import { deleteSecret, describeSecrets, type SecretReader, setSecret } from "./secrets.ts";
-import { askGit, openSource } from "./source.ts";
+import { askGit, type ChangedFile, findChanges, openSource } from "./source.ts";
 
 export { describeLeftWebhooks, refuseUpgrade };
 export type LeftWebhooks = Parameters<typeof describeLeftWebhooks>[0];
@@ -53,6 +55,7 @@ export type { Reconciled, Seen };
 export type { Outcome } from "./outcome.ts";
 export { Installation, type Project } from "./platform.ts";
 export type { SecretReader } from "./secrets.ts";
+export type { ChangedFile };
 
 export interface CloudSettings {
   readonly installation: Installation;
@@ -137,9 +140,12 @@ export function openCloud(settings: CloudSettings) {
     /** What a deployment of this build with this Runtime would do. See `plan.ts`. */
     planDeployment: (project: Project, manifest: BuildManifest, runtime: string) =>
       answer(planDeployment(project, manifest, runtime)),
+    findLeftBehind: (project: Project, build: string) => answer(findLeftBehind(project, build)),
     /** See `offer.ts`. */
-    offerBuild: (project: Project, manifest: BuildManifest) =>
-      answer(offerBuild(project, manifest)),
+    offerBuild: (project: Project, manifest: BuildManifest, needed: readonly string[]) =>
+      answer(offerBuild(project, manifest, needed)),
+    /** See `builds/store.ts`. */
+    listBuilds: (project: Project) => answer(listBuilds(project)),
     /** See `preview.ts`. Taking the project offline ends its preview too. */
     putPreview: (project: Project, build: string, record: PreviewRecord) =>
       answer(putPreview(project, build, record)),
@@ -194,6 +200,8 @@ export function openCloud(settings: CloudSettings) {
       ),
     /** See `source.ts`. */
     openSource: (project: Project) => answer(openSource(project)),
+    findChanges: (project: Project, commits: Parameters<typeof findChanges>[1]) =>
+      answer(findChanges(project, commits)),
     askGit: (project: Project, use: GitUse, request: Request) =>
       answer(askGit(project, use, request)),
     reconcile: (projects: readonly (Project & { readonly wanted: Wanted })[]) =>

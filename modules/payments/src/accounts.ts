@@ -1,4 +1,4 @@
-import { Jobs, readerFor } from "@repo/module/runtime";
+import { Jobs, keepThingsOf, readerFor } from "@repo/module/runtime";
 import { html } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -10,6 +10,21 @@ import { writingFor } from "./page/look.ts";
 import { tellOrder } from "./settling/order-changed.ts";
 import { manageUrl } from "./starting/addresses.ts";
 import { forStaff } from "./texts/staff/index.ts";
+
+const tables = { payment: "payments", subscription: "payments_subscriptions" } as const;
+
+/** What staff wrote about these is about the person from now on, also what a guest paid. */
+const keepBooksOf = Effect.fnUntraced(function* (
+  account: string,
+  addresses: readonly string[] = [],
+) {
+  const { sql } = yield* Books;
+  for (const kind of ["payment", "subscription"] as const) {
+    const ids = sql<object>`SELECT id FROM ${sql(tables[kind])} WHERE account_id = ${account}
+      OR (account_id IS NULL AND lower(buyer_email) IN (SELECT value FROM json_each(${JSON.stringify(addresses)})))`;
+    for (const statement of yield* keepThingsOf(account, { kind, ids })) yield* statement;
+  }
+});
 
 interface Moved {
   /** `null` in a browser that has bought nothing yet. */
@@ -45,6 +60,7 @@ export const moveBooks = Effect.fnUntraced(function* ({ guest, account, email }:
     sql`guest = ${guest} AND account_id IS NULL AND ${isMine(sql`coalesce(buyer_email, ${email})`)}`,
     moved,
   );
+  yield* keepBooksOf(account);
   // Whoever pays what names somebody else types no address. They keep finding it once they have paid. A
   // new plan is theirs, so until its money is there it waits for the browser that agreed.
   yield* sql`UPDATE payments_attempts
@@ -99,6 +115,7 @@ export const readdressBooks = Effect.fnUntraced(function* ({ before, now, ...own
   yield* sql`UPDATE payments_attempts SET payer = json_set(payer, '$.email', ${now})
     WHERE payer ->> 'accountId' = ${account}
       AND lower(payer ->> 'email') = ${before.toLowerCase()}`;
+  yield* keepBooksOf(account);
   yield* subscriptions.renewLinks(ofAccount);
   // Nobody can do anything with the link of one that is paid or closed.
   yield* payments.renewLinks(sql`${ofAccount} AND state = 'open'`);
@@ -108,8 +125,15 @@ export const readdressBooks = Effect.fnUntraced(function* ({ before, now, ...own
  * Their subscriptions are over, and nobody can pay what is open. The books stay as they are. The job
  * does the rest, as for a record that goes.
  */
-export const closeBooks = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
+export const closeBooks = Effect.fnUntraced(function* ({
+  account,
+  addresses,
+}: {
+  readonly account: string;
+  readonly addresses: readonly string[];
+}) {
   const { sql, payments, subscriptions, attempts } = yield* Books;
+  yield* keepBooksOf(account, addresses);
   const now = yield* Clock.currentTimeMillis;
   const running = sql`account_id = ${account} AND state IN ('active', 'waiting')`;
   const next = sql`SELECT next_payment FROM payments_subscriptions WHERE ${running}`;

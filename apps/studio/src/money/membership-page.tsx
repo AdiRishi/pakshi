@@ -123,7 +123,10 @@ function OneMembership({ membership }: { membership: Membership }) {
           <p className="text-muted-foreground">{text.noPayments}</p>
         )}
       </Section>
-      <Story story={membership.story} />
+      <Story
+        story={membership.story}
+        about={{ kind: "subscription", collection: null, id: membership.id }}
+      />
       {pausing.dialog}
       {isStopping && (
         <StopMembership membership={membership} onClose={() => setIsStopping(false)} />

@@ -126,7 +126,7 @@ function OnePayment({ payment, readAt }: OnePaymentProps) {
       {payment.isTest && <Notice>{text.testWhy}</Notice>}
       {link && <SendBill payment={payment} link={link} />}
       <Refunds refunds={payment.refunds} />
-      <Story story={payment.story} />
+      <Story story={payment.story} about={{ kind: "payment", collection: null, id: payment.id }} />
       {byHand.dialog}
       {isRefunding && (
         <Refund

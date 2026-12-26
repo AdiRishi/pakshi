@@ -4,6 +4,7 @@ import type { HeadAt } from "../calling/context.ts";
 import { followLanguage } from "./follow-language.ts";
 import { headOf, keepHeads } from "./heads-in-browser.ts";
 import { fillHeads } from "./heads.ts";
+import { keepPage } from "./keep-page.ts";
 import { onlyLanguages } from "./only-languages.ts";
 import { keepSite, type SiteInPage } from "./site-in-browser.ts";
 
@@ -36,5 +37,6 @@ export const prepareRouter =
       await hydrate?.call(router.options, data);
     };
     fillHeads(router, headOf);
+    keepPage(router);
     return router;
   };

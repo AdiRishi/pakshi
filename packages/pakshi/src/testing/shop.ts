@@ -22,6 +22,12 @@ interface NewProduct {
     readonly stock?: number;
     /** The picture of just this one. */
     readonly image?: File;
+    readonly sku?: string;
+    readonly barcode?: string;
+    readonly grams?: number;
+    readonly hsCode?: string;
+    /** For goods with another rate than the rest. */
+    readonly taxClass?: string;
   }[];
   readonly images?: readonly File[];
   /** Pakshi makes the ones that aren't there yet. */
@@ -131,7 +137,7 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
     }: NewProduct & ValueObject) {
       const categoryIds: string[] = [];
       for (const title of titles) categoryIds.push(await categoryOf(title));
-      const made = variants.map(({ options = {}, price, was, stock = null, image }) => ({
+      const made = variants.map(({ options = {}, price, was, stock = null, image, ...facts }) => ({
         stock,
         item: {
           id: crypto.randomUUID(),
@@ -139,6 +145,7 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
           price,
           was: was ?? null,
           image: image ?? null,
+          ...facts,
         },
       }));
       const { id } = await publish(productsCollection, {

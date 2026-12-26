@@ -13,6 +13,7 @@ export function Happened({ order }: { order: Order }) {
   const seesMoney = useCan()("payments.read");
   const describe = useThings();
   const {
+    id,
     number,
     at: placedAt,
     lines,
@@ -45,5 +46,10 @@ export function Happened({ order }: { order: Order }) {
     }),
     ...event(cancelledAt, text.cancelled),
   ];
-  return story.length > 0 && <Story story={story.toSorted((one, other) => one.at - other.at)} />;
+  return (
+    <Story
+      story={story.toSorted((one, other) => one.at - other.at)}
+      about={{ kind: "order", collection: null, id }}
+    />
+  );
 }
