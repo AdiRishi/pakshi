@@ -54,6 +54,18 @@ it("keeps the search of a project for the builds before", async () => {
   expect(walks.boundTo("AI")).toBeDefined();
 });
 
+it("runs the modules that the site of a project added, until another site is live", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one", {}, { added: "the module follow" }));
+  expect(walks.addedModules()).toBe("the module follow");
+  expect((await walks.askRuntime("/studio/index.html")).status).toBe(200);
+  const broken = await walks.deploy(buildOf("broken page", {}, { added: "the module count" }));
+  expect(broken).toMatchObject({ status: "refused" });
+  expect(walks.addedModules()).toBe("the module follow");
+  await walks.deploy(buildOf("two", {}, { added: "the module count" }));
+  expect(walks.addedModules()).toBe("the module count");
+});
+
 it("gives Studio to the Runtime, and keeps its scripts for open pages", async () => {
   const walks = await openWalks();
   await walks.deploy(buildOf("one"), "first");

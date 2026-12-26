@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
 
 import { type SiteDefinition, siteFormat } from "@repo/definition";
+import { noAddedModules } from "@repo/definition/hosting";
 import { packBuild, runtimeBuildOf, type SiteBuild } from "@repo/deploy";
-import { accountId, dyingConnection, runtimeCode } from "@repo/testing/cloudflare";
+import { accountId, dyingConnection, liveModulesOf, runtimeCode } from "@repo/testing/cloudflare";
 import * as Schema from "effect/Schema";
 
 import { type Cloud, openCloud, type Outcome, type Wish } from "../src/index.ts";
@@ -24,7 +25,7 @@ const definition: SiteDefinition = {
 export function siteOf(
   page: string,
   change: Partial<SiteDefinition> = {},
-  { flags = ["nodejs_compat"], scripts = 1 } = {},
+  { flags = ["nodejs_compat"], scripts = 1, added = noAddedModules } = {},
 ): SiteBuild {
   return {
     definition: { ...definition, ...change },
@@ -48,6 +49,7 @@ export function siteOf(
         bytes,
       };
     }),
+    added,
   };
 }
 /** The same as the platform gets it. */
@@ -178,6 +180,12 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
       account.scripts
         .get(`runtimes/${project.name}`)
         ?.bindings.find((binding) => binding.name === name),
+    /** The file with the modules of the project's site, beside the version that visitors get. */
+    addedModules() {
+      const script = account.scripts.get(`runtimes/${project.name}`);
+      const [database] = account.databases.values();
+      return script && database && liveModulesOf(script, database);
+    },
     /** The version of the Runtime that connected the payment companies last. */
     connectedBy: () => [...account.databases.values()][0]?.activatedBy,
     /** The release that Studio and jobs follow. */

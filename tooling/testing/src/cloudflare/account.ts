@@ -7,7 +7,7 @@ import { exportOf, keyOfNamespace, namespaceOf } from "./object-export.ts";
 import { fakeRuntime, isRuntime, type FakeDatabase } from "./runtime.ts";
 
 export { namespaceOf } from "./object-export.ts";
-export { fakeRuntime, liveRuntimeOf, noteState, runtimeCode } from "./runtime.ts";
+export { fakeRuntime, liveModulesOf, liveRuntimeOf, noteState, runtimeCode } from "./runtime.ts";
 
 /** The parts of a new version that change what the fake does. */
 const NewVersion = Schema.Struct({
@@ -114,7 +114,7 @@ interface FakeLog {
 const token = "a-token-for-tests";
 export const accountId = "0123456789abcdef0123456789abcdef";
 
-const textOf = ({ content_base64 }: FakeVersion["modules"][number]) =>
+export const textOf = ({ content_base64 }: FakeVersion["modules"][number]) =>
   Buffer.from(content_base64, "base64").toString("utf8");
 
 /** The code of a version: its entry, and after it the modules that are code too. */

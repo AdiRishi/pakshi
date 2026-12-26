@@ -8,10 +8,14 @@ export { rewindDatabase } from "./backup/rewind.ts";
 export { BuildId, BuildManifest, filesOf } from "./build/manifest.ts";
 export { fingerprint } from "./build/fingerprint.ts";
 export {
+  hasOtherModules,
+  partsOfVersion,
   type RuntimeBuild,
   runtimeCompatibility,
-  runtimeModule,
+  runtimeModules,
   runtimeScript,
+  studioFor,
+  versionWith,
 } from "./build/runtime-build.ts";
 export { Account } from "./cloudflare/account.ts";
 export { uploadAssets } from "./cloudflare/assets.ts";

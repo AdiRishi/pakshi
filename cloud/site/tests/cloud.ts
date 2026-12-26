@@ -1,7 +1,7 @@
 import { hashOf, openCloudSite, type CloudSite } from "@repo/cloud-contract";
 import { passOn } from "@repo/cloud-projects/testing/pass-on";
 import { siteFormat } from "@repo/definition";
-import { runtimeModule } from "@repo/deploy/shared";
+import { noAddedModules } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
@@ -191,7 +191,8 @@ export const publish = (
       version,
       fingerprint: version,
       accepts,
-      module: runtimeModule(version, new TextEncoder().encode(code)),
+      code: new TextEncoder().encode(code),
+      added: noAddedModules,
       studio: [],
     });
   });

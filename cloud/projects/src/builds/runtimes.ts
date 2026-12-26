@@ -1,8 +1,19 @@
-import { type RuntimeBuild, runtimeCompatibility } from "@repo/deploy/shared";
+import { noAddedModules } from "@repo/definition/hosting";
+import {
+  type BuildManifest,
+  partsOfVersion,
+  type RuntimeBuild,
+  runtimeCompatibility,
+  runtimeModules,
+  studioFor,
+  versionWith,
+} from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { listObjects, readObject, writeObject } from "../account/bucket.ts";
+import type { Project } from "../platform.ts";
+import { findFile, readFile } from "./store.ts";
 
 const Asset = Schema.Struct({ path: Schema.String, hash: Schema.String, size: Schema.Int });
 
@@ -53,14 +64,11 @@ const read = Effect.fnUntraced(function* <A>(key: string, schema: Schema.Codec<A
 export const publishRuntime = Effect.fn("publishRuntime")(function* ({
   version,
   accepts,
-  module,
+  code,
   studio,
 }: RuntimeBuild) {
   const keys = keysOf(version);
-  yield* write(keys.files, Files, {
-    code: Buffer.from(module.content_base64, "base64"),
-    studio,
-  });
+  yield* write(keys.files, Files, { code: new Uint8Array(code), studio });
   // Last, because it says that the version is there.
   yield* write(keys.about, About, { accepts, compatibility: runtimeCompatibility, studio });
 });
@@ -76,7 +84,7 @@ export const listRuntimes = Effect.fn("listRuntimes")(function* () {
 });
 
 /** A version that `publishRuntime` has stored, or `null`. */
-export const findRuntime = Effect.fn("findRuntime")(function* (version: string) {
+const findRuntime = Effect.fn("findRuntime")(function* (version: string) {
   const keys = keysOf(version);
   const about = yield* read(keys.about, About);
   if (!about) return null;
@@ -89,13 +97,57 @@ export const findRuntime = Effect.fn("findRuntime")(function* (version: string) 
     ),
   };
 });
-export type StoredRuntime = NonNullable<Effect.Success<ReturnType<typeof findRuntime>>>;
+type Stored = NonNullable<Effect.Success<ReturnType<typeof findRuntime>>>;
 
 export const readRuntime = Effect.fn("readRuntime")(function* (version: string) {
   const found = yield* findRuntime(version);
   // The operator chooses the version, so this is a mistake of ours.
   if (!found) return yield* Effect.die(new Error(`There is no Runtime ${version}.`));
   return found;
+});
+
+/** A stored version for one project, with the modules that its site added. */
+const withModules = (runtime: Stored, hash: string | null, added: string) => {
+  const version = versionWith(runtime.version, hash);
+  return {
+    ...runtime,
+    version,
+    studio: studioFor(version, runtime.studio),
+    readFiles: Effect.map(runtime.readFiles, ({ code, studio }) => ({
+      modules: runtimeModules(version, code, added),
+      studio: studioFor(version, studio),
+    })),
+  };
+};
+export type ProjectRuntime = ReturnType<typeof withModules>;
+
+const asText = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+/** The Runtime that a build of a project needs. */
+export const runtimeForBuild = Effect.fnUntraced(function* (
+  project: Project,
+  version: string,
+  { added }: BuildManifest,
+) {
+  const runtime = yield* readRuntime(version);
+  if (!added) return withModules(runtime, null, noAddedModules);
+  const code = asText(yield* readFile(project, added.hash));
+  return withModules(runtime, added.hash, code);
+});
+
+/** A version that the project's script has, by its whole name. `null` if its files are gone. */
+export const findRuntimeOf = Effect.fnUntraced(function* (project: Project, version: string) {
+  const { pakshi, added } = partsOfVersion(version);
+  const runtime = yield* findRuntime(pakshi);
+  if (!runtime) return null;
+  if (added === null) return withModules(runtime, null, noAddedModules);
+  const hash = yield* findFile(project, added);
+  if (hash === null) return null;
+  const code = yield* readFile(project, hash).pipe(
+    Effect.map(asText),
+    Effect.catchTag("Refused", () => Effect.succeed(null)),
+  );
+  return code === null ? null : withModules(runtime, hash, code);
 });
 
 /** The formats of a build with which a version works. */

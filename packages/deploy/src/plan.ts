@@ -3,7 +3,7 @@ import { nameOfPlace, type Place } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
 import type { SiteBuild } from "./build/read-build.ts";
-import type { RuntimeBuild } from "./build/runtime-build.ts";
+import { type RuntimeBuild, withModules } from "./build/runtime-build.ts";
 import { hasVectors } from "./cloudflare/vectors.ts";
 import { checkSender } from "./sender.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
@@ -47,8 +47,9 @@ export interface Plan extends Deployment {
 
 const namesIn = (worker: FoundWorker | null) => (worker?.live ? secretNames(worker.live) : []);
 
-export const planDeployment = Effect.fn("planDeployment")(function* (deployment: Deployment) {
-  const { name, build } = deployment;
+export const planDeployment = Effect.fn("planDeployment")(function* (asked: Deployment) {
+  const { name, build } = asked;
+  const deployment = { ...asked, runtime: withModules(asked.runtime, build.added) };
   const found = yield* lookAtSite(name);
   yield* checkOwner(found);
   const { names, site, runtime, bucket, workflows } = found;

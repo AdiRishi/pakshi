@@ -8,6 +8,7 @@ import { type Browser, type BrowserContext, chromium, expect, type Page } from "
 import { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { passOnCode } from "@repo/cloud-projects/testing/pass-on";
 import { type SiteDefinition, siteFormat } from "@repo/definition";
+import { addedModulesFile, noAddedModules } from "@repo/definition/hosting";
 import { noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { it, onTestFinished } from "vitest";
@@ -68,6 +69,7 @@ async function openFolder(cloud: string, redirect: string) {
   );
   const build = ".cloudflare/output/v1";
   await write(`${build}/definition.json`, JSON.stringify(definition));
+  await write(`${build}/${addedModulesFile}`, noAddedModules);
   const worker = { compatibilityDate: "2026-12-01", manifest: { mainModule: "index.js" } };
   await write(`${build}/workers/default/worker.config.json`, JSON.stringify(worker));
   await write(`${build}/workers/default/assets/walks.txt`, "Up the hill");

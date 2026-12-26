@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 
+import { noAddedModules } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Schema from "effect/Schema";
 
@@ -33,6 +34,8 @@ export const BuildManifest = Schema.Struct({
   assets: Schema.Array(
     Schema.Struct({ path: Schema.String.check(Schema.isStartingWith("/")), ...StoredFile.fields }),
   ),
+  /** The file with the modules that the site added, for its Runtime. Without it, there are none. */
+  added: Schema.optionalKey(StoredFile),
 });
 export type BuildManifest = typeof BuildManifest.Type;
 
@@ -40,11 +43,16 @@ export type BuildManifest = typeof BuildManifest.Type;
 export const BuildId = Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}$/u));
 
 /** Each file of a build once. */
-export const filesOf = ({ modules, assets }: BuildManifest) =>
-  new Map([...modules, ...assets].map(({ hash, size }) => [hash, { hash, size }]));
+export const filesOf = ({ modules, assets, added }: BuildManifest) =>
+  new Map(
+    [...modules, ...assets, ...(added ? [added] : [])].map(({ hash, size }) => [
+      hash,
+      { hash, size },
+    ]),
+  );
 
 /** Turns a build into what Pakshi Cloud stores: the manifest, and the bytes of each file by hash. */
-export function packBuild({ definition, main, compatibility, modules, assets }: SiteBuild) {
+export function packBuild({ definition, main, compatibility, modules, assets, added }: SiteBuild) {
   const files = new Map<string, Uint8Array>();
   const add = (bytes: Uint8Array): StoredFile => {
     const hash = createHash("sha256").update(bytes).digest("hex");
@@ -61,6 +69,7 @@ export function packBuild({ definition, main, compatibility, modules, assets }: 
       ...add(Buffer.from(content_base64, "base64")),
     })),
     assets: assets.map(({ path, bytes }) => ({ path, ...add(bytes) })),
+    ...(added !== noAddedModules && { added: add(Buffer.from(added)) }),
   };
   return { manifest, files };
 }

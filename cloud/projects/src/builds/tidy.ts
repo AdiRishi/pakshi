@@ -1,9 +1,10 @@
-import { type BuildManifest, filesOf } from "@repo/deploy/shared";
+import { type BuildManifest, filesOf, partsOfVersion } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { deleteObject, listObjects } from "../account/bucket.ts";
 import { lookAt } from "../deploy/look.ts";
 import { findPreview } from "../deploy/preview.ts";
+import { keptBy } from "../deploy/runtime-script.ts";
 import type { Project } from "../platform.ts";
 import { buildKey, buildsFolder, fileKey, listFiles, readBuild } from "./store.ts";
 
@@ -31,7 +32,7 @@ export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
   const bytes = sumOf(stored.values()) + sumOf(coming.map(([, { size }]) => size));
   if (builds.length <= keptForRollback + 1 && bytes <= mostBytes) return stored;
 
-  const { site } = yield* lookAt(project);
+  const { site, runtime } = yield* lookAt(project);
   const preview = yield* findPreview(project);
   const inUse = [site, preview].flatMap((found) => (found ? [found.build] : []));
   const newestFirst = builds
@@ -60,9 +61,15 @@ export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
   yield* deleteAll(
     newestFirst.filter((build) => !keptBuilds.has(build)).map((build) => buildKey(project, build)),
   );
+  // A deployment that fails late leaves the Runtime with the modules of a newer build than the live one.
+  const modulesInUse = (runtime ? [runtime.runtime, ...keptBy(runtime)] : []).flatMap(
+    (version) => partsOfVersion(version).added ?? [],
+  );
+  const isInUse = (hash: string) =>
+    kept.has(hash) || modulesInUse.some((beginning) => hash.startsWith(beginning));
   const [stays, goes] = [new Map<string, number>(), Array<string>()];
   for (const [hash, size] of stored)
-    if (kept.has(hash)) stays.set(hash, size);
+    if (isInUse(hash)) stays.set(hash, size);
     else goes.push(fileKey(project, hash));
   yield* deleteAll(goes);
   return stays;
