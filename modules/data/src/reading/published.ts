@@ -8,6 +8,7 @@ import { published } from "../contract/published.ts";
 import { collectionsToRead } from "../previews/previews.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { fieldsOf } from "../schema/layout.ts";
+import { currenciesFor } from "./currencies.ts";
 import { get } from "./get.ts";
 import { list } from "./list.ts";
 import { present } from "./present.ts";
@@ -35,7 +36,7 @@ const read = Effect.fnUntraced(function* (asked: Input<"read">) {
   const shown = yield* present(collection, rows, {
     withPrivate: false,
     whole: false,
-    currency: asked.currency,
+    currencies: yield* currenciesFor(asked.currency),
   });
   return Object.fromEntries(shown.map((item) => [textOf(item.id), item]));
 });

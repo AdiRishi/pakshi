@@ -50,7 +50,8 @@ export type PricedIn<D extends Collections> = {
 /** For whatever reads entries. */
 export interface InCurrency<Cur> {
   /**
-   * The currency of a `field.price`. The default is the first one that the site collects. A price
+   * The currency of a `field.price`. The default is the first one that the site collects. A visitor who
+   * has a currency in the field of `payments.currencyFrom` gets that one. A price
    * without an amount in it comes in the first currency of its field that it has one in.
    */
   currency?: [Cur] extends [never]

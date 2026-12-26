@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 293 mistakes.
-- 172 answer with a sentence of Pakshi's in the first line.
+- 295 mistakes.
+- 174 answer with a sentence of Pakshi's in the first line.
 - 9 have the sentence in a later line.
 - 112 are TypeScript's own message.
 
@@ -2992,4 +2992,24 @@ await gallery.data.reviews.all({ where: { moderation: "waiting" } });
 
 ```text
 Type '"waiting"' is not assignable to type '"waiting" & Problem<"Only .latest has moderation, in a collection with moderated: true, as in site.data.reviews.latest.all({ where: { moderation: \"waiting\" } }).">'.
+```
+
+## 368. A currency from a field that accounts don't have
+
+```ts
+payments: { currencies: { GBP: "stripe" }, currencyFrom: "paysIn" },
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"accounts has no field \"paysIn\". Add it to fields, as in field.select({ options: [\"GBP\", \"EUR\"], optional: true }).">'.
+```
+
+## 369. A currency from a field that isn't a choice
+
+```ts
+payments: { currencies: { GBP: "stripe" }, currencyFrom: "plan" },
+```
+
+```text
+Type 'string' is not assignable to type 'Problem<"plan has to be a field.select, whose options are currencies of the site.">'.
 ```
