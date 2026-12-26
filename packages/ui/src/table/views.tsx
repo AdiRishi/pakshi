@@ -22,6 +22,10 @@ export interface ViewsProps {
         about: { readonly name: string; readonly isCounted: boolean },
       ) => Promise<SavedView>)
     | undefined;
+  /** Gives it another name, or shows and hides its number. */
+  onRenameView?:
+    | ((id: string, about: { readonly name: string; readonly isCounted: boolean }) => Promise<void>)
+    | undefined;
   onReplaceView?: ((id: string, view: KeptView) => Promise<void>) | undefined;
   onDeleteView?: ((id: string) => Promise<void>) | undefined;
 }
@@ -32,12 +36,14 @@ export function Views({
   view,
   onView,
   onSaveView,
+  onRenameView,
   onReplaceView,
   onDeleteView,
 }: ViewsProps) {
   const { language, texts } = useUi();
   const { id: _, ...kept } = view;
   const [isNaming, setIsNaming] = useState(false);
+  const [isRenaming, setIsRenaming] = useState(false);
   const form = useForm({
     saved: { name: "", isCounted: false },
     required: ["name"],
@@ -46,6 +52,13 @@ export function Views({
     },
   });
   const open = views.find(({ id }) => id === view.id);
+  const naming = useForm({
+    saved: { name: open?.name ?? "", isCounted: open?.isCounted ?? false },
+    required: ["name"],
+    save: async (about) => {
+      if (open) await onRenameView?.(open.id, about);
+    },
+  });
   const isChanged = isViewChanged(view, open);
   const next = views.find(({ id }) => id !== view.id);
   // Views that belong together have one place, which is that of the open one.
@@ -94,6 +107,9 @@ export function Views({
             variant="quiet"
             label={texts.table.viewActions(open.name)}
             groups={[
+              onRenameView
+                ? [{ label: texts.table.renameView, onAction: () => setIsRenaming(true) }]
+                : [],
               onReplaceView && isChanged
                 ? [{ label: texts.table.replaceView, onAction: () => onReplaceView(open.id, kept) }]
                 : [],
@@ -129,6 +145,17 @@ export function Views({
       >
         <TextField label={texts.table.viewName} maxLength={60} {...form.field("name")} />
         <CheckField label={texts.table.countView} {...form.field("isCounted")} />
+      </FormDialog>
+      <FormDialog
+        form={naming}
+        isOpen={isRenaming}
+        onOpenChange={setIsRenaming}
+        title={texts.table.renameView}
+        submit={texts.table.saveViewConfirm}
+        done={texts.table.viewSaved}
+      >
+        <TextField label={texts.table.viewName} maxLength={60} {...naming.field("name")} />
+        <CheckField label={texts.table.countView} {...naming.field("isCounted")} />
       </FormDialog>
     </div>
   );

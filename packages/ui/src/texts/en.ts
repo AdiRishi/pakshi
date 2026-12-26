@@ -115,6 +115,7 @@ export const english = {
     countView: "Show beside its name how many there are",
     viewSaved: "List saved",
     resetView: "Reset",
+    renameView: "Name and number of this list",
     replaceView: "Save changes to this list",
     viewActions: (name: string) => `Actions for the list ${name}`,
     deleteView: "Delete this list",
@@ -141,6 +142,7 @@ export const english = {
     selectedRows: "Selected rows",
     selected: (count: number) => `${write(count)} selected`,
     selectMatching: (count: number) => `Select all ${write(count)}`,
+    toActions: "Go to what you can do with them",
     clearSelection: "Clear",
     actionsFor: (name: string) => `Actions for ${name}`,
     count: (shown: number, total: number) =>

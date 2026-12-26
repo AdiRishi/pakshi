@@ -15,7 +15,7 @@ export { Button } from "./actions/button.tsx";
 export { CopyButton, CopyText } from "./actions/copy.tsx";
 export { download } from "./actions/download.ts";
 export { ActionMenu } from "./actions/menu.tsx";
-export { askToLeave } from "./actions/question.tsx";
+export { askAndRun, askToLeave } from "./actions/question.tsx";
 export { TextLink } from "./actions/text-link.tsx";
 export { Dialog, SidePanel } from "./overlay/dialog.tsx";
 

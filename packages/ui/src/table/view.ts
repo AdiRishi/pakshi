@@ -76,6 +76,10 @@ export interface SavedView {
   readonly count?: number | undefined;
   /** What it says when it has nothing, such as "Everything is sent". */
   readonly empty?: { readonly title: string; readonly text?: string } | undefined;
+  /** What it says in the place of the table when it can't be asked any more, whatever else is chosen. */
+  readonly problem?: { readonly title: string; readonly text: string } | undefined;
+  /** Whether its number shows beside its name. Only for one that the reader may change. */
+  readonly isCounted?: boolean;
   /** Whether the reader may change it. The views that belong to the list itself stay as they are. */
   readonly canChange?: boolean;
 }
