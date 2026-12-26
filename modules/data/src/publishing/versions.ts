@@ -1,3 +1,4 @@
+import { checkLocked } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -7,16 +8,17 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Collections } from "../schema/collections.ts";
-import type { Collection } from "../schema/layout.ts";
+import { type Collection, fieldsOf } from "../schema/layout.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { clockOf, titleOfValues } from "../titles/title.ts";
 import {
   Draft,
+  type EntryName,
   filesOfDraft,
   findContent,
   findEntry,
   storeDrafts,
   writeDraft,
-  type EntryName,
 } from "./draft.ts";
 import { valuesIn } from "./values-in.ts";
 
@@ -50,10 +52,8 @@ export const keepVersion = Effect.fnUntraced(function* (
   const values = valuesIn(collection, draft, publishedIn?.[0] ?? languages[0], languages[0]);
   // Everybody reads it later, in whatever language.
   const clock = clockOf(languages[0], release.definition);
-  const collections = yield* Effect.orDie((yield* Collections).all);
-  const title = yield* Effect.orDie(
-    titleOfValues(collections, collection, values, languages[0], clock),
-  );
+  const collections = yield* Effect.orDie((yield* Collections).forStaff);
+  const title = yield* Effect.orDie(titleOfValues(collections, name, values, languages[0], clock));
   const version = crypto.randomUUID();
   return [
     sql`INSERT INTO pakshi_versions
@@ -100,10 +100,16 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
   });
   const [version] = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
   if (!version)
-    return yield* staffRefusal(
-      "not_found",
-      { en: "This version isn't there any more.", fr: "Cette version n'est plus là." },
-      { collection: input.collection },
+    return yield* staffRefusal("not_found", forStaff.said("version.gone"), {
+      collection: input.collection,
+    });
+  // It has every price as it was then.
+  const { languages } = (yield* Call).release.definition;
+  for (const language of languages)
+    yield* checkLocked(
+      fieldsOf(collection.definition),
+      valuesIn(collection, draft, language, languages[0]),
+      valuesIn(collection, version.draft, language, languages[0]),
     );
   const keep = version.isKept
     ? []

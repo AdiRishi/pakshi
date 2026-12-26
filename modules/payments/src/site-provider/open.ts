@@ -15,10 +15,7 @@ export const findSiteProvider: FindProvider = (site, name) => {
   if (!about) return null;
   return {
     title: about.title,
-    // The author wrote them once.
-    settings: Object.fromEntries(
-      Object.entries(about.secrets).map(([secret, help]) => [secret, { en: help, fr: help }]),
-    ),
+    settings: about.secrets,
     wantsAddress: about.notices !== undefined,
     renewals: about.renewals ? "automatic" : "by_link",
     refunds: about.refunds,

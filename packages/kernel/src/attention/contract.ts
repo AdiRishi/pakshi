@@ -3,11 +3,12 @@ import { AttentionItem } from "@repo/module/host";
 import * as Schema from "effect/Schema";
 
 export const AttentionCalls = calls(
-  /** For Studio's first page. Each person gets what belongs to their areas. */
+  /** For Studio's first page. Each person gets what they can do something about. */
   call("attention.list", {
     input: {},
     output: Schema.Array(AttentionItem),
-    staff: { area: "own" },
+    staff: { can: "any staff" },
+    reads: true,
   }),
   /**
    * Tries work again that Pakshi has given up, such as an email or a job of the site. Whoever sees
@@ -16,12 +17,14 @@ export const AttentionCalls = calls(
   call("jobs.run_again", {
     input: { ids: Schema.NonEmptyArray(Schema.String) },
     output: Schema.Void,
-    staff: { area: "own" },
+    staff: { can: "any staff" },
+    thing: "job",
   }),
   /** Takes it off the list, and it is never done. */
   call("jobs.dismiss", {
     input: { ids: Schema.NonEmptyArray(Schema.String) },
     output: Schema.Void,
-    staff: { area: "own" },
+    staff: { can: "any staff" },
+    thing: "job",
   }),
 );

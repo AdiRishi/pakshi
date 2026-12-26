@@ -10,6 +10,7 @@ import type { HTMLInputAutoCompleteAttribute } from "react";
 import { useUi } from "../app/context.ts";
 import { Field, frameOf, type FieldProps } from "./field.tsx";
 import { Unreadable } from "./unreadable.tsx";
+import { useHasLeft } from "./use-has-left.ts";
 
 interface TextFieldProps extends FieldProps<string> {
   type?: "text" | "email" | "url" | "tel";
@@ -18,6 +19,8 @@ interface TextFieldProps extends FieldProps<string> {
   autoComplete?: HTMLInputAutoCompleteAttribute;
   /** Can be read and copied, and a password manager takes it as the name of the account. */
   isReadOnly?: boolean;
+  /** Keeps the form from being sent, and says why once somebody has left the field. */
+  unreadable?: string | undefined;
 }
 
 /** Says that a text is too long. The browser would cut off the end of a pasted one in silence. */
@@ -33,25 +36,33 @@ export const TextField = ({
   maxLength,
   autoComplete = "off",
   isReadOnly = false,
+  unreadable,
   ...field
-}: TextFieldProps) => (
-  <Field {...frameOf(field)}>
-    <Input
-      type={type}
-      value={field.value}
-      onValueChange={(value) => field.onChange(value)}
-      aria-required={field.isRequired}
-      placeholder={placeholder}
-      autoComplete={autoComplete}
-      readOnly={isReadOnly}
-      {...(autoComplete === "one-time-code" && { autoCapitalize: "none", spellCheck: false })}
-      // An address has its own direction, also between Arabic words.
-      dir={type === "text" ? "auto" : "ltr"}
-      className="text-start"
-    />
-    <TooLong text={field.value} maxLength={maxLength} />
-  </Field>
-);
+}: TextFieldProps) => {
+  const { hasLeft, onBlur } = useHasLeft();
+  return (
+    <Field {...frameOf(field)}>
+      <Input
+        onBlur={onBlur}
+        type={type}
+        value={field.value}
+        onValueChange={(value) => field.onChange(value)}
+        aria-required={field.isRequired}
+        placeholder={placeholder}
+        autoComplete={autoComplete}
+        readOnly={isReadOnly}
+        {...(autoComplete === "one-time-code" && { autoCapitalize: "none", spellCheck: false })}
+        // An address has its own direction, also between Arabic words.
+        dir={type === "text" ? "auto" : "ltr"}
+        className="text-start"
+      />
+      <TooLong text={field.value} maxLength={maxLength} />
+      {unreadable !== undefined && (
+        <Unreadable isShown={hasLeft && field.value !== ""}>{unreadable}</Unreadable>
+      )}
+    </Field>
+  );
+};
 
 interface LongTextFieldProps extends FieldProps<string> {
   rows?: number;

@@ -14,7 +14,7 @@ const root = createRoute({
   path: "/shop",
   staticData: {
     isHere: ({ site }) => site.shop !== null,
-    menu: ({ areas, t }) => {
+    menu: ({ can, t }) => {
       const content = (collection: string, label: string, icon: MenuItem["icon"]): MenuItem => ({
         part: "products",
         label,
@@ -22,21 +22,26 @@ const root = createRoute({
         link: { to: "/content/$collection", params: { collection } },
       });
       return [
-        ...(areas.includes("records")
+        ...(can("orders.read")
           ? [
               {
                 part: "orders",
                 label: t("menu.orders"),
                 icon: PackageCheck,
                 link: { to: "/shop/orders" },
-                useWaiting: () => useOrderCounts()?.paid ?? 0,
+                // The number is for whoever can do something about it.
+                ...(can("orders.fulfil") && { useWaiting: () => useOrderCounts()?.paid ?? 0 }),
               } as const,
             ]
           : []),
-        ...(areas.includes("content")
+        ...(can("products.read")
           ? [
               content(productsCollection, t("menu.products"), Shirt),
               content(categoriesCollection, t("menu.categories"), Tags),
+            ]
+          : []),
+        ...(can("stock.edit")
+          ? [
               {
                 part: "products",
                 label: t("menu.stock"),
@@ -45,7 +50,7 @@ const root = createRoute({
               } as const,
             ]
           : []),
-        ...(areas.includes("money")
+        ...(can("prices.edit")
           ? [
               {
                 part: "products",
@@ -65,14 +70,14 @@ const orders = createRoute({
   path: "orders",
   validateSearch: readView,
   component: lazyPage(() => import("./orders/list-page.tsx"), "OrdersPage"),
-  staticData: { isHere: ({ areas }) => areas.includes("records") },
+  staticData: { isHere: ({ can }) => can("orders.read") },
 });
 
 const order = createRoute({
   getParentRoute: () => root,
   path: "orders/$id",
   component: lazyPage(() => import("./orders/order-page.tsx"), "OrderPage"),
-  staticData: { isHere: ({ areas }) => areas.includes("records") },
+  staticData: { isHere: ({ can }) => can("orders.read") },
 });
 
 const sales = createRoute({
@@ -80,7 +85,7 @@ const sales = createRoute({
   path: "sales",
   validateSearch: z.object({ time: z.catch(z.optional(z.string()), undefined) }),
   component: lazyPage(() => import("./sales/sales-page.tsx"), "SalesPage"),
-  staticData: { isHere: ({ areas }) => areas.includes("money") },
+  staticData: { isHere: ({ can }) => can("payments.read") },
 });
 
 const stock = createRoute({
@@ -88,7 +93,7 @@ const stock = createRoute({
   path: "stock",
   validateSearch: readView,
   component: lazyPage(() => import("./stock/stock-page.tsx"), "StockPage"),
-  staticData: { isHere: ({ areas }) => areas.includes("content") },
+  staticData: { isHere: ({ can }) => can("stock.edit") },
 });
 
 const codes = createRoute({
@@ -96,7 +101,7 @@ const codes = createRoute({
   path: "codes",
   validateSearch: readView,
   component: lazyPage(() => import("./prices/codes-page.tsx"), "CodesPage"),
-  staticData: { isHere: ({ areas }) => areas.includes("money") },
+  staticData: { isHere: ({ can }) => can("prices.edit") },
 });
 
 export const shopRoute = root.addChildren([orders, order, sales, stock, codes]);

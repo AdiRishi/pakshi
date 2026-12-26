@@ -11,7 +11,7 @@ import { visitorOf } from "./calling/cookies.ts";
 import type { Differs } from "./data/client-types.ts";
 import { decode } from "./data/decode.ts";
 import { encodeFields } from "./data/encode.ts";
-import { partsOfSite, type AnySite } from "./define-site.ts";
+import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { accountsClient, signInPath, type Account } from "./features/accounts.ts";
 import type { Duration } from "./handlers/workflows.ts";
 import type { FormAnswer } from "./react/form.tsx";
@@ -129,6 +129,8 @@ interface Fetcher {
 interface Stage {
   /** The site's pages. */
   readonly handler: Fetcher;
+  /** What `src/texts` holds. */
+  readonly texts: FilesOfTexts;
   /** From TanStack Start. Only inside of it, `getRequestHeader` and the like find the request. */
   readonly createServerEntry: (entry: Fetcher) => Fetcher;
   readonly bindings: SiteBindings & {
@@ -182,7 +184,7 @@ export async function startTestSite<S extends AnySite>(
 ): Promise<TestSite<S>> {
   const stage = findStage();
   const { PAKSHI, RUNTIME, FILES, SITE_ADDRESS: address } = stage.bindings;
-  const { definition } = partsOfSite(site);
+  const { definition } = partsOfSite(site, stage.texts);
   const secrets = new Map([
     ...definition.secrets.map((name) => [name, `test-${name}`] as const),
     // SAFETY: `TestOptions` only takes texts, under the names of the site's secrets.
@@ -191,7 +193,7 @@ export async function startTestSite<S extends AnySite>(
   const runs = new WorkflowRuns(stage.bindings.WORKFLOWS);
   const hasWorkflows = definition.handlers.workflows.length > 0;
   const bindings = { ...stage.bindings, ...Object.fromEntries(secrets), WORKFLOWS: runs.binding };
-  const worker = createSiteWorker({ site, handler: stage.handler });
+  const worker = createSiteWorker({ site, handler: stage.handler, texts: stage.texts });
   stage.site = {
     fetch: (request) => worker.fetch(request, bindings),
     runWorkflow: (event, step) =>

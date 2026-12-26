@@ -2,6 +2,7 @@ import { isSameEverywhere } from "@repo/definition";
 import { useMutation } from "@tanstack/react-query";
 import {
   CalendarClock,
+  CalendarSync,
   Ellipsis,
   ExternalLink,
   EyeOff,
@@ -19,12 +20,16 @@ import { Menu, MenuItem, MenuSeparator } from "../components/menu.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { usePreviewRoom } from "../components/use-width.ts";
 import { useExplain } from "../errors.ts";
+import { useWords } from "../i18n/words.ts";
 import { BackLink } from "../layout/page.tsx";
+import { wayOf } from "../lists/way.ts";
+import { words } from "../records/words.ts";
 import { useSite, type Collection } from "../shell/site.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
 import { DeleteEntry } from "./delete-entry.tsx";
 import { languagesToOffer, type Standing } from "./online.ts";
 import { PublishPanel } from "./publish-panel.tsx";
+import { RepeatEntry } from "./repeat-entry.tsx";
 import { EntryMark } from "./state.tsx";
 import type { useDraft } from "./use-draft.ts";
 import type { Step, Steps } from "./use-publish.ts";
@@ -40,6 +45,8 @@ interface EntryHeaderProps {
   editing: ReturnType<typeof useDraft>;
   steps: Steps;
   onStep: (step: Step, onDone?: () => void) => void;
+  /** Whether it is on a day, so that it can be on others too. */
+  canRepeat: boolean;
   isBeside: boolean;
   onBeside: () => void;
 }
@@ -54,6 +61,7 @@ export function EntryHeader({
   editing: { draft, state, clash, error, isSaving },
   steps,
   onStep,
+  canRepeat,
   isBeside,
   onBeside,
 }: EntryHeaderProps) {
@@ -61,9 +69,10 @@ export function EntryHeader({
   const { languages } = useSite();
   const hasPreviewRoom = usePreviewRoom();
   const buttons = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState<"versions" | "delete" | "offline" | "schedule">();
+  const [open, setOpen] = useState<"versions" | "delete" | "offline" | "schedule" | "repeat">();
   const close = () => setOpen(undefined);
-  const { name, label, made, path } = collection;
+  const { repeat } = useWords(words);
+  const { name, label, made, path, can } = collection;
 
   const preview = usePreview(draft, entry, language);
   const { Actions } = additionsTo(name);
@@ -107,7 +116,11 @@ export function EntryHeader({
           <div className="min-w-0 max-lg:px-5 max-lg:pt-3 max-lg:sm:px-8">
             {made === "content" && (
               <BackLink
-                to={{ to: "/content/$collection", params: { collection: name } }}
+                to={{
+                  to: "/content/$collection",
+                  params: { collection: name },
+                  search: wayOf(name)?.address ?? {},
+                }}
                 label={label}
               />
             )}
@@ -144,22 +157,25 @@ export function EntryHeader({
                   {t("preview.open")}
                 </Button>
               ))}
-            <div className="@max-2xl:hidden">
-              <PublishPanel
-                {...panel}
-                kind="schedule"
-                trigger={
-                  <Button icon={<CalendarClock aria-hidden />} disabled={clash !== null}>
-                    {t("content.later")}
-                  </Button>
-                }
-              />
-            </div>
-            {ready ? (
-              publishButton
-            ) : (
-              <PublishPanel {...panel} kind="publish" trigger={publishButton} />
+            {can.publish && (
+              <div className="@max-2xl:hidden">
+                <PublishPanel
+                  {...panel}
+                  kind="schedule"
+                  trigger={
+                    <Button icon={<CalendarClock aria-hidden />} disabled={clash !== null}>
+                      {t("content.later")}
+                    </Button>
+                  }
+                />
+              </div>
             )}
+            {can.publish &&
+              (ready ? (
+                publishButton
+              ) : (
+                <PublishPanel {...panel} kind="publish" trigger={publishButton} />
+              ))}
             <div className={state ? undefined : "@2xl:hidden"}>
               <Menu
                 align="end"
@@ -169,12 +185,14 @@ export function EntryHeader({
                   </IconButton>
                 }
               >
-                <div className="@2xl:hidden">
-                  <MenuItem disabled={clash !== null} onClick={() => setOpen("schedule")}>
-                    <CalendarClock aria-hidden />
-                    {t("content.later")}
-                  </MenuItem>
-                </div>
+                {can.publish && (
+                  <div className="@2xl:hidden">
+                    <MenuItem disabled={clash !== null} onClick={() => setOpen("schedule")}>
+                      <CalendarClock aria-hidden />
+                      {t("content.later")}
+                    </MenuItem>
+                  </div>
+                )}
                 {state && path !== null && hasPreviewRoom && (
                   <MenuItem onClick={() => preview.mutate(openTab())}>
                     <ExternalLink aria-hidden />
@@ -188,13 +206,27 @@ export function EntryHeader({
                   </MenuItem>
                 )}
                 {state && <Actions id={entry.id} save={() => draft.save({ isForced: true })} />}
-                {isOnline && (
+                {state && canRepeat && (
+                  <MenuItem
+                    disabled={clash !== null}
+                    onClick={() => {
+                      draft
+                        .save({ isForced: true })
+                        .then((isSaved) => isSaved && setOpen("repeat"))
+                        .catch(reportError);
+                    }}
+                  >
+                    <CalendarSync aria-hidden />
+                    {repeat}
+                  </MenuItem>
+                )}
+                {isOnline && can.publish && (
                   <MenuItem onClick={() => setOpen("offline")}>
                     <EyeOff aria-hidden />
                     {t("content.takeOffline")}
                   </MenuItem>
                 )}
-                {state && collection.can.delete && made === "content" && (
+                {state && can.delete && (can.publish || !isOnline) && made === "content" && (
                   <>
                     <MenuSeparator />
                     <MenuItem onClick={() => setOpen("delete")}>
@@ -211,6 +243,9 @@ export function EntryHeader({
 
       {open === "schedule" && (
         <PublishPanel {...panel} kind="schedule" anchor={buttons} onClose={close} />
+      )}
+      {open === "repeat" && (
+        <RepeatEntry entry={entry} collection={collection} title={title} onClose={close} />
       )}
       {open === "versions" && (
         <Versions

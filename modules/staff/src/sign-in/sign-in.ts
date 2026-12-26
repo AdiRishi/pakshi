@@ -1,16 +1,16 @@
+import type { InputOf } from "@repo/module/contract";
 import { Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { countAttempt } from "../browser/attempts.ts";
 import { Browser, type AuthRefused } from "../browser/browser.ts";
 import { readKnownBrowser, rememberBrowser } from "../browser/known-browser.ts";
+import type { signIn } from "../contract/index.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { useOnce, usedAlready, verify } from "./codes.ts";
 
 /** The same for an address that nobody has, which Better Auth also takes as long to refuse. */
-const wrongPassword = () =>
-  staffRefusal("invalid", {
-    en: "The email address or the password isn't right.",
-    fr: "L'adresse e-mail ou le mot de passe n'est pas correct.",
-  });
+const wrongPassword = () => staffRefusal("invalid", forStaff.said("signIn.wrong"));
 
 /** Better Auth makes a new session each time, so nobody can choose the session of another person. */
 export const signInWithPassword = Effect.fnUntraced(function* (email: string, password: string) {
@@ -23,10 +23,7 @@ export const signInWithPassword = Effect.fnUntraced(function* (email: string, pa
   return { needsCode: false };
 });
 
-export const start = Effect.fn("sign_in.start")(function* (input: {
-  readonly email: string;
-  readonly password: string;
-}) {
+export const start = Effect.fnUntraced(function* (input: InputOf<typeof signIn, "start">) {
   const email = input.email.trim().toLowerCase();
   const attempt = yield* countAttempt(email);
   const signedIn = yield* signInWithPassword(email, input.password);
@@ -45,7 +42,7 @@ const unlockForKnownBrowser = Effect.gen(function* () {
   const known = yield* readKnownBrowser;
   if (known)
     yield* sql`UPDATE staff_authenticators SET failedVerificationCount = 0, lockedUntil = NULL
-      WHERE userId = ${known.userId}`.pipe(Effect.orDie);
+      WHERE userId = ${known.userId}`;
 });
 
 /** What Better Auth says about a code, in words. */
@@ -53,38 +50,25 @@ export const explainCode = ({ code }: AuthRefused) => {
   switch (code) {
     case "INVALID_TWO_FACTOR_COOKIE":
     case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
-      return staffRefusal("signed_out", {
-        en: "Start again with your email address and your password.",
-        fr: "Recommencez avec votre adresse e-mail et votre mot de passe.",
-      });
+      return staffRefusal("signed_out", forStaff.said("signIn.again"));
     case "ACCOUNT_TEMPORARILY_LOCKED":
-      return staffRefusal("too_many", {
-        en: "There were too many wrong codes. Wait 15 minutes, or choose a new password.",
-        fr: "Il y a eu trop de codes faux. Attendez 15 minutes, ou choisissez un nouveau mot de passe.",
-      });
+      return staffRefusal("too_many", forStaff.said("signIn.tooManyCodes"));
     default:
-      return staffRefusal(
-        "invalid",
-        {
-          en: "This code isn't right. Use the newest one that the app shows.",
-          fr: "Ce code n'est pas correct. Utilisez le dernier que l'application affiche.",
-        },
-        { fields: ["code"] },
-      );
+      return staffRefusal("invalid", forStaff.said("code.wrong"), { fields: ["code"] });
   }
 };
 
 /** The second step, for whoever connected an authenticator app. */
-export const finish = Effect.fn("sign_in.finish")(function* (input: { readonly code: string }) {
-  const { ask } = yield* Browser;
+export const finish = Effect.fnUntraced(function* ({ code }: InputOf<typeof signIn, "finish">) {
+  const { sql } = yield* Database;
   const attempt = yield* countAttempt(null);
   yield* unlockForKnownBrowser;
-  const code = input.code.replaceAll(/\s/gu, "");
-  const { user } = yield* ask((api, headers) => {
-    const request = { body: { code }, headers, returnHeaders: true } as const;
-    return /^\d+$/u.test(code) ? api.verifyTOTP(request) : api.verifyBackupCode(request);
-  }).pipe(Effect.catchTag("AuthRefused", explainCode));
+  const { user, token } = yield* verify(code).pipe(Effect.catchTag("AuthRefused", explainCode));
+  if (!(yield* useOnce(user.id, code))) {
+    // Better Auth has just opened it.
+    yield* sql`DELETE FROM staff_sessions WHERE token = ${token}`;
+    return yield* usedAlready("invalid");
+  }
   yield* attempt.forgive;
   yield* rememberBrowser(user.id);
-  return null;
 });

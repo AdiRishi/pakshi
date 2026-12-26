@@ -18,13 +18,7 @@ const noRelease = ({ message }: Refusal) =>
 const stranger = { actor: "visitor" } as const;
 
 const signIn = calling(stranger, answerSignIn).pipe(Effect.catchTag("Refusal", noRelease));
-const call = calling(
-  stranger,
-  answerStaff(
-    modules.flatMap(({ staff }) => staff ?? []),
-    modules.flatMap(({ operations }) => operations ?? []),
-  ),
-).pipe(Effect.catchTag("Refusal", noRelease));
+const call = calling(stranger, answerStaff(modules)).pipe(Effect.catchTag("Refusal", noRelease));
 
 /** A part of an upload travels by itself, so that the Runtime never holds it. */
 const upload = calling(stranger, answerSignedIn(receivePart)).pipe(

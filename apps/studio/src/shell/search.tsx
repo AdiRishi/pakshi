@@ -7,8 +7,9 @@ import { useTranslation } from "react-i18next";
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { nameOfPerson } from "../people/data.ts";
+import { linkToRecord } from "../records/link.ts";
 import { useSettingsPages } from "../settings/pages.ts";
-import { useMe } from "./me.ts";
+import { useCan } from "./me.ts";
 import { linkTo, useMenuItems, type MenuItem } from "./menu.tsx";
 import { useSite, type Collection } from "./site.ts";
 import { words } from "./words.ts";
@@ -42,7 +43,7 @@ export function Search() {
   const items = useMenuItems();
   const settings = useSettingsPages();
   const { collections, accounts, payments, shop, languages, timeZone } = useSite();
-  const { areas } = useMe();
+  const can = useCan();
   const navigate = useNavigate();
   const [language] = languages;
 
@@ -53,7 +54,7 @@ export function Search() {
   async function search(text: string, { signal }: Options): Promise<PaletteGroup[]> {
     const parts: readonly Part[] = [
       ...(accounts ? [{ label: t("menu.people"), find: findPeople }] : []),
-      ...(shop && areas.includes("records")
+      ...(shop && can("orders.read")
         ? [{ label: t("menu.orders"), find: findOrders(dayOfTime) }]
         : []),
       ...collections
@@ -182,8 +183,9 @@ const findPayments: Find = async (search, options) => {
 };
 
 const findEntries =
-  ({ name: collection, made }: Collection, language: string): Find =>
+  (found: Collection, language: string): Find =>
   async (search, options) => {
+    const { name: collection, made } = found;
     const asked = { collection, search, where: {}, orderBy: [], limit: most, cursor: null };
     if (made === "content") {
       const { items } = await api.call(
@@ -201,9 +203,6 @@ const findEntries =
     return items.map(({ id, title }) => ({
       id,
       label: title,
-      to:
-        made === "form"
-          ? { to: "/messages/$form/$id", params: { form: collection, id } }
-          : { to: "/records/$collection/$id", params: { collection, id } },
+      to: linkToRecord(found, id),
     }));
   };

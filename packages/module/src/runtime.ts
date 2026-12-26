@@ -1,10 +1,33 @@
+export type { LoggedField, LoggedValue, ReadThing, Thing } from "./activity/thing.ts";
+export { savedWith, writeLineNow } from "./activity/alongside.ts";
+export { forgetInActivity, lineFor } from "./activity/write.ts";
 export type { ExplainJob, FindAttention, Noticed } from "./attention/attention.ts";
 export type { BackupRules } from "./backup.ts";
 export { asStaff, Call, type Release, type Staff, type Visitor } from "./calls/call.ts";
-export { checkRights, rightsBehind } from "./calls/rights.ts";
+export { forEachStudioLanguage, readerFor, staffReader, studioLanguage } from "./calls/reader.ts";
+export {
+  checkNeeds,
+  checkRights,
+  checkSecondStep,
+  fieldIsLocked,
+  mayDo,
+  needsCode,
+  rightsBehind,
+  seesAmounts,
+} from "./calls/rights.ts";
+export { asksForCode, needsAuthenticator } from "./calls/codes.ts";
+export { onlyRefusals } from "./calls/failure.ts";
 export { inModule } from "./calls/in-module.ts";
 export { Database, letOthersIn, RuleBroken, type SiteStorage } from "./database/database.ts";
 export type { Migrations } from "./database/migrations.ts";
+export {
+  defineEmail,
+  type EmailContent,
+  type EmailKind,
+  type EmailPlace,
+  emailPlaces,
+  type ShownEmail,
+} from "./emails/kind.ts";
 export { Events, type EventPayload } from "./events.ts";
 export { storedBody } from "./files/stored-body.ts";
 export { hash } from "./hash.ts";
@@ -14,10 +37,10 @@ export { Limits, networkOf, type Limit } from "./limits/limits.ts";
 export type { Module } from "./module.ts";
 export { defineModule } from "./operations/define-module.ts";
 export { doing } from "./operations/job.ts";
-export { Refusal, staffRefusal, type Problem } from "./refusal.ts";
+export { forReader, Refusal, staffRefusal, type Problem } from "./refusal.ts";
 export { forgetOldReleases, releasesThatWereLive, storedDefinitions } from "./releases.ts";
 export { SettingMissing, Settings } from "./settings.ts";
 export { Site, SiteFailed } from "./site-code.ts";
 export { Studio } from "./studio.ts";
-export { type TextLanguage, Words } from "./words.ts";
+export type { TextLanguage } from "./words.ts";
 export { WorkersAi } from "./workers-ai.ts";

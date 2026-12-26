@@ -1,6 +1,7 @@
-import type { TextLanguage } from "@repo/module/runtime";
+import type { Reader } from "@repo/definition/texts";
 
 import { attributes, Html, html, type Part } from "../html.ts";
+import { forVisitors } from "../texts/index.ts";
 
 /** What stands around something to fill in. */
 interface Labelled {
@@ -11,8 +12,6 @@ interface Labelled {
   readonly error?: string | undefined;
   readonly optional?: boolean;
 }
-
-const optional = { en: "optional", fr: "facultatif" };
 
 interface Element {
   readonly [name: string]: string | number | boolean | null | undefined;
@@ -35,9 +34,10 @@ const notes = ({ name, help, error }: Labelled) => [
 ];
 
 /** The parts of a form, in the language of the page. */
-export const formParts = (language: TextLanguage) => {
+export const formParts = (language: Reader) => {
+  const say = forVisitors.in(language);
   const caption = ({ label, optional: isOptional }: Labelled) =>
-    html`${label}${isOptional && html` <span>(${optional[language]})</span>`}`;
+    html`${label}${isOptional && html` <span>(${say("optional")})</span>`}`;
   const around = (field: Labelled, control: Html) =>
     html`<div class="field">
       <label for="field-${field.name}">${caption(field)}</label>
@@ -45,6 +45,21 @@ export const formParts = (language: TextLanguage) => {
     </div>`;
 
   return {
+    /**
+     * Says at the top of a page what is wrong in its form, with a link to each field. The browser puts
+     * the focus here by itself.
+     */
+    mistakes: (all: readonly (Pick<Labelled, "name" | "label"> & { readonly error: string })[]) =>
+      all.length > 0 &&
+      html`<div class="notice bad" id="mistakes" role="alert" tabindex="-1" autofocus>
+        <p><strong>${say("checkAgain")}</strong></p>
+        <ul>
+          ${all.map(
+            ({ name, label, error }) =>
+              html`<li><a href="#field-${name}">${label}</a>: ${error}</li>`,
+          )}
+        </ul>
+      </div>`,
     input: (field: Labelled & { readonly value?: string; readonly attributes?: Element }) =>
       around(
         field,
@@ -58,12 +73,18 @@ export const formParts = (language: TextLanguage) => {
 ${field.value}</textarea>`,
       ),
     /** One of several. */
-    select: (field: Labelled & { readonly value: string; readonly options: readonly string[] }) =>
+    select: (
+      field: Labelled & {
+        readonly value: string;
+        readonly options: readonly { readonly value: string; readonly label: string }[];
+        readonly attributes?: Element;
+      },
+    ) =>
       around(
         field,
-        html`<select${attributes(describe(field))}><option value=""></option>${field.options.map(
-          (option) =>
-            html`<option${attributes({ selected: option === field.value })}>${option}</option>`,
+        html`<select${attributes({ ...describe(field), ...field.attributes })}><option value=""></option>${field.options.map(
+          ({ value, label }) =>
+            html`<option${attributes({ value, selected: value === field.value })}>${label}</option>`,
         )}</select>`,
       ),
     /** Any number of several. */

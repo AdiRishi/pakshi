@@ -1,7 +1,8 @@
 import { isSameEverywhere } from "@repo/definition";
-import { encode, namedFiles, refuseProblems } from "@repo/fields";
+import { SaidSchema } from "@repo/definition/schema";
+import { checkLocked, encode, namedFiles, refuseProblems, withHiddenAmounts } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, Refusal } from "@repo/module/runtime";
+import { Call, Database, Refusal, type RuleBroken } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -13,10 +14,11 @@ import { Seo } from "../reading/pages.ts";
 import { chooseLanguage } from "../reading/scope.ts";
 import { orRefuse, refuseIf } from "../refusals.ts";
 import { findCollection } from "../schema/collections.ts";
-import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
+import { type Collection, fieldsOf, isContent } from "../schema/layout.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { compareWithLive, Live } from "./changed.ts";
 import { summaryOf } from "./summary.ts";
-import { withChanges } from "./values-in.ts";
+import { valuesIn, withChanges } from "./values-in.ts";
 
 const Values = Schema.Record(Schema.String, Schema.Json);
 
@@ -43,9 +45,7 @@ const Entry = Schema.Struct({
 export type Entry = typeof Entry.Type;
 
 /** Why Pakshi couldn't publish an entry when its time came. Nobody knows yet who will read it. */
-export const PublishProblem = Schema.fromJsonString(
-  Schema.Struct({ en: Schema.String, fr: Schema.String }),
-);
+export const PublishProblem = Schema.fromJsonString(SaidSchema);
 
 export interface EntryName {
   readonly collection: string;
@@ -90,7 +90,7 @@ export const noEntry = (collection: string) =>
   new Refusal({
     code: "not_found",
     message: `${collection} has no entry with this ID.`,
-    words: { en: "This isn't there any more.", fr: "Ce n'est plus là." },
+    says: forStaff.said("gone"),
     collection,
   });
 
@@ -109,10 +109,7 @@ export const unchanged = Effect.map(
           code: "condition",
           message: "Somebody else has changed this entry in the meantime.",
           fix: "Open it again to see their changes.",
-          words: {
-            en: "Somebody else has changed this in the meantime. Have a look before you go on.",
-            fr: "Quelqu'un d'autre l'a modifié entre-temps. Regardez avant de continuer.",
-          },
+          says: forStaff.said("draft.changed"),
           collection,
         }),
         `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pakshi_entries
@@ -150,13 +147,19 @@ export const writeInto = Effect.fnUntraced(function* (
 ) {
   const { name, definition } = collection;
   const language = yield* chooseLanguage(written.language);
-  const { stored, problems } = yield* encode(fieldsOf(definition), written.values);
-  yield* refuseProblems(name, problems);
   const [first] = (yield* Call).release.definition.languages;
+  const was = valuesIn(collection, before, language, first);
+  const fields = fieldsOf(definition);
+  const { stored, problems } = yield* encode(
+    fields,
+    withHiddenAmounts(fields, written.values, was),
+  );
+  yield* refuseProblems(name, problems);
   const draft: Draft = {
     ...withChanges(collection, before, stored, { language, first }),
     seo: written.seo ? { ...before.seo, [language]: written.seo } : before.seo,
   };
+  yield* checkLocked(fields, was, valuesIn(collection, draft, language, first));
   return draft;
 });
 
@@ -184,14 +187,12 @@ interface ToStore {
   readonly before?: Pick<Entry, "revision" | "draft" | "live"> | undefined;
 }
 
-/** Replaces some drafts, all or none, and gives them this revision. */
-export const storeDrafts = Effect.fnUntraced(function* (
+/** The statements that replace some drafts, and the revision that those get. */
+export const draftsToStore = Effect.fnUntraced(function* (
   collection: Collection,
   drafts: readonly ToStore[],
-  /** What else has to happen, or nothing does. */
-  also: readonly Statement<object>[] = [],
 ) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const files = yield* Files;
   const isUnchanged = yield* unchanged;
   const { staff } = yield* Call;
@@ -223,22 +224,39 @@ export const storeDrafts = Effect.fnUntraced(function* (
       ...use,
     ];
   });
-  const saved = yield* Effect.forEach(drafts, save);
-  yield* batch([...saved.flat(), ...also]).pipe(
-    Effect.catchTag("RuleBroken", (broken) =>
-      broken.kind === "unique"
-        ? Effect.fail(
-            new Refusal({
-              code: "duplicate",
-              message: `${name} has an entry with this ID already.`,
-              words: { en: "This was saved before.", fr: "C'est déjà enregistré." },
-              collection: name,
-            }),
-          )
-        : orRefuse(broken),
-    ),
+  const statements = yield* Effect.forEach(drafts, save);
+  return { revision: next, statements: statements.flat() };
+});
+
+/** What a batch with new drafts was refused for. */
+export const orSavedBefore =
+  ({ name }: Collection) =>
+  (broken: RuleBroken) =>
+    broken.kind === "unique"
+      ? Effect.fail(
+          new Refusal({
+            code: "duplicate",
+            message: `${name} has an entry with this ID already.`,
+            says: forStaff.said("savedBefore"),
+            collection: name,
+            fields: ["id"],
+          }),
+        )
+      : orRefuse(broken);
+
+/** Replaces some drafts, all or none. */
+export const storeDrafts = Effect.fnUntraced(function* (
+  collection: Collection,
+  drafts: readonly ToStore[],
+  /** What else has to happen, or nothing does. */
+  also: readonly Statement<object>[] = [],
+) {
+  const { batch } = yield* Database;
+  const { revision, statements } = yield* draftsToStore(collection, drafts);
+  yield* batch([...statements, ...also]).pipe(
+    Effect.catchTag("RuleBroken", orSavedBefore(collection)),
   );
-  return { revision: next };
+  return { revision };
 });
 
 const draftOwner = (collection: string, id: string) => ({ collection, id: `${id}/draft` });

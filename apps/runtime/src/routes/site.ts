@@ -1,8 +1,15 @@
 import { onlyLooks } from "@repo/data/runtime";
-import { StaffRightsSchema } from "@repo/definition/schema";
-import type { CallAnswer } from "@repo/definition/wire";
-import { dispatcherOf, isReading, messageReader, staffNeedsOf } from "@repo/module/host";
-import { Call, checkRights, Refusal, staffRefusal } from "@repo/module/runtime";
+import { PressedBySchema } from "@repo/definition/schema";
+import type { CallAnswer, Json } from "@repo/definition/wire";
+import { neededFor } from "@repo/module/contract";
+import {
+  activityAt,
+  dispatcherOf,
+  isReading,
+  messageReader,
+  staffNeedsOf,
+} from "@repo/module/host";
+import { Call, mayDo, needsCode, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -10,6 +17,7 @@ import * as Schema from "effect/Schema";
 
 import { calling } from "../calling.ts";
 import { modules } from "../modules.ts";
+import { forStaff } from "../texts/staff/index.ts";
 
 /**
  * After a rollback an older site asks a newer Runtime, so a key that comes later must be optional.
@@ -29,7 +37,7 @@ const Message = Schema.Struct({
   ),
   extension: Schema.NullOr(Schema.String),
   run: Schema.NullOr(Schema.String),
-  pressedBy: Schema.NullOr(StaffRightsSchema),
+  pressedBy: Schema.NullOr(PressedBySchema),
   actor: Schema.Literals(["visitor", "business"]),
 });
 const readMessage = messageReader(Message);
@@ -37,6 +45,7 @@ const readMessage = messageReader(Message);
 const groups = modules.flatMap(({ calls }) => calls ?? []);
 const operations = modules.flatMap((one) => one.operations ?? []);
 const { answer } = dispatcherOf(groups, operations);
+const logging = activityAt("site", modules);
 const known = new Map(operations.map(({ name, about }) => [name, about]));
 const calls = new Map(groups.flatMap(({ requests }) => [...requests]));
 const reads = new Set([
@@ -47,7 +56,13 @@ const reads = new Set([
 /** The types of `site` don't have it either, and this holds without them. */
 const refuseVisitor = Effect.fnUntraced(function* (name: string) {
   const operation = known.get(name);
-  if ((yield* Call).actor !== "visitor" || !operation || operation.who.visitor) return;
+  if (
+    (yield* Call).actor !== "visitor" ||
+    !operation ||
+    operation.who.visitor ||
+    operation.who.public
+  )
+    return;
   return yield* new Refusal({
     code: "invalid",
     message: `A visitor can't ask for ${name}.`,
@@ -65,24 +80,22 @@ const refuseInPreview = Effect.fnUntraced(function* (call: string) {
 });
 
 /**
- * The code of a button has the rights of the business. What asks for a second step, such as giving
- * money back, also needs that whoever pressed may do it.
+ * The code of a button has the rights of the business. Only what asks for a code each time, such as
+ * giving money back, also needs that whoever pressed may do it and has sent one. The dialog for a code
+ * comes before the code of a button runs, so here it is too late for that.
  */
-const refuseForStaff = Effect.fnUntraced(function* (name: string) {
+const refuseForStaff = Effect.fnUntraced(function* (operation: string, input: Json) {
   const { pressedBy } = yield* Call;
-  const [call, operation] = [calls.get(name), known.get(name)];
-  const needs = operation ? operation.who.staff : call && staffNeedsOf(call);
-  if (!pressedBy || !needs?.secondStep) return;
-  yield* checkRights(pressedBy, needs).pipe(
-    Effect.mapError((refusal) => {
-      const { code, words } = refusal;
-      if (!words) return refusal;
-      return staffRefusal(code, {
-        en: `${words.en} Somebody who may give money back can do it under Payments.`,
-        fr: `${words.fr} Quelqu'un qui peut rembourser peut le faire sous « Paiements ».`,
-      });
-    }),
-  );
+  const [call, about] = [calls.get(operation), known.get(operation)];
+  const needs = about ? about.who.staff : call && staffNeedsOf(call);
+  if (!pressedBy || !needs) return;
+  const asked = { operation, needs, input };
+  if (!needsCode(asked)) return;
+  const permission = neededFor(needs, input);
+  if (mayDo(pressedBy, permission) && pressedBy.passedSecondStep) return;
+  return yield* staffRefusal("not_allowed", forStaff.said("noRefund"), {
+    fix: `Add needs: ${JSON.stringify(permission)} to the button that runs this, so that Studio hides it from others and asks for the code first.`,
+  });
 });
 
 /** Everything that the site's server code asks for. Only the site's own binding reaches it. */
@@ -99,8 +112,9 @@ export const siteRoutes = HttpRouter.add(
     const body = yield* calling(
       { ...caller, files, rememberGuest },
       Effect.andThen(
-        Effect.all([refuseVisitor(call), refuseInPreview(call), refuseForStaff(call)]),
-        answer(call, input),
+        Effect.all([refuseVisitor(call), refuseInPreview(call), refuseForStaff(call, input)]),
+        // What the code of a button does is done by whoever pressed it.
+        message.pressedBy ? logging(call, input, answer(call, input)) : answer(call, input),
       ).pipe(
         Effect.catchTag("Refusal", (refusal) =>
           Effect.succeed({ refused: Schema.encodeSync(Refusal)(refusal) }),

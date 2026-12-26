@@ -1,4 +1,5 @@
-import type { StaffRights } from "../site/permissions.ts";
+import type { PressedBy } from "../site/permissions.ts";
+import type { Said } from "../texts/said.ts";
 
 /**
  * How values cross between the site and the Runtime. Both sides speak JSON, and what JSON can't say
@@ -15,6 +16,8 @@ export type Json =
 export type WireDate = { readonly $date: string };
 /** Smallest units of the currency, such as pence, and its code. */
 export type WireMoney = { readonly $money: readonly [minor: number, currency: string] };
+/** In the place of an amount, for a member of staff who may not see it. */
+export type HiddenMoney = { readonly $money: null };
 /** Stands for a file that travels beside the JSON, by its place in the request. */
 export type WireFile = { readonly $file: number };
 
@@ -22,6 +25,16 @@ export const wireDate = (date: Date): WireDate => ({ $date: date.toISOString() }
 export const wireMoney = (minor: number, currency: string): WireMoney => ({
   $money: [minor, currency],
 });
+
+/** Takes every amount out of an answer, at any depth. */
+export function withoutAmounts(value: Json): Json {
+  if (Array.isArray(value)) return value.map(withoutAmounts);
+  if (!(value instanceof Object)) return value;
+  if ("$money" in value) return { $money: null } satisfies HiddenMoney;
+  return Object.fromEntries(
+    Object.entries(value).map(([key, inside]) => [key, withoutAmounts(inside)]),
+  );
+}
 
 export interface StoredImage {
   readonly id: string;
@@ -93,7 +106,7 @@ export interface CallMessage {
   /** The `run` of the handler that asks, or `null` for a visitor. */
   readonly run: string | null;
   /** The `pressedBy` of the handler that asks, or `null` for a visitor. */
-  readonly pressedBy: StaffRights | null;
+  readonly pressedBy: PressedBy | null;
   /** The visitor with `site`, and the business with `site.system`. */
   readonly actor: "visitor" | "business";
 }
@@ -102,8 +115,8 @@ export interface WireRefusal {
   readonly _tag: "Refusal";
   readonly code: string;
   readonly message: string;
-  /** For staff. Without them, `message` is for everybody. */
-  readonly words?: { readonly en: string; readonly fr: string };
+  /** For people, in the language of whoever reads it. Without it, `message` is for everybody. */
+  readonly says?: Said;
   readonly fix?: string;
   readonly collection?: string;
   /** The `name` of the rule in `capacity` that is full. */
@@ -136,7 +149,7 @@ export interface HandleMessage {
    * What the member of staff may do whose click this comes from. It comes back with everything that
    * the handler asks for, also from a workflow that it starts. `null` if nobody clicked.
    */
-  readonly pressedBy: StaffRights | null;
+  readonly pressedBy: PressedBy | null;
 }
 export type HandleAnswer = { readonly ok: Json } | { readonly failed: string };
 

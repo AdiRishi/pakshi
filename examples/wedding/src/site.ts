@@ -53,7 +53,7 @@ export const site = defineSite({
         }),
       },
     }),
-    settings: single({
+    details: single({
       label: "Dates and Meera's number",
       fields: {
         meeraPhone: field.text({
@@ -131,7 +131,7 @@ export const site = defineSite({
           default: ["wedding", "walk"],
         }),
         song: field.text({ label: "Song for the party", maxLength: 200, optional: true }),
-        invitedAt: field.datetime({ label: "Invitation sent", optional: true, readOnly: true }),
+        invitedAt: field.datetime({ label: "Invitation sent", optional: true, staff: "read" }),
         link: field.privateLink({ label: "Their link", path: "/invitation/$token" }),
       },
       indexes: ["name"],
@@ -174,9 +174,9 @@ export const site = defineSite({
         }),
       },
       capacity: [
-        { name: "barn", max: barnHolds, when: { wedding: "Yes" } },
-        { name: "bus", max: seatsOnBus, when: { bus: true } },
-        { name: "table", max: seatsAtTable, per: ["tableId"] },
+        { name: "barn", max: barnHolds, where: { wedding: "Yes" } },
+        { name: "bus", max: seatsOnBus, where: { bus: true } },
+        { name: "table", max: seatsAtTable, per: ["tableId"], where: "all" },
       ],
       indexes: ["householdId", "wedding", "bus", "tableId"],
     }),

@@ -86,7 +86,7 @@ it("takes one of two things back with its money, and cancels the rest", async ()
   const { product, small, medium } = await addJumper("Rain coat", 3);
   await order([small, medium]);
   const page = await openStudio();
-  await page.getByRole("link", { name: /^Orders/u }).click();
+  await openPage(page, "Orders");
   await page
     .getByRole("link", { name: /Asha Verma/u })
     .last()
@@ -126,7 +126,7 @@ it("takes one of two things back with its money, and cancels the rest", async ()
 it("sells a new product in two sizes and two colours", async () => {
   const page = await openStudio();
   await openPage(page, "Products");
-  await page.getByRole("link", { name: "New", exact: true }).click();
+  await page.getByRole("link", { name: "New entry" }).first().click();
   await page.getByLabel("Name", { exact: true }).fill("Scarf");
   const add = async (choice: string, values: readonly string[]) => {
     await page.getByRole("button", { name: "Add sizes or colours" }).click();

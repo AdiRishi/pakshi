@@ -68,12 +68,6 @@ export const french: UiTexts = {
   },
   address: {
     country: "Pays",
-    line1: "Numéro et rue",
-    line2: "Appartement, bâtiment ou point de repère",
-    city: "Ville",
-    region: (country) =>
-      ({ AE: "Émirat", AR: "Province", CA: "Province ou territoire" })[country] ?? "État",
-    postcode: () => "Code postal",
   },
   pick: {
     search: "Rechercher",
@@ -114,6 +108,7 @@ export const french: UiTexts = {
       "Elle disparaît pour toutes les personnes qui l'utilisent. Ce qu'elle montre reste.",
     deleteViewConfirm: "La supprimer",
     filter: "Filtrer",
+    all: "Tout",
     removeFilter: (filter) => `Retirer le filtre ${filter}`,
     from: (label) => `${label} à partir de`,
     to: (label) => `${label} jusqu'à`,

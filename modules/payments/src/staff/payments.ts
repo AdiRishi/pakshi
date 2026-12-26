@@ -1,6 +1,7 @@
+import { write } from "@repo/definition/texts";
 import { decimalsOf, readDecimal } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
-import { Call, staffRefusal } from "@repo/module/runtime";
+import { Call, staffReader, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
@@ -8,23 +9,12 @@ import { recordFor, type Refund } from "../books/rows.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { providerTitle } from "../providers.ts";
 import { totalOf } from "../rules/money.ts";
-import { causeWords } from "../sentences.ts";
+import { sayCause } from "../sentences.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { alertsAbout } from "./alerts.ts";
-import {
-  accountOfBuyer,
-  contains,
-  isBill,
-  pageSize,
-  paymentLines,
-  storyOf,
-  theirLanguage,
-} from "./lines.ts";
+import { accountOfBuyer, contains, isBill, pageSize, paymentLines, storyOf } from "./lines.ts";
 
-export const missing = () =>
-  staffRefusal("not_found", {
-    en: "This isn't here any more.",
-    fr: "Cela n'existe plus.",
-  });
+export const missing = () => staffRefusal("not_found", forStaff.said("gone"));
 
 /** Finds "£12.50" and "12,50 EUR" in the currencies of the site. */
 const costs = Effect.fnUntraced(function* (typed: string) {
@@ -78,7 +68,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"mone
   const { currency, credit, creates, opens, metadata, paidBy } = payment;
   const [line] = yield* paymentLines([payment]);
   if (!line) return yield* missing();
-  const language = yield* theirLanguage;
+  const theirs = yield* staffReader;
   const left = (yield* holdings([id])).get(id) ?? [];
   const attempt = yield* attempts.one(paidBy);
   const refunds = yield* allRefunds.find(
@@ -101,7 +91,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: StaffInput<"mone
       id: one.id,
       amount: wireMoney(one.amount, one.currency),
       state: isWon(one) ? ("won" as const) : one.state,
-      why: causeWords(one.cause)[language],
+      why: write(sayCause(one.cause), theirs),
       at: one.createdAt,
     })),
     alerts: yield* alertsAbout(sql`a.payment_id = ${id}`),

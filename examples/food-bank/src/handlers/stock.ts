@@ -6,6 +6,7 @@ import { site } from "../site";
 
 site.action("lots", "write-off", {
   label: "Thrown away",
+  needs: "lots.edit",
   when: { left: { gt: 0 } },
   confirm: "What is left of it no longer counts as stock.",
   async run({ record }) {
@@ -16,6 +17,7 @@ site.action("lots", "write-off", {
 
 site.report("shelves", {
   label: "What is on the shelves",
+  needs: "lots.read",
   help: "Food past its date isn't counted.",
   columns: {
     shelf: field.text(),
@@ -40,6 +42,7 @@ site.report("shelves", {
 
 site.report("use-soon", {
   label: "Use within ten days",
+  needs: "lots.read",
   help: "Also what is past its date. Press Thrown away on it under Stock.",
   columns: {
     useBy: field.date({ label: "Use by" }),

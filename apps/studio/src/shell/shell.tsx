@@ -6,7 +6,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { meQuery, type Me } from "../api.ts";
-import { Website } from "../components/website.tsx";
+import { Anchor } from "../components/anchor.tsx";
 import { useWords } from "../i18n/words.ts";
 import { inStaffWords } from "../shop/labels.ts";
 import { Account } from "./account.tsx";
@@ -72,7 +72,7 @@ function Opened() {
       home={<Link to="/" />}
       site={
         <span className="text-muted-foreground flex items-center gap-1 pointer-coarse:[&_a]:py-3">
-          <TextLink link={<Website to={address} />}>{openWebsite}</TextLink>
+          <TextLink link={<Anchor href={address} target="_blank" />}>{openWebsite}</TextLink>
           <ExternalLink aria-hidden className="size-3.5" />
         </span>
       }

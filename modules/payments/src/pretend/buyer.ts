@@ -1,3 +1,4 @@
+import { readerOf } from "@repo/definition/texts";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -5,6 +6,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
 import { confirm } from "../page/confirm.ts";
+import { languageOf } from "../page/look.ts";
 import { offerFor, textOf } from "../page/offer.ts";
 import { startRefund } from "../refunding/refund.ts";
 import { settle } from "../settling/settle.ts";
@@ -60,7 +62,7 @@ const agree = Effect.fnUntraced(function* (payment: Payment, outcome: Outcome) {
     email,
     name: null,
     beside: "keep",
-    language: { tag: "en", texts: "en" },
+    language: yield* languageOf(payment, readerOf("en", {})),
   });
   if (next === "gone") return yield* missing("Somebody else has the place, so nobody can pay.");
   if (next !== "provider" || !("entrance" in way)) return;

@@ -2,11 +2,12 @@ import * as Schema from "effect/Schema";
 
 import type { FieldDefinition, Fields } from "./fields/fields.ts";
 import { acceptedFormats, refuseFormat } from "./site/format.ts";
-import { areas, permissions } from "./site/permissions.ts";
+import type { Needs, Permission } from "./site/permissions.ts";
 import type { CollectionDefinition, Handlers, SiteDefinition } from "./site/site.ts";
-import type { OutgoingEmail } from "./wire/email.ts";
+import type { Said, SiteTexts, Value } from "./texts/said.ts";
+import type { EmailPart, OutgoingEmail } from "./wire/email.ts";
 import type { SitePaymentProvider } from "./wire/payment-provider.ts";
-import { WireDate, WireImage, WireMoney, WireText } from "./wire/wire-schema.ts";
+import { StaffMoney, WireDate, WireImage, WireMoney, WireText } from "./wire/wire-schema.ts";
 
 const optional = Schema.optionalKey;
 const Name = Schema.NonEmptyString;
@@ -14,21 +15,61 @@ const Names = Schema.Array(Name);
 const Path = Schema.String.check(Schema.isStartingWith("/"));
 const Where = Schema.Record(Schema.String, Schema.Json);
 
-export const AreaSchema = Schema.Literals(areas);
-export const StaffRightsSchema = Schema.Struct({
-  areas: Schema.Array(AreaSchema),
+const Several = Schema.Array(Schema.suspend((): Schema.Codec<Said> => SaidSchema));
+const ValueSchema: Schema.Codec<Value> = Schema.Union([
+  Schema.Finite,
+  Schema.Struct({ minor: Schema.Int, currency: Name }),
+  Schema.Struct({ day: Schema.Finite, timeZone: Name }),
+  Schema.Struct({ moment: Schema.Finite, timeZone: Name }),
+  Schema.Struct({ languages: Names }),
+  Schema.Struct({ all: Several }),
+  Schema.Struct({ oneOf: Several }),
+  Schema.suspend((): Schema.Codec<Said> => SaidSchema),
+]);
+/** What Pakshi says to somebody, before it is in any language. */
+export const SaidSchema: Schema.Codec<Said> = Schema.Union([
+  Schema.String,
+  Schema.Struct({
+    key: Schema.String,
+    values: optional(Schema.Record(Schema.String, ValueSchema)),
+  }),
+  Schema.Struct({ lines: Several }),
+  Several,
+]);
+
+// SAFETY: `checkTexts` says in sentences what is wrong with them, before a release is prepared. A
+// schema would refuse the same with an error that nobody can use.
+export const SiteTextsSchema = Schema.Record(Name, Schema.Json) as Schema.Codec<SiteTexts>;
+
+export const PermissionSchema: Schema.Codec<Permission> = Schema.TemplateLiteral([
+  Schema.String,
+  ".",
+  Schema.String,
+]);
+const NeedsSchema: Schema.Codec<Needs> = Schema.Union([
+  Schema.Literal("any staff"),
+  PermissionSchema,
+  Schema.Array(PermissionSchema),
+]);
+export const PressedBySchema = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  button: Schema.NullOr(Schema.String),
+  permissions: Schema.Array(PermissionSchema),
   hasAuthenticator: Schema.Boolean,
   passedSecondStep: Schema.Boolean,
 });
 
+const May = Schema.Literals(["edit", "read", "hidden"]);
 const named = { label: optional(Schema.String), renamedFrom: optional(Name) };
 const common = {
   ...named,
   help: optional(Schema.String),
   optional: optional(Schema.Boolean),
   private: optional(Schema.Boolean),
-  readOnly: optional(Schema.Boolean),
-  changeNeeds: optional(AreaSchema),
+  staff: optional(May),
+  visitor: optional(May),
+  changeNeeds: optional(PermissionSchema),
 };
 const translated = { translated: optional(Schema.Boolean) };
 
@@ -100,7 +141,7 @@ const Capacity = Schema.Struct({
   per: optional(Names),
   during: optional(Schema.Tuple([Name, Name])),
   counts: optional(Name),
-  when: optional(Where),
+  where: optional(Where),
 });
 
 const Collection: Schema.Codec<CollectionDefinition> = Schema.Struct({
@@ -113,9 +154,9 @@ const Collection: Schema.Codec<CollectionDefinition> = Schema.Struct({
   unique: optional(Schema.Array(Names)),
   indexes: optional(Schema.Array(Names)),
   owned: optional(Schema.Boolean),
-  whenAccountDeleted: optional(Schema.Literals(["refuse", "refuseIfUsed"])),
-  staff: optional(Schema.Literals(["edit", "read", "hidden"])),
-  waiting: optional(Where),
+  whenAccountDeleted: optional(Schema.Literals(["delete", "keep", "refuse", "refuseIfUsed"])),
+  staff: optional(May),
+  todo: optional(Where),
   staffQuestions: optional(Schema.Boolean),
   notify: optional(Schema.Union([Schema.Literal("staff"), Names])),
 });
@@ -130,8 +171,7 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
       label: Schema.String,
       confirm: optional(Schema.String),
       when: optional(Where),
-      dealsWithIt: optional(Schema.Boolean),
-      needs: optional(Schema.Literals(permissions)),
+      needs: NeedsSchema,
       input: FieldsSchema,
     }),
   ),
@@ -140,7 +180,7 @@ const HandlersSchema: Schema.Codec<Handlers> = Schema.Struct({
       name: Name,
       label: Schema.String,
       help: optional(Schema.String),
-      needs: optional(AreaSchema),
+      needs: NeedsSchema,
       columns: FieldsSchema,
     }),
   ),
@@ -168,7 +208,28 @@ const PaymentProvider: Schema.Codec<SitePaymentProvider> = Schema.Struct({
 });
 
 export { describeIssue, strictly } from "./strictly.ts";
-export { WireDate, WireImage, WireMoney, WireText };
+export { StaffMoney, WireDate, WireImage, WireMoney, WireText };
+
+const EmailRow = Schema.Tuple([Schema.String, Schema.String]);
+const EmailLink = Schema.Struct({ label: Schema.String, url: Schema.String });
+export const EmailPartSchema: Schema.Codec<EmailPart> = Schema.Union([
+  Schema.Struct({ heading: Schema.String }),
+  Schema.Struct({
+    text: Schema.Union([
+      Schema.String,
+      Schema.Array(Schema.Union([Schema.String, Schema.Struct({ address: Schema.String })])),
+    ]),
+  }),
+  Schema.Struct({ small: Schema.String }),
+  Schema.Struct({ button: EmailLink }),
+  Schema.Struct({ link: EmailLink }),
+  Schema.Struct({ code: Schema.String }),
+  Schema.Struct({
+    things: Schema.Array(Schema.Struct({ title: Schema.String, detail: optional(Schema.String) })),
+  }),
+  Schema.Struct({ table: Schema.Array(EmailRow), total: optional(EmailRow) }),
+  Schema.Struct({ facts: Schema.Array(EmailRow) }),
+]);
 
 export const OutgoingEmailSchema: Schema.Codec<OutgoingEmail> = Schema.Struct({
   id: Schema.String,
@@ -234,7 +295,26 @@ export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct(
       }),
     ),
   }),
+  look: optional(
+    Schema.Struct({
+      background: optional(Schema.String),
+      foreground: optional(Schema.String),
+      muted: optional(Schema.String),
+      mutedForeground: optional(Schema.String),
+      primary: optional(Schema.String),
+      primaryForeground: optional(Schema.String),
+      border: optional(Schema.String),
+      radius: optional(Schema.String),
+      font: optional(Schema.String),
+      headingFont: optional(Schema.String),
+    }),
+  ),
   secrets: Names,
+  texts: optional(SiteTextsSchema),
+  permissions: optional(Schema.Record(Name, Name)),
+  roles: optional(
+    Schema.Record(Name, Schema.Struct({ label: Name, can: Schema.Array(PermissionSchema) })),
+  ),
   extensionEvents: optional(
     Schema.Record(Name, Schema.Struct({ extension: Name, fields: FieldsSchema })),
   ),

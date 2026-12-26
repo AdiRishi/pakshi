@@ -1,13 +1,20 @@
 import type { Json } from "@repo/definition/wire";
-import { readGiven, refuseProblems, storedOr, type Stored, type Values } from "@repo/fields";
+import {
+  checkLocked,
+  readGiven,
+  refuseProblems,
+  storedOr,
+  type Stored,
+  type Values,
+} from "@repo/fields";
 import { Call, Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { accountFields, type AccountFields } from "../fields/kinds.ts";
-import { checkLocked } from "../fields/locked.ts";
 import { StoredFields } from "../fields/values.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { nameField, splitName, useFiles } from "./create.ts";
 import { describeRow, findById, noAccount, versionOf, type AccountRow } from "./rows.ts";
 
@@ -90,15 +97,12 @@ export const updateAccount = Effect.fnUntraced(function* (
     id,
     Effect.fnUntraced(function* (before) {
       if (version !== undefined && version !== (yield* versionOf(before)))
-        return yield* staffRefusal("condition", {
-          en: "This account has changed in the meantime. Open it again to see how.",
-          fr: "Ce compte a changé entre-temps. Ouvrez-le à nouveau pour voir.",
-        });
+        return yield* staffRefusal("condition", forStaff.said("person.changed"));
       const sums = yield* readGiven(fields, addTo(fields, before.fields, added));
       yield* refuseProblems("accounts", sums.problems);
       const given = splitName(stored);
       const next = { ...before.fields, ...given.fields, ...sums.stored };
-      yield* checkLocked(before.fields, next);
+      yield* checkLocked(accountFields((yield* Call).release.definition), before.fields, next);
       return { name: "name" in changes ? given.name : before.name, fields: next };
     }),
   );

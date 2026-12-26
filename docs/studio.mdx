@@ -11,9 +11,12 @@ Studio speaks English and French. Each member of staff chooses the language in "
 
 The menu shows the pages that the site has and that the role of a person includes. Studio shortens a long menu by putting the lists that nobody has to answer under "Day to day". "Find" (Ctrl+K, or Command+K on a Mac) finds a page, a person, an order, a payment or an entry from everywhere.
 
-- **Home:** what waits for somebody, such as orders to pack, what failed, and what goes online next. A shop also has its sales here and what runs out, and before its first order the steps until it can sell. A [`single()`](./content.mdx#rules-that-cost-people-time) that the pages need and that nobody has published is here too. For records, [`waiting`](./records.mdx#say-what-waits-for-staff) says which ones need a person.
+- **Home:** what waits for somebody, such as orders to pack, what failed, and what goes online next. A shop also has its sales here and what runs out, and before its first order the steps until it can sell. A [`single()`](./content.mdx#rules-that-cost-people-time) that the pages need and that nobody has published is here too. For records, [`todo`](./records.mdx#say-what-waits-for-staff) says which ones need a person.
 - **Content:** drafts, preview, publishing, scheduling, versions, and the title and picture for search engines
-- **Records and form answers:** a list with filters and search, changing and adding, an export, and deleted ones for 30 days
+- **Lists of content:** the same table as for records, with where each entry stands. Above it stand the drafts, what has changes that visitors don't see, what is planned, and for each language what is online elsewhere and missing there.
+- **Records:** a table with search, filters for each kind of field and the columns that somebody chooses, one page for each to change it, an export, and deleted ones for 30 days. What the table shows is in its address, so staff can send it to a colleague.
+- **Something on a day:** "Repeat every week" copies a record or an entry of the website to the same day of the next weeks, without the days that somebody leaves out. If it has several dates, such as a day and a date of birth, they choose the one that moves.
+- **Answers of a form:** the same table, with one answer beside it. With [`staffQuestions`](./forms.mdx#rules-that-cost-people-time), its settings have the questions.
 - **Recordings and videos:** they play on the page of a record, and from the list if the field has [`types`](./files.mdx#show-them) such as `"audio/mpeg"`. So a teacher hears the homework of a week without opening a page for each.
 - **Accounts:** who they are, adding and inviting people, changing their details, and giving access to something
 - **Payments:** finding what somebody paid, refunds of all or a part, open bills with their link, subscriptions, a file for the bookkeeper, and whether the payment provider works. A record and an account show what was paid for them.
@@ -21,18 +24,54 @@ The menu shows the pages that the site has and that the role of a person include
 - **Reports:** those that you write, with a download
 - **Settings:** whether people can pay, the prices of delivery, who gets emails, the team with its roles, and what the code says about the website. Each line says how it is now. A manager finds the prices of delivery here, and the rest is for owners.
 
+## Who may do what
+
+Each member of staff has one role, and a role is a list of permissions. Owners invite people and give them a role in **Settings**, under **Team**. Under **Roles** they change what a role may do, or make a new one from one that is there. They tick sentences such as "Pack and send orders", and the menu that the role gets stands beside them. A change counts at once. What somebody can't do isn't in their Studio.
+
+These roles are there from the start, if the site has what they are for:
+
 | Role | Can do |
 | --- | --- |
 | Owner | Everything, also the team and the settings |
-| Manager | Content, records, messages, accounts, money and the whole shop |
-| Editor | Content, products and stock |
-| Helper | Records, messages, accounts and orders. No money goes back. |
+| Manager | Everything except change the team and the settings |
+| Packer, with a shop | Pack and send orders, see products and count their stock. No amounts. |
+| Editor | Write and publish content and products. No amounts, no records and no messages. |
+| Writer | The same as an editor, as drafts that somebody else publishes |
+| Bookkeeper, with payments | See payments and orders, and change nothing |
 
-A button or a report of yours can [ask for more](#who-may-press-a-button). There are no finer permissions. For people who may see only a part, such as volunteers who see only today, use [accounts with a flag and a page of your own](./accounts.mdx#helpers-who-may-see-only-a-part). To give money back, staff need a code from an authenticator app on their phone. They set it up in "Your account".
+Add roles of your own in `src/site.ts`, as with `teacher` here:
+
+```ts title="src/site.ts"
+import { defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Mill Street Music School",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    lessons: records({ fields: { pupil: field.text(), notes: field.text({ multiline: true }) } }),
+  },
+  permissions: { "exams.mark": "Give marks in exams" },
+  roles: {
+    teacher: { label: "Teacher", can: ["lessons.edit", "exams.mark"] },
+  },
+});
+```
+
+- **The name of a permission is a collection and a verb:** `lessons.read` and `lessons.edit`, and `news.publish` for content. `website.read`, `website.edit` and `website.publish` are all content together, also what you add later.
+- **Pakshi's own parts have these:** `people.read` and `.edit`, `payments.read`, `.record` and `.refund`, `orders.read`, `.fulfil` and `.edit`, `products.read`, `.edit` and `.publish`, `prices.edit`, `stock.edit`, `activity.read` and `settings.edit`. Only an owner has `staff.edit`, for the team and its roles.
+- **Some come with others.** Whoever has `lessons.edit` has `lessons.read` too. `stock.edit` comes with `products.read`, because the page for stock lists the products.
+- **Without `payments.read` somebody sees no amount,** in orders, records, reports and downloads. A text that names an amount still shows it. A site without `payments` shows its prices to all staff.
+- **Whoever can edit a product changes its prices only with `prices.edit`.** Without it they still write texts, add sizes and choose pictures. A new size then has no price until somebody else writes it, and a size that has a price stays.
+- **A collection that you take out of the site leaves the roles too.** An owner sees in Studio which roles lost something. If a collection with that name comes back, also through a rollback, the owner has to add it to the role again. A role that nobody changed in Studio always has what your code says.
+- **`permissions` adds names of your own** for your buttons and reports. The text is what an owner reads who composes a role.
+- **There are no permissions for single records.** For people who may see only a part, such as volunteers who see only today, use [accounts with a flag and a page of your own](./accounts.mdx#helpers-who-may-see-only-a-part).
+
+Giving money back asks for a code from an authenticator app each time. So does changing a role, inviting an owner, and making a link for a colleague who forgot their password. Staff connect the app under **Your account**. Each code works once. After ten wrong codes Pakshi refuses all codes of this person for 15 minutes, and tells them by email that somebody may have their session.
 
 ## What staff read
 
-- **The name of a record** in lists, links and emails is its first text that is required. So put `name` or `title` before other required texts. A record without one has the name of what its first required `field.reference` points at: a row of stock is called "Tinned tomatoes", like its food. After that comes its first optional text, and then its first date, amount or choice, such as "Tue, 29 Dec, 5:00 pm". A long text with `multiline: true` is never the name while there is something shorter. Search in Studio finds a record by this name too.
+- **The name of a record** in lists, links and emails is its first text that is required. So put `name` or `title` before other required texts. A record without one has the name of what its first required `field.reference` points at: a row of stock is called "Tinned tomatoes", like its food. After that comes its first optional text, and then its first date, number or choice, such as "Tue, 29 Dec, 5:00 pm". A long text with `multiline: true` is never the name while there is something shorter. Search in Studio finds a record by this name too.
 - **Fields, collections, blocks and buttons** have the `label` that you wrote, or else their name in words: `openHours` becomes "Open hours".
 - **A refusal**, such as a full class, uses the same labels: `There isn't enough room in Guests for this "Table"`.
 
@@ -67,7 +106,7 @@ export const site = defineSite({
         classId: field.reference({ to: "classes", label: "Class" }),
         name: field.text(),
         email: field.text({ format: "email" }),
-        came: field.boolean({ readOnly: true }),
+        came: field.boolean({ staff: "read" }),
       },
       capacity: { max: { classId: "places" } },
     }),
@@ -82,6 +121,7 @@ import { site } from "../site";
 
 site.action("bookings", "came", {
   label: "They are here",
+  needs: "bookings.edit",
   when: { came: false },
   async run({ record }) {
     await site.data.bookings.update(record.id, { came: true });
@@ -91,6 +131,7 @@ site.action("bookings", "came", {
 
 site.action("bookings", "move", {
   label: "Move to another class",
+  needs: "bookings.edit",
   input: { classId: field.reference({ to: "classes", label: "To which class?" }) },
   async run({ record, input }) {
     await site.data.bookings.update(record.id, input);
@@ -106,7 +147,7 @@ site.action("bookings", "move", {
 
 site.action("bookings", "cancel", {
   label: "Cancel and give the money back",
-  needs: "refunds",
+  needs: "payments.refund",
   confirm: "Their place goes to someone else.",
   async run({ record }) {
     await site.payments.refund({ bookings: record.id });
@@ -119,25 +160,27 @@ site.action("bookings", "cancel", {
 - `input` asks staff for something first, with the same fields as `data`.
 - `confirm` is what they agree to first.
 - `needs` says [who may press it](#who-may-press-a-button).
-- `dealsWithIt: true` is for a button on a form. When it has worked, the message [counts as dealt with](./forms.mdx#a-button-that-deals-with-a-message).
 - Staff read the text that `run` returns. If a [refusal](./records.mdx#refusals) stops it, they read why, such as that the class is full. You don't have to catch it.
 
 `staff` in the call says who pressed. A button belongs to one record. For something about many, such as "remind everybody", put it on the record that they belong to, here on the class.
 
 ### Who may press a button
 
-Everybody who sees the record can press its buttons, unless you say more in `needs`:
+The code of a button has the rights of the business, so it can change what whoever pressed can't change in Studio. That is why each button says in `needs` who may press it. They also have to see the record.
 
 | `needs` | Who can press it |
 | --- | --- |
-| nothing | Whoever sees the record. For content that is owners, managers and editors, and for records owners, managers and helpers. |
-| `"money"` | Owners and managers |
-| `"refunds"` | Owners and managers who signed in with a code from their authenticator app |
-| `"team"` or `"settings"` | Owners |
+| `"bookings.edit"` | Whoever may change bookings |
+| `["bookings.edit", "payments.read"]` | Whoever has both |
+| `"payments.refund"` | Whoever may give money back. It asks for a code from their authenticator app each time. |
+| `"staff.edit"` | Owners |
+| `"any staff"` | Whoever sees the record |
 
 Studio hides the button from everybody else, and Pakshi checks it again when somebody presses it.
 
-**Write `needs: "refunds"` on every button that gives money back.** Pakshi also checks each `site.payments.refund` that the code of a button asks for, whatever the button says, and refuses it if whoever pressed may not give money back in Studio. A workflow that a button starts is still theirs, so its refunds are checked in the same way, by what they could do when they pressed. Without `needs`, a helper sees the button, and is stopped only after your code has done everything before the refund. A workflow is then lost for good: it keeps the rights of whoever started it, so trying it again is refused too, and pressing the button again starts nothing with the same `id`. Studio tells staff why, and somebody who may give money back does it under **Payments**.
+`staff.can("payments.read")` in the call tells whether they have another permission, for a detail that not everybody who may press should get.
+
+**Write `needs: "payments.refund"` on every button that gives money back.** Studio then hides it from everybody who may not, and asks for the code from the authenticator app before your code runs. Without it, Pakshi refuses each `site.payments.refund` in the code of the button, also when an owner pressed it, because by then it is too late to ask for a code. The refusal tells staff to give the money back under **Payments**, and the log tells you what the button lacks. A workflow that a button starts is still theirs, so its refunds follow the same rule.
 
 An event, a job and a page for visitors have nobody of the staff behind them. A refund there is up to your code alone.
 
@@ -153,6 +196,7 @@ import { site } from "../site";
 site.report("next-classes", {
   label: "Next classes",
   help: "How full they are, and what they bring in.",
+  needs: "bookings.read",
   columns: {
     title: field.text({ label: "Class" }),
     starts: field.datetime(),
@@ -177,14 +221,14 @@ site.report("next-classes", {
 });
 ```
 
-Everybody who sees records also sees your reports. For one with sums that only owners and managers should see, write `needs: "money"`. `"content"` shows it to whoever writes content, and `"team"` only to owners.
+`needs` says who sees the report, with [the same names as for a button](#who-may-press-a-button). Whoever lacks `payments.read` sees it without its amounts. For a report that is only about sums, write `needs: "payments.read"`.
 
 It shows up to 1,000 rows. **Download** gives all of them as a file for Excel, which staff can send to somebody without Studio, such as a caterer. The columns have their labels, and an amount is a number with its currency in the heading.
 
 ## Rules that cost people time
 
 - **Write `label` and `help` for people who never see the code.** Without a `label`, Studio makes one out of the name.
-- **Staff can edit records directly,** and no code of yours runs then. Set `readOnly: true` on a field that only a button may change, or `staff: "read"` on the whole collection. The page of such a record then leaves out what is empty.
+- **Staff can edit records directly,** and no code of yours runs then. Set `staff: "read"` on a field that only a button may change, or on the whole collection. The page of such a record then leaves out what is empty.
 - **Work that can fail halfway goes in the right order.** Do first what may be repeated, and save last, so that the button is still there.
 - **`record` has the private fields too.** It is for staff.
 
@@ -193,6 +237,8 @@ It shows up to 1,000 rows. **Download** gives all of them as a file for Excel, w
 | Message | What to do |
 | --- | --- |
 | `There are two of the action "bookings.move"` | Give one of them another name. |
-| `Your role doesn't include this` | Whoever pressed the button may not give money back. Add `needs: "refunds"`, so that they don't see it. |
+| `This button can't give money back` | Add `needs: "payments.refund"` to the button. |
+| `needs of the button move has "booking.edit", and this site has no such permission` | Use the name of the collection, as in `"bookings.edit"`. |
+| `"orders" is the name of a part of Pakshi` | A collection can't have the name of one of Pakshi's parts, because their permissions would be the same. Choose another one. |
 | `There is no "date" to filter by` | `when` uses the fields of the collection. |
-| `Staff can't fill in came when they add a record` | A `readOnly` field needs a default, `optional: true`, or `staff: "read"` on the collection. |
+| `Staff can't fill in came when they add a record` | A field with `staff: "read"` or `"hidden"` needs a default, `optional: true`, or `staff: "read"` on the collection. |

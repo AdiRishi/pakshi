@@ -13,7 +13,7 @@ const siteOf = (
   collections: SiteDefinition["collections"],
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 1,
+  format: 4,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en-GB"],
@@ -55,9 +55,44 @@ const records = (fields: CollectionDefinition["fields"]): CollectionDefinition =
 });
 it.each<[string, SiteDefinition, string]>([
   [
+    "a collection with the name of a part of Pakshi",
+    siteOf({ orders: records({ size: text }) }),
+    '"orders" is the name of a part of Pakshi, and its permissions would be taken for that part\'s. Choose another name for this collection.',
+  ],
+  [
+    "a role with a permission that isn't there",
+    siteOf(
+      { shirts: records({ size: text }) },
+      { roles: { helper: { label: "Helper", can: ["shirt.edit"] } } },
+    ),
+    'roles.helper has "shirt.edit", and this site has no such permission. Write a collection or a part of Pakshi and what they may do there, as in "shirts.edit".',
+  ],
+  [
+    "a role with the team, which only an owner has",
+    siteOf(
+      { shirts: records({ size: text }) },
+      { roles: { helper: { label: "Helper", can: ["shirts.edit", "staff.edit"] } } },
+    ),
+    'roles.helper has "staff.edit", and only an owner has it. Remove it.',
+  ],
+  [
     "a rule for accounts on a record",
-    siteOf({ shirts: records({ size: { kind: "text", changeNeeds: "team" } }) }),
+    siteOf({ shirts: records({ size: { kind: "text", changeNeeds: "staff.edit" } }) }),
     "shirts.size has changeNeeds, and only a field of accounts can. Remove it.",
+  ],
+  [
+    "a field of content that staff couldn't write, though only they write content",
+    siteOf({ news: { made: "content", fields: { score: { kind: "number", staff: "hidden" } } } }),
+    'news.score has staff: "hidden", and only staff write this, so nobody could fill it in. Keep it in a collection made with records().',
+  ],
+  [
+    "a value in a list that staff would lose when they save the list",
+    siteOf({
+      shirts: records({
+        sizes: { kind: "list", fields: { name: text, cost: { kind: "number", staff: "hidden" } } },
+      }),
+    }),
+    "shirts.sizes.cost is hidden from staff inside a list, and staff save that as a whole, so its value would be lost. Put the field beside it.",
   ],
   [
     "a new field with the name that another one had",
@@ -83,8 +118,8 @@ it.each<[string, SiteDefinition, string]>([
   ],
   [
     "records that all wait for staff",
-    siteOf({ parcels: { ...records({ name: text }), waiting: {} } }),
-    `The waiting of parcels is empty, so every record would wait for staff forever. Name what is still to be done, as in waiting: { status: "New" }.`,
+    siteOf({ parcels: { ...records({ name: text }), todo: {} } }),
+    `The todo of parcels is empty, so staff would have something to do with every record forever. Name what is still to be done, as in todo: { status: "New" }.`,
   ],
   [
     "a reference to nothing",

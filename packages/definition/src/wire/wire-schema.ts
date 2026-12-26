@@ -1,11 +1,20 @@
 import * as Schema from "effect/Schema";
 
-import type { WireMoney as Money } from "./wire.ts";
+import type { HiddenMoney, WireMoney as Money } from "./wire.ts";
 
 /** An amount in the currency's smallest unit, as it crosses between the two Workers. */
 export const WireMoney: Schema.Codec<Money> = Schema.Struct({
   $money: Schema.Tuple([Schema.Int, Schema.NonEmptyString]),
 });
+
+/**
+ * An amount in an answer to staff. The Runtime hides it from whoever lacks "payments.read", in every
+ * answer, so an operation that they can ask for has this type in its output.
+ */
+export const StaffMoney: Schema.Codec<Money | HiddenMoney> = Schema.Union([
+  WireMoney,
+  Schema.Struct({ $money: Schema.Null }),
+]);
 
 export const WireDate = Schema.Struct({ $date: Schema.String });
 

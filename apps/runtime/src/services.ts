@@ -9,7 +9,7 @@ import {
 } from "@repo/accounts/runtime";
 import { orRefuse, Records } from "@repo/data";
 import { dataLayer } from "@repo/data/runtime";
-import { emailLayer } from "@repo/email/runtime";
+import { emailServiceLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
 import { attentionLayer, SiteLayer } from "@repo/kernel";
 import {
@@ -158,7 +158,7 @@ export const servicesOf = (bound: Bound, storage: SiteStorage) => {
     ),
     Layer.provideMerge(signedInLayer),
     Layer.provideMerge(
-      Layer.mergeAll(emailLayer, filesLayer({ bucket: FILES, images: IMAGES, secret: key })),
+      Layer.mergeAll(emailServiceLayer, filesLayer({ bucket: FILES, images: IMAGES, secret: key })),
     ),
     Layer.provideMerge(Layer.mergeAll(delivery(bound), staffAddressesServiceLayer)),
     Layer.provideMerge(kernelOf(bound, storage)),

@@ -7,7 +7,7 @@ import { entryCalls } from "./staff/entries.ts";
 import { recordCalls } from "./staff/records.ts";
 import { siteCalls } from "./staff/site.ts";
 
-/** What Studio can ask about the site and its data. Each call says which area it needs. */
+/** What Studio can ask about the site and its data. Each call says what it needs. */
 export const DataStaffCalls = calls(...siteCalls, ...entryCalls, ...contentCalls, ...recordCalls);
 
 type StaffCall = RpcGroup.Rpcs<typeof DataStaffCalls>;

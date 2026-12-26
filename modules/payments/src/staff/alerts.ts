@@ -1,4 +1,5 @@
-import { Database, type FindAttention } from "@repo/module/runtime";
+import { write } from "@repo/definition/texts";
+import { Database, type FindAttention, staffReader } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -9,9 +10,10 @@ import { together } from "../books/change.ts";
 import { Alert } from "../books/story.ts";
 import type { Alerts, StaffInput } from "../contract/staff.ts";
 import { decideTaken } from "../refunding/decide.ts";
-import { alertWords } from "../sentences.ts";
+import { sayAlert } from "../sentences.ts";
 import { siteTimeZone } from "../site.ts";
-import { staffName, stillGoingBack, theirLanguage } from "./lines.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { staffName, stillGoingBack } from "./lines.ts";
 
 const Row = Schema.Struct({
   about: Schema.String,
@@ -44,12 +46,12 @@ export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: St
 });
 
 export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object>) {
-  const language = yield* theirLanguage;
+  const theirs = yield* staffReader;
   const timeZone = yield* siteTimeZone;
   const alerts = yield* openAlerts(50, about);
   return alerts.map(({ alert, ...row }) => ({
     ...row,
-    words: alertWords(alert, timeZone)[language],
+    words: write(sayAlert(alert, timeZone), theirs),
     refund: alert && "refund" in alert ? alert.refund : null,
     wantsDecision: alert?._tag === "taken_back" || alert?._tag === "won_back",
     asksWhichRefund: alert?._tag === "which_refund",
@@ -73,10 +75,10 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
   const timeZone = yield* siteTimeZone;
   const alerts = yield* openAlerts(10);
   return alerts.map(({ alert, title, at, payment, subscription }) => ({
-    area: "money",
+    needs: "payments.record",
     section: "problem",
-    title: title ?? { en: "Payments", fr: "Paiements" },
-    detail: alertWords(alert, timeZone),
+    title: title ?? forStaff.said("payments"),
+    detail: sayAlert(alert, timeZone),
     count: null,
     at,
     by: null,

@@ -5,7 +5,7 @@ import type { HttpClientRequest } from "effect/http/HttpClientRequest";
 import * as Schema from "effect/Schema";
 
 import { ProviderUnclear } from "../provider/errors.ts";
-import { forStaff } from "./for-staff.ts";
+import { hideSecrets } from "./hide-secrets.ts";
 
 /** Long enough for a bank that asks another bank. */
 export const patience = "25 seconds";
@@ -39,7 +39,7 @@ export const ask = Effect.fn("Provider.ask")(
     if (status === 401) return yield* unclear("did not accept the key.", true);
     if (status === 403)
       return yield* unclear(
-        `did not let this key do it. ${forStaff(reasonIn(text) ?? "")}`.trim(),
+        `did not let this key do it. ${hideSecrets(reasonIn(text) ?? "")}`.trim(),
         true,
       );
     // 409 is a second question about something that the first one is still changing.

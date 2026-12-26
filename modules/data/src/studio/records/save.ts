@@ -5,32 +5,39 @@ import * as Effect from "effect/Effect";
 
 import type { Row } from "../../contract/index.ts";
 import type { StaffInput } from "../../contract/staff.ts";
-import { markAsHandled, markAsNew } from "../../forms/handled.ts";
 import { orRefuse } from "../../refusals.ts";
 import { Collections } from "../../schema/collections.ts";
-import type { Collection } from "../../schema/layout.ts";
+import { forStaff } from "../../texts/staff/index.ts";
 import type { RecordName } from "../../writing/looking.ts";
 import { statementsFor } from "../../writing/statements.ts";
 import { write } from "../../writing/write.ts";
-import { findForRecords, mayDo } from "../find.ts";
+import { findForRecords, mayDo, type Found } from "../find.ts";
 import { recordAfter } from "./open.ts";
 
-/** Fields with `readOnly` belong to the site's code. */
-const refuseReadOnly = ({ name, fields }: Collection, values: Row) =>
+/**
+ * Refuses a value for a field that staff may not set. One that they only read is the site's own. One
+ * that the site hides from them is answered as the write answers a name that no field has, so that
+ * a guess learns nothing.
+ */
+const refuseTheSites = ({ whole, seen }: Found, values: Row) =>
   refuseProblems(
-    name,
+    whole.name,
     Object.keys(values).flatMap((given) => {
-      const field = fields.get(given)?.field;
-      return field && "readOnly" in field && field.readOnly
+      const field = seen.fields.get(given)?.field;
+      if (!field)
+        return whole.fields.has(given)
+          ? [problemAt(inside([], given, {}), { is: "other", what: "isn't a field." })]
+          : [];
+      return "staff" in field && field.staff === "read"
         ? [problemAt(inside([], given, field), { is: "other", what: "is set by the site itself." })]
         : [];
     }),
   );
 
 export const createRecord = Effect.fnUntraced(function* (input: StaffInput<"records.create">) {
-  const collection = yield* findForRecords(input.collection);
-  yield* mayDo(collection, "create");
-  yield* refuseReadOnly(collection, input.values);
+  const found = yield* findForRecords(input.collection);
+  yield* mayDo(found.whole, "create");
+  yield* refuseTheSites(found, input.values);
   yield* write({ changes: [{ change: "create", mine: false, ...input }] });
   return yield* recordAfter(input);
 });
@@ -39,21 +46,17 @@ export const changeRecord = Effect.fnUntraced(function* ({
   version,
   ...input
 }: StaffInput<"records.change">) {
-  const collection = yield* findForRecords(input.collection);
+  const found = yield* findForRecords(input.collection);
+  const collection = found.whole;
   yield* mayDo(collection, "change");
-  yield* refuseReadOnly(collection, input.values);
+  yield* refuseTheSites(found, input.values);
   yield* write({ changes: [{ change: "update", mine: false, ...input, if: { version } }] }).pipe(
     Effect.catchTag("Refusal", (refusal) =>
       Effect.fail(
         refusal.code === "condition"
-          ? staffRefusal(
-              "condition",
-              {
-                en: "Somebody else has changed this in the meantime. Open it again to see how.",
-                fr: "Quelqu'un d'autre l'a modifié entre-temps. Ouvrez-le à nouveau pour voir.",
-              },
-              { collection: collection.name },
-            )
+          ? staffRefusal("condition", forStaff.said("record.changed"), {
+              collection: collection.name,
+            })
           : refusal,
       ),
     ),
@@ -66,7 +69,7 @@ export const deleteRecord = Effect.fnUntraced(function* ({
   id,
   forever,
 }: StaffInput<"records.delete">) {
-  const collection = yield* findForRecords(name);
+  const { whole: collection } = yield* findForRecords(name);
   yield* mayDo(collection, "delete");
   yield* write({
     changes: [{ change: "delete", collection: name, mine: false, id, if: null, forever }],
@@ -77,7 +80,7 @@ export const deleteRecord = Effect.fnUntraced(function* ({
 /** Its place, and what no two records share, may belong to somebody else by now. */
 export const bringBackRecord = Effect.fnUntraced(function* ({ collection: name, id }: RecordName) {
   const { batch } = yield* Database;
-  const collection = yield* findForRecords(name);
+  const { whole: collection } = yield* findForRecords(name);
   yield* mayDo(collection, "delete");
   const target = { where: { text: "e.id = ?", values: [id] }, account: null };
   const statements = yield* statementsFor(
@@ -86,24 +89,5 @@ export const bringBackRecord = Effect.fnUntraced(function* ({ collection: name, 
     yield* Clock.currentTimeMillis,
   );
   yield* batch(statements).pipe(Effect.catchTag("RuleBroken", orRefuse));
-  return yield* recordAfter({ collection: name, id });
-});
-
-export const markHandled = Effect.fnUntraced(function* ({
-  collection: name,
-  id,
-  handled,
-}: StaffInput<"records.mark_handled">) {
-  const collection = yield* findForRecords(name);
-  if (collection.definition.made !== "form")
-    return yield* staffRefusal(
-      "invalid",
-      {
-        en: "Only what visitors sent with a form can be dealt with.",
-        fr: "Seul ce que les visiteurs ont envoyé par un formulaire peut être traité.",
-      },
-      { collection: name },
-    );
-  yield* (handled ? markAsHandled : markAsNew)(collection, id);
   return yield* recordAfter({ collection: name, id });
 });

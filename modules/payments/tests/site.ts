@@ -5,8 +5,8 @@ import type { DataCalls } from "@repo/data/contract";
 import { dataLayer, dataModule } from "@repo/data/runtime";
 import type { CollectionDefinition, SiteDefinition } from "@repo/definition";
 import type { WireMoney } from "@repo/definition/wire";
-import { Email, type NewEmail } from "@repo/email";
-import { Files } from "@repo/files";
+import { pretendEmail, type Written } from "@repo/email/pretend";
+import { noFiles } from "@repo/files/pretend";
 import type { OperationsOf } from "@repo/module/contract";
 import type { JobMessage } from "@repo/module/host";
 import { Call, Database, Refusal, type Staff } from "@repo/module/runtime";
@@ -51,7 +51,7 @@ const records = (
 ): CollectionDefinition => ({ made: "records", fields, ...more });
 
 export const definition: SiteDefinition = {
-  format: 1,
+  format: 4,
   name: "A school",
   timeZone: "Europe/London",
   languages: ["en-GB", "fr"],
@@ -68,7 +68,7 @@ export const definition: SiteDefinition = {
       stayId: { kind: "reference", to: "stays", whenDeleted: "delete" },
     }),
     lockers: records({ number: { kind: "number" } }, { unique: [["number"]] }),
-    horses: records({ name: text }, { owned: true }),
+    horses: records({ name: text }, { owned: true, whenAccountDeleted: "delete" }),
   },
   pages: {},
   secrets: [],
@@ -103,7 +103,7 @@ export const mira: Staff = {
   id: "mira",
   name: "Mira",
   email: "mira@school.example",
-  areas: ["money"],
+  permissions: ["payments.read", "payments.record", "payments.refund"],
   hasAuthenticator: false,
   passedSecondStep: false,
   language: "en",
@@ -132,7 +132,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
   const life = new Life();
   let account = "first";
-  const emails: NewEmail[] = [];
+  const emails: Written[] = [];
   const sent = new Set<string>();
 
   const people = Layer.effectContext(
@@ -160,26 +160,11 @@ export async function openSite({ definition: site = definition, bankIs }: Option
       );
     }),
   );
-  const noFiles = Layer.succeed(Files, {
-    save: () => Effect.die(new Error("Nobody uploads here.")),
-    readBytes: () => Effect.undefined,
-    readPart: () => Effect.undefined,
-    use: () => [],
-    forget: () => Effect.runSync(Effect.die(new Error("Nothing is deleted for good here."))),
-    forgetUnnamed: () => Effect.runSync(Effect.die(new Error("Nothing is deleted for good here."))),
-    erase: () => Effect.succeed([]),
-    usersOf: () => Effect.succeed([]),
-    describe: () => Effect.succeed(new Map()),
-  });
-  const inbox = Layer.succeed(Email, {
-    send: (email) =>
-      Effect.sync(() => {
-        life.check();
-        if (email.once !== undefined && sent.has(email.once)) return;
-        if (email.once !== undefined) sent.add(email.once);
-        emails.push(email);
-      }),
-    sendToStaff: () => Effect.die(new Error("Payments write to buyers only.")),
+  const inbox = pretendEmail((email) => {
+    life.check();
+    if (email.once !== undefined && sent.has(email.once)) return;
+    if (email.once !== undefined) sent.add(email.once);
+    emails.push(email);
   });
   const providers = Layer.effect(
     Providers,

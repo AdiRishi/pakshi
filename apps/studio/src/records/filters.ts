@@ -1,0 +1,83 @@
+import type { Filter, SavedView } from "@repo/ui";
+
+import { useWords } from "../i18n/words.ts";
+import { searchPeople, useFieldFilters, usePeriods } from "../lists/filters.ts";
+import { mainFilter } from "../lists/main-filter.ts";
+import type { Collection } from "../shell/site.ts";
+import { words } from "./words.ts";
+
+/** Everything that a list can be narrowed down by, except for what the lists above it say already. */
+export function useFilters(collection: Collection): readonly Filter[] {
+  const text = useWords(words);
+  const { past } = usePeriods();
+  const { owned, made } = collection;
+  const main = mainFilter(collection)?.[0];
+  const ofFields = useFieldFilters(collection, "records");
+  return [
+    ...ofFields.filter(({ name }) => name !== main),
+    ...(owned
+      ? [{ name: "accountId", label: text.belongsTo, kind: "pick", search: searchPeople } as const]
+      : []),
+    {
+      name: "createdAt",
+      label: made === "form" ? text.sent : text.added,
+      kind: "days",
+      presets: past,
+    },
+  ];
+}
+
+interface List extends SavedView {
+  /** What the server narrows it by, beside what somebody filters. */
+  readonly where: NonNullable<Collection["todo"]>;
+}
+
+/**
+ * The lists above the table, in the order of work: what waits, the other states, and all. The
+ * deleted ones are only there while somebody looks at them.
+ */
+export function useLists(
+  collection: Collection,
+  waitingCount: number | undefined,
+  isDeleted: boolean,
+): readonly List[] {
+  const text = useWords(words);
+  const { todo } = collection;
+  const [name, field] = mainFilter(collection) ?? [];
+  const waits = todo && name !== undefined ? todo[name] : undefined;
+  const states = field?.options.filter((option) => option !== waits) ?? [];
+  return [
+    ...(todo
+      ? [
+          {
+            id: "waiting",
+            name: field?.options.find((option) => option === waits) ?? text.waiting,
+            count: waitingCount || undefined,
+            empty: { title: text.waitingDone },
+            view: {},
+            where: todo,
+          },
+        ]
+      : []),
+    ...(name === undefined
+      ? []
+      : states.map((option) => ({
+          id: `is ${option}`,
+          name: option,
+          view: {},
+          where: { [name]: option },
+        }))),
+    { id: "all", name: text.all, view: {}, where: {} },
+    ...(isDeleted
+      ? [
+          {
+            id: "deleted",
+            name: text.deleted,
+            view: {},
+            empty: { title: text.deletedNone, text: text.deletedWhy },
+            where: {},
+          },
+        ]
+      : []),
+  ];
+}

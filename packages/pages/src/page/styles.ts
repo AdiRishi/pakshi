@@ -47,6 +47,7 @@ function fonts({ font = device, headingFont = font }: NonNullable<Look> = {}) {
 
 const rules = `
 *,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 body{margin:0;background:var(--background);color:var(--text);font:1.0625rem/1.5 var(--font);overflow-wrap:break-word}
 .column{max-width:26rem;margin:0 auto;padding:1.25rem 1.25rem 4rem}
@@ -69,7 +70,8 @@ form+form{margin-top:.75rem}
 .field>label,legend{display:block;margin:0 0 .375rem;padding:0;font-weight:600}
 .field>label:not(.check) span,legend span{font-weight:400;color:var(--muted)}
 input:not([type=checkbox],[type=radio],[type=file]),select,textarea{display:block;width:100%;min-height:3rem;padding:.625rem .75rem;border:1px solid var(--edge);border-radius:.5rem;background:var(--background);color:var(--text);font:inherit}
-select{appearance:none;padding-right:2.5rem;background-image:linear-gradient(45deg,transparent 50%,var(--text) 50%),linear-gradient(135deg,var(--text) 50%,transparent 50%);background-position:calc(100% - 1.25rem) 52%,calc(100% - .875rem) 52%;background-size:.375rem .375rem;background-repeat:no-repeat}
+select{appearance:none;padding-inline-end:2.5rem;background-image:linear-gradient(45deg,transparent 50%,var(--text) 50%),linear-gradient(135deg,var(--text) 50%,transparent 50%);background-position:calc(100% - 1.25rem) 52%,calc(100% - .875rem) 52%;background-size:.375rem .375rem;background-repeat:no-repeat}
+[dir=rtl] select{background-position:.875rem 52%,1.25rem 52%}
 textarea{min-height:7rem;resize:vertical}
 input[type=file]{display:block;width:100%;font:inherit;font-size:.9375rem}
 input:is([type=checkbox],[type=radio]){flex:none;width:1.25rem;height:1.25rem;margin:.1875rem 0 0;accent-color:var(--accent)}
@@ -101,6 +103,9 @@ input:not([type=checkbox],[type=radio],[type=file]):focus-visible,select:focus-v
 .others form{margin:0}
 .others a{padding:.25rem 0}
 .notice{margin:0 0 1.5rem;padding:.75rem 1rem;border-radius:.5rem;background:var(--soft)}
+.notice p,.notice ul{margin:0}
+.notice ul{padding-inline-start:1.25rem}
+.notice a{color:inherit}
 .notice.bad{background:none;border:1px solid var(--danger);color:var(--danger)}
 section{padding:2rem 0;border-top:1px solid var(--rule)}
 .framed .column{margin:0;padding:.25rem}

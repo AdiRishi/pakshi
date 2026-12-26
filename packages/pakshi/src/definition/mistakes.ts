@@ -11,6 +11,7 @@ import type {
 
 import type { Account } from "../features/accounts.ts";
 import type { ProductBase } from "../features/shop.ts";
+import type { RoleCheck } from "./permissions.ts";
 import type { Extension, PaymentProvider, SiteDefinition } from "./site-definition.ts";
 
 /*
@@ -97,9 +98,11 @@ type TakenFields<F, Names> = {
 type AccountFields<F> = {
   readonly [K in keyof F]: K extends keyof Account
     ? Problem<Taken<Pick<F, K>, keyof Account>>
-    : F[K] extends { readOnly: true; optional: false; hasDefault: false }
-      ? Problem<`A new account has no ${K & string} yet, and visitors can't set it. Give it a default or optional: true.`>
-      : F[K];
+    : F[K] extends { staff: "read" | "hidden" }
+      ? Problem<`Staff change what the site keeps about a person. Remove staff from ${K & string}. To leave a field to some of them, use changeNeeds.`>
+      : F[K] extends { visitor: "read" | "hidden"; optional: false; hasDefault: false }
+        ? Problem<`A new account has no ${K & string} yet, and visitors can't set it. Give it a default or optional: true.`>
+        : F[K];
 };
 /** Search looks in what staff published. */
 type SearchProblems<D, X> = {
@@ -175,7 +178,9 @@ type Part<S, K extends keyof S & keyof SiteDefinition> = K extends "data"
       ? SearchProblems<S extends { data: infer D } ? D : {}, S[K]>
       : K extends "extensions"
         ? Extensions<S, S[K]>
-        : S[K];
+        : K extends "roles"
+          ? RoleCheck<Whole<S>, S[K]>
+          : S[K];
 /** A definition while it is written: any of its keys may still be missing. */
 export type Written = { readonly [K in keyof SiteDefinition]?: SiteDefinition[K] };
 /**

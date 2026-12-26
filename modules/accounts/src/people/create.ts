@@ -1,5 +1,6 @@
 import { isAddress } from "@repo/email";
 import {
+  checkLocked,
   inside,
   keyOf,
   namedFiles,
@@ -20,9 +21,8 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { accountFields } from "../fields/kinds.ts";
-import { checkLocked } from "../fields/locked.ts";
 import { StoredFields } from "../fields/values.ts";
-import { emailInvitation } from "./invitation.ts";
+import { emailInvitation, type Inviting } from "./invitation.ts";
 import { cleanEmail, describeRow, findByEmail, type AccountRow } from "./rows.ts";
 
 export const longestName = 200;
@@ -42,7 +42,7 @@ export const useFiles = (id: string, stored: Stored) =>
 /** A new account, and whether its owner hears about it. */
 export interface Adding {
   readonly person: Values;
-  readonly invite: boolean;
+  readonly invite: Inviting | null;
 }
 
 export interface Person {
@@ -86,7 +86,7 @@ const readPerson = Effect.fnUntraced(function* (person: Values, email: string) {
     ...problems,
   ]);
   const { name, fields } = splitName(stored);
-  yield* checkLocked({}, fields);
+  yield* checkLocked(accountFields((yield* Call).release.definition), {}, fields);
   return { email, name, fields };
 });
 
@@ -115,6 +115,6 @@ export const findOrAdd = Effect.fnUntraced(function* (values: Values) {
 export const addAccount = Effect.fnUntraced(function* ({ person, invite }: Adding) {
   const { row, isNew } = yield* findOrAdd(person);
   // Whoever had one knows how to sign in, and code can run twice.
-  if (invite && isNew) yield* emailInvitation(row.email);
+  if (invite && isNew) yield* emailInvitation(row.email, invite);
   return yield* describeRow(row);
 });

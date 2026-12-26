@@ -6,6 +6,7 @@ import { deleteEntry, publish, saveDraft, unpublish } from "../../src/index.ts";
 import { schedule } from "../../src/publishing/schedule.ts";
 import { listVersions, restoreVersion } from "../../src/publishing/versions.ts";
 import type { Seo } from "../../src/reading/pages.ts";
+import { openEntry } from "../../src/studio/entries/open.ts";
 import { collection, openSite, siteOf, text } from "../site.ts";
 
 afterEach(() => vi.useRealTimers());
@@ -37,6 +38,7 @@ async function openStudio(definition: SiteDefinition) {
       unpublish: (chosen: readonly string[]) =>
         site.during(unpublish({ ...name, languages: chosen })),
       delete: async () => site.during(deleteEntry({ ...name, revision: await known() })),
+      open: () => site.during(openEntry(name)),
       versions: () => site.during(listVersions(name)),
       restore: async (number: number) =>
         site.during(restoreVersion({ ...name, number, revision: await known() })),
@@ -194,9 +196,9 @@ const image = { $image: { id: "port", alt: "The port" } };
 it("publishes nothing whose required authors, topics or sections are empty", async () => {
   const studio = await openStudio(
     siteOf({
-      people: collection("content", { name: text }),
+      writers: collection("content", { name: text }),
       posts: collection("content", {
-        authorIds: { kind: "reference", to: "people", many: true },
+        authorIds: { kind: "reference", to: "writers", many: true },
         topics: { kind: "select", options: ["Sea", "Land"], many: true },
         sections: { kind: "blocks", types: { words: { words: text } } },
       }),
@@ -298,7 +300,7 @@ const hall = {
 const events = siteOf({
   events: collection("content", hall, {
     showIf: { callUrl: { format: "Online" } },
-    capacity: [{ max: 1, during: ["starts", "ends"], when: { format: "Hall" } }],
+    capacity: [{ max: 1, during: ["starts", "ends"], where: { format: "Hall" } }],
   }),
 });
 const at = (hour: number) => ({ $date: `2027-01-05T${String(hour).padStart(2, "0")}:00:00.000Z` });
@@ -361,14 +363,10 @@ it("publishes at its time, and leaves a draft with the reason if the hall is tak
     { title: "Call", publishedAt: { $date: "2027-01-02T09:00:00.000Z" } },
     { title: "Film", publishedAt: { $date: "2027-01-02T08:59:00.000Z" } },
   ]);
-  expect(
-    await studio.rows("SELECT publish_at, publish_problem FROM pakshi_entries WHERE id = 'quiz'"),
-  ).toEqual([
-    {
-      publish_at: null,
-      publish_problem: expect.stringContaining("La place est prise par « Film »."),
-    },
-  ]);
+  expect((await quiz.open()).state).toMatchObject({
+    scheduled: null,
+    problem: expect.stringContaining('It is taken by "Film".'),
+  });
 
   await film.save({ ends: at(19) });
   await film.publish();
@@ -402,7 +400,7 @@ it("gives a single its defaults until staff publish it", async () => {
   const studio = await openStudio(
     siteOf({
       home: collection("single", { headline: { kind: "text", default: "Hello" } }, { path: "/" }),
-      prices: collection("single", { month: { kind: "money", currency: "GBP" } }),
+      fees: collection("single", { month: { kind: "money", currency: "GBP" } }),
     }),
   );
   const home = studio.entry("home", "home");
@@ -410,10 +408,8 @@ it("gives a single its defaults until staff publish it", async () => {
   await home.save({ headline: "Welcome" });
   await home.publish();
   expect(await home.read()).toMatchObject({ headline: "Welcome", seo: { title: "Welcome" } });
-  await expect(studio.get("prices", "prices")).rejects.toMatchObject({
-    code: "not_found",
-    message: "Nobody has published prices yet, and month has no default.",
-  });
+  // A page reads one that nobody has written yet: a required field without a default is `null`.
+  expect(await studio.get("fees", "fees")).toMatchObject({ month: null });
 });
 
 it("gives a page without any text the name of the site as its title", async () => {
@@ -572,22 +568,22 @@ it("finds an entry by its old address, and its draft, after its fields got other
 
 it("publishes a draft that names something deleted, if the reference is cleared", async () => {
   const to = (many: boolean) =>
-    ({ kind: "reference", to: "people", many, optional: true, whenDeleted: "clear" }) as const;
+    ({ kind: "reference", to: "writers", many, optional: true, whenDeleted: "clear" }) as const;
   const studio = await openStudio(
     siteOf({
-      people: collection("content", { name: text }),
+      writers: collection("content", { name: text }),
       posts: collection("content", { title: text, authorId: to(false), readerIds: to(true) }),
     }),
   );
   for (const id of ["asha", "tom"]) {
-    const person = studio.entry("people", id);
+    const person = studio.entry("writers", id);
     await person.save({ name: id });
     await person.publish();
   }
   const post = studio.entry("posts", "one");
   await post.save({ title: "One", authorId: "asha", readerIds: ["asha", "tom"] });
   await post.publish();
-  await studio.entry("people", "asha").delete();
+  await studio.entry("writers", "asha").delete();
   await post.save({ title: "Two" });
   await post.publish();
   expect(await post.read()).toMatchObject({ title: "Two", authorId: null, readerIds: ["tom"] });
@@ -606,7 +602,8 @@ it("gives a single in every language what all of them share, as soon as one is p
   });
   const studio = await openStudio(siteOf({ front }, { languages: ["en", "pl"] }));
   const read = (language: string) => studio.get("front", "front", { language });
-  await expect(read("pl")).rejects.toMatchObject({ code: "not_found", fields: ["replyUntil"] });
+  // Before anybody published it, a page reads the default of its language, and `null` for the rest.
+  expect(await read("pl")).toMatchObject({ replyUntil: null, headline: "Zapraszamy na ślub" });
 
   const page = studio.entry("front", "front");
   const shared = { replyUntil: "2027-05-01", photos: [{ id: "a", name: "The barn" }] };

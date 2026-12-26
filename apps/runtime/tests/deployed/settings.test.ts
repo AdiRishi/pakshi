@@ -7,7 +7,7 @@ import { openDeployer } from "../integration/deployer.ts";
 import { rows } from "../support/database.ts";
 
 const definition: SiteDefinition = {
-  format: 1,
+  format: 4,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],

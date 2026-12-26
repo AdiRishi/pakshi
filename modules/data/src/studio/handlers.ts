@@ -1,5 +1,5 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
-import { inPlainWords } from "@repo/fields";
+import { forPeople } from "@repo/fields";
 import type { Files } from "@repo/files";
 import { inModule, type Database, type Events, type Jobs, type Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -9,7 +9,6 @@ import { runOnContent, runOnRecord } from "../actions/run.ts";
 import { DataStaffCalls } from "../contract/staff.ts";
 import { openQuestions, saveQuestions } from "../forms/questions.ts";
 import { findUnfinished, startPreview } from "../previews/previews.ts";
-import { freeAddress } from "../publishing/free-address.ts";
 import type { Collections } from "../schema/collections.ts";
 import { choicesForContent, choicesForRecords } from "./choices.ts";
 import { listDeleted } from "./entries/deleted.ts";
@@ -17,8 +16,11 @@ import { listEntries } from "./entries/list.ts";
 import { findEntries, titlesOfEntries } from "./entries/names.ts";
 import { openEntry } from "./entries/open.ts";
 import {
+  beforeRepeat,
+  freeAddressOfEntry,
   publishEntry,
   removeEntry,
+  repeatEntry,
   restoreEntry,
   saveEntry,
   scheduleEntry,
@@ -31,13 +33,7 @@ import { countWaiting } from "./records/count-waiting.ts";
 import { exportRecords } from "./records/export.ts";
 import { listRecords } from "./records/list.ts";
 import { openRecord } from "./records/open.ts";
-import {
-  bringBackRecord,
-  changeRecord,
-  createRecord,
-  deleteRecord,
-  markHandled,
-} from "./records/save.ts";
+import { bringBackRecord, changeRecord, createRecord, deleteRecord } from "./records/save.ts";
 import { openStudio } from "./site.ts";
 
 type Services = Database | Files | Accounts | CurrentAccount | Collections | Events | Jobs | Site;
@@ -47,9 +43,7 @@ export const staffHandlers = DataStaffCalls.toLayer(
     const make = yield* inModule<Services>();
     const handle = <Input, Output>(run: Parameters<typeof make<Input, Output>>[0]) =>
       make((input: Input) =>
-        run(input).pipe(
-          Effect.catchTag("Refusal", (refusal) => Effect.fail(inPlainWords(refusal))),
-        ),
+        run(input).pipe(Effect.catchTag("Refusal", (refusal) => Effect.fail(forPeople(refusal)))),
       );
     return {
       "studio.open": handle(openStudio),
@@ -68,7 +62,9 @@ export const staffHandlers = DataStaffCalls.toLayer(
       "content.unfinished": handle(findUnfinished),
       "content.versions": handle(versionsOfEntry),
       "content.restore_version": handle(restoreEntry),
-      "content.free_address": handle(freeAddress),
+      "content.free_address": handle(freeAddressOfEntry),
+      "content.before_repeat": handle(beforeRepeat),
+      "content.repeat": handle(repeatEntry),
       "content.delete": handle(removeEntry),
       "content.list_deleted": handle(listDeleted),
       "content.bring_back": handle(undeleteEntry),
@@ -81,7 +77,6 @@ export const staffHandlers = DataStaffCalls.toLayer(
       "records.change": handle(changeRecord),
       "records.delete": handle(deleteRecord),
       "records.bring_back": handle(bringBackRecord),
-      "records.mark_handled": handle(markHandled),
       "records.count_waiting": handle(() =>
         Effect.map(countWaiting(), (all) =>
           all.map(({ collection, count }) => ({ collection: collection.name, count })),

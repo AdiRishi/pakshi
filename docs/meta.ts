@@ -14,6 +14,7 @@ export default defineMeta({
     "files",
     "email",
     "letters",
+    "texts",
     "accounts",
     "access",
     "payments",

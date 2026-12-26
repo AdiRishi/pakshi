@@ -41,7 +41,7 @@ export const site = defineSite({
       fields: {
         classId: field.reference({ to: "classes", whenDeleted: "delete" }),
         email: field.text({ format: "email" }),
-        told: field.boolean({ readOnly: true }),
+        told: field.boolean({ staff: "read" }),
       },
       unique: [["classId", "email"]],
       indexes: [["classId", "createdAt"]],
@@ -264,7 +264,7 @@ const nothing = money(0, "GBP");
 
 site.report("months", {
   label: "Money by month",
-  needs: "money",
+  needs: "payments.read",
   columns: {
     month: field.text(),
     arrived: field.money({ currency: "GBP" }),

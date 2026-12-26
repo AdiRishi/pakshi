@@ -2,6 +2,8 @@ import { english, UiProvider, useFormat } from "@repo/ui";
 import { render, screen } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { loadPlaceForm } from "./show.tsx";
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -16,6 +18,7 @@ function read(now: string, at: string) {
       timeZone="Europe/London"
       texts={english}
       explain={({ message }) => message}
+      loadPlaceForm={loadPlaceForm}
     >
       <Moment at={at} />
     </UiProvider>,

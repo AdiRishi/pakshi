@@ -104,7 +104,7 @@ it("refuses to publish a variant that belongs to another product", async () => {
     );
   await expect(scarf([ids["S"] ?? ""])).rejects.toMatchObject({
     code: "invalid",
-    words: { en: expect.stringContaining("belongs to another product") },
+    message: expect.stringContaining("belongs to another product"),
   });
   expect(await listOf(shop, {})).toEqual(["Moor jumper"]);
   // It can be counted as soon as it is published, without waiting for a job.

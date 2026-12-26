@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { contract, operation } from "@repo/module/contract";
 import { Database, defineModule, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -9,7 +9,7 @@ import { expect, it } from "vitest";
 import { openModules } from "../../src/modules.ts";
 
 const definition: SiteDefinition = {
-  format: 1,
+  format: siteFormat,
   name: "A choir",
   timeZone: "Europe/London",
   languages: ["en"],

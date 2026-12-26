@@ -17,6 +17,7 @@ interface ChoicesEditorProps {
   pictures: readonly StoredImage[];
   onChange: (how: How) => void;
   onChangeWithUndo: (title: string, how: How) => void;
+  canTakeOut: (how: How) => boolean;
 }
 
 /** Sizes, colours and whatever else a buyer chooses. Each new value makes the variants with it. */
@@ -46,6 +47,7 @@ export function ChoicesEditor({ choices, ...props }: ChoicesEditorProps) {
             if (choice.values.length) props.onChange((now) => renameChoice(now, choice.name, next));
             else if (!names.includes(next)) setStarted(next);
           }}
+          canRemove={props.canTakeOut((now) => removeChoice(now, choice.name))}
           onRemove={() => {
             if (choice.values.length)
               props.onChangeWithUndo(t("fields.removed", { item: choice.name }), (now) =>
@@ -86,6 +88,7 @@ export function ChoicesEditor({ choices, ...props }: ChoicesEditorProps) {
 interface OneChoiceProps extends Omit<ChoicesEditorProps, "choices"> {
   choice: Choice;
   onRename: (name: string) => void;
+  canRemove: boolean;
   onRemove: () => void;
 }
 
@@ -95,7 +98,9 @@ function OneChoice({
   pictures,
   onChange,
   onChangeWithUndo,
+  canTakeOut,
   onRename,
+  canRemove,
   onRemove,
 }: OneChoiceProps) {
   const { t } = useTranslation();
@@ -152,9 +157,11 @@ function OneChoice({
           className={`${controlClass} max-w-48 font-medium`}
         />
         <span className="flex-1" />
-        <IconButton label={t("fields.takeOut", { item: name })} onClick={onRemove}>
-          <Trash2 aria-hidden />
-        </IconButton>
+        {canRemove && (
+          <IconButton label={t("fields.takeOut", { item: name })} onClick={onRemove}>
+            <Trash2 aria-hidden />
+          </IconButton>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {values.map((value, index) => (
@@ -164,6 +171,7 @@ function OneChoice({
             choice={name}
             isFirst={index === 0}
             isLast={index === values.length - 1}
+            canRemove={canTakeOut((now) => removeValue(now, name, value))}
             onRemove={() =>
               onChangeWithUndo(t("fields.removed", { item: value }), (now) =>
                 removeValue(now, name, value),

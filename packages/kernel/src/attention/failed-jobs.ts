@@ -1,16 +1,21 @@
+import { SaidSchema } from "@repo/definition/schema";
 import type { FailedWork } from "@repo/module/host";
 import {
   Call,
   Database,
   Jobs,
+  mayDo,
   type Module,
-  staffRefusal,
-  Words,
   type Noticed,
+  type ReadThing,
+  staffRefusal,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
+
+import { forStaff } from "../texts/staff/index.ts";
 
 const job = { name: Schema.String, payload: Schema.fromJsonString(Schema.Json) };
 const Failed = Schema.Struct({ ...job, id: Schema.String });
@@ -20,35 +25,19 @@ const Listed = Schema.Struct({
   ids: Schema.fromJsonString(Schema.NonEmptyArray(Schema.String)),
   can_run_again: Schema.BooleanFromBit,
   status: Schema.Literals(["retrying", "failed"]),
-  words: Schema.NullOr(Schema.fromJsonString(Words)),
+  says: Schema.NullOr(Schema.fromJsonString(SaidSchema)),
   failed_at: Schema.Int,
 });
 
 /** For a job that only whoever built the site can make sense of. */
 const unknown: FailedWork = {
-  area: "settings",
-  title: {
-    en: "Something that Pakshi does by itself failed",
-    fr: "Quelque chose que Pakshi fait tout seul n'a pas marché",
-  },
-  advice: {
-    en: "If it stays here, tell whoever looks after the site.",
-    fr: "Si cela reste ici, prévenez la personne qui s'occupe du site.",
-  },
+  needs: "settings.edit",
+  title: forStaff.said("job.unknown"),
+  advice: forStaff.said("job.unknownAdvice"),
 };
 
-const over: Words = {
-  en: "Pakshi has stopped trying.",
-  fr: "Pakshi a arrêté d'essayer.",
-};
-const goesOn: Words = {
-  en: "Pakshi is still trying.",
-  fr: "Pakshi essaie encore.",
-};
-const together = (one: Words, other: Words): Words => ({
-  en: `${one.en} ${other.en}`,
-  fr: `${one.fr} ${other.fr}`,
-});
+const over = forStaff.said("job.over");
+const goesOn = forStaff.said("job.goesOn");
 
 const explain = <Services>(
   modules: readonly Module<Services>[],
@@ -72,24 +61,24 @@ export const failedJobs = Effect.fnUntraced(function* <Services>(
     Result: Listed,
     // Beside `max`, SQLite takes the other columns from the row that has it.
     execute:
-      () => sql`SELECT name, payload, can_run_again, status, words, max(failed_at) AS failed_at,
+      () => sql`SELECT name, payload, can_run_again, status, says, max(failed_at) AS failed_at,
           json_group_array(id) AS ids FROM pakshi_jobs_failed
         GROUP BY CASE WHEN name IN (SELECT value FROM json_each(${names}))
-          THEN name || can_run_again || status || error || coalesce(words, '') ELSE id END
+          THEN name || can_run_again || status || error || coalesce(says, '') ELSE id END
         ORDER BY max(failed_at) DESC LIMIT 20`,
   });
   const rows = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
   return rows.map(
-    ({ ids, can_run_again: canRunAgain, status, words, failed_at, ...job }): Noticed => {
-      const { area, title, advice } = explain(modules, job);
+    ({ ids, can_run_again: canRunAgain, status, says, failed_at, ...job }): Noticed => {
+      const { needs, title, advice } = explain(modules, job);
       const isOver = status === "failed";
       const next = isOver ? over : goesOn;
-      const why = words ?? advice;
+      const why = says ?? advice;
       return {
-        area,
+        needs,
         section: "problem",
         title: ids.length > 1 ? (many.get(job.name)?.(ids.length) ?? title) : title,
-        detail: why === undefined ? next : together(next, why),
+        detail: why === undefined ? next : [next, why],
         count: null,
         at: failed_at,
         by: null,
@@ -119,12 +108,9 @@ const givenUp = Effect.fnUntraced(function* <Services>(
           AND ${toRun ? sql`can_run_again = 1` : sql`1`}`,
   });
   const jobs = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
-  const theirs = jobs.filter((job) => staff?.areas.includes(explain(modules, job).area));
+  const theirs = jobs.filter((job) => mayDo(staff, explain(modules, job).needs));
   if (theirs.length) return theirs.map(({ id }) => id);
-  return yield* staffRefusal("not_found", {
-    en: "This isn't there any more. Somebody else may have tried it again.",
-    fr: "Ce n'est plus là. Quelqu'un d'autre l'a peut-être relancé.",
-  });
+  return yield* staffRefusal("not_found", forStaff.said("job.gone"));
 });
 
 export const runAgain = Effect.fnUntraced(function* <Services>(
@@ -144,3 +130,25 @@ export const dismiss = Effect.fnUntraced(function* <Services>(
   yield* sql`DELETE FROM pakshi_jobs_failed
       WHERE id IN (SELECT value FROM json_each(${these}))`;
 });
+
+const readIds = Schema.decodeUnknownOption(Schema.Struct({ ids: Schema.Array(Schema.String) }));
+
+/** The jobs that somebody runs again or dismisses, for the activity log. */
+export const jobThing = <Services>(modules: readonly Module<Services>[]): ReadThing<Database> =>
+  Effect.fnUntraced(function* (input) {
+    const { sql } = yield* Database;
+    const { ids } = Option.getOrElse(readIds(input), () => ({ ids: [] }));
+    const read = SqlSchema.findAll({
+      Request: Schema.Void,
+      Result: Failed,
+      execute: () => sql`SELECT id, name, payload FROM pakshi_jobs_failed
+        WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+    });
+    const jobs = new Map((yield* read()).map((one) => [one.id, one]));
+    return ids.map((id) => {
+      const found = jobs.get(id);
+      if (!found) return null;
+      const { needs, title } = explain(modules, found);
+      return { kind: "job", id, name: title, needs, fields: {} };
+    });
+  });

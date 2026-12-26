@@ -42,15 +42,25 @@ export const AccountsCalls = calls(
     input: {
       /** `email`, perhaps `name`, and the site's own fields. */
       person: Values,
-      /** Tells them by email how to sign in, unless they had an account. */
-      invite: Schema.Boolean,
+      /** Tells them by email how to sign in, unless they had an account. `null` doesn't. */
+      invite: Schema.NullOr(
+        Schema.Struct({
+          /** Who invites. Without it, the site does. */
+          from: Schema.optionalKey(Schema.String),
+          /** In place of what every invitation says there. */
+          subject: Schema.optionalKey(Schema.String),
+          text: Schema.optionalKey(Schema.String),
+        }),
+      ),
     },
     output: Account,
+    thing: "account",
   }),
   call("accounts.update", {
     /** A value, or `{ add: n }` for a number. */
     input: { id: Schema.String, changes: Values },
     output: Account,
+    thing: "account",
   }),
 );
 
@@ -86,7 +96,8 @@ const OpenedPerson = Schema.Struct({
   /** The site's own fields, also the private ones. */
   values: Values,
 });
-const staff = { area: "records" } as const;
+const reading = { can: "people.read" } as const;
+const changing = { can: "people.edit" } as const;
 
 /** What staff ask for in Studio. */
 export const AccountsStaffCalls = calls(
@@ -98,9 +109,15 @@ export const AccountsStaffCalls = calls(
       items: Schema.Array(Person),
       nextCursor: Schema.NullOr(Schema.String),
     }),
-    staff,
+    staff: reading,
+    reads: true,
   }),
-  call("accounts.open", { input: { id: Schema.String }, output: OpenedPerson, staff }),
+  call("accounts.open", {
+    input: { id: Schema.String },
+    output: OpenedPerson,
+    staff: reading,
+    reads: true,
+  }),
   /** For somebody who hasn't signed in yet. An email that has an account is a `duplicate`. */
   call("accounts.create", {
     input: {
@@ -110,9 +127,10 @@ export const AccountsStaffCalls = calls(
       invite: Schema.Boolean,
     },
     output: OpenedPerson,
-    staff,
+    staff: changing,
+    thing: "account",
   }),
-  /** Also what the person can't change, which are the fields with `readOnly`. */
+  /** Also what the person can't change, which are the fields with `visitor: "read"` or `"hidden"`. */
   call("accounts.change", {
     input: {
       id: Schema.String,
@@ -121,14 +139,21 @@ export const AccountsStaffCalls = calls(
       values: Values,
     },
     output: OpenedPerson,
-    staff,
+    staff: changing,
+    thing: "account",
   }),
   /** Sends the email from `accounts.create`, also a second time. */
-  call("accounts.invite", { input: { id: Schema.String }, output: Schema.Void, staff }),
+  call("accounts.invite", {
+    input: { id: Schema.String },
+    output: Schema.Void,
+    staff: changing,
+    thing: "account",
+  }),
   /** Deletes an account with everything that belongs to it. */
   call("accounts.delete", {
     input: { id: Schema.String },
     output: Schema.Void,
-    staff,
+    staff: changing,
+    thing: "account",
   }),
 );

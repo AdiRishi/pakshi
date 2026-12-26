@@ -9,17 +9,23 @@ import { fittingColumn, fittingIn } from "../../actions/actions.ts";
 import type { SavedRecord } from "../../contract/staff/records.ts";
 import { columnsOf, storedIn, type SavedRow } from "../../reading/rows.ts";
 import { Collections } from "../../schema/collections.ts";
-import { fieldsOf, type Collection } from "../../schema/layout.ts";
+import { fieldsOf, type ShownCollection } from "../../schema/layout.ts";
 import { referencesIn } from "../../titles/references.ts";
 import { readersClock, titleColumn, titleReader, titlesOf } from "../../titles/title.ts";
 
 /** What `showRecords` needs of a row `e`. */
-export const recordColumns = Effect.fnUntraced(function* (collection: Collection, whole: boolean) {
-  const collections = yield* (yield* Collections).all;
+export const recordColumns = Effect.fnUntraced(function* (
+  collection: ShownCollection,
+  whole: boolean,
+) {
+  const { all, forStaff } = yield* Collections;
+  const collections = yield* forStaff;
+  // Whether a button fits is the site's own filter, which may look at what staff don't see.
+  const asWritten = (yield* all).get(collection.name) ?? collection;
   const { handlers, languages } = (yield* Call).release.definition;
-  return `${columnsOf(collection, "e", whole)}, e.handled_at, e.handled_by, e.deleted_at,
+  return `${columnsOf(collection, "e", whole)}, e.deleted_at,
     ${titleColumn(collections, collection, "e", languages[0])} AS title,
-    CASE WHEN e.deleted_at IS NULL THEN ${fittingColumn(collection, handlers, "e")} END AS fitting`;
+    CASE WHEN e.deleted_at IS NULL THEN ${fittingColumn(asWritten, handlers, "e")} END AS fitting`;
 });
 
 const readName = Schema.decodeUnknownOption(Schema.String);
@@ -28,12 +34,12 @@ const timeOf = (value: string | number | null | undefined) =>
 
 /** Turns rows into what staff see, with every private value. */
 export const showRecords = Effect.fnUntraced(function* (
-  collection: Collection,
+  collection: ShownCollection,
   rows: readonly SavedRow[],
   whole: boolean,
 ) {
   const { languages } = (yield* Call).release.definition;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* (yield* Collections).forStaff;
   const readTitle = titleReader(collections, collection, yield* readersClock);
   const fields = fieldsOf(collection.definition);
   const all = rows.map((row) => ({ row, stored: storedIn(collection, row) }));
@@ -60,10 +66,6 @@ export const showRecords = Effect.fnUntraced(function* (
               email: Option.getOrNull(readName(known?.email)),
             },
       paymentId: row.payment_id == null ? null : String(row.payment_id),
-      handled:
-        row.handled_at == null
-          ? null
-          : { at: Number(row.handled_at), by: String(row.handled_by ?? "") },
       deletedAt: timeOf(row.deleted_at),
       actions: fittingIn(row.fitting),
     };

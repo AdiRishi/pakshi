@@ -66,8 +66,7 @@ it("opens a private file for an hour, and only in the browser that asked", async
 });
 
 it("opens a private file for the member of staff who asked", async () => {
-  const areas = ["content"] as const;
-  const rights = { areas, hasAuthenticator: false, passedSecondStep: false };
+  const rights = { permissions: [], hasAuthenticator: false, passedSecondStep: false };
   const mira = site.browser({
     staff: {
       id: "1",

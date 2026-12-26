@@ -3,7 +3,7 @@
  * writes it into the definition, and each message belongs to a release, which has one. Add 1 for a
  * change that a Runtime or a site of the version before can't read.
  */
-export const siteFormat = 1;
+export const siteFormat = 4;
 
 export interface FormatRange {
   readonly oldest: number;
@@ -11,7 +11,7 @@ export interface FormatRange {
 }
 
 /** What the Runtime of this version works with. */
-export const acceptedFormats: FormatRange = { oldest: 1, newest: siteFormat };
+export const acceptedFormats: FormatRange = { oldest: 4, newest: siteFormat };
 
 /** Why a Runtime can't run a release with this format, and what to do. `null` if it can. */
 export function refuseFormat(format: number, { oldest, newest }: FormatRange) {

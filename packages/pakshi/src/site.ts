@@ -1,4 +1,3 @@
-import type { Area, Permission } from "@repo/definition";
 import type {
   Problem,
   TurnedOff,
@@ -13,6 +12,7 @@ import type {
 
 import type { BatchClient, DataClient } from "./data/client-types.ts";
 import type { FieldsBeside } from "./definition/mistakes.ts";
+import type { NeedsOf, PermissionOf } from "./definition/permissions.ts";
 import type { Extension, Language, Several, SiteDefinition } from "./definition/site-definition.ts";
 import type { Access, AccessSystem } from "./features/access.ts";
 import type { AccountOf, Accounts } from "./features/accounts.ts";
@@ -105,6 +105,7 @@ export interface Site<S extends SiteDefinition> {
     const N extends keyof S["data"] & string,
     const I extends Fields = {},
     const W extends WhereOf<S["data"][N]> = WhereOf<S["data"][N]>,
+    const P extends string | readonly string[] = "any staff",
   >(
     collection: N,
     name: string,
@@ -115,26 +116,19 @@ export interface Site<S extends SiteDefinition> {
       /** What staff must agree to first. */
       confirm?: string;
       /**
-       * Only for a form: when the button has worked, the message counts as dealt with, and leaves
-       * what waits for staff on Studio's first page. If a refusal stops the button, it stays there.
+       * What staff need to press it, such as "bookings.edit". Your code then has the rights of the
+       * business, so this is what keeps a person out. Studio hides the button from everybody else.
+       * Several names in a list must all be theirs, and "any staff" is for whoever sees the record.
+       * A button that gives money back needs "payments.refund", which asks for a code from their
+       * phone. Without it, `site.payments.refund` refuses in the middle of the button's code.
        */
-      dealsWithIt?: S["data"][N] extends { made: "form" }
-        ? boolean
-        : Problem<"Only a message from a form can be dealt with. Records leave Studio's first page when your code changes the field that is in their `waiting`.">;
-      /**
-       * What staff need to press it. Leave it out for whatever everybody may do who sees the record.
-       * "refunds" is for a button that gives money back: it needs "money" and a code from their phone,
-       * as Pakshi's own refund does. Studio hides the button from everybody else. Without it,
-       * `site.payments.refund` refuses in the middle of the button's code if they may not give money
-       * back. "team" and "settings" are for owners.
-       */
-      needs?: Permission;
+      needs: P & NeedsOf<S, P>;
       /** What staff fill in first. */
       input?: FieldsBeside<S["data"], I>;
       run: (call: {
         readonly record: ReadOne<S["data"][N], true, Language<S>>;
         readonly input: Read<I, true>;
-        readonly staff: StaffMember;
+        readonly staff: StaffMember<PermissionOf<S>>;
         /** The language that staff were looking at. */
         readonly language: Language<S>;
       }) => Awaitable<string | void>;
@@ -142,14 +136,15 @@ export interface Site<S extends SiteDefinition> {
   ): void;
   /**
    * Adds a page to Studio with up to 1,000 rows, which your code works out each time staff open it.
-   * Everybody sees it who sees records, unless `needs` names something else, such as "money".
+   * `needs` says who sees it, such as "payments.read" for sums, or "any staff". An amount in it stays
+   * hidden from whoever lacks "payments.read".
    */
-  report<const F extends Fields>(
+  report<const F extends Fields, const P extends string | readonly string[] = "any staff">(
     name: string,
     options: {
       label: string;
       help?: string;
-      needs?: Area;
+      needs: P & NeedsOf<S, P>;
       columns: F;
       rows: () => Awaitable<readonly New<F>[]>;
     },

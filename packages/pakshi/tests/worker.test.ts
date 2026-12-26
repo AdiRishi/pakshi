@@ -12,7 +12,7 @@ const makeSite = () =>
     accounts: { join: "anyone" },
     secrets: ["SMS_KEY"],
     data: {
-      notes: records({ owned: true, fields: { text: field.text() } }),
+      notes: records({ owned: true, whenAccountDeleted: "delete", fields: { text: field.text() } }),
       enquiries: form({ fields: { name: field.text() } }),
     },
   });
@@ -124,18 +124,21 @@ it("tells staff why an action was refused, and hides nothing from the log when i
   const site = makeSite();
   site.action("notes", "move", {
     label: "Move",
+    needs: "any staff",
     run: () => void site.at("2027-03-28", "01:30"),
   });
   site.action("notes", "break", {
     label: "Break",
+    needs: "any staff",
     run: () => {
       throw new Error("No such room.");
     },
   });
   const { handle } = openSite(site);
+  const staff = { id: "1", name: "Mira", email: "mira@x.example", permissions: [] };
   const log = vi.spyOn(console, "error").mockReturnValue();
 
-  expect(await handle("action:notes.move", {})).toEqual({
+  expect(await handle("action:notes.move", { staff })).toEqual({
     ok: {
       refused: {
         _tag: "Refusal",
@@ -145,7 +148,7 @@ it("tells staff why an action was refused, and hides nothing from the log when i
       },
     },
   });
-  expect(await handle("action:notes.break", {})).toEqual({ failed: "No such room." });
+  expect(await handle("action:notes.break", { staff })).toEqual({ failed: "No such room." });
   expect(log).toHaveBeenCalledOnce();
 });
 

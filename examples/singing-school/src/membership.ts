@@ -1,6 +1,6 @@
 import { money, type Money } from "pakshi";
 
-import { inCurrency, settleCurrency, type Pays } from "./buyers";
+import { inCurrency, readPrices, settleCurrency, type Pays } from "./buyers";
 import { site } from "./site";
 import { hoursAfter } from "./when";
 
@@ -34,7 +34,7 @@ const takeOff = (price: Money<Pays>, paid: Money<Pays>) =>
 /** What the month and the year cost this visitor, and what the first one costs. */
 export async function offerMembership(paysIn: Pays) {
   const [{ monthInr, monthGbp, yearInr, yearGbp }, recentCourses] = await Promise.all([
-    site.data.teaching.get(),
+    readPrices(),
     listRecentCourses(paysIn),
   ]);
   const offer = (price: Money<Pays>) => ({

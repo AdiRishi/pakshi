@@ -9,6 +9,7 @@
     "./deployment-api": "./dist/deployment-api/index.js",
     "./hosting": "./dist/hosting.js",
     "./schema": "./dist/schema.js",
+    "./texts": "./dist/texts.js",
     "./values": "./dist/values.js",
     "./wire": "./dist/wire.js"
   },

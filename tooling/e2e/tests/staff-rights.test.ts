@@ -11,6 +11,7 @@ const site = defineSite({
   languages: ["en-GB"],
   email: { from: "hello@choir.example" },
   payments: { currencies: { GBP: "stripe" } },
+  roles: { helper: { label: "Helper", can: ["bookings.edit"] } },
   data: { bookings: records({ fields: { name: field.text() } }) },
 });
 const giveBackLater = site.workflow("give-back", {
@@ -20,6 +21,15 @@ const giveBackLater = site.workflow("give-back", {
 });
 site.action("bookings", "cancel", {
   label: "Cancel and give the money back",
+  needs: "bookings.edit",
+  async run({ record }) {
+    await site.payments.refund({ bookings: record.id });
+    return "Cancelled.";
+  },
+});
+site.action("bookings", "refund", {
+  label: "Give the money back",
+  needs: "payments.refund",
   async run({ record }) {
     await site.payments.refund({ bookings: record.id });
     return "Cancelled.";
@@ -27,7 +37,25 @@ site.action("bookings", "cancel", {
 });
 site.action("bookings", "cancel-later", {
   label: "Cancel tonight",
+  needs: "bookings.edit",
   run: ({ record }) => giveBackLater.start({ bookingId: record.id }, { id: record.id }),
+});
+
+const confirmLater = site.workflow("confirm", {
+  input: { bookingId: field.text() },
+  run: ({ input, step }) =>
+    step.do("confirm it", async () => {
+      await site.data.bookings.update(input.bookingId, { name: "Asha, confirmed" });
+    }),
+});
+site.action("bookings", "confirm", {
+  label: "Confirm",
+  needs: "bookings.edit",
+  async run({ record }) {
+    const { name } = await site.data.bookings.update(record.id, { name: "Asha, seen" });
+    await confirmLater.start({ bookingId: record.id }, { id: `confirm ${record.id}` });
+    return `Told ${name}.`;
+  },
 });
 
 const local = await startTestSite(site);
@@ -39,8 +67,8 @@ const runtime = connectToRuntime({ send, address, leave: async () => null });
 const owner = createStaffClient({ send: runtime.askAsStaff });
 
 /** Studio in the browser of a colleague who has no authenticator app. */
-async function openAs(role: "helper" | "manager") {
-  const { url } = await owner.call("staff.invite", { email: `${role}@choir.example`, role });
+async function openAs(role: "helper" | "manager", called: string = role) {
+  const { url } = await owner.call("staff.invite", { email: `${called}@choir.example`, role });
   let cookie = "";
   const studio = createStaffClient({
     async send(path, init) {
@@ -84,10 +112,24 @@ it("gives money back through a button only for staff who may do it in Studio", a
     return studio.call("records.run_action", input);
   };
   const helper = await openAs("helper");
-  await expect(press(helper, "cancel")).rejects.toThrow("Your role doesn't include this.");
-  await expect(press(await openAs("manager"), "cancel")).rejects.toThrow(
-    "Connect an authenticator app",
-  );
+  // Neither button says that it gives money back, so Studio asked nobody for a code.
+  const cannot = "This button can't give money back.";
+  await expect(press(helper, "cancel")).rejects.toThrow(cannot);
+  await expect(press(await openAs("manager"), "cancel")).rejects.toThrow(cannot);
+  // Whatever the code of the button did before that is done, so both stand in the log.
+  const pressed = {
+    staff: null,
+    kinds: ["entry"],
+    thing: null,
+    search: "",
+    from: null,
+    until: null,
+  };
+  const line = { says: 'Pressed "Cancel and give the money back" on Asha', hasFailed: true };
+  expect((await owner.call("activity.list", { ...pressed, cursor: null })).items).toMatchObject([
+    { ...line, by: { name: "manager" } },
+    { ...line, by: { name: "helper" } },
+  ]);
   // The workflow goes on without the helper, and still only does what they may do.
   await press(helper, "cancel-later");
   await local.advance("1 minutes");
@@ -97,12 +139,45 @@ it("gives money back through a button only for staff who may do it in Studio", a
   expect(problems).toContainEqual(
     expect.objectContaining({
       detail: expect.stringMatching(
-        /Your role doesn't include this\..* Somebody who may give money back can do it under Payments\./u,
+        /This button can't give money back\. Whoever may give money back can do it under Payments\./u,
       ),
       failedJobs: { ids: [expect.any(String)], canRunAgain: false },
     }),
   );
 
-  expect(await local.press("bookings", "cancel", bookingId)).toBe("Cancelled.");
+  // Nor for a developer, who passes every second step on their own computer.
+  await expect(local.press("bookings", "cancel", bookingId)).rejects.toThrow(cannot);
+  await expect(press(helper, "refund")).rejects.toThrow("Your role doesn't include this.");
+  expect(await local.press("bookings", "refund", bookingId)).toBe("Cancelled.");
   expect(await status()).toBe("refunded");
+  const [refund] = await linesAbout("payment");
+  expect(refund?.says).toBe('Gave money back for Evensong, with the button "Give the money back"');
+});
+
+const linesAbout = async (kind: string) => {
+  const wanted = { staff: null, kinds: [kind], thing: null, search: "", from: null, until: null };
+  return (await owner.call("activity.list", { ...wanted, cursor: null })).items;
+};
+
+it("writes down what the code of a button changes, also in a workflow that it starts", async () => {
+  const { bookingId: id } = await sellBooking();
+  const helper = await openAs("helper", "nora");
+  const input = { collection: "bookings", id, action: "confirm", language: "en-GB", input: {} };
+  expect(await helper.call("records.run_action", input)).toEqual({ message: "Told Asha, seen." });
+  await local.advance("1 minutes");
+  const by = { name: "helper" };
+  const change = (before: string, after: string) => [{ label: "Name", before, after }];
+  expect((await linesAbout("entry")).filter(({ thing }) => thing?.id === id)).toMatchObject([
+    {
+      by,
+      says: 'Changed Asha, confirmed, with the button "Confirm"',
+      changes: change("Asha, seen", "Asha, confirmed"),
+    },
+    {
+      by,
+      says: 'Changed Asha, seen, with the button "Confirm"',
+      changes: change("Asha", "Asha, seen"),
+    },
+    { by, says: 'Pressed "Confirm" on Asha, seen' },
+  ]);
 });

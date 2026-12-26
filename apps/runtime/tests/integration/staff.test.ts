@@ -8,7 +8,7 @@ it("lets the first owner in with a link from the command line", async () => {
   await openSite(siteOf({}));
   await expect(openStudio().call("staff.me", {})).rejects.toMatchObject({ code: "signed_out" });
   const studio = await openAsOwner("Olga");
-  expect(await studio.call("staff.me", {})).toMatchObject({ name: "Olga", role: "owner" });
+  expect(await studio.call("staff.me", {})).toMatchObject({ name: "Olga", role: { id: "owner" } });
   await expect(
     studio.call("staff.invite", { email: "olga@site.example", role: "editor" }),
   ).rejects.toThrow(StaffRefusal);

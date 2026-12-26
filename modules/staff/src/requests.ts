@@ -1,25 +1,46 @@
-import type { Json } from "@repo/definition/wire";
+import { type Needs, permissionsIn } from "@repo/definition";
+import { type Json, withoutAmounts } from "@repo/definition/wire";
+import { neededFor, permissionsOf } from "@repo/module/contract";
 import {
+  activityAt,
   answering,
   dispatcherOf,
-  inLanguage,
   messageReader,
   type RunnableOperation,
   staffNeedsOf,
-  type AnyCalls,
   type Answer,
 } from "@repo/module/host";
-import { asStaff, Call, checkRights, Refusal, staffRefusal } from "@repo/module/runtime";
+import {
+  asStaff,
+  Call,
+  checkNeeds,
+  type Module,
+  forReader,
+  onlyRefusals,
+  readerFor,
+  Refusal,
+  seesAmounts,
+  staffRefusal,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { Browser, Browsers } from "./browser/browser.ts";
-import { SignInCalls } from "./contract/index.ts";
+import { ownOperations, signInOperations } from "./calls.ts";
+import { checkCode } from "./sign-in/codes.ts";
 import { Member, readMember, staffOf } from "./team/member.ts";
+import { forStaff } from "./texts/staff/index.ts";
 
-const readMessage = messageReader(Schema.Struct({ call: Schema.String, input: Schema.Json }));
+const Message = Schema.Struct({
+  call: Schema.String,
+  input: Schema.Json,
+  /** From their authenticator app, for something that asks for one each time. */
+  code: Schema.optionalKey(Schema.String),
+});
+const readMessage = messageReader(Message);
 
 /**
  * Only a page on the Runtime's own address may ask. A browser adds `Origin` to every POST, and no
@@ -53,24 +74,21 @@ const forBrowser = <E, R>(work: Effect.Effect<Answer, E | Refusal, R>) =>
     );
     const browser = (yield* Browsers).open(request);
     if (!isFromStudio(request)) {
-      const strange = staffRefusal("not_allowed", {
-        en: "Only Studio's own pages can ask this.",
-        fr: "Seules les pages de Studio peuvent demander cela.",
-      });
+      const strange = staffRefusal("not_allowed", forStaff.said("onlyStudio"));
       return answerJson(refusedAnswer(strange), 403, []);
     }
     const answer = yield* work.pipe(
       Effect.catchIf(Schema.is(Refusal), (refusal) => Effect.succeed(refusedAnswer(refusal))),
       Effect.provideService(Browser, browser),
     );
-    const inTheirs =
-      "refused" in answer ? { refused: inLanguage(answer.refused, browser.language) } : answer;
+    const reader = yield* readerFor(browser.language);
+    const inTheirs = "refused" in answer ? { refused: forReader(answer.refused, reader) } : answer;
     return answerJson(inTheirs, 200, browser.newCookies());
   });
 
 /** What a browser can ask before anybody has signed in. */
 export const answerSignIn = (() => {
-  const { answer } = dispatcherOf([SignInCalls]);
+  const { answer } = dispatcherOf([], signInOperations);
   return forBrowser(
     Effect.flatMap(readMessage, ({ message }) => answer(message.call, message.input)),
   );
@@ -78,16 +96,10 @@ export const answerSignIn = (() => {
 
 const signedInMember = Effect.gen(function* () {
   const member = yield* readMember;
-  return (
-    member ??
-    (yield* staffRefusal("signed_out", {
-      en: "You were signed out. Sign in and try again.",
-      fr: "Votre session a pris fin. Connectez-vous et réessayez.",
-    }))
-  );
+  return member ?? (yield* staffRefusal("signed_out", forStaff.said("signInFirst")));
 });
 
-/** Answers a request of Studio that isn't a call, such as one part of an upload. Every role may. */
+/** Answers a request of Studio that isn't a call, such as one part of an upload. Everybody may. */
 export const answerSignedIn = <R>(work: Effect.Effect<Json, Refusal, Call | R>) =>
   forBrowser(
     Effect.gen(function* () {
@@ -101,35 +113,59 @@ export const answerSignedIn = <R>(work: Effect.Effect<Json, Refusal, Call | R>) 
     }),
   );
 
-/** Runs one of these calls for the member of staff who is signed in, if their role has its area. */
-export const answerStaff = <Services = never>(
-  groups: readonly AnyCalls[],
-  operations: readonly RunnableOperation<Services>[],
-) => {
-  const forStaff = operations.flatMap((one) => {
-    const needed = one.about.who.staff;
-    return needed ? [{ ...one, needed }] : [];
-  });
-  const { answer } = dispatcherOf(groups, forStaff);
+type OwnServices =
+  (typeof ownOperations)[number] extends RunnableOperation<infer Services> ? Services : never;
+
+/** A collection that the site doesn't have any more is no question of roles. */
+const checkCollection = Effect.fnUntraced(function* (needs: Needs) {
+  const { definition } = (yield* Call).release;
+  const known = permissionsIn(definition);
+  if (permissionsOf(needs).every((one) => known.has(one))) return;
+  return yield* staffRefusal("not_found", forStaff.said("partGone"));
+});
+
+/** Runs what staff ask of these modules for the member who is signed in, if they may do that. */
+export const answerStaff = <Services = never>(modules: readonly Module<Services>[]) => {
+  const groups = modules.flatMap(({ staff }) => staff ?? []);
+  const openToStaff = [
+    ...modules.flatMap(({ operations }) => operations ?? []),
+    ...ownOperations,
+  ].flatMap((one) => (one.about.who.staff ? [{ ...one, needed: one.about.who.staff }] : []));
+  const { answer } = dispatcherOf<Services | OwnServices>(groups, openToStaff);
   const needs = new Map([
-    ...forStaff.map(({ name, needed }) => [name, needed] as const),
+    ...openToStaff.map(({ name, needed }) => [name, needed] as const),
     ...groups.flatMap(({ requests }) =>
       [...requests].map(([tag, call]) => {
         const needed = staffNeedsOf(call);
         // It stops the Runtime from starting, so no call can be open by mistake.
-        if (!needed) throw new Error(`The staff call ${tag} doesn't say which area it needs.`);
+        if (!needed) throw new Error(`The staff call ${tag} doesn't say what it needs.`);
         return [tag, needed] as const;
       }),
     ),
   ]);
 
-  const run = Effect.fnUntraced(function* (tag: string, input: Json, files: readonly File[]) {
-    const staff = staffOf(yield* Member, (yield* Browser).language);
-    const needed = needs.get(tag);
-    if (needed) yield* checkRights(staff, needed);
-    return yield* answer(tag, input).pipe(
-      Effect.provideService(Call, { ...(yield* Call), ...asStaff(staff), files }),
+  const own: Module<Services | OwnServices> = {
+    id: "staff",
+    migrations: [],
+    operations: ownOperations,
+  };
+  const logging = activityAt<Services | OwnServices>("staff", [...modules, own]);
+
+  const run = Effect.fnUntraced(function* (message: typeof Message.Type, files: readonly File[]) {
+    const { call, input, code } = message;
+    const member = yield* Member;
+    // Without an app there is no code that could be right.
+    const sent = member.hasAuthenticator ? code : undefined;
+    if (sent !== undefined) yield* onlyRefusals(checkCode(sent));
+    const staff = staffOf(member, (yield* Browser).language, sent !== undefined);
+    const needed = needs.get(call);
+    if (needed && Predicate.isObject(needed.can)) yield* checkCollection(neededFor(needed, input));
+    if (needed) yield* checkNeeds(staff, { operation: call, needs: needed, input });
+    const given = { ...(yield* Call), ...asStaff(staff), files };
+    const answered = yield* logging(call, input, answer(call, input)).pipe(
+      Effect.provideService(Call, given),
     );
+    return "ok" in answered && !seesAmounts(given) ? { ok: withoutAmounts(answered.ok) } : answered;
   });
 
   return forBrowser(
@@ -137,9 +173,7 @@ export const answerStaff = <Services = never>(
       // Before the message is read, so that a stranger can't make the Runtime hold large files.
       const member = yield* signedInMember;
       const { message, files } = yield* readMessage;
-      return yield* run(message.call, message.input, files).pipe(
-        Effect.provideService(Member, member),
-      );
+      return yield* run(message, files).pipe(Effect.provideService(Member, member));
     }),
   );
 };

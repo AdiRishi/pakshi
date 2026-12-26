@@ -40,7 +40,7 @@ it("says what a release leaves behind, and deletes it with its files after 30 da
   );
   const file = { $file: 0 };
   const person = { email: "asha@home.example", phone: "123 456", scan: file };
-  expect(await askWithFile("accounts.add", { person, invite: false }, "passport")).toMatchObject({
+  expect(await askWithFile("accounts.add", { person, invite: null }, "passport")).toMatchObject({
     ok: { phone: "123 456" },
   });
   const visit = { name: "Asha", scan: file };

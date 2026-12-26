@@ -12,7 +12,7 @@ export async function pack(parcel: RecordOf<typeof site.data.parcels>) {
         { if: { version: parcel.version, packed: false } },
       );
       for (const { stockId, quantity } of parcel.items)
-        data.stock.update(stockId, { left: { add: -quantity } });
+        data.lots.update(stockId, { left: { add: -quantity } });
       data.referrals.update(parcel.referralId, { status: "packed" });
     });
     return "Packed. The stock is up to date.";

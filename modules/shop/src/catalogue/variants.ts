@@ -3,10 +3,9 @@ import { Database, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-const ofAnother = staffRefusal("invalid", {
-  en: "One of these variants belongs to another product. Remove it here and add it again, so that it gets a price and a stock of its own.",
-  fr: "Une de ces variantes appartient à un autre article. Retirez-la ici et ajoutez-la de nouveau, pour qu'elle ait son propre prix et son propre stock.",
-});
+import { forStaff } from "../texts/staff/index.ts";
+
+const ofAnother = staffRefusal("invalid", forStaff.said("variant.taken"));
 
 export interface ProductVariant {
   readonly product: string;

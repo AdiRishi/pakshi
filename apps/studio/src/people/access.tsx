@@ -12,7 +12,7 @@ import { useExplain } from "../errors.ts";
 import { titleIn } from "../fields/describe.ts";
 import { formatMoment } from "../format/dates.ts";
 import { Section } from "../layout/page.tsx";
-import { useMe } from "../shell/me.ts";
+import { useCan } from "../shell/me.ts";
 import { useClock, useSite } from "../shell/site.ts";
 import { everything, useTitles } from "./data.ts";
 import { GiveAccess } from "./give-access.tsx";
@@ -30,7 +30,7 @@ export function Access({ accountId, name }: AccessProps) {
   const client = useQueryClient();
   const clock = useClock();
   const parts = useSite().accounts?.opens ?? [];
-  const canGive = useMe().areas.includes("money");
+  const canGive = useCan()("people.edit");
   const [open, setOpen] = useState<
     { kind: "give" } | { kind: "end"; grant: Grant; what: string }
   >();

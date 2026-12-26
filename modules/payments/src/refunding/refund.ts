@@ -14,6 +14,7 @@ import type { ReturnFacts } from "../rules/returns.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { freePlaces } from "../settling/places.ts";
 import { invalid, nameOf } from "../starting/sale.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { askFirst, wentBackBefore } from "./ask-first.ts";
 import { carryOut, planOrRefuse } from "./carry-out.ts";
 import { readFacts } from "./facts.ts";
@@ -91,10 +92,7 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
         code: "invalid",
         message: `"${once}" went back already, with another amount.`,
         fix: "Choose another name in once if this is a second refund.",
-        words: {
-          en: "Your first try worked, with another amount. Close this to see what went back.",
-          fr: "Votre premier essai a réussi, avec un autre montant. Fermez cette fenêtre pour voir ce qui a été remboursé.",
-        },
+        says: forStaff.said("refund.doneBefore"),
       });
   }
 
@@ -128,10 +126,7 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
   yield* askFirst(yield* readFacts(subject));
   const facts = yield* readFacts(subject);
   if (seen !== undefined && seen !== (yield* stateOf(facts)))
-    return yield* staffRefusal("condition", {
-      en: "Something changed while you were looking, for example a colleague gave money back. Look at the amounts again.",
-      fr: "Quelque chose a changé entre-temps, par exemple un collègue a déjà remboursé. Vérifiez à nouveau les montants.",
-    });
+    return yield* staffRefusal("condition", forStaff.said("refund.changed"));
   const isRepeated = once !== null && (yield* wentBackBefore(facts, name, once));
   if (isRepeated && keep) return;
   const plan = yield* planOrRefuse(

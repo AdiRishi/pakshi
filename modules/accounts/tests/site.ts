@@ -2,7 +2,7 @@ import type { SiteDefinition } from "@repo/definition";
 import { StaffAddresses } from "@repo/email";
 import {
   cloudflareDelivery,
-  emailLayer,
+  emailServiceLayer,
   emailModule,
   simulatedDelivery,
   simulatedEmailMigrations,
@@ -50,7 +50,7 @@ const definitionWith = (
   accounts: Partial<Accounts> = {},
   site: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 1,
+  format: 4,
   name: "Tom & <Asha>",
   timeZone: "Asia/Kolkata",
   languages: ["en-GB", "fr"],
@@ -73,6 +73,8 @@ interface Options {
   readonly accounts?: Partial<Accounts>;
   readonly timeZone?: string;
   readonly pages?: SiteDefinition["pages"];
+  readonly languages?: SiteDefinition["languages"];
+  readonly texts?: NonNullable<SiteDefinition["texts"]>;
   /** Stands for Google. Without it, nothing leaves the site. */
   readonly google?: typeof fetch;
   /** Stands for a mail service that takes nothing. Its code is Cloudflare's own. */
@@ -93,6 +95,8 @@ export async function openSite({
   accounts,
   timeZone = "Asia/Kolkata",
   pages: ownPages = {},
+  languages = ["en-GB", "fr"],
+  texts = {},
   google = () => Promise.reject(new Error("Offline.")),
   refusesEmails,
   beforeSending,
@@ -116,10 +120,10 @@ export async function openSite({
     ),
   );
   const site = await openModules({
-    definition: definitionWith(accounts, { timeZone, pages: ownPages }),
+    definition: definitionWith(accounts, { timeZone, pages: ownPages, languages, texts }),
     address: "https://school.example",
     modules: [
-      emailModule,
+      emailModule<never>(() => []),
       filesModule,
       accountsModule,
       { id: "email-simulation", migrations: simulatedEmailMigrations },
@@ -132,14 +136,16 @@ export async function openSite({
       Layer.provideMerge(signedInLayer),
       Layer.provideMerge(
         Layer.mergeAll(
-          emailLayer.pipe(
-            Layer.provide([
-              refusesEmails === undefined ? simulatedDelivery : refusing(refusesEmails),
-              Layer.succeed(StaffAddresses, {
-                list: () => Effect.succeed([]),
-                find: (email) => Effect.succeed({ email, language: null }),
-              }),
-            ]),
+          emailServiceLayer.pipe(
+            Layer.provideMerge(
+              Layer.mergeAll(
+                refusesEmails === undefined ? simulatedDelivery : refusing(refusesEmails),
+                Layer.succeed(StaffAddresses, {
+                  list: () => Effect.succeed([]),
+                  find: (email) => Effect.succeed({ email, language: null }),
+                }),
+              ),
+            ),
           ),
           filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
           FetchHttpClient.layer,

@@ -1,20 +1,24 @@
-import { labelOf, type Fields } from "@repo/definition";
-import { Email, isAddress } from "@repo/email";
-import { filesIn, keyOf, textIn, textOf, type Stored } from "@repo/fields";
+import { type Fields, labelOf, permissionOn } from "@repo/definition";
+import type { Reader } from "@repo/definition/texts";
+import type { EmailRow } from "@repo/definition/wire";
+import { cut, Email, isAddress } from "@repo/email";
+import { filesIn, keyOf, type Stored, textIn, textOf } from "@repo/fields";
 import { Files } from "@repo/files";
 import { call } from "@repo/module/contract";
-import { Call, Database, Jobs, Studio, type TextLanguage } from "@repo/module/runtime";
+import { Call, Database, forEachStudioLanguage, Jobs, Studio } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 
-import { columnsOf, storedIn, type SavedRow } from "../reading/rows.ts";
+import { columnsOf, type SavedRow, storedIn } from "../reading/rows.ts";
 import { Collections } from "../schema/collections.ts";
-import type { Collection } from "../schema/layout.ts";
+import type { Collection, ShownCollection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { referencesIn } from "../titles/references.ts";
 import { clockOf, titleColumn, titleReader, titlesOf } from "../titles/title.ts";
 import { answersIn } from "./answers.ts";
+import { formEmail, type Notice } from "./notice.ts";
 
 /** Tells the people in `notify` about one entry of a form. Staff only hear about it if they may read it. */
 export const notifyJob = call("data.notify", {
@@ -31,21 +35,6 @@ export const notifyAbout = Effect.fnUntraced(function* (
   if (!definition.notify || !release.definition.email) return [];
   return [yield* (yield* Jobs).save(notifyJob, { collection: name, id }, { key: id })];
 });
-
-const own = {
-  en: {
-    inStudio: "in Studio",
-    open: "Open it in Studio:",
-    more: "Some answers are only in Studio.",
-    title: (form: string, name: string) => `${form}: ${name}`,
-  },
-  fr: {
-    inStudio: "dans Studio",
-    open: "À ouvrir dans Studio :",
-    more: "Certaines réponses se trouvent seulement dans Studio.",
-    title: (form: string, name: string) => `${form} : ${name}`,
-  },
-};
 
 /** The fields that an email may have, also inside a list. */
 const openFields = (fields: Fields): Fields =>
@@ -66,7 +55,7 @@ const hasPrivate = (fields: Fields): boolean =>
   );
 
 /** The form without its private fields. So none of them is in the subject or in "Reply-To" either. */
-function withoutPrivate({ fields, definition, ...collection }: Collection): Collection {
+function withoutPrivate({ fields, definition, ...collection }: ShownCollection): ShownCollection {
   const open = openFields(definition.fields);
   return {
     ...collection,
@@ -79,18 +68,18 @@ function withoutPrivate({ fields, definition, ...collection }: Collection): Coll
  * The email holds everything that isn't private, because whoever reads it on a phone wants to answer
  * at once.
  */
-const compose = Effect.fnUntraced(function* (
-  collection: Collection,
-  isWhole: boolean,
+const describe = Effect.fnUntraced(function* (
+  collection: ShownCollection,
+  hasMore: boolean,
   row: SavedRow,
-  language: TextLanguage,
+  reader: Reader,
 ) {
   const { name, definition } = collection;
   const site = (yield* Call).release.definition;
-  const clock = clockOf(language, site);
-  const say = own[language];
+  const clock = clockOf(reader.locale, site);
+  const say = forStaff.in(reader);
   const stored = storedIn(collection, row);
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* (yield* Collections).forStaff;
   const titles = yield* titlesOf(
     collections,
     referencesIn(definition.fields, stored),
@@ -101,7 +90,7 @@ const compose = Effect.fnUntraced(function* (
   const files = yield* (yield* Files).describe(ids, { private: true });
   const names = new Map([
     ...titles.map(({ id, title }) => [id, title] as const),
-    ...[...files].map(([id, file]) => [id, `${file.name} (${say.inStudio})`] as const),
+    ...[...files].map(([id, file]) => [id, `${file.name} (${say("notify.inStudio")})`] as const),
   ]);
   const reading = { ...clock, nameOf: (id: string) => names.get(id) };
   const lines = [
@@ -112,16 +101,37 @@ const compose = Effect.fnUntraced(function* (
     ...answersIn(stored),
   ].filter(({ answer }) => answer);
   const title = titleReader(collections, collection, clock)(row.title);
-  const page = (yield* Studio).linkTo(`/messages/${encodeURIComponent(name)}/${String(row.id)}`);
+  const page = (yield* Studio).linkTo(
+    `/records/${encodeURIComponent(name)}?open=${encodeURIComponent(String(row.id))}`,
+  );
+  const form = labelOf(name, definition);
   return {
-    subject: title ? say.title(labelOf(name, definition), title) : labelOf(name, definition),
-    text: [
-      ...lines.map(({ question, answer }) => `${question}\n${answer}`),
-      ...(isWhole ? [] : [say.more]),
-      `${say.open}\n${page}`,
-    ].join("\n\n"),
-  };
+    form,
+    title: title ? forStaff.said("notify.title", { form, name: title }) : form,
+    ...shorten(lines),
+    hasMore,
+    page,
+  } satisfies Notice;
 });
+
+/** One answer, and all of them, so that an email takes them in every script. */
+const [longest, longestAll] = [2_000, 20_000];
+
+/** What an email has of the answers. The beginning of a very long one is enough to know what it is. */
+function shorten(lines: readonly { readonly question: string; readonly answer: string }[]) {
+  let room = longestAll;
+  const answers: EmailRow[] = [];
+  for (const { question, answer } of lines) {
+    if (room <= 0) break;
+    const shown = cut(answer, Math.min(longest, room));
+    room -= question.length + shown.length;
+    answers.push([question, shown]);
+  }
+  const isWhole =
+    answers.length === lines.length &&
+    answers.every(([, shown], index) => shown === lines[index]?.answer);
+  return { answers, isShortened: !isWhole };
+}
 
 /** The visitor's address, so that an answer goes to them. */
 function replyAddress({ fields }: Collection, stored: Stored) {
@@ -137,12 +147,12 @@ export const notify = Effect.fn("data.notify")(function* ({
   id,
 }: typeof notifyJob.payloadSchema.Type) {
   const { sql } = yield* Database;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* (yield* Collections).forStaff;
   const form = collections.get(name);
   const to = form?.definition.notify;
   if (!form || !to) return;
   const collection = withoutPrivate(form);
-  const isWhole = !hasPrivate(form.definition.fields);
+  const hasMore = hasPrivate(form.definition.fields);
   const { languages } = (yield* Call).release.definition;
   const [row] = yield* sql.unsafe<SavedRow>(
     `SELECT ${columnsOf(collection, "e", true)}, 
@@ -151,19 +161,17 @@ export const notify = Effect.fn("data.notify")(function* ({
     [id],
   );
   if (!row) return;
-  const texts = yield* Effect.all({
-    en: compose(collection, isWhole, row, "en"),
-    fr: compose(collection, isWhole, row, "fr"),
-  });
+  const notices = yield* Effect.all(
+    yield* forEachStudioLanguage((reader) => describe(collection, hasMore, row, reader)),
+  );
   const replyTo = replyAddress(collection, storedIn(collection, row));
-  const { sendToStaff } = yield* Email;
+  const { tellStaff } = yield* Email;
   // One wrong address must not keep the others from hearing about it.
   const results = yield* Effect.forEach(to === "staff" ? ["staff"] : to, (address) =>
     Effect.exit(
-      sendToStaff({
+      tellStaff(formEmail, notices, {
         to: address,
-        area: "records",
-        texts,
+        needs: permissionOn(name, "read"),
         replyTo,
         secret: false,
         once: `data:notify:${id}:${address}`,

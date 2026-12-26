@@ -1,271 +1,269 @@
 import { StaffRefusal } from "@repo/staff-client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  Facts,
+  Form,
+  Loaded,
+  Notice,
+  PickField,
+  Section,
+  TextLink,
+  useFormat,
+  type Found,
+} from "@repo/ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { Ellipsis, Pencil, Trash2 } from "lucide-react";
+import { CalendarSync } from "lucide-react";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 
-import { Actions } from "../actions/panel.tsx";
 import { api, type Answer } from "../api.ts";
-import { Button, IconButton } from "../components/button.tsx";
-import { FormDialog } from "../components/dialog.tsx";
-import { Menu, MenuItem } from "../components/menu.tsx";
-import { Loading, LoadFailed, Notice } from "../components/states.tsx";
-import { toasts } from "../components/toasts.tsx";
-import { useExplain } from "../errors.ts";
-import { linkClass, ShowAll } from "../fields/show.tsx";
-import { isBlank } from "../fields/values.ts";
-import { formatMoment } from "../format/dates.ts";
-import { Detail, Details } from "../layout/details.tsx";
-import { Page } from "../layout/page.tsx";
+import { nameOf } from "../fields/describe.ts";
+import { Show } from "../fields/show.tsx";
+import { isBlank, readText } from "../fields/values.ts";
+import { useWords } from "../i18n/words.ts";
+import { searchPeople } from "../lists/filters.ts";
+import { wayOf } from "../lists/way.ts";
 import { MoneyAbout } from "../money/about.tsx";
 import { nameOfPerson } from "../people/data.ts";
+import { clashesOf } from "../saving/merge.ts";
 import { NotFound } from "../shell/not-found.tsx";
-import { useClock, useCollection, type Collection } from "../shell/site.ts";
+import { Page } from "../shell/page.tsx";
+import { useCollection, type Collection } from "../shell/site.ts";
 import { recordQuery, refreshRecords } from "./data.ts";
-import { RecordForm } from "./record-form.tsx";
+import { useDeleting } from "./delete.ts";
+import { RecordFields } from "./record-fields.tsx";
 import { Related } from "./related.tsx";
+import { RepeatRecord } from "./repeat-record.tsx";
+import { datesIn } from "./repeat.ts";
+import { useSiteActions } from "./site-actions.tsx";
+import { editable, isSetBySite, startsOf, useRecordForm } from "./use-record-form.ts";
+import { words } from "./words.ts";
 
-const route = getRouteApi("/studio/records/$collection/$id");
+/** Leads back to the list as somebody left it. */
+const backTo = ({ name, label }: Collection) => ({
+  label,
+  link: (
+    <Link
+      to="/records/$collection"
+      params={{ collection: name }}
+      search={wayOf(name)?.address ?? {}}
+    />
+  ),
+});
 
 export function RecordPage() {
-  const { collection: name, id } = route.useParams();
+  const { collection: name, id } = getRouteApi("/studio/records/$collection/$id").useParams();
   const collection = useCollection(name);
-  const query = useQuery({ ...recordQuery(name, id), enabled: collection !== undefined });
+  const query = useQuery({ ...recordQuery(name, id), enabled: collection?.made === "records" });
   if (collection?.made !== "records") return <NotFound />;
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
-  const back = {
-    to: { to: "/records/$collection", params: { collection: name } },
-    label: collection.label,
-  } as const;
-  if (!query.data)
-    return (
-      <Page title={collection.label} back={back}>
-        {query.error ? (
-          <LoadFailed error={query.error} retry={() => query.refetch()} />
-        ) : (
-          <Loading rows={5} />
-        )}
-      </Page>
-    );
-  return <Record key={id} collection={collection} opened={query.data} back={back} />;
+  if (query.data) return <Record key={id} collection={collection} opened={query.data} />;
+  return (
+    <Page title={collection.label} back={backTo(collection)}>
+      <Loaded from={query}>{() => null}</Loaded>
+    </Page>
+  );
 }
 
 interface RecordProps {
   collection: Collection;
   opened: Answer<"records.open">;
-  back: Parameters<typeof Page>[0]["back"];
 }
 
-function Record({ collection, opened: { record, titles }, back }: RecordProps) {
-  const { t } = useTranslation();
-  const clock = useClock();
+function Record({ collection, opened }: RecordProps) {
+  const { record, titles } = opened;
+  const { name, fields, can } = collection;
+  const text = useWords(words);
+  const { momentInside } = useFormat();
   const client = useQueryClient();
-  const [isEditing, setIsEditing] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const navigate = useNavigate();
+  const [isRepeating, setIsRepeating] = useState(false);
   const isDeleted = record.deletedAt !== null;
-  // Nobody can fill in an empty one there.
-  const shown = collection.can.change
-    ? collection.fields
-    : Object.fromEntries(
-        Object.entries(collection.fields).filter(([name]) => !isBlank(record.values[name])),
-      );
-  const hasPanel = !isEditing && !isDeleted && record.actions.length > 0;
+  const isOpen = can.change && !isDeleted;
+  const title = record.title || text.untitled;
 
+  const form = useRecordForm({
+    fields: editable(fields),
+    saved: record.values,
+    send: async (_, changes) => {
+      const change = async (version: string) => {
+        await api.call("records.change", {
+          collection: name,
+          id: record.id,
+          values: changes,
+          version,
+        });
+      };
+      try {
+        await change(record.version);
+      } catch (error) {
+        if (!(error instanceof StaffRefusal) || error.code !== "condition") throw error;
+        const theirs = await client.query({ ...recordQuery(name, record.id), staleTime: 0 });
+        if (clashesOf(record.values, changes, theirs.record.values).length) {
+          return { problem: text.changedMeanwhile };
+        }
+        await change(theirs.record.version);
+      }
+      await refreshRecords(client);
+      return undefined;
+    },
+  });
+  const site = useSiteActions({ collection, record, titles });
+  const [first, second, ...others] = site.actions;
+  const deleting = useDeleting(collection, record, () =>
+    navigate({
+      to: "/records/$collection",
+      params: { collection: name },
+      search: wayOf(name)?.address ?? {},
+      ignoreBlocker: true,
+    }),
+  );
+  const canRepeat = can.create && !isDeleted && datesIn(fields, record.values).length > 0;
+
+  const ids = wayOf(name)?.ids ?? [];
+  const at = ids.indexOf(record.id);
+  const beside = (label: string, id: string | undefined) =>
+    at < 0 || id === undefined
+      ? undefined
+      : { label, link: <Link to="/records/$collection/$id" params={{ collection: name, id }} /> };
+
+  const read = Object.entries(fields).filter(
+    ([field, one]) => (isOpen ? isSetBySite(one) : true) && !isBlank(record.values[field]),
+  );
   return (
     <Page
-      title={record.title || t("common.untitled")}
-      back={back}
-      note={t("records.addedOn", { when: formatMoment(record.createdAt, clock) })}
-      actions={
-        !isEditing &&
-        !isDeleted && (
-          <>
-            {collection.can.change && (
-              <Button icon={<Pencil aria-hidden />} onClick={() => setIsEditing(true)}>
-                {t("common.change")}
-              </Button>
-            )}
-            {collection.can.delete && (
-              <Menu
-                align="end"
-                trigger={
-                  <IconButton label={t("common.more")}>
-                    <Ellipsis aria-hidden />
-                  </IconButton>
-                }
-              >
-                <MenuItem onClick={() => setIsDeleting(true)}>
-                  <Trash2 aria-hidden />
-                  {t("common.delete")}
-                </MenuItem>
-              </Menu>
-            )}
-          </>
-        )
-      }
-    >
-      {isDeleted && (
-        <WasDeleted collection={collection} record={record} onErase={() => setIsDeleting(true)} />
-      )}
-      <div
-        className={
-          hasPanel ? "grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start" : undefined
-        }
-      >
-        {hasPanel && (
-          <aside className="lg:sticky lg:top-8 lg:order-2" aria-label={t("actions.title")}>
-            <Actions
-              collection={collection}
-              area="records"
-              id={record.id}
-              values={record.values}
-              available={record.actions}
-              titles={titles}
-              onDone={() => refreshRecords(client)}
-            />
-          </aside>
-        )}
-        <div className="max-w-[52rem] min-w-0">
-          {isEditing ? (
-            <RecordForm
-              collection={collection}
-              record={record}
-              titles={titles}
-              onDone={() => setIsEditing(false)}
-            />
-          ) : (
-            <>
-              <ShowAll fields={shown} values={record.values} titles={titles} />
-              {record.account && (
-                <div className="mt-3">
-                  <Details>
-                    <Detail label={t("records.account")}>
-                      <Link
-                        to="/people/$id"
-                        params={{ id: record.account.id }}
-                        className={linkClass}
-                      >
-                        {nameOfPerson(record.account)}
-                      </Link>
-                    </Detail>
-                  </Details>
-                </div>
-              )}
-              <div className="mt-10 empty:hidden">
-                <MoneyAbout about={{ record: { collection: collection.name, id: record.id } }} />
-              </div>
-              <Related collection={collection.name} id={record.id} />
-            </>
+      title={title}
+      back={backTo(collection)}
+      facts={
+        <span className="flex flex-wrap gap-x-4">
+          <span>{text.addedOn(momentInside(record.createdAt))}</span>
+          {record.account && (
+            <span>
+              {`${text.belongsTo}: `}
+              <TextLink link={<Link to="/people/$id" params={{ id: record.account.id }} />}>
+                {nameOfPerson(record.account)}
+              </TextLink>
+            </span>
           )}
+        </span>
+      }
+      mainAction={first}
+      actions={second ? [second] : []}
+      more={[
+        others,
+        canRepeat
+          ? [
+              {
+                label: text.repeat,
+                icon: <CalendarSync aria-hidden />,
+                onAction: () => setIsRepeating(true),
+              },
+            ]
+          : [],
+        isDeleted ? [] : deleting,
+      ]}
+      beside={{
+        previous: beside(text.previous, ids[at - 1]),
+        next: beside(text.next, ids[at + 1]),
+      }}
+    >
+      <div className="grid max-w-2xl gap-10">
+        {isDeleted && (
+          <Notice title={text.wasDeleted(momentInside(record.deletedAt ?? 0))} actions={deleting}>
+            {text.wasDeletedWhy}
+          </Notice>
+        )}
+        {isOpen && (
+          <Form form={form}>
+            <RecordFields collection={name} fields={editable(fields)} form={form} titles={titles} />
+          </Form>
+        )}
+        {read.length > 0 && (
+          <Section title={isOpen ? text.bySite : text.details}>
+            <Facts
+              items={read.map(([field, one]) => [
+                nameOf(field, one),
+                <Show key={field} field={one} value={record.values[field]} titles={titles} />,
+              ])}
+            />
+          </Section>
+        )}
+        <div className="empty:hidden">
+          <MoneyAbout about={{ record: { collection: name, id: record.id } }} />
         </div>
+        <Related collection={name} id={record.id} title={title} />
       </div>
-      {isDeleting && (
-        <DeleteRecord
+      {site.dialog}
+      {isRepeating && (
+        <RepeatRecord
           collection={collection}
-          id={record.id}
-          title={record.title}
-          forever={isDeleted}
-          onClose={() => setIsDeleting(false)}
+          record={record}
+          onClose={() => setIsRepeating(false)}
         />
       )}
     </Page>
   );
 }
 
-interface WasDeletedProps {
-  collection: Collection;
-  record: Answer<"records.open">["record"];
-  onErase: () => void;
+const owner = "accountId";
+
+export function NewRecordPage() {
+  const { collection: name } = getRouteApi("/studio/records/$collection/new").useParams();
+  const collection = useCollection(name);
+  if (!collection?.can.create || collection.made !== "records") return <NotFound />;
+  return <NewRecord key={name} collection={collection} />;
 }
 
-/** Says that it was deleted, with the way back and the way out for good. */
-export function WasDeleted({ collection, record, onErase }: WasDeletedProps) {
-  const { t } = useTranslation();
-  const clock = useClock();
-  return (
-    <div className="mb-6">
-      <Notice
-        action={
-          collection.can.delete && (
-            <>
-              <BringBack collection={collection.name} id={record.id} />
-              <Button onClick={onErase}>{t("records.deleteForever")}</Button>
-            </>
-          )
-        }
-      >
-        {t("records.isDeleted", { when: formatMoment(record.deletedAt ?? 0, clock) })}
-      </Notice>
-    </div>
-  );
-}
-
-function BringBack({ collection, id }: { collection: string; id: string }) {
-  const { t } = useTranslation();
-  const client = useQueryClient();
-  const explain = useExplain();
-  const bring = useMutation({
-    mutationFn: () => api.call("records.bring_back", { collection, id }),
-    onSuccess: async () => {
-      await refreshRecords(client);
-      toasts.add({ title: t("common.isBack") });
-    },
-    onError: (error) => toasts.add({ type: "error", title: explain(error) }),
-  });
-  return (
-    <Button pending={bring.isPending} onClick={() => bring.mutate()}>
-      {t("common.bringBack")}
-    </Button>
-  );
-}
-
-interface DeleteRecordProps {
-  collection: Collection;
-  id: string;
-  title: string;
-  /** Somebody deleted it before, and nothing of it is kept now. */
-  forever?: boolean;
-  onClose: () => void;
-}
-
-export function DeleteRecord({
-  collection,
-  id,
-  title,
-  forever = false,
-  onClose,
-}: DeleteRecordProps) {
-  const { t } = useTranslation();
+function NewRecord({ collection }: { collection: Collection }) {
+  const { name, label, owned } = collection;
+  const text = useWords(words);
   const client = useQueryClient();
   const navigate = useNavigate();
-  const explain = useExplain();
-  const remove = useMutation({
-    mutationFn: () => api.call("records.delete", { collection: collection.name, id, forever }),
-    onSuccess: async () => {
-      toasts.add({ title: t("common.deleted") });
-      if (collection.made === "form")
-        await navigate({ to: "/messages/$form", params: { form: collection.name } });
-      else
-        await navigate({
-          to: "/records/$collection",
-          params: { collection: collection.name },
-        });
+  const fields = editable(collection.fields);
+  // The ID stays the same when somebody presses twice, so that nothing is saved twice.
+  const [id] = useState(() => crypto.randomUUID());
+  const [person, setPerson] = useState<Found | null>(null);
+  const form = useRecordForm({
+    fields,
+    saved: startsOf(fields),
+    required: owned ? [owner] : [],
+    send: async (values) => {
+      await api.call("records.create", { collection: name, id, values });
       await refreshRecords(client);
     },
   });
   return (
-    <FormDialog
-      title={t(forever ? "records.deleteForeverTitle" : "common.deleteTitle", {
-        title: title || t("common.untitled"),
-      })}
-      description={t(forever ? "records.deleteForeverHelp" : "records.deleteHelp")}
-      action={t(forever ? "records.deleteForever" : "common.delete")}
-      danger
-      pending={remove.isPending}
-      problem={remove.error ? explain(remove.error) : undefined}
-      onClose={onClose}
-      onSubmit={() => remove.mutate()}
-    />
+    <Page
+      title={text.newIn(label)}
+      back={backTo(collection)}
+      saving={{
+        isNew: true,
+        onSaved: () => {
+          navigate({
+            to: "/records/$collection/$id",
+            params: { collection: name, id },
+            replace: true,
+            ignoreBlocker: true,
+          }).catch(reportError);
+        },
+      }}
+    >
+      <div className="max-w-2xl">
+        <Form form={form}>
+          {owned && (
+            <PickField
+              {...form.field(owner)}
+              label={text.belongsTo}
+              search={searchPeople}
+              value={person?.value === readText(form.values[owner]) ? person : null}
+              onChange={(next) => {
+                setPerson(next);
+                form.change(owner, next?.value ?? null);
+              }}
+            />
+          )}
+          <RecordFields collection={name} fields={fields} form={form} titles={[]} />
+        </Form>
+      </div>
+    </Page>
   );
 }

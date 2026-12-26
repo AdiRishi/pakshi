@@ -1,11 +1,14 @@
-import type { Area, Permission } from "@repo/definition";
+import { type Needs, type PartPermission, permissionOn, type Verb } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import * as Context from "effect/Context";
 import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcMiddleware from "effect/rpc/RpcMiddleware";
-import type * as Schema from "effect/Schema";
+import * as Schema from "effect/Schema";
 
+import type { Logging } from "../activity/thing.ts";
 import { Refusal } from "../refusal.ts";
 import type { Call } from "./call.ts";
 
@@ -16,17 +19,25 @@ export class InCall extends RpcMiddleware.Service<InCall, { provides: Call }>()(
 
 /** What a member of staff needs before a call runs for them. */
 export interface StaffNeeds {
-  /** `own` is for what only concerns the person who asks, and every role has it. */
-  readonly area: Area | "own";
-  /** They must have signed in with a code as well. */
-  readonly secondStep?: true;
+  /**
+   * `{ collection: "edit" }` is the permission for the collection that the input names. "any staff" is
+   * for what only concerns the person who asks, and for a call that looks at their permissions itself.
+   */
+  readonly can: "any staff" | PartPermission | { readonly collection: Verb };
 }
 
-/** For every call that gives money back, and for a button of the site that does. */
-export const givesMoneyBack = { area: "money", secondStep: true } as const;
+const readCollection = Schema.decodeUnknownOption(Schema.Struct({ collection: Schema.String }));
 
-export const needsOf = (permission: Permission): StaffNeeds =>
-  permission === "refunds" ? givesMoneyBack : { area: permission };
+/** What this input needs. It doesn't say whether there is such a collection. */
+export function neededFor({ can }: StaffNeeds, input: Json): Needs {
+  if (Predicate.isString(can)) return can;
+  const { collection } = Option.getOrElse(readCollection(input), () => ({ collection: "" }));
+  return permissionOn(collection, can.collection);
+}
+
+/** The permissions behind what somebody needs, who must have all of them. */
+export const permissionsOf = (needs: Needs) =>
+  needs === "any staff" ? [] : Predicate.isString(needs) ? [needs] : needs;
 
 const Needs = Context.Service<StaffNeeds>("@repo/module/StaffNeeds");
 
@@ -39,6 +50,12 @@ const Reads = Context.Service<boolean>("@repo/module/Reads");
 
 export const isReading = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
   Option.getOrElse(Context.getOption(annotations, Reads), () => false);
+
+const Logs = Context.Service<Logging>("@repo/module/Logs");
+
+/** What the activity log keeps of a call that staff ask. */
+export const loggingOf = ({ annotations }: Pick<Rpc.Any, "annotations">): Logging =>
+  Option.getOrElse(Context.getOption(annotations, Logs), () => ({ log: "change" }));
 
 /**
  * One thing that the site, a member of staff or the queue can ask a module for. A call for staff
@@ -56,17 +73,21 @@ export const call = <
     output,
     staff,
     reads = false,
+    log = reads ? "never" : "change",
+    thing,
   }: {
     readonly input: Input;
     readonly output: Output;
     readonly staff?: StaffNeeds;
     readonly reads?: boolean;
+    /** As in `operation`. */
+    readonly log?: Logging["log"];
+    readonly thing?: string;
   },
 ) => {
-  const made = Rpc.make(tag, { payload: input, success: output, error: Refusal }).annotate(
-    Reads,
-    reads,
-  );
+  const made = Rpc.make(tag, { payload: input, success: output, error: Refusal })
+    .annotate(Reads, reads)
+    .annotate(Logs, { log, ...(thing !== undefined && { thing }) });
   return staff ? made.annotate(Needs, staff) : made;
 };
 

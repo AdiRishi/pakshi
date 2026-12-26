@@ -3,7 +3,7 @@ import { createRoute, getRouteApi } from "@tanstack/react-router";
 import { FileText, PanelTop } from "lucide-react";
 import * as z from "zod/mini";
 
-import { readView } from "../listing/view.ts";
+import { readAddress } from "../lists/address.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
@@ -32,7 +32,7 @@ const root = createRoute({
 const list = createRoute({
   getParentRoute: () => root,
   path: "/",
-  validateSearch: readView,
+  validateSearch: readAddress,
   component: CollectionPage,
 });
 

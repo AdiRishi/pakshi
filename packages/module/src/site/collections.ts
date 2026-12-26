@@ -1,5 +1,6 @@
 import type {
   CapacityRule as RuleDefinition,
+  CollectionDefinition,
   Fields as FieldDefinitions,
   OwnName,
 } from "@repo/definition";
@@ -21,6 +22,8 @@ export interface Collection<
   Capacity = {},
   Staff extends string = string,
   HasPage extends boolean = boolean,
+  /** True when the records stay after their account is deleted, so that `accountId` can be `null`. */
+  Kept extends boolean = boolean,
 > {
   readonly made: Made;
   readonly fields: F;
@@ -29,6 +32,7 @@ export interface Collection<
   readonly capacity: Capacity;
   readonly staff: Staff;
   readonly hasPage: HasPage;
+  readonly kept: Kept;
 }
 /** Leaves `unique`, `owned` and `capacity` out, for the same reason as in `Fields`. */
 export type Collections = {
@@ -38,7 +42,7 @@ export type Collections = {
   };
 };
 
-type WrittenRule = Omit<RuleDefinition, "when"> & { readonly when?: ValueObject };
+type WrittenRule = Omit<RuleDefinition, "where"> & { readonly where?: ValueObject | "all" };
 
 /** A collection as the functions below keep it. The type of each one says which options it takes. */
 export interface CollectionOptions {
@@ -51,13 +55,14 @@ export interface CollectionOptions {
   readonly unique?: readonly Rule[];
   readonly indexes?: readonly Rule[];
   readonly owned?: boolean;
-  readonly whenAccountDeleted?: "refuse" | "refuseIfUsed";
+  readonly whenAccountDeleted?: WhenAccountDeleted;
   readonly staff?: "edit" | "read" | "hidden";
-  readonly waiting?: ValueObject;
+  readonly todo?: ValueObject;
   readonly staffQuestions?: boolean;
   readonly notify?: "staff" | readonly string[];
 }
 
+type WhenAccountDeleted = NonNullable<CollectionDefinition["whenAccountDeleted"]>;
 export type Scalar<F extends Fields> = keyof Where<F> & string;
 export type OwnedName<O> = O extends true ? "accountId" : never;
 type ShowIf<F extends Fields> = {
@@ -86,21 +91,35 @@ export type PerName<F extends Fields> = {
 
 type Made = CollectionOptions["made"];
 /** Why nobody could give a field its value. `never` if somebody can. */
-type NobodyFills<M extends Made, K, X, Staff> = X extends { readOnly: true }
+type NobodyFills<M extends Made, K, X, Staff> = X extends { staff: "read" | "hidden" }
   ? M extends "content" | "single"
     ? `Only staff write content, so nobody could fill in ${K & string}. Keep it in a collection made with records().`
     : Staff extends "read" | "hidden"
       ? never
       : X extends { optional: true } | { hasDefault: true }
         ? never
-        : `Staff can't fill in ${K & string} when they add a record. Give it a default, optional: true, or set staff: "read".`
+        : `Staff can't fill in ${K & string} when they add a record. Give it a default, optional: true, or set staff: "read" on the collection.`
+  : never;
+/** `visitor` is for what a person may do with their own account. */
+type ForAccounts<K, X> = X extends { visitor: "read" | "hidden" }
+  ? `visitor belongs to a field of accounts. Remove it from ${K & string}: owned says whose a record is, and staff what staff may do.`
+  : never;
+/** Staff save a list and a text as a whole, so what they don't get would be lost. */
+type LostInList<K, X> = X extends { staff: "hidden" }
+  ? `${K & string} is hidden from staff inside a list or a text, and staff save that as a whole, so its value would be lost. Put the field beside it.`
   : never;
 /** The fields that have a name which Pakshi fills in itself, each with its sentence. */
 export type Taken<F, Names> = {
   [K in keyof F]: K extends Names ? `Pakshi already keeps ${K & string} here. Remove it.` : never;
 }[keyof F];
 type InItems<M extends Made, G, Staff, Names> =
-  | { [K in keyof G]: NobodyFills<M, K, G[K], Staff> | Inside<M, G[K], Staff> }[keyof G]
+  | {
+      [K in keyof G]:
+        | LostInList<K, G[K]>
+        | ForAccounts<K, G[K]>
+        | NobodyFills<M, K, G[K], Staff>
+        | Inside<M, G[K], Staff>;
+    }[keyof G]
   | Taken<G, Names>;
 /** The same for what is inside a list, a block or a text. */
 type Inside<M extends Made, X, Staff> = X extends { fields: infer G extends Fields }
@@ -134,11 +153,15 @@ type OneProblem<M extends Made, F, K extends keyof F, HasPage, Staff, StaffAsk> 
       ? "Pakshi keeps the answers to staff's questions here. Choose another name."
       : OtherProblem<M, F, K, Staff>;
 type OtherProblem<M extends Made, F, K extends keyof F, Staff> =
-  F[K] extends ReferenceField<any, any, any>
-    ? K extends `${string}Id` | `${string}Ids`
-      ? never
-      : `Call this field ${K & string}Id. It holds an ID, and include adds ${K & string}.`
-    : FromWrong<F, K> | NobodyFills<M, K, F[K], Staff> | Inside<M, F[K], Staff>;
+  | (F[K] extends ReferenceField<any, any, any>
+      ? K extends `${string}Id` | `${string}Ids`
+        ? never
+        : `Call this field ${K & string}Id. It holds an ID, and include adds ${K & string}.`
+      : never)
+  | FromWrong<F, K>
+  | ForAccounts<K, F[K]>
+  | NobodyFills<M, K, F[K], Staff>
+  | Inside<M, F[K], Staff>;
 /**
  * Checks each field by itself, so that the compiler points at the field and starts with the sentence.
  * What needs the rest of the site, such as the collection that a reference points at, `defineSite`
@@ -212,29 +235,42 @@ export function records<
   const O extends boolean = false,
   const Q extends CapacityRule | readonly [CapacityRule, ...CapacityRule[]] = {},
   const V extends "edit" | "read" | "hidden" = "edit",
+  const A extends WhenAccountDeleted = never,
 >(options: {
   label?: string;
   fields: FieldsOf<"records", F, false, V>;
   /**
    * Each record belongs to an account. It gets `accountId`, and `site.data.<name>.mine` reads and
-   * writes only the records of the visitor. Pakshi deletes them with the account.
+   * writes only the records of the visitor. `whenAccountDeleted` says what happens to them when the
+   * account goes.
    */
-  owned?: O;
+  owned?: O &
+    ([O] extends [true]
+      ? [A] extends [never]
+        ? Problem<'Say what happens to these records when their account is deleted. Add whenAccountDeleted: "delete", "keep" or "refuse".'>
+        : unknown
+      : unknown);
   /**
-   * With "refuse", nobody can delete an account while it has such a record: a tool that is still on
-   * loan. Whoever tries reads that there is something left in this collection, by its `label`. With
-   * "refuseIfUsed", the account only stays while a reference with `whenDeleted: "refuse"` points at
-   * such a record, or at what `whenDeleted: "delete"` deletes with it. Without either, the account
-   * and its records always go, whatever points at them.
+   * What happens to these records when their account is deleted.
+   *
+   * - "delete" removes them, whatever points at them: a wish list.
+   * - "keep" leaves them without an owner, and `accountId` reads as `null`: orders and invoices,
+   *   which the business has to keep.
+   * - "refuse" keeps the account while it has such a record: a tool that is still on loan. Whoever
+   *   tries reads that there is something left in this collection, by its `label`.
+   * - "refuseIfUsed" removes them, and keeps the account only while a reference with
+   *   `whenDeleted: "refuse"` points at such a record, or at what `whenDeleted: "delete"` deletes
+   *   with it.
    */
-  whenAccountDeleted?: O extends true
-    ? "refuse" | "refuseIfUsed"
-    : Problem<"These records belong to no account. Add owned: true.">;
+  whenAccountDeleted?: A &
+    ([O] extends [true]
+      ? unknown
+      : Problem<"These records belong to no account. Add owned: true.">);
   /** What no two records may share, as in `["email", ["roomId", "day"]]`. `get` and `upsert` can find a record by it. */
   unique?: U;
   /**
    * The most that fits, such as the places in a class. It holds when many people save at once. Every
-   * record takes its place until it is deleted, unless `when` leaves it out.
+   * record takes its place until it is deleted, unless `where` leaves it out.
    *
    * - `{ max: { classId: "places" } }`: for each class, the number that staff put in its `places`.
    * - `{ max: 3, per: ["day"] }`: three on each day.
@@ -248,8 +284,9 @@ export function records<
    * is a teacher who can't be in two places, and a hall that fits two lessons. Give them a `name`, as in
    * `{ name: "bus", max: 48 }`, and a refusal has it as `rule`, and `left("bus")` asks about one.
    *
-   * `when` says which ones take a place, as in `{ max: 1, during, when: { format: "In the hall" } }`. The
-   * others take none.
+   * `where` says which ones take a place, as in `{ max: 12, where: { status: "booked" } }`. The others
+   * take none, so a cancelled booking frees its place. A collection that has a field with options
+   * must say it, and `where: "all"` means every record.
    *
    * A record always takes something: a period that ends when it starts, or a count below 1, is
    * refused as "invalid". A day's hire is `from: "2027-06-05", until: "2027-06-06"`.
@@ -270,11 +307,15 @@ export function records<
    * `{ packed: false }`. Studio counts them on its first page and in the menu, and its list has the
    * options of that field as tabs. Change the field when it's done, and the record leaves the count.
    */
-  waiting?: Where<NoInfer<F>> &
-    (V extends "hidden"
+  todo?: Where<NoInfer<F>> & {
+    readonly [
+      K in keyof F as F[K] extends { staff: "hidden" } ? K : never
+    ]?: Problem<`Staff can't see ${K &
+      string}, so they couldn't find what waits. Name a field that they see.`>;
+  } & (V extends "hidden"
       ? Problem<'staff: "hidden" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.'>
       : unknown);
-}): Collection<"records", F, U, O, Q, V>;
+}): Collection<"records", F, U, O, Q, V, boolean, [A] extends ["keep"] ? true : false>;
 export function records(options: Written) {
   return keep("records", options);
 }

@@ -292,11 +292,44 @@ test("an address that a colleague changed says so, and needs nothing if it is op
     );
   }
   show(<Delivery />);
+  await settle();
   expect(screen.getByLabelText("Town or city").getAttribute("aria-required")).toBe("false");
   await type("Town or city", "York");
   await press("Colleague");
   await press("Take theirs");
   expect([valueOf("Street and number"), valueOf("Town or city")]).toEqual(["2 Mill Lane", "Leeds"]);
+});
+
+test("an address has the parts of its country, and isn't sent while one can't be right", async () => {
+  const sent: string[] = [];
+  function Delivery() {
+    const form = useForm({
+      saved: {
+        address: { country: "IN", line1: "", line2: "", city: "", region: "", postcode: "" },
+      },
+      save: async ({ address }) => void sent.push(`${address.region} ${address.postcode}`),
+    });
+    return (
+      <Page title="Order">
+        <Form form={form}>
+          <AddressField label="Deliver to" {...form.field("address")} isRequired />
+        </Form>
+      </Page>
+    );
+  }
+  show(<Delivery />);
+  await settle();
+  await type("Street and number", "14 Civil Lines");
+  await type("Town or city", "Jaipur");
+  await type("PIN code", "3020");
+  await press("Save");
+  expect(sent).toEqual([]);
+  expect(screen.getByText("Check this again. It should look like 110034.")).toBeTruthy();
+
+  await type("PIN code", "302006");
+  expect(screen.getByRole("combobox", { name: "State" }).textContent).toContain("Rajasthan");
+  await press("Save");
+  expect(sent).toEqual(["RJ 302006"]);
 });
 
 /** A page whose dialog takes away the button that opened it. */

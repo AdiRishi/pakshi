@@ -7,6 +7,7 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type { FileStaffCalls } from "../contract/index.ts";
 import { checkFile, cleanName } from "../storing/checks.ts";
 import { Storage } from "../storing/storage.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { findUpload, noUpload, partsOf } from "./find.ts";
 import { mostFor, mostMb, partBytes, sizeOf } from "./parts.ts";
 
@@ -63,21 +64,14 @@ export const sendPart = Effect.fn("files.sendPart")(function* (
   const upload = yield* findUpload(id);
   if (!upload) return yield* noUpload();
   const size = sizeOf(upload.bytes, number);
-  if (!body || size === 0)
-    return yield* staffRefusal("invalid", {
-      en: "This file has no such part.",
-      fr: "Ce fichier n'a pas cette partie.",
-    });
-  const etag = yield* storage.putPart({ id, upload: upload.r2_upload, number, body, size }).pipe(
-    Effect.catchTag("PartBroken", () =>
-      Effect.fail(
-        staffRefusal("condition", {
-          en: "This part didn't arrive whole. Send it again.",
-          fr: "Cette partie n'est pas arrivée en entier. Renvoyez-la.",
-        }),
+  if (!body || size === 0) return yield* staffRefusal("invalid", forStaff.said("upload.noPart"));
+  const etag = yield* storage
+    .putPart({ id, upload: upload.r2_upload, number, body, size })
+    .pipe(
+      Effect.catchTag("PartBroken", () =>
+        Effect.fail(staffRefusal("condition", forStaff.said("upload.brokenPart"))),
       ),
-    ),
-  );
+    );
   yield* sql`INSERT INTO files_upload_parts (upload_id, number, etag) VALUES (${id}, ${number}, ${etag})
     ON CONFLICT DO UPDATE SET etag = excluded.etag`;
   return null;

@@ -16,7 +16,7 @@ import { currentPerson } from "../starting/people.ts";
 import { saleOf } from "../starting/sale.ts";
 import { confirm, isNoLongerKept } from "./confirm.ts";
 import { showEntrance } from "./entrance.ts";
-import { cameFrom, message, toReturn, writingFor } from "./look.ts";
+import { cameFrom, languageOf, message, toReturn, writingFor } from "./look.ts";
 import { showOffer, type Tried } from "./offer-page.ts";
 import { offerFor } from "./offer.ts";
 
@@ -31,9 +31,15 @@ const findPayment = Effect.fnUntraced(function* (visit: Visit) {
   return payment ?? null;
 });
 
+/** With the page in the language of what is paid. */
+const openPage = Effect.fnUntraced(function* (asked: Visit) {
+  const payment = yield* findPayment(asked);
+  return { payment, visit: { ...asked, language: yield* languageOf(payment, asked.language) } };
+});
+
 const nowhere = Effect.fnUntraced(function* (visit: Visit) {
   const { say } = yield* writingFor(visit);
-  return yield* message(visit, say.missing, say.missingWhy, { status: 404 });
+  return yield* message(visit, say("missing"), say("missingWhy"), { status: 404 });
 });
 
 /** What the page says instead when nobody can pay this any more. */
@@ -41,16 +47,18 @@ const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const { say } = yield* writingFor(visit);
   if (payment.state === "processing" && payment.goods !== null) {
     // The site has nothing to show yet, because an order is only there once it is paid.
-    const more = html`<p><a class="button second" href="/" target="_top">${say.goneBack}</a></p>`;
-    return yield* message(visit, say.onItsWay, say.onItsWayWhy, { more });
+    const more = html`<p>
+      <a class="button second" href="/" target="_top">${say("goneBack")}</a>
+    </p>`;
+    return yield* message(visit, say("onItsWay"), say("onItsWayWhy"), { more });
   }
   if (payment.state !== "closed") return yield* toReturn(visit, payment);
   const back = html`<p>
     <a class="button second" href="${(yield* cameFrom(payment)).href}" target="_top"
-      >${say.goneBack}</a
+      >${say("goneBack")}</a
     >
   </p>`;
-  return yield* message(visit, say.closed, say.closedWhy, { more: back });
+  return yield* message(visit, say("closed"), say("closedWhy"), { more: back });
 });
 
 /**
@@ -67,8 +75,8 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
     const signIn = new URL(own ?? "/pakshi/sign-in", visit.url);
     signIn.searchParams.set("returnTo", yield* payUrl(payment));
     if (!person) return { page: yield* goOn(visit, signIn.href) };
-    const more = html`<p><a class="button" href="${signIn.href}">${say.signIn}</a></p>`;
-    return { page: yield* message(visit, say.other, say.otherWhy, { more, status: 403 }) };
+    const more = html`<p><a class="button" href="${signIn.href}">${say("signIn")}</a></p>`;
+    return { page: yield* message(visit, say("other"), say("otherWhy"), { more, status: 403 }) };
   }
   const isTheirs =
     mustSignIn ||
@@ -86,8 +94,8 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   };
 });
 
-export const showPayment = Effect.fnUntraced(function* (visit: Visit) {
-  const payment = yield* findPayment(visit);
+export const showPayment = Effect.fnUntraced(function* (asked: Visit) {
+  const { payment, visit } = yield* openPage(asked);
   if (!payment) return yield* nowhere(visit);
   if (payment.state !== "open") return yield* instead(visit, payment);
   return yield* showLatest(visit, payment, {});
@@ -106,8 +114,8 @@ const textIn = (answers: FormData, name: string) => {
   return value instanceof File || value === null ? null : value.trim();
 };
 
-export const answerPayment = Effect.fnUntraced(function* (visit: Visit, answers: FormData) {
-  const payment = yield* findPayment(visit);
+export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers: FormData) {
+  const { payment, visit } = yield* openPage(asked);
   if (!payment) return yield* nowhere(visit);
   if (payment.state !== "open") return yield* instead(visit, payment);
   const buyer = yield* asBuyer(visit, payment);
@@ -125,7 +133,7 @@ export const answerPayment = Effect.fnUntraced(function* (visit: Visit, answers:
   const typed = textIn(answers, "email");
   const at = Number(textIn(answers, "at"));
   if (buyer.payment.buyerEmail === null && !isAddress(typed ?? ""))
-    return yield* lookAgain({ email: typed ?? "", emailError: say.emailWrong });
+    return yield* lookAgain({ email: typed ?? "", emailError: say("emailWrong") });
 
   const beside = textIn(answers, "beside");
   const confirmed = yield* confirm(buyer.payment, {
@@ -143,21 +151,21 @@ export const answerPayment = Effect.fnUntraced(function* (visit: Visit, answers:
     case "wait":
       return yield* goOn(visit, `/pakshi/pay/${payment.secret}/back`);
     case "look_again":
-      return yield* lookAgain({ trouble: say.changed, ...(typed !== null && { email: typed }) });
+      return yield* lookAgain({ trouble: say("changed"), ...(typed !== null && { email: typed }) });
     case "missing":
       return yield* lookAgain({
-        besideError: say.besideMissing,
+        besideError: say("besideMissing"),
         ...(typed !== null && { email: typed }),
       });
     case "try_later":
-      return yield* lookAgain({ trouble: say.tryLater });
+      return yield* lookAgain({ trouble: say("tryLater") });
     case "gone": {
       const more = html`<p>
         <a class="button" href="${(yield* cameFrom(payment)).href}" target="_top"
-          >${say.goneBack}</a
+          >${say("goneBack")}</a
         >
       </p>`;
-      return yield* message(visit, say.gone, say.goneWhy, { more });
+      return yield* message(visit, say("gone"), say("goneWhy"), { more });
     }
   }
 });
@@ -195,20 +203,21 @@ const wentBackAtOnce = Effect.fnUntraced(function* ({ paidBy }: Payment) {
 });
 
 /** Where the buyer comes back to, paid or not. It asks the provider, and believes nothing else. */
-export const comeBack = Effect.fnUntraced(function* (visit: Visit) {
-  const payment = yield* findPayment(visit);
+export const comeBack = Effect.fnUntraced(function* (asked: Visit) {
+  const { payment, visit } = yield* openPage(asked);
   const { say } = yield* writingFor(visit);
   if (!payment) return yield* nowhere(visit);
   const { latest, outcomes, waitsFor } = yield* look(payment);
   if (!latest) return yield* nowhere(visit);
-  if (yield* wentBackAtOnce(latest)) return yield* message(visit, say.tooLate, say.tooLateWhy);
+  if (yield* wentBackAtOnce(latest))
+    return yield* message(visit, say("tooLate"), say("tooLateWhy"));
   if (latest.state !== "open") return yield* instead(visit, latest);
   if (!outcomes.includes("unknown")) return yield* leave(visit, yield* cameFrom(latest));
   return yield* show(visit, {
-    title: say.waiting,
+    title: say("waiting"),
     refreshAfter: waitsFor > patience ? 15 : 3,
     body: html`<p class="lead" role="status">
-      ${waitsFor > 5 * patience ? say.waitingLong : say.waitingWhy}
+      ${waitsFor > 5 * patience ? say("waitingLong") : say("waitingWhy")}
     </p>`,
   });
 });

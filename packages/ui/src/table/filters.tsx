@@ -9,6 +9,7 @@ import { DateRangeField } from "../form/date-field.tsx";
 import { FieldRow } from "../form/form.tsx";
 import { isSame } from "../form/is-same.ts";
 import { MoneyField, NumberField } from "../form/number-field.tsx";
+import { PickField, PickSeveralField } from "../form/pick-field.tsx";
 import type { Filter, FilterValue, ListView, Sort } from "./view.ts";
 
 interface FilterFieldProps {
@@ -17,16 +18,64 @@ interface FilterFieldProps {
   onChange: (value: FilterValue | undefined) => void;
 }
 
+const choicesOf = ({ choices, alone }: Filter & { readonly kind: "choice" }) =>
+  alone ? [...choices, alone] : choices;
+
 function FilterField({ filter, value, onChange }: FilterFieldProps) {
   const { texts } = useUi();
   const { label } = filter;
   if (filter.kind === "choice") {
+    const all = choicesOf(filter);
+    const chosen = value && "choices" in value ? value.choices : [];
+    if (filter.takesOne) {
+      // The empty value of a choice is not the empty value of the field.
+      const items = all.map((one, at) => ({ value: String(at), label: one.label }));
+      const at = all.findIndex((one) => one.value === chosen[0]);
+      return (
+        <SelectField
+          label={label}
+          none={texts.table.all}
+          choices={items}
+          value={at < 0 ? null : String(at)}
+          onChange={(next) => {
+            const one = next === null ? undefined : all[Number(next)];
+            onChange(one && { choices: [one.value] });
+          }}
+        />
+      );
+    }
+    const alone = filter.alone?.value;
     return (
       <ChecksField
         label={label}
-        choices={filter.choices}
-        value={value && "choices" in value ? value.choices : []}
-        onChange={(choices) => onChange(choices.length ? { choices } : undefined)}
+        choices={all}
+        value={chosen}
+        onChange={(next) => {
+          const isNew = alone !== undefined && next.includes(alone) && !chosen.includes(alone);
+          const choices = isNew ? [alone] : next.filter((one) => next.length < 2 || one !== alone);
+          onChange(choices.length ? { choices } : undefined);
+        }}
+      />
+    );
+  }
+  if (filter.kind === "pick") {
+    const picked = value && "picked" in value ? value.picked : [];
+    if (filter.takesOne) {
+      return (
+        <PickField
+          label={label}
+          search={filter.search}
+          value={picked[0] ?? null}
+          onChange={(one) => onChange(one ? { picked: [one] } : undefined)}
+        />
+      );
+    }
+    return (
+      <PickSeveralField
+        label={label}
+        search={filter.search}
+        value={picked}
+        onChange={(next) => onChange(next.length ? { picked: next } : undefined)}
       />
     );
   }
@@ -68,13 +117,17 @@ function FilterField({ filter, value, onChange }: FilterFieldProps) {
 
 /** What a filter lets through, such as "Express, Standard" or "From ₹500". */
 function describe(filter: Filter, value: FilterValue, { language, texts }: UiSettings) {
+  const either = new Intl.ListFormat(language, { type: "disjunction" });
+  if ("picked" in value) return either.format(value.picked.map(({ label }) => label));
   if ("choices" in value) {
     const { choices } = value;
     const labels =
       filter.kind === "choice"
-        ? filter.choices.filter((one) => choices.includes(one.value)).map(({ label }) => label)
+        ? choicesOf(filter)
+            .filter((one) => choices.includes(one.value))
+            .map(({ label }) => label)
         : choices;
-    return new Intl.ListFormat(language, { type: "disjunction" }).format(labels);
+    return either.format(labels);
   }
   if ("days" in value) {
     const [first, last] = value.days.map((day) => new Date(`${day}T00:00:00Z`));

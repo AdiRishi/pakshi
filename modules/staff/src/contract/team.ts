@@ -1,0 +1,142 @@
+import { PermissionSchema } from "@repo/definition/schema";
+import { contract, operation } from "@repo/module/contract";
+import * as Schema from "effect/Schema";
+
+import { RoleName } from "./role.ts";
+
+const Link = Schema.Struct({
+  /** For the owner to copy. It is shown once, because Pakshi only keeps a hash of it. */
+  url: Schema.String,
+  /** Milliseconds since 1970. */
+  expiresAt: Schema.Int,
+});
+
+const owners = { staff: { can: "staff.edit" } } as const;
+
+// Better Auth keeps the accounts of staff, and it works with promises. So nothing here that changes
+// something can run in one transaction, and each of those says `waits: true`.
+/** The people who work on the site, and their roles. Only owners can ask for these. */
+export const team = contract("staff", {
+  operations: {
+    list: operation({
+      says: "Everybody who works on the site, and who was invited.",
+      input: {},
+      output: Schema.Struct({
+        members: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            name: Schema.String,
+            email: Schema.String,
+            role: RoleName,
+            hasAuthenticator: Schema.Boolean,
+            /** Each person decides that for themselves. */
+            getsEmails: Schema.Boolean,
+          }),
+        ),
+        invitations: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            email: Schema.String,
+            role: RoleName,
+            expiresAt: Schema.Int,
+          }),
+        ),
+      }),
+      who: owners,
+      reads: true,
+    }),
+    invite: operation({
+      says: "Invites somebody to work on the site. A second invitation replaces the first one. To invite an owner asks for a code from the authenticator app.",
+      input: { email: Schema.String, role: Schema.String },
+      output: Schema.Struct({ ...Link.fields, emailed: Schema.Boolean }),
+      who: owners,
+      thing: "member",
+      waits: true,
+    }),
+    cancel_invitation: operation({
+      says: "Takes an invitation back.",
+      input: { id: Schema.String },
+      output: Schema.Void,
+      who: owners,
+      thing: "member",
+      waits: true,
+    }),
+    change_role: operation({
+      says: "Gives somebody on the staff another role. It counts at once.",
+      input: { id: Schema.String, role: Schema.String },
+      output: Schema.Void,
+      who: owners,
+      thing: "member",
+      waits: true,
+    }),
+    remove: operation({
+      says: "Takes somebody off the staff, and signs them out everywhere.",
+      input: { id: Schema.String },
+      output: Schema.Void,
+      who: owners,
+      thing: "member",
+      waits: true,
+    }),
+    make_password_link: operation({
+      says: "A link for a colleague who forgot their password, on a site that sends no emails.",
+      input: { id: Schema.String },
+      output: Link,
+      who: owners,
+      thing: "member",
+      waits: true,
+    }),
+
+    roles: operation({
+      says: "The roles of this site, and every permission that a role can have.",
+      input: {},
+      output: Schema.Struct({
+        /** The owner's is the first. Nobody can change that one. */
+        roles: Schema.Array(
+          Schema.Struct({
+            ...RoleName.fields,
+            /** What it is for, or `null` for one that the site or an owner made. */
+            help: Schema.NullOr(Schema.String),
+            /** With what comes with another permission. */
+            can: Schema.Array(PermissionSchema),
+            /** What a release took from it since an owner last saved it, as sentences. */
+            lost: Schema.Array(Schema.String),
+            /** How many have it, or were invited to it. */
+            people: Schema.Int,
+          }),
+        ),
+        permissions: Schema.Array(
+          Schema.Struct({
+            name: PermissionSchema,
+            /** What somebody with it can do, as a sentence for an owner. */
+            label: Schema.String,
+            /** Whoever has this one has these too. */
+            comesWith: Schema.Array(PermissionSchema),
+          }),
+        ),
+      }),
+      who: owners,
+      reads: true,
+    }),
+    save_role: operation({
+      says: "Makes a role, or changes what everybody with a role may do. It counts at once.",
+      input: {
+        /** `crypto.randomUUID()` for a new one. */
+        id: Schema.NonEmptyString,
+        label: Schema.String,
+        can: Schema.Array(PermissionSchema),
+      },
+      output: Schema.Void,
+      who: owners,
+      thing: "role",
+      waits: true,
+    }),
+    delete_role: operation({
+      says: "Deletes a role that nobody has.",
+      input: { id: Schema.String },
+      output: Schema.Void,
+      who: owners,
+      thing: "role",
+      waits: true,
+    }),
+  },
+});

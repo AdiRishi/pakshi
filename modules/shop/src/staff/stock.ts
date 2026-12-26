@@ -6,6 +6,7 @@ import { offeredBy } from "../catalogue/product.ts";
 import { takeVariants } from "../catalogue/variants.ts";
 import type { StaffInput, StaffOutput } from "../contract/staff.ts";
 import { pageOf, pageSize } from "../finding/pages.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { refuseWith, saveOnce } from "./refuse.ts";
 
 type Standing = StaffOutput<"shop.stock">[number];
@@ -100,10 +101,7 @@ export const changeStock = Effect.fnUntraced(function* ({
       ? [sql<object>`UPDATE shop_variants SET stock = ${to}, counted = 1 WHERE id = ${variant}`]
       : [
           refuse(
-            {
-              en: "Somebody bought some of these in the meantime, so fewer than none would be left. Look at the number again.",
-              fr: "Quelqu'un en a acheté entre-temps, il en resterait donc moins que zéro. Vérifiez à nouveau le nombre.",
-            },
+            forStaff.said("stock.bought"),
             sql`SELECT 1 FROM shop_variants WHERE id = ${variant} AND stock + ${to - from} < 0`,
           ),
           // It is empty if a colleague stopped counting these, and stays so.

@@ -1,6 +1,7 @@
 import { Accounts } from "@repo/accounts";
+import { write } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
-import { Call } from "@repo/module/runtime";
+import { Call, staffReader } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
@@ -11,7 +12,7 @@ import { Note } from "../books/story.ts";
 import type { MembershipLine, PaymentLine } from "../contract/staff.ts";
 import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
 import { graceDays } from "../rules/renewals.ts";
-import { noteWords } from "../sentences.ts";
+import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
 
 const day = 86_400_000;
@@ -135,19 +136,16 @@ export const accountOfBuyer = Effect.fnUntraced(function* ({
 
 export const staffName = Effect.map(Call, ({ staff }) => staff?.name ?? "");
 
-/** The language of the member of staff who asks. */
-export const theirLanguage = Effect.map(Call, ({ staff }) => staff?.language ?? "en");
-
 const Told = Schema.Struct({ at: Schema.Int, note: Schema.fromJsonString(Note) });
 const readStory = Schema.decodeUnknownEffect(Schema.Array(Told));
 
 export const storyOf = Effect.fnUntraced(function* (about: Statement<object>) {
   const { sql } = yield* Books;
-  const language = yield* theirLanguage;
+  const theirs = yield* staffReader;
   const rows = yield* sql<object>`SELECT at, note FROM payments_story WHERE ${about}
     ORDER BY number`;
   const story = yield* Effect.orDie(readStory(rows));
-  return story.map(({ at, note }) => ({ at, words: noteWords(note)[language] }));
+  return story.map(({ at, note }) => ({ at, words: write(sayNote(note), theirs) }));
 });
 
 /** Whether one of these columns has what somebody typed. Empty text is everywhere. */

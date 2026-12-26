@@ -1,17 +1,6 @@
-const words = {
-  en: {
-    build: "This is a preview. Nothing is saved, sent or paid here.",
-    draft: "This is a preview. Only this browser shows the draft.",
-    unfinished: "What isn't finished isn't here yet.",
-    close: "Close preview",
-  },
-  fr: {
-    build: "Ceci est un aperçu. Ici, rien n'est enregistré, envoyé ni payé.",
-    draft: "Ceci est un aperçu. Seul ce navigateur montre le brouillon.",
-    unfinished: "Ce qui n'est pas terminé n'y est pas encore.",
-    close: "Fermer l'aperçu",
-  },
-} as const;
+import { readerOf } from "@repo/definition/texts";
+
+import { forStaff } from "../texts/index.ts";
 
 /** The draft of an entry that staff look at. */
 export interface Draft {
@@ -21,11 +10,13 @@ export interface Draft {
 
 /** Says why the page looks different, and for a draft how to get back to what everybody sees. */
 function barIn(language: string, draft: Draft | null) {
-  const speech = language.startsWith("fr") ? "fr" : "en";
-  const say = words[speech];
-  const texts = draft ? [say.draft, ...(draft.isWhole ? [] : [say.unfinished])] : [say.build];
+  const speech = /^(?:fr|mfe)/u.test(language) ? "fr" : "en";
+  const say = forStaff.in(readerOf(speech, {}));
+  const texts = draft
+    ? [say("draft"), ...(draft.isWhole ? [] : [say("unfinished")])]
+    : [say("build")];
   const end = draft
-    ? `<a href="/pakshi/preview/end" style="color:inherit;white-space:nowrap">${say.close}</a>`
+    ? `<a href="/pakshi/preview/end" style="color:inherit;white-space:nowrap">${say("close")}</a>`
     : "";
   return `<div role="status" lang="${speech}" style="position:fixed;inset:auto 0 0;z-index:2147483647;display:flex;gap:1rem;justify-content:center;padding:.6rem 1rem;background:#1f2937;color:#fff;font:14px/1.4 system-ui,sans-serif">${texts.join(" ")}${end}</div>`;
 }

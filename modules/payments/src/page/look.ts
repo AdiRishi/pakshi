@@ -1,3 +1,5 @@
+import type { Reader } from "@repo/definition/texts";
+import { readerFor } from "@repo/module/runtime";
 import { notice, html, leave, show, type Html, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
@@ -5,16 +7,27 @@ import type { Payment } from "../books/rows.ts";
 import { dateText, moneyText } from "../money-text.ts";
 import { siteAddress, siteTimeZone } from "../site.ts";
 import { onSite, returnUrl } from "../starting/addresses.ts";
-import { words } from "./page-words.ts";
+import { forVisitors } from "../texts/index.ts";
+
+/** An order has its language already. Anything else is paid in that of the browser. */
+export const languageOf = (payment: Payment | null, ofBrowser: Reader) =>
+  payment === null || payment.goods === null
+    ? Effect.succeed(ofBrowser)
+    : readerFor(payment.language);
 
 /** How amounts, dates and texts are written for one visitor. */
 export const writingFor = Effect.fnUntraced(function* ({ language }: Visit) {
   const timeZone = yield* siteTimeZone;
   return {
-    say: words[language.texts],
-    money: (minor: number, currency: string) => moneyText({ minor, currency }, language.tag),
-    date: (time: number) => dateText(time, language.tag, timeZone),
+    say: forVisitors.in(language),
+    money: (minor: number, currency: string) => moneyText({ minor, currency }, language.locale),
+    date: (time: number) => dateText(time, language.locale, timeZone),
   };
+});
+
+/** Several things in a sentence, such as `"Coast" and "Fens"`. */
+export const named = (things: readonly { readonly title: string }[]) => ({
+  all: things.map(({ title }) => forVisitors.said("named", { name: title })),
 });
 
 export const message = (

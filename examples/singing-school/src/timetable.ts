@@ -1,6 +1,6 @@
 import { money, refused } from "pakshi";
 
-import { inCurrency, priceOf, settleCurrency, sell } from "./buyers";
+import { inCurrency, priceOf, readPrices, settleCurrency, sell } from "./buyers";
 import { isMemberAt, readMembership, type Membership } from "./membership";
 import { site } from "./site";
 import { hoursAfter, momentIn, monthOf, weekdayOf } from "./when";
@@ -142,7 +142,7 @@ export async function bookLesson(visit: Visit) {
   const paysIn = await settleCurrency();
   const time = (await listFreeTimes()).find(({ starts }) => +starts === +visit.starts);
   if (!time) return { problem: "Somebody has just taken this time. Choose another one." };
-  const { lessonInr, lessonGbp } = await site.data.teaching.get();
+  const { lessonInr, lessonGbp } = await readPrices();
   return sell(
     () =>
       site.payments.start({

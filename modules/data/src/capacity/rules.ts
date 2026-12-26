@@ -39,7 +39,7 @@ export const capacitiesOf = (
 ): readonly Capacity[] =>
   (collection.definition.capacity ?? []).map((rule, index) => {
     const { name, table, definition } = collection;
-    const { per = [], when = {}, counts } = rule;
+    const { per = [], where = {}, counts } = rule;
     const value = (field: string, alias: string) => valueOf(collection, field, alias);
     return {
       name: `${name}:${index}`,
@@ -52,7 +52,7 @@ export const capacitiesOf = (
           isContent(definition) ? isFirstLanguage(table, alias) : `${alias}.deleted_at IS NULL`,
           // Without a value here, as for a lesson without a room, the rule has nothing to count.
           ...per.map((field) => `${value(field, alias)} IS NOT NULL`),
-          conditionOf(collection, when, alias),
+          conditionOf(collection, where, alias),
         ]),
       amount: (alias) => (counts === undefined ? "1" : value(counts, alias)),
       most: (alias) => mostAt(collections, collection, rule, (field) => value(field, alias)),

@@ -66,10 +66,11 @@ export const dataMigrations: Migrations = [
   ],
   [
     /* What `pakshi import` made. "source" says from what, and "saved_at" is `updated_at` of the entry
-       then. An entry that is gone stays here, so that it doesn't come back with the next import. */
+       then. An entry that is gone stays here, so that it doesn't come back with the next import. The
+       last two name the run of the command that last did it. */
     `CREATE TABLE pakshi_imported (
       collection TEXT NOT NULL, entry TEXT NOT NULL,
-      source TEXT NOT NULL, saved_at INTEGER NOT NULL,
+      source TEXT NOT NULL, saved_at INTEGER NOT NULL, imported_in TEXT, published_in TEXT,
       PRIMARY KEY (collection, entry)) STRICT, WITHOUT ROWID`,
     /* Where entries were on another website. */
     `CREATE TABLE pakshi_old_paths (

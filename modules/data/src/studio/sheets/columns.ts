@@ -2,7 +2,7 @@ import { labelOf, type FieldDefinition, type Fields } from "@repo/definition";
 import { wireMoney } from "@repo/definition/wire";
 import { asText, filesIn, keyOf, storedOr, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call } from "@repo/module/runtime";
+import { Call, seesAmounts } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -24,7 +24,7 @@ export interface SheetColumn {
 export const wordsIn = Effect.fnUntraced(function* (fields: Fields, all: readonly Stored[]) {
   const { timeZone, languages } = (yield* Call).release.definition;
   const references = all.flatMap((stored) => referencesIn(fields, stored));
-  const titles = yield* titlesOf(yield* (yield* Collections).all, references, languages[0]);
+  const titles = yield* titlesOf(yield* (yield* Collections).forStaff, references, languages[0]);
   const fileIds = all.flatMap((stored) => filesIn(fields, stored, true).map(({ id }) => id));
   const files = yield* (yield* Files).describe([...new Set(fileIds)], { private: true });
   const names = new Map([
@@ -34,8 +34,16 @@ export const wordsIn = Effect.fnUntraced(function* (fields: Fields, all: readonl
   return { timeZone, nameOf: (id: string) => names.get(id) } satisfies Words;
 });
 
-export const columnsOf = (fields: Fields, words: Words): readonly SheetColumn[] =>
-  Object.entries(fields).flatMap(([name, field]) => columnFor(name, field, words));
+/** Without the amounts, for whoever may not see them. */
+export const columnsOf = (
+  fields: Fields,
+  words: Words,
+): Effect.Effect<readonly SheetColumn[], never, Call> =>
+  Effect.map(Call, (call) =>
+    Object.entries(fields).flatMap(([name, field]) =>
+      field.kind === "money" && !seesAmounts(call) ? [] : columnFor(name, field, words),
+    ),
+  );
 
 /** A private link opens somebody's record, so it isn't in a file that people send around. */
 function columnFor(name: string, field: FieldDefinition, words: Words): readonly SheetColumn[] {

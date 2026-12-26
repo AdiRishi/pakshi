@@ -25,7 +25,7 @@ export { Facts, NextStep, Page, PageTabs, Section } from "./page/page.tsx";
 export { Empty, Failed, Loaded, Loading, Notice } from "./page/states.tsx";
 export { Timeline, type Happening } from "./page/timeline.tsx";
 
-export { AddressField, missingInAddress, type Address } from "./form/address-field.tsx";
+export { AddressField } from "./form/address-field.tsx";
 export {
   CheckField,
   ChecksField,
@@ -47,7 +47,13 @@ export { FieldRow, Fields, Form } from "./form/form.tsx";
 export { FormDialog } from "./form/form-dialog.tsx";
 export { MoneyField, NumberField } from "./form/number-field.tsx";
 export { PhoneField } from "./form/phone-field.tsx";
-export { PickField, PickSeveralField, type Found, type FoundPage } from "./form/pick-field.tsx";
+export {
+  PickField,
+  PickSeveralField,
+  type Found,
+  type FoundPage,
+  type SearchFound,
+} from "./form/pick-field.tsx";
 export { StepForm } from "./form/step-form.tsx";
 export type { SavingOptions } from "./form/saving.tsx";
 export { LongTextField, PasswordField, TextField } from "./form/text-field.tsx";

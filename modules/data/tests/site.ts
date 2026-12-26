@@ -1,11 +1,12 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
-import type {
-  CollectionDefinition,
-  FieldDefinition,
-  Fields,
-  SiteDefinition,
+import {
+  type CollectionDefinition,
+  type FieldDefinition,
+  type Fields,
+  permissionsIn,
+  type SiteDefinition,
 } from "@repo/definition";
-import { Email } from "@repo/email";
+import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
 import { Call, Database, Refusal, type SiteStorage, type Visitor } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
@@ -30,7 +31,7 @@ export const siteOf = (
   collections: SiteDefinition["collections"],
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 1,
+  format: 4,
   name: "A site",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
@@ -138,9 +139,8 @@ const accountsInMemory = Layer.effectContext(
 );
 
 /** The tests of this module send no emails. `apps/runtime` tests them. */
-const noEmails = Layer.succeed(Email, {
-  send: () => Effect.die(new Error("This site sends no emails.")),
-  sendToStaff: () => Effect.die(new Error("This site sends no emails.")),
+const noEmails = pretendEmail(() => {
+  throw new Error("This site sends no emails.");
 });
 
 export interface Asker {
@@ -169,7 +169,7 @@ export async function openSite(
         id: "asha",
         name: "Asha",
         email: "asha@example.com",
-        areas: ["content", "records"],
+        permissions: [...permissionsIn(first).keys()],
         hasAuthenticator: false,
         passedSecondStep: false,
         language: "en",

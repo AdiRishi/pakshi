@@ -50,3 +50,15 @@ export async function sell(
     throw error;
   }
 }
+
+/**
+ * The prices that staff set in Studio. Before they have published them, a price is `null`, and
+ * nobody can buy: a page that shows a price fails then, which is better than a lesson for nothing.
+ */
+export async function readPrices() {
+  const { monthInr, monthGbp, yearInr, yearGbp, lessonInr, lessonGbp } =
+    await site.data.teaching.get();
+  if (!monthInr || !monthGbp || !yearInr || !yearGbp || !lessonInr || !lessonGbp)
+    throw new Error("Publish the prices in Studio before anybody buys.");
+  return { monthInr, monthGbp, yearInr, yearGbp, lessonInr, lessonGbp };
+}

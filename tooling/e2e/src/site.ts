@@ -15,12 +15,13 @@ export const site = defineSite({
         to: "clubs",
         label: "Runs the club",
         optional: true,
-        readOnly: true,
+        visitor: "hidden",
       }),
     },
   },
   payments: { currencies: { GBP: "stripe", MUR: "mips" } },
-  shop: { deliverTo: ["GB"] },
+  roles: { helper: { label: "Helper", can: ["visits.edit"] } },
+  shop: { deliverTo: ["GB", "US", "IN", "AE"] },
   data: {
     homepage: single({
       path: "/",
@@ -94,7 +95,7 @@ export const site = defineSite({
         note: field.text({ multiline: true, optional: true }),
       },
       indexes: ["status", "visitOn"],
-      waiting: { status: "Waiting" },
+      todo: { status: "Waiting" },
     }),
     clubPlaces: records({
       label: "Club places",
@@ -107,11 +108,15 @@ export const site = defineSite({
     }),
     absences: records({
       owned: true,
+      whenAccountDeleted: "delete",
       fields: {
         child: field.text(),
+        born: field.date({ optional: true, label: "Date of birth" }),
         day: field.date(),
         reason: field.text({ multiline: true, optional: true }),
+        note: field.text({ optional: true, label: "Number of the doctor's note" }),
       },
+      unique: ["note"],
       indexes: ["day"],
     }),
     enquiries: form({

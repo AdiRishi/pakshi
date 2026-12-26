@@ -3,10 +3,12 @@ import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { accountsModule } from "@repo/accounts/runtime";
 import type { Collections, Published } from "@repo/data";
 import { dataModule } from "@repo/data/runtime";
-import { emailModule } from "@repo/email/runtime";
+import type { Email } from "@repo/email";
+import { type Delivery, emailModule } from "@repo/email/runtime";
 import type { Files } from "@repo/files";
 import { filesModule } from "@repo/files/runtime";
 import {
+  activityModule,
   allBackupRules,
   attentionModule,
   jobsModule,
@@ -15,7 +17,17 @@ import {
   siteModule,
   whenLiveOf,
 } from "@repo/kernel";
-import type { Database, Events, Jobs, Module, Site, WorkersAi } from "@repo/module/runtime";
+import type {
+  Database,
+  Events,
+  Jobs,
+  Limits,
+  Module,
+  ShownEmail,
+  Site,
+  Studio,
+  WorkersAi,
+} from "@repo/module/runtime";
 import type { Providers } from "@repo/payments";
 import { paymentsModule } from "@repo/payments/runtime";
 import { searchModule, type SearchIndex } from "@repo/search/runtime";
@@ -29,24 +41,28 @@ type Services =
   | Accounts
   | CurrentAccount
   | Database
+  | Delivery
+  | Email
   | Events
   | Files
   | Jobs
+  | Limits
   | Site
+  | Studio
   | WorkersAi
   | Collections
   | Published
   | Providers
   | SearchIndex;
 
-/** Everything that Pakshi can do, in the order in which their tables are made. */
-export const modules: readonly Module<Services>[] = [
+const parts: readonly Module<Services>[] = [
   releasesModule,
   jobsModule,
   limitsModule,
+  activityModule,
   siteModule,
   filesModule,
-  emailModule,
+  emailModule(() => emails),
   dataModule,
   accountsModule,
   accessModule,
@@ -55,8 +71,13 @@ export const modules: readonly Module<Services>[] = [
   searchModule,
   transcriptsModule,
   staffModule,
-  attentionModule,
 ];
+
+/** Every email that Pakshi sends for a site. */
+export const emails: readonly ShownEmail<Services>[] = parts.flatMap(({ emails = [] }) => emails);
+
+/** Everything that Pakshi can do, in the order in which their tables are made. */
+export const modules: readonly Module<Services>[] = [...parts, attentionModule(parts)];
 
 export const backupRules = allBackupRules(modules);
 

@@ -1,6 +1,6 @@
 import { SiteCalls } from "@repo/kernel/contract";
 import type { AnyOperations, Contract } from "@repo/module/contract";
-import { isReading } from "@repo/module/host";
+import { isReading, staffNeedsOf } from "@repo/module/host";
 import { expect, it } from "vitest";
 
 import { live, openWalks } from "../walks.ts";
@@ -12,14 +12,21 @@ interface Contracts {
 const contracts = import.meta.glob<Contracts>("../../../../modules/*/src/contract/**/*.ts", {
   eager: true,
 });
+/** Only the doors of Studio answer these. */
+const onlyForStudio = ["sign_in", "staff"];
 const all = [SiteCalls, ...Object.values(contracts).flatMap((one) => Object.values(one))];
 const readingCalls = all.flatMap((one) => {
   if (one instanceof Object && "operations" in one)
-    return Object.entries(one.operations).flatMap(([name, { reads }]) =>
-      reads ? [`${one.id}.${name}`] : [],
-    );
+    return onlyForStudio.includes(one.id)
+      ? []
+      : Object.entries(one.operations).flatMap(([name, { reads }]) =>
+          reads ? [`${one.id}.${name}`] : [],
+        );
   if (one instanceof Object && "requests" in one)
-    return [...one.requests].flatMap(([name, call]) => (isReading(call) ? [name] : []));
+    return [...one.requests].flatMap(([name, call]) =>
+      // The others are Studio's.
+      isReading(call) && !staffNeedsOf(call) ? [name] : [],
+    );
   return [];
 });
 
@@ -41,6 +48,9 @@ const inputs = (booking: string, account: string, file: string) => ({
   "data.left": { collection: "bookings", place: {} },
   "data.list": { ...bookings, ...withFields, where: {}, orderBy: [], limit: 10, cursor: null },
   "data.preview": {},
+  "email.list": {},
+  "email.logo": {},
+  "email.show": { id: "payments.paid", language: "en" },
   "forms.questions": { forms: ["questions"] },
   "limits.take": { name: "often", times: 5, per: "hour", for: null },
   "payments.all": { from: null, until: null, accountId: null, cursor: null },

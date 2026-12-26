@@ -15,6 +15,7 @@ import {
 
 const translated = true;
 const newspaper: SiteDefinition = siteOf({
+  roles: { helper: { label: "Helper", can: ["bookings.edit"] } },
   languages: ["en", "fr"],
   collections: {
     articles: {
@@ -29,7 +30,7 @@ const newspaper: SiteDefinition = siteOf({
     },
     bookings: { made: "records", fields: { name: { kind: "text" } } },
     home: { made: "single", fields: { title: { kind: "text", default: "Welcome" } } },
-    prices: {
+    fees: {
       made: "single",
       label: "Prices",
       fields: { month: { kind: "text", translated }, office: { kind: "text" } },
@@ -103,10 +104,9 @@ it("doesn't let a helper publish, or see that there are articles", async () => {
       revision,
     }),
   ).rejects.toMatchObject({ code: "not_allowed" });
-  // Nor through a call that she may make.
   await expect(
     hana.call("records.open", { collection: "articles", id: "storm" }),
-  ).rejects.toMatchObject({ code: "not_found" });
+  ).rejects.toMatchObject({ code: "not_allowed" });
   const { collections } = await hana.call("studio.open", {});
   expect(collections.map(({ name }) => name)).toEqual(["bookings"]);
   const { items } = await olga.call("content.list", articles);
@@ -144,6 +144,10 @@ it("shows where each article stands, and says what is missing in words for staff
   ).resolves.toMatchObject({ items: [{ title: "Tempête" }] });
   const inFrench = await olga.call("content.list", { ...articles, language: "fr" });
   expect(inFrench.items.map(({ title }) => title)).toEqual(["Tempête", "Cricket"]);
+  const missing = await olga.call("content.list", { ...articles, show: { missingIn: "fr" } });
+  expect(missing.items.map(({ title }) => title)).toEqual(["Storm over"]);
+  const inEnglish = await olga.call("content.list", { ...articles, show: { missingIn: "en" } });
+  expect(inEnglish.items).toEqual([]);
   const shown = async (show: "draft" | "published" | "changed", search: string | null = null) => {
     const { items } = await olga.call("content.list", { ...articles, show, search });
     return items.map(({ title }) => title);
@@ -255,7 +259,7 @@ it("tells staff what goes live next, and why something didn't", async () => {
 it("says which singles a site still needs, in each of its languages", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner();
-  const prices = { collection: "prices", id: "prices" };
+  const prices = { collection: "fees", id: "fees" };
   const needed = () =>
     olga
       .call("attention.list", {})
@@ -317,4 +321,28 @@ it("reads about what a list shows, and not the whole past of a newspaper", async
   const read = rowsRead();
   expect(read).toBeGreaterThan(0);
   expect(read).toBeLessThan(200);
+});
+
+it("lets a writer change what is online only as a draft", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { revision } = await write(olga, "Storm", "storm");
+  const storm = { collection: "articles", id: "storm" };
+  const online = await olga.call("content.publish", { ...storm, languages: ["en"], revision });
+  const wes = await openAsColleague(olga, "Wes", "writer");
+  const changed = await wes.call("content.save_draft", {
+    ...storm,
+    language: "en",
+    values: { title: "Storm over" },
+    seo: null,
+    revision: online.revision,
+  });
+  expect(changed.published).toEqual(online.published);
+  const notAllowed = { code: "not_allowed" };
+  await expect(
+    wes.call("content.publish", { ...storm, languages: ["en"], revision: changed.revision }),
+  ).rejects.toMatchObject(notAllowed);
+  await expect(
+    wes.call("content.delete", { ...storm, revision: changed.revision }),
+  ).rejects.toMatchObject(notAllowed);
 });

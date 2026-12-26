@@ -111,9 +111,8 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
   const saveAt = (place: Place, upload: number, accepted: Accepts) =>
     uploaded(upload).pipe(
       Effect.flatMap((file) => save(file, accepted)),
-      Effect.catchTag("Refusal", ({ message, words, fix }) => {
-        const why = words ?? { en: message, fr: message };
-        problems.push(problemAt(place, { is: "refused file", why, fix }));
+      Effect.catchTag("Refusal", ({ message, says = message, fix }) => {
+        problems.push(problemAt(place, { is: "refused file", why: says, fix }));
         return Effect.succeed("");
       }),
     );

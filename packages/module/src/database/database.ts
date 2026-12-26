@@ -10,9 +10,11 @@ import type { SqlClient } from "effect/sql/SqlClient";
 import { classifySqliteError, SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
+import { Pending } from "../activity/alongside.ts";
+
 /** A rule of the database stopped a write. Nothing of its batch was saved. */
 export class RuleBroken extends Schema.TaggedError<RuleBroken, { readonly brand: unique symbol }>(
-  "@repo/kernel/RuleBroken",
+  "@repo/module/RuleBroken",
 )("RuleBroken", {
   /** The name that `guard` was given, or the columns of a unique index as `table.column`. */
   rule: Schema.String,
@@ -60,29 +62,42 @@ export class Database extends Context.Service<
       Database,
       Effect.gen(function* () {
         const client = yield* SqliteClient.SqliteClient;
+        const save = (statements: readonly Statement<object>[]) =>
+          Effect.try({
+            try: () =>
+              storage.transactionSync(() =>
+                statements.map((statement) => {
+                  const [text, values] = statement.compile();
+                  return storage.sql.exec(text, ...values).toArray();
+                }),
+              ),
+            catch: (cause) =>
+              explain(
+                new SqlError({
+                  reason: classifySqliteError(cause, {
+                    message: "Failed to execute batch",
+                    operation: "execute",
+                  }),
+                }),
+              ),
+          });
         return Database.of({
           sql: client,
           transaction: (work) => inOneGo(storage, work),
-          batch: <const Statements extends readonly Statement<object>[]>(statements: Statements) =>
-            Effect.try({
-              try: () =>
-                // SAFETY: each statement gives the rows that its own type names.
-                storage.transactionSync(() =>
-                  statements.map((statement) => {
-                    const [text, values] = statement.compile();
-                    return storage.sql.exec(text, ...values).toArray();
-                  }),
-                ) as Rows<Statements>,
-              catch: (cause) =>
-                explain(
-                  new SqlError({
-                    reason: classifySqliteError(cause, {
-                      message: "Failed to execute batch",
-                      operation: "execute",
-                    }),
-                  }),
-                ),
-            }),
+          batch: <const Statements extends readonly Statement<object>[]>(
+            statements: Statements,
+          ) => {
+            const saved = Effect.flatMap(Pending, (pending) =>
+              pending
+                ? // Lines of the activity log come along at the end, and nobody asked for their rows.
+                  Effect.map(pending.join(statements, save), (rows) =>
+                    rows.slice(0, statements.length),
+                  )
+                : save(statements),
+            );
+            // SAFETY: Each statement gives the rows that its own type names.
+            return saved as Effect.Effect<Rows<Statements>, RuleBroken | SqlError>;
+          },
           guard: (rule, broken) =>
             client`INSERT INTO pakshi_guard (rule) SELECT ${rule} WHERE EXISTS (${broken})`,
         });

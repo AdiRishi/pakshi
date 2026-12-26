@@ -28,7 +28,7 @@ export const signInDeveloper = Effect.gen(function* () {
     api.openSession({ body: { userId: "developer" }, headers, returnHeaders: true }),
   );
   // Else nobody could try a refund without an authenticator app.
-  yield* sql`UPDATE staff_sessions SET secondStep = 1 WHERE token = ${token}`;
+  yield* sql`UPDATE staff_sessions SET forDeveloper = 1 WHERE token = ${token}`;
   const headers = browser.newCookies().map((cookie): [string, string] => ["Set-Cookie", cookie]);
   return HttpServerResponse.raw(
     new Response(null, { status: 303, headers: [["Location", `${origin}/studio/`], ...headers] }),

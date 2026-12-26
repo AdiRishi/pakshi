@@ -1,5 +1,6 @@
-import type { Fields } from "@repo/definition";
+import { type Fields, permissionOn } from "@repo/definition";
 import { encode, refuseProblems } from "@repo/fields";
+import { Call, checkRights } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -8,12 +9,14 @@ import type { StaffInput } from "../../contract/staff.ts";
 import { bringBackEntry } from "../../publishing/bring-back.ts";
 import { deleteEntry } from "../../publishing/delete-entry.ts";
 import { saveDraft, type EntryName } from "../../publishing/draft.ts";
+import { freeAddress } from "../../publishing/free-address.ts";
 import { publish } from "../../publishing/publish.ts";
+import { describeRepeat, repeat } from "../../publishing/repeat.ts";
 import { schedule, unschedule } from "../../publishing/schedule.ts";
 import { stateAfter } from "../../publishing/state.ts";
 import { unpublish } from "../../publishing/unpublish.ts";
 import { listVersions, restoreVersion } from "../../publishing/versions.ts";
-import { findForContent } from "../find.ts";
+import { findForContent, mayDo } from "../find.ts";
 
 type Seo = NonNullable<StaffInput<"content.save_draft">["seo"]>;
 
@@ -57,10 +60,36 @@ export const scheduleEntry = changing((input: StaffInput<"content.schedule">) =>
   schedule({ ...input, at: new Date(input.at) }),
 );
 
+export const repeatEntry = Effect.fnUntraced(function* (input: StaffInput<"content.repeat">) {
+  yield* mayDo((yield* findForContent(input.collection)).whole, "create");
+  yield* repeat(input);
+  return null;
+});
+export const beforeRepeat = Effect.fnUntraced(function* (input: EntryName) {
+  yield* mayDo((yield* findForContent(input.collection)).whole, "create");
+  return yield* describeRepeat(input);
+});
+
+/** What visitors have now belongs to whoever can publish. */
+const checkOnline = Effect.fnUntraced(function* (input: EntryName) {
+  const { staff } = yield* Call;
+  const { published, scheduled } = yield* stateAfter(input);
+  if (staff && (published.length || scheduled))
+    yield* checkRights(staff, permissionOn(input.collection, "publish"));
+});
+
 export const removeEntry = Effect.fnUntraced(function* (input: StaffInput<"content.delete">) {
-  yield* findForContent(input.collection);
+  yield* checkOnline(input);
   yield* deleteEntry(input);
   return null;
+});
+
+/** Links to the old address stop leading to its page. */
+export const freeAddressOfEntry = Effect.fnUntraced(function* (
+  input: StaffInput<"content.free_address">,
+) {
+  yield* checkOnline(input);
+  return yield* freeAddress(input);
 });
 
 export const versionsOfEntry = Effect.fnUntraced(function* (input: EntryName) {

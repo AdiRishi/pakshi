@@ -3,7 +3,6 @@ import { createRouter } from "@tanstack/react-router";
 import { contentRoute } from "./content/routes.tsx";
 import { homeRoute } from "./home/routes.ts";
 import { meRoute } from "./me/routes.ts";
-import { messagesRoute } from "./messages/routes.ts";
 import { moneyRoute } from "./money/routes.ts";
 import { peopleRoute } from "./people/routes.ts";
 import { recordsRoute } from "./records/routes.ts";
@@ -13,7 +12,6 @@ import { Crash } from "./shell/crash.tsx";
 import { elsewhereRoute, rootRoute, shellRoute, signOutRoute } from "./shell/route.ts";
 import { shopRoute } from "./shop/routes.ts";
 import { invitationRoute, newPasswordRoute } from "./sign-in/routes.ts";
-import { teamRoute } from "./team/routes.ts";
 
 /** One line for each part of Studio. Its route says what it adds to the menu, in this order. */
 const routeTree = rootRoute.addChildren([
@@ -24,11 +22,9 @@ const routeTree = rootRoute.addChildren([
     contentRoute,
     shopRoute,
     recordsRoute,
-    messagesRoute,
     moneyRoute,
     peopleRoute,
     reportsRoute,
-    teamRoute,
     settingsRoute,
     meRoute,
     signOutRoute,

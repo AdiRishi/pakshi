@@ -22,7 +22,7 @@ const runtime = await startLocalRuntime({
 afterAll(() => runtime.stop());
 
 const definition: SiteDefinition = {
-  format: 1,
+  format: 4,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],
@@ -99,6 +99,6 @@ it("opens Studio without a password, and only for a browser that asked for it", 
   const opened = await fetch(runtime.studio, { redirect: "manual" });
   const cookies = opened.headers.getSetCookie().map((cookie) => cookie.split(";")[0]);
   expect(await ask(cookies.join("; "))).toMatchObject({
-    ok: { role: "owner", passedSecondStep: true },
+    ok: { role: { id: "owner" } },
   });
 });

@@ -1,3 +1,4 @@
+import { PlaceSchema } from "@repo/addresses/schema";
 import { WireDate, WireImage, WireMoney, WireText } from "@repo/definition/schema";
 import { call, calls } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
@@ -31,17 +32,12 @@ export const Cart = Schema.Struct({
 });
 export type Cart = typeof Cart.Type;
 
-/** What the buyer left out is empty. */
-export const Address = Schema.Struct({
-  line1: Schema.String,
-  line2: Schema.String,
-  city: Schema.String,
-  region: Schema.String,
-  postcode: Schema.String,
-  /** Such as "GB". */
-  country: Schema.String,
+/** Where an order goes. What the buyer left out is empty. */
+const Address = Schema.Struct({
+  ...PlaceSchema.fields,
+  /** All of it as the post there writes it, with the name and the country. */
+  lines: Schema.Array(Schema.String),
 });
-export type Address = typeof Address.Type;
 
 export const Order = Schema.Struct({
   id: Schema.String,
@@ -135,12 +131,18 @@ export const ShopCalls = calls(
   call("shop.cart.add", {
     input: { language, variantId: Schema.String, quantity: Schema.Finite, note: Text },
     output: Cart,
+    log: "never",
   }),
   call("shop.cart.set", {
     input: { language, lineId: Schema.String, quantity: Schema.Finite },
     output: Cart,
+    log: "never",
   }),
-  call("shop.cart.applyCode", { input: { language, code: Schema.String }, output: Cart }),
+  call("shop.cart.applyCode", {
+    input: { language, code: Schema.String },
+    output: Cart,
+    log: "never",
+  }),
   call("shop.checkout", {
     input: {
       language,
@@ -149,6 +151,7 @@ export const ShopCalls = calls(
       cameFrom: Schema.String,
     },
     output: Schema.Struct({ url: Schema.String }),
+    log: "never",
   }),
   call("shop.orders.get", {
     input: { id: Schema.String },

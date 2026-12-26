@@ -6,11 +6,12 @@ import {
   productsCollection,
   shopCollections,
   type Fields,
+  permissionsIn,
   type SiteDefinition,
 } from "@repo/definition";
 import { type Json, type WireMoney } from "@repo/definition/wire";
-import { Email, type NewEmail } from "@repo/email";
-import { Files } from "@repo/files";
+import { pretendEmail, type Written } from "@repo/email/pretend";
+import { noFiles } from "@repo/files/pretend";
 import { Call, Database, type SiteStorage } from "@repo/module/runtime";
 import { Books, Providers } from "@repo/payments";
 import type { PaymentsCalls } from "@repo/payments/contract";
@@ -66,7 +67,7 @@ const shop: NonNullable<SiteDefinition["shop"]> = {
   fields: { maker: { kind: "text", optional: true } },
 };
 const definition: SiteDefinition = {
-  format: 1,
+  format: 4,
   name: "Moor & Loom",
   timeZone: "Europe/London",
   languages: ["en-GB", "fr"],
@@ -102,7 +103,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
         rowsRead += done.rowsRead;
       },
     });
-  const emails: NewEmail[] = [];
+  const emails: Written[] = [];
 
   const people = Layer.effectContext(
     Effect.map(Database, ({ sql }) => {
@@ -125,22 +126,8 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     }),
   );
   const outside = Layer.mergeAll(
-    Layer.succeed(Files, {
-      save: () => Effect.die(new Error("Nobody uploads here.")),
-      readBytes: () => Effect.undefined,
-      readPart: () => Effect.undefined,
-      use: () => [],
-      forget: () => Effect.runSync(Effect.die(new Error("Nothing is deleted for good here."))),
-      forgetUnnamed: () =>
-        Effect.runSync(Effect.die(new Error("Nothing is deleted for good here."))),
-      erase: () => Effect.succeed([]),
-      usersOf: () => Effect.succeed([]),
-      describe: () => Effect.succeed(new Map()),
-    }),
-    Layer.succeed(Email, {
-      send: (email) => Effect.sync(() => void emails.push(email)),
-      sendToStaff: () => Effect.die(new Error("The shop writes to buyers only.")),
-    }),
+    noFiles,
+    pretendEmail((email) => void emails.push(email)),
   );
   const providers = Layer.effect(
     Providers,
@@ -176,7 +163,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
         id: "mira",
         name: "Mira",
         email: "mira@loom.example",
-        areas: ["content", "records", "money"],
+        permissions: [...permissionsIn(definition).keys()],
         hasAuthenticator: false,
         passedSecondStep: false,
         language: "en",

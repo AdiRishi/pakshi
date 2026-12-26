@@ -16,6 +16,7 @@ import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/edi
 import type { Values } from "../fields/values.ts";
 import { formatMoment } from "../format/dates.ts";
 import { Page } from "../layout/page.tsx";
+import { datesIn } from "../records/repeat.ts";
 import { Clashes } from "../saving/clashes.tsx";
 import { isSame } from "../saving/merge.ts";
 import { NotFound } from "../shell/not-found.tsx";
@@ -179,6 +180,9 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
           editing={editing}
           steps={steps}
           onStep={start}
+          canRepeat={
+            made === "content" && collection.can.create && datesIn(fields, values).length > 0
+          }
           isBeside={isBeside}
           onBeside={() => setBeside(true)}
         />
@@ -193,12 +197,14 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
             {state?.scheduled && (
               <Notice
                 action={
-                  <Button
-                    pending={steps.isPending && steps.variables.kind === "unschedule"}
-                    onClick={() => start({ kind: "unschedule" })}
-                  >
-                    {t("content.dontPublish")}
-                  </Button>
+                  collection.can.publish && (
+                    <Button
+                      pending={steps.isPending && steps.variables.kind === "unschedule"}
+                      onClick={() => start({ kind: "unschedule" })}
+                    >
+                      {t("content.dontPublish")}
+                    </Button>
+                  )
                 }
               >
                 {t("content.goesOnline", {
@@ -290,7 +296,7 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
                 fallback={
                   opened?.languages.find((one) => one.language === language)?.seoFromEntry ?? noSeo
                 }
-                readOnly={false}
+                readOnly={!collection.can.change}
                 onChange={(change) => draft.change(seoKey(language), (one) => change(seoOf(one)))}
               />
               <Addresses entry={entry} addresses={opened?.addresses ?? []} />

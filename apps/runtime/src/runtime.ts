@@ -21,7 +21,9 @@ import * as Scope from "effect/Scope";
 import { type Bound, SiteObject, Versions } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { doorHeader, type Door } from "./door.ts";
+import { addressRoute, studioAddressRoute } from "./routes/addresses.ts";
 import { deploymentRoutes, simulationRoutes } from "./routes/deployer.ts";
+import { emailRoutes } from "./routes/emails.ts";
 import { platformRoutes } from "./routes/platform.ts";
 import { releaseRoute } from "./routes/release.ts";
 import { siteRoutes } from "./routes/site.ts";
@@ -84,11 +86,13 @@ export function open(host: ObjectHost<Bound>) {
     paymentRoutes,
     checkoutRoutes,
     noticeRoute,
+    addressRoute,
   );
   const pages = HttpRouter.toWebHandler(
-    (bound.SIMULATED ? Layer.mergeAll(visitorRoutes, pretendRoutes) : visitorRoutes).pipe(
-      Layer.provideMerge(base),
-    ),
+    (bound.SIMULATED
+      ? Layer.mergeAll(visitorRoutes, pretendRoutes, emailRoutes)
+      : visitorRoutes
+    ).pipe(Layer.provideMerge(base)),
     options,
   );
   /** All that a build needs to look as it should. Nothing here changes anything. */
@@ -96,6 +100,7 @@ export function open(host: ObjectHost<Bound>) {
     Layer.mergeAll(
       fileRoutes,
       formRoutes,
+      addressRoute,
       releaseRoute,
       onlyPreviewRoute,
       HttpRouter.add("*", "/*", HttpServerResponse.redirect(onlyPreviewPath, { status: 303 })),
@@ -103,7 +108,7 @@ export function open(host: ObjectHost<Bound>) {
     options,
   );
   const platform = HttpRouter.toWebHandler(platformRoutes.pipe(Layer.provideMerge(base)), options);
-  const always = Layer.mergeAll(deploymentRoutes, staffRoutes, studioRoutes);
+  const always = Layer.mergeAll(deploymentRoutes, staffRoutes, studioRoutes, studioAddressRoute);
   const own = HttpRouter.toWebHandler(
     (bound.SIMULATED ? Layer.mergeAll(always, simulationRoutes) : always).pipe(
       Layer.provideMerge(base),
@@ -138,7 +143,9 @@ export function open(host: ObjectHost<Bound>) {
   ) {
     const staff = yield* readStaff(request);
     if (!staff) return new Response("Not found", { status: 404 });
-    return yield* calling(asStaff(staff), showPage(request, host));
+    return yield* showPage(request, host).pipe(
+      Effect.provideService(Call, { ...(yield* Call), ...asStaff(staff) }),
+    );
   });
 
   const findRestore = () =>
@@ -170,7 +177,7 @@ export function open(host: ObjectHost<Bound>) {
       }
       if (door.door === "platform") return platform.handler(request, hostFor());
       if (pathname.startsWith("/pakshi/files/"))
-        return run(showFileToStaff(request, hostFor()), hostFor());
+        return run(calling({ actor: "visitor" }, showFileToStaff(request, hostFor())), hostFor());
       return own.handler(request, hostFor());
     },
   };

@@ -8,9 +8,9 @@ import type { StaffInput } from "../contract/staff.ts";
 import { Collections } from "../schema/collections.ts";
 import { columnsOf, sheetName, wordsIn } from "../studio/sheets/columns.ts";
 import { toCsv } from "../studio/sheets/csv.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { referencesIn } from "../titles/references.ts";
 import { titlesOf } from "../titles/title.ts";
-import { areaOfReport } from "./actions.ts";
 import { showFields } from "./fill-in.ts";
 
 const mostShown = 1000;
@@ -21,12 +21,8 @@ const askForRows = Effect.fnUntraced(function* (name: string, most = Infinity) {
   const { staff, release } = yield* Call;
   const { handlers } = release.definition;
   const report = handlers.reports.find((one) => one.name === name);
-  if (!report || !staff)
-    return yield* staffRefusal("not_found", {
-      en: "This report isn't there any more.",
-      fr: "Ce rapport n'existe plus.",
-    });
-  yield* checkRights(staff, { area: areaOfReport(report) });
+  if (!report || !staff) return yield* staffRefusal("not_found", forStaff.said("report.gone"));
+  yield* checkRights(staff, report.needs);
   const { extension, name: ownName } = ownerOf(name);
   const all = yield* (yield* Site)
     .run(handlerName("report", ownName, extension), {})
@@ -51,7 +47,7 @@ export const runReport = Effect.fn("reports.run")(function* ({ name }: StaffInpu
   return {
     rows: yield* showFields(report.columns, rows),
     isCut,
-    titles: yield* titlesOf(yield* (yield* Collections).all, references, languages[0]),
+    titles: yield* titlesOf(yield* (yield* Collections).forStaff, references, languages[0]),
   };
 });
 
@@ -60,7 +56,7 @@ export const exportReport = Effect.fn("reports.export")(function* ({
   name,
 }: StaffInput<"reports.export">) {
   const { report, rows } = yield* askForRows(name);
-  const columns = columnsOf(report.columns, yield* wordsIn(report.columns, rows));
+  const columns = yield* columnsOf(report.columns, yield* wordsIn(report.columns, rows));
   return {
     name: yield* sheetName(report.label),
     csv: toCsv([

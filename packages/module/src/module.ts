@@ -1,15 +1,18 @@
 import type { SiteDefinition, UnusedValues } from "@repo/definition";
+import type { Said } from "@repo/definition/texts";
 import type * as Effect from "effect/Effect";
+import type { Statement } from "effect/sql/Statement";
 
+import type { ReadThing } from "./activity/thing.ts";
 import type { ExplainJob, FindAttention } from "./attention/attention.ts";
 import type { BackupRules } from "./backup.ts";
 import type { Call } from "./calls/call.ts";
 import type { AnyCalls } from "./calls/dispatch.ts";
 import type { Migrations } from "./database/migrations.ts";
+import type { ShownEmail } from "./emails/kind.ts";
 import type { Schedule } from "./jobs/schedule.ts";
 import type { Runnable, RunnableOperation } from "./operations/run.ts";
 import type { Refusal } from "./refusal.ts";
-import type { Words } from "./words.ts";
 
 /**
  * One thing that Pakshi can do. The handlers of its calls and jobs are layers, which `apps/runtime`
@@ -23,6 +26,13 @@ export interface Module<Services = never> {
   readonly operations?: readonly RunnableOperation<Services>[];
   /** What the queue brings, made with `doing`. */
   readonly work?: readonly Runnable<Services>[];
+  /**
+   * The name of its texts for staff, if it isn't `<id>.staff`. For each operation that leaves a line in
+   * the activity log they have a sentence, `did.<operation>`.
+   */
+  readonly texts?: `${string}.staff`;
+  /** Finds what its operations are about, for the activity log, by the name in `thing`. */
+  readonly things?: { readonly [name: string]: ReadThing<Services> };
   /** What the site can ask for, in a module that has no contract with operations yet. */
   readonly calls?: AnyCalls;
   /** The same for staff in Studio. */
@@ -40,6 +50,13 @@ export interface Module<Services = never> {
     next: SiteDefinition,
   ) => Effect.Effect<readonly UnusedValues[], never, Services>;
   /**
+   * Statements that are saved together with the switch to a release, also to an earlier one. For what
+   * must be true from its first moment. `whenLive` is for the rest.
+   */
+  readonly goesLive?: (
+    site: SiteDefinition,
+  ) => Effect.Effect<readonly Statement<object>[], never, Services | Call>;
+  /**
    * Makes what is outside of Pakshi fit the live release, such as the settings of a payment provider.
    * It runs as a job each time a release goes live, so staff see it when it fails, and it is tried
    * again. It can run more than once for a release.
@@ -55,7 +72,9 @@ export interface Module<Services = never> {
    * For jobs of which many can fail for one reason, such as emails: the title for so many. Staff see
    * them as one, and try them again together.
    */
-  readonly explainMany?: { readonly [job: string]: (count: number) => Words };
+  readonly explainMany?: { readonly [job: string]: (count: number) => Said };
+  /** Every email that it sends, so that people can look at them and change their words. */
+  readonly emails?: readonly ShownEmail<Services>[];
   /** What a backup has to know about its tables. Everything else in the database is copied. */
   readonly backup?: BackupRules;
 }

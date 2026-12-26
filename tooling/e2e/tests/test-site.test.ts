@@ -9,8 +9,8 @@ const site = defineSite({
   email: { from: "redaction@lavigie.example" },
   accounts: { join: "anyone" },
   data: {
-    settings: single({ fields: { opens: field.time({ default: "09:00" }) } }),
-    prices: single({
+    hours: single({ fields: { opens: field.time({ default: "09:00" }) } }),
+    fees: single({
       fields: {
         month: field.money({ currency: "MUR", default: money(250, "MUR") }),
         until: field.date({ default: "2031-12-31" }),
@@ -26,7 +26,11 @@ const site = defineSite({
         }),
       },
     }),
-    readers: records({ owned: true, fields: { paper: field.text() } }),
+    readers: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: { paper: field.text() },
+    }),
     tips: form({
       fields: {
         message: field.text(),
@@ -78,16 +82,16 @@ it("publishes formatted text, and a translation of the same entry", async () => 
 });
 
 it("needs no language for a single that is the same in all of them", async () => {
-  await local.publish("settings", { opens: "10:30" });
+  await local.publish("hours", { opens: "10:30" });
   const visitor = await local.visitor();
-  expect(await visitor.run(() => site.data.settings.get())).toMatchObject({ opens: "10:30" });
-  const english = await visitor.run(() => site.data.settings.get({ language: "en" }));
+  expect(await visitor.run(() => site.data.hours.get())).toMatchObject({ opens: "10:30" });
+  const english = await visitor.run(() => site.data.hours.get({ language: "en" }));
   expect(english.opens).toBe("10:30");
 });
 
 it("gives a single its amounts and days before anybody publishes it", async () => {
   const visitor = await local.visitor();
-  const { month, until } = await visitor.run(() => site.data.prices.get());
+  const { month, until } = await visitor.run(() => site.data.fees.get());
   expect(month).toMatchObject({ minor: 25_000, currency: "MUR" });
   expect(until).toBe("2031-12-31");
 });
@@ -121,7 +125,7 @@ it("sends a form as a visitor, tells staff, and says what is wrong with one", as
 
 it("keeps staff signed in when the clock moves past the end of their session", async () => {
   await local.advance("40 days");
-  await local.publish("settings", { opens: "11:00" });
+  await local.publish("hours", { opens: "11:00" });
   const visitor = await local.visitor();
-  expect(await visitor.run(() => site.data.settings.get())).toMatchObject({ opens: "11:00" });
+  expect(await visitor.run(() => site.data.hours.get())).toMatchObject({ opens: "11:00" });
 });

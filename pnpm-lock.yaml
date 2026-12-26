@@ -300,6 +300,9 @@ catalogs:
     libphonenumber-js:
       specifier: 1.13.19
       version: 1.13.19
+    lightningcss:
+      specifier: 1.33.0
+      version: 1.33.0
     lucide-react:
       specifier: 1.95.0
       version: 1.95.0
@@ -318,6 +321,9 @@ catalogs:
     parse5:
       specifier: 8.1.1
       version: 8.1.1
+    postcss:
+      specifier: 8.5.35
+      version: 8.5.35
     react:
       specifier: 19.3.1
       version: 19.3.1
@@ -414,9 +420,15 @@ importers:
       cf:
         specifier: 'catalog:'
         version: 1.3.0(@types/node@26.6.12)
+      lightningcss:
+        specifier: 'catalog:'
+        version: 1.33.0
       miniflare:
         specifier: 'catalog:'
         version: 5.20261217.1(@types/node@26.6.12)
+      postcss:
+        specifier: 'catalog:'
+        version: 8.5.35
     devDependencies:
       '@effect/platform-node':
         specifier: 4.2.1
@@ -575,6 +587,9 @@ importers:
       '@repo/accounts':
         specifier: workspace:*
         version: link:../../modules/accounts
+      '@repo/addresses':
+        specifier: workspace:*
+        version: link:../../packages/addresses
       '@repo/data':
         specifier: workspace:*
         version: link:../../modules/data
@@ -660,6 +675,9 @@ importers:
       '@dnd-kit/utilities':
         specifier: 'catalog:'
         version: 3.2.2(react@19.3.1)
+      '@repo/addresses':
+        specifier: workspace:*
+        version: link:../../packages/addresses
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
@@ -1428,6 +1446,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
+      '@repo/files':
+        specifier: workspace:*
+        version: link:../files
       '@repo/module':
         specifier: workspace:*
         version: link:../../packages/module
@@ -1496,6 +1517,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../../packages/definition
       '@repo/payments':
         specifier: workspace:*
         version: link:../payments
@@ -1573,6 +1597,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../../packages/definition
       '@repo/payments':
         specifier: workspace:*
         version: link:../payments
@@ -1650,6 +1677,9 @@ importers:
       '@repo/accounts':
         specifier: workspace:*
         version: link:../accounts
+      '@repo/addresses':
+        specifier: workspace:*
+        version: link:../../packages/addresses
       '@repo/data':
         specifier: workspace:*
         version: link:../data
@@ -1724,6 +1754,12 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
         version: 1.13.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@repo/files':
+        specifier: workspace:*
+        version: link:../files
+      '@repo/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing
@@ -1804,6 +1840,28 @@ importers:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/addresses:
+    dependencies:
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../definition
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -1922,9 +1980,15 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
+      lightningcss:
+        specifier: 'catalog:'
+        version: 1.33.0
       miniflare:
         specifier: 'catalog:'
         version: 5.20261217.1(@types/node@26.6.12)
+      postcss:
+        specifier: 'catalog:'
+        version: 8.5.35
     devDependencies:
       '@repo/runtime-bundle':
         specifier: workspace:*
@@ -2185,6 +2249,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
+      '@repo/email':
+        specifier: workspace:*
+        version: link:../../modules/email
       '@repo/files':
         specifier: workspace:*
         version: link:../../modules/files
@@ -2216,6 +2283,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@repo/addresses':
+        specifier: workspace:*
+        version: link:../addresses
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition

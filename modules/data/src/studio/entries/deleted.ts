@@ -13,8 +13,8 @@ export const listDeleted = Effect.fn("content.list_deleted")(function* ({
   language: asked,
   cursor,
 }: StaffInput<"content.list_deleted">) {
-  const collection = yield* findForContent(name);
-  const collections = yield* (yield* Collections).all;
+  const { seen: collection } = yield* findForContent(name);
+  const collections = yield* (yield* Collections).forStaff;
   const language = yield* chooseLanguage(asked);
   const drafts = draftsOf(collection, language, "deleted");
   const { rows, nextCursor } = yield* readPage({

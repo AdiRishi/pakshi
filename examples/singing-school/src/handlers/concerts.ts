@@ -2,6 +2,7 @@ import { site } from "../site";
 
 site.action("tickets", "arrived", {
   label: "They are here",
+  needs: "tickets.edit",
   when: { arrived: false },
   async run({ record: { id, name } }) {
     await site.data.tickets.update(id, { arrived: true });

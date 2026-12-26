@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 const job = call("release.live", { input: { module: Schema.String }, output: Schema.Void });
 const decodeJob = decodeInput(job.payloadSchema);
 
-/** Runs `whenLive` of the modules that have one, each in a job of its own. */
+/** Runs `goesLive` of all modules with the switch, and `whenLive` of each in a job of its own. */
 export function whenLiveOf<Services>(modules: readonly Module<Services>[]) {
   const interested = modules.filter(({ whenLive }) => whenLive);
   return {
@@ -26,7 +26,12 @@ export function whenLiveOf<Services>(modules: readonly Module<Services>[]) {
           jobs.save(job, { module: id }, { key: id, at: again }),
         ]),
       );
-      return saved.flat();
+      const { definition } = (yield* Call).release;
+      const together = yield* Effect.forEach(
+        modules,
+        ({ goesLive }) => goesLive?.(definition) ?? Effect.succeed([]),
+      );
+      return [...saved.flat(), ...together.flat()];
     }),
     /** Works for the release that is live now, which can be a later one. */
     run: Effect.fnUntraced(function* (payload: Json) {

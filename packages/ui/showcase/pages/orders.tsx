@@ -16,7 +16,14 @@ import { Printer, Send } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { deliveries, methods, stateNames, stateTones, type Order } from "../data/orders.ts";
-import { changeOrders, countStates, idsOf, listOrders, readOrder } from "../data/server.ts";
+import {
+  changeOrders,
+  countStates,
+  findBuyers,
+  idsOf,
+  listOrders,
+  readOrder,
+} from "../data/server.ts";
 import { PageLink } from "../link.tsx";
 
 const builtIn = (): SavedView[] => [
@@ -121,6 +128,7 @@ export function OrdersPage() {
             kind: "choice",
             choices: deliveries.map((value) => ({ value, label: value })),
           },
+          { name: "buyer", label: "Buyer", kind: "pick", search: findBuyers },
           {
             name: "method",
             label: "Paid with",

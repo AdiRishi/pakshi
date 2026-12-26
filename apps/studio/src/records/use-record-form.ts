@@ -1,0 +1,97 @@
+import { startOf, type Fields } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
+import { StaffRefusal } from "@repo/staff-client";
+import { useForm, type Mistakes, type Refused } from "@repo/ui";
+import { useEffect, useRef, useState } from "react";
+
+import { byPath, type Problem } from "../fields/editing.ts";
+import type { Values } from "../fields/values.ts";
+
+type ValuesForm = ReturnType<typeof useForm<Record<string, Json>>>;
+
+export interface RecordForm extends ValuesForm {
+  /** What the server refused, by the path of the field. */
+  readonly problems: ReadonlyMap<string, Problem>;
+  /** The value now. A file can arrive long after the page was drawn. */
+  readonly readNow: (name: string) => Json | undefined;
+}
+
+export const isSetBySite = (field: Fields[string]) =>
+  field.kind === "privateLink" ||
+  field.kind === "slug" ||
+  ("staff" in field && field.staff === "read");
+
+/** The fields that somebody can fill in. */
+export const editable = (fields: Fields): Fields =>
+  Object.fromEntries(Object.entries(fields).filter(([, field]) => !isSetBySite(field)));
+
+/** What the form of something new starts with. */
+export const startsOf = (fields: Fields): Values =>
+  Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, startOf(field)]));
+
+const isNeeded = (field: Fields[string]) =>
+  !("optional" in field && field.optional) &&
+  !["boolean", "list", "blocks"].includes(field.kind) &&
+  !("many" in field && field.many);
+
+interface Options {
+  fields: Fields;
+  saved: Values;
+  /** Also needed, beside the fields of the site. */
+  required?: readonly string[];
+  /** Sends what somebody changed, or everything of something new. */
+  send: (values: Values, changes: Values) => Promise<Refused<Record<string, Json>> | void>;
+}
+
+/** A form for fields that the site defines. What the server refuses stands at its field. */
+export function useRecordForm({ fields, saved, required = [], send }: Options): RecordForm {
+  const [refused, setRefused] = useState<readonly Problem[]>([]);
+  const [changed, setChanged] = useState<readonly string[]>([]);
+  const form = useForm<Record<string, Json>>({
+    saved: Object.fromEntries(
+      [...Object.keys(fields), ...required].map((name) => [name, saved[name] ?? null]),
+    ),
+    required: [
+      ...Object.keys(fields).filter((name) => fields[name] && isNeeded(fields[name])),
+      ...required,
+    ],
+    save: async (values, changes) => {
+      setRefused([]);
+      setChanged([]);
+      const sent = Object.entries(changes).flatMap(([name, value]) =>
+        value === undefined ? [] : [[name, value] as const],
+      );
+      try {
+        return await send(values, Object.fromEntries(sent));
+      } catch (error) {
+        if (!(error instanceof StaffRefusal) || !error.problems.length) throw error;
+        setRefused(error.problems);
+        const mistakes: Mistakes<Record<string, Json>> = Object.fromEntries(
+          error.problems.map(({ path, message }) => [path, message]),
+        );
+        return { mistakes };
+      }
+    },
+  });
+  const latest = useRef(form.values);
+  useEffect(() => {
+    latest.current = form.values;
+  }, [form.values]);
+
+  // What somebody has changed since then is no mistake any more.
+  const problems = byPath(refused.filter(({ field }) => !changed.includes(field)));
+  for (const [name, field] of Object.entries(fields)) {
+    const { error } = form.field(name);
+    if (error === undefined || problems.has(name)) continue;
+    problems.set(name, { field: name, path: name, label: field.label ?? name, message: error });
+  }
+  return {
+    ...form,
+    change(name, value) {
+      setChanged((now) => [...now, name]);
+      form.change(name, value);
+    },
+    problems,
+    readNow: (name) => latest.current[name],
+  };
+}

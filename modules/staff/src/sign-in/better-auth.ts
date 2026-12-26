@@ -5,7 +5,6 @@ import { setSessionCookie } from "better-auth/cookies";
 import { twoFactor } from "better-auth/plugins/two-factor";
 import * as z from "zod";
 
-import { roles } from "../contract/roles.ts";
 import { forBetterAuth } from "./database.ts";
 
 export interface AuthOptions {
@@ -22,8 +21,6 @@ const day = 86_400;
  * reads the session again, so removing somebody or changing a password ends it at once.
  */
 const sessionSeconds = 14 * day;
-
-const provesCode = new Set(["/two-factor/verify-totp", "/two-factor/verify-backup-code"]);
 
 /** For somebody who has just proved who they are in another way than with a password. */
 const openSession = createAuthEndpoint.serverOnly(
@@ -61,7 +58,7 @@ export const openAuth = ({ storage, secret, origin }: AuthOptions) =>
     user: {
       modelName: "staff_users",
       additionalFields: {
-        role: { type: [...roles], required: true, input: false },
+        role: { type: "string", required: true, input: false },
         getsEmails: { type: "boolean", required: true, input: false },
         language: { type: ["en", "fr"], required: false, input: false },
       },
@@ -71,20 +68,12 @@ export const openAuth = ({ storage, secret, origin }: AuthOptions) =>
       expiresIn: sessionSeconds,
       updateAge: day,
       cookieCache: { enabled: false },
-      additionalFields: { secondStep: { type: "boolean", required: true, input: false } },
+      additionalFields: {
+        forDeveloper: { type: "boolean", required: true, input: false, defaultValue: false },
+      },
     },
     account: { modelName: "staff_accounts" },
     verification: { modelName: "staff_verifications" },
-    databaseHooks: {
-      session: {
-        create: {
-          // Only the session that a code opened can give money back.
-          before: async (session, ctx) => ({
-            data: { ...session, secondStep: provesCode.has(ctx?.path ?? "") },
-          }),
-        },
-      },
-    },
     // Accounts are only made by accepting an invitation.
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12 },
     plugins: [

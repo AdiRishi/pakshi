@@ -4,7 +4,7 @@ export {
   visitorCookieName,
   type VisitorCookie,
 } from "./wire/cookies.ts";
-export type { EmailRefused, OutgoingEmail } from "./wire/email.ts";
+export type { EmailPart, EmailRefused, EmailRow, EmailText, OutgoingEmail } from "./wire/email.ts";
 export type {
   Agreement,
   Amount,
@@ -35,11 +35,13 @@ export {
   ownerOf,
   wireDate,
   wireMoney,
+  withoutAmounts,
   type CallAnswer,
   type CallMessage,
   type HandleAnswer,
   type HandleMessage,
   type HandlerKind,
+  type HiddenMoney,
   type JobDelivery,
   type JobOutcome,
   type Json,

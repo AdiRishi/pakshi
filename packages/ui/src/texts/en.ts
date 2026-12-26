@@ -74,20 +74,6 @@ export const english = {
   },
   address: {
     country: "Country",
-    line1: "Street and number",
-    line2: "Flat, building or landmark",
-    city: "Town or city",
-    region: (country: string) =>
-      ({ AE: "Emirate", AR: "Province", CA: "Province or territory" })[country] ?? "State",
-    postcode: (country: string) =>
-      ({
-        GB: "Postcode",
-        AU: "Postcode",
-        NZ: "Postcode",
-        IE: "Eircode",
-        IN: "PIN code",
-        US: "ZIP code",
-      })[country] ?? "Postal code",
   },
   pick: {
     search: "Search",
@@ -127,6 +113,7 @@ export const english = {
     deleteViewConsequence: "It goes for everyone who uses it. What is in it stays.",
     deleteViewConfirm: "Delete it",
     filter: "Filter",
+    all: "All",
     removeFilter: (filter: string) => `Remove the filter ${filter}`,
     from: (label: string) => `${label} from`,
     to: (label: string) => `${label} up to`,

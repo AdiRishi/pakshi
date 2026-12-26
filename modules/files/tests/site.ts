@@ -21,7 +21,7 @@ declare global {
 }
 
 const definition: SiteDefinition = {
-  format: 1,
+  format: 4,
   name: "Rare birds",
   timeZone: "Europe/London",
   languages: ["en"],

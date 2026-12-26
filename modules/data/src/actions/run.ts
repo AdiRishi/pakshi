@@ -1,6 +1,6 @@
+import type { Said } from "@repo/definition/texts";
 import { handlerName, ownerOf } from "@repo/definition/wire";
-import { plainWords } from "@repo/fields";
-import { needsOf } from "@repo/module/contract";
+import { saidTo } from "@repo/fields";
 import {
   Call,
   checkRights,
@@ -8,19 +8,19 @@ import {
   Refusal,
   Site,
   staffRefusal,
-  type Words,
+  writeLineNow,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { StaffInput } from "../contract/staff.ts";
-import { markAsHandled } from "../forms/handled.ts";
 import { present } from "../reading/present.ts";
-import { columnsOf, visible, type SavedRow } from "../reading/rows.ts";
+import { columnsOf, type SavedRow, visible } from "../reading/rows.ts";
 import { chooseLanguage } from "../reading/scope.ts";
-import { isContent, type Collection } from "../schema/layout.ts";
+import { type Collection, isContent } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { findForContent, findForRecords } from "../studio/find.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { actionsOn, fittingColumn, fittingIn } from "./actions.ts";
 import { fillIn } from "./fill-in.ts";
 
@@ -39,16 +39,12 @@ const run = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const { staff, release } = yield* Call;
   const { handlers } = release.definition;
-  const refuse = (code: Refusal["code"], words: Words) =>
-    staffRefusal(code, words, { collection: collection.name });
+  const refuse = (code: Refusal["code"], says: Said) =>
+    staffRefusal(code, says, { collection: collection.name });
   const action = actionsOn(collection, handlers).find((one) => one.name === name);
-  if (!action || !staff)
-    return yield* refuse("not_found", {
-      en: "This button isn't there any more.",
-      fr: "Ce bouton n'existe plus.",
-    });
+  if (!action || !staff) return yield* refuse("not_found", forStaff.said("button.gone"));
 
-  if (action.needs) yield* checkRights(staff, needsOf(action.needs));
+  yield* checkRights(staff, action.needs);
 
   const language = yield* chooseLanguage(asked);
   const inLanguage = isContent(collection.definition) ? "e.language = ?" : "1";
@@ -62,41 +58,44 @@ const run = Effect.fnUntraced(function* (
     return yield* refuse(
       "not_found",
       isContent(collection.definition)
-        ? {
-            en: "This needs to be published in this language first.",
-            fr: "Il faut d'abord le publier dans cette langue.",
-          }
-        : { en: "This isn't there any more.", fr: "Ce n'est plus là." },
+        ? forStaff.said("button.publishFirst")
+        : forStaff.said("gone"),
     );
   if (!fittingIn(row.fitting).includes(name))
-    return yield* refuse("condition", {
-      en: `"${action.label}" doesn't fit this one any more.`,
-      fr: `« ${action.label} » ne convient plus ici.`,
-    });
+    return yield* refuse("condition", forStaff.said("button.doesNotFit", { button: action.label }));
 
   const filledIn = yield* fillIn(collection.name, action.input, input);
   const [record = null] = yield* present(collection, [row], { withPrivate: true, whole: true });
   const { extension, name: ownName } = ownerOf(collection.name);
+  yield* writeLineNow;
   const answer = yield* (yield* Site)
-    .run(handlerName("action", `${ownName}.${ownerOf(name).name}`, extension), {
-      record,
-      input: filledIn,
-      staff: { id: staff.id, name: staff.name, email: staff.email },
-      language,
-    })
+    .run(
+      handlerName("action", `${ownName}.${ownerOf(name).name}`, extension),
+      {
+        record,
+        input: filledIn,
+        staff: {
+          id: staff.id,
+          name: staff.name,
+          email: staff.email,
+          permissions: staff.permissions,
+        },
+        language,
+      },
+      { label: action.label, needs: action.needs },
+    )
     .pipe(Effect.flatMap(readAnswer), Effect.orDie);
-  if ("refused" in answer) return yield* refuse("condition", plainWords(answer.refused));
-  if (action.dealsWithIt) yield* markAsHandled(collection, id);
+  if ("refused" in answer) return yield* refuse("condition", saidTo(answer.refused));
   return answer;
 });
 
 export const runOnContent = Effect.fn("content.run_action")(function* (
   input: StaffInput<"content.run_action">,
 ) {
-  return yield* run(yield* findForContent(input.collection), input);
+  return yield* run((yield* findForContent(input.collection)).whole, input);
 });
 export const runOnRecord = Effect.fn("records.run_action")(function* (
   input: StaffInput<"records.run_action">,
 ) {
-  return yield* run(yield* findForRecords(input.collection), input);
+  return yield* run((yield* findForRecords(input.collection)).whole, input);
 });

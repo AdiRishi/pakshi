@@ -30,6 +30,7 @@ export function checkFields(
         ...("changeNeeds" in field && !(name === "accounts" && made === null)
           ? [`${place} has changeNeeds, and only a field of accounts can. Remove it.`]
           : []),
+        ...checkWhoMay(place, field, ownerOf(name, made), where),
         ...(field.kind === "list" ? visit(field.fields, place, "inside a list") : []),
         ...(field.kind === "blocks" ? visitEach(field.types, "inside a list") : []),
         ...(field.kind === "richText" ? visitEach(field.blocks ?? {}, "inside a text") : []),
@@ -39,6 +40,16 @@ export function checkFields(
 }
 
 type Where = "inside a list" | "inside a text" | "outside a collection";
+
+/** Who gives these fields their values: a person for their account, staff, or the site's code. */
+const ownerOf = (name: string, made: CollectionDefinition["made"] | null) =>
+  made === null
+    ? name === "accounts"
+      ? "accounts"
+      : "staff"
+    : made === "content" || made === "single"
+      ? "staff"
+      : "site";
 
 function checkField(
   place: string,
@@ -101,6 +112,38 @@ function checkField(
     default:
   }
   return problems;
+}
+
+/**
+ * `staff` is for a field of records, and `visitor` for what a person keeps about themselves. Staff
+ * write content and products, and they save a list or a text as a whole.
+ */
+function checkWhoMay(
+  place: string,
+  field: FieldDefinition,
+  owner: "accounts" | "staff" | "site",
+  where: Where | null,
+) {
+  const staff = "staff" in field ? field.staff : undefined;
+  const visitor = "visitor" in field ? field.visitor : undefined;
+  const limited = staff === "read" || staff === "hidden";
+  if (owner === "accounts")
+    return limited
+      ? [
+          `${place} has staff: "${staff}", and staff change what the site keeps about a person. Remove it. To leave a field to some of them, use changeNeeds.`,
+        ]
+      : [];
+  if (visitor !== undefined)
+    return [`${place} has visitor, and only a field of accounts can. Remove it.`];
+  if (limited && owner === "staff")
+    return [
+      `${place} has staff: "${staff}", and only staff write this, so nobody could fill it in. Keep it in a collection made with records().`,
+    ];
+  return staff === "hidden" && (where === "inside a list" || where === "inside a text")
+    ? [
+        `${place} is hidden from staff ${where}, and staff save that as a whole, so its value would be lost. Put the field beside it.`,
+      ]
+    : [];
 }
 
 function checkRenamed(

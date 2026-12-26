@@ -45,6 +45,7 @@ site.job("ask-for-the-rest", {
 
 site.action("dorms", "phone-booking", {
   label: "Book by phone",
+  needs: "dorms.edit",
   input: {
     name: field.text(),
     people: field.number({ min: 1 }),
@@ -70,6 +71,7 @@ site.on("subscription.ended", async ({ removed }) => {
 
 site.report("arrivals", {
   label: "Who arrives",
+  needs: "any staff",
   columns: {
     day: field.date(),
     name: field.text(),

@@ -30,6 +30,7 @@ Decide this first for everything that the site stores.
 | Staff build a page out of sections | [`field.blocks`](./content.mdx#pages-that-staff-build-out-of-sections) |
 | Lessons in modules, or opening hours: items that staff add and drag | [`field.list`](./content.mdx#pages-that-staff-build-out-of-sections), with `field.time` for the hours |
 | A site in several languages | [`languages` and `translated`](./content.mdx#several-languages) |
+| Other words on the sign-in page or in the emails, or a language that Pakshi doesn't have | [`src/texts`](./texts.mdx) |
 | A title and a picture for Google and WhatsApp, a sitemap | [`seoHead`](./pages.mdx#titles-addresses-and-search-engines) |
 | Signing in and paying look like the rest of the site | [`pages.look`](./pages.mdx#the-look-of-the-pages-that-pakshi-serves) |
 | Pictures, PDFs and videos | [Files and pictures](./files.mdx) |
@@ -106,15 +107,15 @@ Decide this first for everything that the site stores.
 | Job | Use |
 | --- | --- |
 | Staff read and answer enquiries | [`form()` with `notify`](./forms.mdx) |
-| One button does what a message asks for, and the message is done | [`dealsWithIt` on a button](./forms.mdx#a-button-that-deals-with-a-message) |
+| One button does what a message asks for | [`site.action` on the form](./forms.mdx#a-button-on-a-message) |
 | Staff add questions to a form themselves | [`staffQuestions`](./forms.mdx#rules-that-cost-people-time) |
-| Staff see at once what needs them, such as requests that need a yes | [`waiting` on records](./records.mdx#say-what-waits-for-staff) |
+| Staff see at once what needs them, such as requests that need a yes | [`todo` on records](./records.mdx#say-what-waits-for-staff) |
 | Staff listen to recordings or watch videos that people send | Built in, with [`types` on the field](./files.mdx#show-them) |
 | Staff do something with one click: mark as packed, move, cancel, send | [`site.action`](./studio.mdx#add-a-button) |
 | A list or numbers that staff look at: who arrives, who has stopped coming | [`site.report`](./studio.mdx#add-a-report) |
 | Personal details must be gone after some time | [`delete` with `forever: true`, in a job](./records.mdx#forget-personal-data) |
 | Two changes that must happen together, such as packing a parcel and taking its stock | [`site.batch`](./records.mdx#change-several-things-together) |
-| Colleagues who may do different things | [Roles in Studio](./studio.mdx#what-staff-have-already), and [`needs` on a button](./studio.mdx#who-may-press-a-button) |
+| Colleagues who may do different things | [Roles in Studio](./studio.mdx#who-may-do-what), and [`needs` on a button](./studio.mdx#who-may-press-a-button) |
 | A role on your pages that only the owner hands out | [`changeNeeds` on a field of accounts](./accounts.mdx#rules-that-cost-people-time) |
 
 ## Around the site
@@ -140,6 +141,5 @@ Say this to the owner early, and suggest another way.
 - **A basket can't mix goods and access to a course.** Sell them separately.
 - **A membership can't pause.** The member cancels, and starts again later.
 - **An account belongs to one person.** For a family or a school, make a collection for it, and [let the accounts point at it](./accounts.mdx#accounts-that-belong-to-a-family-a-school-or-a-company).
-- **Everyone who writes content can also publish it.** No role only writes drafts. The [four roles](./studio.mdx#what-staff-have-already) are all there is.
 - **Studio speaks English and French,** and no other language.
 - **Studio's pages can't be changed,** apart from your buttons and reports.

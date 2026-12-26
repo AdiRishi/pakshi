@@ -5,6 +5,7 @@ export {
   type FieldDefinition,
   type FieldKind,
   type Fields,
+  type May,
 } from "./fields/fields.ts";
 export { acceptedFormats, type FormatRange, refuseFormat, siteFormat } from "./site/format.ts";
 export { isGallery } from "./fields/gallery.ts";
@@ -25,9 +26,20 @@ export type {
   CollectionDefinition,
   Handlers,
   SiteDefinition,
+  SiteLook,
   Where,
 } from "./site/site.ts";
-export { type Area, type Permission, type StaffRights } from "./site/permissions.ts";
+export {
+  type Needs,
+  type PartPermission,
+  type Permission,
+  permissionOn,
+  permissionsIn,
+  type PressedBy,
+  type StaffRights,
+  type Verb,
+  withWhatComes,
+} from "./site/permissions.ts";
 export { fieldIn, fieldsIn, isSameEverywhere, isTranslated } from "./fields/translated.ts";
 export {
   categoriesCollection,

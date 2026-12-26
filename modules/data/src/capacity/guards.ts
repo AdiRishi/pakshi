@@ -24,10 +24,10 @@ export function rememberPlace(capacity: Capacity, where: string) {
  * other change, such as a new status, leaves the places alone and needs no counting.
  */
 function moved({ table, rule, place, takes }: Capacity, collection: string) {
-  const { during = [], counts, when = {} } = rule;
+  const { during = [], counts, where = {} } = rule;
   const amounts = counts === undefined ? [] : [counts];
   // Only something new has an ID that changed.
-  const fields = ["id", ...place, ...during, ...amounts, ...Object.keys(when)];
+  const fields = ["id", ...place, ...during, ...amounts, ...Object.keys(where)];
   return `${table} me WHERE me.id IN (SELECT t.id FROM pakshi_touched t
       WHERE t.collection = ${literal(collection)} AND t.change = 'saved' AND EXISTS (
         SELECT 1 FROM json_each(t.fields) WHERE value IN (${fields.map(literal).join(", ")})))

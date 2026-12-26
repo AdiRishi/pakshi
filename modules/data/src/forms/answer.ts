@@ -1,9 +1,11 @@
+import type { SiteDefinition } from "@repo/definition";
+import { chooseLanguage } from "@repo/definition/texts";
 import { formAnchor } from "@repo/definition/wire";
-import { chooseLanguage, goOn, html, show, type Visit } from "@repo/pages";
+import { goOn, html, show, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
-import { formTexts } from "./texts.ts";
+import { forVisitors } from "../texts/index.ts";
 
 /** The visitor who sends a form, as far as the answer depends on them. */
 export interface Sender {
@@ -20,17 +22,17 @@ export interface Sender {
 export function senderOf(
   { url: address, headers }: Request,
   form: string,
-  languages: readonly string[],
+  site: SiteDefinition,
 ): Sender {
   const url = new URL(address);
   const from = headers.get("Referer");
   const page = from ? URL.parse(from) : null;
   const isOwn = page?.origin === url.origin;
   // A page of a site with several languages usually has its own in the address.
-  const inPath = languages.find((language) => page?.pathname.split("/").includes(language));
+  const inPath = site.languages.find((language) => page?.pathname.split("/").includes(language));
   const wanted = inPath ?? headers.get("Accept-Language") ?? "";
   return {
-    visit: { url, headers, language: chooseLanguage(wanted, languages), framed: false },
+    visit: { url, headers, language: chooseLanguage(wanted, site), framed: false },
     wantsJson: headers.get("Accept")?.includes("application/json") === true,
     page: isOwn ? page.pathname + page.search : "/",
     place: `#${encodeURIComponent(formAnchor(form))}`,
@@ -69,12 +71,12 @@ export function notSent(
       HttpServerResponse.jsonUnsafe({ message, errors: byInput }, { status, headers: always }),
     );
   }
-  const { title, back } = formTexts[visit.language.texts];
+  const say = forVisitors.in(visit.language);
   const list = errors.map(
     (error) => html`<li><strong>${error.label}</strong><br />${error.message}</li>`,
   );
   return show(visit, {
-    title,
+    title: say("form.title"),
     status,
     body: html`<p class="lead">${message}</p>
       ${
@@ -83,6 +85,6 @@ export function notSent(
           ${list}
         </ul>`
       }
-      <p><a href="${page}${place}">${back}</a></p>`,
+      <p><a href="${page}${place}">${say("back")}</a></p>`,
   });
 }

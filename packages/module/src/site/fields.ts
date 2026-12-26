@@ -1,4 +1,9 @@
-import { type Area, type FieldDefinition, type Fields as FieldDefinitions } from "@repo/definition";
+import {
+  type Permission,
+  type FieldDefinition,
+  type Fields as FieldDefinitions,
+  type May,
+} from "@repo/definition";
 import { wireMoney } from "@repo/definition/wire";
 
 import type { Problem } from "./advice.ts";
@@ -24,13 +29,15 @@ export interface Field<
   Optional extends boolean = boolean,
   HasDefault extends boolean = boolean,
   Private extends boolean = boolean,
-  ReadOnly extends boolean = boolean,
+  Staff extends May = May,
+  Visitor extends May = May,
 > {
   readonly kind: Kind;
   readonly optional: Optional;
   readonly hasDefault: HasDefault;
   readonly private: Private;
-  readonly readOnly: ReadOnly;
+  readonly staff: Staff;
+  readonly visitor: Visitor;
   readonly [value]?: Value;
   readonly [input]?: Input;
 }
@@ -41,23 +48,24 @@ export interface ListField<
   F extends Fields,
   O extends boolean,
   P extends boolean,
-  R extends boolean = boolean,
-> extends Field<"list", unknown, unknown, O, false, P, R> {
+  S extends May = May,
+> extends Field<"list", unknown, unknown, O, false, P, S> {
   readonly fields: F;
 }
 export interface BlocksField<
   B extends Record<string, Fields>,
   O extends boolean,
   P extends boolean,
-  R extends boolean = boolean,
-> extends Field<"blocks", unknown, unknown, O, false, P, R> {
+  S extends May = May,
+> extends Field<"blocks", unknown, unknown, O, false, P, S> {
   readonly types: B;
 }
 export interface ReferenceField<
   To extends string,
   Many extends boolean,
   O extends boolean,
-  R extends boolean = boolean,
+  S extends May = May,
+  V extends May = May,
 > extends Field<
   "reference",
   Many extends true ? readonly string[] : string,
@@ -65,7 +73,8 @@ export interface ReferenceField<
   O,
   false,
   false,
-  R
+  S,
+  V
 > {
   readonly to: To;
   readonly many: Many;
@@ -96,22 +105,29 @@ interface Named {
    */
   renamedFrom?: string;
 }
-interface Common<O extends boolean, P extends boolean, R extends boolean> extends Named {
+interface Common<O extends boolean, P extends boolean, S extends May, V extends May> extends Named {
   help?: string;
   /** Every field is required unless you say `optional: true`. An empty one reads as `null`. */
   optional?: O;
   /**
-   * Not for whoever fills in the rest. In records(), staff see it and only your code changes it. In
-   * accounts, the person is never asked for it, and staff and your code change it. It needs a default
-   * or `optional: true` where somebody can add a record or an account without it.
+   * In a collection: what staff may do with this field in Studio. The default is "edit". With "read"
+   * they see it and only your code changes it. With "hidden" Studio never gets it. Where staff can
+   * add a record, a field that they can't fill in needs a default or `optional: true`.
    */
-  readOnly?: R;
+  staff?: S;
+  /**
+   * In `accounts`: what the person may do with this field themselves. The default is "edit": they
+   * fill it in when they join, and change it on their account page. With "read" they see it there,
+   * and only staff and your code set it, such as the partner that they belong to. With "hidden" they
+   * are never shown it. A required one that they can't fill in needs a default.
+   */
+  visitor?: V;
   /**
    * For a field of an account that gives somebody power on your pages, such as a role: only staff with
-   * this may change it. "team" is for owners. It holds for your buttons too, and the person can't
-   * change it either, as with `readOnly`.
+   * this may change it. Only an owner has "staff.edit". It holds for your buttons too, and the person can't
+   * change it either, as with `visitor: "read"`.
    */
-  changeNeeds?: Area;
+  changeNeeds?: Permission;
   /**
    * For what visitors may not see until your code says so, such as a paid video. Reads leave the
    * field out until you pass `withPrivate: true`.
@@ -153,11 +169,12 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
   text<
     O extends boolean = false,
     P extends boolean = false,
-    R extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
     T extends boolean = false,
     const D extends string | { readonly [language: string]: string } = never,
   >(
-    options?: Common<O, P, R> & {
+    options?: Common<O, P, S, V> & {
       /** What it says until somebody changes it. For a field that is `translated`, write one for each language: `{ en: "Welcome", fr: "Bienvenue" }`. */
       default?: D &
         (D extends string
@@ -171,7 +188,7 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
       /** Each language has its own text. */
       translated?: T;
     },
-  ): Field<"text", string, string, O, Has<D>, P, R> & InLanguages<T, D>;
+  ): Field<"text", string, string, O, Has<D>, P, S, V> & InLanguages<T, D>;
 
   /** The readable part of an address, such as `raag-yaman`. No two entries can share one. */
   slug<T extends boolean = false>(
@@ -181,11 +198,12 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
   richText<
     O extends boolean = false,
     P extends boolean = false,
-    R extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
     const B extends Record<string, Block> = {},
     T extends boolean = false,
   >(
-    options?: Common<O, P, R> & {
+    options?: Common<O, P, S, V> & {
       translated?: T;
       /**
        * Parts that staff can put between two paragraphs, such as `{ video: { url: field.text() } }`.
@@ -205,19 +223,21 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     O,
     false,
     P,
-    R
+    S,
+    V
   > & { readonly blocks: FieldsOfBlocks<B> } & InLanguages<T>;
 
   /** A whole number, unless you set `decimals`. `min` and `max` hold when people save at once, too. */
   number<
     O extends boolean = false,
     P extends boolean = false,
-    R extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
     D extends number = never,
     Parts extends number = never,
   >(
-    options?: Common<O, P, R> & { default?: D; min?: number; max?: number; decimals?: Parts },
-  ): Field<"number", number, number, O, Has<D>, P, R> & {
+    options?: Common<O, P, S, V> & { default?: D; min?: number; max?: number; decimals?: Parts },
+  ): Field<"number", number, number, O, Has<D>, P, S, V> & {
     readonly whole: [Parts] extends [never] ? true : false;
   };
 
@@ -226,50 +246,59 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     const C extends Currency,
     O extends boolean = false,
     P extends boolean = false,
-    R extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
     D extends Money<NoInfer<C>> = never,
   >(
-    options: Common<O, P, R> & { currency: C; default?: D },
-  ): Field<"money", Money<C>, Money<C>, O, Has<D>, P, R>;
+    options: Common<O, P, S, V> & { currency: C; default?: D },
+  ): Field<"money", Money<C>, Money<C>, O, Has<D>, P, S, V>;
 
-  boolean<P extends boolean = false, R extends boolean = false>(
-    options?: Omit<Common<false, P, R>, "optional"> & { default?: boolean },
-  ): Field<"boolean", boolean, boolean, false, true, P, R>;
+  boolean<P extends boolean = false, S extends May = "edit", V extends May = "edit">(
+    options?: Omit<Common<false, P, S, V>, "optional"> & { default?: boolean },
+  ): Field<"boolean", boolean, boolean, false, true, P, S, V>;
 
   /** A day without a time, such as "2027-02-14". */
   date<
     O extends boolean = false,
     P extends boolean = false,
-    R extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
     D extends `${number}-${number}-${number}` = never,
   >(
-    options?: Common<O, P, R> & { default?: D },
-  ): Field<"date", string, string, O, Has<D>, P, R>;
+    options?: Common<O, P, S, V> & { default?: D },
+  ): Field<"date", string, string, O, Has<D>, P, S, V>;
 
-  datetime<O extends boolean = false, P extends boolean = false, R extends boolean = false>(
-    options?: Common<O, P, R>,
-  ): Field<"datetime", Date, Date, O, false, P, R>;
+  datetime<
+    O extends boolean = false,
+    P extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
+  >(
+    options?: Common<O, P, S, V>,
+  ): Field<"datetime", Date, Date, O, false, P, S, V>;
 
   /** A time of day, such as "18:30", for a weekly class or opening hours. `site.at(day, time)` gives the moment on one day. */
   time<
     O extends boolean = false,
     P extends boolean = false,
-    R extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
     D extends `${number}:${number}` = never,
   >(
-    options?: Common<O, P, R> & { default?: D },
-  ): Field<"time", string, string, O, Has<D>, P, R>;
+    options?: Common<O, P, S, V> & { default?: D },
+  ): Field<"time", string, string, O, Has<D>, P, S, V>;
 
   /** One of the options, or several with `many: true`. Staff see the options as you write them. */
   select<
     const T extends string,
     O extends boolean = false,
     P extends boolean = false,
-    R extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
     M extends boolean = false,
     const D = never,
   >(
-    options: Common<O, P, R> & {
+    options: Common<O, P, S, V> & {
       options: readonly T[];
       many?: M;
       /** The most that somebody can choose, with `many: true`. */
@@ -283,16 +312,27 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     O,
     Has<D>,
     P,
-    R
+    S,
+    V
   >;
 
-  image<O extends boolean = false, P extends boolean = false, R extends boolean = false>(
-    options?: Common<O, P, R>,
-  ): Field<"image", ImageValue, File | ImageValue, O, false, P, R>;
+  image<
+    O extends boolean = false,
+    P extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
+  >(
+    options?: Common<O, P, S, V>,
+  ): Field<"image", ImageValue, File | ImageValue, O, false, P, S, V>;
 
-  file<O extends boolean = false, P extends boolean = false, R extends boolean = false>(
-    options?: Common<O, P, R> & { types?: readonly string[]; maxMb?: number },
-  ): Field<"file", FileValue, File | FileValue, O, false, P, R>;
+  file<
+    O extends boolean = false,
+    P extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
+  >(
+    options?: Common<O, P, S, V> & { types?: readonly string[]; maxMb?: number },
+  ): Field<"file", FileValue, File | FileValue, O, false, P, S, V>;
 
   /**
    * What is said in a video or a recording, with times. Staff upload a subtitle file (.srt or .vtt) here.
@@ -303,16 +343,17 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
   transcript<
     O extends boolean = false,
     P extends boolean = false,
-    R extends boolean = false,
-    const V extends string = never,
+    S extends May = "edit",
+    V extends May = "edit",
+    const From extends string = never,
     T extends boolean = false,
   >(
-    options?: Common<O, P, R> & {
-      from?: V;
+    options?: Common<O, P, S, V> & {
+      from?: From;
       /** Each language has its own subtitles. */ translated?: T;
     },
-  ): Field<"transcript", TranscriptValue, TranscriptValue | File, O, false, P, R> & {
-    readonly from: V;
+  ): Field<"transcript", TranscriptValue, TranscriptValue | File, O, false, P, S, V> & {
+    readonly from: From;
   } & InLanguages<T>;
 
   /** Points at an entry of another collection. Name it like `courseId`, and `include` adds `course`. */
@@ -320,9 +361,10 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     const To extends string,
     O extends boolean = false,
     M extends boolean = false,
-    R extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
   >(
-    options: Omit<Common<O, false, R>, "private"> & {
+    options: Omit<Common<O, false, S, V>, "private"> & {
       to: To;
       many?: M;
       /** The most that somebody can choose, with `many: true`. */
@@ -330,7 +372,7 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
       /** What happens here when staff or your code delete the other one. The default is "refuse". */
       whenDeleted?: "refuse" | "delete" | (O extends true ? "clear" : never);
     },
-  ): ReferenceField<To, M, O, R>;
+  ): ReferenceField<To, M, O, S, V>;
 
   /** An unguessable address that Pakshi makes for each record. Whoever has it may open the page, so reads leave it out until you pass `withPrivate: true`. Studio shows it with a copy button. */
   privateLink(
@@ -346,20 +388,22 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     const F extends Fields,
     O extends boolean = false,
     P extends boolean = false,
-    R extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
   >(
-    options: Common<O, P, R> & { fields: F; min?: number; max?: number },
-  ): ListField<F, O, P, R>;
+    options: Common<O, P, S, V> & { fields: F; min?: number; max?: number },
+  ): ListField<F, O, P, S>;
 
   /** Items of different shapes that staff add and drag. `type` says which one an item is. Each has its fields, or a label for staff as well: `{ film: { label: "Film", fields: { url: field.text() } } }`. */
   blocks<
     const B extends Record<string, Block>,
     O extends boolean = false,
     P extends boolean = false,
-    R extends boolean = false,
+    S extends May = "edit",
+    V extends May = "edit",
   >(
-    options: Common<O, P, R> & { types: B },
-  ): BlocksField<FieldsOfBlocks<B>, O, P, R>;
+    options: Common<O, P, S, V> & { types: B },
+  ): BlocksField<FieldsOfBlocks<B>, O, P, S>;
 }
 
 const isLabelled = (block: Block): block is LabelledBlock =>

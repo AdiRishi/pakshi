@@ -1,22 +1,21 @@
 import { type SiteDefinition } from "@repo/definition";
 import { checkDefinition } from "@repo/definition/check";
+import { checkTexts, type Said, textsOfVisitors } from "@repo/definition/texts";
 import { handlerName, ownerOf } from "@repo/definition/wire";
 import { calls } from "@repo/module/contract";
 import { runHandler } from "@repo/module/host";
-import { Jobs, type Module, Refusal, type Schedule, Site, type Words } from "@repo/module/runtime";
+import { Jobs, type Module, Refusal, type Schedule, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { SiteCalls } from "./calls/from-site.ts";
+import { forStaff } from "./texts/staff/index.ts";
 
 /** The site's own code, as jobs. A handler that fails runs again. */
 const SiteJobs = calls(runHandler);
 
 /** Whoever reads it may be somebody else than the person whom it was for. */
-const toldToThem = ({ en, fr }: Words): Words => ({
-  en: `Whoever pressed the button was refused: "${en}"`,
-  fr: `La personne qui a appuyé sur le bouton a reçu un refus : « ${fr} »`,
-});
+const toldToThem = (why: Said) => forStaff.said("job.refused", { why });
 
 const schedulesOf = ({ timeZone, handlers }: SiteDefinition) =>
   handlers.jobs.map(({ name: listed, cron }): Schedule => {
@@ -36,19 +35,13 @@ export const siteModule: Module = {
   calls: SiteCalls,
   jobs: SiteJobs,
   explainJob: () => ({
-    area: "records",
-    title: {
-      en: "Something that the site does by itself failed",
-      fr: "Quelque chose que le site fait tout seul n'a pas marché",
-    },
-    advice: {
-      en: "If it stays here, tell whoever built the site.",
-      fr: "Si cela reste ici, prévenez la personne qui a créé le site.",
-    },
+    needs: "settings.edit",
+    title: forStaff.said("job.site"),
+    advice: forStaff.said("job.siteAdvice"),
   }),
   /** The first of all modules, so the others can trust what a definition says. */
   prepare: (site) => {
-    const problems = checkDefinition(site);
+    const problems = [...checkDefinition(site), ...checkTexts(site, textsOfVisitors())];
     return problems.length
       ? Effect.fail(new Refusal({ code: "invalid", message: problems.join("\n") }))
       : Effect.void;
@@ -79,7 +72,7 @@ export const SiteLayer = Layer.mergeAll(
               {
                 key: id,
                 error,
-                words: refusal && (wasNotAllowed ? toldToThem(refusal.words) : refusal.words),
+                says: refusal && (wasNotAllowed ? toldToThem(refusal.says) : refusal.says),
                 canRunAgain: !wasNotAllowed,
               },
             )

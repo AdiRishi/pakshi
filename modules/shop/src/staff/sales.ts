@@ -1,7 +1,8 @@
+import { addressLines } from "@repo/addresses/world";
 import { toCsv, type Cell } from "@repo/data";
-import { addressLines, describeThing } from "@repo/definition/values";
+import { describeThing } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
-import { Call, Database, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, readerFor, staffRefusal } from "@repo/module/runtime";
 import { sumRefunded } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
@@ -9,67 +10,31 @@ import { readOptions } from "../catalogue/options.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { findOrders, isPlaced, linesOf } from "../orders/rows.ts";
 import { shopOfSite } from "../site.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { refundedOf, statusOf } from "./orders.ts";
 
 /** They are all in memory at once. */
 const mostRows = 10_000;
 
-const heads = {
-  en: [
-    "Number",
-    "Paid on",
-    "Status",
-    "Name",
-    "Email",
-    "Phone",
-    "Address",
-    "Delivery",
-    "Things",
-    "Code",
-    "Price of the things",
-    "Discount",
-    "Price of the delivery",
-    "Total",
-    "Tax in the total",
-    "Refunded",
-    "Currency",
-  ],
-  fr: [
-    "Numéro",
-    "Payée le",
-    "État",
-    "Nom",
-    "E-mail",
-    "Téléphone",
-    "Adresse",
-    "Livraison",
-    "Articles",
-    "Code",
-    "Prix des articles",
-    "Réduction",
-    "Prix de la livraison",
-    "Total",
-    "Taxe dans le total",
-    "Remboursé",
-    "Devise",
-  ],
-};
-const states = {
-  en: {
-    paid: "To pack",
-    ready: "Ready to collect",
-    sent: "Sent",
-    collected: "Collected",
-    cancelled: "Cancelled",
-  },
-  fr: {
-    paid: "À préparer",
-    ready: "Prête",
-    sent: "Envoyée",
-    collected: "Retirée",
-    cancelled: "Annulée",
-  },
-};
+const columns = [
+  "number",
+  "paidOn",
+  "status",
+  "name",
+  "email",
+  "phone",
+  "address",
+  "delivery",
+  "things",
+  "code",
+  "subtotal",
+  "discount",
+  "deliveryPrice",
+  "total",
+  "tax",
+  "refunded",
+  "currency",
+] as const;
 
 /** The orders that were paid in a time, the oldest first, with what is in them and what went back. */
 const paidIn = Effect.fnUntraced(function* ({ from, until }: StaffInput<"shop.export_orders">) {
@@ -77,10 +42,7 @@ const paidIn = Effect.fnUntraced(function* ({ from, until }: StaffInput<"shop.ex
   const orders = yield* findOrders(sql`paid_at >= ${from} AND paid_at < ${until}
     ORDER BY paid_at, id LIMIT ${mostRows + 1}`);
   if (orders.length > mostRows)
-    return yield* staffRefusal("too_many", {
-      en: `There are more than ${mostRows.toLocaleString("en")} orders in this time. Choose a shorter one.`,
-      fr: `Il y a plus de ${mostRows.toLocaleString("fr")} commandes dans cette période. Choisissez-en une plus courte.`,
-    });
+    return yield* staffRefusal("too_many", forStaff.said("export.tooMany", { most: mostRows }));
   const lines = yield* linesOf(orders.map(({ id }) => id));
   const refunded = yield* refundedOf(orders);
   return orders
@@ -137,6 +99,7 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* (
 ) {
   const { staff, release } = yield* Call;
   const language = staff?.language ?? "en";
+  const say = forStaff.in(yield* readerFor(language));
   const day = new Intl.DateTimeFormat("en-CA", {
     dateStyle: "short",
     timeZone: release.definition.timeZone,
@@ -147,7 +110,7 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* (
     return [
       order.number ?? "",
       day.format(order.paid_at ?? 0),
-      states[language][statusOf(order)],
+      say(`state.${statusOf(order)}`),
       name ?? "",
       order.email ?? "",
       order.phone ?? "",
@@ -166,6 +129,6 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* (
   });
   return {
     name: `orders-${day.format(time.from)}-to-${day.format(time.until - 1)}.csv`,
-    csv: toCsv([heads[language], ...rows]),
+    csv: toCsv([columns.map((column) => say(`export.${column}`)), ...rows]),
   };
 });

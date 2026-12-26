@@ -5,15 +5,17 @@ import { checkFields } from "./check/fields.ts";
 import { checkLook } from "./check/look.ts";
 import { checkNames } from "./check/names.ts";
 import { checkPath } from "./check/path.ts";
+import { checkPermissions } from "./check/permissions.ts";
 import { checkSchedule } from "./check/schedule.ts";
 import { checkShop } from "./check/shop.ts";
 import { checkShowIf } from "./check/show-if.ts";
-import { checkWaiting } from "./check/waiting.ts";
+import { checkTodo } from "./check/todo.ts";
 import { isOfShop } from "./site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site/site.ts";
 
 export { checkProvider, checkProviders } from "./check/payments.ts";
 export { includedName } from "./check/included-name.ts";
+export { isFontNames } from "./check/look.ts";
 export { checkSchedule } from "./check/schedule.ts";
 
 /** A site knows its handlers only once their files have run. */
@@ -37,12 +39,13 @@ export function checkDefinition(site: Checked): readonly string[] {
       ...checkPath(name, collection),
       ...checkCapacity(name, collection, site),
       ...checkShowIf(name, collection),
-      ...checkWaiting(name, collection),
+      ...checkTodo(name, collection),
     ]),
     ...checkDeleting(site),
     ...checkFields("accounts", site.accounts?.fields ?? {}, site, null),
     ...checkShop(site),
     ...checkLook(site),
+    ...checkPermissions(site),
     ...(site.handlers?.jobs ?? []).flatMap(({ name, cron }) => checkSchedule(name, cron)),
   ];
 }

@@ -37,6 +37,7 @@ import {
   listPayments,
   listSubscriptions,
 } from "./reading/calls.ts";
+import { paymentEmails } from "./receipts/emails.ts";
 import { sendNews } from "./receipts/news.ts";
 import { refund } from "./refunding/refund.ts";
 import { sendRefund } from "./refunding/send.ts";
@@ -56,7 +57,9 @@ import {
   refundIsDone,
   refundWasMarked,
 } from "./staff/refund.ts";
+import { paymentThing, subscriptionThing } from "./staff/things.ts";
 import { start } from "./starting/start.ts";
+import { forStaff } from "./texts/staff/index.ts";
 
 const PaymentsJobs = calls(actJob, sweepJob, compareJob);
 
@@ -101,7 +104,9 @@ export const paymentsModule = (find: FindProvider): Module<Database | Providers 
   backup: { without: ["payments_webhooks"] },
   calls: PaymentsCalls,
   staff: PaymentsStaffCalls,
+  things: { payment: paymentThing, subscription: subscriptionThing },
   jobs: PaymentsJobs,
+  emails: paymentEmails,
   prepare: Effect.fn("payments.prepare")(function* (site) {
     const unknown = providersIn(site).find((name) => find(site, name) === null);
     if (unknown !== undefined)
@@ -117,15 +122,9 @@ export const paymentsModule = (find: FindProvider): Module<Database | Providers 
   whenLive: connectProviders,
   attention: findAttention,
   explainJob: () => ({
-    area: "money",
-    title: {
-      en: "Something about a payment isn't finished",
-      fr: "Un paiement n'est pas terminé",
-    },
-    advice: {
-      en: "No money is lost. If it stays here, check the keys of the payment provider.",
-      fr: "Rien n'est perdu. Si cela reste ici, vérifiez les clés du prestataire de paiement.",
-    },
+    needs: "payments.record",
+    title: forStaff.said("job.unfinished"),
+    advice: forStaff.said("job.advice"),
   }),
   schedules: ({ payments }) =>
     payments

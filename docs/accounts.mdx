@@ -18,6 +18,7 @@ export const site = defineSite({
   data: {
     absences: records({
       owned: true,
+      whenAccountDeleted: "delete",
       fields: { evening: field.date(), why: field.text({ optional: true }) },
       unique: [["accountId", "evening"]],
       indexes: [["accountId", "evening"]],
@@ -27,7 +28,7 @@ export const site = defineSite({
     join: "anyone",
     fields: {
       voice: field.select({ options: ["Soprano", "Alto", "Tenor", "Bass"] }),
-      leader: field.boolean({ changeNeeds: "team" }),
+      leader: field.boolean({ changeNeeds: "staff.edit" }),
     },
   },
 });
@@ -128,9 +129,16 @@ Somebody who opens the sign-in page from an email was on no page of the site. Th
 - **`site.data.absences.mine` has the same methods, for the visitor's own records only.** Another person's record is `null`, whatever ID is in the address. Someone who isn't signed in goes to the sign-in page.
 - **`site.data.absences` without `mine` finds everybody's.** Use it in handlers, or after you checked who is asking.
 - `include: { account: true }` adds the owner.
-- **When an account is deleted, Pakshi deletes its records, and visitors can delete their own account** at `/pakshi/account`. So don't use `owned` for what the business has to keep, such as orders for tomorrow. Use a plain field such as `field.text()` for the account's ID there.
-- **`whenAccountDeleted: "refuse"` keeps the account** while it has a record in this collection, such as a tool that is still on loan. The visitor and staff then read that there is something left in it, by its `label`. Delete the record, and the account can go.
-- **`whenAccountDeleted: "refuseIfUsed"` keeps it only while others need the record,** such as a room that somebody has booked. That is a `field.reference` to it with `whenDeleted: "refuse"`, which is the default. The visitor and staff then read which collection still needs something of the account, by its `label`. Without this line, an account and its records go whatever points at them.
+- **Visitors can delete their own account** at `/pakshi/account`, and staff can delete one in Studio. So an owned collection must say what happens to its records then, with `whenAccountDeleted`:
+
+| `whenAccountDeleted` | What happens | For |
+| --- | --- | --- |
+| `"delete"` | Pakshi deletes the records with the account, whatever points at them. | A wish list, absences, progress |
+| `"keep"` | The records stay without their owner. `accountId` reads as `null`. | What the business has to keep, such as orders and invoices |
+| `"refuse"` | The account stays while it has a record here. The visitor and staff read that there is something left in the collection, by its `label`. Delete the record, and the account can go. | A tool that is still on loan |
+| `"refuseIfUsed"` | The records go with the account, and the account stays only while others need one of them. That is a `field.reference` to it with `whenDeleted: "refuse"`, which is the default. The visitor and staff read which collection still needs something, by its `label`. | A room that somebody has booked |
+
+A kept record still has what the person wrote into it. Keep only what the business needs there, and nothing that names them beyond that.
 
 ## Accounts that belong to a family, a school or a company
 
@@ -144,7 +152,7 @@ const foodBank = defineSite({
   email: { from: "hello@harbourfood.example" },
   accounts: {
     join: "invited",
-    fields: { partnerId: field.reference({ to: "partners", readOnly: true, optional: true }) },
+    fields: { partnerId: field.reference({ to: "partners", visitor: "read", optional: true }) },
   },
   data: {
     partners: records({ fields: { name: field.text() } }),
@@ -163,15 +171,15 @@ async function listParcels() {
 }
 ```
 
-The parcels belong to the partner, so they stay when one of its people deletes their account. A reference needs `readOnly: true`, because visitors must not choose it. `foodBank.accounts.all({ where: { partnerId } })` finds the people of a partner.
+The parcels belong to the partner, so they stay when one of its people deletes their account. A reference needs `visitor: "read"` or `"hidden"`, because visitors must not choose it. `foodBank.accounts.all({ where: { partnerId } })` finds the people of a partner.
 
 ## Helpers who may see only a part
 
-Staff in Studio see [everything that their role opens](./studio.mdx#what-staff-have-already). For thirty volunteers who may see only today, don't make them staff. Give them accounts with a flag, like `leader` above, and build a page for them. Check the flag in each server function, and return only what they need.
+Staff in Studio see [everything that their role opens](./studio.mdx#who-may-do-what). For thirty volunteers who may see only today, don't make them staff. Give them accounts with a flag, like `leader` above, and build a page for them. Check the flag in each server function, and return only what they need.
 
 ## Only people who were invited
 
-With `join: "invited"`, only people who have an account can sign in. Staff add them in Studio under **People**, where they fill in the account fields and can send an invitation by email. The invitation has a link to the sign-in page, and leads on to [`pages.afterSignIn`](#the-pages-that-pakshi-serves). It is in English or French, whichever the site has first in `languages`. `account.created` runs for these people too, so don't send a second welcome from there.
+With `join: "invited"`, only people who have an account can sign in. Staff add them in Studio under **People**, where they fill in the account fields and can send an invitation by email. The invitation has a link to the sign-in page, and leads on to [`pages.afterSignIn`](#the-pages-that-pakshi-serves). It is in the first of the `languages`. `account.created` runs for these people too, so don't send a second welcome from there.
 
 Your code can add people too, and send them the same invitation:
 
@@ -181,13 +189,32 @@ async function addSinger(email: string) {
 }
 ```
 
-If the person has an account already, `add` returns it unchanged and sends nothing, so it can run twice. Without `invite`, nobody hears about the account. To send a text of your own, leave `invite` out and use [`site.email.send`](./email.mdx). `add` also works on a site where anyone can join, for example for somebody who calls.
+If the person has an account already, `add` returns it unchanged and sends nothing, so it can run twice. Without `invite`, nobody hears about the account.
+
+An invitation from Studio names the member of staff. In your code, say who invites, and write a subject and first sentences of your own if you like. The button and how to sign in always stand below them:
+
+```ts
+async function addPupil(email: string, teacher: string) {
+  await site.accounts.add(
+    { email, voice: "Soprano" },
+    {
+      invite: {
+        from: teacher,
+        subject: "Your lessons start on Monday",
+        text: `${teacher} has put you on the list. You find your lessons and your notes here.`,
+      },
+    },
+  );
+}
+```
+
+`add` also works on a site where anyone can join, for example for somebody who calls.
 
 ## Rules that cost people time
 
-- **The sign-in page asks for every required account field** that isn't `readOnly`. Ask for little, because each question loses people.
-- **Use `readOnly` for what a visitor must not decide,** such as the partner that they belong to. Staff change it in Studio, and your code with `site.accounts.update(id, changes)`. It needs a default or `optional: true` if anyone can join.
-- **Use `changeNeeds: "team"` for a field that opens doors on your pages,** such as a role or `leader` above. The visitor can't change it, and in Studio only owners can. With `readOnly` alone, every member of staff who sees accounts can change it, [also a Helper](./studio.mdx#what-staff-have-already), who could then give themselves the role. `"money"` leaves it to owners and managers. The rule holds for your buttons too: `site.accounts.update` refuses it if whoever pressed may not change the field. The field needs a default or `optional: true`.
+- **The sign-in page asks for every required account field** that the person may edit. Ask for little, because each question loses people.
+- **`visitor` says what the person may do with a field themselves:** `"edit"`, which is the default, `"read"` or `"hidden"`. Use `"read"` for what a visitor must not decide, such as their membership number. They see it on their account page, if it is a text, a number, an amount, a date, a time or a choice. Use `"hidden"` for what they shouldn't be shown at all, such as a note of the desk. Staff change both in Studio, and your code with `site.accounts.update(id, changes)`. Such a field needs a default or `optional: true` if anyone can join.
+- **Use `changeNeeds: "staff.edit"` for a field that opens doors on your pages,** such as a role or `leader` above. The visitor can't change it, and in Studio only owners can. With `visitor: "read"` alone, everybody with [`people.edit`](./studio.mdx#who-may-do-what) can change it, and could then give themselves the role. Another permission, such as `"payments.refund"`, leaves it to whoever has that. The rule holds for your buttons too: `site.accounts.update` refuses it if whoever pressed may not change the field. The field needs a default or `optional: true`.
 - **Nobody can change the email address of an account,** because whoever reads that inbox can sign in. If it has a mistake, staff delete the account and add the person again.
 - **There are no passwords.** A code by email works for ten minutes. Somebody who comes back within 90 days is still signed in.
 - **`npm run dev` prints the email with the code** in the terminal. `npx pakshi sign-in asha@example.com --local` prints a link that needs [no code](./deploy.mdx#try-the-site-as-a-visitor). In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.

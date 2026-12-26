@@ -42,6 +42,7 @@ export const site = defineSite({
     }),
     finishedLessons: records({
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "read",
       fields: {
         courseId: field.reference({ to: "courses", whenDeleted: "delete" }),

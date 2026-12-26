@@ -1,6 +1,7 @@
+import { write } from "@repo/definition/texts";
 import { newSecret } from "@repo/definition/values";
-import { plainWords } from "@repo/fields";
-import { Call, Database, hash, Site } from "@repo/module/runtime";
+import { saidTo } from "@repo/fields";
+import { Call, Database, hash, staffReader, Site } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -24,7 +25,7 @@ export const startPreview = Effect.fn("content.preview")(function* (
   input: StaffInput<"content.preview">,
 ) {
   const { sql } = yield* Database;
-  const collection = yield* findForContent(input.collection);
+  const { whole: collection } = yield* findForContent(input.collection);
   yield* needsPage(collection);
   const language = yield* chooseLanguage(input.language);
   const { draft, revision } = yield* findEntry(input);
@@ -51,14 +52,14 @@ export const startPreview = Effect.fn("content.preview")(function* (
 export const findUnfinished = Effect.fn("content.unfinished")(function* (
   input: StaffInput<"content.unfinished">,
 ) {
-  const collection = yield* findForContent(input.collection);
+  const { whole: collection } = yield* findForContent(input.collection);
   const language = yield* chooseLanguage(input.language);
   const { draft } = yield* findEntry(input);
-  const reader = (yield* Call).staff?.language ?? "en";
+  const reader = yield* staffReader;
   const missing = yield* finished(collection, draft, [language]).pipe(
     Effect.as<readonly string[]>([]),
     Effect.catchTag("Refusal", (refusal) =>
-      Effect.succeed(plainWords(refusal)[reader].split("\n")),
+      Effect.succeed(write(saidTo(refusal), reader).split("\n")),
     ),
   );
   const isShown = !missing.length || (yield* showable(collection, draft)).has(language);
@@ -167,5 +168,6 @@ export const collectionsToRead = Effect.gen(function* () {
       rows = ${writeRows([...rows, ...before])} WHERE browser = ${browser}`;
   }
   const seen = new Map(all).set(collection.name, withDraft(collection, browser));
-  return Collections.of({ all: Effect.succeed(seen) });
+  // A preview is for a page of the site, which never asks for what staff see.
+  return Collections.of({ all: Effect.succeed(seen), forStaff: collections.forStaff });
 });

@@ -1,10 +1,21 @@
 import type { Choice } from "../form/choice-field.tsx";
 import type { Days } from "../form/date-field.tsx";
 import { isSame } from "../form/is-same.ts";
+import type { Found, SearchFound } from "../form/pick-field.tsx";
 
 /** What somebody can narrow a list by. */
-export type Filter = { readonly name: string; readonly label: string } & (
-  | { readonly kind: "choice"; readonly choices: readonly Choice[] }
+export type Filter = {
+  readonly name: string;
+  readonly label: string;
+  /** For a filter with choices whose list can only be asked for one of them. */
+  readonly takesOne?: boolean;
+} & (
+  | {
+      readonly kind: "choice";
+      readonly choices: readonly Choice[];
+      /** What can't be asked for together with a choice, such as "Nothing filled in". */
+      readonly alone?: Choice;
+    }
   | {
       readonly kind: "days";
       readonly presets?: readonly { readonly label: string; readonly days: Days }[];
@@ -12,11 +23,17 @@ export type Filter = { readonly name: string; readonly label: string } & (
   /** The bounds are in the smallest unit of the currency. */
   | { readonly kind: "amount"; readonly currency: string }
   | { readonly kind: "number"; readonly unit?: string }
+  /** Records that only the server knows, such as the class of a booking. */
+  | { readonly kind: "pick"; readonly search: SearchFound }
 );
 
-/** Any of these choices, or everything between two bounds, of which one can be missing. */
+/**
+ * Any of these choices, or everything between two bounds, of which one can be missing. What was
+ * picked has its name with it, so that a list from an address can say it.
+ */
 export type FilterValue =
   | { readonly choices: readonly string[] }
+  | { readonly picked: readonly Found[] }
   | { readonly days: Days }
   | { readonly from: number | null; readonly to: number | null };
 

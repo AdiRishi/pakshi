@@ -1,4 +1,5 @@
 import { labelOf } from "@repo/definition";
+import { type Reader, write } from "@repo/definition/texts";
 import { decimalsOf } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import {
@@ -7,13 +8,13 @@ import {
   keyOf,
   momentOf,
   storedOr,
-  wordsFor,
+  sayTo,
   type Stored,
 } from "@repo/fields";
-import type { TextLanguage } from "@repo/module/runtime";
 import { html, type formParts, type Part } from "@repo/pages";
 import * as Predicate from "effect/Predicate";
 
+import { forVisitors } from "../texts/index.ts";
 import type { AccountField, AccountFields } from "./kinds.ts";
 import type { Faults } from "./values.ts";
 
@@ -118,7 +119,7 @@ export const hasFiles = (fields: AccountFields) =>
 
 interface Asking {
   readonly parts: ReturnType<typeof formParts>;
-  readonly language: TextLanguage;
+  readonly language: Reader;
   readonly timeZone: string;
   readonly stored: Stored;
   /** What came with the last try, which is shown again so that nobody types it twice. */
@@ -126,10 +127,7 @@ interface Asking {
   readonly faults: Faults;
 }
 
-const hasFile = {
-  en: "You have added one. Choose another to replace it.",
-  fr: "Vous en avez ajouté un. Choisissez-en un autre pour le remplacer.",
-};
+const hasFile = forVisitors.said("file.replace");
 
 /** The inputs for these fields. */
 export function askFor(fields: AccountFields, asking: Asking): readonly Part[] {
@@ -145,7 +143,7 @@ export function askFor(fields: AccountFields, asking: Asking): readonly Part[] {
       name: inputName(name),
       label: labelOf(name, field),
       help: field.help,
-      error: fault && wordsFor(fault)[language],
+      error: fault && write(sayTo(fault), language),
       optional: isOptional(field),
     };
     switch (field.kind) {
@@ -180,12 +178,16 @@ export function askFor(fields: AccountFields, asking: Asking): readonly Part[] {
       case "select":
         return field.many
           ? parts.checkboxes({ ...about, chosen: written, options: field.options })
-          : parts.select({ ...about, value: first, options: field.options });
+          : parts.select({
+              ...about,
+              value: first,
+              options: field.options.map((option) => ({ value: option, label: option })),
+            });
       case "image":
       case "file":
         return parts.input({
           ...about,
-          help: value === null ? about.help : hasFile[language],
+          help: value === null ? about.help : write(hasFile, language),
           attributes: {
             type: "file",
             required: value === null && !isOptional(field),

@@ -1,11 +1,13 @@
 import type { Where } from "@repo/definition";
+import { Call, seesAmounts, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { filterOf, valueOf } from "../conditions/sql.ts";
 import { readWhere } from "../conditions/tests.ts";
 import type { Condition } from "../reading/scope.ts";
-import { Collections, type SiteCollections } from "../schema/collections.ts";
-import type { Collection } from "../schema/layout.ts";
+import { Collections, type ShownCollections } from "../schema/collections.ts";
+import type { Collection, ShownCollection } from "../schema/layout.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { titleColumn, titleOf } from "../titles/title.ts";
 
 /** D1 takes 32 arguments for a function, and one is the line between the texts. */
@@ -14,8 +16,8 @@ const mostWords = 8;
 
 /** Every word has to be somewhere in the texts of an entry, or in the name that it has from another. */
 export function searchFor(
-  collections: SiteCollections,
-  collection: Collection,
+  collections: ShownCollections,
+  collection: ShownCollection,
   language: string,
   search: string | null,
 ): Condition {
@@ -42,14 +44,34 @@ export function searchFor(
   };
 }
 
+interface Asked {
+  readonly search: string | null;
+  readonly where: Where;
+  readonly orderBy: readonly (readonly [name: string, direction: "asc" | "desc"])[];
+}
+
+/** Whoever may not see amounts could still find one by asking which records cost more than another. */
+const checkAmounts = Effect.fnUntraced(function* (
+  { definition: { fields } }: Collection,
+  { where, orderBy }: Asked,
+) {
+  if (seesAmounts(yield* Call)) return;
+  const names = [...Object.keys(where), ...orderBy.map(([name]) => name)];
+  const amount = names.find((name) => fields[name]?.kind === "money");
+  if (amount !== undefined)
+    return yield* staffRefusal("not_allowed", forStaff.said("noAmounts"), { fields: [amount] });
+});
+
 /** Joins what a list always leaves out with what somebody looks for. */
 export const narrow = Effect.fnUntraced(function* (
-  collection: Collection,
+  collection: ShownCollection,
   language: string,
   scope: string,
-  { search, where }: { readonly search: string | null; readonly where: Where },
+  asked: Asked,
 ) {
-  const found = searchFor(yield* (yield* Collections).all, collection, language, search);
+  yield* checkAmounts(collection, asked);
+  const { search, where } = asked;
+  const found = searchFor(yield* (yield* Collections).forStaff, collection, language, search);
   const tests = yield* Effect.fromResult(readWhere(collection, where));
   const filter = filterOf(collection, tests, "e");
   return {

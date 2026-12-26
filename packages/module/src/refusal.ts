@@ -1,6 +1,6 @@
+import { SaidSchema } from "@repo/definition/schema";
+import { inEnglish, type Reader, type Said, write } from "@repo/definition/texts";
 import * as Schema from "effect/Schema";
-
-import { type TextLanguage, Words } from "./words.ts";
 
 /** What is wrong with one input, for whoever filled it in. */
 export const Problem = Schema.Struct({
@@ -14,8 +14,8 @@ export const Problem = Schema.Struct({
   label: Schema.String,
   /** A sentence to show beside the input, such as "Please fill this in." */
   message: Schema.String,
-  /** The same in every language, until somebody has chosen one. */
-  words: Schema.optionalKey(Words),
+  /** The same before it is in any language. */
+  says: Schema.optionalKey(SaidSchema),
 });
 export type Problem = typeof Problem.Type;
 
@@ -45,8 +45,8 @@ export class Refusal extends Schema.TaggedError<Refusal, { readonly brand: uniqu
   ]),
   /** For whoever wrote the site's code. */
   message: Schema.String,
-  /** For staff, who see `message` only if this is missing. */
-  words: Schema.optionalKey(Words),
+  /** For people, who read it in their language. They see `message` only if this is missing. */
+  says: Schema.optionalKey(SaidSchema),
   /** What the developer can change so that it doesn't happen. */
   fix: Schema.optionalKey(Schema.String),
   collection: Schema.optionalKey(Schema.String),
@@ -57,23 +57,23 @@ export class Refusal extends Schema.TaggedError<Refusal, { readonly brand: uniqu
   problems: Schema.optionalKey(Schema.Array(Problem)),
 }) {}
 
-type More = Omit<ConstructorParameters<typeof Refusal>[0], "code" | "message" | "words">;
+type More = Omit<ConstructorParameters<typeof Refusal>[0], "code" | "message" | "says">;
 
-/** Something that only staff can cause, so nobody else reads the words. */
-export const staffRefusal = (code: Refusal["code"], words: Words, more: More = {}) =>
-  new Refusal({ ...more, code, message: words.en, words });
+/** Something that staff can cause, so whoever wrote the site's code needs no other words. */
+export const staffRefusal = (code: Refusal["code"], says: Said, more: More = {}) =>
+  new Refusal({ ...more, code, message: inEnglish(says), says });
 
-/** What crosses to Studio: the same refusal in one language. */
-export const inLanguage = (
-  { words, message, problems, ...rest }: typeof Refusal.Encoded,
-  language: TextLanguage,
+/** What crosses to Studio or stands on a page: the same refusal for one reader. */
+export const forReader = (
+  { says, message, problems, ...rest }: typeof Refusal.Encoded,
+  reader: Reader,
 ): typeof Refusal.Encoded => ({
   ...rest,
-  message: words?.[language] ?? message,
+  message: write(says ?? message, reader),
   ...(problems && {
-    problems: problems.map(({ words: own, ...problem }) => ({
+    problems: problems.map(({ says: own, ...problem }) => ({
       ...problem,
-      message: own?.[language] ?? problem.message,
+      message: write(own ?? problem.message, reader),
     })),
   }),
 });

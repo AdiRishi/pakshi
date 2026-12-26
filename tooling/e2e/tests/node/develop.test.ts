@@ -29,7 +29,7 @@ const action = (name: string) => `
 import { site } from "../site";
 import { word } from "../word";
 
-site.action("home", "${name}", { label: word, run: () => word });
+site.action("home", "${name}", { label: word, needs: "home.edit", run: () => word });
 `;
 const wordRoute = `
 import { createFileRoute } from "@tanstack/react-router";
@@ -93,7 +93,7 @@ export const site = defineSite({
   languages: ["en-GB"],
   data: {
     home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
-    orders: records({ fields: { ${field}: field.text() } }),
+    visits: records({ fields: { ${field}: field.text() } }),
   },
 });
 `;
@@ -121,7 +121,7 @@ it("works again after each mistake, also one that was there when it started", as
   });
   const { address, see, printed } = await startDev(site);
   const open = async () => (await fetch(`${address}/type`)).text();
-  await see("orders.accountId has a name that Pakshi uses itself");
+  await see("visits.accountId has a name that Pakshi uses itself");
   await save("site.ts", siteCode("buyer"));
   await expect.poll(open).toBe("function");
 
@@ -135,6 +135,41 @@ it("works again after each mistake, also one that was there when it started", as
     await expect.poll(open).toBe("function");
   }
   expect(printed()).not.toContain("There are two of");
+});
+
+const germanSite = `
+import { defineSite } from "pakshi";
+
+export const site = defineSite({
+  name: "Bäckerei Lindner",
+  timeZone: "Europe/Vienna",
+  languages: ["de-AT"],
+  email: { from: "hallo@lindner.example" },
+  accounts: { join: "anyone" },
+  data: {},
+});
+`;
+
+it("speaks a language that only the site has, and stops a build for a name that Pakshi hasn't", async () => {
+  const { site, save } = await makeSite({
+    "site.ts": germanSite,
+    "texts/de.json": '{ "accounts.signIn": "Anmelden" }',
+  });
+  const { address, see } = await startDev(site);
+  const open = async () => (await fetch(`${address}/pakshi/sign-in`)).text();
+  await expect.poll(open).toContain(">Anmelden</h1>");
+  await see('Pakshi has no texts in "de"');
+  await save("texts/de.json", '{ "accounts.signIn": "Hereinspaziert" }');
+  await expect.poll(open).toContain(">Hereinspaziert</h1>");
+
+  await save("texts/de.json", '{ "accounts.codeLead": "Der Code ist unterwegs." }');
+  await see("leaves out {email}, {count}");
+  await save("texts/de.json", '{ "fields.required": "Bitte ausfüllen." }');
+  await build(site);
+  await save("texts/de.json", '{ "accounts.signin": "Anmelden" }');
+  await expect(build(site)).rejects.toMatchObject({
+    stderr: expect.stringContaining('Did you mean "accounts.signIn"?'),
+  });
 });
 
 const readHome = "export const readHome = () => site.data.home.get();";

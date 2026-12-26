@@ -4,7 +4,7 @@ import type { Row } from "@repo/data/contract";
 import { dataLayer, dataModule } from "@repo/data/runtime";
 import type { FieldDefinition, Fields, SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import { Email } from "@repo/email";
+import { pretendEmail } from "@repo/email/pretend";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import { Database, Refusal } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
@@ -37,7 +37,7 @@ export const siteOf = (
   collections: { readonly [name: string]: Fields },
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 1,
+  format: 4,
   name: "An archive",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
@@ -90,9 +90,8 @@ const nobody = Layer.mergeAll(
       exists: () => sql<object>`SELECT 1`,
     })),
   ),
-  Layer.succeed(Email, {
-    send: () => Effect.die(new Error("This site sends no emails.")),
-    sendToStaff: () => Effect.die(new Error("This site sends no emails.")),
+  pretendEmail(() => {
+    throw new Error("This site sends no emails.");
   }),
 );
 

@@ -1,4 +1,5 @@
 import { type FieldDefinition } from "@repo/definition";
+import { readerOf } from "@repo/definition/texts";
 import {
   dayText,
   decimalsOf,
@@ -16,6 +17,7 @@ import { storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
 import { textOf } from "../stored/scalars.ts";
 import type { Stored } from "../stored/values.ts";
+import { forVisitors } from "../texts/index.ts";
 import { clockTimeOf } from "./clock-time.ts";
 
 const readRows = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
@@ -79,7 +81,7 @@ function inWords(field: FieldDefinition, value: Json, clock: Clock) {
   const { locale } = clock;
   switch (field.kind) {
     case "boolean":
-      return locale.startsWith("fr") ? (value === 1 ? "Oui" : "Non") : undefined;
+      return forVisitors.in(readerOf(locale, {}))(value === 1 ? "yes" : "no");
     case "number":
       return Number(value).toLocaleString(locale);
     case "money":

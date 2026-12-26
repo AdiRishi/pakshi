@@ -35,6 +35,8 @@ export const words = inLanguages({
     keyHint: "Is the app on this device? Then copy this key into it.",
     copyKey: "Copy the key",
     code: "Code",
+    askCode: "A code from your phone",
+    goOn: "Go on",
     keepCodes: "Keep these codes",
     keepCodesWhy:
       "If you lose your phone, each of them lets you sign in once. Print them or put them somewhere safe. They're shown only now.",
@@ -81,6 +83,8 @@ export const words = inLanguages({
     keyHint: "L'application est sur cet appareil ? Copiez-y cette clé.",
     copyKey: "Copier la clé",
     code: "Code",
+    askCode: "Un code de votre téléphone",
+    goOn: "Continuer",
     keepCodes: "Gardez ces codes",
     keepCodesWhy:
       "Si vous perdez votre téléphone, chacun permet de vous connecter une fois. Imprimez-les ou rangez-les en lieu sûr. Ils ne s'affichent que maintenant.",

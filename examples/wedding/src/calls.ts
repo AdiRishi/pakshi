@@ -13,7 +13,7 @@ export const openFront = createServerFn()
   .handler(async ({ data: { language } }) => {
     const [{ seo, headline, welcome }, { meeraPhone }, plan] = await Promise.all([
       site.data.home.get({ language }),
-      site.data.settings.get(),
+      site.data.details.get(),
       readPlan(language),
     ]);
     return { language, seo, headline, welcome, meeraPhone, ...plan };

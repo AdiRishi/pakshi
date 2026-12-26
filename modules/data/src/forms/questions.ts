@@ -8,6 +8,7 @@ import type { StaffInput } from "../contract/staff.ts";
 import { Question } from "../contract/staff/records.ts";
 import { orRefuse, refuseIf } from "../refusals.ts";
 import { findForRecords, mayDo } from "../studio/find.ts";
+import { forStaff } from "../texts/staff/index.ts";
 
 const Questions = Schema.fromJsonString(Schema.Array(Question));
 const writeQuestions = Schema.encodeSync(Questions);
@@ -36,9 +37,9 @@ export const questionsOf = Effect.fnUntraced(function* ({ forms }: DataInput<"fo
 });
 
 export const openQuestions = Effect.fnUntraced(function* ({
-  form,
+  collection: form,
 }: StaffInput<"records.questions">) {
-  yield* mayDo(yield* findForRecords(form), "changeQuestions");
+  yield* mayDo((yield* findForRecords(form)).whole, "changeQuestions");
   const found = (yield* readQuestions([form])).get(form);
   return { questions: found?.questions ?? [], revision: found?.revision ?? null };
 });
@@ -48,27 +49,20 @@ export const openQuestions = Effect.fnUntraced(function* ({
  * that is saved depends on this list.
  */
 export const saveQuestions = Effect.fnUntraced(function* ({
-  form,
+  collection: form,
   questions,
   revision,
 }: StaffInput<"records.save_questions">) {
   const { sql, batch } = yield* Database;
   const refuse = yield* refuseIf;
-  const { name } = yield* findForRecords(form).pipe(
-    Effect.tap((collection) => mayDo(collection, "changeQuestions")),
-  );
+  const { whole } = yield* findForRecords(form);
+  yield* mayDo(whole, "changeQuestions");
+  const { name } = whole;
   const next = crypto.randomUUID();
   const text = writeQuestions(questions);
   yield* batch([
     refuse(
-      staffRefusal(
-        "condition",
-        {
-          en: "Somebody else has changed the questions in the meantime. Open them again.",
-          fr: "Quelqu'un d'autre a modifié les questions entre-temps. Ouvrez-les à nouveau.",
-        },
-        { collection: name },
-      ),
+      staffRefusal("condition", forStaff.said("questions.changed"), { collection: name }),
       `SELECT 1 WHERE ? IS NOT (SELECT revision FROM pakshi_questions WHERE form = ?)`,
       [revision, name],
     ),

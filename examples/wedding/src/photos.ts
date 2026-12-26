@@ -11,7 +11,7 @@ export async function readPhotos(token: string, chosen?: Language, cursor?: stri
   const household = await findHousehold(token);
   const language = chosen ?? languageOf[household.language];
   const [{ photosFrom }, { items, nextCursor }] = await Promise.all([
-    site.data.settings.get(),
+    site.data.details.get(),
     site.data.photos.list({
       orderBy: { createdAt: "desc" },
       limit: 30,
@@ -30,7 +30,7 @@ export async function readPhotos(token: string, chosen?: Language, cursor?: stri
 
 export async function savePhoto(token: string, photo: File) {
   const household = await findHousehold(token);
-  const { photosFrom } = await site.data.settings.get();
+  const { photosFrom } = await site.data.details.get();
   if (site.today() < photosFrom) return "refused";
   try {
     await site.rateLimit("photo", { times: 200, per: "hour" });

@@ -10,6 +10,7 @@ import type { StaffInput } from "../../contract/staff.ts";
 import { answersIn } from "../../forms/answers.ts";
 import { storedIn, type SavedRow } from "../../reading/rows.ts";
 import { fieldsOf } from "../../schema/layout.ts";
+import { forStaff } from "../../texts/staff/index.ts";
 import { findForRecords } from "../find.ts";
 import { columnsOf, sheetName, wordsIn } from "../sheets/columns.ts";
 import { toCsv, type Cell } from "../sheets/csv.ts";
@@ -29,7 +30,7 @@ const readEmail = Schema.decodeUnknownOption(Schema.Struct({ email: Schema.Strin
 export const exportRecords = Effect.fn("records.export")(function* (
   input: StaffInput<"records.export">,
 ) {
-  const collection = yield* findForRecords(input.collection);
+  const { seen: collection } = yield* findForRecords(input.collection);
   const { definition } = collection;
 
   const rows: SavedRow[] = [];
@@ -43,14 +44,9 @@ export const exportRecords = Effect.fn("records.export")(function* (
     rows.push(...page.rows);
     cursor = page.nextCursor;
     if (rows.length > mostRows)
-      return yield* staffRefusal(
-        "too_many",
-        {
-          en: `A file can have ${mostRows.toLocaleString("en")} rows. Narrow the list with a filter, for example by date.`,
-          fr: `Un fichier peut avoir ${mostRows.toLocaleString("fr")} lignes. Réduisez la liste avec un filtre, par exemple par date.`,
-        },
-        { collection: collection.name },
-      );
+      return yield* staffRefusal("too_many", forStaff.said("rowsAtMost", { most: mostRows }), {
+        collection: collection.name,
+      });
     yield* letOthersIn;
   } while (cursor !== null);
 
@@ -82,17 +78,11 @@ export const exportRecords = Effect.fn("records.export")(function* (
           },
         ]
       : []),
-    ...columnsOf(definition.fields, words).map(({ heading, cell }) => ({
+    ...(yield* columnsOf(definition.fields, words)).map(({ heading, cell }) => ({
       heading,
       cell: (_: SavedRow, stored: Stored) => cell(stored),
     })),
     ...(definition.staffQuestions ? answerColumns(all.map(({ stored }) => stored)) : []),
-    ...(isForm
-      ? [
-          { heading: "Handled", cell: (row: SavedRow) => time(row.handled_at) },
-          { heading: "Handled by", cell: (row: SavedRow) => String(row.handled_by ?? "") },
-        ]
-      : []),
   ];
 
   return {

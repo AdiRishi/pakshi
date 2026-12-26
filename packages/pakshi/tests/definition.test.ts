@@ -38,16 +38,21 @@ it("writes the definition down as data, with the secrets of its email provider",
       bookings: records({
         fields: { classId: field.reference({ to: "classes" }), day: field.date() },
         unique: ["day", ["classId", "day"]],
-        capacity: { max: { classId: "places" }, when: { day: { gte: "2027-01-01" } } },
+        capacity: { max: { classId: "places" }, where: { day: { gte: "2027-01-01" } } },
       }),
     },
   });
   site.job("remind", { cron: "0 6 * * *", run: () => {} });
-  site.action("bookings", "move", { label: "Move", run: () => {}, input: { to: field.date() } });
+  site.action("bookings", "move", {
+    label: "Move",
+    needs: "bookings.edit",
+    run: () => {},
+    input: { to: field.date() },
+  });
 
   expect(await openSite(site).readDefinition()).toEqual({
     ...basics,
-    format: 1,
+    format: 4,
     email: { from: "hello@saanjh.example", provider: "site" },
     collections: {
       classes: {
@@ -58,7 +63,7 @@ it("writes the definition down as data, with the secrets of its email provider",
         made: "records",
         fields: { classId: { kind: "reference", to: "classes" }, day: { kind: "date" } },
         unique: [["day"], ["classId", "day"]],
-        capacity: [{ max: { classId: "places" }, when: { day: { gte: "2027-01-01" } } }],
+        capacity: [{ max: { classId: "places" }, where: { day: { gte: "2027-01-01" } } }],
       },
     },
     pages: {},
@@ -67,7 +72,13 @@ it("writes the definition down as data, with the secrets of its email provider",
       events: [],
       jobs: [{ name: "remind", cron: "0 6 * * *" }],
       actions: [
-        { collection: "bookings", name: "move", label: "Move", input: { to: { kind: "date" } } },
+        {
+          collection: "bookings",
+          name: "move",
+          label: "Move",
+          needs: ["bookings.edit"],
+          input: { to: { kind: "date" } },
+        },
       ],
       reports: [],
       workflows: [],

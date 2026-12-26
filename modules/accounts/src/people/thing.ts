@@ -1,0 +1,47 @@
+import { loggedFields } from "@repo/fields";
+import { Call, type ReadThing, type Thing } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import { accountFields } from "../fields/kinds.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { type AccountRow, findByEmail, findById } from "./rows.ts";
+
+/** A person for the activity log, also of other modules that change something about them. */
+export const personThing = ({ id, name, email }: Pick<AccountRow, "id" | "name" | "email">) =>
+  ({
+    kind: "person",
+    id,
+    accountId: id,
+    name: name ?? email,
+    needs: "people.read",
+    isPersonal: true,
+  }) satisfies Omit<Thing, "fields">;
+
+const readInput = Schema.decodeUnknownOption(
+  Schema.Union([
+    Schema.Struct({ id: Schema.String }),
+    Schema.Struct({ person: Schema.Struct({ email: Schema.String }) }),
+  ]),
+);
+
+export const accountThing: ReadThing<Effect.Services<ReturnType<typeof findById>>> =
+  Effect.fnUntraced(function* (input) {
+    const asked = Option.getOrUndefined(readInput(input));
+    if (!asked) return null;
+    const row = yield* "id" in asked ? findById(asked.id) : findByEmail(asked.person.email);
+    if (!row) return null;
+    const { definition } = (yield* Call).release;
+    return {
+      ...personThing(row),
+      fields: {
+        "pakshi.name": { label: forStaff.said("log.name"), value: row.name },
+        ...loggedFields(accountFields(definition), row.fields, {
+          timeZone: definition.timeZone,
+          // This module knows no titles of what a field points at.
+          nameOf: (id) => id,
+        }),
+      },
+    };
+  });

@@ -9,6 +9,7 @@ import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
 import { linkClass } from "../../fields/show.tsx";
 import { formatMoment } from "../../format/dates.ts";
+import { useCan } from "../../shell/me.ts";
 import { useClock } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
 import { isAboutText, useShopCall } from "../use-shop-call.ts";
@@ -23,6 +24,7 @@ interface StepProps {
 /** What mostly comes next for an order. */
 export function NextStep(props: StepProps) {
   const { status, collects } = props.order;
+  if (!useCan()("orders.fulfil")) return null;
   if (status === "ready")
     return <Collected order={props.order} onDone={(title) => toasts.add({ title })} />;
   if (status === "paid") return collects ? <Ready {...props} /> : <SendIt {...props} />;

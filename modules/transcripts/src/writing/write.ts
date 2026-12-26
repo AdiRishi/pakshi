@@ -1,6 +1,8 @@
+import { PermissionSchema } from "@repo/definition/schema";
+import type { Said } from "@repo/definition/texts";
 import { Files } from "@repo/files";
 import { job } from "@repo/module/contract";
-import { Database, Jobs, type Words } from "@repo/module/runtime";
+import { Database, Jobs } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -13,6 +15,7 @@ import { cut } from "../sound/cut.ts";
 import type { Piece } from "../sound/piece.ts";
 import { openRecording } from "../sound/recording.ts";
 import { cantRead, gone, tooLargeAtOnce } from "../sound/refusals.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { linesUntil, readUntil, toMilliseconds } from "./lines.ts";
 import { readProgress } from "./progress.ts";
 
@@ -21,7 +24,8 @@ export const writeJob = job("transcripts.write_piece", {
   recording: Schema.String,
   /** What staff call the file, and the part of Studio where they see it. */
   name: Schema.String,
-  area: Schema.Literals(["content", "records"]),
+  /** Of whoever sees that it failed. */
+  needs: PermissionSchema,
   at: Schema.Finite,
 });
 export type Work = typeof writeJob.payloadSchema.Type;
@@ -58,10 +62,7 @@ const listen = Effect.fnUntraced(function* (piece: Piece, milliseconds: number) 
   if (piece.seconds === 0) return [];
   if (ear.hoursADay !== null && !(yield* mayHear(piece.seconds, ear.hoursADay)))
     return yield* new UsedUp({
-      words: {
-        en: `Pakshi has listened to ${ear.hoursADay} hours for this site today. It goes on tomorrow.`,
-        fr: `Pakshi a écouté ${ear.hoursADay} heures pour ce site aujourd'hui. Cela reprend demain.`,
-      },
+      says: forStaff.said("enoughToday", { hours: ear.hoursADay }),
     });
   return yield* ear.listen(piece).pipe(
     Effect.catchTag("NotSound", cantRead),
@@ -78,7 +79,7 @@ const tookTooLong = { cause: new Error("It took too long.") };
 const report = Effect.fnUntraced(function* (
   { recording, at }: Work,
   status: "writing" | "failed",
-  why: Words | null,
+  why: Said | null,
   quietFor: number,
 ) {
   const { sql } = yield* Database;
@@ -103,7 +104,7 @@ export const stillWaits = Effect.fnUntraced(function* ({
   );
 });
 
-const postpone = Effect.fnUntraced(function* (work: Work, why: Words | null, wait: number) {
+const postpone = Effect.fnUntraced(function* (work: Work, why: Said | null, wait: number) {
   const { batch } = yield* Database;
   const { save } = yield* Jobs;
   const at = new Date((yield* Clock.currentTimeMillis) + wait);
@@ -158,13 +159,13 @@ const writeNext = Effect.fnUntraced(function* (work: Work) {
 
 export const write = Effect.fn("transcripts.write")(function* (work: Work) {
   const done = yield* writeNext(work).pipe(
-    Effect.tapErrorTag("Refusal", ({ message, words }) =>
-      Effect.flatten(report(work, "failed", words ?? { en: message, fr: message }, 0)),
+    Effect.tapErrorTag("Refusal", ({ message, says = message }) =>
+      Effect.flatten(report(work, "failed", says, 0)),
     ),
-    Effect.tapErrorTag("ListeningFailed", ({ words }) =>
-      Effect.flatten(report(work, "writing", words, longestRetry)),
+    Effect.tapErrorTag("ListeningFailed", ({ says }) =>
+      Effect.flatten(report(work, "writing", says, longestRetry)),
     ),
-    Effect.catchTag("UsedUp", ({ words }) => postpone(work, words, anHour)),
+    Effect.catchTag("UsedUp", ({ says }) => postpone(work, says, anHour)),
     desks.withPermitsIfAvailable(1),
   );
   if (Option.isNone(done)) yield* postpone(work, null, aMinute);

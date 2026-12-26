@@ -2,19 +2,21 @@ import type { SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import {
   cloudflareDelivery,
-  emailLayer,
+  emailServiceLayer,
   emailModule,
   simulatedDelivery,
   simulatedEmailMigrations,
   simulatedEmails,
 } from "@repo/email/runtime";
+import { noFiles } from "@repo/files/pretend";
+import { activityModule } from "@repo/kernel";
 import type { Answer } from "@repo/module/host";
 import { openModules } from "@repo/testing/modules";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import { onTestFinished, vi } from "vitest";
 
-import type { Role } from "../src/contract/roles.ts";
 import {
   answerSignIn,
   answerStaff,
@@ -23,26 +25,34 @@ import {
   staffLayer,
   staffModule,
 } from "../src/runtime.ts";
-import { shopLayer, shopModule } from "./shop.ts";
+import { codeFrom } from "./authenticator.ts";
+import { shopModule } from "./shop.ts";
 
 export const password = "correct horse battery";
 
 const origin = "https://studio.example";
 const site: SiteDefinition = {
-  format: 1,
+  format: 4,
   name: "Rare birds",
   timeZone: "Europe/London",
   languages: ["en"],
-  collections: {},
+  payments: { currencies: { GBP: "stripe" } },
+  shop: { deliverTo: ["GB"], fields: {} },
+  collections: {
+    walks: { made: "content", fields: { title: { kind: "text" } } },
+    sightings: { made: "records", fields: { bird: { kind: "text" } } },
+  },
   pages: {},
   secrets: [],
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
 };
 
 /** Somebody's browser. It keeps cookies and sends what a real one sends. */
-function browserAt(address: string, answer: (request: Request) => Promise<Response>) {
-  const cookies = new Map<string, string>();
-
+function browserAt(
+  address: string,
+  answer: (request: Request) => Promise<Response>,
+  cookies = new Map<string, string>(),
+) {
   async function send(
     path: string,
     body: string | FormData,
@@ -66,13 +76,15 @@ function browserAt(address: string, answer: (request: Request) => Promise<Respon
     }
     return response;
   }
-  const ask = async (path: string, call: string, input: Json) =>
-    (await send(path, JSON.stringify({ call, input }))).json<Answer>();
+  const ask = async (path: string, call: string, input: Json, code?: string) =>
+    (await send(path, JSON.stringify({ call, input, code }))).json<Answer>();
 
   const browser = {
     send,
+    /** The browser of somebody who has stolen the cookies. */
+    stolenAt: (network: string) => browserAt(network, answer, new Map(cookies)),
     /** Asks as whoever is signed in. */
-    call: (call: string, input: Json = {}) => ask("/staff/call", call, input),
+    call: (call: string, input: Json = {}, code?: string) => ask("/staff/call", call, input, code),
     signIn: (call: string, input: Json) => ask("/staff/sign-in", call, input),
     start: (email: string, secret = password) =>
       ask("/staff/sign-in", "sign_in.start", { email, password: secret }),
@@ -84,14 +96,25 @@ function browserAt(address: string, answer: (request: Request) => Promise<Respon
         getsEmails: false,
       }),
     /** The value, for a call that has to work. */
-    get: async <Value>(call: string, input: Json = {}) => {
-      const answer = await browser.call(call, input);
+    get: async <Value>(call: string, input: Json = {}, code?: string) => {
+      const answer = await browser.call(call, input, code);
       if (!("ok" in answer)) throw new Error(JSON.stringify(answer));
       // SAFETY: The contract's own schema has just encoded it, and the test says which one it is.
       return answer.ok as Value;
     },
   };
   return browser;
+}
+
+type Browser = Omit<ReturnType<typeof browserAt>, "stolenAt">;
+
+/** Connects an authenticator app, and gives a function that reads the newest code from it. */
+export async function connectApp(browser: Browser) {
+  const { address } = await browser.get<{ address: string }>("staff.connect_authenticator", {
+    password,
+  });
+  await browser.get("staff.confirm_authenticator", { code: await codeFrom(address) });
+  return () => codeFrom(address);
 }
 
 export const tokenOf = (url: string) => new URL(url).hash.slice(1);
@@ -103,26 +126,28 @@ const refuse = () => {
 
 /** A new site whose owner has signed in at `owner@birds.example`. */
 export async function openStudio({ sendsEmails = true, losesEmails = false } = {}) {
-  const { context, run, during, serve, settle, rows } = await openModules({
-    definition: sendsEmails ? { ...site, email: { from: "hello@birds.example" } } : site,
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+  onTestFinished(() => void vi.useRealTimers());
+  const definition = sendsEmails ? { ...site, email: { from: "hello@birds.example" } } : site;
+  const { context, run, during, serve, settle, rows, release } = await openModules({
+    definition,
     modules: [
-      { ...emailModule, migrations: [...emailModule.migrations, ...simulatedEmailMigrations] },
+      emailModule<never>(() => []),
+      { id: "email-simulation", migrations: simulatedEmailMigrations },
       staffModule,
       shopModule,
     ],
     layer: (storage) =>
-      Layer.mergeAll(
-        shopLayer,
-        staffLayer({
-          storage,
-          secret: Redacted.make("a secret that the site and Pakshi share"),
-        }),
-      ).pipe(
-        Layer.provideMerge(emailLayer),
+      staffLayer({
+        storage,
+        secret: Redacted.make("a secret that the site and Pakshi share"),
+      }).pipe(
+        Layer.provideMerge(emailServiceLayer),
         Layer.provideMerge(
-          Layer.merge(
+          Layer.mergeAll(
             losesEmails ? cloudflareDelivery({ send: async () => refuse() }) : simulatedDelivery,
             staffAddressesServiceLayer,
+            noFiles,
           ),
         ),
       ),
@@ -131,11 +156,7 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
   const web = HttpRouter.toWebHandler(
     Layer.mergeAll(
       HttpRouter.add("POST", "/staff/sign-in", answerSignIn),
-      HttpRouter.add(
-        "POST",
-        "/staff/call",
-        answerStaff([staffModule.staff!, shopModule.staff!], []),
-      ),
+      HttpRouter.add("POST", "/staff/call", answerStaff([staffModule, shopModule, activityModule])),
     ).pipe(Layer.provideMerge(Layer.succeedContext(context))),
     { disableLogger: true },
   );
@@ -144,10 +165,20 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
 
   const owner = openBrowser();
   /** What `pakshi owner` prints. */
-  const linkFor = async (email: string) => (await during(linkForOwner(origin, email))).url;
+  const linkFor = async (email: string) => (await during(linkForOwner(email))).url;
   await owner.accept(await linkFor("owner@birds.example"), "Olga");
+  let app: Promise<() => Promise<string>> | undefined;
+  /** The next code that the owner's authenticator app shows, because each works once. */
+  const ownersCode = async () => {
+    const read = await (app ??= connectApp(owner));
+    vi.setSystemTime(Date.now() + 30_000);
+    return read();
+  };
   return {
     owner,
+    ownersCode,
+    release,
+    site: definition,
     linkFor,
     openBrowser,
     settle,
@@ -157,9 +188,13 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
       return run(simulatedEmails(0));
     },
     /** Invites somebody, who accepts in a browser of their own. */
-    hire: async (role: Role, name: string) => {
+    hire: async (role: string, name: string) => {
       const email = `${name.toLowerCase()}@birds.example`;
-      const link = await owner.get<{ url: string }>("staff.invite", { email, role });
+      const link = await owner.get<{ url: string }>(
+        "staff.invite",
+        { email, role },
+        role === "owner" ? await ownersCode() : undefined,
+      );
       const browser = openBrowser();
       await browser.accept(link.url, name);
       const { id } = await browser.get<{ id: string }>("staff.me");

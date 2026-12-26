@@ -1,4 +1,4 @@
-import type { Area } from "../site/permissions.ts";
+import type { Permission } from "../site/permissions.ts";
 import type { WireMoney } from "../wire/wire.ts";
 
 interface Named {
@@ -6,14 +6,20 @@ interface Named {
   /** The name that the field had when it was new. Its values are kept under that one. */
   readonly renamedFrom?: string;
 }
+/** What somebody may do with a value: change it, only see it, or neither. */
+export type May = "edit" | "read" | "hidden";
+
 /** What every field can say about itself. */
 interface Common extends Named {
   readonly help?: string;
   readonly optional?: boolean;
   readonly private?: boolean;
-  readonly readOnly?: boolean;
+  /** In a collection: what staff may do with it in Studio. Without it, they edit it. */
+  readonly staff?: May;
+  /** In accounts: what the person may do with it themselves. Without it, they edit it. */
+  readonly visitor?: May;
   /** For a field of an account: only staff with this may change it, and the person never does. */
-  readonly changeNeeds?: Area;
+  readonly changeNeeds?: Permission;
 }
 
 /** What staff read for each block. One that isn't here is called after its name. */

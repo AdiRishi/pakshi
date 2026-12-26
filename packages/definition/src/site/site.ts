@@ -1,7 +1,8 @@
-import type { Fields } from "../fields/fields.ts";
+import type { Fields, May } from "../fields/fields.ts";
+import type { SiteTexts } from "../texts/said.ts";
 import type { SitePaymentProvider } from "../wire/payment-provider.ts";
 import type { Json } from "../wire/wire.ts";
-import type { Area, Permission } from "./permissions.ts";
+import type { Needs, Permission } from "./permissions.ts";
 
 export interface CapacityRule {
   /** What the site calls it, in `left("bus")` and in a refusal. */
@@ -11,7 +12,8 @@ export interface CapacityRule {
   readonly per?: readonly string[];
   readonly during?: readonly [from: string, until: string];
   readonly counts?: string;
-  readonly when?: Where;
+  /** Which ones take a place. Without it, every one does. */
+  readonly where?: Where;
 }
 
 /** A filter as the site wrote it, with its dates and amounts in wire form. */
@@ -27,11 +29,15 @@ export interface CollectionDefinition {
   readonly unique?: readonly (readonly string[])[];
   readonly indexes?: readonly (readonly string[])[];
   readonly owned?: boolean;
-  /** For one with `owned`: an account stays while it has such a record, or one that is still used. */
-  readonly whenAccountDeleted?: "refuse" | "refuseIfUsed";
-  readonly staff?: "edit" | "read" | "hidden";
-  /** Which records wait for staff to do something. */
-  readonly waiting?: Where;
+  /**
+   * For one with `owned`, what happens when the account is deleted. "delete": the records go.
+   * "keep": they stay without an owner. "refuse": the account stays while it has one.
+   * "refuseIfUsed": the records go, and the account stays only while something still needs one.
+   */
+  readonly whenAccountDeleted?: "delete" | "keep" | "refuse" | "refuseIfUsed";
+  readonly staff?: May;
+  /** Which records staff still have to do something with. */
+  readonly todo?: Where;
   readonly staffQuestions?: boolean;
   /** "staff", or the addresses that hear about each new entry of a form. */
   readonly notify?: "staff" | readonly string[];
@@ -51,21 +57,36 @@ export interface Handlers {
     readonly label: string;
     readonly confirm?: string;
     readonly when?: Where;
-    /** On a form: what the visitor sent counts as dealt with once the button has worked. */
-    readonly dealsWithIt?: boolean;
-    /** What staff need on top of what opens the page with the button. */
-    readonly needs?: Permission;
+    /** What staff need on top of seeing the record with the button. */
+    readonly needs: Needs;
     readonly input: Fields;
   }[];
   readonly reports: readonly {
     readonly name: string;
     readonly label: string;
     readonly help?: string;
-    /** Who sees it. Without it, whoever sees records. */
-    readonly needs?: Area;
+    /** Who sees it. */
+    readonly needs: Needs;
     readonly columns: Fields;
   }[];
   readonly workflows: readonly { readonly name: string; readonly input: Fields }[];
+}
+
+/** Each is there if the stylesheet has its name. */
+export interface SiteLook {
+  /** Colours are as in "#1d4ed8". */
+  readonly background?: string;
+  readonly foreground?: string;
+  readonly muted?: string;
+  readonly mutedForeground?: string;
+  readonly primary?: string;
+  readonly primaryForeground?: string;
+  readonly border?: string;
+  /** Such as "8px". */
+  readonly radius?: string;
+  /** Names as CSS has them. */
+  readonly font?: string;
+  readonly headingFont?: string;
 }
 
 /** Everything that Pakshi needs to know about a site, as data. A release is one of these. */
@@ -124,7 +145,20 @@ export interface SiteDefinition {
       };
     };
   };
+  /**
+   * What the site's stylesheet says about its colours, letters and corners, in values that a mail
+   * program knows. The build reads them.
+   */
+  readonly look?: SiteLook;
   readonly secrets: readonly string[];
+  /** The site's own sentences in place of Pakshi's, from `src/texts`. The build puts them here. */
+  readonly texts?: SiteTexts;
+  /** What staff may do beyond Pakshi's own permissions, each with the sentence that an owner reads. */
+  readonly permissions?: { readonly [name: string]: string };
+  /** The site's own roles to start with. An owner changes them in Studio. */
+  readonly roles?: {
+    readonly [name: string]: { readonly label: string; readonly can: readonly Permission[] };
+  };
   /** What extensions tell the site, under the name that it listens to, such as "seats.sold". */
   readonly extensionEvents?: {
     readonly [event: string]: { readonly extension: string; readonly fields: Fields };

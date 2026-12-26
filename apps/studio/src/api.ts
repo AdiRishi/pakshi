@@ -1,3 +1,4 @@
+import type { PlaceForm } from "@repo/addresses";
 import {
   createStaffClient,
   StaffCallFailed,
@@ -21,7 +22,18 @@ export function onRefusal(listener: (refusal: StaffRefusal) => void) {
   };
 }
 
+type AskForCode = (refusal: StaffRefusal) => Promise<string | null>;
+let askForCode: AskForCode | undefined;
+/** Says who asks for the code of the authenticator app. */
+export function answerForCode(ask: AskForCode) {
+  askForCode = ask;
+  return () => {
+    askForCode = undefined;
+  };
+}
+
 export const api = createStaffClient({
+  askForCode: async (refusal) => (await askForCode?.(refusal)) ?? null,
   language: () => i18next.language,
   onRefusal: (refusal) => {
     for (const listener of listeners) listener(refusal);
@@ -52,6 +64,14 @@ export const meQuery = queryOptions({
   staleTime: 60_000,
 });
 export type Me = Answer<"staff.me">;
+
+/** What an address needs in a country. The browser keeps it for a while. */
+export async function loadPlaceForm(country: string): Promise<PlaceForm> {
+  const query = new URLSearchParams({ language: i18next.language });
+  const response = await fetch(`/pakshi/addresses/${country}?${query.toString()}`);
+  if (!response.ok) throw new Error(`What an address needs in ${country} didn't load.`);
+  return response.json();
+}
 
 /** What went wrong, for the person who asked. The Runtime says why it refused something. */
 export function describeError(t: TFunction<"start">, error: Error) {

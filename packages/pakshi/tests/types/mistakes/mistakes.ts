@@ -52,7 +52,7 @@ await school.shop.checkout({ returnTo: "/" });
 school.on("order.paid", () => {});
 // 9. `mine` on a collection that isn't owned
 // @ts-expect-error
-await food.data.stock.mine.list();
+await food.data.lots.mine.list();
 // 10. No owner for an owned record
 // @ts-expect-error
 await food.data.referrals.create({ family: "Okafor", people: 4 });
@@ -65,12 +65,12 @@ await paper.data.articles.list({ language: "en", where: { section: "id" } });
 // 13. A read inside a batch
 await food.batch((data) => {
   // @ts-expect-error
-  data.stock.get("id");
+  data.lots.get("id");
 });
 // 14. An async batch
 // @ts-expect-error
 await food.batch(async (data) => {
-  data.stock.delete("id");
+  data.lots.delete("id");
 });
 // 15. An option of a select that doesn't exist
 // @ts-expect-error
@@ -106,14 +106,19 @@ records({ fields: { email: field.text() }, unique: ["emial"] });
 // @ts-expect-error
 refused(new Error(), "conflict");
 // 24. A field that a report doesn't have
-// @ts-expect-error
-school.report("x", { label: "X", columns: { name: field.text() }, rows: () => [{ nam: "Asha" }] });
+school.report("x", {
+  label: "X",
+  needs: "any staff",
+  columns: { name: field.text() },
+  // @ts-expect-error
+  rows: () => [{ nam: "Asha" }],
+});
 // 25. Several fields forgotten
 // @ts-expect-error
 await wedding.data.households.create({ name: "The Mehtas" });
 // 26. Increment, as in Prisma
 // @ts-expect-error
-await food.data.stock.update("id", { left: { increment: 1 } });
+await food.data.lots.update("id", { left: { increment: 1 } });
 // 27. An unknown thing to include
 // @ts-expect-error
 await paper.data.articles.get("id", { language: "en", include: { writer: true } });
@@ -188,7 +193,7 @@ await cookery.batch((data) => {
 });
 // 41. `left` without a capacity
 // @ts-expect-error
-food.data.stock.left({ classId: "id" });
+food.data.lots.left({ classId: "id" });
 // 42. A payment that creates content
 await cookery.payments.start({
   title: "x",
@@ -218,19 +223,21 @@ const plain = { ...basics, payments: { currencies: { GBP: "stripe" } } } as cons
 defineSite({
   ...basics,
   // @ts-expect-error
-  data: { classes: records({ fields: { left: field.number({ readOnly: true }) } }) },
+  data: { classes: records({ fields: { left: field.number({ staff: "read" }) } }) },
 });
 // 47. A read-only field on content
 defineSite({
   ...basics,
   // @ts-expect-error
-  data: { articles: content({ fields: { views: field.number({ readOnly: true, default: 0 }) } }) },
+  data: { articles: content({ fields: { views: field.number({ staff: "read", default: 0 }) } }) },
 });
 // 48. `owned` without accounts
 defineSite({
   ...basics,
-  // @ts-expect-error
-  data: { notes: records({ owned: true, fields: { text: field.text() } }) },
+  data: {
+    // @ts-expect-error
+    notes: records({ owned: true, whenAccountDeleted: "delete", fields: { text: field.text() } }),
+  },
 });
 // 49. Clearing a required reference
 // @ts-expect-error
@@ -414,7 +421,7 @@ defineSite({
   data: {
     menus: records({
       // @ts-expect-error
-      fields: { dishes: field.list({ fields: { sold: field.number({ readOnly: true }) } }) },
+      fields: { dishes: field.list({ fields: { sold: field.number({ staff: "read" }) } }) },
     }),
   },
 });
@@ -471,7 +478,7 @@ defineSite({
   data: {
     pages: content({
       // @ts-expect-error
-      fields: { tags: field.list({ readOnly: true, fields: { name: field.text() } }) },
+      fields: { tags: field.list({ staff: "read", fields: { name: field.text() } }) },
     }),
   },
 });
@@ -482,7 +489,7 @@ defineSite({
     pages: content({
       fields: {
         // @ts-expect-error
-        body: field.blocks({ types: { hero: { views: field.number({ readOnly: true }) } } }),
+        body: field.blocks({ types: { hero: { views: field.number({ staff: "read" }) } } }),
       },
     }),
   },
@@ -557,6 +564,7 @@ const permits = defineSite({
     permits: records({ fields: {}, capacity: { max: 10 } }),
     addresses: records({
       owned: true,
+      whenAccountDeleted: "delete",
       unique: ["accountId"],
       fields: { street: field.text(), link: field.privateLink({ path: "/a/$token" }) },
     }),
@@ -736,7 +744,7 @@ const evening = {
 content({
   fields: evening,
   // @ts-expect-error
-  capacity: { max: 1, during: ["starts", "ends"], when: { format: "Hall" } },
+  capacity: { max: 1, during: ["starts", "ends"], where: { format: "Hall" } },
 });
 // 137. A capacity on content with a missing field
 // @ts-expect-error
@@ -802,6 +810,7 @@ defineSite({
 });
 // 148. A question for staff about a collection that isn't there
 school.action("finishedLessons", "move", {
+  needs: "finishedLessons.edit",
   label: "Move",
   // @ts-expect-error
   input: { roomId: field.reference({ to: "rooms" }) },
@@ -826,7 +835,7 @@ defineSite({
   accounts: {
     join: "anyone",
     // @ts-expect-error
-    fields: { role: field.select({ options: ["member", "coach"], readOnly: true }) },
+    fields: { role: field.select({ options: ["member", "coach"], visitor: "hidden" }) },
   },
   data: {},
 });
@@ -854,7 +863,7 @@ const reception = defineSite({
     guests: records({
       fields: { table: field.text(), byBus: field.boolean() },
       capacity: [
-        { name: "bus", max: 48, when: { byBus: true } },
+        { name: "bus", max: 48, where: { byBus: true } },
         { name: "tables", max: 10, per: ["table"] },
       ],
     }),
@@ -880,21 +889,21 @@ field.richText({
   // @ts-expect-error
   blocks: { clip: { label: "Film", fields: { url: field.text({ private: true }) } } },
 });
-// 161. Staff wait for an option that isn't there
+// 161. Something to do with an option that isn't there
 const request = {
   status: field.select({ options: ["Needs a yes", "Yes"], default: "Needs a yes" }),
 };
 // @ts-expect-error
-records({ fields: request, waiting: { status: "Needs a yess" } });
+records({ fields: request, todo: { status: "Needs a yess" } });
 // 162. Staff wait for a field that isn't there
 // @ts-expect-error
-records({ fields: request, waiting: { state: "Yes" } });
+records({ fields: request, todo: { state: "Yes" } });
 // 163. Something waits for staff where they can't see it
 // @ts-expect-error
-records({ fields: request, waiting: { status: "Needs a yes" }, staff: "hidden" });
+records({ fields: request, todo: { status: "Needs a yes" }, staff: "hidden" });
 // 164. Something waits in a form, where every new entry does
 // @ts-expect-error
-form({ fields: request, waiting: { status: "Needs a yes" } });
+form({ fields: request, todo: { status: "Needs a yes" } });
 // 165. The cart without a language, on a site with several
 const boutique = defineSite({
   ...basics,
@@ -915,13 +924,6 @@ await boutique.cart.set("id", 1, { language: "de" });
 // 167. A most for a field that holds only one
 // @ts-expect-error
 field.reference({ to: "pets", max: 4 });
-// 168. A button that deals with a record, which isn't a message
-school.action("finishedLessons", "done", {
-  label: "Done",
-  // @ts-expect-error
-  dealsWithIt: true,
-  run: () => {},
-});
 // 169. Records without an owner, that would keep an account
 records({
   fields: { title: field.text() },
@@ -992,3 +994,110 @@ await food.data.referrals.list({ populate: ["account"] });
 // 189. filter
 // @ts-expect-error
 await food.data.referrals.list({ filter: { family: "Okafor" } });
+
+// 190 to 193: what staff may do
+// 190. A button that doesn't say who may press it
+// @ts-expect-error
+school.action("finishedLessons", "undo", { label: "Undo", run: () => {} });
+// 191. A name that Pakshi doesn't have
+school.action("finishedLessons", "undo", {
+  label: "Undo",
+  // @ts-expect-error
+  needs: "money",
+  run: () => {},
+});
+// 192. The same in the code of a button
+school.action("finishedLessons", "undo", {
+  label: "Undo",
+  needs: ["finishedLessons.edit", "payments.refund"],
+  // @ts-expect-error
+  run: ({ staff }) => void staff.can("finishedLessons.delete"),
+});
+// 193. A role with what only an owner has
+defineSite({
+  ...basics,
+  data: { notes: records({ fields: { text: field.text() } }) },
+  roles: {
+    // @ts-expect-error
+    helper: { label: "Helper", can: ["notes.edit", "staff.edit"] },
+  },
+});
+
+// 194. A permission with a letter missing, among several
+school.action("finishedLessons", "check", {
+  label: "Check",
+  // @ts-expect-error
+  needs: ["finishedLessons.edit", "finishedLesson.read"],
+  run: () => {},
+});
+// 195. A report for a role, which is no permission
+school.report("totals", {
+  label: "Totals",
+  // @ts-expect-error
+  needs: "bookkeeper",
+  columns: { name: field.text() },
+  rows: () => [],
+});
+
+// 196 to 197: which records take a place
+// 196. A capacity beside a status, without saying which records take a place
+records({
+  fields: {
+    classId: field.reference({ to: "classes" }),
+    status: field.select({ options: ["booked", "cancelled"], default: "booked" }),
+  },
+  // @ts-expect-error
+  capacity: { max: 12, per: ["classId"] },
+});
+// 197. A filter of a capacity by its old name
+records({
+  fields: { classId: field.reference({ to: "classes" }), paid: field.boolean() },
+  // @ts-expect-error
+  capacity: { max: 12, per: ["classId"], when: { paid: true } },
+});
+
+// 198. Records of an account, and nothing about a deleted account
+// @ts-expect-error
+records({ owned: true, fields: { title: field.text() } });
+
+// 199 to 201: who may do what with a field
+// 199. What a person may do with a field, on a record
+// @ts-expect-error
+records({ fields: { note: field.text({ optional: true, visitor: "read" }) } });
+// 200. A value that staff would lose with the list around it
+records({
+  fields: {
+    // @ts-expect-error
+    lines: field.list({ fields: { cost: field.number({ optional: true, staff: "hidden" }) } }),
+  },
+});
+// 201. A field of accounts that staff couldn't change
+defineSite({
+  ...basics,
+  data: {},
+  // @ts-expect-error
+  accounts: { join: "invited", fields: { number: field.text({ optional: true, staff: "read" }) } },
+});
+
+// 202. A price of a single, sold before staff have published it
+const club = defineSite({
+  ...plain,
+  accounts: { join: "anyone" },
+  data: { fees: single({ fields: { year: field.money({ currency: "GBP" }) } }) },
+});
+await club.payments.start({
+  title: "A year",
+  // @ts-expect-error
+  amount: (await club.data.fees.get()).year,
+  returnTo: "/",
+});
+
+// 203. Something to do that names a field which staff can't see
+records({
+  fields: {
+    family: field.text(),
+    risk: field.select({ options: ["low", "high"], default: "low", staff: "hidden" }),
+  },
+  // @ts-expect-error
+  todo: { risk: "high" },
+});

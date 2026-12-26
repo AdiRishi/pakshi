@@ -1,0 +1,26 @@
+import type { Permission } from "@repo/definition";
+
+/**
+ * Everything that asks for a code from the authenticator app each time, with the permission that lets
+ * somebody do it. "any staff" is for one's own account. An operation stands here by its name, and a
+ * permission for every operation that needs it.
+ */
+const asking: ReadonlyMap<string, Permission | "any staff"> = new Map([
+  ["payments.refund", "payments.refund"],
+  ["staff.change_role", "staff.edit"],
+  ["staff.save_role", "staff.edit"],
+  ["staff.delete_role", "staff.edit"],
+  // Not a name of an operation, but what `staff.invite` does for this one role.
+  ["staff.invite_owner", "staff.edit"],
+  // It opens the account of a colleague.
+  ["staff.make_password_link", "staff.edit"],
+  ["staff.disconnect_authenticator", "any staff"],
+  ["staff.renew_recovery_codes", "any staff"],
+]);
+
+/** Whether this operation, or whatever needs this permission, asks for a code. */
+export const asksForCode = (name: string) => asking.has(name);
+
+/** Whether something that these permissions allow asks for a code. */
+export const needsAuthenticator = (permissions: readonly Permission[]) =>
+  [...asking.values()].some((one) => one !== "any staff" && permissions.includes(one));

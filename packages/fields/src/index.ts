@@ -1,5 +1,7 @@
 /** What the value of a field may be, and how it is stored: for collections, accounts and products. */
+export { loggedFields } from "./text/logged.ts";
 export { asText, textIn } from "./text/as-text.ts";
+export { checkLocked, withHiddenAmounts } from "./locks.ts";
 export { problemsIn } from "./checking/check.ts";
 export {
   type FileUse,
@@ -28,9 +30,9 @@ export { withoutUnfinished } from "./checking/unfinished.ts";
 export type { Stored, Values } from "./stored/values.ts";
 export { clockTimeOf, momentOf } from "./text/clock-time.ts";
 export { keyOf, nameFromSql, nameInSql } from "./stored/keys.ts";
-export { inPlainWords, plainWords } from "./checking/plain-words.ts";
+export { forPeople, saidTo } from "./checking/for-people.ts";
 export { type Problem, inside, problemAt, refuseProblems } from "./checking/problems.ts";
-export { wordsFor, type Reason } from "./checking/reasons.ts";
+export { sayTo, type Reason } from "./checking/reasons.ts";
 export {
   type Scalar,
   adviceForMissing,

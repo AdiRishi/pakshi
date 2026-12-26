@@ -8,7 +8,7 @@ import { inDatabase, rows } from "../support/database.ts";
 import { openDeployer, withKey } from "./deployer.ts";
 
 const definition: SiteDefinition = {
-  format: 1,
+  format: 4,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],

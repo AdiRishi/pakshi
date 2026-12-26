@@ -7,7 +7,8 @@ import { promisify } from "node:util";
 import { type Browser, type BrowserContext, chromium, expect } from "@playwright/test";
 import { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { passOnCode } from "@repo/cloud-projects/testing/pass-on";
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
+import { noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { it, onTestFinished } from "vitest";
 
@@ -41,7 +42,7 @@ export default { ...config, plugins: [...config.plugins, redirect] };
 }
 
 const definition: SiteDefinition = {
-  format: 1,
+  format: siteFormat,
   name: "Walks",
   timeZone: "UTC",
   languages: ["en"],
@@ -236,7 +237,8 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await expect
     .poll(async () => (await pakshi("status")).answer, { timeout: 20_000 })
     .not.toContain("happening now");
-  const { sql, past, live } = databaseOf(0);
+  const database = databaseOf(0);
+  const { sql, live } = database;
   fillShop(sql, account.files, 20, definition);
   // As the Runtime writes down the live release. The fake one has no table for it.
   sql
@@ -244,7 +246,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
     .run(live, JSON.stringify(definition));
   const records = contentOf(sql);
   const earlier = "2026-12-25T09:00:00.000Z";
-  past.push({ at: Date.parse(earlier), content: sql.serialize() });
+  noteState(database, Date.parse(earlier));
   doBusiness(sql, 1);
   const rewound = await pakshi("rewind", earlier, "--confirm", "walks");
   expect(contentOf(sql)).toBe(records);

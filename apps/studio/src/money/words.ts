@@ -1,14 +1,18 @@
 import { moneyText } from "@repo/definition/values";
-import { type WireMoney } from "@repo/definition/wire";
+import type { HiddenMoney, WireMoney } from "@repo/definition/wire";
 import { useTranslation } from "react-i18next";
 
 import { useTitles } from "../people/data.ts";
 import { useClock, useSite } from "../shell/site.ts";
 
-/** Gives a function that writes an amount as this reader does, such as "£12.50". */
+/**
+ * Gives a function that writes an amount as this reader does, such as "£12.50". One that they may not
+ * see is empty.
+ */
 export function useMoney() {
   const { locale } = useClock();
-  return ({ $money: [minor, currency] }: WireMoney) => moneyText(minor, currency, locale);
+  return ({ $money: amount }: WireMoney | HiddenMoney) =>
+    amount ? moneyText(amount[0], amount[1], locale) : "";
 }
 
 /** Gives a function that says who paid. Somebody who didn't get that far has no name yet. */

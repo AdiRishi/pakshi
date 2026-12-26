@@ -6,6 +6,8 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
+import { forStaff } from "./texts/staff/index.ts";
+
 const AsText = Schema.fromJsonString(Refusal);
 const write = Schema.encodeSync(AsText);
 const read = Schema.decodeUnknownOption(AsText);
@@ -38,7 +40,7 @@ export const refuseWithoutAccount = Effect.map(
           new Refusal({
             code: "not_found",
             message: `There is no account ${accountId}.`,
-            words: { en: "This account isn't there any more.", fr: "Ce compte n'existe plus." },
+            says: forStaff.said("accountGone"),
           }),
         ),
         sql`SELECT 1 WHERE NOT EXISTS (${exists(accountId)})`,

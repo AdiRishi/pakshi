@@ -9,6 +9,7 @@ export const seats = defineExtension({
     tickets: records({
       label: "Seats",
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "read",
       fields: {
         event: field.text(),

@@ -8,7 +8,7 @@ import { collection, creating, openSite, signedInAs, siteOf, text } from "../sit
 
 afterEach(() => vi.useRealTimers());
 
-const stock = collection(
+const supplies = collection(
   "records",
   {
     name: text,
@@ -28,8 +28,8 @@ const stock = collection(
 );
 
 it("returns what it saved, with defaults, and changes only what it is told to", async () => {
-  const site = await openSite(siteOf({ stock }));
-  const saved = await site.create("stock", {
+  const site = await openSite(siteOf({ supplies }));
+  const saved = await site.create("supplies", {
     name: "Soap",
     price: { $money: [250, "GBP"] },
     on: "2027-02-14",
@@ -49,58 +49,58 @@ it("returns what it saved, with defaults, and changes only what it is told to", 
   };
   expect(saved).toMatchObject(expected);
   const id = saved.id;
-  const changed = await site.update("stock", id, { left: { add: -4 }, note: "Low", parts: [] });
+  const changed = await site.update("supplies", id, { left: { add: -4 }, note: "Low", parts: [] });
   expect(changed).toMatchObject({ ...expected, left: 6, note: "Low", parts: [] });
   expect(changed.version).not.toBe(saved.version);
-  expect(await site.get("stock", { name: "Soap" })).toEqual(changed);
+  expect(await site.get("supplies", { name: "Soap" })).toEqual(changed);
 });
 
 it("refuses more choices than max allows, and none where one is needed", async () => {
   const site = await openSite(
     siteOf({
-      stock,
+      supplies,
       baskets: collection("records", {
-        stockIds: { kind: "reference", to: "stock", many: true, max: 1 },
+        supplyIds: { kind: "reference", to: "supplies", many: true, max: 1 },
         days: { kind: "select", label: "Days", options: ["Mon", "Tue", "Wed"], many: true, max: 2 },
       }),
     }),
   );
-  const soap = (await site.create("stock", { name: "Soap" })).id;
-  const tea = (await site.create("stock", { name: "Tea" })).id;
-  const full = { stockIds: [soap], days: ["Mon", "Tue"] };
+  const soap = (await site.create("supplies", { name: "Soap" })).id;
+  const tea = (await site.create("supplies", { name: "Tea" })).id;
+  const full = { supplyIds: [soap], days: ["Mon", "Tue"] };
   expect(await site.create("baskets", full)).toMatchObject(full);
   await expect(
-    site.create("baskets", { stockIds: [soap, tea], days: ["Mon", "Tue", "Wed"] }),
-  ).rejects.toMatchObject({ code: "invalid", fields: ["stockIds", "days"] });
-  await expect(site.create("baskets", { stockIds: [], days: [] })).rejects.toMatchObject({
+    site.create("baskets", { supplyIds: [soap, tea], days: ["Mon", "Tue", "Wed"] }),
+  ).rejects.toMatchObject({ code: "invalid", fields: ["supplyIds", "days"] });
+  await expect(site.create("baskets", { supplyIds: [], days: [] })).rejects.toMatchObject({
     message:
-      "baskets.stockIds needs at least 1, and has none.\nbaskets.days needs at least 1, and has none.",
+      "baskets.supplyIds needs at least 1, and has none.\nbaskets.days needs at least 1, and has none.",
     problems: [
-      { field: "stockIds" },
+      { field: "supplyIds" },
       { label: "Days", message: "Add at least 1. There are none yet." },
     ],
   });
 });
 
 it("leaves nothing behind when one change of a batch is refused", async () => {
-  const site = await openSite(siteOf({ stock }));
-  const soap = (await site.create("stock", { name: "Soap", left: 3 })).id;
-  const tea = (await site.create("stock", { name: "Tea", left: 1 })).id;
-  const before = await site.list("stock");
+  const site = await openSite(siteOf({ supplies }));
+  const soap = (await site.create("supplies", { name: "Soap", left: 3 })).id;
+  const tea = (await site.create("supplies", { name: "Tea", left: 1 })).id;
+  const before = await site.list("supplies");
   const take = (id: string, amount: number, condition: Row | null = null) =>
     ({
       change: "update",
-      collection: "stock",
+      collection: "supplies",
       mine: false,
       id,
       values: { left: { add: -amount } },
       if: condition,
     }) as const;
-  const oil = creating("stock", { name: "Oil" });
+  const oil = creating("supplies", { name: "Oil" });
 
   await expect(site.write([oil, take(soap, 1), take(tea, 2)])).rejects.toMatchObject({
     code: "out_of_range",
-    collection: "stock",
+    collection: "supplies",
     fields: ["left"],
     fix: expect.any(String),
   });
@@ -108,17 +108,17 @@ it("leaves nothing behind when one change of a batch is refused", async () => {
     site.write([oil, take(soap, 1), take(tea, 1, { name: "Coffee" })]),
   ).rejects.toMatchObject({ code: "condition" });
   await expect(
-    site.write([oil, take(soap, 1), creating("stock", { name: "Tea" })]),
+    site.write([oil, take(soap, 1), creating("supplies", { name: "Tea" })]),
   ).rejects.toMatchObject({ code: "duplicate", fields: ["name"] });
   await expect(site.write([oil, take("nobody", 1)])).rejects.toMatchObject({ code: "not_found" });
-  await expect(site.write([oil, creating("stock", { left: 200 })])).rejects.toMatchObject({
+  await expect(site.write([oil, creating("supplies", { left: 200 })])).rejects.toMatchObject({
     code: "invalid",
     fields: ["name", "left"],
   });
-  expect(await site.list("stock")).toEqual(before);
+  expect(await site.list("supplies")).toEqual(before);
 
   await site.write([oil, take(soap, 1), take(tea, 1)]);
-  expect((await site.list("stock", { orderBy: [["name", "asc"]] })).items).toMatchObject([
+  expect((await site.list("supplies", { orderBy: [["name", "asc"]] })).items).toMatchObject([
     { name: "Oil", left: 10 },
     { name: "Soap", left: 2 },
     { name: "Tea", left: 0 },

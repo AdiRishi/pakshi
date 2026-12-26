@@ -1,7 +1,8 @@
 import { call, calls } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-const staff = { area: "own" } as const;
+/** The entry that a file ends up in has a line in the activity log, and the file by itself has none. */
+const staff = { can: "any staff" } as const;
 
 /** From the field that a file is for. An image can have 20 MB. */
 const Accepts = Schema.Struct({
@@ -32,7 +33,7 @@ const Uploaded = Schema.Struct({
  */
 export const FileStaffCalls = calls(
   /** Saves the file that comes with the call, of at most `mostInOneGo` bytes. */
-  call("files.upload", { input: { accepts: Accepts }, output: Uploaded, staff }),
+  call("files.upload", { input: { accepts: Accepts }, output: Uploaded, staff, log: "never" }),
   /**
    * Starts an upload, or goes on with one. The same person who starts the same file again gets the
    * upload that they left, up to six days later. The file is refused here if it doesn't fit.
@@ -55,8 +56,19 @@ export const FileStaffCalls = calls(
       arrived: Schema.Array(Schema.Int),
     }),
     staff,
+    log: "never",
   }),
   /** Once every part is there. */
-  call("files.finish_upload", { input: { id: Schema.String }, output: Uploaded, staff }),
-  call("files.cancel_upload", { input: { id: Schema.String }, output: Schema.Null, staff }),
+  call("files.finish_upload", {
+    input: { id: Schema.String },
+    output: Uploaded,
+    staff,
+    log: "never",
+  }),
+  call("files.cancel_upload", {
+    input: { id: Schema.String },
+    output: Schema.Null,
+    staff,
+    log: "never",
+  }),
 );

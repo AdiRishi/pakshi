@@ -1,13 +1,13 @@
 import { comparable } from "../conditions/tests.ts";
 import { fitsInList, isForRecordings } from "../publishing/summary.ts";
-import type { SiteCollections } from "../schema/collections.ts";
-import { isContent, type Collection } from "../schema/layout.ts";
+import type { ShownCollections } from "../schema/collections.ts";
+import { isContent, type Collection, type ShownCollection } from "../schema/layout.ts";
 import { titleOf } from "../titles/title.ts";
 
 const most = 6;
 
 /** What a list shows: the title, then what staff can play, and then what else fits into a cell. */
-export function columnsFor(collections: SiteCollections, collection: Collection) {
+export function columnsFor(collections: ShownCollections, collection: ShownCollection) {
   const title = titleOf(collections, collection)?.own.name;
   const others = [...collection.fields.values()]
     .filter(({ name, field }) => name !== title && field.kind !== "slug" && fitsInList(field))
@@ -19,7 +19,11 @@ export function columnsFor(collections: SiteCollections, collection: Collection)
 }
 
 /** What a list can be filtered and sorted by. */
-export const filtersFor = (collection: Collection) => [
-  ...[...collection.fields.keys()].filter((name) => comparable(collection, name)),
+export const filtersFor = (collection: Collection, seesMoney: boolean) => [
+  ...[...collection.fields.values()]
+    .filter(
+      ({ name, field }) => comparable(collection, name) && (seesMoney || field.kind !== "money"),
+    )
+    .map(({ name }) => name),
   ...(isContent(collection.definition) ? ["updatedAt", "publishedAt"] : ["createdAt", "updatedAt"]),
 ];

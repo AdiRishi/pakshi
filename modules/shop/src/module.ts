@@ -1,9 +1,18 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
+import { countries } from "@repo/addresses/world";
 import type { Collections, Published } from "@repo/data";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { calls } from "@repo/module/contract";
-import { inModule, type Database, type Events, type Jobs, type Module } from "@repo/module/runtime";
+import {
+  inModule,
+  Refusal,
+  type Database,
+  type Events,
+  type Jobs,
+  type Module,
+  type Site,
+} from "@repo/module/runtime";
 import type { PaymentsServices } from "@repo/payments";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -15,6 +24,7 @@ import { renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
 import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
 import { ShopStaffCalls } from "./contract/staff.ts";
+import { orderReady, orderSent } from "./orders/emails.ts";
 import { getOrder, listMine } from "./orders/present.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
 import { findAttention } from "./staff/attention.ts";
@@ -40,36 +50,55 @@ import {
   stepBack,
 } from "./staff/send.ts";
 import { changeStock, listLowStock, listStockChanges, showStock } from "./staff/stock.ts";
+import {
+  codeThing,
+  copiedProductThing,
+  deliveryThing,
+  orderThing,
+  stockThing,
+} from "./staff/things.ts";
 import { migrations } from "./tables.ts";
+import { forStaff } from "./texts/staff/index.ts";
 import { tidy, tidyJob } from "./tidy.ts";
 
 const ShopJobs = calls(termsJob, tellBuyerJob, tidyJob);
 
 /** A shop with its cart, stock, delivery and orders. Its products are content of the data module. */
-export const shopModule: Module<Database | Jobs | Published> = {
+export const shopModule: Module<Database | Jobs | Published | Collections | Files | Site> = {
   id: "shop",
   migrations,
   calls: ShopCalls,
   staff: ShopStaffCalls,
+  things: {
+    order: orderThing,
+    stock: stockThing,
+    copied_product: copiedProductThing,
+    delivery: deliveryThing,
+    code: codeThing,
+  },
   jobs: ShopJobs,
   attention: findAttention,
+  emails: [orderSent, orderReady],
+  prepare: ({ shop }) => {
+    const unknown = shop?.deliverTo.filter((country) => !countries.includes(country)) ?? [];
+    return unknown.length
+      ? new Refusal({
+          code: "invalid",
+          message: `shop.deliverTo has ${unknown.join(", ")}, and there is no such country. Britain is "GB".`,
+        })
+      : Effect.void;
+  },
   whenLive: (site) =>
     renewTerms(site).pipe(Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die })),
   explainJob: (name) =>
     name === tellBuyerJob._tag
       ? {
-          area: "records",
-          title: {
-            en: "A buyer didn't get the email about their order",
-            fr: "Un acheteur n'a pas reçu l'e-mail au sujet de sa commande",
-          },
+          needs: "orders.read",
+          title: forStaff.said("job.tellBuyer"),
         }
       : {
-          area: "content",
-          title: {
-            en: "A product may be missing from its categories and from the search",
-            fr: "Un article peut manquer dans ses catégories et dans la recherche",
-          },
+          needs: "products.publish",
+          title: forStaff.said("job.follow"),
         },
   // Also without a shop, because an earlier release may have left carts behind.
   schedules: ({ timeZone }) => [

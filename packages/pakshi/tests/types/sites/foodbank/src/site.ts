@@ -8,6 +8,7 @@ export const site = defineSite({
   data: {
     referrals: records({
       owned: true,
+      whenAccountDeleted: "delete",
       fields: {
         family: field.text({ label: "Family name" }),
         people: field.number({ min: 1, max: 20 }),
@@ -15,13 +16,13 @@ export const site = defineSite({
         status: field.select({
           options: ["waiting", "packed", "collected"],
           default: "waiting",
-          readOnly: true,
+          staff: "read",
         }),
       },
       indexes: [["accountId", "createdAt"], "status"],
-      waiting: { status: "waiting" },
+      todo: { status: "waiting" },
     }),
-    stock: records({
+    lots: records({
       fields: { name: field.text(), left: field.number({ min: 0 }) },
       unique: ["name"],
     }),
@@ -29,12 +30,12 @@ export const site = defineSite({
       fields: {
         referralId: field.reference({ to: "referrals", whenDeleted: "delete" }),
         items: field.list({
-          fields: { stockId: field.reference({ to: "stock" }), quantity: field.number({ min: 1 }) },
+          fields: { stockId: field.reference({ to: "lots" }), quantity: field.number({ min: 1 }) },
         }),
-        packed: field.boolean({ readOnly: true }),
+        packed: field.boolean({ staff: "read" }),
       },
       unique: ["referralId"],
-      waiting: { packed: false },
+      todo: { packed: false },
     }),
   },
   accounts: { join: "invited", fields: { school: field.text() } },

@@ -25,8 +25,10 @@ it("lets staff try again what Pakshi has given up, or dismiss it", async () => {
   await advanceTo(start.getTime() + 7 * 3_600_000);
   const ids = (await problem())?.failedJobs?.ids ?? [""];
 
-  const editor = await openAsColleague(owner, "Edda", "editor");
-  await expect(editor.call("jobs.run_again", { ids })).rejects.toMatchObject({ code: "not_found" });
+  const manager = await openAsColleague(owner, "Edda", "manager");
+  await expect(manager.call("jobs.run_again", { ids })).rejects.toMatchObject({
+    code: "not_found",
+  });
   const before = await handlersSeen();
   await owner.call("jobs.run_again", { ids });
   await settle();

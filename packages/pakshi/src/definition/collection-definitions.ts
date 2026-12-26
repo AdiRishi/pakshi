@@ -20,7 +20,7 @@ export const collectionDefinitions = (data: Collections, extension: string | nul
 
 function collectionDefinition(
   name: string,
-  { fields, showIf, capacity, unique, indexes, waiting, ...options }: CollectionOptions,
+  { fields, showIf, capacity, unique, indexes, todo, ...options }: CollectionOptions,
   extension: string | null,
 ): CollectionDefinition {
   return {
@@ -28,11 +28,13 @@ function collectionDefinition(
     fields: withFullNames(fields, extension),
     ...(showIf && { showIf: mapValues(showIf, (when) => encodeFilter(name, when)) }),
     ...(capacity && {
-      capacity: [capacity]
-        .flat()
-        .map(({ when, ...rule }) => ({ ...rule, ...(when && { when: encodeFilter(name, when) }) })),
+      capacity: [capacity].flat().map(({ where, ...rule }) => ({
+        ...rule,
+        // "all" is what a rule without a filter means.
+        ...(where && where !== "all" && { where: encodeFilter(name, where) }),
+      })),
     }),
-    ...(waiting && { waiting: encodeFilter(name, waiting) }),
+    ...(todo && { todo: encodeFilter(name, todo) }),
     ...(unique && { unique: unique.map((rule) => [rule].flat()) }),
     ...(indexes && { indexes: indexes.map((index) => [index].flat()) }),
   };

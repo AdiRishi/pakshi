@@ -1,7 +1,7 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { dataLayer, dataModule } from "@repo/data/runtime";
-import type { SiteDefinition } from "@repo/definition";
-import { Email } from "@repo/email";
+import { type SiteDefinition, withWhatComes } from "@repo/definition";
+import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import type { OperationsOf } from "@repo/module/contract";
@@ -27,7 +27,7 @@ declare global {
 }
 
 const definition: SiteDefinition = {
-  format: 1,
+  format: 4,
   name: "A teacher's archive",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
@@ -49,7 +49,7 @@ const editor: Staff = {
   id: "mira",
   name: "Mira",
   email: "mira@archive.example",
-  areas: ["content"],
+  permissions: withWhatComes(definition, ["website.read"]),
   hasAuthenticator: false,
   passedSecondStep: false,
   language: "en",
@@ -73,9 +73,8 @@ const nobody = Layer.mergeAll(
       exists: () => sql<object>`SELECT 1`,
     })),
   ),
-  Layer.succeed(Email, {
-    send: () => Effect.die(new Error("This site sends no emails.")),
-    sendToStaff: () => Effect.die(new Error("This site sends no emails.")),
+  pretendEmail(() => {
+    throw new Error("This site sends no emails.");
   }),
 );
 

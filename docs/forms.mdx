@@ -77,16 +77,16 @@ site.on("form.submitted", async ({ record }) => {
 
 If the site has several forms, `collection` says which one it was, and TypeScript then knows the fields of `record`.
 
-## A button that deals with a message
+## A button on a message
 
-Each message waits on Studio's first page until staff press **Mark as dealt with**. If a [button of yours](./studio.mdx#add-a-button) does all that a message asks for, give it `dealsWithIt: true`:
+Studio has the answers as a table, with search, filters and a file for Excel. The newest are also on its first page. If staff do the same for many messages, give them a [button](./studio.mdx#add-a-button):
 
 ```ts title="src/handlers/call-back.ts"
 import { site } from "../site";
 
 site.action("enquiries", "ask-for-a-call", {
   label: "Ask them to call",
-  dealsWithIt: true,
+  needs: "enquiries.edit",
   async run({ record }) {
     await site.email.send({
       to: record.email,
@@ -98,12 +98,12 @@ site.action("enquiries", "ask-for-a-call", {
 });
 ```
 
-When it has worked, the message leaves the first page and is under **Dealt with**, with the name of whoever pressed. If a refusal stops the button, the message keeps waiting. The message stays in Studio with everything in it, so you don't have to delete it.
+The message stays in Studio with everything in it. If staff have to follow what became of each one, such as a booking that needs a yes, use [records with `todo`](./records.mdx#say-what-waits-for-staff) instead of a form.
 
 ## Rules that cost people time
 
 - **Name each input after its field.** An input with another name stops the form, so that nothing a visitor wrote is lost. A required field without an input stops it too.
-- **`notify` is only for an email about each answer.** `"staff"` reaches the staff who asked for these emails in Studio and whose role may read messages, so never an Editor. The email has all the answers in it, and a link to them in Studio. Pakshi writes it in the language that each person uses in Studio. A list of addresses, as in `["desk@harbour.example"]`, always gets them. Both need `email` in the definition. A reply goes to the visitor, if a field has `format: "email"`.
+- **`notify` is only for an email about each answer.** `"staff"` reaches the staff who asked for these emails in Studio and whose role lets them read this form. The email has all the answers in it, and a link to them in Studio. Pakshi writes it in the language that each person uses in Studio. A list of addresses, as in `["desk@harbour.example"]`, always gets them. Both need `email` in the definition. A reply goes to the visitor, if a field has `format: "email"`.
 - **What should stay in Studio needs `private: true`,** such as what a source tells a newspaper. The email never has the answer to such a field, also not in its subject or as the address for a reply. It says that some answers are only in Studio. Your code reads them with [`withPrivate: true`](./access.mdx#show-private-fields).
 - **With `staffQuestions: true`, staff add questions in Studio** without a developer. `<Form>` shows them between your inputs and the button, and `record.answers` has the answers as pairs of `question` and `answer`.
 - **A form isn't for everything that visitors send.** Use a server function that writes [records](./records.mdx) if the page needs to look something up first, if there is a limit, or if the visitor should see it again later.

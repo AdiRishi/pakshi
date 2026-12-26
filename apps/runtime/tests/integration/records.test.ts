@@ -1,5 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
+import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import {
@@ -26,7 +28,7 @@ const desk: SiteDefinition = siteOf({
         day: { kind: "date" },
         paid: { kind: "money", currency: "GBP" },
         classId: { kind: "reference", to: "classes", optional: true },
-        source: { kind: "text", readOnly: true, default: "Studio" },
+        source: { kind: "text", staff: "read", default: "Studio" },
       },
       capacity: [{ max: 2, per: ["day"] }],
     },
@@ -41,9 +43,18 @@ const desk: SiteDefinition = siteOf({
           default: "Needs a yes",
         },
       },
-      waiting: { status: "Needs a yes" },
+      todo: { status: "Needs a yes" },
     },
     votes: { made: "records", fields: { vote: { kind: "text" } }, staff: "read" },
+    visits: {
+      made: "records",
+      label: "Visits",
+      fields: {
+        family: { kind: "text" },
+        // What a social worker told the site, which the desk must not read.
+        concern: { kind: "text", staff: "hidden", optional: true },
+      },
+    },
     secrets: { made: "records", fields: { token: { kind: "text" } }, staff: "hidden" },
     enquiries: {
       made: "form",
@@ -54,6 +65,8 @@ const desk: SiteDefinition = siteOf({
         people: { kind: "number", min: 1, optional: true },
         arrives: { kind: "datetime", optional: true },
         photo: { kind: "image", optional: true },
+        // What the visitor tells the site alone, such as why they need help.
+        reason: { kind: "text", staff: "hidden", optional: true },
       },
       staffQuestions: true,
       notify: ["desk@site.example", "not an address"],
@@ -69,6 +82,7 @@ const desk: SiteDefinition = siteOf({
         collection: "bookings",
         name,
         label: name,
+        needs: "bookings.edit" as const,
         when: { name: "Many" },
         input: {},
       })),
@@ -76,14 +90,16 @@ const desk: SiteDefinition = siteOf({
         collection: "bookings",
         name: "confirm",
         label: "Confirm",
+        needs: "bookings.edit",
         when: { day: { gte: "2027-01-01" } },
         input: { day: { kind: "date" } },
       },
       {
-        collection: "enquiries",
-        name: "invite",
-        label: "Invite them",
-        dealsWithIt: true,
+        collection: "visits",
+        name: "tell",
+        label: "Tell the desk",
+        needs: "visits.edit",
+        when: { concern: { not: null } },
         input: {},
       },
     ],
@@ -91,6 +107,7 @@ const desk: SiteDefinition = siteOf({
       {
         name: "busy",
         label: "Busy days",
+        needs: "bookings.read",
         columns: { day: { kind: "date" }, people: { kind: "number" } },
       },
     ],
@@ -127,7 +144,7 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
   const olga = await openAsOwner();
   const id = crypto.randomUUID();
   await olga.call("records.save_questions", {
-    form: "enquiries",
+    collection: "enquiries",
     questions: [
       { id, field: { kind: "select", label: "Which room?", options: ["Attic", "Hall"] } },
     ],
@@ -163,16 +180,12 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
     303,
     "https://site.example/contact?from=home&sent=enquiries#form-enquiries",
   ]);
-  expect(await olga.call("records.count_waiting", {})).toMatchObject([
-    { collection: "enquiries", count: 1 },
-  ]);
-
   // The question goes, and the answer stays with the words of the question.
-  const { revision } = await olga.call("records.questions", { form: "enquiries" });
-  await olga.call("records.save_questions", { form: "enquiries", questions: [], revision });
+  const { revision } = await olga.call("records.questions", { collection: "enquiries" });
+  await olga.call("records.save_questions", { collection: "enquiries", questions: [], revision });
   const { items } = await olga.call("records.list", {
     collection: "enquiries",
-    show: "new",
+    show: "all",
     ...listing,
   });
   expect(items).toMatchObject([
@@ -200,17 +213,9 @@ it("takes a form from a browser without JavaScript, and tells the desk once", as
   expect(problems).toMatchObject([
     { title: "Nobody got an email about something that a visitor sent" },
   ]);
-
-  const handled = await olga.call("records.mark_handled", {
-    collection: "enquiries",
-    id: items[0]?.id ?? "",
-    handled: true,
-  });
-  expect(handled.handled).toMatchObject({ by: "Olga" });
-  expect(await olga.call("records.count_waiting", {})).toEqual([]);
 });
 
-it("tells staff how many records wait for them, until somebody has dealt with them", async () => {
+it("tells staff how many records wait for them, until their state changes", async () => {
   await openSite(desk);
   const olga = await openAsOwner();
   const add = (family: string) =>
@@ -250,31 +255,17 @@ it("tells staff how many records wait for them, until somebody has dealt with th
   expect(await waiting()).toEqual([]);
 });
 
-it("takes a message off the list once a button has dealt with it", async () => {
+it("shows the newest messages of a form among what happened lately", async () => {
   await openSite(desk);
   const olga = await openAsOwner();
-  await submit({ name: "Nobody", email: "nobody@example.com" });
   await submit({ name: "Asha", email: "asha@example.com" });
-  const waiting = async () => {
-    const list = { ...listing, collection: "enquiries", show: "new" } as const;
-    return (await olga.call("records.list", list)).items;
-  };
-  const press = (id: string) =>
-    olga.call("records.run_action", {
-      collection: "enquiries",
-      id,
-      action: "invite",
-      language: "en",
-      input: {},
-    });
-  const [asha, nobody] = (await waiting()).map(({ id }) => id);
-  await press(asha ?? "");
-  await expect(press(nobody ?? "")).rejects.toMatchObject({ code: "condition" });
-  // The site refused one of the two, so somebody still has to look at it.
-  expect((await waiting()).map(({ title }) => title)).toEqual(["Nobody"]);
-  const handled = { ...listing, collection: "enquiries", show: "handled" } as const;
-  expect((await olga.call("records.list", handled)).items).toMatchObject([
-    { title: "Asha", handled: { by: "Olga" } },
+  await submit({ name: "Nobody", email: "nobody@example.com" });
+  const messages = (await olga.call("attention.list", {})).filter(
+    ({ opens }) => opens?.place === "entry" && opens.collection === "enquiries",
+  );
+  expect(messages).toMatchObject([
+    { section: "lately", title: "Nobody", detail: "Enquiries" },
+    { section: "lately", title: "Asha", detail: "Enquiries" },
   ]);
 });
 
@@ -302,6 +293,93 @@ it("stops programs, and says so to a person that it takes for one", async () => 
   expect(await elsewhere.json()).toEqual({ sent: true });
 });
 
+/** What the site's own code asks the Runtime, for nobody in particular. */
+async function askAsSite(call: string, input: Json) {
+  const visitor = { session: null, guest: "new", preview: null, address: null };
+  const message = {
+    call,
+    input,
+    visitor,
+    extension: null,
+    run: null,
+    pressedBy: null,
+    actor: "business",
+  };
+  const answer = await exports.default({ props: { door: "site" } }).fetch(
+    new Request("https://runtime/call", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(message),
+    }),
+  );
+  return answer.json<{ ok: Json }>();
+}
+
+it("keeps a field that the site hides from staff out of everything that Studio gets", async () => {
+  await openSite(desk);
+  const olga = await openAsOwner();
+  const id = crypto.randomUUID();
+  const values = { family: "Okafor", concern: "Asked us not to phone." };
+  const written = { change: "create", collection: "visits", mine: false, id, values };
+  await askAsSite("data.write", { changes: [written] });
+
+  const visits = { collection: "visits", show: "all" } as const;
+  const everything = JSON.stringify([
+    await olga.call("studio.open", {}),
+    await olga.call("records.list", { ...visits, ...listing }),
+    await olga.call("records.list", { ...visits, ...listing, search: "phone" }),
+    await olga.call("records.open", { collection: "visits", id }),
+    await olga.call("records.export", { ...visits, search: null, where: {}, orderBy: [] }),
+  ]);
+  expect(everything).toContain("Okafor");
+  expect(everything).not.toContain("concern");
+  expect(everything).not.toContain("phone.");
+
+  const { record } = await olga.call("records.open", { collection: "visits", id });
+  const change = { collection: "visits", id, version: record.version };
+  await expect(
+    olga.call("records.change", { ...change, values: { concern: "Nothing." } }),
+  ).rejects.toMatchObject({ problems: [{ field: "concern" }] });
+  // A guess at its name is answered like any name that no field has.
+  const refused = await Promise.allSettled(
+    ["nothing", "concern"].map((name) =>
+      olga.call("records.change", { ...change, values: { [name]: "x" } }),
+    ),
+  );
+  const [guess = "", hidden] = refused.map((one) =>
+    JSON.stringify(one.status === "rejected" && one.reason),
+  );
+  expect(hidden).toContain('"code":"invalid"');
+  expect(hidden).toBe(guess.replaceAll("nothing", "concern").replaceAll("Nothing", "Concern"));
+  await olga.call("records.change", { ...change, values: { family: "Okafor-Lee" } });
+
+  // The site's own filter and its own code read what the site wrote.
+  expect(record.actions).toEqual(["tell"]);
+  expect(
+    await olga.call("records.run_action", {
+      collection: "visits",
+      id,
+      action: "tell",
+      language: "en",
+      input: {},
+    }),
+  ).toEqual({ message: "Told the desk: Asked us not to phone." });
+
+  // An email to staff is read by a person too.
+  await submit({ name: "Ravi", email: "ravi@example.com", reason: "Lost my job in March" });
+  await settle();
+  expect(JSON.stringify(await readEmails())).not.toContain("Lost my job");
+  const { ok } = await askAsSite("data.get", {
+    collection: "visits",
+    mine: false,
+    language: null,
+    include: [],
+    withPrivate: false,
+    by: { id },
+  });
+  expect(ok).toMatchObject({ family: "Okafor-Lee", concern: "Asked us not to phone." });
+});
+
 it("exports what visitors wrote without letting Excel run it", async () => {
   await openSite(desk);
   const olga = await openAsOwner();
@@ -316,11 +394,11 @@ it("exports what visitors wrote without letting Excel run it", async () => {
   });
   expect(name).toMatch(/^Enquiries \d{4}-\d{2}-\d{2}\.csv$/u);
   const [heading, formula, ...rest] = csv.split("\r\n");
-  expect(heading).toBe("\uFEFFSent,Your name,Email,People,Arrives,Photo,Handled,Handled by");
+  expect(heading).toBe("\uFEFFSent,Your name,Email,People,Arrives,Photo");
   expect(formula).toMatch(
-    /^\d{4}-\d{2}-\d{2} \d{2}:\d{2},"'=HYPERLINK\(""https:\/\/evil\.example"";""Click""\)",a@example\.com,,,,,$/u,
+    /^\d{4}-\d{2}-\d{2} \d{2}:\d{2},"'=HYPERLINK\(""https:\/\/evil\.example"";""Click""\)",a@example\.com,,,$/u,
   );
-  expect(rest.join("\r\n")).toMatch(/,"Ravi, and\nfriends",b@example\.com,2,,,,\r\n$/u);
+  expect(rest.join("\r\n")).toMatch(/,"Ravi, and\nfriends",b@example\.com,2,,\r\n$/u);
 });
 
 it("lets staff change what the site allows, and nothing that changed under their hands", async () => {
@@ -333,6 +411,7 @@ it("lets staff change what the site allows, and nothing that changed under their
     ["bookings", true, true],
     ["referrals", true, true],
     ["votes", false, false],
+    ["visits", true, true],
     ["enquiries", false, false],
   ]);
   await expect(
@@ -395,11 +474,11 @@ it("runs the site's own buttons and reports", async () => {
   const nobody = await book(olga, "Nobody");
   await expect(confirm(nobody.id, { day: "2027-03-02" })).rejects.toMatchObject({
     code: "condition",
-    message: "There's no place left in Bookings.",
+    message: "There isn't enough room in Bookings.",
   });
   const french = createStaffClient({ send: olga.send, language: () => "fr" });
   await expect(confirm(nobody.id, { day: "2027-03-02" }, french)).rejects.toMatchObject({
-    message: "Il n'y a plus de place dans Réservations.",
+    message: "Il n'y a pas assez de place dans Bookings.",
   });
   const old = await book(olga, "Old", "2026-01-01");
   expect(old.actions).toEqual([]);
@@ -422,10 +501,15 @@ it("shows a button and a report only to staff who may use them", async () => {
   const giveBack = { collection: "bookings", name: "give-back", label: "Give it back", input: {} };
   await openSite({
     ...desk,
+    payments: { currencies: { GBP: "stripe" } },
+    roles: { helper: { label: "Helper", can: ["bookings.edit"] } },
     handlers: {
       ...handlers,
-      actions: [...handlers.actions, { ...giveBack, needs: "refunds" }],
-      reports: [...handlers.reports, { name: "sums", label: "Sums", needs: "money", columns: {} }],
+      actions: [...handlers.actions, { ...giveBack, needs: "payments.refund" }],
+      reports: [
+        ...handlers.reports,
+        { name: "sums", label: "Sums", needs: "payments.read", columns: {} },
+      ],
     },
   });
   const olga = await openAsOwner();
@@ -454,7 +538,7 @@ it("shows a button and a report only to staff who may use them", async () => {
   for (const call of ["reports.run", "reports.export"] as const)
     await expect(hal.call(call, { name: "sums" })).rejects.toMatchObject({ code: "not_allowed" });
 
-  // A manager may give money back, once they have signed in with a code.
+  // A manager may give money back, once they have connected an authenticator app.
   expect(await seenBy(mara)).toEqual([[{ needsCode: true }], ["busy", "sums"]]);
   await expect(press(mara)).rejects.toMatchObject({ code: "second_step" });
   expect(await handlersSeen()).not.toContain("action:bookings.give-back");

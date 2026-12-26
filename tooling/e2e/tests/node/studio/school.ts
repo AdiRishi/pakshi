@@ -80,9 +80,13 @@ export const visit = async (path: string) =>
   (await (await fetch(new URL(path, pages.address))).text()).replaceAll(/<[^>]+>/gu, " ");
 
 /** Somebody's browser, on a computer or a phone. */
-export async function openBrowser(size = { width: 1280, height: 800 }): Promise<Page> {
+export async function openBrowser(
+  size = { width: 1280, height: 800 },
+  { hasScripts = true } = {},
+): Promise<Page> {
   const context = await browser.newContext({
     viewport: size,
+    javaScriptEnabled: hasScripts,
     locale: "en-GB",
     timezoneId: "Europe/London",
   });
@@ -150,22 +154,29 @@ async function call(
 
 /** A family signs up on the website. */
 export const addPerson = (person: { email: string; name: string; phone?: string }) =>
-  call("accounts.add", { person, invite: false });
+  call("accounts.add", { person, invite: null });
 
 async function publish(
   collection: string,
   languages: readonly string[],
   values: Readonly<Record<string, Json>>,
+  french?: Readonly<Record<string, Json>>,
 ) {
   const id = crypto.randomUUID();
-  const { revision } = await staff.call("content.save_draft", {
-    collection,
-    id,
+  const entry = { collection, id, seo: null };
+  let { revision } = await staff.call("content.save_draft", {
+    ...entry,
     language: "en-GB",
     values,
-    seo: null,
     revision: null,
   });
+  if (french)
+    ({ revision } = await staff.call("content.save_draft", {
+      ...entry,
+      language: "fr",
+      values: french,
+      revision,
+    }));
   await staff.call("content.publish", { collection, id, languages, revision });
   return id;
 }
@@ -178,6 +189,38 @@ export const addClub = () =>
     teacher: "Mira",
     places: 20,
   });
+
+/** One pixel. */
+const picture =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+
+const textOf = (text: string) => ({
+  $text: {
+    document: {
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text }] }],
+    },
+    plain: text,
+  },
+});
+
+/** Staff announce the spring fair on 1 May 2027, in both languages. */
+export async function addFair() {
+  const file = new File([Buffer.from(picture, "base64")], "fair.png", { type: "image/png" });
+  const photo = await staff.upload(file, { accepts: { image: true, types: null, maxMb: null } });
+  return publish(
+    "articles",
+    ["en-GB", "fr"],
+    {
+      title: "Spring fair",
+      photo: { $image: { id: photo.id, alt: "The fair" } },
+      kind: "Event",
+      eventDate: "2027-05-01",
+      body: textOf("Come and see us."),
+    },
+    { title: "Fête du printemps", body: textOf("Venez nous voir.") },
+  );
+}
 
 /** Staff sell a jumper of the school in two sizes, by post. It gives the IDs of the sizes. */
 export async function addJumper(title: string, stock: number) {
@@ -209,8 +252,8 @@ export async function addJumper(title: string, stock: number) {
   return { product, small, medium };
 }
 
-/** Somebody orders one of each of these by post and pays. The simulated buyer is always the same. */
-export async function order(variants: readonly string[]) {
+/** Somebody goes to the checkout with one of each of these. */
+async function startCheckout(variants: readonly string[]) {
   const guest = crypto.randomUUID();
   const ask = (name: string, input: Json) => call(name, input, { guest });
   for (const variantId of variants)
@@ -218,6 +261,24 @@ export async function order(variants: readonly string[]) {
   const { url } = z
     .object({ url: z.string() })
     .parse(await ask("shop.checkout", { language: "en-GB", returnTo: "/", cameFrom: "/" }));
+  return { url, guest };
+}
+
+/** The page for the address, in the browser of whoever has these in their cart. */
+export async function openCheckout(
+  variants: readonly string[],
+  options?: { readonly hasScripts: boolean },
+) {
+  const { url, guest } = await startCheckout(variants);
+  const page = await openBrowser(undefined, options);
+  await page.context().addCookies([{ name: "pakshi-guest", value: guest, url: pages.address }]);
+  await page.goto(url);
+  return page;
+}
+
+/** Somebody orders one of each of these by post and pays. The simulated buyer is always the same. */
+export async function order(variants: readonly string[]) {
+  const { url } = await startCheckout(variants);
   await runtime.pay(url, "paid");
   await runtime.settle();
 }
