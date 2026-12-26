@@ -99,7 +99,7 @@ export interface SiteToBackUp<E, R, CopyE = E, CopyR = R> {
 /** An account may start ten exports a minute, and one that isn't ready counts. So: every 15 seconds. */
 const pausesBetweenExports = 3;
 const pause = "5 seconds";
-/** Cloudflare's copy had a moment after two minutes when it was measured. */
+/** Cloudflare's copy had a moment after one to two minutes when it was measured. */
 const mostExports = 24;
 
 /**
@@ -124,7 +124,7 @@ const takeExport = Effect.fnUntraced(function* <
       });
     if (tries === 1)
       yield* report(
-        "Waiting until Cloudflare has this moment in its own copy, for about two minutes",
+        "Waiting until Cloudflare has this moment in its own copy, for one to two minutes",
       );
     for (let paused = 0; paused < pausesBetweenExports; paused += 1) yield* Effect.sleep(pause);
   }

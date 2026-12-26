@@ -15,6 +15,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import type { HttpClientError } from "effect/http/HttpClientError";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Redacted from "effect/Redacted";
+import * as Schedule from "effect/Schedule";
 import type * as Schema from "effect/Schema";
 
 import { deleteFile, leaveFile, listFileKeys } from "../../cloudflare/storage.ts";
@@ -128,8 +129,6 @@ export type RuntimeAsker<E, R> = ReturnType<typeof runtimeAsker<E, R>>;
 export const aboutRuntime = <E, R>({ ask }: RuntimeAsker<E, R>) =>
   ask("say what it keeps", ({ backup }) => backup.about());
 
-const steadyAnswers = [1, 2, 3, 4, 5];
-
 /** Longer than one try with a provider that never answers. A broken site has to go all the same. */
 const patienceWithProviders = "40 seconds";
 
@@ -155,10 +154,8 @@ export const deploymentCalls = <E, R>({ ask, once, who }: RuntimeAsker<E, R>) =>
     );
     return keepAsking(
       who,
-      Effect.forEach(steadyAnswers, () => Effect.andThen(sees, Effect.sleep("1 second")), {
-        discard: true,
-      }),
-    );
+      Effect.repeat(sees, { times: 4, schedule: Schedule.spaced("1 second") }),
+    ).pipe(Effect.asVoid);
   };
   const activate = (release: number) =>
     ask("make the release live", ({ deployment }) =>
