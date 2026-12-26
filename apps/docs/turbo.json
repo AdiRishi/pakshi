@@ -1,6 +1,10 @@
 {
   "extends": ["//"],
   "tasks": {
+    "typecheck": { "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/docs/meta.ts"] },
+    "test": {
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/docs/**", "$TURBO_ROOT$/examples/starter/**"]
+    },
     "build": { "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/docs/**"] }
   }
 }
