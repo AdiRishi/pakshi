@@ -105,8 +105,11 @@ const deliveries = (
   say: SayToBuyers,
   money: (minorUnits: number) => string,
 ) => {
-  if (!chosen)
+  if (!chosen) {
+    if (quote.asksForPlace) return notice(say("placeFirst"));
+    if (quote.goesToCountry) return notice(say("noneHere"), true);
     return notice(say("none", { country: nameOfCountry(quote.country, language) }), true);
+  }
   return html`<fieldset class="field">
     <legend>${say("delivery")}</legend>
     ${quote.deliveries.map((way) => {
@@ -238,11 +241,13 @@ export function checkoutForm(shown: Shown) {
         html`<div id="${ofCountry.place}">
           ${deliveries(shown, chosen, say, money)}
           ${
-            ofChosen && [
+            (ofChosen || quote.goesToCountry) && [
               html`<h2>${say("address")}</h2>
                 ${collects && html`<p>${say("addressOnly")}</p>`}`,
               place.rows.flat().map(ofPlace),
-              html`<button id="${ofDelivery.button}">${ofChosen.button}</button>`,
+              ofChosen
+                ? html`<button id="${ofDelivery.button}">${ofChosen.button}</button>`
+                : html`<button name="looks" value="yes">${say("showDeliveries")}</button>`,
             ]
           }
         </div>`,

@@ -8,16 +8,20 @@ import {
   saveDelivery,
   showDeliveries,
 } from "../staff/deliveries.ts";
+import { deleteZone, saveZone, showZones, zoneThing } from "../staff/zones.ts";
 import type { Services } from "./services.ts";
 
 /** How orders reach their buyers. */
 export const deliveries = {
-  things: { delivery: deliveryThing },
+  things: { delivery: deliveryThing, zone: zoneThing },
   layer: DeliveryCalls.toLayer(
     Effect.map(inModule<Services>(), (handle) => ({
       "shop.deliveries": handle(showDeliveries),
       "shop.save_delivery": handle(saveDelivery),
       "shop.delete_delivery": handle(deleteDelivery),
+      "shop.zones": handle(showZones),
+      "shop.save_zone": handle(saveZone),
+      "shop.delete_zone": handle(deleteZone),
     })),
   ),
 };

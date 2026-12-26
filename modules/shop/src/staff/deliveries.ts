@@ -1,11 +1,11 @@
 import { wireMoney } from "@repo/definition/wire";
-import { Call, Database, type ReadThing, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, type ReadThing, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { listDeliveries } from "../checkout/deliveries.ts";
 import type { StaffInput } from "../contract/staff.ts";
+import { listDeliveries, listZones } from "../delivery/rows.ts";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { maybeMinor, minorOf } from "./amounts.ts";
@@ -15,11 +15,12 @@ export const showDeliveries = Effect.fnUntraced(function* () {
   const { currency } = yield* shopOfSite;
   const money = (minorUnits: number) => wireMoney(minorUnits, currency);
   return (yield* listDeliveries(currency)).map(
-    ({ id, name, help, countries, collects, price, free_from: freeFrom }) => ({
+    ({ id, name, help, goes_to: goesTo, not_to: notTo, collects, price, free_from: freeFrom }) => ({
       id,
       name,
       help,
-      countries,
+      goesTo,
+      notTo,
       collects,
       price: money(price),
       freeFrom: freeFrom === null ? null : money(freeFrom),
@@ -33,13 +34,18 @@ export const saveDelivery = Effect.fnUntraced(function* (input: StaffInput<"shop
   const [first] = (yield* Call).release.definition.languages;
   if (!input.name[first]?.trim())
     return yield* staffRefusal("invalid", forStaff.said("delivery.name"));
-  const elsewhere = input.countries.find((country) => !deliverTo.includes(country));
-  if (elsewhere !== undefined || input.collects === input.countries.length > 0)
-    return yield* staffRefusal("invalid", forStaff.said("delivery.country"));
+  const known = new Set([...deliverTo, ...(yield* listZones).map(({ id }) => id)]);
+  const isKnown = [...input.goesTo, ...input.notTo].every((place) => known.has(place));
+  const goes = input.collects
+    ? !input.goesTo.length && !input.notTo.length
+    : input.goesTo.length > 0;
+  if (!isKnown || !goes)
+    return yield* staffRefusal("invalid", forStaff.said("delivery.place"), { fields: ["goesTo"] });
   const row = {
     name: JSON.stringify(input.name),
     help: JSON.stringify(input.help),
-    countries: JSON.stringify(input.countries),
+    goes_to: JSON.stringify(input.goesTo),
+    not_to: JSON.stringify(input.notTo),
     collects: Number(input.collects),
     currency,
     price: yield* minorOf(input.price),
@@ -48,7 +54,7 @@ export const saveDelivery = Effect.fnUntraced(function* (input: StaffInput<"shop
   yield* sql`INSERT INTO shop_deliveries ${sql.insert({ id: input.id, ...row })}
     ON CONFLICT (id) DO UPDATE SET ${sql.update(row)}`;
   return null;
-});
+}, transaction);
 
 export const deleteDelivery = Effect.fnUntraced(function* ({
   id,
@@ -60,7 +66,7 @@ export const deleteDelivery = Effect.fnUntraced(function* ({
 
 const DeliveryRow = Schema.Struct({
   name: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
-  countries: Schema.fromJsonString(Schema.Array(Schema.String)),
+  places: Schema.fromJsonString(Schema.Array(Schema.String)),
   currency: Schema.String,
   price: Schema.Int,
   free_from: Schema.NullOr(Schema.Int),
@@ -73,8 +79,10 @@ export const deliveryThing: ReadThing<Database> = Effect.fnUntraced(function* (i
   const read = SqlSchema.findAll({
     Request: Schema.Void,
     Result: DeliveryRow,
-    execute: () => sql`SELECT name, countries, currency, price, free_from FROM shop_deliveries
-      WHERE id = ${id}`,
+    execute: () => sql`SELECT name, currency, price, free_from,
+      (SELECT json_group_array(coalesce(z.name, wanted.value)) FROM json_each(goes_to) wanted
+        LEFT JOIN shop_zones z ON z.id = wanted.value) AS places
+      FROM shop_deliveries WHERE id = ${id}`,
   });
   const [row] = yield* read();
   if (!row) return null;
@@ -86,10 +94,7 @@ export const deliveryThing: ReadThing<Database> = Effect.fnUntraced(function* (i
     needs: "settings.edit",
     fields: {
       name: { label: forStaff.said("log.name"), value: name },
-      countries: {
-        label: forStaff.said("log.countries"),
-        value: row.countries.join(", ") || null,
-      },
+      places: { label: forStaff.said("log.places"), value: row.places.join(", ") || null },
       price: { label: forStaff.said("log.price"), value: wireMoney(row.price, row.currency) },
       freeFrom: {
         label: forStaff.said("log.freeFrom"),
