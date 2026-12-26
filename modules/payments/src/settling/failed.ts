@@ -61,7 +61,12 @@ const saleUnpaid = Effect.fnUntraced(function* (attempt: Attempt, payment: Payme
     yield* payments.update(payment.id, { failedAt });
     yield* freePlaces(payment);
   }
-  yield* announce("payment_failed", [attempt.id], { payment: payment.id });
+  yield* announce(
+    "payment_failed",
+    [attempt.id],
+    { payment: payment.id },
+    { to: attempt.payer?.email ?? null },
+  );
 });
 
 const periodUnpaid = Effect.fnUntraced(function* (

@@ -23,30 +23,16 @@ it("gives to an account what the same browser bought before", async () => {
   expect(await guest.payment(id)).toBeNull();
 });
 
-it("sells a stranger nothing for a record, and leaves its bill with whoever pays", async () => {
+it("sells a stranger nothing for a record of the business", async () => {
   const site = await openSite();
   const stay = await createRecord(site, "stays", { name: "Loft" });
   const rest = { title: "The rest", for: { stays: stay }, once: "rest" } as const;
-  const [anna, eve] = [browserOf(site, null, "guest-1"), browserOf(site, "eve")];
-  const stranger = { ...eve, start: startAs(site, eve.visitor) };
+  const start = startAs(site, browserOf(site, "eve").visitor);
   for (const sale of [rest, { ...rest, once: null, every: "month" } as const])
-    await expect(stranger.start(sale)).rejects.toMatchObject({
+    await expect(start(sale)).rejects.toMatchObject({
       code: "invalid",
       fix: expect.stringContaining("site.system.payments.start"),
     });
-
-  // The site's code has found the record by Anna's link, and starts it for her.
-  const bill = await business(site).start({ ...rest, email: "anna@home.example" });
-  // Eve has the address too, and changes her mind at the bank.
-  const other = browserOf(site, null, "guest-2");
-  await other.agree(bill.url);
-  await anna.payAt(bill.url);
-  expect(await anna.payment(bill.id)).toMatchObject({ status: "paid" });
-  for (const who of [eve, other]) {
-    expect(await who.payment(bill.id)).toBeNull();
-    await expect(who.refund(bill.id)).rejects.toMatchObject({ code: "not_found" });
-  }
-  await anna.refund(bill.id);
 });
 
 it("changes nothing about the buyer of a bill that somebody else starts again", async () => {

@@ -12,6 +12,8 @@ const pageOf = async (response: Response) => {
     : "";
   return {
     status: response.status,
+    /** What the browser keeps from now on, if this gave it a name. */
+    guest: /pakshi-guest=([^;]+)/u.exec(response.headers.get("Set-Cookie") ?? "")?.[1] ?? null,
     /** Where a redirect leads, as a path if it is on the site. */
     location: response.headers.get("Location")?.replace("https://school.example", "") ?? null,
     html,

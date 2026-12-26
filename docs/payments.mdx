@@ -227,9 +227,13 @@ async function askForTheRest(bookingId: string) {
 
 `once` is the name of the bill within the record. For bills that can come again, such as repairs, give each its own name, such as the date or `crypto.randomUUID()`. `payments.list({ bookings: id })` shows what was paid for a record, and `payments.bills({ bookings: id })` what is still open. In `payment.paid`, `payment.for` and `payment.once` say which bill it was.
 
-**Anybody can pay at the `url`,** such as a grandmother who pays the rest for a child. So send her the `url`, or give the child a button that copies it. The bill stays with whoever it was for. Starting it again, as somebody else, gives the same `url` and changes nothing about the buyer.
+**Anybody can pay at the `url`,** such as a grandmother who pays the rest for a child. So send her the `url`, or give the child a button that copies it. Starting it again, as somebody else, gives the same `url` and changes nothing about the buyer. Who that is depends on what you pass:
 
-In a page, `site.payments.start` takes a record only from its owner, so it needs `owned: true`. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and then start the bill as the business, as `askForTheRest` does. Whoever pays it finds the payment with `site.payments.get` in the same browser.
+- **With an email in `buyer`, or an account, the bill is theirs,** whoever pays. The receipt and the invoice go to them, and the grandmother can't give the money back.
+- **With neither, the buyer is whoever pays it.** The page asks them for an email. If several people open the `url`, the one whose money arrived counts.
+- **A new plan belongs to whoever pays the first time,** unless an account started it. It's their card, so they have to be able to stop it.
+
+In a page, `site.payments.start` takes a record only from its owner, so it needs `owned: true`. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and then start the bill as the business, as `askForTheRest` does. Whoever pays finds the payment with `site.payments.get`, also if the bill is somebody else's, so your thank-you page works for them.
 
 ```ts
 /** For the button on the page that the link opens. */
@@ -440,8 +444,8 @@ const currencyOfVisitor = () => (getRequestHeader("cf-ipcountry") === "IN" ? "IN
 - **Read the price on the server.** Take it from the entry or work it out there, never from what the browser sends.
 - **Show `price.text`.** `price.minorUnits` is in pence or paise. Calculate with `money.add`, `money.subtract` and `money.times(price, 0.25)`.
 - **`payment.paid` also comes for renewals,** with `payment.renewal: true` and nothing in `created`. Shop orders send `order.paid` instead.
-- **Somebody who is signed in finds only what their account paid.** `get` finds what a guest paid in the same browser, until somebody signs in there. What a guest paid moves to their account when they sign in with the same email address.
-- **In a page, `site.payments` is about the visitor.** `refund` gives back only what they paid, and cancels only their own record, or one without an owner that they bought. Anything else is `not_found`. `list` and `bills` show everything about a record of their own, and of any other only what they paid or started. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and go on with `site.system.payments`.
+- **Somebody who is signed in finds only what their account bought or paid.** `get` finds what a guest paid in the same browser, until somebody signs in there. What a guest bought moves to their account when they sign in with the same email address.
+- **In a page, `site.payments` is about the visitor.** `refund` gives back only what they bought, and cancels only their own record, or one without an owner that they bought. Anything else is `not_found`, also a bill that they paid for somebody else. `list` and `bills` show everything about a record of their own, and of any other only what they bought or started. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and go on with `site.system.payments`.
 - **With an amount of zero,** `creates` still checks the limit and saves at once, and `payment.paid` is sent.
 - **Don't put a private link in `returnTo`.** Anyone who has the `url` ends up there. Email the link instead.
 

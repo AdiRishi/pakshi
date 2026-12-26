@@ -284,12 +284,12 @@ export interface Payments<S extends SiteDefinition, A extends Actor> {
   start(
     payment: Sale<S> & (SellsNew<S> | Renews<S> | ForRecord<S, A>),
   ): Promise<{ readonly id: string; readonly url: string }>;
-  /** `site` finds only what the visitor paid themselves, and `site.system` any. */
+  /** `site` finds what the visitor bought, or paid for somebody else, and `site.system` any. */
   get(id: string): Promise<PaymentOf<S> | null>;
   /**
    * The money for this record that arrived or is on its way, with renewals, oldest first. Take
    * `refunded` off when you add it up. In a page, for a record of the visitor's own, what somebody else
-   * paid is there without its `buyer`. For any other record, only what the visitor paid.
+   * paid is there without its `buyer`. For any other record, only what the visitor bought.
    */
   list(
     record: OneRecord<S>,

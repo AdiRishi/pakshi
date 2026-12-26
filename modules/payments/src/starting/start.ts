@@ -365,6 +365,12 @@ const hasSameTerms = (
   Equal.equals(payment.lines, lines) &&
   Equal.equals(payment.opens, opens);
 
+/** What an account has belongs to no browser as well. */
+const ownerOf = (known: Payment, buyer: KnownBuyer) => {
+  const accountId = buyer.accountId ?? known.accountId;
+  return { accountId, guest: accountId === null ? (known.guest ?? buyer.guest) : null };
+};
+
 const nextTerms = (
   known: Payment,
   { returnTo, cameFrom, metadata, language = known.language }: Omit<Asked, "buyer">,
@@ -387,8 +393,7 @@ const nextTerms = (
   buyerName: buyer.name ?? known.buyerName,
   buyerEmail: (buyer.emailIsGiven ? null : known.buyerEmail) ?? buyer.email,
   buyerPlace: buyer.place ?? known.buyerPlace,
-  accountId: buyer.accountId ?? known.accountId,
-  guest: known.guest ?? (buyer.accountId === null ? buyer.guest : null),
+  ...ownerOf(known, buyer),
   metadata,
   returnTo,
   cameFrom,

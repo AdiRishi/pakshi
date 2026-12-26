@@ -17,6 +17,21 @@ export const mayAsk = Effect.gen(function* () {
     (visitor === null || isTheirs(row, { accountId, guest: visitor.guest }));
 });
 
+/**
+ * Whether whoever asks may read a payment: it is theirs, or it is somebody else's and they paid it, so
+ * that the page after it can thank them.
+ */
+export const mayRead = Effect.fnUntraced(function* (payment: Payment) {
+  if ((yield* mayAsk)(payment)) return true;
+  const { visitor, extension } = yield* Call;
+  if (visitor === null || payment.extension !== extension) return false;
+  const accountId = (yield* currentPerson)?.id ?? null;
+  const { sql, attempts } = yield* Books;
+  const paying = yield* attempts.find(sql`payment_id = ${payment.id}
+    AND (state = 'processing' OR id = ${payment.paidBy})`);
+  return paying.some(({ payer }) => payer && isTheirs(payer, { accountId, guest: visitor.guest }));
+});
+
 /** Whether whoever asks owns a record. A visitor owns none that belongs to no account. */
 export const owns = Effect.fnUntraced(function* (record: RecordName) {
   if ((yield* Call).visitor === null) return true;

@@ -12,11 +12,11 @@ import { payUrl } from "../starting/addresses.ts";
 import { currentPerson } from "../starting/people.ts";
 import { nameOf } from "../starting/sale.ts";
 import { presentPayment, presentPayments, presentSubscription } from "./present.ts";
-import { mayAsk, owns } from "./theirs.ts";
+import { mayAsk, mayRead, owns } from "./theirs.ts";
 
 export const getPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof payments, "get">) {
   const payment = yield* (yield* Books).payments.one(id);
-  if (!payment || !(yield* mayAsk)(payment)) return null;
+  if (!payment || !(yield* mayRead(payment))) return null;
   return yield* presentPayment(payment);
 });
 
@@ -54,7 +54,10 @@ export const listArrived = Effect.fnUntraced(function* ({
   const { sql, payments, refunds } = yield* Books;
   const { visitor, extension } = yield* Call;
   const own = (yield* currentPerson)?.id ?? null;
-  const theirs = own === null ? sql`guest = ${visitor?.guest ?? null}` : sql`account_id = ${own}`;
+  const theirs =
+    own === null
+      ? sql`account_id IS NULL AND guest = ${visitor?.guest ?? null}`
+      : sql`account_id = ${own}`;
   const [time = "", last = ""] = cursor?.split(" ") ?? [];
   const found = yield* payments.find(
     sql`${sql.and([

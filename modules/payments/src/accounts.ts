@@ -2,6 +2,7 @@ import { Jobs, readerFor } from "@repo/module/runtime";
 import { html } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "./books/books.ts";
 import { sweepJob } from "./jobs.ts";
@@ -20,11 +21,28 @@ interface Moved {
  */
 export const moveBooks = Effect.fnUntraced(function* ({ guest, account, email }: Moved) {
   const { sql, payments, subscriptions } = yield* Books;
-  const theirs = sql`guest = ${guest} AND account_id IS NULL
-    AND (buyer_email IS NULL OR lower(buyer_email) = lower(${email}))`;
+  const isMine = (address: Statement<object>) => sql`lower(${address}) = lower(${email})`;
   const moved = { accountId: account, guest: null };
-  yield* payments.updateAll(theirs, moved);
-  yield* subscriptions.updateAll(theirs, moved);
+  const ofGuest = sql`payer ->> 'guest' = ${guest}`;
+  const paid = sql`SELECT payment_id FROM payments_attempts
+    WHERE ${ofGuest} AND state IN ('processing', 'paid')`;
+  // Until the money is there, only the attempt has the address that they typed.
+  const typed = sql`(SELECT payer ->> 'email' FROM payments_attempts a
+    WHERE a.payment_id = payments.id ORDER BY a.created_at DESC, a.rowid DESC LIMIT 1)`;
+  yield* payments.updateAll(
+    sql`account_id IS NULL AND ((guest = ${guest}
+        AND ${isMine(sql`coalesce(buyer_email, ${typed}, ${email})`)})
+      OR (id IN (${paid}) AND ${isMine(sql`buyer_email`)}))`,
+    moved,
+  );
+  yield* subscriptions.updateAll(
+    sql`guest = ${guest} AND account_id IS NULL AND ${isMine(sql`coalesce(buyer_email, ${email})`)}`,
+    moved,
+  );
+  yield* sql`UPDATE payments_attempts
+    SET payer = json_set(payer, '$.accountId', ${account}, '$.guest', NULL)
+    WHERE ${ofGuest} AND ${isMine(sql`coalesce(payer ->> 'email',
+      (SELECT buyer_email FROM payments WHERE id = payment_id))`)}`;
 });
 
 interface Owner {
@@ -69,6 +87,9 @@ export const readdressBooks = Effect.fnUntraced(function* ({ before, now, ...own
   );
   yield* payments.updateAll(sql`${ofAccount} AND ${hasOld}`, { buyerEmail: now });
   yield* subscriptions.updateAll(sql`${ofAccount} AND ${hasOld}`, { buyerEmail: now });
+  yield* sql`UPDATE payments_attempts SET payer = json_set(payer, '$.email', ${now})
+    WHERE payer ->> 'accountId' = ${account}
+      AND lower(payer ->> 'email') = ${before.toLowerCase()}`;
   yield* subscriptions.renewLinks(ofAccount);
   // Nobody can do anything with the link of one that is paid or closed.
   yield* payments.renewLinks(sql`${ofAccount} AND state = 'open'`);
@@ -89,6 +110,14 @@ export const closeBooks = Effect.fnUntraced(function* ({ account }: { readonly a
     "not_needed",
   );
   yield* attempts.updateAll(sql`look_at > ${now} AND payment_id IN (${next})`, { lookAt: now });
+  // Nobody would have what they pay for on a page that is still open.
+  yield* attempts.updateAll(
+    sql`payer ->> 'accountId' = ${account} AND state IN ('asked', 'open')`,
+    {
+      expiresAt: now,
+      lookAt: now,
+    },
+  );
   yield* subscriptions.endAll(running, "removed", now);
   yield* yield* (yield* Jobs).save(sweepJob, {}, { key: "soon" });
 });
