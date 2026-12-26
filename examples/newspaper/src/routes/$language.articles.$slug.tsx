@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { RichText, seoHead } from "pakshi/react";
+import { RichText } from "pakshi/react";
 
 import { Photo } from "../components/photo";
 import { LanguageNote, SectionLink, StoryTeaser } from "../components/stories";
@@ -12,10 +12,7 @@ export const Route = createFileRoute("/$language/articles/$slug")({
   head: ({ loaderData }) => {
     if (!loaderData) return {};
     const data = JSON.stringify(newsArticle(loaderData)).replaceAll("<", "\\u003c");
-    return {
-      ...seoHead(loaderData.seo),
-      scripts: [{ type: "application/ld+json", children: data }],
-    };
+    return { scripts: [{ type: "application/ld+json", children: data }] };
   },
   component: StoryPage,
 });

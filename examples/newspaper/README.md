@@ -38,7 +38,7 @@ An import can't bring fact boxes, quotes with a name or photos with a credit. Ad
 - Give reporters the role Writer ("Rédaction de brouillons"). They ask for a review, and an Editor ("Rédaction") puts the story online or sends it back with a note. Neither can open tips.
 - The email about a tip only says that one waits, with a link to Studio, because all answers of that form are `private`.
 - Editors in chief need the role Manager ("Responsable") to read tips. A Helper ("Aide") reads them too, so don't give that role to anybody else.
-- Publish each story in French, or lists won't show it.
+- Publish each story in at least one language. The other edition then shows it too and says which one it is in.
 
 ## For the developers
 
