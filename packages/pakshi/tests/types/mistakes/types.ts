@@ -549,7 +549,7 @@ const boutique = defineSite({
 }).shop;
 await boutique.cart.add("id", 1, { language: "fr", note: "Joyeux anniversaire" });
 await boutique.cart.applyCode("x", { language: "fr" });
-await boutique.checkout({ returnTo: "/order", language: "fr" });
+await boutique.checkout({ language: "fr" });
 await koz.shop.cart.add("id", 1, { note: "Happy birthday" });
 for (const { slug } of await koz.shop.categories())
   await koz.shop.products.list({ category: slug, limit: 5 });

@@ -1,6 +1,6 @@
 import { partsOfPlace, type Place, readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
-import { isEmailAddress } from "@repo/definition/values";
+import { isEmailAddress, newSecret } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
 import { Call, staffReader, staffRefusal } from "@repo/module/runtime";
 import { Books, startRefund } from "@repo/payments";
@@ -61,6 +61,8 @@ export const changeBuyer = Effect.fn("orders.changeBuyer")(function* ({
       email,
       phone: phone?.trim() || null,
       address: place && writeAddress(place),
+      // Somebody else can have the emails that went to the old address.
+      link: email.toLowerCase() === order.email?.toLowerCase() ? order.link : newSecret(20),
       person_id: person,
     })} WHERE id = ${id}`,
     ...writeOrderTerms(sql, { ...order, name, email, phone }),

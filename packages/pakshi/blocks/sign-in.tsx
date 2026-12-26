@@ -116,7 +116,7 @@ function AskWho({ signIn: { ways, join, returnTo } }: { readonly signIn: OpenedS
 }
 
 function AskCode({
-  signIn: { returnTo },
+  signIn: { returnTo, notForAll },
   sentTo: sentToNow,
 }: {
   readonly signIn: OpenedSignIn;
@@ -131,7 +131,7 @@ function AskCode({
         {(form) => (
           <>
             <p id={id} className="m-0 wrap-anywhere">
-              {words.sentTo(sentTo)}
+              {notForAll === null ? words.sentTo(sentTo) : `${notForAll} (${sentTo})`}
             </p>
             <div>
               <label htmlFor={form.field("code").id} className={label}>

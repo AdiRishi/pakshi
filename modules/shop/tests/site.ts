@@ -55,7 +55,7 @@ import * as Predicate from "effect/Predicate";
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
-import { checkoutRoutes, shopLayer, shopModule } from "../src/runtime.ts";
+import { shopLayer, shopModule, shopPages } from "../src/runtime.ts";
 
 export const minute = 60_000;
 export const day = 24 * 60 * minute;
@@ -232,7 +232,7 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
   };
 
   const pages = HttpRouter.toWebHandler(
-    Layer.mergeAll(checkoutRoutes, paymentRoutes).pipe(
+    Layer.mergeAll(shopPages, paymentRoutes).pipe(
       Layer.provideMerge(Layer.succeedContext(site.context)),
     ),
     { disableLogger: true },

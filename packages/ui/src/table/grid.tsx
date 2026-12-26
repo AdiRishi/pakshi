@@ -175,8 +175,12 @@ export function Grid<Row extends { readonly id: string }>({
 
 function Title<Row>({ title, row }: { title: TitleColumn<Row>; row: Row }) {
   const picture = title.pictureOf?.(row);
+  const depth = title.depthOf?.(row) ?? 0;
   const content = (
     <>
+      {depth > 0 && (
+        <span aria-hidden className="inline-block" style={{ inlineSize: `${depth * 1.5}rem` }} />
+      )}
       {title.pictureOf &&
         (picture === undefined ? (
           <span aria-hidden data-picture />

@@ -1,2 +1,1 @@
-export { checkoutRoutes } from "./checkout/routes.ts";
-export { shopLayer, shopModule } from "./module.ts";
+export { shopLayer, shopModule, shopPages } from "./module.ts";

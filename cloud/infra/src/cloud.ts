@@ -43,7 +43,7 @@ const settings = Config.all({
   /** The zones of the two domains, if these are subdomains of a zone. */
   sitesZone: Config.option(Config.String("SITES_ZONE")),
   studioZone: Config.option(Config.String("STUDIO_ZONE")),
-  emailsADay: Config.Int("EMAILS_A_DAY").pipe(Config.withDefault(200)),
+  emailsADay: Config.Int("EMAILS_A_DAY").pipe(Config.withDefault(1000)),
 });
 
 /** What holds the projects. Without it they are gone, and their databases go with `runtimes`. */

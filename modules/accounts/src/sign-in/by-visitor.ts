@@ -12,7 +12,7 @@ import { findSession } from "../sessions/sessions.ts";
 import { forVisitors } from "../texts/index.ts";
 import { arrive } from "./arrive.ts";
 import { addressAfter, describedBy, ownSignInPage, pathOf, type OfBrowser } from "./browser.ts";
-import { sendCode, tooOften, useCode } from "./code.ts";
+import { progressAfter, sendCode, tooOften, useCode } from "./code.ts";
 import { readCode } from "./digits.ts";
 import { goToGoogle } from "./google.ts";
 import { mayGoElsewhere } from "./limits.ts";
@@ -47,6 +47,7 @@ export const openSignIn = Effect.fnUntraced(function* ({
     isSignedIn: (yield* findSession) !== null,
     returnTo: pathOf(returnTo),
     sentTo: seen && (seen.isNew ? seen.sentTo : shortened(seen.sentTo)),
+    notForAll: seen?.notForAll ?? null,
     problem,
     waits: waits && { says: waits.says.join(" "), deleteAt: pathOf(waits.deleteAt) },
     ways: signInWith,
@@ -104,7 +105,7 @@ export const sendCodeTo = Effect.fnUntraced(function* ({
   if (sent.is === "no_address") return yield* refuseEmail;
   if (sent.is === "too_many") return yield* refuseTooMany("tooMany", sent.minutes);
   // Whoever only asks for another code hasn't typed the address, so they may be somebody else.
-  const progress = { sentTo: sent.email, isNew: email !== null };
+  const progress = progressAfter(sent, browser, { isNew: email !== null });
   return { cookies: headersFor(browser, [remember(progress)]) };
 });
 

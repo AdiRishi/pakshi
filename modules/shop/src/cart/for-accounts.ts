@@ -3,6 +3,7 @@ import { Books } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { newLink } from "../order-page/url.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 interface Moved {
@@ -68,9 +69,9 @@ interface Readdressed extends Owner {
   readonly now: string;
 }
 /**
- * Emails about an order go to the new address, and staff find the order by it. If staff correct what a
- * guest typed, that holds for the orders of this person too, and for their payments. These still belong
- * to no account, because nobody has proven either address.
+ * Emails about an order go to the new address, with a new link, and staff find the order by it. If staff
+ * correct what a guest typed, that holds for the orders of this person too, and for their payments. These
+ * still belong to no account, because nobody has proven either address.
  */
 export const readdressOrders = Effect.fnUntraced(function* ({
   before: old,
@@ -91,8 +92,9 @@ export const readdressOrders = Effect.fnUntraced(function* ({
     sql`UPDATE OR REPLACE shop_order_terms SET term = ${now.toLowerCase()}
       WHERE term = ${before} AND order_id IN (SELECT id FROM shop_orders
         WHERE (${moving}) OR (${ofGuest}))`,
-    sql`UPDATE shop_orders SET email = ${now}, account_id = ${owner.account} WHERE ${moving}`,
-    sql`UPDATE shop_orders SET email = ${now} WHERE ${ofGuest}`,
+    sql`UPDATE shop_orders SET email = ${now}, account_id = ${owner.account}, link = ${newLink(sql)}
+      WHERE ${moving}`,
+    sql`UPDATE shop_orders SET email = ${now}, link = ${newLink(sql)} WHERE ${ofGuest}`,
     ...(yield* keepThingsOf(owner.account, {
       kind: "order",
       ids: sql`SELECT id FROM shop_orders WHERE account_id = ${owner.account}`,

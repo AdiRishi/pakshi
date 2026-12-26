@@ -33,12 +33,12 @@ export const applyCode = action({
   run: ({ input }) => site.shop.cart.applyCode(input.code),
 });
 
-export const checkout = action(() => site.shop.checkout({ returnTo: "/order" }));
+export const checkout = action(() => site.shop.checkout());
 
 export const openOrder = query({
   input: { order: field.text() },
   run: async ({ input }) => {
-    const order = await site.shop.orders.get({ id: input.order });
+    const order = await site.shop.orders.get({ link: input.order });
     return order ? { number: order.number } : notFound();
   },
 });

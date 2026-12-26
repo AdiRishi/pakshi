@@ -47,6 +47,7 @@ const changes = [
   "shop.stock_changes",
   "shop.codes",
   "shop.deliveries",
+  "shop.zones",
   "orders.price_of",
 ];
 

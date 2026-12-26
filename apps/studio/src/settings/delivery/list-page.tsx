@@ -1,4 +1,4 @@
-import { Empty, LinkList, Loaded, Notice, Page, useFormat, useUi } from "@repo/ui";
+import { Empty, LinkList, Loaded, Notice, Page, Section, useFormat, useUi } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
@@ -7,18 +7,13 @@ import { useWords } from "../../i18n/words.ts";
 import { useSite } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
 import { useBackToSettings } from "../back.tsx";
-import { deliveriesQuery } from "./data.ts";
+import { deliveriesQuery, type Delivery, placeFormQuery, type Zone, zonesQuery } from "./data.ts";
 import { words } from "./words.ts";
 
 export function DeliveriesPage() {
   const text = useWords(words);
-  const { language } = useUi();
-  const { money } = useFormat();
-  const { shop, languages } = useSite();
-  const countryName = useCountryName();
-  const query = useQuery(deliveriesQuery);
-  const list = (countries: readonly string[]) =>
-    new Intl.ListFormat(language).format(countries.map(countryName));
+  const deliveries = useQuery(deliveriesQuery);
+  const zones = useQuery(zonesQuery);
   const add = {
     label: text.add,
     icon: <Plus aria-hidden />,
@@ -26,34 +21,108 @@ export function DeliveriesPage() {
   };
   return (
     <Page title={text.title} back={useBackToSettings()} mainAction={add}>
-      <Loaded from={query}>
-        {(deliveries) => {
-          if (!deliveries.length) return <Empty title={text.none}>{text.noneWhy}</Empty>;
-          const missing = (shop?.deliverTo ?? []).filter((country) =>
-            deliveries.every(({ countries }) => !countries.includes(country)),
-          );
-          return (
-            <div className="grid max-w-3xl gap-5">
-              {missing.length > 0 && <Notice tone="waiting">{text.missing(list(missing))}</Notice>}
-              <LinkList
-                label={text.title}
-                rows={deliveries.map(({ id, name, collects, countries, price, freeFrom }) => ({
-                  id,
-                  label: name[languages[0]] ?? "",
-                  detail: [
-                    collects ? text.collected : list(countries),
-                    price.$money[0] > 0 && freeFrom && text.freeFrom(money(...freeFrom.$money)),
-                  ]
-                    .filter(Boolean)
-                    .join(". "),
-                  end: price.$money[0] ? money(...price.$money) : text.free,
-                  link: <Link to="/settings/delivery/$id" params={{ id }} />,
-                }))}
-              />
-            </div>
-          );
-        }}
+      <Loaded from={zones}>
+        {(named) => (
+          <div className="grid max-w-3xl gap-8">
+            <Loaded from={deliveries}>{(all) => <Ways deliveries={all} zones={named} />}</Loaded>
+            <Zones zones={named} />
+          </div>
+        )}
       </Loaded>
     </Page>
   );
+}
+
+/** Gives a function that writes countries and zones in one line. */
+function usePlaceNames(zones: readonly Zone[]) {
+  const { language } = useUi();
+  const countryName = useCountryName();
+  const list = new Intl.ListFormat(language);
+  return (places: readonly string[]) =>
+    list.format(
+      places.map((place) => zones.find(({ id }) => id === place)?.name ?? countryName(place)),
+    );
+}
+
+function Ways({ deliveries, zones }: { deliveries: readonly Delivery[]; zones: readonly Zone[] }) {
+  const text = useWords(words);
+  const { money } = useFormat();
+  const { shop, languages } = useSite();
+  const list = usePlaceNames(zones);
+  if (!deliveries.length) return <Empty title={text.none}>{text.noneWhy}</Empty>;
+  const reached = new Set(
+    deliveries.flatMap(({ goesTo }) =>
+      goesTo.flatMap((place) => zones.find(({ id }) => id === place)?.countries ?? [place]),
+    ),
+  );
+  const missing = (shop?.deliverTo ?? []).filter((country) => !reached.has(country));
+  return (
+    <div className="grid gap-5">
+      {missing.length > 0 && <Notice tone="waiting">{text.missing(list(missing))}</Notice>}
+      <LinkList
+        label={text.title}
+        rows={deliveries.map(({ id, name, collects, goesTo, notTo, price, freeFrom }) => ({
+          id,
+          label: name[languages[0]] ?? "",
+          detail: [
+            collects ? text.collected : text.goesTo(list(goesTo), list(notTo)),
+            price.$money[0] > 0 && freeFrom && text.freeFrom(money(...freeFrom.$money)),
+          ]
+            .filter(Boolean)
+            .join(". "),
+          end: price.$money[0] ? money(...price.$money) : text.free,
+          link: <Link to="/settings/delivery/$id" params={{ id }} />,
+        }))}
+      />
+    </div>
+  );
+}
+
+function Zones({ zones }: { zones: readonly Zone[] }) {
+  const text = useWords(words);
+  return (
+    <Section
+      title={text.zones}
+      description={text.zonesWhy}
+      action={{
+        label: text.addZone,
+        icon: <Plus aria-hidden />,
+        link: <Link to="/settings/delivery/zones/new" />,
+      }}
+    >
+      {zones.length > 0 && (
+        <LinkList
+          label={text.zones}
+          rows={zones.map((zone) => ({
+            id: zone.id,
+            label: zone.name,
+            detail: <WhatIsIn zone={zone} />,
+            link: <Link to="/settings/delivery/zones/$id" params={{ id: zone.id }} />,
+          }))}
+        />
+      )}
+    </Section>
+  );
+}
+
+/** So many postcodes are quick to read. */
+const mostPostcodes = 6;
+
+function WhatIsIn({ zone: { countries, regions, postcodes } }: { zone: Zone }) {
+  const text = useWords(words);
+  const { number } = useFormat();
+  const { language } = useUi();
+  const list = usePlaceNames([]);
+  const [country = ""] = countries;
+  const { data } = useQuery({ ...placeFormQuery(country), enabled: regions.length > 0 });
+  const named = data?.regions.filter(({ code }) => regions.includes(code)) ?? [];
+  return [
+    list(countries),
+    new Intl.ListFormat(language).format(named.map(({ name }) => name)),
+    postcodes.length > mostPostcodes
+      ? text.postcodeCount(number(postcodes.length))
+      : postcodes.join(", "),
+  ]
+    .filter(Boolean)
+    .join(". ");
 }
