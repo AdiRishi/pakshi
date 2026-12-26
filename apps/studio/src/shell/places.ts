@@ -8,8 +8,8 @@ export type Place = Answer<"attention.waiting">[number]["opens"];
 
 /** The pages that a module can name, beside the collections of the site. */
 const pages = new Map<string, (id: string) => LinkProps>([
-  ["orders", () => ({ to: "/shop/orders" })],
-  ["order", (id) => ({ to: "/shop/orders/$id", params: { id } })],
+  ["orders", () => ({ to: "/orders" })],
+  ["order", (id) => ({ to: "/orders/$order", params: { order: id } })],
   ["stock", () => ({ to: "/shop/stock" })],
   ["deliveries", () => ({ to: "/settings/delivery" })],
   ["invoice", (id) => ({ to: "/payments/invoices/$id", params: { id } })],
@@ -43,7 +43,7 @@ export function linkToPlace(place: Place, { collections }: Site): LinkProps | un
   const { id = "", show, isWaiting = false } = place;
   if (place.collection === undefined) {
     const link = pages.get(place.place)?.(id);
-    return link && show !== undefined ? { ...link, search: { show } } : link;
+    return link && show !== undefined ? { ...link, search: { list: show } } : link;
   }
   const collection = collections.find(({ name }) => name === place.collection);
   if (!collection) return undefined;

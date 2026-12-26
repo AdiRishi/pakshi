@@ -17,11 +17,12 @@ import { usePageNames } from "../../shell/menu.tsx";
 import { useClock } from "../../shell/site.ts";
 import { ordersQuery, useOrderCounts, type ListedOrder } from "../data.ts";
 import { useThings } from "../things.ts";
+import { JustDone } from "./just-done.tsx";
 import { OrderMark } from "./order-mark.tsx";
-import { PrintSlips } from "./print-slips.tsx";
+import { useSlips } from "./slips.tsx";
 import { OrderTabs } from "./tabs.tsx";
 
-const route = getRouteApi("/studio/shop/orders");
+const route = getRouteApi("/studio/orders/");
 const shows = ["to_send", "to_collect", "unpaid", "sent", "all"] as const;
 const Show = z.catch(z.optional(z.enum(shows)), undefined);
 
@@ -35,30 +36,36 @@ export function OrdersPage() {
   const describe = useThings();
   const navigate = useNavigate();
   const counts = useOrderCounts();
-  const view = route.useSearch();
+  const slips = useSlips();
+  const { q, list } = route.useSearch();
+  const view = { q, show: list };
   // Whoever looks for one order doesn't know in which state it is.
   const show = Show.parse(view.show) ?? (view.q ? "all" : "to_send");
   const query = useInfiniteQuery(ordersQuery({ search: view.q ?? null, show }));
   const orders = query.data ?? [];
   const onView = (change: Partial<ListView>) => {
-    navigate({ to: "/shop/orders", search: { ...view, ...change }, replace: true }).catch(
-      reportError,
-    );
+    navigate({
+      to: "/orders",
+      search: { q: change.q ?? view.q, list: change.show ?? view.show },
+      replace: true,
+    }).catch(reportError);
   };
   const state: Column<ListedOrder> = {
     name: "status",
     label: ofPayments.state,
     isSortable: false,
-    cell: ({ status }) => <OrderMark status={status} />,
+    cell: (order) => <OrderMark order={order} />,
   };
   return (
     <ListPage
       title={names.orders}
-      actions={
-        (show === "to_send" || show === "to_collect") &&
-        orders.length > 0 && <PrintSlips orders={orders} />
+      actions={(show === "to_send" || show === "to_collect") && orders.length > 0 && slips.printout}
+      intro={
+        <>
+          <OrderTabs />
+          <JustDone />
+        </>
       }
-      intro={<OrderTabs />}
       tabs={
         <Segments
           label={t("listing.show")}
@@ -89,7 +96,7 @@ export function OrdersPage() {
         rows={orders}
         titleOf={({ number, buyer }) => [number, buyer.name].filter(Boolean).join(" ")}
         title={{ name: "number", label: t("orders.order"), isSortable: false }}
-        linkTo={({ id }) => ({ to: "/shop/orders/$id", params: { id } })}
+        linkTo={({ id }) => ({ to: "/orders/$order", params: { order: id } })}
         columns={[
           ...(show === "to_send" ? [] : [state]),
           {

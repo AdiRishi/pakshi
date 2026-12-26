@@ -12,7 +12,7 @@ export function OrderTabs() {
     <PageTabs
       label={names.orders}
       tabs={[
-        { to: "/shop/orders", label: names.orders },
+        { to: "/orders", label: names.orders },
         { to: "/shop/sales", label: t("sales.title") },
       ]}
     />

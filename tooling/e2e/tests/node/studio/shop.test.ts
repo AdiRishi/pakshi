@@ -3,12 +3,12 @@ import { it } from "vitest";
 
 import {
   addJumper,
+  advanceTo,
   emails,
   messagesOn,
   openPage,
   openStudio,
   order,
-  settle,
   staff,
 } from "./school";
 
@@ -36,7 +36,7 @@ it("says what is left until the shop can sell, and sets a price for the delivery
   await expect(step).toContainText("Done");
 });
 
-it("packs and sends two orders in a row, the oldest first, on a phone", async () => {
+it("sends two orders in a row on a phone with a scanner, and takes the second one back", async () => {
   const { small, medium } = await addJumper("Winter jumper", 5);
   await order([small, medium]);
   await order([medium]);
@@ -50,22 +50,28 @@ it("packs and sends two orders in a row, the oldest first, on a phone", async ()
     .getByRole("link", { name: /Winter jumper, S and Winter jumper, M/u })
     .click();
   const first = await numberOf(page);
-  await page.getByRole("checkbox", { name: "Winter jumper, S" }).click();
-  await page.getByRole("checkbox", { name: "Winter jumper, M" }).click();
-  await page.getByLabel("Tracking link").fill("https://post.example/AB1");
-  await page.getByRole("button", { name: "Mark as sent" }).click();
+  const tracking = page.getByLabel("Tracking number");
+  await expect(tracking).toBeFocused();
+  // A scanner types fast and ends with Enter, which sends nothing yet.
+  await page.keyboard.type("AB123456789GB");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Send" })).toBeFocused();
+  await page.keyboard.press("Enter");
 
-  // The next one opens by itself, and it was paid later.
-  await expect(
-    messagesOn(page).getByText(`${first} is marked as sent. Asha Verma gets an email.`),
-  ).toBeVisible();
-  await expect(page.getByRole("checkbox")).toHaveCount(1);
-  expect(await numberOf(page)).not.toBe(first);
-  await page.getByRole("button", { name: "Mark as sent" }).click();
-  await expect(page.getByText("Nothing to pack")).toBeVisible();
-  await settle();
+  // The next one opens by itself, and says what was sent.
+  await expect(page.getByText(`${first} is sent`)).toBeVisible();
+  await expect(tracking).toBeFocused();
+  const second = await numberOf(page);
+  expect(second).not.toBe(first);
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByText(`${second} is sent`)).toBeVisible();
+  await page.getByRole("button", { name: `Take back: ${second}` }).click();
+  await expect(page.getByRole("heading", { level: 1, name: second })).toBeVisible();
+  await expect(page.getByText("To send", { exact: true })).toBeVisible();
+  // The buyers hear of it half a minute later, and only of the first one.
+  await advanceTo(new Date(Date.now() + 60_000));
   const sent = (await emails()).filter(({ subject }) => subject.endsWith("is on its way"));
-  expect(sent.map(({ text }) => text.includes("https://post.example/AB1"))).toEqual([true, false]);
+  expect(sent.map(({ text }) => text.includes("AB123456789GB"))).toEqual([true]);
 });
 
 it("counts the stock with the keyboard while somebody buys", async () => {
@@ -91,7 +97,7 @@ it("counts the stock with the keyboard while somebody buys", async () => {
   await expect(input("S")).toHaveValue("8");
 });
 
-it("takes one of two things back with its money, and cancels the rest", async () => {
+it("leaves one of two items out with its money, and cancels the rest", async () => {
   const { product, small, medium } = await addJumper("Rain coat", 3);
   await order([small, medium]);
   const page = await openStudio();
@@ -100,34 +106,37 @@ it("takes one of two things back with its money, and cancels the rest", async ()
     .getByRole("link", { name: /Asha Verma/u })
     .last()
     .click();
-  await page.getByRole("button", { name: "Take things back" }).click();
-  const dialog = page.getByRole("dialog", { name: "Take things back" });
-  await dialog.getByRole("button", { name: "One more: Rain coat, S" }).click();
-  await expect(dialog).toContainText(
-    "Back into the stock: Rain coat, S. £18.00 goes back to Asha Verma, and £21.95 stays with you.",
-  );
+  const choose = async (name: string) => {
+    await page.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name }).click();
+  };
+  await choose("Leave something out…");
+  const dialog = page.getByRole("dialog", { name: "Leave something out" });
+  await dialog.getByRole("textbox", { name: "Rain coat, S" }).fill("1");
+  await expect(dialog).toContainText("£18.00 goes back to Asha Verma, and £21.95 stays with you.");
   // Until the price of another choice is there, nobody can give back the one before.
   const { promise: answered, resolve: answer } = Promise.withResolvers<void>();
   await page.route("**/staff/call", async (route) => {
     if (route.request().postData()?.includes("orders.price_of")) await answered;
     await route.continue();
   });
-  await dialog.getByRole("button", { name: "One more: Rain coat, M" }).click();
-  await expect(dialog.getByRole("button", { name: /^Take back/u })).toBeDisabled();
+  await dialog.getByRole("textbox", { name: "Rain coat, M" }).fill("1");
+  await expect(dialog.getByRole("button", { name: /^Refund £/u })).toBeDisabled();
   answer();
-  await expect(dialog.getByRole("button", { name: /refund £36.00/u })).toBeEnabled();
-  await dialog.getByRole("button", { name: "One less: Rain coat, M" }).click();
-  await dialog.getByRole("button", { name: "Take back and refund £18.00" }).click();
+  await expect(dialog.getByRole("button", { name: "Refund £36.00" })).toBeEnabled();
+  await dialog.getByRole("textbox", { name: "Rain coat, M" }).fill("0");
+  await dialog.getByRole("button", { name: "Refund £18.00" }).click();
   await expect(
     page.getByText("took this back and asked for £18.00 to go back: Rain coat, S."),
   ).toBeVisible();
   expect(await stockOf(product)).toEqual({ S: 3, M: 2 });
 
-  await page.getByRole("button", { name: "Cancel the order" }).click();
-  const question = page.getByRole("alertdialog");
-  await expect(question).toContainText("£21.95 goes back to Asha Verma.");
-  await expect(question).toContainText("Back into the stock: Rain coat, M.");
-  await question.getByRole("button", { name: "Cancel the order" }).click();
+  await choose("Cancel order…");
+  const question = page.getByRole("dialog", { name: /^Cancel order/u });
+  await expect(question).toContainText(
+    "£21.95 goes back to Asha Verma. Everything in it goes back into the stock.",
+  );
+  await question.getByRole("button", { name: "Refund and cancel" }).click();
   await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
   expect(await stockOf(product)).toEqual({ S: 3, M: 3 });
 });

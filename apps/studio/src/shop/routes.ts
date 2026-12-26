@@ -4,6 +4,7 @@ import { Boxes, PackageCheck, Tags, Shirt, TicketPercent } from "lucide-react";
 import * as z from "zod/mini";
 
 import { readView } from "../listing/view.ts";
+import { readAddress } from "../lists/address.ts";
 import type { MenuItem } from "../shell/menu.tsx";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
@@ -33,7 +34,7 @@ const root = createRoute({
                 page: "orders",
                 label: names.orders,
                 icon: PackageCheck,
-                link: { to: "/shop/orders" },
+                link: { to: "/orders" },
                 waits: { place: "orders" },
               } as const,
             ]
@@ -71,19 +72,23 @@ const root = createRoute({
   },
 });
 
-const orders = createRoute({
-  getParentRoute: () => root,
-  path: "orders",
-  validateSearch: readView,
-  component: lazyPage(() => import("./orders/list-page.tsx"), "OrdersPage"),
+const ordersRoot = createRoute({
+  getParentRoute: () => shellRoute,
+  path: "/orders",
   staticData: { isHere: ({ opens }) => opens("orders") },
 });
 
+const orders = createRoute({
+  getParentRoute: () => ordersRoot,
+  path: "/",
+  validateSearch: readAddress,
+  component: lazyPage(() => import("./orders/list-page.tsx"), "OrdersPage"),
+});
+
 const order = createRoute({
-  getParentRoute: () => root,
-  path: "orders/$id",
+  getParentRoute: () => ordersRoot,
+  path: "$order",
   component: lazyPage(() => import("./orders/order-page.tsx"), "OrderPage"),
-  staticData: { isHere: ({ opens }) => opens("orders") },
 });
 
 const sales = createRoute({
@@ -110,4 +115,5 @@ const codes = createRoute({
   staticData: { isHere: ({ opens }) => opens("codes") },
 });
 
-export const shopRoute = root.addChildren([orders, order, sales, stock, codes]);
+export const shopRoute = root.addChildren([sales, stock, codes]);
+export const ordersRoute = ordersRoot.addChildren([orders, order]);

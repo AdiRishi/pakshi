@@ -1,185 +1,254 @@
+import { dayOf } from "@repo/definition/values";
+import {
+  Button,
+  CopyButton,
+  NextStep,
+  Notice,
+  Section,
+  StepForm,
+  TextField,
+  TextLink,
+  toast,
+  useForm,
+  useFormat,
+  useUi,
+} from "@repo/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { HandHelping, PackageCheck, Send } from "lucide-react";
+import { Copy, HandHelping, PackageCheck } from "lucide-react";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 
-import { Button } from "../../components/button.tsx";
-import { TextField } from "../../components/field.tsx";
-import { toasts } from "../../components/toasts.tsx";
-import { useExplain } from "../../errors.ts";
-import { linkClass } from "../../fields/show.tsx";
-import { formatMoment } from "../../format/dates.ts";
+import { Anchor } from "../../components/anchor.tsx";
+import { useNow } from "../../format/now.ts";
+import { useWords } from "../../i18n/words.ts";
+import type { Payment } from "../../money/data.ts";
+import { atFields } from "../../saving/refused.ts";
 import { useCan } from "../../shell/me.ts";
-import { useClock } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
-import { isAboutText, useShopCall } from "../use-shop-call.ts";
 import { CorrectTracking } from "./correct-tracking.tsx";
+import { setJustDone } from "./just-done.tsx";
+import { useOrderCall } from "./use-order-call.ts";
+import { nameOf } from "./use-queue.ts";
+import { words } from "./words.ts";
 
 interface StepProps {
   order: Order;
-  /** The order to go on with after this one. */
+  /** The order that waits next, to go on with. */
   next: string | undefined;
 }
-
-/** What mostly comes next for an order. */
-export function NextStep(props: StepProps) {
-  const { status } = props.order;
-  if (!useCan()("orders.fulfil")) return null;
-  if (status === "ready")
-    return <Collected order={props.order} onDone={(title) => toasts.add({ title })} />;
-  if (status === "to_collect") return <Ready {...props} />;
-  if (status === "to_send") return <SendIt {...props} />;
-  if (status === "sent") return <Tracking order={props.order} />;
-  return null;
+interface FirstProps extends StepProps {
+  /** `undefined` for somebody who may not see it, and until it is known. */
+  payment: Payment | undefined;
 }
 
-/** Goes on with the next order that waits, and says what happened to this one. */
-function useGoOn({ order: { id }, next }: StepProps) {
-  const { t } = useTranslation();
+/** What an order waits for, or else where it is. It is what most people open the page for. */
+export function First({ payment, ...props }: FirstProps) {
+  const { order } = props;
+  const canSend = useCan()("orders.fulfil");
+  switch (order.status) {
+    case "to_send":
+      return canSend && <Send {...props} />;
+    case "to_collect":
+      return canSend && <GetReady {...props} />;
+    case "ready":
+      return canSend && <HandOver order={order} />;
+    case "started":
+    case "unpaid":
+      return <Unpaid order={order} payment={payment} />;
+    case "sent":
+    case "collected":
+      return <WhereItIs order={order} />;
+    case "cancelled":
+      return null;
+  }
+}
+
+/** Goes on with the next order that waits. That page says what was done to this one, with a way back. */
+function useGoOn({ order: { id, number }, next }: StepProps) {
   const navigate = useNavigate();
-  return (title: string) => {
-    const look = () => navigate({ to: "/shop/orders/$id", params: { id } }).catch(reportError);
-    toasts.add({
-      title,
-      actionProps: {
-        children: t("orders.lookAgain"),
-        onClick: () => {
-          look().catch(reportError);
-        },
-      },
-    });
-    navigate(
-      next === undefined
-        ? { to: "/shop/orders" }
-        : { to: "/shop/orders/$id", params: { id: next } },
-    ).catch(reportError);
+  return async (step: "sent" | "ready") => {
+    setJustDone({ id, name: number ?? id, step });
+    await navigate(
+      next === undefined ? { to: "/orders" } : { to: "/orders/$order", params: { order: next } },
+    );
   };
 }
 
-function SendIt({ order, next }: StepProps) {
-  const { t } = useTranslation();
-  const explain = useExplain();
-  const [link, setLink] = useState(order.trackingUrl ?? "");
-  const { id, number, buyer } = order;
+function Send({ order, next }: StepProps) {
+  const text = useWords(words);
+  const call = useOrderCall();
   const goOn = useGoOn({ order, next });
-  const send = useShopCall(
-    "orders.send",
-    () => goOn(t("orders.isSent", { number, name: buyer.name })),
-    { isOnPage: true },
-  );
+  const { id, buyer, lines, missing } = order;
+  const form = useForm({
+    saved: { tracking: order.tracking ?? order.trackingUrl ?? "" },
+    save: ({ tracking }) =>
+      atFields(async () => {
+        await call("orders.send", { id, tracking: tracking.trim() || null, canTakeBack: true });
+        await goOn("sent");
+      }),
+  });
+  const items = lines.reduce((sum, { left }) => sum + left, 0);
   return (
-    <form
-      noValidate
-      className="grid gap-4"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (!send.isPending) send.mutate({ id, trackingUrl: link.trim() || null });
+    <NextStep title={text.sendTitle(items)}>
+      <div className="text-foreground mt-3 grid gap-4">
+        {missing > 0 && <Notice tone="waiting">{text.missingWhy(missing)}</Notice>}
+        <StepForm
+          form={form}
+          submit={text.send}
+          // A scanner ends with Enter, which only leads to the button.
+          needsPerson={{ kind: "send", consequence: text.sendWhy(buyer.name) }}
+          takesFocus
+        >
+          <TextField
+            label={text.tracking}
+            hint={`${text.trackingHint} ${text.sendWhy(buyer.name)}`}
+            {...form.field("tracking")}
+          />
+        </StepForm>
+      </div>
+    </NextStep>
+  );
+}
+
+function useCollected(order: Order) {
+  const text = useWords(words);
+  const call = useOrderCall();
+  return async () => {
+    await call("orders.collected", { id: order.id });
+    toast.success(text.isCollected(nameOf(order)));
+  };
+}
+
+function GetReady({ order, next }: StepProps) {
+  const text = useWords(words);
+  const call = useOrderCall();
+  const goOn = useGoOn({ order, next });
+  const collected = useCollected(order);
+  const { id, buyer, missing } = order;
+  return (
+    <NextStep
+      title={text.getReady}
+      action={{
+        label: text.ready,
+        icon: <PackageCheck aria-hidden />,
+        onAction: async () => {
+          await call("orders.ready", { id, canTakeBack: true });
+          await goOn("ready");
+        },
       }}
     >
-      <TextField
-        label={t("orders.tracking")}
-        tag={t("fields.optional")}
-        help={t("orders.trackingHelp")}
-        type="url"
-        inputMode="url"
-        autoComplete="off"
-        value={link}
-        onChange={({ target }) => setLink(target.value)}
-        error={send.error && isAboutText(send.error) ? explain(send.error) : undefined}
-      />
-      <Button type="submit" variant="primary" icon={<Send aria-hidden />} pending={send.isPending}>
-        {t("orders.markSent")}
-      </Button>
-      <p className="text-muted-foreground -mt-1 text-sm text-pretty">
-        <WhatBuyerHears order={order} first="orders.sendHelp" />
-      </p>
-    </form>
+      <p>{text.readyWhy(buyer.name)}</p>
+      {missing > 0 && <p className="mt-2">{text.missingWhy(missing)}</p>}
+      <div className="-ms-3 mt-1">
+        <Button label={text.alreadyCollected} variant="quiet" onAction={collected} />
+      </div>
+    </NextStep>
   );
 }
 
-function Ready({ order, next }: StepProps) {
-  const { t } = useTranslation();
-  const { id, number, buyer } = order;
-  const goOn = useGoOn({ order, next });
-  const ready = useShopCall(
-    "orders.ready",
-    () => goOn(t("orders.isReady", { number, name: buyer.name })),
-    { isOnPage: true },
-  );
+function HandOver({ order }: { order: Order }) {
+  const text = useWords(words);
+  const { momentInside } = useFormat();
+  const collected = useCollected(order);
+  const { buyer, readyAt } = order;
+  const told = whenTold(order, readyAt);
   return (
-    <div className="grid gap-3">
-      <Button
-        variant="primary"
-        icon={<PackageCheck aria-hidden />}
-        pending={ready.isPending}
-        onClick={() => ready.mutate({ id })}
-      >
-        {t("orders.markReady")}
-      </Button>
-      <p className="text-muted-foreground text-sm text-pretty">
-        <WhatBuyerHears order={order} first="orders.readyHelp" />
-      </p>
-      <Collected order={order} onDone={goOn} />
-    </div>
-  );
-}
-
-interface WhatBuyerHearsProps {
-  order: Order;
-  /** What it says while they haven't heard anything about it. */
-  first: "orders.sendHelp" | "orders.readyHelp";
-}
-
-function WhatBuyerHears({ order: { buyer, toldAt }, first }: WhatBuyerHearsProps) {
-  const { t } = useTranslation();
-  const clock = useClock();
-  return toldAt === null
-    ? t(first, { name: buyer.name })
-    : t("orders.toldAgain", { name: buyer.name, when: formatMoment(toldAt, clock) });
-}
-
-interface CollectedProps {
-  order: Order;
-  onDone: (title: string) => void;
-}
-
-function Collected({ order: { id, number, status }, onDone }: CollectedProps) {
-  const { t } = useTranslation();
-  const collected = useShopCall(
-    "orders.collected",
-    () => onDone(t("orders.isCollected", { number })),
-    { isOnPage: true },
-  );
-  return (
-    <Button
-      variant={status === "ready" ? "primary" : "secondary"}
-      icon={<HandHelping aria-hidden />}
-      pending={collected.isPending}
-      onClick={() => collected.mutate({ id })}
+    <NextStep
+      title={text.waitsForBuyer(buyer.name)}
+      action={{
+        label: text.collected,
+        icon: <HandHelping aria-hidden />,
+        onAction: collected,
+      }}
     >
-      {t("orders.markCollected")}
-    </Button>
+      {told === null ? text.notTold : text.toldReady(momentInside(told))}
+    </NextStep>
   );
 }
 
-function Tracking({ order }: { order: Order }) {
-  const { t } = useTranslation();
-  const [isOpen, setIsOpen] = useState(false);
-  const { trackingUrl } = order;
+/** When the buyer got the email about the last step. One about a step before doesn't count. */
+const whenTold = ({ toldAt }: Order, stepAt: number | null) =>
+  toldAt !== null && stepAt !== null && toldAt >= stepAt ? toldAt : null;
+
+function Unpaid({ order, payment }: Pick<FirstProps, "order" | "payment">) {
+  const text = useWords(words);
+  const { texts, timeZone } = useUi();
+  const { day } = useFormat();
+  const now = useNow();
+  const { buyer, status, payUntil } = order;
+  const name = buyer.name || buyer.email;
+  const link = payment?.link;
+  if (status === "started") return <NextStep title={text.left(name)}>{text.leftWhy}</NextStep>;
+  if (payUntil === null)
+    return <NextStep title={text.waitsForBank}>{text.waitsForBankWhy(name)}</NextStep>;
+  const isOver = payUntil <= now;
   return (
-    <section className="grid justify-items-start gap-2">
-      <h2>{t("orders.tracking")}</h2>
-      {trackingUrl ? (
-        <a href={trackingUrl} target="_blank" rel="noreferrer" className={linkClass}>
-          {trackingUrl}
-        </a>
-      ) : (
-        <p className="text-muted-foreground">{t("orders.noTracking")}</p>
+    <NextStep
+      // It ends with the day before midnight.
+      title={isOver ? text.payByPacked : text.payBy(day(dayOf(payUntil - 1, timeZone)))}
+      action={
+        link
+          ? {
+              label: text.copyLink,
+              icon: <Copy aria-hidden />,
+              onAction: async () => {
+                await navigator.clipboard.writeText(link);
+                toast.success(texts.copied);
+              },
+            }
+          : undefined
+      }
+    >
+      {isOver ? text.payByPackedWhy : text.payByWhy}
+    </NextStep>
+  );
+}
+
+const aMinute = 60_000;
+
+/** The answer for a buyer who calls. */
+function WhereItIs({ order }: { order: Order }) {
+  const text = useWords(words);
+  const { momentInside } = useFormat();
+  const now = useNow();
+  const canSend = useCan()("orders.fulfil");
+  const [isCorrecting, setIsCorrecting] = useState(false);
+  const { status, sentAt, tracking, trackingUrl } = order;
+  if (sentAt === null) return null;
+  const when = momentInside(sentAt);
+  if (status === "collected")
+    return <Section title={text.whereIsIt}>{text.collectedAt(when)}</Section>;
+  const isTold = whenTold(order, sentAt) !== null;
+  return (
+    <Section
+      title={text.whereIsIt}
+      action={
+        canSend
+          ? {
+              label: tracking || trackingUrl ? text.correct : text.add,
+              about: text.tracking,
+              onAction: () => setIsCorrecting(true),
+            }
+          : undefined
+      }
+    >
+      <p>
+        {text.sentAt(when)}.{" "}
+        {isTold ? text.told : now - sentAt < aMinute ? text.isTold : text.wasNotTold}
+      </p>
+      {tracking && (
+        <p className="flex items-center gap-1">
+          <span className="text-muted-foreground">{text.tracking}:</span>
+          <span className="select-all">{tracking}</span>
+          <CopyButton text={tracking} label={text.copyTracking} />
+        </p>
       )}
-      <Button onClick={() => setIsOpen(true)}>
-        {t(trackingUrl ? "orders.correctTracking" : "orders.addTracking")}
-      </Button>
-      {isOpen && <CorrectTracking order={order} onClose={() => setIsOpen(false)} />}
-    </section>
+      {trackingUrl && (
+        <p>
+          <TextLink link={<Anchor href={trackingUrl} target="_blank" />}>{text.follow}</TextLink>
+        </p>
+      )}
+      {!tracking && !trackingUrl && <p className="text-muted-foreground">{text.noTracking}</p>}
+      <CorrectTracking order={order} isOpen={isCorrecting} onOpenChange={setIsCorrecting} />
+    </Section>
   );
 }
