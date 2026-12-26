@@ -17,6 +17,7 @@ import { words as ofMoney } from "../../money/words.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { useClock } from "../../shell/site.ts";
 import { OrderTabs } from "../orders/tabs.tsx";
+import { words as orderWords } from "../orders/words.ts";
 import { periodOf, times } from "./times.ts";
 
 const route = getRouteApi("/studio/shop/sales");
@@ -66,6 +67,7 @@ function Numbers({ sales, earlier }: { sales: SoldThings; earlier: SoldThings | 
   const { t } = useTranslation();
   const names = usePageNames();
   const ofPayments = useWords(ofMoney);
+  const ofOrders = useWords(orderWords);
   const money = useMoney();
   const amount = (label: string, of: (sold: SoldThings) => WireMoney) => (
     <Figure label={label} before={earlier && money(of(earlier))}>
@@ -86,7 +88,7 @@ function Numbers({ sales, earlier }: { sales: SoldThings; earlier: SoldThings | 
         <table aria-label={t("sales.things")} className="w-full max-w-[44rem] border-collapse">
           <thead>
             <tr className="border-line text-muted-foreground border-b text-sm">
-              <th className="py-1.5 pr-5 text-left font-normal">{t("orders.things")}</th>
+              <th className="py-1.5 pr-5 text-left font-normal">{ofOrders.items}</th>
               <th className="py-1.5 pr-5 text-right font-normal">{t("sales.quantity")}</th>
               <th className="py-1.5 text-right font-normal">{ofPayments.amount}</th>
             </tr>

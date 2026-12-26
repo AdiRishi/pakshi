@@ -50,7 +50,7 @@ export const createRecord = Effect.fnUntraced(function* (input: StaffInput<"reco
   return yield* recordAfter(input);
 });
 
-const changedSince = (collection: string) =>
+export const changedSince = (collection: string) =>
   staffRefusal("condition", forStaff.said("record.changed"), { collection });
 /** The only condition that these writes have is the version that somebody saw. */
 const orChangedSince =

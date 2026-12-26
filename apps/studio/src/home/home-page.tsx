@@ -41,7 +41,7 @@ function Overview({ items }: { items: readonly Item[] }) {
   const { shop, tiles } = useSite();
   const mayOpen = useMayOpen();
   const hasProducts = useCollection(productsCollection)?.can.publish === true;
-  const hasOrders = mayOpen("/shop/orders");
+  const hasOrders = mayOpen("/orders");
   const orders = useQuery({
     ...ask("orders.list", { show: "all", search: null, cursor: null, limit: 1 }),
     enabled: hasOrders,

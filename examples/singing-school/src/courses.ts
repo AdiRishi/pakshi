@@ -1,6 +1,6 @@
 import { notFound } from "@tanstack/react-router";
 
-import { type Buyer, currencyOfVisitor, settleCurrency, type Pays } from "./buyers";
+import { type Buyer, currencyOfCountry, settleCurrency, type Pays } from "./buyers";
 import { site } from "./site";
 
 interface Module {
@@ -42,7 +42,7 @@ export function goOnWith<M extends Module>(
 }
 
 export async function readCourse(slug: string) {
-  const course = await site.data.courses.get({ slug }, { currency: await currencyOfVisitor() });
+  const course = await site.data.courses.get({ slug }, { currency: currencyOfCountry() });
   if (!course) throw notFound();
   const [open, progress] = await Promise.all([
     site.access.has("courses", course.id),
@@ -78,7 +78,7 @@ const mayOpen = async (courseId: string, lesson: { free: boolean }) =>
   lesson.free || site.access.has("courses", courseId);
 
 export async function readLesson(slug: string, lessonId: string) {
-  const options = { withPrivate: true, currency: await currencyOfVisitor() } as const;
+  const options = { withPrivate: true, currency: currencyOfCountry() } as const;
   const course = await site.data.courses.get({ slug }, options);
   const lessons = course ? lessonsOf(course) : [];
   const at = lessons.findIndex(({ id }) => id === lessonId);

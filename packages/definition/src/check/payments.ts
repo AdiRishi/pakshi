@@ -30,6 +30,26 @@ export function checkProvider(id: string, secrets: readonly string[]): readonly 
   ];
 }
 
+/** The field that says in which currency somebody gets prices. */
+export function checkCurrencyFrom({
+  accounts,
+  payments,
+}: Pick<SiteDefinition, "accounts" | "payments">): readonly string[] {
+  const { currencies = {}, currencyFrom: name } = payments ?? {};
+  if (name === undefined) return [];
+  const field = accounts?.fields[name];
+  if (field?.kind !== "select" || field.many)
+    return [
+      `payments.currencyFrom names "${name}", and accounts has no field.select() with this name that takes one answer.`,
+    ];
+  return field.options
+    .filter((option) => !Object.hasOwn(currencies, option))
+    .map(
+      (option) =>
+        `accounts.${name} has the option "${option}", and the site doesn't collect it. Each option of payments.currencyFrom has to be in payments.currencies.`,
+    );
+}
+
 /** The same for all that a site brings, before the Runtime gives one of them a key. */
 export const checkProviders = ({
   payments,

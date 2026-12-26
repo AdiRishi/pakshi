@@ -2,7 +2,7 @@
 
 Pakshi is a TypeScript framework for websites on Cloudflare Workers. You give a coding agent a brief, and it builds the site. The owner's staff then run it in Studio.
 
-[The guides](docs/index.mdx) are for whoever builds a site. This page is for whoever works on Pakshi itself.
+This page is for whoever works on Pakshi itself. The guides for whoever builds a site are written for the first release, from the finished code. Until then, [the `AGENTS.md` of a new site](examples/starter/AGENTS.md) shows a whole site on one page.
 
 To see a site and its Studio, start an example. The command prints both addresses:
 
@@ -66,7 +66,7 @@ The object also does the site's jobs: emails, handlers, schedules and publishing
 | `apps/studio`               | Studio, where the owner's staff run the site. The Runtime Worker serves its files.                                             |
 | `apps/cli`                  | The `pakshi` command: runs a Pakshi site on your computer and puts it into its owner's Cloudflare account.                     |
 | `apps/create-pakshi`        | Makes a new website that runs on Pakshi.                                                                                       |
-| `apps/docs`                 | The website with the guides from `docs`.                                                                                       |
+| `apps/docs`                 | The website for whoever builds a site.                                                                                         |
 | `cloud/site`                | Where people sign in, make projects and look after them on Pakshi Cloud. It is a Pakshi site.                                  |
 | `cloud/edge`                | The Worker between visitors and projects, and between the two Workers of a project.                                            |
 | `cloud/projects`            | Brings a project in Cloudflare to what is wanted, and stores its builds and source.                                            |
@@ -122,7 +122,7 @@ A module never has a sentence in its code. It names one, and the sentence is wri
 - `Refusal.message` is in English and for whoever writes the site's code. `Refusal.says` is for people.
 - An operation for staff that changes something, or has `log: "download"`, has a sentence for the activity log, `did.<operation>`, such as `"did.shop.mark_sent": "Sent order {thing}"`. The Runtime doesn't start without it. One with `reads: true` changes nothing, so it leaves no line.
 
-`packages/definition/src/texts` is all of it. A site changes the sentences for visitors in [its own files](docs/texts.mdx).
+`packages/definition/src/texts` is all of it. A site changes the sentences for visitors in `src/texts/<language>.json`.
 
 ## Rules for code
 
@@ -139,7 +139,6 @@ A module never has a sentence in its code. It names one, and the sentence is wri
 - Tests are few. Each one protects something that a caller relies on, and goes through a public interface.
 - A type that refuses a mistake says what to do. `ERRORS.md` beside the mistakes in `packages/pakshi/tests/types` and `packages/pakshi-module/tests/types` keeps what the compiler prints for each one, and the type check fails when that changes. Write the file again with `node tests/types/check.ts --write` in the package, and read its diff.
 - Every text in Studio is in English and French. Everything that visitors read is also in Hindi, Kreol and Arabic. [How a module says something](#how-a-module-says-something) shows where it goes.
-- A change in behaviour changes its guide in `docs` too. The checks compile the samples there.
 - Nothing is released yet. Change a name everywhere and keep no old one.
 
 ## Work on Pakshi

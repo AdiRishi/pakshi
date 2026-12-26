@@ -39,6 +39,11 @@ type WrittenByStaff<S> = {
   string;
 /** The fields of a form that a visitor fills in. */
 type Sent<F extends Fields> = Omit<F, KeptAs<"hidden", F>>;
+/** What staff approve before everybody reads it. */
+type ApprovedIn<S> = {
+  [N in keyof DataOf<S>]: DataOf<S>[N] extends { readonly moderated: true } ? N : never;
+}[keyof DataOf<S>] &
+  string;
 /** What visitors send. */
 type FormsOf<S> = {
   [N in keyof DataOf<S>]: DataOf<S>[N] extends { readonly made: "form" } ? N : never;
@@ -92,6 +97,8 @@ export interface TestSite<S extends AnySite> {
     values: New<FieldsIn<DataOf<S>[N]>, true>,
     ...options: LanguageOption<S, N>
   ): Promise<{ id: string }>;
+  /** Approves a record in a collection with `moderated`, as staff do in Studio. */
+  approve(collection: ApprovedIn<S>, id: string): Promise<void>;
   /**
    * Sends a form as a visitor would. If something is wrong with it, it throws a `Refusal` whose
    * `fields` say what the visitor sees.
@@ -332,6 +339,10 @@ export async function startTestSite<S extends AnySite>(
     shop: shopAsStaff({ definition, publish, putOnline, staff, settle }) as never,
     // SAFETY: Its two forms in `TestSite` say which values fit a collection, and the Runtime checks them.
     publish: publish as TestSite<S>["publish"],
+    async approve(collection, id) {
+      await staff.call("records.approve", { collection, id });
+      await settle();
+    },
     async submit(form, values) {
       const request = new Request(new URL(`/pakshi/forms/${form}`, address), {
         method: "POST",

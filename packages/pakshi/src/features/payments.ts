@@ -13,7 +13,7 @@ import type { Answer } from "../calling/calls.ts";
 import { currentContext } from "../calling/context.ts";
 import type { NewRecords, OneNewRecord, RecordNames } from "../data/client-types.ts";
 import { encodeRecord } from "../data/encode.ts";
-import type { SiteDefinition } from "../definition/site-definition.ts";
+import type { Language, SiteDefinition } from "../definition/site-definition.ts";
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import { collectionOf, withFullNames, withOwnNames, type Scope } from "../scope.ts";
@@ -179,6 +179,11 @@ interface Sale<S extends SiteDefinition> {
   };
   /** Your own notes, which every event about this payment brings back. */
   metadata?: { readonly [key: string]: string };
+  /**
+   * For the payment page, the receipt and the emails. Pakshi finds it by itself: that of the page
+   * that the buyer pays from, or else of their account, or else of the browser that opens the `url`.
+   */
+  language?: Language<S>;
 }
 /** A payment that happens once. */
 type SellsNew<S extends SiteDefinition> = {
@@ -401,6 +406,7 @@ export interface WrittenSale {
   readonly first?: Money;
   readonly for?: WrittenRecord;
   readonly once?: string;
+  readonly language?: string;
 }
 interface WrittenAddress {
   readonly country: string;
@@ -474,6 +480,7 @@ export function paymentsClient(scope: Scope) {
         first: sale.first ? wireMoney(sale.first.minorUnits, sale.first.currency) : null,
         for: sale.for ? withFullNames(scope, sale.for) : null,
         once: sale.once ?? null,
+        language: sale.language ?? null,
       };
       return leadTo(await ask("payments.start", input, files));
     },

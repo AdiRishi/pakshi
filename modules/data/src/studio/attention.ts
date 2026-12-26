@@ -22,26 +22,37 @@ import { Collections } from "../schema/collections.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { titlesOf } from "../titles/title.ts";
 import { isForContent, isForRecords } from "./find.ts";
-import { countWaiting } from "./records/count-waiting.ts";
+import { countForReview, countWaiting } from "./records/count-waiting.ts";
 
 const most = 10;
 
 const readLanguage = rowsOf(Schema.Struct({ language: Schema.String }));
 const readArrived = rowsOf(Schema.Struct({ id: Schema.String, at: Schema.Int }));
 
-/** The records that the site says staff have to look at. */
-export const findWaiting = Effect.map(countWaiting(), (all) =>
-  all.map(({ collection: { name, definition }, ...counted }): Waiting => {
-    const reason = optionIn(definition.fields, definition.todo ?? {});
-    return {
+/** The records that the site says staff have to look at, and those that they have to approve. */
+export const findWaiting = Effect.gen(function* () {
+  const marked = yield* countWaiting();
+  const written = yield* countForReview();
+  return [
+    ...written.map(({ collection: { name, definition }, ...counted }): Waiting => ({
       ...counted,
-      needs: permissionOn(name, "edit"),
+      needs: permissionOn(name, "publish"),
       title: labelOf(name, definition),
-      ...(reason !== undefined && { detail: reason }),
-      opens: { place: "collection", collection: name, isWaiting: true },
-    };
-  }),
-);
+      detail: forStaff.said("review.toApprove"),
+      opens: { place: "collection", collection: name, show: "for_review" },
+    })),
+    ...marked.map(({ collection: { name, definition }, ...counted }): Waiting => {
+      const reason = optionIn(definition.fields, definition.todo ?? {});
+      return {
+        ...counted,
+        needs: permissionOn(name, "edit"),
+        title: labelOf(name, definition),
+        ...(reason !== undefined && { detail: reason }),
+        opens: { place: "collection", collection: name, isWaiting: true },
+      };
+    }),
+  ];
+});
 
 /** The option that everything there has, such as "Needs a yes", if the site looks at nothing else. */
 function optionIn(fields: Fields, where: Where) {

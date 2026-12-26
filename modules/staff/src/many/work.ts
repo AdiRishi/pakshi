@@ -60,6 +60,7 @@ interface Beginning {
   readonly input: Json;
   readonly selection: Selection;
   readonly chosen: Chosen;
+  readonly many: Many;
 }
 
 const isOther = (before: number, now: number) =>
@@ -75,9 +76,10 @@ const isOther = (before: number, now: number) =>
  * same ID was faster, that one has done it.
  */
 export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
-  const { id, staffId, operation, input, selection, chosen } = beginning;
+  const { id, staffId, operation, input, selection, chosen, many } = beginning;
   const { sql } = yield* Database;
-  const { from, where, order, version = "NULL", addedAt, changedAt = "0" } = chosen;
+  const { from, where, order, addedAt } = chosen;
+  const { version = "NULL", changedAt = "0" } = (many.reads && chosen.reads) || chosen;
   const found = sql.unsafe<object>(
     `SELECT ${chosen.id} AS id, ${rowKey(order)} AS key, ${version} AS version, ${addedAt} AS added_at,
       ${changedAt} AS changed_at FROM ${from} WHERE ${where.text}`,
@@ -93,8 +95,11 @@ export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
     const ids = [...new Set(selection.ids)];
     if (ids.length > mostChosen) return yield* tooMany();
     const theirs = JSON.stringify(ids);
+    // Nobody has read what was written since, so its version fits nothing.
+    const readAt = selection.seen === undefined ? 0 : readSeen(selection.seen).readAt;
+    const isUnread = many.reads ? sql`listed.changed_at > ${readAt}` : sql`0`;
     yield* sql`INSERT INTO pakshi_work_items (work_id, thing_id, version, is_listed)
-      SELECT ${id}, one.value, listed.version, listed.id IS NOT NULL
+      SELECT ${id}, one.value, iif(${isUnread}, '', listed.version), listed.id IS NOT NULL
       FROM json_each(${theirs}) one LEFT JOIN (${found}
         AND ${sql.literal(chosen.id)} IN (SELECT value FROM json_each(${theirs}))) listed
         ON listed.id = one.value
@@ -103,8 +108,10 @@ export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
   }
 
   if ("doneBy" in selection) {
+    // Nobody has read these in a list, so an operation that needs that refuses them.
+    const theirs = many.reads ? sql`''` : sql`listed.version`;
     yield* sql`INSERT INTO pakshi_work_items (work_id, thing_id, version, is_listed)
-      SELECT ${id}, i.thing_id, listed.version, listed.id IS NOT NULL
+      SELECT ${id}, i.thing_id, ${theirs}, listed.id IS NOT NULL
       FROM pakshi_work w JOIN pakshi_work_items i ON i.work_id = w.id AND i.state = 'done'
         LEFT JOIN (${found}) listed ON listed.id = i.thing_id
       WHERE w.id = ${selection.doneBy} AND w.staff_id = ${staffId} ORDER BY i.number`;

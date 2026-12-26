@@ -1,8 +1,16 @@
 # Working on this site
 
-This site runs on Pakshi. You haven't seen this framework before, so don't guess its names. Read this page to the end before you write code. It has everything that a normal site needs, shown on one example, a sailing club. For anything more, the guides are in `node_modules/pakshi/docs`, for the installed version.
+This site runs on Pakshi. You haven't seen this framework before, so don't guess its names. Read this page to the end before you write code. It has everything that a normal site needs, shown on one example, a sailing club. For anything more, read the comments in the types in `node_modules/pakshi`.
 
-Before you plan, read `node_modules/pakshi/docs/limits.md`. It says what an owner can ask for and Pakshi doesn't have, such as signing in by phone number or Studio in another language, and what to offer in its place.
+Before you plan, compare the brief with what Pakshi doesn't have, and tell the owner about each line that concerns them:
+
+- Visitors sign in with a code by email, a passkey or Google. There is no phone number, password or text message.
+- Studio is in English and French. Labels and help can be in any language.
+- Only staff write content. What code or visitors write goes into `records()`.
+- Emails are plain paragraphs with links. Pakshi sends no text messages and no WhatsApp.
+- A payment needs an email address. Stripe works with its test cards, and Razorpay and mIPS were never tried with a real account.
+- The shop has one currency and one tax rate.
+- Pakshi runs only on Cloudflare, and makes a new website. It doesn't join one that exists.
 
 ## How a site fits together
 
@@ -443,13 +451,9 @@ Test what would cost the owner money or trust. `local.publish` acts as staff, `l
 
 - `list({ limit: 100 })` brings 100, also if there are more. For all of them use `all()`, and for their number `total: true`.
 - Reads leave private fields out. With `withPrivate: true`, look at `opened`, and return only the fields that the page needs. `site.system` opens everything, so check who is asking first.
-- `site` acts for the visitor. Of the records, `site.data` has only their own. `site.system` acts for the business and reaches everybody's, so check who is asking before a page returns them. In `src/handlers` only `site.system` works.
+- `site` acts for the visitor. Of the records, `site.data` has only their own, and with `moderated` everybody's that staff approved. `site.system` acts for the business and reaches everybody's, so check who is asking before a page returns them. In `src/handlers` only `site.system` works.
 - Give an action to `<ActionForm>` or to `useAction`. Only the form keeps what somebody typed while they sign in, and then goes on by itself.
 - Anybody can call a query and an action with any input, also without your page. Check in `run` who is asking.
 - The page in `returnTo` doesn't prove that somebody paid. The `payment.paid` event and `site.access` do.
 - Show money with `price.text`. `price.minorUnits` is in pence or paise.
 - The pages for signing in and paying are white with black buttons until `pages.look` in `src/site.ts` has the colours and fonts of this site.
-
-## Read when you need more
-
-`node_modules/pakshi/docs/what-to-use.md` has a line for each job, with the guide or the part of a guide that it needs. Open those for the jobs that this page doesn't show, and leave the others. For an error, search the guides for its words. For an exact name, search `reference.md`.

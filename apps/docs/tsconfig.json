@@ -5,10 +5,7 @@
     "declaration": false,
     "declarationMap": false,
     "allowImportingTsExtensions": true,
-    "jsx": "react-jsx",
-    "lib": ["ESNext", "DOM", "DOM.Iterable"],
-    "noUnusedLocals": false,
-    "types": ["node"]
+    "types": []
   },
-  "include": ["blume.config.ts", "scripts", "../../docs/**/meta.ts"]
+  "include": ["blume.config.ts"]
 }

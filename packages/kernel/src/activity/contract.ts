@@ -41,7 +41,7 @@ export const activity = contract("activity", {
              * button did it, that is in it.
              */
             says: Schema.String,
-            /** Such as "shop.mark_sent". */
+            /** Such as "orders.send". */
             operation: Schema.String,
             thing: Schema.NullOr(
               Schema.Struct({
