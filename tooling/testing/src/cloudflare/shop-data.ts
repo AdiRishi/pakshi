@@ -5,9 +5,10 @@ import type { SiteDefinition } from "@repo/definition";
 /** Tables of every kind that a module can have, with enough rows for several pages. */
 export function fillShop(
   sql: DatabaseSync,
-  bucket: Map<string, Uint8Array>,
+  files: Map<string, Uint8Array>,
   people: number,
   definition: SiteDefinition,
+  bucket = "shop-files",
 ) {
   sql.exec(`
     CREATE TABLE pakshi_restores (
@@ -41,8 +42,8 @@ export function fillShop(
   sql
     .prepare("INSERT INTO pakshi_releases VALUES (1, ?, 0, 0, NULL)")
     .run(JSON.stringify(definition));
-  bucket.set("shop-files/files/a", Buffer.from("photo"));
-  bucket.set("shop-files/files/b", Buffer.from("other"));
+  files.set(`${bucket}/files/a`, Buffer.from("photo"));
+  files.set(`${bucket}/files/b`, Buffer.from("other"));
 }
 
 /** What visitors do between two requests of a backup. */
