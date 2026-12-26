@@ -1,6 +1,7 @@
 import { readerOf } from "@repo/definition/texts";
 
 import { forStaff } from "../texts/index.ts";
+import { rewriter } from "./html-rewriter.ts";
 
 /** The draft of an entry that staff look at. */
 export interface Draft {
@@ -43,20 +44,21 @@ const tellStudio = `<script>(() => {
 })()</script>`;
 
 /** Adds the bar in the language that the page says it is in, once the whole page has gone by. */
-function addBar(draft: Draft | null) {
-  const decoder = new TextDecoder();
-  let start = "";
-  return new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, page) {
-      if (!start.includes("<body")) start += decoder.decode(chunk, { stream: true });
-      page.enqueue(chunk);
-    },
-    flush(page) {
-      const [, language = ""] = /<html[^>]*\slang=["']?([\w-]+)/iu.exec(start) ?? [];
-      const bar = barIn(language.toLowerCase(), draft);
-      page.enqueue(new TextEncoder().encode(draft ? bar + tellStudio : bar));
-    },
-  });
+function withBar(page: Response, draft: Draft | null) {
+  let language = "";
+  return rewriter()
+    .on("html", {
+      element(html) {
+        language = html.getAttribute("lang") ?? "";
+      },
+    })
+    .onDocument({
+      end(end) {
+        const bar = barIn(language.toLowerCase(), draft);
+        end.append(draft ? bar + tellStudio : bar, { html: true });
+      },
+    })
+    .transform(page);
 }
 
 /**
@@ -66,8 +68,7 @@ function addBar(draft: Draft | null) {
  */
 export function asPreview(response: Response, draft: Draft | null) {
   const isPage = response.headers.get("Content-Type")?.includes("text/html") === true;
-  const body = isPage && response.body ? response.body.pipeThrough(addBar(draft)) : response.body;
-  const shown = new Response(body, response);
+  const shown = isPage ? withBar(response, draft) : new Response(response.body, response);
   shown.headers.set("Cache-Control", "private, no-store");
   shown.headers.set("X-Robots-Tag", "noindex");
   shown.headers.delete("ETag");

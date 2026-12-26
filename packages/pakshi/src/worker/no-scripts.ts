@@ -1,13 +1,4 @@
-interface RewrittenElement {
-  remove(): void;
-  onEndTag(handler: () => void): void;
-}
-/** Cloudflare's own class, which changes a page while it goes by. */
-declare const HTMLRewriter: new () => HtmlRewriter;
-interface HtmlRewriter {
-  on(selector: string, handlers: { element(element: RewrittenElement): void }): HtmlRewriter;
-  transform(response: Response): Response;
-}
+import { rewriter } from "./html-rewriter.ts";
 
 /**
  * Takes out what TanStack Start adds to a page even without `<Scripts />`: links that load the site's
@@ -15,7 +6,7 @@ interface HtmlRewriter {
  */
 export function withoutScripts(page: Response) {
   let ended = false;
-  return new HTMLRewriter()
+  return rewriter()
     .on('link[rel="modulepreload"]', { element: (link) => link.remove() })
     .on("html", {
       element: (html) =>
