@@ -531,6 +531,27 @@ it("publishes a colleague's change only after somebody has looked at it", async 
   await expect(page.getByText("It's online")).toBeVisible();
 });
 
+it("replaces a picture wherever the website shows it", async () => {
+  const id = await addFair();
+  const page = await openStudio();
+  await openPage(page, "Website", "Pictures and files");
+  await page.getByRole("list", { name: "Pictures and files" }).getByRole("link").first().click();
+  await expect(page.getByRole("link", { name: "Spring fair" })).toBeVisible();
+  const before = await staff.call("content.open", { collection: "articles", id });
+  await page.getByRole("button", { name: "Replace everywhere" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.locator("input[type=file]").setInputFiles({
+    name: "tent.png",
+    mimeType: "image/png",
+    buffer: picture,
+  });
+  await dialog.getByRole("button", { name: /^Replace it on/u }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "tent.png" })).toBeVisible();
+  const after = await staff.call("content.open", { collection: "articles", id });
+  expect(JSON.stringify(after.languages[0]?.values["photo"])).toContain("tent.png");
+  expect(after.state?.revision).toBe(before.state?.revision);
+});
+
 it("makes a role for a weekend, and invites a colleague to it", async () => {
   const owner = await openStudio();
   await openPage(owner, "Settings");

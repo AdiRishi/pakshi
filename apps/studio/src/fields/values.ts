@@ -21,6 +21,7 @@ const readImageValue = reader(
       alt: z._default(z.string(), ""),
       width: z._default(z.number(), 0),
       height: z._default(z.number(), 0),
+      focus: z._default(z.object({ x: z.number(), y: z.number() }), { x: 0.5, y: 0.5 }),
     }),
   }),
 );

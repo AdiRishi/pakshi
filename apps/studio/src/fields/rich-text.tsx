@@ -49,7 +49,7 @@ import { useWords } from "../i18n/words.ts";
 import { applyChange } from "./change.ts";
 import { FieldList, useOwn, type EditProps } from "./edit.tsx";
 import { useEditing, useProblem } from "./editing.ts";
-import { changeImage, Picture } from "./files.tsx";
+import { changeImage, Picture, useLibraryIn } from "./files.tsx";
 import { completeAddress } from "./links.ts";
 import { readImage, readObject, readRichText, readText, startingValues } from "./values.ts";
 import { words } from "./words.ts";
@@ -470,6 +470,7 @@ function usePartPath({ editor, getPos }: NodeViewProps) {
 function PictureView(view: NodeViewProps) {
   const { t } = useTranslation();
   const { readOnly } = useEditing();
+  const library = useLibraryIn(use(Text));
   const error = useProblem(usePartPath(view));
   return (
     <PartFrame title={t("fields.picture")} view={view}>
@@ -477,6 +478,7 @@ function PictureView(view: NodeViewProps) {
         <Picture
           image={readImage(view.node.attrs.image)}
           readOnly={readOnly}
+          library={library}
           onChange={(change) => changeAttribute(view, "image", changeImage(change))}
         />
         {error !== undefined && <p className="text-destructive mt-1.5 text-xs">{error}</p>}

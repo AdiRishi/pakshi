@@ -8,6 +8,7 @@ import { Button } from "../components/button.tsx";
 import { TextField } from "../components/field.tsx";
 import { useExplain } from "../errors.ts";
 import { formatBytes } from "../format/bytes.ts";
+import { FromLibrary } from "../media/from-library.tsx";
 import { useClock } from "../shell/site.ts";
 import { useFrame, type EditProps } from "./edit.tsx";
 import { useEditing } from "./editing.ts";
@@ -27,10 +28,12 @@ interface DropProps {
   children?: ReactNode;
   /** Takes away what is there. */
   remove?: ReactNode;
+  /** Chooses what the library has already. */
+  library?: ReactNode;
 }
 
 /** A place to drop a file on, or to choose one. */
-export function Drop({ accept, action, hint, icon, upload, children, remove }: DropProps) {
+export function Drop({ accept, action, hint, icon, upload, children, remove, library }: DropProps) {
   const { t, i18n } = useTranslation();
   const explain = useExplain();
   const input = useRef<HTMLInputElement>(null);
@@ -65,6 +68,7 @@ export function Drop({ accept, action, hint, icon, upload, children, remove }: D
             <Button icon={icon} onClick={() => input.current?.click()}>
               {action}
             </Button>
+            {library}
             {children ? remove : <p className="text-muted-foreground text-sm">{hint}</p>}
           </>
         ) : (
@@ -110,10 +114,13 @@ export function Drop({ accept, action, hint, icon, upload, children, remove }: D
 export function Picture({
   image,
   readOnly,
+  library,
   onChange,
 }: {
   image: StoredImage | undefined;
   readOnly: boolean;
+  /** Offers the library, whose descriptions are in this language. `null` for a private picture. */
+  library: string | null;
   /** Gets how to make the picture from the one that is there by then. */
   onChange: (change: (now: StoredImage | undefined) => StoredImage | null) => void;
 }) {
@@ -125,6 +132,7 @@ export function Picture({
       width: file.width,
       height: file.height,
       alt: "",
+      focus: { x: 0.5, y: 0.5 },
     })),
   );
   if (!image && readOnly) return <p className="text-muted-foreground">{t("fields.nothing")}</p>;
@@ -137,6 +145,16 @@ export function Picture({
           hint={t("files.dropPicture")}
           icon={<ImagePlus aria-hidden />}
           upload={upload}
+          library={
+            library !== null && (
+              <FromLibrary
+                kind="picture"
+                onPick={({ id, url, width, height, focus, alt }) =>
+                  onChange(() => ({ id, url, width, height, focus, alt: alt[library] ?? "" }))
+                }
+              />
+            )
+          }
           remove={
             <Button
               variant="quiet"
@@ -179,13 +197,21 @@ export const changeImage =
     return image && { $image: { ...image } };
   };
 
+/** The language of the library's descriptions, for a field whose files visitors may see. */
+export function useLibraryIn({ field }: Pick<EditProps, "field">) {
+  const { area, language } = useEditing();
+  return area === "content" && !("private" in field && field.private) ? language : null;
+}
+
 export function ImageField(props: EditProps<"image">) {
   const { readOnly } = useEditing();
+  const library = useLibraryIn(props);
   return (
     <Group {...useFrame(props)}>
       <Picture
         image={readImage(props.value)}
         readOnly={readOnly}
+        library={library}
         onChange={(change) => props.onChange(changeImage(change))}
       />
     </Group>
@@ -198,6 +224,7 @@ export function FileField(props: EditProps<"file">) {
   const { locale } = useClock();
   const { types, maxMb } = props.field;
   const file = readFile(props.value);
+  const library = useLibraryIn(props);
   const upload = useUpload(
     { image: false, types: types ?? null, maxMb: maxMb ?? null },
     ({ id, url, name, type, bytes }) => props.onChange({ $stored: { id, url, name, type, bytes } }),
@@ -214,6 +241,19 @@ export function FileField(props: EditProps<"file">) {
         }
         icon={<Upload aria-hidden />}
         upload={upload}
+        library={
+          library !== null && (
+            <FromLibrary
+              kind="all"
+              fits={({ type, bytes }) =>
+                (types?.includes(type) ?? true) && bytes <= (maxMb ?? Infinity) * 1024 * 1024
+              }
+              onPick={({ id, url, name, type, bytes }) =>
+                props.onChange({ $stored: { id, url, name, type, bytes } })
+              }
+            />
+          )
+        }
       >
         {file && (
           <div className="bg-wash flex items-center gap-3 rounded-xl px-4 py-2">
