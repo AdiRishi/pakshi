@@ -1,6 +1,8 @@
 export {
   isPlainLocalhost,
+  type NewCookie,
   readVisitorCookie,
+  writeCookie,
   visitorCookieName,
   type VisitorCookie,
   cameFromHeader,

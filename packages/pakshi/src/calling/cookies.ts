@@ -1,4 +1,4 @@
-import { isPlainLocalhost, readVisitorCookie, visitorCookieName } from "@repo/definition/wire";
+import { readVisitorCookie, writeCookie } from "@repo/definition/wire";
 
 import { type Context, originOf, type Visitor } from "./context.ts";
 
@@ -48,13 +48,13 @@ export function leaveCookies(context: Context, response: Response) {
   const all = [...guest, ...newCookies];
   if (!all.length) return response;
   const address = new URL(originOf(context));
-  const secure = isPlainLocalhost(address) ? "" : "; Secure";
   // The answer to a redirect can't be changed, but its copy can.
   const answer = new Response(response.body, response);
   if (newCookies.length) answer.headers.set("Cache-Control", "no-store");
-  const write = ({ kept, value, seconds }: NewCookie) =>
-    `${visitorCookieName(kept, address)}=${value ?? ""}; Max-Age=${value === null ? 0 : seconds}; Path=/; HttpOnly; SameSite=Lax${secure}`;
   for (const cookie of all)
-    answer.headers.append("Set-Cookie", typeof cookie === "string" ? cookie : write(cookie));
+    answer.headers.append(
+      "Set-Cookie",
+      typeof cookie === "string" ? cookie : writeCookie(cookie, address),
+    );
   return answer;
 }
