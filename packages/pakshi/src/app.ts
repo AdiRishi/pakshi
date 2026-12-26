@@ -10,7 +10,7 @@ import { leaveCookies } from "./calling/cookies.ts";
 import { joinSite, type SiteBindings, type SiteParts } from "./worker/join-site.ts";
 import { beginWork, tellFailure, tellRequest, type Work } from "./worker/log.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
-import { answerPostedForm, isPostedForm } from "./worker/posted-form.ts";
+import { answerPostedForm, postedAction } from "./worker/posted-form.ts";
 import { asPreview } from "./worker/preview.ts";
 import { leadToOwnPages, movedTo } from "./worker/redirects.ts";
 
@@ -39,6 +39,9 @@ const withoutRequest = ["scheduled", "queue", "email", "tail", "trace"] as const
 
 /** Vite and Wrangler write it into the code. A build can have any other name for where it is made. */
 const isOnline = process.env.NODE_ENV !== "development";
+
+/** In milliseconds. So long a page of the app waits for something that it didn't ask for. */
+const patience = 1500;
 
 const isPlainPage = (response: Response) =>
   response.headers.get("Content-Type")?.includes("text/html") === true;
@@ -75,15 +78,23 @@ interface AppWorker {
 export function joinApp({ address, ...parts }: AppParts): AppWorker {
   const joined = joinSite(parts);
   const { ask } = joined;
+  const { serverFunctions } = parts;
   const isPlace = placesOf(joined.definition);
 
-  /** The app goes on without what Pakshi would have added to its page. */
+  /** The app goes on without what Pakshi would have added to its page, also if that takes too long. */
   async function orElse<Result>(work: Work, question: () => Promise<Result>, other: Result) {
+    let clock: ReturnType<typeof setTimeout> | undefined;
+    const tooLong = new Promise<never>((_, reject) => {
+      const late = () => reject(new Error(`Pakshi gave no answer within ${patience} ms.`));
+      clock = setTimeout(late, patience);
+    });
     try {
-      return await question();
+      return await Promise.race([question(), tooLong]);
     } catch (error) {
       tellFailure("A page goes on without Pakshi", work, {}, error, "warn");
       return other;
+    } finally {
+      clearTimeout(clock);
     }
   }
 
@@ -109,12 +120,14 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
         throw thrown;
       }
     };
-    const answered = await (isPostedForm(request)
-      ? answerPostedForm(request, visit, toApp)
-      : toApp(request));
+    const action = postedAction(request, serverFunctions);
+    const answered = await (action === null
+      ? toApp(request)
+      : answerPostedForm(request, action, visit, toApp));
     // A socket can't be copied.
     if (answered.status === 101) return answered;
-    const response = await leadToOwnPages(request, answered);
+    const response =
+      serverFunctions === undefined ? answered : await leadToOwnPages(request, answered);
     const moved = response.status === 404 ? await findMoved(request, visit) : null;
     if (moved) return movedTo(moved);
     const finished = visit.hasNoScripts ? withoutScripts(response) : response;

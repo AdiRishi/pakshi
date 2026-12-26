@@ -24,7 +24,7 @@ import { wayBack } from "../react/way-back.ts";
 import { introduce, runtimeIn } from "./introduce.ts";
 import { beginWork, tellFailure, type Work } from "./log.ts";
 import { isPage, languagesReadBy, pageOf } from "./page.ts";
-import { isPostedForm, pageOfForm } from "./posted-form.ts";
+import { pageOfForm, postedAction } from "./posted-form.ts";
 import type { Draft } from "./preview.ts";
 import { questionsFor, thanksOn } from "./questions.ts";
 import { runWorkflow } from "./run-workflow.ts";
@@ -47,6 +47,8 @@ export interface SiteParts {
   readonly texts?: FilesOfTexts;
   /** What its stylesheet says, for emails. */
   readonly look?: SiteLook;
+  /** What the addresses of TanStack Start's server functions begin with. An app can be without it. */
+  readonly serverFunctions?: string | undefined;
 }
 
 /** What somebody sees who opens a page. */
@@ -56,7 +58,7 @@ interface Opened {
 }
 
 /** What the site's Worker does for Pakshi, whoever answers for the pages. */
-export function joinSite({ site, texts, look }: SiteParts) {
+export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
   const { definition, registry } = partsOfSite(site, texts, look);
   const release = introduce(definition);
   const own = { extension: null, signInPath: signInPath(definition) };
@@ -144,8 +146,13 @@ export function joinSite({ site, texts, look }: SiteParts) {
       const { pathname } = new URL(request.url);
       if (pathname !== "/pakshi/handle" && pathname !== "/pakshi/definition")
         return release.ask(env, new Request(request), work);
-      if (!(await isFromRuntime(request, env, work, caller)))
-        return new Response("Not found", { status: 404 });
+      const isTrue = await isFromRuntime(request, env, work, caller);
+      if (!isTrue)
+        return new Response("Not found", {
+          status: 404,
+          // For the server on a developer's computer, which then knows that another one is at the binding.
+          ...(isTrue === false && { headers: { [localProofHeader]: "false" } }),
+        });
       return pathname === "/pakshi/definition"
         ? new Response(release.text, { headers: { "Content-Type": "application/json" } })
         : Response.json(await handle(request, contextFor(request, env, work)));
@@ -160,7 +167,8 @@ export function joinSite({ site, texts, look }: SiteParts) {
           ? null
           : await runIn({ ...context, visitor: visiting }, () => ask("data.preview", {}));
       const visitor = { ...visiting, preview: draft && visiting.preview };
-      const asked = isPostedForm(request) ? pageOfForm(request) : request;
+      const isForm = postedAction(request, serverFunctions) !== null;
+      const asked = isForm ? pageOfForm(request) : request;
       const [questions, thanks] = await runIn({ ...context, visitor }, () =>
         Promise.all([questionsFor(asked, definition, ask), thanksOn(asked, definition, ask)]),
       );
@@ -183,6 +191,7 @@ export function joinSite({ site, texts, look }: SiteParts) {
 /**
  * Cloudflare says it with the `props` of the binding. A server on a developer's computer loses them, so
  * there the site asks its Runtime whether this is a request of its own. One online never says yes.
+ * `null` if nobody said either.
  */
 async function isFromRuntime(
   { headers }: Request,
@@ -192,12 +201,13 @@ async function isFromRuntime(
 ) {
   if (from === "pakshi") return true;
   const proof = headers.get(localProofHeader);
-  if (isOnline || proof === null) return false;
+  if (isOnline || proof === null) return null;
   const answer = await runtimeIn(env).fetch(
     new Request(new URL(isTruePath, "https://runtime"), { headers: { [localProofHeader]: proof } }),
   );
   await answer.body?.cancel();
-  return answer.headers.get(localProofHeader) === "true";
+  const said = answer.headers.get(localProofHeader);
+  return said === null ? null : said === "true";
 }
 
 function findText(env: SiteBindings, name: string) {

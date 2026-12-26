@@ -12,7 +12,7 @@ import { leaveCookies } from "./calling/cookies.ts";
 import { joinSite, type SiteBindings, type SiteParts } from "./worker/join-site.ts";
 import { beginWork, catchPageErrors, tellRequest, type Work } from "./worker/log.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
-import { answerPostedForm, isPostedForm } from "./worker/posted-form.ts";
+import { answerPostedForm, postedAction } from "./worker/posted-form.ts";
 import { asPreview } from "./worker/preview.ts";
 import { leadToOwnPages, movedTo } from "./worker/redirects.ts";
 
@@ -50,9 +50,10 @@ export function createSiteWorker({ handler, ...parts }: SiteWorker) {
 
     const { visit, draft } = await joined.open(request, joined.contextFor(request, env, work));
     const toSite = (one: Request) => runIn(visit, () => handler.fetch(one));
-    const answered = await (isPostedForm(request)
-      ? answerPostedForm(request, visit, toSite)
-      : toSite(request));
+    const action = postedAction(request, parts.serverFunctions);
+    const answered = await (action === null
+      ? toSite(request)
+      : answerPostedForm(request, action, visit, toSite));
     const response = await leadToOwnPages(request, answered);
     const isThere = async (page: URL) => (await toSite(new Request(page, request))).status !== 404;
     const isRead = request.method === "GET" || request.method === "HEAD";

@@ -138,6 +138,7 @@ interface Stage {
   readonly handler: Fetcher;
   /** What `src/texts` holds. */
   readonly texts: FilesOfTexts;
+  readonly serverFunctions: string;
   /** From TanStack Start. Only inside of it, `getRequestHeader` and the like find the request. */
   readonly createServerEntry: (entry: Fetcher) => Fetcher;
   readonly bindings: SiteBindings & {
@@ -201,7 +202,12 @@ export async function startTestSite<S extends AnySite>(
   const runs = new WorkflowRuns(stage.bindings.WORKFLOWS);
   const hasWorkflows = definition.handlers.workflows.length > 0;
   const bindings = { ...stage.bindings, ...Object.fromEntries(secrets), WORKFLOWS: runs.binding };
-  const worker = createSiteWorker({ site, handler: stage.handler, texts: stage.texts });
+  const worker = createSiteWorker({
+    site,
+    handler: stage.handler,
+    texts: stage.texts,
+    serverFunctions: stage.serverFunctions,
+  });
   stage.site = {
     fetch: (request, caller) => worker.fetch(request, bindings, caller),
     runWorkflow: (event, step) =>

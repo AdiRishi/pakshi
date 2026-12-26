@@ -1,4 +1,4 @@
-import { glob, readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 
 import type { SiteDefinition } from "@repo/definition";
@@ -12,6 +12,7 @@ import { buildAddedModules, definitionOf } from "./added-modules.ts";
 import { builtWorker } from "./built.ts";
 import { textsOfRuntime } from "./bundled-runtime.ts";
 import { nameWorker } from "./name-worker.ts";
+import { textsOfApp } from "./register.ts";
 
 /** Stops for a sentence of the site that can't be used, and warns of what a language doesn't have. */
 async function checkWords(definition: SiteDefinition, warn: (line: string) => void) {
@@ -22,9 +23,9 @@ async function checkWords(definition: SiteDefinition, warn: (line: string) => vo
 }
 
 async function readTexts(root: string) {
-  const files = await Array.fromAsync(glob("src/texts/*.json", { cwd: root }));
+  const files = await textsOfApp(root);
   const read = async (file: string) =>
-    [basename(file, ".json"), JSON.parse(await readFile(join(root, file), "utf8"))] as const;
+    [basename(file, ".json"), JSON.parse(await readFile(join(root, "src", file), "utf8"))] as const;
   return Object.fromEntries(await Promise.all(files.map(read)));
 }
 

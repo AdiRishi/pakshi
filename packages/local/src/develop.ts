@@ -1,11 +1,11 @@
 import { readFile, writeFile } from "node:fs/promises";
-import type { ServerResponse } from "node:http";
+import { get, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { SiteDefinition } from "@repo/definition";
 import { menusWithoutLanguage } from "@repo/definition/check";
-import { noAddedModules } from "@repo/definition/hosting";
+import { localProofHeader, noAddedModules } from "@repo/definition/hosting";
 import { untranslatedTexts } from "@repo/definition/texts";
 import type { OutgoingEmail } from "@repo/definition/wire";
 import type { Connect, EnvironmentModuleNode, HotPayload, ViteDevServer } from "vite";
@@ -119,6 +119,25 @@ const oldestPlugin = "1.67";
 const notJoined = (runtime: string) =>
   `The app doesn't answer for Pakshi yet. Three things have to be there. The file of its Worker exports withPakshi({ fetch }), with withPakshi of "./pakshi.gen". The Worker has the binding PAKSHI to the service "${runtime}". And @cloudflare/vite-plugin is ${oldestPlugin} or newer.`;
 
+const notHere = `NODE_ENV is "${process.env.NODE_ENV}" here. The app then takes itself for one online, and lets no local Runtime in. Start it without NODE_ENV, or with "development".`;
+const anotherCopy =
+  "Another copy of this app runs on this computer already, and this one would read and change its data. Cloudflare's tools find a Worker only by its name. Stop the other one first.";
+
+const swallowed = `Cloudflare answers a visit to a page below /pakshi/ with the app's own index.html, because of not_found_handling. So nobody could sign in or pay there. Let the Worker answer first, in the "assets" of its configuration, and name every address there that your Worker answers today:
+  "run_worker_first": ["/pakshi/*", "/api/*"]
+Without the others, they would get index.html too.`;
+
+/** Opens the definition as a browser opens a page. `fetch` can't say that it does. */
+async function opensInBrowser(address: string, proof: LocalRuntime["proof"]) {
+  const { promise, resolve, reject } = Promise.withResolvers<string>();
+  const headers = { ...proof, Accept: "text/html", "Sec-Fetch-Mode": "navigate" };
+  get(new URL("/pakshi/definition", address), { headers }, (answer) => {
+    answer.resume();
+    resolve(answer.headers["content-type"] ?? "");
+  }).on("error", reject);
+  return !(await promise).startsWith("text/html");
+}
+
 const describeEmail = ({ to, subject, text, attachments }: OutgoingEmail) =>
   `Email to ${to}\n  Subject: ${subject}\n${attachments.map(({ name }) => `  Attached: ${name}\n`).join("")}\n${text.replaceAll(/^(?=.)/gmu, "  ")}\n`;
 
@@ -127,6 +146,7 @@ const describeEmail = ({ to, subject, text, attachments }: OutgoingEmail) =>
  * that are due. The site's definition is read again after every change.
  */
 export async function develop(server: ViteDevServer, options: Options) {
+  if (options.isApp && process.env.NODE_ENV !== "development") throw new Error(notHere);
   const { logger } = server.config;
   const { client } = server.environments;
   /** Where the site's code runs. An app can call it as it likes. */
@@ -155,7 +175,10 @@ export async function develop(server: ViteDevServer, options: Options) {
       headers: development.runtime.proof,
     });
     const text = await response.text();
-    if (options.isApp && response.status === 404) throw new Error(notJoined(options.name));
+    if (options.isApp && response.status === 404)
+      throw new Error(
+        response.headers.get(localProofHeader) === "false" ? anotherCopy : notJoined(options.name),
+      );
     // Vite shows the error itself while the site can't start.
     if (!response.ok) return;
     const definition: SiteDefinition = JSON.parse(text);
@@ -315,6 +338,11 @@ export async function develop(server: ViteDevServer, options: Options) {
     await writeKey(development.runtime);
     loaded = useDefinition();
     await waitForChanges();
+    if (refusal?.startsWith(anotherCopy)) throw new Error(anotherCopy);
+    if (options.isApp && development.definition) {
+      const { address, runtime } = development;
+      if (!(await opensInBrowser(address, runtime.proof))) logger.warn(swallowed);
+    }
     if (options.isApp) printStudio();
     clock = setInterval(() => {
       settling ??= attempt(settle).finally(() => {

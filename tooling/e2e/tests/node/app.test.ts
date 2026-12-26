@@ -118,8 +118,9 @@ async function openBuiltApp(answer: (request: Request) => Promise<Response>) {
   onTestFinished(() => miniflare.dispose());
   await miniflare.ready;
   const runtime = await miniflare.getWorker("runtime");
-  const open = async (path: string, headers = {}) => {
+  const open = async (path: string, { method = "GET", headers = {} } = {}) => {
     const answered = await miniflare.dispatchFetch(`https://tidewater.example${path}`, {
+      method,
       headers,
       redirect: "manual",
     });
@@ -132,9 +133,10 @@ async function openBuiltApp(answer: (request: Request) => Promise<Response>) {
 }
 
 it("leaves an app online as it is while Pakshi is down, and lets only the Runtime in", async () => {
-  let isDown = true;
+  let runtime: "is down" | "hangs" | "works" = "is down";
   const { open, openAsRuntime } = await openBuiltApp(async ({ url, headers }) => {
-    if (isDown) throw new Error("The Runtime is down");
+    if (runtime === "is down") throw new Error("The Runtime is down");
+    if (runtime === "hangs") await new Promise(() => {});
     // One that says yes to everything, which the Runtime online doesn't.
     const says = { "Pakshi-Local": headers.get("Pakshi-Local") === null ? "" : "true" };
     return Response.json({ ok: url.endsWith("/call") ? "/blog/tides" : null }, { headers: says });
@@ -146,11 +148,29 @@ it("leaves an app online as it is while Pakshi is down, and lets only the Runtim
   expect((await open("/blog/old-tides")).status).toBe(404);
   expect(await openAsRuntime("/pakshi/definition")).toMatchObject({ name: "Tidewater Studio" });
 
-  isDown = false;
+  // Whatever stands before the Worker, such as Cloudflare Access, sees the path of the address.
+  for (const other of [
+    "/visits",
+    "/_serverFn/../visits",
+    "/_serverFn/%2e%2e/visits",
+    "//evil.example/_serverFn/",
+  ]) {
+    const path = `/greeting?pakshi-action=${encodeURIComponent(other)}`;
+    expect((await open(path, { method: "POST" })).text).toBe("The app's own greeting");
+  }
+
+  runtime = "hangs";
+  const began = Date.now();
+  expect((await open("/blog/old-tides")).status).toBe(404);
+  expect(Date.now() - began).toBeLessThan(5_000);
+
+  runtime = "works";
   expect(await open("/blog/old-tides")).toMatchObject({
     status: 301,
     location: "https://tidewater.example/blog/tides",
   });
   expect((await open("/nothing")).status).toBe(404);
-  expect((await open("/pakshi/definition", { "Pakshi-Local": "true" })).status).toBe(404);
+  expect((await open("/pakshi/definition", { headers: { "Pakshi-Local": "true" } })).status).toBe(
+    404,
+  );
 }, 60_000);

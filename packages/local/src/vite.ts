@@ -18,7 +18,7 @@ import { checkPagesWithoutScripts } from "./check-pages.ts";
 import { checkApp, describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
 import { handlerFiles, handlerFilesGlob } from "./handler-files.ts";
-import { hasOwnCloudflare, pluginsIn } from "./installed-plugins.ts";
+import { hasOwnCloudflare, hasTanStack, pluginsIn } from "./installed-plugins.ts";
 import { readLook } from "./look.ts";
 import { readOwnSite } from "./own-site.ts";
 import { pageFunctions } from "./page-functions.ts";
@@ -79,7 +79,8 @@ import look from "${lookOfSite}";
 import.meta.glob("${handlerFilesGlob}", { eager: true });
 const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "default" });
 
-export const worker = createSiteWorker({ site, handler, texts, look });
+const serverFunctions = process.env.TSS_SERVER_FN_BASE;
+export const worker = createSiteWorker({ site, handler, texts, look, serverFunctions });
 `;
 
 /**
@@ -170,6 +171,9 @@ export function pakshi(): PluginOption {
   let isApp = false;
   let siteChanged: ((modules: readonly EnvironmentModuleNode[]) => void) | undefined;
   let root = process.cwd();
+  let hasServerFunctions = false;
+  const writeOfApp = async () =>
+    registerApp(root, { look: (await readLook(root)).look, hasServerFunctions });
   /** What TanStack's names stand for, which Vite puts in their place before it asks anybody. */
   let entries = new Map<string, string>();
   // Two projects that run at the same time must not find each other's Runtime.
@@ -201,10 +205,13 @@ export function pakshi(): PluginOption {
     async configResolved(config) {
       if (/^\/./u.test(config.base))
         throw new Error(
-          `A Pakshi site begins at the root of its address, so its pages can't all be below "${config.base}". Take base out of vite.config.ts.`,
+          isApp
+            ? `This app has all of its pages below "${config.base}", and Pakshi doesn't work in such an app yet.`
+            : `A Pakshi site begins at the root of its address, so its pages can't all be below "${config.base}". Take base out of vite.config.ts.`,
         );
       root = config.root;
-      if (isApp) await registerApp(root, (await readLook(root)).look);
+      hasServerFunctions = hasTanStack(config);
+      if (isApp) await writeOfApp();
       else await registerSite(root);
       entries = new Map(
         [routerEntry, ...between.keys()].flatMap((name) => [
@@ -273,7 +280,7 @@ export function pakshi(): PluginOption {
         secrets: isApp ? null : new Set(secrets.keys()),
         isApp,
       });
-      if (isApp) followFiles(server, root);
+      if (isApp) followFiles(server, root, writeOfApp);
       siteChanged = development.siteChanged;
       return () => {
         server.middlewares.use((request, response, goOn) => {
@@ -372,15 +379,13 @@ function isPartOf(file: string, modules: readonly EnvironmentModuleNode[]) {
 }
 
 /** `src/pakshi.gen.ts` names files, and has the colours of the stylesheets in it. */
-function followFiles({ watcher, config }: ViteDevServer, root: string) {
+function followFiles({ watcher, config }: ViteDevServer, root: string, write: () => Promise<void>) {
   const src = `${normalizePath(root)}/src/`;
   const update = (path: string) => {
     const file = normalizePath(path);
     const isNamed = file.startsWith(`${src}handlers/`) || file.startsWith(`${src}texts/`);
     if (!isNamed && !(file.startsWith(src) && file.endsWith(".css"))) return;
-    readLook(root)
-      .then(({ look }) => registerApp(root, look))
-      .catch((error: Error) => config.logger.error(`Pakshi: ${error.message}`));
+    write().catch((error: Error) => config.logger.error(`Pakshi: ${error.message}`));
   };
   for (const event of ["add", "unlink", "change"] as const) watcher.on(event, update);
 }
