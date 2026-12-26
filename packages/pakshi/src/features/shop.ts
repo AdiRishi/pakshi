@@ -20,6 +20,7 @@ import type { SiteDefinition, Language } from "../definition/site-definition.ts"
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import { languageOf, type Scope } from "../scope.ts";
+import { stockClient, type Stock } from "./stock.ts";
 
 export type ProductFields<S extends SiteDefinition> = S["shop"] extends {
   fields: infer F extends Fields;
@@ -286,6 +287,7 @@ export interface ParcelReport {
 }
 /** For the business. */
 export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
+  readonly stock: Stock;
   readonly orders: {
     /** Any order. */
     get(which: { readonly id: string }): Promise<Order | null>;
@@ -390,6 +392,7 @@ export function shopClient(scope: Scope) {
       await ask("orders.all", { status: status ?? null, ...listing }),
     );
   return {
+    stock: stockClient(scope),
     products: {
       get: async (
         which: { readonly slug: string } | { readonly id: string },

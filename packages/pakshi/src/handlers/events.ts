@@ -20,6 +20,7 @@ import {
   type SubscriptionOf,
 } from "../features/payments.ts";
 import type { Order } from "../features/shop.ts";
+import type { StockChange } from "../features/stock.ts";
 import { ownName, recordCollections, type Scope } from "../scope.ts";
 
 type ContentNames<D> = {
@@ -121,7 +122,11 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
         }
       : {}) &
     (S["shop"] extends object
-      ? { "order.paid": { readonly order: Order }; "order.cancelled": { readonly order: Order } }
+      ? {
+          "stock.changed": StockChange;
+          "order.paid": { readonly order: Order };
+          "order.cancelled": { readonly order: Order };
+        }
       : {}) &
     OwnEvents<S["events"]> &
     ExtensionEvents<S["extensions"]>
@@ -148,6 +153,7 @@ export interface NeedsFeature {
   "subscription.payment_failed": "payments";
   "subscription.cancelled": "payments";
   "subscription.ended": "payments";
+  "stock.changed": "shop";
   "order.paid": "shop";
   "order.cancelled": "shop";
 }

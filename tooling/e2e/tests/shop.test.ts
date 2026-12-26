@@ -20,6 +20,11 @@ const site = defineSite({
     fields: { care: field.text({ optional: true, label: "Care instructions" }) },
   },
 });
+const movements: { variant: string; reason: string; units: number }[] = [];
+site.on("stock.changed", {
+  name: "Update the till",
+  run: ({ variant, reason, units }) => void movements.push({ variant, reason, units }),
+});
 const paid: string[] = [];
 site.on("order.paid", {
   name: "Note the order",
@@ -209,4 +214,48 @@ it("sells the last one once, at the price that the buyer saw", async () => {
     );
   });
   expect((await local.emails()).at(-1)?.text).toContain("https://post.example/BC2");
+});
+
+it("records a till sale once and applies the same shelf limits as Studio", async () => {
+  const {
+    id,
+    variantIds: [variant = ""],
+  } = await local.shop.addProduct({
+    title: "Shetland scarf",
+    variants: [{ sku: "SHET", price: pounds(30), stock: 3 }],
+  });
+  const stock = site.system.shop.stock;
+  await (
+    await local.visitor()
+  ).run(async () => {
+    expect(await stock.list({ search: "SHET", limit: 5, total: true })).toMatchObject({
+      items: [{ variant, onShelf: 3, sku: "SHET" }],
+      total: 1,
+    });
+    await stock.count({ once: "shelf", changes: [{ product: id, variant, from: 3, to: 4 }] });
+    const delivery = { once: "delivery", things: [{ variant, units: 2 }] };
+    await stock.receive(delivery);
+    await stock.receive(delivery);
+    const sale = { once: "till-1", things: [{ variant, units: 7 }] };
+    await expect(stock.takeOut({ ...sale, reason: "lost" })).rejects.toMatchObject({
+      code: "condition",
+    });
+    await stock.takeOut({ ...sale, reason: "sold" });
+    await stock.takeOut({ ...sale, reason: "sold" });
+    await expect(stock.receive(sale)).rejects.toMatchObject({ code: "condition" });
+    expect(await stock.of({ products: [id] })).toMatchObject([{ onShelf: -1, free: -1 }]);
+    expect(await stock.history({ variant })).toMatchObject({
+      items: [
+        { reason: "sold", units: -7, by: null, at: expect.any(Date) },
+        { reason: "received", units: 2 },
+        { reason: "counted", units: 1 },
+        { reason: "counted", units: 3 },
+      ],
+      nextCursor: null,
+    });
+  });
+  await local.advance("1 minute");
+  expect(movements.filter((one) => one.variant === variant && one.reason === "sold")).toEqual([
+    { variant, reason: "sold", units: -7 },
+  ]);
 });
