@@ -133,5 +133,8 @@ export const dataMigrations: Migrations = [
     /* How many records a collection still has beyond its `retain`, and why the first one stayed. */
     `CREATE TABLE pakshi_kept_longer (
       collection TEXT PRIMARY KEY, count INTEGER NOT NULL, why TEXT NOT NULL) STRICT`,
+    /* The events that the site's code sends a single time. "key" is a hash, because the site can name
+       an event after a person. */
+    `CREATE TABLE pakshi_events_once (key TEXT PRIMARY KEY) STRICT, WITHOUT ROWID`,
   ],
 ];

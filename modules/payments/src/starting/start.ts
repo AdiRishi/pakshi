@@ -3,7 +3,7 @@ import { Accounts } from "@repo/accounts";
 import { inEnglish } from "@repo/definition/texts";
 import { newSecret } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
-import { Call, rowsOf, transaction, Refusal } from "@repo/module/runtime";
+import { Call, hash, rowsOf, transaction, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
@@ -231,9 +231,11 @@ const open = Effect.fnUntraced(function* (
   const { payments, note } = yield* Books;
   const { extension, visitor } = yield* Call;
   yield* checkCurrency(sale);
-  const names = (
+  const purchases = (
     sale.for || sale.goods !== null || sale.bill !== null ? [null] : purchasersOf(buyer)
   ).flatMap((purchaser) => purchaseName(sale, purchaser, extension) ?? []);
+  // The names can have an address in them, and nobody reads them again.
+  const names = yield* Effect.forEach(purchases, (name) => hash(name));
   const findKnown = knownPayments(names, sale, buyer);
   const known = yield* findKnown;
   const settled = known.find((payment) => answersAgain(payment, sale));

@@ -8,6 +8,7 @@ Code that isn't for a page goes into a file in `src/handlers`. Pakshi loads ever
 | You want to | Use |
 | --- | --- |
 | Do something after a payment, a form or a publication | `site.on` |
+| Let a page answer at once, and do the rest afterwards | [`site.emit`](#send-an-event-of-your-own) |
 | Do something every morning, or remind people the day before | `site.job` |
 | Do something now, and again in two days | `site.workflow` |
 | Give staff a button | [`site.action`](./studio.mdx) |
@@ -34,6 +35,7 @@ export const site = defineSite({
     }),
     readers: records({ fields: { email: field.text({ format: "email" }) }, unique: ["email"] }),
   },
+  events: { "visit.asked": { email: field.text(), day: field.date() } },
 });
 ```
 
@@ -71,6 +73,56 @@ site.on("content.published", {
 | `order.paid`, `order.cancelled` | `order` |
 
 `created` and `removed` have a list for each collection, which is empty if there is nothing in it. There is no event when code or staff change a record, and none when [`retain`](./records.mdx#forget-personal-data) or the 30 days after a `delete` take one away for good. `retain` leaves a record alone while somebody pays for it, so it never sends `subscription.ended` either. If staff should start something, give them a [button](./studio.mdx).
+
+## Send an event of your own
+
+A visitor waits for everything that an action does. Whatever can come afterwards, give to a handler with an event. Name it in `events` of `defineSite`, with what it carries, as `visit.asked` above. The first word says what it is about.
+
+**Send it in the [batch](./records.mdx#change-several-things-together) that saves the change:**
+
+```ts title="src/actions.ts"
+import { action, field } from "pakshi";
+
+import { site } from "./site";
+
+export const askForVisit = action({
+  input: { email: field.text({ format: "email" }), day: field.date() },
+  async run({ input: { email, day } }) {
+    await site.system.batch((data, { emit }) => {
+      data.lessons.create({ email, starts: site.at(day, "09:00") });
+      emit("visit.asked", { email, day });
+    });
+  },
+});
+```
+
+Then both are saved or neither. If the batch is refused, nobody hears of it. If the server stops right after the change, the event isn't lost.
+
+```ts title="src/handlers/visits.ts"
+import { site } from "../site";
+
+site.on("visit.asked", {
+  name: "Confirm a visit",
+  async run({ email, day, eventId }) {
+    await site.system.email.send({ to: email, subject: `Your visit on ${day}`, text: "We'll be there.", once: eventId });
+  },
+});
+```
+
+When nothing is written with it, `site.emit` sends it alone:
+
+```ts
+async function confirmVisit({ id, email, day }: { id: string; email: string; day: string }) {
+  await site.emit("visit.asked", { email, day }, { once: id });
+}
+```
+
+- `site.emit` returns once the event is saved. After a write of its own, an action can still stop before it. So don't write first and emit afterwards.
+- With `once`, only the first event of this kind with the same text is sent, ever. So somebody who presses twice gets one email. Use the ID of what it is about, and not an address or a name. Pakshi keeps a hash of it, also after the person is erased, and a hash of an address can be guessed.
+- Inside of a batch, use the `emit` that it gives you. `site.emit` sends the event even if the batch is refused.
+- An event with no handler does nothing.
+- **A handler that sets itself off again is stopped after ten rounds,** and staff see it on Home. A workflow that sends an event starts the count again. For work in many parts, use a workflow.
+- **A handler can run after the next deployment,** with the values as they were sent. So give an event a new field with `optional: true`. Rename a field by adding the new one and keeping the old one for a day.
 
 ## Do something at a set time
 
@@ -178,6 +230,7 @@ site.on("payment.succeeded", { name: "Send the ticket", run: () => {} });
 | Message | What to do |
 | --- | --- |
 | `Turn on payments in defineSite to get payment.paid` | Add the feature, or remove the handler. |
+| `Pakshi sends events that start like "payment.late" itself` | Choose another first word for your own event. |
 | `Give the handler a name` | Write `{ name: "Send the ticket", run: async (event) => { ... } }` in place of the function. |
 | `Two handlers of payment.paid have the name "Send the ticket"` | Give one of them another name. |
 | `site.on only works at the top of a file in src/handlers` | Move the handler into a file there. |

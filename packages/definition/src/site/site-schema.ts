@@ -299,9 +299,12 @@ export const SiteDefinitionSchema = Schema.Struct({
   roles: optional(
     Schema.Record(Name, Schema.Struct({ label: Name, can: Schema.Array(PermissionSchema) })),
   ),
-  /** What extensions tell the site, under the name that it listens to, such as "seats.sold". */
-  extensionEvents: optional(
-    Schema.Record(Name, Schema.Struct({ extension: Name, fields: FieldsSchema })),
+  /**
+   * The events that the site's own code and its extensions send, with what each carries. Those of an
+   * extension have the name that the site gave it in front, such as "seats.sold".
+   */
+  events: optional(
+    Schema.Record(Name, Schema.Struct({ extension: optional(Name), fields: FieldsSchema })),
   ),
   /** The modules by other authors, under the names that the site gave them. */
   modules: optional(

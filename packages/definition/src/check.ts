@@ -1,6 +1,7 @@
 import { checkJoin, checkLanguages, checkSecrets, checkTimeZone } from "./check/basics.ts";
 import { checkCapacity } from "./check/capacity.ts";
 import { checkDeleting } from "./check/deleting.ts";
+import { checkEvents } from "./check/events.ts";
 import { checkFields } from "./check/fields.ts";
 import { checkLook } from "./check/look.ts";
 import { checkMenus } from "./check/menus.ts";
@@ -17,6 +18,7 @@ import { checkViews } from "./check/views.ts";
 import { isOfShop } from "./site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site/site.ts";
 
+export type { FirstWordOfPakshi } from "./check/events.ts";
 export { checkProvider, checkProviders } from "./check/payments.ts";
 export { menusWithoutLanguage } from "./check/menus.ts";
 export { includedName } from "./check/included-name.ts";
@@ -57,6 +59,7 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...checkMenus(site),
     ...checkStudio(site),
     ...checkPermissions(site),
+    ...checkEvents(site),
     ...(site.handlers?.jobs ?? []).flatMap(({ name, cron }) => checkSchedule(name, cron)),
   ];
 }

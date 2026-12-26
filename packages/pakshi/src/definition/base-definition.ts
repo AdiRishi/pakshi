@@ -30,6 +30,7 @@ export function baseDefinition(
     permissions,
     roles,
     studio,
+    events,
   } = site;
   const shop = site.shop && { ...site.shop, fields: fieldDefinitions(site.shop.fields) };
   const payments = site.payments && paymentsDefinition(site.payments);
@@ -48,15 +49,19 @@ export function baseDefinition(
     ),
     pages: { ...site.pages },
     secrets: [...new Set([...(site.secrets ?? []), ...(email?.provider?.secrets ?? [])])],
-    ...(extensions.length > 0 && {
-      extensionEvents: Object.fromEntries(
-        extensions.flatMap(([key, { id, events }]) =>
+    ...((extensions.length > 0 || events) && {
+      events: Object.fromEntries([
+        ...Object.entries(events ?? {}).map(([event, fields]) => [
+          event,
+          { fields: fieldDefinitions(fields) },
+        ]),
+        ...extensions.flatMap(([key, { id, events }]) =>
           Object.entries(events).map(([event, fields]) => [
             `${key}.${event}`,
             { extension: id, fields: fieldDefinitions(fields, id) },
           ]),
         ),
-      ),
+      ]),
     }),
     ...(email && {
       email: { from: email.from, ...(email.provider && { provider: "site" }) },

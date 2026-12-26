@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 
 import type { DataInput, Row } from "../contract/index.ts";
+import { emit } from "../emit.ts";
 import { notifyAbout } from "../forms/notify.ts";
 import { rightsTo } from "../reading/opened.ts";
 import { present } from "../reading/present.ts";
@@ -28,13 +29,13 @@ const mostAtOnce = 100;
  * between saving a record and telling the site about it. `also` has to happen with it.
  */
 export const write = Effect.fnUntraced(function* (
-  { changes, withPrivate = false }: DataInput<"data.write">,
+  { changes, events: own = [], withPrivate = false }: DataInput<"data.write">,
   also: Effect.Effect<unknown, Refusal | SqlError> = Effect.void,
 ) {
-  if (changes.length > mostAtOnce)
+  if (changes.length + own.length > mostAtOnce)
     return yield* new Refusal({
       code: "too_many",
-      message: `A batch can have ${mostAtOnce} changes, and this one has ${changes.length}.`,
+      message: `A batch can have ${mostAtOnce} changes and events, and this one has ${changes.length + own.length}.`,
       fix: "Split it into several batches.",
     });
   const collections = yield* (yield* Collections).all;
@@ -59,6 +60,7 @@ export const write = Effect.fnUntraced(function* (
     Effect.gen(function* () {
       yield* carryOut([...parts, ...ready.flatMap(({ files }) => files), ...events.flat()]);
       yield* also;
+      yield* Effect.forEach(own, emit, { discard: true });
       return yield* Effect.forEach(ready, (one) =>
         Effect.map(
           one.saved ? readBack(one.collection, one.saved) : Effect.succeed([]),
