@@ -65,6 +65,8 @@ const News = Schema.Struct({
       mistaken: Schema.optionalKey(Schema.Boolean),
       /** Whoever tried to pay, who can be somebody else than the buyer. */
       to: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      /** The shop has told the site of it. */
+      isSaid: Schema.optionalKey(Schema.Boolean),
       /** The name that staff gave it. */
       correction: Schema.optionalKey(Schema.String),
     }),
@@ -147,7 +149,8 @@ const describeRecords = Effect.fnUntraced(function* (names: readonly RecordName[
 /** The event for the site's handlers, or `null` if only the buyer hears of it. */
 const eventAbout = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
   // Whoever sells it tells the site about it.
-  if (payment && payment.goods !== null) return null;
+  const isSaid = news.what !== "paid" || news.details.isSaid === true;
+  if (payment && payment.goods !== null && isSaid) return null;
   const event = (name: string, payload: EventPayload) => ({ name, payload });
   const { removed = [], first = false } = news.details;
   if (payment && news.what === "paid")
@@ -275,7 +278,8 @@ const sendEmail = Effect.fnUntraced(
         if (!payment) return;
         const now = yield* Clock.currentTimeMillis;
         // What it is for goes with the last day to pay it.
-        const isOver = payment.heldUntil !== null && payment.heldUntil <= now;
+        const isOver =
+          payment.goods === null && payment.heldUntil !== null && payment.heldUntil <= now;
         const failed = {
           title,
           amount: money(payment.amount),

@@ -133,6 +133,8 @@ export const Alert = Schema.TaggedUnion({
     plan: Schema.Boolean,
     email: Schema.NullOr(Text),
   },
+  /** Pakshi itself failed at this payment, and went on with the others. */
+  not_compared: { provider: Text },
   /** The bookkeeper's file lacks what the bank account got since then. */
   payouts_unread: { provider: Text, since: Schema.Int },
   /** Only staff know what they took themselves since the backup was made. */

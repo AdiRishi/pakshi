@@ -24,7 +24,7 @@ const market = contract("market", {
 export async function openMarket() {
   const order = "order-1";
   const heard: (readonly OrderPayment[])[] = [];
-  const stall = { isEmpty: false };
+  const stall = { isEmpty: false, breaksWith: 0 };
   const seller = defineModule(market, {
     migrations: [],
     handlers: {
@@ -46,8 +46,12 @@ export async function openMarket() {
       answerTo(orderMoney, "changed", ({ order: changed }) =>
         Effect.gen(function* () {
           heard.push(yield* ask(orderMoney, "of", { order: changed }));
+          const all = heard.at(-1) ?? [];
+          if (all.some(({ takenOutside }) => takenOutside > 0 && takenOutside === stall.breaksWith))
+            return yield* Effect.die(new Error("The seller breaks."));
           if (stall.isEmpty)
             return yield* new Refusal({ code: "full", message: "Somebody else has it." });
+          return false;
         }),
       ),
     ],

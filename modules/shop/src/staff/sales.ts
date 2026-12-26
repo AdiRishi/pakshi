@@ -2,7 +2,7 @@ import { addressLines } from "@repo/addresses/world";
 import { describeThing } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { Call, type Cell, Database, readerFor, staffRefusal, toCsv } from "@repo/module/runtime";
-import { sumRefunded } from "@repo/payments";
+import { sumLost } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
 import { readOptions } from "../catalogue/options.ts";
@@ -62,7 +62,7 @@ export const showSales = Effect.fn("shop.sales")(function* ({
   const [sums] = yield* sql<{ orders: number; total: number; delivery: number }>`
     SELECT count(*) AS orders, coalesce(sum(total), 0) AS total,
       coalesce(sum(delivery), 0) AS delivery FROM shop_orders WHERE ${sold}`;
-  const refunded = yield* sumRefunded(sql`SELECT payment_id FROM shop_orders WHERE ${sold}`);
+  const refunded = yield* sumLost(sql`SELECT payment_id FROM shop_orders WHERE ${sold}`);
   // SQLite takes the title and the options from the row with the latest time, because a thing may
   // have had another name before. What is left is worth what `paidFor` says, in whole numbers.
   const things = yield* sql<{

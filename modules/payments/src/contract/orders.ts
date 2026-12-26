@@ -45,9 +45,10 @@ export const orderMoney = contract("order_money", {
   },
   hooks: {
     changed: hook({
-      says: "The money of an order changed, or somebody goes on to pay it. Ask for `of`, and let the order follow. Refuse if its things are gone: then nobody goes on to pay, and money that has just come goes back. At any other time a refusal stops nothing.",
+      says: "The money of an order changed, or somebody goes on to pay it. Ask for `of`, and let the order follow. Refuse if it can't: then nobody goes on to pay, money that has just come goes back, and staff can't say that a payment was a mistake. At any other time a refusal stops nothing.",
       input: order,
-      output: Schema.Void,
+      /** Whether you tell the site of the money yourself. Otherwise it hears `payment.paid`. */
+      output: Schema.Boolean,
     }),
     receipt: hook({
       says: "The buyer of an order gets their receipt. Say what stands below its amounts, such as where the things go.",

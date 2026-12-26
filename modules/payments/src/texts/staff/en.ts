@@ -173,6 +173,8 @@ export const en = {
   "export.paidOut": "Paid out on",
   "export.notInBooks": "Not in the books: {what}",
   "export.sum": "All of this payout",
+  "alert.not_compared":
+    "Something went wrong in Pakshi when it compared this payment with {provider}. It tries again, and all others are compared. Look at {provider} whether money of it went back, or whether the buyer objected.",
   "alert.payouts_unread":
     "Pakshi can't read what {provider} has paid out since {day}, so the bookkeeper's file doesn't have it. Check in Settings whether the key of {provider} may read payouts. Pakshi keeps trying.",
   "kind.payout": "payout",

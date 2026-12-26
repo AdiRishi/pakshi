@@ -54,10 +54,11 @@ function standingOf(payment: Payment): PaymentLine["standing"] {
 const readSum = rowsOf(Schema.Struct({ minorUnits: Schema.Int }));
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
-/** What went back of the payments whose IDs this finds. */
-export const sumRefunded = Effect.fnUntraced(function* (ids: Statement<object>) {
+/** What went back of the payments whose IDs this finds, or never comes because nobody can pay them. */
+export const sumLost = Effect.fnUntraced(function* (ids: Statement<object>) {
   const { sql } = yield* Books;
-  const [row] = yield* readSum(sql`SELECT coalesce(sum(refunded), 0) AS minorUnits
+  const [row] = yield* readSum(sql`SELECT
+      coalesce(sum(CASE state WHEN 'closed' THEN amount ELSE refunded END), 0) AS minorUnits
     FROM payments WHERE id IN (${ids})`);
   return row?.minorUnits ?? 0;
 });
