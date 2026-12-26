@@ -55,7 +55,7 @@ await school.access.has("course", "id");
 await school.shop.checkout({ returnTo: "/" });
 // 8. An event of a feature that is off
 // @ts-expect-error
-school.on("order.paid", () => {});
+school.on("order.paid", { name: "x", run: () => {} });
 // 9. Records without an owner, for the visitor
 // @ts-expect-error
 await food.data.lots.list({ limit: 5 });
@@ -149,7 +149,7 @@ await food.system.data.referrals.update(
 await school.payments.start({ title: "Course", amount: money(20, "GBP"), returnTo: "/" });
 // 35. An event that doesn't exist
 // @ts-expect-error
-school.on("payment.payed", () => {});
+school.on("payment.payed", { name: "x", run: () => {} });
 // 36. `refused` without a code
 // @ts-expect-error
 refused(new Error());
@@ -221,7 +221,7 @@ await cookery.payments.start({
 await cookery.payments.start({ title: "x", amount: money(1, "GBP"), returnTo: "/", creates: {} });
 // 45. An event for an unpaid payment
 // @ts-expect-error
-cookery.on("payment.failed", () => {});
+cookery.on("payment.failed", { name: "x", run: () => {} });
 
 // 46 to 59: new in draft 3
 const plain = { ...basics, payments: { currencies: { GBP: "stripe" } } } as const;
@@ -402,9 +402,12 @@ await cookery.payments.start({
   once: "x",
 });
 // 76. A typo in the record that was paid for
-cookery.on("payment.paid", ({ payment }) => {
-  // @ts-expect-error
-  look(payment.for?.booking);
+cookery.on("payment.paid", {
+  name: "x",
+  run: ({ payment }) => {
+    // @ts-expect-error
+    look(payment.for?.booking);
+  },
 });
 // 77. Looking up by an empty value
 // @ts-expect-error
@@ -1497,6 +1500,9 @@ look(ActionForm({ action: sendOne, children: (form) => form.field("glase").id })
 // 318. A form that isn't in data
 // @ts-expect-error
 look(Form({ to: "enquiry", button: null, thanks: null, children: null }));
+// 342. A handler without a name, as in other tools
+// @ts-expect-error
+cookery.on("payment.paid", async ({ payment }) => look(payment));
 // 264. A reader who isn't an account
 records({
   fields: { dish: field.text(), cookId: field.account() },

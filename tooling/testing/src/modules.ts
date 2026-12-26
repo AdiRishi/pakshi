@@ -258,7 +258,7 @@ export async function openModules<Services, E>({
     if (!message) return false;
     if (message.name === siteJob) {
       const { handler, input } = readSiteJob(message.payload);
-      events.push({ name: handler.replace("event:", ""), event: input });
+      events.push({ name: /^event:([^:]+):/u.exec(handler)?.[1] ?? handler, event: input });
       return true;
     }
     const ends = await Promise.allSettled(

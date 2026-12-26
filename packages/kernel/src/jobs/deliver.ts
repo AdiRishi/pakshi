@@ -11,6 +11,7 @@ import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
 
 import { forStaff } from "../texts/staff/index.ts";
+import { CantRunAgain } from "./cant-run-again.ts";
 
 /** In milliseconds. Each pause is twice as long as the one before. */
 export const firstRetry = 20_000;
@@ -30,6 +31,9 @@ export interface Delivery {
 
 /** An error can know what to tell staff, also one that may pass. */
 const saysWhy = Schema.is(Schema.Struct({ says: SaidSchema }));
+
+/** Pakshi doesn't keep a secret payload, so nobody can start that job again. */
+const canRunAgain = (shown: Json | undefined) => (shown === undefined ? 1 : 0);
 
 /** What neither attempt of the job could say itself. */
 const deadBecause = {
@@ -67,11 +71,11 @@ export const deliver = Effect.fn("deliver")(
     const request = (yield* CurrentWork)?.request ?? null;
     const { id, name, payload, shown } = message;
     const kept = JSON.stringify(shown ?? payload);
-    const canRunAgain = shown === undefined ? 1 : 0;
     const record = Effect.fnUntraced(function* (
       status: "retrying" | "failed",
       error: string,
       reason: Said | null,
+      canRunAgain: 0 | 1,
     ) {
       const says = reason && JSON.stringify(reason);
       const now = yield* Clock.currentTimeMillis;
@@ -84,12 +88,12 @@ export const deliver = Effect.fn("deliver")(
           says = iif(${isNew} OR NOT is_forgotten, excluded.says, NULL),
           request = excluded.request, failed_at = excluded.failed_at,
           payload = iif(${isNew}, excluded.payload, payload),
-          can_run_again = iif(${isNew}, excluded.can_run_again, can_run_again),
+          can_run_again = min(excluded.can_run_again, iif(${isNew}, 1, can_run_again)),
           is_forgotten = iif(${isNew}, 0, is_forgotten)`;
     });
     if (dead) {
       yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at)
-        VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, 'failed', ${attempts},
+        VALUES (${id}, ${name}, ${kept}, ${canRunAgain(shown)}, 'failed', ${attempts},
           ${deadBecause[dead].error}, ${JSON.stringify(deadBecause[dead].says)}, ${request},
           ${yield* Clock.currentTimeMillis})
         ON CONFLICT (id) DO UPDATE SET status = excluded.status`;
@@ -106,11 +110,12 @@ export const deliver = Effect.fn("deliver")(
     yield* log.error("A job failed", exit.cause);
     // Trying again gives the same refusal, and somebody has to look at the rest after some hours.
     const isLast = attempts > jobRetries;
-    const hopeless = error instanceof Refusal || isLast;
+    const isGone = error instanceof CantRunAgain;
+    const hopeless = error instanceof Refusal || isGone || isLast;
     yield* note(
       error instanceof Refusal
         ? { outcome: "refused", code: error.code }
-        : { outcome: isLast ? "given_up" : "again" },
+        : { outcome: hopeless ? "given_up" : "again" },
     );
     // What is saved under its name now is newer, and it says itself how it goes.
     if (revision !== undefined && !(yield* isCurrent(id, revision))) return hopeless;
@@ -118,6 +123,7 @@ export const deliver = Effect.fn("deliver")(
       hopeless ? "failed" : "retrying",
       error instanceof Error ? error.message : String(error),
       saysWhy(error) ? error.says : null,
+      isGone ? 0 : canRunAgain(shown),
     );
     return hopeless;
   },

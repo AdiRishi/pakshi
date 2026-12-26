@@ -65,7 +65,13 @@ const definition: SiteDefinition = {
   },
   pages: {},
   secrets: [],
-  handlers: { events: ["content.published"], jobs: [], actions: [], reports: [], workflows: [] },
+  handlers: {
+    events: [{ event: "content.published", name: "Send the news" }],
+    jobs: [],
+    actions: [],
+    reports: [],
+    workflows: [],
+  },
 };
 
 const heard: string[] = [];

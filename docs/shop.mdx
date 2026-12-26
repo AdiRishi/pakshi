@@ -267,14 +267,17 @@ An order that waits to be collected still has the `status` `"paid"` for your cod
 ```ts title="src/handlers/orders.ts"
 import { site } from "../site";
 
-site.on("order.paid", async ({ order }) => {
-  const gifts = order.lines.filter(({ note }) => note);
-  if (!gifts.length) return;
-  await site.system.email.send({
-    to: "staff",
-    subject: `Order ${order.number} has a wish`,
-    text: gifts.map(({ title, note }) => `${title}: ${note}`).join("\n"),
-  });
+site.on("order.paid", {
+  name: "Tell staff about gift wishes",
+  async run({ order }) {
+    const gifts = order.lines.filter(({ note }) => note);
+    if (!gifts.length) return;
+    await site.system.email.send({
+      to: "staff",
+      subject: `Order ${order.number} has a wish`,
+      text: gifts.map(({ title, note }) => `${title}: ${note}`).join("\n"),
+    });
+  },
 });
 ```
 

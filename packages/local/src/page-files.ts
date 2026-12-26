@@ -27,7 +27,7 @@ const languageOf = (path: string) => {
   if (extension === ".tsx") return "tsx";
   return /^\.[cm]?ts$/u.test(extension) ? "ts" : "jsx";
 };
-function parse(path: string, code: string, file: string) {
+export function parse(path: string, code: string, file: string) {
   const { program, errors } = parseSync(path, code, { lang: languageOf(path) });
   const [error] = errors;
   if (error) throw new Error(`${file} can't be read. ${error.message}`);

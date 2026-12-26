@@ -1,4 +1,4 @@
-import { nameWithOwner, handlerName } from "@repo/definition/wire";
+import { eventHandlerName, nameWithOwner } from "@repo/definition/wire";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,6 +8,7 @@ import type { Statement } from "effect/sql/Statement";
 import { Call } from "./calls/call.ts";
 import { Jobs } from "./jobs/jobs.ts";
 import { job } from "./operations/job.ts";
+import { hash } from "./secrets.ts";
 
 export const runHandler = job("site.run", { handler: Schema.String, input: Schema.Json });
 export type EventPayload = { readonly [name: string]: Schema.Json };
@@ -41,18 +42,20 @@ export class Events extends Context.Service<
           eventId = crypto.randomUUID(),
         ) {
           const { release } = yield* Call;
-          if (!release.definition.handlers.events.includes(nameWithOwner(event, extension)))
-            return [];
-          return [
-            yield* jobs.save(
-              runHandler,
-              {
-                handler: handlerName("event", event, extension),
-                input: { ...payload, eventId },
-              },
-              { key: eventId },
-            ),
-          ];
+          const full = nameWithOwner(event, extension);
+          // Each is a job of its own, so one that fails runs again alone. Each also has an ID of its own:
+          // with a shared one, what one of them sends or charges would count as done for the others.
+          return yield* Effect.forEach(
+            release.definition.handlers.events.filter((one) => one.event === full),
+            Effect.fnUntraced(function* (one) {
+              const own = yield* hash(eventId, one.name);
+              return yield* jobs.save(
+                runHandler,
+                { handler: eventHandlerName(one), input: { ...payload, eventId: own } },
+                { key: own },
+              );
+            }),
+          );
         }),
       });
     }),

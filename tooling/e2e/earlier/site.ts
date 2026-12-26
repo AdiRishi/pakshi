@@ -1,5 +1,5 @@
 import { content, defineSite, field, money, records, refused } from "pakshi";
-import { createSiteWorker } from "pakshi/worker";
+import { createSiteWorker, endHandlers, startHandlers } from "pakshi/worker";
 
 /** A small site that uses most of what a site asks a Runtime for. `build-earlier.ts` keeps it as it is now. */
 const site = defineSite({
@@ -36,10 +36,15 @@ const site = defineSite({
   },
 });
 
-site.on("payment.paid", async ({ created }) => {
-  for (const { id } of created.bookings)
-    await site.system.data.bookings.update(id, { isPaid: true });
+startHandlers("site.ts");
+site.on("payment.paid", {
+  name: "Mark it as paid",
+  async run({ created }) {
+    for (const { id } of created.bookings)
+      await site.system.data.bookings.update(id, { isPaid: true });
+  },
 });
+endHandlers("site.ts");
 
 async function listConcerts() {
   const { items } = await site.data.concerts.list({ limit: 10, orderBy: { starts: "asc" } });
