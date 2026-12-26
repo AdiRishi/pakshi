@@ -19,7 +19,7 @@ import { identifier } from "../schema/text.ts";
 import type { NewRecord, Target } from "./changes.ts";
 import { partsFor } from "./parts-for.ts";
 import { carryOut } from "./parts.ts";
-import { readChange } from "./read-change.ts";
+import { type AskedChange, readChange } from "./read-change.ts";
 import { targeted } from "./steps.ts";
 
 /** A change needs up to nine statements, and nobody else gets an answer meanwhile. */
@@ -30,7 +30,11 @@ const mostAtOnce = 100;
  * between saving a record and telling the site about it. `also` has to happen with it.
  */
 export const write = Effect.fnUntraced(function* (
-  { changes, events: own = [], withPrivate = false }: DataInput<"data.write">,
+  {
+    changes,
+    events: own = [],
+    withPrivate = false,
+  }: Omit<DataInput<"data.write">, "changes"> & { readonly changes: readonly AskedChange[] },
   also: Effect.Effect<unknown, Refusal | SqlError> = Effect.void,
   /**
    * Asks the rule of the site first, in the language of whoever writes. The site's own code isn't

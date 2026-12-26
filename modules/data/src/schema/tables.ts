@@ -151,4 +151,23 @@ export const dataMigrations: Migrations = [
       PRIMARY KEY (collection, id)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX pakshi_moderated_waiting ON pakshi_moderated (collection, state, since)`,
   ],
+  [
+    /* The person whom a row of a file about people became. They stay named here when they are gone, so
+       that the next import doesn't bring them back. */
+    "ALTER TABLE pakshi_imported ADD COLUMN account_id TEXT",
+    /* Whom the cells of a row named, by the names of the fields. The addresses are hashed with the key
+       below. */
+    "ALTER TABLE pakshi_imported ADD COLUMN people TEXT",
+    /* The references of an account that a row about a person has named, such as their family, as a JSON
+       list of fields. If staff take somebody out of it, no import puts them back. */
+    "ALTER TABLE pakshi_imported ADD COLUMN filled TEXT",
+    `CREATE INDEX pakshi_imported_people ON pakshi_imported (account_id)
+      WHERE account_id IS NOT NULL`,
+    /* What the ID of a row is made with. Without it, whoever sees the ID of a record could test
+       whether it belongs to an address. It is in every copy of the data, or the next import there would
+       bring everything in again. */
+    `CREATE TABLE pakshi_import_key (
+      one INTEGER PRIMARY KEY CHECK (one = 1), secret TEXT NOT NULL) STRICT`,
+    "INSERT INTO pakshi_import_key VALUES (1, lower(hex(randomblob(32))))",
+  ],
 ];

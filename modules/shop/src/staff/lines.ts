@@ -4,7 +4,14 @@ import { Books } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
 import type { ListedOrder } from "../contract/orders.ts";
-import { costOf, type LineRow, type OrderRow, statusOf, stillTheirs } from "../orders/rows.ts";
+import {
+  costOf,
+  type LineRow,
+  type OrderRow,
+  statusOf,
+  stillTheirs,
+  toSendOf,
+} from "../orders/rows.ts";
 
 /** What went back of the payments of these orders. */
 export const refundedOf = Effect.fnUntraced(function* (orders: readonly OrderRow[]) {
@@ -31,6 +38,7 @@ export const orderLine = (
   hasNotes: boolean,
 ): ListedOrder => {
   const { total, delivery } = costOf(lines);
+  const waiting = toSendOf(order, lines);
   return {
     id: order.id,
     number: order.number === null ? null : String(order.number),
@@ -38,11 +46,13 @@ export const orderLine = (
     missing: lines.reduce((sum, line) => sum + missingOf(line), 0),
     hasNotes,
     buyer: { name: order.name ?? "", email: order.email ?? "" },
-    things: stillTheirs(lines).map(({ title, options, quantity }) => ({
-      title,
-      options,
-      quantity,
-    })),
+    things: (waiting.length ? waiting : stillTheirs(order, lines)).map(
+      ({ title, options, quantity }) => ({
+        title,
+        options,
+        quantity,
+      }),
+    ),
     town: order.address?.city ?? null,
     delivery: delivery.title,
     total: wireMoney(total, order.currency),

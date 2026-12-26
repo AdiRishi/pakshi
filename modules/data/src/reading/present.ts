@@ -152,6 +152,9 @@ export const present = Effect.fnUntraced(function* (
       id: row.id ?? "",
       ...opened,
       publishedAt: wireDate(new Date(Number(row.published_at))),
+      updatedAt: wireDate(
+        new Date(Math.max(Number(row.changed_at ?? 0), Number(row.published_at))),
+      ),
       language,
       languages: published.map(([one]) => one),
       ...values,

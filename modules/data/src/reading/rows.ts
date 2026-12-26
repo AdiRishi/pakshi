@@ -6,6 +6,7 @@ import { withoutHidden } from "../conditions/hidden.ts";
 import { valueOf } from "../conditions/sql.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
+import { needsAddresses, type Selected } from "./select.ts";
 
 /** A row of a collection's table, as the database returns it. */
 const SavedRow = Schema.Record(
@@ -36,12 +37,17 @@ export const Addresses = Schema.fromJsonString(
 );
 export const parseAddresses = Schema.decodeUnknownSync(Addresses);
 
-/** What a read selects. A page needs its address in every language, unless nobody asks for it. */
+/** SQL for when staff published a change to what was online already, or `NULL` if they never did. */
+const changedOf = ({ name }: Collection, alias: string) =>
+  `(SELECT CASE WHEN count(*) > 1 THEN max(v.published_at) END FROM pakshi_versions v
+    WHERE v.collection = ${literal(name)} AND v.entry = ${alias}.id AND v.published_at IS NOT NULL)`;
+
+/** What a read selects. Some of it is a query for each entry, unless nobody asks for it. */
 export function columnsOf(
   collection: Collection,
   alias: string,
   whole: boolean,
-  withAddresses = true,
+  needs: Selected["needs"] = () => true,
 ) {
   const { definition, fields, system } = collection;
   const long = [...fields.values()].filter(({ field }) => field.kind === "transcript");
@@ -68,8 +74,10 @@ export function columnsOf(
       `EXISTS (SELECT 1 FROM ${identifier(collection.approved.table)} a
         WHERE a.id = ${alias}.id) AS is_online`,
     );
-  if (isContent(definition) && withAddresses)
+  if (isContent(definition) && needsAddresses(needs))
     columns.push(`${addressesOf(collection, alias)} AS languages`);
+  if (isContent(definition) && needs("updatedAt"))
+    columns.push(`${changedOf(collection, alias)} AS changed_at`);
   return columns.join(", ");
 }
 

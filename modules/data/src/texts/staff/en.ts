@@ -143,6 +143,7 @@ export const en = {
   "media.usedBy": "This is still needed in {titles}. Take it out there first.",
   "needed.first": "The website needs this. Fill it in and publish it.",
   onlySite: "Only the site itself changes this.",
+  people: "People",
   "preview.noPage": "This has no page of its own, so there is nothing to show.",
   "publish.chooseLanguage": "Choose a language.",
   "publish.onlyPublishers":

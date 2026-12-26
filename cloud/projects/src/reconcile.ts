@@ -1,11 +1,12 @@
-import { Account, Cloudflare, listVectors } from "@repo/deploy/shared";
+import { nameInScript } from "@repo/cloud-edge/names";
+import { Account, at, Cloudflare, listVectors } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { listOnline, listDomains } from "./account/directory.ts";
 import { listHostnames } from "./account/hostnames.ts";
-import { listScripts } from "./account/scripts.ts";
+import { listScripts as listTagged } from "./account/scripts.ts";
 import { listFolderOwners } from "./builds/store.ts";
 import { listClaims } from "./claims.ts";
 import { readOwner, readSiteLabel, readSiteMark } from "./deploy/labels.ts";
@@ -33,7 +34,7 @@ const listBuckets = Effect.fnUntraced(function* (prefix: string) {
     doing: "list the buckets",
     permission: "Workers R2 Storage: Edit",
     method: "GET",
-    path: `/accounts/${id}/r2/buckets`,
+    path: at`/accounts/${id}/r2/buckets`,
     query: { name_contains: prefix, per_page: "1000" },
     answer: Buckets,
   });
@@ -96,6 +97,13 @@ function isAsWanted(wanted: Wanted, { live, known, goesAt }: Seen) {
   }
 }
 
+/** The scripts of a namespace, each with the name of its project or its preview. */
+const listScripts = Effect.fnUntraced(function* (namespace: string) {
+  const { prefix } = yield* Platform;
+  const found = yield* listTagged(namespace);
+  return found.map(({ name, tags }) => ({ name: nameInScript(prefix, name), tags }));
+});
+
 /**
  * Compares Cloudflare with the records of the Cloud site, which can be older after a restore. It
  * changes nothing.
@@ -104,6 +112,7 @@ export const reconcile = Effect.fn("reconcile")(function* (
   projects: readonly (Project & { readonly wanted: Wanted })[],
 ) {
   const platform = yield* Platform;
+  // Whatever starts like this counts as a project's, so the Cloud site itself needs another name.
   const start = `${platform.prefix}-`;
   const scripts = (kind: Kind, found: Effect.Success<ReturnType<typeof listScripts>>) =>
     found.map(({ name, tags }): Thing => ({ kind, name, owner: readOwner(tags)?.project ?? null }));

@@ -1,6 +1,8 @@
 import { publish, saveDraft } from "@repo/data";
-import { categoriesCollection } from "@repo/definition";
-import type { Visitor } from "@repo/module/runtime";
+import { goods } from "@repo/data/contract";
+import { categoriesCollection, productsCollection } from "@repo/definition";
+import { answerTo, type Visitor } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
 import type { Product } from "../../src/contract/index.ts";
@@ -304,4 +306,68 @@ it("finds products by category and by the words that people type", async () => {
   await shop.changeFields({});
   expect(await listOf(shop, { search: "olga" })).toEqual([]);
   expect(await listOf(shop, { search: "moor" })).toEqual(["Moor socks"]);
+});
+
+it("gives a record its product as the shop does, and asks once for all of them", async () => {
+  const asked: number[] = [];
+  const shop = await openShop({
+    collections: {
+      reviews: {
+        made: "records",
+        fields: {
+          productId: { kind: "reference", to: productsCollection, whenDeleted: "delete" },
+          words: { kind: "text" },
+        },
+      },
+    },
+    also: {
+      id: "probe",
+      migrations: [],
+      answers: [
+        answerTo(goods, "describes", ({ rows }) =>
+          Effect.sync(() => {
+            asked.push(rows.length);
+            return null;
+          }),
+        ),
+      ],
+    },
+  });
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 1] }, more: { maker: "Olga" } });
+  const shawl = await addProduct(shop, { title: "Shawl", sizes: { "": [900, 0] } });
+  await shop.data("data.write", {
+    changes: Array.from({ length: 30 }, (_, place) => ({
+      collection: "reviews",
+      id: `r${place}`,
+      change: "create",
+      values: { productId: place % 2 ? jumper.id : shawl.id, words: "Warm" },
+    })),
+  });
+  const read = async (where = {}) =>
+    (
+      await shop.data("data.list", {
+        collection: "reviews",
+        language: null,
+        include: ["product"],
+        where,
+        orderBy: [],
+        withPrivate: false,
+        limit: 30,
+        cursor: null,
+      })
+    ).items;
+  const get = (id: string) =>
+    shop.call("shop.products.get", { by: { id }, language: "en-GB" }, { visitor });
+
+  const all = await read();
+  expect(asked).toEqual([2]);
+  expect(all).toHaveLength(30);
+  expect(all.find(({ id }) => id === "r1")?.["product"]).toEqual(await get(jumper.id));
+  expect(all.find(({ id }) => id === "r2")?.["product"]).toEqual(await get(shawl.id));
+
+  await shop.unpublishProduct(shawl.id);
+  expect((await read({ productId: shawl.id }))[0]).toMatchObject({ product: null });
+  await expect(read({ product: { title: "Shawl" } })).rejects.toMatchObject({
+    message: "reviews.product is a product, and nothing filters by what is in one.",
+  });
 });

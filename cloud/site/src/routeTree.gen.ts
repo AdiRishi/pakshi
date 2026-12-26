@@ -10,43 +10,34 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AccountRouteImport } from './routes/account'
-import { Route as ActivityRouteImport } from './routes/activity'
-import { Route as ConnectRouteImport } from './routes/connect'
+import { Route as AppRouteImport } from './routes/_app'
 import { Route as SignInRouteImport } from './routes/sign-in'
+import { Route as AppAccountRouteImport } from './routes/_app/account'
+import { Route as AppActivityRouteImport } from './routes/_app/activity'
+import { Route as AppConnectRouteImport } from './routes/_app/connect'
+import { Route as AppInstallationRouteImport } from './routes/_app/installation'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
-import { Route as PeopleIndexRouteImport } from './routes/people.index'
-import { Route as PeopleIdRouteImport } from './routes/people.$id'
-import { Route as ProjectsIndexRouteImport } from './routes/projects.index'
-import { Route as ProjectsNameRouteImport } from './routes/projects.$name'
-import { Route as TeamsIdRouteImport } from './routes/teams.$id'
-import { Route as ProjectsNameIndexRouteImport } from './routes/projects.$name.index'
-import { Route as ProjectsNameDataRouteImport } from './routes/projects.$name.data'
-import { Route as ProjectsNameDeleteRouteImport } from './routes/projects.$name.delete'
-import { Route as ProjectsNameDomainsRouteImport } from './routes/projects.$name.domains'
-import { Route as ProjectsNameKeysRouteImport } from './routes/projects.$name.keys'
-import { Route as ProjectsNameSecretsRouteImport } from './routes/projects.$name.secrets'
-import { Route as ProjectsNameTransferRouteImport } from './routes/projects.$name.transfer'
-import { Route as ProjectsNameTakeRouteImport } from './routes/projects.$name_.take'
+import { Route as AppPeopleIndexRouteImport } from './routes/_app/people.index'
+import { Route as AppPeopleIdRouteImport } from './routes/_app/people.$id'
+import { Route as AppPeopleRemovedRouteImport } from './routes/_app/people.removed'
+import { Route as AppPeopleTeamsRouteImport } from './routes/_app/people.teams'
+import { Route as AppSitesIndexRouteImport } from './routes/_app/sites.index'
+import { Route as AppSitesNameRouteImport } from './routes/_app/sites.$name'
+import { Route as AppSitesNewRouteImport } from './routes/_app/sites.new'
+import { Route as AppTeamsIndexRouteImport } from './routes/_app/teams.index'
+import { Route as AppTeamsIdRouteImport } from './routes/_app/teams.$id'
+import { Route as AppSitesNameIndexRouteImport } from './routes/_app/sites.$name.index'
+import { Route as AppSitesNameReleasesRouteImport } from './routes/_app/sites.$name.releases'
+import { Route as AppSitesNameSettingsRouteImport } from './routes/_app/sites.$name.settings'
+import { Route as AppSitesNameTakeRouteImport } from './routes/_app/sites.$name_.take'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AccountRoute = AccountRouteImport.update({
-  id: '/account',
-  path: '/account',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ActivityRoute = ActivityRouteImport.update({
-  id: '/activity',
-  path: '/activity',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ConnectRoute = ConnectRouteImport.update({
-  id: '/connect',
-  path: '/connect',
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SignInRoute = SignInRouteImport.update({
@@ -54,218 +45,238 @@ const SignInRoute = SignInRouteImport.update({
   path: '/sign-in',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppAccountRoute = AppAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppActivityRoute = AppActivityRouteImport.update({
+  id: '/activity',
+  path: '/activity',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppConnectRoute = AppConnectRouteImport.update({
+  id: '/connect',
+  path: '/connect',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppInstallationRoute = AppInstallationRouteImport.update({
+  id: '/installation',
+  path: '/installation',
+  getParentRoute: () => AppRoute,
+} as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
   id: '/api/$',
   path: '/api/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PeopleIndexRoute = PeopleIndexRouteImport.update({
+const AppPeopleIndexRoute = AppPeopleIndexRouteImport.update({
   id: '/people/',
   path: '/people/',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const PeopleIdRoute = PeopleIdRouteImport.update({
+const AppPeopleIdRoute = AppPeopleIdRouteImport.update({
   id: '/people/$id',
   path: '/people/$id',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
-  id: '/projects/',
-  path: '/projects/',
-  getParentRoute: () => rootRouteImport,
+const AppPeopleRemovedRoute = AppPeopleRemovedRouteImport.update({
+  id: '/people/removed',
+  path: '/people/removed',
+  getParentRoute: () => AppRoute,
 } as any)
-const ProjectsNameRoute = ProjectsNameRouteImport.update({
-  id: '/projects/$name',
-  path: '/projects/$name',
-  getParentRoute: () => rootRouteImport,
+const AppPeopleTeamsRoute = AppPeopleTeamsRouteImport.update({
+  id: '/people/teams',
+  path: '/people/teams',
+  getParentRoute: () => AppRoute,
 } as any)
-const TeamsIdRoute = TeamsIdRouteImport.update({
+const AppSitesIndexRoute = AppSitesIndexRouteImport.update({
+  id: '/sites/',
+  path: '/sites/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSitesNameRoute = AppSitesNameRouteImport.update({
+  id: '/sites/$name',
+  path: '/sites/$name',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSitesNewRoute = AppSitesNewRouteImport.update({
+  id: '/sites/new',
+  path: '/sites/new',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTeamsIndexRoute = AppTeamsIndexRouteImport.update({
+  id: '/teams/',
+  path: '/teams/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTeamsIdRoute = AppTeamsIdRouteImport.update({
   id: '/teams/$id',
   path: '/teams/$id',
-  getParentRoute: () => rootRouteImport,
+  getParentRoute: () => AppRoute,
 } as any)
-const ProjectsNameIndexRoute = ProjectsNameIndexRouteImport.update({
+const AppSitesNameIndexRoute = AppSitesNameIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => ProjectsNameRoute,
+  getParentRoute: () => AppSitesNameRoute,
 } as any)
-const ProjectsNameDataRoute = ProjectsNameDataRouteImport.update({
-  id: '/data',
-  path: '/data',
-  getParentRoute: () => ProjectsNameRoute,
+const AppSitesNameReleasesRoute = AppSitesNameReleasesRouteImport.update({
+  id: '/releases',
+  path: '/releases',
+  getParentRoute: () => AppSitesNameRoute,
 } as any)
-const ProjectsNameDeleteRoute = ProjectsNameDeleteRouteImport.update({
-  id: '/delete',
-  path: '/delete',
-  getParentRoute: () => ProjectsNameRoute,
+const AppSitesNameSettingsRoute = AppSitesNameSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppSitesNameRoute,
 } as any)
-const ProjectsNameDomainsRoute = ProjectsNameDomainsRouteImport.update({
-  id: '/domains',
-  path: '/domains',
-  getParentRoute: () => ProjectsNameRoute,
-} as any)
-const ProjectsNameKeysRoute = ProjectsNameKeysRouteImport.update({
-  id: '/keys',
-  path: '/keys',
-  getParentRoute: () => ProjectsNameRoute,
-} as any)
-const ProjectsNameSecretsRoute = ProjectsNameSecretsRouteImport.update({
-  id: '/secrets',
-  path: '/secrets',
-  getParentRoute: () => ProjectsNameRoute,
-} as any)
-const ProjectsNameTransferRoute = ProjectsNameTransferRouteImport.update({
-  id: '/transfer',
-  path: '/transfer',
-  getParentRoute: () => ProjectsNameRoute,
-} as any)
-const ProjectsNameTakeRoute = ProjectsNameTakeRouteImport.update({
-  id: '/projects/$name_/take',
-  path: '/projects/$name/take',
-  getParentRoute: () => rootRouteImport,
+const AppSitesNameTakeRoute = AppSitesNameTakeRouteImport.update({
+  id: '/sites/$name_/take',
+  path: '/sites/$name/take',
+  getParentRoute: () => AppRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/account': typeof AccountRoute
-  '/activity': typeof ActivityRoute
-  '/connect': typeof ConnectRoute
   '/sign-in': typeof SignInRoute
+  '/account': typeof AppAccountRoute
+  '/activity': typeof AppActivityRoute
+  '/connect': typeof AppConnectRoute
+  '/installation': typeof AppInstallationRoute
   '/api/$': typeof ApiSplatRoute
-  '/people/$id': typeof PeopleIdRoute
-  '/projects/$name': typeof ProjectsNameRouteWithChildren
-  '/teams/$id': typeof TeamsIdRoute
-  '/people/': typeof PeopleIndexRoute
-  '/projects/': typeof ProjectsIndexRoute
-  '/projects/$name/data': typeof ProjectsNameDataRoute
-  '/projects/$name/delete': typeof ProjectsNameDeleteRoute
-  '/projects/$name/domains': typeof ProjectsNameDomainsRoute
-  '/projects/$name/keys': typeof ProjectsNameKeysRoute
-  '/projects/$name/secrets': typeof ProjectsNameSecretsRoute
-  '/projects/$name/transfer': typeof ProjectsNameTransferRoute
-  '/projects/$name/take': typeof ProjectsNameTakeRoute
-  '/projects/$name/': typeof ProjectsNameIndexRoute
+  '/people/$id': typeof AppPeopleIdRoute
+  '/people/removed': typeof AppPeopleRemovedRoute
+  '/people/teams': typeof AppPeopleTeamsRoute
+  '/sites/$name': typeof AppSitesNameRouteWithChildren
+  '/sites/new': typeof AppSitesNewRoute
+  '/teams/$id': typeof AppTeamsIdRoute
+  '/people/': typeof AppPeopleIndexRoute
+  '/sites/': typeof AppSitesIndexRoute
+  '/teams/': typeof AppTeamsIndexRoute
+  '/sites/$name/releases': typeof AppSitesNameReleasesRoute
+  '/sites/$name/settings': typeof AppSitesNameSettingsRoute
+  '/sites/$name/take': typeof AppSitesNameTakeRoute
+  '/sites/$name/': typeof AppSitesNameIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/account': typeof AccountRoute
-  '/activity': typeof ActivityRoute
-  '/connect': typeof ConnectRoute
   '/sign-in': typeof SignInRoute
+  '/account': typeof AppAccountRoute
+  '/activity': typeof AppActivityRoute
+  '/connect': typeof AppConnectRoute
+  '/installation': typeof AppInstallationRoute
   '/api/$': typeof ApiSplatRoute
-  '/people/$id': typeof PeopleIdRoute
-  '/teams/$id': typeof TeamsIdRoute
-  '/people': typeof PeopleIndexRoute
-  '/projects': typeof ProjectsIndexRoute
-  '/projects/$name/data': typeof ProjectsNameDataRoute
-  '/projects/$name/delete': typeof ProjectsNameDeleteRoute
-  '/projects/$name/domains': typeof ProjectsNameDomainsRoute
-  '/projects/$name/keys': typeof ProjectsNameKeysRoute
-  '/projects/$name/secrets': typeof ProjectsNameSecretsRoute
-  '/projects/$name/transfer': typeof ProjectsNameTransferRoute
-  '/projects/$name/take': typeof ProjectsNameTakeRoute
-  '/projects/$name': typeof ProjectsNameIndexRoute
+  '/people/$id': typeof AppPeopleIdRoute
+  '/people/removed': typeof AppPeopleRemovedRoute
+  '/people/teams': typeof AppPeopleTeamsRoute
+  '/sites/new': typeof AppSitesNewRoute
+  '/teams/$id': typeof AppTeamsIdRoute
+  '/people': typeof AppPeopleIndexRoute
+  '/sites': typeof AppSitesIndexRoute
+  '/teams': typeof AppTeamsIndexRoute
+  '/sites/$name/releases': typeof AppSitesNameReleasesRoute
+  '/sites/$name/settings': typeof AppSitesNameSettingsRoute
+  '/sites/$name/take': typeof AppSitesNameTakeRoute
+  '/sites/$name': typeof AppSitesNameIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/account': typeof AccountRoute
-  '/activity': typeof ActivityRoute
-  '/connect': typeof ConnectRoute
+  '/_app': typeof AppRouteWithChildren
   '/sign-in': typeof SignInRoute
+  '/_app/account': typeof AppAccountRoute
+  '/_app/activity': typeof AppActivityRoute
+  '/_app/connect': typeof AppConnectRoute
+  '/_app/installation': typeof AppInstallationRoute
   '/api/$': typeof ApiSplatRoute
-  '/people/$id': typeof PeopleIdRoute
-  '/projects/$name': typeof ProjectsNameRouteWithChildren
-  '/teams/$id': typeof TeamsIdRoute
-  '/people/': typeof PeopleIndexRoute
-  '/projects/': typeof ProjectsIndexRoute
-  '/projects/$name/data': typeof ProjectsNameDataRoute
-  '/projects/$name/delete': typeof ProjectsNameDeleteRoute
-  '/projects/$name/domains': typeof ProjectsNameDomainsRoute
-  '/projects/$name/keys': typeof ProjectsNameKeysRoute
-  '/projects/$name/secrets': typeof ProjectsNameSecretsRoute
-  '/projects/$name/transfer': typeof ProjectsNameTransferRoute
-  '/projects/$name_/take': typeof ProjectsNameTakeRoute
-  '/projects/$name/': typeof ProjectsNameIndexRoute
+  '/_app/people/$id': typeof AppPeopleIdRoute
+  '/_app/people/removed': typeof AppPeopleRemovedRoute
+  '/_app/people/teams': typeof AppPeopleTeamsRoute
+  '/_app/sites/$name': typeof AppSitesNameRouteWithChildren
+  '/_app/sites/new': typeof AppSitesNewRoute
+  '/_app/teams/$id': typeof AppTeamsIdRoute
+  '/_app/people/': typeof AppPeopleIndexRoute
+  '/_app/sites/': typeof AppSitesIndexRoute
+  '/_app/teams/': typeof AppTeamsIndexRoute
+  '/_app/sites/$name/releases': typeof AppSitesNameReleasesRoute
+  '/_app/sites/$name/settings': typeof AppSitesNameSettingsRoute
+  '/_app/sites/$name_/take': typeof AppSitesNameTakeRoute
+  '/_app/sites/$name/': typeof AppSitesNameIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/sign-in'
     | '/account'
     | '/activity'
     | '/connect'
-    | '/sign-in'
+    | '/installation'
     | '/api/$'
     | '/people/$id'
-    | '/projects/$name'
+    | '/people/removed'
+    | '/people/teams'
+    | '/sites/$name'
+    | '/sites/new'
     | '/teams/$id'
     | '/people/'
-    | '/projects/'
-    | '/projects/$name/data'
-    | '/projects/$name/delete'
-    | '/projects/$name/domains'
-    | '/projects/$name/keys'
-    | '/projects/$name/secrets'
-    | '/projects/$name/transfer'
-    | '/projects/$name/take'
-    | '/projects/$name/'
+    | '/sites/'
+    | '/teams/'
+    | '/sites/$name/releases'
+    | '/sites/$name/settings'
+    | '/sites/$name/take'
+    | '/sites/$name/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/sign-in'
     | '/account'
     | '/activity'
     | '/connect'
-    | '/sign-in'
+    | '/installation'
     | '/api/$'
     | '/people/$id'
+    | '/people/removed'
+    | '/people/teams'
+    | '/sites/new'
     | '/teams/$id'
     | '/people'
-    | '/projects'
-    | '/projects/$name/data'
-    | '/projects/$name/delete'
-    | '/projects/$name/domains'
-    | '/projects/$name/keys'
-    | '/projects/$name/secrets'
-    | '/projects/$name/transfer'
-    | '/projects/$name/take'
-    | '/projects/$name'
+    | '/sites'
+    | '/teams'
+    | '/sites/$name/releases'
+    | '/sites/$name/settings'
+    | '/sites/$name/take'
+    | '/sites/$name'
   id:
     | '__root__'
     | '/'
-    | '/account'
-    | '/activity'
-    | '/connect'
+    | '/_app'
     | '/sign-in'
+    | '/_app/account'
+    | '/_app/activity'
+    | '/_app/connect'
+    | '/_app/installation'
     | '/api/$'
-    | '/people/$id'
-    | '/projects/$name'
-    | '/teams/$id'
-    | '/people/'
-    | '/projects/'
-    | '/projects/$name/data'
-    | '/projects/$name/delete'
-    | '/projects/$name/domains'
-    | '/projects/$name/keys'
-    | '/projects/$name/secrets'
-    | '/projects/$name/transfer'
-    | '/projects/$name_/take'
-    | '/projects/$name/'
+    | '/_app/people/$id'
+    | '/_app/people/removed'
+    | '/_app/people/teams'
+    | '/_app/sites/$name'
+    | '/_app/sites/new'
+    | '/_app/teams/$id'
+    | '/_app/people/'
+    | '/_app/sites/'
+    | '/_app/teams/'
+    | '/_app/sites/$name/releases'
+    | '/_app/sites/$name/settings'
+    | '/_app/sites/$name_/take'
+    | '/_app/sites/$name/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AccountRoute: typeof AccountRoute
-  ActivityRoute: typeof ActivityRoute
-  ConnectRoute: typeof ConnectRoute
+  AppRoute: typeof AppRouteWithChildren
   SignInRoute: typeof SignInRoute
   ApiSplatRoute: typeof ApiSplatRoute
-  PeopleIdRoute: typeof PeopleIdRoute
-  ProjectsNameRoute: typeof ProjectsNameRouteWithChildren
-  TeamsIdRoute: typeof TeamsIdRoute
-  PeopleIndexRoute: typeof PeopleIndexRoute
-  ProjectsIndexRoute: typeof ProjectsIndexRoute
-  ProjectsNameTakeRoute: typeof ProjectsNameTakeRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -277,25 +288,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/account': {
-      id: '/account'
-      path: '/account'
-      fullPath: '/account'
-      preLoaderRoute: typeof AccountRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/activity': {
-      id: '/activity'
-      path: '/activity'
-      fullPath: '/activity'
-      preLoaderRoute: typeof ActivityRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/connect': {
-      id: '/connect'
-      path: '/connect'
-      fullPath: '/connect'
-      preLoaderRoute: typeof ConnectRouteImport
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/sign-in': {
@@ -305,6 +302,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignInRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app/account': {
+      id: '/_app/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AppAccountRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/activity': {
+      id: '/_app/activity'
+      path: '/activity'
+      fullPath: '/activity'
+      preLoaderRoute: typeof AppActivityRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/connect': {
+      id: '/_app/connect'
+      path: '/connect'
+      fullPath: '/connect'
+      preLoaderRoute: typeof AppConnectRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/installation': {
+      id: '/_app/installation'
+      path: '/installation'
+      fullPath: '/installation'
+      preLoaderRoute: typeof AppInstallationRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/api/$': {
       id: '/api/$'
       path: '/api/$'
@@ -312,137 +337,157 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/people/': {
-      id: '/people/'
+    '/_app/people/': {
+      id: '/_app/people/'
       path: '/people'
       fullPath: '/people/'
-      preLoaderRoute: typeof PeopleIndexRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppPeopleIndexRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/people/$id': {
-      id: '/people/$id'
+    '/_app/people/$id': {
+      id: '/_app/people/$id'
       path: '/people/$id'
       fullPath: '/people/$id'
-      preLoaderRoute: typeof PeopleIdRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppPeopleIdRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/projects/': {
-      id: '/projects/'
-      path: '/projects'
-      fullPath: '/projects/'
-      preLoaderRoute: typeof ProjectsIndexRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/people/removed': {
+      id: '/_app/people/removed'
+      path: '/people/removed'
+      fullPath: '/people/removed'
+      preLoaderRoute: typeof AppPeopleRemovedRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/projects/$name': {
-      id: '/projects/$name'
-      path: '/projects/$name'
-      fullPath: '/projects/$name'
-      preLoaderRoute: typeof ProjectsNameRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/people/teams': {
+      id: '/_app/people/teams'
+      path: '/people/teams'
+      fullPath: '/people/teams'
+      preLoaderRoute: typeof AppPeopleTeamsRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/teams/$id': {
-      id: '/teams/$id'
+    '/_app/sites/': {
+      id: '/_app/sites/'
+      path: '/sites'
+      fullPath: '/sites/'
+      preLoaderRoute: typeof AppSitesIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/sites/$name': {
+      id: '/_app/sites/$name'
+      path: '/sites/$name'
+      fullPath: '/sites/$name'
+      preLoaderRoute: typeof AppSitesNameRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/sites/new': {
+      id: '/_app/sites/new'
+      path: '/sites/new'
+      fullPath: '/sites/new'
+      preLoaderRoute: typeof AppSitesNewRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/teams/': {
+      id: '/_app/teams/'
+      path: '/teams'
+      fullPath: '/teams/'
+      preLoaderRoute: typeof AppTeamsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/teams/$id': {
+      id: '/_app/teams/$id'
       path: '/teams/$id'
       fullPath: '/teams/$id'
-      preLoaderRoute: typeof TeamsIdRouteImport
-      parentRoute: typeof rootRouteImport
+      preLoaderRoute: typeof AppTeamsIdRouteImport
+      parentRoute: typeof AppRoute
     }
-    '/projects/$name/': {
-      id: '/projects/$name/'
+    '/_app/sites/$name/': {
+      id: '/_app/sites/$name/'
       path: '/'
-      fullPath: '/projects/$name/'
-      preLoaderRoute: typeof ProjectsNameIndexRouteImport
-      parentRoute: typeof ProjectsNameRoute
+      fullPath: '/sites/$name/'
+      preLoaderRoute: typeof AppSitesNameIndexRouteImport
+      parentRoute: typeof AppSitesNameRoute
     }
-    '/projects/$name/data': {
-      id: '/projects/$name/data'
-      path: '/data'
-      fullPath: '/projects/$name/data'
-      preLoaderRoute: typeof ProjectsNameDataRouteImport
-      parentRoute: typeof ProjectsNameRoute
+    '/_app/sites/$name/releases': {
+      id: '/_app/sites/$name/releases'
+      path: '/releases'
+      fullPath: '/sites/$name/releases'
+      preLoaderRoute: typeof AppSitesNameReleasesRouteImport
+      parentRoute: typeof AppSitesNameRoute
     }
-    '/projects/$name/delete': {
-      id: '/projects/$name/delete'
-      path: '/delete'
-      fullPath: '/projects/$name/delete'
-      preLoaderRoute: typeof ProjectsNameDeleteRouteImport
-      parentRoute: typeof ProjectsNameRoute
+    '/_app/sites/$name/settings': {
+      id: '/_app/sites/$name/settings'
+      path: '/settings'
+      fullPath: '/sites/$name/settings'
+      preLoaderRoute: typeof AppSitesNameSettingsRouteImport
+      parentRoute: typeof AppSitesNameRoute
     }
-    '/projects/$name/domains': {
-      id: '/projects/$name/domains'
-      path: '/domains'
-      fullPath: '/projects/$name/domains'
-      preLoaderRoute: typeof ProjectsNameDomainsRouteImport
-      parentRoute: typeof ProjectsNameRoute
-    }
-    '/projects/$name/keys': {
-      id: '/projects/$name/keys'
-      path: '/keys'
-      fullPath: '/projects/$name/keys'
-      preLoaderRoute: typeof ProjectsNameKeysRouteImport
-      parentRoute: typeof ProjectsNameRoute
-    }
-    '/projects/$name/secrets': {
-      id: '/projects/$name/secrets'
-      path: '/secrets'
-      fullPath: '/projects/$name/secrets'
-      preLoaderRoute: typeof ProjectsNameSecretsRouteImport
-      parentRoute: typeof ProjectsNameRoute
-    }
-    '/projects/$name/transfer': {
-      id: '/projects/$name/transfer'
-      path: '/transfer'
-      fullPath: '/projects/$name/transfer'
-      preLoaderRoute: typeof ProjectsNameTransferRouteImport
-      parentRoute: typeof ProjectsNameRoute
-    }
-    '/projects/$name_/take': {
-      id: '/projects/$name_/take'
-      path: '/projects/$name/take'
-      fullPath: '/projects/$name/take'
-      preLoaderRoute: typeof ProjectsNameTakeRouteImport
-      parentRoute: typeof rootRouteImport
+    '/_app/sites/$name_/take': {
+      id: '/_app/sites/$name_/take'
+      path: '/sites/$name/take'
+      fullPath: '/sites/$name/take'
+      preLoaderRoute: typeof AppSitesNameTakeRouteImport
+      parentRoute: typeof AppRoute
     }
   }
 }
 
-interface ProjectsNameRouteChildren {
-  ProjectsNameDataRoute: typeof ProjectsNameDataRoute
-  ProjectsNameDeleteRoute: typeof ProjectsNameDeleteRoute
-  ProjectsNameDomainsRoute: typeof ProjectsNameDomainsRoute
-  ProjectsNameKeysRoute: typeof ProjectsNameKeysRoute
-  ProjectsNameSecretsRoute: typeof ProjectsNameSecretsRoute
-  ProjectsNameTransferRoute: typeof ProjectsNameTransferRoute
-  ProjectsNameIndexRoute: typeof ProjectsNameIndexRoute
+interface AppSitesNameRouteChildren {
+  AppSitesNameReleasesRoute: typeof AppSitesNameReleasesRoute
+  AppSitesNameSettingsRoute: typeof AppSitesNameSettingsRoute
+  AppSitesNameIndexRoute: typeof AppSitesNameIndexRoute
 }
 
-const ProjectsNameRouteChildren: ProjectsNameRouteChildren = {
-  ProjectsNameDataRoute: ProjectsNameDataRoute,
-  ProjectsNameDeleteRoute: ProjectsNameDeleteRoute,
-  ProjectsNameDomainsRoute: ProjectsNameDomainsRoute,
-  ProjectsNameKeysRoute: ProjectsNameKeysRoute,
-  ProjectsNameSecretsRoute: ProjectsNameSecretsRoute,
-  ProjectsNameTransferRoute: ProjectsNameTransferRoute,
-  ProjectsNameIndexRoute: ProjectsNameIndexRoute,
+const AppSitesNameRouteChildren: AppSitesNameRouteChildren = {
+  AppSitesNameReleasesRoute: AppSitesNameReleasesRoute,
+  AppSitesNameSettingsRoute: AppSitesNameSettingsRoute,
+  AppSitesNameIndexRoute: AppSitesNameIndexRoute,
 }
 
-const ProjectsNameRouteWithChildren = ProjectsNameRoute._addFileChildren(
-  ProjectsNameRouteChildren,
+const AppSitesNameRouteWithChildren = AppSitesNameRoute._addFileChildren(
+  AppSitesNameRouteChildren,
 )
+
+interface AppRouteChildren {
+  AppAccountRoute: typeof AppAccountRoute
+  AppActivityRoute: typeof AppActivityRoute
+  AppConnectRoute: typeof AppConnectRoute
+  AppInstallationRoute: typeof AppInstallationRoute
+  AppPeopleIdRoute: typeof AppPeopleIdRoute
+  AppPeopleRemovedRoute: typeof AppPeopleRemovedRoute
+  AppPeopleTeamsRoute: typeof AppPeopleTeamsRoute
+  AppSitesNameRoute: typeof AppSitesNameRouteWithChildren
+  AppSitesNewRoute: typeof AppSitesNewRoute
+  AppTeamsIdRoute: typeof AppTeamsIdRoute
+  AppPeopleIndexRoute: typeof AppPeopleIndexRoute
+  AppSitesIndexRoute: typeof AppSitesIndexRoute
+  AppTeamsIndexRoute: typeof AppTeamsIndexRoute
+  AppSitesNameTakeRoute: typeof AppSitesNameTakeRoute
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppAccountRoute: AppAccountRoute,
+  AppActivityRoute: AppActivityRoute,
+  AppConnectRoute: AppConnectRoute,
+  AppInstallationRoute: AppInstallationRoute,
+  AppPeopleIdRoute: AppPeopleIdRoute,
+  AppPeopleRemovedRoute: AppPeopleRemovedRoute,
+  AppPeopleTeamsRoute: AppPeopleTeamsRoute,
+  AppSitesNameRoute: AppSitesNameRouteWithChildren,
+  AppSitesNewRoute: AppSitesNewRoute,
+  AppTeamsIdRoute: AppTeamsIdRoute,
+  AppPeopleIndexRoute: AppPeopleIndexRoute,
+  AppSitesIndexRoute: AppSitesIndexRoute,
+  AppTeamsIndexRoute: AppTeamsIndexRoute,
+  AppSitesNameTakeRoute: AppSitesNameTakeRoute,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AccountRoute: AccountRoute,
-  ActivityRoute: ActivityRoute,
-  ConnectRoute: ConnectRoute,
+  AppRoute: AppRouteWithChildren,
   SignInRoute: SignInRoute,
   ApiSplatRoute: ApiSplatRoute,
-  PeopleIdRoute: PeopleIdRoute,
-  ProjectsNameRoute: ProjectsNameRouteWithChildren,
-  TeamsIdRoute: TeamsIdRoute,
-  PeopleIndexRoute: PeopleIndexRoute,
-  ProjectsIndexRoute: ProjectsIndexRoute,
-  ProjectsNameTakeRoute: ProjectsNameTakeRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

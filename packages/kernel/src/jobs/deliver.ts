@@ -35,6 +35,9 @@ export interface Delivery {
 /** An error can know what to tell staff, also one that may pass. */
 const saysWhy = Schema.is(Schema.Struct({ says: SaidSchema }));
 
+/** One that knows from when it can work, such as an email above the limit of a day. */
+const comesBack = Schema.is(Schema.Struct({ againAt: Schema.Finite }));
+
 /** Pakshi doesn't keep a secret payload, so nobody can start that job again. */
 const canRunAgain = (shown: Json | undefined) => (shown === undefined ? 1 : 0);
 
@@ -62,7 +65,7 @@ const requestOf = Effect.fnUntraced(function* ({ message, attempts }: Delivery) 
 });
 
 /**
- * Runs one job. `false` asks for another attempt. Staff can see a job that failed, with the error in
+ * Runs one job. `false` asks for another attempt, and `againAt` for one at that time, however often. Staff can see a job that failed, with the error in
  * words, from its first failure until it succeeds.
  */
 export const deliver = Effect.fn("deliver")(
@@ -115,7 +118,8 @@ export const deliver = Effect.fn("deliver")(
     // Trying again gives the same refusal, and somebody has to look at the rest after some hours.
     const isLast = attempts > jobRetries;
     const isGone = error instanceof CantRunAgain;
-    const hopeless = error instanceof Refusal || isGone || isLast;
+    const waits = comesBack(error) ? { againAt: error.againAt } : null;
+    const hopeless = error instanceof Refusal || isGone || (isLast && !waits);
     yield* note(
       error instanceof Refusal
         ? { outcome: "refused", code: error.code }
@@ -129,7 +133,7 @@ export const deliver = Effect.fn("deliver")(
       saysWhy(error) ? error.says : null,
       isGone ? 0 : canRunAgain(shown),
     );
-    return hopeless;
+    return waits ?? hopeless;
   },
   (effect, delivery) =>
     Effect.gen(function* () {

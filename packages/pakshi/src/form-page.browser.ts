@@ -1,7 +1,9 @@
 // What components need to know about their page, in the browser.
 import type { InputsOfForm } from "@repo/definition";
+import { languageInAddress, pickLanguage } from "@repo/definition/texts";
 import { formAnchor } from "@repo/definition/wire";
 
+import { siteInBrowser } from "./page/site-in-browser.ts";
 import type { OpenedForm, SentForm } from "./react/opened-form.ts";
 import { formPath, saysSent } from "./react/questions.ts";
 import { wayBack } from "./react/way-back.ts";
@@ -65,6 +67,17 @@ export const thanksOf = (form: string) =>
 
 /** A page that the browser renders has its scripts already. */
 export const leaveScriptsOut = () => {};
+
+/** The language of the page with this address, and the time zone of the business. */
+export function placeOfPage(address: string) {
+  const site = siteInBrowser();
+  if (!site) throw new Error("Only a page of the site knows its language and its time zone.");
+  const { languages, timeZone } = site;
+  const language =
+    languageInAddress(new URL(address, location.href), languages) ??
+    pickLanguage(navigator.languages.join(), languages);
+  return { language, timeZone };
+}
 
 /** The server wrote it. After a navigation nobody needs it, because the browser counts itself. */
 export const openedAt = () => "";

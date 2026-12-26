@@ -169,7 +169,14 @@ export const runTaken = Effect.fn("runTaken")(function* <Services>(
               }),
             ),
           );
-  if (yield* Effect.raceFirst(work, Effect.andThen(goOn, Effect.succeed(false)))) {
+  const end = yield* Effect.raceFirst(work, Effect.andThen(goOn, Effect.succeed(false)));
+  if (typeof end === "object") {
+    // It has an attempt behind it, so a copy of the database takes it for one that the site is doing.
+    yield* sql`UPDATE pakshi_jobs SET is_running = 0, was_cut_off = 0, attempts = 1,
+      due_at = ${end.againAt} WHERE ${isMine}`;
+    return false;
+  }
+  if (end) {
     yield* sql`DELETE FROM pakshi_jobs WHERE ${isMine}`;
     return (yield* sql`SELECT 1 FROM pakshi_jobs_failed WHERE id = ${id}`).length > 0;
   }

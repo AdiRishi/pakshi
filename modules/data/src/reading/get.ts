@@ -22,7 +22,7 @@ import {
   scopeOf,
   seenIn,
 } from "./scope.ts";
-import { needsAddresses, readSelect } from "./select.ts";
+import { readSelect } from "./select.ts";
 import { unfinishedGroups, unknownIn, withoutWords } from "./singles.ts";
 
 /** Finds one by its ID or by something that no two share. `null` if there is none. */
@@ -48,7 +48,7 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
     ? [single.row]
     : yield* readSaved(
         sql.unsafe(
-          `SELECT ${columnsOf(collection, "e", true, needsAddresses(needs))} FROM ${collection.source} e
+          `SELECT ${columnsOf(collection, "e", true, needs)} FROM ${collection.source} e
             WHERE ${scope.text} AND ${by.text} LIMIT 1`,
           [...scope.values, ...by.values],
         ),

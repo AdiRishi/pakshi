@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 297 mistakes.
-- 176 answer with a sentence of Pakshi's in the first line.
+- 299 mistakes.
+- 178 answer with a sentence of Pakshi's in the first line.
 - 9 have the sentence in a later line.
 - 112 are TypeScript's own message.
 
@@ -1190,7 +1190,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.url);
 ```
 
 ```text
-Property 'url' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: …'.
+Property 'url' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly updatedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" |…'.
 ```
 
 ## 124. Search data of an entry without a page
@@ -1200,7 +1200,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.seo);
 ```
 
 ```text
-Property 'seo' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: …'.
+Property 'seo' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly updatedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" |…'.
 ```
 
 ## 125. Text with parts, without saying how they look
@@ -1310,7 +1310,7 @@ look((await archive.search.find("silence")).map(({ entry }) => entry.title));
 ```
 
 ```text
-Property 'title' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; …'.
+Property 'title' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly updatedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: s…'.
 ```
 
 ## 136. A capacity for an option that doesn't exist
@@ -1368,7 +1368,7 @@ look((await archive.data.talks.list({ limit: 5 })).items.map((talk) => talk.tran
 ```
 
 ```text
-Property 'transcript' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; …'.
+Property 'transcript' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly updatedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: s…'.
 ```
 
 ## 141. A contact form that emails staff, on a site without a sender
@@ -2992,6 +2992,26 @@ await gallery.data.reviews.all({ where: { moderation: "waiting" } });
 
 ```text
 Type '"waiting"' is not assignable to type '"waiting" & Problem<"Only .latest has moderation, in a collection with moderated: true, as in site.data.reviews.latest.all({ where: { moderation: \"waiting\" } }).">'.
+```
+
+## 363. A review of a product, on a site that sells nothing
+
+```ts
+reviews: records({ fields: { productId: field.reference({ to: "shop/products" }) } }),
+```
+
+```text
+Property '"productId points at a product. Add shop to the site, or needs: [\"shop\"] to the extension."' is missing in type 'Collection<"records", { productId: ReferenceField<"shop/products", false, false, "edit", "edit">; }, [], false, {}, "edit", boolean, true, false, false>' but required in type 'Problem<"productId points at a product. Add shop to the site, or needs: [\"shop\"] to the extension.">'.
+```
+
+## 364. Reviews of a product by its title
+
+```ts
+await stall.system.data.reviews.all({ where: { product: { title: "Mug" } } });
+```
+
+```text
+Object literal may only specify known properties, and 'title' does not exist in type 'Problem<"Nothing filters by what is in a product. Filter by productId.">'.
 ```
 
 ## 368. A currency from a field that accounts don't have

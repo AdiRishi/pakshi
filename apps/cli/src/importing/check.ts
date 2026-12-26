@@ -9,6 +9,7 @@ import type { Converted, Target } from "./convert.ts";
 import type { ImportFile } from "./files.ts";
 import { inGroups } from "./groups.ts";
 import type { Mistake } from "./read-folder.ts";
+import type { NamedReference } from "./values.ts";
 
 export class MistakesFound extends Schema.TaggedError<
   MistakesFound,
@@ -75,26 +76,25 @@ export const checkAll = Effect.fnUntraced(function* (
           publish,
         }),
       );
-      return some.map(({ file, mistakes, references }, index) => {
-        const { problems = [], remarks = [], missing = [] } = answers[index] ?? {};
+      return some.map((converted, index) => {
+        const { file, mistakes, references } = converted;
+        const { problems = [], remarks = [], missing = [], isSame = false } = answers[index] ?? {};
         // A value that is wrong was left out, and would be reported as missing as well.
         const known = new Set(mistakes.map(({ field }) => field));
-        const nowhere = references.filter(
-          ({ to, id }) =>
-            missing.some((one) => one.to === to && one.id === id) &&
-            !(to === collection && arriving.has(id)),
-        );
         return {
+          converted,
           remarks,
-          mistakes: [
-            ...problems
-              .filter(({ field }) => field === null || !known.has(field))
-              .map(({ text }) => ({ file, text })),
-            ...nowhere.map((reference) => ({
-              file,
-              text: `${reference.path} names "${reference.name}", which isn't in ${reference.to}. Import ${reference.to} first.`,
-            })),
-          ],
+          isSame,
+          mistakes: problems
+            .filter(({ field }) => field === null || !known.has(field))
+            .map(({ text }) => ({ file, text })),
+          nowhere: references
+            .filter(
+              ({ to, id }) =>
+                missing.some((one) => one.to === to && one.id === id) &&
+                !(to === collection && arriving.has(id)),
+            )
+            .map((reference) => ({ ...reference, file })),
         };
       });
     }),
@@ -103,14 +103,66 @@ export const checkAll = Effect.fnUntraced(function* (
   const checked = found.flat();
   return {
     mistakes: [
-      ...all.flatMap(({ mistakes }): readonly Mistake[] => mistakes),
-      ...checked.flatMap(({ mistakes }) => mistakes),
-      ...findDoubles(target, all),
+      ...together(collection, [
+        ...all.flatMap(({ mistakes }): readonly Mistake[] => mistakes),
+        ...checked.flatMap(({ mistakes }) => mistakes),
+        ...findDoubles(target, all),
+      ]),
+      ...sayNowhere(
+        collection,
+        checked.flatMap(({ nowhere }) => nowhere),
+      ),
     ],
     /** What stays as staff have it. It stops nothing. */
     remarks: checked.flatMap(({ remarks }) => remarks),
+    /** Those that change nothing, although their file is different. */
+    same: new Set(checked.flatMap(({ isSame, converted }) => (isSame ? [converted] : []))),
   };
 });
+
+/** More of the same than this is said once. */
+const mostAlone = 10;
+const mostNamed = 3;
+const firstOf = (some: readonly { readonly file: string }[]) =>
+  `The first are ${some
+    .slice(0, mostNamed)
+    .map(({ file }) => file)
+    .join(", ")}.`;
+
+/** Says a mistake once that many rows or files have, such as a column that is missing. */
+const together = (collection: string, mistakes: readonly Mistake[]): readonly Mistake[] =>
+  [...Map.groupBy(mistakes, ({ text }) => text)].flatMap(([text, some]) =>
+    some.length > mostAlone
+      ? [{ file: collection, text: `${text} That is so ${some.length} times. ${firstOf(some)}` }]
+      : some,
+  );
+
+/** What rows or files name and nobody has imported yet. */
+const sayNowhere = (
+  collection: string,
+  nowhere: readonly (NamedReference & { readonly file: string })[],
+): readonly Mistake[] =>
+  [...Map.groupBy(nowhere, ({ to, path }) => JSON.stringify([to, path])).values()].flatMap(
+    (some) => {
+      const [first] = some;
+      if (!first || some.length <= mostAlone)
+        return some.map(({ file, path, to, name }) => ({
+          file,
+          text: `${path} names "${name}", which isn't in ${to}. Import ${to} first.`,
+        }));
+      const { path, to } = first;
+      const names = [...new Set(some.map(({ name }) => `"${name}"`))];
+      const others = names.length - mostNamed;
+      const named =
+        names.slice(0, mostNamed).join(", ") + (others > 0 ? ` and ${others} others` : "");
+      return [
+        {
+          file: collection,
+          text: `${path} names what isn't in ${to}: ${named}. That is so ${some.length} times. ${firstOf(some)} Import ${to} first.`,
+        },
+      ];
+    },
+  );
 
 export const refuseMistakes = Effect.fnUntraced(function* (mistakes: readonly Mistake[]) {
   if (mistakes.length)

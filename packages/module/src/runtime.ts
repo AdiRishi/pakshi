@@ -77,4 +77,5 @@ export { Site, SiteFailed } from "./site-code.ts";
 export { Studio } from "./studio.ts";
 export { CurrentWork, log, note } from "./log/work.ts";
 export type { TextLanguage } from "./words.ts";
+export { CodesADay } from "./codes-a-day.ts";
 export { WorkersAi } from "./workers-ai.ts";

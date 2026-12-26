@@ -21,6 +21,8 @@ const en = {
   "log.email": "Email",
   "log.givenBack": "Money for what came back",
   "log.name": "Name",
+  "log.leftOut": "Things left out",
+  "log.parcels": "Parcels sent",
   "log.phone": "Phone",
   "log.ready": "Ready",
   "log.returned": "Things that came back",
@@ -36,6 +38,15 @@ const en = {
   "order.isCancelled": "This order is cancelled, so nobody has to pay for it.",
   "order.isCollected": "The buyer collects this order, so nobody sends it.",
   "order.isSent": "This order is sent to the buyer, so nobody collects it.",
+  "order.once":
+    "The name {once} was used before, for a parcel with other things. Give this one a name of its own.",
+  "order.noLine":
+    "The order has no line {id}. Pass the ID of one of its lines, and not the ID of a variant.",
+  "order.tooMany": "Only {most} of {thing} can still be sent.",
+  "order.allMissing":
+    "Nothing of this order is there. Choose what you have, or wait until it comes.",
+  "order.noParcel": "The order doesn't have this parcel.",
+  "order.cameBack": "Some of this parcel came back already, so it was sent.",
   "order.unpaid": "Nobody has paid this order yet.",
   "order.none": "There is no such order.",
   "order.tracking":
@@ -52,6 +63,7 @@ const en = {
   "state.to_send": "To send",
   "state.to_collect": "To get ready",
   "state.ready": "Ready to collect",
+  "state.part_sent": "Part sent",
   "state.sent": "Sent",
   "state.collected": "Collected",
   "state.cancelled": "Cancelled",
@@ -63,7 +75,7 @@ const en = {
   "email.unpaidWhen": "When the last day to pay an order is over and no money has come.",
   "home.unpaid": "Order {number} isn't paid",
   "home.unpaidWhy":
-    "It is packed, and its last day to pay is over. Ask the buyer, or take the bill back.",
+    "It is packed or partly sent, and its last day to pay is over. Ask the buyer, or take the bill back.",
   "value.number": "Number of the order",
   "value.name": "Name of the buyer",
 } as const;
@@ -89,6 +101,8 @@ const fr = translation<typeof en>()({
   "log.email": "E-mail",
   "log.givenBack": "Montant des articles repris",
   "log.name": "Nom",
+  "log.leftOut": "Articles retirés",
+  "log.parcels": "Colis envoyés",
   "log.phone": "Téléphone",
   "log.ready": "Prête",
   "log.returned": "Articles repris",
@@ -105,6 +119,15 @@ const fr = translation<typeof en>()({
   "order.isCancelled": "Cette commande est annulée : personne n'a plus rien à payer.",
   "order.isCollected": "Le client vient chercher cette commande : personne ne l'envoie.",
   "order.isSent": "Cette commande est envoyée au client : personne ne vient la chercher.",
+  "order.once":
+    "Le nom {once} a déjà servi, pour un colis avec d'autres articles. Donnez à celui-ci son propre nom.",
+  "order.noLine":
+    "La commande n'a pas de ligne {id}. Indiquez l'ID d'une de ses lignes, et pas celui d'une variante.",
+  "order.tooMany": "Il reste {most} de {thing} à envoyer, pas plus.",
+  "order.allMissing":
+    "Rien de cette commande n'est là. Choisissez ce que vous avez, ou attendez l'arrivée du reste.",
+  "order.noParcel": "Cette commande n'a pas ce colis.",
+  "order.cameBack": "Une partie de ce colis est déjà revenue : il a donc été envoyé.",
   "order.unpaid": "Cette commande n'est pas encore payée.",
   "order.none": "Cette commande n'existe pas.",
   "order.tracking":
@@ -122,6 +145,7 @@ const fr = translation<typeof en>()({
   "state.to_send": "À envoyer",
   "state.to_collect": "À préparer",
   "state.ready": "Prête",
+  "state.part_sent": "Envoyée en partie",
   "state.sent": "Envoyée",
   "state.collected": "Retirée",
   "state.cancelled": "Annulée",
@@ -134,7 +158,7 @@ const fr = translation<typeof en>()({
     "Quand le dernier jour pour payer une commande est passé et que l'argent n'est pas arrivé.",
   "home.unpaid": "La commande {number} n'est pas payée",
   "home.unpaidWhy":
-    "Elle est prête, et le dernier jour pour la payer est passé. Demandez à l'acheteur, ou retirez la demande de paiement.",
+    "Elle est prête ou envoyée en partie, et le dernier jour pour la payer est passé. Demandez à l'acheteur, ou retirez la demande de paiement.",
   "value.number": "Numéro de la commande",
   "value.name": "Nom de l'acheteur",
 });

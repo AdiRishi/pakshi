@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { timeText } from "./sessions/sessions.ts";
+import { placeLasts } from "./sign-in/places.ts";
 
 const day = 86_400_000;
 
@@ -16,6 +17,7 @@ export const tidy = Effect.gen(function* () {
   yield* batch([
     sql`DELETE FROM accounts_sessions WHERE expires_at <= ${timeText(now)}`,
     sql`DELETE FROM accounts_codes WHERE expires_at <= ${timeText(now)}`,
+    sql`DELETE FROM accounts_places WHERE last_at <= ${now - placeLasts}`,
     sql`DELETE FROM accounts WHERE unfinished_since <= ${now - day}`,
   ]);
 });

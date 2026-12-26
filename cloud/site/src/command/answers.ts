@@ -2,6 +2,7 @@ import { LeadNeeded, NoProject, NotNow, Refused } from "@repo/cloud-contract";
 import { notFound } from "@tanstack/react-router";
 
 import { AdministratorNeeded, NoTeam } from "../people/people";
+import { sentenceOnPage } from "./on-page";
 
 /** Whether it says no to whoever asked. Everything else is our mistake. */
 const saysNo = <Thrown>(error: Thrown) =>
@@ -14,6 +15,11 @@ const saysNo = <Thrown>(error: Thrown) =>
 
 /** What stops the buttons and forms of this site. Each time there is a better sentence. */
 export const refusals = { refused: "This doesn't work now." };
+/** Its words for a page. Whoever reads a page may have no terminal. */
+function wordsOf(error: Error) {
+  if (error instanceof NoProject) return "This site isn't here any more, or your role has changed.";
+  return sentenceOnPage(error) ?? error.message;
+}
 type Refuse = (code: "refused", sentence: string) => never;
 
 /** Does what a button is for. What says no to it is what the visitor reads. */
@@ -21,7 +27,7 @@ export async function orRefuse<Done>(refuse: Refuse, work: () => Promise<Done>) 
   try {
     return await work();
   } catch (error) {
-    if (saysNo(error)) return refuse("refused", error.message);
+    if (saysNo(error)) return refuse("refused", wordsOf(error));
     throw error;
   }
 }
@@ -31,7 +37,7 @@ export async function answerOf<Answer extends object>(work: () => Promise<Answer
   try {
     return await work();
   } catch (error) {
-    if (saysNo(error)) return { problem: error.message };
+    if (saysNo(error)) return { problem: wordsOf(error) };
     throw error;
   }
 }
