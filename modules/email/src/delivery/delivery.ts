@@ -30,6 +30,7 @@ export class DeliveryFailed extends Schema.TaggedError<
 export class Delivery extends Context.Service<
   Delivery,
   {
+    readonly state: Effect.Effect<"ready" | "missing" | "pretend", never, Call>;
     readonly deliver: (
       email: OutgoingEmail,
     ) => Effect.Effect<void, DeliveryRefused | DeliveryFailed, Call>;

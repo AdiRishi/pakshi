@@ -41,6 +41,7 @@ const hasCode = Schema.is(Schema.Struct({ code: Schema.String }));
 /** Cloudflare Email Service, through the `send_email` binding. */
 export const cloudflareDelivery = (binding: SendEmail) =>
   Layer.succeed(Delivery, {
+    state: Effect.succeed("ready" as const),
     deliver: ({ from, to, replyTo, unsubscribe, subject, text, html, attachments }) =>
       Effect.tryPromise({
         try: () =>

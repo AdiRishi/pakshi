@@ -13,7 +13,8 @@ export function WebsiteSettings() {
   const text = useWords(words);
   const { language } = useUi();
   const clock = useClock();
-  const { name, address, languages, shop } = useSite();
+  const { name, address, languages, shop, tax } = useSite();
+  const percent = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 2 });
   const languageName = useSiteLanguageName();
   const countryName = useCountryName();
   const list = (names: readonly string[]) => new Intl.ListFormat(language).format(names);
@@ -31,6 +32,7 @@ export function WebsiteSettings() {
             ],
             [text.languages, list(languages.map(languageName))],
             [text.clock, timeZoneName(clock)],
+            [text.tax, tax && text.taxIs(tax.name, percent.format(tax.percent / 100))],
             [text.currency, shop?.currency],
             [text.delivers, shop && list(shop.deliverTo.map(countryName))],
           ]}

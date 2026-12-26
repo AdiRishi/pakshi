@@ -24,11 +24,18 @@ const index = createRoute({
   component: lazyPage(() => import("./settings-page.tsx"), "SettingsPage"),
 });
 
-const payments = createRoute({
+const connections = createRoute({
   getParentRoute: () => root,
-  path: "payments",
-  component: lazyPage(() => import("./payments-page.tsx"), "PaymentSettings"),
-  staticData: { isHere: isPageHere.payments },
+  path: "connections",
+  component: lazyPage(() => import("./connections-page.tsx"), "ConnectionsPage"),
+  staticData: { isHere: isPageHere.connections },
+});
+
+const languages = createRoute({
+  getParentRoute: () => root,
+  path: "languages",
+  component: lazyPage(() => import("./languages-page.tsx"), "LanguagesPage"),
+  staticData: { isHere: isPageHere.languages },
 });
 
 const delivery = createRoute({
@@ -149,7 +156,8 @@ const activity = createRoute({
 
 export const settingsRoute = root.addChildren([
   index,
-  payments,
+  connections,
+  languages,
   invoices.addChildren([issuers, newIssuer, oneIssuer]),
   delivery.addChildren([deliveries, newDelivery, oneDelivery]),
   emails.addChildren([allEmails, oneEmail]),

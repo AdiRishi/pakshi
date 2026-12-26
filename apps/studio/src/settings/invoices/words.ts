@@ -2,7 +2,7 @@ import { inLanguages } from "../../i18n/words.ts";
 
 export const words = inLanguages({
   en: {
-    title: "Invoices",
+    title: "Business and invoices",
     why: "Each payment gets an invoice in this name. Invoices that exist stay as they are.",
     whyOther: "It issues the invoices for goods that it sends.",
     add: "Add another business",
@@ -131,7 +131,7 @@ export const words = inLanguages({
     removed: (name: string) => `${name} issues no more invoices`,
   },
   fr: {
-    title: "Factures",
+    title: "Entreprise et factures",
     why: "Chaque paiement reçoit une facture à ce nom. Les factures qui existent restent comme elles sont.",
     whyOther: "Elle émet les factures des articles qu'elle envoie.",
     add: "Ajouter une autre entreprise",

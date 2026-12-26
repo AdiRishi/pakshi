@@ -1,11 +1,13 @@
+import { inside } from "../content/list-words.ts";
 import { inLanguages } from "../i18n/words.ts";
 
 export const words = inLanguages({
   en: {
     title: "Settings",
     pages: {
-      payments: "Payments",
-      invoices: "Invoices",
+      connections: "Connections",
+      languages: "Languages",
+      invoices: "Business and invoices",
       delivery: "Delivery",
       emails: "Emails",
       team: "Team",
@@ -54,6 +56,31 @@ export const words = inLanguages({
     copyAddress: "Copy the address",
     said: (answer: string) => `The answer was: ${answer}`,
 
+    hasFailed: (count: number) => (count === 1 ? "Something failed" : `${count} things failed`),
+    failed: "What failed",
+    failedWhy: "Work that Pakshi has given up, for you to try again or to leave.",
+    nothingFailed: "Nothing. Everything went through.",
+    sendsNone: "Sends no emails",
+    sendsNoneWhy:
+      "Nobody gets a receipt or a code by email. To change that, ask whoever looks after your website for an address to send from.",
+    sends: {
+      ready: (address: string) => `Emails come from ${address}.`,
+      missing: (address: string) =>
+        `Nobody gets emails from ${address} yet. Ask whoever looks after your website to deploy it again.`,
+      pretend: () => "This website runs on a computer for trying things out. No email leaves it.",
+    },
+    lastSent: (moment: string) => `The last one went out ${moment}.`,
+
+    firstLanguage: "The first language of your website",
+    missingIn: (language: string) => `Missing in ${language}`,
+    notThere: (count: number, shown: string) =>
+      `${shown} ${count === 1 ? "isn't" : "aren't"} translated`,
+    allThere: "Everything that is online is there in this language.",
+    languagesWhy:
+      "Your website has these languages in its code. To add one, ask whoever looks after your website.",
+    tax: "Tax",
+    taxIs: (name: string, percent: string) => `${name}, ${percent}. It's in every price.`,
+
     activityWhy: "What your team changed, sent and downloaded",
     whoGetsEmails: "Who gets emails",
     whoGetsEmailsWhy:
@@ -76,8 +103,9 @@ export const words = inLanguages({
   fr: {
     title: "Réglages",
     pages: {
-      payments: "Paiements",
-      invoices: "Factures",
+      connections: "Connexions",
+      languages: "Langues",
+      invoices: "Entreprise et factures",
       delivery: "Livraison",
       emails: "E-mails",
       team: "Équipe",
@@ -128,6 +156,31 @@ export const words = inLanguages({
       `${provider} doit aussi savoir où prévenir Pakshi des paiements. Indiquez-lui cette adresse :`,
     copyAddress: "Copier l'adresse",
     said: (answer) => `Réponse reçue : ${answer}`,
+
+    hasFailed: (count) => (count === 1 ? "Un échec" : `${count} échecs`),
+    failed: "Ce qui a échoué",
+    failedWhy: "Ce que Pakshi a abandonné. Vous pouvez réessayer ou laisser.",
+    nothingFailed: "Rien. Tout est passé.",
+    sendsNone: "N'envoie pas d'e-mails",
+    sendsNoneWhy:
+      "Personne ne reçoit de reçu ni de code par e-mail. Pour changer cela, demandez une adresse d'envoi à la personne qui s'occupe de votre site.",
+    sends: {
+      ready: (address) => `Les e-mails partent de ${address}.`,
+      missing: (address) =>
+        `Personne ne reçoit encore d'e-mails de ${address}. Demandez à la personne qui s'occupe de votre site de le déployer à nouveau.`,
+      pretend: () => "Ce site tourne sur un ordinateur pour des essais. Aucun e-mail n'en part.",
+    },
+    lastSent: (moment) => `Dernier envoi : ${moment}.`,
+
+    firstLanguage: "La première langue de votre site",
+    missingIn: (language) => `Manque en ${inside(language)}`,
+    notThere: (count, shown) =>
+      `${shown} ${count === 1 ? "n'est pas traduit" : "ne sont pas traduits"}`,
+    allThere: "Tout ce qui est en ligne existe dans cette langue.",
+    languagesWhy:
+      "Les langues de votre site sont dans son code. Pour en ajouter une, demandez à la personne qui s'occupe de votre site.",
+    tax: "Taxe",
+    taxIs: (name, percent) => `${name}, ${percent}. Elle est comprise dans chaque prix.`,
 
     activityWhy: "Ce que votre équipe a modifié, envoyé et téléchargé",
     whoGetsEmails: "Qui reçoit des e-mails",

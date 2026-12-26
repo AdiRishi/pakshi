@@ -17,6 +17,7 @@ export const siteDelivery = Layer.effect(
   Effect.gen(function* () {
     const site = yield* Site;
     return Delivery.of({
+      state: Effect.succeed("ready" as const),
       deliver: Effect.fnUntraced(function* ({ from, attachments, ...email }) {
         const files = attachments.map((file) => ({ ...file }));
         const answer = yield* site

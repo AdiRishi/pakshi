@@ -61,6 +61,20 @@ export const email = contract("email", {
       waits: true,
       thing: "sent_email",
     }),
+    standing: operation({
+      says: "Whether the site sends emails, and when the last one went out.",
+      input: {},
+      output: Schema.Struct({
+        /** `missing` until the site is deployed again. `pretend` for a trial, which sends nothing. */
+        state: Schema.Literals(["ready", "missing", "pretend"]),
+        /** The address that they come from. `null` for a site that sends none. */
+        from: Schema.NullOr(Schema.String),
+        /** In milliseconds since 1970. `null` if none went out in the last days. */
+        lastSentAt: Schema.NullOr(Schema.Int),
+      }),
+      who: settings,
+      reads: true,
+    }),
     list: operation({
       says: "Every email that Pakshi sends to visitors of this site.",
       input: {},
