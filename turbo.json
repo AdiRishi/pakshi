@@ -2,6 +2,7 @@
   "$schema": "https://turborepo.dev/schema.json",
   "ui": "stream",
   "agentGuidance": false,
+  "futureFlags": { "affectedUsingTaskInputs": true },
   "globalDependencies": [".node-version", "pnpm-workspace.yaml"],
   "globalEnv": ["NODE_ENV", "TZ"],
   "remoteCache": {
