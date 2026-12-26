@@ -126,6 +126,27 @@ const owner = {
   proven: Schema.NullOr(Schema.String),
 };
 
+const Copy = Schema.Struct({
+  data: Values,
+  files: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        ...id,
+        name: Schema.String,
+        type: Schema.String,
+        url: Schema.String,
+      }),
+    ),
+  ),
+});
+
+const subject = {
+  account: Schema.String,
+  /** Current and former addresses, except those now in use by another account. */
+  addresses: Schema.Array(Schema.String),
+};
+export type Subject = Schema.Struct<typeof subject>["Type"];
+
 /** The people whom the site knows, and their accounts. */
 export const accounts = contract("accounts", {
   operations: {
@@ -290,6 +311,13 @@ export const accounts = contract("accounts", {
       who: reading,
       reads: true,
     }),
+    copy: operation({
+      says: "Downloads one person's data across all modules, including private fields and payments.",
+      input: { ...id, version: Schema.String },
+      output: Copy,
+      who: { staff: { can: "people.export" } },
+      reads: true,
+    }),
     create: operation({
       says: "Adds somebody. With an email they have an account, and one that is there already is a `duplicate`.",
       input: {
@@ -379,12 +407,14 @@ export const accounts = contract("accounts", {
     }),
     erased: hook({
       says: "A person goes, and their row is still there. Delete what is theirs, or refuse with a sentence for them and for staff. What a guest did with one of their addresses is theirs too.",
-      input: {
-        account: Schema.String,
-        /** Theirs, and those that they had before. */
-        addresses: Schema.Array(Schema.String),
-      },
+      input: subject,
       output: Schema.Void,
+    }),
+    copied: hook({
+      says: "Return this person's data under your module's name. Leave out secrets and other people's details. Answer erased too.",
+      input: subject,
+      output: Copy,
+      reads: true,
     }),
     readdressed: hook({
       says: "Somebody has another email address from now on. Write to it, wherever you kept the old one for them, and make new secrets for the links that you have sent there.",

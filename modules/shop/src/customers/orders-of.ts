@@ -1,7 +1,9 @@
+import type { Subject } from "@repo/accounts/contract";
 import { inEnglish } from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
 import { Database, keepThingsOf, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import type { SqlClient } from "effect/sql/SqlClient";
 
 import { type orders, OrdersOfPerson } from "../contract/orders.ts";
 import { newLink } from "../order-page/url.ts";
@@ -33,6 +35,11 @@ export const buyers = Effect.succeed([
   },
 ]);
 
+export const begunBy = (sql: SqlClient, { account, addresses }: Subject) =>
+  sql`person_id IS NULL AND paid_at IS NULL AND status <> 'placed' AND (account_id = ${account}
+    OR (account_id IS NULL AND lower(email) IN
+      (SELECT lower(value) FROM json_each(${JSON.stringify(addresses)}))))`;
+
 const stillOpen = forVisitors.said("account.order");
 
 /**
@@ -42,13 +49,8 @@ const stillOpen = forVisitors.said("account.order");
  * in no books, so it goes, also if they typed one of their addresses without signing in. No link in an
  * old email opens an order any more.
  */
-export const eraseOrders = Effect.fnUntraced(function* ({
-  account,
-  addresses,
-}: {
-  readonly account: string;
-  readonly addresses: readonly string[];
-}) {
+export const eraseOrders = Effect.fnUntraced(function* (who: Subject) {
+  const { account } = who;
   const { sql, batch } = yield* Database;
   const [open] = yield* sql`SELECT 1 FROM shop_orders WHERE person_id = ${account}
     AND ${hasStatus(sql, "unpaid", "to_send", "part_sent", "to_collect", "ready")} LIMIT 1`;
@@ -60,9 +62,7 @@ export const eraseOrders = Effect.fnUntraced(function* ({
     });
   yield* forgetBegun(
     yield* readBegun(sql`SELECT id, payment_id FROM shop_orders
-      WHERE person_id IS NULL AND paid_at IS NULL AND status <> 'placed' AND (account_id = ${account}
-        OR (account_id IS NULL AND lower(email) IN
-          (SELECT lower(value) FROM json_each(${JSON.stringify(addresses)}))))`),
+      WHERE ${begunBy(sql, who)}`),
   );
   const theirs = sql<object>`SELECT id FROM shop_orders WHERE person_id = ${account}`;
   yield* batch([
@@ -70,7 +70,8 @@ export const eraseOrders = Effect.fnUntraced(function* ({
     sql`DELETE FROM shop_order_terms WHERE order_id IN (${theirs})
       AND term <> (SELECT CAST(number AS TEXT) FROM shop_orders o WHERE o.id = order_id)`,
     sql`UPDATE shop_order_lines SET note = '' WHERE order_id IN (${theirs})`,
-    sql`UPDATE shop_orders SET name = NULL, email = NULL, phone = NULL, address = NULL,
+    sql`UPDATE shop_parcels SET tracking = NULL, tracking_url = NULL WHERE order_id IN (${theirs})`,
+    sql`UPDATE shop_orders SET return_to = '/', came_from = '/', name = NULL, email = NULL, phone = NULL, address = NULL,
       guest = NULL, account_id = NULL, person_id = NULL, link = ${newLink(sql)}
       WHERE person_id = ${account}`,
   ]);

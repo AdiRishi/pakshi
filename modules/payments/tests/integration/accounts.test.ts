@@ -197,7 +197,7 @@ it("gives nobody new what a deleted guest paid with the same address", async () 
   expect(await site.staff("money.about", { about })).toMatchObject({ paid: [], payments: [] });
   expect(
     await site.staff("money.payments", { search: email, show: "all", cursor: null }),
-  ).toHaveProperty("items.length", 1);
+  ).toHaveProperty("items.length", 0);
 });
 
 it("writes to a new address, and closes the links that the old mailbox has", async () => {

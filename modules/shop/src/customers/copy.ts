@@ -1,0 +1,54 @@
+import type { Subject } from "@repo/accounts/contract";
+import { Database, isOneOf, readCopyRows } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Struct from "effect/Struct";
+
+import { parcelsOf } from "../orders/parcels.ts";
+import { findOrders, linesOf, statusOf } from "../orders/rows.ts";
+import { begunBy } from "./orders-of.ts";
+
+export const copyOrders = Effect.fnUntraced(function* (who: Subject) {
+  const { sql } = yield* Database;
+  const orders = yield* findOrders(
+    sql`person_id = ${who.account} OR (${begunBy(sql, who)}) ORDER BY updated_at`,
+  );
+  const ids = orders.map(({ id }) => id);
+  const lines = yield* linesOf(ids);
+  const parcels = yield* parcelsOf(ids);
+  const returns = yield* readCopyRows(sql`SELECT order_id, things, amount, at
+    FROM shop_returns WHERE ${isOneOf(sql, "order_id", ids)}`);
+  const cart =
+    yield* readCopyRows(sql`SELECT title, variant, options, price, note, quantity, added_at
+    FROM shop_cart_lines WHERE owner = ${who.account}`);
+  return {
+    data: {
+      shop: {
+        cart,
+        returns,
+        orders: orders.map((order) => ({
+          id: order.id,
+          number: order.number,
+          placedAt: order.placed_at,
+          paidAt: order.paid_at,
+          cancelledAt: order.cancelled_at,
+          status: statusOf(order),
+          currency: order.currency,
+          ...((order.email === null || who.addresses.includes(order.email.toLowerCase())) &&
+            Struct.pick(order, ["name", "email", "phone", "address", "country"])),
+          code: order.code,
+          lines: lines.get(order.id) ?? [],
+          parcels: (parcels.get(order.id) ?? []).map(
+            ({ number, state, tracking, sent_at, reported_at, things }) => ({
+              number,
+              state,
+              tracking,
+              sentAt: sent_at,
+              reportedAt: reported_at,
+              things,
+            }),
+          ),
+        })),
+      },
+    },
+  };
+});

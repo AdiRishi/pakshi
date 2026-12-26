@@ -1,11 +1,24 @@
+import type { Subject } from "@repo/accounts/contract";
 import { labelOf } from "@repo/definition";
-import { Call, Database, keepThingsOf } from "@repo/module/runtime";
+import { copyValues } from "@repo/fields";
+import { Call, Database, keepThingsOf, storedDefinitions } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { addressField } from "../forms/reply-values.ts";
+import { readSaved, valuesIn } from "../reading/rows.ts";
 import { readersOf } from "../reading/scope.ts";
-import { Collections, leftApproved } from "../schema/collections.ts";
-import { assignment, type Collection, newToken, tablesOf } from "../schema/layout.ts";
+import { Collections, leftApproved, openCollections, readPlaces } from "../schema/collections.ts";
+import {
+  assignment,
+  type Collection,
+  fieldsOf,
+  describingFields,
+  collectionOf,
+  newToken,
+  storedValue,
+  tablesOf,
+} from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 import type { Change } from "./changes.ts";
 import { withdraw } from "./moderation.ts";
@@ -13,6 +26,86 @@ import { partsFor } from "./parts-for.ts";
 import { carryOut, toPart } from "./parts.ts";
 import { neededToSeeAll } from "./readers.ts";
 import { accountRules } from "./rules.ts";
+
+/** A collection removed from the live site can still have data on a release that could go live again. */
+const includingEarlier = Effect.gen(function* () {
+  const all = new Map(yield* (yield* Collections).all);
+  const places = yield* readPlaces;
+  for (const definition of (yield* storedDefinitions).toReversed()) {
+    const earlier = openCollections(
+      definition,
+      (table, key) => places.get(`${table} ${key}`) ?? "nowhere",
+    );
+    for (const [name, collection] of earlier) if (!all.has(name)) all.set(name, collection);
+  }
+  return all;
+});
+
+/** An owner takes precedence over anything typed in a form. Only the reply address identifies a sender. */
+function belongingTo(collection: Collection, { account, addresses }: Subject) {
+  if (collection.definition.owned) return { text: "e.account_id = ?", values: [account] };
+  if (collection.definition.made !== "form" || !addresses.length) return null;
+  const email =
+    addressField(collection) ??
+    describingFields(collection).find(
+      ({ field }) => field.kind === "text" && field.format === "email",
+    );
+  if (!email) return null;
+  return {
+    text: `e.account_id IS NULL AND lower(${storedValue(email, "e")}) IN (SELECT value FROM json_each(?))`,
+    values: [JSON.stringify(addresses)],
+  };
+}
+
+export const copyRecords = Effect.fnUntraced(function* (who: Subject) {
+  const { sql } = yield* Database;
+  const collections = yield* includingEarlier;
+  const copies = yield* Effect.forEach(
+    tablesOf(collections.values()),
+    Effect.fnUntraced(function* (collection) {
+      const where = belongingTo(collection, who);
+      if (!where) return [];
+      const rows = yield* readSaved(
+        sql.unsafe<object>(
+          `SELECT e.* FROM ${identifier(collection.table)} e WHERE ${where.text}`,
+          where.values,
+        ),
+      );
+      if (!rows.length) return [];
+      const { files, values } = yield* copyValues(
+        fieldsOf(collection.definition),
+        rows.map((row) => valuesIn(collection, row)),
+        who.addresses,
+      );
+      const records = rows.map((row, index) => ({
+        id: row["id"] ?? null,
+        createdAt: row["created_at"] ?? null,
+        updatedAt: row["updated_at"] ?? null,
+        deletedAt: row["deleted_at"] ?? null,
+        fields: values[index] ?? {},
+      }));
+      return [
+        {
+          name: collection.name,
+          files,
+          records,
+          approved: collectionOf(collection.table).isApproved,
+        },
+      ];
+    }),
+  );
+  const parts = copies.flat();
+  const recordsOf = (approved: boolean) =>
+    Object.fromEntries(
+      parts
+        .filter((part) => part.approved === approved)
+        .map(({ name, records }) => [name, records]),
+    );
+  return {
+    data: { records: recordsOf(false), approved: recordsOf(true) },
+    files: parts.flatMap(({ files }) => files),
+  };
+});
 
 const isKept = ({ definition }: Collection) => definition.whenAccountDeleted === "keep";
 
@@ -22,15 +115,11 @@ const isKept = ({ definition }: Collection) => definition.whenAccountDeleted ===
  * The records of one with "keep" stay, and lose their owner. It is a part of the transaction in which
  * the account goes.
  */
-export const eraseRecords = Effect.fnUntraced(function* ({
-  account,
-}: {
-  readonly account: string;
-}) {
-  const collections = yield* (yield* Collections).all;
+export const eraseRecords = Effect.fnUntraced(function* (who: Subject) {
+  const { account } = who;
+  const collections = yield* includingEarlier;
   const now = yield* Clock.currentTimeMillis;
   const run = yield* toPart;
-  const target = { where: { text: "e.account_id = ?", values: [account] }, account: null };
   const owned = [...collections.values()].filter(({ definition }) => definition.owned);
   const rules = accountRules(owned, account).map(run);
   const left = tablesOf(owned.filter(isKept)).map(({ table }) =>
@@ -51,18 +140,22 @@ export const eraseRecords = Effect.fnUntraced(function* ({
       }),
     ];
   });
-  const changes = owned
-    .filter((collection) => !isKept(collection))
-    .map((collection): Change => ({
-      change: "delete",
-      collection,
-      target,
-      condition: null,
-      mayBeGone: true,
-      // A person can delete their account whatever points at it, unless the site says so.
-      evenIfUsed: collection.definition.whenAccountDeleted !== "refuseIfUsed",
-      forever: false,
-    }));
+  const changes = [...collections.values()].flatMap((collection): Change[] => {
+    const where = belongingTo(collection, who);
+    if (!where || isKept(collection)) return [];
+    return [
+      {
+        change: "delete",
+        collection,
+        target: { where, account: null },
+        condition: null,
+        mayBeGone: true,
+        // A person can delete their account whatever points at it, unless the site says so.
+        evenIfUsed: collection.definition.whenAccountDeleted !== "refuseIfUsed",
+        forever: true,
+      },
+    ];
+  });
   const deletions = yield* partsFor(collections, changes, now, "account");
   const { sql } = yield* Database;
   const theirs = yield* Effect.forEach(owned, ({ name, table }) =>
@@ -72,7 +165,15 @@ export const eraseRecords = Effect.fnUntraced(function* ({
       ids: sql`SELECT id FROM ${sql(table)} WHERE account_id = ${account}`,
     }),
   );
-  yield* carryOut([...rules, ...theirs.flat(), ...left, ...others, ...deletions]);
+  // Unpaid holds have never been visible, so the ordinary permanent delete skips them.
+  const holds = changes.map(({ collection }) =>
+    run({
+      text: `INSERT INTO pakshi_erased (collection, id) SELECT ?, id FROM ${identifier(collection.table)}
+      WHERE account_id = ? AND held_until IS NOT NULL`,
+      values: [collection.name, account],
+    }),
+  );
+  yield* carryOut([...rules, ...theirs.flat(), ...left, ...others, ...holds, ...deletions]);
 });
 
 /**
