@@ -21,7 +21,7 @@ export const readText = ({ bindings = [] }: Version, name: string) =>
 
 /** Changes with the code, and with what it is bound to. */
 export const runtimeFingerprint = (build: RuntimeBuild) =>
-  fingerprint([build.fingerprint, ...ownBindings]);
+  fingerprint([build.version, build.fingerprint, ...ownBindings]);
 
 /** A new version of the Runtime Worker, with the settings of the live one. */
 export function runtimeVersion(
