@@ -1,13 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { useAction } from "pakshi/react";
 
 import { showDay } from "../calendar";
 import { Problem } from "../components/fields";
-import { useTask } from "../components/use-task";
 import { markOutcome, openVan } from "../functions/work";
 
 export const Route = createFileRoute("/work/van/$number")({
-  loader: ({ params }) => openVan({ data: params }),
+  loader: ({ params }) => openVan(params),
   component: Van,
 });
 
@@ -39,10 +38,8 @@ function Van() {
 }
 
 function StopCard({ stop: { id, name, phone, address, postcode, note, status } }: { stop: Stop }) {
-  const mark = useServerFn(markOutcome);
-  const { run, busy, problem } = useTask();
-  const say = (status: "Handed over" | "Nobody home" | "Packed") =>
-    run(() => mark({ data: { id, status } }));
+  const { run, pending, refused } = useAction(markOutcome);
+  const say = (status: "Handed over" | "Nobody home" | "Packed") => run({ id, status });
 
   if (status !== "Packed" && status !== "To pack")
     return (
@@ -52,13 +49,13 @@ function StopCard({ stop: { id, name, phone, address, postcode, note, status } }
           {status === "Handed over" ? "delivered" : status.toLowerCase()}
         </span>
         <button
-          disabled={busy}
+          disabled={pending}
           className="py-2 underline underline-offset-4"
           onClick={() => say("Packed")}
         >
           Undo
         </button>
-        <Problem>{problem}</Problem>
+        <Problem>{refused?.message}</Problem>
       </div>
     );
   return (
@@ -81,15 +78,15 @@ function StopCard({ stop: { id, name, phone, address, postcode, note, status } }
         <p className="tag mt-3 px-3 py-2 text-xl">Not packed yet</p>
       ) : (
         <div className="mt-3 grid grid-cols-2 gap-3">
-          <button disabled={busy} className="quiet" onClick={() => say("Nobody home")}>
+          <button disabled={pending} className="quiet" onClick={() => say("Nobody home")}>
             Nobody home
           </button>
-          <button disabled={busy} className="action" onClick={() => say("Handed over")}>
+          <button disabled={pending} className="action" onClick={() => say("Handed over")}>
             Delivered
           </button>
         </div>
       )}
-      <Problem>{problem}</Problem>
+      <Problem>{refused?.message}</Problem>
     </article>
   );
 }

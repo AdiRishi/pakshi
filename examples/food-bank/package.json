@@ -18,8 +18,7 @@
     "@tanstack/react-start": "catalog:",
     "pakshi": "workspace:*",
     "react": "catalog:",
-    "react-dom": "catalog:",
-    "zod": "catalog:"
+    "react-dom": "catalog:"
   },
   "devDependencies": {
     "@pakshi/cli": "workspace:*",

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 export function Field({
   label,
@@ -51,45 +51,16 @@ export function Choices({
 const choice =
   "inline-flex min-h-12 items-center rounded-md border-2 border-tin px-4 py-2 select-none hover:border-river has-checked:border-ink has-checked:bg-ink has-checked:text-white has-disabled:opacity-50 has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-river";
 
-export function Checkbox({ name, value, label }: { name: string; value?: string; label: string }) {
-  return (
-    <label className={choice}>
-      <input type="checkbox" name={name} value={value} className="sr-only" />
-      {label}
-    </label>
-  );
-}
+type Choice = Omit<ComponentProps<"input">, "className"> & { label: string };
 
-export function Radio({
-  name,
-  value,
-  label,
-  checked,
-  disabled,
-  onChoose,
-}: {
-  name: string;
-  value: string;
-  label: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChoose: () => void;
-}) {
-  return (
-    <label className={choice}>
-      <input
-        type="radio"
-        name={name}
-        value={value}
-        checked={checked}
-        disabled={disabled}
-        onChange={onChoose}
-        className="sr-only"
-      />
-      {label}
-    </label>
-  );
-}
+export const Checkbox = ({ label, ...input }: Choice) => (
+  <label className={choice}>
+    <input type="checkbox" {...input} className="sr-only" />
+    {label}
+  </label>
+);
+
+export const Radio = (choice: Choice) => <Checkbox {...choice} type="radio" />;
 
 export function Problem({ children }: { children: ReactNode }) {
   if (!children) return null;
