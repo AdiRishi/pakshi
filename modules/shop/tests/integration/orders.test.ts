@@ -622,3 +622,23 @@ it("leads a buyer to their order while the bank takes its time, and nobody else"
   expect(paid).toMatchObject({ location: null });
   expect(paid.text).toContain("This order is paid.");
 });
+
+it("tells the site when staff prepare a collection, undo it and hand the order over", async () => {
+  const shop = await openShop({ hear: ["order.ready", "order.reverted", "order.collected"] });
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 2] } });
+  const buyer = browserOf(shop, "asha");
+  await buyer.add(jumper.ids["S"] ?? "");
+  const id = await buyer.buy({ delivery: "collect" });
+  const { parcel } = await shop.staff("orders.ready", { id });
+  await shop.settle();
+  await shop.staff("orders.step_back", { id, parcel, from: "ready" });
+  await shop.settle();
+  await shop.staff("orders.collected", { id });
+  await shop.settle();
+  expect(shop.events.filter(({ name }) => name !== "order.paid")).toMatchObject([
+    { name: "order.ready", event: { orderId: id } },
+    { name: "order.reverted", event: { orderId: id, from: "ready" } },
+    { name: "order.collected", event: { orderId: id } },
+  ]);
+});

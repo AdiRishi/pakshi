@@ -96,14 +96,28 @@ export interface Stock {
   }>;
 }
 
-export const stockClient = ({ ask }: Scope) => ({
-  of: ({ products }: Parameters<Stock["of"]>[0]) => ask("stock.of", { products }),
-  list: async ({ show = "all", search = null, cursor = null, limit, total }: FindStock) =>
-    showPage(await ask("stock.list", { show, search, limit, cursor, ...(total && { total }) })),
-  count: (count: Count) => ask("stock.count", count),
-  receive: (delivery: Delivery) => ask("stock.receive", delivery),
-  takeOut: (change: TakenOut) => ask("stock.take_out", change),
-  history: async ({ variant, cursor = null }: Parameters<Stock["history"]>[0]) => {
+export const stockClient = ({ ask }: Scope): Stock => ({
+  of: ({ products }) => ask("stock.of", { products }),
+  list: async <T extends boolean>({
+    show = "all",
+    search,
+    cursor = null,
+    limit,
+    total,
+  }: FindStock<T>) =>
+    showPage<Standing, T>(
+      await ask("stock.list", {
+        show,
+        search: search ?? null,
+        limit,
+        cursor,
+        ...(total && { total }),
+      }),
+    ),
+  count: (count) => ask("stock.count", count),
+  receive: (delivery) => ask("stock.receive", delivery),
+  takeOut: (change) => ask("stock.take_out", change),
+  history: async ({ variant, cursor = null }) => {
     const { items, nextCursor } = await ask("stock.history", { variant, cursor });
     return { items: items.map(({ at, ...move }) => ({ ...move, at: new Date(at) })), nextCursor };
   },

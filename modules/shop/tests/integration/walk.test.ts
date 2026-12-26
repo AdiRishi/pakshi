@@ -405,16 +405,14 @@ async function walk(seed: number) {
     await shop.settle();
     await shop.compareWithBank();
     const { free, ...after } = await now();
-    if (name !== "backup") {
-      const moves = shop.events.slice(heard).filter(({ name }) => name === "stock.changed");
-      const change = moves.reduce((sum, { event }) => sum + Number(event["units"]), 0);
-      expect(change, story.join(", ")).toBe(free - freeBefore);
-    }
+    const moves = shop.events.slice(heard).filter(({ name }) => name === "stock.changed");
+    const change = moves.reduce((sum, { event }) => sum + Number(event["units"]), 0);
     // Money by hand and late money place an order, and old carts are forgotten after a month.
     const mayChange =
       isOfBuyers || ["month", "cash", "payLate", "backup", "hour", "day"].includes(name);
     const isKeptTwice = isOfBuyers && (await keptTooMuch(shop)) > tooMuch;
-    expect({ ...after, isKeptTwice, changed, misread }).toEqual({
+    expect({ ...after, change, isKeptTwice, changed, misread }).toEqual({
+      change: name === "backup" ? 0 : free - freeBefore,
       story,
       changed: [],
       pieces: counted,
