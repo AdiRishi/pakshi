@@ -505,3 +505,20 @@ it("leads somebody who is signed in away from the sign-in page", async () => {
     "https://saanjh.example/notes",
   );
 });
+
+it.each([
+  [undefined, "frame-ancestors 'self'"],
+  ["default-src 'self'", "default-src 'self', frame-ancestors 'self'"],
+  ["Frame-Ancestors https://school.example", "Frame-Ancestors https://school.example"],
+])("protects a site's own pages and respects its framing rules (%s)", async (policy, expected) => {
+  const { open } = openSite(makeSite(), {
+    pages: async () => {
+      const headers = new Headers({ "Content-Type": "text/html" });
+      if (policy) headers.set("Content-Security-Policy", policy);
+      return new Response("A page", { headers });
+    },
+  });
+  const { headers } = await open("/courses");
+  expect(headers.get("X-Content-Type-Options")).toBe("nosniff");
+  expect(headers.get("Content-Security-Policy")).toBe(expected);
+});
