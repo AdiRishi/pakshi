@@ -11,7 +11,7 @@ import {
   type Action,
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { Plus } from "lucide-react";
 import { useState } from "react";
 
@@ -24,10 +24,22 @@ import { providersQuery, refreshShopAndMoney } from "../data.ts";
 import { DueField, useUsualDue } from "./due.tsx";
 import { words } from "./words.ts";
 
-/** Lets whoever may write payments down write a bill for anything. */
+const route = getRouteApi("/studio/payments/");
+
+/**
+ * Lets whoever may write payments down write a bill for anything. It is open while the address of the
+ * page says so.
+ */
 export function useAskForMoney() {
   const text = useWords(words);
-  const [isOpen, setIsOpen] = useState(false);
+  const navigate = route.useNavigate();
+  const { asks: isOpen = false } = route.useSearch();
+  const setIsOpen = (next: boolean) => {
+    navigate({
+      search: (now) => ({ ...now, asks: next ? true : undefined }),
+      replace: !next,
+    }).catch(reportError);
+  };
   const mayAsk = useCan()("payments.record");
   const { data } = useQuery({ ...providersQuery, enabled: mayAsk });
   const currencies = [...new Set(data?.flatMap((one) => one.currencies))];
@@ -38,7 +50,9 @@ export function useAskForMoney() {
   };
   return {
     action: currencies.length ? action : undefined,
-    dialog: isOpen && <Bill currencies={currencies} onClose={() => setIsOpen(false)} />,
+    dialog: isOpen && currencies.length > 0 && (
+      <Bill currencies={currencies} onClose={() => setIsOpen(false)} />
+    ),
   };
 }
 

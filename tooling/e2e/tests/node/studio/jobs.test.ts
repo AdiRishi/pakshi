@@ -574,6 +574,34 @@ it("shows a number of the site on the first page, and leads to what it counts", 
   await expect(page.getByRole("link", { name: "Bianchi" })).toHaveCount(0);
 });
 
+it("begins something from the search, with only the keyboard", async () => {
+  const page = await openStudio();
+  await expect(page.getByRole("button", { name: /^Find/u })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("visits new");
+  await expect(page.getByRole("option")).toHaveText(["New in School visits"]);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "New in School visits" })).toBeVisible();
+
+  const family = page.getByRole("textbox", { name: "Family" });
+  await family.fill("Adeyemi");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("visits new");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Leave" }).click();
+  await expect(family).toHaveValue("");
+
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("school");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "School visits", exact: true })).toBeVisible();
+
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("invite");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "Email" })).toBeVisible();
+});
+
 it("leads from the settings to what isn't translated yet", async () => {
   await addJumper("Hat for the summer", 1);
   const page = await openStudio();
