@@ -8,7 +8,12 @@ import { readAddress, toStored, toView } from "./address.ts";
 import { words } from "./words.ts";
 
 interface Options<List extends SavedView, Asked extends Readonly<Record<string, Json>>> {
-  readonly operation: "records.list" | "content.list" | "accounts.list";
+  readonly operation:
+    | "records.list"
+    | "content.list"
+    | "accounts.list"
+    | "money.payments"
+    | "money.memberships";
   /** `null` for a list that isn't of one. */
   readonly collection: string | null;
   /** Those that the page has by itself. */

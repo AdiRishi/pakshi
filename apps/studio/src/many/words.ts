@@ -23,6 +23,8 @@ const outcomes: Outcomes = {
   "access.give": (count, shown) =>
     `${shown} ${count === 1 ? "has" : "have"} access now. Opening it takes an account`,
   "access.end": (count, shown) => `What ${shown} ${count === 1 ? "was" : "were"} given has ended`,
+  "money.take_bill_back": are("taken back"),
+  "money.stop": (count, shown) => `${shown} ${count === 1 ? "ends" : "end"}`,
 };
 
 const sont = (one: string, several: string) => (count: number, shown: string) =>
@@ -44,6 +46,8 @@ const issues: Outcomes = {
     `${shown} ${count === 1 ? "a" : "ont"} l'accès maintenant. Il faut un compte pour l'ouvrir`,
   "access.end": (count, shown) =>
     count === 1 ? "L'accès donné à 1 est retiré" : `Les accès donnés à ${shown} sont retirés`,
+  "money.take_bill_back": sont("retirée", "retirées"),
+  "money.stop": (count, shown) => `${shown} ${count === 1 ? "prend" : "prennent"} fin`,
 };
 
 export const words = inLanguages({

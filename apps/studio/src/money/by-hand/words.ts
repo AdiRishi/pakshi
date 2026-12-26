@@ -60,6 +60,8 @@ export const words = inLanguages({
     takeBackTitle: "Take this bill back?",
     takeBackWhy: "Nobody can pay it any more. You can write a new one.",
     takeBackDone: "The bill is taken back",
+    takeManyBackTitle: (count: string) => `Take ${count} back?`,
+    takeManyBackWhy: "Nobody can pay them any more. A bill that your website made stays.",
   },
   fr: {
     record: "C'est payé",
@@ -120,5 +122,7 @@ export const words = inLanguages({
     takeBackTitle: "Retirer cette demande ?",
     takeBackWhy: "Plus personne ne pourra la payer. Vous pouvez en rédiger une nouvelle.",
     takeBackDone: "La demande est retirée",
+    takeManyBackTitle: (count) => `En retirer ${count} ?`,
+    takeManyBackWhy: "Plus personne ne pourra les payer. Une demande que votre site a créée reste.",
   },
 });

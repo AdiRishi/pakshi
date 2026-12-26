@@ -9,9 +9,8 @@ import type { Statement } from "effect/sql/Statement";
 import { Books } from "../books/books.ts";
 import type { Payment, Subscription } from "../books/rows.ts";
 import { Note } from "../books/story.ts";
-import type { MembershipLine, PaymentLine } from "../contract/staff.ts";
+import { type MembershipLine, type PaymentLine, standings } from "../contract/staff.ts";
 import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
-import { isGivenBack } from "../rules/money.ts";
 import { graceDays } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
@@ -31,25 +30,24 @@ export const isBill = Effect.map(
   ({ sql }) => sql`state = 'open' AND (for_id IS NOT NULL OR renewal = 1 OR bill IS NOT NULL)`,
 );
 
-function standingOf(payment: Payment): PaymentLine["standing"] {
-  const { state, failedAt, closedBecause } = payment;
-  switch (state) {
-    case "paid":
-      if (payment.mistaken) return "mistaken";
-      return isGivenBack(payment) ? "refunded" : "paid";
-    case "processing":
-      return "processing";
-    case "waiting":
-      return "later";
-    case "closed":
-      return closedBecause === "failed" ? "failed" : "cancelled";
-    case "open":
-      if (failedAt !== null) return "failed";
-      return payment.forId !== null || payment.renewal || payment.bill !== null
-        ? "open"
-        : "started";
-  }
-}
+/** Where a payment stands, as SQL, so that a list can also be narrowed by it. */
+export const standing = `CASE
+  WHEN state = 'paid' AND mistaken = 1 THEN 'mistaken'
+  WHEN state = 'paid' AND iif(amount > 0, refunded >= amount, cancelled_at IS NOT NULL) THEN 'refunded'
+  WHEN state = 'paid' THEN 'paid'
+  WHEN state = 'processing' THEN 'processing'
+  WHEN state = 'waiting' THEN 'later'
+  WHEN state = 'closed' THEN iif(closed_because = 'failed', 'failed', 'cancelled')
+  WHEN failed_at IS NOT NULL THEN 'failed'
+  WHEN for_id IS NOT NULL OR renewal = 1 OR bill IS NOT NULL THEN 'open'
+  ELSE 'started' END`;
+const readStandings = rowsOf(
+  Schema.Struct({
+    id: Schema.String,
+    standing: Schema.Literals(standings),
+    isTest: Schema.BooleanFromBit,
+  }),
+);
 
 const readSum = rowsOf(Schema.Struct({ minorUnits: Schema.Int }));
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
@@ -72,15 +70,16 @@ export const stillGoingBack = Effect.fnUntraced(function* (payments: readonly st
 
 export const paymentLines = Effect.fnUntraced(function* (payments: readonly Payment[]) {
   const { sql } = yield* Books;
-  const tests = yield* readIds(sql`SELECT id FROM payments
-    WHERE ${isOneOf(
-      sql,
-      "id",
-      payments.map(({ id }) => id),
-    )} AND ${yield* isTestPayment}`);
-  const isTest = new Set(tests.map(({ id }) => id));
-  const goingBack = yield* stillGoingBack(payments.map(({ id }) => id));
-  return yield* Effect.forEach(payments, (payment) =>
+  const ids = payments.map(({ id }) => id);
+  const found = yield* readStandings(sql`SELECT id, ${sql.literal(standing)} AS standing,
+    ${yield* isTestPayment} AS isTest FROM payments WHERE ${isOneOf(sql, "id", ids)}`);
+  const known = new Map(found.map((one) => [one.id, one]));
+  const goingBack = yield* stillGoingBack(ids);
+  const lines = payments.flatMap((payment) => {
+    const about = known.get(payment.id);
+    return about ? [{ payment, ...about }] : [];
+  });
+  return yield* Effect.forEach(lines, ({ payment, standing, isTest }) =>
     Effect.gen(function* () {
       const { id, title, amount, currency, refunded, buyerName, buyerEmail, state } = payment;
       return {
@@ -89,12 +88,12 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
         amount: wireMoney(amount, currency),
         refunded: refunded > 0 ? wireMoney(refunded, currency) : null,
         isBack: refunded > 0 && !goingBack.has(id),
-        standing: standingOf(payment),
+        standing,
         buyer: { name: buyerName, email: buyerEmail },
         at: payment.paidAt ?? payment.createdAt,
         subscription: payment.subscriptionId,
         link: state === "open" ? yield* payUrl(payment) : null,
-        isTest: isTest.has(id),
+        isTest,
       } satisfies PaymentLine;
     }),
   );
@@ -170,5 +169,3 @@ export const contains = Effect.fnUntraced(function* (
     (column) => sql`instr(lower(coalesce(${sql.literal(column)}, '')), ${words}) > 0`,
   );
 });
-
-export const pageSize = 50;
