@@ -1,7 +1,7 @@
+import { isEmailAddress } from "@repo/definition/values";
 import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { isAddress } from "../address.ts";
 import { cut } from "../cut.ts";
 import type { NewEmail } from "../email.ts";
 import { plain } from "../writing/addresses.ts";
@@ -28,8 +28,8 @@ export const checkEmail = Effect.fnUntraced(function* (email: Asked) {
   const replyTo = email.replyTo?.trim() ?? null;
   // A visitor's name in a subject can bring a line break, which would end the header.
   const subject = cut(email.subject.replaceAll(/[\s\p{Cc}]+/gu, " ").trim(), mostSubject);
-  if (to !== "staff" && !isAddress(to)) return yield* notAnAddress("to");
-  if (replyTo !== null && !isAddress(replyTo)) return yield* notAnAddress("replyTo");
+  if (to !== "staff" && !isEmailAddress(to)) return yield* notAnAddress("to");
+  if (replyTo !== null && !isEmailAddress(replyTo)) return yield* notAnAddress("replyTo");
   const unsubscribe =
     email.unsubscribe === undefined ? null : (URL.parse(email.unsubscribe)?.href ?? "");
   // `http:` is for a site on somebody's computer, where no email leaves.

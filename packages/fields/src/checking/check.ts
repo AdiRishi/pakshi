@@ -1,4 +1,5 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
+import { isEmailAddress } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import * as Predicate from "effect/Predicate";
 
@@ -12,10 +13,10 @@ import { partsIn } from "../text/rich-text.ts";
 import { inside, itemOf, partOf, problemAt, type Place, type Problem } from "./problems.ts";
 import type { Reason } from "./reasons.ts";
 
-const formats = {
-  email: /^[^\s@]+@[^\s@]+\.[^\s@]+$/u,
-  phone: /^\+?[\d\s().-]{5,}$/u,
-  url: /^https?:\/\/[^\s/]+\S*$/u,
+const fits = {
+  email: isEmailAddress,
+  phone: (text: string) => /^\+?[\d\s().-]{5,}$/u.test(text),
+  url: (text: string) => /^https?:\/\/[^\s/]+\S*$/u.test(text),
 };
 
 /** Whether nobody has written anything. Spaces are nothing, and so is a text of empty paragraphs. */
@@ -73,7 +74,7 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
         const text = textOf(value);
         const { maxLength = Infinity, format } = field;
         if (text.length > maxLength) report({ is: "too long", most: maxLength, has: text.length });
-        if (format && text && !formats[format].test(text)) report({ is: "badly written", format });
+        if (format && text && !fits[format](text)) report({ is: "badly written", format });
         return;
       }
       case "number": {

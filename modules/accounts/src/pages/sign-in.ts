@@ -1,13 +1,12 @@
 import { write } from "@repo/definition/texts";
+import { isEmailAddress } from "@repo/definition/values";
 import { signInPage } from "@repo/definition/wire";
-import { isAddress } from "@repo/email";
-import { Call, Database } from "@repo/module/runtime";
+import { Call } from "@repo/module/runtime";
 import {
   button,
   cameFrom,
   form as formTo,
   formParts,
-  goOn,
   hidden,
   html,
   Html,
@@ -22,11 +21,11 @@ import * as Predicate from "effect/Predicate";
 
 import { accountSettings, cleanEmail } from "../people/rows.ts";
 import { findSession } from "../sessions/sessions.ts";
-import { startAttempt } from "../sign-in/attempt.ts";
-import { emailCode } from "../sign-in/code-email.ts";
+import { emailCode } from "../sign-in/code.ts";
 import { googleOrigin, googlePath } from "../sign-in/google.ts";
-import { mayEmail } from "../sign-in/limits.ts";
+import { takeEmail } from "../sign-in/limits.ts";
 import { forVisitors } from "../texts/index.ts";
+import { showCodeForm } from "./code.ts";
 import { accountRoute, type PageServices } from "./route.ts";
 
 /** What a form sent under a name. A file under it counts as nothing. */
@@ -34,10 +33,6 @@ export const textIn = (form: FormData, name: string) => {
   const value = form.get(name);
   return Predicate.isString(value) ? value : "";
 };
-
-/** The sign-in page, for somebody who comes back to `returnTo`. */
-export const signInAddress = (returnTo: string) =>
-  `${signInPage}?${new URLSearchParams({ returnTo }).toString()}`;
 
 /**
  * Where somebody goes once they are in: to the page that they came from, or to the one that the site
@@ -116,7 +111,21 @@ export const showSignIn = Effect.fnUntraced(function* (
   });
 });
 
-/** Sends a code to an address and goes on to the page that asks for it. */
+/** Says what somebody did too often, and when they can go on. */
+export const tooOften = (
+  { language }: Pick<Visit, "language">,
+  what: "tooMany" | "tooManyWrong",
+  minutes: number,
+) => {
+  const say = forVisitors.in(language);
+  const wait =
+    minutes > 60
+      ? say("waitHours", { count: Math.ceil(minutes / 60) })
+      : say("wait", { count: minutes });
+  return `${say(what)} ${wait}`;
+};
+
+/** Sends a code to an address and asks for it. */
 export const sendCode = Effect.fnUntraced(function* (
   visit: Visit,
   written: string,
@@ -124,19 +133,19 @@ export const sendCode = Effect.fnUntraced(function* (
 ) {
   const say = forVisitors.in(visit.language);
   const email = cleanEmail(written);
-  if (!isAddress(email))
+  if (!isEmailAddress(email))
     return yield* showSignIn(visit, returnTo, {
       status: 422,
       email: written,
       emailError: say("emailWrong"),
     });
-  if (!(yield* mayEmail(email, (yield* Call).visitor?.address ?? null)))
-    return yield* showSignIn(visit, returnTo, { status: 429, email, problem: say("tooMany") });
-  const { save, cookie, ...attempt } = yield* startAttempt(email, returnTo);
-  const { batch } = yield* Database;
-  yield* Effect.orDie(batch([save]));
-  return yield* emailCode(email, attempt, visit.language).pipe(
-    Effect.andThen(goOn(visit, `${signInPage}/code`, [cookie])),
+  const minutes = yield* takeEmail(email, (yield* Call).visitor?.address ?? null);
+  if (minutes !== null) {
+    const problem = tooOften(visit, "tooMany", minutes);
+    return yield* showSignIn(visit, returnTo, { status: 429, email, problem });
+  }
+  return yield* emailCode(visit, email).pipe(
+    Effect.andThen(showCodeForm(visit, email, returnTo)),
     Effect.catchTag("Refusal", ({ message, says = message }) =>
       showSignIn(visit, returnTo, {
         status: 503,
@@ -144,6 +153,7 @@ export const sendCode = Effect.fnUntraced(function* (
         problem: write(says, visit.language),
       }),
     ),
+    Effect.orDie,
   );
 });
 

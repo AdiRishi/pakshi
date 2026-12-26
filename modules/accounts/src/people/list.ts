@@ -39,7 +39,7 @@ const rowsOf = (wanted: Statement<object>) => {
     from: "accounts",
     where: { text, values },
     order: [
-      { value: "created_at", is: "number", direction: "desc" },
+      { value: "created_at", is: "text", direction: "desc" },
       { value: "id", is: "text", direction: "desc" },
     ],
   } satisfies Partial<Chosen>;
@@ -93,7 +93,7 @@ const matching = Effect.fnUntraced(function* (search: string | null) {
     sql`1`,
     ...words.map((word) => sql`instr(lower(concat_ws(char(10), name, email)), lower(${word})) > 0`),
   ]);
-  return sql`(${hasWords} OR ${hasPhone})`;
+  return sql`unfinished_since IS NULL AND (${hasWords} OR ${hasPhone})`;
 });
 
 /** Everybody, for Studio. */
@@ -116,7 +116,7 @@ const showListed = ({ id, email, name, phone, language, may_sign_in, created_at 
   phone,
   language,
   hasAccount: may_sign_in,
-  createdAt: created_at,
+  createdAt: Date.parse(created_at),
 });
 
 /** All of them, for whoever chooses many. */

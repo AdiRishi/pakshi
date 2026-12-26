@@ -2,6 +2,7 @@ import { directionOf } from "@repo/definition/texts";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Predicate from "effect/Predicate";
 
 import { writeCookie, type NewCookie } from "../cookies.ts";
 import { attributes, Html, html } from "../html.ts";
@@ -9,13 +10,16 @@ import { forVisitors } from "../texts/index.ts";
 import { stylesFor } from "./styles.ts";
 import type { Visit } from "./visit.ts";
 
+/** A text is a whole `Set-Cookie` header that another library has written. */
+type Cookies = readonly (NewCookie | string)[];
+
 export interface Page {
   readonly title: string;
   /** What stands above the body, if it isn't the title. `null` for nothing. */
   readonly heading?: string | null;
   readonly body: Html;
   readonly status?: number;
-  readonly cookies?: readonly NewCookie[];
+  readonly cookies?: Cookies;
   /** For a page with several parts, such as an account. */
   readonly wide?: boolean;
   /** Other sites that a form of this page leads to, such as "https://accounts.google.com". */
@@ -45,10 +49,11 @@ const answer = (
   body: string | null,
   status: number,
   headers: Readonly<Record<string, string>>,
-  cookies: readonly NewCookie[] = [],
+  cookies: Cookies = [],
 ) => {
   const all = new Headers({ ...always, ...headers });
-  for (const cookie of cookies) all.append("Set-Cookie", writeCookie(cookie, url));
+  for (const cookie of cookies)
+    all.append("Set-Cookie", Predicate.isString(cookie) ? cookie : writeCookie(cookie, url));
   return HttpServerResponse.raw(new Response(body, { status, headers: all }));
 };
 
@@ -109,15 +114,11 @@ ${page.script !== undefined && run(page.script)}
 });
 
 /** Goes on to another page of Pakshi, in the same frame if there is one. */
-export const goOn = (visit: Visit, path: string, cookies?: readonly NewCookie[]) =>
+export const goOn = (visit: Visit, path: string, cookies?: Cookies) =>
   Effect.succeed(answer(visit, null, 303, { Location: new URL(path, visit.url).href }, cookies));
 
 /** Goes to a page of the site, or of somebody else. A frame leaves too, so that it isn't left inside. */
-export const leave = Effect.fnUntraced(function* (
-  visit: Visit,
-  address: URL,
-  cookies?: readonly NewCookie[],
-) {
+export const leave = Effect.fnUntraced(function* (visit: Visit, address: URL, cookies?: Cookies) {
   if (!visit.framed) return answer(visit, null, 303, { Location: address.href }, cookies);
   const say = forVisitors.in(visit.language);
   const body = html`<p>

@@ -1,5 +1,5 @@
 import { accessServiceLayer } from "@repo/access/runtime";
-import { rateLimitLayer, signedInLayer } from "@repo/accounts/runtime";
+import { Auth, rateLimitLayer, signedInLayer } from "@repo/accounts/runtime";
 import { dataLayer } from "@repo/data/runtime";
 import { emailServiceLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
@@ -81,6 +81,7 @@ export const servicesOf = (bound: Bound, storage: SiteStorage) => {
     SiteLayer,
     rateLimitLayer,
     staffLayer({ storage, secret: key }),
+    Auth.layer({ storage, secret: key }),
     paymentsLayer,
     shopLayer,
     searchLayer,

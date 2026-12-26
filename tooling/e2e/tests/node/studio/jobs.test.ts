@@ -7,6 +7,7 @@ import {
   addPerson,
   advanceTo,
   emails,
+  messagesOn,
   openBrowser,
   openPage,
   openStudio,
@@ -51,7 +52,7 @@ it("changes the headline of the homepage", async () => {
   await page.getByLabel("Headline").fill("Come and see our school");
   await page.getByRole("button", { name: "Publish" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("It's online")).toBeVisible();
+  await expect(messagesOn(page).getByText("It's online")).toBeVisible();
   expect(await visit("/")).toContain("Come and see our school");
 });
 
@@ -487,7 +488,7 @@ it("lets a writer ask for a review, and puts it online after it came back once",
     .click();
   await owner.getByRole("button", { name: "Publish" }).click();
   await owner.getByRole("dialog").getByRole("button", { name: "Publish" }).click();
-  await expect(owner.getByText("It's online")).toBeVisible();
+  await expect(messagesOn(owner).getByText("It's online")).toBeVisible();
   const { state } = await staff.call("content.open", { collection: "articles", id });
   expect(state).toMatchObject({ review: null, changed: [] });
 });
@@ -528,7 +529,7 @@ it("publishes a colleague's change only after somebody has looked at it", async 
   await changes.getByRole("button", { name: "Close" }).click();
   await publish.click();
   await question.getByRole("button", { name: "Publish" }).click();
-  await expect(page.getByText("It's online")).toBeVisible();
+  await expect(messagesOn(page).getByText("It's online")).toBeVisible();
 });
 
 it("replaces a picture wherever the website shows it", async () => {

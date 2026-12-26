@@ -1,5 +1,5 @@
-import { newSecret } from "@repo/definition/values";
-import { Email, isAddress } from "@repo/email";
+import { isEmailAddress, newSecret } from "@repo/definition/values";
+import { Email } from "@repo/email";
 import type { InputOf } from "@repo/module/contract";
 import {
   asksForCode,
@@ -55,10 +55,13 @@ export const addInvitation = Effect.fnUntraced(function* (invitation: NewInvitat
   return { url: yield* linkTo("invitation", token), expiresAt };
 });
 
+/** Better Auth lets nobody with another address sign in with a password. */
+const canHavePassword = (email: string) => /^[\w'+.-]*[\w+-]@.+\.[a-z]+$/u.test(email);
+
 /** The address as Pakshi keeps it. */
 export const cleanAddress = (text: string) => {
   const email = text.trim().toLowerCase();
-  return isAddress(email)
+  return isEmailAddress(email) && canHavePassword(email)
     ? Effect.succeed(email)
     : staffRefusal("invalid", forStaff.said("member.noAddress"), { fields: ["email"] });
 };

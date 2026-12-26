@@ -1,5 +1,5 @@
 import { type PlaceForm, readPlace } from "@repo/addresses";
-import { isAddress } from "@repo/email";
+import { isEmailAddress } from "@repo/definition/values";
 
 import type { SayToBuyers } from "../texts/index.ts";
 import type { Answers } from "./pay.ts";
@@ -72,7 +72,7 @@ export function check(
     ...(isDelivered && inPlace),
     ...(isDelivered && form.needsPhone && !typed.phone && { phone: form.mistakes.missing }),
     ...(!typed.name && { name: form.mistakes.missing }),
-    ...(!isAddress(typed.email) && { email: say("emailWrong") }),
+    ...(!isEmailAddress(typed.email) && { email: say("emailWrong") }),
     ...(!delivery && { delivery: say("choose") }),
   };
   if (!delivery || Object.keys(mistakes).length > 0) return { mistakes };
