@@ -147,7 +147,7 @@ it("moves a site from its owner's account to Pakshi Cloud and back", async () =>
   doBusiness(hosted, 1);
   // As the Runtime does it. The fake one doesn't write into this table.
   hosted
-    .prepare("INSERT OR IGNORE INTO pakshi_releases VALUES (?, ?, 0, 0)")
+    .prepare("INSERT OR IGNORE INTO pakshi_releases VALUES (?, ?, 0, 0, NULL)")
     .run(walks.activated() ?? 0, JSON.stringify(build.definition));
   const back = await openFolder();
   expect((await copy(walks, back)).missingFiles).toEqual(["files/lost"]);
@@ -221,7 +221,7 @@ it("takes the records back once, also after a try that stopped anywhere", async 
     const before = contentOf(sql);
     noteState(database, at.getTime());
     doBusiness(sql, 1);
-    const release = sql.prepare("INSERT INTO pakshi_releases VALUES (?, ?, 1, ?)");
+    const release = sql.prepare("INSERT INTO pakshi_releases VALUES (?, ?, 1, ?, NULL)");
     release.run(2, JSON.stringify(definition), 1);
     // A preview that doesn't fit the earlier records.
     const payments = { currencies: { GBP: "strype" } };

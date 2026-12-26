@@ -4,18 +4,22 @@ export { fillSite, openBackup, restoreSite, secretsToSet } from "./backup/restor
 export { BuildUnreadable, readFiles } from "./build/files.ts";
 export { BuildManifest, packBuild } from "./build/manifest.ts";
 export { readBuild, type SiteBuild } from "./build/read-build.ts";
-export { runtimeBuildOf, type RuntimeBuild } from "./build/runtime-build.ts";
+export { writeFinishedRuntime } from "./build/finished-runtime.ts";
+export { runtimeBuildOf, type RuntimeBuild, withModules } from "./build/runtime-build.ts";
 export { Account, AccountId, listAccounts } from "./cloudflare/account.ts";
 export { Cloudflare } from "./cloudflare/client.ts";
 export type { DatabaseStatement } from "./site/asking/runtime-client.ts";
 export { Credentials } from "./cloudflare/credentials.ts";
 export { SignInNeeded } from "./cloudflare/errors.ts";
+export { workersAddress } from "./cloudflare/workers.ts";
+export { createVectors } from "./cloudflare/vectors.ts";
+export { namesOf } from "./site/finding/names.ts";
 export { deploySite } from "./deploy.ts";
 export { destroySite, findOwned } from "./destroy.ts";
 export { addDomain, readDomains, removeDomain } from "./domains.ts";
 export { type LogLine, readFailures, readRequest } from "./failures.ts";
 export { describeLeftBehind } from "./left-behind.ts";
-export { openLiveRuntime } from "./live-runtime.ts";
+export { checkLiveFormat, openLiveRuntime } from "./live-runtime.ts";
 export { linkForAccount, linkForOwner } from "./links.ts";
 export {
   type Deployment,
@@ -31,7 +35,7 @@ export { deleteSecret, listSecrets, renewKey, setSecret } from "./secrets.ts";
 export { openDeploymentApi } from "./site/asking/ask-runtime.ts";
 export { backupCalls, databaseCalls } from "./site/asking/runtime-client.ts";
 export { describeLeftWebhooks } from "./site/asking/left-webhooks.ts";
-export { describeNoPayments, setCommands } from "./site/errors.ts";
+export { describeNoPayments, OwnTool, setCommands } from "./site/errors.ts";
 export { Hostname } from "./site/finding/hostname.ts";
 export { SiteName } from "./site/finding/names.ts";
 export { SecretName } from "./site/versions/bindings.ts";

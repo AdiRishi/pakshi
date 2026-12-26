@@ -13,7 +13,7 @@ import { searchClient } from "./features/search.ts";
 import { shopClient } from "./features/shop.ts";
 import { handlersClient } from "./handlers/client.ts";
 import type { HandlerRegistry } from "./handlers/registry.ts";
-import type { Scope } from "./scope.ts";
+import { languageHere, type Scope } from "./scope.ts";
 import { at, now, today } from "./time.ts";
 
 /** The same site for the visitor and for the business. */
@@ -49,6 +49,9 @@ export function clientOf(
       },
     }),
     timeZone,
+    get language() {
+      return languageHere(definition);
+    },
     now,
     today: (shift?: { readonly days: number }) => today(timeZone, shift),
     at: (day: string, time: string) => at(timeZone, day, time),

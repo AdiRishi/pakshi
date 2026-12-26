@@ -97,7 +97,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       ...Object.fromEntries(
         Object.entries(simulatedTexts).map(([name, value]) => [name, text(value)]),
       ),
-      ...(studioFiles !== undefined && { STUDIO: { type: "worker" as const, worker: studio } }),
+      ...(studioFiles !== undefined && { ASSETS: { type: "worker" as const, worker: studio } }),
     },
   };
   const miniflare = new Miniflare({

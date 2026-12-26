@@ -5,9 +5,6 @@ import { textModule } from "../../build/files.ts";
 import type { Asset } from "../../cloudflare/assets.ts";
 import type { Version } from "../../cloudflare/workers.ts";
 
-/** What the Runtime calls the files of Studio. */
-export const studioBinding = "STUDIO";
-
 const name = "pakshi-assets.json";
 const Assets = Schema.Array(
   Schema.Struct({ path: Schema.String, hash: Schema.String, size: Schema.Int }),

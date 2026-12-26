@@ -22,8 +22,14 @@ export class SiteFailed extends Schema.TaggedError<SiteFailed, { readonly brand:
 
 const Answer = Schema.Union([
   Schema.Struct({ ok: Schema.Json }),
-  Schema.Struct({ failed: Schema.String }),
+  Schema.Struct({ failed: Schema.String, isUnknown: Schema.optionalKey(Schema.Literal(true)) }),
 ]);
+
+/**
+ * So often another version of the site may answer that it doesn't know a handler. While two versions
+ * share the visitors, Cloudflare chooses one for each question, and only the newer can have it.
+ */
+const mostAsked = 50;
 
 interface SiteOptions {
   /** Through a binding that says who asks, because anybody can reach the site. */
@@ -79,30 +85,43 @@ export class Site extends Context.Service<
               `The site didn't run it. ${cause instanceof Error ? cause.message : ""}`.trim(),
               cause,
             );
-          const response = yield* Effect.tryPromise({
-            try: () =>
-              send(
-                new Request(new URL("/pakshi/handle", address), {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                    ...(work && { [requestHeaderName]: work.request }),
-                  },
-                  body: JSON.stringify({ handler, input, run, pressedBy } satisfies HandleMessage),
-                }),
+          const ask = Effect.gen(function* () {
+            const response = yield* Effect.tryPromise({
+              try: () =>
+                send(
+                  new Request(new URL("/pakshi/handle", address), {
+                    method: "POST",
+                    headers: {
+                      "Content-Type": "application/json",
+                      ...(work && { [requestHeaderName]: work.request }),
+                    },
+                    body: JSON.stringify({
+                      handler,
+                      input,
+                      run,
+                      pressedBy,
+                    } satisfies HandleMessage),
+                  }),
+                ),
+              catch: unreachable,
+            });
+            if (!response.ok)
+              return yield* failed(`The site didn't run it. It answered ${response.status}.`);
+            const text = yield* Effect.tryPromise({
+              try: () => response.text(),
+              catch: unreachable,
+            });
+            return yield* Schema.decodeEffect(Schema.fromJsonString(Answer))(text).pipe(
+              Effect.mapError((cause) =>
+                failed("The site gave an answer that Pakshi can't read.", cause),
               ),
-            catch: unreachable,
+            );
           });
-          if (!response.ok)
-            return yield* failed(`The site didn't run it. It answered ${response.status}.`);
-          const text = yield* Effect.tryPromise({
-            try: () => response.text(),
-            catch: unreachable,
-          });
-          const answer = yield* Schema.decodeEffect(Schema.fromJsonString(Answer))(text).pipe(
-            Effect.mapError((cause) =>
-              failed("The site gave an answer that Pakshi can't read.", cause),
-            ),
+          const answer = yield* ask.pipe(
+            Effect.repeat({
+              times: mostAsked - 1,
+              while: (one) => "failed" in one && one.isUnknown === true,
+            }),
           );
           if ("failed" in answer) return yield* failed(answer.failed);
           return answer.ok;

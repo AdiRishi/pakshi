@@ -3,6 +3,7 @@ import {
   describeLeftBehind,
   describePlan,
   findWarnings,
+  OwnTool,
   planDeployment,
 } from "@repo/deploy";
 import * as Clock from "effect/Clock";
@@ -28,7 +29,8 @@ export const deploy = ({
   readonly confirm: string | null;
 }) =>
   withSiteOrProject(
-    Effect.fnUntraced(function* ({ name, visitors = null }) {
+    Effect.fnUntraced(function* ({ name, visitors = null, ownTool }) {
+      if (ownTool) return yield* new OwnTool({ site: name });
       const runtime = yield* readRuntime;
       const build = yield* buildSite({ again: !prebuilt });
       const plan = yield* planDeployment({ name, visitors, build, runtime });

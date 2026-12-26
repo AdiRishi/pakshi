@@ -126,6 +126,7 @@ const Changed = Schema.Struct({
   publish_at: Schema.NullOr(Schema.Int),
   publish_languages: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
   publish_problem: Schema.NullOr(PublishProblem),
+  stopped_at: Schema.NullOr(Schema.Int),
   offline_at: Schema.NullOr(Schema.Int),
   offline_by: Schema.NullOr(Schema.String),
   planned_by: Schema.NullOr(Schema.String),
@@ -146,7 +147,7 @@ const entries = Effect.gen(function* () {
     [...collections.values()].filter(isForContent).map(({ name }) => name),
   );
   const columns = sql.literal(
-    "collection, id, publish_at, publish_languages, publish_problem, planned_by, offline_at, offline_by, review, updated_at, updated_by",
+    "collection, id, publish_at, publish_languages, publish_problem, stopped_at, planned_by, offline_at, offline_by, review, updated_at, updated_by",
   );
   // The plus keeps SQLite from reading a whole collection. It then follows the index of the order.
   const theirs = sql`deleted_at IS NULL AND +collection IN (SELECT value FROM json_each(${known}))`;
@@ -157,7 +158,7 @@ const entries = Effect.gen(function* () {
     AND (${sql.literal(isAsked)} OR review ->> 'to' = ${staff?.id ?? null})
     ORDER BY updated_at DESC LIMIT ${most}`);
   const stopped = yield* read(
-    sql`publish_problem IS NOT NULL ORDER BY updated_at DESC LIMIT ${most}`,
+    sql`publish_problem IS NOT NULL ORDER BY stopped_at DESC LIMIT ${most}`,
   );
   const planned = yield* read(sql`publish_at IS NOT NULL ORDER BY publish_at LIMIT ${most}`);
   const ending = yield* read(
@@ -218,8 +219,9 @@ const entries = Effect.gen(function* () {
       ...about(entry),
       needs: permissionOn(entry.collection, "publish"),
       section: "problem",
+      kind: "data.stopped",
       detail: forStaff.said("publish.stopped", { why: entry.publish_problem ?? "" }),
-      at: entry.updated_at,
+      at: entry.stopped_at,
       by: null,
     })),
     ...planned.map((entry): Noticed => ({

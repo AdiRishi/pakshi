@@ -212,6 +212,8 @@ export async function fakeRuntime(
         live: database.live,
         runtimes: { live: liveRuntimeOf(version, database), all: runtimesIn(version) },
       });
+    case "/deploy/problems":
+      return Response.json({ problems: [] });
     case "/deploy/runtime": {
       const { to } = await Schema.decodeUnknownPromise(Schema.Struct({ to: Schema.String }))(
         await request.json(),

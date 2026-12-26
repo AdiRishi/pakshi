@@ -1,5 +1,5 @@
 import { type LeftBehind, refuseFormat } from "@repo/definition";
-import { nameOfPlace, type Place } from "@repo/definition/hosting";
+import { nameOfPlace, type Place, placeOf } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
 import type { SiteBuild } from "./build/read-build.ts";
@@ -13,7 +13,13 @@ import {
   OldDatabase,
   SecretsMissing,
 } from "./site/errors.ts";
-import { checkOwner, type FoundSite, type FoundWorker, lookAtSite } from "./site/finding/look.ts";
+import {
+  checkOwner,
+  refuseOwnTool,
+  type FoundSite,
+  type FoundWorker,
+  lookAtSite,
+} from "./site/finding/look.ts";
 import { findMissingSecrets, type MissingSecrets } from "./site/finding/missing-secrets.ts";
 import { hasSiteObject, readPlace } from "./site/versions/bindings.ts";
 import { secretNames } from "./site/versions/copy-version.ts";
@@ -51,9 +57,10 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   const { name, build } = asked;
   const deployment = { ...asked, runtime: withModules(asked.runtime, build.added) };
   const found = yield* lookAtSite(name);
+  yield* refuseOwnTool(found);
   yield* checkOwner(found);
   const { names, site, runtime, bucket, workflows } = found;
-  const { search } = build.definition;
+  const { search, timeZone } = build.definition;
   // Only looked up for a site with a search, because the others need no permission for it.
   const hasSearchIndex = search !== undefined && (yield* hasVectors(names.searchIndex, names.mark));
 
@@ -85,7 +92,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
     ...deployment,
     found,
     isNew,
-    place: isNew ? deployment.visitors : readPlace(runtime.live),
+    place: isNew ? (deployment.visitors ?? placeOf(timeZone)) : readPlace(runtime.live),
     missing: [
       ...(site?.live ? [] : [`the Worker ${names.site}`]),
       ...(runtime?.live ? [] : [`the Worker ${names.runtime}`]),
@@ -157,10 +164,10 @@ export const secretWarnings = ({
 ];
 
 /** What is only asked before a site's first deployment. `null` if the database is where it should be. */
-function describePlace({ name, visitors, place, isNew }: Plan) {
+function describePlace({ name, build, visitors, place, isNew }: Plan) {
   if (visitors === null)
     return isNew
-      ? `pakshi.json doesn't say where most visitors of ${name} are, so its database is made near this computer. If they are somewhere else, set "visitors" there before the first deployment, such as "visitors": "western-europe". Later, only a move into a new site changes it.`
+      ? `pakshi.json doesn't say where most visitors of ${name} are, so its database is made ${place === null ? "near this computer" : `near visitors in ${nameOfPlace(place)}, by the site's time zone ${build.definition.timeZone}`}. If they are somewhere else, set "visitors" there before the first deployment, such as "visitors": "western-europe". Later, only a move into a new site changes it.`
       : null;
   if (visitors === place) return null;
   return `The database of ${name} stays ${place === null ? "where it was made" : `near visitors in ${nameOfPlace(place)}`}, although pakshi.json says "visitors": "${visitors}" now. To move it, make a backup and restore it into a site with a new name.`;

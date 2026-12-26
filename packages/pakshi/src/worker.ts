@@ -17,7 +17,9 @@ import { leaveCookies, readCookie, visitorOf } from "./calling/cookies.ts";
 import { decode } from "./data/decode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
+import { UnknownHandler } from "./handlers/registry.ts";
 import { wayBack } from "./react/way-back.ts";
+import { introduce } from "./worker/introduce.ts";
 import { beginWork, catchPageErrors, tellFailure, tellRequest, type Work } from "./worker/log.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
 import { isPage, languagesReadBy, pageOf } from "./worker/page.ts";
@@ -31,10 +33,10 @@ export { endHandlers, startHandlers } from "./handlers/loading.ts";
 export { connect, serve } from "./page/connect.ts";
 export {
   findFunction,
+  prepareRouter,
   watchFunction,
   watchRequest,
   watchRouter,
-  withHeads,
 } from "./worker/tanstack.ts";
 
 /** What a deployment gives to the site's Worker, beside one text for each of its secrets. */
@@ -59,24 +61,24 @@ interface SiteWorker {
   readonly look?: SiteLook;
 }
 
-const contextIn = (site: Context["site"], env: SiteBindings, origin: string, work: Work) =>
-  contextOf({
-    work,
-    site,
-    askRuntime: (call) => {
-      call.headers.set(requestHeaderName, work.request);
-      return env.PAKSHI.fetch(call);
-    },
-    findSecret: (name) => findText(env, name),
-    workflows: env.WORKFLOWS,
-    onlyLooks: env.PREVIEW !== undefined,
-    origin,
-  });
-
 /** Joins a site with its pages and with the Runtime. */
 export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
   catchPageErrors();
   const { definition, registry } = partsOfSite(site, texts, look);
+  const release = introduce(definition);
+  const contextIn = (site: Context["site"], env: SiteBindings, origin: string, work: Work) =>
+    contextOf({
+      work,
+      site,
+      askRuntime: (call) => {
+        call.headers.set(requestHeaderName, work.request);
+        return release.ask(env, call, work, { isOwn: true });
+      },
+      findSecret: (name) => findText(env, name),
+      workflows: env.WORKFLOWS,
+      onlyLooks: env.PREVIEW !== undefined,
+      origin,
+    });
   const own = { extension: null, signInPath: signInPath(definition) };
   const ask = callerOf({ ...own, actor: "visitor" });
   const askAsBusiness = callerOf({ ...own, actor: "business" });
@@ -94,6 +96,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
         ),
       };
     } catch (error) {
+      if (error instanceof UnknownHandler) return { failed: error.message, isUnknown: true };
       tellFailure("A handler failed", context.work, { handler: name }, error);
       return { failed: error instanceof Error ? error.message : String(error) };
     }
@@ -119,11 +122,12 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
 
     if (pathname === "/pakshi/handle" || pathname === "/pakshi/definition") {
       if (caller.from !== "pakshi") return new Response("Not found", { status: 404 });
-      return Response.json(
-        pathname === "/pakshi/definition" ? definition : await handle(request, context),
-      );
+      return pathname === "/pakshi/definition"
+        ? new Response(release.text, { headers: { "Content-Type": "application/json" } })
+        : Response.json(await handle(request, context));
     }
-    if (pathname.startsWith("/pakshi/")) return env.PAKSHI.fetch(request);
+    // A visitor's request can't be changed.
+    if (pathname.startsWith("/pakshi/")) return release.ask(env, new Request(request), work);
 
     const visiting = visitorOf(request);
     // Without one, the cookie of an old preview means nothing.
@@ -159,7 +163,8 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
     const response = await leadToOwnPages(request, answered);
     const isThere = async (page: URL) => (await toSite(new Request(page, request))).status !== 404;
     const isRead = request.method === "GET" || request.method === "HEAD";
-    if (madeByPakshi.has(pathname) && !hasOwn(response)) return env.PAKSHI.fetch(request);
+    if (madeByPakshi.has(pathname) && !hasOwn(response))
+      return release.ask(env, new Request(request), work);
     const sameWithoutSlash = isRead ? slashRedirect(request, response) : null;
     if (isRead && (response.status === 404 || sameWithoutSlash)) {
       const { search } = new URL(request.url);
