@@ -9,7 +9,7 @@ import {
   type Worker,
 } from "../../cloudflare/workers.ts";
 import { findWorkflow } from "../../cloudflare/workflows.ts";
-import { NameTaken, NotDeployed } from "../errors.ts";
+import { NameTaken, NotDeployed, OwnTool } from "../errors.ts";
 import { readLabel, type Label } from "../versions/label.ts";
 import { namesOf, type Names } from "./names.ts";
 
@@ -82,6 +82,15 @@ export const checkOwner = Effect.fnUntraced(function* (state: FoundSite) {
   if (taken.length) return yield* new NameTaken({ site: names.site, taken });
 });
 
+/** `npx pakshi runtime` puts this binding into a Runtime Worker that the owner uploads themselves. */
+const isUploadedByOwner = (worker: FoundWorker | null) =>
+  worker?.live?.bindings?.some(({ name, text }) => name === "FOLLOWS_SITE" && text === "true") ??
+  false;
+
+export const refuseOwnTool = Effect.fnUntraced(function* ({ names, runtime }: FoundSite) {
+  if (isUploadedByOwner(runtime)) return yield* new OwnTool({ site: names.site });
+});
+
 export interface LiveWorker extends FoundWorker {
   readonly live: Version;
   readonly label: Label;
@@ -94,9 +103,29 @@ const isLive = (worker: FoundWorker | null): worker is LiveWorker =>
 export const lookAtLiveSite = Effect.fn("lookAtLiveSite")(function* (name: string) {
   const state = yield* lookAtSite(name);
   const { site, runtime, bucket } = state;
+  yield* refuseOwnTool(state);
   const release = isLive(site) ? site.label.release : undefined;
   if (!isLive(site) || !isLive(runtime) || release === undefined || bucket === null)
     return yield* new NotDeployed({ site: name });
   return { ...state, site, runtime, bucket, release };
 });
+/**
+ * The Runtime of a site that visitors can see, whoever uploads it. `release` is `null` if only the
+ * Runtime itself can say which one is live.
+ */
+export const findRuntime = Effect.fn("findRuntime")(function* (name: string) {
+  const state = yield* lookAtSite(name);
+  const { site, runtime, bucket } = state;
+  if (!isUploadedByOwner(runtime)) return yield* lookAtLiveSite(name);
+  if (!site?.live || !runtime?.live || bucket === null)
+    return yield* new NotDeployed({ site: name });
+  return {
+    names: state.names,
+    site: { ...site, live: site.live },
+    runtime: { ...runtime, live: runtime.live },
+    bucket,
+    release: null,
+  };
+});
+
 export type LiveSite = Effect.Success<ReturnType<typeof lookAtLiveSite>>;

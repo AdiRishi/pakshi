@@ -223,6 +223,8 @@ export function open(host: ObjectHost<Bound>) {
   const follower = bound.FOLLOWS_SITE
     ? followSite({
         site: bound.SITE,
+        storage,
+        worker: bound.VERSION?.id ?? null,
         run: (one) => run(one, hostFor(null)),
         waitUntil: (after) => state.waitUntil(after),
       })

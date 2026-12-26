@@ -13,7 +13,13 @@ import {
   OldDatabase,
   SecretsMissing,
 } from "./site/errors.ts";
-import { checkOwner, type FoundSite, type FoundWorker, lookAtSite } from "./site/finding/look.ts";
+import {
+  checkOwner,
+  refuseOwnTool,
+  type FoundSite,
+  type FoundWorker,
+  lookAtSite,
+} from "./site/finding/look.ts";
 import { findMissingSecrets, type MissingSecrets } from "./site/finding/missing-secrets.ts";
 import { hasSiteObject, readPlace } from "./site/versions/bindings.ts";
 import { secretNames } from "./site/versions/copy-version.ts";
@@ -50,6 +56,7 @@ const namesIn = (worker: FoundWorker | null) => (worker?.live ? secretNames(work
 export const planDeployment = Effect.fn("planDeployment")(function* (deployment: Deployment) {
   const { name, build } = deployment;
   const found = yield* lookAtSite(name);
+  yield* refuseOwnTool(found);
   yield* checkOwner(found);
   const { names, site, runtime, bucket, workflows } = found;
   const { search } = build.definition;

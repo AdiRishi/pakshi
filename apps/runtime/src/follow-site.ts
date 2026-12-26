@@ -1,4 +1,4 @@
-import type { Fetcher } from "@cloudflare/workers-types";
+import type { DurableObjectStorage, Fetcher } from "@cloudflare/workers-types";
 import { describeIssue } from "@repo/definition/schema";
 import { sha256 } from "@repo/definition/values";
 import { findNamedRelease, nameRelease } from "@repo/kernel";
@@ -39,7 +39,12 @@ const liveNumber = nameRelease("live").pipe(
 type Services = Effect.Services<
   ReturnType<typeof goLive> | ReturnType<typeof prepareRelease> | typeof bringUpToDate
 >;
+const workerKey = "pakshi/worker";
+
 interface Surroundings {
+  readonly storage: Pick<DurableObjectStorage, "kv">;
+  /** Cloudflare's ID of the version of this Worker. A local Runtime has none. */
+  readonly worker: string | null;
   readonly site: Pick<Fetcher, "fetch">;
   readonly run: <A, E>(work: Effect.Effect<A, E, Services>) => Promise<A>;
   readonly waitUntil: (work: Promise<unknown>) => void;
@@ -51,7 +56,7 @@ interface Surroundings {
  * brings its definition, and the database is made to fit. Which one is live, the site says through its
  * binding, because that always leads to what is deployed now.
  */
-export function followSite({ site, run, waitUntil }: Surroundings) {
+export function followSite({ site, storage, worker, run, waitUntil }: Surroundings) {
   const numbers = new Map<string, number>();
   const refused = new Map<string, { readonly at: number; readonly error: Refusal }>();
   const heard = new Map<number, number>();
@@ -137,6 +142,19 @@ export function followSite({ site, run, waitUntil }: Surroundings) {
       run(log.error("Nobody knows which release of the site is live", error)),
     );
 
+  /**
+   * Another version of this Worker can have other settings, such as a key of a payment company or the
+   * address of the site. Making the same release live again tells everybody whom that concerns.
+   */
+  async function begin() {
+    await run(bringUpToDate);
+    const { kv } = storage;
+    const live = await run(liveNumber);
+    if (worker === null || live === null || kv.get<string>(workerKey) === worker) return;
+    await run(goLive(live));
+    kv.put(workerKey, worker);
+  }
+
   /** Looks after the answer, if the last time is long enough ago. */
   function lookSoon(after = pause) {
     if (Date.now() - looked >= after) waitUntil(lookNow());
@@ -145,7 +163,7 @@ export function followSite({ site, run, waitUntil }: Surroundings) {
   return {
     /** Has to be over before anything else, for a Runtime that was just deployed. */
     ready: () =>
-      (ready ??= run(bringUpToDate).catch((error) => {
+      (ready ??= begin().catch((error) => {
         ready = undefined;
         throw error;
       })),
