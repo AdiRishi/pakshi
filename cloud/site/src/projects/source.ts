@@ -17,7 +17,7 @@ export async function openSource(project: Project) {
 
 /** What a release was built from, or for `null` the live one. */
 export async function findSource({ id, name }: Project, release: number | null) {
-  const project = await site.data.projects.get(id, { include: { liveBuild: true } });
+  const project = await site.data.projects.get({ id }, { include: { liveBuild: true } });
   const live = project?.liveBuild;
   const build =
     release === null

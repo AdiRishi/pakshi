@@ -1,8 +1,10 @@
+import { OpensItems } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
 import * as Schema from "effect/Schema";
 
 import { Amount, Method } from "../provider/values.ts";
 import { attemptKinds, attemptStates } from "../rules/attempts.ts";
+import { Asked } from "./asked.ts";
 
 const Bit = Schema.BooleanFromBit;
 const Text = Schema.NullOr(Schema.String);
@@ -10,7 +12,6 @@ const Time = Schema.Int;
 const Maybe = Schema.NullOr(Schema.Int);
 const json = <S extends Schema.Constraint>(schema: S) => Schema.fromJsonString(schema);
 
-const Opens = Schema.Record(Schema.String, Schema.Array(Schema.String));
 const Every = Schema.Literals(["month", "year"]);
 export const RecordName = Schema.Struct({ collection: Schema.String, id: Schema.String });
 const Metadata = Schema.Record(Schema.String, Schema.String);
@@ -91,6 +92,8 @@ export const Cause = Schema.TaggedUnion({
   dashboard: { amount: Amount, provider: Schema.String },
   /** Pakshi asked for it, and the database was put back since. */
   forgotten: { amount: Amount, provider: Schema.String },
+  /** Staff had written the money down by mistake, so there is none to give back. */
+  mistake: { name: Schema.String, reason: Schema.String },
 });
 export type Cause = typeof Cause.Type;
 
@@ -126,10 +129,12 @@ export const Payment = Schema.Struct({
   lines: json(Schema.Array(Line)),
   /** The ID of the order of the shop that it pays for. */
   goods: Text,
+  /** The name of a bill that staff wrote. It stays open until somebody pays it or takes it back. */
+  bill: Text,
   /** The values are kept with the records that are held for it. */
   creates: json(Schema.Array(RecordName)),
   heldUntil: Maybe,
-  opens: Schema.NullOr(json(Opens)),
+  opens: Schema.NullOr(json(OpensItems)),
   opensUntil: Maybe,
   every: Schema.NullOr(Every),
   forCollection: Text,
@@ -152,6 +157,10 @@ export const Payment = Schema.Struct({
   closedBecause: Schema.NullOr(Schema.Literals(closedReasons)),
   /** When what was bought was cancelled. The money can go back without that. */
   cancelledAt: Maybe,
+  /** Staff had written down money that never came. */
+  mistaken: Bit,
+  /** The payment that takes the place of this one, because the buyer still has to pay. */
+  instead: Text,
   subscriptionId: Text,
   renewal: Bit,
   deal: Schema.NullOr(json(Deal)),
@@ -173,7 +182,7 @@ export const Subscription = Schema.Struct({
   price: Schema.Int,
   currency: Schema.String,
   every: Every,
-  opens: Schema.NullOr(json(Opens)),
+  opens: Schema.NullOr(json(OpensItems)),
   recordCollection: Text,
   recordId: Text,
   /** A subscription created the record, so it goes when nobody pays for it any more. */
@@ -207,6 +216,8 @@ export const Subscription = Schema.Struct({
   needsBuyer: Bit,
   /** Staff have to decide about its money first, so it goes on and nothing is charged. */
   paused: Bit,
+  /** Since then the running period counts as unpaid, because staff had written it down by mistake. */
+  owedSince: Maybe,
   replacedBy: Text,
   /** The attempt that pays for a plan that would replace this one. */
   changing: Text,
@@ -236,7 +247,8 @@ export const Attempt = Schema.Struct({
   account: Schema.String,
   amount: Schema.Int,
   currency: Schema.String,
-  asked: Schema.String,
+  /** `null` for money that staff took themselves, because no provider was asked. */
+  asked: json(Schema.NullOr(Asked)),
   terms: Schema.Int,
   deal: Schema.NullOr(json(Deal)),
   state: Schema.Literals(attemptStates),

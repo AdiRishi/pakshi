@@ -8,7 +8,6 @@ import { useTranslation } from "react-i18next";
 import { ask } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { Loading, LoadFailed } from "../components/states.tsx";
-import { titleIn } from "../fields/describe.ts";
 import { linkClass, Reference } from "../fields/show.tsx";
 import { nameDay } from "../format/dates.ts";
 import { useNow } from "../format/now.ts";
@@ -103,11 +102,7 @@ function OneMembership({ membership }: { membership: Membership }) {
         )}
         {record && (
           <Detail label={t("memberships.for")}>
-            <Reference
-              collection={record.collection}
-              id={record.id}
-              title={titleIn(titles, record.collection, record.id)}
-            />
+            <Reference collection={record.collection} id={record.id} titles={titles} />
           </Detail>
         )}
         {opened.length > 0 && (

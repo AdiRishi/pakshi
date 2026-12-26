@@ -3,6 +3,7 @@ import type { Filter, SearchFound } from "@repo/ui";
 
 import { api } from "../api.ts";
 import { nameOf } from "../fields/describe.ts";
+import type { Editing } from "../fields/editing.ts";
 import { useWords } from "../i18n/words.ts";
 import { nameOfPerson } from "../people/data.ts";
 import { useSite, type Collection } from "../shell/site.ts";
@@ -27,18 +28,29 @@ export const searchPeople: SearchFound = async (text, options) => {
 };
 
 /** Which part of the server answers for a collection. */
-export type ListArea = "content" | "records";
+export type ListArea = Editing["area"];
+
+/** Searches a collection for what somebody can get access to, or for what a person is given. */
+export const searchEntries =
+  (collection: string): SearchFound =>
+  async (text, options) => {
+    const input = { collection, search: text.trim() || null };
+    const found = await api.call("entries.find", input, options);
+    return { items: found.map(({ id, title }) => ({ value: id, label: title })), hasMore: false };
+  };
 
 /** Gives a function that searches what a reference can point at. */
 export function useChoices(name: string, area: ListArea) {
   const [language] = useSite().languages;
-  return (to: string): SearchFound =>
-    async (text, options) => {
+  return (to: string): SearchFound => {
+    if (area === "accounts") return searchEntries(to);
+    return async (text, options) => {
       const input = { collection: name, to, language, search: text.trim() || null };
       const found = await api.call(`${area}.choices`, input, options);
       const items = found.map(({ id, title }) => ({ value: id, label: title }));
       return { items, hasMore: false };
     };
+  };
 }
 
 /** Days that people ask for often, as the presets of a filter. */

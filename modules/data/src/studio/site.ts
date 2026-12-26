@@ -9,7 +9,7 @@ import {
   permissionToSee,
   shopCurrency,
 } from "@repo/definition";
-import { changeWithin, isMoney } from "@repo/fields";
+import { changeWithin, holdsMoney, isComparable, isMoney } from "@repo/fields";
 import { permissionsOf } from "@repo/module/contract";
 import { asksForCode, Call, mayDo, seesAmounts, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -77,7 +77,16 @@ export const openStudio = Effect.fn("studio.open")(function* () {
       has("people.read") && accounts
         ? {
             join: accounts.join,
-            fields: accounts.fields,
+            // An amount that they don't see isn't in the answers either.
+            fields: Object.fromEntries(
+              Object.entries(accounts.fields).filter(
+                ([, one]) => seesAmounts(call) || !isMoney(one),
+              ),
+            ),
+            hasMemberships: payments !== undefined,
+            filters: Object.entries(accounts.fields).flatMap(([field, one]) =>
+              isComparable(one) && (seesAmounts(call) || !holdsMoney(one)) ? [field] : [],
+            ),
             opens: [...all.values()]
               .filter(
                 (one) => !["single", "form"].includes(one.definition.made) && !isOfShop(one.name),

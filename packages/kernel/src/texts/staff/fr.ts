@@ -8,6 +8,7 @@ export const fr = translation<typeof en>()({
   "job.locked":
     "Le site a reçu une autre clé avant que ce soit fait, et seule l'ancienne permet de l'ouvrir.",
   "job.cutOff": "Cela durait trop longtemps et a été arrêté à chaque fois.",
+  "job.forgotten": "Quelque chose a échoué, au sujet d'une personne effacée",
   "job.goesOn": "Pakshi essaie encore.",
   "job.gone": "Ce n'est plus là. Quelqu'un d'autre l'a peut-être relancé.",
   "job.over": "Pakshi a arrêté d'essayer.",

@@ -19,7 +19,7 @@ import {
   WorkersAi,
 } from "@repo/module/runtime";
 import { Books } from "@repo/payments";
-import { afterDeletingLayer, paymentsLayer } from "@repo/payments/runtime";
+import { afterDeletingLayer } from "@repo/payments/runtime";
 import {
   cloudflareMeaning,
   followChanges,
@@ -27,7 +27,7 @@ import {
   searchLayer,
   wordsOnly,
 } from "@repo/search/runtime";
-import { followProducts, orderGoods, shopLayer } from "@repo/shop/runtime";
+import { followProducts, shopLayer } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -99,14 +99,13 @@ export const servicesOf = (options: Options) => {
     rateLimitLayer,
     staffLayer({ storage, secret: key }),
     Auth.layer({ storage, secret: key }),
-    paymentsLayer,
     shopLayer,
     searchLayer,
     attentionLayer(modules),
   ).pipe(
     Layer.provideMerge(Layer.mergeAll(accessServiceLayer, dataLayer)),
     Layer.provideMerge(
-      Layer.mergeAll(afterDeletingLayer, orderGoods, Books.layer, providers(Boolean(SIMULATED))),
+      Layer.mergeAll(afterDeletingLayer, Books.layer, providers(Boolean(SIMULATED))),
     ),
     Layer.provideMerge(followProducts),
     Layer.provideMerge(

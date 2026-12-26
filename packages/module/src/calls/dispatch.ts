@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition/wire";
+import type { Json, WireRefusal } from "@repo/definition/wire";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -21,7 +21,7 @@ import { decodeInput } from "./input.ts";
  */
 export type Answer =
   | { readonly ok: Json }
-  | { readonly refused: typeof Refusal.Encoded }
+  | { readonly refused: WireRefusal }
   | { readonly failed: string; readonly request?: string };
 
 type CallInput = Schema.Struct.Type<Schema.Struct.Fields>;

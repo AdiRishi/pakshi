@@ -29,7 +29,6 @@ export interface Member {
 const everybody = {
   include: { account: true },
   orderBy: { createdAt: "asc" },
-  limit: 100,
 } as const;
 const describe = ({
   id,
@@ -49,8 +48,8 @@ const describe = ({
     : [];
 
 export async function listMembers(organizationId: string) {
-  const { items } = await site.data.memberships.list({ ...everybody, where: { organizationId } });
-  return items.flatMap(describe);
+  const members = await site.data.memberships.all({ ...everybody, where: { organizationId } });
+  return members.flatMap(describe);
 }
 
 /** Those who are only in this project. */
@@ -59,8 +58,8 @@ export async function listProjectMembers({
   organizationId,
 }: Pick<Project, "id" | "organizationId">) {
   const where = { projectId, organizationId };
-  const { items } = await site.data.projectMemberships.list({ ...everybody, where });
-  return items.flatMap(describe);
+  const members = await site.data.projectMemberships.all({ ...everybody, where });
+  return members.flatMap(describe);
 }
 
 const hasChanged = () =>
@@ -131,7 +130,7 @@ export async function inviteToProject(
 }
 
 async function findMember(organizationId: string, id: string) {
-  const member = await site.data.memberships.get(id, { include: { organization: true } });
+  const member = await site.data.memberships.get({ id }, { include: { organization: true } });
   if (member?.organizationId !== organizationId || !member.organization) throw hasChanged();
   return { ...member, organization: member.organization };
 }
@@ -216,13 +215,12 @@ export async function listAllAdmins() {
  * without a project and without anybody else isn't among them, because it goes with the account.
  */
 export async function listKept(accountId: string) {
-  const { items } = await site.data.memberships.list({
+  const memberships = await site.data.memberships.all({
     where: { accountId },
     include: { organization: true },
-    limit: 100,
   });
   const kept = await Promise.all(
-    items.map(async ({ id, organization }) => {
+    memberships.map(async ({ id, organization }) => {
       if (organization?.keeperId !== id) return [];
       const organizationId = organization.id;
       const [members, projects] = await Promise.all([
@@ -243,7 +241,7 @@ export async function listKept(accountId: string) {
 }
 
 async function findProjectMember(projectId: string, id: string) {
-  const member = await site.data.projectMemberships.get(id);
+  const member = await site.data.projectMemberships.get({ id });
   if (member?.projectId !== projectId) throw hasChanged();
   return member;
 }

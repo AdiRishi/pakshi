@@ -25,10 +25,10 @@ const entryPage = edition.extend({ slug: z.string() });
 const listPage = entryPage.extend({ after: z.string().optional() });
 
 const readAuthors = (language: Language, ids: readonly string[]) =>
-  site.data.authors.list({ language, where: { id: { in: ids } }, limit: 100 });
+  site.data.authors.all({ language, where: { id: { in: ids } } });
 
 const readTopics = (language: Language, ids: readonly string[]) =>
-  site.data.topics.list({ language, where: { id: { in: ids } }, limit: 100 });
+  site.data.topics.all({ language, where: { id: { in: ids } } });
 
 /** The red line, in the reader's language if the editor wrote it. */
 async function readAlert(edition: Language) {
@@ -119,24 +119,16 @@ export const openAuthor = createServerFn()
 export const listTopics = createServerFn()
   .validator(edition)
   .handler(async ({ data: { language } }) => {
-    const { items } = await site.data.topics.list({
-      language: "fr",
-      orderBy: { name: "asc" },
-      limit: 100,
-    });
-    const topics = await translate(items, language, readTopics);
+    const french = await site.data.topics.all({ language: "fr", orderBy: { name: "asc" } });
+    const topics = await translate(french, language, readTopics);
     return topics.map(({ id, name, slug, intro }) => ({ id, name, slug, text: intro }));
   });
 
 export const listAuthors = createServerFn()
   .validator(edition)
   .handler(async ({ data: { language } }) => {
-    const { items } = await site.data.authors.list({
-      language: "fr",
-      orderBy: { name: "asc" },
-      limit: 100,
-    });
-    const authors = await translate(items, language, readAuthors);
+    const french = await site.data.authors.all({ language: "fr", orderBy: { name: "asc" } });
+    const authors = await translate(french, language, readAuthors);
     return authors.map(({ id, name, slug, role }) => ({ id, name, slug, text: role }));
   });
 

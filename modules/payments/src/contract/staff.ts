@@ -1,9 +1,10 @@
+import { OpensItems } from "@repo/access/contract";
+import { PlaceSchema } from "@repo/addresses/schema";
 import { WireMoney } from "@repo/definition/schema";
-import { call, calls } from "@repo/module/contract";
-import type * as Rpc from "effect/rpc/Rpc";
-import type * as RpcGroup from "effect/rpc/RpcGroup";
+import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
+import { ways } from "../rules/by-hand.ts";
 import { Subscription } from "./index.ts";
 
 const Text = Schema.NullOr(Schema.String);
@@ -15,7 +16,7 @@ const Buyer = Schema.Struct({ name: Text, email: Text });
 /** It was paid with test keys, so no real money moved. */
 const isTest = Schema.Boolean;
 /** What access opens in each collection: IDs, or "all". */
-const Opens = Schema.NullOr(Schema.Record(Schema.String, Schema.Array(Schema.String)));
+const Opens = Schema.NullOr(OpensItems);
 
 const PaymentLine = Schema.Struct({
   id: Schema.String,
@@ -35,6 +36,8 @@ const PaymentLine = Schema.Struct({
     "paid",
     /** Nothing of it is left. */
     "refunded",
+    /** Staff had written it down, and the money never came. */
+    "mistaken",
     "failed",
     "cancelled",
   ]),
@@ -81,6 +84,8 @@ const Alerts = Schema.Array(
     subscription: Text,
     /** The money that should go back, for `money.refund_is_done` and `money.refund_again`. */
     refund: Text,
+    /** The provider can be asked again. It can't for money that staff took themselves. */
+    canTryAgain: Schema.Boolean,
     /** Staff cancel what was bought, give back the rest or do neither. */
     wantsDecision: Schema.Boolean,
     /**
@@ -97,221 +102,333 @@ const search = {
   search: Schema.String,
   cursor: Cursor,
 };
-const reading = { can: "payments.read" } as const;
-const recording = { can: "payments.record" } as const;
-const refunding = { can: "payments.refund" } as const;
+const reading = { staff: { can: "payments.read" } } as const;
+const recording = { staff: { can: "payments.record" } } as const;
+const refunding = { staff: { can: "payments.refund" } } as const;
 
 /** What staff do with money in Studio. */
-export const PaymentsStaffCalls = calls(
-  /** The latest first. `search` finds an amount too, such as "12.50". */
-  call("money.payments", {
-    input: { ...search, show: Schema.Literals(["all", "bills", "failed", "refunded"]) },
-    output: Schema.Struct({ items: Schema.Array(PaymentLine), nextCursor: Cursor }),
-    staff: reading,
-    reads: true,
-  }),
-  call("money.payment", {
-    input: { id: Schema.String },
-    output: Schema.Struct({
-      ...PaymentLine.fields,
-      accountId: Text,
-      /** What can still go back, with the credit that it took from an older plan. */
-      left: WireMoney,
-      credit: WireMoney,
-      creates: Schema.Array(RecordName),
-      for: Schema.NullOr(RecordName),
-      /** The ID of the order of the shop that it pays for, as in `shop.order`. */
-      order: Text,
-      opens: Opens,
-      metadata: Schema.Record(Schema.String, Schema.String),
-      /** Such as "Stripe", and its own name for the payment. */
-      provider: Text,
-      reference: Text,
-      refunds: Schema.Array(
-        Schema.Struct({
-          id: Schema.String,
-          amount: WireMoney,
-          /** `won`: the bank decided the dispute for the owner, who has the money again. */
-          state: Schema.Literals(["asked", "processing", "done", "failed", "by_hand", "won"]),
-          why: Schema.String,
-          at: Time,
-        }),
-      ),
-      alerts: Alerts,
-      story: Story,
+export const money = contract("money", {
+  operations: {
+    payments: operation({
+      says: "Payments, the latest first. The search finds an amount too, such as 12.50.",
+      input: { ...search, show: Schema.Literals(["all", "bills", "failed", "refunded"]) },
+      output: Schema.Struct({ items: Schema.Array(PaymentLine), nextCursor: Cursor }),
+      who: reading,
+      reads: true,
     }),
-    staff: reading,
-    reads: true,
-  }),
-  call("money.memberships", {
-    input: { ...search, show: Schema.Literals(["running", "failing", "stopped", "over"]) },
-    output: Schema.Struct({ items: Schema.Array(MembershipLine), nextCursor: Cursor }),
-    staff: reading,
-    reads: true,
-  }),
-  call("money.membership", {
-    input: { id: Schema.String },
-    output: Schema.Struct({
-      ...MembershipLine.fields,
-      accountId: Text,
-      /** Such as "Visa 4242", or `null` if the buyer pays each time. */
-      card: Text,
-      /** The record that it is for. */
-      record: Schema.NullOr(RecordName),
-      /** The record goes when the membership ends. */
-      madeRecord: Schema.Boolean,
-      opens: Opens,
-      /** What Pakshi does by itself, or `null` if it is over or paused. */
-      next: Schema.NullOr(
-        Schema.Struct({ what: Schema.Literals(["charge", "remind", "end", "start"]), at: Time }),
-      ),
-      /** The one that takes its place. */
-      replacedBy: Text,
-      payments: Schema.Array(PaymentLine),
-      alerts: Alerts,
-      story: Story,
-    }),
-    staff: reading,
-    reads: true,
-  }),
-  /** What was paid for a record or by a person, what is open, and what comes next. */
-  call("money.about", {
-    input: {
-      about: Schema.Union([
-        Schema.Struct({ record: RecordName }),
-        Schema.Struct({ accountId: Schema.String }),
-      ]),
-    },
-    output: Schema.Struct({
-      /** One for each currency, without what went back and without tests. */
-      paid: Schema.Array(WireMoney),
-      open: Schema.Array(PaymentLine),
-      memberships: Schema.Array(MembershipLine),
-      /** The latest. */
-      payments: Schema.Array(PaymentLine),
-      hasMore: Schema.Boolean,
-    }),
-    staff: reading,
-    reads: true,
-  }),
-
-  /** What a refund would do, before anybody agrees to it. */
-  call("money.prepare_refund", {
-    input: { payment: Schema.String },
-    output: Schema.Struct({
-      /** At most, if they keep what they bought. */
-      left: WireMoney,
-      /** What they can lose with it, or `null` if there is nothing to lose. */
-      cancels: Schema.NullOr(
-        Schema.Struct({
-          records: Schema.Array(RecordName),
-          /** The title of the order of the shop. What wasn't sent goes back into the stock. */
-          order: Text,
-          memberships: Schema.Array(Schema.String),
-          opens: Opens,
-          /** Everything that was paid for it, and the other payments in that. */
-          most: WireMoney,
-          others: Schema.Array(Schema.Struct({ title: Schema.String, amount: WireMoney })),
-          /** What goes back unless somebody writes another amount. */
-          usual: WireMoney,
-        }),
-      ),
-      /** Pakshi can't send it, so staff give it back there, such as at "mIPS". */
-      byHandAt: Text,
-      /** For `money.refund`. */
-      seen: Schema.String,
-    }),
-    staff: reading,
-    reads: true,
-  }),
-  call("money.refund", {
-    input: {
-      payment: Schema.String,
-      amount: WireMoney,
-      /** They keep the booking or the access. */
-      keep: Schema.Boolean,
-      /** From `money.prepare_refund`. It is refused if something has changed since. */
-      seen: Schema.String,
-      /** Studio makes it when the dialog opens, so that two clicks give the money back once. */
-      once: Schema.NonEmptyString,
-    },
-    output: Schema.Null,
-    staff: refunding,
-    thing: "payment",
-  }),
-  /** Staff gave the money back outside of Pakshi. */
-  call("money.refund_is_done", {
-    input: { refund: Schema.String },
-    output: Schema.Null,
-    staff: refunding,
-    thing: "payment",
-  }),
-  call("money.refund_again", {
-    input: { refund: Schema.String },
-    output: Schema.Null,
-    staff: refunding,
-    thing: "payment",
-  }),
-  /** The answer to an alert with `asksWhichRefund`. Pakshi sends the other one. */
-  call("money.refund_was_marked", {
-    input: { about: Schema.String },
-    output: Schema.Null,
-    staff: refunding,
-    thing: "payment",
-  }),
-  /** It ends now, or when what is paid is over. No money goes back either way. */
-  call("money.stop", {
-    input: { membership: Schema.String, now: Schema.Boolean },
-    output: Schema.Null,
-    staff: recording,
-    thing: "subscription",
-  }),
-
-  call("money.alerts", { input: {}, output: Alerts, staff: reading, reads: true }),
-  call("money.solved", {
-    input: { about: Schema.String },
-    output: Schema.Null,
-    staff: recording,
-    thing: "payment",
-  }),
-  /** Asks each provider now whether it works with the keys that Pakshi has. */
-  call("money.providers", {
-    input: {},
-    output: Schema.Array(
-      Schema.Struct({
-        title: Schema.String,
-        currencies: Schema.Array(Schema.String),
-        state: Schema.Literals([
-          "ready",
-          "test",
-          "missing",
-          "refused",
-          "unclear",
-          /** A developer's computer, where nobody pays. */
-          "pretend",
-        ]),
-        /** The settings without a value, and where to find each. */
-        missing: Schema.Array(Schema.Struct({ name: Schema.String, help: Schema.String })),
-        /** What the provider answered, if it refused. */
-        said: Text,
-        /** Where the provider sends its notices, if the owner has to say so there. */
-        noticesTo: Text,
+    payment: operation({
+      says: "One payment with its refunds, and with what happened to it.",
+      input: { id: Schema.String },
+      output: Schema.Struct({
+        ...PaymentLine.fields,
+        accountId: Text,
+        /** What can still go back, with the credit that it took from an older plan. */
+        left: WireMoney,
+        credit: WireMoney,
+        creates: Schema.Array(RecordName),
+        for: Schema.NullOr(RecordName),
+        /** The ID of the order of the shop that it pays for, as in `shop.order`. */
+        order: Text,
+        opens: Opens,
+        metadata: Schema.Record(Schema.String, Schema.String),
+        /** Such as "Stripe", and its own name for the payment. */
+        provider: Text,
+        reference: Text,
+        /** Staff took the money, so no provider knows of it. */
+        byHand: Schema.NullOr(Schema.Literals(ways)),
+        /** Staff wrote this bill, and can take it back. */
+        isOwnBill: Schema.Boolean,
+        /** The payment that takes the place of this one, because the buyer still has to pay. */
+        instead: Text,
+        refunds: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            amount: WireMoney,
+            /** `won`: the bank decided the dispute for the owner, who has the money again. */
+            state: Schema.Literals(["asked", "processing", "done", "failed", "by_hand", "won"]),
+            why: Schema.String,
+            at: Time,
+          }),
+        ),
+        alerts: Alerts,
+        story: Story,
       }),
-    ),
-    staff: reading,
-    reads: true,
-  }),
-  /** For the bookkeeper: each payment and each refund of a time, as a CSV file. Tests stay out. */
-  call("money.export", {
-    input: { from: Time, until: Time },
-    output: Schema.Struct({ name: Schema.String, csv: Schema.String }),
-    staff: reading,
-    reads: true,
-    log: "download",
-  }),
-);
+      who: reading,
+      reads: true,
+    }),
+    memberships: operation({
+      says: "Memberships and other subscriptions, the latest first.",
+      input: { ...search, show: Schema.Literals(["running", "failing", "stopped", "over"]) },
+      output: Schema.Struct({ items: Schema.Array(MembershipLine), nextCursor: Cursor }),
+      who: reading,
+      reads: true,
+    }),
+    membership: operation({
+      says: "One membership with its payments, and with what happens to it next.",
+      input: { id: Schema.String },
+      output: Schema.Struct({
+        ...MembershipLine.fields,
+        accountId: Text,
+        /** Such as "Visa 4242", or `null` if the buyer pays each time. */
+        card: Text,
+        /** The record that it is for. */
+        record: Schema.NullOr(RecordName),
+        /** The record goes when the membership ends. */
+        madeRecord: Schema.Boolean,
+        opens: Opens,
+        /** What Pakshi does by itself, or `null` if it is over or paused. */
+        next: Schema.NullOr(
+          Schema.Struct({ what: Schema.Literals(["charge", "remind", "end", "start"]), at: Time }),
+        ),
+        /** The one that takes its place. */
+        replacedBy: Text,
+        payments: Schema.Array(PaymentLine),
+        alerts: Alerts,
+        story: Story,
+      }),
+      who: reading,
+      reads: true,
+    }),
+    about: operation({
+      says: "What was paid for a record or by a person, what is open, and what comes next.",
+      input: {
+        about: Schema.Union([
+          Schema.Struct({ record: RecordName }),
+          Schema.Struct({ accountId: Schema.String }),
+        ]),
+      },
+      output: Schema.Struct({
+        /** One for each currency, without what went back and without tests. */
+        paid: Schema.Array(WireMoney),
+        open: Schema.Array(PaymentLine),
+        memberships: Schema.Array(MembershipLine),
+        /** The latest. */
+        payments: Schema.Array(PaymentLine),
+        hasMore: Schema.Boolean,
+      }),
+      who: reading,
+      reads: true,
+    }),
 
-type StaffCall = RpcGroup.Rpcs<typeof PaymentsStaffCalls>;
-export type StaffInput<Name extends StaffCall["_tag"]> = Rpc.Payload<
-  Rpc.ExtractTag<StaffCall, Name>
->;
+    ask: operation({
+      says: "Makes a bill for anything, with a link where somebody can pay it. It can go out by email.",
+      input: {
+        title: Schema.NonEmptyString,
+        amount: WireMoney,
+        buyer: Buyer,
+        /** For the page and the emails. `null` for the first language of the site. */
+        language: Text,
+        /** Pakshi sends them the link. */
+        sends: Schema.Boolean,
+        /** Studio makes it when the dialog opens, so that two clicks make one bill. */
+        once: Schema.NonEmptyString,
+      },
+      output: Schema.Struct({ id: Schema.String, url: Schema.String }),
+      who: recording,
+      thing: "payment",
+      // Another amount closes the page of the bank that is open for this one.
+      waits: true,
+    }),
+    take_bill_back: operation({
+      says: "Closes a bill of `money.ask` that nobody has paid.",
+      input: { payment: Schema.String },
+      output: Schema.Void,
+      who: recording,
+      thing: "payment",
+      waits: true,
+    }),
+    prepare_record: operation({
+      says: "What staff have to know before `money.record`, because the tax or the invoice depends on it.",
+      input: { payment: Schema.String },
+      output: Schema.Struct({
+        /** What nobody has said about the buyer yet, or `null`. */
+        missing: Schema.NullOr(
+          Schema.Struct({
+            /** Where the business is. */
+            country: Schema.String,
+            name: Schema.Boolean,
+            /** For buyers in the same country, one of `regions`. */
+            region: Schema.Boolean,
+            /** They may keep it to themselves. */
+            address: Schema.Boolean,
+            regions: Schema.Array(Schema.Struct({ code: Schema.String, name: Schema.String })),
+          }),
+        ),
+        /** What they said the last time. */
+        place: Schema.NullOr(PlaceSchema),
+      }),
+      who: recording,
+      reads: true,
+    }),
+    record: operation({
+      says: "Says that staff have the money for an open payment, such as in cash. What it pays for is delivered.",
+      input: {
+        payment: Schema.String,
+        way: Schema.Literals(ways),
+        /** The day on which they got it, such as "2027-03-04", on the calendar of the site. */
+        day: Schema.String,
+        /** What `money.prepare_record` says is missing. */
+        buyer: Schema.NullOr(
+          Schema.Struct({
+            name: Schema.String,
+            place: PlaceSchema,
+            /** They would rather not say their address. */
+            withheld: Schema.Boolean,
+          }),
+        ),
+      },
+      output: Schema.Void,
+      who: recording,
+      thing: "payment",
+      waits: true,
+    }),
+    was_a_mistake: operation({
+      says: "Takes away money that staff had written down and that never came. The payment stays in the books.",
+      input: {
+        payment: Schema.String,
+        reason: Schema.NonEmptyString,
+        /**
+         * `owed`: they still have to pay, so a new bill takes its place, and what they bought waits for
+         * that. `cancel`: what they bought goes too.
+         */
+        outcome: Schema.Literals(["owed", "cancel"]),
+      },
+      /** The bill that takes its place. */
+      output: Schema.Struct({ instead: Text }),
+      who: recording,
+      thing: "payment",
+      // The bank says first what went back of other payments for the same thing.
+      waits: true,
+    }),
+
+    prepare_refund: operation({
+      says: "What a refund would do, before anybody agrees to it.",
+      input: { payment: Schema.String },
+      output: Schema.Struct({
+        /** At most, if they keep what they bought. */
+        left: WireMoney,
+        /** What they can lose with it, or `null` if there is nothing to lose. */
+        cancels: Schema.NullOr(
+          Schema.Struct({
+            records: Schema.Array(RecordName),
+            /** The title of the order of the shop. What wasn't sent goes back into the stock. */
+            order: Text,
+            memberships: Schema.Array(Schema.String),
+            opens: Opens,
+            /** Everything that was paid for it, and the other payments in that. */
+            most: WireMoney,
+            others: Schema.Array(Schema.Struct({ title: Schema.String, amount: WireMoney })),
+            /** What goes back unless somebody writes another amount. */
+            usual: WireMoney,
+          }),
+        ),
+        /** Pakshi can't send it, so staff give it back there, such as at "mIPS". */
+        byHandAt: Text,
+        /** Staff took the money themselves, so they give it back themselves. */
+        wasByHand: Schema.Boolean,
+        /** For `money.refund`. */
+        seen: Schema.String,
+      }),
+      who: reading,
+      reads: true,
+      waits: true,
+    }),
+    refund: operation({
+      says: "Gives money back for a payment. What was bought stays or ends with it.",
+      input: {
+        payment: Schema.String,
+        amount: WireMoney,
+        /** They keep the booking or the access. */
+        keep: Schema.Boolean,
+        /** From `money.prepare_refund`. It is refused if something has changed since. */
+        seen: Schema.String,
+        /** Studio makes it when the dialog opens, so that two clicks give the money back once. */
+        once: Schema.NonEmptyString,
+      },
+      output: Schema.Void,
+      who: refunding,
+      thing: "payment",
+      waits: true,
+    }),
+    refund_is_done: operation({
+      says: "Says that staff gave a refund back outside of Pakshi.",
+      input: { refund: Schema.String },
+      output: Schema.Void,
+      who: refunding,
+      thing: "payment",
+      waits: true,
+    }),
+    refund_again: operation({
+      says: "Tries a refund again that a bank refused.",
+      input: { refund: Schema.String },
+      output: Schema.Void,
+      who: refunding,
+      thing: "payment",
+    }),
+    refund_was_marked: operation({
+      says: "Says that what the provider gave back was the refund that staff had marked. Pakshi sends the other one.",
+      input: { about: Schema.String },
+      output: Schema.Void,
+      who: refunding,
+      thing: "payment",
+    }),
+    stop: operation({
+      says: "Ends a membership now, or when what is paid is over. No money goes back either way.",
+      input: { membership: Schema.String, now: Schema.Boolean },
+      output: Schema.Void,
+      who: recording,
+      thing: "subscription",
+    }),
+
+    alerts: operation({
+      says: "What only a person can decide or do about money.",
+      input: {},
+      output: Alerts,
+      who: reading,
+      reads: true,
+    }),
+    solved: operation({
+      says: "Marks an alert as dealt with. If somebody had to decide about money, it stays as it is.",
+      input: { about: Schema.String },
+      output: Schema.Void,
+      who: recording,
+      thing: "payment",
+    }),
+    providers: operation({
+      says: "Asks each payment provider whether it works with the keys that Pakshi has.",
+      input: {},
+      output: Schema.Array(
+        Schema.Struct({
+          title: Schema.String,
+          currencies: Schema.Array(Schema.String),
+          state: Schema.Literals([
+            "ready",
+            "test",
+            "missing",
+            "refused",
+            "unclear",
+            /** A developer's computer, where nobody pays. */
+            "pretend",
+          ]),
+          /** The settings without a value, and where to find each. */
+          missing: Schema.Array(Schema.Struct({ name: Schema.String, help: Schema.String })),
+          /** What the provider answered, if it refused. */
+          said: Text,
+          /** Where the provider sends its notices, if the owner has to say so there. */
+          noticesTo: Text,
+        }),
+      ),
+      who: reading,
+      reads: true,
+      waits: true,
+    }),
+    export: operation({
+      says: "Each payment and each refund of a time as a CSV file, for the bookkeeper. Tests stay out.",
+      input: { from: Time, until: Time },
+      output: Schema.Struct({ name: Schema.String, csv: Schema.String }),
+      who: reading,
+      reads: true,
+      log: "download",
+    }),
+  },
+});

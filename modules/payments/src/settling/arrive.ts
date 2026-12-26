@@ -1,10 +1,10 @@
 import { Access } from "@repo/access";
 import { Records } from "@repo/data";
+import { tell, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { together, type Change } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
 import {
   newRefund,
@@ -15,8 +15,9 @@ import {
   type Subscription,
   type UnusableReason,
 } from "../books/rows.ts";
-import { Goods, soldBy } from "../goods.ts";
-import { actAt } from "../jobs.ts";
+import { runTheirs } from "../books/theirs.ts";
+import { payments as contract } from "../contract/index.ts";
+import { doAt, sendRefundJob } from "../jobs.ts";
 import type { SavedMethod } from "../provider/index.ts";
 import { announce } from "../receipts/announce.ts";
 import { changeAccess } from "../renewing/access.ts";
@@ -32,31 +33,29 @@ import { freePlaces } from "./places.ts";
 export interface Arrived {
   readonly attempt: Attempt;
   readonly at: number;
-  readonly reference: string;
+  /** `null` for money that staff took. */
+  readonly reference: string | null;
   readonly method: SavedMethod | null;
 }
 
 /** Writes down that the money of an attempt is there. */
 const attemptIsPaid = Effect.fnUntraced(function* ({ attempt, at, reference }: Arrived) {
-  const { sql, attempts } = yield* Books;
-  return together(
-    attempts.change(attempt, { state: "paid", paidAt: at, reference, lookAt: null }),
-    sql`UPDATE payments_subscriptions SET changing = NULL, version = version + 1
-      WHERE changing = ${attempt.id}`,
-  );
+  const { subscriptions, attempts } = yield* Books;
+  yield* attempts.update(attempt.id, { state: "paid", paidAt: at, reference, lookAt: null });
+  yield* subscriptions.clearChanging(attempt.id);
 });
 
 /**
- * Everything that happens when a payment is paid, as one batch: the money is written down, records
- * are saved, access opens and plans change. `arrived` is `null` if there was nothing to charge.
+ * Everything that happens when a payment is paid, all of it or nothing: the money is written down,
+ * records are saved, access opens and plans change. `arrived` is `null` if there was nothing to
+ * charge.
  */
 export const deliver = Effect.fnUntraced(function* (
   payment: Payment,
   arrived: Arrived | null,
   deal: Deal | null,
 ) {
-  const { sql, payments, note } = yield* Books;
-  const records = yield* Records;
+  const { sql, payments, holdings, note } = yield* Books;
   if (payment.state === "paid") return yield* new NotAsAgreed({ because: "paid_already" });
   if (payment.state === "closed") return yield* new NotAsAgreed({ because: "cancelled" });
   if (arrived && arrived.attempt.terms !== payment.terms)
@@ -64,79 +63,76 @@ export const deliver = Effect.fnUntraced(function* (
 
   const amount = arrived?.attempt.amount ?? 0;
   const paidAt = arrived?.at ?? (yield* Clock.currentTimeMillis);
-  const sold = soldBy(payment);
-  const { subscriptionId, change } = yield* deliverPlanOrAccess(payment, arrived, deal);
-  const about = { payment: payment.id, subscription: subscriptionId };
-  const saved = together(
-    payments.unchanged(payment),
-    arrived && (yield* attemptIsPaid(arrived)),
-    amount > 0 &&
-      sql`INSERT INTO payments_holdings (payment_id, source, amount)
-        VALUES (${payment.id}, ${payment.id}, ${amount})`,
-    change,
-    sold && (yield* (yield* Goods).deliver(sold, paidAt)),
-    payment.creates.length > 0 && (yield* records.keep(payment.creates, null)),
-    payment.creates.map(
-      ({ collection, id }) => sql`INSERT INTO payments_created (payment_id, collection, record_id)
-        VALUES (${payment.id}, ${collection}, ${id})`,
-    ),
-  );
-  if (payment.every !== null && payment.subscriptionId === null && deal?.waits)
-    return together(
-      saved,
-      payments.update(payment.id, { state: "waiting", amount: deal.due, deal, subscriptionId }),
-      yield* note(about, { _tag: "starts_later" }),
-      yield* announce("starts_later", [payment.id], about),
-    );
-  return together(
-    saved,
-    payments.update(payment.id, {
-      state: "paid",
-      amount,
-      credit: deal?.stops.reduce((sum, stop) => sum + stop.credit, 0) ?? 0,
-      paidAt,
-      paidBy: arrived?.attempt.id ?? null,
-      failedAt: null,
-      heldUntil: null,
-      subscriptionId,
-    }),
-    yield* note(about, { _tag: arrived ? "arrived" : "nothing_to_pay" }),
-    yield* announce("paid", [payment.id], about),
-  );
-});
+  if (arrived) yield* attemptIsPaid(arrived);
+  if (amount > 0) yield* holdings.add(payment.id, payment.id, amount);
+  const subscriptionId = yield* deliverPlanOrAccess(payment, arrived, deal);
+  if (payment.goods !== null)
+    yield* tell(contract, "paid", { order: payment.goods, payment: payment.id, paidAt });
+  if (payment.creates.length) yield* runTheirs((yield* Records).keep(payment.creates, null));
+  for (const { collection, id } of payment.creates)
+    yield* sql`INSERT INTO payments_created (payment_id, collection, record_id)
+      VALUES (${payment.id}, ${collection}, ${id})`;
 
-/** What somebody gets for the money, besides the records that it creates. */
+  const about = { payment: payment.id, subscription: subscriptionId };
+  if (payment.every !== null && payment.subscriptionId === null && deal?.waits) {
+    yield* payments.update(payment.id, {
+      state: "waiting",
+      amount: deal.due,
+      deal,
+      subscriptionId,
+    });
+    yield* note(about, { _tag: "starts_later" });
+    return yield* announce("starts_later", [payment.id], about);
+  }
+  yield* payments.update(payment.id, {
+    state: "paid",
+    amount,
+    credit: deal?.stops.reduce((sum, stop) => sum + stop.credit, 0) ?? 0,
+    paidAt,
+    paidBy: arrived?.attempt.id ?? null,
+    failedAt: null,
+    heldUntil: null,
+    subscriptionId,
+  });
+  yield* note(about, { _tag: arrived ? "arrived" : "nothing_to_pay" });
+  yield* announce("paid", [payment.id], about);
+}, transaction);
+
+/**
+ * What somebody gets for the money, besides the records that it creates. It gives the ID of their
+ * subscription.
+ */
 const deliverPlanOrAccess = Effect.fnUntraced(function* (
   payment: Payment,
   arrived: Arrived | null,
   deal: Deal | null,
 ) {
-  if (payment.every === null) return { subscriptionId: null, change: yield* openOnce(payment) };
+  if (payment.every === null) {
+    yield* openOnce(payment);
+    return null;
+  }
   if (!deal) return yield* Effect.die(new Error(`Payment ${payment.id} has no deal.`));
   const collector = arrived && {
     provider: arrived.attempt.provider,
     account: arrived.attempt.account,
     method: arrived.method,
   };
-  if (payment.subscriptionId === null) {
-    const { change, subscription } = yield* beginPlan(payment, deal, collector);
-    return { subscriptionId: subscription.id, change };
-  }
-  const { subscriptions } = yield* Books;
-  const one = yield* subscriptions.one(payment.subscriptionId);
+  if (payment.subscriptionId === null) return yield* beginPlan(payment, deal, collector);
+  const one = yield* (yield* Books).subscriptions.one(payment.subscriptionId);
   if (!one) return yield* Effect.die(new Error(`Payment ${payment.id} renews nothing.`));
-  return { subscriptionId: one.id, change: yield* renew(one, payment, deal, collector) };
+  yield* renew(one, payment, deal, collector);
+  return one.id;
 });
 
 const openOnce = Effect.fnUntraced(function* (payment: Payment) {
   const { id, accountId, opens, opensUntil } = payment;
-  if (!opens || accountId === null) return [];
+  if (!opens || accountId === null) return;
   const access = yield* Access;
   const onlyOpens = !payment.creates.length && !recordFor(payment);
   if (onlyOpens && payment.price > 0 && covers(opensOf(yield* access.forGood(accountId)), opens))
     return yield* new NotAsAgreed({ because: "owned" });
   const until = opensUntil === null ? null : new Date(opensUntil);
-  return yield* access.give({ accountId, kind: "payment", id }, opens, { until });
+  yield* runTheirs(access.give({ accountId, kind: "payment", id }, opens, { until }));
 });
 
 /** Pays the next period of a plan, or the first one of a plan that waited. */
@@ -161,31 +157,25 @@ const renew = Effect.fnUntraced(function* (
     paidFrom: deal.starts,
     paidUntil: deal.until,
   };
-  const changes: Change[] = [
-    yield* saveSubscription(one, {
-      ...paid,
-      lastPayment: payment.id,
-      nextPayment: null,
-      failedAt: null,
-      failures: 0,
-      reminders: 0,
-      needsBuyer: false,
-      ...(collector?.method && { ...collector, method: collector.method }),
-    }),
-    together(
-      yield* moveCredit(
-        payment.id,
-        credits.map(({ old, credit }) => ({ from: old?.lastPayment ?? "", amount: credit })),
-      ),
-    ),
-  ];
+  yield* saveSubscription(one.id, {
+    ...paid,
+    lastPayment: payment.id,
+    nextPayment: null,
+    failedAt: null,
+    failures: 0,
+    reminders: 0,
+    needsBuyer: false,
+    owedSince: null,
+    ...(collector?.method && { ...collector, method: collector.method }),
+  });
+  yield* moveCredit(
+    payment.id,
+    credits.map(({ old, credit }) => ({ from: old?.lastPayment ?? "", amount: credit })),
+  );
   // The rest of their time has paid for this, so the clock ends them when this starts.
   for (const { old } of credits)
-    if (old) changes.push(yield* saveSubscription(old, { paidUntil: deal.starts }));
-  return together(
-    changes,
-    one.state === "active" && (yield* changeAccess(one, periodOf({ ...one, ...paid }))),
-  );
+    if (old) yield* saveSubscription(old.id, { paidUntil: deal.starts });
+  if (one.state === "active") yield* changeAccess(one, periodOf({ ...one, ...paid }));
 });
 
 /**
@@ -201,41 +191,38 @@ export const refundAtOnce = Effect.fnUntraced(function* (
   const { attempt, at } = arrived;
   const { amount, currency } = attempt;
   const now = yield* Clock.currentTimeMillis;
-  const id = yield* nameFor("refund", attempt.id, "all");
   const about = { payment: payment.id, subscription: payment.subscriptionId };
-  return together(
-    payments.unchanged(payment),
-    yield* attemptIsPaid(arrived),
-    isExpected(payment, attempt) && [
-      payments.update(payment.id, {
-        state: "paid",
+  yield* attemptIsPaid(arrived);
+  if (isExpected(payment, attempt)) {
+    yield* payments.update(payment.id, {
+      state: "paid",
+      amount,
+      refunded: amount,
+      paidAt: at,
+      paidBy: attempt.id,
+      heldUntil: null,
+    });
+    yield* freePlaces(payment);
+  }
+  if (amount > 0) {
+    const id = yield* nameFor("refund", attempt.id, "all");
+    yield* refunds.insert(
+      newRefund({
+        id,
+        request: id,
+        paymentId: payment.id,
+        source: payment.id,
+        attemptId: attempt.id,
         amount,
-        refunded: amount,
-        paidAt: at,
-        paidBy: attempt.id,
-        heldUntil: null,
+        currency,
+        kind: "undelivered",
+        cause: { _tag: "unusable", because },
+        lookAt: now,
+        createdAt: now,
       }),
-      yield* freePlaces(payment),
-    ],
-    amount > 0 && [
-      refunds.insert(
-        newRefund({
-          id,
-          request: id,
-          paymentId: payment.id,
-          source: payment.id,
-          attemptId: attempt.id,
-          amount,
-          currency,
-          kind: "undelivered",
-          cause: { _tag: "unusable", because },
-          lookAt: now,
-          createdAt: now,
-        }),
-      ),
-      yield* actAt("refund", id),
-      yield* announce("came_too_late", [attempt.id], about, { amount }),
-    ],
-    yield* note(about, { _tag: "unusable", because }),
-  );
+    );
+    yield* doAt(sendRefundJob, id);
+    yield* announce("came_too_late", [attempt.id], about, { amount });
+  }
+  yield* note(about, { _tag: "unusable", because });
 });

@@ -1,5 +1,5 @@
 import { type Needs, type PartPermission, permissionOn, type Verb } from "@repo/definition";
-import type { Json } from "@repo/definition/wire";
+import type { Json, WireRefusal } from "@repo/definition/wire";
 import * as Context from "effect/Context";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -73,7 +73,7 @@ export const manyOf = ({ annotations }: Pick<Rpc.Any, "annotations">) =>
  * The types of a contract reach the site's own. With this name they don't lead to the entry for code
  * of the Runtime, and to all of Effect behind it.
  */
-export interface RefusalSchema extends Schema.Codec<Refusal, typeof Refusal.Encoded> {}
+export interface RefusalSchema extends Schema.Codec<Refusal, WireRefusal> {}
 const error: RefusalSchema = Refusal;
 
 /**

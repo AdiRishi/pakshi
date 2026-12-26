@@ -16,6 +16,7 @@ import {
   type Module,
 } from "@repo/module/runtime";
 import type { PaymentsServices } from "@repo/payments";
+import { payments } from "@repo/payments/contract";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
@@ -29,6 +30,15 @@ import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
 import { ShopStaffCalls } from "./contract/staff.ts";
 import { orderReady, orderSent } from "./orders/emails.ts";
+import {
+  expectMoney,
+  keepOrder,
+  orderIsCancelled,
+  orderIsOwed,
+  orderIsPaid,
+  releaseOrder,
+  whereOnReceipt,
+} from "./orders/paying.ts";
 import { getOrder, listMine } from "./orders/present.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
 import { findAttention, findWaiting } from "./staff/attention.ts";
@@ -87,6 +97,13 @@ export const shopModule: Module<PaymentsServices | Published | Collections | Fil
     answerTo(accounts, "readdressed", readdressOrders),
     answerTo(accounts, "erased", forgetCart),
     answerTo(accounts, "opens", whatTheyOrdered),
+    answerTo(payments, "kept", keepOrder),
+    answerTo(payments, "expected", expectMoney),
+    answerTo(payments, "paid", orderIsPaid),
+    answerTo(payments, "released", releaseOrder),
+    answerTo(payments, "cancelled", orderIsCancelled),
+    answerTo(payments, "owed", orderIsOwed),
+    answerTo(payments, "receipt", whereOnReceipt),
   ],
   pages: checkoutRoutes,
   finds: findOrders,
@@ -186,5 +203,5 @@ const JobsLayer = ShopJobs.toLayer(
   })),
 );
 
-/** Give `followProducts` to the data module and `orderGoods` to the payment engine as well. */
+/** Give `followProducts` to the data module as well. */
 export const shopLayer = Layer.mergeAll(CallsLayer, StaffLayer, JobsLayer);

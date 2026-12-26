@@ -1,12 +1,12 @@
 import { forPeople } from "@repo/fields";
-import { job, listing } from "@repo/module/contract";
-import { nightly, choosing, defineModule, doing, Refusal } from "@repo/module/runtime";
+import { job } from "@repo/module/contract";
+import { choosing, defineModule, doing, nightly, Refusal } from "@repo/module/runtime";
 import { pageRoutes } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { accounts } from "./contract/index.ts";
+import { accounts, PeopleAsked } from "./contract/index.ts";
 import { accountsServiceLayer } from "./directory.ts";
 import {
   codeEmail,
@@ -84,12 +84,12 @@ export const accountsModule = defineModule(accounts, {
     change: forStudio(changePerson),
     change_address: forStudio(changeAddress),
     invite: forStudio(invitePerson),
-    delete: forStudio(({ id }) => deleteAccount(id)),
+    delete: forStudio(({ id, version }) => deleteAccount(id, version)),
     find_or_add: findOrAdd,
   },
   finds: findPeople,
   chooses: {
-    "accounts.list": choosing(Schema.Struct(listing), chooseAccounts),
+    "accounts.list": choosing(PeopleAsked, chooseAccounts),
   },
   backup: {
     without: ["accounts_sessions", "accounts_codes"],

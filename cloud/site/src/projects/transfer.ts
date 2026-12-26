@@ -24,7 +24,7 @@ export const takeAddress = (name: string) => site.url(`/projects/${name}/take`);
 export async function offerProject(project: Project, to: string, accountId: string) {
   await openToChange(project);
   const email = readEmail(to);
-  const by = await site.accounts.get(accountId);
+  const by = await site.accounts.get({ id: accountId });
   if (!by || email === by.email)
     throw new Refused({
       reason: "This is your own address. Name the person who gets the project.",
@@ -64,8 +64,8 @@ export async function findOffer(project: Offered) {
   if (offeredTo === null || offeredBy === null || offerEndsAt === null) return null;
   if (offerEndsAt <= site.now() || suspended || dataGoesAt) return null;
   const [to, by, role] = await Promise.all([
-    site.accounts.get(offeredTo),
-    site.accounts.get(offeredBy),
+    site.accounts.get({ id: offeredTo }),
+    site.accounts.get({ id: offeredBy }),
     findRole(offeredBy, project),
   ]);
   return to && by && role === "admin" ? { to, by, until: offerEndsAt } : null;
@@ -166,7 +166,7 @@ export async function takeOver(
     if (refused(error, "condition", "not_found", "duplicate")) throw hasChanged();
     throw error;
   }
-  const moved = await site.data.projects.get(id);
+  const moved = await site.data.projects.get({ id });
   if (moved) await clearAfter(from, moved);
   await tellAll(name, { to: account.email, by: offer.by.email, admins, keepsGiver });
 }
@@ -191,7 +191,7 @@ export async function moveProject({ id, organizationId: from }: Project, to: str
     if (refused(error, "condition", "not_found")) throw hasChanged();
     throw error;
   }
-  const moved = await site.data.projects.get(id);
+  const moved = await site.data.projects.get({ id });
   if (moved) await clearAfter(from, moved);
 }
 

@@ -17,7 +17,7 @@ Makes invoices and credit notes with consecutive numbers, for the shop and for p
 `src/page` draws one HTML page from the frozen document. It loads nothing, so it looks the same on a phone, on paper and in the PDF. Cloudflare Browser Run prints it after the transaction, as a job. It knows Hindi and Arabic letters.
 
 - On the paid plan, 10 hours of the browser are free each month, and then an hour costs $0.09. A document takes 0.1 to 0.3 seconds.
-- At most 30 requests a second are answered on the paid plan, and one every 10 seconds on the free plan. The queue tries again.
+- At most 30 requests a second are answered on the paid plan, and one every 10 seconds on the free plan. The job is tried again.
 - While it is down, the page works, emails go out with the link alone, and the button for the PDF leads back to the page with a sentence. Its job tries for hours, and after that once a night.
 - A developer's computer and tests have `pretendPrinter`, which makes a PDF with one sentence.
 

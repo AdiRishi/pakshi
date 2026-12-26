@@ -32,19 +32,20 @@ async function describe(
 
 /** It asks nobody, so each domain is as somebody found it last. */
 export async function listDomains(project: Project) {
-  const [found, { items }] = await Promise.all([
-    site.data.projects.get(project.id, { include: { mainDomain: true } }),
-    site.data.domains.list({
+  const [found, domains] = await Promise.all([
+    site.data.projects.get({ id: project.id }, { include: { mainDomain: true } }),
+    site.data.domains.all({
       where: { projectId: project.id },
       orderBy: { createdAt: "asc" },
-      limit: 100,
     }),
   ]);
   const main = found?.mainDomain ?? null;
   return {
     address: addressesOf(project.name).address,
     main: mainAddressOf(project.name, main),
-    domains: await Promise.all(items.map((domain) => describe(project, domain, main?.id ?? null))),
+    domains: await Promise.all(
+      domains.map((domain) => describe(project, domain, main?.id ?? null)),
+    ),
   };
 }
 
@@ -139,7 +140,7 @@ export async function removeDomain(project: Project, typed: string) {
   }
   return mainAddressOf(
     project.name,
-    mainDomainId === null ? null : await site.data.domains.get(mainDomainId),
+    mainDomainId === null ? null : await site.data.domains.get({ id: mainDomainId }),
   );
 }
 

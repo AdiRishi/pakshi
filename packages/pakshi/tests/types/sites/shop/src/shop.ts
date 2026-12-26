@@ -42,7 +42,7 @@ export const checkout = createServerFn({ method: "POST" }).handler(async () => {
 export const openOrder = createServerFn()
   .validator(z.object({ order: z.string() }))
   .handler(async ({ data }) => {
-    const order = await site.shop.orders.get(data.order);
+    const order = await site.shop.orders.get({ id: data.order });
     if (!order) throw notFound();
     return { number: order.number };
   });

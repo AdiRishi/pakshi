@@ -8,6 +8,15 @@ import { useSite } from "../shell/site.ts";
 import { MembershipLines, PaymentLines } from "./lines.tsx";
 import { useMoney } from "./words.ts";
 
+/** Whether `MoneyAbout` has something to show. */
+export function useHasMoney(about: Question<"money.about">["about"]) {
+  const { payments: isSeen } = useSite();
+  const { data } = useQuery({ ...ask("money.about", { about }), enabled: isSeen });
+  return (
+    data !== undefined && data.open.length + data.memberships.length + data.payments.length > 0
+  );
+}
+
 interface MoneyAboutProps {
   about: Question<"money.about">["about"];
   /** Finds the rest of a long list. */

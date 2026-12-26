@@ -87,7 +87,10 @@ export const invoices = contract("invoices", {
         currency: Schema.String,
         language: Schema.String,
         buyer: Buyer,
-        /** `null` for where the issuer is. A credit note has that of its invoice. */
+        /**
+         * `null` for the region of the buyer if the tax there depends on it, and else for where the
+         * issuer is. A credit note has that of its invoice.
+         */
         place: Schema.NullOr(SupplyPlace),
         /** In milliseconds since 1970. The time zone of the issuer says which day that was. */
         suppliedAt: Schema.Int,
@@ -112,6 +115,21 @@ export const invoices = contract("invoices", {
       input: source,
       output: Schema.Array(Named),
       who: reading,
+      reads: true,
+    }),
+    issued_between: operation({
+      says: "What a module sold according to its invoices of some time, the oldest first. They stay when the books go back to an earlier moment.",
+      /** In milliseconds since 1970, both included. */
+      input: { source: Schema.String, from: Schema.Int, until: Schema.Int },
+      output: Schema.Array(
+        Schema.Struct({
+          sourceId: Schema.String,
+          number: Schema.String,
+          title: Schema.String,
+          buyer: Schema.String,
+        }),
+      ),
+      who: byModules,
       reads: true,
     }),
     attach: operation({

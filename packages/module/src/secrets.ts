@@ -34,8 +34,10 @@ export function isSignedBy(secret: Redacted.Redacted, signature: string, text: s
  * A key for one purpose, out of the one that a site has. What somebody signs with it means nothing
  * anywhere else.
  */
-export const deriveKey = (whole: Redacted.Redacted, purpose: "files" | "jobs" | "limits") =>
-  Redacted.make(sign(whole, `pakshi ${purpose}`));
+export const deriveKey = (
+  whole: Redacted.Redacted,
+  purpose: "files" | "jobs" | "limits" | "staff" | "visitors",
+) => Redacted.make(sign(whole, `pakshi ${purpose}`));
 
 const cipher = "aes-256-gcm";
 /** The key is as long as it is, and the cipher wants 32 bytes. */

@@ -154,4 +154,14 @@ export const en = {
   nameMissing: "Write your name.",
   withhold: "I'd rather not say my address",
   withholdWhy: "Then your invoice has only your name and your country.",
+  "mail.bill": "To pay: {title}",
+  "mail.billHeading": "Something to pay",
+  "mail.billWhy": 'Please pay {amount} for "{title}".',
+  "mail.mistaken": "We made a mistake: {title}",
+  "mail.mistakenHeading": "This isn't paid after all",
+  "mail.mistakenWhy":
+    'We told you that we had {amount} for "{title}". That was our mistake, and we never got this money.',
+  "mail.mistakenOver": "So it is cancelled, and you owe nothing.",
+  "mail.backByHandWhy":
+    "We're giving you back {amount} for \"{title}\". You didn't pay it online, so you get it from us and not from a bank or a card company.",
 } as const;

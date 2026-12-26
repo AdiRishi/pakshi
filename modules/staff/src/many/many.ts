@@ -1,5 +1,5 @@
 import type { Reader } from "@repo/definition/texts";
-import type { Json } from "@repo/definition/wire";
+import type { Json, WireRefusal } from "@repo/definition/wire";
 import type { Selection } from "@repo/module/contract";
 import { type Answer, type Many, type ManyAsked, ManyDone } from "@repo/module/host";
 import {
@@ -122,7 +122,7 @@ const doNext = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
 });
 
 /** Whether it is about the person, so that the others would be refused too. */
-const stopsAll = ({ code, fields = [] }: typeof Refusal.Encoded, { takes = "id" }: Many) =>
+const stopsAll = ({ code, fields = [] }: WireRefusal, { takes = "id" }: Many) =>
   code === "second_step" || (code === "not_allowed" && !fields.includes(takes));
 
 /** Does one of them and marks how it went. It gives the answer that has to stop the others. */

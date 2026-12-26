@@ -1,5 +1,6 @@
 import { type PlaceForm, readPlace } from "@repo/addresses";
 import { isEmailAddress } from "@repo/definition/values";
+import { textIn } from "@repo/pages";
 
 import type { SayToBuyers } from "../texts/index.ts";
 import type { Answers } from "./pay.ts";
@@ -25,12 +26,8 @@ const longest = 200;
 
 /** What somebody typed, or what is known about them for what they didn't. */
 export const readTyped = (form: FormData, known: Partial<Typed> = {}): Typed => {
-  const read = (name: Field) => {
-    const value = form.get(name);
-    return value === null || value instanceof File
-      ? (known[name] ?? "")
-      : value.trim().slice(0, longest);
-  };
+  const read = (name: Field) =>
+    form.has(name) ? textIn(form, name).trim().slice(0, longest) : (known[name] ?? "");
   return {
     email: read("email"),
     name: read("name"),

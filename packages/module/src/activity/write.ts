@@ -12,6 +12,7 @@ import { permissionsOf } from "../calls/contract.ts";
 import { type Answer, answerFailure } from "../calls/dispatch.ts";
 import type { Failure } from "../calls/failure.ts";
 import { Database } from "../database/database.ts";
+import { forgetFailures } from "../jobs/forget.ts";
 import { log as failures } from "../log/work.ts";
 import { alongside, Pending } from "./alongside.ts";
 import { KeptValue, type Logging, type ReadThing, type Thing } from "./thing.ts";
@@ -263,7 +264,8 @@ export const keepLinesOf = Effect.fnUntraced(function* (accountId: string, addre
 });
 
 /**
- * Forgets who and what something was, because somebody erased it or the account that it belongs to.
+ * Forgets who and what something was, also in work that failed, because somebody erased it or the account
+ * that it belongs to.
  * Who did what and when stays, with the names of the fields that they changed, so nobody can empty
  * their own lines. `ids` and `addresses` are queries, and an address counts for lines about somebody
  * who has no account.
@@ -299,5 +301,10 @@ export const forgetNames = Effect.fnUntraced(function* (
     // What stayed as it was when somebody did something to many.
     sql<object>`UPDATE pakshi_work_items SET name = NULL, message = NULL
       WHERE ${items} AND message IS NOT NULL`,
+    ...(yield* forgetFailures(
+      "accountId" in gone
+        ? { addresses: sql`SELECT ${gone.address?.toLowerCase() ?? null}` }
+        : { addresses: gone.addresses, records: gone },
+    )),
   ];
 });

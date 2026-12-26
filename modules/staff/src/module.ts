@@ -1,5 +1,5 @@
 import { job } from "@repo/module/contract";
-import { nightly, defineModule, doing, type SiteStorage } from "@repo/module/runtime";
+import { defineModule, deriveKey, doing, nightly, type SiteStorage } from "@repo/module/runtime";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
@@ -63,9 +63,7 @@ export interface StaffOptions {
 }
 
 /** What the two doors of Studio need to know a browser. */
-export const staffLayer = ({ storage, secret: shared }: StaffOptions) => {
-  // The files module has the same key. Another text makes another key, so nothing signed there is
-  // valid here.
-  const secret = `pakshi staff ${Redacted.value(shared)}`;
+export const staffLayer = ({ storage, secret: whole }: StaffOptions) => {
+  const secret = Redacted.value(deriveKey(whole, "staff"));
   return Layer.mergeAll(Browsers.layer({ storage, secret }), Signatures.layer(secret));
 };

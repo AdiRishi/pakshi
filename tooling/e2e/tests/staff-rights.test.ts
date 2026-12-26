@@ -101,7 +101,7 @@ async function sellBooking() {
   );
   await local.pay(url);
   const status = () => visitor.run(async () => (await site.payments.get(id))?.status);
-  const [booking] = (await visitor.run(() => site.data.bookings.list())).items;
+  const [booking] = (await visitor.run(() => site.data.bookings.list({ limit: 1 }))).items;
   return { bookingId: booking?.id ?? "", status };
 }
 

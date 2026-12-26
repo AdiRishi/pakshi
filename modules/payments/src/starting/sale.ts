@@ -1,8 +1,9 @@
+import type { InputOf } from "@repo/module/contract";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { recordFor, type Payment } from "../books/rows.ts";
-import type { OneRecord, PaymentsInput } from "../contract/index.ts";
+import type { OneRecord, payments } from "../contract/index.ts";
 import { opensOf } from "../rules/opens.ts";
 import type { Sale } from "../rules/purchase.ts";
 import type { RecordName } from "../rules/taking-over.ts";
@@ -21,7 +22,7 @@ const hasEmptyList = (lists: { readonly [collection: string]: string | readonly 
 };
 
 /** Checks what the site wants to sell, and writes it in one form. */
-export const readSale = Effect.fnUntraced(function* (input: PaymentsInput<"payments.start">) {
+export const readSale = Effect.fnUntraced(function* (input: InputOf<typeof payments, "start">) {
   const { title, taxCode, amount, creates, opens, until, every, first, once } = input;
   const { definition } = (yield* Call).release;
   const [minorUnits, currency] = amount.$money;
@@ -67,6 +68,7 @@ export const readSale = Effect.fnUntraced(function* (input: PaymentsInput<"payme
     amount: { minorUnits, currency },
     lines: [],
     goods: null,
+    bill: null,
     creates: records,
     opens: opens && opensOf(opens),
     until: until && Date.parse(until.$date),
@@ -84,6 +86,7 @@ export const saleOf = (payment: Payment): Omit<Sale, "creates"> & Pick<Payment, 
   amount: { minorUnits: payment.price, currency: payment.currency },
   lines: payment.lines,
   goods: payment.goods,
+  bill: payment.bill,
   creates: payment.creates,
   opens: payment.opens,
   until: payment.opensUntil,

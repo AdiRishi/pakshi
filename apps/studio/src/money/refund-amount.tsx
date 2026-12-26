@@ -1,6 +1,7 @@
 import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import { useTranslation } from "react-i18next";
 
+import type { Answer } from "../api.ts";
 import { AmountInput, type Amount } from "./amount-input.tsx";
 import { useMoney } from "./words.ts";
 
@@ -66,5 +67,17 @@ export function useRefundWords() {
     return rest > 0
       ? t("refund.some", { amount: money(amount), name, rest: money(wireMoney(rest, currency)) })
       : t("refund.all", { amount: money(amount), name });
+  };
+}
+
+/** Gives a function that says who has to give the money back, or null if Pakshi does it. */
+export function useWhoGivesBack() {
+  const { t } = useTranslation();
+  return ({
+    byHandAt,
+    wasByHand,
+  }: Pick<Answer<"money.prepare_refund">, "byHandAt" | "wasByHand">) => {
+    if (wasByHand) return t("refund.yourself");
+    return byHandAt === null ? null : t("refund.byHand", { provider: byHandAt });
   };
 }

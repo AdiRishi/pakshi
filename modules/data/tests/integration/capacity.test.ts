@@ -4,7 +4,7 @@ import { watched } from "@repo/testing/watched-storage";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import { AfterDeleting, deletedRecords, Records, refusalOf } from "../../src/index.ts";
+import { AfterDeleting, isDeleted, Records, refusalOf } from "../../src/index.ts";
 import { randomFrom } from "../random.ts";
 import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
@@ -517,9 +517,8 @@ it("knows what a deletion takes with it, and tells other modules in the same bat
       const records = yield* Records;
       expect(yield* records.goingWith([all[0]!])).toEqual(all);
       yield* sql`CREATE TABLE heard (collection TEXT, id TEXT)`;
-      const hear = sql.unsafe<object>(
-        `INSERT INTO heard SELECT collection, id FROM ${deletedRecords}`,
-      );
+      const hear = sql`INSERT INTO heard SELECT DISTINCT collection, id FROM pakshi_touched
+        WHERE ${isDeleted(sql, "collection", "id")}`;
       yield* batch(
         yield* records
           .delete([all[0]!])

@@ -12,7 +12,8 @@ site.on("payment.paid", async ({ created }) => {
 });
 
 site.on("subscription.payment_failed", async ({ subscription, buyer }) => {
-  const horse = subscription.for?.horses && (await site.data.horses.get(subscription.for.horses));
+  const horse =
+    subscription.for?.horses && (await site.data.horses.get({ id: subscription.for.horses }));
   if (horse)
     await site.email.send({
       to: "staff",

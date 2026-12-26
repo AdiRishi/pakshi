@@ -76,11 +76,16 @@ export const deliver = Effect.fn("deliver")(
       const says = reason && JSON.stringify(reason);
       const now = yield* Clock.currentTimeMillis;
       // A job with a key can be saved again with newer data, so only a first attempt replaces it.
+      const isNew = Number(attempts === 1);
       yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at)
         VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, ${status}, ${attempts}, ${error}, ${says}, ${request}, ${now})
         ON CONFLICT (id) DO UPDATE SET status = excluded.status, attempts = excluded.attempts,
-          error = excluded.error, says = excluded.says, request = excluded.request, failed_at = excluded.failed_at,
-          payload = CASE WHEN ${attempts} = 1 THEN excluded.payload ELSE payload END`;
+          error = iif(${isNew} OR NOT is_forgotten, excluded.error, ''),
+          says = iif(${isNew} OR NOT is_forgotten, excluded.says, NULL),
+          request = excluded.request, failed_at = excluded.failed_at,
+          payload = iif(${isNew}, excluded.payload, payload),
+          can_run_again = iif(${isNew}, excluded.can_run_again, can_run_again),
+          is_forgotten = iif(${isNew}, 0, is_forgotten)`;
     });
     if (dead) {
       yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at)

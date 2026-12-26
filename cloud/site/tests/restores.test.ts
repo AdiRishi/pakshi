@@ -104,7 +104,7 @@ it("notices a restore, and helps with what came after the backup", async () => {
   });
 
   await local.advance("5 minutes");
-  const [restore] = (await visitor.run(() => site.data.restores.list())).items;
+  const [restore] = (await visitor.run(() => site.data.restores.list({ limit: 1 }))).items;
   expect(restore).toMatchObject({ from: new Date("2026-12-01T09:00Z"), toldAt: null });
   expect((await vikram.record())?.trouble).toEqual(expect.any(String));
   expect((await ursula.record())?.trouble).toBeNull();
@@ -154,7 +154,7 @@ const restoreEverything = async ({ visitor }: Invited) => {
 it("notices that its records are from some minutes ago", async () => {
   const operator = await local.visitor();
   const readTime = () =>
-    operator.run(async () => (await site.data.lastTime.get("only"))?.time ?? site.now());
+    operator.run(async () => (await site.data.lastTime.get({ id: "only" }))?.time ?? site.now());
   const countRestores = () => operator.run(() => site.data.restores.count());
   await local.advance("6 minutes");
   const [earlier, before] = [await readTime(), await countRestores()];
@@ -177,8 +177,8 @@ it("ends the previews and offers that an old record has wrong, and finds the sou
     const none = { previewAddress: null, previewBuildId: null, previewUntil: null };
     await site.data.projects.update(projectId, none);
     // The builds that came later aren't in the backup.
-    const { items } = await site.data.builds.list({ where: { projectId, hash: build } });
-    for (const { id } of items) await site.data.builds.delete(id, { forever: true });
+    const builds = await site.data.builds.all({ where: { projectId, hash: build } });
+    for (const { id } of builds) await site.data.builds.delete(id, { forever: true });
   });
   await restoreEverything(hugo);
   await local.advance("6 minutes");

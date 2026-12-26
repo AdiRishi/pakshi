@@ -159,4 +159,14 @@ export const hi = translation<typeof en>()({
   nameMissing: "अपना नाम लिखें।",
   withhold: "मेरा पता न लिखें",
   withholdWhy: "तब आपके बिल पर सिर्फ़ आपका नाम और देश होगा।",
+  "mail.bill": "भुगतान करना है: {title}",
+  "mail.billHeading": "एक भुगतान बाक़ी है",
+  "mail.billWhy": 'कृपया "{title}" के लिए {amount} का भुगतान करें।',
+  "mail.mistaken": "हमसे ग़लती हुई: {title}",
+  "mail.mistakenHeading": "इसका भुगतान अभी नहीं हुआ है",
+  "mail.mistakenWhy":
+    'हमने आपको लिखा था कि "{title}" के लिए {amount} हमें मिल गए हैं। यह हमारी ग़लती थी, और यह पैसा हमें कभी नहीं मिला।',
+  "mail.mistakenOver": "इसलिए यह रद्द हो गया है, और आपको कुछ नहीं देना है।",
+  "mail.backByHandWhy":
+    'हम "{title}" के {amount} आपको वापस दे रहे हैं। आपने ऑनलाइन भुगतान नहीं किया था, इसलिए यह पैसा आपको सीधे हमसे मिलेगा, बैंक से नहीं।',
 });

@@ -15,7 +15,7 @@ This site runs on Pakshi. You haven't seen this framework before, so read its gu
 
 ## Mistakes that no error shows
 
-- `list()` returns 25 items. Pass `limit`, follow `nextCursor`, or use `all()`.
+- `list({ limit: 100 })` brings 100, also if there are more. For all of them use `all()`, and for their number `total: true`.
 - Reads leave private fields out. After `withPrivate: true`, check who is asking and return only the fields that the page needs.
 - For what belongs to the visitor, use `site.data.<name>.mine`. Without `mine` you reach everybody's records.
 - In a component, call a server function through `useServerFn`. Otherwise its redirect to a payment or sign-in page does nothing.

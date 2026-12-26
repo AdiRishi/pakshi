@@ -1,3 +1,4 @@
+import { isOneOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { totalOf } from "../rules/money.ts";
@@ -45,17 +46,25 @@ export const runningPlansOf = Effect.fnUntraced(function* (
   // Those that wait for each other can have different buyers.
   const ids = found.map(({ id }) => id);
   const linked = yield* subscriptions.find(sql`state IN ('active', 'waiting') AND (
-    ${sql.in("replaced_by", [...ids, ""])}
-    OR ${sql.in("id", [...found.flatMap(({ replacedBy }) => replacedBy ?? []), ""])})`);
+    ${isOneOf(sql, "replaced_by", ids)}
+    OR ${isOneOf(
+      sql,
+      "id",
+      found.flatMap(({ replacedBy }) => replacedBy ?? []),
+    )})`);
   const all = new Map([...found, ...linked].map((one) => [one.id, one]));
 
   const paying = yield* payments.find(sql`state = 'processing' AND
-    ${sql.in("id", [...[...all.values()].flatMap(({ nextPayment }) => nextPayment ?? []), ""])}`);
+    ${isOneOf(
+      sql,
+      "id",
+      [...all.values()].flatMap(({ nextPayment }) => nextPayment ?? []),
+    )}`);
   const onItsWay = new Set(paying.map(({ subscriptionId }) => subscriptionId));
   const lasts = [...all.values()].flatMap(({ lastPayment }) => lastPayment ?? []);
-  const held = yield* holdings(lasts);
+  const held = yield* holdings.of(lasts);
   const paid = new Map(
-    (yield* payments.find(sql`${sql.in("id", [...lasts, ""])}`)).map((one) => [one.id, one]),
+    (yield* payments.find(isOneOf(sql, "id", lasts))).map((one) => [one.id, one]),
   );
   /** A fee for joining bought no time, so a first price above the usual one counts as the usual one. */
   const worthOf = ({ lastPayment, price }: Subscription) => {

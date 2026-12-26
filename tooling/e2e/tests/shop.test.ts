@@ -50,10 +50,11 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
   const [small = "", medium = ""] = variantIds;
   const guest = await local.visitor();
   await guest.run(async () => {
-    const { items } = await site.shop.products.list({ category: "knitwear" });
+    const { items } = await site.shop.products.list({ category: "knitwear", limit: 10 });
     expect(items).toMatchObject([
       { title: "Moor jumper", from: { text: "£18.00" }, care: "Wash it by hand." },
     ]);
+    expect(await site.shop.products.all({ category: "knitwear" })).toEqual(items);
     expect((await site.shop.products.get({ slug: "moor-jumper" }))?.seo.title).toBe("Moor jumper");
     await site.shop.cart.add(small, 2, { note: "For Olga" });
     await site.shop.cart.add(medium);
@@ -64,7 +65,7 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
   const { returnedTo } = await local.pay(await checkOut(guest));
   expect(returnedTo).toMatch(/^\/order\?order=/u);
   const id = orderIn(returnedTo) ?? "";
-  const order = await guest.run(async () => site.shop.orders.get(id));
+  const order = await guest.run(async () => site.shop.orders.get({ id }));
   expect(order).toMatchObject({ status: "paid", total: { text: "£54.80" } });
   expect(paid).toEqual([`${order?.number} £54.80`]);
 
@@ -79,10 +80,12 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
   // Half of £36.00, less 10%.
   expect(emails[2]?.text).toContain("£16.20");
   await guest.run(async () => {
-    expect(await site.shop.orders.get(id)).toMatchObject({ status: "sent" });
+    expect(await site.shop.orders.get({ id })).toMatchObject({ status: "sent" });
     expect((await site.shop.cart.get()).count).toBe(0);
   });
-  await (await local.visitor()).run(async () => expect(await site.shop.orders.get(id)).toBeNull());
+  await (
+    await local.visitor()
+  ).run(async () => expect(await site.shop.orders.get({ id })).toBeNull());
 });
 
 it("shows the picture of a variant in the basket, and else the first one of the product", async () => {
