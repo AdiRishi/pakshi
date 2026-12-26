@@ -569,6 +569,8 @@ it("ends the links in old emails once an order has another email address or no b
   await shop.changeAddress("asha", "asha@home.example", "asha@work.example");
   expect(await read(third)).toContain(notThere);
   const last = await link();
+  // Nobody can be deleted before their order has left.
+  await shop.staff("orders.send", { id, tracking: null });
   await shop.erase("asha");
   expect(await read(last)).toContain(notThere);
 });
