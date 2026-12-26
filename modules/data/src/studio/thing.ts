@@ -1,10 +1,9 @@
 import { labelOf, permissionOn } from "@repo/definition";
 import { loggedFields } from "@repo/fields";
-import { Call, Database, type ReadThing, type Thing } from "@repo/module/runtime";
+import { Call, Database, isOneOf, type ReadThing, rowsOf, type Thing } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { actionsOn } from "../actions/actions.ts";
 import { Draft, type EntryName } from "../publishing/draft.ts";
@@ -13,7 +12,6 @@ import { valuesIn } from "../publishing/values-in.ts";
 import { readSaved, storedIn } from "../reading/rows.ts";
 import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf, isContent, type ShownCollection } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { clockOf, titleOfValues, titleReader } from "../titles/title.ts";
 import { recordColumns } from "./records/show.ts";
@@ -50,11 +48,8 @@ const readRecords = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const { definition } = (yield* Call).release;
   const rows = yield* readSaved(
-    sql.unsafe(
-      `SELECT ${yield* recordColumns(collection, true)} FROM ${identifier(collection.table)} e
-      WHERE e.id IN (SELECT value FROM json_each(?)) AND e.held_until IS NULL`,
-      [JSON.stringify(ids)],
-    ),
+    sql`SELECT ${sql.literal(yield* recordColumns(collection, true))} FROM ${sql(collection.table)} e
+      WHERE ${isOneOf(sql, "e.id", ids)} AND e.held_until IS NULL`,
   );
   const fields = fieldsOf(collection.definition);
   const all = rows.map((row) => ({ row, stored: storedIn(collection, row) }));
@@ -83,23 +78,20 @@ const readRecords = Effect.fnUntraced(function* (
   );
 });
 
-const Entry = Schema.Struct({
-  draft: Schema.fromJsonString(Draft),
-  deleted_at: Schema.NullOr(Schema.Int),
-});
+const readEntry = rowsOf(
+  Schema.Struct({
+    draft: Schema.fromJsonString(Draft),
+    deleted_at: Schema.NullOr(Schema.Int),
+  }),
+);
 
 const readContent = Effect.fnUntraced(function* (collection: ShownCollection, id: string) {
   const { sql } = yield* Database;
   const { definition } = (yield* Call).release;
   const { languages } = definition;
   const [first] = languages;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Entry,
-    execute: () => sql`SELECT draft, deleted_at FROM pakshi_entries
-      WHERE collection = ${collection.name} AND id = ${id}`,
-  });
-  const [entry] = yield* read();
+  const [entry] = yield* readEntry(sql`SELECT draft, deleted_at FROM pakshi_entries
+    WHERE collection = ${collection.name} AND id = ${id}`);
   if (!entry) return null;
   const { draft, deleted_at } = entry;
   const all = fieldsOf(collection.definition);

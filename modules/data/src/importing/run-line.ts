@@ -1,4 +1,4 @@
-import { Database, lineFor, savedWith } from "@repo/module/runtime";
+import { Database, isOneOf, lineFor, savedWith } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
@@ -35,7 +35,7 @@ export const inRun = Effect.fnUntraced(function* ({ collection, run, step, ids }
     sql`(SELECT count(*) FROM pakshi_imported WHERE collection = ${name} AND ${sql.literal(its)} = ${run})`;
   const statements: readonly Statement<object>[] = [
     sql`UPDATE pakshi_imported SET ${column} = ${run}
-      WHERE collection = ${name} AND entry IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+      WHERE collection = ${name} AND ${isOneOf(sql, "entry", ids)}`,
     line.statement,
     sql`UPDATE pakshi_activity SET changes = (
         SELECT json_group_array(json_object('name', name, 'label', json(label), 'before', NULL, 'after', n))
