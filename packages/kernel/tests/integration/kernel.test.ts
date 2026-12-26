@@ -106,6 +106,24 @@ it("tries for almost six hours, and staff see the end of it", async () => {
   expect(await kitchen.waiting()).toEqual([]);
 });
 
+it("keeps a job until the time that it names, however often, as one that was tried", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  const kitchen = await openKitchen();
+  await kitchen.ask("kitchen.order", { dish: "dal" });
+  for (let day = 1; day <= 12; day += 1) {
+    kitchen.closeUntil(Date.UTC(2027, 0, 1 + day));
+    await kitchen.work();
+    later(3600);
+    expect(await kitchen.take()).toEqual([]);
+    vi.setSystemTime(Date.UTC(2027, 0, 1 + day));
+  }
+  // A copy of the database leaves out what was tried, so nobody gets it from both.
+  expect(await kitchen.waiting()).toMatchObject([{ attempts: 1 }]);
+  kitchen.closeUntil(null);
+  await kitchen.work();
+  expect(kitchen.cooked).toEqual(["dal"]);
+});
+
 it("lets the nine others go on when one job always ends the object", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const kitchen = await openKitchen();

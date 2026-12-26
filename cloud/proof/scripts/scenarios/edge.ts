@@ -30,13 +30,10 @@ export async function useTheEdge({ installation, editions, runtimes, open, say }
   );
 
   say(
-    "Of three emails, the third is above the limit of two",
+    "Of three emails, the third waits for a day, because the limit is two",
     await until(
-      () => project.query("SELECT error, name, status, attempts FROM pakshi_jobs_failed"),
-      (failed) =>
-        failed.some(
-          ([error]) => error === "Cloudflare could not send the email (E_DAILY_LIMIT_EXCEEDED).",
-        ),
+      () => project.query("SELECT name, due_at FROM pakshi_jobs WHERE attempts = 0"),
+      (waiting) => waiting.some(([name]) => name === "email.deliver"),
     ),
   );
 

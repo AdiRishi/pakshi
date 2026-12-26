@@ -1,10 +1,14 @@
 import type { OutgoingEmail } from "@repo/definition/wire";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 
 import { Email } from "../../src/index.ts";
 import { asEditor, openSite } from "../site.ts";
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 it("sends an email with a name of its own once, also when ten calls ask together", async () => {
   const site = await openSite();
@@ -68,17 +72,12 @@ it("gives up on an address that is refused, and waits when Cloudflare is busy", 
   const [message] = site.queue;
   code = "E_RATE_LIMIT_EXCEEDED";
   expect(await site.deliver(message!)).toBe(false);
-  code = "E_DAILY_LIMIT_EXCEEDED";
-  expect(await site.deliver(message!, 2)).toBe(false);
-  expect(await site.problems()).toEqual([
-    expect.objectContaining({ detail: expect.stringContaining("It can send again tomorrow") }),
-  ]);
   code = "E_RECIPIENT_SUPPRESSED";
-  expect(await site.deliver(message!, 3)).toBe(true);
+  expect(await site.deliver(message!, 2)).toBe(true);
   expect(sent).toEqual([]);
   // A colleague has cleared the address and tries the job again.
   code = undefined;
-  expect(await site.deliver(message!, 4)).toBe(true);
+  expect(await site.deliver(message!, 3)).toBe(true);
   expect(sent.map((email) => JSON.parse(email))).toMatchObject([
     {
       from: { name: "Tom & Asha's school", email: "hello@school.example" },
@@ -87,6 +86,36 @@ it("gives up on an address that is refused, and waits when Cloudflare is busy", 
       subject: "Hello",
     },
   ]);
+});
+
+it("keeps letters until there is room for more, and sends a code meanwhile", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-04T09:00:00Z") });
+  const roomAt = Date.now() + 86_400_000;
+  const sent: string[] = [];
+  const site = await openSite({
+    binding: {
+      send: async (email, { purpose }) => {
+        if (purpose === "letter" && Date.now() < roomAt)
+          throw Object.assign(new Error("No."), { code: "E_DAILY_LIMIT_EXCEEDED", roomAt });
+        sent.push(`${purpose} to ${JSON.stringify(email.to)}`);
+      },
+    },
+  });
+  const unsubscribe = "https://school.example/letters/1";
+  await site.send({ to: "asha@home.example", unsubscribe });
+  await site.send({ to: "ravi@home.example", secret: true });
+  const [letter, code] = site.queue;
+  expect(await site.deliver(letter!, 11)).toBe(false);
+  expect(await site.deliver(code!)).toBe(true);
+  expect(sent).toEqual(['code to "ravi@home.example"']);
+  expect(await site.problems()).toMatchObject([
+    { detail: expect.stringContaining("go out by themselves once it may send more") },
+  ]);
+
+  vi.setSystemTime(roomAt + 1);
+  expect(await site.deliver(letter!, 12)).toBe(true);
+  expect(sent).toContain('letter to "asha@home.example"');
+  expect(await site.problems()).toEqual([]);
 });
 
 it("keeps the subject and the text of a secret email from staff and out of the database", async () => {

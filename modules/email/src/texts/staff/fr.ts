@@ -16,8 +16,9 @@ export const fr = translation<typeof en>()({
     "Cloudflare a suspendu tous les e-mails de ce compte. La personne qui s'occupe du site peut demander pourquoi à Cloudflare.",
   "refused.address": "Cloudflare n'a pas accepté cet e-mail. Vérifiez l'adresse {to}.",
   "refused.any": "Cloudflare n'a pas accepté cet e-mail.",
-  "refused.enoughToday":
-    "Le site a envoyé autant d'e-mails qu'il peut en envoyer en un jour. Il pourra de nouveau en envoyer demain.",
+  "refused.enoughToday": "Le site a envoyé autant d'e-mails qu'il peut en envoyer en un jour.",
+  "refused.waits":
+    "Le site a envoyé autant d'e-mails qu'il peut en envoyer en un jour. Ceux-ci partiront d'eux-mêmes dès qu'il pourra en envoyer d'autres.",
   "refused.plan":
     "L'abonnement Cloudflare du site n'envoie qu'à des adresses vérifiées. La personne qui s'occupe du site peut changer d'abonnement.",
   "refused.stopped":

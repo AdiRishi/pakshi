@@ -34,6 +34,12 @@ export type EmailPart =
   /** Longer values with their name above, such as an address or an answer. */
   | { readonly facts: readonly EmailRow[] };
 
+/**
+ * What an email is for: a code or a link that lets only its reader in, one of many letters that they
+ * can stop, or anything else, such as a receipt.
+ */
+export type EmailPurpose = "code" | "letter" | "notice";
+
 /** One email to one address. Pakshi has already written the HTML version. */
 export interface OutgoingEmail {
   /**
@@ -41,6 +47,8 @@ export interface OutgoingEmail {
    * nobody gets the email twice.
    */
   readonly id: string;
+  /** Some services want letters apart from the rest, so that a code still arrives beside them. */
+  readonly purpose: EmailPurpose;
   readonly from: { readonly name: string; readonly address: string };
   readonly to: string;
   readonly replyTo: string | null;
