@@ -1,28 +1,31 @@
 import { randomBytes } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 
-import { bucketKeys, deleteWorker, prefix, putWorker } from "./account.ts";
+import { bindingsDomain } from "@repo/cloud-projects/testing/bindings";
+
+import { deleteWorker, findInstallation, prefix, putWorker } from "./account.ts";
 import { bundleWorker } from "./builds.ts";
 
 /**
  * The zone has no certificate for `walks.<sites domain>`, which costs money. So a Worker passes on
  * what somebody asks for there, and the edge gets the same request as it would from its route.
- * Without keys for R2's S3 API, the same Worker answers for that.
+ * The same Worker has the bindings that the engine needs, because this computer has none.
  */
 export async function openFront(scenario: string, domains: readonly string[]) {
   const worker = `${prefix}-front-${scenario}`;
   const key = randomBytes(16).toString("hex");
+  const { directory } = await findInstallation();
   const address = await putWorker(worker, await bundleWorker("front"), [
     { type: "service", name: "EDGE", service: `${prefix}-edge` },
     { type: "r2_bucket", name: "BUILDS", bucket_name: `${prefix}-builds` },
+    { type: "kv_namespace", name: "DIRECTORY", namespace_id: directory },
     { type: "secret_text", name: "KEY", text: key },
   ]);
   const passOn: typeof fetch = async (input, init) => {
     const request = new Request(input, init);
     const { hostname } = new URL(request.url);
     const isForUs =
-      domains.some((domain) => hostname.endsWith(`.${domain}`)) ||
-      (!bucketKeys && hostname.endsWith(".r2.cloudflarestorage.com"));
+      hostname === bindingsDomain || domains.some((domain) => hostname.endsWith(`.${domain}`));
     if (!isForUs) return fetch(request);
     const passed = new Request(address, request);
     passed.headers.set("Pakshi-Try-Url", request.url);

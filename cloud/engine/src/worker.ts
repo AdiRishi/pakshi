@@ -1,13 +1,13 @@
-import { openEngine, type Project } from "@repo/cloud-projects";
+import { type Engine as Methods, openEngine } from "@repo/cloud-projects";
 import { env, WorkerEntrypoint } from "cloudflare:workers";
 
 import type {} from "./bindings.ts";
-import { guard, guardWanted } from "./door.ts";
-import { uploadFile } from "./uploads.ts";
+import { guard } from "./door.ts";
+import { uploadsTo } from "./uploads.ts";
 
 const files = { version: "version.txt", about: "about.json", files: "files.json" };
 
-const engine = openEngine({
+const { findUpload, ...engine } = openEngine({
   installation: env.INSTALLATION,
   account: env.ACCOUNT,
   token: env.TOKEN,
@@ -22,16 +22,8 @@ const engine = openEngine({
 
 const methods = guard({
   ...engine,
-  converge: (project: Project, asked: Parameters<typeof engine.converge>[1]) =>
-    engine.converge(project, {
-      ...asked,
-      wanted: async () => guardWanted(await asked.wanted()),
-    }),
-  uploadFile: (project: Project, build: string, file: Parameters<typeof uploadFile>[4]) =>
-    uploadFile(engine, env.BUILDS, project, build, file),
+  uploadFile: uploadsTo(findUpload, env.BUILDS),
 });
-
-type Methods = typeof methods;
 
 /**
  * Only the Cloud site is bound to it, and it has no address. It knows no people, and believes the Cloud

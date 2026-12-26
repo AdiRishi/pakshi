@@ -6,7 +6,8 @@ import { packBuild, runtimeBuildOf, type SiteBuild } from "@repo/deploy";
 import { accountId, dyingConnection, liveModulesOf, runtimeCode } from "@repo/testing/cloudflare";
 import * as Schema from "effect/Schema";
 
-import { type Cloud, openCloud, type Outcome, type Wish } from "../src/index.ts";
+import { openEngine, type Outcome, type Wish } from "../src/index.ts";
+import { bindingsOver, bringAlong } from "./bindings.ts";
 import { fakeCloud, type FakeCloud, scriptOf } from "./fake-cloud.ts";
 import { installation } from "./installation.ts";
 
@@ -73,20 +74,25 @@ export const runtimeOf = (note: string) =>
     { name: `studio/assets/${note}.js`, bytes: Buffer.from(note) },
   ]);
 
+export type Engine = ReturnType<typeof openEngine>;
+
 /** The project "walks", and what the Cloud site does with it. */
 export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id", name = "walks") {
   const project = { id, name };
-  const cloudWith = (fetch: typeof globalThis.fetch) =>
-    openCloud({
+  const cloudWith = (fetch: typeof globalThis.fetch, note = "first") =>
+    openEngine({
       installation,
       account: accountId,
       token: account.token,
-      bucketKeys: { id: "key", secret: "secret" },
+      ...bindingsOver(fetch),
+      runtime: bringAlong(runtimeOf(note)),
       fetch,
       clock: account.clock,
     });
   const cloud = cloudWith(account.fetch);
-  for (const note of ["first", "second"]) await cloud.publishRuntime(runtimeOf(note));
+  // Each one stores its own.
+  await cloud.listRuntimes();
+  await cloudWith(account.fetch, "second").listRuntimes();
   let wanted: Wish | null = null;
   let known = 0;
   /** What the Cloud site has written down for the project. */
@@ -162,7 +168,7 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     async dieAt(
       at: number,
       applied: boolean,
-      work = (dying: Cloud, _fetch: typeof globalThis.fetch): Promise<object> =>
+      work = (dying: Engine, _fetch: typeof globalThis.fetch): Promise<object> =>
         dying.converge(project, record),
     ) {
       const { fetch, died } = dyingConnection(account.fetch, at, applied);

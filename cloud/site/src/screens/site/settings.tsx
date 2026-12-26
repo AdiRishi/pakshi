@@ -1,3 +1,4 @@
+import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import {
   Button,
   CopyText,
@@ -9,6 +10,7 @@ import {
   Mark,
   MomentField,
   Notice,
+  NumberField,
   PasswordField,
   RadioField,
   Section,
@@ -25,6 +27,7 @@ import { useEffect, useState } from "react";
 import {
   connectSiteDomain,
   forgetSecret,
+  limitEmails,
   addDeployKey,
   readSecrets,
   removeSiteDomain,
@@ -43,7 +46,7 @@ import { words as siteWords } from "./words";
 const route = getRouteApi("/_app/sites/$name/settings");
 
 export function Settings() {
-  const { name, isLead, state, live, deletedBy } = useSite();
+  const { name, isLead, isAdministrator, state, live, deletedBy } = useSite();
   const { otherTeams } = route.useLoaderData();
   const text = useWords(words);
   const site = useWords(siteWords);
@@ -55,6 +58,7 @@ export function Settings() {
       <Domains canChange={isLead && canChange} />
       <Secrets canChange={canChange} />
       <Keys canChange={isLead} />
+      <Emails canChange={isAdministrator} />
       <Section title={text.data} description={text.dataWhy}>
         {isLead && live && canChange ? (
           <div className="flex flex-wrap gap-2">
@@ -459,6 +463,50 @@ function Keys({ canChange }: { readonly canChange: boolean }) {
         <CopyText text={made ?? ""} label={text.copy(text.keys)} />
       </Dialog>
     </Section>
+  );
+}
+
+function Emails({ canChange }: { readonly canChange: boolean }) {
+  const { name } = useSite();
+  const {
+    emails: { own, forAll },
+  } = route.useLoaderData();
+  const text = useWords(words);
+  const { number } = useFormat();
+  const { run } = useAction(limitEmails);
+  const [isOpen, setIsOpen] = useState(false);
+  const form = useForm<{ emailsADay: number | null }>({
+    saved: { emailsADay: own },
+    save: async ({ emailsADay }) => orRefuseForm(run)({ name, emailsADay }),
+  });
+  const most = own ?? forAll;
+  return (
+    <div id="emails" className="scroll-mt-(--frame-top)">
+      <Section
+        title={text.emails}
+        description={text.emailsWhy(number(most), number(2 * most))}
+        action={
+          canChange ? { label: text.changeEmails, onAction: () => setIsOpen(true) } : undefined
+        }
+      >
+        <FormDialog
+          form={form}
+          title={text.emails}
+          submit={text.changeEmails}
+          done={text.emailsSaved}
+          isOpen={isOpen}
+          onOpenChange={setIsOpen}
+        >
+          <NumberField
+            label={text.notices}
+            hint={text.noticesHint(number(forAll))}
+            min={1}
+            max={mostEmailsADay}
+            {...form.field("emailsADay")}
+          />
+        </FormDialog>
+      </Section>
+    </div>
   );
 }
 
