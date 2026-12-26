@@ -68,7 +68,12 @@ export const EntryPage = (props: EntryPageProps) => (
 
 function OpenEntry({ collection: name, id, isNew }: EntryPageProps) {
   const collection = useCollection(name);
-  const query = useQuery({ ...entryQuery(name, id), enabled: collection !== undefined });
+  // A colleague can have changed it since somebody last had it open.
+  const query = useQuery({
+    ...entryQuery(name, id),
+    staleTime: 0,
+    enabled: collection !== undefined,
+  });
   const isMissing = query.error instanceof StaffRefusal && query.error.code === "not_found";
   // The page stays the same when a new entry is saved for the first time.
   const [isEmpty, setIsEmpty] = useState(false);

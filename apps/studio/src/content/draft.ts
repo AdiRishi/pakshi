@@ -235,9 +235,9 @@ export class Draft {
   #take(opened: Opened) {
     const { state, saved, edits, clash } = this.#now;
     const theirs = flatten(this.#options.fields, opened);
-    // The same version, perhaps with new addresses for its files.
+    // The same text, perhaps with new addresses for its files, or planned or sent back by a colleague.
     if (opened.state && opened.state.revision === state?.revision) {
-      this.#set({ saved: theirs });
+      this.#set({ saved: theirs, state: opened.state });
       return;
     }
     // It was read before the last save, so it isn't newer.
