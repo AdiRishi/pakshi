@@ -60,14 +60,21 @@ const definition: SiteDefinition = {
         shelfId: { kind: "reference", to: "shelves", optional: true },
       },
     },
-    shelves: { made: "records", staff: "hidden", fields: { name: { kind: "text" } } },
+    shelves: {
+      made: "records",
+      staff: "hidden",
+      fields: {
+        name: { kind: "text" },
+        belowId: { kind: "reference", to: "shelves", optional: true },
+      },
+    },
     visits: { made: "records", fields: { day: { kind: "date" } } },
   },
   pages: {},
   secrets: [],
   handlers: {
     events: [{ event: "content.published", name: "Send the news" }],
-    checks: ["guides"],
+    checks: ["guides", "shelves"],
     jobs: [],
     actions: [],
     reports: [],
@@ -83,6 +90,7 @@ const runtime = await startLocalRuntime({
     const text = await request.text();
     heard.push(text);
     const { handler, input } = JSON.parse(text);
+    if (handler === "check:shelves") return Response.json({ ok: input.entries.map(() => null) });
     if (handler !== "check:guides") return Response.json({ ok: null });
     const refuse = ({ entry }: { entry: { title: string } }) =>
       entry.title.startsWith("Secret") ? { refused: { title: "Not for visitors." } } : null;
@@ -501,6 +509,14 @@ it("finds what a row points at, also where staff don't see it", async () => {
   await folder.write("stored/supplies.csv", "name,left,fresh,shelfId\nTea,4,yes,top\n");
   expect(await run("shelves", "shelves")).toMatchObject({ new: ["top"] });
   expect(await run("supplies", "stored")).toMatchObject({ new: ["Tea"] });
+});
+
+it("saves rows that point at each other together, also when the site has a rule about each", async () => {
+  await folder.write(
+    "stairs/shelves.csv",
+    "id,name,belowId\nfirst,First,third\nalone,Alone,\nthird,Third,first\n",
+  );
+  expect(await run("shelves", "stairs")).toMatchObject({ new: ["first", "alone", "third"] });
 });
 
 it("names the line of every mistake in a spreadsheet, and saves nothing", async () => {

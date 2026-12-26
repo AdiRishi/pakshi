@@ -132,7 +132,7 @@ export const siteRoutes = HttpRouter.add(
       return HttpServerResponse.jsonUnsafe({
         failed: `${call} changes something, and a query only reads, because any link can lead to its page. Do this in an action().`,
       } satisfies CallAnswer);
-    if (inCheck && !openInPreview.has(call))
+    if (inCheck && !reads.has(call))
       return HttpServerResponse.jsonUnsafe({
         failed: `${call} changes something, and a site.check() only looks, because the entry may still be refused. Do this in site.on(), once it is saved.`,
       } satisfies CallAnswer);
