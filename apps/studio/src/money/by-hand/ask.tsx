@@ -87,7 +87,7 @@ function Bill({ currencies, onClose }: BillProps) {
       currency: currencies[0] ?? null,
       name: "",
       email: "",
-      language: languages[0] ?? null,
+      language: null,
       due: useUsualDue(),
       sends: true,
     },
@@ -148,6 +148,7 @@ function Bill({ currencies, onClose }: BillProps) {
       {languages.length > 1 && (
         <SelectField
           label={text.language}
+          none={text.theirLanguage(nameLanguage(languages[0] ?? ""))}
           choices={languages.map((one) => ({ value: one, label: nameLanguage(one) }))}
           {...form.field("language")}
         />

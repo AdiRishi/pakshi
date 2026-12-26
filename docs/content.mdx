@@ -312,10 +312,11 @@ List them in `languages`, put `$language` in each `path`, and mark the fields th
 **A page has one language. It is the one in its address, or else the one of the visitor's browser, or else the first in `languages`.** Everything on the page follows it by itself: reads, menus, products, the cart and the checkout. So a read needs no `language`, and brings what is published in the language of the page.
 
 - **In the address** means the first part, as in `/fr/news/storm`, or `?language=fr`. Name the routes `src/routes/$language.news.$slug.tsx`. Another first part, such as `/about`, is no language.
+- **A page that leads back has the language of the page that it leads back to,** as in `/sign-in?returnTo=/fr/courses`. Pakshi's own pages for signing in, the account and paying go on in the language of the page that led there.
 - **`site.language` says which one it is,** in a query or an action. Use it for words of your own, as in `words[site.language]`, and for dates, as in `new Intl.DateTimeFormat(site.language, { timeZone: site.timeZone })`.
 - **Pass `language` only to read another one** than that of the page, as in `get({ slug }, { language: "en" })`.
 - **`fallback: true` also brings what isn't published in that language,** in the first of `languages` that it has. See [below](#show-the-original-where-there-is-no-translation).
-- **A handler has no page,** so it reads in the first of `languages`. In an email to somebody, name theirs: `{ language: account.language ?? "en" }`. If you forget it, they get the first language, and nothing says so.
+- **A handler has no page,** so it reads in the first of `languages`. In an email to somebody, name theirs: `{ language: account.language ?? "en" }`. If you forget it, they get the first language, and nothing says so. For `site.system.payments.start`, Pakshi looks up the language of the buyer's account by itself.
 - **Only your languages can stand for `$language` at the start of an address.** `/xx/news` isn't there, so an [old address](./import.mdx#old-addresses) such as `/our-story` still leads on.
 
 A field without `translated` has one value for all languages. When staff change it in one language, it changes in all of them.
