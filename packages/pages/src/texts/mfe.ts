@@ -6,6 +6,7 @@ export const mfe = translation<typeof en>()({
   done: "Fini",
   goOn: "Kontigne",
   optional: "pa oblize",
+  checkAgain: "Get sa ankor enn fwa.",
   elsewhere: "Sa form-la pa kapav servi isi",
   elsewhereWhy:
     "Li finn sorti depi enn lot sit, ouswa ou navigater kasiet kot li sorti. Ouver paz-la lor sa sit-la ek sey ankor.",

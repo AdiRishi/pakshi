@@ -1,3 +1,4 @@
+import { PlaceSchema } from "@repo/addresses/schema";
 import { StaffMoney, WireMoney } from "@repo/definition/schema";
 import { call, calls } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
@@ -407,7 +408,7 @@ export const ShopStaffCalls = calls(
       name: Schema.String,
       email: Schema.String,
       phone: Text,
-      address: Order.fields.address,
+      address: Schema.NullOr(PlaceSchema),
     },
     output: Schema.Null,
     staff: { can: "orders.edit" },

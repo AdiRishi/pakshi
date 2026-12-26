@@ -41,11 +41,7 @@ export const shop: typeof english = {
       name: "Nom",
       email: "E-mail",
       phone: "Téléphone",
-      line1: "Rue et numéro",
-      line2: "Appartement, étage ou bâtiment",
-      postcode: "Code postal",
-      city: "Ville",
-      region: "Région ou district",
+      address: "Adresse",
     },
     tracking: "Lien de suivi",
     trackingHelp:

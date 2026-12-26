@@ -1,71 +1,66 @@
-import { useState } from "react";
+import { placeIn } from "@repo/addresses";
+import { AddressField, FormDialog, TextField, useForm } from "@repo/ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import { FormDialog } from "../../components/dialog.tsx";
-import { TextField } from "../../components/field.tsx";
-import { toasts } from "../../components/toasts.tsx";
-import { useExplain } from "../../errors.ts";
+import { api } from "../../api.ts";
+import { atFields } from "../../saving/refused.ts";
 import { useCountryName } from "../countries.ts";
-import type { Order } from "../data.ts";
-import { useShopCall } from "../use-shop-call.ts";
+import { type Order, refreshShopAndMoney } from "../data.ts";
+
+interface ChangeBuyerProps {
+  order: Order;
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+}
 
 /** Corrects who gets an order that hasn't left yet, and where. */
-export function ChangeBuyer({ order, onClose }: { order: Order; onClose: () => void }) {
+export function ChangeBuyer({ order, isOpen, onOpenChange }: ChangeBuyerProps) {
   const { t } = useTranslation();
-  const explain = useExplain();
+  const client = useQueryClient();
   const countryName = useCountryName();
   const { id, buyer, phone, address } = order;
-  const [person, setPerson] = useState({ ...buyer, phone: phone ?? "" });
-  const [place, setPlace] = useState(address);
-  const change = useShopCall("shop.change_buyer", () => {
-    toasts.add({ title: t("common.saved") });
-    onClose();
+  const place = address && placeIn(address);
+  const form = useForm({
+    saved: { ...buyer, phone: phone ?? "", ...(place && { address: place }) },
+    required: ["name", "email"],
+    save: (values) =>
+      atFields(async () => {
+        await api.call("shop.change_buyer", {
+          id,
+          name: values.name,
+          email: values.email,
+          phone: values.phone || null,
+          address: values.address ?? null,
+        });
+        await refreshShopAndMoney(client);
+      }),
   });
-  const ofPerson = (name: keyof typeof person, type = "text") => (
-    <TextField
-      label={t(`orders.fields.${name}`)}
-      type={type}
-      tag={name === "phone" ? t("fields.optional") : undefined}
-      value={person[name]}
-      onChange={({ target }) => setPerson({ ...person, [name]: target.value })}
-    />
-  );
-  const ofPlace = (name: Exclude<keyof NonNullable<typeof place>, "country">) =>
-    place && (
-      <TextField
-        label={t(`orders.fields.${name}`)}
-        tag={name === "line2" || name === "region" ? t("fields.optional") : undefined}
-        value={place[name]}
-        onChange={({ target }) => setPlace({ ...place, [name]: target.value })}
-      />
-    );
+  const { address: typed } = form.values;
   return (
     <FormDialog
+      form={form}
       title={t(address ? "orders.changeAddress" : "orders.changeBuyer")}
       description={t("orders.changeHelp")}
-      action={t("common.save")}
-      pending={change.isPending}
-      problem={change.error ? explain(change.error) : undefined}
-      onClose={onClose}
-      onSubmit={() => change.mutate({ id, ...person, phone: person.phone || null, address: place })}
+      submit={t("common.save")}
+      done={t("common.saved")}
+      isOpen={isOpen}
+      onOpenChange={onOpenChange}
     >
-      {ofPerson("name")}
-      {place && (
-        <>
-          {ofPlace("line1")}
-          {ofPlace("line2")}
-          <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start gap-3">
-            {ofPlace("postcode")}
-            {ofPlace("city")}
-          </div>
-          {ofPlace("region")}
-          <p className="text-muted-foreground -mt-2 text-sm text-pretty">
-            {t("orders.countryStays", { country: countryName(place.country) })}
-          </p>
-        </>
+      <TextField label={t("orders.fields.name")} {...form.field("name")} />
+      {typed && (
+        <AddressField
+          label={t("orders.fields.address")}
+          hint={t("orders.countryStays", { country: countryName(typed.country) })}
+          countries={[typed.country]}
+          value={typed}
+          onChange={(changed) => form.change("address", changed)}
+          mistakeAt={(part) => form.mistakeAt(`address.${part}`)}
+          isRequired
+        />
       )}
-      {ofPerson("email", "email")}
-      {ofPerson("phone", "tel")}
+      <TextField type="email" label={t("orders.fields.email")} {...form.field("email")} />
+      <TextField type="tel" label={t("orders.fields.phone")} {...form.field("phone")} />
     </FormDialog>
   );
 }

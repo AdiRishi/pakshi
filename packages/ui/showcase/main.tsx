@@ -1,4 +1,6 @@
 import "./styles.css";
+import { placeForm } from "@repo/addresses/world";
+import { readerOf } from "@repo/definition/texts";
 import {
   Button,
   CommandPalette,
@@ -94,7 +96,16 @@ function App() {
   const Page = places.find((place) => path.startsWith(place.path))?.Page ?? HomePage;
 
   return (
-    <UiProvider {...languages[language]} timeZone="Asia/Kolkata" explain={(error) => error.message}>
+    <UiProvider
+      {...languages[language]}
+      timeZone="Asia/Kolkata"
+      explain={(error) => error.message}
+      loadPlaceForm={async (country) => {
+        const form = placeForm(country, readerOf(languages[language].language, {}));
+        if (!form) throw new Error(`There is no country ${country}.`);
+        return form;
+      }}
+    >
       <Shell
         brand="Rangrez"
         home={<PageLink to="/home" />}

@@ -1,6 +1,8 @@
+import { PlaceSchema } from "@repo/addresses/schema";
+import { addressLines } from "@repo/addresses/world";
 import { thingOf } from "@repo/data";
 import { productsCollection } from "@repo/definition";
-import { addressLines, nameOfThing } from "@repo/definition/values";
+import { nameOfThing } from "@repo/definition/values";
 import { type Json, wireDate, wireMoney } from "@repo/definition/wire";
 import { Call, Database, type ReadThing } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -8,7 +10,6 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { Address } from "../contract/index.ts";
 import { nameOfCode } from "../rules/codes.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { showStock } from "./stock.ts";
@@ -27,7 +28,7 @@ const OrderRow = Schema.Struct({
   name: Text,
   email: Text,
   phone: Text,
-  address: Schema.NullOr(Schema.fromJsonString(Address)),
+  address: Schema.NullOr(Schema.fromJsonString(PlaceSchema)),
   tracking_url: Text,
   ready_at: Time,
   sent_at: Time,

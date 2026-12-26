@@ -80,9 +80,13 @@ export const visit = async (path: string) =>
   (await (await fetch(new URL(path, pages.address))).text()).replaceAll(/<[^>]+>/gu, " ");
 
 /** Somebody's browser, on a computer or a phone. */
-export async function openBrowser(size = { width: 1280, height: 800 }): Promise<Page> {
+export async function openBrowser(
+  size = { width: 1280, height: 800 },
+  { hasScripts = true } = {},
+): Promise<Page> {
   const context = await browser.newContext({
     viewport: size,
+    javaScriptEnabled: hasScripts,
     locale: "en-GB",
     timezoneId: "Europe/London",
   });
@@ -248,8 +252,8 @@ export async function addJumper(title: string, stock: number) {
   return { product, small, medium };
 }
 
-/** Somebody orders one of each of these by post and pays. The simulated buyer is always the same. */
-export async function order(variants: readonly string[]) {
+/** Somebody goes to the checkout with one of each of these. */
+async function startCheckout(variants: readonly string[]) {
   const guest = crypto.randomUUID();
   const ask = (name: string, input: Json) => call(name, input, { guest });
   for (const variantId of variants)
@@ -257,6 +261,24 @@ export async function order(variants: readonly string[]) {
   const { url } = z
     .object({ url: z.string() })
     .parse(await ask("shop.checkout", { language: "en-GB", returnTo: "/", cameFrom: "/" }));
+  return { url, guest };
+}
+
+/** The page for the address, in the browser of whoever has these in their cart. */
+export async function openCheckout(
+  variants: readonly string[],
+  options?: { readonly hasScripts: boolean },
+) {
+  const { url, guest } = await startCheckout(variants);
+  const page = await openBrowser(undefined, options);
+  await page.context().addCookies([{ name: "pakshi-guest", value: guest, url: pages.address }]);
+  await page.goto(url);
+  return page;
+}
+
+/** Somebody orders one of each of these by post and pays. The simulated buyer is always the same. */
+export async function order(variants: readonly string[]) {
+  const { url } = await startCheckout(variants);
   await runtime.pay(url, "paid");
   await runtime.settle();
 }

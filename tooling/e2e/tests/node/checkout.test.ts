@@ -1,0 +1,120 @@
+import { expect, type Page } from "@playwright/test";
+import { beforeAll, it } from "vitest";
+
+import { addJumper, openCheckout, staff } from "./studio/school";
+
+let jumper = "";
+beforeAll(async () => {
+  ({ small: jumper } = await addJumper("Checkout jumper", 20));
+  await staff.call("shop.save_delivery", {
+    id: "abroad",
+    name: { "en-GB": "By air" },
+    help: {},
+    countries: ["US", "IN", "AE"],
+    collects: false,
+    price: { $money: [900, "GBP"] },
+    freeFrom: null,
+  });
+});
+
+const country = (page: Page) => page.getByLabel("Country");
+const goOn = (page: Page) => page.getByRole("button", { name: "Go on to the payment" });
+
+async function fill(page: Page, values: Readonly<Record<string, string>>) {
+  for (const [label, value] of Object.entries(values))
+    await page.getByLabel(label, { exact: true }).fill(value);
+}
+
+it("never takes the state of one country for another, and keeps what else somebody typed", async () => {
+  const page = await openCheckout([jumper]);
+  await fill(page, { "Email address": "emily@home.example", Name: "Emily Carter" });
+  await country(page).selectOption({ label: "United States" });
+  await page.getByLabel("State").selectOption({ label: "Georgia" });
+  await fill(page, { "Street and number": "14 Hill Road", City: "Mumbai", "ZIP code": "30301" });
+
+  await country(page).selectOption({ label: "India" });
+  await expect(page.getByLabel("PIN code")).toHaveValue("");
+  // "GA" is Goa there.
+  await expect(page.getByLabel("State")).toHaveValue("");
+  await expect(page.getByLabel("Street and number")).toHaveValue("14 Hill Road");
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Emily Carter");
+
+  await fill(page, { "PIN code": "400050" });
+  await goOn(page).click();
+  await page.getByRole("button", { name: /^Pay £/u }).click();
+  await page.getByRole("button", { name: "Pay", exact: true }).click();
+  await expect
+    .poll(async () => {
+      const [order] = (
+        await staff.call("shop.orders", { status: null, search: "Emily", cursor: null })
+      ).items;
+      return order && (await staff.call("shop.order", { id: order.id })).address?.lines;
+    })
+    .toEqual(["Emily Carter", "14 Hill Road", "Mumbai 400050", "Maharashtra", "India"]);
+});
+
+it("brings the fields of a country without sending the page, for the keyboard and for a saved address", async () => {
+  const page = await openCheckout([jumper]);
+  const address = page.url();
+  await fill(page, { "Email address": "emily@home.example" });
+  await country(page).focus();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByLabel("PIN code")).toBeVisible();
+  await expect(country(page)).toBeFocused();
+  await expect(page.getByLabel("Email address")).toHaveValue("emily@home.example");
+  expect(page.url()).toBe(address);
+
+  // What a browser does with a saved address: each field in the order of the page, at once.
+  await page.evaluate(() => {
+    const values = {
+      country: "US",
+      line1: "350 Fifth Avenue",
+      city: "New York",
+      postcode: "10118",
+    };
+    for (const [name, value] of Object.entries(values)) {
+      const field = document.querySelector(`[name="${name}"]`);
+      if (!(field instanceof HTMLInputElement || field instanceof HTMLSelectElement)) continue;
+      field.value = value;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  });
+  await expect(page.getByLabel("ZIP code")).toHaveValue("10118");
+  await expect(page.getByLabel("Street and number")).toHaveValue("350 Fifth Avenue");
+  await expect(page.getByLabel("City")).toHaveValue("New York");
+});
+
+it("works without scripts, and begins with what is wrong", async () => {
+  const page = await openCheckout([jumper], { hasScripts: false });
+  await expect(page.getByRole("button")).toHaveText([
+    "Show the fields for this country",
+    "Go on to the payment",
+  ]);
+  await fill(page, { "Email address": "emily@home.example" });
+  await country(page).selectOption({ label: "United Arab Emirates" });
+  await page.getByRole("button", { name: "Show the fields for this country" }).click();
+  await expect(page.getByLabel("Email address")).toHaveValue("emily@home.example");
+  await fill(page, { Name: "Fatima Al Mansoori", "Street and number": "Villa 12, Street 4" });
+  await goOn(page).click();
+
+  const wrong = page.getByRole("alert");
+  await expect(wrong).toBeFocused();
+  await expect(wrong.getByRole("link")).toHaveText(["Phone number", "Emirate"]);
+  await wrong.getByRole("link", { name: "Emirate" }).click();
+  await expect(page.getByLabel("Emirate")).toBeFocused();
+});
+
+it("asks for the state again if somebody changes the country and goes on without a script", async () => {
+  const page = await openCheckout([jumper], { hasScripts: false });
+  await country(page).selectOption({ label: "United States" });
+  await page.getByRole("button", { name: "Show the fields for this country" }).click();
+  await page.getByLabel("State").selectOption({ label: "Georgia" });
+  await fill(page, { "Email address": "emily@home.example", Name: "Emily Carter" });
+  await fill(page, { "Street and number": "14 Hill Road", City: "Mumbai", "ZIP code": "30301" });
+  await country(page).selectOption({ label: "India" });
+  await goOn(page).click();
+  await expect(page.getByRole("alert").getByRole("link")).toHaveText(["PIN code"]);
+  await expect(page.getByLabel("State")).toHaveValue("");
+});

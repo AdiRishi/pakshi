@@ -1,5 +1,6 @@
+import { readerOf } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
-import { Database } from "@repo/module/runtime";
+import { Database, staffReader } from "@repo/module/runtime";
 import { Books, refundsOf } from "@repo/payments";
 import { wordsOf } from "@repo/search";
 import * as Effect from "effect/Effect";
@@ -13,11 +14,12 @@ import { havingAll, type Term } from "../finding/terms.ts";
 import {
   findOrders,
   isPlaced,
-  linesOf,
-  stillTheirs,
   type LineRow,
+  linesOf,
   type OrderRow,
   type PlacedOrder,
+  presentAddress,
+  stillTheirs,
 } from "../orders/rows.ts";
 import { placedOrder } from "./refuse.ts";
 import { canComeBack } from "./returns.ts";
@@ -156,7 +158,7 @@ export const showOrder = Effect.fn("shop.order")(function* ({ id }: StaffInput<"
     ...listed(order, lines, refunded(order)),
     language: order.language,
     phone: order.phone,
-    address: order.address,
+    address: presentAddress(order.address, order.name, (yield* staffReader).locale),
     accountId: order.account_id,
     lines: lines.map(({ price, total, note, ...line }) => ({
       id: line.id,
@@ -204,7 +206,8 @@ export const showSlips = Effect.fn("shop.slips")(function* ({ orders }: StaffInp
       {
         number: String(order.number),
         name: order.name ?? "",
-        address: order.address,
+        // It goes to the buyer.
+        address: presentAddress(order.address, order.name, readerOf(order.language, {}).locale),
         delivery: order.delivery_name ?? "",
         language: order.language,
         paidAt: order.paid_at ?? order.updated_at,

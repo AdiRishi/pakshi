@@ -1,3 +1,4 @@
+import { placeIn } from "@repo/addresses";
 import { productsCollection } from "@repo/definition";
 import { expect, it } from "vitest";
 
@@ -100,8 +101,9 @@ it("lets staff correct what they sent, and send it again", async () => {
 
 it("corrects the buyer and the address until an order is sent", async () => {
   const { shop, id, subjects } = await sellOne();
-  const { address } = await shop.staff("shop.order", { id });
-  if (!address) throw new Error("The order has no address.");
+  const { address: found } = await shop.staff("shop.order", { id });
+  if (!found) throw new Error("The order has no address.");
+  const address = placeIn(found);
   const right = {
     id,
     name: "Asha Varma",
@@ -114,7 +116,10 @@ it("corrects the buyer and the address until an order is sent", async () => {
   ).rejects.toThrow("The buyer paid for the delivery to one country");
   await expect(
     shop.staff("shop.change_buyer", { ...right, address: { ...address, postcode: "" } }),
-  ).rejects.toMatchObject({ code: "invalid" });
+  ).rejects.toMatchObject({
+    code: "invalid",
+    problems: [{ path: "address.postcode", message: "Please fill this in." }],
+  });
   await shop.staff("shop.change_buyer", right);
   const { items } = await shop.staff("shop.orders", {
     status: null,

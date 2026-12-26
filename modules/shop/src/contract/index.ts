@@ -1,3 +1,4 @@
+import { PlaceSchema } from "@repo/addresses/schema";
 import { WireDate, WireImage, WireMoney, WireText } from "@repo/definition/schema";
 import { call, calls } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
@@ -31,17 +32,12 @@ export const Cart = Schema.Struct({
 });
 export type Cart = typeof Cart.Type;
 
-/** What the buyer left out is empty. */
-export const Address = Schema.Struct({
-  line1: Schema.String,
-  line2: Schema.String,
-  city: Schema.String,
-  region: Schema.String,
-  postcode: Schema.String,
-  /** Such as "GB". */
-  country: Schema.String,
+/** Where an order goes. What the buyer left out is empty. */
+const Address = Schema.Struct({
+  ...PlaceSchema.fields,
+  /** All of it as the post there writes it, with the name and the country. */
+  lines: Schema.Array(Schema.String),
 });
-export type Address = typeof Address.Type;
 
 export const Order = Schema.Struct({
   id: Schema.String,

@@ -68,12 +68,6 @@ export const french: UiTexts = {
   },
   address: {
     country: "Pays",
-    line1: "Numéro et rue",
-    line2: "Appartement, bâtiment ou point de repère",
-    city: "Ville",
-    region: (country) =>
-      ({ AE: "Émirat", AR: "Province", CA: "Province ou territoire" })[country] ?? "État",
-    postcode: () => "Code postal",
   },
   pick: {
     search: "Rechercher",

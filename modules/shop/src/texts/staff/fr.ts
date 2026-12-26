@@ -50,11 +50,14 @@ export const fr = translation<typeof en>()({
   "log.sent": "Envoyée",
   "log.starts": "Début",
   "log.tracking": "Lien de suivi",
-  "order.address": "Remplissez le nom, la rue, la ville et le code postal.",
+  "order.address": "Indiquez où va cette commande.",
+  "order.name": "Indiquez le nom du destinataire.",
   "order.changed": "Quelqu'un a modifié cette commande entre-temps. Vérifiez-la à nouveau.",
   "order.country":
     "L'acheteur a payé la livraison dans un pays. Pour un autre, annulez la commande et demandez-lui de la passer à nouveau.",
   "order.email": "Indiquez une adresse e-mail, comme asha@example.com.",
+  "order.phone":
+    "Écrivez un numéro de téléphone. Les livreurs y appellent l'acheteur avant de venir.",
   "order.none": "Cette commande n'existe pas.",
   "order.tracking": "Collez l'adresse entière, comme https://www.laposte.fr/suivi/AB123.",
   "price.wrong": "Indiquez un montant en {currency}, pas en dessous de zéro.",

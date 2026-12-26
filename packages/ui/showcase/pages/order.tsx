@@ -5,7 +5,6 @@ import {
   FormDialog,
   LongTextField,
   Mark,
-  missingInAddress,
   MoneyField,
   NextStep,
   Notice,
@@ -252,10 +251,6 @@ function Delivery({ order, ...popup }: PopupProps) {
         postcode: "302006",
       },
     },
-    check: ({ address }) =>
-      Object.fromEntries(
-        missingInAddress(address).map((part) => [`address.${part}`, "This is needed."]),
-      ),
     save: () => wait(400),
   });
   return (

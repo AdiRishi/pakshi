@@ -1,10 +1,12 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
+import { countries } from "@repo/addresses/world";
 import type { Collections, Published } from "@repo/data";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { calls } from "@repo/module/contract";
 import {
   inModule,
+  Refusal,
   type Database,
   type Events,
   type Jobs,
@@ -75,6 +77,15 @@ export const shopModule: Module<Database | Jobs | Published | Collections | File
   },
   jobs: ShopJobs,
   attention: findAttention,
+  prepare: ({ shop }) => {
+    const unknown = shop?.deliverTo.filter((country) => !countries.includes(country)) ?? [];
+    return unknown.length
+      ? new Refusal({
+          code: "invalid",
+          message: `shop.deliverTo has ${unknown.join(", ")}, and there is no such country. Britain is "GB".`,
+        })
+      : Effect.void;
+  },
   whenLive: (site) =>
     renewTerms(site).pipe(Effect.catchTags({ SqlError: Effect.die, RuleBroken: Effect.die })),
   explainJob: (name) =>

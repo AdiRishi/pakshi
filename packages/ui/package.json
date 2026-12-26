@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit && tsc -p tests && tsc -p showcase"
   },
   "dependencies": {
+    "@repo/addresses": "workspace:*",
     "@repo/definition": "workspace:*",
     "@ui-sdk/core": "catalog:",
     "@ui-sdk/react": "catalog:",

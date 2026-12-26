@@ -1,11 +1,12 @@
+import { partsOfPlace, type Place, readPlace } from "@repo/addresses";
+import { placeForm } from "@repo/addresses/world";
 import { isAddress } from "@repo/email";
-import { Call, Database, Jobs, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, Jobs, staffReader, staffRefusal } from "@repo/module/runtime";
 import { Books, startRefund } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import { missingIn } from "../checkout/answers.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { writeAddress } from "../orders/rows.ts";
 import { tellBuyerJob, type About } from "../orders/tell-buyer.ts";
@@ -88,6 +89,25 @@ export const stepBack = Effect.fn("shop.stepBack")(function* ({
   return null;
 });
 
+/** The address as the post writes it, or a sentence for each part that can't be right. */
+const placeOf = Effect.fnUntraced(function* (typed: Place | null, phone: string | null) {
+  const form = typed && placeForm(typed.country, yield* staffReader);
+  if (!form) return yield* staffRefusal("invalid", forStaff.said("order.address"));
+  const { place, mistakes } = readPlace(form, typed);
+  const problems = partsOfPlace.flatMap((part) => {
+    const message = mistakes[part];
+    if (message === undefined) return [];
+    return [{ field: "address", path: `address.${part}`, label: form.labels[part], message }];
+  });
+  if (!problems.length) {
+    if (form.needsPhone && !phone?.trim())
+      return yield* staffRefusal("invalid", forStaff.said("order.phone"), { fields: ["phone"] });
+    return place;
+  }
+  const says = { lines: problems.map(({ label, message }) => `${label}: ${message}`) };
+  return yield* staffRefusal("invalid", says, { problems });
+});
+
 export const changeBuyer = Effect.fn("shop.changeBuyer")(function* ({
   id,
   name: typed,
@@ -98,20 +118,20 @@ export const changeBuyer = Effect.fn("shop.changeBuyer")(function* ({
   const { sql, payments } = yield* Books;
   const order = yield* placedOrder(id);
   const name = typed.trim();
-  if (!isAddress(email)) return yield* staffRefusal("invalid", forStaff.said("order.email"));
+  if (!isAddress(email))
+    return yield* staffRefusal("invalid", forStaff.said("order.email"), { fields: ["email"] });
   if (address && address.country !== order.address?.country)
     return yield* staffRefusal("invalid", forStaff.said("order.country"));
-  const isAddressed = order.collects || address !== null;
-  const { line1, city, postcode } = address ?? { line1: "", city: "", postcode: "" };
-  if (!isAddressed || missingIn({ name, line1, city, postcode }, address?.country ?? null).length)
-    return yield* staffRefusal("invalid", forStaff.said("order.address"));
+  if (!name)
+    return yield* staffRefusal("invalid", forStaff.said("order.name"), { fields: ["name"] });
+  const place = order.collects ? null : yield* placeOf(address, phone);
   yield* saveOnce([
     yield* onlyIf(id, sql`state = 'paid'`),
     sql`UPDATE shop_orders SET ${sql.update({
       name,
       email,
       phone: phone?.trim() || null,
-      address: address && writeAddress(address),
+      address: place && writeAddress(place),
     })} WHERE id = ${id}`,
     ...writeOrderTerms(sql, { ...order, name, email }),
     // Emails about the money go there too.

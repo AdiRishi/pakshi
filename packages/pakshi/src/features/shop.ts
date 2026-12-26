@@ -68,7 +68,7 @@ export interface Cart {
   /** For what can be bought now, without delivery, which the buyer chooses at checkout. */
   readonly total: Money;
 }
-/** What the buyer left out is an empty text. */
+/** Where an order goes. What the buyer left out is an empty text. */
 export interface Address {
   readonly line1: string;
   readonly line2: string;
@@ -77,6 +77,8 @@ export interface Address {
   readonly postcode: string;
   /** Such as "GB". */
   readonly country: string;
+  /** All of it as the post there writes it, with the name and the country, for a page or a label. */
+  readonly lines: readonly string[];
 }
 export interface Order {
   readonly id: string;

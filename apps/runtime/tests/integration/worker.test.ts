@@ -79,6 +79,24 @@ it("lets nobody through a door who only knows the address", async () => {
   expect((await exports.default.fetch(clock())).status).toBe(404);
 });
 
+it("tells a page what an address needs in one country, on the site and in Studio", async () => {
+  await deploy();
+  const open = async (path: string, ask: typeof asSite) => {
+    const response = await ask(new Request(`https://runtime/pakshi/addresses/${path}`));
+    return response.ok ? response.json() : response.status;
+  };
+  const studio = (request: Request) => exports.default.fetch(request);
+  expect(await open("IN", asSite)).toMatchObject({
+    needs: ["line1", "city", "postcode", "region"],
+    labels: { postcode: "PIN code" },
+    regions: expect.arrayContaining([expect.objectContaining({ code: "MH", name: "Maharashtra" })]),
+  });
+  expect(await open("IN?language=fr", studio)).toMatchObject({
+    labels: { postcode: "Code postal (PIN)" },
+  });
+  expect(await open("UK", asSite)).toBe(404);
+});
+
 it("takes orders only from somebody who can write into the database, and not for long", async () => {
   const guess = () =>
     exports.default.fetch(

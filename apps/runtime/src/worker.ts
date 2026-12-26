@@ -22,6 +22,7 @@ import * as Schema from "effect/Schema";
 import { runBatch, runClock } from "./background.ts";
 import { bindings, type Bindings } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
+import { addressRoute, studioAddressRoute } from "./routes/addresses.ts";
 import { deploymentRoutes, simulationRoutes } from "./routes/deployer.ts";
 import { platformRoutes } from "./routes/platform.ts";
 import { releaseRoute } from "./routes/release.ts";
@@ -57,6 +58,7 @@ const visitorRoutes = Layer.mergeAll(
   paymentRoutes,
   checkoutRoutes,
   noticeRoute,
+  addressRoute,
 );
 const pages = HttpRouter.toWebHandler(
   (bindings.SIMULATED ? Layer.mergeAll(visitorRoutes, pretendRoutes) : visitorRoutes).pipe(
@@ -69,6 +71,7 @@ const previewed = HttpRouter.toWebHandler(
   Layer.mergeAll(
     fileRoutes,
     formRoutes,
+    addressRoute,
     releaseRoute,
     onlyPreviewRoute,
     HttpRouter.add("*", "/*", HttpServerResponse.redirect(onlyPreviewPath, { status: 303 })),
@@ -76,7 +79,7 @@ const previewed = HttpRouter.toWebHandler(
   options,
 );
 const platform = HttpRouter.toWebHandler(platformRoutes.pipe(Layer.provideMerge(base)), options);
-const always = Layer.mergeAll(deploymentRoutes, staffRoutes, studioRoutes);
+const always = Layer.mergeAll(deploymentRoutes, staffRoutes, studioRoutes, studioAddressRoute);
 const own = HttpRouter.toWebHandler(
   (bindings.SIMULATED ? Layer.mergeAll(always, simulationRoutes) : always).pipe(
     Layer.provideMerge(base),

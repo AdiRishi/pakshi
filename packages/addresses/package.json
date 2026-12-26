@@ -1,0 +1,27 @@
+{
+  "name": "@repo/addresses",
+  "private": true,
+  "description": "What an address needs in each country, in what order, and how the post writes it.",
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.js",
+    "./schema": "./dist/schema.js",
+    "./world": "./dist/world.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc",
+    "read-google": "node scripts/read-google.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests && tsc -p scripts"
+  },
+  "dependencies": {
+    "@repo/definition": "workspace:*",
+    "effect": "catalog:"
+  },
+  "devDependencies": {
+    "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

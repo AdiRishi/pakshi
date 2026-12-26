@@ -15,6 +15,7 @@
     "@cloudflare/workers-types": "catalog:",
     "@repo/access": "workspace:*",
     "@repo/accounts": "workspace:*",
+    "@repo/addresses": "workspace:*",
     "@repo/data": "workspace:*",
     "@repo/definition": "workspace:*",
     "@repo/email": "workspace:*",

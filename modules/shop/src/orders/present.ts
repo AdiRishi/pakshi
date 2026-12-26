@@ -1,3 +1,4 @@
+import { readerOf } from "@repo/definition/texts";
 import { wireDate, wireMoney } from "@repo/definition/wire";
 import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -5,7 +6,15 @@ import * as Effect from "effect/Effect";
 import { currentBuyer, isTheirs } from "../cart/owner.ts";
 import type { Order, ShopInput } from "../contract/index.ts";
 import { shopOfSite } from "../site.ts";
-import { findOrders, isPlaced, linesOf, orderById, type LineRow, type OrderRow } from "./rows.ts";
+import {
+  findOrders,
+  isPlaced,
+  linesOf,
+  orderById,
+  presentAddress,
+  type LineRow,
+  type OrderRow,
+} from "./rows.ts";
 
 /** An account with more has a list in Studio. */
 const mostOfMine = 100;
@@ -33,7 +42,7 @@ export const presentOrder = (
       : { code: order.code, amount: wireMoney(order.discount, order.currency) },
   delivery: wireMoney(order.delivery, order.currency),
   total: wireMoney(order.total, order.currency),
-  address: order.address,
+  address: presentAddress(order.address, order.name, readerOf(order.language, {}).locale),
   buyer: { name: order.name ?? "", email: order.email ?? "" },
   accountId: order.account_id,
   trackingUrl: order.sent_at === null ? null : order.tracking_url,

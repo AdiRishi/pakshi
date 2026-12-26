@@ -1,4 +1,6 @@
 import { CurrentAccount, Accounts } from "@repo/accounts";
+import { placeForm } from "@repo/addresses/world";
+import type { Reader } from "@repo/definition/texts";
 import { Database, Site } from "@repo/module/runtime";
 import { goOn, html, leave, show, type Visit } from "@repo/pages";
 import { Books } from "@repo/payments";
@@ -11,7 +13,7 @@ import { isTheirs } from "../cart/owner.ts";
 import { findOrders, type OrderRow } from "../orders/rows.ts";
 import { shopOfSite } from "../site.ts";
 import { forVisitors } from "../texts/index.ts";
-import { check, readTyped, type Mistakes, type Typed } from "./answers.ts";
+import { check, fieldsOf, readTyped, type Mistakes, type Typed, typedFor } from "./answers.ts";
 import { checkoutForm } from "./form.ts";
 import { goToPay } from "./pay.ts";
 import { quoteFor, textOf } from "./quote.ts";
@@ -85,8 +87,20 @@ const look = Effect.fnUntraced(function* (order: OrderRow, owner: string, form: 
   const { deliverTo } = yield* shopOfSite;
   const typed = readTyped(form, yield* knownAbout(order));
   const country = deliverTo.includes(typed.country) ? typed.country : (deliverTo[0] ?? "");
-  return { countries: deliverTo, typed, quote: yield* quoteFor(owner, order, country) };
+  const from = form.get(fieldsOf) ?? order.address?.country ?? country;
+  return {
+    countries: deliverTo,
+    typed: typedFor(country, from, typed),
+    quote: yield* quoteFor(owner, order, country),
+  };
 });
+
+/** Every country that a site can name has one. */
+function placeOf(country: string, reader: Reader) {
+  const form = placeForm(country, reader);
+  if (!form) throw new Error(`The site delivers to ${country}, and there is no such country.`);
+  return form;
+}
 
 const showForm = Effect.fnUntraced(function* (
   visit: Visit,
@@ -105,6 +119,7 @@ const showForm = Effect.fnUntraced(function* (
     quote,
     countries,
     language,
+    place: placeOf(quote.country, language),
     typed,
     mistakes,
     codeProblem: problem && (yield* explainCode(problem, quote.currency, language)),
@@ -130,7 +145,8 @@ export const answerCheckout = Effect.fnUntraced(function* (visit: Visit, form: F
   const seen = yield* look(order, owner, form);
   if (form.get("looks") === "yes" || !seen.quote.things.length)
     return yield* showForm(visit, order, seen);
-  const checked = check(seen.typed, seen.quote, say);
+  const place = placeOf(seen.quote.country, visit.language);
+  const checked = check(seen.typed, seen.quote, place, say);
   if ("mistakes" in checked) return yield* showForm(visit, order, seen, checked);
   if (form.get("seen") !== textOf(seen.quote))
     return yield* showForm(visit, order, seen, { trouble: say("changed") });

@@ -33,6 +33,7 @@ staff ─> Studio ─> Runtime
 | `packages/pakshi-module`    | The npm package `@pakshi/module`, for the authors of extensions, email providers and payment providers.                        |
 | `packages/definition`       | A site's definition as data, the checks for it, and everything else that the site, the Runtime and the commands must agree on. |
 | `packages/kernel`           | What only the Runtime needs to run modules: delivery of jobs, the clock, releases, and what staff should notice.               |
+| `packages/addresses`        | What an address needs in each country, in what order, and how the post writes it. The data is Google's, under CC BY 4.0.       |
 | `packages/fields`           | What the value of a field may be and how it is stored, for collections, accounts and products.                                 |
 | `packages/pages`            | What the pages that Pakshi serves itself have in common, such as sign-in and payment: HTML, forms and colours.                 |
 | `packages/staff-client`     | Asks the Runtime for what staff can do, with the types of every module's calls.                                                |
@@ -82,7 +83,7 @@ staff ─> Studio ─> Runtime
 - A module imports `@repo/module/runtime` for services, `/contract` for its calls and `/site` for fields and collections. `/host` is for whoever runs modules.
 - `packages/pakshi` and `packages/staff-client` know the calls of the modules only by their types, so neither a site nor Studio loads the Runtime's code.
 - `packages/deploy` depends only on `packages/definition`, and `cloud/*` uses it too.
-- `packages/ui` depends only on `packages/definition`. It is the only one that imports ui-sdk.
+- `packages/ui` depends only on `packages/definition` and `packages/addresses`. It is the only one that imports ui-sdk.
 - What a command, Pakshi Cloud or a test asks a Runtime at its own address is one contract, `@repo/definition/deployment-api`. `apps/runtime` answers it. `packages/local` knows it only by its types, because `pakshi/testing` uses that client.
 
 ### Inside a module

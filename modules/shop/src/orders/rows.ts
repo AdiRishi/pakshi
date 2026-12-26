@@ -1,16 +1,23 @@
+import type { Place } from "@repo/addresses";
+import { PlaceSchema } from "@repo/addresses/schema";
+import { addressLines } from "@repo/addresses/world";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { OptionsText } from "../catalogue/options.ts";
-import { Address, type Order } from "../contract/index.ts";
+import type { Order } from "../contract/index.ts";
 
 const Text = Schema.NullOr(Schema.String);
 const Time = Schema.NullOr(Schema.Int);
 
-const AddressText = Schema.fromJsonString(Address);
+const AddressText = Schema.fromJsonString(PlaceSchema);
 export const writeAddress = Schema.encodeSync(AddressText);
+
+/** An address with the lines of a parcel, for somebody who writes countries as `locale` does. */
+export const presentAddress = (place: Place | null, name: string | null, locale: string) =>
+  place && { ...place, lines: addressLines({ ...place, name: name ?? "" }, locale) };
 
 export const OrderRow = Schema.Struct({
   id: Schema.String,

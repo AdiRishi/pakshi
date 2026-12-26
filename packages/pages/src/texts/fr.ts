@@ -6,6 +6,7 @@ export const fr = translation<typeof en>()({
   done: "C'est fait",
   goOn: "Continuer",
   optional: "facultatif",
+  checkAgain: "Merci de vérifier ceci.",
   elsewhere: "Ce formulaire ne peut pas être utilisé ici",
   elsewhereWhy:
     "Il a été envoyé depuis un autre site, ou votre navigateur cache sa provenance. Ouvrez la page sur ce site et réessayez.",
