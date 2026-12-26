@@ -23,7 +23,7 @@ export interface ListAsked {
   readonly orderBy: OrderBy;
   /** What decides the order if nobody chooses one. The newest is first. */
   readonly newest: string;
-  /** Whether the reader may see private fields. A cursor holds the values that a list is sorted by. */
+  /** Whether the reader may see all private fields. A cursor holds the values that a list is sorted by. */
   readonly withPrivate: boolean;
   /** What else makes this list another one than the next, so that a cursor can't change it. */
   readonly list: readonly Json[];
@@ -78,7 +78,7 @@ const orderOf = Effect.fnUntraced(function* (
       return yield* new Refusal({
         code: "invalid",
         message: `${collection.name}.${name} is private, and the order of a list and its nextCursor would tell what it is.`,
-        fix: "Pass withPrivate: true if whoever gets this list may know it.",
+        fix: `If whoever gets this list may know it, read it with site.system.data.${collection.name} and withPrivate: true.`,
         collection: collection.name,
         fields: [name],
       });

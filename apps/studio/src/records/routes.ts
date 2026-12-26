@@ -1,10 +1,11 @@
 import { createRoute } from "@tanstack/react-router";
 import { ClipboardList, Table2 } from "lucide-react";
+import * as z from "zod/mini";
 
-import { readAddress } from "../lists/address.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 import { useWaiting } from "../shell/waiting.ts";
+import { readRecordsAddress } from "./look.ts";
 
 /** Records and forms. Visitors fill in a form, and staff only read what they sent. */
 const root = createRoute({
@@ -27,13 +28,17 @@ const root = createRoute({
 const list = createRoute({
   getParentRoute: () => root,
   path: "/",
-  validateSearch: readAddress,
+  validateSearch: readRecordsAddress,
   component: lazyPage(() => import("./list-page.tsx"), "RecordsPage"),
 });
 
 const create = createRoute({
   getParentRoute: () => root,
   path: "new",
+  /** What it starts with, such as the time in a calendar that somebody pressed on. */
+  validateSearch: z.object({
+    values: z.catch(z.optional(z.record(z.string(), z.json())), undefined),
+  }),
   component: lazyPage(() => import("./record-page.tsx"), "NewRecordPage"),
 });
 

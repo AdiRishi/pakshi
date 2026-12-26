@@ -37,6 +37,7 @@ import { referencesIn } from "../titles/references.ts";
 import { clockOf, titleColumn, titleReader, titlesOf } from "../titles/title.ts";
 import { answersIn } from "./answers.ts";
 import { formEmail, type Notice } from "./notice.ts";
+import { settingsOf, toldAbout } from "./settings.ts";
 
 /** Tells the people in `notify` about one entry of a form. Staff only hear about it if they may read it. */
 export const notifyJob = call("data.notify", {
@@ -45,12 +46,11 @@ export const notifyJob = call("data.notify", {
 });
 
 /** The statement that starts it, for the batch that saves the entry. */
-export const notifyAbout = Effect.fnUntraced(function* (
-  { name, definition }: Collection,
-  id: string,
-) {
+export const notifyAbout = Effect.fnUntraced(function* (collection: Collection, id: string) {
+  const { name } = collection;
   const { release } = yield* Call;
-  if (!definition.notify || !release.definition.email) return [];
+  const to = toldAbout(collection, yield* settingsOf(name));
+  if (!to.length || !release.definition.email) return [];
   return [yield* (yield* Jobs).save(notifyJob, { collection: name, id }, { key: id })];
 });
 
@@ -174,8 +174,10 @@ export const notify = Effect.fn("data.notify")(function* ({
   const { sql } = yield* Database;
   const collections = yield* (yield* Collections).forStaff;
   const form = collections.get(name);
-  const to = form?.definition.notify;
-  if (!form || !to) return;
+  if (!form) return;
+  const settings = yield* settingsOf(name);
+  const to = toldAbout(form, settings);
+  if (!to.length) return;
   const collection = withoutPrivate(form);
   const hasMore = hasPrivate(form.definition.fields);
   const { languages } = (yield* Call).release.definition;
@@ -196,8 +198,11 @@ export const notify = Effect.fn("data.notify")(function* ({
   const notices = yield* noticesWith(true);
   const hasAmounts = Object.values(collection.definition.fields).some(holdsMoney);
   const without = hasAmounts ? yield* noticesWith(false) : notices;
-  const noticesFor = ({ permissions }: StaffReader) =>
-    seesAmounts({ release, staff: permissions && { permissions } }) ? notices : without;
+  const noticesFor = ({ permissions }: StaffReader) => {
+    // Staff who see no amounts could else have them sent to another address of their own.
+    if (permissions === null && settings.notify !== null) return without;
+    return seesAmounts({ release, staff: permissions && { permissions } }) ? notices : without;
+  };
   const replyTo = replyAddress(collection, storedIn(collection, row));
   const { tellStaff } = yield* Email;
   // One wrong address must not keep the others from hearing about it.

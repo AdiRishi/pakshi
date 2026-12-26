@@ -530,7 +530,7 @@ it("lets a visitor name only what is their own", async () => {
     const form = new FormData();
     form.append("petId", petId);
     return site.during(
-      Effect.flatMap(findCollection("claims"), (one) => submit(one, [], form)),
+      Effect.flatMap(findCollection("claims"), (one) => submit(one, [], form, "en")),
       who,
     );
   };

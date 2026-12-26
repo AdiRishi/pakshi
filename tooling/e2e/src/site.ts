@@ -105,6 +105,19 @@ export const site = defineSite({
       },
       indexes: ["status", "visitOn"],
       todo: { status: "Waiting" },
+      views: ["table", { board: "status" }, { calendar: "visitOn" }],
+    }),
+    lessons: records({
+      label: "Music lessons",
+      fields: {
+        child: field.text(),
+        teacher: field.text(),
+        startsAt: field.datetime({ label: "Begins" }),
+        endsAt: field.datetime({ label: "Ends" }),
+      },
+      capacity: { max: 1, per: ["teacher"], during: ["startsAt", "endsAt"] },
+      indexes: ["startsAt"],
+      views: [{ calendar: ["startsAt", "endsAt"] }],
     }),
     clubPlaces: records({
       label: "Club places",
