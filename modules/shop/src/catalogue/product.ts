@@ -8,8 +8,8 @@ import * as Schema from "effect/Schema";
 
 import type { Product } from "../contract/index.ts";
 import { shopOfSite } from "../site.ts";
+import { fits, freeStock } from "../stock/free.ts";
 import { presentCategory } from "./categories.ts";
-import { fits, freeStock } from "./stock.ts";
 
 const Text = Schema.NullOr(Schema.String);
 
