@@ -1,4 +1,5 @@
-import { call, calls, contract, listing, operation, pageOf } from "@repo/module/contract";
+import { call, calls, contract, hook, listing, operation, pageOf } from "@repo/module/contract";
+import { Html } from "@repo/pages/html";
 import * as Schema from "effect/Schema";
 
 const Values = Schema.Record(Schema.String, Schema.Json);
@@ -167,6 +168,28 @@ export const accounts = contract("accounts", {
       output: Schema.Void,
       who: changing,
       thing: "account",
+    }),
+  },
+  hooks: {
+    moved: hook({
+      says: "Somebody signs in who used this browser as a guest. Give them what belonged to the guest, unless it names another address.",
+      input: { guest: Schema.String, account: Schema.String, email: Schema.String },
+      output: Schema.Void,
+    }),
+    erased: hook({
+      says: "A person goes, and their row is still there. Delete what is theirs, or refuse with a sentence for them and for staff.",
+      input: { account: Schema.String },
+      output: Schema.Void,
+    }),
+    section: hook({
+      says: "Somebody looks at their account page. Show what they have here, each part as a `<section>` with a heading.",
+      input: {
+        account: Schema.String,
+        /** The language of the page. */
+        language: Schema.String,
+      },
+      output: Schema.Array(Schema.instanceOf(Html)),
+      reads: true,
     }),
   },
 });

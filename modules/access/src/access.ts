@@ -48,7 +48,5 @@ export class Access extends Context.Service<
     readonly end: (reason: Reason, because: Ending) => Statements<never>;
     /** What an account may open for good, so that nobody sells it to them again. */
     readonly forGood: (accountId: string) => Effect.Effect<Opens, SqlError>;
-    /** Forgets an account, for the batch that deletes it. The site hears nothing. */
-    readonly forget: (accountId: string) => readonly Statement<object>[];
   }
 >()("@repo/access/Access") {}

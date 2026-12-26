@@ -1,4 +1,4 @@
-import { AccountDeletion, accountsModule, signedInLayer } from "@repo/accounts/runtime";
+import { accountsModule, signedInLayer } from "@repo/accounts/runtime";
 import type { CollectionDefinition, SiteDefinition } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
 import { filesLayer, filesModule } from "@repo/files/runtime";
@@ -57,21 +57,11 @@ type Changes<E> = Effect.Effect<readonly Statement<object>[], E, Call>;
 
 /** Starts the module with real accounts. */
 export async function openSite() {
-  const deletion = Layer.effect(
-    AccountDeletion,
-    Effect.map(Access, ({ forget }) =>
-      AccountDeletion.of({
-        prepare: (id) => Effect.succeed(forget(id)),
-        orRefuse: Effect.die,
-      }),
-    ),
-  );
   const site = await openModules({
     definition,
     twice: true,
     modules: [filesModule, accountsModule, accessModule],
-    layer: deletion.pipe(
-      Layer.provideMerge(accessServiceLayer),
+    layer: accessServiceLayer.pipe(
       Layer.provideMerge(signedInLayer),
       Layer.provideMerge(
         Layer.mergeAll(

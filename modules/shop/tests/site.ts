@@ -1,5 +1,6 @@
 import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
+import { accounts } from "@repo/accounts/contract";
 import { publish, saveDraft, unpublish } from "@repo/data";
 import { dataLayer, dataModule } from "@repo/data/runtime";
 import {
@@ -12,7 +13,7 @@ import {
 import { type Json, type WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
-import { Call, Database, type SiteStorage, type Staff } from "@repo/module/runtime";
+import { Call, Database, type SiteStorage, type Staff, tell } from "@repo/module/runtime";
 import { Books, Providers } from "@repo/payments";
 import type { PaymentsCalls } from "@repo/payments/contract";
 import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
@@ -42,7 +43,6 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
 import {
-  accountHooks,
   checkoutRoutes,
   followProducts,
   orderGoods,
@@ -224,12 +224,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       await compareWithBank();
     },
     signIn: (guest: string, id: string) =>
-      during(
-        Effect.gen(function* () {
-          const { batch } = yield* Database;
-          yield* batch(yield* accountHooks.move(guest, { id, email: `${id}@home.example` }));
-        }),
-      ),
+      during(tell(accounts, "moved", { guest, account: id, email: `${id}@home.example` })),
     rows,
     /** Publishes a product as staff do, or changes one. A variant without an ID is new. */
     async publishProduct(

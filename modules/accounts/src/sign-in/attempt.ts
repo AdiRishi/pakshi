@@ -7,7 +7,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
-import type { Statement } from "effect/sql/Statement";
 
 /** How long a code works, and how long somebody can take at Google. */
 export const codeMinutes = 10;
@@ -124,16 +123,9 @@ export const proveAttempt = Effect.fnUntraced(function* (id: string, email: stri
     SET proven = 1, email = ${email}, code = NULL, expires_at = ${expires} WHERE id = ${id}`);
 });
 
-/** Ends an attempt in the batch that signs somebody in. A second batch with the same one fails. */
+/** Ends an attempt. It says whether it was still there, because it is good for one sign-in. */
 export const useAttempt = Effect.fnUntraced(function* (id: string) {
-  const { sql, guard } = yield* Database;
-  const statements: readonly Statement<object>[] = [
-    guard(
-      usedTwice,
-      sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM accounts_sign_ins WHERE id = ${id})`,
-    ),
-    sql`DELETE FROM accounts_sign_ins WHERE id = ${id}`,
-  ];
-  return statements;
+  const { sql } = yield* Database;
+  const ended = yield* sql<object>`DELETE FROM accounts_sign_ins WHERE id = ${id} RETURNING id`;
+  return ended.length > 0;
 });
-export const usedTwice = "accounts sign-in used";

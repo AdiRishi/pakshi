@@ -57,6 +57,19 @@ export const insertGrants = Effect.fnUntraced(function* (
     }`;
 });
 
+/** The site hears nothing, because `account.deleted` says it all. */
+export const forgetGrants = Effect.fnUntraced(function* ({
+  account,
+}: {
+  readonly account: string;
+}) {
+  const { sql, batch } = yield* Database;
+  yield* batch([
+    sql`DELETE FROM access_grants WHERE account_id = ${account}`,
+    sql`DELETE FROM access_told WHERE account_id = ${account}`,
+  ]);
+});
+
 export const accessServiceLayer = Layer.effect(
   Access,
   Effect.gen(function* () {
@@ -96,10 +109,6 @@ export const accessServiceLayer = Layer.effect(
               ),
             ),
         ),
-      forget: (accountId) => [
-        sql`DELETE FROM access_grants WHERE account_id = ${accountId}`,
-        sql`DELETE FROM access_told WHERE account_id = ${accountId}`,
-      ],
     });
   }),
 );

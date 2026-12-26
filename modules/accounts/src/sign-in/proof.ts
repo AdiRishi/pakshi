@@ -1,25 +1,13 @@
 import { isNothing, needsValue, storedOr, type Stored } from "@repo/fields";
-import type { Files } from "@repo/files";
-import { Call, Database, Events, type Refusal, type RuleBroken } from "@repo/module/runtime";
-import type { NewCookie } from "@repo/pages";
+import { Call, Database, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import type { SqlError } from "effect/sql/SqlError";
 
+import { accounts } from "../contract/index.ts";
 import { accountFields, isAsked, type AccountFields } from "../fields/kinds.ts";
-import { GuestMoves } from "../hooks.ts";
-import { accountSettings, findPersonByEmail, type PersonRow } from "../people/rows.ts";
+import { accountSettings, findPersonByEmail } from "../people/rows.ts";
 import { startSession } from "../sessions/sessions.ts";
-import { noAttempt, proveAttempt, useAttempt, usedTwice } from "./attempt.ts";
-import { joinedTwice, letIn, type SomebodyThere } from "./let-in.ts";
-
-/** What follows once somebody has shown that an address is theirs. */
-type Next =
-  | { readonly is: "signed_in"; readonly cookies: readonly NewCookie[] }
-  /** The site wants to know more about them first. */
-  | { readonly is: "details" }
-  | { readonly is: "not_invited" }
-  /** This attempt can't go on, so they start again. */
-  | { readonly is: "over" };
+import { noAttempt, proveAttempt, useAttempt } from "./attempt.ts";
+import { letIn, type SomebodyThere } from "./let-in.ts";
 
 /** The fields that somebody has to fill in before they can go on. */
 export const missingFields = (fields: AccountFields, stored: Stored): AccountFields =>
@@ -35,55 +23,32 @@ interface Proven extends SomebodyThere {
   readonly attemptId: string;
 }
 
-/** Signs in with everything that belongs to it: a new account, and what the guest had before. */
-const enter = Effect.fnUntraced(function* (
-  proven: Proven,
-  person: PersonRow | null,
-  given: Stored,
-) {
-  const { batch } = yield* Database;
-  const guest = (yield* Call).visitor?.guest ?? null;
-  const { id, statements } = yield* letIn(proven, person, given);
-  const session = yield* startSession(id);
-  yield* batch([
-    ...(yield* useAttempt(proven.attemptId)),
-    ...statements,
-    ...session.statements,
-    ...(guest === null ? [] : yield* (yield* GuestMoves).move(guest, { id, email: proven.email })),
-  ]);
-  const next: Next = { is: "signed_in", cookies: [session.cookie, noAttempt] };
-  return next;
-});
-
-/** Goes on with them. `given` is what they filled in for an account that is new. */
+/**
+ * Signs them in, or says why not yet: the site wants to know more about them first, it is only for
+ * people who were invited, or this attempt is over and they start again. `given` is what they filled
+ * in for an account that is new. Whoever used this browser as a guest keeps what they had.
+ */
 export const continueAs = Effect.fnUntraced(function* (proven: Proven, given: Stored = {}) {
   const { attemptId, email } = proven;
   const { join } = yield* accountSettings;
-  const fields = accountFields((yield* Call).release.definition);
-  const step = Effect.gen(function* (): Effect.gen.Return<
-    Next,
-    Refusal | RuleBroken | SqlError,
-    Database | Call | Events | Files | GuestMoves
-  > {
-    const person = yield* findPersonByEmail(email);
-    // They have proven that it is their own address, so this tells them nothing about others.
-    if (!person?.may_sign_in && join === "invited") return { is: "not_invited" };
-    if (Object.keys(missingFields(fields, person?.fields ?? given)).length) {
-      yield* proveAttempt(attemptId, email);
-      return { is: "details" };
-    }
-    return yield* enter(proven, person, given);
-  });
-  const again = (broken: RuleBroken) => {
-    // The same address in another window was faster. The second time finds that account.
-    if (broken.rule === "accounts.email" || broken.rule === joinedTwice) return step;
-    // The attempt was used already, or the account was deleted in this moment.
-    if (broken.rule === usedTwice || broken.kind === "foreign")
-      return Effect.succeed<Next>({ is: "over" });
-    return Effect.die(broken);
-  };
-  return yield* step.pipe(
-    Effect.catchTag("RuleBroken", again),
-    Effect.catchTags({ RuleBroken: Effect.die, SqlError: Effect.die }),
+  const { release, visitor } = yield* Call;
+  const fields = accountFields(release.definition);
+  const guest = visitor?.guest ?? null;
+  const { transaction } = yield* Database;
+  return yield* transaction(
+    Effect.gen(function* () {
+      const person = yield* findPersonByEmail(email);
+      // They have proven that it is their own address, so this tells them nothing about others.
+      if (!person?.may_sign_in && join === "invited") return { is: "not_invited" } as const;
+      if (Object.keys(missingFields(fields, person?.fields ?? given)).length) {
+        yield* proveAttempt(attemptId, email);
+        return { is: "details" } as const;
+      }
+      if (!(yield* useAttempt(attemptId))) return { is: "over" } as const;
+      const account = yield* letIn(proven, person, given);
+      const session = yield* startSession(account);
+      if (guest !== null) yield* tell(accounts, "moved", { guest, account, email });
+      return { is: "signed_in", cookies: [session, noAttempt] } as const;
+    }),
   );
 });

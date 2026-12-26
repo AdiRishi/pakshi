@@ -2,7 +2,7 @@ import { labelOf } from "@repo/definition";
 import { type Reader, write } from "@repo/definition/texts";
 import { languageName } from "@repo/definition/values";
 import { textIn as writtenIn, type Reason, type Stored } from "@repo/fields";
-import { Call } from "@repo/module/runtime";
+import { Call, tell } from "@repo/module/runtime";
 import {
   button,
   form as formTo,
@@ -19,6 +19,7 @@ import {
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { accounts } from "../contract/index.ts";
 import { askFor, errorOf, hasFiles, readAnswers, withLimits } from "../fields/asking.ts";
 import {
   aboutFields,
@@ -30,7 +31,6 @@ import {
   type AccountFields,
 } from "../fields/kinds.ts";
 import { readAnswered, type Faults } from "../fields/values.ts";
-import { AccountSections } from "../hooks.ts";
 import { savePerson } from "../people/change.ts";
 import { deleteAccount } from "../people/delete.ts";
 import { findSignedIn, type SignedInRow } from "../people/rows.ts";
@@ -154,7 +154,9 @@ const showAccount = Effect.fnUntraced(function* (
   const say = forVisitors.in(language);
   const parts = formParts(language);
   const { fields, shown, timeZone, languages } = yield* askedFields;
-  const others = yield* (yield* AccountSections).show(id, visit);
+  const others = yield* Effect.orDie(
+    tell(accounts, "section", { account: id, language: language.tag }),
+  );
   const isWrong = faults.size > 0;
   const body = html`<p class="lead">${inBold(say("signedInAs", { email }), email)}</p>
     ${visit.url.searchParams.has("saved") && !isWrong && notice(say("saved"))}

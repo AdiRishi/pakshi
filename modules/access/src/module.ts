@@ -1,8 +1,10 @@
-import { Call, defineModule, doing, Refusal } from "@repo/module/runtime";
+import { accounts } from "@repo/accounts/contract";
+import { answerTo, Call, defineModule, doing, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { end, give, has, list } from "./calls.ts";
 import { access } from "./contract/index.ts";
+import { forgetGrants } from "./grants.ts";
 import { listHolders } from "./holders.ts";
 import { migrations } from "./tables.ts";
 import { accessThing } from "./thing.ts";
@@ -37,8 +39,9 @@ export const accessModule = defineModule(access, {
     doing(compareJob, ({ accountId }) => compare(accountId)),
     doing(compareExpiredJob, () => compareExpired),
   ],
-  schedules: ({ accounts }) =>
-    accounts
+  answers: [answerTo(accounts, "erased", forgetGrants)],
+  schedules: ({ accounts: hasAccounts }) =>
+    hasAccounts
       ? [
           {
             name: compareExpiredJob._tag,

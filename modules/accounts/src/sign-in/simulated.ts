@@ -7,10 +7,14 @@ import { letIn } from "./let-in.ts";
 
 /** For tests: signs in without a code, and gives the value of the browser's cookie. */
 export const simulatedSession = Effect.fnUntraced(function* (accountId: string) {
-  const account = yield* findAccount(accountId);
-  if (!account) return yield* noAccount(accountId);
-  const { statements } = yield* letIn(account, account, {});
-  const session = yield* startSession(accountId);
-  yield* (yield* Database).batch([...statements, ...session.statements]);
-  return session.cookie.value;
+  const { transaction } = yield* Database;
+  const { value } = yield* transaction(
+    Effect.gen(function* () {
+      const account = yield* findAccount(accountId);
+      if (!account) return yield* noAccount(accountId);
+      yield* letIn(account, account, {});
+      return yield* startSession(accountId);
+    }),
+  );
+  return value;
 });

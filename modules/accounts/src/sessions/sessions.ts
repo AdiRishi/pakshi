@@ -6,7 +6,6 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
-import type { Statement } from "effect/sql/Statement";
 
 const day = 86_400_000;
 /** Somebody who comes back within this time stays signed in. */
@@ -78,20 +77,15 @@ export const sessionCondition = Effect.gen(function* () {
 
 /** Signs in with a secret that nobody else can know, and ends the session that this browser had. */
 export const startSession = Effect.fnUntraced(function* (accountId: string) {
-  const { sql } = yield* Database;
+  const { sql, batch } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const secret = newSecret();
-  const statements: readonly Statement<object>[] = [
+  yield* batch([
     sql`DELETE FROM accounts_sessions WHERE id = ${yield* currentId}`,
     sql`INSERT INTO accounts_sessions (id, account_id, signed_in_at, expires_at)
       VALUES (${yield* sessionIdOf(secret)}, ${accountId}, ${now}, ${now + lifetime})`,
-  ];
-  const cookie = {
-    kept: "session",
-    value: secret,
-    seconds: cookieSeconds,
-  } as const satisfies NewCookie;
-  return { statements, cookie };
+  ]);
+  return { kept: "session", value: secret, seconds: cookieSeconds } satisfies NewCookie;
 });
 
 export const noSession: NewCookie = { kept: "session", value: null, seconds: 0 };

@@ -11,23 +11,21 @@ import {
 } from "@repo/email/runtime";
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import type { Answer } from "@repo/module/host";
-import { Database, Settings, type Visitor } from "@repo/module/runtime";
+import { answerTo, Database, type Module, Settings, type Visitor } from "@repo/module/runtime";
 import { html } from "@repo/pages";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
+import type { Statement } from "effect/sql/Statement";
 
+import { accounts } from "../src/contract/index.ts";
 import { CurrentAccount } from "../src/index.ts";
 import {
-  AccountDeletion,
-  AccountSections,
-  GuestMoves,
   accountPages,
   accountsModule,
   linkForAccount,
@@ -88,12 +86,27 @@ const refusing = (code: string) =>
     send: () => Promise.reject(Object.assign(new Error("No."), { code })),
   });
 
-/**
- * Starts the module. A cart stands for the other modules: it moves when a guest signs in, and goes
- * with the account.
- */
+const onCarts = (change: (sql: Database["Service"]["sql"]) => Statement<object>) =>
+  Effect.asVoid(Effect.flatMap(Database, ({ sql }) => change(sql)));
+
+/** It stands for the other modules: a cart moves when a guest signs in, and goes with the account. */
+const cartsModule: Module<Database> = {
+  id: "carts",
+  migrations: [["CREATE TABLE carts (owner TEXT NOT NULL) STRICT"]],
+  answers: [
+    answerTo(accounts, "moved", ({ guest, account }) =>
+      onCarts((sql) => sql`UPDATE carts SET owner = ${account} WHERE owner = ${guest}`),
+    ),
+    answerTo(accounts, "erased", ({ account }) =>
+      onCarts((sql) => sql`DELETE FROM carts WHERE owner = ${account}`),
+    ),
+    answerTo(accounts, "section", () => Effect.succeed([html`<section>Payments</section>`])),
+  ],
+};
+
+/** Starts the module. */
 export async function openSite({
-  accounts,
+  accounts: settings,
   timeZone = "Asia/Kolkata",
   pages: ownPages = {},
   languages = ["en-GB", "fr"],
@@ -102,38 +115,19 @@ export async function openSite({
   refusesEmails,
   beforeSending,
 }: Options = {}) {
-  const carts = Layer.effectContext(
-    Effect.map(Database, ({ sql }) =>
-      Context.empty().pipe(
-        Context.add(GuestMoves, {
-          move: (guest, { id }) =>
-            Effect.succeed([sql`UPDATE carts SET owner = ${id} WHERE owner = ${guest}`]),
-        }),
-        Context.add(AccountDeletion, {
-          orRefuse: Effect.die,
-          prepare: (accountId) =>
-            Effect.succeed([sql`DELETE FROM carts WHERE owner = ${accountId}`]),
-        }),
-        Context.add(AccountSections, {
-          show: () => Effect.succeed([html`<section>Payments</section>`]),
-        }),
-      ),
-    ),
-  );
   const site = await openModules({
-    definition: definitionWith(accounts, { timeZone, pages: ownPages, languages, texts }),
+    definition: definitionWith(settings, { timeZone, pages: ownPages, languages, texts }),
     address: "https://school.example",
     modules: [
       emailModule<never>(() => []),
       filesModule,
       accountsModule,
       { id: "email-simulation", migrations: simulatedEmailMigrations },
-      { id: "carts", migrations: [["CREATE TABLE carts (owner TEXT NOT NULL) STRICT"]] },
+      cartsModule,
     ],
     ...(beforeSending && { beforeSending }),
     ...(refusesEmails !== undefined && { onFailedJob: () => undefined }),
-    layer: carts.pipe(
-      Layer.provideMerge(signedInLayer),
+    layer: signedInLayer.pipe(
       Layer.provideMerge(
         Layer.mergeAll(
           emailServiceLayer.pipe(

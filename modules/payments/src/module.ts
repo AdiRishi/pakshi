@@ -1,11 +1,13 @@
 import type { Access } from "@repo/access";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
+import { accounts } from "@repo/accounts/contract";
 import type { Records } from "@repo/data";
 import { type SiteDefinition } from "@repo/definition";
 import { checkProviders } from "@repo/definition/check";
 import type { Email } from "@repo/email";
 import { calls } from "@repo/module/contract";
 import {
+  answerTo,
   type Call,
   Database,
   type Events,
@@ -19,6 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
+import { closeBooks, moveBooks, showBooks } from "./accounts.ts";
 import { Books } from "./books/books.ts";
 import { migrations } from "./books/tables.ts";
 import { PaymentsCalls } from "./contract/index.ts";
@@ -100,7 +103,7 @@ const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefi
 /** `find` describes the providers, because they are other modules. */
 export const paymentsModule = (
   find: FindProvider,
-): Module<Books | Database | Providers | Site> => ({
+): Module<Books | Database | Jobs | Providers | Site> => ({
   id: "payments",
   migrations,
   // Pakshi makes these secrets again when a release goes live.
@@ -109,6 +112,11 @@ export const paymentsModule = (
   staff: PaymentsStaffCalls,
   things: { payment: paymentThing, subscription: subscriptionThing },
   jobs: PaymentsJobs,
+  answers: [
+    answerTo(accounts, "moved", moveBooks),
+    answerTo(accounts, "erased", closeBooks),
+    answerTo(accounts, "section", showBooks),
+  ],
   emails: paymentEmails,
   prepare: Effect.fn("payments.prepare")(function* (site) {
     const unknown = providersIn(site).find((name) => find(site, name) === null);
