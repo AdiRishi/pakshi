@@ -90,7 +90,9 @@ export const present = Effect.fnUntraced(function* (
             ]
           : [],
       ),
-      { byRight },
+      // A public transcript can need the date of a private recording. Its address never
+      // leaves here, so don't sign it for a guest and give their browser a cookie.
+      { byRight: byRight || (isContent(definition) && !shown.withPrivate) },
     );
   const [theirs, given] = [yield* findFor(true), yield* findFor(false)];
 

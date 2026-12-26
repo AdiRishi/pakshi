@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 
 import {
   advanceTo,
+  askAsSite,
   onSite,
   openAsColleague,
   openAsOwner,
@@ -456,4 +457,32 @@ it("takes no file onto a page that a record or a private field has", async () =>
     ).rejects.toMatchObject({ code: "invalid" });
   }
   expect((await olga.call("media.list", wanted)).items).toEqual([]);
+});
+
+it("reading an article leaves no guest cookie for its private attachment", async () => {
+  await openSite(newspaper);
+  const owner = await openAsOwner();
+  const { id } = await uploadPdf(owner, "notes.pdf");
+  const draft = await save(owner, "birds", { title: "Birds", scan: { $stored: { id } } });
+  await owner.call("content.publish", {
+    ...nameOf("birds"),
+    languages: ["en"],
+    revision: draft.revision,
+  });
+  const response = await askAsSite(
+    "data.get",
+    {
+      collection: "articles",
+      by: { id: "birds" },
+      language: "en",
+      include: [],
+      withPrivate: false,
+    },
+    null,
+    { guest: "reader" },
+  );
+  const { ok } = await response.json<{ ok: Json }>();
+  expect(ok).toMatchObject({ title: "Birds" });
+  expect(ok).not.toHaveProperty("scan");
+  expect(response.headers.has("Pakshi-Remember-Guest")).toBe(false);
 });
