@@ -73,6 +73,8 @@ interface Values {
   by: PricedBy;
   steps: readonly Step[];
   gramsWithout: number | null;
+  /** As somebody types them, with commas between them. */
+  notFor: string;
   freeFrom: number | null;
 }
 
@@ -123,6 +125,7 @@ function DeliveryForm({ shop, zones, delivery }: DeliveryFormProps) {
       steps: delivery ? stepsOf(delivery.price) : [firstStep()],
       gramsWithout: delivery?.price.by === "weight" ? delivery.price.gramsWithout : null,
       freeFrom: delivery?.freeFrom?.$money[0] ?? null,
+      notFor: delivery?.notFor.join(", ") ?? "",
     },
     required: ({ by }) => (by === "weight" ? ["gramsWithout"] : []),
     check: ({ how, name, goesTo, by, steps }) => ({
@@ -140,7 +143,7 @@ function DeliveryForm({ shop, zones, delivery }: DeliveryFormProps) {
         }),
       ),
     }),
-    save: async ({ how, name, help, goesTo, notTo, by, steps, gramsWithout, freeFrom }) => {
+    save: async ({ how, name, help, goesTo, notTo, by, steps, gramsWithout, freeFrom, notFor }) => {
       await api.call("shop.save_delivery", {
         id,
         name: withoutEmpty(name),
@@ -151,6 +154,7 @@ function DeliveryForm({ shop, zones, delivery }: DeliveryFormProps) {
         price: priceOf(by, steps, gramsWithout ?? 0, currency),
         freeFrom:
           isAlwaysFree({ by, steps }) || freeFrom === null ? null : wireMoney(freeFrom, currency),
+        notFor: how === "collect" ? [] : notFor.split(","),
       });
       await refreshShopAndMoney(client);
     },
@@ -232,6 +236,9 @@ function DeliveryForm({ shop, zones, delivery }: DeliveryFormProps) {
               choices={exceptions}
               {...form.field("notTo")}
             />
+          )}
+          {!collects && (
+            <TextField label={text.notFor} hint={text.notForHint} {...form.field("notFor")} />
           )}
           <RadioField
             label={text.pricedBy}
