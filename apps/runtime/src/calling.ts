@@ -2,7 +2,15 @@ import type { DurableObjectState } from "@cloudflare/workers-types";
 import { tokenIn } from "@repo/accounts/runtime";
 import type { PressedBy } from "@repo/definition";
 import { findRelease, nameRelease } from "@repo/kernel";
-import { Call, type Database, type Release, type Staff, type Visitor } from "@repo/module/runtime";
+import {
+  Call,
+  CurrentWork,
+  type Database,
+  note,
+  type Release,
+  type Staff,
+  type Visitor,
+} from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -82,6 +90,7 @@ export const calling = <A, E, R>(
   Effect.gen(function* () {
     const { context, release: asked, onlyReads } = yield* Host;
     const release = yield* readRelease(asked ?? "live");
+    yield* note({ release: release.number });
     const later: Effect.Effect<void>[] = [];
     const call = {
       release,
@@ -97,12 +106,11 @@ export const calling = <A, E, R>(
     };
     const result = yield* work.pipe(
       Effect.provideService(Call, { ...call, after: (next) => void later.push(next) }),
-      Effect.annotateLogs({ release: release.number }),
     );
     const runLater = Effect.gen(function* () {
       // This work can leave some of its own, such as an email that it saves.
       while (later.length) yield* Effect.all(later.splice(0), { discard: true, concurrency: 4 });
-    });
+    }).pipe(Effect.provideService(CurrentWork, yield* CurrentWork));
     // A test looks at the result at once, so nothing may still be on its way.
     if ((yield* Bindings).SIMULATED) yield* runLater;
     else if (later.length) {

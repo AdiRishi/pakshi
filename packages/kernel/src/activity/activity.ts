@@ -21,12 +21,15 @@ export const activityModule = defineModule(activity, {
     [
       /* "number" is the order in which it happened, also within one millisecond. "did" names the
          sentence about it, and "by_button" the button whose code did it. "needs" is
-         a list of what somebody must have to read the name and the changes. */
+         a list of what somebody must have to read the name and the changes. "address" is that of
+         somebody who got an email, so that an erase of it finds the line, and "from_id" the record on
+         which they pressed a button for that. */
       `CREATE TABLE pakshi_activity (
         number INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, staff_id TEXT, staff_name TEXT,
         operation TEXT NOT NULL, did TEXT NOT NULL, note TEXT, by_button TEXT,
         kind TEXT, collection TEXT, thing_id TEXT,
-        thing_name TEXT, needs TEXT, account_id TEXT, changes TEXT NOT NULL,
+        thing_name TEXT, needs TEXT, account_id TEXT, address TEXT,
+        from_collection TEXT, from_id TEXT, changes TEXT NOT NULL,
         has_failed INTEGER NOT NULL, together TEXT) STRICT`,
       `CREATE INDEX pakshi_activity_at ON pakshi_activity (at)`,
       `CREATE INDEX pakshi_activity_by ON pakshi_activity (staff_id, number)`,
@@ -35,8 +38,27 @@ export const activityModule = defineModule(activity, {
         WHERE together IS NOT NULL`,
       `CREATE INDEX pakshi_activity_account ON pakshi_activity (account_id)
         WHERE account_id IS NOT NULL`,
+      `CREATE INDEX pakshi_activity_address ON pakshi_activity (address) WHERE address IS NOT NULL`,
+      `CREATE INDEX pakshi_activity_from ON pakshi_activity (from_id) WHERE from_id IS NOT NULL`,
+
+      /* What somebody does to many at once, for a day. The items are those that they chose, in the
+         order of the list, each with the version that it had then. */
+      `CREATE TABLE pakshi_work (
+        id TEXT PRIMARY KEY, staff_id TEXT NOT NULL, operation TEXT NOT NULL, input TEXT NOT NULL,
+        began_at INTEGER NOT NULL, added INTEGER NOT NULL DEFAULT 0,
+        code_session TEXT, code_until INTEGER) STRICT`,
+      `CREATE INDEX pakshi_work_by ON pakshi_work (staff_id)`,
+      `CREATE TABLE pakshi_work_items (
+        number INTEGER PRIMARY KEY,
+        work_id TEXT NOT NULL REFERENCES pakshi_work (id) ON DELETE CASCADE, thing_id TEXT NOT NULL,
+        version TEXT, is_listed INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting',
+        done_by TEXT, name TEXT, message TEXT,
+        is_halfway INTEGER NOT NULL DEFAULT 0) STRICT`,
+      `CREATE INDEX pakshi_work_items_state ON pakshi_work_items (work_id, state)`,
+      `CREATE INDEX pakshi_work_items_named ON pakshi_work_items (thing_id) WHERE message IS NOT NULL`,
     ],
   ],
+  backup: { without: ["pakshi_work", "pakshi_work_items"] },
   handlers: { list: listActivity },
   jobs: [doing(forgetJob, () => forgetOld)],
   schedules: ({ timeZone }) => [

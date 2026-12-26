@@ -54,6 +54,37 @@ export const Collection = Schema.Struct({
   notify: optional(Schema.Union([Schema.Literal("staff"), Names])),
 });
 
+/** One text for every language, or one for each. */
+export const MenuLabel = Schema.Union([Schema.String, Schema.Record(Name, Schema.String)]);
+const menuPage = {
+  /** A collection made with `single()` that has a path. */
+  page: Name,
+  /** Without it, the title of the page. */
+  label: optional(MenuLabel),
+};
+const menuPath = {
+  /** As in "/$language/news". */
+  path: Path,
+  label: MenuLabel,
+};
+/** A menu has two levels. `checkMenus` refuses a third one with a sentence that says so. */
+const tooDeep = { items: optional(Schema.Array(AnyJson)) };
+export const MenuLinkDefinition = Schema.Union([
+  Schema.Struct({ ...menuPage, ...tooDeep }),
+  Schema.Struct({ ...menuPath, ...tooDeep }),
+]);
+const below = optional(Schema.Array(MenuLinkDefinition));
+export const MenuEntryDefinition = Schema.Union([
+  Schema.Struct({ ...menuPage, items: below }),
+  Schema.Struct({ ...menuPath, items: below }),
+  Schema.Struct({ label: MenuLabel, items: Schema.Array(MenuLinkDefinition) }),
+]);
+const Menu = Schema.Struct({
+  label: Name,
+  /** What is in it until staff change it for the first time. */
+  default: optional(Schema.Array(MenuEntryDefinition)),
+});
+
 const Needs = Schema.Union([
   Schema.Literal("any staff"),
   PermissionSchema,
@@ -173,6 +204,7 @@ export const SiteDefinitionSchema = Schema.Struct({
   ),
   shop: optional(Schema.Struct({ deliverTo: Names, path: optional(Path), fields: FieldsSchema })),
   search: optional(Schema.Record(Name, Names)),
+  menus: optional(Schema.Record(Name, Menu)),
   pages: Schema.Struct({
     signIn: optional(Path),
     /** Where somebody starts who signs in without coming from a page of the site. */

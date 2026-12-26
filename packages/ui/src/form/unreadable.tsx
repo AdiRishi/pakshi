@@ -12,6 +12,10 @@ interface UnreadableProps {
 
 /** Whether somebody has tried to send the form around it. */
 export const TriedContext = createContext(false);
+/** Tells the form around it that a file is on its way, until the function that this returns runs. */
+export const ReceivingContext = createContext<(() => () => void) | null>(null);
+/** Whether one is on its way into the form around it, which then can't be sent yet. */
+export const IsReceivingContext = createContext(false);
 /** Tells the field around it that it has a mistake, until the function that this returns runs. */
 export const MistakeContext = createContext<(() => () => void) | null>(null);
 

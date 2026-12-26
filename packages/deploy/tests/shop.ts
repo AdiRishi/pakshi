@@ -32,6 +32,8 @@ import {
   openToBackUp,
   openLiveRuntime,
   planDeployment,
+  readFailures,
+  readRequest,
   removeDomain,
   restoreSite,
   rewindSite,
@@ -116,6 +118,7 @@ type Command =
   | "destroy"
   | SiteBuild
   | { readonly backUpTo: string }
+  | { readonly rewindTo: Date }
   | { readonly restoreFrom: string; readonly build: SiteBuild };
 
 /** The site "shop" in an account, and what its owner can do with it. */
@@ -163,6 +166,11 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
   const workOf = (command: Command) => {
     if (command === "destroy") return destroy;
     if ("backUpTo" in command) return backUpTo(command.backUpTo).pipe(Effect.asVoid, Effect.orDie);
+    if ("rewindTo" in command)
+      return rewindSite(name, { at: command.rewindTo, bookmark: null }).pipe(
+        Effect.asVoid,
+        Effect.orDie,
+      );
     if ("restoreFrom" in command)
       return restoreFrom(command.restoreFrom, command.build).pipe(Effect.asVoid, Effect.orDie);
     return deploy(command, "new").pipe(Effect.asVoid, Effect.orDie);
@@ -175,7 +183,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
     account,
     backUp: (folder: string) => run(backUpTo(folder)),
     restore: (folder: string, build: SiteBuild) => run(restoreFrom(folder, build)),
-    rewind: (at: Date) => run(rewindSite(name, { at, bookmark: null })),
+    rewind: (at: Date, bookmark: string | null = null) => run(rewindSite(name, { at, bookmark })),
     plan: (build: SiteBuild) => run(deployment(build)),
     /** The name that a version of the Runtime has in the site's object. */
     runtimeVersion: (runtime: string) => runtimeOf(runtime).version,
@@ -213,6 +221,8 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
       return result;
     },
     rollBack: (release: number | null = null) => run(rollBack(name, release)),
+    failures: (most = 20) => run(readFailures(name, most)),
+    requestLines: (id: string) => run(readRequest(name, id)),
     setSecret: async (secret: string, value: string, ofSite: readonly string[] = []) => {
       await run(setSecret(name, { name: secret, value: Redacted.make(value) }, ofSite));
     },

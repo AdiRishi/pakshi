@@ -243,6 +243,42 @@ it("publishes what it imports with its own date, and leads old addresses to it",
   expect(heard).toEqual([]);
 });
 
+it("leaves the old addresses alone that staff have added, changed or deleted", async () => {
+  await run("authors", "authors", "--publish");
+  const write = (name: string, title: string) =>
+    writeEntry(`old/${name}`, { fields: article(title), oldAddresses: [`/${name}.html`] });
+  await writeEntry("news/other", { fields: article("Other") });
+  await run("news", "news");
+  const other = { collection: "news", id: (await find("Other")).id, language: "en" };
+  const save = (path: string, was: string | null = null) =>
+    staff.call("old_addresses.save", { path, was, to: other });
+  await save("/added.html");
+  await folder.write("old/pictures/harbour.png", pixel);
+  for (const name of ["added", "changed", "deleted", "same"]) await write(name, `First ${name}`);
+  await run("news", "old", "--publish");
+  await save("/changed.html", "/changed.html");
+  await staff.call("old_addresses.delete", { path: "/deleted.html" });
+
+  for (const name of ["added", "changed", "deleted", "same"]) await write(name, `Second ${name}`);
+  await writeEntry("old/twin", { fields: article("Twin"), oldAddresses: ["/Same.html"] });
+  const { changed, remarks } = await run("news", "old", "--publish");
+  expect(changed).toEqual(["added", "changed", "deleted", "same"]);
+  expect(remarks).toEqual([
+    "twin.json: /Same.html is left out, because only the capitals tell it from /same.html in same.json.",
+    "Staff lead the old address /added.html to something else, so it stays as it is.",
+    "Staff lead the old address /changed.html to something else, so it stays as it is.",
+    "Staff have deleted the old address /deleted.html, so it stays deleted.",
+  ]);
+  const { items } = await staff.call("old_addresses.list", {
+    search: null,
+    cursor: null,
+    show: "staff",
+  });
+  expect(items.map(({ path }) => path).toSorted()).toEqual(["/added.html", "/changed.html"]);
+  expect(await findMoved("/deleted.html")).toBeNull();
+  expect(await findMoved("/same.html")).toBe("/en/news/first-same");
+});
+
 it("gives each entry its own address, and the one that a file names to that entry", async () => {
   await run("authors", "authors");
   const names = Array.from({ length: 60 }, (_, index) => `gale-${index + 10}`);

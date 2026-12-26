@@ -10,6 +10,7 @@ it.each([
   ["1,250.50", 125_050],
   ["1.250,50", 125_050],
   ["1,250,000", 125_000_000],
+  ["١٬٢٥٠٫٥٠", 125_050],
 ])("reads %s as people mean it", (text, units) => {
   expect(readDecimal(text, 2)?.units).toBe(units);
 });

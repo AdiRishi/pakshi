@@ -67,6 +67,11 @@ export interface Module<Services = never> {
     live: SiteDefinition,
     next: SiteDefinition,
   ) => Effect.Effect<readonly UnusedValues[], never, Services>;
+  /** What else somebody should know before the next one goes online, each as a sentence. */
+  readonly remarks?: (
+    live: SiteDefinition,
+    next: SiteDefinition,
+  ) => Effect.Effect<readonly string[], never, Services>;
   /**
    * Statements that are saved together with the switch to a release, also to an earlier one. For what
    * must be true from its first moment. `whenLive` is for the rest.

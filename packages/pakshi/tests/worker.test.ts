@@ -54,6 +54,16 @@ it("sends a visitor who isn't signed in to the sign-in page, and back to where t
   );
 });
 
+it("sends a visitor to the page that says why while the site's records are being restored", async () => {
+  const site = makeSite();
+  const refused = { _tag: "Refusal", code: "closed", message: "The site is closed." } as const;
+  const { visit } = openSite(site, { answer: () => ({ refused }) });
+  const redirect = await visit(() => site.data.notes.count()).catch((thrown: Response) => thrown);
+  expect(redirect instanceof Response && redirect.headers.get("Location")).toBe(
+    "https://saanjh.example/pakshi/closed",
+  );
+});
+
 it("leads the browser out of the site's own pages, to one of Pakshi's", async () => {
   const answers = new Map([
     ["/pay", { href: "/pakshi/pay/1", statusCode: 307, isSerializedRedirect: true }],
@@ -194,14 +204,17 @@ it("leaves the sitemap to Pakshi unless the site has its own", async () => {
 });
 
 it("sends an address with a slash at the end on once, and for good", async () => {
+  const led: string[] = ["/2016/storm", "/visit", "/robots.txt"];
   const { open } = openSite(makeSite(), {
-    answer: ({ input }) => (JSON.stringify(input).includes("/2016/storm") ? "/news/storm" : null),
-    // As TanStack Router does.
-    pages: async ({ url }) =>
-      new Response(null, {
-        status: 307,
-        headers: { Location: new URL(url).pathname.slice(0, -1) },
-      }),
+    answer: ({ input }) =>
+      led.some((path) => JSON.stringify(input).includes(path)) ? "/news/storm" : null,
+    // As TanStack Router does, on a site that has "/news" and "/visit".
+    pages: async ({ url }) => {
+      const { pathname } = new URL(url);
+      if (pathname.endsWith("/"))
+        return new Response(null, { status: 307, headers: { Location: pathname.slice(0, -1) } });
+      return new Response("", { status: ["/news", "/visit"].includes(pathname) ? 200 : 404 });
+    },
   });
   const follow = async (path: string) => {
     const { status, headers } = await open(path);
@@ -209,4 +222,7 @@ it("sends an address with a slash at the end on once, and for good", async () =>
   };
   expect(await follow("/2016/storm/")).toEqual([301, "https://saanjh.example/news/storm"]);
   expect(await follow("/news/")).toEqual([301, "https://saanjh.example/news"]);
+  // A page wins against an old address, and so do the files that Pakshi serves.
+  expect(await follow("/visit/")).toEqual([301, "https://saanjh.example/visit"]);
+  expect((await open("/robots.txt")).status).toBe(200);
 });

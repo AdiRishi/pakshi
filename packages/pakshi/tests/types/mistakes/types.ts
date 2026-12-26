@@ -653,3 +653,27 @@ const said = await answers.create({
   table: [[1, 2]],
 });
 is<Same<(typeof said)["said"]["note"], string | undefined>>();
+
+// A menu that staff arrange
+const guide = defineSite({
+  name: "Guide",
+  timeZone: "Europe/London",
+  languages: ["en", "fr"],
+  data: { about: single({ path: "/$language/about", fields: { story: field.text() } }) },
+  menus: {
+    main: {
+      label: "Main menu",
+      default: [
+        {
+          page: "about",
+          items: [{ path: "/$language/team", label: { en: "Team", fr: "Équipe" } }],
+        },
+        { label: "More", items: [{ page: "about" }] },
+      ],
+    },
+    footer: { label: "Footer" },
+  },
+});
+const [entry] = await guide.menus.get("main", { language: "fr" });
+is<Same<NonNullable<typeof entry>["url"], string | null>>();
+is<Same<NonNullable<typeof entry>["items"][number]["url"], string>>();

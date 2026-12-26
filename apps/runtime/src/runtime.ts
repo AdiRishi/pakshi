@@ -1,10 +1,10 @@
 import { accountPages } from "@repo/accounts/runtime";
-import { deployPath, restoringTable } from "@repo/definition/hosting";
-import { onlyPreviewPath } from "@repo/definition/wire";
-import { asStaff, Call } from "@repo/module/runtime";
+import { deployPath, restoringTable, rewindingTable } from "@repo/definition/hosting";
+import { closedPath, onlyPreviewPath } from "@repo/definition/wire";
+import { answerAndLog, logRoutes, type Work } from "@repo/module/host";
+import { asStaff, Call, CurrentWork } from "@repo/module/runtime";
 import { pretendRoutes } from "@repo/payments/pretend";
 import { readStaff } from "@repo/staff/runtime";
-import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -30,18 +30,7 @@ import { servicesOf, type Services } from "./services.ts";
 import type { Host as ObjectHost } from "./shell.ts";
 import { readVisitor } from "./visitor.ts";
 
-// Cloudflare logs every request itself, but not why one failed.
 const options = { disableLogger: true };
-const isRouteNotFound = Schema.is(
-  Schema.Struct({ reason: Schema.TaggedStruct("RouteNotFound", {}) }),
-);
-const logFailures = HttpRouter.middleware(
-  Effect.tapCause((cause) =>
-    // Anybody can ask for an address that doesn't exist.
-    isRouteNotFound(Cause.squash(cause)) ? Effect.void : Effect.logError("A request failed", cause),
-  ),
-  { global: true },
-);
 
 const readDoor = Schema.decodeUnknownSync(
   Schema.fromJsonString(
@@ -53,6 +42,17 @@ const readDoor = Schema.decodeUnknownSync(
     ]),
   ),
 );
+
+const whileClosed = "The records of this site are being restored. Try again in a few minutes.";
+
+/** Says it in the form that whoever asks can read: the site's code, Studio, or a person. */
+function answerWhileClosed({ door }: Door, pathname: string) {
+  if (door === undefined && pathname.startsWith("/staff/"))
+    return Response.json({ failed: whileClosed }, { status: 503 });
+  if ((door === "site" || door === "preview") && pathname === "/call")
+    return Response.json({ refused: { code: "closed", message: whileClosed } });
+  return new Response(whileClosed, { status: 503, headers: { "Retry-After": "60" } });
+}
 
 /**
  * Starts the Runtime inside the site's object: all of Pakshi's logic, beside the database that the
@@ -70,10 +70,22 @@ export function open(host: ObjectHost<Bound>) {
     ),
   );
   const context = Effect.runSync(Layer.buildWithScope(services, Scope.makeUnsafe()));
-  const base = Layer.mergeAll(Layer.succeedContext(context), logFailures);
+  const base = Layer.mergeAll(Layer.succeedContext(context), logRoutes);
   // One router for each door, so that nobody reaches through one what belongs to another.
   const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(base)), options);
-  const visitorRoutes = Layer.mergeAll(modulePages, accountPages, releaseRoute, addressRoute);
+  /** For whoever loads the page again after the records are back. */
+  const openAgain = HttpRouter.add(
+    "GET",
+    closedPath,
+    HttpServerResponse.redirect("/", { status: 303 }),
+  );
+  const visitorRoutes = Layer.mergeAll(
+    modulePages,
+    accountPages,
+    releaseRoute,
+    addressRoute,
+    openAgain,
+  );
   const pages = HttpRouter.toWebHandler(
     (bound.SIMULATED
       ? Layer.mergeAll(visitorRoutes, pretendRoutes, emailRoutes)
@@ -87,6 +99,7 @@ export function open(host: ObjectHost<Bound>) {
       pagesInPreview,
       addressRoute,
       releaseRoute,
+      openAgain,
       HttpRouter.add("*", "/*", HttpServerResponse.redirect(onlyPreviewPath, { status: 303 })),
     ).pipe(Layer.provideMerge(base)),
     options,
@@ -100,8 +113,8 @@ export function open(host: ObjectHost<Bound>) {
     options,
   );
 
-  const hostFor = (release: number | null = null, onlyReads = false) =>
-    Context.make(Host, { context: state, release, onlyReads });
+  const hostFor = (work: Work, release: number | null = null, onlyReads = false) =>
+    Context.make(Host, { context: state, release, onlyReads }).pipe(Context.add(CurrentWork, work));
   const run = <A, E>(
     work: Effect.Effect<A, E, Services | Versions | SiteObject | Host>,
     host: Context.Context<Host>,
@@ -132,37 +145,44 @@ export function open(host: ObjectHost<Bound>) {
     );
   });
 
-  const findRestore = () =>
-    storage.sql.exec("SELECT 1 FROM sqlite_schema WHERE name = ?", restoringTable).toArray()
-      .length > 0;
-  // Half of a site's data looks like all of it. Only a restore starts and ends one, as a deployer.
-  let isRestoring = findRestore();
+  const isBeingFilled = () =>
+    storage.sql
+      .exec("SELECT 1 FROM sqlite_schema WHERE name IN (?, ?)", restoringTable, rewindingTable)
+      .toArray().length > 0;
+  // Half of a site's data looks like all of it. Only a deployer begins and ends this.
+  let isClosed = isBeingFilled();
+
+  async function answer(request: Request, door: Door, work: Work): Promise<Response> {
+    const { pathname } = new URL(request.url);
+    const ours = hostFor(work);
+    if (door.door === undefined && pathname.startsWith(`${deployPath}/`))
+      try {
+        return await own.handler(request, ours);
+      } finally {
+        isClosed = isBeingFilled();
+      }
+    if (isClosed) return answerWhileClosed(door, pathname);
+    if (door.door === "site" || door.door === "preview") {
+      const onlyReads = door.door === "preview";
+      const host = hostFor(work, door.release, onlyReads);
+      if (pathname === "/call") return calls.handler(request, host);
+      const page = showPage(request, host, onlyReads ? previewed : pages);
+      return run(calling({ actor: "visitor", visitor: readVisitor(request) }, page), host);
+    }
+    if (door.door === "platform") return platform.handler(request, ours);
+    if (pathname.startsWith("/pakshi/files/"))
+      return run(calling({ actor: "visitor" }, showFileToStaff(request, ours)), ours);
+    return own.handler(request, ours);
+  }
 
   return {
-    async fetch(request: Request): Promise<Response> {
+    fetch(request: Request): Promise<Response> {
       const door: Door = readDoor(request.headers.get(doorHeader) ?? "{}");
-      const { pathname } = new URL(request.url);
-      if (door.door === undefined && pathname.startsWith(`${deployPath}/`))
-        try {
-          return await own.handler(request, hostFor());
-        } finally {
-          isRestoring = findRestore();
-        }
-      if (isRestoring)
-        return new Response("A backup is being restored into this site. Try again later.", {
-          status: 503,
-        });
-      if (door.door === "site" || door.door === "preview") {
-        const onlyReads = door.door === "preview";
-        const host = hostFor(door.release, onlyReads);
-        if (pathname === "/call") return calls.handler(request, host);
-        const page = showPage(request, host, onlyReads ? previewed : pages);
-        return run(calling({ actor: "visitor", visitor: readVisitor(request) }, page), host);
-      }
-      if (door.door === "platform") return platform.handler(request, hostFor());
-      if (pathname.startsWith("/pakshi/files/"))
-        return run(calling({ actor: "visitor" }, showFileToStaff(request, hostFor())), hostFor());
-      return own.handler(request, hostFor());
+      return answerAndLog(
+        request,
+        { door: door.door ?? "studio", isQuiet: Boolean(bound.SIMULATED) },
+        (work) => answer(request, door, work),
+      );
     },
   };
 }

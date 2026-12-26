@@ -21,6 +21,7 @@ export const LeftBehindSchema: Schema.Codec<LeftBehind> = Schema.Struct({
   values: Schema.Array(
     Schema.Struct({ place: Schema.String, entries: Schema.Int, isInside: Schema.Boolean }),
   ),
+  remarks: Schema.Array(Schema.String),
   keptUntil: Schema.Int,
 });
 
@@ -161,7 +162,12 @@ const database = HttpApiGroup.make("database")
     }).annotate(AlsoFor, ["restore"]),
     /** The moment of now, with its time in milliseconds: to come back to, or for a copy of it. */
     HttpApiEndpoint.get("now", "/database/now", {
-      success: Schema.Struct({ ...Moment.fields, at: Schema.Int }),
+      success: Schema.Struct({
+        ...Moment.fields,
+        at: Schema.Int,
+        /** What hasn't finished yet, so that the records of this moment aren't whole. */
+        unfinished: Schema.NullOr(Schema.Literals(["restore", "rewind"])),
+      }),
     }).annotate(AlsoFor, ["backup"]),
     /** The moment of a time. It answers 410 for a time that the database has no history of. */
     HttpApiEndpoint.get("momentAt", "/database/moment", {

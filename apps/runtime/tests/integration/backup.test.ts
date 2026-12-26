@@ -46,6 +46,18 @@ it("gives and takes the files of a backup", async () => {
   expect(await known.json()).toEqual(["files/one"]);
 });
 
+it("puts nothing online while a rewind isn't finished, which may still prepare releases", async () => {
+  const { post } = await openDeployer();
+  const activate = () => post("/deploy/activate", JSON.stringify({ release: 1 }));
+  await rows("CREATE TABLE pakshi_rewinding (at INTEGER)");
+  expect((await post("/deploy/prepare", JSON.stringify(definition))).status).toBe(200);
+  const refused = await activate();
+  expect(refused.status).toBe(422);
+  expect(await refused.text()).toContain("npx pakshi rewind");
+  await rows("DROP TABLE pakshi_rewinding");
+  expect((await activate()).status).toBe(200);
+});
+
 it("prepares no release while a restore isn't finished", async () => {
   const { post } = await openDeployer();
   const prepare = () => post("/deploy/prepare", JSON.stringify(definition));
@@ -57,26 +69,31 @@ it("prepares no release while a restore isn't finished", async () => {
   expect((await prepare()).status).toBe(200);
 });
 
-it("lets a restore go on after it stopped, and closes the database to its key once the site is live", async () => {
+it("lets a restore go on after it stopped, and closes the site to its key once it is live", async () => {
   const { post } = await openDeployer();
   const prepare = () => post("/deploy/prepare", JSON.stringify(definition));
   const activate = (release: number) => post("/deploy/activate", JSON.stringify({ release }));
   await prepare();
   await activate(1);
-  await rows("UPDATE pakshi_releases SET live_at = 1");
-  await rows("INSERT INTO pakshi_restores VALUES ('the backup', 1, 2)");
+  await rows("CREATE TABLE pakshi_restored (id TEXT)");
   const { key } = await newDeployerKey(Date.now());
   const forRestore = key.replace("everything", "restore");
   await env.FILES.put((await deployerFileOf(forRestore, Date.now())) ?? "", "");
-  const lookAgain = async () => {
+  const goOn = async () => {
+    const { post: ask, put } = withKey(forRestore);
     const batch = [{ sql: "SELECT id FROM pakshi_restores" }];
-    const answer = await withKey(forRestore).post("/deploy/database", JSON.stringify({ batch }));
-    return answer.status;
+    const answers = [
+      await ask("/deploy/database", JSON.stringify({ batch })),
+      await put("/deploy/file?key=files%2Fone", "a photo"),
+    ];
+    return answers.map(({ status }) => status);
   };
   await prepare();
-  expect(await lookAgain()).toBe(200);
+  expect(await goOn()).toEqual([200, 200]);
   await activate(2);
-  expect(await lookAgain()).toBe(422);
+  // A rewind adds such a row, and it is newer than the release.
+  await rows("INSERT INTO pakshi_restores VALUES ('a rewind', 1, ?)", Date.now() + 60_000);
+  expect(await goOn()).toEqual([422, 422]);
 });
 
 it("takes only signed keys on Pakshi Cloud, each for what it is for", async () => {

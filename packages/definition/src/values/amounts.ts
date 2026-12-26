@@ -1,10 +1,15 @@
+import { plainDigits } from "./written.ts";
+
 /**
  * Reads a number as people type it: "12.50", "12,5", "1 250" and "1,250.50". Without a second sign
  * nobody can tell whether "1,250" has a thousand in it, so a number with more decimals than there
- * may be is refused.
+ * may be is refused. Arabic has signs of its own for both.
  */
 export function readDecimal(text: string, decimals: number) {
-  const plain = text.replaceAll(/[\s'’]/gu, "");
+  const plain = plainDigits(text)
+    .replaceAll(/[\s'’]/gu, "")
+    .replaceAll("٫", ".")
+    .replaceAll("٬", ",");
   const signs = plain.replaceAll(/[^.,]/gu, "");
   const last = signs.at(-1) ?? "";
   // The same sign twice, or another one before the last, stands between thousands.

@@ -66,6 +66,7 @@ function Problem({ problem }: { problem: Item }) {
   return (
     <Notice tone="bad" title={title} actions={actions}>
       {detail}
+      {failedJobs?.request && ` ${text.number(failedJobs.request)}`}
     </Notice>
   );
 }

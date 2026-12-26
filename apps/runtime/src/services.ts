@@ -38,6 +38,7 @@ import { delivery } from "./delivery.ts";
 import { modules } from "./modules.ts";
 import { providers } from "./providers.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
+import { online, wholeErrors } from "./watching.ts";
 
 const kernelOf = (bound: Bound, storage: SiteStorage) =>
   Layer.mergeAll(
@@ -66,6 +67,7 @@ const kernelOf = (bound: Bound, storage: SiteStorage) =>
     ),
     // One object answers many requests, and work for one must never wait in the queue of another.
     Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync")),
+    bound.SIMULATED ? wholeErrors : online,
   ).pipe(Layer.provideMerge(Database.layer(storage)));
 
 /**
@@ -73,7 +75,7 @@ const kernelOf = (bound: Bound, storage: SiteStorage) =>
  * The site's object builds it once, when it starts.
  */
 export const servicesOf = (bound: Bound, storage: SiteStorage) => {
-  const { AI, FILES, IMAGES, SIMULATED, VECTORS } = bound;
+  const { AI, FILES, SIMULATED, VECTORS } = bound;
   const key = Redacted.make(bound.PAKSHI_KEY);
   return Layer.mergeAll(
     SiteLayer,
@@ -99,7 +101,7 @@ export const servicesOf = (bound: Bound, storage: SiteStorage) => {
     ),
     Layer.provideMerge(signedInLayer),
     Layer.provideMerge(
-      Layer.mergeAll(emailServiceLayer, filesLayer({ bucket: FILES, images: IMAGES, secret: key })),
+      Layer.mergeAll(emailServiceLayer, filesLayer({ bucket: FILES, secret: key })),
     ),
     Layer.provideMerge(Layer.mergeAll(delivery(bound), staffAddressesServiceLayer)),
     Layer.provideMerge(kernelOf(bound, storage)),

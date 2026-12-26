@@ -26,6 +26,8 @@ export const start = {
   error: {
     connection: "Studio can't reach your site. Check your connection and try again.",
     server: "Something went wrong. Try again in a moment.",
+    serverWithId:
+      "Something went wrong. Try again in a moment. If it happens again, give this number to whoever looks after your site: {{id}}",
     load: "This couldn't be loaded",
     notFound: "This page isn't here",
   },
@@ -38,6 +40,8 @@ export const start = {
     stock: "Stock",
     codes: "Discount codes",
     media: "Pictures and files",
+    menus: "Menus",
+    oldAddresses: "Old addresses",
     people: "People",
     payments: "Payments",
     settings: "Settings",

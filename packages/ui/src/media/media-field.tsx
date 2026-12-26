@@ -1,12 +1,13 @@
 import { FileInput, FileInputDropzone, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { Progress, ProgressIndicator, ProgressTrack } from "@ui-sdk/react/progress";
 import { Images, Upload as UploadIcon, X } from "lucide-react";
-import { useState } from "react";
+import { use, useLayoutEffect, useState } from "react";
 
 import { Button } from "../actions/button.tsx";
 import { useUi } from "../app/context.ts";
 import { useLatest } from "../app/use-latest.ts";
 import { Field, frameOf, type FieldProps } from "../form/field.tsx";
+import { ReceivingContext } from "../form/unreadable.tsx";
 import { SortableList } from "../lists/sortable-list.tsx";
 import { MediaPicker } from "./media-picker.tsx";
 import type { Medium, SearchMedia, Upload } from "./medium.ts";
@@ -51,6 +52,10 @@ export function MediaField({
     change(max === 1 ? (isNew.length ? isNew : latest.read()) : [...latest.read(), ...isNew]);
   };
   const uploads = useUploads(upload, (medium) => add([medium]));
+  const receive = use(ReceivingContext);
+  const isReceiving = uploads.running.some(({ error }) => !error);
+  // Before the browser draws, so that nobody can press the button of the form in between.
+  useLayoutEffect(() => (isReceiving ? receive?.() : undefined), [isReceiving, receive]);
   const room = max === 1 ? 1 : Math.max(0, max - value.length - uploads.running.length);
   const isPictures = value.every(({ kind }) => kind === "image");
 

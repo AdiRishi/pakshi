@@ -1,4 +1,4 @@
-import { normalPath } from "@repo/data/contract/importing";
+import { oldPathOf } from "@repo/definition/values";
 import type { StaffClient } from "@repo/staff-client";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
@@ -36,7 +36,7 @@ function findDoubles(target: Target, all: readonly Converted[]) {
           ? [{ key: JSON.stringify([slug, language, value]), what: `the ${slug} "${value}"` }]
           : [];
       }),
-      ...oldPaths.map((path) => ({ key: normalPath(path), what: `the old address ${path}` })),
+      ...oldPaths.map((path) => ({ key: oldPathOf(path), what: `the old address ${path}` })),
     ]);
     return wanted.flatMap(({ key, what }): readonly Mistake[] => {
       const owner = owners.get(key) ?? file;
@@ -75,8 +75,8 @@ export const checkAll = Effect.fnUntraced(function* (
           publish,
         }),
       );
-      return some.flatMap(({ file, mistakes, references }, index): readonly Mistake[] => {
-        const { problems = [], missing = [] } = answers[index] ?? {};
+      return some.map(({ file, mistakes, references }, index) => {
+        const { problems = [], remarks = [], missing = [] } = answers[index] ?? {};
         // A value that is wrong was left out, and would be reported as missing as well.
         const known = new Set(mistakes.map(({ field }) => field));
         const nowhere = references.filter(
@@ -84,20 +84,32 @@ export const checkAll = Effect.fnUntraced(function* (
             missing.some((one) => one.to === to && one.id === id) &&
             !(to === collection && arriving.has(id)),
         );
-        return [
-          ...problems
-            .filter(({ field }) => field === null || !known.has(field))
-            .map(({ text }) => ({ file, text: text.replace(`${collection}.`, "") })),
-          ...nowhere.map((reference) => ({
-            file,
-            text: `${reference.path} names "${reference.name}", which isn't in ${reference.to}. Import ${reference.to} first.`,
-          })),
-        ];
+        return {
+          remarks,
+          mistakes: [
+            ...problems
+              .filter(({ field }) => field === null || !known.has(field))
+              .map(({ text }) => ({ file, text: text.replace(`${collection}.`, "") })),
+            ...nowhere.map((reference) => ({
+              file,
+              text: `${reference.path} names "${reference.name}", which isn't in ${reference.to}. Import ${reference.to} first.`,
+            })),
+          ],
+        };
       });
     }),
     { concurrency: 4 },
   );
-  return [...all.flatMap(({ mistakes }) => mistakes), ...found.flat(), ...findDoubles(target, all)];
+  const checked = found.flat();
+  return {
+    mistakes: [
+      ...all.flatMap(({ mistakes }): readonly Mistake[] => mistakes),
+      ...checked.flatMap(({ mistakes }) => mistakes),
+      ...findDoubles(target, all),
+    ],
+    /** What stays as staff have it. It stops nothing. */
+    remarks: checked.flatMap(({ remarks }) => remarks),
+  };
 });
 
 export const refuseMistakes = Effect.fnUntraced(function* (mistakes: readonly Mistake[]) {

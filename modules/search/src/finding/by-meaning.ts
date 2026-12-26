@@ -1,3 +1,4 @@
+import { log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { findPassages, type Passage } from "../indexing/passages.ts";
@@ -16,8 +17,7 @@ const mostRounds = 3;
 const noMatches: readonly MeaningMatch[] = [];
 
 /** The words are here, and still find something while Cloudflare can't answer. */
-const orWordsOnly = (error: MeaningFailed) =>
-  Effect.logWarning("Search only looks for the words", error);
+const orWordsOnly = (error: MeaningFailed) => log.warning("Search only looks for the words", error);
 
 /** What a text means, or `null` if nobody can say now. */
 export const readMeaning = Effect.fnUntraced(

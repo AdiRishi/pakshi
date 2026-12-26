@@ -265,3 +265,19 @@ it("lets only the staff that a field names change it, also through a button of t
   expect(await change(olga, { role: "Leader" })).toMatchObject({ values: { role: "Leader" } });
   expect(await change(hana, { level: 5 })).toMatchObject({ values: { role: "Leader" } });
 });
+
+it("gives access to everybody in the list at once", async () => {
+  await openSite(studio);
+  const olga = await openAsOwner("Olga");
+  const add = async (name: string) =>
+    (await olga.call("accounts.create", { person: { name }, invite: false })).id;
+  const ids = [await add("Asha"), await add("Bela")];
+  const { seen } = await olga.call("accounts.list", { search: null, cursor: null, total: true });
+  const chosen = { list: { search: null }, total: 2, seen: seen ?? "", except: [] };
+  const gift = { opens: { courses: "all" }, until: null };
+  expect(
+    await olga.callMany("access.give", gift, chosen, { id: crypto.randomUUID() }),
+  ).toMatchObject({ done: 2, refused: [] });
+  const grants = ids.map((accountId) => olga.call("access.list", { accountId }));
+  expect(await Promise.all(grants)).toMatchObject([[{ because: "gift" }], [{ because: "gift" }]]);
+});

@@ -206,7 +206,7 @@ it("confirms a booking on one of the days that the family offered", async () => 
   const question = page.getByRole("dialog", { name: "Confirm a day" });
   await question.getByRole("button", { name: "Thu, 4 Mar" }).click();
   await question.getByRole("button", { name: "Confirm a day" }).click();
-  await expect(page.getByText("The Okafors are coming on 2027-03-04")).toBeVisible();
+  await expect(messagesOn(page).getByText("The Okafors are coming on 2027-03-04")).toBeVisible();
   await expect(page.getByLabel("Status")).toContainText("Confirmed");
   await expect(page.getByRole("button", { name: "Confirm a day" })).toBeHidden();
 });
@@ -355,7 +355,7 @@ it("repeats an absence every week, without the day that somebody leaves out", as
   await fillUntil(dialog, "31/05/2027");
   await dialog.getByRole("checkbox", { name: /17 May/u }).click();
   await dialog.getByRole("button", { name: "Add 3" }).click();
-  await expect(page.getByText("3 are added")).toBeVisible();
+  await expect(messagesOn(page).getByText("3 are added")).toBeVisible();
   const { items } = await staff.call("records.list", {
     collection: "absences",
     show: "all",
@@ -389,7 +389,7 @@ it("says why a week can't be added when a rule allows only one of something", as
   await expect(dialog.getByRole("alert")).toContainText(
     'There is one with the same "Number of the doctor\'s note" already',
   );
-  await expect(page.getByText("1 is added")).toBeHidden();
+  await expect(messagesOn(page).getByText("1 is added")).toBeHidden();
 });
 
 it("repeats an event on the website once, also when the first answer never comes", async () => {
@@ -409,7 +409,7 @@ it("repeats an event on the website once, also when the first answer never comes
   await expect(dialog.getByRole("alert")).toBeVisible();
   isDown = false;
   await dialog.getByRole("button", { name: "Add 1" }).click();
-  await expect(page.getByText("1 is added")).toBeVisible();
+  await expect(messagesOn(page).getByText("1 is added")).toBeVisible();
   const { items } = await staff.call("content.list", {
     collection: "articles",
     language: "en-GB",
@@ -551,6 +551,26 @@ it("replaces a picture wherever the website shows it", async () => {
   expect(JSON.stringify(after.languages[0]?.values["photo"])).toContain("tent.png");
 });
 
+it("puts a page into the menu of the website, below another entry", async () => {
+  await addFair();
+  const page = await openStudio();
+  await openPage(page, "Website", "Menus");
+  await page.getByRole("button", { name: "Add an entry" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByRole("combobox", { name: "Page" }).click();
+  await page
+    .getByRole("option", { name: /^Spring fair/u })
+    .first()
+    .click();
+  await form.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Actions for “Spring fair”" }).click();
+  await page.getByRole("menuitem", { name: "Move below “Visit us”" }).click();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("The menu is online")).toBeVisible();
+  const shown = await visit("/");
+  expect(shown.replaceAll(/\s+/gu, " ")).toContain("Home Visit us Spring fair");
+});
+
 it("makes a role for a weekend, and invites a colleague to it", async () => {
   const owner = await openStudio();
   await openPage(owner, "Settings");
@@ -674,7 +694,7 @@ it("deletes the whole list that somebody saw, and nothing that came in since", a
   ]);
 
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByText("52 are back.")).toBeVisible();
+  await expect(messagesOn(page).getByText("52 are back.")).toBeVisible();
 });
 
 it("empties a field in many only when somebody says so and agrees", async () => {
@@ -699,7 +719,7 @@ it("empties a field in many only when somebody says so and agrees", async () => 
   await form.getByRole("button", { name: "Change 2" }).click();
   const question = page.getByRole("alertdialog", { name: "Empty Note in 2?" });
   await question.getByRole("button", { name: "Empty it in 2" }).click();
-  await expect(page.getByText("2 are changed.")).toBeVisible();
+  await expect(messagesOn(page).getByText("2 are changed.")).toBeVisible();
   expect([await noteOf(first), await noteOf(second)]).toEqual([null, null]);
 });
 
@@ -734,7 +754,7 @@ it("keeps a list with its number for the whole team", async () => {
   await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("From the harbour");
   await page.getByRole("checkbox", { name: /how many there are$/u }).click();
   await page.getByRole("button", { name: "Save list" }).click();
-  await expect(page.getByText("List saved")).toBeVisible();
+  await expect(messagesOn(page).getByText("List saved")).toBeVisible();
 
   const colleague = await openStudio();
   await openPage(colleague, "School visits");
@@ -742,4 +762,21 @@ it("keeps a list with its number for the whole team", async () => {
   await expect(list.locator("[data-count]")).toHaveAttribute("data-count", "2");
   await list.click();
   await expect(colleague.getByRole("link", { name: /^Harbour school/u })).toHaveCount(2);
+});
+
+it("leads an address of the old website to the page that is there now", async () => {
+  await addFair();
+  const page = await openStudio();
+  await openPage(page, "Website", "Old addresses");
+  await page.getByRole("button", { name: "Add an address" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Old address").fill("https://old-school.example/fairs/2027.html");
+  await dialog.getByRole("combobox", { name: "Page" }).fill("fair");
+  await page
+    .getByRole("option", { name: /Spring fair/u })
+    .first()
+    .click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("/fairs/2027.html")).toBeVisible();
+  expect(await visit("/fairs/2027.html")).toContain("Come and see us.");
 });

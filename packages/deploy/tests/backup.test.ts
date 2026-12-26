@@ -93,6 +93,39 @@ it("restores into another site, and only into one without data", async () => {
   expect(count(sql, "bookings WHERE token IS NULL")).toBe(0);
 });
 
+it.each([
+  {
+    copy: "that changed on its way",
+    reason: "didn't arrive as it was sent",
+    ask: (url: string) => url,
+    change: (zip: Buffer) => void zip.write("99@shop.example", zip.indexOf("33@shop.example")),
+  },
+  {
+    copy: "of another moment",
+    reason: "from another moment",
+    ask: (url: string) => url.replace(/bookmark=\d+/u, "bookmark=0"),
+    change: () => {},
+  },
+])("takes no copy of the records $copy", async ({ reason, ask, change }) => {
+  const account = fakeAccount();
+  const onItsWay = async (...asked: Parameters<typeof fetch>) => {
+    const { url, headers, method } = new Request(...asked);
+    if (!url.includes("bookmark=")) return account.fetch(...asked);
+    const response = await account.fetch(ask(url), { headers, method });
+    if (!response.ok) return response;
+    const zip = Buffer.from(await response.arrayBuffer());
+    change(zip);
+    return new Response(new Uint8Array(zip), response);
+  };
+  const shop = openShop({ ...account, fetch: onItsWay });
+  const build = buildOf("shop", { handlers });
+  await shop.deploy(build, "new");
+  const database = findDatabase(account, "shop");
+  fillShop(database.sql, account.files, 50, build.definition);
+  noteState(database);
+  await expect(shop.backUp(await openFolder())).rejects.toThrow(reason);
+});
+
 it.each([false, true])("goes on with a backup that stopped anywhere (%s)", async (applied) => {
   const folder = await openFolder();
   const shop = await openBusyShop(5);
@@ -119,6 +152,9 @@ it.each([false, true])("goes on with a restore that stopped anywhere (%s)", asyn
     expect(filesOf(account)).toEqual(["second-files/files/a", "second-files/files/b"]);
   }
 });
+
+const isClosed = (sql: DatabaseSync) =>
+  sql.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'pakshi_rewinding'").get() !== undefined;
 
 /** A shop that had a second release and more visitors since `at`. */
 async function openRewindableShop(definition: Parameters<typeof buildOf>[1]) {
@@ -179,6 +215,52 @@ it("says how to bring today's records back if it can't do that itself", async ()
   await expect(shop.rewind(shop.at)).rejects.toThrow(
     /strype[\s\S]+npx pakshi rewind \S+Z --bookmark \d+/u,
   );
+});
+
+const releasesIn = (sql: DatabaseSync) =>
+  sql
+    .prepare("SELECT number FROM pakshi_releases")
+    .all()
+    .map(({ number }) => number);
+
+it.each([false, true])("goes on with a rewind that stopped anywhere (%s)", async (applied) => {
+  for (let place = 1, died = true; died; place += 1) {
+    const shop = await openRewindableShop({});
+    const today = contentOf(shop.sql);
+    died = await shop.dieAt(place, applied, { rewindTo: shop.at });
+    const isOver = contentOf(shop.sql) === shop.before && releasesIn(shop.sql).length === 2;
+    const undo = await shop.rewind(shop.at);
+    expect(contentOf(shop.sql), `stopped at ${place}`).toBe(shop.before);
+    expect(releasesIn(shop.sql), `stopped at ${place}`).toEqual([1, 2]);
+    // A second one after the end begins with the earlier records. The first has printed its way back.
+    if (isOver) continue;
+    const [, time = "", state = ""] = /rewind (\S+) --bookmark (\d+)/u.exec(undo) ?? [];
+    await shop.rewind(new Date(time), state);
+    expect(contentOf(shop.sql), `stopped at ${place}`).toBe(today);
+  }
+});
+
+it("makes no backup of a site whose rewind stopped after the step back", async () => {
+  const shop = await openRewindableShop({});
+  shop.account.meanwhile(() => {
+    if (contentOf(shop.sql) === shop.before && isClosed(shop.sql)) throw new Error("It is gone.");
+  });
+  await expect(shop.rewind(shop.at)).rejects.toThrow("stays closed");
+  shop.account.meanwhile(null);
+  await expect(shop.backUp(await openFolder())).rejects.toThrow("npx pakshi rewind");
+});
+
+it("makes a whole backup of a site whose rewind stopped before it", async () => {
+  const shop = await openRewindableShop({});
+  const today = contentOf(shop.sql);
+  let place = 1;
+  while (!isClosed(shop.sql)) await shop.dieAt((place += 1), true, { rewindTo: shop.at });
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  expect(contentOf(readCopy(folder))).toBe(today);
+  const second = openShop(fakeAccount(), "second");
+  await second.restore(folder, buildOf("copy"));
+  expect(await second.page()).toMatchObject({ page: "copy" });
 });
 
 it("puts no site online with half of a backup", async () => {

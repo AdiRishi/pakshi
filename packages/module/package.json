@@ -6,6 +6,7 @@
   "exports": {
     "./contract": "./dist/contract.js",
     "./host": "./dist/host.js",
+    "./log": "./dist/log.js",
     "./runtime": "./dist/runtime.js",
     "./site": "./dist/site.js"
   },

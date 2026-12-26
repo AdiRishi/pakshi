@@ -1,4 +1,4 @@
-import { Call, Jobs, Limits, networkOf } from "@repo/module/runtime";
+import { Call, Jobs, Limits, networkOf, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -53,7 +53,7 @@ const receive = Effect.gen(function* () {
   return (yield* keep(name, request.headers, body)) ? answer(200, provider.thanks) : answer(503);
 }).pipe(
   Effect.catchCause((cause) =>
-    Effect.as(Effect.logError("A notice couldn't be read", cause), answer(500)),
+    Effect.as(log.error("A notice couldn't be read", cause), answer(500)),
   ),
 );
 

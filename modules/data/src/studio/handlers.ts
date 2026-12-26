@@ -15,6 +15,7 @@ import { exportReport, runReport } from "../actions/report.ts";
 import { runOnContent, runOnRecord } from "../actions/run.ts";
 import { DataStaffCalls } from "../contract/staff.ts";
 import { openQuestions, saveQuestions } from "../forms/questions.ts";
+import { listMenus, resetMenu, saveMenu } from "../menus/staff.ts";
 import { findUnfinished, startPreview } from "../previews/previews.ts";
 import type { Collections } from "../schema/collections.ts";
 import { choicesForContent, choicesForRecords } from "./choices.ts";
@@ -48,6 +49,8 @@ import {
   openMedium,
   replaceMedium,
 } from "./media.ts";
+import { deleteOldAddress, listOldAddresses, saveOldAddress } from "./old-addresses.ts";
+import { findPages } from "./pages.ts";
 import { exportRecords } from "./records/export.ts";
 import { listRecords } from "./records/list.ts";
 import { openRecord } from "./records/open.ts";
@@ -74,6 +77,14 @@ export const staffHandlers = DataStaffCalls.toLayer(
       );
     return {
       "studio.open": handle(openStudio),
+
+      "old_addresses.list": handle(listOldAddresses),
+      "old_addresses.save": handle(saveOldAddress),
+      "old_addresses.delete": handle(deleteOldAddress),
+      "menus.list": handle(listMenus),
+      "menus.save": handle(saveMenu),
+      "menus.reset": handle(resetMenu),
+      "pages.find": handle(findPages),
 
       "entries.titles": handle(titlesOfEntries),
       "entries.find": handle(findEntries),
