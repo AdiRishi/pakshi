@@ -13,7 +13,7 @@ const readVariants = Schema.decodeUnknownEffect(
   Schema.Struct({ variants: Schema.NullOr(Schema.Array(Schema.Struct({ id: Schema.String }))) }),
 );
 /** The variants of a product as staff have written them, in their order. */
-export const variantsInDraft = Effect.fnUntraced(function* (product: string) {
+const variantsInDraft = Effect.fnUntraced(function* (product: string) {
   const [language] = (yield* Call).release.definition.languages;
   const draft = yield* ask(drafts, "get", {
     collection: productsCollection,
