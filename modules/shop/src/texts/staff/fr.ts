@@ -31,6 +31,7 @@ export const fr = translation<typeof en>()({
   "home.noDeliveryWhy": "La boutique a des articles, mais aucun prix de livraison.",
   "home.pack": "Commandes à préparer",
   "job.follow": "Un article peut manquer dans ses catégories et dans la recherche",
+  "job.closeUnpaid": "Une commande que personne n'a payée est peut-être encore ouverte",
   "job.tellBuyer": "Un acheteur n'a pas reçu l'e-mail au sujet de sa commande",
   "log.address": "Adresse",
   "log.amount": "Montant",
@@ -104,6 +105,15 @@ export const fr = translation<typeof en>()({
   "email.sentWhen": "Quand quelqu'un de l'équipe marque une commande comme envoyée.",
   "email.ready": "La commande peut être retirée",
   "email.readyWhen": "Quand quelqu'un de l'équipe marque une commande comme prête à retirer.",
+  "email.unpaid": "Personne n'a payé la commande",
+  "email.unpaidWhen":
+    "Quand le dernier jour pour payer une commande est passé et que l'argent n'est pas arrivé.",
+  "home.short": "Articles qui manquent",
+  "home.shortWhy":
+    "Des acheteurs en ont payé plus qu'il n'y en a. Commandez-en, ou annulez une des commandes.",
+  "home.unpaid": "La commande {number} n'est pas payée",
+  "home.unpaidWhy":
+    "Elle est prête, et le dernier jour pour la payer est passé. Demandez à l'acheteur, ou retirez la demande de paiement.",
   "value.number": "Numéro de la commande",
   "value.name": "Nom de l'acheteur",
 });

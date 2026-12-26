@@ -1,0 +1,85 @@
+import type { Shop } from "./site.ts";
+
+/*
+ * What is always true of the orders, however they came to be so. Each query finds what breaks one of the
+ * rules, and the names are those that a failing test prints.
+ */
+const money = `(SELECT goods AS order_id,
+    sum(state = 'open') AS open, sum(state = 'processing') AS processing,
+    sum(CASE WHEN state = 'paid' AND mistaken = 0 AND cancelled_at IS NULL
+      THEN amount - refunded ELSE 0 END) AS there,
+    sum(state = 'paid' AND mistaken = 0 AND cancelled_at IS NULL) AS paid
+  FROM payments WHERE goods IS NOT NULL GROUP BY goods)`;
+
+const rules = {
+  "a line has more pieces gone than it had": `SELECT id FROM shop_order_lines
+    WHERE cancelled + returned > quantity`,
+  "a line without pieces is worth something, or its tax is more than it is worth": `SELECT l.id
+    FROM shop_order_lines l WHERE (cancelled + returned = quantity
+        AND (unbilled_value > 0 OR EXISTS (SELECT 1 FROM json_each(unbilled_taxes) t WHERE t.value ->> 'amount' > 0)))
+      OR unbilled_value < (SELECT coalesce(sum(t.value ->> 'amount'), 0) FROM json_each(unbilled_taxes) t)
+      OR value <> amount - discount`,
+  "an order that was cancelled here still costs something": `SELECT o.id FROM shop_orders o
+    JOIN shop_order_lines l ON l.order_id = o.id WHERE o.status = 'cancelled'
+      AND o.fulfilment_state IN ('unsent', 'packed') AND l.unbilled_value > 0`,
+  "a draft has a number or a parcel": `SELECT id FROM shop_orders WHERE status = 'draft'
+    AND (number IS NOT NULL OR placed_at IS NOT NULL
+      OR EXISTS (SELECT 1 FROM shop_parcels p WHERE p.order_id = shop_orders.id))`,
+  "an order has no number": `SELECT id FROM shop_orders WHERE status <> 'draft' AND number IS NULL`,
+  "something else than a draft keeps things": `SELECT h.key FROM shop_holds h
+    LEFT JOIN shop_orders o ON o.id = h.order_id WHERE o.status IS NOT 'draft'`,
+  "the copy of the parcel's state is wrong": `SELECT id FROM shop_orders o
+    WHERE fulfilment_state <> coalesce((SELECT state FROM shop_parcels WHERE order_id = o.id), 'unsent')`,
+  "the copy of what is to be sent is wrong": `SELECT l.id FROM shop_order_lines l
+    JOIN shop_orders o ON o.id = l.order_id WHERE l.to_send <> iif(l.kind = 'item'
+      AND o.status = 'placed' AND o.fulfilment_state IN ('unsent', 'packed'),
+      l.quantity - l.cancelled - l.returned, 0)`,
+  "a code is counted wrong": `SELECT code FROM shop_codes c WHERE used <>
+    (SELECT count(*) FROM shop_orders o WHERE o.code = c.code AND o.status = 'placed')`,
+  "a draft has money": `SELECT o.id FROM shop_orders o JOIN ${money} m ON m.order_id = o.id
+    WHERE o.status = 'draft' AND (m.there > 0 OR m.processing > 0)`,
+  "a cancelled order has money, or can be paid": `SELECT o.id FROM shop_orders o
+    JOIN ${money} m ON m.order_id = o.id
+    WHERE o.status = 'cancelled' AND (m.there > 0 OR m.open > 0)`,
+  "an order that is paid counts as unpaid": `SELECT o.id FROM shop_orders o
+    JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed' AND o.paid_at IS NULL
+      AND m.there >= (SELECT sum(value) FROM shop_order_lines l WHERE l.order_id = o.id)`,
+  "an order waits for nothing": `SELECT o.id FROM shop_orders o
+    LEFT JOIN ${money} m ON m.order_id = o.id WHERE o.status = 'placed' AND o.paid_at IS NULL
+      AND coalesce(m.open + m.processing + m.paid, 0) = 0`,
+  "an order is late, and the clock has forgotten it": `SELECT o.id FROM shop_orders o
+    WHERE o.status = 'placed' AND o.paid_at IS NULL AND o.pay_until <= $now
+      AND o.fulfilment_state = 'unsent'`,
+};
+
+/** The rules that the tables break now, with what breaks them. */
+export async function brokenRules(shop: Shop) {
+  const broken: Record<string, readonly object[]> = {};
+  for (const [rule, query] of Object.entries(rules)) {
+    const found = await shop.rows(query.replaceAll("$now", String(shop.now())));
+    if (found.length) broken[rule] = found;
+  }
+  return broken;
+}
+
+const tables = [
+  "orders",
+  "order_lines",
+  "holds",
+  "parcels",
+  "variants",
+  "codes",
+  "returns",
+] as const;
+
+/** Everything that the shop has in its tables about orders, as text for each table. */
+export async function shopTables(shop: Shop) {
+  const read = tables.map((name) => shop.rows(`SELECT * FROM shop_${name} ORDER BY 1, 2`));
+  return (await Promise.all(read)).map((rows) => JSON.stringify(rows));
+}
+
+/** The tables that aren't as they were. A refusal has to change nothing. */
+export async function changedIn(shop: Shop, before: readonly string[]) {
+  const now = await shopTables(shop);
+  return tables.filter((_, index) => now[index] !== before[index]);
+}

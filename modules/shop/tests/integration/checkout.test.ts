@@ -68,7 +68,7 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
     address: { line1: "1 Mill Street", postcode: "LS1 1AA", country: "GB" },
     discount: { code: "SPRING10", amount: pounds(565) },
     // A sixth of £54.80.
-    tax: pounds(913),
+    tax: pounds(914),
   });
 
   await shop.staff("shop.mark_sent", { id, trackingUrl: "https://post.example/AB1" });

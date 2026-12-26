@@ -295,7 +295,9 @@ site.on("order.paid", {
 - **On a site with several languages, the basket is in [the language of the page](./content.mdx#several-languages),** with the names of the products and the `problem` of a line. The checkout, the payment and every email about the order keep the language of the page that `checkout` was called on.
 - **`cart.total` and `cart.discount` count only what the buyer can have now,** as the checkout does. A line with a `problem` still shows what they asked for.
 - **A basket has one code.** Another code replaces it, also if the new one is wrong. `applyCode("")` removes it.
-- **A code with a limit is used when somebody goes on to pay.** If they come back after more than 40 minutes and somebody else has used it, Pakshi gives the late payment back.
+- **A code with a limit is used when somebody goes on to pay.** It is held for as long as the stock.
+- **Whoever has paid has an order.** If somebody pays after their 40 minutes and others have bought the last one meanwhile, the order is there all the same, at the price that they saw. Studio then tells staff that something is missing, and they get more or cancel an order. The same goes for a code that has been used up since.
+- **An order that waits for its money has a last day.** That is so if staff wrote down cash that never came. The order keeps its things until then. After it, Pakshi cancels the order, sends `order.cancelled` and writes to the buyer. If it is packed already, Pakshi asks staff instead.
 - **A guest's basket stays when they sign in.** Pakshi deletes a basket that nobody changed for 30 days.
 - **A shop order sends `order.paid`,** and never `payment.paid`.
 - **A product and its variants belong together.** Staff copy a product in Studio, and the copy gets variants of its own. Pakshi refuses to publish a variant that another product has.

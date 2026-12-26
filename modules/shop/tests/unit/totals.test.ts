@@ -1,7 +1,9 @@
 import { expect, it } from "vitest";
 
+import { drop, type Pool } from "../../src/rules/books.ts";
 import { problemOf, type Code } from "../../src/rules/codes.ts";
-import { paidFor, taxIn, totalsOf } from "../../src/rules/totals.ts";
+import { partsOf, taxIn } from "../../src/rules/tax.ts";
+import { totalsOf } from "../../src/rules/totals.ts";
 
 const thing = (price: number, quantity = 1) => ({ price, quantity });
 
@@ -46,18 +48,29 @@ it("delivers for nothing once the things cost enough after the code", () => {
 });
 
 it("finds the tax that a price includes", () => {
-  expect(taxIn(12_000, 20)).toBe(2000);
-  expect(taxIn(4534, 20)).toBe(756);
+  const taxOf = (amount: number, percent: number) =>
+    taxIn(amount, partsOf({ name: "VAT", percent })).map((tax) => tax.amount);
+  expect(taxOf(12_000, 20)).toEqual([2000]);
+  expect(taxOf(4534, 20)).toEqual([756]);
   // Switzerland's rate has a decimal: 8.1% in CHF 100.00 is CHF 7.49.
-  expect(taxIn(10_000, 8.1)).toBe(749);
-  expect(taxIn(999, 0)).toBe(0);
+  expect(taxOf(10_000, 8.1)).toEqual([749]);
+  expect(taxIn(999, partsOf(null))).toEqual([]);
 });
 
-it("gives back exactly what a line cost, however its things come back", () => {
-  const line = { total: 1000, quantity: 3 };
-  expect([paidFor(line, 0, 1), paidFor(line, 1, 1), paidFor(line, 2, 1)]).toEqual([333, 334, 333]);
-  expect(paidFor(line, 0, 3)).toBe(1000);
-  expect(paidFor(line, 1, 2)).toBe(667);
+it("takes pieces out of a line without losing a penny of its price or its tax", () => {
+  const tax = { name: "VAT", ppm: 200_000, of: 200_000, base: 1000, amount: 167 };
+  let left: Pool = { units: 3, value: 1000, taxes: [tax] };
+  const gone = [1, 1, 1].map((units) => {
+    const dropped = drop(left, units);
+    ({ left } = dropped);
+    return [dropped.gone.value, dropped.gone.taxes[0]?.amount];
+  });
+  expect(gone).toEqual([
+    [333, 56],
+    [334, 56],
+    [333, 55],
+  ]);
+  expect(left).toMatchObject({ units: 0, value: 0, taxes: [{ base: 0, amount: 0 }] });
 });
 
 it("says why a code takes nothing off", () => {

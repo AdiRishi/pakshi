@@ -4,22 +4,16 @@ import type { Migrations } from "@repo/module/runtime";
 export const migrations: Migrations = [
   [
     /* Each variant that was ever published or counted. "stock" is how many can be sold, and empty
-       for something that nobody counts. Until staff have said one of the two, "counted" is 0. */
+       for something that nobody counts. Until staff have said one of the two, "counted" is 0. Below zero
+       is how many buyers have paid for and aren't there. */
     `CREATE TABLE shop_variants (
       id TEXT PRIMARY KEY, product TEXT NOT NULL, on_sale INTEGER NOT NULL DEFAULT 0,
-      stock INTEGER DEFAULT 0 CHECK (stock >= 0), counted INTEGER NOT NULL DEFAULT 0)
+      stock INTEGER DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0)
       STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_variants_product ON shop_variants (product)`,
     `CREATE INDEX shop_variants_low ON shop_variants (counted, stock, id)
       WHERE on_sale = 1 AND stock IS NOT NULL`,
-    /* What is kept for people who are paying. It is still in the stock. Whoever has it since an
-       earlier time comes first, if staff find out that there is less than they thought. */
-    `CREATE TABLE shop_held (
-      variant TEXT NOT NULL, order_id TEXT NOT NULL, quantity INTEGER NOT NULL CHECK (quantity > 0),
-      since INTEGER NOT NULL, until INTEGER NOT NULL,
-      PRIMARY KEY (variant, order_id)) STRICT, WITHOUT ROWID`,
-    `CREATE INDEX shop_held_order ON shop_held (order_id)`,
-    `CREATE INDEX shop_held_until ON shop_held (until)`,
+    `CREATE INDEX shop_variants_short ON shop_variants (id) WHERE stock < 0`,
     `CREATE TABLE shop_stock_changes (
       once TEXT NOT NULL, variant TEXT NOT NULL, from_stock INTEGER, to_stock INTEGER,
       at INTEGER NOT NULL, by TEXT, PRIMARY KEY (variant, once)) STRICT, WITHOUT ROWID`,
@@ -61,43 +55,63 @@ export const migrations: Migrations = [
       CHECK ((percent IS NULL) <> (amount IS NULL))) STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_codes_newest ON shop_codes (created_at)`,
 
-    /* "open" while the buyer decides, and "closed" if they never paid. The site and staff see the
-       others, except for "processing", where the bank takes its time. Until "pays_until" the buyer
-       can pay the price that they saw, so they also have the code until then. A paid order with
-       "ready_at" is packed, and waits for the buyer to come. "told_at" is when the buyer last got an
-       email that it was sent or is ready, also if staff took that back since. */
+    /* The parts of the tax that is in every price, and the day from which they count. Empty parts are no
+       tax. The site's code says them, and each release that changes them adds a row. */
+    `CREATE TABLE shop_tax_rates (
+      id TEXT PRIMARY KEY, starts_on TEXT NOT NULL, parts TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+
+    /* "draft" while the buyer decides and pays. It is placed once their money is there or on its way,
+       and gets its number then. While "held_until" lasts, a draft keeps what is in "shop_holds".
+       "paid_at" is when the money covered all of it. An order that waits for its money again has none,
+       and "pay_until" says for how long. "fulfilment_state" is "unsent" or the state of its parcel, for
+       the lists. */
     `CREATE TABLE shop_orders (
       id TEXT PRIMARY KEY, secret TEXT NOT NULL UNIQUE, number INTEGER UNIQUE,
-      state TEXT NOT NULL CHECK (state IN ('open', 'processing', 'paid', 'sent', 'collected',
-        'cancelled', 'closed')),
+      status TEXT NOT NULL CHECK (status IN ('draft', 'placed', 'cancelled')),
       account_id TEXT, guest TEXT, language TEXT NOT NULL,
       follows_browser INTEGER NOT NULL DEFAULT 0,
       return_to TEXT NOT NULL, came_from TEXT NOT NULL,
       email TEXT, name TEXT, phone TEXT, address TEXT, country TEXT,
-      delivery_id TEXT, delivery_name TEXT, collects INTEGER NOT NULL DEFAULT 0,
-      currency TEXT NOT NULL, subtotal INTEGER NOT NULL DEFAULT 0, code TEXT,
-      discount INTEGER NOT NULL DEFAULT 0, delivery INTEGER NOT NULL DEFAULT 0,
-      total INTEGER NOT NULL DEFAULT 0, tax INTEGER,
-      payment_id TEXT, pays_until INTEGER, tracking_url TEXT, told_at INTEGER,
-      updated_at INTEGER NOT NULL, paid_at INTEGER, ready_at INTEGER, sent_at INTEGER,
-      cancelled_at INTEGER) STRICT`,
+      delivery_id TEXT, collects INTEGER NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL, code TEXT, fulfilment_state TEXT NOT NULL DEFAULT 'unsent',
+      payment_id TEXT, held_until INTEGER, pay_until INTEGER, told_at INTEGER,
+      updated_at INTEGER NOT NULL, placed_at INTEGER, paid_at INTEGER, cancelled_at INTEGER) STRICT`,
     `CREATE INDEX shop_orders_newest ON shop_orders (paid_at, id) WHERE paid_at IS NOT NULL`,
-    `CREATE INDEX shop_orders_state ON shop_orders (state, paid_at, id)`,
-    `CREATE INDEX shop_orders_to_pack ON shop_orders (state, ready_at, paid_at)`,
+    `CREATE INDEX shop_orders_state ON shop_orders (status, fulfilment_state, paid_at, id)`,
     `CREATE INDEX shop_orders_account ON shop_orders (account_id, paid_at)
       WHERE account_id IS NOT NULL`,
     `CREATE INDEX shop_orders_guest ON shop_orders (guest) WHERE guest IS NOT NULL`,
-    `CREATE INDEX shop_orders_unpaid ON shop_orders (updated_at) WHERE paid_at IS NULL`,
-    `CREATE INDEX shop_orders_code ON shop_orders (code) WHERE state IN ('open', 'processing')`,
-    /* "to_send" is how many wait to be sent, so that the stock can say it without all orders. */
+    `CREATE INDEX shop_orders_unpaid ON shop_orders (status, updated_at) WHERE paid_at IS NULL`,
+    /* "kind" is "item" or "delivery". A line never changes: another price is another line. "amount" is its
+       price before the code, "discount" what the code took off, and "value" the rest, with the taxes in
+       it. "returned" pieces came back and "cancelled" ones never left. "unbilled" is what is left of the
+       value and the taxes then. "to_send" is how many wait to be sent, so that the stock can say it
+       without all orders. */
     `CREATE TABLE shop_order_lines (
       id TEXT PRIMARY KEY, order_id TEXT NOT NULL, position INTEGER NOT NULL,
-      product TEXT NOT NULL, variant TEXT NOT NULL, title TEXT NOT NULL, options TEXT NOT NULL,
-      sku TEXT, note TEXT NOT NULL, quantity INTEGER NOT NULL, price INTEGER NOT NULL,
-      total INTEGER NOT NULL, returned INTEGER NOT NULL DEFAULT 0,
-      to_send INTEGER NOT NULL DEFAULT 0) STRICT, WITHOUT ROWID`,
+      kind TEXT NOT NULL,
+      product TEXT, variant TEXT, title TEXT NOT NULL, options TEXT NOT NULL,
+      sku TEXT, note TEXT NOT NULL, quantity INTEGER NOT NULL CHECK (quantity > 0),
+      price INTEGER NOT NULL, amount INTEGER NOT NULL, discount INTEGER NOT NULL,
+      value INTEGER NOT NULL CHECK (value >= 0), taxes TEXT NOT NULL,
+      unbilled_value INTEGER NOT NULL CHECK (unbilled_value >= 0), unbilled_taxes TEXT NOT NULL,
+      cancelled INTEGER NOT NULL DEFAULT 0, returned INTEGER NOT NULL DEFAULT 0,
+      to_send INTEGER NOT NULL DEFAULT 0,
+      CHECK (cancelled + returned <= quantity)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_order_lines_order ON shop_order_lines (order_id, position)`,
     `CREATE INDEX shop_order_lines_to_send ON shop_order_lines (variant, to_send) WHERE to_send > 0`,
+    /* What a draft keeps for its buyer. "kind" is "stock" or "code", and "key" a variant or a code. */
+    `CREATE TABLE shop_holds (
+      order_id TEXT NOT NULL, kind TEXT NOT NULL,
+      key TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0),
+      PRIMARY KEY (order_id, kind, key)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_holds_key ON shop_holds (kind, key)`,
+    /* "packed" waits for the buyer to come, or for the post. Then it is "sent", or "delivered" once the
+       buyer has collected it. An order has one so far. */
+    `CREATE TABLE shop_parcels (
+      id TEXT PRIMARY KEY, order_id TEXT NOT NULL, state TEXT NOT NULL,
+      tracking_url TEXT, packed_at INTEGER, sent_at INTEGER) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_parcels_order ON shop_parcels (order_id)`,
     /* The last number of an order. It never goes back, also when unpaid orders are deleted. A backup
        that was put back jumps ahead, because buyers may have the numbers that came after it. */
     `CREATE TABLE shop_last_number (number INTEGER NOT NULL, restores INTEGER NOT NULL) STRICT`,

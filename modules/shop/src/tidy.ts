@@ -5,6 +5,8 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { closeUnpaidOrder } from "./orders/close-unpaid.ts";
+
 const day = 86_400_000;
 const keepCarts = 30 * day;
 const atOnce = 100;
@@ -13,11 +15,13 @@ export const tidyJob = call("shop.tidy", { input: {}, output: Schema.Void });
 
 interface Old {
   readonly id: string;
-  readonly state: string;
   readonly payment_id: string | null;
 }
 
-/** Forgets carts that nobody touched for a month, and orders that nobody paid by their last day, with whose they were. */
+/**
+ * Forgets carts that nobody touched for a month, and with whose they were, drafts and orders that nobody
+ * paid. One that waits for its money stays.
+ */
 export const tidy = Effect.fn("shop.tidy")(function* () {
   const { sql, batch } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
@@ -26,25 +30,25 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
     sql`DELETE FROM shop_cart_lines WHERE owner IN
       (SELECT owner FROM shop_carts WHERE updated_at < ${before})`,
     sql`DELETE FROM shop_carts WHERE updated_at < ${before}`,
-    sql`DELETE FROM shop_held WHERE until < ${now - day}`,
   ]);
+  // Each has a job of its own at its last day. This finds what a restore or a crash left behind.
+  const late = yield* sql<{ id: string }>`SELECT id FROM shop_orders WHERE status = 'placed'
+    AND paid_at IS NULL AND pay_until <= ${now} AND fulfilment_state = 'unsent' LIMIT ${atOnce}`;
+  for (const { id } of late) yield* closeUnpaidOrder({ order: id });
 
   for (;;) {
-    const old = yield* sql<Old>`SELECT id, state, payment_id FROM shop_orders
-      WHERE paid_at IS NULL AND updated_at < ${before} AND state <> 'processing'
-        AND (state <> 'open' OR coalesce(pays_until, 0) < ${now})
+    const old = yield* sql<Old>`SELECT id, payment_id FROM shop_orders
+      WHERE paid_at IS NULL AND status <> 'placed' AND updated_at < ${before}
       ORDER BY updated_at LIMIT ${atOnce}`;
-    // Nobody can pay it from now on. The engine closes it, and with it the order.
-    for (const { state, payment_id: payment } of old)
-      if (state === "open" && payment !== null) yield* closeUnpaid(payment);
+    // Nobody can pay it from now on.
+    for (const { payment_id: payment } of old) if (payment !== null) yield* closeUnpaid(payment);
     const ids = old.map(({ id }) => id);
     yield* forgetUnpaid(ids);
     const theirs = sql`(SELECT value FROM json_each(${JSON.stringify(ids)}))`;
     yield* batch([
       // One that was paid at this moment stays, with everything that belongs to it.
-      sql`DELETE FROM shop_orders WHERE id IN ${theirs} AND paid_at IS NULL
-        AND state <> 'processing'`,
-      ...["shop_order_lines", "shop_order_terms", "shop_held"].map(
+      sql`DELETE FROM shop_orders WHERE id IN ${theirs} AND status <> 'placed'`,
+      ...["shop_order_lines", "shop_order_terms", "shop_holds"].map(
         (table) => sql`DELETE FROM ${sql(table)} WHERE order_id IN ${theirs}
           AND order_id NOT IN (SELECT id FROM shop_orders)`,
       ),

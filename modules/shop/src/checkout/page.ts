@@ -56,7 +56,8 @@ const instead = Effect.fnUntraced(function* (visit: Visit, order: OrderRow | nul
   const say = forVisitors.in(visit.language);
   if (!order) return yield* message(visit, [say("lost"), say("lostWhy")], "/", 404);
   const { address } = yield* Site;
-  if (order.state === "open" || order.state === "closed" || order.payment_id === null)
+  const isOver = order.status === "cancelled" && order.paid_at === null;
+  if (order.status === "draft" || isOver || order.payment_id === null)
     return yield* message(visit, [say("closed"), say("closedWhy")], order.came_from);
   // Its payment knows whether the money is there, and where the buyer goes then.
   const payment = yield* (yield* Books).payments.one(order.payment_id);
@@ -136,13 +137,13 @@ const showForm = Effect.fnUntraced(function* (
 
 export const showCheckout = Effect.fnUntraced(function* (asked: Visit) {
   const { visit, order, owner } = yield* findOrder(asked);
-  if (order?.state !== "open" || owner === null) return yield* instead(visit, order);
+  if (order?.status !== "draft" || owner === null) return yield* instead(visit, order);
   return yield* showForm(visit, order, yield* look(order, owner, new FormData()));
 });
 
 export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: FormData) {
   const { visit, order, owner } = yield* findOrder(asked);
-  if (order?.state !== "open" || owner === null) return yield* instead(visit, order);
+  if (order?.status !== "draft" || owner === null) return yield* instead(visit, order);
   const say = forVisitors.in(visit.language);
   const seen = yield* look(order, owner, form);
   if (form.get("looks") === "yes" || !seen.quote.things.length)

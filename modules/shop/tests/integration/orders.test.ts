@@ -290,7 +290,7 @@ it("lets an order wait for its payment again if the cash never came", async () =
   expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 3 });
 
   const owed = await undo(payment, "2027-03-20");
-  expect(await stock()).toEqual({ stock: 9, held: 3, toSend: 0 });
+  expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 3 });
   await expect(shop.staff("shop.mark_sent", { id, trackingUrl: null })).rejects.toMatchObject({
     code: "condition",
   });
@@ -303,7 +303,7 @@ it("lets an order wait for its payment again if the cash never came", async () =
   expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 3 });
 });
 
-it("gives the things of an unpaid order to others after the last day to pay it", async () => {
+it("cancels an unpaid order and gives its things to others after the last day to pay it", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
   const jumper = await addProduct(shop, { sizes: { S: [1000, 9] } });
@@ -319,9 +319,11 @@ it("gives the things of an unpaid order to others after the last day to pay it",
   await shop.settle();
   const stock = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"]);
   await shop.advance(3 * day);
-  expect(await stock()).toEqual({ stock: 9, held: 3, toSend: 0 });
+  expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 3 });
   await shop.advance(day);
   expect(await stock()).toEqual({ stock: 9, held: 0, toSend: 0 });
+  expect(shop.emails.at(-1)?.subject).toBe("Your order 1001 is cancelled");
+  expect(shop.events.at(-1)?.name).toBe("order.cancelled");
 });
 
 /** Asha's order that isn't paid after all, and that she can pay in the next two months. */
@@ -342,14 +344,53 @@ async function openUnpaid() {
   return { shop, bill: instead ?? "", orders };
 }
 
-it("keeps an unpaid order until its last day, also if that is in two months", async () => {
+it("keeps an unpaid order until its last day, and forgets whose it was a month later", async () => {
   const { shop, orders } = await openUnpaid();
   await shop.advance(58 * day);
   await shop.during(tidy());
   expect(await orders()).toBe(1);
-  await shop.advance(10 * day);
+  await shop.advance(30 * day);
+  await shop.during(tidy());
+  expect(await orders()).toBe(1);
+  await shop.advance(5 * day);
   await shop.during(tidy());
   expect(await orders()).toBe(0);
+});
+
+it("asks staff about an unpaid order that is packed already", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 9] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "", 3);
+  await asha.goToPay({ delivery: "collect" });
+  const [order] = await shop.rows("SELECT id, payment_id FROM shop_orders");
+  const [id, payment] = [String(order?.["id"]), String(order?.["payment_id"])];
+  await shop.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
+  await shop.staff("shop.mark_ready", { id });
+  const wrong = { payment, left: pounds(3000), reason: "Another Asha paid" } as const;
+  await shop.staff("money.was_a_mistake", { ...wrong, outcome: "owed", due: "2027-03-13" });
+  await shop.advance(5 * day);
+  await shop.during(tidy());
+  expect(await shop.attention()).toMatchObject([{ title: "Order 1001 isn't paid" }]);
+  expect(await shop.rows("SELECT status FROM shop_orders")).toEqual([{ status: "placed" }]);
+});
+
+it("keeps the tax of an order when a later release has another rate", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1200, 9] } });
+  const asha = browserOf(shop, "asha");
+  const buy = async () => {
+    await asha.add(jumper.ids["S"] ?? "");
+    return asha.buy({ delivery: "collect" });
+  };
+  const first = await buy();
+  await shop.changeTax(5);
+  const second = await buy();
+  const taxOf = async (id: string) => (await shop.staff("shop.order", { id })).tax;
+  expect(await taxOf(first)).toEqual(pounds(200));
+  expect(await taxOf(second)).toEqual(pounds(57));
 });
 
 it("forgets whose order it was a month after its bill was taken back, and not on its last day", async () => {
@@ -426,7 +467,7 @@ it("cancels an order whose cash never came, if the buyer doesn't want it any mor
   });
 });
 
-it("closes the order that somebody was about to pay when they delete their account", async () => {
+it("keeps nothing for somebody who was about to pay when they delete their account", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
   const jumper = await addProduct(shop, { sizes: { S: [1000, 9] } });
@@ -434,7 +475,7 @@ it("closes the order that somebody was about to pay when they delete their accou
   await asha.add(jumper.ids["S"] ?? "", 3);
   await asha.goToPay(post);
   await shop.erase("asha");
-  expect(await shop.rows("SELECT state FROM shop_orders")).toEqual([{ state: "closed" }]);
+  expect(await shop.rows("SELECT state FROM payments")).toEqual([{ state: "closed" }]);
   expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toEqual({
     stock: 9,
     held: 0,

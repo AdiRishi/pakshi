@@ -55,6 +55,10 @@ export const hi = translation<typeof en>()({
   "mail.sentText": "नमस्ते {name}, हमने आपका ऑर्डर {number} भेज दिया है।",
   "mail.ready": "आपका ऑर्डर {number} तैयार है",
   "mail.readyText": "नमस्ते {name}, आपका ऑर्डर {number} तैयार है। आप इसे लेने आ सकते हैं।",
+  "mail.unpaid": "आपका ऑर्डर {number} रद्द हो गया है",
+  "mail.unpaidHeading": "आपका ऑर्डर रद्द हो गया है",
+  "mail.unpaidText":
+    "नमस्ते {name}, आपके ऑर्डर {number} के भुगतान का आख़िरी दिन बीत गया है और हमें पैसा नहीं मिला। इसलिए ऑर्डर रद्द हो गया है और अब आपको इसके लिए पैसे नहीं देने हैं।",
   "mail.sentHeading": "आपका पार्सल रास्ते में है",
   "mail.readyHeading": "आपका ऑर्डर तैयार है",
   "mail.to": "इस पते पर भेजा जा रहा है",

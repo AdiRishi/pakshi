@@ -31,7 +31,7 @@ const neverCame = async (shop: Shop, payment: string, due: string | null = null)
   return (await shop.staff("money.was_a_mistake", wrong)).instead ?? "";
 };
 const stateOf = async (shop: Shop, id: string) =>
-  (await shop.rows("SELECT state FROM shop_orders WHERE id = ?", id))[0]?.["state"];
+  (await shop.rows("SELECT status FROM shop_orders WHERE id = ?", id))[0]?.["status"];
 
 it("writes down the disputes of all buyers, also about an order that was deleted long ago", async () => {
   const { shop, variant } = await openWith(9);
@@ -62,7 +62,7 @@ it("writes down the disputes of all buyers, also about an order that was deleted
   expect(disputes).toHaveLength(2);
 });
 
-it("lets staff hear that an order can't wait again because others have its things", async () => {
+it("keeps the things of an order that waits for its money again, also if there are fewer now", async () => {
   const { shop, jumper, variant, left } = await openWith(5);
   const asha = await order(shop, variant, "asha", 3);
   await payInCash(shop, asha.payment);
@@ -72,13 +72,10 @@ it("lets staff hear that an order can't wait again because others have its thing
     once: "count",
     changes: [{ product: jumper.id, variant, from: 2, to: 0 }],
   });
-  await expect(neverCame(shop, asha.payment)).rejects.toThrow("There isn't enough");
-  expect(await stateOf(shop, asha.id)).toBe("paid");
-  expect(await left()).toMatchObject({ stock: 0, toSend: 3 });
-  expect(await shop.staff("money.payment", { id: asha.payment })).toMatchObject({
-    standing: "paid",
-    instead: null,
-  });
+  await neverCame(shop, asha.payment);
+  expect(await left()).toEqual({ stock: 0, held: 2, toSend: 3 });
+  const [row] = await shop.rows("SELECT status, paid_at FROM shop_orders WHERE id = ?", asha.id);
+  expect(row).toEqual({ status: "placed", paid_at: null });
 });
 
 it("leaves the new cart of a buyer alone while their bank takes its time", async () => {
@@ -92,7 +89,7 @@ it("leaves the new cart of a buyer alone while their bank takes its time", async
   await shop.advance(day);
   expect((await buyer.cart()).count).toBe(1);
   await shop.advance(3 * day);
-  expect(await shop.rows("SELECT state FROM shop_orders")).toEqual([{ state: "paid" }]);
+  expect(await shop.rows("SELECT status FROM shop_orders")).toEqual([{ status: "placed" }]);
   expect((await buyer.cart()).count).toBe(1);
 });
 
@@ -105,7 +102,7 @@ it("counts a sent order as sold until nobody can pay it any more", async () => {
   const sales = async () => shop.staff("shop.sales", { from: 0, until: shop.now() + day });
   expect(await sales()).toMatchObject({ refunded: pounds(0) });
   await shop.staff("money.take_bill_back", { payment: instead, cancels: false });
-  expect(await stateOf(shop, id)).toBe("sent");
+  expect(await stateOf(shop, id)).toBe("placed");
   expect(await sales()).toMatchObject({ refunded: pounds(3395) });
 });
 

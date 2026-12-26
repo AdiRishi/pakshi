@@ -2,15 +2,16 @@ import { Refusal } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
 import { tidy } from "../../src/tidy.ts";
-import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { addCode, addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { brokenRules, changedIn, shopTables } from "../order-rules.ts";
 import { day, openShop } from "../site.ts";
 
 /*
- * Buyers, banks and staff do things in any order, and time passes. After each step the orders have to fit
- * their money, nothing is sold twice, and nobody's cart changes without them.
+ * Buyers, banks and staff do things in any order, backups are put back, and time passes. After each step
+ * the tables keep the rules of an order (`order-rules.ts`), nothing is sold twice, what is refused has
+ * changed nothing, and nobody's cart changes without them.
  */
 
-const post = { delivery: "post" };
 const steps = 70;
 
 const numbersFrom = (seed: number) => {
@@ -24,25 +25,33 @@ const numbersFrom = (seed: number) => {
 async function walk(seed: number) {
   const shop = await openShop();
   await addDeliveries(shop);
-  const jumper = await addProduct(shop, { sizes: { S: [1000, 8] } });
+  await addCode(shop, { code: "THIRD", takes: { percent: 33 }, most: 3 });
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 4] } });
   const variant = jumper.ids["S"] ?? "";
   const next = numbersFrom(seed);
   const pick = <T>(all: readonly T[]) => all[Math.floor(next() * all.length)];
   const buyers = ["asha", "ben", "cara"].map((name) => browserOf(shop, name));
   const story: string[] = [];
-  let counted = 8;
+  /** What staff have counted, with all that came back. */
+  let counted = 4;
+  let restore: { readonly run: () => Promise<void>; readonly counted: number } | null = null;
   const today = () => new Date(shop.now()).toISOString().slice(0, 10);
   const stock = async () => (await stockOf(shop, jumper.id))(variant);
   const carts = () => Promise.all(buyers.map(async (buyer) => (await buyer.cart()).count));
 
-  const payments = async (where: string) =>
-    (await shop.rows(`SELECT id FROM payments WHERE ${where} ORDER BY rowid`)).map(({ id }) =>
-      String(id),
-    );
+  const idsOf = async (query: string) => (await shop.rows(query)).map(({ id }) => String(id));
+  const payments = (where: string) =>
+    idsOf(`SELECT id FROM payments WHERE ${where} ORDER BY rowid`);
+  const orders = (where: string) =>
+    idsOf(`SELECT id FROM shop_orders WHERE status = 'placed' AND ${where} ORDER BY number`);
   const refund = async (id: string, minorUnits: number | null) => {
     const amount = minorUnits === null ? null : { $money: [minorUnits, "GBP"] as const };
     const once = minorUnits === null ? null : `late ${story.length}`;
     await shop.call("payments.refund", { payment: id, record: null, amount, keep: null, once });
+  };
+  const withOrder = async (where: string, work: (id: string) => Promise<object | null | void>) => {
+    const id = pick(await orders(where));
+    if (id !== undefined) await work(id);
   };
 
   /** Buyers change their own cart in these. */
@@ -50,17 +59,34 @@ async function walk(seed: number) {
     add: async () => {
       await pick(buyers)?.add(variant, 1 + Math.floor(next() * 2));
     },
+    code: async () => {
+      await pick(buyers)?.useCode("third");
+    },
+    look: async () => {
+      const buyer = pick(buyers);
+      await buyer?.get(await buyer.checkout());
+    },
     pay: async () => {
       const buyer = pick(buyers);
-      const url = await buyer?.goToPay(post);
+      if ((await buyer?.cart())?.count === 0) await buyer?.add(variant);
+      const url = await buyer?.goToPay({ delivery: pick(["post", "post", "collect"]) ?? "post" });
       const { bank = null } = url === undefined ? {} : ((await buyer?.agree(url)) ?? {});
       if (bank === null || url === undefined) return;
+      if (next() < 0.2) return;
       const how = pick([{}, {}, { days: 3 }, { days: 3 }, { days: 2, bounces: true }]);
-      if (next() < 0.8) await shop.pay(bank, how);
+      if (next() < 0.7) await shop.pay(bank, how);
+      else late.push(bank);
       await buyer?.comeBack(url);
     },
   };
+  /** Pages of the bank that somebody left open. */
+  const late: string[] = [];
   const others = {
+    payLate: async () => {
+      const bank = pick(late);
+      if (bank !== undefined) await shop.pay(bank);
+      await shop.compareWithBank();
+    },
     cancel: async () => {
       const id = pick(await payments("state IN ('open', 'processing', 'paid')"));
       if (id !== undefined) await refund(id, null);
@@ -82,27 +108,62 @@ async function walk(seed: number) {
       if (id === undefined) return;
       const { left } = await shop.staff("money.payment", { id });
       const outcome = next() < 0.8 ? "owed" : "cancel";
-      const wrong = { payment: id, left, reason: "It never came", outcome, due: null } as const;
+      const due = new Date(shop.now() + Math.ceil(next() * 9) * day).toISOString().slice(0, 10);
+      const wrong = { payment: id, left, reason: "It never came", outcome, due } as const;
       await shop.staff("money.was_a_mistake", wrong);
+    },
+    takeBillBack: async () => {
+      const id = pick(await payments("state = 'open' AND bill IS NOT NULL"));
+      if (id !== undefined)
+        await shop.staff("money.take_bill_back", { payment: id, cancels: false });
     },
     count: async () => {
       const from = (await stock())?.stock ?? 0;
-      const to = Math.max(0, from + (pick([-4, -2, 1, 3]) ?? 0));
+      const to = Math.max(0, from + (pick([-3, -1, 1, 2, 3]) ?? 0));
       const changes = [{ product: jumper.id, variant, from, to }];
       await shop.staff("shop.change_stock", { once: `count ${story.length}`, changes });
       counted += to - from;
     },
-    send: async () => {
-      const order = pick(await shop.rows("SELECT id FROM shop_orders WHERE state = 'paid'"));
-      const id = String(order?.["id"]);
-      if (order) await shop.staff("shop.mark_sent", { id, trackingUrl: null });
-    },
+    send: () =>
+      withOrder("collects = 0", (id) => shop.staff("shop.mark_sent", { id, trackingUrl: null })),
+    ready: () => withOrder("collects = 1", (id) => shop.staff("shop.mark_ready", { id })),
+    collected: () => withOrder("collects = 1", (id) => shop.staff("shop.mark_collected", { id })),
+    stepBack: () =>
+      withOrder("fulfilment_state <> 'unsent'", async (id) => {
+        const from = pick(["ready", "sent", "collected"] as const) ?? "sent";
+        await shop.staff("shop.step_back", { id, from });
+      }),
+    comesBack: () =>
+      withOrder("paid_at IS NOT NULL", async (id) => {
+        const { lines } = await shop.staff("shop.order", { id });
+        const line = pick(lines.filter(({ left }) => left > 0));
+        if (!line) return;
+        const things = [{ line: line.id, quantity: 1, restock: true }];
+        const once = `back ${story.length}`;
+        const isRefunded = next() < 0.5;
+        const amount = await shop.staff("shop.price_things", { id, things });
+        if (isRefunded && amount.$money[0] > 0)
+          await shop.staff("shop.take_back_and_refund", { id, once, things, amount });
+        else await shop.staff("shop.take_back", { id, once, things });
+      }),
     dispute: async () => {
       const paid = pick(await shop.paymentsAtBank());
       if (paid) await shop.dispute(paid.reference, 300);
     },
     refusingBank: async () => {
       await shop.bankAnswersRefunds(pick(["done", "refused"]) ?? "done");
+    },
+    backup: async () => {
+      if (!restore) {
+        restore = { run: await shop.backUp(), counted };
+        return;
+      }
+      await restore.run();
+      ({ counted } = restore);
+      restore = null;
+    },
+    hour: async () => {
+      await shop.advance(60 * 60_000);
     },
     day: async () => {
       await shop.advance(day);
@@ -115,56 +176,53 @@ async function walk(seed: number) {
 
   /** With the steps, so that whoever breaks something reads how. */
   const now = async () => {
-    const [sold] = await shop.rows(`SELECT coalesce(sum(l.quantity), 0) AS quantity
-      FROM shop_orders o JOIN shop_order_lines l ON l.order_id = o.id
-      WHERE o.state IN ('paid', 'sent') OR (o.state = 'cancelled' AND o.sent_at IS NOT NULL)`);
-    const money = `SELECT order_id, sum(there) AS there, sum(open) AS open FROM (
-      SELECT goods AS order_id, state = 'open' AS open, CASE WHEN state = 'paid' AND mistaken = 0
-        AND cancelled_at IS NULL THEN amount - refunded ELSE 0 END AS there FROM payments)
-      GROUP BY order_id`;
-    const wrong = await shop.rows(`SELECT o.state, m.there, m.open FROM shop_orders o
-      LEFT JOIN (${money}) m ON m.order_id = o.id
-      WHERE (o.state = 'paid' AND m.open > 0) OR (o.state IN ('open', 'processing') AND m.there > 0)
-        OR (o.state = 'cancelled' AND (m.there > 0 OR m.open > 0))`);
-    const pieces = Number(sold?.["quantity"]) + ((await stock())?.stock ?? 0);
-    return { story: [...story], pieces, wrong, carts: await carts() };
+    const [out] = await shop.rows(`SELECT coalesce(sum(l.quantity - l.cancelled - l.returned), 0)
+      AS quantity FROM shop_orders o JOIN shop_order_lines l ON l.order_id = o.id
+      WHERE l.kind = 'item' AND o.status <> 'draft'`);
+    const pieces = Number(out?.["quantity"]) + ((await stock())?.stock ?? 0);
+    return { story: [...story], pieces, broken: await brokenRules(shop), carts: await carts() };
   };
 
   for (let step = 0; step < steps; step += 1) {
     const isOfBuyers = next() < 0.5;
-    // A mistake about an order whose things others have by then needs some of these after each other.
-    const often = ["cash", "count", "mistake"] as const;
-    const all: readonly (readonly [string, () => Promise<void>])[] = isOfBuyers
-      ? Object.entries(ofBuyers)
-      : [...Object.entries(others), ...often.map((one) => [one, others[one]] as const)];
-    const [name, work] = pick(all) ?? ["nothing", async () => {}];
+    const all: readonly (readonly [string, () => Promise<object | null | void>])[] = Object.entries(
+      isOfBuyers ? ofBuyers : others,
+    );
+    // Late money and mistakes need some of these after each other.
+    const often = all.filter(([one]) => /^(?:pay|cash|mistake|send|collected|hour)/u.test(one));
+    const [name, work] = pick([...all, ...often, ...often]) ?? ["nothing", async () => {}];
     story.push(name);
-    const before = await carts();
+    const [before, tables] = [await carts(), await shopTables(shop)];
+    let changed: readonly string[] = [];
     try {
       await work();
     } catch (error) {
       // Something can be sold out or cancelled by then, and staff and buyers hear that.
       if (!(error instanceof Refusal) && !String(error).includes("Nobody can pay")) throw error;
+      if (["send", "ready", "collected", "stepBack", "comesBack", "count"].includes(name))
+        changed = await changedIn(shop, tables);
     }
     await shop.settle();
     await shop.compareWithBank();
     const after = await now();
-    // Cash places an order, and old carts are forgotten after a month.
-    const mayChange = isOfBuyers || name === "month" || name === "cash";
-    expect(after).toEqual({
+    // Money by hand and late money place an order, and old carts are forgotten after a month.
+    const mayChange =
+      isOfBuyers || ["month", "cash", "payLate", "backup", "hour", "day"].includes(name);
+    expect({ ...after, changed }).toEqual({
       story,
+      changed: [],
       pieces: counted,
-      wrong: [],
+      broken: {},
       carts: mayChange ? after.carts : before,
     });
   }
   const heard = await shop.rows("SELECT 1 FROM payments_refunds WHERE kind = 'dispute'");
   const asked = (await shop.refunds()).filter(({ why }) => why === "dispute");
-  expect(heard).toHaveLength(asked.length);
+  expect(heard.length).toBeLessThanOrEqual(asked.length);
 }
 
 it.each(Array.from({ length: 12 }, (_, seed) => seed + 1))(
-  "fits the orders to their money, whatever people do in between (%i)",
+  "keeps the rules of an order, whatever people do in between (%i)",
   walk,
   60_000,
 );

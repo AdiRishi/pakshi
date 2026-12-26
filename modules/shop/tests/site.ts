@@ -12,6 +12,7 @@ import {
   type SiteDefinition,
   siteFormat,
 } from "@repo/definition";
+import { inEnglish } from "@repo/definition/texts";
 import { type Json, type WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
@@ -33,6 +34,7 @@ import {
   paymentRoutes,
   paymentsModule,
 } from "@repo/payments/runtime";
+import { backUpSite } from "@repo/testing/back-up";
 import { openModules } from "@repo/testing/modules";
 import { watched } from "@repo/testing/watched-storage";
 import * as Context from "effect/Context";
@@ -202,6 +204,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     { disableLogger: true },
   );
   const bank = await run(Effect.map(inDatabase, pretendBank));
+  await during(shopModule.whenLive?.(definition) ?? Effect.void);
 
   return {
     now: () => clock.now,
@@ -215,6 +218,19 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     emails,
     during,
     settle,
+    /** Copies the site's database, and gives back what puts the copy in its place. The bank forgets nothing. */
+    backUp: async () => {
+      const restore = await backUpSite(clock, ["pretend_bank"]);
+      return async () => {
+        site.queue.length = 0;
+        await restore();
+      };
+    },
+    /** What Studio's first page says about the shop. */
+    attention: async () => {
+      const items = await during(shopModule.attention ?? Effect.succeed([]));
+      return items.map(({ title, count }) => ({ title: inEnglish(title), count }));
+    },
     advance: (time: number) => site.advanceTo(clock.now + time),
     staff: site.asking<CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money>>(),
     call: site.asking<CallsOf<typeof ShopCalls> | OperationsOf<typeof payments>>(),
@@ -271,6 +287,13 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       await site.release(changed);
       await during(shopModule.whenLive?.(changed) ?? Effect.void);
       await settle();
+    },
+    /** Puts a release online whose code has another rate of VAT. */
+    changeTax: async (percent: number) => {
+      const payments = { ...definition.payments, tax: { name: "VAT", percent } };
+      const changed = { ...definition, payments: { currencies: { GBP: "pretend" }, ...payments } };
+      await site.release(changed);
+      await during(shopModule.whenLive?.(changed) ?? Effect.void);
     },
     unpublishProduct: async (id: string) => {
       await during(unpublish({ collection: productsCollection, id, languages: ["en-GB"] }));
