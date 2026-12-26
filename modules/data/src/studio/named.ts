@@ -1,4 +1,5 @@
 import { type Permission, permissionOn } from "@repo/definition";
+import { holdsMoney } from "@repo/fields";
 import { Call, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -22,7 +23,8 @@ export const namedIn = Effect.fnUntraced(function* (
     const field = fields[name];
     if (name === "accountId") names.push("people.read");
     if (name === "paymentId") names.push("payments.read");
-    if (field?.kind === "money" && release.definition.payments) names.push("payments.read");
+    if (field && holdsMoney(field) && release.definition.payments) names.push("payments.read");
+    if (field?.kind === "account") names.push("people.read");
     if (field?.kind !== "reference") continue;
     if (!collections.has(field.to))
       return yield* staffRefusal("invalid", forStaff.said("collectionGone"), {

@@ -152,7 +152,7 @@ const meals = records({
 
 - `include: { cook: true }` adds `cook` with the `id` and the `name` of the person, and nothing else about them.
 - **A write that names an account which isn't there is refused** with `not_found`.
-- **Staff choose the person in Studio** by name, or by email address or phone number if they gave no name. Only staff who may see people read an address or a number there.
+- **Staff choose the person in Studio** by name, or by email address or phone number if they gave no name. Only staff who may see people read an address or a number there, and only they can choose somebody. So a role that adds such records needs `people.read` too.
 - **The ID stays when the account is deleted.** `cook` then reads as `null`.
 - **Put it beside the lists of a collection, not into one.** Inside a list nothing checks the ID, and `include` doesn't reach it.
 - It gives the person no right to read the record. Check `cookId` against `site.accounts.current()` in your own code.

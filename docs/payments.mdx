@@ -336,8 +336,20 @@ items[0]?.price; // money(4999, "INR")
 - **Sort by a price with `orderBy`.** It can't be filtered. An amount in several currencies can be neither filtered nor sorted, because rupees are neither more nor less than pounds.
 - **A form takes amounts in one currency,** as in `field.money({ currency: "GBP" })`, because it has one input for each field.
 - **A currency that you add later is empty in the old records.** Such a price comes in the first currency of the field that it has an amount in, so check `price.currency` before you charge it. In a sorted list it comes last.
-- **A currency that you take out of the field is gone for every read,** though its amounts stay stored. A release is refused while an entry would have no amount left in any currency of the field.
-- **`money.add` and `money.subtract` take amounts that are known to be in one currency.** A price can be in either, so look first: `if (price.currency === "GBP")`.
+- **A currency that you take out of the field is gone for every read of a price.** Studio still shows its amounts until somebody saves the entry again, and then they are gone. A release is refused while an entry would have no amount left in any currency of the field. An amount that can be in one of several currencies, such as `paid`, still reads in the one that it was paid in.
+- **`money.add` and `money.subtract` take amounts that are known to be in one currency.** A price can be in either, so look first: `if (price.currency === "GBP")`. Two prices of the same field compile, and throw if one of them came in another currency.
+- **In a search, name the currency too,** as in `site.search.find(words, { currency: "INR" })`.
+- **A button or a workflow with a price in its `input` gets every amount,** as in `input.price.GBP`, because a person has just filled in all of them.
+
+### From one currency to two
+
+`field.price` is another field than `field.money`, so it doesn't take over the amounts. Move them in two releases:
+
+1. Add the new field beside the old one, as in `prices: field.price({ currencies: ["GBP", "INR"], optional: true })`, and deploy it.
+2. Fill it in. For records, a [job](./events-and-jobs.mdx#do-something-at-a-set-time) reads `price` and writes `prices` with both amounts. For content, staff fill in the new field and publish, or you [import](./import.mdx) the entries again.
+3. When everything has its `prices`, show those, take `optional: true` away and remove the old field.
+
+### Which one a visitor sees
 
 Cloudflare tells the site from which country a visitor comes:
 

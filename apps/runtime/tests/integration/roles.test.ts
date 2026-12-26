@@ -23,14 +23,14 @@ it("lets an editor write about sizes, and only whoever may change prices change 
     values: { title: "Hat", variants: [small] },
     revision: null,
   });
-  // They see no amount, so Studio sends it back as hidden.
+  // They see no amount, so Studio sends it back as hidden. A new size starts without one.
   const hidden = { ...small, price: { $money: null }, was: { $money: null } };
   const saved = await ed.call("content.save_draft", {
     ...hat,
     values: {
       variants: [
         { ...hidden, sku: "HAT-S" },
-        { id: "m", price: { $money: null } },
+        { id: "m", price: null },
       ],
     },
     revision,
