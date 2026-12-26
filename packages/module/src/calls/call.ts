@@ -12,7 +12,10 @@ export interface Release {
 
 /** Whoever makes the request on the website. */
 export interface Visitor {
-  /** Proves who signed in. Only the accounts module reads it. */
+  /**
+   * The ID of their session, under which only the accounts module finds who signed in. It is made
+   * from the secret in the cookie before the work begins, because a transaction can't wait for that.
+   */
   readonly session: string | null;
   /** Remembers a browser that hasn't signed in. */
   readonly guest: string | null;
