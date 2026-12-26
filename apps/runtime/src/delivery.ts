@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 import type { Bound } from "./bindings.ts";
 
 const notConnected = Layer.succeed(Delivery, {
+  state: Effect.succeed("missing" as const),
   deliver: () =>
     Effect.die(new Error("This Runtime can't send emails yet. Deploy the site again.")),
 });
@@ -20,11 +21,12 @@ const byRelease = (EMAIL: Bound["EMAIL"]) =>
         Delivery,
         EMAIL ? cloudflareDelivery(EMAIL) : notConnected,
       );
+      const chosen = Effect.map(Call, ({ release }) =>
+        release.definition.email?.provider === "site" ? site : cloudflare,
+      );
       return Delivery.of({
-        deliver: Effect.fnUntraced(function* (email) {
-          const { email: settings } = (yield* Call).release.definition;
-          yield* (settings?.provider === "site" ? site : cloudflare).deliver(email);
-        }),
+        state: Effect.flatMap(chosen, ({ state }) => state),
+        deliver: (email) => Effect.flatMap(chosen, ({ deliver }) => deliver(email)),
       });
     }),
   );

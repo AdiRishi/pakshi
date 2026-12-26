@@ -4,6 +4,7 @@ import { it } from "vitest";
 import {
   addClub,
   addFair,
+  addJumper,
   addPerson,
   advanceTo,
   emails,
@@ -516,6 +517,15 @@ it("keeps a table from a word processor in one piece, also with a list in a cell
     "Vocalbeginnerschoir",
     "£40",
   ]);
+});
+
+it("leads from the settings to what isn't translated yet", async () => {
+  await addJumper("Hat for the summer", 1);
+  const page = await openStudio();
+  await openPage(page, "Settings");
+  await page.getByRole("link", { name: "Languages" }).click();
+  await page.getByRole("list", { name: "Missing in French" }).getByText("Products").click();
+  await expect(page.getByRole("link", { name: "Hat for the summer" })).toBeVisible();
 });
 
 it("publishes a colleague's change only after somebody has looked at it", async () => {
