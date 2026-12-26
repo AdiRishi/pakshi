@@ -194,7 +194,11 @@
     {
       // The field for the code takes the place of the one for the address, which had the focus. The
       // rule for `autocomplete` doesn't know `webauthn`, with which a browser offers passkeys there.
-      "files": ["packages/pakshi/blocks/sign-in.tsx", "examples/*/src/blocks/sign-in.tsx"],
+      "files": [
+        "packages/pakshi/blocks/sign-in.tsx",
+        "examples/*/src/blocks/sign-in.tsx",
+        "cloud/site/src/blocks/sign-in.tsx"
+      ],
       "rules": { "jsx-a11y/no-autofocus": "off", "jsx-a11y/autocomplete-valid": "off" }
     },
     {

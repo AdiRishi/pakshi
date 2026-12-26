@@ -176,7 +176,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
     }),
   ).pipe(Effect.tapError(() => goBack));
   const [files] = yield* step(
-    `Testing release ${release} before visitors get it`,
+    "Testing the new release before visitors get it",
     Effect.all(
       [
         uploadFiles(project, scripts.site, manifest, before),
@@ -190,7 +190,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
   );
   yield* (yield* NoteRelease)(release);
   yield* step(
-    `Switching visitors to release ${release}`,
+    "Switching visitors to the new release",
     uploadSite(scripts.site, { ...script, assets: { proof: files, workerFirst: false, rules } }),
   );
 });
