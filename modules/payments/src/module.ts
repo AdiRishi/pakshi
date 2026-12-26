@@ -81,6 +81,8 @@ import { exportPayments } from "./staff/export.ts";
 import { findPayments } from "./staff/finds.ts";
 import {
   chooseMemberships,
+  endPause,
+  pauseMembership,
   searchMemberships,
   showMembership,
   stopMembership,
@@ -91,6 +93,7 @@ import {
   prepareRefund,
   refundAgain,
   refundByStaff,
+  giveBackUncounted,
   refundIsDone,
   refundWasMarked,
 } from "./staff/refund.ts";
@@ -180,10 +183,13 @@ const forStudio = defineModule(money, {
     was_a_mistake: recordWasAMistake,
     prepare_refund: prepareRefund,
     refund: refundByStaff,
+    give_back: giveBackUncounted,
     refund_is_done: refundIsDone,
     refund_again: refundAgain,
     refund_was_marked: refundWasMarked,
     stop: stopMembership,
+    pause: pauseMembership,
+    go_on: endPause,
     alerts: listAlerts,
     solved: markSolved,
     providers: () => listProviders,

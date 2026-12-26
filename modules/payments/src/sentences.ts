@@ -47,6 +47,7 @@ export const sayNote = Note.match({
   on_its_way: () => said("note.on_its_way"),
   arrived: () => said("note.arrived"),
   recorded: ({ staff, way }) => said(`note.recorded_${way}`, { staff }),
+  warned: () => said("note.warned"),
   nothing_to_pay: () => said("note.nothing_to_pay"),
   unusable: ({ because }) => together(arrivedBut(because), said("note.allGoesBack")),
   not_paid: ({ reason }) => reasonFor(reason),
@@ -77,6 +78,10 @@ export const sayNote = Note.match({
   stopped: ({ by }) => said(`note.stopped_by_${by}`),
   stopped_by_staff: ({ staff, now }) =>
     said(now ? "note.ended_by_staff" : "note.stopped_by_staff", { staff }),
+  taking_a_break: ({ staff, until, timeZone }) =>
+    said("note.taking_a_break", { staff, day: { day: until, timeZone } }),
+  goes_on: ({ staff }) =>
+    staff === null ? said("note.goes_on") : said("note.goes_on_by_staff", { staff }),
   kept: () => said("note.kept"),
   over: ({ because }) => said(`ended.${because}`),
 });
@@ -145,6 +150,7 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
     },
     payment_unclear: ({ said: words }) =>
       together(said("alert.payment_unclear"), inBrackets(words)),
+    uncounted: ({ amount }) => said("alert.uncounted", { amount }),
     wrong_amount: ({ provider, has, asked }) =>
       said("alert.wrong_amount", { provider, has, asked }),
     other_account: ({ account, current }) => {

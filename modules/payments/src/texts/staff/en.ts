@@ -1,7 +1,10 @@
 export const en = {
   "opens.payments": "Payments",
   "did.money.export": "Downloaded the payments of a time",
+  "did.money.pause": "Paused {thing}",
+  "did.money.go_on": "Ended the pause of {thing}",
   "did.money.refund": "Gave money back for {thing}",
+  "did.money.give_back": "Gave back money for {thing} that Pakshi couldn't write down",
   "did.money.refund_again": "Tried a refund for {thing} again",
   "did.money.refund_is_done": "Marked a refund for {thing} as paid back by hand",
   "did.money.refund_was_marked": "Said which refund for {thing} had been paid back by hand",
@@ -52,6 +55,7 @@ export const en = {
   "note.started": "Somebody wants to pay for “{title}”.",
   "note.on_its_way": "The money is on its way from the bank.",
   "note.arrived": "The money arrived.",
+  "note.warned": "The buyer got an email that the next payment is coming.",
   "note.nothing_to_pay": "There was nothing to pay.",
   "note.allGoesBack": "All of it goes back.",
   "note.cancelled_unpaid": "It was cancelled before it was paid.",
@@ -78,6 +82,9 @@ export const en = {
   "note.stopped_by_site": "The website stopped it, so it won't renew.",
   "note.ended_by_staff": "{staff} ended it in Studio.",
   "note.stopped_by_staff": "{staff} stopped it in Studio, so it won't renew.",
+  "note.taking_a_break": "{staff} paused it until {day}.",
+  "note.goes_on": "The pause is over, and it goes on.",
+  "note.goes_on_by_staff": "{staff} ended the pause.",
   "note.kept": "The buyer keeps it after all, so it renews.",
   "alert.unreadable":
     "Pakshi can't read this one. Look at your payment provider whether anything is open.",
@@ -119,6 +126,8 @@ export const en = {
   "alert.olderAccount": "This was paid to your older account at {provider}.",
   "alert.byHand": "Sign in there and give {amount} back. Then say at the payment that it's done.",
   "alert.payment_unclear": "Pakshi can't find out whether this was paid. It keeps looking.",
+  "alert.uncounted":
+    "{amount} for this has arrived, and Pakshi couldn't write it down. The fault is ours. Pakshi tries it again every few hours. If the buyer can't wait, give the money back.",
   "alert.wrong_amount":
     "{provider} has {has} for this, and Pakshi asked for {asked}, so nothing was delivered. Give the {has} back at {provider}.",
   "alert.other_account":
@@ -139,6 +148,7 @@ export const en = {
   "job.unfinished": "Something about a payment isn't finished",
   "job.advice": "No money is lost. If it stays here, check the keys of the payment provider.",
   gone: "This isn't here any more.",
+  "refund.counted": "This money is written down by now, so look at the payment again.",
   "refund.done": "This money went back already.",
   "refund.tooMuch": "This is more than is left.",
   "refund.askingFirst":
@@ -200,8 +210,13 @@ export const en = {
     "When money arrives for something that is sold out or gone. All of it goes back.",
   "email.failed": "A payment didn't work",
   "email.failedWhen": "When the bank refuses a payment, such as for a renewal.",
+  "email.chargeSoon": "A charge is coming",
+  "email.chargeSoonWhen":
+    "Before a card is charged for another year, after a time that was free or cheaper, or after a long pause.",
   "email.to_pay": "Time to pay",
   "email.to_payWhen": "When a renewal is due and the buyer has to approve it.",
+  "email.break": "A subscription is paused",
+  "email.breakWhen": "When staff pause a subscription until a day.",
   "email.stopped": "A subscription was stopped",
   "email.stoppedWhen": "When somebody stops their subscription.",
   "email.over": "A subscription has ended",
@@ -211,6 +226,7 @@ export const en = {
   "value.paidOn": "Day of the payment",
   "value.startsOn": "Day on which it starts",
   "value.dueOn": "Day on which it is due",
+  "value.goesOn": "Day on which it goes on",
   "value.endsOn": "Last day",
   "did.money.ask": "Wrote a bill, {thing}",
   "did.money.take_bill_back": "Took back the bill {thing}",
@@ -228,6 +244,10 @@ export const en = {
   "record.no_name": "Write the name of the buyer.",
   "record.no_place":
     "Choose where the buyer is, or say that they keep their address to themselves.",
+  "pause.day": "Choose a day after today, at most a year ahead.",
+  "pause.cannot":
+    "It can't be paused now. It has to be paid, to renew, and to wait for no payment and no decision.",
+  "pause.over": "It isn't paused any more.",
   "record.later": "Choose today or a day before.",
   "record.paid": "This is paid already, or the money is on its way.",
   "record.over": "Nobody can pay this any more.",

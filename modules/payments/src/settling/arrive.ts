@@ -6,6 +6,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { boughtInParts } from "../books/in-parts.ts";
 import { nameFor } from "../books/names.ts";
 import {
   newRefund,
@@ -24,9 +25,13 @@ import { announce } from "../receipts/announce.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { beginPlan, moveCredit, type Collector } from "../renewing/begin.ts";
 import { periodOf } from "../renewing/calendar.ts";
+import { countPart } from "../renewing/parts.ts";
 import { saveSubscription } from "../renewing/saving.ts";
+import { closeOwedParts } from "../renewing/stop.ts";
 import { isExpected } from "../rules/attempts.ts";
 import { covers, opensOf } from "../rules/opens.ts";
+import { isPaidUp } from "../rules/renewals.ts";
+import { saleOf } from "../starting/sale.ts";
 import { NotAsAgreed } from "./not-as-agreed.ts";
 import { freePlaces } from "./places.ts";
 import { asPaidBy, buyerIn, isForAnother } from "./whose.ts";
@@ -128,6 +133,8 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
   forAnother: boolean,
 ) {
   if (payment.every === null) {
+    if (payment.subscriptionId !== null)
+      return yield* countPart(payment.subscriptionId, payment.id);
     yield* openOnce(payment);
     return null;
   }
@@ -138,20 +145,31 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
     // Whoever has the plan can have changed since they agreed, for example because somebody signed in.
     method: forAnother ? null : arrived.method,
   };
-  if (payment.subscriptionId === null) return yield* beginPlan(payment, deal, collector);
+  if (payment.subscriptionId === null) {
+    yield* checkNotTheirs(payment);
+    return yield* beginPlan(payment, deal, collector);
+  }
   const one = yield* (yield* Books).subscriptions.one(payment.subscriptionId);
   if (!one) return yield* Effect.die(new Error(`Payment ${payment.id} renews nothing.`));
   yield* renew(one, payment, deal, { collector, isForAnother: forAnother });
   return one.id;
 });
 
+/** They can have bought the same thing in another way while the page of the bank was open. */
+const checkNotTheirs = Effect.fnUntraced(function* (payment: Payment) {
+  const { accountId, opens, creates, price } = payment;
+  if (yield* boughtInParts(payment, saleOf(payment)))
+    return yield* new NotAsAgreed({ because: "same_plan" });
+  if (accountId === null || !opens || creates.length || recordFor(payment) || price === 0) return;
+  const owns = opensOf(yield* (yield* Access).forGood(accountId));
+  if (covers(owns, opens)) return yield* new NotAsAgreed({ because: "owned" });
+});
+
 const openOnce = Effect.fnUntraced(function* (payment: Payment) {
   const { id, accountId, opens, opensUntil } = payment;
   if (!opens || accountId === null) return;
+  yield* checkNotTheirs(payment);
   const access = yield* Access;
-  const onlyOpens = !payment.creates.length && !recordFor(payment);
-  if (onlyOpens && payment.price > 0 && covers(opensOf(yield* access.forGood(accountId)), opens))
-    return yield* new NotAsAgreed({ because: "owned" });
   const until = opensUntil === null ? null : new Date(opensUntil);
   yield* runTheirs(access.give({ accountId, kind: "payment", id }, opens, { until }));
 });
@@ -181,14 +199,18 @@ const renew = Effect.fnUntraced(function* (
     periods: deal.calendar.periods,
     paidFrom: deal.starts,
     paidUntil: deal.until,
+    timesPaid: one.timesPaid + 1,
   };
+  const isLast = isPaidUp({ ...one, ...paid });
   yield* saveSubscription(one.id, {
     ...paid,
+    ...(isLast && { renews: false }),
     lastPayment: payment.id,
     nextPayment: null,
     failedAt: null,
     failures: 0,
     reminders: 0,
+    warns: one.every === "year",
     // Somebody else has helped out, so its owner says again how they pay the next one.
     needsBuyer: forAnother,
     // They signed in with the address of the plan and paid for it, so it is theirs and their browser's
@@ -198,6 +220,7 @@ const renew = Effect.fnUntraced(function* (
     owedSince: null,
     ...(collector?.method && { ...collector, method: collector.method }),
   });
+  if (isLast) yield* closeOwedParts(one.id, payment.id);
   yield* moveCredit(
     payment.id,
     credits.map(({ old, credit }) => ({ from: old?.lastPayment ?? "", amount: credit })),

@@ -60,6 +60,8 @@ export class PretendStripe implements PretendCompany {
   readonly intents: Payment[] = [];
   readonly refunds: Refund[] = [];
   readonly disputes: object[] = [];
+  /** The address that each customer has now. */
+  readonly emails = new Map<string, string>();
   readonly webhooks = new Map<string, { id: string; url: string; api_version: string }>();
   /** How the bank answers the next charge without the buyer. */
   declineCode: string | null = null;
@@ -218,6 +220,7 @@ export class PretendStripe implements PretendCompany {
       this.refunds.push(refund);
       return Response.json(refund);
     }
+    if (kind === "customers") this.emails.set(id ?? "", form.get("email") ?? "");
     return Response.json({ id, action });
   }
 

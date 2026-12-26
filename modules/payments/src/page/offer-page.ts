@@ -2,6 +2,7 @@ import { button, form, formParts, hidden, html, show, type Visit } from "@repo/p
 import * as Effect from "effect/Effect";
 
 import type { Payment } from "../books/rows.ts";
+import { manageUrl } from "../starting/addresses.ts";
 import { cameFrom, named, toReturn, trouble, writingFor } from "./look.ts";
 import { textOf, type Offer, type Shown } from "./offer.ts";
 import {
@@ -52,6 +53,27 @@ export const showOffer = Effect.fnUntraced(function* (
           button(say("ownedStop", { day: date(until) })),
         )}
         <p class="others"><a href="${back.href}" target="_top">${say("ownedKeep")}</a></p>`,
+    });
+  }
+
+  if (shown.kind === "in_parts") {
+    if (!shown.plan)
+      return yield* show(visit, {
+        title: say("inPartsByThem"),
+        body: html`<p class="lead">${say("inPartsByThemWhy")}</p>
+          <p class="others"><a href="${back.href}" target="_top">${say("goneBack")}</a></p>`,
+      });
+    const { title, timesPaid, times } = shown.plan;
+    return yield* show(visit, {
+      title: say("byParts"),
+      body: html`<p class="lead">${say("byPartsWhy", { plan: named([{ title }]) })}</p>
+        <p>${say("partsPaid", { paid: String(timesPaid), times: String(times) })}</p>
+        <p>
+          <a class="button" href="${yield* manageUrl(shown.plan)}" target="_top"
+            >${say("byPartsSee")}</a
+          >
+        </p>
+        <p class="others"><a href="${back.href}" target="_top">${say("goneBack")}</a></p>`,
     });
   }
 
@@ -157,6 +179,7 @@ const describeOffer = Effect.fnUntraced(function* (
           every: say(every),
           day: date(after.at),
         })}
+        ${payment.times !== null && say("inParts", { times: String(payment.times) })}
       </p>`
     }
     ${

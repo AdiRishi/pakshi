@@ -2,11 +2,9 @@ import { Database, hash, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-/** No payment needs more tries than this at one provider. */
-const mostTries = 12;
-const tries = (["checkout", "charge"] as const).flatMap((about) =>
-  Array.from({ length: mostTries }, (_, number) => ({ about, number })),
-);
+import { mostTries } from "../rules/attempts.ts";
+
+const abouts = ["checkout", "charge"] as const;
 
 const readSite = rowsOf(Schema.Struct({ tag: Schema.String }));
 
@@ -33,10 +31,16 @@ export const names = Effect.gen(function* () {
     );
   return {
     nameFor,
-    /** Every name that a page or a charge of a payment can have. */
-    triesOf: (payment: string) =>
-      Effect.forEach(tries, (one) =>
-        Effect.map(nameFor(one.about, payment, one.number), (name) => ({ ...one, name })),
+    /** The names that the next pages and charges of a payment can have, after those that are `known`. */
+    triesOf: (payment: string, known: (about: (typeof abouts)[number]) => number = () => 0) =>
+      Effect.forEach(
+        abouts.flatMap((about) =>
+          Array.from({ length: mostTries }, (_, number) => ({
+            about,
+            number: known(about) + number,
+          })),
+        ),
+        (one) => Effect.map(nameFor(one.about, payment, one.number), (name) => ({ ...one, name })),
       ),
     /** Whether a provider's name for something is one that this site gave. */
     isOurs: (name: string) => name.startsWith(`${site.tag}-`),

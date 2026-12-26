@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import type { Charge, Checkout } from "../provider/index.ts";
 import { Amount, Method } from "../provider/values.ts";
+import { periods } from "../rules/periods.ts";
 
 const AskedBuyer = Schema.Struct({
   email: Schema.NullOr(Schema.String),
@@ -17,7 +18,7 @@ const AskedCheckout = Schema.Struct({
   language: Schema.String,
   agreement: Schema.NullOr(
     Schema.Struct({
-      every: Schema.Literals(["month", "year"]),
+      every: Schema.Literals(periods),
       amount: Amount,
       most: Amount,
       description: Schema.String,

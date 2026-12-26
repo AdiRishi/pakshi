@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 
 import type { Line } from "../books/rows.ts";
 import type { Amount } from "../provider/index.ts";
+import type { Every } from "../rules/periods.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
@@ -70,9 +71,11 @@ const example = Effect.gen(function* () {
 /** Whether the next payment is charged by itself, and when. */
 interface Renewal {
   readonly amount: Amount;
-  readonly every: "month" | "year";
+  readonly every: Every;
   readonly on: Day;
   readonly isAutomatic: boolean;
+  /** For a price in parts. After the last one nothing more is charged. */
+  readonly parts: { readonly paid: number; readonly of: number } | null;
 }
 
 export const paidEmail = defineEmail({
@@ -138,19 +141,23 @@ export const paidEmail = defineEmail({
     credit: null,
     tax,
     document: invoice,
-    renewal: { amount, every: "month" as const, on: nextMonth, isAutomatic: true },
+    renewal: { amount, every: "month" as const, on: nextMonth, isAutomatic: true, parts: null },
     manage: link,
     about: [],
   })),
 });
 
 const renews = (
-  { amount, every, on, isAutomatic }: Renewal,
+  { amount, every, on, isAutomatic, parts }: Renewal,
   say: ReturnType<typeof forVisitors.in>,
-) =>
-  isAutomatic
+) => {
+  const part = parts && { paid: String(parts.paid), times: String(parts.of) };
+  if (parts && parts.paid >= parts.of) return say("mail.lastPart", { times: String(parts.of) });
+  const next = isAutomatic
     ? say("mail.renews", { amount, every: forVisitors.said(every), day: on })
     : say("mail.renewsByLink", { amount, day: on });
+  return part ? `${say("mail.part", part)} ${next}` : next;
+};
 
 export const freeEmail = defineEmail({
   id: "payments.free",
@@ -178,7 +185,7 @@ export const freeEmail = defineEmail({
   },
   example: Effect.map(example, ({ title, amount, nextMonth, link }) => ({
     title,
-    renewal: { amount, every: "month" as const, on: nextMonth, isAutomatic: true },
+    renewal: { amount, every: "month" as const, on: nextMonth, isAutomatic: true, parts: null },
     manage: link,
   })),
 });
@@ -438,6 +445,35 @@ export const billEmail = defineEmail({
   example: Effect.map(example, ({ title, amount, link }) => ({ title, amount, pay: link })),
 });
 
+export const chargeSoonEmail = defineEmail({
+  id: "payments.charge_soon",
+  title: forStaff.said("email.chargeSoon"),
+  when: forStaff.said("email.chargeSoonWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.chargeSoon",
+    heading: "mail.chargeSoonHeading",
+    opening: "mail.chargeSoonWhy",
+    button: "mail.manage",
+  },
+  labels: { ...labels, ...amountLabel, day: forStaff.said("value.dueOn") },
+  write: (
+    { title, amount, day, card, manage }: Sale & { day: Day; card: string; manage: string },
+    reader,
+  ) => ({
+    values: { title, amount, day },
+    url: manage,
+    parts: [{ text: forVisitors.in(reader)("mail.chargeSoonCard", { card }) }],
+  }),
+  example: Effect.map(example, ({ title, amount, nextMonth, link }) => ({
+    title,
+    amount,
+    day: nextMonth,
+    card: "Visa 4242",
+    manage: link,
+  })),
+});
+
 export const toPayEmail = defineEmail({
   id: "payments.to_pay",
   title: forStaff.said("email.to_pay"),
@@ -469,6 +505,35 @@ export const toPayEmail = defineEmail({
     due: today,
     ends: nextMonth,
     pay: link,
+    manage: link,
+  })),
+});
+
+export const breakEmail = defineEmail({
+  id: "payments.break",
+  title: forStaff.said("email.break"),
+  when: forStaff.said("email.breakWhen"),
+  says: forVisitors,
+  texts: { subject: "mail.break", heading: "mail.breakHeading", opening: "mail.breakWhy" },
+  labels: { ...labels, day: forStaff.said("value.goesOn") },
+  write: (
+    { title, day, amount, due, manage }: Sale & { day: Day; due: Day; manage: string },
+    reader,
+  ) => {
+    const say = forVisitors.in(reader);
+    return {
+      values: { title, day },
+      parts: [
+        { text: say("mail.breakNext", { amount: reading(reader).money(amount), day: due }) },
+        ...links(say("mail.manage"), manage),
+      ],
+    };
+  },
+  example: Effect.map(example, ({ title, amount, today, nextMonth, link }) => ({
+    title,
+    day: today,
+    amount,
+    due: nextMonth,
     manage: link,
   })),
 });
@@ -515,7 +580,9 @@ export const paymentEmails = [
   mistakenEmail,
   failedEmail,
   billEmail,
+  chargeSoonEmail,
   toPayEmail,
+  breakEmail,
   stoppedEmail,
   overEmail,
 ];

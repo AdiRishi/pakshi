@@ -56,6 +56,7 @@ export const startAs =
         cameFrom: "/shop",
         buyer: { name: null, place: null, email: email ?? null },
         taxCode: null,
+        times: null,
         metadata: {},
         creates: null,
         opens: null,

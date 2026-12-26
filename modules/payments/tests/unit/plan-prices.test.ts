@@ -189,6 +189,7 @@ it("is fair in 20,000 random series of changes: everybody pays for the days that
       const plan: NewPlan = {
         opens: opens[name],
         record: null,
+        times: null,
         creates: false,
         amount: prices[name][every],
         first: null,
