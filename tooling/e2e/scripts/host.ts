@@ -4,6 +4,7 @@ import { spawn } from "node:child_process";
 import { cp, mkdir, mkdtempDisposable, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 
 import { chromium, expect, type Page } from "@playwright/test";
 import {
@@ -14,7 +15,7 @@ import {
   Hostname,
   listLiveVersions,
 } from "@repo/deploy";
-import { at, call, deleteBucket, orNull, type ApiPath } from "@repo/deploy/shared";
+import { at, call, CloudflareError, deleteBucket, orNull, type ApiPath } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -338,6 +339,23 @@ async function refused(page: Page, url: string) {
 
 try {
   await check();
-} finally {
-  await clean();
+} catch (error) {
+  const message = error instanceof Error ? error.message : String(error);
+  console.error(
+    message
+      .replaceAll(token, "[hidden]")
+      .replaceAll(/(https?:\/\/[^\s?#]+)[?#]\S+/gu, "$1[hidden]"),
+  );
+  process.exitCode = 1;
+}
+
+for (let attempt = 0; ; attempt++) {
+  try {
+    await clean();
+    break;
+  } catch (error) {
+    if (!(error instanceof CloudflareError) || error.status !== 429 || attempt >= 5) throw error;
+    console.info("Cloudflare limited requests. Trying cleanup again in a minute.");
+    await wait(60_000);
+  }
 }
