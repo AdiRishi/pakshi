@@ -138,7 +138,6 @@
       // `defineModule`, and nothing is ever added.
       "files": [
         "modules/{accounts,data,files,payments,search,shop}/src/**",
-        "packages/kernel/src/releases.ts",
         "packages/module/src/lists/page.ts"
       ],
       "rules": { "pakshi/no-unchecked-rows": "off" }

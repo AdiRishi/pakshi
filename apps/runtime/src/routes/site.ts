@@ -1,6 +1,6 @@
 import { onlyLooks } from "@repo/data/runtime";
 import { PressedBySchema } from "@repo/definition/schema";
-import type { CallAnswer, Json } from "@repo/definition/wire";
+import { type CallAnswer, type Json, rememberGuestHeader } from "@repo/definition/wire";
 import { neededFor } from "@repo/module/contract";
 import {
   activityAt,
@@ -138,7 +138,7 @@ export const siteRoutes = HttpRouter.add(
     );
     return HttpServerResponse.jsonUnsafe(
       body,
-      isRemembered ? { headers: { "Pakshi-Remember-Guest": "1" } } : {},
+      isRemembered ? { headers: { [rememberGuestHeader]: "1" } } : {},
     );
   }).pipe(
     Effect.catchTag("Refusal", ({ message }) =>
