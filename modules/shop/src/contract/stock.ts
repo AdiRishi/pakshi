@@ -119,7 +119,7 @@ export const stock = contract("stock", {
           Schema.Struct({
             id: Schema.Int,
             reason: Schema.Literals(stockReasons),
-            /** How many came or, below zero, went. */
+            /** The change in free stock. Zero while stock remains unlimited. */
             units: Schema.Int,
             /** How many were free after it. */
             free: Units,

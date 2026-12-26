@@ -73,8 +73,7 @@ function useMove() {
   const signed = (units: number) => (units > 0 ? `+${number(units)}` : number(units));
   return ({ id, at, by, reason, units, free, order, note }: Move) => {
     const isSame = reason === "counted" && units === 0;
-    const said =
-      reason === "endless" ? text.reasons.endless : `${signed(units)} ${text.reasons[reason]}`;
+    const said = free === null ? text.reasons[reason] : `${signed(units)} ${text.reasons[reason]}`;
     const what = isSame ? text.asItWas : said;
     const named = order && (order.number === null ? text.oldOrder : text.order(order.number));
     return {

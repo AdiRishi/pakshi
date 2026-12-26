@@ -21,11 +21,11 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_variants_low ON shop_variants (counted, stock, id)
       WHERE on_sale = 1 AND stock IS NOT NULL`,
     `CREATE INDEX shop_variants_short ON shop_variants (id) WHERE stock < 0`,
-    /* Why the stock of a variant is what it is. "units" came or, below zero, went, and "free" is the stock
-       after it. "once" names what staff or the site's code did, so that the same again changes nothing. */
+    /* "units" changes the counted balance. While stock is unlimited, keep the actual quantity
+       separately so that a retry can still be checked. */
     `CREATE TABLE shop_stock_moves (
       id INTEGER PRIMARY KEY AUTOINCREMENT, variant TEXT NOT NULL, units INTEGER NOT NULL,
-      free INTEGER, reason TEXT NOT NULL, order_id TEXT, note TEXT, once TEXT,
+      unlimited_units INTEGER, free INTEGER, reason TEXT NOT NULL, order_id TEXT, note TEXT, once TEXT,
       at INTEGER NOT NULL, by TEXT) STRICT`,
     `CREATE INDEX shop_stock_moves_variant ON shop_stock_moves (variant, id)`,
     `CREATE UNIQUE INDEX shop_stock_moves_once ON shop_stock_moves (once, variant)

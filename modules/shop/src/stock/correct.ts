@@ -30,7 +30,8 @@ const isDone = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const done = yield* readMoves(
-    sql`SELECT variant, units, reason FROM shop_stock_moves WHERE once = ${once}`,
+    sql`SELECT variant, coalesce(unlimited_units, units) AS units, reason
+      FROM shop_stock_moves WHERE once = ${once}`,
   );
   if (!done.length) return false;
   const isSame =

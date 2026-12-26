@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import { addDeliveries, addProduct, aWhile, browserOf, day, stockOf } from "../buyer.ts";
+import { brokenRules } from "../order-rules.ts";
 import { minute, openShop } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -200,6 +201,7 @@ it("counts again what never ran out, without what is promised to orders", async 
     });
   await count("ten", 1, null, 10);
   expect((await stockOf(shop, jumper.id))(variant)).toEqual({ stock: 7, held: 0, toSend: 3 });
+  expect(await brokenRules(shop)).toEqual({});
   // A colleague still sees that it never runs out.
   await expect(count("late", 1, null, 4)).rejects.toMatchObject({ code: "condition" });
   await count("endless", 2, 10, null);
