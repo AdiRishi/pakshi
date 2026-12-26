@@ -35,12 +35,20 @@ export type EmailPart =
   | { readonly facts: readonly EmailRow[] };
 
 /** One email to one address. Pakshi has already written the HTML version. */
+/**
+ * What an email is for: a code or a link that lets only its reader in, one of many letters that they
+ * can stop, or anything else, such as a receipt.
+ */
+export type EmailPurpose = "code" | "letter" | "notice";
+
 export interface OutgoingEmail {
   /**
    * Stays the same when Pakshi tries again. Pass it on if your service has idempotency keys, so that
    * nobody gets the email twice.
    */
   readonly id: string;
+  /** Some services want letters apart from the rest, so that a code still arrives beside them. */
+  readonly purpose: EmailPurpose;
   readonly from: { readonly name: string; readonly address: string };
   readonly to: string;
   readonly replyTo: string | null;

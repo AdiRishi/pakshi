@@ -12,8 +12,7 @@ export const en = {
     "Cloudflare has paused all emails of this account. Whoever looks after the site can ask Cloudflare why.",
   "refused.address": "Cloudflare did not accept this email. Check the address {to}.",
   "refused.any": "Cloudflare did not accept this email.",
-  "refused.enoughToday":
-    "The site has sent as many emails as it may in one day. It can send again tomorrow.",
+  "refused.enoughToday": "The site has sent as many emails as it may in one day.",
   "refused.plan":
     "The site's Cloudflare plan only sends to verified addresses. Whoever looks after the site can change the plan.",
   "refused.stopped":
@@ -39,5 +38,8 @@ export const en = {
   "place.button": "Button",
   "logo.wrong":
     "Choose a PNG, a JPEG or a GIF of at most 1 MB. Many mail programs don't show other pictures.",
+  "waiting.title": { one: "{count} email waits", other: "{count} emails wait" },
+  "waiting.detail":
+    "The site has sent as many emails as it may in one day. These go out by themselves once it may send more, on {from} at the earliest.",
   "job.many": { one: "{count} email wasn't sent", other: "{count} emails weren't sent" },
 } as const;

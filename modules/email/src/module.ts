@@ -7,6 +7,7 @@ import {
   defineModule,
   doing,
   type ExplainJob,
+  type Jobs,
   type Limits,
   type Module,
   type ShownEmail as ShownKind,
@@ -22,6 +23,7 @@ import { email } from "./contract/index.ts";
 import type { Delivery } from "./delivery/delivery.ts";
 import { deliver, deliverJob, ShownEmail } from "./delivery/jobs.ts";
 import { standing } from "./delivery/standing.ts";
+import { findWaiting } from "./delivery/waiting.ts";
 import { Email } from "./email.ts";
 import { migrations } from "./tables.ts";
 import { forStaff } from "./texts/staff/index.ts";
@@ -68,7 +70,7 @@ const send = Effect.fnUntraced(function* ({
   });
 });
 
-type Needed = Bucket | Database | Delivery | Email | Files | Limits | Site;
+type Needed = Bucket | Database | Delivery | Email | Files | Jobs | Limits | Site;
 
 /** `emails` are those of all modules, for the page on which staff change their words. */
 export const emailModule = <Services>(
@@ -85,6 +87,7 @@ export const emailModule = <Services>(
     },
     jobs: [doing(deliverJob, deliver)],
     things: { email: emailThing(emails), email_logo: logoThing },
+    attention: findWaiting,
     explainJob,
     explainMany: {
       [deliverJob._tag]: (count) => forStaff.said("job.many", { count }),
