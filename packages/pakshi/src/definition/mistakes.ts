@@ -165,6 +165,23 @@ type EntryProblems<D, L extends string, Entries, IsBelow extends boolean = false
           : Entries[I][K];
   };
 };
+/** The collections of an extension are there too, under its ID, and only the Runtime knows those. */
+type StudioProblems<D, S> = {
+  readonly [O in keyof S]: O extends "menu"
+    ? StudioItems<D, S[O]>
+    : O extends "names"
+      ? S[O]
+      : Problem<`studio has no option "${O & string}". It has names and menu.`>;
+};
+type StudioItems<D, Items> = {
+  readonly [I in keyof Items]: Items[I] extends { readonly collection: infer N }
+    ? N extends keyof D | `${string}/${string}`
+      ? Items[I]
+      : Problem<`There is no collection "${N & string}" in data.`>
+    : Items[I] extends { readonly items: infer Inside }
+      ? { readonly [K in keyof Items[I]]: K extends "items" ? StudioItems<D, Inside> : Items[I][K] }
+      : Items[I];
+};
 type Currencies<P> = {
   readonly [C in keyof P]: P[C] extends PaymentProvider<infer Collected>
     ? C extends Collected
@@ -220,11 +237,13 @@ type Part<S, K extends keyof S & keyof SiteDefinition> = K extends "data"
       ? SearchProblems<S extends { data: infer D } ? D : {}, S[K]>
       : K extends "menus"
         ? MenuProblems<S extends { data: infer D } ? D : {}, LanguagesOf<S>, S[K]>
-        : K extends "extensions"
-          ? Extensions<S, S[K]>
-          : K extends "roles"
-            ? RoleCheck<Whole<S>, S[K]>
-            : S[K];
+        : K extends "studio"
+          ? StudioProblems<S extends { data: infer D } ? D : {}, S[K]>
+          : K extends "extensions"
+            ? Extensions<S, S[K]>
+            : K extends "roles"
+              ? RoleCheck<Whole<S>, S[K]>
+              : S[K];
 /** A definition while it is written: any of its keys may still be missing. */
 export type Written = { readonly [K in keyof SiteDefinition]?: SiteDefinition[K] };
 /**

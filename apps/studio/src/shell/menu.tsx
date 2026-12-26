@@ -1,3 +1,4 @@
+import type { StudioMenuItem } from "@repo/definition";
 import type { Place } from "@repo/ui";
 import {
   Link,
@@ -7,10 +8,18 @@ import {
   type AnyRoute,
   type LinkProps,
 } from "@tanstack/react-router";
-import { ChartNoAxesColumn, FileText, Package, Table2, type LucideIcon } from "lucide-react";
+import {
+  ChartNoAxesColumn,
+  FileText,
+  Folder,
+  Package,
+  Table2,
+  type LucideIcon,
+} from "lucide-react";
 import { useMemo } from "react";
 
 import { useWords } from "../i18n/words.ts";
+import { arrange } from "./arrange.ts";
 import { useCan } from "./me.ts";
 import { useSite, type Site } from "./site.ts";
 import { words } from "./words.ts";
@@ -37,6 +46,8 @@ export interface MenuItem {
    */
   readonly link: { readonly to: string; readonly params?: Readonly<Record<string, string>> };
   readonly icon: LucideIcon;
+  /** A page of Studio's own, by the name that a site has for it in its menu. */
+  readonly page?: Extract<StudioMenuItem, string>;
   /** A hook that tells how many wait there. */
   readonly useWaiting?: () => number;
 }
@@ -90,8 +101,15 @@ export function useMenuItems(): readonly MenuItem[] {
   return useItemsFor(usePageContext());
 }
 
+/** What the pages are called: in the words of the business, or else in those of Studio. */
+export function usePageNames(): MenuContext["names"] {
+  const { menu } = useWords(words);
+  const { names } = useSite();
+  return useMemo(() => ({ ...menu, ...names }), [menu, names]);
+}
+
 function useItemsFor({ site, can }: PageContext): readonly MenuItem[] {
-  const { menu: names } = useWords(words);
+  const names = usePageNames();
   const { routesById } = useRouter();
   return useMemo(() => {
     const items = Object.values(routesById).flatMap(({ options: { staticData } }) =>
@@ -157,7 +175,8 @@ export function useMenuFor(context: PageContext): readonly Place[] {
   const items = useItemsFor(context);
   const router = useRouter();
   const { pathname } = useLocation();
-  const { allProducts, daily, website, reports, menu } = useWords(words);
+  const { allProducts, daily, website, reports } = useWords(words);
+  const names = usePageNames();
 
   const isOpen = (item: MenuItem) => {
     const to = router.buildLocation(linkTo(item)).pathname;
@@ -186,15 +205,25 @@ export function useMenuFor(context: PageContext): readonly Place[] {
         places: inside.map((item) => ({
           ...placeOf(item),
           // The first of them would have the name of the part again.
-          label: item.label === label ? allProducts : item.label,
+          label: item.page === "products" && item.label === label ? allProducts : item.label,
         })),
       },
     ];
   };
 
+  if (context.site.menu) {
+    return [
+      ...items.filter(({ part }) => part === "home").map(placeOf),
+      ...arrange(items, context.site.menu).flatMap(({ group, items: inside }) =>
+        group === null ? inside.map(placeOf) : inOne(inside, group, Folder),
+      ),
+      ...items.filter(({ part }) => part === "settings").map(placeOf),
+    ];
+  }
+
   return parts.flatMap((part) => {
     const inside = items.filter((item) => item.part === part);
-    if (part === "products") return inOne(inside, menu.products, Package);
+    if (part === "products") return inOne(inside, names.products, Package);
     if (part === "website") return inOne(inside, website, FileText);
     if (part === "reports") return inOne(inside, reports, ChartNoAxesColumn);
     if (part === "records" && inside.length > mostLists) {

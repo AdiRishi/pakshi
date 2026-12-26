@@ -22,6 +22,7 @@ const root = createRoute({
     menu: ({ names }) => [
       {
         part: "payments",
+        page: "payments",
         label: names.payments,
         icon: Banknote,
         link: { to: "/payments" },

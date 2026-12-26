@@ -10,6 +10,7 @@ import { Loading, LoadFailed, Notice } from "../../components/states.tsx";
 import { formatMoment } from "../../format/dates.ts";
 import { Page } from "../../layout/page.tsx";
 import { useMoney } from "../../money/names.ts";
+import { usePageNames } from "../../shell/menu.tsx";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useClock, useSite } from "../../shell/site.ts";
 import { ordersQuery, useOrderCounts, type Order } from "../data.ts";
@@ -24,7 +25,7 @@ import { Parcel } from "./parcel.tsx";
 const route = getRouteApi("/studio/shop/orders/$id");
 
 export function OrderPage() {
-  const { t } = useTranslation();
+  const names = usePageNames();
   const { id } = route.useParams();
   const { shop } = useSite();
   const query = useQuery({ ...ask("shop.order", { id }), enabled: shop !== null });
@@ -32,7 +33,7 @@ export function OrderPage() {
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
   if (query.data) return <OneOrder key={id} order={query.data} />;
   return (
-    <Page title={t("menu.orders")} back={{ to: { to: "/shop/orders" }, label: t("menu.orders") }}>
+    <Page title={names.orders} back={{ to: { to: "/shop/orders" }, label: names.orders }}>
       {query.error ? (
         <LoadFailed error={query.error} retry={() => query.refetch()} />
       ) : (
@@ -44,6 +45,7 @@ export function OrderPage() {
 
 function OneOrder({ order }: { order: Order }) {
   const { t } = useTranslation();
+  const names = usePageNames();
   const clock = useClock();
   const money = useMoney();
   const { number, status, buyer, total, paidAt } = order;
@@ -51,7 +53,7 @@ function OneOrder({ order }: { order: Order }) {
   return (
     <Page
       title={t("orders.title", { number })}
-      back={{ to: { to: "/shop/orders" }, label: t("menu.orders") }}
+      back={{ to: { to: "/shop/orders" }, label: names.orders }}
       note={
         <span className="flex flex-wrap gap-x-5 gap-y-1">
           <OrderMark status={status} />

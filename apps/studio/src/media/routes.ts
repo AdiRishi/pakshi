@@ -15,7 +15,7 @@ const root = createRoute({
   staticData: {
     isHere: ({ site }) => hasContent(site),
     menu: ({ names }) => [
-      { part: "website", label: names.media, icon: Images, link: { to: "/media" } },
+      { part: "website", page: "media", label: names.media, icon: Images, link: { to: "/media" } },
     ],
   },
 });

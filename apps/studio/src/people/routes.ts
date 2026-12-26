@@ -12,7 +12,15 @@ const root = createRoute({
   staticData: {
     menu: ({ site, names }) =>
       site.accounts
-        ? [{ part: "people", label: names.people, icon: Users, link: { to: "/people" } }]
+        ? [
+            {
+              part: "people",
+              page: "people",
+              label: names.people,
+              icon: Users,
+              link: { to: "/people" },
+            },
+          ]
         : [],
     beginnings: ({ site, can, names }) =>
       site.accounts && can("people.edit")

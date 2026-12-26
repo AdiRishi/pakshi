@@ -8,6 +8,8 @@ import {
   permissionOn,
   permissionToSee,
   shopCurrency,
+  type StudioMenuEntry,
+  type StudioMenuItem,
 } from "@repo/definition";
 import { changeWithin, holdsMoney, isComparable, isMoney } from "@repo/fields";
 import { permissionsOf } from "@repo/module/contract";
@@ -35,6 +37,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     payments,
     shop,
     menus = {},
+    studio,
   } = release.definition;
   const has = (needs: Needs) => mayDo(staff, needs);
   const collections = yield* Collections;
@@ -45,6 +48,19 @@ export const openStudio = Effect.fn("studio.open")(function* () {
   );
 
   const currency = shopCurrency(payments);
+
+  /** Without the names of what they may not see. Studio leaves out its own pages. */
+  const isTheirs = (item: StudioMenuItem) => {
+    if (typeof item === "string") return true;
+    return "report" in item
+      ? handlers.reports.some((report) => report.name === item.report && has(report.needs))
+      : theirs.some((collection) => collection.name === item.collection);
+  };
+  const entriesFor = (entry: StudioMenuEntry): readonly StudioMenuEntry[] => {
+    if (typeof entry === "string" || !("group" in entry)) return isTheirs(entry) ? [entry] : [];
+    const items = entry.items.filter(isTheirs);
+    return items.length ? [{ ...entry, items }] : [];
+  };
 
   return {
     name,
@@ -130,6 +146,8 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     tiles: (handlers.tiles ?? []).flatMap(({ name, label, needs }) =>
       has(needs) ? [{ name, label }] : [],
     ),
+    names: { ...studio?.names },
+    menu: studio?.menu ? studio.menu.flatMap(entriesFor) : null,
   };
 });
 

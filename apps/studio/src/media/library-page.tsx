@@ -22,6 +22,7 @@ import { formatBytes } from "../format/bytes.ts";
 import { useWords } from "../i18n/words.ts";
 import { toAddress, toView } from "../lists/address.ts";
 import { useWhileHere } from "../lists/use-while-here.ts";
+import { usePageNames } from "../shell/menu.tsx";
 import { useClock } from "../shell/site.ts";
 import { inGroups, mediaQuery, refreshMedia, shown, uploadFile, type Medium } from "./data.ts";
 import { useMayChangeMedia } from "./may-change.ts";
@@ -44,6 +45,7 @@ function kindIn({ filters: { kind } }: ListView) {
 /** Every picture and file of the website, which stay until somebody deletes them. */
 export function LibraryPage() {
   const text = useWords(words);
+  const names = usePageNames();
   const { number } = useFormat();
   const { locale } = useClock();
   const navigate = useNavigate();
@@ -91,12 +93,12 @@ export function LibraryPage() {
   };
   return (
     <Page
-      title={text.media}
+      title={names.media}
       facts={size && text.takes(number(size.files), size.files, formatBytes(size.bytes, locale))}
       {...(canChange && { mainAction: add })}
     >
       <DataTable<Medium>
-        label={text.media}
+        label={names.media}
         rows={rows}
         title={{
           name: "added",

@@ -37,6 +37,8 @@ export const words = inLanguages({
     beginnings: {
       person: "New person",
       newIn: (list: string) => `New in ${list}`,
+      product: "New product",
+      category: "New category",
       payment: "Ask for a payment",
       colleague: "Invite a colleague",
       role: "New role",
@@ -86,6 +88,8 @@ export const words = inLanguages({
     beginnings: {
       person: "Nouvelle personne",
       newIn: (list) => `Nouveau dans ${list}`,
+      product: "Nouvel article",
+      category: "Nouvelle catégorie",
       payment: "Demander un paiement",
       colleague: "Inviter un collègue",
       role: "Nouveau rôle",

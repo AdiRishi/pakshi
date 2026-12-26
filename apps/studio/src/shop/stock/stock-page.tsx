@@ -12,6 +12,7 @@ import { entriesQuery } from "../../content/data.ts";
 import { linkClass } from "../../fields/show.tsx";
 import { ListPage } from "../../listing/list-page.tsx";
 import type { ListView } from "../../listing/view.ts";
+import { usePageNames } from "../../shell/menu.tsx";
 import { useSite } from "../../shell/site.ts";
 import { lowStockQuery, type Stock } from "../data.ts";
 import { CountRow } from "./count-row.tsx";
@@ -63,12 +64,13 @@ function Shows({ isAll, onView }: Pick<StockListProps, "onView"> & { isAll: bool
 /** What nobody can buy, and what they soon can't. */
 function Nearly({ view, onView, counting }: StockListProps) {
   const { t } = useTranslation();
+  const names = usePageNames();
   const [limit, setLimit] = useState(readLimit);
   const query = useInfiniteQuery(lowStockQuery(limit));
   const rows = query.data ?? [];
   return (
     <ListPage
-      title={t("menu.stock")}
+      title={names.stock}
       note={t("stock.help")}
       tabs={<Shows isAll={false} onView={onView} />}
       filters={
@@ -112,6 +114,7 @@ function Nearly({ view, onView, counting }: StockListProps) {
 /** All products by their name, to walk along the shelves with. */
 function Everything({ view, onView, counting }: StockListProps) {
   const { t } = useTranslation();
+  const names = usePageNames();
   const { languages } = useSite();
   const query = useInfiniteQuery(
     entriesQuery(productsCollection, languages[0], "published", { q: view.q, sort: "title" }),
@@ -124,7 +127,7 @@ function Everything({ view, onView, counting }: StockListProps) {
   );
   return (
     <ListPage
-      title={t("menu.stock")}
+      title={names.stock}
       note={t("stock.help")}
       tabs={<Shows isAll onView={onView} />}
       isPart

@@ -20,6 +20,7 @@ export const oldAddressesRoute = createRoute({
     menu: ({ names }) => [
       {
         part: "website",
+        page: "oldAddresses",
         label: names.oldAddresses,
         icon: CornerDownRight,
         link: { to: "/old-addresses" },

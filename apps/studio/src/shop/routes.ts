@@ -15,9 +15,14 @@ const root = createRoute({
   staticData: {
     isHere: ({ site }) => site.shop !== null,
     menu: ({ can, names }) => {
-      const content = (collection: string, label: string, icon: MenuItem["icon"]): MenuItem => ({
+      const content = (
+        page: "products" | "categories",
+        collection: string,
+        icon: MenuItem["icon"],
+      ): MenuItem => ({
         part: "products",
-        label,
+        page,
+        label: names[page],
         icon,
         link: { to: "/content/$collection", params: { collection } },
       });
@@ -26,6 +31,7 @@ const root = createRoute({
           ? [
               {
                 part: "orders",
+                page: "orders",
                 label: names.orders,
                 icon: PackageCheck,
                 link: { to: "/shop/orders" },
@@ -35,14 +41,15 @@ const root = createRoute({
           : []),
         ...(can("products.read")
           ? [
-              content(productsCollection, names.products, Shirt),
-              content(categoriesCollection, names.categories, Tags),
+              content("products", productsCollection, Shirt),
+              content("categories", categoriesCollection, Tags),
             ]
           : []),
         ...(can("stock.edit")
           ? [
               {
                 part: "products",
+                page: "stock",
                 label: names.stock,
                 icon: Boxes,
                 link: { to: "/shop/stock" },
@@ -53,6 +60,7 @@ const root = createRoute({
           ? [
               {
                 part: "products",
+                page: "codes",
                 label: names.codes,
                 icon: TicketPercent,
                 link: { to: "/shop/codes" },

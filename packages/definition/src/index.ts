@@ -44,6 +44,8 @@ export type {
   CollectionDefinition,
   Handlers,
   MenuEntryDefinition,
+  StudioMenuEntry,
+  StudioMenuItem,
   MenuLabel,
   MenuLinkDefinition,
   SiteDefinition,
