@@ -257,6 +257,7 @@ export async function openSite(
             withPrivate: options.withPrivate ?? false,
             ...(options.fallback && { fallback: options.fallback }),
             ...(options.select && { select: options.select }),
+            ...(options.latest && { latest: true }),
             ...(options.currency !== undefined && { currency: options.currency }),
           },
           asker,

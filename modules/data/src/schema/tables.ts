@@ -137,4 +137,17 @@ export const dataMigrations: Migrations = [
        an event after a person. */
     `CREATE TABLE pakshi_events_once (key TEXT PRIMARY KEY) STRICT, WITHOUT ROWID`,
   ],
+  [
+    /* The records that wait until staff approve them, or that staff sent back with a note. Everybody
+       reads what is approved in a table "approved_<name>" that a release makes. "words" is what waits,
+       and "version" and "changed_at" are of those words, so that a counter in the record changes
+       nothing here. */
+    `CREATE TABLE pakshi_moderated (
+      collection TEXT NOT NULL, id TEXT NOT NULL,
+      state TEXT NOT NULL CHECK (state IN ('waiting', 'sent_back')),
+      since INTEGER NOT NULL, changed_at INTEGER NOT NULL,
+      version TEXT NOT NULL, words TEXT NOT NULL, note TEXT,
+      PRIMARY KEY (collection, id)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX pakshi_moderated_waiting ON pakshi_moderated (collection, state, since)`,
+  ],
 ];

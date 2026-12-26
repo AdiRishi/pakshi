@@ -84,7 +84,7 @@ export function AnswerPanel({ collection, id, ids, onOpen }: AnswerPanelProps) {
 
 interface AnswerOfProps {
   collection: Collection;
-  opened: Answer<"records.open">;
+  opened: Pick<Answer<"records.open">, "record" | "titles">;
   onGone: () => void;
 }
 
@@ -175,7 +175,7 @@ function AnswerOf({ collection, opened: { record, titles }, onGone }: AnswerOfPr
 
 interface ChangeAnswerProps {
   collection: Collection;
-  opened: Answer<"records.open">;
+  opened: Pick<Answer<"records.open">, "record" | "titles">;
   onClose: () => void;
 }
 

@@ -4,14 +4,15 @@ import { useWords } from "../i18n/words.ts";
 import { words } from "./editor-words.ts";
 
 interface SendBackDialogProps {
-  /** Who asked for the review. */
-  name: string;
+  title: string;
+  /** Who reads the note, and what stays as it is. */
+  consequence: string;
   onSend: (note: string) => Promise<void>;
   onClose: () => void;
 }
 
-/** Says what should change before an entry goes online. */
-export function SendBackDialog({ name, onSend, onClose }: SendBackDialogProps) {
+/** Says what should change before something goes online. */
+export function SendBackDialog({ title, consequence, onSend, onClose }: SendBackDialogProps) {
   const text = useWords(words);
   const form = useForm({
     saved: { note: "" },
@@ -28,9 +29,9 @@ export function SendBackDialog({ name, onSend, onClose }: SendBackDialogProps) {
         if (!isOpen) onClose();
       }}
       form={form}
-      title={text.sendBackTitle(name)}
+      title={title}
       submit={text.sendBackConfirm}
-      needsPerson={{ kind: "send", consequence: text.sendBackWhy(name) }}
+      needsPerson={{ kind: "send", consequence }}
     >
       <LongTextField label={text.note} maxLength={1000} {...form.field("note")} />
     </FormDialog>

@@ -68,6 +68,7 @@ import { chooseRecords } from "./studio/records/list.ts";
 import { collectionThing, entryThing, reportThing, recordsThing } from "./studio/thing.ts";
 import { tidy } from "./tidy.ts";
 import { eraseRecords, recordsOpened, renewLinks } from "./writing/for-accounts.ts";
+import { approveWhatWasThere } from "./writing/moderation.ts";
 import { recordsModule } from "./writing/records.ts";
 import { write } from "./writing/write.ts";
 
@@ -144,7 +145,11 @@ export const dataModule: Module<Services> = {
   pages: Layer.mergeAll(formRoutes, previewRoutes, sitemapRoutes),
   pagesInPreview: Layer.mergeAll(formRoutes, onlyPreviewRoute),
   prepare,
-  goesLive: () => foldEmails,
+  goesLive: Effect.fnUntraced(function* (site, before) {
+    yield* foldEmails;
+    yield* approveWhatWasThere(site, before);
+    return [];
+  }),
   leavesBehind,
   remarks: menuRemarks,
   finds: findCollections,

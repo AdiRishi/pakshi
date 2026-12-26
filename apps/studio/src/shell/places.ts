@@ -56,7 +56,7 @@ export function linkToPlace(place: Place, { collections }: Site): LinkProps | un
     return {
       to: "/records/$collection",
       params: { collection: name },
-      search: isWaiting ? { list: "waiting" } : {},
+      search: isWaiting ? { list: "waiting" } : show === undefined ? {} : { list: show },
     };
   }
   return {

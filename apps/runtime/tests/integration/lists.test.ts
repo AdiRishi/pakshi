@@ -25,6 +25,11 @@ const site: SiteDefinition = siteOf({
   },
   collections: {
     rooms: { made: "records", fields: { name: { kind: "text" } } },
+    reviews: {
+      made: "records",
+      moderated: { except: ["likes"] },
+      fields: { words: { kind: "text" }, likes: { kind: "number", optional: true } },
+    },
     bookings: {
       made: "records",
       todo: { state: "New" },
@@ -450,4 +455,30 @@ it("finds a person by the end of their number, and nothing that somebody may not
   expect(await foundBy(olga, "asha")).toMatchObject([{ items: [room] }, { items: [person] }]);
   const desk = await openAsColleague(olga, "Dora", "desk");
   expect(await foundBy(desk, "asha")).toMatchObject([{ label: "Rooms", items: [room] }]);
+});
+
+it("approves only the words that somebody has read in the list", async () => {
+  await openSite(site);
+  const olga = await openAsOwner();
+  const reviews = { collection: "reviews" };
+  const change = async (id: string, values: { words?: string; likes?: number }) => {
+    const { record } = await olga.call("records.open", { ...reviews, id });
+    const { version } = record;
+    await olga.call("records.change", { ...reviews, id, version, values });
+  };
+  for (const id of ["kind", "other", "liked"])
+    await olga.call("records.create", { ...reviews, id, values: { words: id } });
+  const asked = { ...allRooms, ...reviews, show: "for_review" } as const;
+  const { seen } = await olga.call("records.list", {
+    ...asked,
+    limit: 25,
+    cursor: null,
+    total: true,
+  });
+  await change("other", { words: "Nobody has read this" });
+  await change("liked", { likes: 1 });
+  const chosen = { list: asked, ids: ["kind", "other", "liked"] as const, seen: seen ?? "" };
+  const approve = async (selection: Parameters<typeof olga.callMany>[2]) =>
+    olga.callMany("records.approve", reviews, selection, { id: crypto.randomUUID() });
+  expect(await approve(chosen)).toMatchObject({ done: 2, refused: [{ id: "other" }] });
 });
