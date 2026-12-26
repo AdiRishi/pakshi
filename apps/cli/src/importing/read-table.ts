@@ -2,13 +2,13 @@ import type { FieldDefinition } from "@repo/definition";
 import { decimalsOf } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import type { Target } from "./convert.ts";
 import { readCsv, type CsvRow } from "./csv.ts";
 import type { Mistake, NamedEntry } from "./read-folder.ts";
+import { readText } from "./read-text.ts";
 
 export class TableUnreadable extends Schema.TaggedError<
   TableUnreadable,
@@ -22,17 +22,25 @@ export class TableUnreadable extends Schema.TaggedError<
 /** A column with a name or a number for each row, for a collection in which nothing else is unique. */
 const keyColumn = "id";
 
+/** The column with the email address of whom each record belongs to. */
+const ownerColumn = "account";
+
 /** The columns that tell one row from another, so that a second import finds it again. */
 function keyOf({ collection, unique }: Target, names: readonly string[]) {
   if (names.includes(keyColumn)) return Effect.succeed([keyColumn]);
-  const rule = unique.find((fields) => fields.every((field) => names.includes(field)));
+  const rules = unique.map((fields) =>
+    fields.map((field) => (field === "accountId" ? ownerColumn : field)),
+  );
+  const rule = rules.find((columns) => columns.every((column) => names.includes(column)));
   if (rule) return Effect.succeed(rule);
   return Effect.fail(
     new TableUnreadable({
-      reason: `Nothing tells one row of ${collection}.csv from another, so a second import would double them. Add a column "${keyColumn}" with a number or a name for each row${unique.length ? `, or the columns ${unique.map((fields) => fields.join(" and ")).join(", or ")}` : ""}.`,
+      reason: `Nothing tells one row of ${collection}.csv from another, so a second import would double them. Add a column "${keyColumn}" with a number or a name for each row${rules.length ? `, or the columns ${rules.map((columns) => columns.join(" and ")).join(", or ")}` : ""}. The first line has ${names.join(", ") || "nothing"}.`,
     }),
   );
 }
+
+const cleanAddress = (text: string) => text.trim().toLowerCase();
 
 const ticks = new Map<string, boolean>([
   ...["true", "yes", "1", "x", "vrai", "oui"].map((word) => [word, true] as const),
@@ -83,6 +91,8 @@ function readCell(field: FieldDefinition, cell: string, hasDecimalComma: boolean
     case "image":
     case "file":
       return { file: cell };
+    case "account":
+      return cleanAddress(cell);
     case "select":
     case "reference":
       return field.many
@@ -98,14 +108,16 @@ function readCell(field: FieldDefinition, cell: string, hasDecimalComma: boolean
 
 /** The records of `<collection>.csv` in the folder, one for each row, and what is wrong in it. */
 export const readTable = Effect.fnUntraced(function* (folder: string, target: Target) {
-  const { collection, fields } = target;
+  const { collection, fields, owner } = target;
   const file = `${collection}.csv`;
-  const fs = yield* FileSystem.FileSystem;
-  const text = yield* fs.readFileString((yield* Path.Path).join(folder, file)).pipe(
+  const text = yield* readText((yield* Path.Path).join(folder, file)).pipe(
     Effect.mapError(
-      () =>
+      (error) =>
         new TableUnreadable({
-          reason: `${folder} has no ${file}. Save the spreadsheet as CSV under this name, with the names of the fields in its first line.`,
+          reason:
+            error._tag === "NotUtf8"
+              ? `${file} ${error.message}`
+              : `${folder} has no ${file}. Save the spreadsheet as CSV under this name, with the names of the fields in its first line.`,
         }),
     ),
   );
@@ -117,22 +129,34 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
   const mistakes: Mistake[] = names.flatMap((name, place) => {
     if (names.indexOf(name) !== place) return [{ file, text: `has two columns called "${name}".` }];
     if (name === keyColumn || Object.hasOwn(fields, name)) return [];
-    const known = Object.keys(fields).join(", ");
+    if (name === ownerColumn && owner !== null) return [];
+    const known = [...(owner === null ? [] : [ownerColumn]), ...Object.keys(fields)].join(", ");
     return [{ file, text: `has a column "${name}", which isn't a field. There are ${known}.` }];
   });
+
+  /** One person can be written in small and in large letters. */
+  const isAddress = (column: string) => {
+    const field = Object.hasOwn(fields, column) ? fields[column] : undefined;
+    return column === ownerColumn && owner !== null
+      ? true
+      : field?.kind === "account" || (field?.kind === "text" && field.format === "email");
+  };
 
   const lines = new Map<string, number>();
   const entries = others.flatMap(({ line, cells }: CsvRow): NamedEntry[] => {
     const place = `${file} line ${line}`;
     const cellOf = (name: string) => cells[names.indexOf(name)] ?? "";
-    const name = key.map(cellOf).join(" ").trim();
+    const name = key
+      .map((column) => (isAddress(column) ? cleanAddress(cellOf(column)) : cellOf(column)))
+      .join(" ")
+      .trim();
     const before = lines.get(name);
     lines.set(name, line);
     if (!name) mistakes.push({ file: place, text: `needs a value for ${key.join(" and ")}.` });
     else if (before !== undefined)
       mistakes.push({
         file: place,
-        text: `has the same ${key.join(" and ")} as line ${before}: "${name}".`,
+        text: `has the same ${key.join(" and ")} as line ${before}: "${name}".${key.every(cellOf) ? "" : ` To tell rows with an empty cell apart, add a column "${keyColumn}".`}`,
       });
     if (!name || before !== undefined) return [];
     const values = names.flatMap((column): [string, Json][] => {
@@ -143,7 +167,16 @@ export const readTable = Effect.fnUntraced(function* (folder: string, target: Ta
       // Without a value, a required field is reported or gets its default.
       return "optional" in field && field.optional ? [[column, null]] : [];
     });
-    return [{ name, file: place, entry: { fields: Object.fromEntries(values) } }];
+    const account = cleanAddress(cellOf(ownerColumn)) || null;
+    return [
+      {
+        name,
+        ...(key.some(isAddress) && { shownAs: place }),
+        file: place,
+        entry: { fields: Object.fromEntries(values) },
+        ...(owner !== null && names.includes(ownerColumn) && { account }),
+      },
+    ];
   });
   return { entries, mistakes };
 });

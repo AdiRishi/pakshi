@@ -1,4 +1,4 @@
-import { productsCollection } from "@repo/definition";
+import { categoriesCollection, productsCollection } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import type { Column, Filter, ListView } from "@repo/ui";
 import { lazy, type ComponentType } from "react";
@@ -9,7 +9,7 @@ import type { EditProps } from "../../fields/edit.tsx";
 import type { Values } from "../../fields/values.ts";
 import type { Language } from "../../i18n/index.ts";
 import { loadPart } from "../../shell/part.ts";
-import { listWords } from "./list-words.ts";
+import { categoryWords, listWords } from "./list-words.ts";
 import { usePriceColumn } from "./price-column.ts";
 import { useStockColumn } from "./stock-column.ts";
 import { useStockFilter } from "./stock-filter.ts";
@@ -50,5 +50,10 @@ const forProducts: Additions = {
   copyEntry: (product, copy) => api.call("shop.copy_product", { product, copy }),
 };
 
-export const additionsTo = (collection: string) =>
-  collection === productsCollection ? forProducts : nothing;
+const forCategories: Additions = { ...nothing, words: categoryWords };
+
+const all = new Map([
+  [productsCollection, forProducts],
+  [categoriesCollection, forCategories],
+]);
+export const additionsTo = (collection: string) => all.get(collection) ?? nothing;

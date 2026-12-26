@@ -1,7 +1,8 @@
 import { domainsIn, isOpenTo, type Join } from "@repo/definition";
 import { inboxOf } from "@repo/definition/values";
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { PersonRow } from "./rows.ts";
 
@@ -43,15 +44,32 @@ export const canCome = Effect.fnUntraced(function* (email: string) {
   return isOpenTo(yield* joinOf, email) && !(yield* isBlocked(email));
 });
 
+const isAtOneOf = (domains: readonly string[]) =>
+  Effect.map(
+    Database,
+    ({ sql }) => sql`EXISTS (SELECT 1 FROM json_each(${JSON.stringify(domains)})
+      WHERE substr(accounts.email, -length(value) - 1) = '@' || value)`,
+  );
+
 /** The same for everybody in `accounts` who has an account. */
 export const isAccount = Effect.gen(function* () {
   const { sql } = yield* Database;
   const domains = domainsIn(yield* joinOf);
   const has = sql`accounts.may_sign_in = 1 AND accounts.blocked_at IS NULL`;
   if (!domains) return has;
-  return sql`${has} AND (accounts.is_exception = 1 OR EXISTS (
-    SELECT 1 FROM json_each(${JSON.stringify(domains)})
-    WHERE substr(accounts.email, -length(value) - 1) = '@' || value))`;
+  return sql`${has} AND (accounts.is_exception = 1 OR ${yield* isAtOneOf(domains)})`;
+});
+
+const readCount = rowsOf(Schema.Struct({ count: Schema.Int }));
+/** How many have an address and no account, and can't get one before somebody invites them. */
+export const countUninvited = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const join = yield* joinOf;
+  if (join === "anyone") return 0;
+  const [found] = yield* readCount(sql`SELECT count(*) AS count FROM accounts
+    WHERE email IS NOT NULL AND may_sign_in = 0 AND blocked_at IS NULL
+      AND unfinished_since IS NULL AND NOT ${yield* isAtOneOf(domainsIn(join) ?? [])}`);
+  return found?.count ?? 0;
 });
 
 /** Whether somebody with this address needs staff or the site's code to let them in. */

@@ -2,7 +2,7 @@ import * as Schema from "effect/Schema";
 
 import { Name, Names, PermissionSchema } from "./shared-schema.ts";
 import type { Said, Value } from "./texts/said.ts";
-import type { EmailPart, OutgoingEmail } from "./wire/email.ts";
+import type { EmailPart, EmailPurpose, OutgoingEmail } from "./wire/email.ts";
 
 export { FieldsSchema } from "./fields/fields-schema.ts";
 export { PermissionSchema } from "./shared-schema.ts";
@@ -72,8 +72,15 @@ export const EmailPartSchema: Schema.Codec<EmailPart> = Schema.Union([
   Schema.Struct({ facts: Schema.Array(EmailRow) }),
 ]);
 
+export const EmailPurposeSchema: Schema.Codec<EmailPurpose> = Schema.Literals([
+  "code",
+  "letter",
+  "notice",
+]);
+
 export const OutgoingEmailSchema: Schema.Codec<OutgoingEmail> = Schema.Struct({
   id: Schema.String,
+  purpose: EmailPurposeSchema,
   from: Schema.Struct({ name: Schema.String, address: Schema.String }),
   to: Schema.String,
   replyTo: Schema.NullOr(Schema.String),

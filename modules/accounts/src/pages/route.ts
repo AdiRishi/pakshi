@@ -4,6 +4,8 @@ import {
   Call,
   type Database,
   type Events,
+  type Jobs,
+  type CodesADay,
   type Limits,
   type Modules,
   type Settings,
@@ -15,7 +17,17 @@ import type { Auth } from "../sign-in/auth.ts";
 import { forVisitors } from "../texts/index.ts";
 
 /** What the pages of this module need from others. */
-export type PageServices = Database | Events | Limits | Email | Files | Settings | Auth | Modules;
+export type PageServices =
+  | Database
+  | Events
+  | Jobs
+  | Limits
+  | CodesADay
+  | Email
+  | Files
+  | Settings
+  | Auth
+  | Modules;
 
 /** A route that only a site with accounts has. */
 export const accountRoute = <Services>(

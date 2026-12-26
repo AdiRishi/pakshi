@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { type SiteDefinition, siteFormat } from "@repo/definition";
+import { shopCollections, type SiteDefinition, siteFormat } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { runtimeWorker, startLocalRuntime } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
@@ -8,6 +8,7 @@ import { afterAll, beforeEach, expect, it } from "vitest";
 
 import { openFolder } from "./run-command.ts";
 
+const shop = { path: "/$language/things/$slug", deliverTo: ["MU"], fields: {} };
 const definition: SiteDefinition = {
   format: siteFormat,
   name: "Le Phare",
@@ -69,6 +70,31 @@ const definition: SiteDefinition = {
       },
     },
     visits: { made: "records", fields: { day: { kind: "date" } } },
+    loans: {
+      made: "records",
+      owned: true,
+      whenAccountDeleted: "refuse",
+      unique: [["accountId", "tool"]],
+      fields: {
+        tool: { kind: "text" },
+        helperId: { kind: "account", optional: true },
+      },
+    },
+    opinions: {
+      made: "records",
+      unique: [["words"]],
+      fields: {
+        words: { kind: "text" },
+        productId: { kind: "reference", to: "shop/products" },
+      },
+    },
+    ...shopCollections(shop, "EUR"),
+    swaps: {
+      made: "records",
+      owned: true,
+      whenAccountDeleted: "keep",
+      fields: { what: { kind: "text" }, helperId: { kind: "account", optional: true } },
+    },
     quotes: {
       made: "records",
       moderated: true,
@@ -77,10 +103,18 @@ const definition: SiteDefinition = {
     },
   },
   pages: {},
+  accounts: {
+    join: { domains: ["school.example"] },
+    signInWith: ["email"],
+    fields: { city: { kind: "text" } },
+  },
+  email: { from: "hello@site.example" },
+  payments: { currencies: { EUR: "stripe" } },
+  shop,
   secrets: [],
   handlers: {
     events: [{ event: "content.published", name: "Send the news" }],
-    checks: ["guides", "shelves"],
+    checks: ["guides", "shelves", "swaps"],
     jobs: [],
     actions: [],
     reports: [],
@@ -97,6 +131,12 @@ const runtime = await startLocalRuntime({
     heard.push(text);
     const { handler, input } = JSON.parse(text);
     if (handler === "check:shelves") return Response.json({ ok: input.entries.map(() => null) });
+    if (handler === "check:swaps")
+      return Response.json({
+        ok: input.entries.map(({ entry }: { entry: { accountId: string; helperId: string } }) =>
+          entry.accountId === entry.helperId ? { refused: "Nobody helps themselves." } : null,
+        ),
+      });
     if (handler !== "check:guides") return Response.json({ ok: null });
     const refuse = ({ entry }: { entry: { title: string } }) =>
       entry.title.startsWith("Secret") ? { refused: { title: "Not for visitors." } } : null;
@@ -520,6 +560,114 @@ it("approves records only if whoever imports them says so", async () => {
   expect(await run("quotes", "sheets", "--publish")).toMatchObject({ published: [] });
 });
 
+it("knows people by their addresses, and says how many can't sign in yet", async () => {
+  const lines = ["email,name,city", "zoe@school.example,Zoe,", "Asha@Home.example,Asha Rao,Leeds"];
+  await folder.write("sheets/accounts.csv", lines.join("\n"));
+  expect(await run("accounts", "sheets")).toMatchObject({
+    // An answer goes into logs, so it says no address.
+    new: ["accounts.csv line 2", "accounts.csv line 3"],
+  });
+  const table = (...lines: string[]) =>
+    folder.write("sheets/loans.csv", ["account,tool,helperId", ...lines].join("\n"));
+  await table("ASHA@home.example,Drill,", "tom@home.example,Saw,asha@HOME.example");
+  expect(await run("loans", "sheets")).toMatchObject({ new: { length: 2 }, uninvited: 2 });
+  await table("asha@home.example,Drill,", "Tom@home.example,Saw,asha@home.example");
+  expect(await run("loans", "sheets")).toMatchObject({ new: [], same: { length: 2 } });
+
+  const people = await staff.call("accounts.list", { ...listing, where: {} });
+  expect(Object.fromEntries(people.items.map(({ email, name }) => [email, name]))).toEqual({
+    "tom@home.example": null,
+    "asha@home.example": "Asha Rao",
+    "zoe@school.example": "Zoe",
+  });
+  const loans = await staff.call("records.list", { collection: "loans", show: "all", ...listing });
+  const owners = loans.items.map(({ title, account }) => [title, account?.email]);
+  expect(Object.fromEntries(owners)).toEqual({
+    Drill: "asha@home.example",
+    Saw: "tom@home.example",
+  });
+
+  // Whoever is gone stays away, also if the file says something new about them.
+  const [zoe] = (await staff.call("accounts.list", { ...listing, where: {} })).items.filter(
+    ({ email }) => email === "zoe@school.example",
+  );
+  await staff.call("accounts.delete", { id: zoe?.id ?? "" });
+  await folder.write("sheets/accounts.csv", "email,name\nzoe@school.example,Zoe Again\n");
+  expect(await run("accounts", "sheets")).toMatchObject({ left: ["accounts.csv line 2"] });
+
+  // With a number of its own, a row can go to somebody else.
+  await folder.write("moved/loans.csv", "id,account,tool\n7,asha@home.example,Rope\n");
+  await run("loans", "moved");
+  await folder.write("moved/loans.csv", "id,account,tool\n7,tom@home.example,Rope\n");
+  expect(await run("loans", "moved")).toMatchObject({ changed: ["7"] });
+  const { items } = await staff.call("records.list", {
+    collection: "loans",
+    show: "all",
+    ...listing,
+  });
+  expect(items.find(({ title }) => title === "Rope")?.account?.email).toBe("tom@home.example");
+  // A small file can correct one thing. What it has no column for stays, also whose it is.
+  await folder.write("moved/loans.csv", "id,tool\n7,Long rope\n");
+  expect(await run("loans", "moved")).toMatchObject({ changed: ["7"] });
+  const after = await staff.call("records.list", { collection: "loans", show: "all", ...listing });
+  expect(after.items.find(({ title }) => title === "Long rope")?.account?.email).toBe(
+    "tom@home.example",
+  );
+
+  await table(
+    "asha,Axe,",
+    ",Rake,",
+    "asha@home.example,Hoe,tom",
+    "a@home.example,Fork,",
+    "A@home.example,Fork,",
+  );
+  const { stderr } = await folder.pakshi("import", "loans", "sheets", "--local");
+  for (const mistake of [
+    "loans.csv line 2: account needs the email address",
+    "loans.csv line 3: account needs the email address",
+    "loans.csv line 4: helperId needs the email address",
+    "loans.csv line 6: has the same account and tool as line 5",
+  ])
+    expect(stderr).toContain(mistake);
+});
+
+it("finds a product by its slug, or by the file that it came from", async () => {
+  const mug = { title: "Blue mug", variants: [{ price: 12 }] };
+  await folder.write("goods/mug-1.json", JSON.stringify({ fields: mug }));
+  expect(await run("shop/products", "goods", "--publish")).toMatchObject({ published: ["mug-1"] });
+  const rows = ["words,productId", "Heavy,blue-mug", "Light,mug-1"];
+  await folder.write("said/opinions.csv", rows.join("\n"));
+  expect(await run("opinions", "said")).toMatchObject({ new: ["Heavy", "Light"] });
+  const { items } = await staff.call("records.list", {
+    collection: "opinions",
+    show: "all",
+    ...listing,
+  });
+  const products = new Set(items.map(({ values }) => JSON.stringify(values["productId"])));
+  expect([items.length, products.size]).toEqual([2, 1]);
+});
+
+it("says once what is wrong in the same way in many rows", async () => {
+  const rows = Array.from({ length: 12 }, (_, place) => `Tin ${place},1,yes,nowhere`);
+  await folder.write("many/supplies.csv", ["name,left,fresh,shelfId", ...rows].join("\n"));
+  const { stderr } = await folder.pakshi("import", "supplies", "many", "--local");
+  expect(stderr).toContain(
+    'shelfId names what isn\'t in shelves: "nowhere". That is so 12 times. The first are supplies.csv line 2, supplies.csv line 3, supplies.csv line 4. Import shelves first.',
+  );
+  expect(stderr).not.toContain("line 5");
+});
+
+it("refuses a spreadsheet in another encoding, before it loses a letter", async () => {
+  const text = "email,name\njose@home.example,José Muñoz\n";
+  for (const encoding of ["latin1", "utf16le"] as const) {
+    await folder.write("older/accounts.csv", Buffer.from(text, encoding));
+    const { stderr } = await folder.pakshi("import", "accounts", "older", "--local");
+    expect(stderr).toContain(
+      'accounts.csv isn\'t written in UTF-8, so its letters would be lost. Save it as "CSV UTF-8"',
+    );
+  }
+});
+
 it("finds what a row points at, also where staff don't see it", async () => {
   await folder.write("shelves/shelves.csv", "id,name\ntop,Top\n");
   await folder.write("stored/supplies.csv", "name,left,fresh,shelfId\nTea,4,yes,top\n");
@@ -533,6 +681,33 @@ it("saves rows that point at each other together, also when the site has a rule 
     "id,name,belowId\nfirst,First,third\nalone,Alone,\nthird,Third,first\n",
   );
   expect(await run("shelves", "stairs")).toMatchObject({ new: ["first", "alone", "third"] });
+});
+
+it("asks the rule of the site about whom a row names, before it adds anybody", async () => {
+  const swap = (helper: string) =>
+    folder.write(
+      "swaps/swaps.csv",
+      `id,account,what,helperId\n1,uma@home.example,Beans,${helper}\n`,
+    );
+  const names = async () => {
+    const { items } = await staff.call("accounts.list", { ...listing, where: {} });
+    return items.map(({ email }) => email);
+  };
+  await swap("Uma@home.example");
+  const { stderr } = await folder.pakshi("import", "swaps", "swaps", "--local");
+  expect(stderr).toContain("swaps.csv line 2: Nobody helps themselves.");
+  expect(await names()).not.toContain("uma@home.example");
+
+  await swap("ravi@home.example");
+  expect(await run("swaps", "swaps")).toMatchObject({ new: ["1"] });
+  expect(await names()).toEqual(expect.arrayContaining(["uma@home.example", "ravi@home.example"]));
+  // The rule sees the new owner of a record that is there.
+  await folder.write(
+    "swaps/swaps.csv",
+    "id,account,what,helperId\n1,ravi@home.example,Beans,ravi@home.example\n",
+  );
+  const again = await folder.pakshi("import", "swaps", "swaps", "--local");
+  expect(again.stderr).toContain("swaps.csv line 2: Nobody helps themselves.");
 });
 
 it("names the line of every mistake in a spreadsheet, and saves nothing", async () => {

@@ -91,7 +91,15 @@ export const Order = Schema.Struct({
 });
 export type Order = typeof Order.Type;
 
-const Category = Schema.Struct({ slug: Schema.String, title: Schema.String });
+const CategoryName = Schema.Struct({ slug: Schema.String, title: Schema.String });
+export type CategoryName = typeof CategoryName.Type;
+const Category = Schema.Struct({
+  ...CategoryName.fields,
+  /** The slug of the category that it is inside of. */
+  parent: Text,
+  image: Schema.NullOr(WireImage),
+  description: Text,
+});
 export type Category = typeof Category.Type;
 
 /** What every product has, with the site's own fields, and `url` and `seo` if the shop has a `path`. */
@@ -102,7 +110,8 @@ const Product = Schema.StructWithRest(
     title: Schema.String,
     description: WireText,
     images: Schema.Array(WireImage),
-    categories: Schema.Array(Category),
+    categories: Schema.Array(CategoryName),
+    tags: Schema.Array(Schema.String),
     from: WireMoney,
     options: Schema.Array(
       Schema.Struct({ name: Schema.String, values: Schema.Array(Schema.String) }),
@@ -143,6 +152,10 @@ export const ShopCalls = calls(
       /** The slug of a category in this language. */
       category: Text,
       search: Text,
+      tag: Schema.optionalKey(Text),
+      /** One of its sizes has all of these, and can be bought if `inStock` asks for that. */
+      options: Schema.optionalKey(Options),
+      inStock: Schema.optionalKey(Schema.Boolean),
       ...siteListing,
       language,
     },

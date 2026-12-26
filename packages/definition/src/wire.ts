@@ -13,6 +13,7 @@ export type {
   EmailRefused,
   EmailRow,
   EmailText,
+  EmailPurpose,
   OutgoingEmail,
 } from "./wire/email.ts";
 export type {

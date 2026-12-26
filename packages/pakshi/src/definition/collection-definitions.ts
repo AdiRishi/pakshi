@@ -2,6 +2,7 @@ import {
   type CollectionDefinition,
   type FieldDefinition,
   type Fields as FieldDefinitions,
+  productsCollection,
 } from "@repo/definition";
 import { nameWithOwner } from "@repo/definition/wire";
 import type { CollectionOptions, Collections, Fields } from "@repo/module/site";
@@ -49,7 +50,9 @@ export const fieldDefinitions = (fields: Fields = {}, extension: string | null =
 function pointAtOwn(fields: FieldDefinitions, extension: string | null): FieldDefinitions {
   if (extension === null) return fields;
   return mapValues(fields, (field): FieldDefinition => {
-    if (field.kind === "reference") return { ...field, to: nameWithOwner(field.to, extension) };
+    // The shop is the one of the site.
+    if (field.kind === "reference" && field.to !== productsCollection)
+      return { ...field, to: nameWithOwner(field.to, extension) };
     if (field.kind === "list" || field.kind === "group")
       return { ...field, fields: pointAtOwn(field.fields, extension) };
     if (field.kind === "blocks")

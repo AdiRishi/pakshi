@@ -1,4 +1,6 @@
 import type { Said } from "@repo/definition/texts";
+import type { EmailPurpose } from "@repo/definition/wire";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -32,62 +34,86 @@ const refusals = new Map<string, readonly [About, (to: string, from: string) => 
   ["E_ACCOUNT_SUSPENDED", ["service", () => forStaff.said("refused.account")]],
 ]);
 
-/** Pakshi Cloud says this too, for the emails of one project. */
+/** Pakshi Cloud says this too, for one project, and then it knows from when there is room again. */
 const dailyLimit = "E_DAILY_LIMIT_EXCEEDED";
+/** Cloudflare itself doesn't say when. */
+const askAgainAfter = 60 * 60_000;
+const hasRoomAt = Schema.is(Schema.Struct({ roomAt: Schema.Finite }));
 const enoughForToday = forStaff.said("refused.enoughToday");
+const waitsForRoom = forStaff.said("refused.waits");
 
 const refused = (why: string) => `Cloudflare refused the email (${why}).`;
 const hasCode = Schema.is(Schema.Struct({ code: Schema.String }));
 
+/** Cloudflare's own `send_email` takes only the email. On Pakshi Cloud, the edge counts by purpose. */
+interface Binding {
+  readonly send: (
+    email: EmailMessageBuilder,
+    about: { readonly purpose: EmailPurpose },
+  ) => Promise<EmailSendResult | void>;
+}
+
 /** Cloudflare Email Service, through the `send_email` binding. */
-export const cloudflareDelivery = (binding: SendEmail) =>
+export const cloudflareDelivery = (binding: Binding) =>
   Layer.succeed(Delivery, {
     state: Effect.succeed("ready" as const),
-    deliver: ({ from, to, replyTo, unsubscribe, subject, text, html, attachments }) =>
-      Effect.tryPromise({
-        try: () =>
-          binding.send({
-            from: { name: from.name, email: from.address },
-            to,
-            subject,
-            text,
-            html,
-            ...(attachments.length > 0 && {
-              attachments: attachments.map(({ name, type, content }) => ({
-                disposition: "attachment" as const,
-                filename: name,
-                type,
-                content,
-              })),
-            }),
-            ...(replyTo !== null && { replyTo }),
-            ...(unsubscribe !== null && {
-              // https://datatracker.ietf.org/doc/html/rfc8058
-              headers: {
-                "List-Unsubscribe": `<${unsubscribe}>`,
-                "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    deliver: ({ purpose, from, to, replyTo, unsubscribe, subject, text, html, attachments }) =>
+      Effect.flatMap(Clock.currentTimeMillis, (now) =>
+        Effect.tryPromise({
+          try: () =>
+            binding.send(
+              {
+                from: { name: from.name, email: from.address },
+                to,
+                subject,
+                text,
+                html,
+                ...(attachments.length > 0 && {
+                  attachments: attachments.map(({ name, type, content }) => ({
+                    disposition: "attachment" as const,
+                    filename: name,
+                    type,
+                    content,
+                  })),
+                }),
+                ...(replyTo !== null && { replyTo }),
+                ...(unsubscribe !== null && {
+                  // https://datatracker.ietf.org/doc/html/rfc8058
+                  headers: {
+                    "List-Unsubscribe": `<${unsubscribe}>`,
+                    "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+                  },
+                }),
               },
-            }),
-          }),
-        catch: (error) => {
-          // The binding throws this without a code when an argument has the wrong form.
-          if (error instanceof TypeError)
-            return new DeliveryRefused({
-              message: refused("a wrong argument"),
-              says: notAccepted,
-              about: "service",
+              { purpose },
+            ),
+          catch: (error) => {
+            // The binding throws this without a code when an argument has the wrong form.
+            if (error instanceof TypeError)
+              return new DeliveryRefused({
+                message: refused("a wrong argument"),
+                says: notAccepted,
+                about: "service",
+              });
+            const code = hasCode(error) ? error.code : "no code";
+            const refusal = refusals.get(code);
+            if (refusal) {
+              const [about, why] = refusal;
+              const says = why(to, from.address);
+              return new DeliveryRefused({ message: refused(code), says, about });
+            }
+            return new DeliveryFailed({
+              message: `Cloudflare could not send the email (${code}).`,
+              ...(code === dailyLimit &&
+                // A code is of no use by then, so its reader hears at once that it didn't go out.
+                (purpose === "code"
+                  ? { says: enoughForToday }
+                  : {
+                      says: waitsForRoom,
+                      againAt: hasRoomAt(error) ? error.roomAt : now + askAgainAfter,
+                    })),
             });
-          const code = hasCode(error) ? error.code : "no code";
-          const refusal = refusals.get(code);
-          if (refusal) {
-            const [about, why] = refusal;
-            const says = why(to, from.address);
-            return new DeliveryRefused({ message: refused(code), says, about });
-          }
-          return new DeliveryFailed({
-            message: `Cloudflare could not send the email (${code}).`,
-            ...(code === dailyLimit && { says: enoughForToday }),
-          });
-        },
-      }).pipe(Effect.asVoid),
+          },
+        }),
+      ).pipe(Effect.asVoid),
   });

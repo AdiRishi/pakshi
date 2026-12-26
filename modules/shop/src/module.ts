@@ -1,7 +1,8 @@
 import { accounts } from "@repo/accounts/contract";
 import { countries } from "@repo/addresses/world";
 import type { Collections } from "@repo/data";
-import { published } from "@repo/data/contract";
+import { goods, published } from "@repo/data/contract";
+import { productsCollection } from "@repo/definition";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { calls } from "@repo/module/contract";
@@ -16,7 +17,8 @@ import { forgetCart, moveCart, readdressOrders, whatTheyOrdered } from "./cart/f
 import { listCategories } from "./catalogue/categories.ts";
 import { getProduct, listProducts } from "./catalogue/find.ts";
 import { fittingProducts } from "./catalogue/fitting.ts";
-import { followProducts, renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
+import { presentProducts } from "./catalogue/product.ts";
+import { followCatalogue, renewTerms, termsJob, writeTerms } from "./catalogue/terms.ts";
 import { keepRate } from "./checkout/rates.ts";
 import { checkoutRoutes } from "./checkout/routes.ts";
 import { startCheckout } from "./checkout/start.ts";
@@ -62,8 +64,11 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
     answerTo(accounts, "readdressed", readdressOrders),
     answerTo(accounts, "erased", forgetCart),
     answerTo(accounts, "opens", whatTheyOrdered),
-    answerTo(published, "changed", followProducts),
+    answerTo(published, "changed", followCatalogue),
     answerTo(published, "fitting", fittingProducts),
+    answerTo(goods, "describes", ({ collection, rows, language }) =>
+      collection === productsCollection ? presentProducts(rows, language) : Effect.succeed(null),
+    ),
     answerTo(orderMoney, "changed", followMoney),
     answerTo(orderMoney, "ends", endsUnpaid),
     answerTo(orderMoney, "receipt", describeOnReceipt),
