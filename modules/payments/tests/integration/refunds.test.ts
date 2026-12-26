@@ -480,6 +480,20 @@ it("sends nothing after staff gave it back, whatever a try from before a restore
   expect(await guest.payment(id)).toMatchObject({ refunded: money(2500) });
 });
 
+it("tells staff what is left to give back after they gave a part of it at the provider", async () => {
+  const site = await openSite();
+  const id = await browserOf(site, null, "guest-1").buy({ title: "A trip", amount: 30_000, email });
+  const [paid] = await site.bank.payments();
+  await site.bank.feel({ refunds: "refused" });
+  await refund(site, id, { amount: 12_000, keep: true, once: "a" });
+  await site.advance(8 * day);
+  await site.bank.takeBack(paid?.reference ?? "", "refund", 2000);
+  await site.advance(day);
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { payment: id, words: expect.stringMatching(/^£100\.00 couldn't go back/u) },
+  ]);
+});
+
 it("counts what staff gave back at the provider for the refund of that amount", async () => {
   const site = await openSite();
   const guest = browserOf(site, null, "guest-1");
