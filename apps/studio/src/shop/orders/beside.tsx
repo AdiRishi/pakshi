@@ -25,6 +25,7 @@ export const Beside = ({ order, payment }: { order: Order; payment: Payment | un
   <>
     {!isErased(order) && <Destination order={order} />}
     {isErased(order) ? <Erased /> : <Buyer order={order} />}
+    {order.payBy === "cash" && <AtDoor order={order} />}
     {payment && <Paid order={order} payment={payment} />}
   </>
 );
@@ -83,6 +84,19 @@ function Buyer({ order: { buyer, phone, personId } }: { order: Order }) {
           {text.allOf(name || email)}
         </TextLink>
       </div>
+    </Section>
+  );
+}
+
+/** What the couriers still have to bring. */
+function AtDoor({ order: { due } }: { order: Order }) {
+  const text = useWords(words);
+  const money = useMoney();
+  if (!due) return null;
+  const isAllThere = due.$money?.[0] === 0;
+  return (
+    <Section title={text.cash}>
+      {isAllThere ? text.cashIsThere : <strong>{text.cashIsDue(money(due))}</strong>}
     </Section>
   );
 }

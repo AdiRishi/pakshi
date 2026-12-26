@@ -20,14 +20,15 @@ const tones: Record<OrderStatus, Tone> = {
 
 /** Where an order stands, and whether something in it is missing. */
 export function OrderMark({
-  order: { status, missing },
+  order: { status, missing, isDueAtDoor },
 }: {
-  order: Pick<ListedOrder, "status" | "missing">;
+  order: Pick<ListedOrder, "status" | "missing" | "isDueAtDoor">;
 }) {
   const text = useWords(words);
   return (
     <span className="inline-flex flex-wrap gap-x-3">
       <Mark tone={tones[status]}>{text.status[status]}</Mark>
+      {isDueAtDoor && <Mark tone="neutral">{text.cash}</Mark>}
       {missing > 0 && <Mark tone="bad">{text.missing(missing)}</Mark>}
     </span>
   );

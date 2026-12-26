@@ -19,6 +19,7 @@ export function Happened({ order }: { order: Order }) {
     at: placedAt,
     lines,
     paidAt,
+    payBy,
     parcels,
     cancelledAt,
     address,
@@ -29,7 +30,11 @@ export function Happened({ order }: { order: Order }) {
   const event = (at: number | null, said: string) => (at === null ? [] : [{ at, words: said }]);
   const story = [
     // The money is on its way, or staff wrote it down and it never came.
-    ...event(paidAt === null && number !== null ? placedAt : null, text.ordered(buyer.name)),
+    // Or they pay at the door, and then the order was there long before its money.
+    ...event(
+      number !== null && (paidAt === null || payBy === "cash") ? placedAt : null,
+      text.ordered(buyer.name),
+    ),
     ...event(paidAt, seesMoney ? text.paid(buyer.name, money(total)) : text.ordered(buyer.name)),
     ...parcels.flatMap(({ number: which, state, packedAt, sentAt, reportedAt }) => [
       // One that is sent is packed only if staff took it back, and then it is no news.
