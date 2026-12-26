@@ -1,3 +1,4 @@
+import { isOfShop } from "../site/shop.ts";
 import type { CollectionDefinition } from "../site/site.ts";
 import { ownerOf } from "../wire/wire.ts";
 import type { FieldDefinition } from "./fields.ts";
@@ -40,9 +41,11 @@ export function withOwnLabels(collections: { readonly [name: string]: Collection
   return Object.fromEntries(
     all.map(({ full, definition, label, extension, name }) => {
       const same = all.filter((one) => one.label === label);
-      const nextToIt = same.filter((one) => one.extension === extension);
+      // What every shop has keeps its name, in the language of whoever reads it.
+      if (same.length === 1 || isOfShop(full)) return [full, definition];
+      const nextToIt = same.filter((one) => one.extension === extension || isOfShop(one.full));
       const more = [
-        ...(same.length > 1 && extension !== null ? [labelOf(extension, {})] : []),
+        ...(extension === null ? [] : [labelOf(extension, {})]),
         ...(nextToIt.length > 1 ? [labelOf(name, {})] : []),
       ];
       return [

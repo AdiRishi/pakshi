@@ -291,10 +291,10 @@ const riding = defineSite({
 ```
 
 - **The pages of Pakshi** are `"orders"`, `"products"`, `"categories"`, `"stock"`, `"codes"`, `"people"`, `"payments"`, `"media"`, `"menus"` and `"oldAddresses"`. Home stands first and Settings last, so they aren't in the list. A report is `{ report: "next-classes" }`.
-- **A name in `names`** is in the menu, in the search and on the page itself. A collection has a `label` for that, and a role or an extension has its own.
-- **What somebody may not see leaves no gap.** A group with one entry left becomes that entry.
+- **A name in `names`** is in the menu, in the search and wherever else Studio names that page. "New person" then becomes "New in Riders". Two pages can't have the same name. A collection has a `label` for that, and a role or an extension has its own.
+- **What somebody may not see leaves no gap,** and Studio doesn't send them its name. A group with one entry left becomes that entry. While a group is closed, it shows how much waits in it.
 - **What you leave out is still there.** Staff find it with "Find", and links lead to it. To take a collection out of Studio, give it `staff: "hidden"`.
-- If you remove a collection or a report that stands in the menu, `pakshi deploy` refuses the release and names it.
+- If the menu has a collection, a report or a page that the site doesn't have, `pakshi deploy` refuses the release and names it.
 
 ## Rules that cost people time
 

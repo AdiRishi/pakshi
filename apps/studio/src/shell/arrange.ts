@@ -1,9 +1,9 @@
-import type { StudioMenuEntry, StudioMenuItem } from "@repo/definition";
+import type { StudioMenuEntry, StudioMenuItem, StudioPage } from "@repo/definition";
 
 /** What a menu entry says about where it leads, as far as a site can name it. */
 interface Named {
   /** A page of Studio's own. */
-  readonly page?: Extract<StudioMenuItem, string>;
+  readonly page?: StudioPage;
   readonly link: { readonly params?: Readonly<Record<string, string>> };
 }
 

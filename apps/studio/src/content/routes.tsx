@@ -1,20 +1,13 @@
-import { categoriesCollection, isOfShop, productsCollection } from "@repo/definition";
+import { isOfShop } from "@repo/definition";
 import { createRoute, getRouteApi } from "@tanstack/react-router";
 import { FileText, PanelTop, Plus } from "lucide-react";
 import * as z from "zod/mini";
 
 import { readAddress } from "../lists/address.ts";
-import type { BeginningContext } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 import { useCollection } from "../shell/site.ts";
-
-/** The lists that Pakshi itself has say what a new one is, as the trade calls it. */
-function newOneIn(collection: string, label: string, names: BeginningContext["names"]) {
-  if (collection === productsCollection) return names.product;
-  return collection === categoriesCollection ? names.category : names.newIn(label);
-}
 
 const EntriesPage = lazyPage(() => import("./list-page.tsx"), "EntriesPage");
 const EntryPage = lazyPage(() => import("./entry-page.tsx"), "EntryPage");
@@ -33,12 +26,12 @@ const root = createRoute({
         icon: made === "single" ? PanelTop : FileText,
         link: { to: "/content/$collection", params: { collection: name } },
       })),
-    beginnings: ({ site, names }) =>
+    beginnings: ({ site, newOne }) =>
       site.collections
         .filter(({ made, can }) => made === "content" && can.create)
         .map(({ name, label }) => ({
           id: `in ${name}`,
-          label: newOneIn(name, label, names),
+          label: newOne({ name, label }),
           icon: Plus,
           link: () => ({
             to: "/content/$collection/$id",

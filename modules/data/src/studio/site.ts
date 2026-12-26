@@ -6,10 +6,13 @@ import {
   type Needs,
   type Permission,
   permissionOn,
+  opensPage,
   permissionToSee,
   shopCurrency,
   type StudioMenuEntry,
   type StudioMenuItem,
+  type StudioPage,
+  studioPages,
 } from "@repo/definition";
 import { changeWithin, holdsMoney, isComparable, isMoney } from "@repo/fields";
 import { permissionsOf } from "@repo/module/contract";
@@ -49,9 +52,17 @@ export const openStudio = Effect.fn("studio.open")(function* () {
 
   const currency = shopCurrency(payments);
 
-  /** Without the names of what they may not see. Studio leaves out its own pages. */
+  const seen = {
+    accounts,
+    payments,
+    shop,
+    menus,
+    collections: theirs.map((one) => one.definition),
+  };
+  const opens = (page: StudioPage) => opensPage(page, seen, has);
+  /** Nobody hears the name of something that they may not see, or of a group that has only such. */
   const isTheirs = (item: StudioMenuItem) => {
-    if (typeof item === "string") return true;
+    if (typeof item === "string") return opens(item);
     return "report" in item
       ? handlers.reports.some((report) => report.name === item.report && has(report.needs))
       : theirs.some((collection) => collection.name === item.collection);
@@ -146,7 +157,12 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     tiles: (handlers.tiles ?? []).flatMap(({ name, label, needs }) =>
       has(needs) ? [{ name, label }] : [],
     ),
-    names: { ...studio?.names },
+    names: Object.fromEntries(
+      studioPages.flatMap((page) => {
+        const named = studio?.names?.[page];
+        return named !== undefined && opens(page) ? [[page, named]] : [];
+      }),
+    ),
     menu: studio?.menu ? studio.menu.flatMap(entriesFor) : null,
   };
 });

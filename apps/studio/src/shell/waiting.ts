@@ -1,14 +1,20 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { ask } from "../api.ts";
+import { ask, type Answer } from "../api.ts";
 
 const waitingQuery = { ...ask("attention.waiting", {}), refetchInterval: 60_000 };
 
-/** How much waits for this person in a place, or in one collection. Undefined until that is known. */
-export function useWaiting(place: string, collection?: string) {
+/** A place, or one collection, where something can wait for staff. */
+export type Waits = Pick<Answer<"attention.waiting">[number]["opens"], "place" | "collection">;
+
+/** How much waits for this person in all of these together. Undefined until that is known. */
+export function useWaiting(places: readonly Waits[]) {
   const { data } = useQuery(waitingQuery);
-  return (
-    data &&
-    (data.find(({ opens }) => opens.place === place && opens.collection === collection)?.count ?? 0)
-  );
+  return data
+    ?.filter(({ opens }) =>
+      places.some(
+        ({ place, collection }) => opens.place === place && opens.collection === collection,
+      ),
+    )
+    .reduce((sum, { count }) => sum + (count ?? 0), 0);
 }

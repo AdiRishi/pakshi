@@ -1,4 +1,9 @@
-import type { StudioMenuItem } from "@repo/definition";
+import {
+  categoriesCollection,
+  opensPage,
+  productsCollection,
+  type StudioPage,
+} from "@repo/definition";
 import type { Place } from "@repo/ui";
 import {
   Link,
@@ -21,7 +26,8 @@ import { useMemo } from "react";
 import { useWords } from "../i18n/words.ts";
 import { arrange } from "./arrange.ts";
 import { useCan } from "./me.ts";
-import { useSite, type Site } from "./site.ts";
+import { useSite, type Collection, type Site } from "./site.ts";
+import { useWaiting, type Waits } from "./waiting.ts";
 import { words } from "./words.ts";
 
 /** What the menu consists of, in its order. */
@@ -47,15 +53,17 @@ export interface MenuItem {
   readonly link: { readonly to: string; readonly params?: Readonly<Record<string, string>> };
   readonly icon: LucideIcon;
   /** A page of Studio's own, by the name that a site has for it in its menu. */
-  readonly page?: Extract<StudioMenuItem, string>;
-  /** A hook that tells how many wait there. */
-  readonly useWaiting?: () => number;
+  readonly page?: StudioPage;
+  /** Where something can wait for staff. The menu says how much does. */
+  readonly waits?: Waits;
 }
 
 export interface PageContext {
   readonly site: Site;
   /** What this person may do. */
   readonly can: ReturnType<typeof useCan>;
+  /** Whether one of the pages that a site can name is there for them. */
+  readonly opens: (page: StudioPage) => boolean;
 }
 
 export interface MenuContext extends PageContext {
@@ -76,6 +84,8 @@ export interface Beginning {
 export interface BeginningContext extends PageContext {
   /** What it is called to begin each of them. */
   readonly names: (typeof words)["en"]["beginnings"];
+  /** The same for a person, and for something in a list. */
+  readonly newOne: ReturnType<typeof useNewOne>;
 }
 
 declare module "@tanstack/react-router" {
@@ -90,11 +100,18 @@ declare module "@tanstack/react-router" {
 }
 
 /** Who opens Studio, and what the site has for them. */
-function usePageContext(): PageContext {
+export function usePageContext(): PageContext {
   const site = useSite();
   const can = useCan();
-  return useMemo(() => ({ site, can }), [site, can]);
+  return useMemo(() => contextFor(site, can), [site, can]);
 }
+
+/** What is there for somebody, if the site answers them with `site`. */
+export const contextFor = (site: Site, can: PageContext["can"]): PageContext => ({
+  site,
+  can,
+  opens: (page) => opensPage(page, site, can),
+});
 
 /** Everything that this person can open, in the order of the parts. */
 export function useMenuItems(): readonly MenuItem[] {
@@ -108,40 +125,52 @@ export function usePageNames(): MenuContext["names"] {
   return useMemo(() => ({ ...menu, ...names }), [menu, names]);
 }
 
-function useItemsFor({ site, can }: PageContext): readonly MenuItem[] {
+/** Gives a function for what something new is called: the usual word, or one in those of the site. */
+export function useNewOne() {
+  const { person, product, category, newIn } = useWords(words).beginnings;
+  const { names } = useSite();
+  return (of: "people" | Pick<Collection, "name" | "label">) => {
+    if (of === "people") return names["people"] === undefined ? person : newIn(names["people"]);
+    if (of.name === productsCollection && names["products"] === undefined) return product;
+    if (of.name === categoriesCollection && names["categories"] === undefined) return category;
+    return newIn(of.label);
+  };
+}
+
+function useItemsFor(context: PageContext): readonly MenuItem[] {
   const names = usePageNames();
   const { routesById } = useRouter();
   return useMemo(() => {
     const items = Object.values(routesById).flatMap(({ options: { staticData } }) =>
-      staticData?.isHere?.({ site, can }) === false
+      staticData?.isHere?.(context) === false
         ? []
-        : (staticData?.menu?.({ site, can, names }) ?? []),
+        : (staticData?.menu?.({ ...context, names }) ?? []),
     );
     return parts.flatMap((part) => items.filter((item) => item.part === part));
-  }, [routesById, site, can, names]);
+  }, [routesById, context, names]);
 }
 
 /** Everything that this person can begin. */
 export function useBeginnings(): readonly Beginning[] {
-  const { site, can } = usePageContext();
+  const context = usePageContext();
   const { beginnings: names } = useWords(words);
+  const newOne = useNewOne();
   const { routesById } = useRouter();
   return Object.values(routesById).flatMap(({ options: { staticData } }) =>
-    staticData?.isHere?.({ site, can }) === false
+    staticData?.isHere?.(context) === false
       ? []
-      : (staticData?.beginnings?.({ site, can, names }) ?? []),
+      : (staticData?.beginnings?.({ ...context, names, newOne }) ?? []),
   );
 }
 
 /** Gives a function that says whether a page of Studio is there for this person. */
 export function useMayOpen() {
-  const site = useSite();
-  const can = useCan();
+  const context = usePageContext();
   const { routesByPath } = useRouter();
   return (to: keyof typeof routesByPath) => {
     let route: AnyRoute | undefined = routesByPath[to];
     for (; route; route = route.parentRoute) {
-      if (route.options.staticData?.isHere?.({ site, can }) === false) return false;
+      if (route.options.staticData?.isHere?.(context) === false) return false;
     }
     return true;
   };
@@ -149,11 +178,9 @@ export function useMayOpen() {
 
 /** Whether the page that is open is there for this person. The server refuses its data anyway. */
 export function useIsHere() {
-  const site = useSite();
-  const can = useCan();
+  const context = usePageContext();
   return useMatches({
-    select: (matches) =>
-      matches.every(({ staticData }) => staticData.isHere?.({ site, can }) !== false),
+    select: (matches) => matches.every(({ staticData }) => staticData.isHere?.(context) !== false),
   });
 }
 
@@ -182,11 +209,15 @@ export function useMenuFor(context: PageContext): readonly Place[] {
     const to = router.buildLocation(linkTo(item)).pathname;
     return pathname === to || pathname.startsWith(`${to}/`);
   };
+  const countOf = (inside: readonly MenuItem[]) => {
+    const waits = inside.flatMap((item) => (item.waits ? [item.waits] : []));
+    return waits.length ? () => useWaiting(waits) ?? 0 : undefined;
+  };
   const placeOf = (item: MenuItem): Place => ({
     label: item.label,
     link: <Link {...linkTo(item)} activeOptions={{ exact: item.link.to === "/" }} />,
     icon: <item.icon aria-hidden />,
-    useCount: item.useWaiting,
+    useCount: countOf([item]),
   });
 
   const inOne = (
@@ -196,12 +227,15 @@ export function useMenuFor(context: PageContext): readonly Place[] {
   ): readonly Place[] => {
     const [first] = inside;
     if (!first || inside.length === 1) return inside.map(placeOf);
+    const isUnfolded = items.length <= mostAtOnce || inside.some(isOpen);
     return [
       {
         label,
         link: <Link {...linkTo(first)} />,
         icon: <Icon aria-hidden />,
-        isUnfolded: items.length <= mostAtOnce || inside.some(isOpen),
+        isUnfolded,
+        // Open, it leaves the number to the pages below it.
+        useCount: isUnfolded ? undefined : countOf(inside),
         places: inside.map((item) => ({
           ...placeOf(item),
           // The first of them would have the name of the part again.
@@ -228,9 +262,9 @@ export function useMenuFor(context: PageContext): readonly Place[] {
     if (part === "reports") return inOne(inside, reports, ChartNoAxesColumn);
     if (part === "records" && inside.length > mostLists) {
       return [
-        ...inside.filter(({ useWaiting }) => useWaiting).map(placeOf),
+        ...inside.filter(({ waits }) => waits).map(placeOf),
         ...inOne(
-          inside.filter(({ useWaiting }) => !useWaiting),
+          inside.filter(({ waits }) => !waits),
           daily,
           Table2,
         ),

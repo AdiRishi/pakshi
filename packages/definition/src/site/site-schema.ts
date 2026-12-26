@@ -8,6 +8,7 @@ import type { Json } from "../wire/wire.ts";
 import { acceptedFormats, refuseFormat } from "./format.ts";
 import type { Join } from "./join.ts";
 import type { SiteLook } from "./look.ts";
+import { studioPages, type StudioPage } from "./studio-pages.ts";
 
 const optional = Schema.optionalKey;
 
@@ -98,19 +99,6 @@ export const MenuEntryDefinition = Schema.Union([
   Schema.Struct({ ...menuPath, items: below }),
   Schema.Struct({ label: MenuLabel, items: Schema.Array(MenuLinkDefinition) }),
 ]);
-/** The pages of Studio that aren't about one collection. Home and Settings have their place. */
-const studioPages = [
-  "orders",
-  "products",
-  "categories",
-  "stock",
-  "codes",
-  "people",
-  "payments",
-  "media",
-  "menus",
-  "oldAddresses",
-] as const;
 export const StudioMenuItem = Schema.Union([
   Schema.Literals(studioPages),
   Schema.Struct({ collection: Name }),
@@ -134,7 +122,7 @@ const Studio = Schema.Struct({
       media: optional(Name),
       menus: optional(Name),
       oldAddresses: optional(Name),
-    }),
+    } satisfies { readonly [P in StudioPage]: Schema.Top }),
   ),
   /** Without it, Studio puts everything into an order of its own. */
   menu: optional(Schema.Array(StudioMenuEntry)),

@@ -4,17 +4,23 @@ import { openAsColleague, openAsOwner, openSite, siteOf } from "../support/studi
 import { openDeployer } from "./deployer.ts";
 
 const studio = {
-  names: { media: "Photos" },
+  names: { media: "Photos", people: "Debtors", payments: "Owed" },
   menu: [
     { collection: "lessons" },
     { group: "Desk", items: [{ collection: "visits" }, { report: "months" }] },
     { group: "Website", items: [{ collection: "news" }, "media"] },
+    { group: "Bad debts", items: ["people", "payments"] },
   ],
 } as const;
 const lessons = { made: "content", fields: { title: { kind: "text" } } } as const;
 const school = siteOf({
   studio,
-  roles: { teacher: { label: "Teacher", can: ["lessons.edit"] } },
+  accounts: { join: "anyone", signInWith: ["email"], fields: {} },
+  payments: { currencies: { GBP: "stripe" } },
+  roles: {
+    teacher: { label: "Teacher", can: ["lessons.edit"] },
+    helper: { label: "Helper", can: ["visits.read"] },
+  },
   collections: {
     lessons,
     news: { made: "content", fields: { title: { kind: "text" } } },
@@ -34,9 +40,14 @@ it("gives everybody the menu of the site, without the names of what they may not
   const olga = await openAsOwner("Olga");
   expect(await olga.call("studio.open", {})).toMatchObject(studio);
   const tom = await openAsColleague(olga, "Tom", "teacher");
-  expect((await tom.call("studio.open", {})).menu).toEqual([
-    { collection: "lessons" },
-    { group: "Website", items: ["media"] },
+  const forTom = await tom.call("studio.open", {});
+  expect(forTom.names).toEqual({ media: "Photos" });
+  expect(forTom.menu).toEqual([{ collection: "lessons" }, { group: "Website", items: ["media"] }]);
+  const hana = await openAsColleague(olga, "Hana", "helper");
+  const forHana = await hana.call("studio.open", {});
+  expect(forHana.names).toEqual({});
+  expect(forHana.menu).toEqual([
+    { group: "Desk", items: [{ collection: "visits" }, { report: "months" }] },
   ]);
 });
 

@@ -52,6 +52,7 @@ export type {
   Where,
 } from "./site/site.ts";
 export { domainsIn, isAtDomain, isOpenTo, type Join } from "./site/join.ts";
+export { opensPage, studioPages, type StudioPage } from "./site/studio-pages.ts";
 export type { SiteLook } from "./site/look.ts";
 export {
   type Needs,

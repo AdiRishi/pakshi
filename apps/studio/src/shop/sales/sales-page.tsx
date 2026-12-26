@@ -14,6 +14,7 @@ import { useWords } from "../../i18n/words.ts";
 import { Page, Section } from "../../layout/page.tsx";
 import { useMoney } from "../../money/names.ts";
 import { words as ofMoney } from "../../money/words.ts";
+import { usePageNames } from "../../shell/menu.tsx";
 import { useClock } from "../../shell/site.ts";
 import { OrderTabs } from "../orders/tabs.tsx";
 import { periodOf, times } from "./times.ts";
@@ -63,6 +64,7 @@ type SoldThings = Answer<"shop.sales">;
 
 function Numbers({ sales, earlier }: { sales: SoldThings; earlier: SoldThings | undefined }) {
   const { t } = useTranslation();
+  const names = usePageNames();
   const ofPayments = useWords(ofMoney);
   const money = useMoney();
   const amount = (label: string, of: (sold: SoldThings) => WireMoney) => (
@@ -73,7 +75,7 @@ function Numbers({ sales, earlier }: { sales: SoldThings; earlier: SoldThings | 
   return (
     <>
       <dl className="mb-10 grid grid-cols-2 gap-x-8 gap-y-6 lg:grid-cols-4">
-        <Figure label={t("menu.orders")} before={earlier && String(earlier.orders)}>
+        <Figure label={names.orders} before={earlier && String(earlier.orders)}>
           {sales.orders}
         </Figure>
         {amount(t("sales.total"), ({ total }) => total)}
