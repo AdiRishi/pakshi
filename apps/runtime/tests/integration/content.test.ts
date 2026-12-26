@@ -473,7 +473,7 @@ it("takes a product out of the search and the shop when its time is over", async
   });
   const ask = async (call: string, input: { readonly [name: string]: Json }) => {
     const answer = await askAsSite(call, { language: "en", ...input }, null, { guest: "kim" });
-    return answer.json<{ ok: { items: Json[]; lines: { problem: string | null }[] } }>();
+    return answer.json<{ ok: { items: Json[]; problems: string[] } }>();
   };
   const page = { limit: 10, cursor: null };
   const where = { title: { contains: "jumper" } };
@@ -489,16 +489,16 @@ it("takes a product out of the search and the shop when its time is over", async
       })
     ).ok.items.length;
   const cart = async (call = "shop.cart.get", input: { readonly [name: string]: Json } = {}) =>
-    (await ask(call, input)).ok.lines.map(({ problem }) => problem);
+    (await ask(call, input)).ok.problems;
 
   expect(await found()).toBe(1);
   const one = { variantId: variant.id, quantity: 1, note: null };
-  expect(await cart("shop.cart.add", one)).toEqual([null]);
+  expect(await cart("shop.cart.add", one)).toEqual([]);
   const at = Date.now() + 3_600_000;
   await olga.call("content.take_offline_at", { ...jumper, at });
   await advanceTo(at + 60_000);
   expect(await found()).toBe(0);
-  expect(await cart()).toEqual(["This is no longer sold."]);
+  expect(await cart()).toEqual(["Winter jumper is no longer sold."]);
 });
 
 it("sorts an older article where it belongs once staff correct its date", async () => {
