@@ -72,6 +72,7 @@ function useRefreshMe() {
 
 export function ConnectAuthenticator({ onClose }: DialogProps) {
   const text = useWords(words);
+  const refresh = useRefreshMe();
   const [secret, setSecret] = useState<Answer<"staff.connect_authenticator">>();
   if (secret) return <ScanSecret secret={secret} onClose={onClose} />;
   return (
@@ -79,8 +80,22 @@ export function ConnectAuthenticator({ onClose }: DialogProps) {
       title={text.connectApp}
       description={text.connectWhy}
       submit={text.next}
-      run={(password) => api.call("staff.connect_authenticator", { password })}
-      onDone={setSecret}
+      run={async (password) => {
+        try {
+          return await api.call("staff.connect_authenticator", { password });
+        } catch (error) {
+          // They have connected it in another window meanwhile.
+          if (error instanceof StaffRefusal && error.code === "duplicate") return null;
+          throw error;
+        }
+      }}
+      onDone={async (made) => {
+        if (made) setSecret(made);
+        else {
+          await refresh();
+          onClose();
+        }
+      }}
       onClose={onClose}
     />
   );

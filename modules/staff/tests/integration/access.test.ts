@@ -1,7 +1,7 @@
 import { codeFrom } from "@repo/testing/authenticator";
 import { expect, it, vi } from "vitest";
 
-import { openStudio, password } from "../studio.ts";
+import { connectApp, openStudio, password } from "../studio.ts";
 
 const refused = (code: string) => ({ refused: expect.objectContaining({ code }) });
 
@@ -91,6 +91,32 @@ it("asks for a code each time that somebody gives money back", async () => {
   const third = openBrowser();
   await third.start(email);
   expect(await third.signIn("sign_in.finish", finish)).toEqual(refused("invalid"));
+});
+
+it("lets nobody on without an authenticator app once an owner asks the team for one", async () => {
+  const { owner, ownersCode, hire } = await openStudio();
+  const { browser: mira } = await hire("manager", "Mira");
+  const ask = (isRequired: boolean, code?: string) =>
+    owner.call("staff.require_app", { isRequired }, code);
+  // An owner without the app of their own would lock themselves out.
+  expect(await ask(true)).toEqual(refused("second_step"));
+  expect(await ask(true, await ownersCode())).toEqual({ ok: null });
+  expect(await owner.get("staff.list")).toMatchObject({ isAppRequired: true });
+
+  const first = { refused: expect.objectContaining({ code: "second_step", fields: ["app"] }) };
+  expect(await mira.call("shop.count", { numbers: [1] })).toEqual(first);
+  expect(await mira.call("staff.views", { list: null })).toEqual(first);
+  expect(await mira.get("staff.me")).toMatchObject({ mustConnect: true });
+  await connectApp(mira);
+  expect(await mira.get("staff.me")).toMatchObject({ mustConnect: false });
+  expect(await mira.call("shop.count", { numbers: [1] })).toEqual({ ok: null });
+
+  // Somebody new comes to the same question.
+  const { browser: ravi } = await hire("manager", "Ravi");
+  expect(await ravi.call("shop.count", { numbers: [1] })).toEqual(first);
+  vi.setSystemTime(Date.now() + 30_000);
+  await ask(false, await ownersCode());
+  expect(await ravi.call("shop.count", { numbers: [1] })).toEqual({ ok: null });
 });
 
 it("takes each code a single time", async () => {

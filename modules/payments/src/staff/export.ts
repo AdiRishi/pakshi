@@ -1,6 +1,6 @@
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { type Cell, rowsOf, staffReader, toCsv } from "@repo/module/runtime";
+import { type Cell, rowsOf, staffReader, toCsv, checkDownload } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -76,6 +76,7 @@ export const exportPayments = Effect.fnUntraced(function* ({
         AND 'won' IN (s.note ->> 'decided', s.note ->> 'before')
         AND s.at >= ${from} AND s.at < ${until} AND a.account NOT LIKE ${testAccounts})
     ORDER BY at, id`);
+  yield* checkDownload(lines.length);
   const say = forStaff.in(yield* staffReader);
   const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone });
   const paidWith = (line: { readonly provider: string; readonly account: string }) => {
