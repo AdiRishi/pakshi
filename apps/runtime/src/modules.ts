@@ -1,7 +1,7 @@
 import type { Access } from "@repo/access";
 import { accessModule } from "@repo/access/runtime";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
-import { accountsModule, rateLimitModule } from "@repo/accounts/runtime";
+import { accountsModule, type Auth, rateLimitModule } from "@repo/accounts/runtime";
 import type { Collections } from "@repo/data";
 import { dataModule } from "@repo/data/runtime";
 import type { Email } from "@repo/email";
@@ -28,6 +28,7 @@ import type {
   Limits,
   Module,
   Modules,
+  Settings,
   ShownEmail,
   Site,
   Studio,
@@ -48,6 +49,7 @@ type Services =
   | Books
   | Bucket
   | Accounts
+  | Auth
   | CurrentAccount
   | Database
   | Delivery
@@ -59,6 +61,7 @@ type Services =
   | Limits
   | Modules
   | Printer
+  | Settings
   | Site
   | Studio
   | WorkersAi
