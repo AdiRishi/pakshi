@@ -35,7 +35,8 @@ it("shows no amount of a record to whoever may not see money, by any way", async
   ).rejects.toMatchObject(notAllowed);
   const { collection, show, search, orderBy } = all;
   const sheet = await hal.call("records.export", { collection, show, search, orderBy, where: {} });
-  expect(sheet.csv).not.toContain("42");
+  // Created and Name are all of it: no column and no cell has the amount.
+  expect(sheet.csv).toMatch(/^\uFEFFCreated,Name\r\n[^,\r]+,Asha\r\n$/u);
   const cheaper = { ...place, version: record.version, values: { paid: { $money: [1, "GBP"] } } };
   await expect(hal.call("records.change", cheaper)).rejects.toMatchObject(notAllowed);
   await expect(
