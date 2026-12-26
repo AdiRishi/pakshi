@@ -112,7 +112,29 @@ site.action("enquiries", "ask-for-a-call", {
 });
 ```
 
-The message stays in Studio with everything in it. If staff have to follow what became of each one, such as a booking that needs a yes, use [records with `todo`](./records.mdx#say-what-waits-for-staff) instead of a form.
+The message stays in Studio with everything in it.
+
+## What became of a message
+
+Give the form a field with `visitor: "hidden"` for what staff note, such as whether somebody has answered:
+
+```ts
+const questions = form({
+  label: "Questions",
+  fields: {
+    email: field.text({ format: "email" }),
+    message: field.text({ multiline: true, maxLength: 2000 }),
+    answered: field.boolean({ visitor: "hidden" }),
+  },
+  todo: { answered: false },
+});
+```
+
+- **Staff change it in Studio,** for one message or for many at once. What the visitor wrote stays as it is.
+- **`<Form>` has no input for it,** and Pakshi refuses a value for it that somebody sends anyway. It isn't in the email about the message or in the automatic reply.
+- **It needs a default or `optional: true`,** because nothing is in it when the form is sent. A `field.boolean()` begins as `false`.
+- **With `todo`,** Studio counts the messages that still wait, on its first page and in the menu.
+- **Your code changes it too,** as in `site.system.data.questions.update(id, { answered: true })` in a button.
 
 ## Rules that cost people time
 

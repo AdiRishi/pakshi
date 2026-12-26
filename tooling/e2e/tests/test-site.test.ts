@@ -1,3 +1,4 @@
+import { getCookie, setCookie } from "@tanstack/react-start/server";
 import { content, defineSite, field, form, money, records, refused, single } from "pakshi";
 import { startTestSite } from "pakshi/testing";
 import { afterAll, expect, it } from "vitest";
@@ -29,7 +30,7 @@ const site = defineSite({
     readers: records({
       owned: true,
       whenAccountDeleted: "delete",
-      fields: { paper: field.text() },
+      fields: { paper: field.text(), contract: field.file({ optional: true }) },
     }),
     tips: form({
       fields: {
@@ -126,6 +127,44 @@ it("sends a form as a visitor, tells staff, and says what is wrong with one", as
     message: "Remplissez ce champ.",
     kinds: "Ajoutez-en au moins 1. Il n'y en a pas encore.",
   });
+});
+
+it("keeps the cookies of a visitor from one call to the next, until they end", async () => {
+  const visitor = await local.visitor(undefined, {
+    headers: { cookie: "size=large; theme=light" },
+  });
+  await visitor.run(() => setCookie("theme", "dark", { maxAge: 3600 }));
+  const read = () => visitor.run(() => [getCookie("size"), getCookie("theme")]);
+  expect(await read()).toEqual(["large", "dark"]);
+  await local.advance("2 hours");
+  expect(await read()).toEqual(["large", undefined]);
+});
+
+it("signs a visitor out for all that they do afterwards", async () => {
+  const ravi = await local.visitor({ email: "ravi@example.com" });
+  await ravi.run(() => site.accounts.signOut());
+  expect(await ravi.run(() => site.accounts.current())).toBeNull();
+});
+
+it("opens a private file only for whose it is, at the address that the site gives", async () => {
+  const asha = await local.visitor({ email: "asha@example.com" });
+  const contract = new File(["You pay in May."], "contract.txt", { type: "text/plain" });
+  await asha.run(() => site.data.readers.create({ paper: "Monday", contract }));
+  const [mine] = await asha.run(() => site.data.readers.all({ where: { paper: "Monday" } }));
+  const address = mine?.contract?.url ?? "";
+  expect(await (await asha.fetch(address)).text()).toBe("You pay in May.");
+  const stranger = await local.visitor();
+  expect((await stranger.fetch(address)).ok).toBe(false);
+});
+
+it("adds a person without an email address, to whom a record can belong", async () => {
+  const { id } = await local.addPerson({ name: "Marie Bholah", phone: "+230 5123 4567" });
+  const visitor = await local.visitor();
+  await visitor.run(() => site.system.data.readers.create({ accountId: id, paper: "Sunday" }));
+  const { items } = await visitor.run(() =>
+    site.system.data.readers.list({ where: { accountId: id }, limit: 10 }),
+  );
+  expect(items).toMatchObject([{ paper: "Sunday" }]);
 });
 
 it("keeps staff signed in when the clock moves past the end of their session", async () => {

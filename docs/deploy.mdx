@@ -314,6 +314,44 @@ yield* Cloudflare.Worker("Site", {
 
 Both Workers get their domain here. For addresses under `workers.dev`, write `workersDev: true` in place of `domain`. `LOCATION_HINT` and the addresses stand in `.pakshi/runtime/wrangler/wrangler.jsonc`, as `npx pakshi runtime` wrote them. A site with `search` also needs the index that this file names.
 
+## Call another Worker of yours
+
+A site in your own Cloudflare account can call another Worker of that account directly, without an address on the internet and without a secret. Name it in `pakshi.json`, by the name that your code gives it:
+
+```json
+{
+  "account": "<account ID>",
+  "name": "marlow-dental",
+  "visitors": "western-europe",
+  "services": { "WAREHOUSE": "marlow-stock" }
+}
+```
+
+Tell TypeScript what it can do. It has `fetch`, and the methods of its class if it is a `WorkerEntrypoint`:
+
+```ts title="src/services.d.ts"
+declare module "cloudflare:workers" {
+  /** Only a deployed site has it. */
+  export const env: {
+    readonly WAREHOUSE?: { readonly countLeft: (item: string) => Promise<number> };
+  };
+}
+```
+
+Then call it in a query, an action or a handler:
+
+```ts title="src/stock.ts"
+import { env } from "cloudflare:workers";
+
+export const countLeft = async (item: string) => (await env.WAREHOUSE?.countLeft(item)) ?? null;
+```
+
+- **The other Worker has to be there first.** `pakshi deploy` says so before it changes anything.
+- **`npm run dev` and tests don't have it,** so `env.WAREHOUSE` is `undefined` there. Say what your page shows then.
+- **Going back to an earlier release** also goes back to what that release was bound to.
+- **With a tool of your own,** `cf deploy` takes `services` from `pakshi.json` too. For Wrangler, add it to `services` in your own file, and for Alchemy to `env`.
+- **Pakshi Cloud can't do it,** because your site runs in our account there. Give the other Worker an address, and check a secret that both know.
+
 ## Try the site as a visitor
 
 ```sh
@@ -322,7 +360,7 @@ npx pakshi sign-in asha@example.com
 
 It prints a link that signs you in on the website with the account of this address, without a code by email. So you can try a site with accounts before its email domain works. The link works once, for ten minutes, and the activity log in Studio says that somebody made it. Where anyone can join, it can also make a new account. With `join: "invited"`, staff [add the person in Studio](./accounts.mdx#only-people-who-were-invited) first.
 
-On your computer, add `--local` while `npm run dev` runs: `npx pakshi sign-in asha@example.com --local`. Then you don't have to look for the code in the terminal, and you can try a page as several people, each in a private window.
+On your computer, add `--local` while `npm run dev` runs: `npx pakshi sign-in asha@example.com --local`. Then you don't have to look for the code in the terminal, and you can try a page as several people, each in a private window. If the site has `join: "invited"`, this also adds the person, because on your computer you are the one who invites.
 
 This is for visitors. For Studio, use `pakshi owner`.
 

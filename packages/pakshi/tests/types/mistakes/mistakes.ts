@@ -918,7 +918,7 @@ records({ fields: request, todo: { state: "Yes" } });
 // 163. Something waits for staff where they can't see it
 // @ts-expect-error
 records({ fields: request, todo: { status: "Needs a yes" }, staff: "hidden" });
-// 164. Something waits in a form, where every new entry does
+// 164. What a visitor sent waits for staff, who can't change it
 // @ts-expect-error
 form({ fields: request, todo: { status: "Needs a yes" } });
 // 166. A language that the site doesn't have
@@ -1050,6 +1050,9 @@ school.report("totals", {
 });
 
 // 196 to 197: which records take a place
+// 356. A field for staff in a form, with nothing in it when the form is sent
+// @ts-expect-error
+form({ fields: { message: field.text(), answeredAt: field.datetime({ visitor: "hidden" }) } });
 // 196. A capacity beside a status, without saying which records take a place
 records({
   fields: {
@@ -1568,3 +1571,13 @@ defineSite({
   // @ts-expect-error
   events: { "Workshop.moved": { id: field.text() } },
 });
+// 357. An account without the name that the site requires
+const orchestra = defineSite({
+  ...basics,
+  accounts: { join: "invited", required: ["name"] },
+  data: {},
+});
+const player = await orchestra.system.accounts.add({ email: "ada@example.com", name: "Ada" });
+look(player.name.length);
+// @ts-expect-error
+await orchestra.system.accounts.add({ email: "ada@example.com" });

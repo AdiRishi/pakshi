@@ -8,6 +8,7 @@ export const en = {
   duplicate: 'There is one with the same "{fields}" already, or somebody is paying for it.',
   mustBeAfter: '"{later}" must be after "{earlier}".',
   stillNeeded: "{collection} still needs this. Delete it there first.",
+  peopleNeed: 'Some people still have this as their "{field}". Change it on their pages first.',
   "range.below": '"{field}" can\'t go below {limit}.',
   "range.above": '"{field}" can\'t go above {limit}.',
   "full.any": "There isn't enough room in {collection}.",

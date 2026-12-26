@@ -10,6 +10,7 @@ export const mfe = translation<typeof en>()({
   duplicate: 'Deza ena enn avek mem "{fields}", ouswa kikenn pe pey pou li.',
   mustBeAfter: '"{later}" bizin vinn apre "{earlier}".',
   stillNeeded: "{collection} ankor bizin sa. Efas li laba avan.",
+  peopleNeed: 'Detrwa dimoun ankor ena sa kouma zot "{field}". Sanz li lor zot paz avan.',
   "range.below": '"{field}" pa kapav desann anba {limit}.',
   "range.above": '"{field}" pa kapav depas {limit}.',
   "full.any": "Pena ase plas dan {collection}.",

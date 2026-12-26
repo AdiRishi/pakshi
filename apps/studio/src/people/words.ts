@@ -92,7 +92,7 @@ export const words = inLanguages({
     deleted: (name: string) => `${name} is deleted`,
 
     access: "What they can open",
-    accessNone: "Nothing beyond what everybody can open.",
+    accessNone: "Nobody has given them access, and they haven't paid for any.",
     because: {
       payment: "Paid for",
       subscription: "Part of a subscription",
@@ -230,7 +230,7 @@ export const words = inLanguages({
     deleted: (name) => `La fiche ${de(name)} est supprimée`,
 
     access: "Ses accès",
-    accessNone: "Rien de plus que ce que tout le monde peut ouvrir.",
+    accessNone: "Personne ne lui a donné d'accès, et aucun paiement ne lui en ouvre.",
     because: {
       payment: "Payé",
       subscription: "Compris dans un abonnement",

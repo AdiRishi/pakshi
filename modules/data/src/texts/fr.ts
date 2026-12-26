@@ -12,6 +12,8 @@ export const fr = translation<typeof en>()({
   duplicate: "Il y en a déjà un avec le même « {fields} », ou quelqu'un est en train de le payer.",
   mustBeAfter: "« {later} » doit venir après « {earlier} ».",
   stillNeeded: "{collection} en a encore besoin. Supprimez-le d'abord là-bas.",
+  peopleNeed:
+    "Certaines personnes ont encore ceci comme « {field} ». Changez-le d'abord sur leurs pages.",
   "range.below": "« {field} » ne peut pas passer sous {limit}.",
   "range.above": "« {field} » ne peut pas dépasser {limit}.",
   "full.any": "Il n'y a pas assez de place dans {collection}.",
