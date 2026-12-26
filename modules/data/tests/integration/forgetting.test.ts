@@ -166,9 +166,8 @@ it("deletes a record for good once it is older than the site keeps it, and no so
 });
 
 it("deletes a large number of old records in runs that follow each other", async () => {
-  const site = await openSite(
-    siteOf({ visits: collection("records", { name: text }, { retain: "30 days" }) }),
-  );
+  const visits = (retain: string) => collection("records", { name: text }, { retain });
+  const site = await openSite(siteOf({ visits: visits("30 days") }));
   for (let made = 0; made < 2100; made += 100)
     await site.write(Array.from({ length: 100 }, () => creating("visits", { name: "x" })));
   pass(40 * day);
@@ -176,13 +175,14 @@ it("deletes a large number of old records in runs that follow each other", async
   const left = async () => (await site.rows("SELECT count(*) AS n FROM records_visits"))[0]?.n;
 
   // One run stops after 2,000, so that a site with a hundred thousand doesn't do them in one go.
-  await site.runJob("data.forget", {
-    collection: "visits",
-    since: Date.now() - 30 * day,
-    after: null,
-    why: null,
-  });
+  await site.runJob("data.forget", { collection: "visits", after: null, why: null });
   expect(await left()).toBe(101);
+  await site.release(siteOf({ visits: visits("60 days") }));
+  await site.settle();
+  // The site keeps them for longer since then, also for the run that was waiting.
+  expect(await left()).toBe(101);
+  await site.release(siteOf({ visits: visits("30 days") }));
+  await site.runJob("data.tidy", {});
   await site.settle();
   expect(await left()).toBe(1);
 });

@@ -68,14 +68,14 @@ const forgetEntries = Effect.fnUntraced(function* (now: number) {
 
 /**
  * Starts the deleting of what a collection keeps no longer than its `retain`, and forgets what was
- * deleted 30 days ago, with its files, and what no release needs any more. What
- * fails doesn't stop the rest, and at the end the job fails with it, so that owners see it.
+ * deleted 30 days ago, with its files, and what no release needs any more. What fails doesn't stop
+ * the rest, and at the end the job fails with it, so that owners see it.
  */
 export const tidy = Effect.fn("data.tidy")(function* () {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const tables = yield* recordTables;
-  const started = yield* Effect.result(forgetPastRetain(now));
+  const started = yield* Effect.result(forgetPastRetain);
   yield* eachForItself([
     ...tables.map((table) => forgetRecords(table, now)),
     forgetEntries(now),

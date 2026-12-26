@@ -4,6 +4,7 @@ import { dayOf, firstDayKept } from "@repo/definition/values";
 import { momentOf } from "@repo/fields";
 import { call } from "@repo/module/contract";
 import { Call, Database, Jobs } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -25,8 +26,6 @@ const inOneRun = 20 * atOnce;
 export const forgetJob = call("data.forget", {
   input: {
     collection: Schema.String,
-    /** What was made before this goes. The same for every run of one night. */
-    since: Schema.Int,
     /** When the last record that a run before looked at was made, and its ID. */
     after: Schema.NullOr(Schema.Tuple([Schema.Int, Schema.String])),
     /** Why the first record stayed that couldn't go. Nobody knows yet who will read it. */
@@ -43,26 +42,26 @@ const readWhy = Schema.decodeUnknownOption(Why);
  * The moment before which a record is too old for this collection: the start of the first day that
  * it still keeps, on the calendar of the site.
  */
-function keptSince({ definition }: Collection, now: number, timeZone: string) {
-  const day = firstDayKept(definition.retain ?? "", dayOf(now, timeZone));
+function keptSince({ definition: { retain } }: Collection, now: number, timeZone: string) {
+  const day = retain === undefined ? undefined : firstDayKept(retain, dayOf(now, timeZone));
   if (day === undefined) return undefined;
   // Some clocks skip midnight when summer time begins.
   return momentOf(`${day}T00:00`, timeZone) ?? momentOf(`${day}T01:00`, timeZone);
 }
 
 /** Starts the night's deleting for every collection that says how long it keeps its records. */
-export const forgetPastRetain = Effect.fnUntraced(function* (now: number) {
+export const forgetPastRetain = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { send } = yield* Jobs;
-  const { timeZone } = (yield* Call).release.definition;
   const collections = [...(yield* (yield* Collections).all).values()];
-  const keeping = collections.flatMap((collection) => {
-    const since = keptSince(collection, now, timeZone);
-    return since === undefined ? [] : [{ collection: collection.name, since }];
-  });
+  const keeping = collections
+    .filter(({ definition }) => definition.retain !== undefined)
+    .map(({ name }) => name);
   yield* sql`DELETE FROM pakshi_kept_longer WHERE collection NOT IN
-    (SELECT value FROM json_each(${JSON.stringify(keeping.map(({ collection }) => collection))}))`;
-  yield* Effect.forEach(keeping, (one) => send(forgetJob, { ...one, after: null, why: null }));
+    (SELECT value FROM json_each(${JSON.stringify(keeping)}))`;
+  yield* Effect.forEach(keeping, (collection) =>
+    send(forgetJob, { collection, after: null, why: null }),
+  );
 });
 
 /**
@@ -75,10 +74,12 @@ export const forgetSome = Effect.fnUntraced(function* (input: typeof forgetJob.p
   const { sql, batch } = yield* Database;
   const collections = yield* (yield* Collections).all;
   const collection = collections.get(input.collection);
-  // The release that is live now may keep them for good.
-  if (collection?.definition.retain === undefined) return;
+  if (!collection) return;
   const { name, table } = collection;
-  const { since } = input;
+  const now = yield* Clock.currentTimeMillis;
+  // Each run asks again, because the release that is live by now may keep them for longer.
+  const since = keptSince(collection, now, (yield* Call).release.definition.timeZone);
+  if (since === undefined) return;
 
   /** `null` once they are gone, or the refusal that stopped all of them. */
   const forget = Effect.fnUntraced(function* (ids: readonly string[]) {
@@ -94,7 +95,7 @@ export const forgetSome = Effect.fnUntraced(function* (input: typeof forgetJob.p
       evenIfUsed: false,
       forever: true,
     };
-    return yield* batch(yield* statementsFor(collections, [change], since)).pipe(
+    return yield* batch(yield* statementsFor(collections, [change], now)).pipe(
       Effect.as(null),
       Effect.catchTag("RuleBroken", (broken) => {
         const refusal = refusalOf(broken);
