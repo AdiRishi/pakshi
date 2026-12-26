@@ -106,7 +106,9 @@ async function restore(
       want({ state: "restoring", build, runtime, visitors, backup: backup.about.id });
       const ready = yield* Effect.promise(bring);
       if (ready.status !== "done") return ready;
-      yield* fillSite(yield* openRuntime({ cloud, project }, "restore"), backup);
+      yield* fillSite(yield* openRuntime({ cloud, project }, "restore"), backup, () =>
+        Effect.succeed([]),
+      );
       return null;
     }),
     fetch,
@@ -151,7 +153,7 @@ it("moves a site from its owner's account to Pakshi Cloud and back", async () =>
     .prepare("INSERT OR IGNORE INTO pakshi_releases VALUES (?, ?, 0, 0, NULL)")
     .run(walks.activated() ?? 0, JSON.stringify(build.definition));
   const back = await openFolder();
-  expect((await copy(walks, back)).missingFiles).toEqual(["files/lost"]);
+  expect((await copy(walks, back)).files).toBe(2);
   const second = openOwnSite("second", shop.account);
   await second.restore(back, build);
   expect(contentOf(databaseOf(shop.account, "second-runtime"))).toBe(contentOf(hosted));

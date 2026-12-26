@@ -91,6 +91,7 @@ export const claimFolder = Effect.fnUntraced(function* (
   yield* fs.writeFileString(path.join(at.folder, ".gitignore"), "*\n");
   // From now on the folder is known as one that a backup started in.
   yield* fs.writeFileString(marker, "", { mode: 0o600 });
+  if (found) yield* fs.remove(at.about);
 });
 
 export const finishBackup = Effect.fnUntraced(function* (at: BackupFolder, backup: Backup) {

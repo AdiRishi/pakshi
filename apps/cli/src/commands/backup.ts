@@ -9,14 +9,15 @@ import { waitingWorkflows } from "../workflows.ts";
 
 interface Input {
   readonly folder: string;
+  readonly night: string | null;
 }
 
 const copy = Effect.fnUntraced(function* <E extends KnownError, R, CopyE extends KnownError, CopyR>(
   site: SiteToBackUp<E, R, CopyE, CopyR>,
-  { folder }: Input,
+  { folder, night }: Input,
 ) {
   const { site: name } = site.from;
-  const { takenAt, files, missingFiles, secrets, workflows } = yield* backUp(site, folder);
+  const { takenAt, files, secrets, workflows } = yield* backUp(site, folder, night);
   const at = DateTime.formatIso(DateTime.makeUnsafe(takenAt));
   const names = [...secrets.site, ...secrets.runtime];
   return {
@@ -26,11 +27,8 @@ const copy = Effect.fnUntraced(function* <E extends KnownError, R, CopyE extends
       "It doesn't have the site's code, or the values of its secrets.",
       ...waitingWorkflows(workflows),
       ...(names.length ? [`Keep these somewhere else: ${names.join(", ")}.`] : []),
-      ...(missingFiles.length
-        ? [`The site itself has lost ${missingFiles.length} files that its records name.`]
-        : []),
     ].join("\n"),
-    data: { folder, takenAt: at, files, missingFiles, secrets: names },
+    data: { folder, takenAt: at, files, secrets: names },
   } satisfies Answer;
 });
 

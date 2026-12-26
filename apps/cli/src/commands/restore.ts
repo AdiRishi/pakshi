@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 
 import { buildSite } from "../build.ts";
 import { restoreOnCloud } from "../cloud/restore.ts";
+import { erasedSince } from "../erased.ts";
 import { readRuntime } from "../runtime.ts";
 import { withSiteOrProject } from "../with-site.ts";
 import { waitingWorkflows } from "../workflows.ts";
@@ -13,7 +14,11 @@ export const restore = ({ folder }: { readonly folder: string }) =>
     Effect.fnUntraced(function* ({ name, visitors = null, services = {} }) {
       const runtime = yield* readRuntime;
       const build = yield* buildSite({ again: true });
-      const restored = yield* restoreSite({ name, visitors, build, runtime, services }, folder);
+      const restored = yield* restoreSite(
+        { name, visitors, build, runtime, services },
+        folder,
+        erasedSince,
+      );
       return { ...restored, sourceProblem: null };
     }),
     (project) => restoreOnCloud(project, buildSite({ again: true }), folder),

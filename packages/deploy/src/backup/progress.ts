@@ -1,10 +1,9 @@
-import { restoringTable } from "@repo/definition/hosting";
+import { restoringTable, readSchemaSql } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { DatabaseStatement } from "../site/asking/runtime-client.ts";
 import { RestoreRefused } from "./errors.ts";
-import { readSchemaSql } from "./tables.ts";
 
 /** Runs all statements as one transaction in the new site's database, and gives the rows of each. */
 export type AskDatabase<E, R> = (

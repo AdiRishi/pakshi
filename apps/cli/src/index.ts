@@ -383,7 +383,14 @@ const folder = Argument.String("folder").pipe(
 );
 const backup = Command.make(
   "backup",
-  { folder },
+  {
+    folder,
+    night: Flag.String("night").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription("Download a nightly backup by UTC date, such as 2026-12-26"),
+    ),
+  },
   answerWith(() => import("./commands/backup.ts").then(({ backup }) => backup)),
 ).pipe(
   Command.withDescription(

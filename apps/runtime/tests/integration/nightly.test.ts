@@ -80,3 +80,20 @@ it("keeps seven nights, publishes only after the last file, and clears the warni
   });
   expect(await home()).not.toContainEqual(warning);
 });
+
+it("keeps a person erased when their old account is restored and the address is reused", async () => {
+  const definition = siteOf({ accounts: { join: "anyone", signInWith: ["email"], fields: {} } });
+  await openSite(definition);
+  const owner = await openAsOwner();
+  const person = { email: "asha@home.example", name: "Asha" };
+  const { id } = await owner.call("accounts.create", { person, invite: false });
+  await rows("CREATE TABLE earlier AS SELECT * FROM accounts");
+  await owner.call("accounts.delete", { id });
+  const deployer = await openDeployer();
+  expect(await (await deployer.get("/deploy/backup/erased")).json()).toContain(id);
+  await rows("INSERT INTO accounts SELECT * FROM earlier");
+  await rows("CREATE TABLE pakshi_restored (id TEXT)");
+  await openSite(definition);
+  const replacement = await owner.call("accounts.create", { person, invite: false });
+  expect(replacement.id).not.toBe(id);
+});

@@ -1,3 +1,4 @@
+import { erasedIds } from "@repo/accounts/runtime";
 import { DeploymentApi, OrderRefused } from "@repo/definition/deployment-api";
 import { ownFolder } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
@@ -48,6 +49,7 @@ const write = Effect.fnUntraced(function* (
 export const backupCalls = HttpApiBuilder.group(DeploymentApi, "backup", (calls) =>
   calls
     .handle("about", () => about)
+    .handle("erased", () => Effect.orDie(erasedIds))
     .handle("listFiles", () => listFiles)
     .handle("knownFiles", ({ payload }) => findKnown(payload))
     .handle("readFile", ({ query }) => read(query.key))

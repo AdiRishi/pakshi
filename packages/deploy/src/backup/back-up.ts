@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
 
-import { rewindingTable } from "@repo/definition/hosting";
+import { rewindingTable, quoted, snapshotPrefix } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -23,14 +22,8 @@ import { siteObjectClass } from "../site/versions/bindings.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
 import { BackupFailed, type KnownError, NotWhole } from "./errors.ts";
 import { type Backup, type BackupFolder, claimFolder, finishBackup, openFolder } from "./folder.ts";
-import { quoted } from "./tables.ts";
+import { openCopy, takeNight } from "./night.ts";
 import { unpackExport } from "./unpack-export.ts";
-
-const openCopy = (path: string) =>
-  Effect.acquireRelease(
-    Effect.sync(() => new DatabaseSync(path)),
-    (database) => Effect.sync(() => database.close()),
-  );
 
 /** A file that the records of a site name. */
 const WantedFile = Schema.Struct({ key: Schema.String, bytes: Schema.Int });
@@ -52,6 +45,7 @@ const downloadFiles = Effect.fnUntraced(function* <E, R>(
   { fileOf }: BackupFolder,
   runtime: Pick<BackupCalls<E, R>, "readFile">,
   wanted: readonly WantedFile[],
+  prefix = "",
 ) {
   const fs = yield* FileSystem.FileSystem;
   const sizeOf = (key: string) =>
@@ -66,7 +60,7 @@ const downloadFiles = Effect.fnUntraced(function* <E, R>(
       done += 1;
       if (Option.contains(yield* sizeOf(key), bytes)) return [];
       if (done % 100 === 0) yield* report(`Downloading file ${done} of ${wanted.length}`);
-      if (!(yield* runtime.readFile(key, fileOf(key)))) return [key];
+      if (!(yield* runtime.readFile(prefix + key, fileOf(key)))) return [key];
       if (!Option.contains(yield* sizeOf(key), bytes))
         return yield* new BackupFailed({ detail: `The file ${key} didn't arrive whole.` });
       return [];
@@ -224,30 +218,42 @@ export const backUp = Effect.fn("backUp")(
   function* <E extends KnownError, R, CopyE extends KnownError, CopyR>(
     site: SiteToBackUp<E, R, CopyE, CopyR>,
     folder: string,
+    night: string | null = null,
   ) {
-    const { version, migrations, rules } = yield* site.runtime.about;
+    if (night !== null && !/^\d{4}-\d{2}-\d{2}$/u.test(night))
+      return yield* new BackupFailed({ detail: "Give --night a UTC date such as 2026-12-26." });
     const at = yield* openFolder(folder);
     yield* claimFolder(at, site.from);
     const unfinished = `${at.database}.part`;
     yield* Effect.acquireRelease(removeCopies(unfinished), () =>
       Effect.ignore(removeCopies(unfinished)),
     );
-    // Before the files, which can take long.
-    yield* wholeMoment(site);
-
-    // Before the rows, because a file can be deleted soon after they are copied.
-    yield* report("Downloading files");
-    yield* downloadFiles(at, site.runtime, yield* site.runtime.listFiles);
-
+    const current = Effect.gen(function* () {
+      const about = yield* site.runtime.about;
+      yield* wholeMoment(site);
+      // A file can be deleted soon after its rows are copied.
+      yield* report("Downloading files");
+      yield* downloadFiles(at, site.runtime, yield* site.runtime.listFiles);
+      yield* report("Asking Cloudflare for a copy of the records, while the site goes on");
+      const takenAt = yield* takeExport(site, unfinished);
+      return { ...about, takenAt, release: site.from.release, prefix: "", files: null };
+    });
+    const { version, migrations, rules, takenAt, release, prefix, files } = yield* night === null
+      ? current
+      : takeNight(site.runtime, unfinished, night);
     const id = randomUUID();
-    yield* report("Asking Cloudflare for a copy of the records, while the site goes on");
-    const takenAt = yield* takeExport(site, unfinished);
     const { wanted, definition } = yield* Effect.gen(function* () {
       const copy = yield* openCopy(unfinished);
       // What is deleted here must not stay in the file.
       copy.exec("PRAGMA secure_delete = ON");
-      // Cloudflare's own tables: what the object keeps beside its database, such as its live Runtime.
-      // And the mark of a rewind that stopped before it took anything back.
+      // A manual export can fall in the middle of a nightly snapshot.
+      const temporary = copy
+        .prepare(
+          "SELECT type,name FROM sqlite_schema WHERE name GLOB ? AND type IN ('table','trigger') ORDER BY type DESC",
+        )
+        .all(snapshotPrefix + "*");
+      for (const row of temporary) copy.exec(`DROP ${row["type"]} ${quoted(String(row["name"]))}`);
+      // The signing key lives in Cloudflare's own tables.
       for (const table of ["_cf_KV", "_cf_METADATA", rewindingTable])
         copy.exec(`DROP TABLE IF EXISTS ${table}`);
       for (const table of rules.without) copy.exec(`DELETE FROM ${quoted(table)}`);
@@ -257,7 +263,7 @@ export const backUp = Effect.fn("backUp")(
       const found = rules.files.flatMap((sql) => copy.prepare(sql).all());
       const stored = copy
         .prepare("SELECT definition FROM pakshi_releases WHERE number = ?")
-        .get(site.from.release);
+        .get(release);
       // Without the room that the deleted rows had.
       copy.exec("VACUUM");
       return { wanted: found, definition: stored?.["definition"] };
@@ -267,21 +273,24 @@ export const backUp = Effect.fn("backUp")(
       Effect.catchTag("SchemaError", Effect.die),
     );
     yield* report("Downloading files that were new");
-    const missing = yield* downloadFiles(at, site.runtime, wanted);
+    const missing = yield* downloadFiles(at, site.runtime, wanted, prefix);
+    if (missing.length || (files !== null && files !== wanted.length))
+      return yield* new BackupFailed({ detail: "The files do not match the records." });
     yield* removeOthers(at, wanted);
 
     const backup: Backup = {
       format: 1,
       id,
       ...site.from,
+      release,
       takenAt,
       runtime: version,
       migrations,
-      files: wanted.length - missing.length,
+      files: wanted.length,
       workflows: definition.handlers.workflows.map((workflow) => workflow.name),
     };
     yield* finishBackup(at, backup);
-    return { ...backup, missingFiles: missing };
+    return backup;
   },
   Effect.scoped,
   Effect.catchTag("PlatformError", ({ message }) =>

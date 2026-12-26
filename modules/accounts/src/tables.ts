@@ -94,4 +94,5 @@ export const migrations: Migrations = [
       PRIMARY KEY (group_id, account_id)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX accounts_in_groups_of ON accounts_in_groups (account_id)`,
   ],
+  ["CREATE TABLE accounts_erased (id TEXT PRIMARY KEY) STRICT, WITHOUT ROWID"],
 ];

@@ -2,6 +2,7 @@ import { Refused } from "@repo/cloud-contract";
 import { fillSite, openBackup, report, secretsToSet, type SiteBuild } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
+import { erasedSince } from "../erased.ts";
 import { pack, upload } from "./deploy.ts";
 import { openBackupCalls } from "./runtime.ts";
 import type { CloudProject } from "./site.ts";
@@ -39,6 +40,7 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
   yield* fillSite(
     yield* openBackupCalls(patiently(cloud.data.openRestoreDoor({ params }))),
     backup,
+    erasedSince,
   );
   yield* cloud.data.finishRestore({ params });
   const { address, release } = yield* waitUntilLive(project, build);

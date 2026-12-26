@@ -187,6 +187,9 @@ const backup = HttpApiGroup.make("backup")
     HttpApiEndpoint.get("about", "/backup", {
       success: AboutRuntime,
     }).annotate(AlsoFor, ["backup", "restore"]),
+    HttpApiEndpoint.get("erased", "/backup/erased", { success: Texts }).annotate(AlsoFor, [
+      "backup",
+    ]),
     /** The files that the site's records name now, each with its size. */
     HttpApiEndpoint.get("listFiles", "/backup/files", {
       success: Schema.Array(Schema.Struct({ key: Schema.String, bytes: Schema.Int })),

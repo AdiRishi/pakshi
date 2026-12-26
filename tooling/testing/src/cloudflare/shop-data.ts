@@ -37,7 +37,7 @@ export function fillShop(
       'it''s "open" ☕;' || char(10) || 'INSERT INTO "x";' || char(8232, 0) || 'really');
     INSERT INTO sessions VALUES ('secret');
     INSERT INTO work VALUES ('now', 1), ('in a year', ${Date.UTC(2100, 0)});
-    INSERT INTO photos VALUES ('files/a', 5), ('files/b', 5), ('files/lost', 5);`);
+    INSERT INTO photos VALUES ('files/a', 5), ('files/b', 5);`);
   sql
     .prepare("INSERT INTO pakshi_releases VALUES (1, ?, 0, 0, NULL)")
     .run(JSON.stringify(definition));
