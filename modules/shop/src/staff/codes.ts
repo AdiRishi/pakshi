@@ -1,71 +1,19 @@
-import { wireMoney, type WireMoney } from "@repo/definition/wire";
-import { Call, Database, staffRefusal } from "@repo/module/runtime";
+import { wireMoney } from "@repo/definition/wire";
+import { Database, type ReadThing, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { findCodes } from "../cart/code.ts";
-import { listDeliveries } from "../checkout/deliveries.ts";
 import type { StaffInput, StaffOutput } from "../contract/staff.ts";
 import { older, pageOf, pageSize } from "../finding/pages.ts";
 import { nameOfCode, whyNotNow } from "../rules/codes.ts";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
-
-/** An amount in the currency of the shop, which is the only one that anything costs here. */
-const minorOf = Effect.fnUntraced(function* ({ $money: [minorUnits, currency] }: WireMoney) {
-  const shop = yield* shopOfSite;
-  if (currency === shop.currency && minorUnits >= 0) return minorUnits;
-  return yield* staffRefusal("invalid", forStaff.said("price.wrong", { currency: shop.currency }));
-});
-const maybeMinor = (amount: WireMoney | null) =>
-  amount === null ? Effect.succeed(null) : minorOf(amount);
-
-export const showDeliveries = Effect.fnUntraced(function* () {
-  const { currency } = yield* shopOfSite;
-  const money = (minorUnits: number) => wireMoney(minorUnits, currency);
-  return (yield* listDeliveries(currency)).map(
-    ({ id, name, help, countries, collects, price, free_from: freeFrom }) => ({
-      id,
-      name,
-      help,
-      countries,
-      collects,
-      price: money(price),
-      freeFrom: freeFrom === null ? null : money(freeFrom),
-    }),
-  );
-});
-
-export const saveDelivery = Effect.fnUntraced(function* (input: StaffInput<"shop.save_delivery">) {
-  const { sql } = yield* Database;
-  const { currency, deliverTo } = yield* shopOfSite;
-  const [first] = (yield* Call).release.definition.languages;
-  if (!input.name[first]?.trim())
-    return yield* staffRefusal("invalid", forStaff.said("delivery.name"));
-  const elsewhere = input.countries.find((country) => !deliverTo.includes(country));
-  if (elsewhere !== undefined || input.collects === input.countries.length > 0)
-    return yield* staffRefusal("invalid", forStaff.said("delivery.country"));
-  const row = {
-    name: JSON.stringify(input.name),
-    help: JSON.stringify(input.help),
-    countries: JSON.stringify(input.countries),
-    collects: Number(input.collects),
-    currency,
-    price: yield* minorOf(input.price),
-    free_from: yield* maybeMinor(input.freeFrom),
-  };
-  yield* sql`INSERT INTO shop_deliveries ${sql.insert({ id: input.id, ...row })}
-    ON CONFLICT (id) DO UPDATE SET ${sql.update(row)}`;
-  return null;
-});
-
-export const deleteDelivery = Effect.fnUntraced(function* ({
-  id,
-}: StaffInput<"shop.delete_delivery">) {
-  const { sql } = yield* Database;
-  yield* sql`DELETE FROM shop_deliveries WHERE id = ${id}`;
-  return null;
-});
+import { maybeMinor, minorOf } from "./amounts.ts";
+import { timeOf } from "./thing.ts";
 
 export const listCodes = Effect.fnUntraced(function* ({
   search,
@@ -130,4 +78,49 @@ export const deleteCode = Effect.fnUntraced(function* ({ code }: StaffInput<"sho
   const { sql } = yield* Database;
   yield* sql`DELETE FROM shop_codes WHERE code = ${code}`;
   return null;
+});
+
+const Time = Schema.NullOr(Schema.Int);
+const CodeRow = Schema.Struct({
+  currency: Schema.String,
+  percent: Schema.NullOr(Schema.Int),
+  amount: Schema.NullOr(Schema.Int),
+  least: Schema.Int,
+  starts: Time,
+  ends: Time,
+  most: Schema.NullOr(Schema.Int),
+});
+const readCode = Schema.decodeUnknownOption(Schema.Struct({ code: Schema.String }));
+
+export const codeThing: ReadThing<Database> = Effect.fnUntraced(function* (input) {
+  const { sql } = yield* Database;
+  const code = nameOfCode(Option.getOrElse(readCode(input), () => ({ code: "" })).code);
+  const read = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: CodeRow,
+    execute: () => sql`SELECT currency, percent, amount, least, starts, ends, most FROM shop_codes
+      WHERE code = ${code}`,
+  });
+  const [row] = yield* read();
+  if (!row) return null;
+  return {
+    kind: "code",
+    id: code,
+    name: code,
+    needs: "prices.edit",
+    fields: {
+      percent: { label: forStaff.said("log.percent"), value: row.percent },
+      amount: {
+        label: forStaff.said("log.amount"),
+        value: row.amount === null ? null : wireMoney(row.amount, row.currency),
+      },
+      least: {
+        label: forStaff.said("log.least"),
+        value: row.least === 0 ? null : wireMoney(row.least, row.currency),
+      },
+      starts: { label: forStaff.said("log.starts"), value: timeOf(row.starts) },
+      ends: { label: forStaff.said("log.ends"), value: timeOf(row.ends) },
+      most: { label: forStaff.said("log.most"), value: row.most },
+    },
+  };
 });
