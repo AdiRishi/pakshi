@@ -60,6 +60,9 @@ export function followSite({ site, run, waitUntil }: Surroundings) {
   let ready: Promise<void> | undefined;
   let turn: Promise<unknown> = Promise.resolve();
 
+  /** Whether somebody asked as this release just now. */
+  const isRecent = (number: number) => Date.now() - (heard.get(number) ?? 0) < recently;
+
   /** One after the other, because two can bring the same release. */
   function inTurn<A>(work: () => Promise<A>) {
     const next = turn.then(work, work);
@@ -107,19 +110,20 @@ export function followSite({ site, run, waitUntil }: Surroundings) {
   async function look() {
     looked = Date.now();
     const live = await run(liveNumber);
+    const newest = Math.max(live ?? 0, ...[...heard.keys()].filter(isRecent));
     let found: number | null = null;
     for (let asked = 0; asked < looksAtOnce; asked += 1) {
       const text = await askSite();
       if (text === null) return;
       found = Math.max(found ?? 0, await learn(text));
-      if (live === null || found >= live) break;
+      if (found >= newest) break;
     }
     if (found === null || found === live) {
       isOlder = false;
       return;
     }
     if (live !== null && found < live) {
-      const isStillThere = Date.now() - (heard.get(live) ?? 0) < recently;
+      const isStillThere = isRecent(live);
       const wasOlder = isOlder;
       isOlder = !isStillThere;
       // Some of Cloudflare's servers are behind for a moment, so one look isn't enough.

@@ -30,7 +30,7 @@ async function askAs(definition: SiteDefinition, collection: string) {
   const text = JSON.stringify(definition);
   const message = {
     call: "data.count",
-    input: { collection, where: {} },
+    input: { collection, where: {}, mine: false, language: null },
     visitor: null,
     extension: null,
     run: null,
