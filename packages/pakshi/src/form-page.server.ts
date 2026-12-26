@@ -4,6 +4,7 @@ import { type InputsOfForm, inputsOf, sentByVisitors } from "@repo/definition";
 import { type Context, currentContext } from "./calling/context.ts";
 import type { OpenedForm, SentForm } from "./react/opened-form.ts";
 import { saysSent } from "./react/questions.ts";
+import { languageHere } from "./scope.ts";
 import { now } from "./time.ts";
 import { nameOfForm } from "./worker/posted-form.ts";
 
@@ -11,6 +12,12 @@ export function sentForm(form: string): SentForm | Promise<SentForm | null> {
   const { words, site } = currentContext();
   const { fields = {} } = site.definition.collections[form] ?? {};
   return { questions: words.questions[form] ?? [], inputs: inputsOf(sentByVisitors(fields)) };
+}
+
+/** The language of the page, and the time zone of the business. */
+export function placeOfPage(_address: string) {
+  const { definition } = currentContext().site;
+  return { language: languageHere(definition), timeZone: definition.timeZone };
 }
 
 /** What staff say in the place of the page, once a visitor has sent this form. */
