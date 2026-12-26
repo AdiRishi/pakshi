@@ -9,6 +9,7 @@ import {
   rightsBehind,
   staffRefusal,
   startOfCsv,
+  checkDownload,
 } from "@repo/module/runtime";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
@@ -56,6 +57,7 @@ export const exportRecords = Effect.fn("records.export")(function* (
       });
     yield* letOthersIn;
   } while (cursor !== null);
+  yield* checkDownload(all.length);
 
   const fields = fieldsOf(definition);
   const words = yield* wordsIn(

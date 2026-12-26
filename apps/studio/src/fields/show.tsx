@@ -4,7 +4,6 @@ import { CopyButton, Facts, TextLink } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
 import { ExternalLink, FileText } from "lucide-react";
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
 import { Anchor } from "../components/anchor.tsx";
 import { formatBytes } from "../format/bytes.ts";
@@ -42,12 +41,11 @@ interface ShowProps {
 
 /** One value in full, for reading. */
 export function Show({ field, value, titles }: ShowProps): ReactNode {
-  const { t } = useTranslation();
   const text = useWords(words);
   const describe = useDescribe();
   const { locale } = useClock();
   const { address } = useSite();
-  if (isBlank(value)) return <span className="text-muted-foreground">{t("fields.nothing")}</span>;
+  if (isBlank(value)) return <span className="text-muted-foreground">{text.nothing}</span>;
 
   switch (field.kind) {
     case "money":
@@ -93,7 +91,7 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
           <a href={image.url} target="_blank" rel="noreferrer" className="inline-block">
             <img
               src={image.url}
-              alt={image.alt || t("fields.picture")}
+              alt={image.alt || text.picture}
               className="bg-wash max-h-56 max-w-full rounded-lg"
             />
           </a>
@@ -125,7 +123,7 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
               {url.replace(/^https?:\/\//u, "")}
               <ExternalLink aria-hidden className="ml-1.5 inline size-3.5" />
             </TextLink>
-            <CopyButton text={url} label={t("fields.copyLink")} />
+            <CopyButton text={url} label={text.copyLink} />
           </span>
         )
       );

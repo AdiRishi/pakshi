@@ -54,7 +54,10 @@ export interface StaffClient {
    */
   readonly callMany: <const Name extends Tag<StaffCall>>(
     call: Name,
-    input: Omit<Input<StaffCall, Name>, "id" | "accountId" | "version" | "revision">,
+    input: Omit<
+      Input<StaffCall, Name>,
+      "id" | "accountId" | "payment" | "membership" | "version" | "revision"
+    >,
     selection: Selection,
     options: ManyOptions,
   ) => Promise<ManyResult>;

@@ -127,7 +127,7 @@ export interface NewPaymentProvider<C extends Currency, Secret extends string> {
     reference: string,
     secrets: Keys<NoInfer<Secret>>,
   ) => Promise<readonly TakenBack[]>;
-  /** What happened since a time. Pakshi compares it with its books every hour, because a notice can get lost and a database can be put back from a backup. */
+  /** What happened since a time. Pakshi compares it with its books once a night, because a notice can get lost and a database can be put back from a backup. */
   readonly history?: (since: Date, secrets: Keys<NoInfer<Secret>>) => Promise<HistoryAnswer>;
 }
 

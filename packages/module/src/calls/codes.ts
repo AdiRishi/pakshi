@@ -16,6 +16,8 @@ const asking: ReadonlyMap<string, Permission | "any staff"> = new Map([
   ["staff.make_password_link", "staff.edit"],
   // Whoever has the new address can sign in as this person.
   ["accounts.change_address", "people.edit"],
+  // An owner without the app would lock themselves out.
+  ["staff.require_app", "staff.edit"],
   ["staff.disconnect_authenticator", "any staff"],
   ["staff.renew_recovery_codes", "any staff"],
 ]);

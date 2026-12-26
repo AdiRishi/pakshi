@@ -13,7 +13,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
-import { outdatedReplies } from "../forms/settings.ts";
+import { formsInNeed } from "../forms/settings.ts";
 import { PublishProblem } from "../publishing/draft.ts";
 import { isAsked, Review } from "../publishing/review.ts";
 import { missingIn } from "../reading/singles.ts";
@@ -126,6 +126,8 @@ const Changed = Schema.Struct({
   publish_at: Schema.NullOr(Schema.Int),
   publish_languages: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
   publish_problem: Schema.NullOr(PublishProblem),
+  offline_at: Schema.NullOr(Schema.Int),
+  offline_by: Schema.NullOr(Schema.String),
   planned_by: Schema.NullOr(Schema.String),
   review: Schema.NullOr(Schema.fromJsonString(Review)),
   updated_at: Schema.Int,
@@ -144,7 +146,7 @@ const entries = Effect.gen(function* () {
     [...collections.values()].filter(isForContent).map(({ name }) => name),
   );
   const columns = sql.literal(
-    "collection, id, publish_at, publish_languages, publish_problem, planned_by, review, updated_at, updated_by",
+    "collection, id, publish_at, publish_languages, publish_problem, planned_by, offline_at, offline_by, review, updated_at, updated_by",
   );
   // The plus keeps SQLite from reading a whole collection. It then follows the index of the order.
   const theirs = sql`deleted_at IS NULL AND +collection IN (SELECT value FROM json_each(${known}))`;
@@ -158,12 +160,17 @@ const entries = Effect.gen(function* () {
     sql`publish_problem IS NOT NULL ORDER BY updated_at DESC LIMIT ${most}`,
   );
   const planned = yield* read(sql`publish_at IS NOT NULL ORDER BY publish_at LIMIT ${most}`);
+  const ending = yield* read(
+    sql`offline_at IS NOT NULL AND live <> '{}' ORDER BY offline_at LIMIT ${most}`,
+  );
   const changed = yield* read(sql`1 ORDER BY updated_at DESC LIMIT ${most}`);
 
-  const references = [...reviews, ...stopped, ...planned, ...changed].map(({ collection, id }) => ({
-    to: collection,
-    id,
-  }));
+  const references = [...reviews, ...stopped, ...planned, ...ending, ...changed].map(
+    ({ collection, id }) => ({
+      to: collection,
+      id,
+    }),
+  );
   const titles = yield* titlesOf(collections, references, languages[0]);
   const about = ({ collection, id }: Changed) => {
     const definition = collections.get(collection)?.definition;
@@ -226,6 +233,13 @@ const entries = Effect.gen(function* () {
       at: entry.publish_at,
       by: entry.planned_by,
     })),
+    ...ending.map((entry): Noticed => ({
+      ...about(entry),
+      section: "next",
+      detail: forStaff.said("publish.goesOffline"),
+      at: entry.offline_at,
+      by: entry.offline_by,
+    })),
     ...changed.map((entry): Noticed => ({
       ...about(entry),
       section: "lately",
@@ -256,12 +270,12 @@ const overdue = Effect.gen(function* () {
   });
 });
 
-const outdated = Effect.map(outdatedReplies, (forms) =>
-  forms.map(({ name, definition }): Noticed => ({
+const settings = Effect.map(formsInNeed, (all) =>
+  all.map(({ form: { name, definition }, says }): Noticed => ({
     needs: "settings.edit",
     section: "waiting",
     title: labelOf(name, definition),
-    detail: forStaff.said("form.outdated"),
+    detail: forStaff.said(says),
     count: null,
     at: null,
     by: null,
@@ -270,7 +284,7 @@ const outdated = Effect.map(outdatedReplies, (forms) =>
 );
 
 export const dataAttention = Effect.map(
-  Effect.all([needed, arrived, entries, overdue, outdated], { concurrency: 4 }),
+  Effect.all([needed, arrived, entries, overdue, settings], { concurrency: 4 }),
   (all) => all.flat(),
 );
 

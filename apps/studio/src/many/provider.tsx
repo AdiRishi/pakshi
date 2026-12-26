@@ -14,6 +14,7 @@ import {
 import { api } from "../api.ts";
 import { refreshLists } from "../content/data.ts";
 import { useWords } from "../i18n/words.ts";
+import { refreshShopAndMoney } from "../money/data.ts";
 import { refreshPeople } from "../people/data.ts";
 import { refreshRecords } from "../records/data.ts";
 import { useMe } from "../shell/me.ts";
@@ -96,6 +97,8 @@ const refreshes = {
   forms: refreshRecords,
   content: refreshLists,
   people: refreshPeople,
+  payments: refreshShopAndMoney,
+  memberships: refreshShopAndMoney,
 };
 
 const backs = {

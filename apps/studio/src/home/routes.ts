@@ -9,6 +9,6 @@ export const homeRoute = createRoute({
   path: "/",
   component: HomePage,
   staticData: {
-    menu: ({ t }) => [{ part: "home", label: t("menu.home"), icon: House, link: { to: "/" } }],
+    menu: ({ names }) => [{ part: "home", label: names.home, icon: House, link: { to: "/" } }],
   },
 });

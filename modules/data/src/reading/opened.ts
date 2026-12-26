@@ -1,12 +1,14 @@
 import { access } from "@repo/access/contract";
 import { CurrentAccount } from "@repo/accounts";
 import { textOf } from "@repo/fields";
-import { ask } from "@repo/module/runtime";
+import { ask, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import { Collections } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
-import { type SavedRow, storedIn } from "./rows.ts";
-import { asksForThemselves } from "./scope.ts";
+import { identifier } from "../schema/text.ts";
+import { type SavedRow, storedIn, visible } from "./rows.ts";
+import { asksForThemselves, readersOf } from "./scope.ts";
 
 const everything = () => true;
 const nothing = () => false;
@@ -25,10 +27,7 @@ function readsIt(collection: Collection, row: SavedRow, accountId: string) {
  * everything. `hasLink` says whether they also get the private link: it is the key of the owner, and
  * goes on working when a reader isn't one any more.
  */
-export const whatOpens = Effect.fnUntraced(function* (
-  collection: Collection,
-  rows: readonly SavedRow[],
-) {
+const whatOpens = Effect.fnUntraced(function* (collection: Collection, rows: readonly SavedRow[]) {
   if (!(yield* asksForThemselves)) return { opens: everything, hasLink: everything };
   const accountId = yield* (yield* CurrentAccount).id;
   if (accountId === null) return { opens: nothing, hasLink: nothing };
@@ -43,4 +42,49 @@ export const whatOpens = Effect.fnUntraced(function* (
   const open = new Set(ids);
   const own = new Set(rows.flatMap((row) => (row.account_id === accountId ? textOf(row.id) : [])));
   return { opens: (id: string) => open.has(id), hasLink: (id: string) => own.has(id) };
+});
+
+/** What `present` needs to know of whoever reads these rows. */
+export const rightsTo = Effect.fnUntraced(function* (
+  collection: Collection,
+  rows: readonly SavedRow[],
+  { withPrivate }: { readonly withPrivate: boolean },
+) {
+  const isForThemselves = yield* asksForThemselves;
+  // Without its private fields, content has no private file either.
+  if (!withPrivate && (!isForThemselves || isContent(collection.definition))) return {};
+  const rights = yield* whatOpens(collection, rows);
+  return { ...(withPrivate && rights), ...(isForThemselves && { byRight: rights.opens }) };
+});
+
+/** Whether somebody who is signed in may read one of these, which have a file. */
+export const opensFile = Effect.fnUntraced(function* ({
+  owners,
+}: {
+  readonly owners: readonly { readonly collection: string; readonly id: string }[];
+}) {
+  const accountId = yield* (yield* CurrentAccount).id;
+  if (accountId === null) return false;
+  const { sql } = yield* Database;
+  const collections = yield* (yield* Collections).all;
+  for (const [name, some] of Map.groupBy(owners, (owner) => owner.collection)) {
+    const collection = collections.get(name);
+    if (!collection) continue;
+    if (isContent(collection.definition)) {
+      // A draft can have another film than the one that visitors see.
+      const ids = some.flatMap(({ id }) => (id.endsWith("/online") ? [id.slice(0, -7)] : []));
+      if ((yield* ask(access, "opened", { accountId, collection: name, ids })).length) return true;
+      continue;
+    }
+    const people = readersOf(collection, "e");
+    if (!people.length) continue;
+    const ids = JSON.stringify(some.map(({ id }) => id.split("/")[0]));
+    const [found] = yield* sql.unsafe<object>(
+      `SELECT 1 FROM ${identifier(collection.table)} e WHERE e.id IN (SELECT value FROM json_each(?))
+        AND ${visible(collection, "e")} AND (${people.map((one) => `${one} = ?`).join(" OR ")}) LIMIT 1`,
+      [ids, ...people.map(() => accountId)],
+    );
+    if (found) return true;
+  }
+  return false;
 });

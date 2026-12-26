@@ -20,8 +20,8 @@ export const documentJob = job("payments.issue_document", id);
 /** Sends the buyer a document that came after its receipt. */
 export const lateDocumentJob = job("payments.send_late_document", id);
 
-/** Compares the books with those of the providers. */
-export const compareJob = job("payments.compare", {});
+/** Compares the books with those of the providers. `tries` counts the times when one was silent. */
+export const compareJob = job("payments.compare", { tries: Schema.optionalKey(Schema.Int) });
 
 /** Finds everything that is due, also what a crash or a restored backup left behind. */
 export const sweepJob = job("payments.sweep", {});
@@ -46,4 +46,19 @@ export const doAt = Effect.fnUntraced(function* (
 /** Has the books compared once this is saved. */
 export const compareSoon = Effect.gen(function* () {
   yield* yield* (yield* Jobs).save(compareJob, {}, { key: "soon" });
+});
+
+const minute = 60_000;
+/** Until the next night, which compares them in any case. */
+const mostTries = 24;
+
+/** Has them compared again, because a provider didn't answer: in ten minutes, and then every hour. */
+export const compareAgain = Effect.fnUntraced(function* (tries: number) {
+  if (tries >= mostTries) return;
+  const at = (yield* Clock.currentTimeMillis) + (tries === 0 ? 10 : 60) * minute;
+  yield* yield* (yield* Jobs).save(
+    compareJob,
+    { tries: tries + 1 },
+    { key: "soon", at: new Date(at) },
+  );
 });

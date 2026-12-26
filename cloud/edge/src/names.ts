@@ -14,8 +14,6 @@ export const entrypoints = {
   toCandidate: "ToCandidate",
   /** The Runtime's `DEPLOYERS`. It also needs the `folder`. */
   deployers: "Deployers",
-  /** The Runtime's `JOBS`. */
-  jobQueue: "JobQueue",
   /** The Runtime's `EMAIL`. */
   email: "Email",
 } as const;
@@ -34,8 +32,8 @@ export const isPreviewName = (name: string) => /^[a-z0-9-]+--[0-9a-f]{12}$/u.tes
 
 /** The keys of the KV namespace. */
 export const directory = {
-  /** For the clock, while the site is online. The value means nothing. */
-  project: (name: string) => `project:${name}`,
+  /** While the site is online, so that its workflows go on. The value means nothing. */
+  online: (name: string) => `online:${name}`,
   /** The project of this name was deleted, and nobody gets the name again. */
   gone: (name: string) => `gone:${name}`,
   /** For visitors. The value is the name of the project. */

@@ -1,6 +1,6 @@
 import { forPeople } from "@repo/fields";
 import { job } from "@repo/module/contract";
-import { choosing, defineModule, doing, Refusal } from "@repo/module/runtime";
+import { choosing, defineModule, doing, nightly, Refusal } from "@repo/module/runtime";
 import { pageRoutes } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -119,26 +119,11 @@ export const accountsModule = defineModule(accounts, {
     replacedByStaffEmail,
     givenAddressEmail,
   ],
-  schedules: ({ accounts: hasAccounts, timeZone }) => [
-    ...(hasAccounts
-      ? [
-          {
-            name: tidyJob._tag,
-            job: tidyJob._tag,
-            payload: {},
-            cron: "41 * * * *",
-            timeZone: "UTC",
-          },
-        ]
-      : []),
-    // After `data.tidy`, which forgets old releases, and also for a site that no longer has accounts.
-    {
-      name: dropUnusedJob._tag,
-      job: dropUnusedJob._tag,
-      payload: {},
-      cron: "50 3 * * *",
-      timeZone,
-    },
+  schedules: (site) => [
+    ...(site.accounts ? [nightly(tidyJob, site)] : []),
+    // Also for a site that no longer has accounts. What an earlier release needed goes with that
+    // release, which can be a night later.
+    nightly(dropUnusedJob, site),
   ],
 });
 

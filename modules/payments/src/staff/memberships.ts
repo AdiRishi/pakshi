@@ -1,29 +1,20 @@
 import type { InputOf } from "@repo/module/contract";
-import { Call } from "@repo/module/runtime";
+import { Call, isOneOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { recordOf } from "../books/rows.ts";
-import type { money } from "../contract/staff.ts";
+import type { MembershipsAsked, money } from "../contract/staff.ts";
 import { hoursToCharge, stepOf } from "../renewing/calendar.ts";
 import { cancelRenewal, endAtOnce } from "../renewing/cancel.ts";
 import { alertsAbout } from "./alerts.ts";
-import {
-  accountOfBuyer,
-  contains,
-  membershipLine,
-  pageSize,
-  paymentLines,
-  storyOf,
-} from "./lines.ts";
+import { accountOfBuyer, contains, membershipLine, paymentLines, storyOf } from "./lines.ts";
+import { chooseIn, inOrderOf, membershipsTable, pageOfIds } from "./lists.ts";
 import { missing } from "./payments.ts";
 
-export const searchMemberships = Effect.fnUntraced(function* ({
-  search,
-  show,
-  cursor,
-}: InputOf<typeof money, "memberships">) {
-  const { sql, subscriptions } = yield* Books;
+/** All of them, for whoever chooses many. */
+export const chooseMemberships = Effect.fnUntraced(function* (asked: typeof MembershipsAsked.Type) {
+  const { sql } = yield* Books;
   const shown = {
     running: sql`state IN ('active', 'waiting')`,
     failing: sql`failed_at IS NOT NULL AND state = 'active' AND renews = 1
@@ -31,17 +22,24 @@ export const searchMemberships = Effect.fnUntraced(function* ({
     stopped: sql`state = 'active' AND (renews = 0 OR replaced_by IS NOT NULL)`,
     over: sql`state IN ('ended', 'replaced')`,
   };
-  const typed = search.trim();
+  const typed = (asked.search ?? "").trim();
   const matching = [
     sql`id = ${typed}`,
     ...(yield* contains(typed, ["title", "buyer_name", "buyer_email"])),
   ];
-  const { items, nextCursor } = yield* subscriptions.page(
-    sql`${shown[show]} AND ${typed === "" ? sql`1` : sql.or(matching)}`,
-    pageSize,
-    cursor,
-  );
-  return { items: items.map(membershipLine), nextCursor };
+  const wanted = sql`${shown[asked.show]} AND ${typed === "" ? sql`1` : sql.or(matching)}`;
+  return yield* chooseIn(membershipsTable, wanted, asked);
+});
+
+export const searchMemberships = Effect.fnUntraced(function* (
+  asked: InputOf<typeof money, "memberships">,
+) {
+  const { sql, subscriptions } = yield* Books;
+  const { search, show, where = {} } = asked;
+  const chosen = yield* chooseMemberships(asked);
+  const { ids, nextCursor, total, seen } = yield* pageOfIds(chosen, [show, search, where], asked);
+  const rows = inOrderOf(ids, yield* subscriptions.find(isOneOf(sql, "id", ids)));
+  return { items: rows.map(membershipLine), nextCursor, total, seen };
 });
 
 export const showMembership = Effect.fnUntraced(function* ({

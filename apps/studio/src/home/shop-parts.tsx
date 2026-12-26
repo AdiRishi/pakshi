@@ -182,10 +182,10 @@ interface BeforeSellingProps {
 export function BeforeSelling({ isKnownNew }: BeforeSellingProps) {
   const text = useWords(words);
   const mayOpen = useMayOpen();
-  const { languages } = useSite();
+  const { languages, payments } = useSite();
   const hasProducts = useCollection(productsCollection)?.can.publish === true;
   const hasDelivery = mayOpen("/settings/delivery");
-  const hasPayments = mayOpen("/settings/payments");
+  const hasPayments = payments && mayOpen("/settings/connections");
   const online = useInfiniteQuery({
     ...entriesQuery(productsCollection, languages[0], "published", {}),
     enabled: hasProducts,
@@ -223,7 +223,7 @@ export function BeforeSelling({ isKnownNew }: BeforeSellingProps) {
       label: text.payments,
       detail: text.paymentsWhy,
       end: state(providers.data && providers.data.some((provider) => !isBroken(provider))),
-      link: <Link to="/settings/payments" />,
+      link: <Link to="/settings/connections" />,
     });
   }
   if (!steps.length) return null;

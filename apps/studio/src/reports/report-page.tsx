@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import clsx from "clsx";
 import { RefreshCw } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { api, ask, type Answer } from "../api.ts";
 import { Button } from "../components/button.tsx";
@@ -12,14 +11,16 @@ import { Empty, Loading, LoadFailed, Notice } from "../components/states.tsx";
 import { useTableRoom } from "../components/use-width.ts";
 import { useDescribe } from "../fields/describe.ts";
 import { ShowAll } from "../fields/show.tsx";
+import { useWords } from "../i18n/words.ts";
 import { Page } from "../layout/page.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { useSite, type Report } from "../shell/site.ts";
+import { words } from "./words.ts";
 
 const route = getRouteApi("/studio/reports/$report");
 
 export function ReportPage() {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const { report: name } = route.useParams();
   const report = useSite().reports.find((one) => one.name === name);
   const query = useQuery({ ...ask("reports.run", { name }), enabled: report !== undefined });
@@ -37,7 +38,7 @@ export function ReportPage() {
               query.refetch().catch(reportError);
             }}
           >
-            {t("reports.again")}
+            {text.again}
           </Button>
           {query.data && query.data.rows.length > 0 && (
             <DownloadButton make={() => api.call("reports.export", { name })} />
@@ -53,18 +54,18 @@ export function ReportPage() {
 }
 
 function Rows({ report, data }: { report: Report; data: Answer<"reports.run"> }) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const describe = useDescribe();
   const hasRoom = useTableRoom();
   const { rows, titles, isCut } = data;
-  if (!rows.length) return <Empty title={t("reports.none")} help={t("reports.noneHelp")} />;
+  if (!rows.length) return <Empty title={text.none} help={text.noneHelp} />;
   const columns = Object.entries(report.columns);
   const isNumber = (kind: string) => kind === "number" || kind === "money";
   return (
     <>
       {isCut && (
         <div className="mb-4">
-          <Notice>{t("reports.cut", { count: rows.length })}</Notice>
+          <Notice>{text.cut(rows.length)}</Notice>
         </div>
       )}
       {hasRoom ? (
@@ -114,7 +115,7 @@ function Rows({ report, data }: { report: Report; data: Answer<"reports.run"> })
           ))}
         </ul>
       )}
-      <p className="text-muted-foreground mt-4">{t("reports.rows", { count: rows.length })}</p>
+      <p className="text-muted-foreground mt-4">{text.rows(rows.length)}</p>
     </>
   );
 }

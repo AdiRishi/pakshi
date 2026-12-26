@@ -112,7 +112,7 @@ it("notices a restore, and helps with what came after the backup", async () => {
   expect(rows.filter((row) => row["projectId"] === projectId)).toEqual([
     {
       what: "No project has it",
-      things: expect.stringMatching(/site wanda-site, .*clock wanda-site/u),
+      things: expect.stringMatching(/site wanda-site, .*online mark wanda-site/u),
       project: "wanda-site",
       projectId,
     },

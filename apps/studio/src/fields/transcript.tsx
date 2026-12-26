@@ -1,15 +1,15 @@
 import type { Json } from "@repo/definition/wire";
-import { ProgressBar } from "@repo/ui";
+import { ProgressBar, useUi } from "@repo/ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AudioLines, Upload } from "lucide-react";
 import { useState } from "react";
-import { useTranslation } from "react-i18next";
 
 import { api, ask } from "../api.ts";
 import { Button } from "../components/button.tsx";
 import { FormDialog } from "../components/dialog.tsx";
 import { Alert, Notice } from "../components/states.tsx";
 import { useExplain } from "../errors.ts";
+import { useWords } from "../i18n/words.ts";
 import type { Change } from "./change.ts";
 import { type EditPropsBeside, useFrame } from "./edit.tsx";
 import { useEditing } from "./editing.ts";
@@ -17,6 +17,7 @@ import { Drop } from "./files.tsx";
 import { Group } from "./group.tsx";
 import { useUpload } from "./use-upload.ts";
 import { isBlank, type Line, readFile, readTranscript, textOfLines } from "./values.ts";
+import { words } from "./words.ts";
 
 /** Such as "4:05", or "1:04:05" after an hour. */
 function clockOf(seconds: number) {
@@ -40,7 +41,7 @@ function Lines({
   lines: readonly Line[];
   onChange: (change: Change) => void;
 }) {
-  const { t } = useTranslation();
+  const { files } = useWords(words);
   const write = (index: number, text: string) =>
     onChange((now) =>
       valueOf(
@@ -58,7 +59,7 @@ function Lines({
             {clockOf(at)}
           </span>
           <textarea
-            aria-label={t("files.lineAt", { time: clockOf(at) })}
+            aria-label={files.lineAt(clockOf(at))}
             value={text}
             rows={1}
             dir="auto"
@@ -81,7 +82,8 @@ interface FromRecordingProps {
 
 /** Lets Pakshi write the transcript, and puts it into the entry only when somebody says so. */
 function FromRecording({ recording, value, onUse }: FromRecordingProps) {
-  const { t, i18n } = useTranslation();
+  const text = useWords(words);
+  const { language } = useUi();
   const explain = useExplain();
   const client = useQueryClient();
   const [isAsking, setIsAsking] = useState(false);
@@ -112,39 +114,39 @@ function FromRecording({ recording, value, onUse }: FromRecordingProps) {
   if (state === "none")
     return why === null ? (
       <div className="grid justify-items-start gap-2">
-        {button(t("files.listen"))}
-        <p className="text-muted-foreground text-sm text-pretty">{t("files.listenHelp")}</p>
+        {button(text.files.listen)}
+        <p className="text-muted-foreground text-sm text-pretty">{text.files.listenHelp}</p>
       </div>
     ) : (
       <p className="text-muted-foreground text-sm text-pretty">{why}</p>
     );
-  if (state === "failed") return <Notice action={button(t("common.retry"))}>{why}</Notice>;
+  if (state === "failed") return <Notice action={button(text.retry)}>{why}</Notice>;
   if (state === "writing")
     return (
-      <Notice {...(why !== null && { action: button(t("common.retry")) })}>
-        <p>{why === null ? t("files.listening") : `${why} ${t("files.listenRetries")}`}</p>
+      <Notice {...(why !== null && { action: button(text.retry) })}>
+        <p>{why === null ? text.files.listening : `${why} ${text.files.listenRetries}`}</p>
         <div className="mt-2 flex items-center gap-3">
           <div className="min-w-0 flex-1">
-            <ProgressBar label={t("files.listening")} done={share} of={1} />
+            <ProgressBar label={text.files.listening} done={share} of={1} />
           </div>
           <span className="w-11 text-right">
-            {share.toLocaleString(i18n.language, { style: "percent" })}
+            {share.toLocaleString(language, { style: "percent" })}
           </span>
         </div>
       </Notice>
     );
-  if (!heard.lines.length) return <Notice>{t("files.heardNothing")}</Notice>;
+  if (!heard.lines.length) return <Notice>{text.files.heardNothing}</Notice>;
   if (isBlank(value))
     return (
       <Notice
         tone="attention"
         action={
           <Button variant="primary" onClick={() => onUse(heard.lines)}>
-            {t("files.useHeard")}
+            {text.files.useHeard}
           </Button>
         }
       >
-        {t("files.heard")}
+        {text.files.heard}
       </Notice>
     );
   // The Runtime hasn't read a subtitle file that somebody has just uploaded.
@@ -152,13 +154,13 @@ function FromRecording({ recording, value, onUse }: FromRecordingProps) {
   return (
     <div>
       <Button icon={<AudioLines aria-hidden />} onClick={() => setIsAsking(true)}>
-        {t("files.replaceWithHeard")}
+        {text.files.replaceWithHeard}
       </Button>
       {isAsking && (
         <FormDialog
-          title={t("files.replaceTitle")}
-          description={t("files.replaceHelp")}
-          action={t("files.replaceWithHeard")}
+          title={text.files.replaceTitle}
+          description={text.files.replaceHelp}
+          action={text.files.replaceWithHeard}
           danger
           pending={false}
           onClose={() => setIsAsking(false)}
@@ -174,7 +176,7 @@ function FromRecording({ recording, value, onUse }: FromRecordingProps) {
 
 /** Subtitles from a file, which the Runtime reads when it is saved, or written from the recording. */
 export function TranscriptField({ beside, ...props }: EditPropsBeside<"transcript">) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const { readOnly } = useEditing();
   const [isOpen, setIsOpen] = useState(false);
   const { value, onChange } = props;
@@ -187,38 +189,38 @@ export function TranscriptField({ beside, ...props }: EditPropsBeside<"transcrip
     ({ id, url, name, type, bytes }) => onChange({ $stored: { id, url, name, type, bytes } }),
   );
   const shown = lines ? textOfLines(lines) : readFile(value)?.name;
-  const words = shown !== undefined && (
+  const said = shown !== undefined && (
     <p className="bg-wash line-clamp-4 rounded-xl px-4 py-3">{shown}</p>
   );
-  if (readOnly) return <Group {...frame}>{words}</Group>;
+  if (readOnly) return <Group {...frame}>{said}</Group>;
   return (
     <Group {...frame}>
       <div className="grid gap-3">
         <Drop
           accept=".vtt,.srt"
-          action={t(words ? "files.otherFile" : "files.chooseSubtitles")}
-          hint={t("files.subtitlesHelp")}
+          action={said ? text.files.otherFile : text.files.chooseSubtitles}
+          hint={text.files.subtitlesHelp}
           icon={<Upload aria-hidden />}
           upload={upload}
         >
-          {words && (
+          {said && (
             <>
               {/* Before the lines, so that nobody has to go through all of them to close them. */}
               {lines && (
                 <Button aria-expanded={isOpen} onClick={() => setIsOpen(!isOpen)}>
-                  {t(isOpen ? "files.closeLines" : "files.readLines")}
+                  {isOpen ? text.files.closeLines : text.files.readLines}
                 </Button>
               )}
               <div className="mt-2">
                 {lines && isOpen ? (
                   <>
                     <p className="text-muted-foreground text-sm text-pretty">
-                      {t("files.linesHelp")}
+                      {text.files.linesHelp}
                     </p>
                     <Lines lines={lines} onChange={onChange} />
                   </>
                 ) : (
-                  words
+                  said
                 )}
               </div>
             </>

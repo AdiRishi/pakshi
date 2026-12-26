@@ -226,7 +226,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
   const module = paymentsModule(find);
   /** Jobs that ended with something nobody expected. */
   const failures: string[] = [];
-  /** The queue brings these again. */
+  /** These are tried again. */
   const unfinished: JobMessage[] = [];
   const opened = await openModules({
     definition: site,

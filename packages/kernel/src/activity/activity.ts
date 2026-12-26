@@ -1,5 +1,5 @@
 import { job } from "@repo/module/contract";
-import { Database, defineModule, doing } from "@repo/module/runtime";
+import { nightly, Database, defineModule, doing } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -62,7 +62,5 @@ export const activityModule = defineModule(activity, {
   backup: { without: ["pakshi_work", "pakshi_work_items"] },
   handlers: { list: listActivity, people: () => peopleInActivity },
   jobs: [doing(forgetJob, () => forgetOld)],
-  schedules: ({ timeZone }) => [
-    { name: forgetJob._tag, job: forgetJob._tag, payload: {}, cron: "20 4 * * *", timeZone },
-  ],
+  schedules: (site) => [nightly(forgetJob, site)],
 });

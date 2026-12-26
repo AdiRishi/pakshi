@@ -12,6 +12,7 @@ import { partsFor } from "../../writing/parts-for.ts";
 import { carryOut } from "../../writing/parts.ts";
 import { write } from "../../writing/write.ts";
 import { findForRecords, mayDo, type Found } from "../find.ts";
+import { namingWhatNeeds } from "../still-needed.ts";
 import { namingWhatIsFull } from "./no-room.ts";
 import { recordAfter } from "./open.ts";
 
@@ -83,7 +84,7 @@ export const deleteRecord = Effect.fnUntraced(function* ({
   const seen = version === undefined ? null : { version };
   yield* write({
     changes: [{ change: "delete", collection: name, id, if: seen, forever }],
-  }).pipe(orChangedSince(name));
+  }).pipe(orChangedSince(name), Effect.catchTag("Refusal", namingWhatNeeds(id)));
   return null;
 });
 

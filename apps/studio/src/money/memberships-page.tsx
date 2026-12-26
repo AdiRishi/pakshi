@@ -1,16 +1,17 @@
-import { DataTable, Page, useCursorPages, type ListView } from "@repo/ui";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { DataTable, Page, type Column } from "@repo/ui";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
 
+import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
-import { toAddress, toView, withKnownColumns } from "../lists/address.ts";
-import { useWhileHere } from "../lists/use-while-here.ts";
-import { keepWay } from "../lists/way.ts";
-import { membershipLists, membershipsQuery, type MembershipLine } from "./data.ts";
+import { usePeriods } from "../lists/filters.ts";
+import { LostFilters } from "../lists/lost-filters.tsx";
+import { useSite } from "../shell/site.ts";
+import type { MembershipLine } from "./data.ts";
+import { useManyMemberships } from "./many.ts";
 import { MembershipMark } from "./marks.tsx";
 import { useBuyerName, useMoney } from "./names.ts";
 import { MoneyTabs } from "./tabs.tsx";
+import { useMoneyList } from "./use-list.ts";
 import { words } from "./words.ts";
 
 export function MembershipsPage() {
@@ -18,64 +19,73 @@ export function MembershipsPage() {
   const money = useMoney();
   const nameOf = useBuyerName();
   const navigate = useNavigate();
-  const whileHere = useWhileHere();
-  const columns = [
-    { name: "title", label: text.what, isText: true, cell: ({ title }: MembershipLine) => title },
+  const { any } = usePeriods();
+  const canSort = useSite().currencies.length === 1;
+  const columns: readonly Column<MembershipLine>[] = [
+    { name: "title", label: text.what, isText: true, cell: ({ title }) => title },
     {
       name: "state",
       label: text.comesNext,
       onPhone: "below",
-      cell: (membership: MembershipLine) => <MembershipMark membership={membership} />,
+      cell: (membership) => <MembershipMark membership={membership} />,
     },
     {
       name: "amount",
       label: text.price,
       isNumber: true,
+      isSortable: canSort,
       onPhone: "beside",
-      cell: ({ amount, every }: MembershipLine) => text.every[every](money(amount)),
+      cell: ({ amount, every }) => text.every[every](money(amount)),
     },
-  ] as const;
-  const address = withKnownColumns(
-    getRouteApi("/studio/payments/memberships").useSearch(),
-    columns,
-  );
-  const show = membershipLists.find((one) => one === address.list) ?? "running";
-  const view = toView({ ...address, list: show }, "running");
-  const { cursor, pages } = useCursorPages(view);
-  const query = useQuery({
-    ...membershipsQuery({ search: view.search.trim(), show, cursor }),
-    placeholderData: keepPreviousData,
+  ];
+  const search = getRouteApi("/studio/payments/memberships").useSearch();
+  const list = <const Show extends keyof typeof text.membershipLists>(show: Show) => ({
+    id: show,
+    show,
+    name: text.membershipLists[show],
+    view: {},
   });
-  const rows = query.data?.items;
-  useEffect(() => {
-    if (rows) keepWay("memberships", { address, ids: rows.map(({ id }) => id) });
-  }, [address, rows]);
+  const { table, known, show, now } = useMoneyList({
+    operation: "money.memberships",
+    lists: [list("running"), list("failing"), list("stopped"), list("over")],
+    filters: [
+      {
+        name: "every",
+        label: text.renews,
+        kind: "choice",
+        choices: [
+          { value: "month", label: text.perMonth },
+          { value: "year", label: text.perYear },
+        ],
+      },
+      { name: "paidUntil", label: text.paidUntil, kind: "days", presets: any },
+    ],
+    fields: {
+      every: { kind: "select", options: ["month", "year"] },
+      paidUntil: { kind: "datetime" },
+    },
+    columns,
+    read: (input, options) => api.call("money.memberships", input, options),
+    search,
+    onAddress: (address) =>
+      navigate({ to: "/payments/memberships", search: address, replace: true }),
+  });
+  const many = useManyMemberships(now);
   return (
     <Page title={text.memberships} tabs={<MoneyTabs />}>
+      <LostFilters asked={search} known={known} />
       <DataTable
         label={text.memberships}
-        rows={rows}
         title={{
           name: "buyer",
           label: text.who,
           textOf: ({ buyer }) => nameOf(buyer),
+          saysMore: ({ title, amount }) => [title, money(amount)].join(", "),
           linkTo: ({ id }) => <Link to="/payments/memberships/$id" params={{ id }} />,
         }}
-        columns={columns}
-        search={text.search}
-        view={view}
-        onView={(next: ListView) =>
-          whileHere(() =>
-            navigate({ to: "/payments/memberships", search: toAddress(next), replace: true }),
-          )
-        }
-        views={membershipLists.map((id) => ({ id, name: text.membershipLists[id], view: {} }))}
-        pages={pages(query.data?.nextCursor)}
-        isLoading={query.isPlaceholderData}
-        error={query.error}
-        onRetry={async () => {
-          await query.refetch();
-        }}
+        search={text.searchMemberships}
+        {...table}
+        {...(show !== "over" && many)}
         empty={{ title: text.membershipsNone, text: text.membershipsNoneWhy }}
       />
     </Page>

@@ -1,6 +1,8 @@
 import { readDecimal } from "@repo/definition/values";
 import { useState, type ChangeEvent } from "react";
-import { useTranslation } from "react-i18next";
+
+import { useWords } from "../i18n/words.ts";
+import { words } from "./words.ts";
 
 interface Decimal {
   /** In the smallest unit, such as pence, as everything here. */
@@ -21,7 +23,7 @@ interface Decimal {
  * another one, such as from the row for all.
  */
 export function useDecimal({ value, decimals, write, onRead, tried }: Decimal) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const [typed, setTyped] = useState<string>();
   const [isTyping, setIsTyping] = useState(false);
   const read = (text: string) =>
@@ -30,7 +32,7 @@ export function useDecimal({ value, decimals, write, onRead, tried }: Decimal) {
   const isOwn = typed !== undefined && (units ?? undefined) === value;
   const isWrong = isOwn && units === undefined && (tried ?? !isTyping);
   return {
-    problem: isWrong ? t(decimals ? "fields.notDecimal" : "fields.notWhole") : undefined,
+    problem: isWrong ? (decimals ? text.notDecimal : text.notWhole) : undefined,
     input: {
       inputMode: decimals ? "decimal" : "numeric",
       autoComplete: "off",

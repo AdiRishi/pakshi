@@ -472,7 +472,7 @@ await site.system.data.reports.create({
 await site.system.data.reports.create({ day: site.today({ days: 1 }), body: html("<p>Calm sea.</p>") });
 ```
 
-- **It keeps what staff have in Studio too:** paragraphs, two levels of headings, lists, quotes, bold, italic, links and rules. Each row of a table becomes a paragraph. A picture or a video becomes a link, because a formatted text only holds pictures that were uploaded. No words get lost, except those of buttons and other inputs.
+- **It keeps what staff have in Studio too:** paragraphs, two levels of headings, lists, quotes, tables, bold, italic, links and rules. If a cell holds a picture, a heading or another table, each row becomes a paragraph. A picture or a video becomes a link, because a formatted text only holds pictures that were uploaded. No words get lost, except those of buttons and other inputs.
 - **It is safe with a text that a visitor wrote.** Scripts disappear, and a link can only lead to a website, a page of yours, an email address or a phone number.
 - **You can show it without saving it:** `<RichText value={text} />`. Call `markdown()` in the query that reads the text, and not in the component. A component takes the whole parser to the browser.
 - **It can't make the field's own `blocks`.** Staff add those.

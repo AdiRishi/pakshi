@@ -77,7 +77,7 @@ export interface RefusalSchema extends Schema.Codec<Refusal, WireRefusal> {}
 const error: RefusalSchema = Refusal;
 
 /**
- * One thing that the site, a member of staff or the queue can ask a module for. A call for staff
+ * One thing that the site, a member of staff or a job can ask a module for. A call for staff
  * says in `staff` what it needs. One of the site says it too if a button in Studio may only do it for
  * some of them. One of the site that changes nothing says `reads`.
  */

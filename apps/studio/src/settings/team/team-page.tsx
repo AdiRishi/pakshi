@@ -132,10 +132,46 @@ export function TeamPage() {
     ],
   ];
 
+  const isRequired = query.data?.isAppRequired ?? false;
+  const without = query.data?.members.filter(({ hasAuthenticator }) => !hasAuthenticator) ?? [];
+  const requireApp = async (next: boolean) => {
+    await api.call("staff.require_app", { isRequired: next });
+    toast.success(next ? text.appRequired : text.appFree);
+    await refresh();
+  };
+  const appForAll: Action = isRequired
+    ? {
+        label: text.freeApp,
+        onAction: () => requireApp(false),
+        asks: {
+          kind: "allow",
+          question: text.freeAppTitle,
+          consequence: text.freeAppWhy,
+          confirm: text.freeApp,
+        },
+      }
+    : {
+        label: text.requireApp,
+        onAction: () => requireApp(true),
+        asks: {
+          kind: "allow",
+          question: text.requireAppTitle,
+          consequence: [
+            text.requireAppWhy,
+            without.length > 0 && text.without(without.map(({ name }) => name)),
+          ]
+            .filter(Boolean)
+            .join(" "),
+          confirm: text.requireAppConfirm,
+        },
+      };
+
   return (
     <Page
       title={text.team}
       back={back}
+      {...(isRequired && { facts: text.appRequired })}
+      more={query.data ? [[appForAll]] : []}
       mainAction={{
         label: text.invite,
         icon: <UserPlus aria-hidden />,

@@ -1,9 +1,9 @@
 import { Board, Failed, Loading, TextLink } from "@repo/ui";
-import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
-import type { Question } from "../api.ts";
+import { api, type Question } from "../api.ts";
 import { readText } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { nothing } from "../lists/address.ts";
@@ -19,11 +19,30 @@ import { words } from "./words.ts";
 /** Enough to work on. The table has the rest. */
 const mostCards = 50;
 
+type Asked = Pick<Question<"records.list">, "collection" | "show" | "search" | "where" | "orderBy">;
+
+/** The options that records still have, although a release has taken them away. */
+const goneOptions = (asked: Asked, field: string, options: readonly string[]) =>
+  queryOptions({
+    queryKey: ["records.list", "gone", asked, field],
+    queryFn: async ({ signal }) => {
+      const gone: string[] = [];
+      let found: readonly Row[];
+      do {
+        const where = { ...asked.where, [field]: { notIn: [...options, ...gone] } };
+        const page = { ...asked, where, limit: 100, cursor: null };
+        ({ items: found } = await api.call("records.list", page, { signal }));
+        gone.push(...new Set(found.flatMap(({ values }) => readText(values[field]) ?? [])));
+      } while (found.length);
+      return gone;
+    },
+  });
+
 interface RecordsBoardProps {
   collection: Collection;
   /** The one with the columns. */
   field: string;
-  asked: Pick<Question<"records.list">, "collection" | "show" | "search" | "where" | "orderBy">;
+  asked: Asked;
   address: RecordsAddress;
   linkTo: (row: Pick<Row, "id">) => ReactElement;
 }
@@ -32,12 +51,16 @@ interface RecordsBoardProps {
 export function RecordsBoard({ collection, field, asked, address, linkTo }: RecordsBoardProps) {
   const text = useWords(words);
   const { name, label, fields, can } = collection;
-  const carry = useCarry(name);
+  const carry = useCarry(collection);
   const detailsOf = useDetails(collection, [field]);
   const choice = fields[field];
   const options = choice?.kind === "select" ? choice.options : [];
   const isOptional = choice !== undefined && "optional" in choice && choice.optional === true;
-  const columns = [...options, ...(isOptional ? [nothing] : [])];
+  const gone = useQuery({
+    ...goneOptions(asked, field, options),
+    placeholderData: keepPreviousData,
+  });
+  const columns = [...options, ...(isOptional ? [nothing] : []), ...(gone.data ?? [])];
   const found = useQueries({
     queries: columns.map((option) => ({
       ...recordsQuery({
@@ -49,16 +72,6 @@ export function RecordsBoard({ collection, field, asked, address, linkTo }: Reco
       }),
       placeholderData: keepPreviousData,
     })),
-  });
-  // A release can take an option away that records still have.
-  const gone = useQuery({
-    ...recordsQuery({
-      ...asked,
-      where: { ...asked.where, [field]: { notIn: options } },
-      limit: 100,
-      cursor: null,
-    }),
-    placeholderData: keepPreviousData,
   });
   const failed = [...found, gone].find(({ error, data }) => error && !data);
   if (failed?.error)
@@ -74,16 +87,13 @@ export function RecordsBoard({ collection, field, asked, address, linkTo }: Reco
 
   const canChange = can.change && choice !== undefined && !isSetBySite(choice);
   const nameOf = (option: string) => (option === nothing ? text.isEmpty : option);
-  const rows = [...found, gone].flatMap(({ data }) => data?.items ?? []);
-  const titles = [...found, gone].flatMap(({ data }) => data?.titles ?? []);
-  const goneOptions = Map.groupBy(gone.data.items, ({ values }) => readText(values[field]) ?? "");
+  const rows = found.flatMap(({ data }) => data?.items ?? []);
+  const titles = found.flatMap(({ data }) => data?.titles ?? []);
   return (
     <Board<Row>
       label={label}
-      columns={[
-        ...columns.map((option, at) => ({ option, ...found[at]?.data })),
-        ...[...goneOptions].map(([option, items]) => ({ option, items, total: items.length })),
-      ].map(({ option, items = [], total }) => {
+      columns={columns.map((option, at) => {
+        const { items = [], total } = found[at]?.data ?? {};
         const count = total ?? items.length;
         const filters = { ...address.filters, [field]: { choices: [option] } };
         return {
@@ -112,7 +122,7 @@ export function RecordsBoard({ collection, field, asked, address, linkTo }: Reco
       linkTo={linkTo}
       canMove={({ values }, option) =>
         canChange &&
-        columns.includes(option) &&
+        !gone.data.includes(option) &&
         (values[field] ?? null) !== (option === nothing ? null : option)
       }
       onMove={async ({ id, to }) => {

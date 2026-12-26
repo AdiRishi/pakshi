@@ -1,5 +1,48 @@
 /** What the pages of the shop say. */
 export const shop = {
+  common: {
+    save: "Save",
+    saved: "Saved",
+    cancel: "Cancel",
+    close: "Close",
+    delete: "Delete",
+    deleted: "Deleted",
+    deleteTitle: "Delete “{{title}}”?",
+    undo: "Undo",
+    search: "Search",
+    searchIn: "Search {{what}}",
+    clearSearch: "Clear the search",
+    nothingFound: "Nothing found",
+    untitled: "Without a title",
+  },
+  menu: {
+    orders: "Orders",
+    stock: "Stock",
+  },
+  fields: {
+    optional: "Optional",
+    required: "Please fill this in.",
+    notWhole: "Write a whole number.",
+    aboveZero: "Write an amount above zero.",
+    newItem: "New",
+    remove: "Remove",
+    removed: "Removed “{{item}}”",
+    takeOut: "Remove {{item}}",
+  },
+  listing: {
+    show: "Show",
+    all: "All",
+    nothingFits: "Nothing fits what you're looking for.",
+    showAll: "Show all",
+    more: "Show more",
+    name: "Name",
+  },
+  saving: {
+    colleague: "A colleague",
+  },
+  actions: {
+    title: "What you can do",
+  },
   orders: {
     order: "Order",
     see: "See the order",

@@ -7,7 +7,7 @@ import type { NewEmail } from "../email.ts";
 import { plain } from "../writing/addresses.ts";
 import type { Letter } from "../writing/compose.ts";
 
-/** Cloudflare Queues takes 128 KB, and an email travels through it as a whole. */
+/** Gmail cuts off what comes after 102 KB. */
 const mostBytes = 100_000;
 /** Mail programs show less than this. Nobody gets no email because a visitor wrote a long name. */
 const mostSubject = 200;

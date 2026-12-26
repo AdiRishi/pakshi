@@ -38,7 +38,7 @@ const emailCode = Effect.fnUntraced(function* (browser: OfBrowser, to: string) {
   const { language: reader } = browser;
   const now = yield* Clock.currentTimeMillis;
   const until = made?.expiresAt ?? now + codeLasts;
-  const sending = { to, reader, secret: { until } };
+  const sending = { to, reader, secret: { until, isAwaited: true } };
   yield* made
     ? tell(codeEmail, { site, code: made.code }, sending)
     : tell(strangerEmail, { site }, sending);

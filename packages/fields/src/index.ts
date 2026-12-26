@@ -45,7 +45,7 @@ export { clockTimeOf, momentOf } from "./text/clock-time.ts";
 export { fromText } from "./text/from-text.ts";
 export { keyOf, nameFromSql, nameInSql } from "./stored/keys.ts";
 export { forPeople, saidAt, saidTo } from "./checking/for-people.ts";
-export { type Problem, inside, problemAt, refuseProblems } from "./checking/problems.ts";
+export { type Problem, inside, itemLabel, problemAt, refuseProblems } from "./checking/problems.ts";
 export { sayTo, type Reason } from "./checking/reasons.ts";
 export {
   type Scalar,

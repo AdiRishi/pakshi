@@ -323,7 +323,7 @@ it("takes what failed work keeps of somebody together with their record", async 
 
   const erased = { ...evening, change: "delete", if: null, forever: true };
   await askAsSite("data.write", { changes: [erased] }, null);
-  // The queue still has the form, and brings it once more.
+  // The job of the form is still there, and is tried once more.
   await deliverJob({ id: "form", name: "site.run", payload }, 2);
   expect(await failed()).toEqual([{ id: "form", payload: "{}" }]);
   expect(await olga.call("attention.list", {})).toContainEqual(
@@ -406,15 +406,16 @@ it("shows nothing of any kind of thing to somebody who may only read the log", a
   const values = { name: "Asha", price: pounds(20), accountId };
   await olga.call("records.create", { ...booking, values });
   await olga.call("records.export", { collection: "bookings", show: "all", ...listing });
-  await olga.call("reports.export", { name: "busy" });
   const password = "correct horse battery";
   const { address } = await olga.call("staff.connect_authenticator", { password });
   await olga.call("staff.confirm_authenticator", { code: await codeFrom(address) });
-  // The code that she confirmed the app with counts only once.
+  // The code that she confirmed the app with counts only once, like the others.
+  const turns = [1, -1];
   const withCode = createStaffClient({
     send: olga.send,
-    askForCode: () => codeFrom(address, 1),
+    askForCode: () => codeFrom(address, turns.shift()),
   });
+  await withCode.call("reports.export", { name: "busy" });
   await withCode.call("staff.save_role", {
     id: "secret",
     label: "Secret role",

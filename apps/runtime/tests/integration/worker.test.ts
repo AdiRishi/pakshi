@@ -45,8 +45,6 @@ it("says that nothing is live only when it knows that", async () => {
 
 const asSite = (request: Request) =>
   exports.default({ props: { door: "site", release: 1 } }).fetch(request);
-const asPlatform = (request: Request) =>
-  exports.default({ props: { door: "platform" } }).fetch(request);
 
 it("lets nobody through a door who only knows the address", async () => {
   await deploy();
@@ -69,10 +67,6 @@ it("lets nobody through a door who only knows the address", async () => {
   expect(await (await asSite(file())).text()).toBe("There is no such file.");
   expect(await (await exports.default.fetch(file())).text()).not.toBe("There is no such file.");
   expect((await asSite(new Request("https://runtime/deploy/status"))).status).toBe(404);
-  const clock = () => new Request("https://runtime/clock", { method: "POST" });
-  expect((await asPlatform(clock())).status).toBe(204);
-  expect((await asSite(clock())).status).toBe(404);
-  expect((await exports.default.fetch(clock())).status).toBe(404);
 });
 
 it("tells a page what an address needs in one country, on the site and in Studio", async () => {
@@ -125,18 +119,6 @@ it("runs the site's jobs by the clock, and a failed one again", async () => {
   const seen = await (await env.SITE.fetch("https://site/seen")).json<string[]>();
   expect(seen.filter((handler) => handler === "job:daily")).toHaveLength(2);
   expect(seen.filter((handler) => handler === "job:flaky")).toHaveLength(2);
-});
-
-it("tells Pakshi Cloud's queue when to bring a job again", async () => {
-  await deploy();
-  const deliver = async (handler: string) => {
-    const job = { id: handler, name: "site.run", payload: { handler, input: {} } };
-    const body = JSON.stringify({ job, attempts: 2, dead: false });
-    const request = new Request("https://runtime/job", { method: "POST", body });
-    return (await asPlatform(request)).json();
-  };
-  expect(await deliver("job:daily")).toEqual({ again: null });
-  expect(await deliver("job:broken")).toEqual({ again: 40 });
 });
 
 it("refuses a release with a schedule that nobody can read", async () => {

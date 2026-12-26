@@ -3,12 +3,14 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-/** What somebody did last to where an entry stands. "due" is a plan whose time came. */
+/** What somebody did last to where an entry stands. "due" is a plan whose time came,
+ * and "over" the end that somebody has chosen. */
 export const LastStep = Schema.Struct({
   did: Schema.Literals([
     "publish",
     "due",
     "unpublish",
+    "over",
     "schedule",
     "unschedule",
     "replace_picture",

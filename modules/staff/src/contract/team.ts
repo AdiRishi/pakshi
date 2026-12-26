@@ -39,6 +39,8 @@ export const team = contract("staff", {
             expiresAt: Schema.Int,
           }),
         ),
+        /** Everybody has to use an authenticator app. */
+        isAppRequired: Schema.Boolean,
       }),
       who: owners,
       reads: true,
@@ -49,8 +51,13 @@ export const team = contract("staff", {
       output: Schema.Struct({ ...Link.fields, emailed: Schema.Boolean }),
       who: owners,
       thing: "member",
-      // The email with the link goes straight into the queue, so that no table keeps the link.
-      waits: true,
+    }),
+    require_app: operation({
+      says: "Asks everybody on the team to use an authenticator app, or no longer. Whoever has none connects one before they go on. It asks for a code from the owner's app.",
+      input: { isRequired: Schema.Boolean },
+      output: Schema.Void,
+      who: owners,
+      thing: "member",
     }),
     cancel_invitation: operation({
       says: "Takes an invitation back.",

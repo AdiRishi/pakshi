@@ -17,10 +17,10 @@ export const oldAddressesRoute = createRoute({
   component: lazyPage(() => import("./page.tsx"), "OldAddressesPage"),
   staticData: {
     isHere: ({ site }) => hasPages(site),
-    menu: ({ t }) => [
+    menu: ({ names }) => [
       {
         part: "website",
-        label: t("menu.oldAddresses"),
+        label: names.oldAddresses,
         icon: CornerDownRight,
         link: { to: "/old-addresses" },
       },
