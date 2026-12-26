@@ -11,7 +11,7 @@ export const migrations: Migrations = [
        "found_by" the words of both and of the SKU. */
     `CREATE TABLE shop_variants (
       id TEXT PRIMARY KEY, product TEXT NOT NULL, on_sale INTEGER NOT NULL DEFAULT 0,
-      stock INTEGER DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0,
+      stock INTEGER DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0, count_revision INTEGER NOT NULL DEFAULT 0,
       barcode TEXT, grams REAL, hs_code TEXT, tax_class TEXT, options TEXT,
       title TEXT, place INTEGER, found_by TEXT)
       STRICT, WITHOUT ROWID`,

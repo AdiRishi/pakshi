@@ -64,21 +64,16 @@ export const countStock = Effect.fn("stock.count")(function* ({
     ),
   ).pipe(Effect.catchTag("RuleBroken", orRefuse));
   const standing = yield* standingOf(changes.map(({ variant }) => variant));
-  for (const { variant, from, to } of changes) {
-    const { free, onShelf, promised } = standing.get(variant) ?? {
-      free: 0,
-      onShelf: 0,
-      promised: 0,
-    };
-    // A colleague has begun or stopped to count these in the meantime.
-    if (to !== null && (from === null) !== (onShelf === null))
+  for (const { variant, revision, from, to } of changes) {
+    const { free, onShelf, promised, revision: current } = standing.get(variant)!;
+    if (revision !== current || (from === null) !== (onShelf === null))
       return yield* staffRefusal("condition", forStaff.said("stock.changed"));
     const units = to === null ? -(free ?? 0) : to - (from ?? promised);
     if (to !== null && onShelf !== null && units < 0 && onShelf + units < 0)
       return yield* staffRefusal("condition", forStaff.said("stock.gone"));
     yield* carryOut([
-      sql`UPDATE shop_variants SET stock = ${to === null ? null : (free ?? 0)}, counted = 1
-        WHERE id = ${variant}`,
+      sql`UPDATE shop_variants SET stock = ${to === null ? null : (free ?? 0)}, counted = 1,
+        count_revision = count_revision + 1 WHERE id = ${variant}`,
       ...(yield* moveStock([{ variant, units }], {
         reason: to === null ? "endless" : "counted",
         note,

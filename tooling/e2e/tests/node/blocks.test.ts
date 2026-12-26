@@ -305,7 +305,7 @@ it("leads whoever has paid to the page of their order, which opens on another de
   await staff.call("content.publish", { ...entry, languages: [language], revision });
   await staff.call("stock.count", {
     once: "first",
-    changes: [{ product: entry.id, variant, from: 0, to: 5 }],
+    changes: [{ product: entry.id, variant, revision: 0, from: 0, to: 5 }],
   });
   await staff.call("shop.save_delivery", {
     id: "post",

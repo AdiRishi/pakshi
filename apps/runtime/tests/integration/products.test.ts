@@ -86,6 +86,7 @@ it("finds products by what is left of one of their sizes, for whoever counts the
     const changes = left.map((to, at) => ({
       product: id,
       variant: variants[at]?.id ?? "",
+      revision: 0,
       from: 0,
       to,
     }));

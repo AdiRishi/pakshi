@@ -24,7 +24,7 @@ export function useCounting() {
   const { t } = useTranslation();
   const client = useQueryClient();
   const [counts, setCounts] = useState<Counts>(new Map());
-  /** Somebody sent so many of these that they have to be counted again. */
+  /** These need a fresh count. */
   const [again, setAgain] = useState<ReadonlySet<string>>(new Set());
   const inDoubt = useRef<Batch>(undefined);
   const changes = changesIn(counts);

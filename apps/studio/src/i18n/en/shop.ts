@@ -70,7 +70,7 @@ export const shop = {
     promised_one: "One of these is sold and not sent yet.",
     promised_other: "{{count}} of these are sold and not sent yet.",
     history: "History",
-    again: "Some were sent while you counted. Look at the number and count again.",
+    again: "The stock changed while you counted. Check the new number and count again.",
   },
   product: {
     needsPrice: "This has no price yet. Somebody who may change prices has to write it.",

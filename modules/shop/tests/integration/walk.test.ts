@@ -180,12 +180,12 @@ async function walk(seed: number) {
         await shop.staff("money.take_bill_back", { payment: id, cancels: false });
     },
     count: async () => {
-      const { stock: free = 0, toSend = 0 } = (await stock()) ?? {};
-      const from = (free ?? 0) + toSend;
-      const to = Math.max(0, from + (pick([-3, -1, 1, 2, 3]) ?? 0));
-      const changes = [{ product: jumper.id, variant, from, to }];
+      const [seen] = await shop.staff("stock.of", { products: [jumper.id] });
+      const { onShelf: from, revision } = seen!;
+      const to = Math.max(0, (from ?? 0) + (pick([-3, -1, 1, 2, 3]) ?? 0));
+      const changes = [{ product: jumper.id, variant, revision, from, to }];
       await shop.staff("stock.count", { once: `count ${story.length}`, changes });
-      counted += to - from;
+      counted += to - (from ?? 0);
     },
     receive: async () => {
       const things = [{ variant, units: 1 + Math.floor(next() * 3) }];

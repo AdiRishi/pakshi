@@ -146,19 +146,18 @@ export function StockPage() {
   async function lookAgain(numbers: Numbers, error: StaffRefusal) {
     const products = [...new Set(Object.values(numbers).map(({ product }) => product))];
     const now = await client.query({ ...ask("stock.of", { products }), staleTime: 0 });
-    const others = now.filter(
-      ({ variant, onShelf }) => variant in numbers && numbers[variant]?.from !== onShelf,
-    );
-    if (!others.length) return { problem: error.message };
-    form.change("numbers", {
-      ...numbers,
-      ...Object.fromEntries(
-        others.flatMap(({ variant, onShelf }) => {
-          const typed = numbers[variant];
-          return typed ? [[variant, { ...typed, from: onShelf }] as const] : [];
-        }),
-      ),
+    const others = now.filter(({ variant, revision, onShelf }) => {
+      const typed = numbers[variant];
+      return typed && (typed.revision !== revision || typed.from !== onShelf);
     });
+    if (!others.length) return { problem: error.message };
+    const next = { ...numbers };
+    for (const { variant, revision, onShelf } of others) {
+      const typed = numbers[variant];
+      if (typed?.revision !== revision) delete next[variant];
+      else next[variant] = { ...typed, from: onShelf };
+    }
+    form.change("numbers", next);
     return {
       mistakes: Object.fromEntries(
         others.map(({ variant, onShelf }) => [

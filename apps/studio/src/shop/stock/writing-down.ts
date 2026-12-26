@@ -6,8 +6,7 @@ export const works = ["count", "receive", "damaged", "lost", "sold"] as const;
 export type Work = (typeof works)[number];
 
 /** What somebody typed for a variant. */
-export interface Typed {
-  readonly product: string;
+export interface Typed extends Pick<Stock, "product" | "revision"> {
   /** What was on the shelf when they began. Only the difference counts. */
   readonly from: number | null;
   /** Empty while they are still typing. */
@@ -21,9 +20,9 @@ export type Numbers = Readonly<Record<string, Typed>>;
 /** Whatever is sent meanwhile, the number that somebody saw first stays. */
 export const typeUnits = (
   before: Typed | undefined,
-  { product, onShelf }: Pick<Stock, "product" | "onShelf">,
+  { product, revision, onShelf }: Pick<Stock, "product" | "revision" | "onShelf">,
   typed: Pick<Typed, "units" | "isEndless">,
-): Typed => ({ product, from: before ? before.from : onShelf, ...typed });
+): Typed => ({ product, revision, from: onShelf, ...before, ...typed });
 
 /** Leaves out what isn't filled in, and what is as it was. For something new, "none" says something too. */
 export const saidIn = (
@@ -62,9 +61,10 @@ export function questionsOf(
         ask: "stock.count",
         input: {
           ...named,
-          changes: some.map(([variant, { product, from, units, isEndless }]) => ({
+          changes: some.map(([variant, { product, revision, from, units, isEndless }]) => ({
             product,
             variant,
+            revision,
             from,
             to: isEndless ? null : units,
           })),

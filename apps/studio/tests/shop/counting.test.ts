@@ -10,8 +10,8 @@ import {
   type Counts,
 } from "../../src/shop/stock/counting.ts";
 
-const small = { product: "jumper", variant: "S", onShelf: 2, isCounted: true };
-const medium = { product: "jumper", variant: "M", onShelf: 2, isCounted: true };
+const small = { product: "jumper", variant: "S", onShelf: 2, revision: 1, isCounted: true };
+const medium = { product: "jumper", variant: "M", onShelf: 2, revision: 1, isCounted: true };
 const none: Counts = new Map();
 const steps = (counts: Counts) =>
   changesIn(counts).map(({ variant, from, to }) => [variant, from, to]);
@@ -58,6 +58,8 @@ it("asks to count again only what was sent while a batch was refused", () => {
   const [first, second] = batchesOf(counts);
   expect(first?.changes).toHaveLength(100);
   // The first hundred are saved, and the last thing was sent down to one.
-  const now = counts.keys().map((variant) => ({ variant, onShelf: variant === "100" ? 1 : 0 }));
+  const now = counts
+    .keys()
+    .map((variant) => ({ variant, revision: 1, onShelf: variant === "100" ? 1 : 0 }));
   expect([...soldMeanwhile(second!, [...now])]).toEqual(["100"]);
 });

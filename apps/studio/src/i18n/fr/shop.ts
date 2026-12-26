@@ -71,8 +71,7 @@ export const shop: typeof english = {
     promised_one: "Un de ceux-ci est vendu et pas encore envoyé.",
     promised_other: "{{count}} de ceux-ci sont vendus et pas encore envoyés.",
     history: "Historique",
-    again:
-      "Certains ont été envoyés pendant que vous comptiez. Regardez le nombre et comptez à nouveau.",
+    again: "Le stock a changé pendant le comptage. Vérifiez le nouveau nombre et recomptez.",
   },
   product: {
     needsPrice: "Ceci n'a pas encore de prix. Quelqu'un qui peut changer les prix doit l'écrire.",

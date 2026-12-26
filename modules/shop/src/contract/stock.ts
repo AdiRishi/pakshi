@@ -21,6 +21,8 @@ const Standing = Schema.Struct({
   isOnSale: Schema.Boolean,
   /** Whether staff have ever said how many there are. Until then nobody can buy it. */
   isCounted: Schema.Boolean,
+  /** Increases only when staff count this variant, including a switch to unlimited stock. */
+  revision: Schema.Int,
   /**
    * How many somebody would count there now, with those that are promised. Below zero if staff have sent
    * more than they said there were.
@@ -71,7 +73,7 @@ export const stock = contract("stock", {
       reads: true,
     }),
     count: operation({
-      says: "Says how many are on the shelf. `from` is the number that the person saw, and only the difference counts, so nothing is lost when somebody buys or sends one in the meantime. `null` is something that never runs out. It is refused with `condition` if fewer than none would be there.",
+      says: "Says how many are on the shelf. `from` is the number that the person saw, and only the difference counts, so nothing is lost when somebody buys or sends one in the meantime. `null` is something that never runs out. It is refused with `condition` if someone counted this variant since that revision or fewer than none would be there.",
       input: {
         once,
         note,
@@ -80,6 +82,8 @@ export const stock = contract("stock", {
             /** A variant that isn't published yet belongs to it from then on. */
             product: Schema.String,
             variant: Schema.String,
+            /** The revision read with `from`, or zero for a new variant. */
+            revision: Schema.Int,
             from: Units,
             to: Schema.NullOr(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
           }),
