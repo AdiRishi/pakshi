@@ -4,7 +4,7 @@ import { noFiles } from "@repo/files/pretend";
 import { attentionModule } from "@repo/kernel";
 import type { attention, jobs } from "@repo/kernel/contract";
 import type { OperationsOf } from "@repo/module/contract";
-import { Bucket, defineEmail, Site } from "@repo/module/runtime";
+import { Bucket, defineEmail, Site, type Visitor } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -158,7 +158,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
     /** `site.system.email.send`, from a visitor's request or from the event or job that `run` names. */
     send: (
       { to, subject = "Hello", text = "See you soon.", ...more }: Asks,
-      from: { run?: string; extension?: string } = {},
+      from: { run?: string; extension?: string; browser?: Visitor } = {},
     ) => {
       const nothing = { replyTo: null, unsubscribe: null, once: null, secret: false };
       const input = { to, subject, text, ...nothing, ...more };

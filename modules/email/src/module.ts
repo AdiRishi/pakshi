@@ -23,6 +23,7 @@ import type { Delivery } from "./delivery/delivery.ts";
 import { deliver, deliverJob, ShownEmail } from "./delivery/jobs.ts";
 import { standing } from "./delivery/standing.ts";
 import { Email } from "./email.ts";
+import { countVisitorEmail } from "./sending/limits.ts";
 import { migrations } from "./tables.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { withAddresses } from "./writing/addresses.ts";
@@ -56,6 +57,7 @@ const send = Effect.fnUntraced(function* ({
   ...asked
 }: InputOf<typeof email, "send">) {
   const { extension } = yield* Call;
+  yield* countVisitorEmail;
   yield* (yield* Email).send({
     ...asked,
     parts: [{ text: withAddresses(text.replaceAll("\r\n", "\n").trim()) }],

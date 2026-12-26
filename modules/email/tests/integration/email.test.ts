@@ -22,6 +22,21 @@ it("sends an email with a name of its own once, also when ten calls ask together
   expect(await site.emails()).toHaveLength(2);
 });
 
+it("limits a visitor across addresses without blocking a neighbour or a job", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-04T09:00:00Z") });
+  const site = await openSite();
+  const browser = { guest: "mira", session: null, preview: null, address: "192.0.2.10" };
+  const send = (guest: string, to: string) => site.send({ to }, { browser: { ...browser, guest } });
+  for (let i = 0; i < 5; i++)
+    expect(await send("mira", `reader${i}@home.example`)).toEqual({ ok: null });
+  expect(await send("mira", "sixth@home.example")).toMatchObject({ refused: { code: "too_many" } });
+  expect(await send("jon", "jon@home.example")).toEqual({ ok: null });
+  expect(await site.send({ to: "news@home.example" }, { run: "newsletter" })).toEqual({ ok: null });
+  expect(await site.emails()).toHaveLength(7);
+  vi.advanceTimersByTime(600_000);
+  expect(await send("mira", "sixth@home.example")).toEqual({ ok: null });
+});
+
 it("doesn't repeat the emails of a job that runs again", async () => {
   const site = await openSite();
   const job = async (run: string) => {
