@@ -108,8 +108,8 @@ export async function openLogin(token: string) {
 export const endLogin = (id: string) => site.data.logins.delete(id, { forever: true });
 
 export async function listComputers() {
-  const { items } = await site.data.logins.mine.list({ orderBy: { usedAt: "desc" }, limit: 100 });
-  return items.filter(({ usedAt }) => !isOver(usedAt));
+  const logins = await site.data.logins.mine.all({ orderBy: { usedAt: "desc" } });
+  return logins.filter(({ usedAt }) => !isOver(usedAt));
 }
 
 /** The visitor ends the login of one of their own computers. */

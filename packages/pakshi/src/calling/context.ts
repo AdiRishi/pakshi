@@ -63,6 +63,11 @@ const contexts = /* @__PURE__ */ new AsyncLocalStorage<Context>();
 
 export const runIn = <Result>(context: Context, work: () => Result) => contexts.run(context, work);
 
+/** The same work for this request, also if somebody only starts it once the request has moved on. */
+export const forThisRequest = <Args extends readonly unknown[], Result>(
+  work: (...args: Args) => Result,
+) => AsyncLocalStorage.bind(work);
+
 /** For the log, which can also be asked outside of a request. */
 export const currentWork = () => contexts.getStore()?.work;
 

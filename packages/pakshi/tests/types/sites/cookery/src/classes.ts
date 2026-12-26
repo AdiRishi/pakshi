@@ -6,12 +6,12 @@ import { z } from "zod";
 import { site } from "./site";
 
 export const listClasses = createServerFn().handler(async () => {
-  const { items } = await site.data.classes.list({
+  const classes = await site.data.classes.all({
     where: { starts: { gt: site.now() } },
     orderBy: { starts: "asc" },
   });
   return Promise.all(
-    items.map(async (item) => ({
+    classes.map(async (item) => ({
       ...item,
       left: await site.data.bookings.left({ classId: item.id }),
     })),
@@ -22,7 +22,7 @@ export const bookClass = createServerFn({ method: "POST" })
   .validator(z.object({ classId: z.string() }))
   .handler(async ({ data: { classId } }) => {
     const { email } = await site.accounts.require();
-    const cookery = await site.data.classes.get(classId);
+    const cookery = await site.data.classes.get({ id: classId });
     if (!cookery) throw notFound();
     try {
       const { url } = await site.payments.start({

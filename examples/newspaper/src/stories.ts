@@ -1,5 +1,4 @@
-import { notFound } from "@tanstack/react-router";
-import { type RecordOf, refused } from "pakshi";
+import type { RecordOf } from "pakshi";
 
 import { formatDay, formatTime } from "./dates";
 import { readChosen, shownIn, translate, writtenIn } from "./editions";
@@ -12,7 +11,7 @@ export type Story = RecordOf<typeof site.data.stories>;
 const newestFirst = { language: "fr", orderBy: { publishedAt: "desc" } } as const;
 
 export const readStories = (language: Language, ids: readonly string[]) =>
-  site.data.stories.list({ language, where: { id: { in: ids } }, limit: 100 });
+  site.data.stories.all({ language, where: { id: { in: ids } } });
 
 /** What a list shows of a story. Its text stays on the server. */
 export function toTeaser(story: Story, edition: Language) {
@@ -39,11 +38,7 @@ interface Page {
 }
 
 async function toPage(page: Promise<Page>, edition: Language) {
-  const { items, nextCursor } = await page.catch((error) => {
-    // Anybody can write a cursor into the address.
-    if (refused(error, "invalid")) throw notFound();
-    throw error;
-  });
+  const { items, nextCursor } = await page;
   const stories = await translate(items, edition, readStories);
   return { stories: stories.map((story) => toTeaser(story, edition)), older: nextCursor };
 }

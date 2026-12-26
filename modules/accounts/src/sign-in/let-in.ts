@@ -3,7 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { tellCreated } from "../people/create.ts";
-import { type AccountRow, describeRow } from "../people/rows.ts";
+import { type AccountRow, changedTo, describeRow } from "../people/rows.ts";
 
 /** Tells the site about the first time that somebody signs in. */
 const tellJoined = Effect.fnUntraced(function* (account: AccountRow) {
@@ -16,17 +16,18 @@ const tellJoined = Effect.fnUntraced(function* (account: AccountRow) {
  */
 export const letIn = Effect.fnUntraced(function* (person: AccountRow, language: string | null) {
   const { sql, batch } = yield* Database;
-  const account: AccountRow = {
+  const account = yield* changedTo(person, {
     ...person,
     // Better Auth writes an empty one for somebody new.
     name: person.name || null,
     language: person.language ?? language,
     may_sign_in: true,
     joined_at: person.joined_at ?? (yield* Clock.currentTimeMillis),
-  };
+  });
   yield* batch([
     sql`UPDATE accounts SET email_proven = 1, may_sign_in = 1, unfinished_since = NULL,
-      name = ${account.name}, language = ${account.language}, joined_at = ${account.joined_at}
+      name = ${account.name}, language = ${account.language}, joined_at = ${account.joined_at},
+      updated_at = ${account.updated_at}, version = ${account.version}
       WHERE id = ${account.id}`,
     ...(person.may_sign_in ? [] : yield* tellCreated(account)),
     ...(person.joined_at === null ? yield* tellJoined(account) : []),

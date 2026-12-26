@@ -98,7 +98,7 @@ interface FixedProps {
 }
 
 /** A value among the others that nobody can change here. */
-export const Fixed = ({ label, why, children }: FixedProps) => (
+const Fixed = ({ label, why, children }: FixedProps) => (
   <div className="grid gap-1.5">
     <p className="font-medium">{label}</p>
     <div className="bg-wash rounded-lg px-3 py-2">{children}</div>
@@ -252,12 +252,12 @@ function AddressEdit({ value, onChange, ...props }: EditProps<"address">) {
 
 /** What every field here takes: its name, its help, what is wrong with it, and who else changed it. */
 export function useOwn({ name, field, path }: Pick<EditProps, "name" | "field" | "path">) {
-  const { takeTheirs } = useEditing();
+  const { takeTheirs, canWait = false } = useEditing();
   return {
     label: nameOf(name, field),
     ...("help" in field && field.help !== undefined && { hint: field.help }),
     error: useProblem(path),
-    isRequired: isNeeded(field),
+    isRequired: isNeeded(field) && !canWait,
     onTakeTheirs: takeTheirs?.(path),
   };
 }

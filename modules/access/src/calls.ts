@@ -1,11 +1,20 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { labelOf, permissionToSee, type SiteDefinition } from "@repo/definition";
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, mayDo, Refusal, type Staff, staffRefusal } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  mayDo,
+  Refusal,
+  rowsOf,
+  type Staff,
+  staffRefusal,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
+import type { Fragment } from "effect/sql/Statement";
 
 import { type access, Grant } from "./contract/index.ts";
 import { insertGrants, withNews } from "./grants.ts";
@@ -53,9 +62,11 @@ const noAccount = (id: string) =>
     says: forStaff.said("accountGone"),
   });
 
-const checkAccount = Effect.fnUntraced(function* (id: string) {
-  const [found] = yield* (yield* Accounts).exists(id);
-  if (!found) return yield* noAccount(id);
+const checkAccount = Effect.fnUntraced(function* (id: string, seen: string | undefined) {
+  const version = yield* (yield* Accounts).versionOf(id);
+  if (version === null) return yield* noAccount(id);
+  if (seen !== undefined && seen !== version)
+    return yield* staffRefusal("condition", forStaff.said("accountChanged"));
 });
 
 /** Somebody could open it with an account of their own, so it takes what Studio asks of them. */
@@ -74,7 +85,7 @@ const checkSees = Effect.fnUntraced(function* (
 });
 
 export const give = Effect.fnUntraced(function* (gift: Input<"give">) {
-  const { accountId, opens } = gift;
+  const { accountId, version, opens } = gift;
   const items = yield* itemsOf(opens);
   const until = gift.until && new Date(gift.until.$date);
   if (until && !(until.getTime() > (yield* Clock.currentTimeMillis)))
@@ -84,7 +95,7 @@ export const give = Effect.fnUntraced(function* (gift: Input<"give">) {
       says: forStaff.said("dayPassed"),
       fields: ["until"],
     });
-  yield* checkAccount(accountId);
+  yield* checkAccount(accountId, version);
   const { staff, release } = yield* Call;
   if (staff) yield* checkSees(staff, release.definition, items);
   const source = { accountId, kind: "gift", id: staff ? "staff" : "site" } as const;
@@ -92,15 +103,41 @@ export const give = Effect.fnUntraced(function* (gift: Input<"give">) {
   yield* Effect.all(yield* withNews(accountId, change));
 });
 
-export const end = Effect.fnUntraced(function* ({ accountId, opens }: Input<"end">) {
-  const items = yield* itemsOf(opens);
-  yield* checkAccount(accountId);
+const readKinds = rowsOf(Schema.Struct({ kind: Grant.fields.because }));
+
+/** Says to staff why there is nothing to end, so that nobody believes that somebody lost it. */
+const checkGiven = Effect.fnUntraced(function* (
+  accountId: string,
+  items: readonly Item[],
+  isNamed: Fragment,
+) {
   const { sql } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
+  const [given] = yield* sql`SELECT 1 FROM access_grants
+    WHERE account_id = ${accountId} AND kind = 'gift' AND ${isNamed} AND ${openAt(sql, now)} LIMIT 1`;
+  if (given) return;
+  const open = yield* readKinds(sql`SELECT kind FROM access_grants
+    WHERE account_id = ${accountId} AND ${openAt(sql, now)} AND EXISTS (
+      SELECT 1 FROM json_each(${JSON.stringify(items)}) WHERE value ->> 'collection' = collection
+        AND (value ->> 'entry' = ${all} OR entry IN (value ->> 'entry', ${all})))`);
+  const why = !open.length
+    ? "neverGiven"
+    : open.some(({ kind }) => kind === "gift")
+      ? "hasEverything"
+      : "paidFor";
+  return yield* staffRefusal("condition", forStaff.said(why));
+});
+
+export const end = Effect.fnUntraced(function* ({ accountId, version, opens }: Input<"end">) {
+  const items = yield* itemsOf(opens);
+  yield* checkAccount(accountId, version);
+  const { sql } = yield* Database;
+  const isNamed = sql`EXISTS (SELECT 1 FROM json_each(${JSON.stringify(items)})
+    WHERE value ->> 'collection' = collection AND value ->> 'entry' IN (entry, ${all}))`;
+  if ((yield* Call).staff) yield* checkGiven(accountId, items, isNamed);
   const change = sql`UPDATE access_grants
     SET closes_at = ${yield* Clock.currentTimeMillis}, closes_because = 'removed', ended = 1
-    WHERE account_id = ${accountId} AND kind = 'gift' AND ended = 0 AND EXISTS (
-      SELECT 1 FROM json_each(${JSON.stringify(items)})
-      WHERE value ->> 'collection' = collection AND value ->> 'entry' IN (entry, ${all}))`;
+    WHERE account_id = ${accountId} AND kind = 'gift' AND ended = 0 AND ${isNamed}`;
   yield* Effect.all(yield* withNews(accountId, change));
 });
 

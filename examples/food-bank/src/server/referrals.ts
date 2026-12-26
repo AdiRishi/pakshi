@@ -89,12 +89,12 @@ async function checkVisits(id: string, { phone, day }: Pick<Family, "phone" | "d
 }
 
 export async function listSent(partnerId: string) {
-  const sent = site.data.referrals.all({
+  const sent = await site.data.referrals.all({
     where: { partnerId },
     orderBy: { day: "desc" },
     withPrivate: true,
   });
-  return Array.fromAsync(sent, ({ id, name, day, by, status, answer }) => ({
+  return sent.map(({ id, name, day, by, status, answer }) => ({
     id,
     name,
     day,

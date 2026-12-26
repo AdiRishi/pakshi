@@ -12,20 +12,18 @@ const planned = ["To pack", "Packed", ...outcomes] as const;
 
 /** Volunteers reach only what is planned for today, whatever ID they ask for. */
 async function findToday(id: string) {
-  const referral = await site.data.referrals.get(id, { withPrivate: true });
+  const referral = await site.data.referrals.get({ id }, { withPrivate: true });
   if (referral?.day !== site.today() || !planned.some((status) => status === referral.status))
     throw notFound();
   return referral;
 }
 
 export async function listToday() {
-  const items = await Array.fromAsync(
-    site.data.referrals.all({
-      where: { day: site.today(), status: { in: [...planned] } },
-      withPrivate: true,
-    }),
-  );
-  return items
+  const parcels = await site.data.referrals.all({
+    where: { day: site.today(), status: { in: [...planned] } },
+    withPrivate: true,
+  });
+  return parcels
     .map(({ id, name, by, status, adults, children }) => ({
       id,
       name,
@@ -37,12 +35,12 @@ export async function listToday() {
 }
 
 export async function listVan(van: Van) {
-  const { items } = await site.data.referrals.list({
+  const drops = await site.data.referrals.all({
     where: { day: site.today(), by: van, status: { in: [...planned] } },
     orderBy: { postcode: "asc" },
     withPrivate: true,
   });
-  return items.map(({ id, name, phone, address, postcode, note, status }) => ({
+  return drops.map(({ id, name, phone, address, postcode, note, status }) => ({
     id,
     name,
     phone,

@@ -27,5 +27,7 @@ export class Accounts extends Context.Service<
     readonly canSignIn: (id: string) => Effect.Effect<boolean, SqlError, Call>;
     /** A query that finds a row while this person exists, for a `guard` or `WHERE EXISTS`. */
     readonly exists: (id: string) => Statement<object>;
+    /** Another one after each change of what staff see of them, or `null` if they are gone. */
+    readonly versionOf: (id: string) => Effect.Effect<string | null, SqlError>;
   }
 >()("@repo/accounts/Accounts") {}

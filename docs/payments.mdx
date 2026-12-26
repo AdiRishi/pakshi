@@ -68,12 +68,12 @@ import { z } from "zod";
 import { site } from "./site";
 
 export const listClasses = createServerFn().handler(async () => {
-  const { items } = await site.data.classes.list({
+  const classes = await site.data.classes.all({
     where: { starts: { gt: site.now() } },
     orderBy: { starts: "asc" },
   });
   return Promise.all(
-    items.map(async ({ id, title, price }) => ({
+    classes.map(async ({ id, title, price }) => ({
       id,
       title,
       price: price.text,
@@ -87,7 +87,7 @@ const booking = z.object({ classId: z.string(), email: z.email().toLowerCase(), 
 export const bookClass = createServerFn({ method: "POST" })
   .validator(booking)
   .handler(async ({ data }) => {
-    const cookery = await site.data.classes.get(data.classId);
+    const cookery = await site.data.classes.get({ id: data.classId });
     if (!cookery || cookery.starts <= site.now()) throw notFound();
     let url;
     try {
@@ -112,7 +112,7 @@ import { site } from "../site";
 
 site.on("payment.paid", async ({ created }) => {
   for (const { classId, email, link } of created.bookings) {
-    const cookery = await site.data.classes.get(classId);
+    const cookery = await site.data.classes.get({ id: classId });
     await site.email.send({
       to: email,
       subject: `See you at ${cookery?.title ?? "your class"}`,
@@ -190,7 +190,7 @@ site.on("payment.refunded", async ({ removed }) => {
       orderBy: { createdAt: "asc" },
       limit: 1,
     });
-    const cookery = await site.data.classes.get(classId);
+    const cookery = await site.data.classes.get({ id: classId });
     for (const { id, email } of items) {
       if (!cookery) continue;
       await site.email.send({
@@ -211,7 +211,7 @@ The deposit `creates` the record. The rest is a bill `for` it. Its `url` works i
 
 ```ts
 async function askForTheRest(bookingId: string) {
-  const found = await site.data.bookings.get(bookingId);
+  const found = await site.data.bookings.get({ id: bookingId });
   if (!found) return;
   const { url } = await site.payments.start({
     title: "The rest for your class",
@@ -372,11 +372,11 @@ await school.data.courses.create({
   name: "Raga",
   price: { GBP: money(49, "GBP"), INR: money(4999, "INR") },
 });
-const { items } = await school.data.courses.list({
+const [cheapest] = await school.data.courses.all({
   currency: "INR",
   orderBy: { price: "asc" },
 });
-items[0]?.price; // money(4999, "INR")
+cheapest?.price; // money(4999, "INR")
 ```
 
 - **A read gives one amount,** in the `currency` that it asks for. Staff fill in every currency in Studio, and a write without one of them is refused.

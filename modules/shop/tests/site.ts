@@ -142,6 +142,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
           canSignIn: () => Effect.succeed(true),
           findByEmail: () => Effect.succeed(null),
           exists: () => sql<object>`SELECT 1`,
+          versionOf: () => Effect.succeed("1"),
         }),
       );
     }),

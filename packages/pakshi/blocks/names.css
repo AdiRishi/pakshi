@@ -1,0 +1,10 @@
+/*
+ * The names that blocks read from a site, in the spelling of shadcn/ui. A site that lacks one gets the
+ * colour of the text around the block, mixed with nothing. The build writes them into each block's CSS.
+ */
+@theme inline reference {
+  --color-border: var(--border, color-mix(in oklab, currentColor 18%, transparent));
+  --color-input: var(--input, color-mix(in oklab, currentColor 48%, transparent));
+  --color-muted: var(--muted, color-mix(in oklab, currentColor 7%, transparent));
+  --radius-lg: var(--radius, 0.5rem);
+}

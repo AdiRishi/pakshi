@@ -174,6 +174,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
           canSignIn: () => Effect.succeed(true),
           findByEmail: (email) => Effect.succeed(email.split("@")[0] ?? null),
           exists: () => sql<object>`SELECT 1`,
+          versionOf: () => Effect.succeed("1"),
         }),
       );
     }),

@@ -32,12 +32,10 @@ export async function findNewRuntimes() {
 
 /** The versions that were given to all projects, the last one first. */
 export async function listReleased() {
-  const { items } = await site.data.runtimes.list({
+  return await site.data.runtimes.all({
     where: { releasedAt: { not: null } },
     orderBy: { releasedAt: "desc" },
-    limit: 100,
   });
-  return items;
 }
 
 /** Why a project can't get a version with the release that is live, or `null`. */

@@ -38,7 +38,11 @@ it("sells the last seats once, and finds a booking by its link", async () => {
     expect(tries.filter((one) => one === "full")).toHaveLength(7);
     expect(await site.data.seats.left({ evening })).toBe(0);
 
-    const { items } = await site.data.seats.list({ where: { evening }, withPrivate: true });
+    const { items } = await site.data.seats.list({
+      where: { evening },
+      withPrivate: true,
+      limit: 10,
+    });
     const [first, second] = items;
     if (!first || !second) throw new Error("Five bookings were saved.");
     expect(first.link.url).toBe(`https://site.test/seats/${first.link.token}`);

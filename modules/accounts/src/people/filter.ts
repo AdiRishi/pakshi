@@ -13,7 +13,7 @@ import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
-import { accountFields } from "../fields/kinds.ts";
+import { accountFields, type AccountFields } from "../fields/kinds.ts";
 
 /** What every person has, in a column of its own. */
 const columns = new Map<string, FieldDefinition>([
@@ -22,6 +22,21 @@ const columns = new Map<string, FieldDefinition>([
   ["name", { kind: "text", optional: true }],
   ["phone", { kind: "text", optional: true }],
   ["language", { kind: "text", optional: true }],
+]);
+
+/** What staff can also ask for, and the site has other words for. */
+const forStaff = new Map<string, FieldDefinition>([
+  ["hasAccount", { kind: "boolean" }],
+  ["createdAt", { kind: "datetime" }],
+]);
+/** Better Auth keeps times as texts, which SQLite takes for larger than any number. */
+const millisOf = (column: string) =>
+  `CAST(round(unixepoch(${column}, 'subsec') * 1000) AS INTEGER)`;
+export const createdAt = millisOf("created_at");
+export const changedAt = millisOf("updated_at");
+const sqlNames = new Map([
+  ["hasAccount", "may_sign_in"],
+  ["createdAt", createdAt],
 ]);
 
 /** The value of a field as this release reads it: with the default for an older account. */
@@ -33,20 +48,21 @@ function valueOf(name: string, field: FieldDefinition, bind: (value: Scalar) => 
   return `coalesce(${value}, ${bind(isScalar ? fallback : JSON.stringify(fallback))})`;
 }
 
-/** Reads the `where` of the site as a condition, and refuses what would match by accident. */
-export const filterAccounts = Effect.fnUntraced(function* (where: Where) {
+/** The site's own fields that a list can be narrowed by. They all fit into a line of it. */
+export const comparable = (fields: AccountFields): AccountFields =>
+  Object.fromEntries(Object.entries(fields).filter(([, field]) => isComparable(field)));
+
+/** Reads a `where` as a condition, and refuses what would match by accident. */
+export const filterAccounts = Effect.fnUntraced(function* (where: Where, asks: "site" | "staff") {
   const { sql } = yield* Database;
-  const own = new Map(
-    Object.entries(accountFields((yield* Call).release.definition)).filter(([, field]) =>
-      isComparable(field),
-    ),
-  );
-  const fieldOf = (name: string) => columns.get(name) ?? own.get(name);
-  const names = [...own.keys(), ...columns.keys()];
+  const own = new Map(Object.entries(comparable(accountFields((yield* Call).release.definition))));
+  const others = new Map([...columns, ...(asks === "staff" ? forStaff : [])]);
+  const fieldOf = (name: string) => others.get(name) ?? own.get(name);
+  const names = [...own.keys(), ...others.keys()];
   const tests = yield* Effect.fromResult(readTests({ name: "accounts", names, fieldOf }, where));
   const { text, values } = boundFilter(tests, (name, bind) => {
     const field = own.get(name);
-    return field ? valueOf(name, field, bind) : name;
+    return field ? valueOf(name, field, bind) : (sqlNames.get(name) ?? name);
   });
   return sql.unsafe<object>(text, values);
 });

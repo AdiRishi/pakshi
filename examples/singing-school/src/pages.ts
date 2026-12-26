@@ -77,8 +77,8 @@ const listNames = async () => {
   const account = await site.accounts.current();
   if (!account) return [];
   const [{ items: bookings }, { items: lessons }] = await Promise.all([
-    site.data.bookings.mine.list({ orderBy: { createdAt: "desc" } }),
-    site.data.lessons.mine.list({ orderBy: { createdAt: "desc" } }),
+    site.data.bookings.mine.list({ orderBy: { createdAt: "desc" }, limit: 25 }),
+    site.data.lessons.mine.list({ orderBy: { createdAt: "desc" }, limit: 25 }),
   ]);
   const names = [...bookings, ...lessons].map(({ who }) => who);
   return [...new Set(account.name ? [account.name, ...names] : names)];
@@ -165,12 +165,12 @@ export const openRoom = createServerFn()
   .validator(z.object({ payment: z.string().optional() }))
   .handler(async ({ data }) => {
     const { name } = await site.accounts.require();
-    const ahead = { where: { starts: { gt: site.now() } }, limit: 100 } as const;
-    const [bookings, lessons, courses, { items: progress }, membership] = await Promise.all([
-      site.data.bookings.mine.list({ ...ahead, include: { class: true } }),
-      site.data.lessons.mine.list(ahead),
+    const ahead = { where: { starts: { gt: site.now() } } } as const;
+    const [bookings, lessons, courses, progress, membership] = await Promise.all([
+      site.data.bookings.mine.all({ ...ahead, include: { class: true } }),
+      site.data.lessons.mine.all(ahead),
       listOpenCourses(),
-      site.data.progress.mine.list({ orderBy: { updatedAt: "desc" }, limit: 100 }),
+      site.data.progress.mine.all({ orderBy: { updatedAt: "desc" } }),
       showMembership(),
     ]);
     return {
@@ -178,12 +178,12 @@ export const openRoom = createServerFn()
       waitsFor: await readWaitingPayment(data.payment),
       membership,
       visits: [
-        ...bookings.items.map((booking) => ({
+        ...bookings.map((booking) => ({
           kind: "class" as const,
           title: booking.class?.title ?? "Group class",
           ...booking,
         })),
-        ...lessons.items.map((lesson) => ({
+        ...lessons.map((lesson) => ({
           kind: "lesson" as const,
           title: "A lesson alone",
           ...lesson,

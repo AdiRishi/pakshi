@@ -145,7 +145,7 @@ site.action("bookings", "move", {
   input: { classId: field.reference({ to: "classes", label: "To which class?" }) },
   async run({ record, input }) {
     await site.data.bookings.update(record.id, input);
-    const to = await site.data.classes.get(input.classId);
+    const to = await site.data.classes.get({ id: input.classId });
     await site.email.send({
       to: record.email,
       subject: "Your class has changed",
@@ -215,13 +215,12 @@ site.report("next-classes", {
     income: field.money({ currency: "GBP" }),
   },
   async rows() {
-    const { items } = await site.data.classes.list({
+    const classes = await site.data.classes.all({
       where: { starts: { gt: site.now() } },
       orderBy: { starts: "asc" },
-      limit: 50,
     });
     return Promise.all(
-      items.map(async ({ id, title, starts, price }) => {
+      classes.map(async ({ id, title, starts, price }) => {
         const booked = await site.data.bookings.count({ where: { classId: id } });
         const left = await site.data.bookings.left({ classId: id });
         return { title, starts, booked, left, income: money.times(price, booked) };

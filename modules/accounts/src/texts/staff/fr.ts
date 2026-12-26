@@ -31,6 +31,8 @@ export const fr = translation<typeof en>()({
   "person.gone": "Cette fiche n'existe plus.",
   "person.nameless": "Indiquez au moins un nom, une adresse e-mail ou un numéro de téléphone.",
   "person.noAccount": "Cette personne n'a pas encore de compte.",
+  "person.noAmounts":
+    "Votre rôle ne montre pas les montants, donc vous ne pouvez pas chercher avec l'un d'eux.",
   "person.opensMore":
     "Cette personne a quelque chose dans {things} que votre rôle ne montre pas. Demandez à quelqu'un qui peut le voir.",
   "person.noEmail":
