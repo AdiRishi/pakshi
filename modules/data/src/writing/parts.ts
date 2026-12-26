@@ -1,5 +1,6 @@
 import { Database, Refusal, type RuleBroken } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
 import { orRefuse, refuseIf } from "../refusals.ts";
@@ -11,8 +12,12 @@ interface Check {
   readonly refusal: Refusal;
   readonly broken: Statement<object>;
 }
+/** The same for what a single query can't tell. */
+interface Look {
+  readonly look: Effect.Effect<void, Refusal | SqlError, Database>;
+}
 /** One thing that a change does, or something that must be true at this point of it. */
-export type Part = Statement<object> | Check;
+export type Part = Statement<object> | Check | Look;
 
 export const toPart = Effect.map(Database, ({ sql }) => ({ text, values = [], refusal }: Step) => {
   const statement = sql.unsafe<object>(text, values);
@@ -39,13 +44,14 @@ export const carryOut = Effect.fnUntraced(
     const { batch } = yield* Database;
     let writes: Statement<object>[] = [];
     for (const part of parts) {
-      if (!("refusal" in part)) {
+      if (!("refusal" in part || "look" in part)) {
         writes.push(part);
         continue;
       }
       if (writes.length) yield* batch(writes);
       writes = [];
-      if ((yield* part.broken).length) return yield* part.refusal;
+      if ("look" in part) yield* part.look;
+      else if ((yield* part.broken).length) return yield* part.refusal;
     }
     if (writes.length) yield* batch(writes);
   },
@@ -55,5 +61,8 @@ export const carryOut = Effect.fnUntraced(
 /** The same for a batch of another module, which reads a refusal out of the rule that broke. */
 export const asStatements = Effect.fnUntraced(function* (parts: readonly Part[]) {
   const refuse = yield* refuseIf;
-  return parts.map((part) => ("refusal" in part ? refuse(part.refusal, part.broken) : part));
+  return parts.map((part) => {
+    if ("look" in part) throw new Error("A batch of statements can't look at a record first.");
+    return "refusal" in part ? refuse(part.refusal, part.broken) : part;
+  });
 });
