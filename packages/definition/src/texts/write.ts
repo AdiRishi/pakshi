@@ -1,4 +1,5 @@
 import { moneyText } from "../values/currencies.ts";
+import { languageName } from "../values/languages.ts";
 import type { Reader, Said, Sentence, Value } from "./said.ts";
 import { sentenceFor, type Text, type TextFile } from "./text.ts";
 
@@ -99,13 +100,11 @@ function writeValue(value: Value, reader: Reader): string {
     const styles = { dateStyle: "long", timeStyle: "short", timeZone } as const;
     return new Intl.DateTimeFormat(locale, styles).format(moment);
   }
-  if ("languages" in value) {
-    const names = new Intl.DisplayNames(locale, { type: "language" });
+  if ("languages" in value)
     return listOf(
-      value.languages.map((one) => names.of(one) ?? one),
+      value.languages.map((one) => languageName(one, locale)),
       locale,
     );
-  }
   const each = (all: readonly Said[]) => all.map((one) => write(one, reader));
   if ("all" in value) return listOf(each(value.all), locale);
   if ("oneOf" in value) return listOf(each(value.oneOf), locale, "disjunction");
