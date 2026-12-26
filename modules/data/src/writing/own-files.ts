@@ -1,11 +1,13 @@
 import { inside, namedFiles, problemAt, refuseProblems, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Database } from "@repo/module/runtime";
+import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
+
+const readFiles = rowsOf(Schema.Struct({ file: Schema.String }));
 
 /**
  * Refuses a file that only somebody else has. The ID of a private file is in its address, so a
@@ -20,7 +22,7 @@ export const refuseForeignFiles = Effect.fnUntraced(function* (
 ) {
   const named = namedFiles(values).filter((id) => !uploads.has(id));
   if (!named.length) return;
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const users = yield* (yield* Files).usersOf(named);
   const own = new Set(
     users.flatMap(({ file, owner }) =>
@@ -31,20 +33,13 @@ export const refuseForeignFiles = Effect.fnUntraced(function* (
   const owned = [...(yield* (yield* Collections).all).values()].filter(
     ({ name, definition }) => definition.owned && records.has(name),
   );
-  const found = yield* batch(
-    owned.map(({ name, table }) => {
-      const uses = (records.get(name) ?? []).map(({ file, owner }) => [
-        file,
-        owner.id.split("/")[0],
-      ]);
-      return sql.unsafe<{ file: string }>(
-        `SELECT u.value ->> 0 AS file FROM json_each(?) u JOIN ${identifier(table)} e
-          ON e.id = u.value ->> 1 WHERE e.account_id = ? AND e.deleted_at IS NULL`,
-        [JSON.stringify(uses), accountId],
-      );
-    }),
-  ).pipe(Effect.catchTag("RuleBroken", Effect.die));
-  for (const { file } of found.flat()) own.add(file);
+  for (const { name, table } of owned) {
+    const uses = (records.get(name) ?? []).map(({ file, owner }) => [file, owner.id.split("/")[0]]);
+    const theirs = yield* readFiles(sql`SELECT u.value ->> 0 AS file
+      FROM json_each(${JSON.stringify(uses)}) u JOIN ${sql(table)} e ON e.id = u.value ->> 1
+      WHERE e.account_id = ${accountId} AND e.deleted_at IS NULL`);
+    for (const { file } of theirs) own.add(file);
+  }
 
   const problems = [...collection.fields.values()].flatMap(({ name, field, key }) =>
     namedFiles({ [key]: values[key] ?? null }).some((id) => named.includes(id) && !own.has(id))

@@ -1,18 +1,28 @@
 import { Published } from "@repo/data";
 import type { SiteDefinition } from "@repo/definition";
 import { call } from "@repo/module/contract";
-import { Call, Database, hash, Jobs, storedDefinitions } from "@repo/module/runtime";
-import * as Arr from "effect/Array";
+import {
+  Call,
+  Database,
+  hash,
+  Jobs,
+  rowsOf,
+  storedDefinitions,
+  transaction,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { learn } from "./learn.ts";
-import { SearchIndex } from "./search-index.ts";
 import { howItIsMade, update } from "./update.ts";
-import { putOnList, selectNames, type Waiting } from "./waiting.ts";
+import { putOnList, Waiting } from "./waiting.ts";
 
 /** Does a part of what is waiting, and leaves the rest to the next one. */
 export const workJob = call("search.work", { input: {}, output: Schema.Void });
+
+const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+const readMade = rowsOf(Schema.Struct({ what: Schema.String }));
+const readWaiting = rowsOf(Waiting);
 
 /** Names what the index depends on, apart from the content. */
 const madeForThis = Effect.fnUntraced(function* ({
@@ -20,8 +30,8 @@ const madeForThis = Effect.fnUntraced(function* ({
   languages,
   collections,
 }: SiteDefinition) {
-  const { sql } = (yield* SearchIndex).passages;
-  const [index] = yield* sql<{ id: string }>`SELECT id FROM this_index`;
+  const { sql } = yield* Database;
+  const [index] = yield* readIds(sql`SELECT id FROM this_index`);
   const searched = Object.entries(search).map(([name, fields]) => [
     name,
     fields,
@@ -35,22 +45,33 @@ const madeForThis = Effect.fnUntraced(function* ({
  * answers until it is replaced, and the model doesn't read a passage again that stays the same.
  */
 const listEverything = Effect.fnUntraced(function* (searched: readonly string[], madeFor: string) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const { names } = yield* Published;
-  const published = yield* Effect.forEach(searched, names);
-  const known = yield* (yield* SearchIndex).passages.sql<{ collection: string; id: string }>`
-    SELECT DISTINCT collection, entry AS id FROM passages`;
-  yield* batch([
-    ...published.map((entries) => putOnList(sql, entries)),
-    ...Arr.chunksOf(known, 10_000).map((some) => putOnList(sql, selectNames(sql, some))),
-    sql`DELETE FROM pakshi_search_made_for`,
-    sql`INSERT INTO pakshi_search_made_for VALUES (${madeFor})`,
-  ]);
+  for (const collection of searched) yield* putOnList(sql, yield* names(collection));
+  yield* putOnList(sql, sql`SELECT DISTINCT collection, entry AS id FROM passages`);
+  yield* sql`DELETE FROM pakshi_search_made_for`;
+  yield* sql`INSERT INTO pakshi_search_made_for VALUES (${madeFor})`;
+});
+
+/** Crosses entries off the list, and says how many of them were still on it. */
+const crossOff = Effect.fnUntraced(function* (some: readonly Waiting[], madeFor: string) {
+  const { sql } = yield* Database;
+  const done = yield* sql`DELETE FROM pakshi_search_waiting WHERE number IN
+    (SELECT value FROM json_each(${JSON.stringify(some.map(({ number }) => number))}))
+    RETURNING number`;
+  // Another release can have gone live and been done with these before this one wrote them.
+  const [made] = yield* readMade(sql`SELECT what FROM pakshi_search_made_for`);
+  if (made?.what !== madeFor)
+    yield* putOnList(
+      sql,
+      sql`SELECT value ->> 'collection' AS collection, value ->> 'id' AS id
+        FROM json_each(${JSON.stringify(some)})`,
+    );
+  return done.length;
 });
 
 /** `false` if another job was faster with some of them, which then goes on. */
 const updateSome = Effect.fnUntraced(function* (some: readonly Waiting[], madeFor: string) {
-  const { sql, batch } = yield* Database;
   yield* Effect.forEach(
     Map.groupBy(some, ({ collection }) => collection),
     ([collection, entries]) =>
@@ -60,18 +81,7 @@ const updateSome = Effect.fnUntraced(function* (some: readonly Waiting[], madeFo
       ),
     { discard: true },
   );
-  const [done] = yield* batch([
-    sql`DELETE FROM pakshi_search_waiting WHERE number IN
-      (SELECT value FROM json_each(${JSON.stringify(some.map(({ number }) => number))}))
-      RETURNING number`,
-    // Another release can have gone live and been done with these before this one wrote them.
-    putOnList(
-      sql,
-      sql`${selectNames(sql, some)}
-        WHERE NOT EXISTS (SELECT 1 FROM pakshi_search_made_for WHERE what = ${madeFor})`,
-    ),
-  ]);
-  return done.length === some.length;
+  return (yield* transaction(crossOff(some, madeFor))) === some.length;
 });
 
 /** A long talk is thousands of passages, and all of these are in memory together. */
@@ -83,16 +93,14 @@ const entriesAtOnce = 50;
  * the same time become one, and what a job leaves behind when it dies is still on the lists.
  */
 const doNextPart = Effect.fnUntraced(function* (searched: readonly string[], madeFor: string) {
-  const { sql, batch } = yield* Database;
-  const [[made], waiting] = yield* batch([
-    sql<{ what: string }>`SELECT what FROM pakshi_search_made_for`,
-    sql<Waiting>`SELECT number, collection, entry AS id FROM pakshi_search_waiting
-      ORDER BY number DESC LIMIT ${entriesAtOnce}`,
-  ]);
+  const { sql } = yield* Database;
+  const [made] = yield* readMade(sql`SELECT what FROM pakshi_search_made_for`);
   if (made?.what !== madeFor) {
-    yield* listEverything(searched, madeFor);
+    yield* transaction(listEverything(searched, madeFor));
     return true;
   }
+  const waiting = yield* readWaiting(sql`SELECT number, collection, entry AS id
+    FROM pakshi_search_waiting ORDER BY number DESC LIMIT ${entriesAtOnce}`);
   if (!(yield* updateSome(waiting, madeFor))) return false;
   return waiting.length === entriesAtOnce || (yield* learn());
 });

@@ -29,6 +29,8 @@ export const findSeats = createServerFn().handler((): string => {
 });
 export const findMine = createServerFn().handler(async () => {
   const [one, other] = [site.data.home.get(), site.data.home.get()];
+  // Both have their answer by now, and the function goes on with the first.
+  await new Promise((done) => setTimeout(done, 50));
   return [await one, await other].length;
 });
 export const book = createServerFn({ method: "POST" })

@@ -1,8 +1,9 @@
 import { CurrentAccount } from "@repo/accounts";
 import { describeValue, type Scalar, toScalar } from "@repo/fields";
-import { Call, Database, Refusal } from "@repo/module/runtime";
+import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { comparable } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
@@ -10,9 +11,12 @@ import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent } from "../schema/layout.ts";
 import { capacitiesOf, isDuring, mostAt } from "./rules.ts";
 
+/** Nobody knows the most where a reference is empty. */
+const readRoom = rowsOf(Schema.Struct({ room: Schema.NullOr(Schema.Finite) }));
+
 /** How much one more record may take. */
 export const left = Effect.fnUntraced(function* (input: DataInput<"data.left">) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const collections = yield* (yield* Collections).all;
   const collection = yield* findCollection(input.collection);
   const { name, definition } = collection;
@@ -92,12 +96,9 @@ export const left = Effect.fnUntraced(function* (input: DataInput<"data.left">) 
         WHERE ${[...there, ...tests].map((test) => `(${test})`).join(" AND ")})`;
     const values = [now, mine, ...wanted.map((field) => place.get(field) ?? null)];
     if (!rule.during)
-      return sql.unsafe<{ room: number }>(
-        `${from} SELECT ${most} - ${taken([])} AS room FROM p`,
-        values,
-      );
+      return sql.unsafe<object>(`${from} SELECT ${most} - ${taken([])} AS room FROM p`, values);
     const [starts, ends] = rule.during;
-    return sql.unsafe<{ room: number }>(
+    return sql.unsafe<object>(
       `${from}, moments AS (SELECT ${asked(starts)} AS at FROM p
           UNION SELECT ${value(starts, "e")} FROM p, ${table} e
           WHERE ${[...there, `${value(starts, "e")} > ${asked(starts)}`, `${value(starts, "e")} < ${asked(ends)}`].map((test) => `(${test})`).join(" AND ")})
@@ -105,7 +106,9 @@ export const left = Effect.fnUntraced(function* (input: DataInput<"data.left">) 
       values,
     );
   });
-  const rooms = (yield* batch(questions)).map((rows) => Math.max(0, rows[0]?.room ?? 0));
+  const rooms = yield* Effect.forEach(questions, (question) =>
+    Effect.map(readRoom(question), ([row]) => Math.max(0, row?.room ?? 0)),
+  );
   if (rooms.includes(0)) return 0;
   // One rule can count lessons and another the people in them. A record says how many people it
   // brings, so that is the number that helps, once every rule has room for one more.
