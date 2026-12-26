@@ -19,6 +19,7 @@ export const en = {
   "did.shop.step_back": "Took order {thing} one step back",
   "did.shop.take_back": "Took things of order {thing} back",
   "did.shop.take_back_and_refund": "Took things of order {thing} back and refunded them",
+  "find.orders": "Orders",
   "home.count": "Stock to count",
   "home.countWhy": "Nobody can buy these until you say how many there are.",
   "home.noDelivery": "Nobody can buy yet",

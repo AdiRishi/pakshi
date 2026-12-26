@@ -38,11 +38,10 @@ const matching = Effect.fnUntraced(function* (search: string) {
   ]);
 });
 
-export const searchPayments = Effect.fnUntraced(function* ({
-  search,
-  show,
-  cursor,
-}: StaffInput<"money.payments">) {
+export const searchPayments = Effect.fnUntraced(function* (
+  { search, show, cursor }: StaffInput<"money.payments">,
+  most = pageSize,
+) {
   const { sql, payments } = yield* Books;
   // Each of them but the first has an index of its own, so these are the words of that index.
   const shown = {
@@ -53,7 +52,7 @@ export const searchPayments = Effect.fnUntraced(function* ({
   };
   const { items, nextCursor } = yield* payments.page(
     sql`${shown[show]} AND ${yield* matching(search)}`,
-    pageSize,
+    most,
     cursor,
   );
   return { items: yield* paymentLines(items), nextCursor };

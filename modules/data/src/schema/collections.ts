@@ -1,4 +1,4 @@
-import type { FieldDefinition, SiteDefinition } from "@repo/definition";
+import type { CollectionDefinition, FieldDefinition, SiteDefinition } from "@repo/definition";
 import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -29,7 +29,8 @@ export const openCollections = (
     ]),
   );
 
-const isForStaff = (field: FieldDefinition) => !("staff" in field && field.staff === "hidden");
+const isForStaff = (one: FieldDefinition | CollectionDefinition) =>
+  !("staff" in one && one.staff === "hidden");
 
 /** A collection as Studio may know it: without the fields that the site hides from staff. */
 function withoutHidden(collection: Collection): ShownCollection {
@@ -58,8 +59,8 @@ export class Collections extends Context.Service<
     readonly all: Effect.Effect<SiteCollections, SqlError, Call>;
     /**
      * The same for what a person on the staff reads: an answer to Studio, or an email to them. A
-     * field with `staff: "hidden"` isn't in them, so no list, title, filter, search, download or
-     * email can bring its values. Nothing else takes these.
+     * collection or a field with `staff: "hidden"` isn't in them, so no list, title, filter, search,
+     * choice, download or email can bring what it holds. Nothing else takes these.
      */
     readonly forStaff: Effect.Effect<ShownCollections, SqlError, Call>;
   }
@@ -91,7 +92,9 @@ export class Collections extends Context.Service<
           const opened = shown.get(release.number);
           if (opened) return opened;
           const collections = new Map(
-            [...(yield* all)].map(([name, collection]) => [name, withoutHidden(collection)]),
+            [...(yield* all)].flatMap(([name, collection]) =>
+              isForStaff(collection.definition) ? [[name, withoutHidden(collection)]] : [],
+            ),
           );
           shown.set(release.number, collections);
           return collections;

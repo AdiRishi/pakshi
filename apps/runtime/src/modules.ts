@@ -11,6 +11,7 @@ import {
   activityModule,
   allBackupRules,
   attentionModule,
+  findModule,
   jobsModule,
   limitsModule,
   releasesModule,
@@ -18,7 +19,7 @@ import {
   whenLiveOf,
 } from "@repo/kernel";
 import type { Database, Events, Jobs, Module, Site, Studio, WorkersAi } from "@repo/module/runtime";
-import type { Providers } from "@repo/payments";
+import type { Books, Providers } from "@repo/payments";
 import { paymentsModule } from "@repo/payments/runtime";
 import { searchModule, type SearchIndex } from "@repo/search/runtime";
 import { shopModule } from "@repo/shop/runtime";
@@ -28,6 +29,7 @@ import { transcriptsModule } from "@repo/transcripts/runtime";
 import { findProvider } from "./providers.ts";
 
 type Services =
+  | Books
   | Accounts
   | CurrentAccount
   | Database
@@ -62,7 +64,11 @@ const parts: readonly Module<Services>[] = [
 ];
 
 /** Everything that Pakshi can do, in the order in which their tables are made. */
-export const modules: readonly Module<Services>[] = [...parts, attentionModule(parts)];
+export const modules: readonly Module<Services>[] = [
+  ...parts,
+  attentionModule(parts),
+  findModule(parts),
+];
 
 export const backupRules = allBackupRules(modules);
 

@@ -1,12 +1,16 @@
 /** For whoever runs modules: the kernel, the Runtime and the module that lets staff in. */
 export type { FailedWork } from "./attention/attention.ts";
-export { AttentionItem } from "./attention/item.ts";
+export { AttentionItem, WaitingItem } from "./attention/item.ts";
+export { Place } from "./attention/place.ts";
 export { activityAt } from "./activity/logs.ts";
-export { LoggedChange } from "./activity/write.ts";
+export { type Besides, LoggedChange } from "./activity/write.ts";
 export { type KeptValue, LoggedValue, type Logging } from "./activity/thing.ts";
-export { isReading, loggingOf, staffNeedsOf } from "./calls/contract.ts";
+export { isReading, loggingOf, manyOf, staffNeedsOf } from "./calls/contract.ts";
 export { answering, dispatcherOf, type AnyCalls, type Answer } from "./calls/dispatch.ts";
 export { messageReader } from "./calls/message.ts";
+export type { Choose } from "./lists/choosing.ts";
+export { inOrder } from "./lists/page.ts";
+export { type Many, ManyAsked, ManyDone, mostChosen } from "./lists/selection.ts";
 export { migrate, MigrationFailed } from "./database/migrations.ts";
 export { runHandler } from "./events.ts";
 export { JobMessage, type JobQueue, sweepAfter } from "./jobs/jobs.ts";

@@ -2,6 +2,7 @@ import * as Schema from "effect/Schema";
 
 import type { Logging } from "../activity/thing.ts";
 import type { StaffNeeds } from "../calls/contract.ts";
+import type { Many } from "../lists/selection.ts";
 
 /**
  * Who may ask for an operation. The business may ask for each of them, so it doesn't stand here: that
@@ -30,6 +31,8 @@ export interface AboutOperation {
   readonly waits: boolean;
   /** What the activity log keeps of it, if staff ask. */
   readonly logging: Logging;
+  /** Staff can also do it to many at once. */
+  readonly many?: Many;
 }
 
 /** One thing that a module does, for the site's code, for Studio and for agents. */
@@ -56,6 +59,7 @@ export const operation = <
   waits = false,
   log = reads ? "never" : "change",
   thing,
+  many,
 }: {
   readonly says: string;
   readonly input: Input;
@@ -68,6 +72,8 @@ export const operation = <
   readonly log?: Logging["log"];
   /** Who knows what it changes: a name in `things` of `defineModule`. */
   readonly thing?: string;
+  /** Without it, only to one at a time. */
+  readonly many?: Many;
 }): Operation<Input, Output, Staff> => ({
   says,
   input: Schema.Struct(input),
@@ -76,6 +82,7 @@ export const operation = <
   reads,
   waits,
   logging: { log, ...(thing !== undefined && { thing }) },
+  ...(many && { many }),
 });
 
 /** An operation whose values need no services to be read or written. */

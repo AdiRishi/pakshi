@@ -10,6 +10,7 @@ import {
 } from "@repo/email/runtime";
 import { activityModule } from "@repo/kernel";
 import type { Answer } from "@repo/module/host";
+import { codeFrom } from "@repo/testing/authenticator";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -25,7 +26,6 @@ import {
   staffLayer,
   staffModule,
 } from "../src/runtime.ts";
-import { codeFrom } from "./authenticator.ts";
 import { shopModule } from "./shop.ts";
 
 export const password = "correct horse battery";

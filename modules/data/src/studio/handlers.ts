@@ -29,7 +29,6 @@ import {
   unscheduleEntry,
   versionsOfEntry,
 } from "./entries/save.ts";
-import { countWaiting } from "./records/count-waiting.ts";
 import { exportRecords } from "./records/export.ts";
 import { listRecords } from "./records/list.ts";
 import { openRecord } from "./records/open.ts";
@@ -77,11 +76,6 @@ export const staffHandlers = DataStaffCalls.toLayer(
       "records.change": handle(changeRecord),
       "records.delete": handle(deleteRecord),
       "records.bring_back": handle(bringBackRecord),
-      "records.count_waiting": handle(() =>
-        Effect.map(countWaiting(), (all) =>
-          all.map(({ collection, count }) => ({ collection: collection.name, count })),
-        ),
-      ),
       "records.export": handle(exportRecords),
       "records.choices": handle(choicesForRecords),
       "records.run_action": handle(runOnRecord),

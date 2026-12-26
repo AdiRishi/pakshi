@@ -254,8 +254,11 @@ it("gives each entry its own address, and the one that a file names to that entr
   await folder.write("gales/harbour.png", pixel);
   expect(await run("news", "gales", "--publish")).toMatchObject({ published: { length: 60 } });
   const ofNews = { kind: "collection", collection: "news", id: "news" };
-  const wanted = { staff: null, kinds: [], search: "", from: null, until: null, cursor: null };
-  const { items } = await staff.call("activity.list", { ...wanted, thing: ofNews });
+  const { items } = await staff.call("activity.list", {
+    thing: ofNews,
+    search: null,
+    cursor: null,
+  });
   expect(items[0]).toMatchObject({
     says: "Imported into News",
     by: { name: "Import" },

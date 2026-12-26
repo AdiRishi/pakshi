@@ -3,6 +3,7 @@ import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { call, calls } from "@repo/module/contract";
 import {
+  choosing,
   inModule,
   type Database,
   type Events,
@@ -18,6 +19,8 @@ import * as Schema from "effect/Schema";
 import { left } from "./capacity/left.ts";
 import { DataCalls } from "./contract/index.ts";
 import { DataStaffCalls } from "./contract/staff.ts";
+import { EntriesAsked } from "./contract/staff/content.ts";
+import { RecordsAsked } from "./contract/staff/records.ts";
 import { emit } from "./emit.ts";
 import { notify, notifyJob } from "./forms/notify.ts";
 import { questionsOf } from "./forms/questions.ts";
@@ -32,8 +35,11 @@ import { Collections } from "./schema/collections.ts";
 import { leavesBehind } from "./schema/left-behind.ts";
 import { prepare } from "./schema/prepare.ts";
 import { dataMigrations } from "./schema/tables.ts";
-import { dataAttention, explainDataJob } from "./studio/attention.ts";
+import { dataAttention, explainDataJob, findWaiting } from "./studio/attention.ts";
+import { chooseEntries } from "./studio/entries/list.ts";
+import { findCollections } from "./studio/finds.ts";
 import { staffHandlers } from "./studio/handlers.ts";
+import { chooseRecords } from "./studio/records/list.ts";
 import { collectionThing, entryThing, reportThing, recordsThing } from "./studio/thing.ts";
 import { tidy } from "./tidy.ts";
 import { Records } from "./writing/records.ts";
@@ -43,7 +49,7 @@ const tidyJob = call("data.tidy", { input: {}, output: Schema.Void });
 const DataJobs = calls(publishJob, notifyJob, tidyJob);
 
 /** Content, singles, records and forms: everything in `data` of a site. */
-export const dataModule: Module<Database | Collections | Files | Site> = {
+export const dataModule: Module<Accounts | Database | Collections | Files | Site> = {
   id: "data",
   migrations: dataMigrations,
   backup: { without: ["pakshi_previews"] },
@@ -52,6 +58,12 @@ export const dataModule: Module<Database | Collections | Files | Site> = {
   jobs: DataJobs,
   prepare,
   leavesBehind,
+  finds: findCollections,
+  chooses: {
+    "records.list": choosing(RecordsAsked, chooseRecords),
+    "content.list": choosing(EntriesAsked, chooseEntries),
+  },
+  waits: findWaiting,
   attention: dataAttention,
   explainJob: explainDataJob,
   things: {

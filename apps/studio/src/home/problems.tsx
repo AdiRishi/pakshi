@@ -4,8 +4,9 @@ import { Link } from "@tanstack/react-router";
 
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
+import { linkToPlace } from "../shell/places.ts";
 import { useSite } from "../shell/site.ts";
-import { attentionQuery, keyOf, linkOf, type Item } from "./attention.ts";
+import { attentionQuery, keyOf, type Item } from "./attention.ts";
 import { words } from "./words.ts";
 
 /** What went wrong, with what somebody can do about it. */
@@ -26,7 +27,7 @@ function Problem({ problem }: { problem: Item }) {
   const site = useSite();
   const client = useQueryClient();
   const { title, detail, failedJobs } = problem;
-  const link = linkOf(problem, site);
+  const link = problem.opens && linkToPlace(problem.opens, site);
   const showAgain = () => client.invalidateQueries({ queryKey: attentionQuery.queryKey });
 
   const actions: Action[] = [];

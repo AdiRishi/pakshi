@@ -1,21 +1,26 @@
 import { expect, it } from "vitest";
 
-import { askAsSite, onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import { askAsSite, listing, onSite, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+
+const site = siteOf({
+  collections: {
+    enquiries: {
+      made: "form",
+      label: "Enquiries",
+      fields: { reason: { kind: "text", staff: "hidden" }, town: { kind: "text" } },
+    },
+    // It has no text of its own, so it is called what it points at.
+    answers: { made: "content", fields: { about: { kind: "reference", to: "enquiries" } } },
+    clients: { made: "records", staff: "hidden", fields: { name: { kind: "text" } } },
+    visits: {
+      made: "records",
+      fields: { client: { kind: "reference", to: "clients" }, day: { kind: "date" } },
+    },
+  },
+});
 
 it("names nothing after a text that the site hides from staff", async () => {
-  await openSite(
-    siteOf({
-      collections: {
-        enquiries: {
-          made: "form",
-          label: "Enquiries",
-          fields: { reason: { kind: "text", staff: "hidden" }, town: { kind: "text" } },
-        },
-        // It has no text of its own, so it is called what it points at.
-        answers: { made: "content", fields: { about: { kind: "reference", to: "enquiries" } } },
-      },
-    }),
-  );
+  await openSite(site);
   const olga = await openAsOwner();
   const body = new FormData();
   body.set("pakshi.opened", String(Date.now() - 60_000));
@@ -58,6 +63,7 @@ it("names nothing after a text that the site hides from staff", async () => {
     passedSecondStep: false,
     id: "olga",
     name: "Olga",
+    press: "1",
     button: "Sort",
   };
   const values = { reason: "The landlord again", town: "York" };
@@ -68,16 +74,44 @@ it("names nothing after a text that the site hides from staff", async () => {
   );
   expect(await written.json()).toMatchObject({ ok: [{ reason: "The landlord again" }] });
   const log = await olga.call("activity.list", {
-    staff: null,
-    kinds: [],
     thing: { kind: "entry", collection: "enquiries", id },
-    search: "",
-    from: null,
-    until: null,
+    search: null,
     cursor: null,
   });
   expect(log.items).toMatchObject([
     { says: 'Changed York, with the button "Sort"', changes: [{ before: "Leeds", after: "York" }] },
   ]);
   expect(JSON.stringify([sent, home, versions, log])).not.toContain("landlord");
+});
+
+it("names nothing after a collection that the site hides from staff", async () => {
+  await openSite(site);
+  const olga = await openAsOwner();
+  await askAsSite(
+    "data.write",
+    {
+      changes: [
+        { change: "create", collection: "clients", id: "a", values: { name: "Asha Rao" } },
+        {
+          change: "create",
+          collection: "visits",
+          id: "v",
+          values: { client: "a", day: "2027-03-01" },
+        },
+      ].map((change) => ({ ...change, mine: false })),
+    },
+    null,
+  );
+  const visits = await olga.call("records.list", {
+    collection: "visits",
+    show: "all",
+    ...listing,
+  });
+  expect(visits.items.map(({ title }) => title)).toEqual(["Mon, Mar 1, 2027"]);
+  const found = await olga.call("find.everything", { words: "asha" });
+  expect(found.flatMap(({ items }) => items)).toEqual([]);
+  await expect(olga.call("find.everything", { words: " a " })).rejects.toMatchObject({
+    code: "invalid",
+  });
+  expect(JSON.stringify(visits)).not.toContain("Asha");
 });

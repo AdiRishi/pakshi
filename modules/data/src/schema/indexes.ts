@@ -54,7 +54,9 @@ export function indexesOf(collection: Collection): readonly Index[] {
     rule.during ? rule.during.map((moment) => [...placeFields(rule), moment]) : [placeFields(rule)],
   );
   const wanted = [
-    make(content ? ["language", ...newest] : newest),
+    content
+      ? make(["language", ...newest])
+      : make(newest, "deleted_at IS NULL AND held_until IS NULL"),
     ...indexes.map((names) =>
       make([...(content ? ["language"] : []), ...names.map(value), ...newest]),
     ),

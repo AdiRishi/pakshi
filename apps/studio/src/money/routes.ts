@@ -1,11 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
 import { createRoute } from "@tanstack/react-router";
 import { Banknote } from "lucide-react";
 
 import { readView } from "../listing/view.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
-import { alertsQuery } from "./data.ts";
+import { useWaiting } from "../shell/waiting.ts";
 
 const root = createRoute({
   getParentRoute: () => shellRoute,
@@ -18,7 +17,7 @@ const root = createRoute({
         label: t("menu.payments"),
         icon: Banknote,
         link: { to: "/payments" },
-        useWaiting: () => useQuery(alertsQuery).data?.length ?? 0,
+        useWaiting: () => useWaiting("payments") ?? 0,
       },
     ],
   },

@@ -1,4 +1,4 @@
-import { Database } from "@repo/module/runtime";
+import { checkLimit, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { filterOf } from "../conditions/sql.ts";
@@ -7,7 +7,7 @@ import type { DataInput } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { include } from "./include.ts";
-import { checkLimit, readPage } from "./page.ts";
+import { readPageOf } from "./page.ts";
 import { present } from "./present.ts";
 import { columnsOf } from "./rows.ts";
 import { scopeOf, type Asked } from "./scope.ts";
@@ -32,7 +32,7 @@ const conditionsOf = Effect.fnUntraced(function* (
 export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) {
   const { mine, orderBy, cursor, withPrivate, language } = input;
   const collection = yield* findCollection(input.collection);
-  const { rows, nextCursor } = yield* readPage({
+  const { rows, nextCursor } = yield* readPageOf({
     collection,
     columns: columnsOf(collection, "e", false),
     wanted: yield* conditionsOf(collection, input),

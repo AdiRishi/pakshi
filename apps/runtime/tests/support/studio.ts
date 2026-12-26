@@ -51,16 +51,17 @@ export const onSite = (path: string, init?: RequestInit) =>
 
 /** A browser that keeps its cookies, with Studio open. */
 export function openStudio() {
-  let cookies: string[] = [];
+  const jar = new Map<string, string>();
+  const cookies = () => [...jar.values()].join("; ");
   const get = (path: string, from = studioAddress) =>
     exports.default.fetch(
-      new Request(from + path, { headers: { Cookie: cookies.join("; ") }, redirect: "manual" }),
+      new Request(from + path, { headers: { Cookie: cookies() }, redirect: "manual" }),
     );
   const keep = (response: Response) => {
-    cookies = [
-      ...cookies,
-      ...response.headers.getSetCookie().map((cookie) => cookie.split(";")[0] ?? ""),
-    ];
+    for (const cookie of response.headers.getSetCookie()) {
+      const [pair = ""] = cookie.split(";");
+      jar.set(pair.slice(0, pair.indexOf("=")), pair);
+    }
     return response;
   };
   const send = async (path: string, init: RequestInit) =>
@@ -71,7 +72,7 @@ export function openStudio() {
           headers: {
             ...Object.fromEntries(new Headers(init.headers)),
             Origin: studioAddress,
-            Cookie: cookies.join("; "),
+            Cookie: cookies(),
           },
         }),
       ),

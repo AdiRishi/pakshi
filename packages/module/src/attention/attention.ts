@@ -6,7 +6,7 @@ import type { SqlError } from "effect/sql/SqlError";
 
 import type { Call } from "../calls/call.ts";
 import type { Database } from "../database/database.ts";
-import type { AttentionItem } from "./item.ts";
+import type { AttentionItem, WaitingItem } from "./item.ts";
 
 /** Something for the people who can do something about it. */
 export type Noticed = Omit<AttentionItem, "title" | "detail"> & {
@@ -23,6 +23,25 @@ export type FindAttention<Services> = Effect.Effect<
   SqlError,
   Services | Database | Call
 >;
+
+/** What waits for whoever has `needs`, with how much of it. */
+export type Waiting = Omit<WaitingItem, "title" | "detail"> &
+  Pick<Noticed, "needs" | "title" | "detail"> & {
+    /** The module's own `attention` names each of them, so Home doesn't count them as well. */
+    readonly isNamed?: true;
+  };
+
+/**
+ * What waits in a module, for whoever asks. Studio asks it every minute for the numbers in its menu,
+ * so it only counts, to `mostCounted` at most, and only what `mayDo` lets this person do something
+ * about.
+ */
+export type FindWaiting<Services> = Effect.Effect<
+  readonly Waiting[],
+  SqlError,
+  Services | Database | Call
+>;
+export const mostCounted = 100;
 
 /** How a module explains a job of its own that failed, to somebody who doesn't write code. */
 export interface FailedWork {

@@ -255,9 +255,11 @@ it("opens what somebody clicks while their search is still on its way", async ()
 
 it("offers nobody new while Find can't ask for the people", async () => {
   const page = await openStudio();
-  await page.route("**/staff/call", (route) =>
-    route.request().postData()?.includes("accounts.list") ? route.abort() : route.continue(),
-  );
+  await page.route("**/staff/call", async (route) => {
+    if (!route.request().postData()?.includes("find.everything")) return route.continue();
+    const people = { label: "People", hasFailed: true, items: [] };
+    return route.fulfill({ json: { ok: [people] } });
+  });
   await page.getByRole("button", { name: /^Find/u }).click();
   await page.keyboard.type("Priya");
   await expect(page.getByText("Pakshi couldn't look in People.")).toBeVisible();

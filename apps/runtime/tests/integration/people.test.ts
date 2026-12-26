@@ -111,6 +111,7 @@ it("lets only the staff that a field names change it, also through a button of t
     passedSecondStep: false,
     id: "hal",
     name: "Hal",
+    press: "1",
     button: "Make them a teacher",
   } as const;
   const answer = await askAsSite("accounts.update", { id, changes: { role: "Leader" } }, helper);

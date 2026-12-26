@@ -1,6 +1,6 @@
 import { type Fields, labelOf, permissionOn, type Where } from "@repo/definition";
 import type { Said } from "@repo/definition/texts";
-import { Call, Database, type ExplainJob, type Noticed } from "@repo/module/runtime";
+import { Call, Database, type ExplainJob, type Noticed, type Waiting } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
@@ -18,19 +18,15 @@ import { countWaiting } from "./records/count-waiting.ts";
 const most = 10;
 
 /** The records that the site says staff have to look at. */
-const waiting = Effect.map(countWaiting(), (all) =>
-  all.map(({ collection: { name, definition }, count, newest }): Noticed => {
-    const { todo: where = {} } = definition;
-    const reason = optionIn(definition.fields, where);
+export const findWaiting = Effect.map(countWaiting(), (all) =>
+  all.map(({ collection: { name, definition }, ...counted }): Waiting => {
+    const reason = optionIn(definition.fields, definition.todo ?? {});
     return {
+      ...counted,
       needs: permissionOn(name, "edit"),
-      section: "waiting",
       title: labelOf(name, definition),
       ...(reason !== undefined && { detail: reason }),
-      count,
-      at: newest,
-      by: null,
-      opens: { place: "collection", collection: name, show: "all", where },
+      opens: { place: "collection", collection: name, isWaiting: true },
     };
   }),
 );
@@ -211,7 +207,7 @@ const whyStopped = ({ publish_problem }: Changed) =>
   });
 
 export const dataAttention = Effect.map(
-  Effect.all([needed, waiting, arrived, entries], { concurrency: 4 }),
+  Effect.all([needed, arrived, entries], { concurrency: 4 }),
   (all) => all.flat(),
 );
 

@@ -3,19 +3,21 @@ import type { AccountsStaffCalls } from "@repo/accounts/contract";
 import type { ImportCalls } from "@repo/data/contract/importing";
 import type { DataStaffCalls } from "@repo/data/contract/staff";
 import type { FileStaffCalls } from "@repo/files/contract";
-import type { activity, AttentionCalls } from "@repo/kernel/contract";
+import type { activity, AttentionCalls, find } from "@repo/kernel/contract";
 import type { CallsOf, OperationsOf, StaffOperationsOf } from "@repo/module/contract";
 import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
 import type { ShopStaffCalls } from "@repo/shop/contract/staff";
-import type { own, signIn, team } from "@repo/staff/contract";
+import type { own, signIn, team, views } from "@repo/staff/contract";
 import type { transcripts } from "@repo/transcripts/contract";
 
 /** Every module with calls for staff has its contract here. */
 export type StaffCall =
   | StaffOperationsOf<typeof own>
   | StaffOperationsOf<typeof team>
+  | StaffOperationsOf<typeof views>
   | CallsOf<typeof AttentionCalls>
   | StaffOperationsOf<typeof activity>
+  | StaffOperationsOf<typeof find>
   | CallsOf<typeof DataStaffCalls>
   | CallsOf<typeof AccountsStaffCalls>
   | StaffOperationsOf<typeof access>

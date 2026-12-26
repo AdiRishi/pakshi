@@ -13,6 +13,7 @@ const answers = {
     record.name === "Nobody"
       ? { refused: full }
       : { message: `${record.name} comes on ${input.day}, says ${staff.name}.` },
+  "action:rooms.give-back": () => ({ message: null }),
   "action:visits.tell": ({ record }) => ({ message: `Told the desk: ${record.concern}` }),
   "action:enquiries.invite": ({ record }) =>
     record.name === "Nobody" ? { refused: full } : { message: "Invited." },

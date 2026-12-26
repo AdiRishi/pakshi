@@ -90,6 +90,8 @@ interface Deed {
   readonly thing: Thing | null;
   /** For a line that several requests write together. */
   readonly id?: string;
+  /** What somebody does to many at once has a line for each, and this is the same for all. */
+  readonly together?: string | undefined;
 }
 
 /** The statement that writes one line, if it isn't there yet, and the ID of that line. */
@@ -98,6 +100,7 @@ export const lineFor = Effect.fnUntraced(function* ({
   did,
   thing,
   id = crypto.randomUUID(),
+  together,
 }: Deed) {
   const { sql } = yield* Database;
   const { staff, pressedBy } = yield* Call;
@@ -119,18 +122,25 @@ export const lineFor = Effect.fnUntraced(function* ({
     note: thing?.note ?? null,
     changes: "[]",
     has_failed: 0,
+    together: together ?? null,
   })} ON CONFLICT (id) DO NOTHING`;
   return { id, statement };
 });
 
-interface Asked<Services> extends Logging, Pick<Deed, "operation" | "did"> {
+/** What one of many at once needs around it. */
+export interface Besides extends Pick<Deed, "together"> {
+  /** Saved together with the change, like the line itself. */
+  readonly marks?: readonly Statement<object>[];
+}
+
+interface Asked<Services> extends Logging, Besides, Pick<Deed, "operation" | "did"> {
   readonly input: Json;
   /** The readers of all modules. */
   readonly things: { readonly [name: string]: ReadThing<Services> };
 }
 
 type Found = Effect.Success<ReturnType<ReadThing<never>>>;
-const isSeveral = (found: Found): found is readonly (Thing | null)[] => Array.isArray(found);
+export const isSeveral = (found: Found): found is readonly (Thing | null)[] => Array.isArray(found);
 
 /**
  * Does what a member of staff asks, and writes a line about each thing that it is about. The lines are
@@ -139,7 +149,7 @@ const isSeveral = (found: Found): found is readonly (Thing | null)[] => Array.is
  * go through `Database.batch` can still be there without a line, if something fails right after it.
  */
 export const withLine = <Services, R>(
-  { operation, did, input, log, thing: name, things }: Asked<Services>,
+  { operation, did, input, log, thing: name, things, together, marks = [] }: Asked<Services>,
   work: Effect.Effect<Answer, never, R>,
 ): Effect.Effect<Answer, never, R | Services | Call | Database> => {
   if (log === "never") return work;
@@ -155,10 +165,9 @@ export const withLine = <Services, R>(
   return Effect.gen(function* () {
     const before = yield* look();
     const lines = yield* Effect.forEach(before, (thing) =>
-      lineFor({ operation, did: thing?.did ?? did, thing }),
+      lineFor({ operation, did: thing?.did ?? did, thing, together }),
     );
-    const statements = lines.map(({ statement }) => statement);
-    const pending = alongside(statements);
+    const pending = alongside([...lines.map(({ statement }) => statement), ...marks]);
     const answer = yield* work.pipe(Effect.provideService(Pending, pending));
     const hasFailed = !("ok" in answer);
     if (hasFailed && !pending.isSaved()) return answer;

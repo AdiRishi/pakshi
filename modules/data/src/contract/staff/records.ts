@@ -1,10 +1,13 @@
-import { call } from "@repo/module/contract";
+import { call, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-import { acting, choosing, listing, nextCursor, Time, Titles, Values } from "./shared.ts";
+import { acting, choosing, listing, Time, Titles, Values } from "./shared.ts";
 
 const reading = { can: { collection: "read" } } as const;
 const editing = { can: { collection: "edit" } } as const;
+
+/** All that `records.list` finds can be chosen. */
+const many = { list: "records.list", version: "version" } as const;
 
 const record = { collection: Schema.String, id: Schema.String };
 
@@ -13,6 +16,8 @@ const record = { collection: Schema.String, id: Schema.String };
  * with `condition` and nothing is saved.
  */
 const version = Schema.String;
+/** The same. Without it, a colleague's change doesn't matter. */
+const versionSeen = Schema.optionalKey(version);
 
 /** `deleted` has those of the last 30 days. */
 const show = Schema.Literals(["all", "deleted"]);
@@ -36,6 +41,8 @@ export const SavedRecord = Schema.Struct({
   /** The payment that created it. */
   paymentId: Schema.NullOr(Schema.String),
   deletedAt: Schema.NullOr(Time),
+  /** It fits `waiting` of the collection, so somebody has to do something about it. */
+  isWaiting: Schema.Boolean,
   /** The names of the actions that fit it now. */
   actions: Schema.Array(Schema.String),
 });
@@ -83,15 +90,14 @@ export const Question = Schema.Struct({
 });
 export type Question = typeof Question.Type;
 
+/** What the list of records and forms takes. */
+export const RecordsAsked = Schema.Struct({ collection: Schema.String, show, ...listing });
+
 export const recordCalls = [
   /** Records and forms. */
   call("records.list", {
-    input: { collection: Schema.String, show, ...listing },
-    output: Schema.Struct({
-      items: Schema.Array(SavedRecord),
-      nextCursor,
-      titles: Titles,
-    }),
+    input: RecordsAsked.fields,
+    output: Schema.Struct({ ...pageOf(SavedRecord), titles: Titles }),
     staff: reading,
     reads: true,
   }),
@@ -123,6 +129,7 @@ export const recordCalls = [
     },
     output: SavedRecord,
     staff: editing,
+    many,
     thing: "entry",
   }),
   /**
@@ -130,28 +137,19 @@ export const recordCalls = [
    * money back. `in_use` names what needs it.
    */
   call("records.delete", {
-    input: { ...record, forever: Schema.Boolean },
+    input: { ...record, version: versionSeen, forever: Schema.Boolean },
     output: Schema.Null,
     staff: editing,
+    many,
     thing: "entry",
   }),
   /** It is refused if its place has been taken in the meantime. */
   call("records.bring_back", {
-    input: record,
+    input: { ...record, version: versionSeen },
     output: SavedRecord,
     staff: editing,
+    many,
     thing: "entry",
-  }),
-  /**
-   * How many records fit the `todo` of each collection that this person may change, if any do.
-   * Cheap enough to ask every minute, because it counts to 100 and
-   * no further.
-   */
-  call("records.count_waiting", {
-    input: {},
-    output: Schema.Array(Schema.Struct({ collection: Schema.String, count: Schema.Int })),
-    staff: { can: "any staff" },
-    reads: true,
   }),
   /**
    * A file for Excel with every record that the list has, up to 10,000. More are refused with
@@ -172,7 +170,13 @@ export const recordCalls = [
     thing: "collection",
   }),
   call("records.choices", { ...choosing, staff: reading, reads: true }),
-  call("records.run_action", { ...acting, staff: reading, thing: "entry" }),
+  call("records.run_action", {
+    ...acting,
+    input: { ...acting.input, version: versionSeen },
+    staff: reading,
+    many,
+    thing: "entry",
+  }),
 
   /** What staff ask in a form, below the questions that the site has. */
   call("records.questions", {
