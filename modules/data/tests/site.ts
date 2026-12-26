@@ -255,7 +255,25 @@ export async function openSite(
             language: options.language ?? null,
             include: options.include ?? [],
             withPrivate: options.withPrivate ?? false,
+            ...(options.select && { select: options.select }),
             ...(options.currency !== undefined && { currency: options.currency }),
+          },
+          asker,
+        ),
+      ),
+    /** Of the collection `bookings`. */
+    tally: async (options: Partial<DataInput<"data.tally">>, asker?: Asker) =>
+      readTallies(
+        await call(
+          "data.tally",
+          {
+            collection: "bookings",
+            language: null,
+            where: {},
+            by: [],
+            sum: null,
+            withPrivate: false,
+            ...options,
           },
           asker,
         ),
@@ -301,6 +319,15 @@ const Saved = Schema.StructWithRest(Schema.Struct({ id: Schema.String }), [
 ]);
 const readRow = Schema.decodeUnknownSync(Schema.NullOr(Saved));
 const readRows = Schema.decodeUnknownSync(Schema.Array(Schema.NullOr(Saved)));
+const readTallies = Schema.decodeUnknownSync(
+  Schema.Array(
+    Schema.Struct({
+      group: Schema.Record(Schema.String, Schema.Json),
+      count: Schema.Int,
+      sum: Schema.NullOr(Schema.Json),
+    }),
+  ),
+);
 const readPage = Schema.decodeUnknownSync(
   Schema.Struct({
     items: Schema.Array(Saved),

@@ -1,8 +1,8 @@
 import { Accounts } from "@repo/accounts";
-import { type FieldDefinition, type SiteDefinition } from "@repo/definition";
+import { permissionOn, type FieldDefinition, type SiteDefinition } from "@repo/definition";
 import { localeFor, type Clock } from "@repo/definition/values";
 import { asText, holdsMany, isOptional, textOf, type Stored, type StoredValue } from "@repo/fields";
-import { Call, Database, isOneOf, rowsOf } from "@repo/module/runtime";
+import { Call, Database, isOneOf, mayDo, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -200,16 +200,24 @@ export const titlesOf = Effect.fnUntraced(function* (
   return found.flat();
 });
 
-/** The same with the names of the people that a field names, for an answer to Studio. */
+/**
+ * The same with the names of the people that a field names, for an answer to Studio. Of what links
+ * lead to, it names only the pages among which this person could choose.
+ */
 export const titlesAndNames = Effect.fnUntraced(function* (
   collections: ShownCollections,
   references: readonly Reference[],
   language: string,
 ) {
-  const named = [...new Set(references.flatMap(({ to, id }) => (to === people ? [id] : [])))];
+  const { staff } = yield* Call;
+  const isPage = (name: string) =>
+    collections.get(name)?.definition.path !== undefined &&
+    mayDo(staff, permissionOn(name, "read"));
+  const allowed = references.filter(({ to, isLink }) => !isLink || isPage(to));
+  const named = [...new Set(allowed.flatMap(({ to, id }) => (to === people ? [id] : [])))];
   const names = yield* (yield* Accounts).titles(named);
   return [
-    ...(yield* titlesOf(collections, references, language)),
+    ...(yield* titlesOf(collections, allowed, language)),
     ...[...names].map(([id, title]) => ({ collection: people, id, title })),
   ];
 });

@@ -47,6 +47,7 @@ function openEntry(first: { shared: Entry; en: Entry; fr: Entry }, { isNew = fal
       { language: "fr", values: { ...shared, ...fr }, seo, seoFromEntry: seo },
     ],
     addresses: [],
+    tree: null,
     actions: [],
     described: {},
     titles: [],

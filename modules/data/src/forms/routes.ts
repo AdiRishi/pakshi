@@ -9,6 +9,7 @@ import {
   type Jobs,
   type Limits,
   type Modules,
+  type Site,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -33,7 +34,8 @@ type Services =
   | Events
   | Jobs
   | Limits
-  | Modules;
+  | Modules
+  | Site;
 
 /** All files of one form are in memory while they are saved. */
 const mostBytes = 60 * 1024 * 1024;

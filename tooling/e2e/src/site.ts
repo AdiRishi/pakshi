@@ -77,9 +77,19 @@ export const site = defineSite({
             quote: { words: field.text({ multiline: true }), who: field.text() },
           },
         }),
+        next: field.link({ optional: true, label: "Read next" }),
       },
       showIf: { eventDate: { kind: "Event" } },
       indexes: ["kind"],
+    }),
+    guides: content({
+      label: "Guides for families",
+      path: "/guides/$slug",
+      fields: {
+        title: field.text(),
+        parentId: field.reference({ to: "guides", optional: true, label: "Page above" }),
+        slug: field.slug({ from: "title", under: "parentId" }),
+      },
     }),
     clubs: content({
       label: "After-school clubs",

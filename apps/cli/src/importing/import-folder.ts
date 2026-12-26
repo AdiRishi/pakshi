@@ -4,6 +4,7 @@ import type { Outcomes } from "@repo/data/contract/importing";
 import { createStaffClient, type StaffClient } from "@repo/staff-client";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as Semaphore from "effect/Semaphore";
 
 import { ask, type ImportRefused, ImportStopped } from "./ask.ts";
@@ -128,6 +129,26 @@ const readEntries = Effect.fnUntraced(function* (folder: string, target: Target)
   return { entries, mistakes: [...mistakes, { file: second.file, text }] };
 });
 
+/** Gives a function that says how many pages of the folder an entry is below. */
+function depthsIn({ fields }: Target, all: readonly ToImport[]) {
+  const unders = Object.values(fields).flatMap((field) =>
+    field.kind === "slug" && field.under !== undefined ? [field.under] : [],
+  );
+  const aboveOf = new Map(
+    all.map(({ converted: { entry } }) => [
+      entry.id,
+      entry.languages.flatMap(({ values }) => unders.map((under) => values[under])),
+    ]),
+  );
+  const depthOf = (id: string, passed: readonly string[]): number => {
+    const above = (aboveOf.get(id) ?? [])
+      .filter(Predicate.isString)
+      .filter((one) => aboveOf.has(one) && !passed.includes(one));
+    return Math.max(0, ...above.map((one) => depthOf(one, [...passed, one]) + 1));
+  };
+  return ({ converted: { entry } }: ToImport) => depthOf(entry.id, [entry.id]);
+}
+
 /** Imports a folder into a collection. Nothing changes before all of it is right. */
 export const importFolder = Effect.fn("importFolder")(function* (
   { collection, folder, publish, dryRun }: ImportOptions,
@@ -219,15 +240,21 @@ export const importFolder = Effect.fn("importFolder")(function* (
         return yield* write(() => staff.call("import.save", { run, collection, entries }));
       }),
     );
-    // Once all are there, because one can point at another. Those whose files name their addresses
-    // are first, before Pakshi makes the same ones for others.
+    // Once all are there, because one can point at another. A page comes after the one above it, whose
+    // address it begins with. Those whose files name their addresses are before the others, or Pakshi
+    // could make the same ones.
+    const depthOf = depthsIn(target, toPublish);
     const namesAddress = ({ converted }: ToImport) =>
       converted.entry.languages.every(({ values }) => slugs.every((slug) => values[slug]));
     yield* inTurn(
       "Published",
       toPublish
         .filter(({ converted }) => !left.has(converted.name))
-        .toSorted((one, other) => Number(namesAddress(other)) - Number(namesAddress(one))),
+        .toSorted(
+          (one, other) =>
+            depthOf(one) - depthOf(other) ||
+            Number(namesAddress(other)) - Number(namesAddress(one)),
+        ),
       (group) => {
         const entries = group.map(({ converted: { entry, publishedAt } }) => ({
           id: entry.id,

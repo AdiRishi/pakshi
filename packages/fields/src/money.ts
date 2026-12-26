@@ -37,6 +37,7 @@ export function isMoney({ kind }: FieldDefinition): boolean {
     case "reference":
     case "account":
     case "privateLink":
+    case "link":
     case "list":
     case "blocks":
     case "group":

@@ -1,11 +1,12 @@
 import type { FieldDefinition } from "@repo/definition";
 import { dayText, moneyText, timeOfDayText } from "@repo/definition/values";
-import { type Json } from "@repo/definition/wire";
+import { linkedPage, type Json } from "@repo/definition/wire";
 
 import type { Answer } from "../api.ts";
 import { formatMoment } from "../format/dates.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock, useSite } from "../shell/site.ts";
+import { plainAddress } from "./lookalikes.ts";
 import {
   isBlank,
   readBoolean,
@@ -49,12 +50,22 @@ export function useTitleOf() {
   };
 }
 
+/** Gives a function that says where a link leads: the title of a page, or the address. */
+export function useLeadsTo() {
+  const titleOf = useTitleOf();
+  return (link: string, titles: Titles) => {
+    const page = linkedPage(link);
+    return page ? titleOf(titles, page.collection, page.id) : plainAddress(link);
+  };
+}
+
 /** Gives a function that says a value in one line, for a table or a summary. */
 export type Describe = ReturnType<typeof useDescribe>;
 export function useDescribe() {
   const text = useWords(words);
   const clock = useClock();
   const titleOf = useTitleOf();
+  const leadsTo = useLeadsTo();
   const { locale } = clock;
   const list = new Intl.ListFormat(locale);
 
@@ -102,6 +113,8 @@ export function useDescribe() {
         return readRichText(value)?.plain ?? "";
       case "transcript":
         return textOfLines(readTranscript(value) ?? []);
+      case "link":
+        return leadsTo(readText(value) ?? "", titles);
       case "privateLink":
         return readPrivateLink(value)?.url ?? "";
       case "address":

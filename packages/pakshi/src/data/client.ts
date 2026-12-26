@@ -4,13 +4,14 @@ import { otherNames, refuseToRun, type Value, type ValueObject } from "@repo/mod
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
 import { changesOf, type Condition, type GivenId } from "./changes.ts";
 import { encodeFilter, encodeRecord } from "./encode.ts";
-import { leaveOldAddress } from "./old-address.ts";
+import { leaveOldAddress, onlyChosen, withOwnAddress } from "./old-address.ts";
 import { everything, listingOf, type PageOptions, showPage } from "./pages.ts";
 
 export interface ReadOptions {
   readonly language?: string;
   readonly include?: { readonly [name: string]: true | undefined };
   readonly withPrivate?: boolean;
+  readonly select?: { readonly [name: string]: true | undefined };
   readonly currency?: string;
 }
 export interface FindOptions extends ReadOptions {
@@ -19,6 +20,13 @@ export interface FindOptions extends ReadOptions {
 }
 export type ListOptions = FindOptions & PageOptions;
 type AlsoPrivate = Pick<ReadOptions, "withPrivate">;
+export type Group =
+  | string
+  | { readonly part: "day" | "week" | "month" | "year"; readonly of: string };
+export type By = string | { readonly [part: string]: string | undefined };
+export interface TallyOptions extends Pick<FindOptions, "where" | "language" | "withPrivate"> {
+  readonly by?: readonly By[];
+}
 
 /** What reading is called elsewhere. */
 export const otherReads = {
@@ -30,6 +38,8 @@ export const otherReads = {
   /** @deprecated */ query: "Use list({ where, limit }).",
   /** @deprecated */ collect: "Use await all({ where }).",
   /** @deprecated */ paginate: "Use list({ limit, page, total: true }).",
+  /** @deprecated */ groupBy: 'Use count({ by: ["status"] }), or sum("total", { by: ["status"] }).',
+  /** @deprecated */ aggregate: 'Use sum("total"), or count({ where }).',
 } as const;
 /** What writing is called elsewhere. */
 export const otherWrites = {
@@ -61,11 +71,18 @@ const reading = (scope: Scope, name: string, { language }: ReadOptions) => ({
   collection: collectionOf(scope, name).fullName,
   language: languageOf(scope, language),
 });
-const shaping = ({ include = {}, withPrivate = false, currency }: ReadOptions) => ({
-  ...(currency !== undefined && { currency }),
-  include: Object.keys(include).filter((reference) => include[reference]),
-  withPrivate,
-});
+const chosenIn = (names: { readonly [name: string]: true | undefined }) =>
+  Object.keys(names).filter((name) => names[name]);
+const shaping = ({ include = {}, withPrivate = false, select = {}, currency }: ReadOptions) => {
+  const selected = chosenIn(select);
+  return {
+    ...(currency !== undefined && { currency }),
+    // As the types say, an empty one leaves nothing out.
+    ...(selected.length > 0 && { select: selected }),
+    include: chosenIn(include),
+    withPrivate,
+  };
+};
 
 function readsOf(scope: Scope, name: string) {
   const { fields } = collectionOf(scope, name);
@@ -83,29 +100,55 @@ function readsOf(scope: Scope, name: string) {
       }),
     );
 
+  const tally = async (sum: string | null, options: TallyOptions) =>
+    scope.ask("data.tally", {
+      ...reading(scope, name, options),
+      where: encodeFilter(name, options.where ?? {}),
+      by: (options.by ?? []).flatMap((by): readonly Group[] =>
+        by instanceof Object
+          ? Object.entries(by).flatMap(([part, of]) =>
+              // SAFETY: The types only let in these parts, and the Runtime names anything else.
+              of ? [{ part: part as "month", of }] : [],
+            )
+          : [by],
+      ),
+      sum,
+      withPrivate: options.withPrivate ?? false,
+    });
+
   return {
     async get(key: ValueObject, options: ReadOptions = {}) {
       if (!(key instanceof Object)) refuseToRun("plainKey");
       const { id } = key;
+      const isByKey = id === undefined;
+      const asked = isByKey ? withOwnAddress(scope, name, options) : options;
       const entry = await scope.ask("data.get", {
         ...reading(scope, name, options),
-        ...shaping(options),
-        by:
-          id === undefined
-            ? { key: encodeRecord(fields, key, { name, files: [] }) }
-            : // SAFETY: The types only let in a text, and the Runtime names anything else.
-              { id: id as string },
+        ...shaping(asked),
+        by: isByKey
+          ? { key: encodeRecord(fields, key, { name, files: [] }) }
+          : // SAFETY: The types only let in a text, and the Runtime names anything else.
+            { id: id as string },
       });
-      if (id === undefined) leaveOldAddress(scope, name, key, entry, options);
-      return entry;
+      if (isByKey) leaveOldAddress(scope, name, key, entry, options);
+      return entry && asked !== options ? onlyChosen(entry, options) : entry;
     },
     list: async (options: ListOptions = {}) => read(options, listingOf(options)),
     all: (options: FindOptions = {}) => everything(name, (listing) => read(options, listing)),
-    count: async (options: FindOptions = {}): Promise<number> =>
-      scope.ask("data.count", {
+    async count(options: TallyOptions = {}) {
+      if (options.by)
+        return (await tally(null, options)).map(({ group, count }) => ({ ...group, count }));
+      return scope.ask("data.count", {
         ...reading(scope, name, options),
         where: encodeFilter(name, options.where ?? {}),
-      }),
+      });
+    },
+    async sum(field: string, options: TallyOptions = {}) {
+      const rows = await tally(field, options);
+      return options.by
+        ? rows.map(({ group, count, sum }) => ({ ...group, count, sum }))
+        : rows[0]?.sum;
+    },
     ...otherNames(otherReads),
   };
 }

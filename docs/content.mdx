@@ -127,7 +127,7 @@ When staff change the address of a published entry, the old address leads to the
 
 - **A new site has no content.** Fill it with [`pakshi import`](./import.mdx), or let staff write it. A page reads a `single()` before staff have published it. A field has its default until then, and `null` if it has none, also a field that staff must fill in. So a page shows nothing for what is `null`, and code that sells something checks the price first. Until staff have published a single with such a field, the first page of Studio says that the website needs it. Text, formatted text, numbers, amounts, booleans, selects, days and times of day can have a default, as in `field.money({ currency: "GBP", default: money(25, "GBP") })` or `field.richText({ default: markdown("Ask at **the desk**.") })`. Pictures, moments and lists can't.
 - **A field is required unless you say `optional: true`.** An empty optional field reads as `null`, and a list or sections without items as `[]`. A list, sections and a choice of several need at least one entry unless they are optional. Nothing is published without its required fields, also not a block in a formatted text or an item of a list. Studio, `local.publish` and `pakshi import` all name what is missing, so your page doesn't have to check.
-- **`list` needs a `limit`, and `all()` brings every entry.** See [Read](./records.mdx#read) for filters, sorting and pages, which work the same here.
+- **`list` needs a `limit`, and `all()` brings every entry.** See [Read](./records.mdx#read) for filters, sorting and pages, which work the same here. For a page of cards, `select: { title: true, photo: true, url: true }` leaves the long texts out of what the browser gets.
 - **A reference is a field that ends in `Id`,** or in `Ids` with `many: true`. `include: { authors: true }` adds the entries. One that isn't published is `null`, or missing from the list.
 - **Say how many fit.** `field.reference({ to: "articles", many: true, max: 4 })` lets staff choose four, for a page with four places. `max` also works for `field.select` with `many: true`, and for `field.list`.
 - **A filter can follow a reference,** as in `where: { authors: { name: "Maria" } }`. It finds what is published in the language of the read.
@@ -171,6 +171,46 @@ export const Sections = ({ sections }: Pick<Page, "sections">) =>
   );
 ```
 
+## Pages below other pages
+
+For an address such as `/about/team`, give the pages a reference to the page above, and name it in `under` of the slug:
+
+```ts
+const handbook = defineSite({
+  name: "Le Phare",
+  timeZone: "Indian/Mauritius",
+  languages: ["en"],
+  data: {
+    pages: content({
+      path: "/$slug",
+      fields: {
+        title: field.text(),
+        parentId: field.reference({ to: "pages", optional: true, label: "Page above" }),
+        slug: field.slug({ from: "title", under: "parentId" }),
+      },
+    }),
+  },
+});
+
+const readPage = (slug: string) => handbook.data.pages.get({ slug });
+
+const listBelow = (id: string) =>
+  handbook.data.pages.list({ where: { parentId: id }, orderBy: { title: "asc" }, limit: 50 });
+
+/** The pages above "about/team/board", from the top: "about" and "about/team". */
+function listAbove(slug: string) {
+  const parts = slug.split("/");
+  const above = parts.slice(1).map((_, index) => parts.slice(0, index + 1).join("/"));
+  return handbook.data.pages.all({ where: { slug: { in: above } }, orderBy: { slug: "asc" } });
+}
+```
+
+- **The slug has every page above in it,** such as `about/team/board`. The route that takes all of it is `src/routes/$.tsx`, and TanStack Router gives it as `params._splat`. In Studio and in an import, staff write only the last part.
+- **When a page gets another address, or goes below another page, those below it move along.** The addresses until then lead to the new ones. All languages share the page above, so a page moves in every language in which it is online, also if staff publish only one. Studio says so before.
+- **A page needs one above it that has been published.** Studio says so. With several languages, that is so in each. If the page above goes offline later, the ones below stay online at their addresses.
+- **No two pages have one address,** also not in two collections. With `/$slug` here and `/news/$slug` for articles, a page "Storm" below a page "News" is refused if an article has that address.
+- **A [menu](#menus) has two levels,** and staff arrange it themselves. For a menu that follows the tree, however deep it is, list the pages with their `parentId`.
+
 ## An address
 
 `field.address()` holds where something is or where a parcel goes. Staff choose the country, and Studio then asks for what the post there needs, by its names: a PIN code in India, a state in Australia. A wrong postcode is refused.
@@ -186,6 +226,23 @@ const branches = content({
 - **It only keeps what the country writes in an address.** In Dubai and in Singapore `city` comes back empty, Dubai has no postcode, and a county doesn't belong to an address in Britain. `lines` has everything that the post needs.
 - What nobody filled in is an empty text. `name` and `phone` are for whoever is there, and never required.
 - Nothing filters by an address. Put a town that you filter by into a field of its own.
+
+## A link
+
+`field.link()` holds where something leads, such as a button. Staff search for a page of the site by its title, or type another address. They have the same choice for a link in a formatted text.
+
+```ts
+const notices = content({
+  fields: { title: field.text(), more: field.link({ optional: true }) },
+});
+```
+
+A page shows it with `{notice.more && <a href={notice.more}>Read more</a>}`.
+
+- **Your code reads a whole address,** such as `https://lephare.example/news/storm`. With several languages, it is that of the page in the language of the read.
+- **A link follows its page.** When the page gets another address, the link leads there. If somebody typed or pasted the address of a page of the site, it becomes such a link when they publish.
+- **It is `null` while the page isn't online,** also in a field that staff must fill in, so check it before you show a button. A formatted text keeps the words and leaves out the link. This also holds for a `single()` that staff haven't published yet.
+- Nothing filters by a link, and neither a form nor an account has one. There, use `field.text({ format: "url" })`.
 
 ## Menus
 

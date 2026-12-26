@@ -18,6 +18,12 @@ export const changedKeys = (fields: Fields, before: Values, now: Values) =>
     (key) => !isSame(seenAt(fields, before, key, now), seenAt(fields, now, key, now)),
   );
 
+/** What staff write of a slug. The page above gives the rest, as in "about/team". */
+export const ownPart = (field: FieldDefinition | undefined, slug: string) =>
+  field?.kind === "slug" && field.under !== undefined
+    ? slug.slice(slug.lastIndexOf("/") + 1)
+    : slug;
+
 /**
  * The same values with the web address that an entry has. A draft only has one that somebody wrote,
  * and the others are made from the title when it goes online.
@@ -34,7 +40,7 @@ export const withAddresses = (
       const own = addresses.find(
         (one) => one.isCurrent && one.field === name && (one.language ?? language) === language,
       );
-      return [key, own?.slug ?? null];
+      return [key, own ? ownPart(fields[name], own.slug) : null];
     }),
   );
 
