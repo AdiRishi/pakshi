@@ -27,6 +27,7 @@ interface OrderNews {
 interface ParcelNews extends OrderNews {
   readonly address: Place | null;
   readonly tracking: string | null;
+  readonly trackingUrl: string | null;
 }
 interface PickUpNews extends OrderNews {
   /** Where the buyer comes for it, and when. */
@@ -54,7 +55,8 @@ export const sentNews = Effect.fnUntraced(function* (order: OrderRow) {
   return {
     ...(yield* orderNews(order)),
     address: order.address,
-    tracking: order.tracking_url,
+    tracking: order.tracking,
+    trackingUrl: order.tracking_url,
   };
 });
 
@@ -139,7 +141,8 @@ const ashasParcel: ParcelNews = {
     postcode: "560001",
     country: "IN",
   },
-  tracking: "https://track.example/IN4839201",
+  tracking: null,
+  trackingUrl: "https://track.example/IN4839201",
 };
 
 export const orderSent = defineEmail({
@@ -155,11 +158,17 @@ export const orderSent = defineEmail({
   },
   labels,
   write: (order: ParcelNews, reader) => {
-    const { number, name, address, tracking } = order;
+    const { number, name, address, tracking, trackingUrl } = order;
     return {
       values: { number, name },
-      url: tracking ?? undefined,
-      parts: [thingsOf(order), ...whereItGoes(address, name, reader)],
+      url: trackingUrl ?? undefined,
+      parts: [
+        thingsOf(order),
+        ...(tracking === null
+          ? []
+          : [{ facts: [[forVisitors.in(reader)("mail.tracking"), tracking] as const] }]),
+        ...whereItGoes(address, name, reader),
+      ],
     };
   },
   example: Effect.succeed(ashasParcel),

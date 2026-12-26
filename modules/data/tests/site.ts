@@ -76,6 +76,7 @@ function filesInMemory() {
             saved.set(id, file);
             return id;
           }),
+        findSame: () => Effect.succeed([]),
         readBytes: (id) => Effect.promise(async () => saved.get(id)?.arrayBuffer()),
         readPart: (id, { offset, length }) =>
           Effect.sync(() =>
@@ -135,7 +136,7 @@ function filesInMemory() {
   return { layer, uses };
 }
 
-/** The session of a visitor is the ID of their account here, and only "nobody" has none. */
+/** The session of a visitor is the ID of their account here, and only "nobody" has none. Ravi pays in rupees. */
 const accountsInMemory = Layer.effectContext(
   Effect.map(Database, ({ sql }) => {
     const id = Effect.map(Call, ({ visitor }) => visitor?.session ?? null);
@@ -145,6 +146,7 @@ const accountsInMemory = Layer.effectContext(
         id,
         require: Effect.filterOrFail(id, Predicate.isNotNull, () => signedOut),
         query: Effect.map(id, (known) => sql`SELECT ${known} AS account_id`),
+        chosenIn: () => Effect.map(id, (known) => (known === "ravi" ? "INR" : null)),
       }),
       Context.add(Accounts, {
         describe: (ids) =>
@@ -257,6 +259,7 @@ export async function openSite(
             withPrivate: options.withPrivate ?? false,
             ...(options.fallback && { fallback: options.fallback }),
             ...(options.select && { select: options.select }),
+            ...(options.latest && { latest: true }),
             ...(options.currency !== undefined && { currency: options.currency }),
           },
           asker,

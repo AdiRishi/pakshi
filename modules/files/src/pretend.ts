@@ -10,6 +10,7 @@ const nobody = (what: string) => {
 /** For the tests of a module that only asks whether there are files. There are none. */
 export const noFiles = Layer.succeed(Files, {
   save: () => nobody("Nobody uploads"),
+  findSame: () => Effect.succeed([]),
   readBytes: () => Effect.undefined,
   readPart: () => Effect.undefined,
   use: () => [],

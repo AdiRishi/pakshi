@@ -346,6 +346,26 @@ it("shows the same fields in a page as in a filter, also for letters with an acc
   expect(shown).toEqual(found);
 });
 
+it("says when staff last published a change, and not when they only saved one", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T09:00:00Z") });
+  const studio = await openStudio(news);
+  const article = studio.entry("articles", "one");
+  await article.save({ title: "Rain", intro: "Take a coat." }, "en");
+  await article.publish(["en"]);
+  const first = { $date: "2027-01-01T09:00:00.000Z" };
+  expect(await article.read("en")).toMatchObject({ publishedAt: first, updatedAt: first });
+
+  vi.setSystemTime(new Date("2027-01-03T09:00:00Z"));
+  await article.save({ title: "Storm" }, "en");
+  expect(await article.read("en")).toMatchObject({ title: "Rain", updatedAt: first });
+  studio.queue.length = 0;
+  await article.publish(["en"]);
+  const changed = await article.read("en");
+  const second = { $date: "2027-01-03T09:00:00.000Z" };
+  expect(changed).toMatchObject({ title: "Storm", publishedAt: first, updatedAt: second });
+  expect(studio.queue).toMatchObject([{ payload: { input: { entry: changed } } }]);
+});
+
 it("publishes at its time, and leaves a draft with the reason if the hall is taken", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const studio = await openStudio(events);

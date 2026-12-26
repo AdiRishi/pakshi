@@ -10,6 +10,7 @@ import {
   Refusal,
   staffRefusal,
 } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
@@ -30,6 +31,8 @@ import {
 /** Studio shows how far the work is after each request. */
 const atOnce = 20;
 const besides = 4;
+/** In milliseconds. After that, Studio asks for the rest and shows how far it is. */
+const longEnough = 8000;
 
 interface Input {
   readonly [name: string]: Json;
@@ -85,7 +88,7 @@ export const doMany = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
     if (!selection) return yield* over();
     yield* checkSame(selection, input);
     const chosen = yield* choose(selection.list);
-    yield* beginWork({ id, staffId, operation, input, selection, chosen });
+    yield* beginWork({ id, staffId, operation, input, selection, chosen, many: doing.many });
     known = yield* find;
     // Somebody else has this ID, or it was for another operation.
     if (!known) return yield* over();
@@ -113,10 +116,15 @@ const doNext = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
   // It is the same for all of them, so the first one says it for the others.
   const stopped = yield* doItem(doing, first, by);
   if (stopped) return stopped;
+  const until = (yield* Clock.currentTimeMillis) + longEnough;
   const more = yield* Effect.forEach(
     others,
-    (item) => Effect.andThen(letOthersIn, doItem(doing, item, by)),
-    { concurrency: besides },
+    Effect.fnUntraced(function* (item) {
+      if ((yield* Clock.currentTimeMillis) > until) return undefined;
+      yield* letOthersIn;
+      return yield* doItem(doing, item, by);
+    }),
+    { concurrency: doing.many.inOrder ? 1 : besides },
   );
   return more.find((one) => one !== undefined);
 });

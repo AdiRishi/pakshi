@@ -1,24 +1,52 @@
 // What components need to know about their page, in the browser.
 import type { InputsOfForm } from "@repo/definition";
+import { languageInAddress, pickLanguage } from "@repo/definition/texts";
 import { formAnchor } from "@repo/definition/wire";
 
+import { siteInBrowser } from "./page/site-in-browser.ts";
 import type { OpenedForm, SentForm } from "./react/opened-form.ts";
 import { formPath, saysSent } from "./react/questions.ts";
 import { wayBack } from "./react/way-back.ts";
 
-const asked = new Map<string, Promise<SentForm | InputsOfForm>>();
-/** Asks once, whoever needs it on whatever page. */
-function once<Answer extends SentForm | InputsOfForm>(name: string, ask: () => Promise<Answer>) {
-  const known = asked.get(name) ?? ask();
+type Asked = SentForm | OpenedForm;
+const asked = new Map<string, Promise<Asked | null>>();
+/** In milliseconds, before each new try. */
+const pauses = [300, 1000, 3000];
+const wait = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+/** Asks again if the connection breaks off. `null` if no answer comes at all. */
+async function askPatiently<Answer extends Asked>(ask: () => Promise<Answer>) {
+  for (const pause of [...pauses, null])
+    try {
+      return await ask();
+    } catch (error) {
+      console.error(error);
+      if (pause !== null) await wait(pause);
+    }
+  return null;
+}
+
+/**
+ * Asks once, whoever needs it on whatever page. React forgets a component that waits before it was on
+ * the page, and begins with it again. So it has to get the same promise each time, or it never ends.
+ */
+function once<Answer extends Asked>(name: string, ask: () => Promise<Answer>) {
+  const known = asked.get(name) ?? askPatiently(ask);
   asked.set(name, known);
-  // Whoever comes to the page again asks again.
-  known.catch(() => asked.delete(name));
+  // Whoever comes to the page later asks again. Until then React may still begin with it again.
+  known
+    .then(async (answer) => {
+      if (answer) return;
+      await wait(10_000);
+      asked.delete(name);
+    })
+    .catch(console.error);
   // SAFETY: A name is only ever asked for in one way.
-  return known as Promise<Answer>;
+  return known as Promise<Answer | null>;
 }
 
 /** The server wrote both into the form. Only after a navigation does the browser ask. */
-export function sentForm(form: string): SentForm | Promise<SentForm> {
+export function sentForm(form: string): SentForm | Promise<SentForm | null> {
   const rendered = document.querySelector<HTMLFormElement>(
     `form[action="${CSS.escape(formPath(form))}"]`,
   );
@@ -39,6 +67,17 @@ export const thanksOf = (form: string) =>
 
 /** A page that the browser renders has its scripts already. */
 export const leaveScriptsOut = () => {};
+
+/** The language of the page with this address, and the time zone of the business. */
+export function placeOfPage(address: string) {
+  const site = siteInBrowser();
+  if (!site) throw new Error("Only a page of the site knows its language and its time zone.");
+  const { languages, timeZone } = site;
+  const language =
+    languageInAddress(new URL(address, location.href), languages) ??
+    pickLanguage(navigator.languages.join(), languages);
+  return { language, timeZone };
+}
 
 /** The server wrote it. After a navigation nobody needs it, because the browser counts itself. */
 export const openedAt = () => "";
@@ -64,9 +103,9 @@ export function openForm(
     describe,
   }: { readonly url?: string; readonly describe?: () => Promise<InputsOfForm> },
   { id }: { readonly id: string; readonly fixed: string },
-): OpenedForm | Promise<OpenedForm> {
+): OpenedForm | Promise<OpenedForm | null> {
   const written = document.getElementById(id)?.dataset["form"];
   if (written !== undefined) return JSON.parse(written);
   if (!describe) throw new Error("Only an action of this site has a form.");
-  return once(url, describe).then((inputs) => ({ inputs, posted: null, isDone: false }));
+  return once(url, async () => ({ inputs: await describe(), posted: null, isDone: false }));
 }

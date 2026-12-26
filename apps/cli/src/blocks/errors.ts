@@ -38,7 +38,7 @@ export class NoStylesheet extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >("@pakshi/cli/NoStylesheet")("NoStylesheet", {}) {
   override get message() {
-    return "This site has no stylesheet in src yet, and a block needs one. Make src/styles.css, even an empty one, and link it in src/routes/__root.tsx as in node_modules/pakshi/docs/blocks.md. Then run this again. Nothing was copied.";
+    return 'This site has no stylesheet in src yet, and a block needs one. Make src/styles.css, even an empty one. Link it in src/routes/__root.tsx with `import css from "../styles.css?url"` and `head: () => ({ links: [{ rel: "stylesheet", href: css }] })`. Then run this again. Nothing was copied.';
   }
 }
 

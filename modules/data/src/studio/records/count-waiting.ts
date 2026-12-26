@@ -6,6 +6,7 @@ import * as Schema from "effect/Schema";
 import { waitingIn } from "../../conditions/waiting.ts";
 import { Collections } from "../../schema/collections.ts";
 import { identifier } from "../../schema/text.ts";
+import { isModerated } from "../../writing/moderation.ts";
 import { isForRecords } from "../find.ts";
 
 const readCount = rowsOf(
@@ -15,6 +16,26 @@ const readCount = rowsOf(
     newest: Schema.NullOr(Schema.Int),
   }),
 );
+
+/** The records that whoever asks may approve, and that nobody has read yet. */
+export const countForReview = Effect.fnUntraced(function* () {
+  const { sql } = yield* Database;
+  const { staff } = yield* Call;
+  const counted = yield* Effect.forEach(
+    [...(yield* (yield* Collections).all).values()].filter(
+      (collection) =>
+        isModerated(collection) && mayDo(staff, permissionOn(collection.name, "publish")),
+    ),
+    Effect.fnUntraced(function* (collection) {
+      const [found] = yield* readCount(sql`SELECT count(*) AS count, min(since) AS oldest,
+        max(since) AS newest FROM (SELECT since FROM pakshi_moderated
+          WHERE collection = ${collection.name} AND state = 'waiting'
+          ORDER BY since LIMIT ${mostCounted})`);
+      return found?.count ? [{ collection, ...found }] : [];
+    }),
+  );
+  return counted.flat();
+});
 
 /** The records in which something waits for whoever asks. */
 export const countWaiting = Effect.fnUntraced(function* () {

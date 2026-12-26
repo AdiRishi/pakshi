@@ -1,4 +1,4 @@
-import { type Fields, labelOf, permissionOn } from "@repo/definition";
+import { type Fields, labelOf, permissionOn, sentByVisitors } from "@repo/definition";
 import type { Reader } from "@repo/definition/texts";
 import { isEmailAddress } from "@repo/definition/values";
 import type { EmailRow } from "@repo/definition/wire";
@@ -38,6 +38,7 @@ import { clockOf, titleColumn, titleReader, titlesOf } from "../titles/title.ts"
 import { answersIn } from "./answers.ts";
 import { findForm } from "./gone.ts";
 import { formEmail, type Notice } from "./notice.ts";
+import { addressField } from "./reply-values.ts";
 import { settingsOf, toldAbout } from "./settings.ts";
 
 /** Tells the people in `notify` about one entry of a form. Staff only hear about it if they may read it. */
@@ -67,9 +68,9 @@ const hasPrivate = (fields: Fields): boolean =>
       ("private" in field && field.private === true) || fieldsWithin(field).some(hasPrivate),
   );
 
-/** The form without its private fields. So none of them is in the subject or in "Reply-To" either. */
+/** What the visitor sent, without the private fields. So none of them is in the subject or in "Reply-To" either. */
 function withoutPrivate({ fields, definition, ...collection }: ShownCollection): ShownCollection {
-  const open = openFields(definition.fields);
+  const open = openFields(sentByVisitors(definition.fields));
   return {
     ...collection,
     definition: { ...definition, fields: open },
@@ -157,10 +158,8 @@ function shorten(lines: readonly { readonly question: string; readonly answer: s
 }
 
 /** The visitor's address, so that an answer goes to them. */
-function replyAddress({ fields }: Collection, stored: Stored) {
-  const email = [...fields.values()].find(
-    ({ field }) => field.kind === "text" && field.format === "email",
-  );
+function replyAddress(form: Collection, stored: Stored) {
+  const email = addressField(form);
   const address = email ? textOf(stored[keyOf(email.name, email.field)]) : "";
   return isEmailAddress(address) ? address : undefined;
 }
@@ -179,7 +178,7 @@ export const notify = Effect.fn("data.notify")(function* ({
   const to = toldAbout(form, settings);
   if (!to.length) return;
   const collection = withoutPrivate(form);
-  const hasMore = hasPrivate(form.definition.fields);
+  const hasMore = hasPrivate(sentByVisitors(form.definition.fields));
   const { languages } = (yield* Call).release.definition;
   const [row] = yield* readSaved(
     sql.unsafe(

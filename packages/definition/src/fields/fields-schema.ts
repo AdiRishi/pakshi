@@ -18,7 +18,10 @@ const common = {
   private: optional(Schema.Boolean),
   /** In a collection: what staff may do with it in Studio. Without it, they edit it. */
   staff: optional(May),
-  /** In accounts: what the person may do with it themselves. Without it, they edit it. */
+  /**
+   * In accounts: what the person may do with it themselves. Without it, they edit it. In a form,
+   * "hidden" keeps it from whoever fills that in.
+   */
   visitor: optional(May),
   /** For a field of an account: only staff with this may change it, and the person never does. */
   changeNeeds: optional(PermissionSchema),

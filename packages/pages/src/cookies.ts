@@ -4,7 +4,8 @@ export interface NewCookie {
   readonly kept: VisitorCookie;
   /** Letters, digits and hyphens. Nothing removes the cookie. */
   readonly value: string | null;
-  readonly seconds: number;
+  /** `null` until the browser is closed. */
+  readonly seconds: number | null;
   /**
    * For a page that another site shows in a frame. The browser keeps it for that site alone, so
    * visits to this one don't have it.
@@ -16,7 +17,7 @@ export interface NewCookie {
 export const writeCookie = ({ kept, value, seconds, inFrame = false }: NewCookie, address: URL) =>
   [
     `${visitorCookieName(kept, address)}=${value ?? ""}`,
-    `Max-Age=${value === null ? 0 : seconds}`,
+    ...(value === null ? ["Max-Age=0"] : seconds === null ? [] : [`Max-Age=${seconds}`]),
     "Path=/",
     "HttpOnly",
     ...(inFrame ? ["SameSite=None", "Partitioned"] : ["SameSite=Lax"]),

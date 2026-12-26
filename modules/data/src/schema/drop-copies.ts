@@ -3,7 +3,7 @@ import { Files } from "@repo/files";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { collectionOf } from "./layout.ts";
+import { collectionOf, tableOf } from "./layout.ts";
 import { identifier } from "./text.ts";
 
 /** For `json_patch`, which takes out what is `null` in it. A function takes few arguments, and it is one. */
@@ -42,7 +42,7 @@ export const dropCopies = Effect.fnUntraced(function* (table: string, dropped: r
   const keys = dropped.flatMap((key) => [key, wordsKeyOf(key)]);
   const { sql } = yield* Database;
   const files = yield* Files;
-  const { name, isContent } = collectionOf(table);
+  const { name, isContent, isApproved } = collectionOf(table);
   const owners = isContent
     ? sql<object>`
         SELECT id || '/draft' AS owner, draft AS names FROM pakshi_entries
@@ -57,8 +57,8 @@ export const dropCopies = Effect.fnUntraced(function* (table: string, dropped: r
         UNION ALL SELECT entry || '/version/' || id, draft FROM pakshi_versions
           WHERE collection = ${name}`
     : sql.unsafe<object>(
-        `SELECT e.id || '/' || k.value AS owner, '' AS names
-          FROM ${identifier(table)} e, json_each(?) k`,
+        `SELECT e.id || '${isApproved ? "/approved/" : "/"}' || k.value AS owner, '' AS names
+          FROM ${identifier(tableOf(name, { made: "records" }))} e, json_each(?) k`,
         [JSON.stringify(keys)],
       );
   const letGo = [files.forgetUnnamed(name, owners)];

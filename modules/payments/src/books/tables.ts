@@ -266,4 +266,8 @@ export const migrations: Migrations = [
     /* The name of what is paid in parts for a record. A membership has none. */
     `ALTER TABLE payments_subscriptions ADD COLUMN once TEXT`,
   ],
+  [
+    /* Nobody knows yet what the buyer reads, so the page for paying takes the language of the browser. */
+    `ALTER TABLE payments ADD COLUMN follows_browser INTEGER NOT NULL DEFAULT 0`,
+  ],
 ];

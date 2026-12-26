@@ -5,10 +5,12 @@ export const migrations: Migrations = [
   [
     /* Each variant that was ever published or counted. "stock" is how many can be sold, and empty
        for something that nobody counts. Until staff have said one of the two, "counted" is 0. Below zero
-       is how many buyers have paid for and aren't there. */
+       is how many buyers have paid for and aren't there. The last four are as the product was last
+       published. An empty "tax_class" is what most goods are. */
     `CREATE TABLE shop_variants (
       id TEXT PRIMARY KEY, product TEXT NOT NULL, on_sale INTEGER NOT NULL DEFAULT 0,
-      stock INTEGER DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0)
+      stock INTEGER DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0,
+      barcode TEXT, grams REAL, hs_code TEXT, tax_class TEXT)
       STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_variants_product ON shop_variants (product)`,
     `CREATE INDEX shop_variants_low ON shop_variants (counted, stock, id)
@@ -133,5 +135,10 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_orders_latest ON shop_orders (coalesce(placed_at, updated_at), id)`,
     `CREATE INDEX shop_orders_here ON shop_orders (coalesce(placed_at, updated_at), id)
       WHERE fulfilment_state IN ('unsent', 'packed')`,
+  ],
+  [
+    /* The number that the courier gave it, as a scanner reads it. "tracking_url" is there if staff have a
+       link instead. */
+    `ALTER TABLE shop_parcels ADD COLUMN tracking TEXT`,
   ],
 ];

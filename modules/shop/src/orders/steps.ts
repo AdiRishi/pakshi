@@ -23,6 +23,7 @@ export interface Described {
   readonly lines: readonly LineRow[];
 }
 
+/** Buyers can have numbers that an older database, put back from a backup, doesn't know of. */
 const jumpAfterRestore = 10_000;
 
 const nextNumber = Effect.gen(function* () {

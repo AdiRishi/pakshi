@@ -1,4 +1,9 @@
-import type { CollectionDefinition, FieldDefinition, Fields } from "@repo/definition";
+import {
+  type CollectionDefinition,
+  type FieldDefinition,
+  type Fields,
+  sentByVisitors,
+} from "@repo/definition";
 import { holdsMany, keyOf, nameFromSql, nameInSql } from "@repo/fields";
 
 import { identifier, literal } from "./text.ts";
@@ -32,13 +37,17 @@ export const maxColumns = 90;
 export const isContent = ({ made }: Pick<CollectionDefinition, "made">) =>
   made === "content" || made === "single";
 
-const tableOf = (name: string, definition: Pick<CollectionDefinition, "made">) =>
+export const tableOf = (name: string, definition: Pick<CollectionDefinition, "made">) =>
   `${isContent(definition) ? "content" : "records"}_${nameInSql(name)}`;
 
 /** The way back, also for a collection that no release has any more. */
 export function collectionOf(table: string) {
   const [kind = ""] = table.split("_", 1);
-  return { name: nameFromSql(table.slice(kind.length + 1)), isContent: kind === "content" };
+  return {
+    name: nameFromSql(table.slice(kind.length + 1)),
+    isContent: kind === "content",
+    isApproved: kind === "approved",
+  };
 }
 
 /** The type of the column, or `null` for a value that nobody filters by. */
@@ -105,6 +114,24 @@ export interface Collection {
   readonly fields: ReadonlyMap<string, StoredField>;
   /** The columns of what Pakshi keeps for every entry or record, by their public names. */
   readonly system: ReadonlyMap<string, string>;
+  /**
+   * For records that staff approve: what everybody reads, in a table of its own with the same columns.
+   * The collection itself has the latest version of each, which may wait.
+   */
+  readonly approved?: Collection;
+  /** For a read: this is what staff have approved, and here are the latest versions. */
+  readonly latest?: Collection;
+}
+
+/**
+ * The fields that say what an entry is, for its title, an answer to it and whatever quotes it. What the
+ * business notes beside the answer of a visitor isn't among them.
+ */
+export function describingFields({ definition, fields }: Collection): readonly StoredField[] {
+  const all = [...fields.values()];
+  if (definition.made !== "form") return all;
+  const sent = sentByVisitors(definition.fields);
+  return all.filter(({ name }) => Object.hasOwn(sent, name));
 }
 
 /**
@@ -138,7 +165,7 @@ export function openCollection(
     const place = columnTypeOf(value) === null ? "more" : placeOf(table, key);
     return [field, { name: field, field: value, key, place }] as const;
   });
-  return {
+  const collection: Collection = {
     name,
     definition,
     table,
@@ -146,7 +173,19 @@ export function openCollection(
     fields: new Map(fields),
     system: new Map(Object.entries(systemColumns[isContent(definition) ? "content" : "records"])),
   };
+  if (!definition.moderated) return collection;
+  // Rules about the records hold for the latest versions, and staff have nothing to do with these.
+  const { capacity: _capacity, todo: _todo, ...shown } = definition;
+  const theirs = `approved_${nameInSql(name)}`;
+  return {
+    ...collection,
+    approved: { ...collection, definition: shown, table: theirs, source: identifier(theirs) },
+  };
 }
+
+/** All tables of these collections, each with the columns that it needs. */
+export const tablesOf = (collections: Iterable<Collection>): readonly Collection[] =>
+  [...collections].flatMap((one) => (one.approved ? [one, one.approved] : [one]));
 
 /** The columns that every table of its kind has. */
 export const tableColumns = (definition: Pick<CollectionDefinition, "made">) =>

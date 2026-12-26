@@ -112,6 +112,7 @@ export const reconcile = Effect.fn("reconcile")(function* (
   projects: readonly (Project & { readonly wanted: Wanted })[],
 ) {
   const platform = yield* Platform;
+  // Whatever starts like this counts as a project's, so the Cloud site itself needs another name.
   const start = `${platform.prefix}-`;
   const scripts = (kind: Kind, found: Effect.Success<ReturnType<typeof listScripts>>) =>
     found.map(({ name, tags }): Thing => ({ kind, name, owner: readOwner(tags)?.project ?? null }));
