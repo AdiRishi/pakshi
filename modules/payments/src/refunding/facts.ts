@@ -35,18 +35,27 @@ export const readFacts = Effect.fnUntraced(function* (
     const olds = yield* subscriptions.find(
       sql`${isOneOf(sql, "replaced_by", ids)} AND state = 'active'`,
     );
+    const inParts = found.filter(({ times }) => times !== null).map(({ id }) => id);
+    const paidInParts = yield* allPayments.find(
+      sql`${isOneOf(sql, "subscription_id", inParts)} AND state = 'paid'`,
+    );
     return found.flatMap((one): PaidSubscription[] => {
       if (one.state !== "active" && one.state !== "waiting") return [];
       // Until the first charge, the payments of the plans that it waits for count as its own.
       const older = olds.filter(({ replacedBy }) => replacedBy === one.id);
       const last =
         one.lastPayment === null ? older.map((old) => old.lastPayment) : [one.lastPayment];
+      // All parts of one price pay for the record, and not only the last one.
+      const parts =
+        "record" in target ? paidInParts.filter((part) => part.subscriptionId === one.id) : [];
       return [
         {
           id: one.id,
           record: recordOf(one),
           madeRecord: one.madeRecord,
-          lastPayments: last.flatMap((id) => id ?? []),
+          lastPayments: [
+            ...new Set([...last.flatMap((id) => id ?? []), ...parts.map(({ id }) => id)]),
+          ],
         },
       ];
     });

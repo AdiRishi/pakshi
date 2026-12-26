@@ -1,5 +1,7 @@
 export const en = {
+  week: "a week",
   month: "a month",
+  quarter: "every three months",
   year: "a year",
   named: '"{name}"',
   dueNow: "To pay now",
@@ -12,9 +14,16 @@ export const en = {
     "Then {amount} {every}, from {day} on, until you stop it. You can stop it at any time with the link in your receipt.",
   afterByLink:
     "Then {amount} {every}, from {day} on. We'll email you a link each time, and nothing is charged without you.",
+  once_week: "This pays one week. Your card isn't kept, and we'll email a link for the next one.",
+  once_week_for:
+    "This pays one week for {name}. Your card isn't kept, and we'll email {name} a link for the next one.",
   once_month: "This pays one month. Your card isn't kept, and we'll email a link for the next one.",
   once_month_for:
     "This pays one month for {name}. Your card isn't kept, and we'll email {name} a link for the next one.",
+  once_quarter:
+    "This pays three months. Your card isn't kept, and we'll email a link for the next three.",
+  once_quarter_for:
+    "This pays three months for {name}. Your card isn't kept, and we'll email {name} a link for the next three.",
   once_year: "This pays one year. Your card isn't kept, and we'll email a link for the next one.",
   once_year_for:
     "This pays one year for {name}. Your card isn't kept, and we'll email {name} a link for the next one.",
@@ -60,6 +69,12 @@ export const en = {
     "You own this for good, so there is nothing to pay. You still pay for {plans}. Do you want to stop that?",
   ownedStop: "Stop it on {day}",
   ownedKeep: "Keep it",
+  byParts: "You are paying for this in parts already",
+  byPartsWhy:
+    "{plan} is this, so there is nothing more to buy. Once all payments are made, it is yours for good.",
+  inPartsByThem: "Somebody pays for this in parts already",
+  inPartsByThemWhy: "Nobody has to pay it here.",
+  byPartsSee: "See my payments",
   other: "This belongs to another account",
   otherWhy: "Sign in with the account that it was made for.",
   signIn: "Sign in",
@@ -88,11 +103,14 @@ export const en = {
   over: "It has ended.",
   stop: "Stop the subscription",
   stopWhy: "If you stop it, you keep everything until {day}, and nothing more is charged.",
+  stopWhyPaused:
+    "If you stop it, nothing more is charged. You still have the time that you paid for, from {from} to {day}.",
   keep: "Keep it after all",
   card: "Use another card",
   cardOnce: "Use another card next time",
   cardOnceWhy: "We'll email you a link for the next payment, and you choose the card there.",
   cardSaved: "Your card is changed.",
+  onBreak: "It is paused until {day}. Nothing is charged until then.",
   stopped: "It won't renew.",
   kept: "It goes on as before.",
   payments: "Payments",
@@ -150,10 +168,20 @@ export const en = {
   "mail.failedWhy": "Your bank didn't pay {amount} for \"{title}\". You haven't been charged.",
   "mail.failedPlan": "We'll try again in the next days. Without a payment, it ends on {day}.",
   "mail.failedSale": "What we kept for you is free again. You can start again on our website.",
+  "mail.chargeSoon": "Coming up: {amount} for {title}",
+  "mail.chargeSoonHeading": "A payment is coming",
+  "mail.chargeSoonWhy": 'On {day}, we take {amount} for "{title}". You don\'t have to do anything.',
+  "mail.chargeSoonCard":
+    "It comes from {card}. If you don't want to go on, stop it before that day.",
   "mail.toPay": "Time to pay: {title}",
   "mail.toPayWhy":
     'The next payment of {amount} for "{title}" is due on {day}. Nothing is charged until you approve it.',
   "mail.toPayEnds": "Without a payment, it ends on {day}.",
+  "mail.break": "Paused: {title}",
+  "mail.breakHeading": "It's paused",
+  "mail.breakWhy":
+    '"{title}" is paused until {day}. The time that you have paid for doesn\'t run meanwhile.',
+  "mail.breakNext": "The next payment of {amount} is on {day}.",
   "mail.stopped": 'You stopped "{title}"',
   "mail.stoppedWhy": "It lasts until {day}, and nothing more will be charged.",
   "mail.over": '"{title}" has ended',
@@ -173,4 +201,13 @@ export const en = {
   "mail.mistakenOver": "So it is cancelled, and you owe nothing.",
   "mail.backByHandWhy":
     "We're giving you back {amount} for \"{title}\". You didn't pay it online, so you get it from us and not from a bank or a card company.",
+  tooOften:
+    "You have opened the payment page many times without paying, so it stays closed for some days. You haven't been charged. Please write to us if you want to pay now.",
+  inParts:
+    "That is {times} payments in all. After the last one nothing more is charged, and it's yours.",
+  partsPaid: "{paid} of {times} payments are made.",
+  allPaid: "All {times} payments are made. Nothing more is charged, and it's yours.",
+  "mail.part": "This was payment {paid} of {times}.",
+  "mail.lastPart":
+    "This was the last of {times} payments. Nothing more is charged, and it's yours.",
 } as const;

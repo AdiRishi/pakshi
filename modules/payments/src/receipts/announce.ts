@@ -13,10 +13,14 @@ export const newsKinds = [
   "starts_later",
   "refunded",
   "payment_failed",
+  /** Their card is charged in a week. */
+  "charge_soon",
   /** The buyer has to pay this one through a link. */
   "to_pay",
   /** Staff wrote a bill, and the buyer gets its link. */
   "asked",
+  /** Staff paused it for a while. */
+  "on_a_break",
   "cancelled",
   "ended",
   /** The money came for something that is gone, and all of it goes back. */

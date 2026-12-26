@@ -1,9 +1,9 @@
 ---
 title: "Memberships and other renewals"
-description: "Sell something every month or year, change plans, cancel, and react when a payment fails."
+description: "Sell something every week, month, quarter or year, change plans, cancel, and react when a payment fails."
 ---
 
-`every: "month"` or `every: "year"` makes a [payment](./payments.mdx) renew. Pakshi charges the next one, emails receipts, asks for a new card when one fails, and ends the access when the membership ends.
+`every: "week"`, `"month"`, `"quarter"` or `"year"` makes a [payment](./payments.mdx) renew. Pakshi charges the next one, emails receipts, asks for a new card when one fails, and ends the access when the membership ends.
 
 This club sells two levels, by the month or by the year.
 
@@ -169,6 +169,7 @@ export const joinForLess = action({
 
 The payment page and the receipt say both prices, and the buyer agrees to both.
 
+- **With [`times`](#pay-a-price-in-parts), a free first month is no part of the price.** The buyer still makes that many payments afterwards.
 - **It isn't for somebody who changes a plan.** If the new plan takes over from one that still runs, also one that was cancelled, they pay `amount`. So nobody gets a second free month by cancelling and starting again.
 - **Whoever comes back after the end gets it again.** Look first if you don't want that, as above.
 - **If the first payment fails,** nothing has started, and starting again asks for the first price again.
@@ -235,6 +236,40 @@ site.on("subscription.ended", async ({ removed }) => {
 ```
 
 With `every` and neither `creates`, `opens` nor `for`, it is a monthly gift.
+
+## Pay a price in parts
+
+`times` says how many payments make up the whole price. This sells a course for three times £50:
+
+```ts
+const payInParts = () =>
+  site.payments.start({
+    title: "Singing for beginners",
+    amount: money(50, "GBP"),
+    every: "month",
+    times: 3,
+    opens: { articles: "all" },
+    returnTo: "/member",
+  });
+```
+
+- **The payment page says how many payments there are,** and each receipt says which one it was.
+- **After the last one it is theirs for good.** `renewal` is `"paid"`, nothing more is charged, and `subscription.ended` isn't sent. `parts` has how many are paid, as in `{ paid: 2, of: 3 }`.
+- **Until then the buyer can stop it,** and loses what it opened at the end of what is paid. If a card fails, it ends after seven days.
+- **Nobody pays for the same thing twice.** Whoever pays in parts and then starts the same thing whole, or in other parts, gets a `url` that leads to the page of their plan. That page also has the payment that is open if a card failed, and the price of the plan stays as it was agreed. They can't pay all that is left at once.
+- **It goes on beside a membership.** A bigger plan never takes the place of something that somebody is buying.
+
+## Before a card is charged
+
+Pakshi writes to the buyer before a charge that they may have forgotten: for each further year, after a first price that was free or lower, for a plan that starts when an older one ends, and after a long pause. For a year the email goes out 30 days ahead, or 60 if the buyer's address is in France, because the law there wants at least a month. For anything else it is a week. The email has the day, the amount, the card and the link to stop it. You write no code for that. For other periods, the receipt has just said it, so there is no email.
+
+## A pause
+
+Staff pause a membership in Studio until a day, for example over the summer. It opens nothing and nothing is charged until then, and the buyer gets an email with both days. On that day it goes on with the time that was paid for already. Staff can end the pause earlier, and the buyer can still cancel. If the next charge comes soon after the pause and the buyer has to hear of it first, the email goes out during the pause. If a paused member starts the same plan again, `url` leads to the page that says until when it is paused.
+
+`pausedUntil` is that day, or `null`. If your site does something for its members by itself, such as packing a weekly box, look at `pausedUntil` first.
+
+`access.ended` is sent when a pause begins, with the reason `"removed"`, and `access.started` when it is over.
 
 ## When it ends
 

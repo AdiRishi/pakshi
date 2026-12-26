@@ -231,4 +231,17 @@ export const migrations: Migrations = [
     `ALTER TABLE payments ADD COLUMN name_is_given INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE payments_subscriptions ADD COLUMN name_is_given INTEGER NOT NULL DEFAULT 0`,
   ],
+  [
+    /* How often it comes back. The column `every` knows only months and years, and a migration can't
+       teach it more, so it has the nearer one of the two for an older Runtime. */
+    `ALTER TABLE payments ADD COLUMN span TEXT`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN span TEXT`,
+    /* A price in parts. After `times` payments it is all paid. */
+    `ALTER TABLE payments ADD COLUMN times INTEGER`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN times INTEGER`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN times_paid INTEGER NOT NULL DEFAULT 0`,
+    /* The buyer gets an email before the next charge, because they may have forgotten it by then. */
+    `ALTER TABLE payments_subscriptions ADD COLUMN warns INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN paused_until INTEGER`,
+  ],
 ];

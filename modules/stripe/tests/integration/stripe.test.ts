@@ -127,6 +127,14 @@ it("charges the saved card once, also when it is asked again after Stripe forgot
   expect(stripe.intents.filter(({ amount }) => amount === 1200)).toHaveLength(1);
 });
 
+it("gives Stripe the address that the buyer has now, for its receipts", async () => {
+  const { stripe, provider, run, method } = await member();
+  await run(
+    provider.charge({ ...chargeOf(method), buyer: { email: "new@home.example", name: null } }),
+  );
+  expect([...stripe.emails]).toEqual([["cus_1", "new@home.example"]]);
+});
+
 it.each([
   ["insufficient_funds", "failed"],
   ["authentication_required", "needs_buyer"],

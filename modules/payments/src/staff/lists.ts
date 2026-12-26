@@ -15,6 +15,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { type ListAsked, standings } from "../contract/staff.ts";
 import { takenByHand, ways } from "../rules/by-hand.ts";
+import { periods } from "../rules/periods.ts";
 import { standing } from "./lines.ts";
 
 /** Something that staff can narrow a list by, with its value as SQL. */
@@ -61,7 +62,7 @@ export const membershipsTable: Table = {
   amount: "price",
   latest: "created_at",
   filters: {
-    every: { field: { kind: "select", options: ["month", "year"] }, value: "every" },
+    every: { field: { kind: "select", options: periods }, value: "coalesce(span, every)" },
     paidUntil: { field: { kind: "datetime" }, value: "paid_until" },
   },
 };

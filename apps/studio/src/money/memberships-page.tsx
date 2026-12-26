@@ -54,14 +54,16 @@ export function MembershipsPage() {
         label: text.renews,
         kind: "choice",
         choices: [
+          { value: "week", label: text.perWeek },
           { value: "month", label: text.perMonth },
+          { value: "quarter", label: text.perQuarter },
           { value: "year", label: text.perYear },
         ],
       },
       { name: "paidUntil", label: text.paidUntil, kind: "days", presets: any },
     ],
     fields: {
-      every: { kind: "select", options: ["month", "year"] },
+      every: { kind: "select", options: ["week", "month", "quarter", "year"] },
       paidUntil: { kind: "datetime" },
     },
     columns,

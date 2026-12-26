@@ -11,7 +11,7 @@ export interface Amount {
 
 /** What the buyer agrees to when the provider may charge them again without asking. */
 export interface Agreement {
-  readonly every: "month" | "year";
+  readonly every: "week" | "month" | "quarter" | "year";
   /** What each later charge will be. A bank may want approval for anything above `most`. */
   readonly amount: Amount;
   readonly most: Amount;

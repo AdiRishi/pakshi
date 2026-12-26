@@ -244,6 +244,13 @@ interface Meaning {
 }
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+const readTries = rowsOf(
+  Schema.Struct({
+    payment: Schema.String,
+    kind: Schema.Literals(["checkout", "charge"]),
+    count: Schema.Int,
+  }),
+);
 
 /** Works out the names of all payments that could have been made since a backup. */
 const namesOfWhatIsOpen = Effect.gen(function* () {
@@ -253,6 +260,11 @@ const namesOfWhatIsOpen = Effect.gen(function* () {
     WHERE state IN ('open', 'waiting', 'processing')`);
   const plans = yield* subscriptions.find(sql`state IN ('active', 'waiting')
     AND next_payment IS NULL`);
+  const tries = yield* readTries(sql`SELECT payment_id AS payment, kind, count(*) AS count
+    FROM payments_attempts WHERE kind IN ('checkout', 'charge')
+      AND payment_id IN (SELECT id FROM payments WHERE state IN ('open', 'waiting', 'processing'))
+    GROUP BY payment_id, kind`);
+  const known = new Map(tries.map(({ payment, kind, count }) => [`${kind} ${payment}`, count]));
   const candidates = [
     ...open.map(({ id }) => ({ payment: id, plan: null })),
     ...(yield* Effect.forEach(plans, (one) =>
@@ -261,7 +273,11 @@ const namesOfWhatIsOpen = Effect.gen(function* () {
   ];
   const meanings = new Map<string, Meaning>();
   for (const candidate of candidates)
-    for (const { name, ...one } of yield* all.triesOf(candidate.payment))
+    for (const { name, ...one } of yield* all.triesOf(
+      candidate.payment,
+      // A try gets the number of those before it.
+      (about) => known.get(`${about} ${candidate.payment}`) ?? 0,
+    ))
       meanings.set(name, { ...candidate, ...one });
   return meanings;
 });

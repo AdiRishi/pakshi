@@ -311,6 +311,7 @@ export async function startSale({ amount, currency = "GBP", buyer, account, ...s
       returnTo: "/",
       cameFrom: "/",
       taxCode: null,
+      times: null,
       metadata: {},
       creates: null,
       opens: null,

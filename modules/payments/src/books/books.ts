@@ -10,13 +10,22 @@ import * as Struct from "effect/Struct";
 import { payableStates, watchedStates } from "../rules/attempts.ts";
 import { Attempt, Payment, Refund, Subscription } from "./rows.ts";
 import { aboutUnknown, Alert, Note } from "./story.ts";
-import { tableOf } from "./table.ts";
+import { type Columns, tableOf } from "./table.ts";
 
 const writeNote = Schema.encodeSync(Schema.fromJsonString(Note));
 const writeAlert = Schema.encodeSync(Schema.fromJsonString(Alert));
 const readHoldings = rowsOf(
   Schema.Struct({ payment: Schema.String, source: Schema.String, amount: Schema.Int }),
 );
+
+/** `every` is in the column `span`, and the older one has the nearest that it can hold. */
+const spans = {
+  reads: { every: "coalesce(span, every)" },
+  writes: ({ every, ...values }: Columns): Columns =>
+    every === undefined
+      ? values
+      : { ...values, span: every, every: every === null || every === "year" ? every : "month" },
+};
 
 /** What a note or an alert is about. */
 export interface About {
@@ -41,6 +50,7 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
         counts: true,
         when: sql`coalesce(paid_at, created_at)`,
         timeOf: ({ paidAt, createdAt }) => paidAt ?? createdAt,
+        instead: spans,
       },
     );
     const subscriptions = tableOf(
@@ -48,7 +58,7 @@ export class Books extends Context.Service<Books>()("@repo/payments/Books", {
       "payments_subscriptions",
       Subscription,
       Subscription.mapFields(Struct.map(Schema.optionalKey)),
-      { counts: true },
+      { counts: true, instead: spans },
     );
     const attempts = tableOf(
       sql,

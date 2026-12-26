@@ -31,7 +31,9 @@ import { creditNoteFor, invoiceFor } from "./documents.ts";
 import {
   backByHandEmail,
   backEmail,
+  chargeSoonEmail,
   billEmail,
+  breakEmail,
   disputedEmail,
   failedEmail,
   freeEmail,
@@ -198,6 +200,7 @@ const sendEmail = Effect.fnUntraced(
           every: one.every,
           on: on(one.paidUntil),
           isAutomatic: yield* willCharge(one),
+          parts: one.times === null ? null : { paid: one.timesPaid, of: one.times },
         };
         const { amount, paidAt, createdAt, lines, credit } = payment;
         if (amount === 0) {
@@ -276,6 +279,12 @@ const sendEmail = Effect.fnUntraced(
           { title, amount: money(payment.amount), pay: yield* payUrl(payment) },
           sending,
         );
+      case "charge_soon": {
+        if (!one?.method || !one.renews || manage === null) return;
+        const { price, paidUntil, method } = one;
+        const next = { amount: money(price), day: on(paidUntil), card: method.label };
+        return yield* tell(chargeSoonEmail, { title, ...next, manage }, sending);
+      }
       case "to_pay": {
         if (payment?.state !== "open" || !one || manage === null) return;
         const bill = {
@@ -287,6 +296,12 @@ const sendEmail = Effect.fnUntraced(
           manage,
         };
         return yield* tell(toPayEmail, bill, sending);
+      }
+      case "on_a_break": {
+        if (one?.pausedUntil == null || manage === null) return;
+        const { price, pausedUntil, paidUntil } = one;
+        const next = { amount: money(price), due: on(paidUntil) };
+        return yield* tell(breakEmail, { title, day: on(pausedUntil), ...next, manage }, sending);
       }
       case "cancelled":
         if (!one || manage === null) return;
