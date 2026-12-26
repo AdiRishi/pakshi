@@ -20,8 +20,9 @@ import { canSignIn } from "../people/may-sign-in.ts";
 import { accountSettings, cleanEmail } from "../people/rows.ts";
 import { tooOften } from "../sign-in/code.ts";
 import { codeMinutes, readCode } from "../sign-in/digits.ts";
-import { takeEmail } from "../sign-in/limits.ts";
+import { codesFor } from "../sign-in/limits.ts";
 import { changeAddress, emailNewAddress } from "../sign-in/new-address.ts";
+import { findClosed, minutesUntilNetwork, openCode } from "../sign-in/open-codes.ts";
 import { forVisitors } from "../texts/index.ts";
 import { codeInput } from "./code.ts";
 import { forOwner, isRecent, signInAgain } from "./owner.ts";
@@ -127,7 +128,15 @@ export const newAddressRoutes = [
           value: email,
           error: say("newAddressClosed"),
         });
-      const minutes = yield* takeEmail(email, (yield* Call).visitor?.address ?? null);
+      const { visitor } = yield* Call;
+      const codes = codesFor(email, { address: visitor?.address ?? null, browser: null });
+      const minutes =
+        (yield* minutesUntilNetwork) ??
+        (yield* findClosed({ inBrowser: false }))?.minutes ??
+        (yield* codes.takeFromHere) ??
+        (yield* codes.takeFromAll) ??
+        (yield* openCode(email, visitor?.guest ?? account.id))?.minutes ??
+        null;
       if (minutes !== null) {
         const problem = write(tooOften("tooMany", minutes), visit.language);
         return yield* askForAddress(visit, { status: 429, value: email, problem });
