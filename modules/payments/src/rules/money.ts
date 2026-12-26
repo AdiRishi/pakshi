@@ -1,3 +1,5 @@
+import type { Refund } from "../books/rows.ts";
+
 /** Money that a payment has now. It lies on the card or account of `source`. */
 export interface Holding {
   /** The payment that brought it. After a change of plan that can be an older one. */
@@ -7,6 +9,10 @@ export interface Holding {
 
 export const totalOf = (parts: readonly { readonly amount: number }[]) =>
   parts.reduce((sum, { amount }) => sum + amount, 0);
+
+/** Money taken outside Pakshi, less what settled a refund already in the books. */
+export const takenOutside = (refunds: readonly Refund[]) =>
+  totalOf(refunds.flatMap(({ took }) => took.filter(({ refund }) => refund === null)));
 
 /** Takes an amount out of these holdings, the first ones first. There must be enough. */
 export function take(holdings: readonly Holding[], amount: number): readonly Holding[] {

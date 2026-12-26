@@ -1,5 +1,5 @@
 import { type RecordName, records } from "@repo/data/contract";
-import { nameWithOwner } from "@repo/definition/wire";
+import { nameWithOwner, wireMoney } from "@repo/definition/wire";
 import { Email } from "@repo/email";
 import {
   ask,
@@ -60,6 +60,7 @@ const News = Schema.Struct({
   details: Schema.fromJsonString(
     Schema.Struct({
       amount: Schema.optionalKey(Schema.Int),
+      refunded: Schema.optionalKey(Schema.Int),
       first: Schema.optionalKey(Schema.Boolean),
       removed: Schema.optionalKey(Schema.Array(RecordNameSchema)),
       disputed: Schema.optionalKey(Schema.Boolean),
@@ -150,7 +151,7 @@ const describeRecords = Effect.fnUntraced(function* (names: readonly RecordName[
 });
 
 /** Collection names and notes of an extension belong to its own handlers. */
-function forSite(payment: ShownPayment): ShownPayment {
+function forSite(payment: ShownPayment) {
   const { subscription } = payment;
   return {
     ...payment,
@@ -162,48 +163,61 @@ function forSite(payment: ShownPayment): ShownPayment {
   };
 }
 
-const eventsAbout = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
-  const owner = (payment ?? one)?.extension ?? null;
-  const event = (name: string, payload: EventPayload, extension = owner) => ({
-    name,
-    payload,
-    extension,
+const event = (name: string, payload: EventPayload, extension: string | null) => ({
+  name,
+  payload,
+  extension,
+});
+
+const paymentEvents = Effect.fnUntraced(function* (payment: Payment, news: News) {
+  const { amount, refunded, disputed, mistaken, removed = [] } = news.details;
+  const back = news.what === "refunded";
+  if (back && (disputed || mistaken || payment.mistaken)) return [];
+  const shown = yield* presentPayment(refunded === undefined ? payment : { ...payment, refunded });
+  const names = back ? removed : payment.renewal ? [] : payment.creates;
+  const lists = yield* describeRecords(names);
+  const recipients: { sale: ShownPayment; records: typeof lists; extension: string | null }[] = [
+    { sale: shown, records: lists, extension: payment.extension },
+  ];
+  if (payment.extension !== null)
+    recipients.push({ sale: forSite(shown), records: {}, extension: null });
+  return recipients.flatMap(({ sale, records, extension }) => {
+    if (back) {
+      const refund = {
+        payment: sale,
+        amount: wireMoney(amount ?? 0, payment.currency),
+        removed: records,
+      };
+      return [event("payment.refunded", refund, extension)];
+    }
+    const paid = event("payment.paid", { payment: sale, created: records }, extension);
+    if (!sale.renewal || !sale.subscription) return [paid];
+    const renewal = { payment: sale, subscription: sale.subscription };
+    return [paid, event("subscription.renewed", renewal, extension)];
   });
+});
+
+const eventsAbout = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
+  if (payment && (news.what === "paid" || news.what === "refunded"))
+    return yield* paymentEvents(payment, news);
   const { removed = [], first = false } = news.details;
-  if (payment && news.what === "paid") {
-    const shown = yield* presentPayment(payment);
-    const created = payment.renewal ? {} : yield* describeRecords(payment.creates);
-    const paid = (payment: ShownPayment, extension: string | null) => {
-      const records = extension === owner ? created : {};
-      const events = [event("payment.paid", { payment, created: records }, extension)];
-      if (payment.renewal && payment.subscription)
-        events.push(
-          event("subscription.renewed", { payment, subscription: payment.subscription }, extension),
-        );
-      return events;
-    };
-    const events = paid(shown, owner);
-    if (owner !== null) events.push(...paid(forSite(shown), null));
-    return events;
-  }
-  if (payment && payment.goods !== null) return [];
-  if (payment && news.what === "refunded")
-    return [
-      event("payment.refunded", {
-        payment: yield* presentPayment(payment),
-        removed: yield* describeRecords(removed),
-      }),
-    ];
   if (!one) return [];
   const about = {
     subscription: yield* presentSubscription(one),
     buyer: buyerOfRow(one),
     accountId: one.accountId,
   };
-  if (news.what === "payment_failed" && first) return [event("subscription.payment_failed", about)];
-  if (news.what === "cancelled") return [event("subscription.cancelled", about)];
+  if (news.what === "payment_failed" && first)
+    return [event("subscription.payment_failed", about, one.extension)];
+  if (news.what === "cancelled") return [event("subscription.cancelled", about, one.extension)];
   if (news.what === "ended")
-    return [event("subscription.ended", { ...about, removed: yield* describeRecords(removed) })];
+    return [
+      event(
+        "subscription.ended",
+        { ...about, removed: yield* describeRecords(removed) },
+        one.extension,
+      ),
+    ];
   return [];
 });
 

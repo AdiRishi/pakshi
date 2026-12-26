@@ -171,7 +171,19 @@ it.each([
     expect(await guest.payment(deposit)).toMatchObject({ refunded: money(5000) });
     expect(await guest.payment(rest)).toMatchObject({ status: "paid", refunded: null });
     const refunded = () => site.events.filter(({ name }) => name === "payment.refunded");
-    expect(refunded()).toMatchObject([{ event: { payment: { id: deposit }, removed: {} } }]);
+    const atBank =
+      why === "dispute"
+        ? []
+        : [
+            {
+              event: {
+                payment: { id: deposit, refunded: money(5000) },
+                amount: money(5000),
+                removed: {},
+              },
+            },
+          ];
+    expect(refunded()).toMatchObject(atBank);
     expect(await site.staff("money.alerts", {})).toMatchObject([
       { payment: deposit, wantsDecision: true, words: expect.stringContaining("£50.00") },
     ]);
@@ -180,7 +192,11 @@ it.each([
     await decide(site, deposit, givesBack, false);
     expect(await listOf(site, "stays")).toEqual([]);
     expect(sorted(await wentBack(site))).toEqual(amounts);
-    expect(refunded().at(-1)?.event).toMatchObject({ removed: { stays: [{ name: "Asha" }] } });
+    const byStaff =
+      givesBack > 0
+        ? [{ event: { amount: money(15_000), removed: { stays: [{ name: "Asha" }] } } }]
+        : [];
+    expect(refunded()).toMatchObject([...atBank, ...byStaff]);
     expect(await site.staff("money.alerts", {})).toEqual([]);
     await booksAgree(site);
   },
@@ -842,12 +858,23 @@ it("gives nothing more back when a bank takes a part of a payment", async () => 
   expect(await wentBack(site)).toEqual([2000]);
   expect(await guest.payment(id)).toMatchObject({ status: "paid", refunded: money(2000) });
   expect(await listOf(site, "bookings")).toHaveLength(1);
-  const refunds = site.events.filter(({ name }) => name === "payment.refunded");
-  expect(refunds).toMatchObject([{ event: { payment: { refunded: money(2000) }, removed: {} } }]);
+  expect(eventsOf(site)).not.toContain("payment.refunded");
   expect(await site.staff("money.alerts", {})).toMatchObject([
     { payment: id, words: expect.stringContaining("£20.00") },
   ]);
   await booksAgree(site);
+});
+
+it("leaves disputed money out of the total when a buyer gets a refund too", async () => {
+  const site = await openSite();
+  const id = await browserOf(site, "asha").buy({ amount: 5000 });
+  const [paid] = await site.bank.payments();
+  await site.bank.takeBack(paid?.reference ?? "", "dispute", 2000);
+  await site.advance(day / 12);
+  await refund(site, id, { amount: 1000, keep: true, once: "late" });
+  expect(site.events.filter(({ name }) => name === "payment.refunded")).toMatchObject([
+    { event: { payment: { id, refunded: money(1000) }, amount: money(1000) } },
+  ]);
 });
 
 it("lists what arrived in a time with what went back since, and to a visitor only their own", async () => {

@@ -29,6 +29,8 @@ export interface Payment<
   readonly id: string;
   /** Who sold it. Staff bills have "staff", and an extension has its permanent ID after "extension:". A renewal keeps the source of the subscription. */
   readonly source: "site" | "shop" | "staff" | `extension:${string}`;
+  /** The order this payment belongs to, or `null` outside the shop. */
+  readonly orderId: string | null;
   readonly title: string;
   readonly amount: Money<C>;
   /** "processing" means that the buyer has paid and the bank hasn't answered. It can take days. */

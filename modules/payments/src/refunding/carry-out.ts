@@ -9,7 +9,7 @@ import { keptOnce, nameFor, nameOfOnce } from "../books/names.ts";
 import { newRefund, type Cause, type Payment, type Subscription } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
-import { announce } from "../receipts/announce.ts";
+import { announceRefund } from "../receipts/announce.ts";
 import { endAccess } from "../renewing/access.ts";
 import { endNow } from "../renewing/over.ts";
 import { closeNextPayment } from "../renewing/stop.ts";
@@ -97,7 +97,7 @@ export const carryOut = Effect.fnUntraced(function* (
     .filter(({ cancelledAt }) => cancelledAt === null);
   for (const { id } of cancelled) yield* payments.update(id, { cancelledAt: now });
   for (const id of plan.cancels) yield* takenIsDecided(id);
-  yield* tellWhatWentBack(plan, asked, cancelled);
+  yield* tellWhatWentBack(plan, asked);
   const { cause } = asked;
   for (const [payment, parts] of Map.groupBy(plan.parts, (part) => part.payment)) {
     const from = rows.payments.get(payment);
@@ -127,22 +127,17 @@ const endOpened = Effect.fnUntraced(function* (payment: Payment | undefined) {
 
 /** One event and one email for each payment that the buyer made. */
 const tellWhatWentBack = Effect.fnUntraced(function* (
-  { parts, removes, closes }: ReturnPlan,
+  { parts, removes }: ReturnPlan,
   { request, cause }: Asked,
-  cancelled: readonly Payment[],
 ) {
-  // Without any money, the site still hears what was cancelled.
-  const emptied = cancelled.filter(
-    ({ id, amount }) => closes.includes(id) && (amount === 0 || !parts.length),
-  );
-  const sources = new Set([...parts.map(({ source }) => source), ...emptied.map(({ id }) => id)]);
+  const sources = new Set(parts.map(({ source }) => source));
   // The records come with the first event of a refund.
   let removed = removes.map((name) => ({ ...name }));
   for (const source of sources) {
     const amount = amountOf(parts, source);
     const mistaken = cause._tag === "mistake";
     const details = { removed, amount, mistaken };
-    yield* announce("refunded", [request, source], { payment: source }, details);
+    yield* announceRefund(request, source, details);
     removed = [];
   }
 });

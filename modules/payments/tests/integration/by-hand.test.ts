@@ -195,6 +195,7 @@ it("asks again for money that never came, with the same bill under a new link", 
   const { instead } = await mistake(site, id);
   expect(await mistake(site, id)).toEqual({ instead });
   await site.settleDown();
+  expect(site.events.map(({ name }) => name)).not.toContain("payment.refunded");
   const { link, title, amount } = await lookAt(site, instead ?? "");
   expect({ title, amount }).toEqual({ title: "Piano lesson", amount: money(3000) });
   expect(site.emails.at(-1)).toMatchObject({

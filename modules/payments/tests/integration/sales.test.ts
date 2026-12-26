@@ -337,7 +337,11 @@ it("tells the site and the extension about the same sale, keeping its records wi
       },
       handlers: {
         ...definition.handlers,
-        events: [...definition.handlers.events, { event: "seats/payment.paid", name: "Hear it" }],
+        events: [
+          ...definition.handlers.events,
+          { event: "seats/payment.paid", name: "Hear it" },
+          { event: "seats/payment.refunded", name: "Hear it" },
+        ],
       },
     },
   });
@@ -362,6 +366,19 @@ it("tells the site and the extension about the same sale, keeping its records wi
     "seats/tickets": [{ name: "Asha" }],
   });
   for (const { event } of site.events) expect(event["payment"]).toMatchObject(payment);
+  await site.call(
+    "payments.refund",
+    { payment: id, record: null, amount: null, keep: null, once: null },
+    { extension: "seats" },
+  );
+  await site.settleDown();
+  const refunds = site.events.filter(({ name }) => name.endsWith("payment.refunded"));
+  expect(refunds.map(({ name }) => name).toSorted()).toEqual([
+    "payment.refunded",
+    "seats/payment.refunded",
+  ]);
+  for (const { event } of refunds) expect(event).toMatchObject({ payment, amount: money(1000) });
+  expect(refunds.find(({ name }) => name === "payment.refunded")?.event["removed"]).toEqual({});
 });
 
 it("reads notices from the provider, and nothing from anybody else", async () => {

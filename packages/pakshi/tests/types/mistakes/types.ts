@@ -213,6 +213,20 @@ bunkhouse.on("payment.paid", {
     look(created.stays[0]?.link.url);
   },
 });
+bunkhouse.on("payment.refunded", {
+  name: "Record the refund",
+  run: ({ amount, payment }) => {
+    is<Same<typeof amount, Money<"GBP">>>();
+    look(payment.refunded.text);
+  },
+});
+bunkhouse.on("subscription.renewed", {
+  name: "Record the renewal",
+  run: ({ subscription, payment }) => {
+    look(subscription.for?.lockers);
+    look(payment.subscription.paidUntil);
+  },
+});
 const words = ["a", "b"];
 await bunkhouse.payments.start({
   title: "Two",

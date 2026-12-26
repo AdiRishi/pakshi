@@ -77,9 +77,11 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
               Language<S>
             >;
           };
-          /** Money went back, all of it or a part. */
+          /** A refund was recorded, including one the bank still has to send. Disputes and corrections to receipts do not count. */
           "payment.refunded": {
-            readonly payment: PaymentOf<S>;
+            /** This refund alone. `payment.refunded` is the total through this refund. */
+            readonly amount: PaymentOf<S>["amount"];
+            readonly payment: PaymentOf<S> & { readonly refunded: PaymentOf<S>["amount"] };
             /** The records as they were. Reads don't find them any more. */ readonly removed: RecordLists<
               S["data"],
               Language<S>

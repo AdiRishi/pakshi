@@ -47,6 +47,7 @@ const paid = {
 };
 export const Payment = Schema.Struct({
   ...paid,
+  orderId: Text,
   source: Schema.Union([
     Schema.Literals(["site", "shop", "staff"]),
     Schema.TemplateLiteral(["extension:", Schema.String]),
