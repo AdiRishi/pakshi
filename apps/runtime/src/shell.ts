@@ -13,7 +13,7 @@ import {
   versionHeaderName,
 } from "@repo/definition/hosting";
 import { type JobDelivery, type JobOutcome } from "@repo/definition/wire";
-import { requestIdOf, withStoredBody } from "@repo/module/host";
+import { answerBroken, requestIdOf, withStoredBody } from "@repo/module/host";
 import { problemOf, writeLine } from "@repo/module/log";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 
@@ -168,15 +168,16 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       try {
         return await withStoredBody(FILES, request, await this.#ask(request, props));
       } catch (error) {
+        const id = requestIdOf(request);
         // The object writes the line of each request, and this one never got an answer from it.
         if (error instanceof Error)
           writeLine("error", {
             what: "The site's object gave no answer",
-            request: requestIdOf(request),
+            request: id,
             method: request.method,
             ...problemOf(error),
           });
-        throw error;
+        return answerBroken(request, id);
       }
     }
 

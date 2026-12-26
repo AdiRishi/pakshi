@@ -18,6 +18,15 @@ type Answer<Value> =
   | { readonly refused: typeof Refusal.Encoded }
   | { readonly failed: string; readonly request?: string };
 
+/** Cloudflare itself answers with a page if the Runtime couldn't. */
+function readAnswer<Value>(text: string): Answer<Value> {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { failed: "Something went wrong in Pakshi." };
+  }
+}
+
 type Fetch = (path: string, init: RequestInit) => Promise<Response>;
 
 /** Files travel beside the message, and `{ $file: 0 }` in the input stands for the first one. */
@@ -96,16 +105,17 @@ export function createStaffClient({
   askForCode,
 }: Options = {}): StaffClient {
   async function ask<Value>(path: string, init: RequestInit) {
-    let answer: Answer<Value>;
+    let text: string;
     try {
       const response = await send(path, { ...init, headers: { "Pakshi-Language": language() } });
-      answer = await response.json();
+      text = await response.text();
     } catch (cause) {
       if (init.signal?.aborted) throw cause;
       throw new StaffCallFailed("Pakshi didn't answer. Check your connection and try again.", {
         cause,
       });
     }
+    const answer = readAnswer<Value>(text);
     if ("ok" in answer) return answer.ok;
     if ("refused" in answer) {
       const refusal = new StaffRefusal(answer.refused);
