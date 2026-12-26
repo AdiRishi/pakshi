@@ -63,8 +63,8 @@ export function TeamPage() {
         ),
     },
     {
-      name: "secondStep",
-      label: text.secondStep,
+      name: "phoneCode",
+      label: text.phoneCode,
       onPhone: "hidden",
       cell: (row) => "member" in row && (row.member.hasAuthenticator ? text.on : text.off),
     },
