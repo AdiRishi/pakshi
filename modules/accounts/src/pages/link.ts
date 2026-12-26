@@ -1,12 +1,12 @@
-import { button, form as formTo, hidden, html, show } from "@repo/pages";
+import { button, form as formTo, hidden, html, inBold, show } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import { findBySecret, keepAttempt } from "../sign-in/attempt.ts";
 import { linkPath } from "../sign-in/link.ts";
+import { forVisitors } from "../texts/index.ts";
 import { goOnAs, startAgain } from "./code.ts";
 import { accountRoute, type PageServices } from "./route.ts";
 import { textIn } from "./sign-in.ts";
-import { texts } from "./texts.ts";
 
 /** Whoever has the link needs no code. */
 const findLinked = (token: string) =>
@@ -23,12 +23,12 @@ export const linkRoutes = [
       const token = visit.url.searchParams.get("token") ?? "";
       const linked = yield* findLinked(token);
       if (!linked) return yield* startAgain(visit, form);
-      const say = texts[visit.language.texts];
+      const say = forVisitors.in(visit.language);
       const body = html`<p class="lead">
-          ${say.linkLead.before}<strong>${linked.email}</strong>${say.linkLead.after}
+          ${inBold(say("linkLead", { email: linked.email }), linked.email)}
         </p>
-        ${formTo({ to: linkPath }, hidden("token", token), button(say.signIn))}`;
-      return yield* show(visit, { title: say.signIn, body });
+        ${formTo({ to: linkPath }, hidden("token", token), button(say("signIn")))}`;
+      return yield* show(visit, { title: say("signIn"), body });
     }),
   ),
   accountRoute<PageServices>(

@@ -1,5 +1,6 @@
 import { Access } from "@repo/access";
 import { refusalOf } from "@repo/data";
+import { inEnglish } from "@repo/definition/texts";
 import { newSecret } from "@repo/definition/values";
 import { Call } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -16,7 +17,7 @@ import { checkKeys, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import { answersAgain, nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
 import { decide } from "../rules/taking-over.ts";
-import { unusableWords } from "../sentences.ts";
+import { unusable } from "../sentences.ts";
 import { deliver } from "../settling/arrive.ts";
 import { siteTimeZone } from "../site.ts";
 import { payUrl, returnUrl } from "./addresses.ts";
@@ -226,7 +227,7 @@ const saveForNothing = Effect.fnUntraced(function* (id: string) {
   if (!payment) return;
   const change = yield* deliver(payment, null, null).pipe(
     Effect.catchTag("NotAsAgreed", ({ because }) =>
-      Effect.fail(invalid(`It wasn't saved: ${unusableWords[because].en}.`)),
+      Effect.fail(invalid(`It wasn't saved: ${inEnglish(unusable(because))}.`)),
     ),
   );
   yield* save(change);

@@ -11,6 +11,7 @@ import { writeAddress } from "../orders/rows.ts";
 import { tellBuyerJob, type About } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
 import { countToSend } from "../orders/to-send.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { hasStatus } from "./orders.ts";
 import { placedOrder, refuseWith, saveOnce } from "./refuse.ts";
 
@@ -19,10 +20,7 @@ const onlyIf = Effect.fnUntraced(function* (id: string, fits: Statement<object>)
   const { sql } = yield* Database;
   const refuse = yield* refuseWith;
   return refuse(
-    {
-      en: "Somebody has changed this order in the meantime. Look at it again.",
-      fr: "Quelqu'un a modifié cette commande entre-temps. Vérifiez-la à nouveau.",
-    },
+    forStaff.said("order.changed"),
     sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM shop_orders WHERE id = ${id} AND ${fits})`,
   );
 });
@@ -30,10 +28,7 @@ const onlyIf = Effect.fnUntraced(function* (id: string, fits: Statement<object>)
 const readTracking = Effect.fnUntraced(function* (trackingUrl: string | null) {
   const tracking = trackingUrl?.trim() || null;
   if (tracking === null || /^https?:$/u.test(URL.parse(tracking)?.protocol ?? "")) return tracking;
-  return yield* staffRefusal("invalid", {
-    en: "Paste the whole address, such as https://www.royalmail.com/track/AB123.",
-    fr: "Collez l'adresse entière, comme https://www.laposte.fr/suivi/AB123.",
-  });
+  return yield* staffRefusal("invalid", forStaff.said("order.tracking"));
 });
 
 const emailBuyer = Effect.fnUntraced(function* (order: string, about: About) {
@@ -103,23 +98,13 @@ export const changeBuyer = Effect.fn("shop.changeBuyer")(function* ({
   const { sql, payments } = yield* Books;
   const order = yield* placedOrder(id);
   const name = typed.trim();
-  if (!isAddress(email))
-    return yield* staffRefusal("invalid", {
-      en: "Write an email address, such as asha@example.com.",
-      fr: "Indiquez une adresse e-mail, comme asha@example.com.",
-    });
+  if (!isAddress(email)) return yield* staffRefusal("invalid", forStaff.said("order.email"));
   if (address && address.country !== order.address?.country)
-    return yield* staffRefusal("invalid", {
-      en: "The buyer paid for the delivery to one country. For another one, cancel the order and ask them to order again.",
-      fr: "L'acheteur a payé la livraison dans un pays. Pour un autre, annulez la commande et demandez-lui de la passer à nouveau.",
-    });
+    return yield* staffRefusal("invalid", forStaff.said("order.country"));
   const isAddressed = order.collects || address !== null;
   const { line1, city, postcode } = address ?? { line1: "", city: "", postcode: "" };
   if (!isAddressed || missingIn({ name, line1, city, postcode }, address?.country ?? null).length)
-    return yield* staffRefusal("invalid", {
-      en: "Fill in the name, the street, the town and the postcode.",
-      fr: "Remplissez le nom, la rue, la ville et le code postal.",
-    });
+    return yield* staffRefusal("invalid", forStaff.said("order.address"));
   yield* saveOnce([
     yield* onlyIf(id, sql`state = 'paid'`),
     sql`UPDATE shop_orders SET ${sql.update({

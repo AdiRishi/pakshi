@@ -1,31 +1,28 @@
-import { moneyText } from "@repo/definition/values";
+import type { Reader } from "@repo/definition/texts";
 import { Call } from "@repo/module/runtime";
-import type { Language } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import type { CodeProblem } from "../rules/codes.ts";
-import { cartWords } from "./words.ts";
+import { forVisitors } from "../texts/index.ts";
 
 /** What to tell the buyer about the code that they typed. */
 export const explainCode = Effect.fnUntraced(function* (
   problem: CodeProblem,
   currency: string,
-  { tag, texts }: Language,
+  language: Reader,
 ) {
-  const say = cartWords[texts];
+  const say = forVisitors.in(language);
   const { timeZone } = (yield* Call).release.definition;
   switch (problem.is) {
     case "unknown":
-      return say.unknown;
+      return say("code.unknown");
     case "not_yet":
-      return say.notYet(
-        new Intl.DateTimeFormat(tag, { dateStyle: "long", timeZone }).format(problem.from),
-      );
+      return say("code.notYet", { day: { day: problem.from, timeZone } });
     case "over":
-      return say.over;
+      return say("code.over");
     case "used_up":
-      return say.usedUp;
+      return say("code.usedUp");
     case "too_little":
-      return say.tooLittle(moneyText(problem.least, currency, tag));
+      return say("code.tooLittle", { amount: { minor: problem.least, currency } });
   }
 });

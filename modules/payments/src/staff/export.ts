@@ -1,49 +1,26 @@
 import { toCsv, type Cell } from "@repo/data";
 import { wireMoney } from "@repo/definition/wire";
+import { staffReader } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { testAccounts } from "../provider-tools/account.ts";
 import { siteTimeZone } from "../site.ts";
-import { theirLanguage } from "./lines.ts";
+import { forStaff } from "../texts/staff/index.ts";
 
-const words = {
-  en: {
-    heads: [
-      "Date",
-      "Kind",
-      "Amount",
-      "Currency",
-      "Title",
-      "Name",
-      "Email",
-      "Provider",
-      "Provider's reference",
-      "Payment",
-    ],
-    payment: "payment",
-    refund: "refund",
-    dispute: "dispute",
-  },
-  fr: {
-    heads: [
-      "Date",
-      "Type",
-      "Montant",
-      "Devise",
-      "Titre",
-      "Nom",
-      "E-mail",
-      "Prestataire",
-      "Référence du prestataire",
-      "Paiement",
-    ],
-    payment: "paiement",
-    refund: "remboursement",
-    dispute: "litige",
-  },
-};
+const columns = [
+  "date",
+  "kind",
+  "amount",
+  "currency",
+  "title",
+  "name",
+  "email",
+  "provider",
+  "reference",
+  "id",
+] as const;
 
 interface Line {
   readonly at: number;
@@ -92,11 +69,11 @@ export const exportPayments = Effect.fnUntraced(function* ({
         AND 'won' IN (s.note ->> 'decided', s.note ->> 'before')
         AND s.at >= ${from} AND s.at < ${until} AND a.account NOT LIKE ${testAccounts})
     ORDER BY at, id`;
-  const say = words[yield* theirLanguage];
+  const say = forStaff.in(yield* staffReader);
   const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone });
   const rows = lines.map((line): readonly Cell[] => [
     day.format(line.at),
-    say[line.kind],
+    say(`kind.${line.kind}`),
     wireMoney(line.amount, line.currency),
     line.currency,
     line.title,
@@ -108,6 +85,6 @@ export const exportPayments = Effect.fnUntraced(function* ({
   ]);
   return {
     name: `payments-${day.format(from)}-to-${day.format(until - 1)}.csv`,
-    csv: toCsv([say.heads, ...rows]),
+    csv: toCsv([columns.map((column) => say(`export.${column}`)), ...rows]),
   };
 });

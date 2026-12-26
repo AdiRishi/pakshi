@@ -34,7 +34,7 @@ staff ─> Studio ─> Runtime
 | `packages/definition`       | A site's definition as data, the checks for it, and everything else that the site, the Runtime and the commands must agree on. |
 | `packages/kernel`           | What only the Runtime needs to run modules: delivery of jobs, the clock, releases, and what staff should notice.               |
 | `packages/fields`           | What the value of a field may be and how it is stored, for collections, accounts and products.                                 |
-| `packages/pages`            | What the pages that Pakshi serves itself have in common, such as sign-in and payment: HTML, forms, colours and languages.      |
+| `packages/pages`            | What the pages that Pakshi serves itself have in common, such as sign-in and payment: HTML, forms and colours.                 |
 | `packages/staff-client`     | Asks the Runtime for what staff can do, with the types of every module's calls.                                                |
 | `packages/ui`               | The components that Studio is built with, on ui-sdk.                                                                           |
 | `packages/deploy`           | Puts a build into a Cloudflare account, and backs up, restores and deletes what is there.                                      |
@@ -99,6 +99,18 @@ An operation says what goes in and out, who may ask for it, whether it only read
 
 Stripe, Razorpay and mIPS answer no calls, so they export only `.`. They implement `@repo/payments/provider`.
 
+## How a module says something
+
+A module never has a sentence in its code. It names one, and the sentence is written where somebody reads it, in their language and with what the site changed.
+
+- `src/texts/` has what visitors can read, with a file for each of the five languages. `src/texts/staff/` has what only staff read, in English and French. The types refuse a missing sentence, a wrong name and a `{value}` that isn't filled in.
+- `forVisitors.in(reader)` gives `say`, for a page or an email: `say("pay", { amount: { minor, currency } })`. Amounts, days, numbers and lists are values too, and each reader gets them as their language writes them.
+- `forStaff.said("gone")` only names a sentence, for a refusal, a note or an alert. `write(said, reader)` makes text of it. What goes into the database is what `said` gives, so it can still be read in another language.
+- A text that counts takes `{count}` and has a sentence for each kind of number, as in `{ one: "One left.", other: "{count} left." }`.
+- `Refusal.message` is in English and for whoever writes the site's code. `Refusal.says` is for people.
+
+`packages/definition/src/texts` is all of it. A site changes the sentences for visitors in [its own files](docs/texts.mdx).
+
 ## Rules for code
 
 - The Runtime, `packages/deploy`, `apps/cli`, `cloud/projects` and `cloud/contract` are written with Effect. `cloud/edge` is plain Workers code, because every visit goes through it, and it only passes requests and jobs on. Nothing that a site imports has Effect in its types.
@@ -112,7 +124,7 @@ Stripe, Razorpay and mIPS answer no calls, so they export only `.`. They impleme
 - A file is named after what it does. Files that belong together get a folder. Only the entry points of a package re-export.
 - Tests are few. Each one protects something that a caller relies on, and goes through a public interface.
 - A type that refuses a mistake says what to do. `ERRORS.md` beside the mistakes in `packages/pakshi/tests/types` and `packages/pakshi-module/tests/types` keeps what the compiler prints for each one, and the type check fails when that changes. Write the file again with `node tests/types/check.ts --write` in the package, and read its diff.
-- Every text in Studio is in English and French.
+- Every text in Studio is in English and French. Everything that visitors read is also in Hindi, Kreol and Arabic. [How a module says something](#how-a-module-says-something) shows where it goes.
 - A change in behaviour changes its guide in `docs` too. The checks compile the samples there.
 - Nothing is released yet. Change a name everywhere and keep no old one.
 

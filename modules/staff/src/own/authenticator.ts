@@ -8,13 +8,10 @@ import { Browser } from "../browser/browser.ts";
 import type { own } from "../contract/index.ts";
 import { explainCode } from "../sign-in/sign-in.ts";
 import { Member } from "../team/member.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { checkOwnPassword } from "./settings.ts";
 
-const isConnected = () =>
-  staffRefusal("duplicate", {
-    en: "An authenticator app is already connected. Disconnect it first.",
-    fr: "Une application d'authentification est déjà reliée. Dissociez-la d'abord.",
-  });
+const isConnected = () => staffRefusal("duplicate", forStaff.said("authenticator.there"));
 
 export const connect = Effect.fnUntraced(function* (
   input: InputOf<typeof own, "connect_authenticator">,

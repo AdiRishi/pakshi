@@ -9,6 +9,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { type access, Grant } from "./contract/index.ts";
 import { insertGrants, withNews } from "./grants.ts";
 import { all, itemsOf } from "./opens.ts";
+import { forStaff } from "./texts/staff/index.ts";
 import { openAt } from "./union.ts";
 
 type Input<Name extends keyof (typeof access)["operations"]> = InputOf<typeof access, Name>;
@@ -48,7 +49,7 @@ const noAccount = (id: string) =>
   new Refusal({
     code: "not_found",
     message: `There is no account ${id}.`,
-    words: { en: "This account isn't there any more.", fr: "Ce compte n'existe plus." },
+    says: forStaff.said("accountGone"),
   });
 
 const checkAccount = Effect.fnUntraced(function* (id: string) {
@@ -64,10 +65,7 @@ export const give = Effect.fnUntraced(function* (gift: Input<"give">) {
     return yield* new Refusal({
       code: "invalid",
       message: "until isn't a time that is still to come.",
-      words: {
-        en: "Choose a day that is still to come.",
-        fr: "Choisissez un jour à venir.",
-      },
+      says: forStaff.said("dayPassed"),
       fields: ["until"],
     });
   yield* checkAccount(accountId);

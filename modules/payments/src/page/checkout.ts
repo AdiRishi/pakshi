@@ -1,12 +1,12 @@
-import { Call } from "@repo/module/runtime";
-import { chooseLanguage, type Language } from "@repo/pages";
+import type { Reader } from "@repo/definition/texts";
+import { readerFor } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Payment } from "../books/rows.ts";
 import { moneyText } from "../money-text.ts";
 import type { Agreement, Amount, Checkout } from "../provider/index.ts";
 import { siteAddress } from "../site.ts";
-import { everyWord } from "./page-words.ts";
+import { forVisitors } from "../texts/index.ts";
 
 /** Stripe keeps a page open for at least 30 minutes. */
 export const pageStaysFor = 35 * 60_000;
@@ -16,12 +16,12 @@ export const agreementFor = (
   title: string,
   every: Agreement["every"],
   amount: Amount,
-  language: Language,
+  language: Reader,
 ): Agreement => ({
   every,
   amount,
   most: amount,
-  description: `${title}, ${moneyText(amount, language.tag)} ${everyWord(every, language)}`,
+  description: `${title}, ${moneyText(amount, language.locale)} ${forVisitors.in(language)(every)}`,
 });
 
 /** What a provider is asked for when somebody pays on its page. */
@@ -41,7 +41,7 @@ export const checkoutFor = Effect.fnUntraced(function* (
     readonly language: string;
   },
 ) {
-  const language = chooseLanguage(tag, (yield* Call).release.definition.languages);
+  const language = yield* readerFor(tag);
   return {
     id,
     amount,

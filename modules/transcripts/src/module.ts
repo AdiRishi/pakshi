@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 
 import { transcripts } from "./contract/index.ts";
 import { migrations } from "./tables.ts";
+import { forStaff } from "./texts/staff/index.ts";
 import { ask, look } from "./writing/ask.ts";
 import { write, writeJob } from "./writing/write.ts";
 
@@ -13,10 +14,7 @@ const explainJob: ExplainJob = (_, payload) => {
   const { name = "", needs = "settings.edit" } = Option.getOrUndefined(readWork(payload)) ?? {};
   return {
     needs,
-    title: {
-      en: `The transcript of "${name}" isn't written yet`,
-      fr: `La transcription de « ${name} » n'est pas encore écrite`,
-    },
+    title: forStaff.said("job.write", { name }),
   };
 };
 

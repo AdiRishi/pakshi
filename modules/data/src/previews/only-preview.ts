@@ -5,31 +5,19 @@ import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import type { Collections } from "../schema/collections.ts";
+import { forVisitors } from "../texts/index.ts";
 import { onlyLooks } from "./previews.ts";
-
-const words = {
-  en: {
-    title: "This is only a preview",
-    why: "What you tried doesn't work here. In a preview, nothing is saved, sent or paid.",
-    back: "Go back",
-  },
-  fr: {
-    title: "Ceci n'est qu'un aperçu",
-    why: "Ce que vous avez essayé ne fonctionne pas ici. Dans un aperçu, rien n'est enregistré, envoyé ni payé.",
-    back: "Retour",
-  },
-};
 
 const answer = Effect.fnUntraced(function* (visit: Visit) {
   if (!(yield* onlyLooks)) return HttpServerResponse.text("Not found", { status: 404 });
-  const { title, why, back } = words[visit.language.texts];
+  const say = forVisitors.in(visit.language);
   const page = returnAddress(visit, cameFrom(visit));
   return yield* show(visit, {
-    title,
+    title: say("preview.only"),
     status: 403,
     // In a frame, the page is still there around it.
-    body: html`<p class="lead">${why}</p>
-      ${!visit.framed && html`<p><a href="${page.href}">${back}</a></p>`}`,
+    body: html`<p class="lead">${say("preview.onlyWhy")}</p>
+      ${!visit.framed && html`<p><a href="${page.href}">${say("back")}</a></p>`}`,
   });
 });
 

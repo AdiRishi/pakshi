@@ -365,11 +365,11 @@ it("runs the site's own buttons and reports", async () => {
   const nobody = await book(olga, "Nobody");
   await expect(confirm(nobody.id, { day: "2027-03-02" })).rejects.toMatchObject({
     code: "condition",
-    message: "There's no place left in Bookings.",
+    message: "There isn't enough room in Bookings.",
   });
   const french = createStaffClient({ send: olga.send, language: () => "fr" });
   await expect(confirm(nobody.id, { day: "2027-03-02" }, french)).rejects.toMatchObject({
-    message: "Il n'y a plus de place dans Réservations.",
+    message: "Il n'y a pas assez de place dans Bookings.",
   });
   const old = await book(olga, "Old", "2026-01-01");
   expect(old.actions).toEqual([]);

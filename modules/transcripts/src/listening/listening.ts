@@ -1,5 +1,8 @@
-import { Words } from "@repo/module/runtime";
+import { SaidSchema } from "@repo/definition/schema";
+import type { Said } from "@repo/definition/texts";
 import * as Schema from "effect/Schema";
+
+import { forStaff } from "../texts/staff/index.ts";
 
 /** The model didn't answer. It may the next time. */
 export class ListeningFailed extends Schema.TaggedError<
@@ -9,16 +12,13 @@ export class ListeningFailed extends Schema.TaggedError<
   override get message() {
     return "Workers AI could not listen to a recording.";
   }
-  readonly words: Words = {
-    en: "Cloudflare could not listen to it.",
-    fr: "Cloudflare n'a pas pu l'écouter.",
-  };
+  readonly says: Said = forStaff.said("notHeard");
 }
 
 /** Nobody can listen any more today. */
 export class UsedUp extends Schema.TaggedError<UsedUp, { readonly brand: unique symbol }>(
   "@repo/transcripts/UsedUp",
-)("UsedUp", { words: Words }) {}
+)("UsedUp", { says: SaidSchema }) {}
 
 /** The bytes aren't a recording, whatever the file is called. */
 export class NotSound extends Schema.TaggedError<NotSound, { readonly brand: unique symbol }>(

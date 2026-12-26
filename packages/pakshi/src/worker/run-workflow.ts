@@ -27,9 +27,9 @@ async function answerOf<T>(run: () => Promise<T>) {
 }
 
 /** What staff read about a refusal that ended a run. */
-const wordsOf = ({ code, message, cause }: RefusalError) => ({
+const refusalOf = ({ code, message, cause }: RefusalError) => ({
   code,
-  words: cause.words ?? { en: message, fr: message },
+  says: cause.says ?? message,
 });
 
 interface StartedStep extends StepPlace {
@@ -94,7 +94,7 @@ export async function runWorkflow(
           id: instanceId,
           from: from ? { name: from.name, count: from.count } : null,
           error: error instanceof Error ? error.message : String(error),
-          refusal: isRefusal(error) ? wordsOf(error) : null,
+          refusal: isRefusal(error) ? refusalOf(error) : null,
         }),
       ),
     );

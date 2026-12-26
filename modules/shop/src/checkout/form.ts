@@ -1,9 +1,10 @@
+import type { Reader } from "@repo/definition/texts";
 import { describeThing, moneyText, needsPostcode } from "@repo/definition/values";
-import { button, form, formParts, hidden, html, notice, type Language } from "@repo/pages";
+import { button, form, formParts, hidden, html, notice } from "@repo/pages";
 
+import { forVisitors, type SayToBuyers } from "../texts/index.ts";
 import type { Mistakes, Typed } from "./answers.ts";
 import { textOf, type Difference, type Quote } from "./quote.ts";
-import { checkoutWords } from "./words.ts";
 
 export interface Shown {
   readonly path: string;
@@ -11,7 +12,7 @@ export interface Shown {
   readonly quote: Quote;
   /** Where the site delivers. */
   readonly countries: readonly string[];
-  readonly language: Language;
+  readonly language: Reader;
   readonly typed: Typed;
   readonly mistakes: Mistakes;
   /** What is wrong with the code in the cart. */
@@ -19,28 +20,30 @@ export interface Shown {
   readonly trouble: string | null;
 }
 
-type Say = (typeof checkoutWords)["en"];
-
-const tell = (difference: Difference, say: Say, money: (minor: number) => string) => {
+const tell = (difference: Difference, say: SayToBuyers, currency: string) => {
   switch (difference.is) {
     case "gone":
-      return say.gone(difference.title);
+      return say("gone", { thing: difference.title });
     case "sold_out":
-      return say.soldOut(difference.title);
+      return say("soldOut", { thing: difference.title });
     case "fewer":
-      return say.fewer(difference.title, difference.count);
+      return say("fewer", { thing: difference.title, count: difference.count });
     case "price":
-      return say.price(difference.title, money(difference.from), money(difference.to));
+      return say("price", {
+        thing: difference.title,
+        from: { minor: difference.from, currency },
+        to: { minor: difference.to, currency },
+      });
   }
 };
 
-const nameOfCountry = (country: string, { tag }: Language) =>
-  new Intl.DisplayNames(tag, { type: "region" }).of(country) ?? country;
+const nameOfCountry = (country: string, { locale }: Reader) =>
+  new Intl.DisplayNames(locale, { type: "region" }).of(country) ?? country;
 
 /** What is in the order and what it costs, before the delivery. */
 const sums = (
   { things, code, subtotal, discount }: Quote,
-  say: Say,
+  say: SayToBuyers,
   money: (minor: number) => string,
 ) =>
   html`<dl class="sums">
@@ -54,34 +57,34 @@ const sums = (
     ${
       code.takes &&
       html`<div>
-        <dt>${say.discount(code.name)}</dt>
+        <dt>${say("discount", { code: code.name })}</dt>
         <dd>${money(-discount)}</dd>
       </div>`
     }
     <div class="total">
-      <dt>${say.beforeDelivery}</dt>
+      <dt>${say("beforeDelivery")}</dt>
       <dd>${money(subtotal - discount)}</dd>
     </div>
   </dl>`;
 
 const deliveries = (
   { quote, typed, mistakes, language }: Shown,
-  say: Say,
+  say: SayToBuyers,
   money: (minor: number) => string,
 ) => {
   const ways = quote.deliveries;
   if (!ways.length)
-    return notice(`${say.none(nameOfCountry(quote.country, language))} ${say.noneWhy}`, true);
+    return notice(say("none", { country: nameOfCountry(quote.country, language) }), true);
   // With one way there is nothing to choose.
   const chosen = ways.length === 1 ? ways[0]?.id : typed.delivery;
   return html`<fieldset class="field">
-    <legend>${say.delivery}</legend>
+    <legend>${say("delivery")}</legend>
     ${ways.map(
       ({ id, name, help, price }) =>
         html`<label class="check"
           ><input type="radio" name="delivery" value="${id}" ${id === chosen && html`checked`} />
           <span
-            >${name}, <strong>${price === 0 ? say.free : money(price)}</strong>${
+            >${name}, <strong>${price === 0 ? say("free") : money(price)}</strong>${
               help && html`<span class="help"><br />${help}</span>`
             }</span
           ></label
@@ -102,9 +105,9 @@ country?.addEventListener("change", () => {
 /** The page for the address and the delivery. */
 export function checkoutForm(shown: Shown) {
   const { path, back, quote, countries, language, typed, mistakes, codeProblem, trouble } = shown;
-  const say = checkoutWords[language.texts];
-  const { input } = formParts(language.texts);
-  const money = (minor: number) => moneyText(minor, quote.currency, language.tag);
+  const say = forVisitors.in(language);
+  const { input } = formParts(language);
+  const money = (minor: number) => moneyText(minor, quote.currency, language.locale);
   const collects = quote.deliveries.some((way) => way.collects);
   const part = (
     name: "name" | "phone" | "line1" | "line2" | "city" | "region" | "postcode",
@@ -113,14 +116,14 @@ export function checkoutForm(shown: Shown) {
   ) =>
     input({
       name,
-      label: say[name],
+      label: say(name),
       value: typed[name],
       error: mistakes[name],
       attributes: { autocomplete, ...(name === "phone" && { type: "tel" }) },
       ...more,
     });
   const chooseCountry = html`<div class="field">
-    <label for="field-country">${say.country}</label>
+    <label for="field-country">${say("country")}</label>
     <select id="field-country" name="country" autocomplete="country">
       ${countries.map(
         (one) =>
@@ -132,14 +135,14 @@ export function checkoutForm(shown: Shown) {
   </div>`;
 
   return {
-    title: say.title,
+    title: say("title"),
     wide: true,
     ...(countries.length > 1 && { script: followCountry }),
-    body: html`<p class="lead">${say.lead}</p>
+    body: html`<p class="lead">${say("lead")}</p>
       ${trouble !== null && notice(trouble, true)}
-      ${quote.differences.map((difference) => notice(tell(difference, say, money)))}
+      ${quote.differences.map((difference) => notice(tell(difference, say, quote.currency)))}
       ${codeProblem !== null && notice(codeProblem)}
-      <h2>${say.yourOrder}</h2>
+      <h2>${say("yourOrder")}</h2>
       ${sums(quote, say, money)}
       ${form(
         { to: path },
@@ -147,19 +150,19 @@ export function checkoutForm(shown: Shown) {
         html`<input type="hidden" id="looks" name="looks" value="" />`,
         input({
           name: "email",
-          label: say.email,
-          help: say.emailHelp,
+          label: say("email"),
+          help: say("emailHelp"),
           value: typed.email,
           error: mistakes.email,
           attributes: { type: "email", autocomplete: "email", inputmode: "email" },
         }),
         part("name", "name"),
-        part("phone", "tel", { optional: true, help: say.phoneHelp }),
+        part("phone", "tel", { optional: true, help: say("phoneHelp") }),
         countries.length > 1 ? chooseCountry : hidden("country", quote.country),
         deliveries(shown, say, money),
         quote.deliveries.length > 0 && [
-          html`<h2>${say.address}</h2>
-            ${collects && html`<p>${say.addressOnly}</p>`}`,
+          html`<h2>${say("address")}</h2>
+            ${collects && html`<p>${say("addressOnly")}</p>`}`,
           part("line1", "address-line1"),
           part("line2", "address-line2", { optional: true }),
           part("city", "address-level2"),
@@ -169,9 +172,9 @@ export function checkoutForm(shown: Shown) {
           }),
         ],
         // With another country there may be a way.
-        (quote.deliveries.length > 0 || countries.length > 1) && button(say.goOn),
+        (quote.deliveries.length > 0 || countries.length > 1) && button(say("goOn")),
       )}
-      <p class="help">${say.goOnWhy}</p>
-      <p class="others"><a href="${back}" target="_top">${say.back}</a></p>`,
+      <p class="help">${say("goOnWhy")}</p>
+      <p class="others"><a href="${back}" target="_top">${say("back")}</a></p>`,
   };
 }

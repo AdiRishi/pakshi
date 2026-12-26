@@ -10,7 +10,7 @@
     "./vite": "./dist/vite.js"
   },
   "scripts": {
-    "compile": "rm -rf dist && tsc && cp node_modules/@repo/runtime-bundle/dist/worker.js dist/runtime-worker.js && cp src/test-worker.js dist/ && cp -r node_modules/@repo/runtime-bundle/dist/studio-files dist/",
+    "compile": "rm -rf dist && tsc && cp node_modules/@repo/runtime-bundle/dist/worker.js dist/runtime-worker.js && cp node_modules/@repo/runtime-bundle/dist/texts.json dist/ && cp src/test-worker.js dist/ && cp -r node_modules/@repo/runtime-bundle/dist/studio-files dist/",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },

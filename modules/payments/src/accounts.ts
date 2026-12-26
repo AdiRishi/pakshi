@@ -4,7 +4,6 @@ import * as Effect from "effect/Effect";
 import { Books } from "./books/books.ts";
 import { together } from "./books/change.ts";
 import { writingFor } from "./page/look.ts";
-import { everyWord } from "./page/page-words.ts";
 import { endNow } from "./renewing/over.ts";
 import { manageUrl } from "./starting/addresses.ts";
 
@@ -54,10 +53,10 @@ export const accountHooks = {
         manageUrl(one),
         (url) =>
           html`<p>
-            <strong>${one.title}</strong>, ${money(one.price, one.currency)}
-            ${everyWord(one.every, visit.language)}.
-            ${one.renews ? say.lasts(date(one.paidUntil)) : say.off(date(one.paidUntil))}
-            <a href="${url}" target="_top">${say.manage}</a>
+            <strong>${one.title}</strong>,
+            ${say("price", { amount: money(one.price, one.currency), every: say(one.every) })}
+            ${one.renews ? say("lasts", { day: date(one.paidUntil) }) : say("off", { day: date(one.paidUntil) })}
+            <a href="${url}" target="_top">${say("manage")}</a>
           </p>`,
       ),
     );
@@ -65,7 +64,7 @@ export const accountHooks = {
       ...(plans.length
         ? [
             html`<section>
-              <h2>${say.plans}</h2>
+              <h2>${say("plans")}</h2>
               ${planLines}
             </section>`,
           ]
@@ -73,14 +72,14 @@ export const accountHooks = {
       ...(payments.length
         ? [
             html`<section>
-              <h2>${say.payments}</h2>
+              <h2>${say("payments")}</h2>
               ${payments.map(
                 ({ title, amount, currency, paidAt, createdAt, state, refunded }) =>
                   html`<p>
                     ${date(paidAt ?? createdAt)}: ${title},
                     <strong>${money(amount, currency)}</strong>${
-                      state === "processing" && `, ${say.processing}`
-                    }${refunded > 0 && `, ${say.refunded(money(refunded, currency))}`}
+                      state === "processing" && `, ${say("processing")}`
+                    }${refunded > 0 && `, ${say("refunded", { amount: money(refunded, currency) })}`}
                   </p>`,
               )}
             </section>`,

@@ -5,6 +5,7 @@ import {
   goOn,
   hidden,
   html,
+  inBold,
   leave,
   show,
   type NewCookie,
@@ -13,29 +14,36 @@ import {
 import * as Effect from "effect/Effect";
 
 import { findSession } from "../sessions/sessions.ts";
-import { findAttempt, hasTriesLeft, readCode, tryCode, type Attempt } from "../sign-in/attempt.ts";
+import {
+  codeMinutes,
+  findAttempt,
+  hasTriesLeft,
+  readCode,
+  tryCode,
+  type Attempt,
+} from "../sign-in/attempt.ts";
 import { continueAs } from "../sign-in/proof.ts";
+import { forVisitors } from "../texts/index.ts";
 import { accountRoute, type PageServices } from "./route.ts";
 import { addressAfter, showSignIn, signInAddress, signInPath, textIn } from "./sign-in.ts";
-import { texts } from "./texts.ts";
 
 const codePath = `${signInPath}/code` as const;
 export const detailsPath = `${signInPath}/details` as const;
 
 const showCodeForm = (visit: Visit, { email, return_to }: Attempt, isWrong: boolean) => {
-  const say = texts[visit.language.texts];
-  const parts = formParts(visit.language.texts);
+  const say = forVisitors.in(visit.language);
+  const parts = formParts(visit.language);
   const body = html`<p class="lead">
-      ${say.codeLead.before}<strong>${email}</strong>${say.codeLead.after}
+      ${inBold(say("codeLead", { email: email ?? "", minutes: codeMinutes }), email ?? "")}
     </p>
     ${formTo(
       { to: codePath },
       hidden("returnTo", return_to),
       parts.input({
         name: "code",
-        label: say.code,
-        help: say.codeHelp,
-        error: isWrong ? say.codeWrong : undefined,
+        label: say("code"),
+        help: say("codeHelp"),
+        error: isWrong ? say("codeWrong") : undefined,
         attributes: {
           class: "code",
           autocomplete: "one-time-code",
@@ -44,18 +52,18 @@ const showCodeForm = (visit: Visit, { email, return_to }: Attempt, isWrong: bool
           autofocus: true,
         },
       }),
-      button(say.signIn),
+      button(say("signIn")),
     )}
     <div class="others">
       ${formTo(
         { to: signInPath },
         hidden("returnTo", return_to),
         hidden("email", email ?? ""),
-        button(say.another, "plain"),
+        button(say("another"), "plain"),
       )}
-      <a href="${signInAddress(return_to)}">${say.otherAddress}</a>
+      <a href="${signInAddress(return_to)}">${say("otherAddress")}</a>
     </div>`;
-  return show(visit, { title: say.codeTitle, status: isWrong ? 422 : 200, body });
+  return show(visit, { title: say("codeTitle"), status: isWrong ? 422 : 200, body });
 };
 
 /** Goes where somebody belongs after they have shown that an address is theirs. */
@@ -65,7 +73,7 @@ export const goOnAs = Effect.fnUntraced(function* (
   email: string,
   cookies: readonly NewCookie[] = [],
 ) {
-  const say = texts[visit.language.texts];
+  const say = forVisitors.in(visit.language);
   const next = yield* Effect.orDie(continueAs(id, email));
   switch (next.is) {
     case "signed_in":
@@ -73,9 +81,12 @@ export const goOnAs = Effect.fnUntraced(function* (
     case "details":
       return yield* goOn(visit, detailsPath, cookies);
     case "not_invited":
-      return yield* showSignIn(visit, return_to, { status: 403, problem: say.notInvited(email) });
+      return yield* showSignIn(visit, return_to, {
+        status: 403,
+        problem: say("notInvited", { email }),
+      });
     case "over":
-      return yield* showSignIn(visit, return_to, { status: 410, problem: say.over });
+      return yield* showSignIn(visit, return_to, { status: 410, problem: say("over") });
   }
 });
 
@@ -86,8 +97,8 @@ export const goOnAs = Effect.fnUntraced(function* (
 export const startAgain = Effect.fnUntraced(function* (visit: Visit, form: FormData) {
   const address = yield* addressAfter(visit, textIn(form, "returnTo"));
   if (yield* Effect.orDie(findSession)) return yield* leave(visit, address);
-  const say = texts[visit.language.texts];
-  return yield* showSignIn(visit, address.href, { status: 410, problem: say.over });
+  const say = forVisitors.in(visit.language);
+  return yield* showSignIn(visit, address.href, { status: 410, problem: say("over") });
 });
 
 export const codeRoutes = [
@@ -104,7 +115,7 @@ export const codeRoutes = [
     "POST",
     codePath,
     Effect.fnUntraced(function* (visit, form) {
-      const say = texts[visit.language.texts];
+      const say = forVisitors.in(visit.language);
       const tried = yield* tryCode(visit, readCode(textIn(form, "code")));
       if (!tried) {
         const usedUp = yield* findAttempt(visit);
@@ -112,7 +123,7 @@ export const codeRoutes = [
         return yield* showSignIn(visit, usedUp.return_to, {
           status: 429,
           email: usedUp.email ?? "",
-          problem: say.usedUp,
+          problem: say("usedUp"),
         });
       }
       const { attempt, isRight } = tried;
@@ -121,7 +132,7 @@ export const codeRoutes = [
       return yield* showSignIn(visit, attempt.return_to, {
         status: 429,
         email: attempt.email ?? "",
-        problem: say.usedUp,
+        problem: say("usedUp"),
       });
     }),
   ),

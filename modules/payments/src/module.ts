@@ -57,6 +57,7 @@ import {
   refundWasMarked,
 } from "./staff/refund.ts";
 import { start } from "./starting/start.ts";
+import { forStaff } from "./texts/staff/index.ts";
 
 const PaymentsJobs = calls(actJob, sweepJob, compareJob);
 
@@ -118,14 +119,8 @@ export const paymentsModule = (find: FindProvider): Module<Database | Providers 
   attention: findAttention,
   explainJob: () => ({
     needs: "payments.record",
-    title: {
-      en: "Something about a payment isn't finished",
-      fr: "Un paiement n'est pas terminé",
-    },
-    advice: {
-      en: "No money is lost. If it stays here, check the keys of the payment provider.",
-      fr: "Rien n'est perdu. Si cela reste ici, vérifiez les clés du prestataire de paiement.",
-    },
+    title: forStaff.said("job.unfinished"),
+    advice: forStaff.said("job.advice"),
   }),
   schedules: ({ payments }) =>
     payments

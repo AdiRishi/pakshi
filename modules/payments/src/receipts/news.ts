@@ -1,7 +1,6 @@
 import { Records, type RecordName } from "@repo/data";
 import { Email } from "@repo/email";
-import { Call, Events, type EventPayload } from "@repo/module/runtime";
-import { chooseLanguage } from "@repo/pages";
+import { Call, Events, type EventPayload, readerFor } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -10,14 +9,13 @@ import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { RecordName as RecordNameSchema, type Payment, type Subscription } from "../books/rows.ts";
 import { dateText, moneyText } from "../money-text.ts";
-import { everyWord } from "../page/page-words.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
 import { graceDays } from "../rules/renewals.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
+import { forVisitors } from "../texts/index.ts";
 import { newsKinds } from "./announce.ts";
-import { receiptWords } from "./email-words.ts";
 
 const day = 86_400_000;
 
@@ -131,12 +129,12 @@ const write = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
   const { definition } = (yield* Call).release;
   const subject = payment ?? one;
   if (!subject) return null;
-  const language = chooseLanguage(subject.language, definition.languages);
-  const say = receiptWords[language.texts];
+  const reader = yield* readerFor(subject.language);
+  const say = forVisitors.in(reader);
   const { title, currency } = subject;
-  const money = (minor: number) => moneyText({ minor, currency }, language.tag);
-  const date = (time: number) => dateText(time, language.tag, definition.timeZone);
-  const manage = one ? say.manage(yield* manageUrl(one)) : null;
+  const money = (minor: number) => moneyText({ minor, currency }, reader.locale);
+  const date = (time: number) => dateText(time, reader.locale, definition.timeZone);
+  const manage = one ? say("mail.manage", { link: yield* manageUrl(one) }) : null;
   const graceEnds = one ? date(one.paidUntil + graceDays * day) : "";
 
   switch (news.what) {
@@ -145,29 +143,37 @@ const write = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
       const { tax } = definition.payments ?? {};
       const isAutomatic = one !== null && (yield* willCharge(one));
       return [
-        say.receipt(title),
+        say("mail.receipt", { title }),
         payment.amount > 0
-          ? say.paid(money(payment.amount), title, date(payment.paidAt ?? payment.createdAt))
-          : say.nothing(title),
+          ? say("mail.paid", {
+              amount: money(payment.amount),
+              title,
+              day: date(payment.paidAt ?? payment.createdAt),
+            })
+          : say("mail.nothing", { title }),
         payment.lines.length > 0
           ? payment.lines.map((line) => `${line.title}: ${money(line.minor)}`).join("\n")
           : null,
-        payment.credit > 0 ? say.credit(money(payment.credit)) : null,
+        payment.credit > 0 ? say("mail.credit", { amount: money(payment.credit) }) : null,
         tax && payment.amount > 0
-          ? say.tax(tax.name, tax.percent.toLocaleString(language.tag), tax.number)
+          ? say("mail.tax", { percent: tax.percent, tax: tax.name, number: tax.number })
           : null,
         one &&
           (isAutomatic
-            ? say.renews(money(one.price), everyWord(one.every, language), date(one.paidUntil))
-            : say.renewsByLink(money(one.price), date(one.paidUntil))),
+            ? say("mail.renews", {
+                amount: money(one.price),
+                every: say(one.every),
+                day: date(one.paidUntil),
+              })
+            : say("mail.renewsByLink", { amount: money(one.price), day: date(one.paidUntil) })),
         manage,
       ] satisfies Written;
     }
     case "starts_later":
       return payment && one
         ? ([
-            say.starts(title),
-            say.startsWhy(money(payment.amount), date(one.startsAt)),
+            say("mail.starts", { title }),
+            say("mail.startsWhy", { amount: money(payment.amount), day: date(one.startsAt) }),
             manage,
           ] satisfies Written)
         : null;
@@ -176,44 +182,54 @@ const write = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
       if (amount === 0) return null;
       return (
         disputed
-          ? [say.disputed(title), say.disputedWhy(money(amount), title)]
-          : [say.back(title), say.backWhy(money(amount), title)]
+          ? [
+              say("mail.disputed", { title }),
+              say("mail.disputedWhy", { amount: money(amount), title }),
+            ]
+          : [say("mail.back", { title }), say("mail.backWhy", { amount: money(amount), title })]
       ) satisfies Written;
     }
     case "came_too_late":
-      return [say.back(title), say.late(money(news.details.amount ?? 0), title)] satisfies Written;
+      return [
+        say("mail.back", { title }),
+        say("mail.late", { amount: money(news.details.amount ?? 0), title }),
+      ] satisfies Written;
     case "payment_failed": {
       if (!payment) return null;
-      const link = say.failedLink(yield* payUrl(payment));
+      const link = say("mail.failedLink", { link: yield* payUrl(payment) });
       return [
-        say.failed(title),
-        say.failedWhy(money(payment.amount), title),
-        one ? say.failedPlan(graceEnds) : null,
-        payment.state === "open" ? link : say.failedSale,
+        say("mail.failed", { title }),
+        say("mail.failedWhy", { amount: money(payment.amount), title }),
+        one ? say("mail.failedPlan", { day: graceEnds }) : null,
+        payment.state === "open" ? link : say("mail.failedSale"),
         manage,
       ] satisfies Written;
     }
     case "to_pay":
       return payment?.state === "open" && one
         ? ([
-            say.toPay(title),
-            say.toPayWhy(money(payment.amount), title, date(one.paidUntil)),
-            say.payHere(yield* payUrl(payment)),
-            say.toPayEnds(graceEnds),
+            say("mail.toPay", { title }),
+            say("mail.toPayWhy", {
+              amount: money(payment.amount),
+              title,
+              day: date(one.paidUntil),
+            }),
+            say("mail.payHere", { link: yield* payUrl(payment) }),
+            say("mail.toPayEnds", { day: graceEnds }),
             manage,
           ] satisfies Written)
         : null;
     case "cancelled":
       return one
         ? ([
-            say.stopped(title),
-            say.stoppedWhy(date(yield* endOfPlan(one))),
-            say.stoppedKeep(yield* manageUrl(one)),
+            say("mail.stopped", { title }),
+            say("mail.stoppedWhy", { day: date(yield* endOfPlan(one)) }),
+            say("mail.stoppedKeep", { link: yield* manageUrl(one) }),
           ] satisfies Written)
         : null;
     case "ended":
       return one?.endedBecause === "payment_failed"
-        ? ([say.over(title), say.overWhy] satisfies Written)
+        ? ([say("mail.over", { title }), say("mail.overWhy")] satisfies Written)
         : null;
   }
 });

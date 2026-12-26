@@ -1,5 +1,4 @@
-import { Call, Database, hash, Jobs, Refusal } from "@repo/module/runtime";
-import { chooseLanguage } from "@repo/pages";
+import { Call, Database, hash, Jobs, Refusal, studioLanguage } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,15 +7,13 @@ import type { Statement } from "effect/sql/Statement";
 import { deliverJob, remember } from "../delivery/jobs.ts";
 import { Email, type NewEmail, type StaffEmail } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
+import { forVisitors } from "../texts/index.ts";
 import { checkEmail, type CheckedEmail } from "./check.ts";
 
 const notNow = new Refusal({
   code: "too_many",
   message: "The email could not be sent just now. Try again in a minute.",
-  words: {
-    en: "The email could not be sent just now. Try again in a minute.",
-    fr: "L'e-mail n'a pas pu partir à l'instant. Réessayez dans une minute.",
-  },
+  says: forVisitors.said("notNow"),
 });
 
 const make = Effect.gen(function* () {
@@ -104,7 +101,7 @@ const make = Effect.gen(function* () {
     sendToStaff: Effect.fn("Email.sendToStaff")(function* (email) {
       yield* checkSite;
       const { languages } = (yield* Call).release.definition;
-      const { to, needs, replyTo, texts, otherwise = chooseLanguage("", languages).texts } = email;
+      const { to, needs, replyTo, texts, otherwise = studioLanguage(languages[0]) } = email;
       const readers = yield* (
         to === "staff" ? staff.list(needs) : Effect.map(staff.find(to), (reader) => [reader])
       ).pipe(Effect.orDie);

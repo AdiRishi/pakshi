@@ -1,6 +1,9 @@
-import { Database, staffRefusal, type Words } from "@repo/module/runtime";
+import type { Said } from "@repo/definition/texts";
+import { Database, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+
+import { forStaff } from "../texts/staff/index.ts";
 
 const least = 12;
 /** Better Auth's own limit. */
@@ -8,17 +11,9 @@ const most = 128;
 
 /** Refuses a new password that is easy to guess or that nobody could sign in with. */
 export const checkNewPassword = (password: string, field = "password") => {
-  const refuse = (words: Words) => staffRefusal("invalid", words, { fields: [field] });
-  if (password.length < least)
-    return refuse({
-      en: `Use at least ${least} characters.`,
-      fr: `Utilisez au moins ${least} caractères.`,
-    });
-  if (password.length > most)
-    return refuse({
-      en: `Use at most ${most} characters.`,
-      fr: `Utilisez ${most} caractères au plus.`,
-    });
+  const refuse = (says: Said) => staffRefusal("invalid", says, { fields: [field] });
+  if (password.length < least) return refuse(forStaff.said("password.short", { least }));
+  if (password.length > most) return refuse(forStaff.said("password.long", { most }));
   return Effect.void;
 };
 

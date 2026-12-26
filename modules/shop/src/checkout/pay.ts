@@ -1,5 +1,5 @@
 import { describeThing } from "@repo/definition/values";
-import { Database } from "@repo/module/runtime";
+import { Database, readerFor } from "@repo/module/runtime";
 import { sell } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -11,10 +11,10 @@ import type { Address } from "../contract/index.ts";
 import { type OrderRow, writeAddress } from "../orders/rows.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
 import { taxIn } from "../rules/totals.ts";
-import { shopOfSite, writingIn } from "../site.ts";
+import { shopOfSite } from "../site.ts";
+import { forVisitors } from "../texts/index.ts";
 import type { Quote } from "./quote.ts";
 import { checkoutPath } from "./start.ts";
-import { checkoutWords } from "./words.ts";
 
 /** What the buyer typed, once nothing is missing. */
 export interface Answers {
@@ -56,7 +56,7 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
   const { sql } = database;
   const { tax } = yield* shopOfSite;
   const { currency, things, lines, code, subtotal, discount, country } = quote;
-  const say = checkoutWords[(yield* writingIn(order.language)).texts];
+  const say = forVisitors.in(yield* readerFor(order.language));
   const number = yield* numberOf(order);
   const total = subtotal - discount + delivery.price;
 
@@ -115,11 +115,13 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
   returnTo.searchParams.set("order", order.id);
   const { url } = yield* sell({
     goods: order.id,
-    title: say.order(number),
+    title: say("order", { number: String(number) }),
     currency,
     lines: [
       ...things.map((thing, index) => ({
-        title: code.takes ? say.withCode(describeThing(thing), code.name) : describeThing(thing),
+        title: code.takes
+          ? say("withCode", { thing: describeThing(thing), code: code.name })
+          : describeThing(thing),
         minor: lines[index] ?? 0,
       })),
       { title: delivery.name, minor: delivery.price },

@@ -1,5 +1,5 @@
+import { SaidSchema } from "@repo/definition/schema";
 import { call, calls } from "@repo/module/contract";
-import { Words } from "@repo/module/runtime";
 import * as Schema from "effect/Schema";
 
 /** What the site tells about its own work. */
@@ -16,8 +16,8 @@ export const SiteCalls = calls(
       /** The step to go on with. The site gets it back as it is. */
       from: Schema.NullOr(Schema.Struct({ name: Schema.String, count: Schema.Int })),
       error: Schema.String,
-      /** If a refusal ended it: its code, and its words for staff. */
-      refusal: Schema.NullOr(Schema.Struct({ code: Schema.String, words: Words })),
+      /** If a refusal ended it: its code, and what staff read. */
+      refusal: Schema.NullOr(Schema.Struct({ code: Schema.String, says: SaidSchema })),
     },
     output: Schema.Void,
   }),

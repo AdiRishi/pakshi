@@ -10,6 +10,7 @@ import type { StaffInput } from "../../contract/staff.ts";
 import { answersIn } from "../../forms/answers.ts";
 import { storedIn, type SavedRow } from "../../reading/rows.ts";
 import { fieldsOf } from "../../schema/layout.ts";
+import { forStaff } from "../../texts/staff/index.ts";
 import { findForRecords } from "../find.ts";
 import { columnsOf, sheetName, wordsIn } from "../sheets/columns.ts";
 import { toCsv, type Cell } from "../sheets/csv.ts";
@@ -43,14 +44,9 @@ export const exportRecords = Effect.fn("records.export")(function* (
     rows.push(...page.rows);
     cursor = page.nextCursor;
     if (rows.length > mostRows)
-      return yield* staffRefusal(
-        "too_many",
-        {
-          en: `A file can have ${mostRows.toLocaleString("en")} rows. Narrow the list with a filter, for example by date.`,
-          fr: `Un fichier peut avoir ${mostRows.toLocaleString("fr")} lignes. Réduisez la liste avec un filtre, par exemple par date.`,
-        },
-        { collection: collection.name },
-      );
+      return yield* staffRefusal("too_many", forStaff.said("rowsAtMost", { most: mostRows }), {
+        collection: collection.name,
+      });
   } while (cursor !== null);
 
   const fields = fieldsOf(definition);

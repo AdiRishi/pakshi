@@ -5,16 +5,21 @@ import type { Payment } from "../books/rows.ts";
 import { dateText, moneyText } from "../money-text.ts";
 import { siteAddress, siteTimeZone } from "../site.ts";
 import { onSite, returnUrl } from "../starting/addresses.ts";
-import { words } from "./page-words.ts";
+import { forVisitors } from "../texts/index.ts";
 
 /** How amounts, dates and texts are written for one visitor. */
 export const writingFor = Effect.fnUntraced(function* ({ language }: Visit) {
   const timeZone = yield* siteTimeZone;
   return {
-    say: words[language.texts],
-    money: (minor: number, currency: string) => moneyText({ minor, currency }, language.tag),
-    date: (time: number) => dateText(time, language.tag, timeZone),
+    say: forVisitors.in(language),
+    money: (minor: number, currency: string) => moneyText({ minor, currency }, language.locale),
+    date: (time: number) => dateText(time, language.locale, timeZone),
   };
+});
+
+/** Several things in a sentence, such as `"Coast" and "Fens"`. */
+export const named = (things: readonly { readonly title: string }[]) => ({
+  all: things.map(({ title }) => forVisitors.said("named", { name: title })),
 });
 
 export const message = (

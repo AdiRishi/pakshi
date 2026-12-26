@@ -3,20 +3,14 @@ import * as Effect from "effect/Effect";
 
 import { Collections } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
+import { forStaff } from "../texts/staff/index.ts";
 
 /** Finds a collection for a call. One that the site hides from staff isn't there for them. */
 const find = (belongs: (collection: Collection) => boolean) =>
   Effect.fnUntraced(function* (name: string) {
     const collection = (yield* (yield* Collections).all).get(name);
     if (collection && belongs(collection)) return collection;
-    return yield* staffRefusal(
-      "not_found",
-      {
-        en: "This part of the site isn't there any more.",
-        fr: "Cette partie du site n'existe plus.",
-      },
-      { collection: name },
-    );
+    return yield* staffRefusal("not_found", forStaff.said("collectionGone"), { collection: name });
   });
 
 export const isForContent = ({ definition }: Collection) => isContent(definition);
@@ -49,9 +43,7 @@ export const mayDo = Effect.fnUntraced(function* (
   what: "create" | "change" | "delete" | "changeQuestions",
 ) {
   if (allowed(collection)[what]) return;
-  return yield* staffRefusal(
-    "not_allowed",
-    { en: "Only the site itself changes this.", fr: "Seul le site lui-même peut modifier cela." },
-    { collection: collection.name },
-  );
+  return yield* staffRefusal("not_allowed", forStaff.said("onlySite"), {
+    collection: collection.name,
+  });
 });

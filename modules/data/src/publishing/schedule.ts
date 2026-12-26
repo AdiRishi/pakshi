@@ -1,4 +1,4 @@
-import { plainWords } from "@repo/fields";
+import { saidTo } from "@repo/fields";
 import { call } from "@repo/module/contract";
 import { Database, Jobs, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { orRefuse } from "../refusals.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
 import { finished } from "./finished.ts";
 import { publish, type ToPublish } from "./publish.ts";
@@ -30,14 +31,9 @@ export const schedule = Effect.fn("data.schedule")(function* (
   yield* finished(collection, entry.draft, input.languages);
   const at = input.at.getTime();
   if (!(at > (yield* Clock.currentTimeMillis)))
-    return yield* staffRefusal(
-      "invalid",
-      {
-        en: "This time has passed. Choose a later one, or publish it now.",
-        fr: "Ce moment est passé. Choisissez-en un autre, ou publiez maintenant.",
-      },
-      { collection: collection.name },
-    );
+    return yield* staffRefusal("invalid", forStaff.said("publish.timePassed"), {
+      collection: collection.name,
+    });
   const { collection: name, id, revision, languages } = input;
   const job = yield* (yield* Jobs).save(
     publishJob,
@@ -79,7 +75,7 @@ export const publishDue = Effect.fnUntraced(function* ({
         ? // Somebody saved the draft at this very moment. The queue brings the job again.
           Effect.die(refusal)
         : sql`UPDATE pakshi_entries SET publish_at = NULL, publish_languages = NULL,
-            publish_problem = ${JSON.stringify(plainWords(refusal))}
+            publish_problem = ${JSON.stringify(saidTo(refusal))}
             WHERE collection = ${collection} AND id = ${id} AND publish_at = ${at}`,
     ),
   );

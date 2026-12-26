@@ -3,6 +3,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
+import { forStaff } from "../texts/staff/index.ts";
+
 const Upload = Schema.Struct({
   id: Schema.String,
   name: Schema.String,
@@ -27,11 +29,7 @@ export const findUpload = Effect.fnUntraced(function* (id: string) {
   return upload;
 });
 
-export const noUpload = () =>
-  staffRefusal("not_found", {
-    en: "This upload was cancelled or took too long. Choose the file again.",
-    fr: "Cet envoi a été annulé ou a duré trop longtemps. Choisissez le fichier à nouveau.",
-  });
+export const noUpload = () => staffRefusal("not_found", forStaff.said("upload.gone"));
 
 export const partsOf = Effect.fnUntraced(function* (id: string) {
   const { sql } = yield* Database;

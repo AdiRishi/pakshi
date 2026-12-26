@@ -1,17 +1,16 @@
+import { inEnglish } from "@repo/definition/texts";
 import type { Values } from "@repo/fields";
 import { staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import { forStaff } from "../texts/staff/index.ts";
 import { updateAccount } from "./change.ts";
 import { findOrAdd, type Adding } from "./create.ts";
 import { emailInvitation } from "./invitation.ts";
 import { openAccount } from "./list.ts";
 import { findById, noAccount } from "./rows.ts";
 
-const isKnown = {
-  en: "There is an account with this address already.",
-  fr: "Il existe déjà un compte avec cette adresse.",
-};
+const isKnown = forStaff.said("address.taken");
 
 export const createPerson = Effect.fn("accounts.create")(function* ({ person, invite }: Adding) {
   const { row, isNew } = yield* findOrAdd(person);
@@ -19,7 +18,13 @@ export const createPerson = Effect.fn("accounts.create")(function* ({ person, in
     return yield* staffRefusal("duplicate", isKnown, {
       fields: ["email"],
       problems: [
-        { field: "email", path: "email", label: "Email", message: isKnown.en, words: isKnown },
+        {
+          field: "email",
+          path: "email",
+          label: "Email",
+          message: inEnglish(isKnown),
+          says: isKnown,
+        },
       ],
     });
   if (invite) yield* emailInvitation(row.email);

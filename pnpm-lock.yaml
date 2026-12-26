@@ -1496,6 +1496,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../../packages/definition
       '@repo/payments':
         specifier: workspace:*
         version: link:../payments
@@ -1573,6 +1576,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../../packages/definition
       '@repo/payments':
         specifier: workspace:*
         version: link:../payments

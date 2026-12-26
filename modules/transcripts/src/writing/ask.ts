@@ -1,12 +1,14 @@
 import { permissionOn } from "@repo/definition";
+import { write } from "@repo/definition/texts";
 import { Files } from "@repo/files";
-import { Call, Database, Jobs, mayDo, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, Jobs, mayDo, staffReader, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { Transcript } from "../contract/index.ts";
 import { listening } from "../listening/cloudflare.ts";
 import { gone } from "../sound/refusals.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { pieceSeconds } from "./lines.ts";
 import { readLines, readProgress } from "./progress.ts";
 import { stillWaits, tooQuiet, writeJob } from "./write.ts";
@@ -15,14 +17,8 @@ interface Asked {
   readonly recording: string;
 }
 
-const noEar = {
-  en: "Pakshi can't listen on this computer. It works once the site is online, because Cloudflare's AI does it.",
-  fr: "Pakshi ne peut pas écouter sur cet ordinateur. Cela marche une fois le site en ligne, car c'est l'IA de Cloudflare qui le fait.",
-};
-const stopped = {
-  en: "It stopped on the way. Start it again, and it goes on from there.",
-  fr: "Cela s'est arrêté en route. Relancez, et cela reprend à cet endroit.",
-};
+const noEar = forStaff.said("notHere");
+const stopped = forStaff.said("stoppedOnTheWay");
 
 /**
  * Finds a recording for somebody on the staff who can see an entry that has it, or who has just
@@ -41,20 +37,20 @@ const findRecording = Effect.fnUntraced(function* (id: string) {
 });
 
 const show = Effect.fnUntraced(function* (recording: string) {
-  const { language } = (yield* Call).staff ?? { language: "en" };
+  const reader = yield* staffReader;
   const now = yield* Clock.currentTimeMillis;
   const progress = yield* readProgress(recording);
   if (!progress) {
-    const why = (yield* listening) ? null : noEar[language];
+    const why = (yield* listening) ? null : write(noEar, reader);
     return { state: "none", share: 0, why, lines: [] } satisfies Transcript;
   }
   const { status, share, why, expected_at } = progress;
   if (status === "writing" && expected_at < now)
-    return { state: "failed", share, why: stopped[language], lines: [] } satisfies Transcript;
+    return { state: "failed", share, why: write(stopped, reader), lines: [] } satisfies Transcript;
   return {
     state: status,
     share,
-    why: why && why[language],
+    why: why && write(why, reader),
     lines: status === "done" ? yield* readLines(recording) : [],
   } satisfies Transcript;
 });

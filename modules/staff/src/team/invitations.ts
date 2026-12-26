@@ -6,7 +6,9 @@ import {
   Call,
   checkSecondStep,
   Database,
+  forEachStudioLanguage,
   hash,
+  readerFor,
   staffRefusal,
 } from "@repo/module/runtime";
 import { hashPassword } from "better-auth/crypto";
@@ -24,7 +26,7 @@ import { cleanName } from "../own/name.ts";
 import { invitationLasts, linkIsOver, linkTo } from "../sign-in/links.ts";
 import { findMember } from "../sign-in/new-password.ts";
 import { checkNewPassword } from "../sign-in/password.ts";
-import { invitationEmail } from "./invitation-email.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { nameRole, readRoles } from "./roles.ts";
 import { checkRole, signedInStaff } from "./team.ts";
 
@@ -57,11 +59,7 @@ export const cleanAddress = (text: string) => {
   const email = text.trim().toLowerCase();
   return isAddress(email)
     ? Effect.succeed(email)
-    : staffRefusal(
-        "invalid",
-        { en: "This isn't an email address.", fr: "Ce n'est pas une adresse e-mail." },
-        { fields: ["email"] },
-      );
+    : staffRefusal("invalid", forStaff.said("member.noAddress"), { fields: ["email"] });
 };
 
 export const invite = Effect.fnUntraced(function* (input: InputOf<typeof team, "invite">) {
@@ -73,20 +71,17 @@ export const invite = Effect.fnUntraced(function* (input: InputOf<typeof team, "
   yield* checkRole(input.role);
   const email = yield* cleanAddress(input.email);
   if (yield* findMember(email))
-    return yield* staffRefusal(
-      "duplicate",
-      {
-        en: "This person is on the team already.",
-        fr: "Cette personne fait déjà partie de l'équipe.",
-      },
-      { fields: ["email"] },
-    );
+    return yield* staffRefusal("duplicate", forStaff.said("member.already"), { fields: ["email"] });
   const link = yield* addInvitation({ email, role: input.role, invitedBy: inviter.id });
   const emailed = definition.email !== undefined;
   if (emailed)
     yield* (yield* Email).sendToStaff({
       to: email,
-      texts: invitationEmail({ inviter: inviter.name, site: definition.name, url: link.url }),
+      texts: yield* forEachStudioLanguage((reader) => {
+        const say = forStaff.in(reader);
+        const about = { name: inviter.name, site: definition.name, link: link.url };
+        return { subject: say("mail.invited", about), text: say("mail.invitedText", about) };
+      }),
       // Colleagues mostly speak the same one.
       otherwise: inviter.language,
       secret: { until: link.expiresAt },
@@ -124,7 +119,8 @@ export const readInvitation = Effect.fnUntraced(function* ({
   token,
 }: InputOf<typeof signIn, "read_invitation">) {
   const { email, role } = yield* openInvitation(token);
-  return { email, role: nameRole(yield* readRoles, role, (yield* Browser).language) };
+  const reader = yield* readerFor((yield* Browser).language);
+  return { email, role: nameRole(yield* readRoles, role, reader) };
 });
 
 /** Makes the account, uses the link up and signs in. */

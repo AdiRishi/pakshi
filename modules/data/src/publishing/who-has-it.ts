@@ -2,6 +2,7 @@ import { Call, Database, staffRefusal, type Refusal } from "@repo/module/runtime
 import * as Effect from "effect/Effect";
 
 import { Collections } from "../schema/collections.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { titlesOf } from "../titles/title.ts";
 import type { Address } from "./addresses.ts";
 import type { EntryName } from "./draft.ts";
@@ -35,14 +36,8 @@ export const whoHasIt = Effect.fnUntraced(function* (
   return staffRefusal(
     code,
     found
-      ? {
-          en: `"${found.title}" has the address "${owner.slug}", or had it before. Choose another one, or free it there.`,
-          fr: `« ${found.title} » a l'adresse « ${owner.slug} », ou l'a eue avant. Choisissez-en une autre, ou libérez-la là-bas.`,
-        }
-      : {
-          en: `Something that was deleted had the address "${owner.slug}". Choose another one.`,
-          fr: `Quelque chose de supprimé avait l'adresse « ${owner.slug} ». Choisissez-en une autre.`,
-        },
+      ? forStaff.said("address.takenBy", { title: found.title, slug: owner.slug })
+      : forStaff.said("address.takenByDeleted", { slug: owner.slug }),
     { collection, fields },
   );
 });

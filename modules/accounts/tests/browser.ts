@@ -50,6 +50,8 @@ type Serve = (request: Request, visitor: Visitor) => Promise<Response>;
 export class Browser {
   readonly #serve: Serve;
   readonly cookies = new Map<string, string>();
+  /** What it asks for in `Accept-Language`. */
+  language = "en";
   readonly #address: string;
   constructor(serve: Serve, address: string) {
     this.#serve = serve;
@@ -59,6 +61,7 @@ export class Browser {
   /** One request, without following where it leads. */
   async send(url: URL, init: RequestInit = {}) {
     const request = new Request(url, { ...init, redirect: "manual" });
+    request.headers.set("Accept-Language", this.language);
     request.headers.set("Cookie", [...this.cookies].map((pair) => pair.join("=")).join("; "));
     if (request.method === "POST" && !request.headers.has("Origin"))
       request.headers.set("Origin", origin);

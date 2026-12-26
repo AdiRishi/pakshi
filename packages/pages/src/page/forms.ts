@@ -1,6 +1,7 @@
-import type { TextLanguage } from "@repo/module/runtime";
+import type { Reader } from "@repo/definition/texts";
 
 import { attributes, Html, html, type Part } from "../html.ts";
+import { forVisitors } from "../texts/index.ts";
 
 /** What stands around something to fill in. */
 interface Labelled {
@@ -11,8 +12,6 @@ interface Labelled {
   readonly error?: string | undefined;
   readonly optional?: boolean;
 }
-
-const optional = { en: "optional", fr: "facultatif" };
 
 interface Element {
   readonly [name: string]: string | number | boolean | null | undefined;
@@ -35,9 +34,10 @@ const notes = ({ name, help, error }: Labelled) => [
 ];
 
 /** The parts of a form, in the language of the page. */
-export const formParts = (language: TextLanguage) => {
+export const formParts = (language: Reader) => {
+  const say = forVisitors.in(language);
   const caption = ({ label, optional: isOptional }: Labelled) =>
-    html`${label}${isOptional && html` <span>(${optional[language]})</span>`}`;
+    html`${label}${isOptional && html` <span>(${say("optional")})</span>`}`;
   const around = (field: Labelled, control: Html) =>
     html`<div class="field">
       <label for="field-${field.name}">${caption(field)}</label>

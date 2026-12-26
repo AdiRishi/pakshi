@@ -4,6 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { forStaff } from "../texts/staff/index.ts";
 import { composeEmail } from "./compose.ts";
 import { Delivery } from "./delivery.ts";
 
@@ -56,26 +57,20 @@ export const emailJobs = EmailJobs.toLayer(
             return yield* new Refusal({
               code: "invalid",
               message: "The site stopped sending emails before this one went out.",
-              words: {
-                en: "The site stopped sending emails before this one went out.",
-                fr: "Le site a cessé d'envoyer des e-mails avant le départ de celui-ci.",
-              },
+              says: forStaff.said("stopped"),
             });
           if (email.until !== null && (yield* Clock.currentTimeMillis) >= email.until)
             return yield* new Refusal({
               code: "invalid",
               message: "What this email holds stopped working before the email could go out.",
-              words: {
-                en: "It could not go out before its code or link stopped working. They can ask for a new one.",
-                fr: "Il n'a pas pu partir avant que son code ou son lien cesse de fonctionner. Cette personne peut en demander un autre.",
-              },
+              says: forStaff.said("tooLate"),
             });
           const [sent] = yield* sql`SELECT id FROM email_sent WHERE id = ${email.id}`;
           if (sent) return;
           yield* deliver(composeEmail(email, definition, definition.email.from)).pipe(
             // The queue doesn't bring back a job that ends with a refusal.
-            Effect.catchTag("DeliveryRefused", ({ message, words }) =>
-              Effect.fail(new Refusal({ code: "invalid", message, words })),
+            Effect.catchTag("DeliveryRefused", ({ message, says }) =>
+              Effect.fail(new Refusal({ code: "invalid", message, says })),
             ),
           );
           yield* markSent(email.id);

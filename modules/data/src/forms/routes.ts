@@ -1,5 +1,6 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { labelOf } from "@repo/definition";
+import { write } from "@repo/definition/texts";
 import type { Files } from "@repo/files";
 import { Call, type Database, type Events, type Jobs, type Limits } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -9,11 +10,11 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { onlyLooks } from "../previews/previews.ts";
 import { Collections } from "../schema/collections.ts";
+import { forVisitors } from "../texts/index.ts";
 import { notSent, senderOf, sent } from "./answer.ts";
 import { questionsOf } from "./questions.ts";
 import { findSpam, mayStillSend } from "./spam.ts";
 import { submit } from "./submit.ts";
-import { formTexts, type FormText } from "./texts.ts";
 
 type Services = Database | Files | Accounts | CurrentAccount | Collections | Events | Jobs | Limits;
 
@@ -40,21 +41,20 @@ const showQuestions = Effect.gen(function* () {
 
 const receive = Effect.gen(function* () {
   const { form: name, request, collection } = yield* requested;
-  const sender = senderOf(request, name, (yield* Call).release.definition.languages);
-  const speech = sender.visit.language.texts;
-  const texts = formTexts[speech];
-  const refuse = (status: number, text: FormText) =>
-    notSent(sender, { status, message: texts[text] });
+  const sender = senderOf(request, name, (yield* Call).release.definition);
+  const { language } = sender.visit;
+  const say = forVisitors.in(language);
+  const refuse = (status: number, message: string) => notSent(sender, { status, message });
 
-  if (!collection) return yield* refuse(404, "gone");
-  if (yield* onlyLooks) return yield* refuse(403, "preview");
+  if (!collection) return yield* refuse(404, say("form.gone"));
+  if (yield* onlyLooks) return yield* refuse(403, say("form.preview"));
   if (Number(request.headers.get("Content-Length") ?? 0) > mostBytes)
-    return yield* refuse(413, "tooLarge");
-  if (!(yield* mayStillSend(collection.name))) return yield* refuse(429, "tooOften");
+    return yield* refuse(413, say("form.tooLarge"));
+  if (!(yield* mayStillSend(collection.name))) return yield* refuse(429, say("form.tooOften"));
   const form = yield* Effect.option(Effect.tryPromise(() => request.formData()));
-  if (form._tag === "None") return yield* refuse(400, "unreadable");
+  if (form._tag === "None") return yield* refuse(400, say("form.unreadable"));
   const spam = yield* findSpam(request, form.value);
-  if (spam) return yield* refuse(422, spam);
+  if (spam) return yield* refuse(422, say(`form.${spam}`));
 
   const { [collection.name]: questions = [] } = yield* questionsOf({ forms: [collection.name] });
   return yield* submit(collection, questions, form.value).pipe(
@@ -64,17 +64,20 @@ const receive = Effect.gen(function* () {
         ? [...Map.groupBy(problems, ({ field }) => field)].map(([field, all]) => ({
             field,
             label: all[0]?.label ?? "",
-            message: all.map(({ words, message }) => words?.[speech] ?? message).join(" "),
+            message: write(
+              all.map(({ says, message }) => says ?? message),
+              language,
+            ),
           }))
         : // What they chose is gone in the meantime.
           fields.map((field) => ({
             field,
             label: labelOf(field, collection.definition.fields?.[field] ?? {}),
-            message: texts.another,
+            message: say("form.another"),
           }));
       return notSent(sender, {
         status: 422,
-        message: texts.check,
+        message: say("form.check"),
         errors,
       });
     }),

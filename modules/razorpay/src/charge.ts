@@ -5,7 +5,7 @@ import {
   type ProviderUnclear,
   type SavedMethod,
 } from "@repo/payments/provider";
-import { forStaff } from "@repo/payments/provider-tools";
+import { hideSecrets } from "@repo/payments/provider-tools";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -48,7 +48,7 @@ export function charges(
       meaningOf(reason) ??
       troubleWith(yield* mandate.find(method)) ?? {
         state: "failed",
-        reason: { because: "declined", said: forStaff(failed.error_description ?? reason) },
+        reason: { because: "declined", said: hideSecrets(failed.error_description ?? reason) },
       }
     );
   });

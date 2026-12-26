@@ -9,6 +9,7 @@ import type { Account } from "../contract/index.ts";
 import { accountFields } from "../fields/kinds.ts";
 import { showValues, StoredFields } from "../fields/values.ts";
 import { extendSession, sessionCondition } from "../sessions/sessions.ts";
+import { forStaff } from "../texts/staff/index.ts";
 
 const columns = {
   id: Schema.String,
@@ -103,7 +104,7 @@ export const noAccount = (id: string) =>
   new Refusal({
     code: "not_found",
     message: `There is no account ${id}.`,
-    words: { en: "This account isn't there any more.", fr: "Ce compte n'existe plus." },
+    says: forStaff.said("person.gone"),
   });
 
 /** What the definition says about accounts, or advice on how to have them. */

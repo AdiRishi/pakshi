@@ -3,14 +3,13 @@ import { Refusal, RuleBroken } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { forVisitors } from "./texts/index.ts";
+
 /** Somebody else has what this buyer wants to buy. */
 export const soldOut = new Refusal({
   code: "full",
   message: "There isn't enough of something in the order any more.",
-  words: {
-    en: "There isn't enough of something in the order any more.",
-    fr: "Il n'y a plus assez d'un article de la commande.",
-  },
+  says: forVisitors.said("notEnough"),
 });
 
 /** The rule that stops a batch when something changed after it was read. */
