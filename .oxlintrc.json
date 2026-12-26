@@ -136,7 +136,12 @@
     {
       // These still name the rows that they expect. A module leaves this list when it moves onto
       // `defineModule`, and nothing is ever added.
-      "files": ["modules/{data,payments,search,shop}/src/**", "packages/module/src/lists/page.ts"],
+      "files": [
+        "modules/{payments,search,shop}/src/**",
+        "modules/data/src/{actions,forms,importing,previews,publishing,reading,sitemap,studio,titles}/**",
+        "modules/data/src/published-changes.ts",
+        "packages/module/src/lists/page.ts"
+      ],
       "rules": { "pakshi/no-unchecked-rows": "off" }
     },
     {

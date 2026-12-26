@@ -1,15 +1,14 @@
 import { ownerOf } from "@repo/definition/wire";
 import { Files } from "@repo/files";
-import { Database, Events, Refusal, rowsOf, transaction } from "@repo/module/runtime";
+import { Database, Events, Refusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
 import type { DataInput, Row } from "../contract/index.ts";
 import { notifyAbout } from "../forms/notify.ts";
 import { present } from "../reading/present.ts";
-import { columnsOf, type SavedRow } from "../reading/rows.ts";
+import { columnsOf, readSaved, type SavedRow } from "../reading/rows.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
@@ -22,12 +21,6 @@ import { targeted } from "./steps.ts";
 
 /** A change needs up to nine statements, and nobody else gets an answer meanwhile. */
 const mostAtOnce = 100;
-
-const SavedRows = Schema.Record(
-  Schema.String,
-  Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])),
-);
-const readSaved = rowsOf(SavedRows);
 
 /**
  * Saves all changes or none. What it returns was read in the same transaction, so nothing can fail
