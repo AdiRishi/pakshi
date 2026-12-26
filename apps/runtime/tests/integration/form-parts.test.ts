@@ -11,7 +11,11 @@ it("reads a group and an address from inputs that are called after their parts",
           fields: {
             item: {
               kind: "group",
-              fields: { what: { kind: "text" }, bought: { kind: "date", optional: true } },
+              fields: {
+                what: { kind: "text" },
+                bought: { kind: "date", optional: true },
+                about: { kind: "text", private: true, optional: true },
+              },
             },
             sendTo: { kind: "address" },
             home: { kind: "address", optional: true },
@@ -55,19 +59,24 @@ it("reads a group and an address from inputs that are called after their parts",
     ...address,
     "sendTo.postcode": "560 001",
     "item.what": "Rain jacket",
+    "item.about": "A present from Chennai",
     "home.country": "IN",
     "helper.name": " ",
   });
   const olga = await openAsOwner();
-  const { items } = await olga.call("records.list", {
-    collection: "repairs",
-    show: "all",
-    search: null,
-    where: {},
-    orderBy: [],
-    limit: 10,
-    cursor: null,
-  });
+  const find = (search: string) =>
+    olga.call("records.list", {
+      collection: "repairs",
+      show: "all",
+      search,
+      where: {},
+      orderBy: [],
+      limit: 10,
+      cursor: null,
+    });
+  // By its town, and by what is in a group.
+  const { items } = await find("bengaluru jacket");
+  expect((await find("Chennai")).items).toEqual([]);
   const { record } = await olga.call("records.open", {
     collection: "repairs",
     id: items[0]?.id ?? "",
