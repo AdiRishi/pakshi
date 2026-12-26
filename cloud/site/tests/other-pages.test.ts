@@ -35,6 +35,11 @@ it("opens a bookmarked address without giving the first request private data", a
   });
   expect(first.status).toBe(200);
   expect(await first.text()).not.toContain("asha@example.com");
+  const oldBrowser = await read({ Accept: "text/html" });
+  expect([oldBrowser.status, await oldBrowser.text()]).toEqual([
+    403,
+    expect.stringContaining("Update your browser"),
+  ]);
   const others: Record<string, string>[] = [
     {},
     { Origin: "https://other.test" },

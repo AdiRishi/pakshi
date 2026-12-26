@@ -1,4 +1,5 @@
 import { whichReleasePath } from "@repo/definition/hosting";
+import { pickLanguage } from "@repo/definition/texts";
 import { requestingPage } from "@repo/definition/wire";
 
 /** Applies before TanStack, posted actions and Pakshi's own account pages. */
@@ -28,6 +29,22 @@ export function beforeRequest(request: Request) {
         "Referrer-Policy": "no-referrer",
       },
     });
+
+  if (
+    method === "GET" &&
+    headers.get("Accept")?.includes("text/html") &&
+    ![...headers.keys()].some((name) => name.toLowerCase().startsWith("sec-fetch-"))
+  ) {
+    const language = pickLanguage(headers.get("Accept-Language") ?? "", ["en", "fr"]);
+    const message =
+      language === "fr"
+        ? "Votre navigateur est trop ancien pour ouvrir cette page. Mettez-le à jour et réessayez."
+        : "Your browser is too old to open this page. Update your browser and try again.";
+    return new Response(message, {
+      status: 403,
+      headers: { "Content-Language": language, "Cache-Control": "no-store" },
+    });
+  }
 
   return new Response(null, { status: 403 });
 }
