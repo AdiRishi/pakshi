@@ -22,7 +22,13 @@ interface Sending {
    * have them, and nobody can send it again. `until` is when it stops working, in milliseconds since
    * 1970, and after that Pakshi stops trying. `null` if it doesn't.
    */
-  readonly secret: false | { readonly until: number | null };
+  readonly secret:
+    | false
+    | {
+        readonly until: number | null;
+        /** Somebody waits for it at this moment, so they hear if it couldn't go out within seconds. */
+        readonly isAwaited?: boolean;
+      };
   /** Files that hang on it, such as an invoice. */
   readonly attachments?: readonly Attachment[];
 }

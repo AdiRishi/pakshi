@@ -88,7 +88,7 @@ const readSaved = Schema.decodeUnknownSync(
     id: Schema.String,
     name: Schema.String,
     payload: Schema.fromJsonString(Schema.Json),
-    is_secret: Schema.Int,
+    secret: Schema.NullOr(Schema.String),
   }),
 );
 
@@ -115,7 +115,7 @@ export async function openModules<Services, E>({
   const events: { readonly name: string; readonly event: (typeof SiteJob.Type)["input"] }[] = [];
 
   const kernel = Events.layer.pipe(
-    Layer.provideMerge(Jobs.layer),
+    Layer.provideMerge(Jobs.layer({ secret: Redacted.make("secret"), begin: null })),
     Layer.provideMerge(
       Layer.mergeAll(
         Modules.layer(modules, { areAll: false }),
@@ -175,16 +175,16 @@ export async function openModules<Services, E>({
         .exec("DELETE FROM pakshi_jobs WHERE due_at <= ? RETURNING *", clock?.now ?? Date.now())
         .toArray(),
     );
-    const { secretOf } = Context.get(context, Jobs);
+    const { openSecret } = Context.get(context, Jobs);
     for (const row of due.toSorted(
       (one, other) => Number(one["due_at"]) - Number(other["due_at"]),
     )) {
-      const { id, name, payload, is_secret: isSecret } = readSaved(row);
+      const { id, name, payload, secret } = readSaved(row);
       queue.push({
         id,
         name,
-        payload: secretOf(id) ?? payload,
-        ...(isSecret && { shown: payload }),
+        payload: secret === null ? payload : openSecret(secret),
+        ...(secret !== null && { shown: payload }),
       });
     }
     return true;
@@ -249,7 +249,7 @@ export async function openModules<Services, E>({
 
   /** One attempt of one job. `false` means that there will be another one. */
   const deliverOne = (message: JobMessage, attempts = 1) =>
-    during(deliver({ message, attempts, dead: false }, jobs.run));
+    during(deliver({ message, attempts }, jobs.run));
 
   /** Does the next thing in the queue, and says whether there was one. */
   const work = async () => {

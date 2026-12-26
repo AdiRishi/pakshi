@@ -80,7 +80,7 @@ export function open(host: ObjectHost<Bound>) {
     waitUntil: (after: Promise<unknown>) => host.waitUntil(after.finally(() => jobs.plan())),
   };
   const key = Redacted.make(host.key);
-  const services = servicesOf(bound, storage, key).pipe(
+  const services = servicesOf({ bound, storage, key, begin: () => jobs.plan() }).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         Layer.succeed(Versions, { own: version, ...versions }),
@@ -190,7 +190,6 @@ export function open(host: ObjectHost<Bound>) {
 
   const jobs = openWork({
     storage,
-    life: host.life,
     waitUntil: host.waitUntil,
     wakeAt: host.wakeAt,
     run: (one) => run(one, hostFor(null)),
@@ -207,8 +206,6 @@ export function open(host: ObjectHost<Bound>) {
         return await own.handler(request, ours);
       } finally {
         isClosed = isBeingFilled();
-        // A deployment can change what is planned, and a command can have opened the site again.
-        if (request.method !== "GET") jobs.soon();
       }
     if (isClosed) return answerWhileClosed(request, door, await findDefinition());
     if (door.door === "site" || door.door === "preview") {

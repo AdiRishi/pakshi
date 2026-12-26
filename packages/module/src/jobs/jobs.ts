@@ -4,13 +4,15 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 import type { Statement } from "effect/sql/Statement";
 
 import { Database, type RuleBroken } from "../database/database.ts";
-import { isOneOf } from "../database/rows.ts";
+import { isOneOf, rowsOf } from "../database/rows.ts";
 import { CurrentWork } from "../log/work.ts";
+import { lock, unlock } from "../secrets.ts";
 
 /** One attempt of a job. The same job can run twice, so every job must allow that. */
 export interface JobMessage {
@@ -32,6 +34,13 @@ interface Timing {
   readonly at?: Date;
 }
 
+interface JobsOptions {
+  /** Locks the payloads that nobody else may read. */
+  readonly secret: Redacted.Redacted;
+  /** Starts what is due now. `null` where a test or a developer's computer does the jobs itself. */
+  readonly begin: (() => void) | null;
+}
+
 /** Work that happens after the answer. The site's object does it, from a table of its database. */
 export class Jobs extends Context.Service<
   Jobs,
@@ -42,19 +51,22 @@ export class Jobs extends Context.Service<
       payload: Payload,
     ) => Effect.Effect<void, SqlError>;
     /**
-     * Saves one whose payload nobody else may read, such as a code for signing in. It is never in the
-     * database, so staff see `shown` if it fails, and nobody can start it again. If the site's object
-     * starts anew before it ran, it is lost and counts as failed.
+     * Saves one whose payload nobody else may read, such as a code for signing in. The database only
+     * has it locked. Staff see `shown` if it fails, and nobody can start it again. It has places of its
+     * own, so other work never holds it up.
      */
     readonly saveSecret: <Payload>(
       job: JobWith<Payload>,
       payload: Payload,
       shown: Json,
-    ) => Effect.Effect<void, SqlError>;
-    /** The payload of a secret job, or `undefined` if it was lost. Nobody gets it a second time. */
-    readonly secretOf: (id: string) => Json | undefined;
-    /** Forgets it once the job is over. */
-    readonly forgetSecret: (id: string) => void;
+    ) => Effect.Effect<string, SqlError>;
+    /** The payload of a secret job, or `null` if the site has another key by now. */
+    readonly openSecret: (locked: string) => Json | null;
+    /**
+     * Waits some seconds for the first attempt of a job, for somebody who looks at a page meanwhile.
+     * `false` if it failed or takes longer. The change that saved it has to be over.
+     */
+    readonly isDoneSoon: (id: string) => Effect.Effect<boolean, SqlError>;
     /**
      * Gives you a statement for the batch that makes the change, so that both are saved or neither
      * is. The job runs after the answer, or at `at`.
@@ -90,17 +102,23 @@ export class Jobs extends Context.Service<
     readonly runAgain: (ids: readonly string[]) => Effect.Effect<void, RuleBroken | SqlError>;
   }
 >()("@repo/module/Jobs") {
-  static readonly layer = Layer.effect(
-    Jobs,
-    Effect.suspend(() => make),
-  );
+  static readonly layer = (options: JobsOptions) =>
+    Layer.effect(
+      Jobs,
+      Effect.suspend(() => make(options)),
+    );
 }
 
 const idOf = ({ _tag }: { readonly _tag: string }, key: string) => `${_tag}:${key}`;
 
-const make = Effect.gen(function* () {
+const pause = "100 millis";
+/** Together some seconds. Nobody waits longer for a page. */
+const mostPauses = 60;
+const readState = rowsOf(Schema.Struct({ attempts: Schema.Int, is_running: Schema.Int }));
+const readLocked = Schema.decodeSync(Schema.fromJsonString(Schema.Json));
+
+const make = Effect.fnUntraced(function* ({ secret: key, begin }: JobsOptions) {
   const { sql, batch } = yield* Database;
-  const secrets = new Map<string, Json>();
 
   // A payload that doesn't fit its own schema is a mistake in the module.
   const encode = <Payload>({ payloadSchema }: JobWith<Payload>, payload: Payload) =>
@@ -118,7 +136,7 @@ const make = Effect.gen(function* () {
     return sql`INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
         VALUES (${id}, ${job._tag}, ${value}, ${dueAt}, ${crypto.randomUUID()})
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, due_at = excluded.due_at,
-          revision = excluded.revision, attempts = 0, runner = NULL`;
+          revision = excluded.revision, attempts = 0, is_running = 0, alone = 0`;
   });
 
   return Jobs.of({
@@ -128,14 +146,30 @@ const make = Effect.gen(function* () {
     }),
     saveSecret: Effect.fnUntraced(function* (job, payload, shown) {
       const id = crypto.randomUUID();
-      const secret = yield* encode(job, payload);
-      yield* sql`INSERT INTO pakshi_jobs (id, name, payload, is_secret, due_at, revision)
-        VALUES (${id}, ${job._tag}, ${JSON.stringify(shown)}, 1,
+      const secret = lock(key, JSON.stringify(yield* encode(job, payload)));
+      yield* sql`INSERT INTO pakshi_jobs (id, name, payload, secret, due_at, revision)
+        VALUES (${id}, ${job._tag}, ${JSON.stringify(shown)}, ${secret},
           ${yield* Clock.currentTimeMillis}, ${id})`;
-      secrets.set(id, secret);
+      return id;
     }),
-    secretOf: (id) => secrets.get(id),
-    forgetSecret: (id) => void secrets.delete(id),
+    openSecret: (locked) => {
+      const text = unlock(key, locked);
+      return text === null ? null : readLocked(text);
+    },
+    isDoneSoon: Effect.fnUntraced(function* (id) {
+      if (!begin) return true;
+      begin();
+      for (let pauses = 0; pauses < mostPauses; pauses += 1) {
+        yield* Effect.sleep(pause);
+        const [found] = yield* readState(
+          sql`SELECT attempts, is_running FROM pakshi_jobs WHERE id = ${id}`,
+        );
+        if (!found)
+          return (yield* sql`SELECT 1 FROM pakshi_jobs_failed WHERE id = ${id}`).length === 0;
+        if (found.attempts > 0 && !found.is_running) return false;
+      }
+      return false;
+    }),
     giveUp: Effect.fnUntraced(function* (job, payload, { key, error, says, canRunAgain }) {
       const value = JSON.stringify(yield* encode(job, payload));
       yield* sql`INSERT INTO pakshi_jobs_failed

@@ -2,14 +2,18 @@ import type { Migrations, Module } from "@repo/module/runtime";
 
 export const jobMigrations: Migrations = [
   [
-    /* Work for later, until it succeeded. `runner` is the life of the site's object in which it runs
-       now. One that is saved again gets another `revision`. The payload of a secret one is only in
-       the object's memory, and here is what staff may see of it. */
+    /* Work for later, until it succeeded. `due_at` is when somebody has to look at it next. While it
+       runs, that is the time until which its run is believed, so one whose object ended comes due by
+       itself. Such a one was cut off, and runs `alone` from then on, because it may be what ended the
+       object. One that is saved again gets another `revision`. A secret payload is locked with the
+       site's own key, and `payload` is what staff may see of it. */
     `CREATE TABLE pakshi_jobs (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL,
-      is_secret INTEGER NOT NULL DEFAULT 0, due_at INTEGER NOT NULL,
-      attempts INTEGER NOT NULL DEFAULT 0, revision TEXT NOT NULL, runner TEXT) STRICT`,
-    `CREATE INDEX pakshi_jobs_due ON pakshi_jobs (due_at) WHERE runner IS NULL`,
+      secret TEXT, due_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0,
+      revision TEXT NOT NULL, is_running INTEGER NOT NULL DEFAULT 0,
+      alone INTEGER NOT NULL DEFAULT 0) STRICT`,
+    `CREATE INDEX pakshi_jobs_due ON pakshi_jobs (due_at)`,
+    `CREATE INDEX pakshi_jobs_running ON pakshi_jobs (is_running) WHERE is_running = 1`,
     /* A job that failed at least once and hasn't succeeded since. `says` tells staff why, if the
        job knows, and `request` finds its lines in the log. Without `can_run_again`, staff can only
        dismiss it. */
@@ -37,5 +41,6 @@ export const jobsModule: Module = {
       // Nobody tries these again, so staff have to look.
       `UPDATE pakshi_jobs_failed SET status = 'failed' WHERE status = 'retrying'`,
     ],
+    withoutKey: ["DELETE FROM pakshi_jobs WHERE secret IS NOT NULL"],
   },
 };

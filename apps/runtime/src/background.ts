@@ -26,33 +26,41 @@ export const startSchedules = calling(
 /** One attempt of a job, for the live release. */
 export const runJob = (job: Taken) =>
   calling({ actor: "business", run: job.id }, runTaken(job, run)).pipe(
-    // The table still has it as running, and the next life of the object tries it again.
+    // The table still has it as running, so it comes due again by itself.
     Effect.catchCause((cause) => log.error("A job could not run", cause)),
   );
 
 /** More would hold up the visitors of the site, whose object does all of it. */
-const mostAtOnce = 10;
+const places = { secret: 10, pakshi: 8, site: 8, both: 10 };
+/** Of the jobs that may begin in a minute, so many stay for the other of the two. */
+const forTheOther = 50;
+const ofSite = "site.run";
 
-/** The object looks after itself so often while a job runs, so that a job outlives its end. */
+/** While a job runs, the object wakes so often, because Cloudflare puts one away that only works. */
 const beat = 30_000;
 
-/** When something is due that nobody does yet, or `Infinity`. */
-function nextDue({ sql }: SiteStorage) {
-  const [found] = sql
-    .exec<{ at: number | null }>(
-      `SELECT min(at) AS at FROM (SELECT min(due_at) AS at FROM pakshi_jobs WHERE runner IS NULL
-        UNION ALL SELECT min(next_at) FROM pakshi_schedules)`,
-    )
-    .toArray();
-  return found?.at ?? Infinity;
+const minimum = (sql: SiteStorage["sql"], query: string, ...values: readonly number[]) =>
+  sql.exec<{ at: number | null }>(query, ...values).toArray()[0]?.at ?? Infinity;
+
+/** The next moment at which there is something to do, out of what the tables say and nothing else. */
+function nextIn({ sql }: SiteStorage, { after }: { readonly after: number }) {
+  const due = minimum(sql, "SELECT min(due_at) AS at FROM pakshi_jobs WHERE due_at > ?", after);
+  const planned = minimum(sql, "SELECT min(next_at) AS at FROM pakshi_schedules");
+  const isBusy =
+    sql
+      .exec(
+        `SELECT 1 FROM pakshi_jobs WHERE is_running = 1
+         UNION ALL SELECT 1 FROM pakshi_jobs WHERE due_at <= ? LIMIT 1`,
+        after,
+      )
+      .toArray().length > 0;
+  return Math.min(due, planned, isBusy ? Date.now() + beat : Infinity);
 }
 
 interface Surroundings {
   readonly storage: SiteStorage;
-  /** Names this life of the object. */
-  readonly life: string;
-  /** Lets the object do its work then, or never for `null`. */
-  readonly wakeAt: (time: number | null) => void;
+  /** Lets the object do its work then, or earlier. */
+  readonly wakeAt: (time: number) => void;
   readonly waitUntil: (work: Promise<unknown>) => void;
   readonly run: <A>(work: Effect.Effect<A, never, BackgroundServices>) => Promise<A>;
   /** Whether there is anything to do now. A site that is closed waits. */
@@ -71,51 +79,44 @@ export type BackgroundServices =
  * for the processor.
  */
 export function openWork(site: Surroundings) {
-  let running = 0;
-  let nextBeat = 0;
-  let begun = { minute: 0, count: 0 };
+  let begun = { minute: 0, site: 0, pakshi: 0 };
 
-  function leftOfMinute(now: number) {
-    const minute = Math.floor(now / 60_000);
-    if (minute !== begun.minute) begun = { minute, count: 0 };
-    return site.mostAMinute - begun.count;
+  function roomsNow() {
+    const minute = Math.floor(Date.now() / 60_000);
+    if (minute !== begun.minute) begun = { minute, site: 0, pakshi: 0 };
+    const [one, both] = [site.mostAMinute - forTheOther, site.mostAMinute];
+    return {
+      secret: { places: places.secret, left: Infinity },
+      pakshi: { places: places.pakshi, left: one - begun.pakshi },
+      site: { places: places.site, left: one - begun.site },
+      both: { places: places.both, left: both - begun.site - begun.pakshi },
+    };
   }
 
   /** Has to run after everything that can have saved a job. */
   function plan() {
-    if (!site.isOpen()) return site.wakeAt(null);
-    const now = Date.now();
-    if (running && nextBeat <= now) nextBeat = now + beat;
-    const due = running < mostAtOnce ? nextDue(site.storage) : Infinity;
-    const allowed = leftOfMinute(now) > 0 ? 0 : (begun.minute + 1) * 60_000;
-    const at = Math.min(Math.max(due, allowed), running ? nextBeat : Infinity);
-    site.wakeAt(at === Infinity ? null : at);
-  }
-
-  /** Looks at everything anew. */
-  function soon() {
-    if (site.isOpen()) site.wakeAt(Date.now());
+    if (site.isOpen()) site.wakeAt(nextIn(site.storage, { after: -Infinity }));
   }
 
   async function doOne(job: Taken) {
     try {
       await site.run(runJob(job));
     } finally {
-      running -= 1;
       plan();
     }
   }
 
+  /** Starts what is due, and says when to come again. */
   async function wake() {
-    if (!site.isOpen()) return;
+    if (!site.isOpen()) return Infinity;
     await site.run(startSchedules.pipe(Effect.orDie));
-    const room = Math.min(mostAtOnce - running, leftOfMinute(Date.now()));
-    const taken = await site.run(takeJobs(site.life, room).pipe(Effect.orDie));
-    running += taken.length;
-    begun.count += taken.length;
-    for (const job of taken) site.waitUntil(doOne(job));
-    plan();
+    const taken = await site.run(takeJobs(roomsNow()).pipe(Effect.orDie));
+    for (const job of taken) {
+      if (job.secret === null) begun[job.name === ofSite ? "site" : "pakshi"] += 1;
+      site.waitUntil(doOne(job));
+    }
+    return nextIn(site.storage, { after: Date.now() });
   }
 
-  return { plan, soon, wake };
+  return { plan, wake };
 }

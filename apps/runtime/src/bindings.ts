@@ -70,7 +70,7 @@ export class Versions extends Context.Service<
 /** What only the object itself can do with its database. */
 export class SiteObject extends Context.Service<
   SiteObject,
-  Pick<ObjectHost<Bound>, "storage" | "life" | "goTo" | "renewKey" | "resting"> & {
+  Pick<ObjectHost<Bound>, "storage" | "goTo" | "renewKey" | "resting"> & {
     readonly key: Redacted.Redacted;
   }
 >()("@repo/runtime/SiteObject") {}
