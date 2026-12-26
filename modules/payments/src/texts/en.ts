@@ -183,6 +183,11 @@ export const en = {
   nameMissing: "Write your name.",
   withhold: "I'd rather not say my address",
   withholdWhy: "Then your invoice has only your name and your country.",
+  "mail.billBy": "Please pay it by {day}.",
+  "mail.billDue": "Still to pay: {title}",
+  "mail.billDueHeading": "It isn't paid yet",
+  "mail.billDueWhy":
+    'Today is the last day to pay {amount} for "{title}". If you have paid already, you can ignore this email.',
   "mail.bill": "To pay: {title}",
   "mail.billHeading": "Something to pay",
   "mail.billWhy": 'Please pay {amount} for "{title}".',

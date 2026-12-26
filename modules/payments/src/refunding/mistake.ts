@@ -18,12 +18,10 @@ import { closeNextPayment } from "../renewing/stop.ts";
 import { totalOf } from "../rules/money.ts";
 import { withoutPause } from "../rules/renewals.ts";
 import { siteTimeZone } from "../site.ts";
+import type { readDue } from "../starting/due.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { refundAlert } from "./link.ts";
 import { refundOnce } from "./refund.ts";
-
-/** So long an order or a booking waits while its buyer is asked for the money again. */
-const keepsFor = 30 * 86_400_000;
 
 interface Mistake {
   readonly payment: Payment;
@@ -33,6 +31,7 @@ interface Mistake {
   readonly reason: string;
   /** `owed`: the buyer still has to pay. `cancel`: what they bought goes too. */
   readonly outcome: "owed" | "cancel";
+  readonly due: Effect.Success<ReturnType<typeof readDue>>;
 }
 
 const { said } = forStaff;
@@ -90,7 +89,10 @@ export const undoRecord = Effect.fnUntraced(function* (mistake: Mistake) {
 });
 
 /** Makes the payment that takes the place of this one, with the same thing, price and day. */
-const oweAgain = Effect.fnUntraced(function* ({ payment, attempt, staff }: Mistake, now: number) {
+const oweAgain = Effect.fnUntraced(function* (
+  { payment, attempt, staff, due }: Mistake,
+  now: number,
+) {
   const { sql, payments, note } = yield* Books;
   const { purchase } = payment;
   const started =
@@ -125,11 +127,13 @@ const oweAgain = Effect.fnUntraced(function* ({ payment, attempt, staff }: Mista
     subscriptionId: null,
     renewal: false,
     deal: null,
+    dueOn: null,
+    remindAt: null,
     paidBy: null,
     paidAt: null,
     version: 0,
   };
-  yield* payments.insert({ ...bill, ...(yield* sameThing({ payment, attempt }, id, now)) });
+  yield* payments.insert({ ...bill, ...(yield* sameThing({ payment, attempt, due }, id, now)) });
   yield* sql`UPDATE payments_created SET payment_id = ${id} WHERE payment_id = ${payment.id}`;
   yield* payments.update(payment.id, { instead: id, cancelledAt: now });
   yield* note({ payment: id }, { _tag: "asked_again", staff });
@@ -138,24 +142,33 @@ const oweAgain = Effect.fnUntraced(function* ({ payment, attempt, staff }: Mista
 
 /** Takes back what the payment had bought, and gives what the new one has to say to buy it again. */
 const sameThing = Effect.fnUntraced(function* (
-  { payment, attempt }: Pick<Mistake, "payment" | "attempt">,
+  {
+    payment,
+    attempt,
+    due: { dueOn, remindAt, ends },
+  }: Pick<Mistake, "payment" | "attempt" | "due">,
   id: string,
   now: number,
 ) {
   const { goods, accountId, opens, opensUntil, every } = payment;
   if (goods !== null) {
-    const until = now + keepsFor;
-    const order = { order: goods, payment: payment.id, instead: id, until };
+    const order = { order: goods, payment: payment.id, instead: id, until: ends };
     const waits = (yield* tell(contract, "owed", order)).some(Boolean);
-    return waits ? { goods, heldUntil: until } : {};
+    return { dueOn, remindAt, ...(waits && { goods, heldUntil: ends }) };
   }
   if (every !== null) {
     const deal = attempt.deal ?? payment.deal;
     const owed = deal && (yield* owePeriod(payment, deal, id, now));
     if (owed) return planOf(payment, owed);
   }
-  if (yield* owePart(payment)) return { subscriptionId: payment.subscriptionId };
-  if (every !== null) return {};
+  const part = yield* owePart(payment);
+  if (part)
+    // The last one that is missing has a week, as a membership does.
+    return {
+      subscriptionId: payment.subscriptionId,
+      ...(!part.isLastMissing && { dueOn, remindAt }),
+    };
+  if (every !== null) return { dueOn, remindAt };
   if (accountId !== null && opens)
     yield* runTheirs(
       (yield* Access).end({ accountId, kind: "payment", id: payment.id }, "refunded"),
@@ -163,10 +176,12 @@ const sameThing = Effect.fnUntraced(function* (
   const [made, ...more] = payment.creates;
   const isOne = made !== undefined && !more.length;
   return {
+    dueOn,
+    remindAt,
     opens,
     opensUntil,
     // Nobody else can have its place meanwhile, so it doesn't wait for ever.
-    ...(isOne && { forCollection: made.collection, forId: made.id, heldUntil: now + keepsFor }),
+    ...(isOne && { forCollection: made.collection, forId: made.id, heldUntil: ends }),
   };
 });
 

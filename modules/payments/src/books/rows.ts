@@ -167,6 +167,10 @@ export const Payment = Schema.Struct({
   subscriptionId: Text,
   renewal: Bit,
   deal: Schema.NullOr(json(Deal)),
+  /** The last day to pay it, such as "2027-03-04", for a bill of staff. */
+  dueOn: Text,
+  /** When the buyer hears of it again. `null` once they have. */
+  remindAt: Maybe,
   /** The attempt that brought the money. */
   paidBy: Text,
   createdAt: Time,

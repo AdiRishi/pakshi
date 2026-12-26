@@ -93,6 +93,7 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
         buyer: { name: buyerName, email: buyerEmail },
         at: payment.paidAt ?? payment.createdAt,
         subscription: payment.subscriptionId,
+        dueOn: state === "open" ? payment.dueOn : null,
         link: state === "open" ? yield* payUrl(payment) : null,
         isTest: isTest.has(id),
       } satisfies PaymentLine;

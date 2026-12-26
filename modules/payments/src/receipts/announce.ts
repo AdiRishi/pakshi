@@ -19,6 +19,8 @@ export const newsKinds = [
   "to_pay",
   /** Staff wrote a bill, and the buyer gets its link. */
   "asked",
+  /** It is the last day for such a bill. */
+  "bill_due",
   /** Staff paused it for a while. */
   "on_a_break",
   "cancelled",

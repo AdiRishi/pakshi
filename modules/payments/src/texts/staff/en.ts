@@ -240,6 +240,7 @@ export const en = {
   "record.no_name": "Write the name of the buyer.",
   "record.no_place":
     "Choose where the buyer is, or say that they keep their address to themselves.",
+  "due.day": "Choose today or a later day, at most a year ahead.",
   "pause.day": "Choose a day after today, at most a year ahead.",
   "pause.cannot":
     "It can't be paused now. It has to be paid, to renew, and to wait for no payment and no decision.",
@@ -257,6 +258,8 @@ export const en = {
   "email.mistaken": "A payment that was a mistake",
   "email.mistakenWhen": "When you had written down money that never came, and take that back.",
   "email.bill": "Bill",
+  "email.billDue": "The last day of a bill",
+  "email.billDueWhen": "On the last day to pay a bill that is still open.",
   "email.billWhen": "When you ask somebody for money in Studio.",
   "note.asked_again": "{staff} asked for this again. It had been written down as paid by mistake.",
   "note.asked": "{staff} asked for a payment for “{title}”.",

@@ -251,6 +251,7 @@ export const fr = translation<typeof en>()({
   "record.no_name": "Écrivez le nom de l'acheteur.",
   "record.no_place":
     "Choisissez où se trouve l'acheteur, ou indiquez qu'il garde son adresse pour lui.",
+  "due.day": "Choisissez aujourd'hui ou un jour plus tard, dans un an au plus.",
   "pause.day": "Choisissez un jour après aujourd'hui, dans un an au plus.",
   "pause.cannot":
     "Il ne peut pas être mis en pause maintenant. Il doit être payé, se renouveler, et n'attendre ni paiement ni décision.",
@@ -269,6 +270,8 @@ export const fr = translation<typeof en>()({
   "email.mistakenWhen":
     "Quand vous aviez noté de l'argent qui n'est jamais arrivé, et que vous l'annulez.",
   "email.bill": "Demande de paiement",
+  "email.billDue": "Le dernier jour d'une facture à payer",
+  "email.billDueWhen": "Le dernier jour pour payer une demande de paiement encore ouverte.",
   "email.billWhen": "Quand vous demandez de l'argent à quelqu'un dans le Studio.",
   "note.asked_again": "{staff} a redemandé ce paiement. Il avait été noté comme payé par erreur.",
   "note.asked": "{staff} a demandé un paiement pour « {title} ».",

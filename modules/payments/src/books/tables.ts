@@ -239,4 +239,10 @@ export const migrations: Migrations = [
     `ALTER TABLE payments_subscriptions ADD COLUMN warns INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE payments_subscriptions ADD COLUMN paused_until INTEGER`,
   ],
+  [
+    /* The last day to pay a bill, and when its buyer hears of it again. */
+    `ALTER TABLE payments ADD COLUMN due_on TEXT`,
+    `ALTER TABLE payments ADD COLUMN remind_at INTEGER`,
+    `CREATE INDEX payments_to_remind ON payments (remind_at) WHERE remind_at IS NOT NULL`,
+  ],
 ];
