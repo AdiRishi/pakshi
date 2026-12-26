@@ -1,3 +1,5 @@
+import { partOf, shares } from "@repo/invoices/rules";
+
 /*
  * What an order costs. All amounts are whole smallest units of one currency, such as pence.
  *
@@ -32,13 +34,9 @@ export const priceOfThings = (things: readonly Thing[]) =>
 const discountOn = (subtotal: number, discount: Discount | null) => {
   if (!discount) return 0;
   return "percent" in discount
-    ? Math.round((subtotal * discount.percent) / 100)
+    ? partOf(subtotal, discount.percent, 100)
     : Math.min(subtotal, discount.amount);
 };
-
-/** The part of `whole` that belongs to the first `some` of `all`. The parts of all add up to it. */
-const partOf = (whole: number, some: number, all: number) =>
-  all === 0 ? 0 : Math.round((whole * some) / all);
 
 /** Works out what the buyer pays. `lines` has one amount for each line, after the discount. */
 export function totalsOf(
@@ -48,13 +46,9 @@ export function totalsOf(
 ) {
   const subtotal = priceOfThings(things);
   const taken = discountOn(subtotal, discount);
-  let before = 0;
-  const lines = things.map(({ price, quantity }) => {
-    const whole = price * quantity;
-    const share = partOf(taken, before + whole, subtotal) - partOf(taken, before, subtotal);
-    before += whole;
-    return whole - share;
-  });
+  const prices = things.map(({ price, quantity }) => price * quantity);
+  const off = subtotal > 0 ? shares(taken, prices) : prices;
+  const lines = prices.map((whole, index) => whole - (off[index] ?? 0));
   const isFree = delivery?.freeFrom != null && subtotal - taken >= delivery.freeFrom;
   const deliveryPrice = delivery && !isFree ? delivery.price : 0;
   return {
@@ -65,20 +59,3 @@ export function totalsOf(
     total: subtotal - taken + deliveryPrice,
   };
 }
-
-/** The tax that an amount includes. */
-export const taxIn = (amount: number, percent: number) => {
-  // A rate can have decimals, and whole numbers don't lose any.
-  const rate = Math.round(percent * 1000);
-  return Math.round((amount * rate) / (100_000 + rate));
-};
-
-/**
- * What the buyer paid for some things of a line. `before` of them came back already. Once all of
- * them are back, so is exactly what the line cost.
- */
-export const paidFor = (
-  line: { readonly total: number; readonly quantity: number },
-  before: number,
-  things: number,
-) => partOf(line.total, before + things, line.quantity) - partOf(line.total, before, line.quantity);

@@ -81,7 +81,8 @@ export interface Order {
   readonly id: string;
   /** Short, for people: "1042". */
   readonly number: string;
-  readonly status: "paid" | "sent" | "collected" | "cancelled";
+  /** `unpaid` while its money is on its way, or if staff wrote down money that never came. */
+  readonly status: "unpaid" | "paid" | "sent" | "collected" | "cancelled";
   readonly lines: readonly {
     readonly title: string;
     readonly options: { readonly [name: string]: string };

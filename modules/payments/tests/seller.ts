@@ -1,10 +1,9 @@
 import { contract, operation, type InputOf, type OperationsOf } from "@repo/module/contract";
-import { answerTo, ask, defineModule, Refusal } from "@repo/module/runtime";
+import { answerTo, ask, defineModule, Refusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { type OrderPayment, orderMoney } from "../src/contract/orders.ts";
-import { sell } from "../src/index.ts";
 import { openSite } from "./site.ts";
 
 const market = contract("market", {
@@ -28,19 +27,21 @@ export async function openMarket() {
   const seller = defineModule(market, {
     migrations: [],
     handlers: {
-      sell: ({ once, minorUnits }: InputOf<typeof market, "sell">) =>
-        sell({
-          goods: order,
+      sell: Effect.fnUntraced(function* ({ once, minorUnits }: InputOf<typeof market, "sell">) {
+        const payment = {
+          order,
           once,
           title: `The ${once}`,
-          amount: { minorUnits, currency: "GBP" },
-          lines: [],
-          buyer: { name: "Asha", email: "asha@home.example" },
+          amount: minorUnits,
+          currency: "GBP",
+          buyer: { accountId: null, guest: null, name: "Asha", email: "asha@home.example" },
           language: "en-GB",
           returnTo: "/thanks",
           cameFrom: "/market",
-          save: Effect.succeed([]),
-        }),
+        };
+        yield* ask(orderMoney, "prepare", payment);
+        return yield* transaction(ask(orderMoney, "start", payment));
+      }),
     },
     answers: [
       answerTo(orderMoney, "changed", ({ order: changed }) =>

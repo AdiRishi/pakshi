@@ -41,6 +41,9 @@ export const mfe = translation<typeof en>()({
   stopsOn: 'Sa pe ranplas "{plan}", ki pou arete le {day}.',
   stopsOthers:
     "Ou deza pe peye pou tou seki ena ladan, avek {plans}. Si ou kontigne, zot pou arete kan fini letan ki ou finn peye.",
+  goesOn:
+    'Ou pou kontign pey "{plan}": {amount} {every}, ziska tou parti finn peye. Sa osi ouver tou sa.',
+  goesOnSee: "Get li, ouswa aret li",
   besideAsk: "Ou pe pey {plans} osi. Ki bizin fer avek li?",
   besideStop: "Aret li le {day}",
   besideKeep: "Gard toulede",
@@ -94,6 +97,9 @@ export const mfe = translation<typeof en>()({
   waitingWhy: "Nou pe atann repons ou labank. Ou kapav les sa paz-la ouver.",
   waitingLong:
     "Sa pe pran plis letan ki dabitid. Nou pou avoy ou enn imel kouma nou kone, alor ou kapav ferm sa paz-la.",
+  arrived: "Nou finn gagn ou peyman",
+  arrivedWhy:
+    "Ou kas finn arive, ek nou pe ankor ekrir li. Ou pena nanye pou fer, alor pa pey enn deziem fwa.",
   onItsWay: "Ou peyman pe vini",
   onItsWayWhy: "Ou labank bizin inpe letan. Nou pou avoy ou enn imel kan li finn arive.",
   plan: "Ou labonnman",
@@ -200,7 +206,8 @@ export const mfe = translation<typeof en>()({
   nameMissing: "Ekrir ou nom.",
   withhold: "Mo prefer pa donn mo ladres",
   withholdWhy: "Alor lor ou faktir ena zis ou nom ek ou pei.",
-  "mail.billBy": "Silvouple peye avan ouswa le {day}.",
+  payBy: "Silvouple peye avan ouswa le {day}.",
+  orderEnds: "Apre sa zour-la, nou anil komann-la.",
   "mail.billDue": "Ankor pou peye: {title}",
   "mail.billDueHeading": "Li pa ankor peye",
   "mail.billDueWhy":

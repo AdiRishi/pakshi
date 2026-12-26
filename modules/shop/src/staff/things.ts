@@ -45,11 +45,11 @@ export const orderThing: ReadThing<Database> = Effect.fnUntraced(function* (inpu
   const read = SqlSchema.findAll({
     Request: Schema.Void,
     Result: OrderRow,
-    execute: () => sql`SELECT id, number, currency, account_id, name, email, phone, address,
-        tracking_url, ready_at, sent_at, cancelled_at,
+    execute: () => sql`SELECT o.id, number, currency, account_id, name, email, phone, address,
+        p.tracking_url, p.packed_at AS ready_at, p.sent_at, cancelled_at,
         (SELECT coalesce(sum(returned), 0) FROM shop_order_lines WHERE order_id = o.id) AS returned,
         (SELECT coalesce(sum(amount), 0) FROM shop_returns WHERE order_id = o.id) AS given_back
-      FROM shop_orders o WHERE id = ${id}`,
+      FROM shop_orders o LEFT JOIN shop_parcels p ON p.order_id = o.id WHERE o.id = ${id}`,
   });
   const [row] = yield* read();
   if (!row) return null;

@@ -27,36 +27,20 @@ it("sells the last one once, and says so to the other buyer before they pay", as
   expect(await ben.order(id)).toMatchObject({ lines: [{ options: { Size: "S" } }, {}] });
   await shop.pay(bank ?? "");
   await shop.compareWithBank();
-  expect(await shop.refunds()).toMatchObject([{ minorUnits: 2195 }]);
+  // Asha has paid, so she has an order as well, and staff decide who has to wait.
+  expect(await shop.refunds()).toEqual([]);
   expect(await stockOf(shop, jumper.id).then((of) => of(jumper.ids["S"]))).toEqual({
-    stock: 0,
+    stock: -1,
     held: 0,
-    toSend: 1,
+    toSend: 2,
   });
+  expect(await shop.attention()).toMatchObject([{ title: "Things that are missing", count: 1 }]);
+  await shop.staff("shop.cancel_order", { id });
+  await shop.settle();
+  expect(await shop.attention()).toEqual([]);
 });
 
-it("leaves the last one to a buyer who is paying when late money comes for it", async () => {
-  const shop = await openShop();
-  await addDeliveries(shop);
-  const jumper = await addProduct(shop, { sizes: { S: [1800, 1] } });
-  const [asha, ben] = [browserOf(shop, "asha"), browserOf(shop, "ben")];
-  for (const buyer of [asha, ben]) await buyer.add(jumper.ids["S"] ?? "");
-  const late = await asha.agree(await asha.goToPay(post));
-  await shop.advance(aWhile);
-  const paying = await ben.goToPay({ ...post, name: "Ben Hale" });
-  const { bank } = await ben.agree(paying);
-  await shop.pay(late.bank ?? "");
-  await shop.compareWithBank();
-  expect(await shop.refunds()).toHaveLength(1);
-  await shop.pay(bank ?? "");
-  await ben.comeBack(paying);
-  expect(await shop.refunds()).toHaveLength(1);
-  expect(shop.events).toMatchObject([
-    { name: "order.paid", event: { order: { buyer: { name: "Ben Hale" } } } },
-  ]);
-});
-
-it("gives the money back if it comes when somebody else has bought the last one", async () => {
+it("gives an order to everybody who has paid, also if staff find out that nothing is left", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
   const jumper = await addProduct(shop, { sizes: { S: [1800, 1] } });
@@ -67,21 +51,11 @@ it("gives the money back if it comes when somebody else has bought the last one"
   await shop.pay(bank ?? "", { days: 3 });
   expect((await asha.comeBack(paying)).text).toContain("Your payment is on its way");
   expect((await asha.cart()).count).toBe(0);
-
-  // Staff find out that there is none, and then the one that is left goes to somebody else.
-  const change = (from: number, to: number) =>
-    shop.staff("shop.change_stock", {
-      once: crypto.randomUUID(),
-      changes: [{ product: jumper.id, variant: jumper.ids["S"] ?? "", from, to }],
-    });
-  await change(1, 0);
+  const stock = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"]);
+  expect(await stock()).toEqual({ stock: 0, held: 0, toSend: 1 });
   await shop.advance(4 * day);
-  expect(await shop.refunds()).toMatchObject([{ minorUnits: 2195 }]);
-  expect(shop.events).toEqual([]);
-  expect(shop.emails).toMatchObject([{ subject: "Your money goes back: Order 1001" }]);
-  expect(await asha.get(`${paying}/back`)).toMatchObject({
-    text: expect.stringContaining("Your money goes back"),
-  });
+  expect(shop.events).toMatchObject([{ name: "order.paid", event: { order: { number: "1001" } } }]);
+  expect(shop.emails).toMatchObject([{ subject: expect.stringContaining("Order 1001") }]);
 });
 
 it("never sells more than there is, however many buyers pay at the same moment", async () => {

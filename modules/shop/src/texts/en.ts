@@ -52,6 +52,10 @@ export const en = {
   "mail.sentText": "Hello {name}, we have sent your order {number}.",
   "mail.ready": "Your order {number} is ready",
   "mail.readyText": "Hello {name}, your order {number} is ready. You can come for it.",
+  "mail.unpaid": "Your order {number} is cancelled",
+  "mail.unpaidHeading": "Your order is cancelled",
+  "mail.unpaidText":
+    "Hello {name}, the last day to pay your order {number} is over, and we haven't received the money. So we have cancelled it, and you don't have to pay it any more.",
   "mail.sentHeading": "Your parcel is on its way",
   "mail.readyHeading": "Your order is ready",
   "mail.to": "It goes to",

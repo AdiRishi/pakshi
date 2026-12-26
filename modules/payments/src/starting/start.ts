@@ -1,23 +1,18 @@
 import { Access } from "@repo/access";
 import { Accounts } from "@repo/accounts";
-import { inEnglish } from "@repo/definition/texts";
-import { newSecret } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
-import { Call, rowsOf, transaction, Refusal } from "@repo/module/runtime";
+import { Call, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
-import { boughtInParts } from "../books/in-parts.ts";
+import { boughtInParts, paidByName } from "../books/in-parts.ts";
 import { moneyOf } from "../books/money-of.ts";
 import type { Payment, Subscription } from "../books/rows.ts";
 import { runningPlansOf } from "../books/running-plans.ts";
 import type { payments } from "../contract/index.ts";
-import { moneyText } from "../money-text.ts";
-import type { Amount } from "../provider/index.ts";
-import { checkKeys, providerNameFor, Providers } from "../providers.ts";
+import { checkKeys, providerNameFor } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import {
   answersAgain,
@@ -27,14 +22,14 @@ import {
   type Sale,
 } from "../rules/purchase.ts";
 import { decide } from "../rules/taking-over.ts";
-import { unusable } from "../sentences.ts";
-import { deliver } from "../settling/arrive.ts";
 import { siteTimeZone } from "../site.ts";
-import { forStaff } from "../texts/staff/index.ts";
 import { manageUrl, payUrl, returnUrl } from "./addresses.ts";
 import { purchasersOf, readBuyer, type KnownBuyer } from "./buyer.ts";
-import { closePages, prepareHold, releaseOthers, type SaveGoods } from "./hold.ts";
+import { closePages, prepareHold, releaseOthers } from "./hold.ts";
+import { checkLeast } from "./least.ts";
+import { deliverForNothing } from "./nothing.ts";
 import { invalid, readSale } from "./sale.ts";
+import { type Asked, hasSameTerms, newPayment, nextTerms } from "./terms.ts";
 
 /**
  * Finds or makes the payment for a purchase, and says where the visitor goes. It asks no provider
@@ -44,56 +39,7 @@ export const start = Effect.fn("payments.start")(function* (
   input: InputOf<typeof payments, "start">,
 ) {
   yield* providerNameFor(input.amount.$money[1]);
-  return yield* startSale(input, yield* readSale(input), null);
-});
-
-/** A payment for an order of the shop. */
-export interface GoodsSale {
-  /** The ID of the order. */
-  readonly goods: string;
-  /** Names the payment among those of the order, such as "deposit". `null` if one pays for all of it. */
-  readonly once: string | null;
-  readonly title: string;
-  readonly amount: Sale["amount"];
-  readonly lines: Sale["lines"];
-  readonly buyer: { readonly name: string | null; readonly email: string };
-  /** Of the order. The page for paying it and its emails have the same. */
-  readonly language: string;
-  /** Where they go when they have paid, with the ID of the order in it. */
-  readonly returnTo: string;
-  /** The page of the shop for the address and the delivery. The buyer goes back there once nobody keeps the goods for them. */
-  readonly cameFrom: string;
-  readonly save: SaveGoods;
-}
-
-/**
- * Opens a payment for an order, or changes the one that is open under this name. What `save` gives is
- * saved with it, so the order and its price always belong together. Once it is paid, it leads to
- * `returnTo`.
- */
-export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: GoodsSale) {
-  const { goods, once, title, amount, lines, buyer, language, returnTo, cameFrom } = sold;
-  const sale: Sale = {
-    title,
-    taxCode: null,
-    amount,
-    first: null,
-    lines,
-    goods,
-    bill: null,
-    creates: [],
-    opens: null,
-    until: null,
-    every: null,
-    times: null,
-    for: null,
-    once,
-  };
-  return yield* startSale(
-    { buyer: { ...buyer, place: null }, language, returnTo, cameFrom, metadata: {} },
-    sale,
-    save,
-  );
+  return yield* startSale(input, yield* readSale(input));
 });
 
 /** What staff ask somebody to pay, for nothing that the site sells itself. */
@@ -114,7 +60,6 @@ export const startBill = ({ bill, title, amount, buyer, language }: Bill) =>
       taxCode: null,
       amount,
       first: null,
-      lines: [],
       goods: null,
       bill,
       creates: [],
@@ -125,22 +70,9 @@ export const startBill = ({ bill, title, amount, buyer, language }: Bill) =>
       for: null,
       once: null,
     },
-    null,
   );
 
-interface Asked extends Pick<
-  InputOf<typeof payments, "start">,
-  "buyer" | "returnTo" | "cameFrom" | "metadata"
-> {
-  /** Without it, the browser of whoever pays says it. */
-  readonly language?: string;
-}
-
-const startSale = Effect.fnUntraced(function* (
-  input: Asked,
-  sale: Sale,
-  saveGoods: SaveGoods | null,
-) {
+const startSale = Effect.fnUntraced(function* (input: Asked, sale: Sale) {
   const provider = yield* providerNameFor(sale.amount.currency);
   if (sale.amount.minorUnits > 0) yield* checkKeys(sale.amount.currency);
   yield* checkLeast(provider, sale.amount);
@@ -157,28 +89,14 @@ const startSale = Effect.fnUntraced(function* (
       id: nothing.payment,
       url:
         nothing.plan === null
-          ? yield* returnUrl(input.returnTo, { id: nothing.payment, goods: sale.goods })
+          ? yield* returnUrl(input.returnTo, { id: nothing.payment, goods: null })
           : yield* manageUrl(nothing.plan),
     };
 
   for (;;) {
-    const opened = yield* open(input, sale, buyer, saveGoods);
+    const opened = yield* open(input, sale, buyer);
     if (opened) return opened;
   }
-});
-
-/** Nobody could pay less than a provider charges, so the site hears of it at once. */
-const checkLeast = Effect.fnUntraced(function* (name: string, amount: Amount) {
-  if (amount.minorUnits === 0) return;
-  // Its keys are there, so nobody can expect this to fail.
-  const provider = yield* Effect.orDie((yield* Providers).get(name));
-  const least = provider.least(amount.currency);
-  if (amount.minorUnits < least)
-    return yield* new Refusal({
-      code: "invalid",
-      message: `${provider.name} charges no less than ${moneyText({ ...amount, minorUnits: least }, "en")}.`,
-      says: forStaff.said("ask.least", { amount: { ...amount, minorUnits: least } }),
-    });
 });
 
 /**
@@ -190,7 +108,11 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
   const { accountId } = buyer;
   const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
   if (nothingToPay(sale, owns) === "owned") return { payment: crypto.randomUUID(), plan: null };
-  const inParts = yield* boughtInParts(buyer, sale);
+  const paid = yield* paidByName(sale);
+  if (paid !== null) return { payment: paid, plan: null };
+  const known = yield* boughtInParts(accountId, sale);
+  // The payment page tells anybody else that nobody has to pay it.
+  const inParts = known && isTheirs(known, buyer) ? known : null;
   if (sale.every === null) return inParts && { payment: planPayment(inParts), plan: inParts };
   const now = yield* Clock.currentTimeMillis;
   const { plans } = yield* runningPlansOf(buyer, sale.for, now);
@@ -198,6 +120,7 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
     {
       opens: sale.opens,
       record: sale.for,
+      once: sale.once,
       amount: sale.amount.minorUnits,
       currency: sale.amount.currency,
       every: sale.every,
@@ -222,18 +145,13 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
 const planPayment = ({ lastPayment }: Subscription) => lastPayment ?? crypto.randomUUID();
 
 /** Finds or makes the payment. `null` if something changed it meanwhile, so that it starts again. */
-const open = Effect.fnUntraced(function* (
-  input: Asked,
-  sale: Sale,
-  buyer: KnownBuyer,
-  saveGoods: SaveGoods | null,
-) {
+const open = Effect.fnUntraced(function* (input: Asked, sale: Sale, buyer: KnownBuyer) {
   const { payments, note } = yield* Books;
   const { extension, visitor } = yield* Call;
   yield* checkCurrency(sale);
-  const names = (
-    sale.for || sale.goods !== null || sale.bill !== null ? [null] : purchasersOf(buyer)
-  ).flatMap((purchaser) => purchaseName(sale, purchaser, extension) ?? []);
+  const names = (sale.for || sale.bill !== null ? [null] : purchasersOf(buyer)).flatMap(
+    (purchaser) => purchaseName(sale, purchaser, extension) ?? [],
+  );
   const findKnown = knownPayments(names, sale, buyer);
   const known = yield* findKnown;
   const settled = known.find((payment) => answersAgain(payment, sale));
@@ -250,7 +168,7 @@ const open = Effect.fnUntraced(function* (
     opened.buyerEmail.toLowerCase() === buyer.email?.toLowerCase();
   if (opened) {
     const isChanged = !isSameBuyer || !hasSameTerms(opened, sale) || (yield* Call).files.length > 0;
-    if (isChanged && (yield* closePages(opened)))
+    if (isChanged && (yield* closePages(opened)) === "paid")
       return { id: opened.id, url: yield* returnUrl(input.returnTo, opened) };
   }
 
@@ -270,7 +188,7 @@ const open = Effect.fnUntraced(function* (
           language: input.language ?? (yield* Call).release.definition.languages[0],
         },
       );
-  const hold = yield* prepareHold(row, sale, kept, saveGoods);
+  const hold = yield* prepareHold(row, sale, kept);
   const save = transaction(
     Effect.gen(function* () {
       if (!isUnchanged(known, yield* findKnown)) return false;
@@ -300,7 +218,7 @@ const open = Effect.fnUntraced(function* (
   );
   if (!isSaved) return null;
   if (row.price > 0) return { id: row.id, url: yield* payUrl(row) };
-  yield* saveForNothing(row.id);
+  yield* deliverForNothing(row.id);
   return { id: row.id, url: yield* returnUrl(input.returnTo, row) };
 });
 
@@ -359,17 +277,6 @@ const isUnchanged = (before: readonly Payment[], now: readonly Payment[]) =>
   before.length === now.length &&
   before.every(({ id, version }, index) => now[index]?.id === id && now[index].version === version);
 
-/** Records are saved at once, and `payment.paid` is sent. */
-const saveForNothing = Effect.fnUntraced(function* (id: string) {
-  const payment = yield* (yield* Books).payments.one(id);
-  if (!payment) return;
-  yield* deliver(payment, null, null).pipe(
-    Effect.catchTag("NotAsAgreed", ({ because }) =>
-      Effect.fail(invalid(`It wasn't saved: ${inEnglish(unusable(because))}.`)),
-    ),
-  );
-}, transaction);
-
 const readCurrency = rowsOf(Schema.Struct({ currency: Schema.String }));
 
 /** Everything for one record is paid in one currency, so that it can be added up. */
@@ -385,109 +292,4 @@ const checkCurrency = Effect.fnUntraced(function* (sale: Sale) {
       `This record was paid in ${other.currency}, so it can't have a payment in ${sale.amount.currency}.`,
       "Use the same currency for everything that is paid for one record.",
     );
-});
-
-const hasSameTerms = (
-  payment: Payment,
-  { title, amount, first, lines, opens, until, every, times }: Sale,
-) =>
-  payment.title === title &&
-  payment.price === amount.minorUnits &&
-  payment.firstPrice === first &&
-  payment.currency === amount.currency &&
-  payment.every === every &&
-  payment.times === times &&
-  payment.opensUntil === until &&
-  Equal.equals(payment.lines, lines) &&
-  Equal.equals(payment.opens, opens);
-
-/** What an account has belongs to no browser as well. */
-const ownerOf = (known: Payment, buyer: KnownBuyer) => {
-  const accountId = buyer.accountId ?? known.accountId;
-  return { accountId, guest: accountId === null ? (known.guest ?? buyer.guest) : null };
-};
-
-const nextTerms = (
-  known: Payment,
-  { returnTo, cameFrom, metadata, language = known.language }: Omit<Asked, "buyer">,
-  sale: Sale,
-  buyer: KnownBuyer,
-): Payment => ({
-  ...known,
-  language,
-  title: sale.title,
-  taxCode: sale.taxCode,
-  price: sale.amount.minorUnits,
-  firstPrice: sale.first,
-  amount: sale.first ?? sale.amount.minorUnits,
-  currency: sale.amount.currency,
-  terms: hasSameTerms(known, sale) ? known.terms : known.terms + 1,
-  lines: sale.lines,
-  opens: sale.opens,
-  opensUntil: sale.until,
-  times: sale.times,
-  deal: null,
-  buyerName: buyer.name ?? known.buyerName,
-  nameIsGiven: buyer.name === null ? known.nameIsGiven : buyer.nameIsGiven,
-  buyerEmail: (buyer.emailIsGiven ? null : known.buyerEmail) ?? buyer.email,
-  buyerPlace: buyer.place ?? known.buyerPlace,
-  ...ownerOf(known, buyer),
-  metadata,
-  returnTo,
-  cameFrom,
-});
-
-const newPayment = (
-  { returnTo, cameFrom, metadata }: Asked,
-  sale: Sale,
-  buyer: KnownBuyer,
-  more: Pick<Payment, "purchase" | "extension" | "createdAt" | "language">,
-): Payment => ({
-  ...more,
-  id: crypto.randomUUID(),
-  secret: newSecret(20),
-  title: sale.title,
-  taxCode: sale.taxCode,
-  price: sale.amount.minorUnits,
-  firstPrice: sale.first,
-  amount: sale.first ?? sale.amount.minorUnits,
-  currency: sale.amount.currency,
-  credit: 0,
-  terms: 0,
-  refunded: 0,
-  lines: sale.lines,
-  goods: sale.goods,
-  bill: sale.bill,
-  creates: sale.creates.map(({ collection, id }) => ({ collection, id })),
-  heldUntil: null,
-  opens: sale.opens,
-  opensUntil: sale.until,
-  every: sale.every,
-  times: sale.times,
-  forCollection: sale.for?.collection ?? null,
-  forId: sale.for?.id ?? null,
-  once: sale.once,
-  buyerName: buyer.name,
-  nameIsGiven: buyer.nameIsGiven,
-  buyerEmail: buyer.email,
-  buyerPlace: buyer.place,
-  accountId: buyer.accountId,
-  guest: buyer.accountId === null ? buyer.guest : null,
-  metadata,
-  returnTo,
-  cameFrom,
-  state: "open",
-  failedAt: null,
-  closedBecause: null,
-  cancelledAt: null,
-  mistaken: false,
-  instead: null,
-  subscriptionId: null,
-  renewal: false,
-  deal: null,
-  dueOn: null,
-  remindAt: null,
-  paidBy: null,
-  paidAt: null,
-  version: 0,
 });

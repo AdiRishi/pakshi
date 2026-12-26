@@ -57,6 +57,10 @@ export const fr = translation<typeof en>()({
   "mail.ready": "Votre commande {number} est prête",
   "mail.readyText":
     "Bonjour {name}, votre commande {number} est prête. Vous pouvez venir la chercher.",
+  "mail.unpaid": "Votre commande {number} est annulée",
+  "mail.unpaidHeading": "Votre commande est annulée",
+  "mail.unpaidText":
+    "Bonjour {name}, le dernier jour pour payer votre commande {number} est passé, et nous n'avons pas reçu l'argent. La commande est donc annulée, et vous n'avez plus rien à payer.",
   "mail.sentHeading": "Votre colis est en route",
   "mail.readyHeading": "Votre commande est prête",
   "mail.to": "Adresse de livraison",
