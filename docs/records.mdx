@@ -177,7 +177,7 @@ const enquiries = records({
 - **Pakshi deletes each record for good once it is that old,** in the night. It counts whole days on the site's calendar from the day that the record was made, so nothing goes early. Write days, months or years, as in `"90 days"`, and no more than 100 years.
 - **Many old records go in several runs,** which Pakshi starts one after another. If you deploy a longer `retain` in between, the next run follows it.
 - **What `whenDeleted: "delete"` deletes with a record goes with it.** A record that something still needs with `whenDeleted: "refuse"` stays, and the others go all the same. Studio's first page then says how many stayed and what needs them.
-- **It never ends something that somebody pays for.** A record with a subscription that runs, or with a bill that nobody has paid, stays, and so does whatever that record belongs to. Studio's first page counts it among those that stayed. Its time begins again when the subscription is over or the bill is paid.
+- **It never ends something that somebody pays for.** A record with a subscription that runs, or with money that is on its way, stays, and so does whatever that record belongs to. Studio's first page counts it among those that stayed. Its time begins again when that is over. For a bill that nobody pays, it begins when you made the bill.
 - **Your code hears nothing about it.** No [event](./events-and-jobs.mdx#events) is sent, and no subscription ends because of it.
 - A form takes `retain` too.
 
