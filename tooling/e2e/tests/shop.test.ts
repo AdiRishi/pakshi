@@ -53,6 +53,13 @@ site.on("order.reported", {
   name: "Update the parcel",
   run: ({ orderId, parcel, state }) => void parcels.push({ orderId, number: parcel, state }),
 });
+const refunds: { orderId: string | null; amount: string }[] = [];
+site.on("payment.refunded", {
+  name: "Record shop refunds",
+  run: ({ payment, amount }) => {
+    if (payment.source === "shop") refunds.push({ orderId: payment.orderId, amount: amount.text });
+  },
+});
 const returns: string[] = [];
 site.on("order.returned", {
   name: "Log a return",
@@ -261,11 +268,17 @@ it("records a till sale once and applies the same shelf limits as Studio", async
   await (
     await local.visitor()
   ).run(async () => {
-    expect(await stock.list({ search: "SHET", limit: 5, total: true })).toMatchObject({
+    const found = await stock.list({ search: "SHET", limit: 5, total: true });
+    expect(found).toMatchObject({
       items: [{ variant, onShelf: 3, sku: "SHET" }],
       total: 1,
     });
-    await stock.count({ once: "shelf", changes: [{ product: id, variant, from: 3, to: 4 }] });
+    const { revision, onShelf: from } = found.items[0]!;
+    const changes = [{ product: id, variant, revision, from, to: 4 }];
+    await stock.count({ once: "shelf", changes });
+    await expect(stock.count({ once: "other-count", changes })).rejects.toMatchObject({
+      code: "condition",
+    });
     const delivery = { once: "delivery", things: [{ variant, units: 2 }] };
     await stock.receive(delivery);
     await stock.receive(delivery);
@@ -357,4 +370,30 @@ it("receives one return for an order shipped by staff, even when the site retrie
     { orderId: id, number: 1, state: "delivered" },
   ]);
   expect(returns.filter((one) => one.startsWith(id))).toEqual([id + " buyer"]);
+  expect(refunds.filter((one) => one.orderId === id)).toEqual([{ orderId: id, amount: "£12.00" }]);
+});
+
+it("warns at a size's own threshold until the site clears it", async () => {
+  const {
+    id,
+    variantIds: [variant = ""],
+  } = await local.shop.addProduct({
+    title: "Tweed cap",
+    variants: [{ sku: "TWEED", price: pounds(14), stock: 5 }],
+  });
+  const { stock } = site.system.shop;
+  const guest = await local.visitor();
+  await guest.run(async () => {
+    const warnings = () => stock.list({ show: "warnings", search: "TWEED", limit: 5 });
+    const { usual } = await warnings();
+    await stock.setWarnings({ usual: 5, changes: [{ variant, lowAt: 6 }] });
+    expect(await warnings()).toMatchObject({
+      usual: 5,
+      items: [{ variant, lowAt: 6, isLow: true }],
+    });
+    await stock.setWarnings({ changes: [{ variant, lowAt: null }] });
+    expect((await warnings()).items).toEqual([]);
+    expect(await stock.of({ products: [id] })).toMatchObject([{ lowAt: null, isLow: false }]);
+    await stock.setWarnings({ usual, changes: [] });
+  });
 });

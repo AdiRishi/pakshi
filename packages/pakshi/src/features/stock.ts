@@ -14,6 +14,11 @@ interface Standing {
   readonly isOnSale: boolean;
   /** Until the first count or delivery nobody can buy it. */
   readonly isCounted: boolean;
+  /** Pass this with the shelf count. Another count changes the revision. */
+  readonly revision: number;
+  /** Warn below this many free units. `null` uses the shop's usual number. */
+  readonly lowAt: number | null;
+  readonly isLow: boolean;
   /** Includes pieces promised to orders. `null` means it never runs out. */
   readonly onShelf: number | null;
   readonly promised: number;
@@ -32,6 +37,8 @@ interface Count extends Correction {
   readonly changes: readonly {
     readonly product: string;
     readonly variant: string;
+    /** The revision read with `from`, or zero for a new variant. */
+    readonly revision: number;
     readonly from: number | null;
     readonly to: number | null;
   }[];
@@ -59,8 +66,11 @@ export interface StockChange {
   readonly orderId: string | null;
 }
 
-interface Movement extends Omit<StockChange, "variant" | "orderId"> {
+interface Movement {
+  readonly reason: StockChange["reason"];
   readonly id: number;
+  /** The change in free stock. Zero while stock stays unlimited. */
+  readonly units: number;
   /** How many were free after this change. */
   readonly free: number | null;
   readonly order: { readonly id: string; readonly number: string | null } | null;
@@ -74,7 +84,8 @@ interface FindStock<T extends boolean = boolean> {
   readonly limit: number;
   readonly cursor?: string | null;
   readonly total?: T;
-  readonly show?: "all" | "low" | "out";
+  /** "warnings" shows low stock. "low" also includes sizes nobody counted yet. */
+  readonly show?: "all" | "low" | "out" | "warnings";
   readonly search?: string;
 }
 
@@ -82,8 +93,15 @@ export interface Stock {
   /** All sizes of up to 100 products, including sizes no longer on sale. */
   of(which: { readonly products: readonly string[] }): Promise<readonly Standing[]>;
   /** Sizes on sale. Search by name, SKU or barcode. */
-  list<T extends boolean = false>(options: FindStock<T>): Promise<Page<Standing, T>>;
-  /** Pass the last `onShelf` as `from` and what you counted as `to`. Only the difference counts. Use `null` for goods that never run out. */
+  list<T extends boolean = false>(
+    options: FindStock<T>,
+  ): Promise<Page<Standing, T> & { readonly usual: number }>;
+  /** Set the shop's usual warning number, exceptions for up to 100 sizes, or both. Clear an exception with `null`. */
+  setWarnings(settings: {
+    readonly usual?: number;
+    readonly changes: readonly { readonly variant: string; readonly lowAt: number | null }[];
+  }): Promise<void>;
+  /** Pass the last `onShelf` as `from` and what you counted as `to`. Only the difference counts. A newer count causes a "condition" refusal. Use `null` for goods that never run out. */
   count(count: Count): Promise<void>;
   /** Adds a delivery to the shelf. */
   receive(delivery: Delivery): Promise<void>;
@@ -104,16 +122,17 @@ export const stockClient = ({ ask }: Scope): Stock => ({
     cursor = null,
     limit,
     total,
-  }: FindStock<T>) =>
-    showPage<Standing, T>(
-      await ask("stock.list", {
-        show,
-        search: search ?? null,
-        limit,
-        cursor,
-        ...(total && { total }),
-      }),
-    ),
+  }: FindStock<T>) => {
+    const page = await ask("stock.list", {
+      show,
+      search: search ?? null,
+      limit,
+      cursor,
+      ...(total && { total }),
+    });
+    return { ...showPage<Standing, T>(page), usual: page.usual };
+  },
+  setWarnings: (settings) => ask("stock.set_warnings", settings),
   count: (count) => ask("stock.count", count),
   receive: (delivery) => ask("stock.receive", delivery),
   takeOut: (change) => ask("stock.take_out", change),

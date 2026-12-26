@@ -630,13 +630,15 @@ it("tells the site when staff prepare a collection, undo it and hand the order o
   const buyer = browserOf(shop, "asha");
   await buyer.add(jumper.ids["S"] ?? "");
   const id = await buyer.buy({ delivery: "collect" });
+  await shop.settle();
+  const before = shop.events.length;
   const { parcel } = await shop.staff("orders.ready", { id });
   await shop.settle();
   await shop.staff("orders.step_back", { id, parcel, from: "ready" });
   await shop.settle();
   await shop.staff("orders.collected", { id });
   await shop.settle();
-  expect(shop.events.filter(({ name }) => name !== "order.paid")).toMatchObject([
+  expect(shop.events.slice(before)).toMatchObject([
     { name: "order.ready", event: { orderId: id } },
     { name: "order.reverted", event: { orderId: id, from: "ready" } },
     { name: "order.collected", event: { orderId: id } },
