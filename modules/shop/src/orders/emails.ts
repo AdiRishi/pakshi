@@ -150,7 +150,7 @@ const labels = {
 const asha: OrderNews = {
   number: "1282",
   name: "Asha Rao",
-  url: "https://shop.example/pakshi/order/8f2c1d",
+  url: "https://site.example/pakshi/order/8f2c1d",
   things: [
     { title: "Moor jumper", options: { Size: "S", Colour: "Moss" }, quantity: 1 },
     { title: "Wool socks", options: { Size: "38 to 40" }, quantity: 2 },
