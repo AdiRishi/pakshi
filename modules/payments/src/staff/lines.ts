@@ -52,9 +52,10 @@ const readStandings = rowsOf(
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
-/** Payments that actually arrived, including those refunded since. */
-export const orderReceipts = `SELECT id, goods, amount, refunded
-  FROM payments WHERE goods IS NOT NULL AND state = 'paid' AND mistaken = 0`;
+/** A closed bill is a loss for the full amount, even though no refund was sent. */
+export const orderPayments = `SELECT id, goods, amount, refunded,
+    state = 'paid' AND mistaken = 0 AS arrived, iif(state = 'closed', amount, refunded) AS lost
+  FROM payments WHERE goods IS NOT NULL`;
 
 /** Those of these payments of which some money is still on its way back. */
 export const stillGoingBack = Effect.fnUntraced(function* (payments: readonly string[]) {

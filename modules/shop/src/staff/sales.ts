@@ -78,7 +78,7 @@ export const showSales = Effect.fn("shop.sales")(function* ({
   const sold = soldIn(sql, from, until);
   const [sums] = yield* sql<{ orders: number; total: number; refunded: number; delivery: number }>`
     SELECT count(DISTINCT id) AS orders, coalesce(sum(amount), 0) AS total,
-      coalesce(sum(refunded), 0) AS refunded,
+      coalesce(sum(lost), 0) AS refunded,
       (SELECT coalesce(sum(value), 0) FROM shop_order_lines
         WHERE kind = 'delivery' AND order_id IN (SELECT id FROM shop_orders WHERE ${sold})) AS delivery
     FROM (${receipts(sql, sold)})`;
