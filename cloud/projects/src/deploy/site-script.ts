@@ -12,7 +12,7 @@ import * as Effect from "effect/Effect";
 
 import { type NewScript, pathOf, type Script } from "../account/scripts.ts";
 import { readFile } from "../builds/store.ts";
-import { deriveSecret, type Project } from "../platform.ts";
+import type { Project } from "../platform.ts";
 import { type SiteLabel, writeSiteLabel } from "./labels.ts";
 import { edgeOf } from "./to-edge.ts";
 
@@ -37,13 +37,11 @@ export const siteSettingsOf = Effect.fnUntraced(function* (
   { definition }: BuildManifest,
 ) {
   const toEdge = yield* edgeOf(project);
-  const secret = yield* deriveSecret("PAKSHI_SECRET", project);
   return settingsOf((release, version) =>
     siteBindings(definition, {
       PAKSHI: toEdge(entrypoints.toRuntime, { release }),
       WORKFLOWS: toEdge(entrypoints.workflows),
       VERSION: { type: "json", json: { id: version } },
-      PAKSHI_SECRET: { type: "secret_text", text: secret },
     }),
   );
 });

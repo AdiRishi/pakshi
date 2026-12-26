@@ -93,6 +93,8 @@ interface Deed {
   /** The whole name of the sentence about it. Its places are {thing} and {note}. */
   readonly did: string;
   readonly thing: Thing | null;
+  /** How it was before, if the line is written once it is done. */
+  readonly before?: Thing | null;
   /** For a line that several requests write together. */
   readonly id?: string;
   /** What somebody does to many at once has a line for each, and this is the same for all. */
@@ -110,6 +112,7 @@ export const lineFor = Effect.fnUntraced(function* ({
   operation,
   did,
   thing,
+  before = null,
   id = crypto.randomUUID(),
   together,
 }: Deed) {
@@ -134,7 +137,7 @@ export const lineFor = Effect.fnUntraced(function* ({
     from_collection: thing?.from?.collection ?? null,
     from_id: thing?.from?.id ?? null,
     note: thing?.note ?? null,
-    changes: "[]",
+    changes: writeChanges(compare(before, thing)),
     has_failed: 0,
     together: together ?? null,
   })} ON CONFLICT (id) DO NOTHING`;
@@ -245,6 +248,16 @@ const finishing = Effect.fnUntraced(function* (
       changes = ${writeChanges(running ? joined(running.changes, changes) : changes)}
       WHERE id = ${id}`,
   ];
+});
+
+/**
+ * Gives the lines that only know an address to the account that had it, because it gets another one.
+ * Otherwise nobody would find them any more when the person is erased.
+ */
+export const keepLinesOf = Effect.fnUntraced(function* (accountId: string, address: string) {
+  const { sql } = yield* Database;
+  return sql<object>`UPDATE pakshi_activity SET account_id = ${accountId}
+    WHERE account_id IS NULL AND address = ${address.toLowerCase()}`;
 });
 
 /**

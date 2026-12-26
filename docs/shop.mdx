@@ -16,7 +16,7 @@ export const site = defineSite({
   languages: ["en-GB"],
   email: { from: "hello@moorandloom.example" },
   data: { home: single({ path: "/", fields: { headline: field.text({ default: "Moor & Loom" }) } }) },
-  payments: { currencies: { GBP: "stripe" }, tax: { name: "VAT", percent: 20, number: "GB123456789" } },
+  payments: { currencies: { GBP: "stripe" }, tax: { name: "VAT", percent: 20 } },
   shop: {
     path: "/products/$slug",
     deliverTo: ["GB", "IE"],

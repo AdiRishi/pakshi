@@ -22,7 +22,7 @@ const hasEmptyList = (lists: { readonly [collection: string]: string | readonly 
 
 /** Checks what the site wants to sell, and writes it in one form. */
 export const readSale = Effect.fnUntraced(function* (input: PaymentsInput<"payments.start">) {
-  const { title, amount, creates, opens, until, every, first, once } = input;
+  const { title, taxCode, amount, creates, opens, until, every, first, once } = input;
   const { definition } = (yield* Call).release;
   const [minorUnits, currency] = amount.$money;
   if (minorUnits < 0) return yield* invalid("An amount can't be below zero.");
@@ -63,6 +63,7 @@ export const readSale = Effect.fnUntraced(function* (input: PaymentsInput<"payme
     return yield* invalid("A payment that comes back creates one record.");
   return {
     title,
+    taxCode,
     amount: { minorUnits, currency },
     lines: [],
     goods: null,
@@ -79,6 +80,7 @@ export const readSale = Effect.fnUntraced(function* (input: PaymentsInput<"payme
 /** For the page, which shows the same thing that the site started. */
 export const saleOf = (payment: Payment): Omit<Sale, "creates"> & Pick<Payment, "creates"> => ({
   title: payment.title,
+  taxCode: payment.taxCode,
   amount: { minorUnits: payment.price, currency: payment.currency },
   lines: payment.lines,
   goods: payment.goods,

@@ -1,6 +1,6 @@
 export type { LoggedField, LoggedValue, ReadThing, Thing } from "./activity/thing.ts";
 export { savedWith, writeLineNow } from "./activity/alongside.ts";
-export { forgetNames, lineFor } from "./activity/write.ts";
+export { forgetNames, keepLinesOf, lineFor } from "./activity/write.ts";
 export {
   type ExplainJob,
   type FindAttention,
@@ -10,6 +10,7 @@ export {
   type Waiting,
 } from "./attention/attention.ts";
 export type { BackupRules } from "./backup.ts";
+export { Bucket } from "./bucket.ts";
 export { asStaff, Call, type Release, type Staff, type Visitor } from "./calls/call.ts";
 export { forEachStudioLanguage, readerFor, staffReader, studioLanguage } from "./calls/reader.ts";
 export {
@@ -50,6 +51,7 @@ export { Jobs, QueueFailed } from "./jobs/jobs.ts";
 export type { Schedule } from "./jobs/schedule.ts";
 export { Limits, networkOf, type Limit } from "./limits/limits.ts";
 export { choosing, type Chosen } from "./lists/choosing.ts";
+export { type Cell, linesOf, startOfCsv, toCsv } from "./lists/csv.ts";
 export type { Order } from "./lists/cursor.ts";
 export { checkLimit, readPage } from "./lists/page.ts";
 export type { Module, Pages } from "./module.ts";

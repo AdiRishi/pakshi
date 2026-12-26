@@ -81,16 +81,18 @@ export const defineEmail = <
   when,
   says,
   texts,
-  // Only a note has no sentence of Pakshi in its place.
-  canChange = to === "staff"
-    ? []
-    : emailPlaces.filter((place) => place === "note" || place in texts),
+  isAboutSafety = false,
   labels,
   write,
   example,
   real = Effect.undefined,
-}: Partial<Pick<About, "to" | "canChange">> &
+}: Partial<Pick<About, "to">> &
   Omit<About, "to" | "canChange"> & {
+    /**
+     * It has a code, or warns somebody that their account has changed. Nobody can give it other words,
+     * because those could hide what happened, or ask for the code.
+     */
+    readonly isAboutSafety?: boolean;
     readonly says: Texts<English>;
     readonly texts: Used;
     readonly labels: { readonly [Name in ValuesOf<English, Used>]: Said };
@@ -107,7 +109,11 @@ export const defineEmail = <
   to,
   title,
   when,
-  canChange,
+  // Only a note has no sentence of Pakshi in its place.
+  canChange:
+    to === "staff" || isAboutSafety
+      ? []
+      : emailPlaces.filter((place) => place === "note" || place in texts),
   texts: Object.fromEntries(
     Object.entries(texts).map(([place, key]) => [place, `${says.id}.${key}`]),
   ),

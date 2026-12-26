@@ -1,3 +1,4 @@
+import type { SiteCaller } from "@repo/definition/hosting";
 import { visitorCookieName } from "@repo/definition/wire";
 import { connectToRuntime } from "@repo/local/runtime-client";
 import type { Say, TurnedOff, New, Fields, ValueObject } from "@repo/module/site";
@@ -143,7 +144,8 @@ interface Stage {
     readonly SITE_ADDRESS: string;
   };
   /** What the Runtime and Cloudflare Workflows call. */
-  site?: Fetcher & {
+  site?: {
+    readonly fetch: (request: Request, caller: SiteCaller) => Promise<Response>;
     readonly runWorkflow: (event: RunEvent, step: CloudflareStep) => Promise<void>;
   };
 }
@@ -196,7 +198,7 @@ export async function startTestSite<S extends AnySite>(
   const bindings = { ...stage.bindings, ...Object.fromEntries(secrets), WORKFLOWS: runs.binding };
   const worker = createSiteWorker({ site, handler: stage.handler, texts: stage.texts });
   stage.site = {
-    fetch: (request) => worker.fetch(request, bindings),
+    fetch: (request, caller) => worker.fetch(request, bindings, caller),
     runWorkflow: (event, step) =>
       runs.follow(event, () => worker.runWorkflow(event, runs.stepOf(event, step), bindings)),
   };

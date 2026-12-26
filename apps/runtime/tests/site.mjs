@@ -23,10 +23,9 @@ const answers = {
     Array.from({ length: 1001 }, (_, index) => ({ day: "2027-03-01", people: index })),
 };
 export default {
-  async fetch(request) {
+  async fetch(request, _, { props }) {
     if (new URL(request.url).pathname === "/seen") return Response.json(seen);
-    if (request.headers.get("Authorization") !== "Bearer shared")
-      return new Response("Not found", { status: 404 });
+    if (props.from !== "pakshi") return new Response("Not found", { status: 404 });
     const { handler, input } = await request.json();
     if (handler === "job:flaky" && !failed) {
       failed = true;

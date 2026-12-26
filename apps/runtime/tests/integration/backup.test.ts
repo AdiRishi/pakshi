@@ -1,10 +1,5 @@
 import { type SiteDefinition } from "@repo/definition";
-import {
-  deployerFileOf,
-  type DeployerPurpose,
-  newDeployerKey,
-  signDeployerKey,
-} from "@repo/definition/hosting";
+import { type DeployerPurpose, newDeployerKey } from "@repo/definition/hosting";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
@@ -42,6 +37,9 @@ it("gives and takes the files of a backup", async () => {
   await put("/deploy/file?key=files%2Fone", "a photo");
   expect(await (await get("/deploy/file?key=files%2Fone")).text()).toBe("a photo");
   expect((await get("/deploy/file?key=files%2Ftwo")).status).toBe(410);
+  // Such a file would let whoever wrote it into a backup open the restored site.
+  const planted = await put("/deploy/file?key=pakshi%2Fdeployers%2F4102444800.abc", "");
+  expect(planted.status).toBe(422);
   const known = await post("/deploy/files/known", JSON.stringify(["files/one", "files/two"]));
   expect(await known.json()).toEqual(["files/one"]);
 });
@@ -76,9 +74,8 @@ it("lets a restore go on after it stopped, and closes the site to its key once i
   await prepare();
   await activate(1);
   await rows("CREATE TABLE pakshi_restored (id TEXT)");
-  const { key } = await newDeployerKey(Date.now());
-  const forRestore = key.replace("everything", "restore");
-  await env.FILES.put((await deployerFileOf(forRestore, Date.now())) ?? "", "");
+  const { key: forRestore, file } = await newDeployerKey(Date.now(), "restore");
+  await env.FILES.put(file, "");
   const goOn = async () => {
     const { post: ask, put } = withKey(forRestore);
     const batch = [{ sql: "SELECT id FROM pakshi_restores" }];
@@ -96,21 +93,24 @@ it("lets a restore go on after it stopped, and closes the site to its key once i
   expect(await goOn()).toEqual([422, 422]);
 });
 
-it("takes only signed keys on Pakshi Cloud, each for what it is for", async () => {
+it("takes only keys of Pakshi Cloud itself there, each for what it is for", async () => {
   const known = await openDeployer();
   const path = "/deploy/file?key=files%2Fsecret";
   await known.put(path, "a photo");
-  Object.assign(env, { CANDIDATE: { fetch: async () => new Response() } });
-  // Whoever restores a project there can write a row into its database.
+  const files = new Set<string>();
+  Object.assign(env, { DEPLOYERS: { head: async (file: string) => files.has(file) || null } });
+  // Whoever restores a project there can write into its own bucket.
   expect((await known.get(path)).status).toBe(404);
 
   const email = JSON.stringify({ email: "me@example.com" });
   const statusesFor = async (
     purpose: DeployerPurpose,
     now = Date.now(),
-    secret = env.PAKSHI_KEY,
+    change = (key: string) => key,
   ) => {
-    const { get, post, put } = withKey(await signDeployerKey(secret, purpose, now));
+    const { key, file } = await newDeployerKey(now, purpose);
+    files.add(file);
+    const { get, post, put } = withKey(change(key));
     const answers = [
       await get(path),
       await put(path, "a photo"),
@@ -124,5 +124,6 @@ it("takes only signed keys on Pakshi Cloud, each for what it is for", async () =
   expect(await statusesFor("everything")).toEqual([false, false, false]);
   const nothing = [true, true, true];
   expect(await statusesFor("everything", Date.now() - 16 * 60_000)).toEqual(nothing);
-  expect(await statusesFor("everything", Date.now(), "another secret")).toEqual(nothing);
+  const widen = (key: string) => key.replace("backup", "everything");
+  expect(await statusesFor("backup", Date.now(), widen)).toEqual(nothing);
 });

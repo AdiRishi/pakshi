@@ -54,6 +54,30 @@ const oneDelivery = createRoute({
   component: lazyPage(() => import("./delivery/delivery-page.tsx"), "DeliveryPage"),
 });
 
+const invoices = createRoute({
+  getParentRoute: () => root,
+  path: "invoices",
+  staticData: { isHere: isPageHere.invoices },
+});
+
+const issuers = createRoute({
+  getParentRoute: () => invoices,
+  path: "/",
+  component: lazyPage(() => import("./invoices/invoices-page.tsx"), "InvoiceSettings"),
+});
+
+const newIssuer = createRoute({
+  getParentRoute: () => invoices,
+  path: "new",
+  component: lazyPage(() => import("./invoices/invoices-page.tsx"), "NewIssuer"),
+});
+
+const oneIssuer = createRoute({
+  getParentRoute: () => invoices,
+  path: "$id",
+  component: lazyPage(() => import("./invoices/invoices-page.tsx"), "OneIssuer"),
+});
+
 const emails = createRoute({
   getParentRoute: () => root,
   path: "emails",
@@ -117,6 +141,7 @@ const website = createRoute({
 export const settingsRoute = root.addChildren([
   index,
   payments,
+  invoices.addChildren([issuers, newIssuer, oneIssuer]),
   delivery.addChildren([deliveries, newDelivery, oneDelivery]),
   emails.addChildren([allEmails, oneEmail]),
   team,

@@ -52,6 +52,17 @@ export interface OutgoingEmail {
   readonly subject: string;
   readonly text: string;
   readonly html: string;
+  /** Such as an invoice. Mostly there are none. */
+  readonly attachments: readonly EmailAttachment[];
+}
+
+export interface EmailAttachment {
+  /** What the reader saves it as, such as "INV-2027-00012.pdf". */
+  readonly name: string;
+  /** Such as "application/pdf". */
+  readonly type: string;
+  /** What is in it, as Base64. */
+  readonly content: string;
 }
 
 /** Trying again wouldn't help, for example because the address doesn't exist. */

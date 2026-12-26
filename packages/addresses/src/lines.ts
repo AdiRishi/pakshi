@@ -44,8 +44,8 @@ function nameLike(
 
 /**
  * An address as the post of its country writes it, with the country in the language of the reader. A
- * `name` stands where it belongs there, which is mostly the first line. Nothing that somebody typed
- * is left out, also if the country doesn't ask for it.
+ * `name` stands where it belongs there, which is mostly the first line. What somebody typed is there
+ * also if the country doesn't ask for it, except a region, which can be a code that nobody reads.
  */
 export function addressLines(
   address: Place & { readonly name?: string },
@@ -77,7 +77,7 @@ export function addressLines(
       ),
     );
   const elsewhere = [...values].filter(
-    ([letter]) => !format.includes(`%${letter}`) && letter !== "D",
+    ([letter]) => !format.includes(`%${letter}`) && letter !== "D" && letter !== "S",
   );
   // It throws for a text that can't be the code of anything.
   const inWords = findCountry(address.country) && new Intl.DisplayNames(locale, { type: "region" });

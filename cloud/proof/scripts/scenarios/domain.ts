@@ -9,7 +9,7 @@ import { foundBy, online, type Tools, until } from "./scenario.ts";
  * the hostname itself, after Pakshi has seen the proof in the DNS and has given the project its claim.
  */
 export async function openDomain(
-  { installation, masterSecret }: Pick<Tools, "installation" | "masterSecret">,
+  { installation }: Pick<Tools, "installation">,
   { project, passOn }: OpenProject,
   hostname: string,
 ) {
@@ -17,14 +17,14 @@ export async function openDomain(
     installation: { ...installation, domainsZone: await findZone() },
     account,
     token,
-    masterSecret,
     bucketKeys: bucketKeys ?? { id: "none", secret: "none" },
     fetch: passOn,
   });
-  const { records } = foundBy(await cloud.domainRecords(project, hostname));
+  const domain = { hostname, proof: crypto.randomUUID() };
+  const { records } = foundBy(await cloud.domainRecords(project, domain));
   const set = async () => {
     try {
-      const { state } = foundBy(await cloud.setDomain(project, hostname));
+      const { state } = foundBy(await cloud.setDomain(project, domain));
       return { isSeen: state !== "unproven", words: state };
     } catch (error) {
       return { isSeen: true, words: String(error) };

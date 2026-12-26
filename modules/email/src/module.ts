@@ -1,6 +1,7 @@
 import type { Files } from "@repo/files";
 import type { InputOf } from "@repo/module/contract";
 import {
+  type Bucket,
   Call,
   type Database,
   defineModule,
@@ -63,7 +64,7 @@ const send = Effect.fnUntraced(function* ({
   });
 });
 
-type Needed = Database | Delivery | Email | Files | Limits | Site;
+type Needed = Bucket | Database | Delivery | Email | Files | Limits | Site;
 
 /** `emails` are those of all modules, for the page on which staff change their words. */
 export const emailModule = <Services>(

@@ -1,4 +1,4 @@
-import { workerCompatibility } from "@repo/definition/hosting";
+import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import { workerTests } from "@repo/testing/workers";
 import { defineConfig, mergeConfig } from "vitest/config";
 
@@ -12,12 +12,10 @@ const besideASite = (own: { readonly [name: string]: string }, main = "./src/wor
       images: { binding: "IMAGES" },
       bindings: {
         ...own,
-        PAKSHI_SECRET: "shared",
-        PAKSHI_KEY: "a key for tests that is long enough",
         SITE_ADDRESS: "https://site.example",
         STUDIO_ADDRESS: "https://studio.example",
       },
-      serviceBindings: { SITE: "site" },
+      serviceBindings: { SITE: { name: "site", props: fromPakshi } },
       workers: [
         {
           name: "site",

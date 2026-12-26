@@ -41,7 +41,7 @@ const hasCode = Schema.is(Schema.Struct({ code: Schema.String }));
 /** Cloudflare Email Service, through the `send_email` binding. */
 export const cloudflareDelivery = (binding: SendEmail) =>
   Layer.succeed(Delivery, {
-    deliver: ({ from, to, replyTo, unsubscribe, subject, text, html }) =>
+    deliver: ({ from, to, replyTo, unsubscribe, subject, text, html, attachments }) =>
       Effect.tryPromise({
         try: () =>
           binding.send({
@@ -50,6 +50,14 @@ export const cloudflareDelivery = (binding: SendEmail) =>
             subject,
             text,
             html,
+            ...(attachments.length > 0 && {
+              attachments: attachments.map(({ name, type, content }) => ({
+                disposition: "attachment" as const,
+                filename: name,
+                type,
+                content,
+              })),
+            }),
             ...(replyTo !== null && { replyTo }),
             ...(unsubscribe !== null && {
               // https://datatracker.ietf.org/doc/html/rfc8058

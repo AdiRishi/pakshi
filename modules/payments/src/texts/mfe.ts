@@ -24,6 +24,10 @@ export const mfe = translation<typeof en>()({
   besideStop: "Aret li le {day}",
   besideKeep: "Gard toulede",
   besideMissing: "Swazir enn parmi sa de-la.",
+  country: "Kot ou ete?",
+  regionIn: "{region} ({country})",
+  regionMissing: "Swazir kot ou ete. Si ou dan enn lot pei, swazir sa pei-la.",
+  regionWhy: "Zis si ou dan sa pei-la. Taks-la depann lor la, ek li ekrir lor ou faktir.",
   email: "Ladres imel",
   emailHelp: "Pou ou resi.",
   emailWrong: "Ekrir enn ladres imel, kouma asha@example.com.",
@@ -95,10 +99,20 @@ export const mfe = translation<typeof en>()({
   "mail.paid": 'Nou finn gagn {amount} pou "{title}" le {day}.',
   "mail.nothing": '"{title}" pou ou. Pa ti ena nanye pou peye zordi.',
   "mail.credit": "Letan ki ou pa ti servi finn tir {amount} lor pri-la.",
-  "mail.tax": "Dan sa montan-la ena {percent}% {tax}. Nou nimero taks li {number}.",
+  "mail.tax": "Dan sa montan-la ena {percent}% {tax}.",
+  "mail.invoice": "Ouver faktir {number}",
+  "mail.creditNote": "Ouver not kredi {number}",
   "mail.renews": "Li finn peye ziska {day}. Apre sa nou pran {amount} {every}.",
   "mail.renewsByLink":
     "Li finn peye ziska {day}. Avan sa, nou pou avoy ou enn lien par imel pou pey prosin {amount}.",
+  "mail.lateInvoice": "Faktir {number} pou {title}",
+  "mail.lateInvoiceHeading": "Ou faktir",
+  "mail.lateInvoiceWhy":
+    'Ala faktir pou "{title}". Li pe vini apre ou resi, parski li ti bizin atann ki nou kont pare.',
+  "mail.lateCredit": "Not kredi {number} pou {title}",
+  "mail.lateCreditHeading": "Ou not kredi",
+  "mail.lateCreditWhy":
+    'Ala not kredi pou "{title}". Li pe vini apre imel lor ou larzan, parski li ti bizin atann ki nou kont pare.',
   "mail.receiptHeading": "Nou finn gagn ou peyman",
   "mail.freeHeading": "Li pou ou",
   "mail.total": "Ou finn peye",
@@ -141,4 +155,9 @@ export const mfe = translation<typeof en>()({
   "mail.over": '"{title}" finn fini',
   "mail.overWhy":
     "Nou pa finn kapav gagn dernie peyman-la, alor li finn fini. Ou pa dwa nou nanye.",
+  name: "Ou nom",
+  nameWhy: "Li pou lor ou faktir.",
+  nameMissing: "Ekrir ou nom.",
+  withhold: "Mo prefer pa donn mo ladres",
+  withholdWhy: "Alor lor ou faktir ena zis ou nom ek ou pei.",
 });
