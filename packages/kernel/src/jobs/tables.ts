@@ -1,4 +1,5 @@
-import { type Migrations, type Module, timeOfCopy } from "@repo/module/runtime";
+import { timeOfCopy } from "@repo/module/host";
+import type { Migrations, Module } from "@repo/module/runtime";
 
 export const jobMigrations: Migrations = [
   [
