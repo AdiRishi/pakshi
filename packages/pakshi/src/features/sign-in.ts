@@ -132,6 +132,32 @@ export function signInClient({ ask, definition }: Pick<Scope, "ask" | "definitio
   };
 }
 
+/** A phone or a computer on which somebody can sign in without a code. */
+export interface Passkey {
+  readonly id: string;
+  readonly createdAt: Date;
+}
+export interface Passkeys {
+  /**
+   * The passkeys of the visitor, the oldest first. One belongs to the address of the site where it was
+   * made, so after a move to another domain this is empty.
+   */
+  list(): Promise<readonly Passkey[]>;
+  /** Deletes one, for example of a lost phone. The visitor still signs in with a code. */
+  remove(id: string): Promise<void>;
+}
+
+export const passkeysClient = ({ ask }: Pick<Scope, "ask">): Passkeys => ({
+  async list() {
+    const { origin, reads } = currentContext();
+    const all = await ask("accounts.list_passkeys", { browser: { origin, reads } });
+    return all.map(({ id, createdAt }) => ({ id, createdAt: new Date(createdAt) }));
+  },
+  async remove(id) {
+    await ask("accounts.remove_passkey", { id });
+  },
+});
+
 /** Ends the session, and takes its cookie out of the browser. */
 export const signOutWith =
   ({ ask }: Pick<Scope, "ask">) =>

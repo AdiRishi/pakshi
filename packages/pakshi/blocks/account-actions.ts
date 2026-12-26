@@ -5,7 +5,12 @@ import { site } from "../site";
 /** What the page shows. Everything that it returns is in the page, so name only what somebody sees. */
 export const openAccount = query({
   signedIn: true,
-  run: ({ account: { email, name, phone } }) => ({ email, name, phone }),
+  run: async ({ account: { email, name, phone } }) => ({
+    email,
+    name,
+    phone,
+    passkeys: await site.accounts.passkeys.list(),
+  }),
 });
 
 export const saveDetails = action({
@@ -17,6 +22,12 @@ export const saveDetails = action({
   run: async ({ input }) => {
     await site.accounts.save(input);
   },
+});
+
+export const removePasskey = action({
+  signedIn: true,
+  input: { id: field.text() },
+  run: ({ input }) => site.accounts.passkeys.remove(input.id),
 });
 
 export const signOut = action({

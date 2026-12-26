@@ -171,3 +171,58 @@ it("signs in, keeps details and signs out without JavaScript", async () => {
   await page.goto(`${address}/you`);
   expect(page.url()).toBe(`${address}/welcome?returnTo=%2Fyou`);
 }, 60_000);
+
+it("signs in with a passkey, from the field for the address and with the button", async () => {
+  const { address: number, page, askForCode, type } = await openPottery();
+  // A passkey belongs to a name, and a browser makes none for an address of numbers.
+  const address = number.replace("127.0.0.1", "localhost");
+  const authenticator = await page.context().newCDPSession(page);
+  await authenticator.send("WebAuthn.enable");
+  await authenticator.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  const signOut = async () => {
+    await page.goto(`${address}/you`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Sign out", exact: true }).click();
+    await page.waitForURL(`${address}/`);
+  };
+  await page.goto(`${address}/welcome?returnTo=/you`, { waitUntil: "networkidle" });
+  await type(await askForCode("ana@home.example"));
+  await page.getByRole("button", { name: "Add a passkey" }).click();
+  await expect(page.getByText("This phone or computer has a passkey now.")).toBeVisible();
+  await expect(page.getByText("A passkey from")).toHaveCount(1);
+  await page.getByRole("button", { name: "Add a passkey" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "This phone or computer has a passkey for your account already.",
+  );
+
+  // The one in this test takes the first passkey that the field offers.
+  await signOut();
+  await page.goto(`${address}/welcome?returnTo=/you`);
+  await page.waitForURL(`${address}/you`);
+
+  await signOut();
+  await page.addInitScript(() => {
+    PublicKeyCredential.isConditionalMediationAvailable = async () => false;
+  });
+  const usePasskey = async () => {
+    await page.goto(`${address}/welcome?returnTo=/you`);
+    await page.getByRole("button", { name: "Use a passkey" }).click();
+  };
+  await usePasskey();
+  await page.waitForURL(`${address}/you`);
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(page.getByText("A passkey from")).toHaveCount(0);
+  await signOut();
+  await usePasskey();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Signing in with a passkey didn't work. Try again, or use a code by email.",
+  );
+}, 60_000);
