@@ -272,22 +272,25 @@ export function pakshi(): PluginOption {
       },
     },
     async configureServer(server) {
-      const development = await develop(server, {
-        root,
-        name: isApp ? await runtimeOfApp(root) : runtimeName,
-        // An app can keep them elsewhere.
-        secrets: isApp ? null : new Set(secrets.keys()),
-        isApp,
-      });
+      let development: Awaited<ReturnType<typeof develop>> | undefined;
+      const start = async () => {
+        development = await develop(server, {
+          root,
+          name: isApp ? await runtimeOfApp(root) : runtimeName,
+          // An app can keep them elsewhere.
+          secrets: isApp ? null : new Set(secrets.keys()),
+          isApp,
+        });
+        ({ siteChanged } = development);
+      };
       if (isApp) {
+        beforeListening(server, root, start);
         followFiles(server, root, writeOfApp);
-        const notLoaded = sayLeftOut((await handlersOfApp(root)).leftOut);
-        if (notLoaded !== null) server.config.logger.warn(notLoaded);
-      }
-      siteChanged = development.siteChanged;
+      } else await start();
       return () => {
         server.middlewares.use((request, response, goOn) => {
-          development.waitForSite(request, response).then(() => goOn(), goOn);
+          if (development) development.waitForSite(request, response).then(() => goOn(), goOn);
+          else goOn();
         });
       };
     },
@@ -379,6 +382,22 @@ function isPartOf(file: string, modules: readonly EnvironmentModuleNode[]) {
     for (const importer of module.importers) seen.add(importer);
   }
   return false;
+}
+
+/**
+ * Starts Pakshi for an app once its server listens. A framework can also open one for a moment while it
+ * builds, as Astro does, and nobody ever visits that.
+ */
+function beforeListening(server: ViteDevServer, root: string, start: () => Promise<void>) {
+  const { listen } = server;
+  server.listen = async (...args) => {
+    server.listen = listen;
+    const { leftOut } = await handlersOfApp(root);
+    const notLoaded = sayLeftOut(leftOut);
+    if (notLoaded !== null) server.config.logger.warn(notLoaded);
+    await start();
+    return server.listen(...args);
+  };
 }
 
 /** `src/pakshi.gen.ts` names files, and has the colours of the stylesheets in it. */
