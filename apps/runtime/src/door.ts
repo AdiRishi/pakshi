@@ -21,3 +21,9 @@ export type Door =
 
 /** Says the door to the site's object. Only this Worker reaches the object, so nobody else sets it. */
 export const doorHeader = "Pakshi-Door";
+
+/**
+ * Says that this call may have been done already, because the site's object started again in the
+ * middle of it. The Runtime then only does what changes nothing.
+ */
+export const againHeader = "Pakshi-Again";

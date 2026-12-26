@@ -16,7 +16,7 @@ import { type JobDelivery, type JobOutcome } from "@repo/definition/wire";
 import { withStoredBody } from "@repo/module/host";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 
-import { doorHeader, type Door } from "./door.ts";
+import { againHeader, doorHeader, type Door } from "./door.ts";
 import { studioAssets, studioFile } from "./studio-files.ts";
 
 /*
@@ -36,8 +36,8 @@ import { studioAssets, studioFile } from "./studio-files.ts";
  * newest version in the script, and an older Runtime runs inside it until a deployment has
  * switched. So nothing here may go away or change its meaning, and a new member has to be
  * optional for a Runtime that doesn't know it. The same holds for the header that says the door,
- * for the addresses `/job` and `/clock` that the Worker asks, and for the header that names a
- * stored file.
+ * for the addresses `/job` and `/clock` that the Worker asks, for the header that names a stored
+ * file, and for the one that says that a question comes a second time.
  */
 export interface Host<Bound> {
   /** The object's database. */
@@ -93,6 +93,32 @@ const liveKey = "pakshi/live";
 const namesVersion = (request: Request) =>
   request.headers.get(doorHeader) === "{}" && new URL(request.url).pathname.startsWith(deployPath);
 
+/** In milliseconds. An object that starts again is there at once, or a moment later. */
+const pausesBeforeAgain = [50, 250, 750];
+
+/**
+ * Whether an object started again in the middle of a request, as it does for new code and after a
+ * rewind. Nobody knows how much of the request it had done.
+ */
+const wasCutOff = (error: unknown) =>
+  error instanceof Error &&
+  !("overloaded" in error && error.overloaded === true) &&
+  (("durableObjectReset" in error && error.durableObjectReset === true) ||
+    ("retryable" in error && error.retryable === true));
+
+/** What the site's code asks for, without files. Most of it only reads, and the Runtime knows what. */
+const isCall = ({ method, url, headers }: Request, { door }: Door) =>
+  (door === "site" || door === "preview") &&
+  method === "POST" &&
+  new URL(url).pathname === "/call" &&
+  headers.get("Content-Type") === "application/json";
+
+interface Sending {
+  /** The text of a call, which can be sent more than once. */
+  readonly body?: string;
+  readonly isAgain?: boolean;
+}
+
 export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
   const all = Object.keys(versions);
   const [first = ""] = all;
@@ -104,13 +130,33 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
    * that somebody may have it.
    */
   class Entrance extends WorkerEntrypoint<Bound, Door> {
-    #ask(request: Request, door: Door) {
+    #send(request: Request, door: Door, { body, isAgain }: Sending = {}) {
       const headers = new Headers(request.headers);
       headers.set(doorHeader, JSON.stringify(door));
+      if (isAgain) headers.set(againHeader, "1");
+      else headers.delete(againHeader);
       const { OBJECT, LOCATION_HINT: locationHint } = this.env;
       return OBJECT.get(OBJECT.idFromName(siteObjectName), {
         ...(locationHint && { locationHint }),
-      }).fetch(new Request(request, { headers }));
+      }).fetch(new Request(request, { headers, ...(body !== undefined && { body }) }));
+    }
+
+    /**
+     * Asks the site's object, and asks again if it started again in the middle. That is safe for a
+     * page or a file. A call that comes again is refused by the Runtime if it changes something.
+     */
+    async #ask(request: Request, door: Door) {
+      const isLook = request.method === "GET" || request.method === "HEAD";
+      if (!isLook && !isCall(request, door)) return this.#send(request, door);
+      const sending = isLook ? {} : { body: await request.text() };
+      for (let tries = 0; ; tries += 1)
+        try {
+          return await this.#send(request, door, { ...sending, isAgain: tries > 0 });
+        } catch (error) {
+          const pause = pausesBeforeAgain[tries];
+          if (pause === undefined || !wasCutOff(error)) throw error;
+          await scheduler.wait(pause);
+        }
     }
 
     override async fetch(request: Request) {

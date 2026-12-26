@@ -33,7 +33,7 @@ export default defineConfig({
   test: {
     projects: [
       mergeConfig(besideASite({ SIMULATED: "true" }), {
-        test: { name: "simulated", exclude: ["tests/versions/**"] },
+        test: { name: "simulated", exclude: ["tests/versions/**", "tests/cut-off/**"] },
       }),
       // A Runtime Worker with two versions of the Runtime, as during a deployment.
       {
@@ -42,6 +42,15 @@ export default defineConfig({
           ...besideASite({}).test,
           name: "two versions",
           include: ["tests/versions/**/*.test.ts"],
+        },
+      },
+      // One whose object starts again in the middle of a request.
+      {
+        ...besideASite({}, "./tests/cut-off.ts"),
+        test: {
+          ...besideASite({}).test,
+          name: "cut off",
+          include: ["tests/cut-off/**/*.test.ts"],
         },
       },
       // One that would talk to the real companies.

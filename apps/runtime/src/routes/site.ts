@@ -12,10 +12,12 @@ import {
 import { Call, mayDo, needsCode, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Schema from "effect/Schema";
 
 import { calling } from "../calling.ts";
+import { againHeader } from "../door.ts";
 import { modules } from "../modules.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
@@ -105,6 +107,9 @@ export const siteRoutes = HttpRouter.add(
   Effect.gen(function* () {
     const { message, files } = yield* readMessage;
     const { call, input, ...caller } = message;
+    const { headers } = yield* HttpServerRequest.HttpServerRequest;
+    if (headers[againHeader.toLowerCase()] !== undefined && !reads.has(call))
+      return HttpServerResponse.text(`Nobody knows whether ${call} was done.`, { status: 503 });
     let isRemembered = false;
     const rememberGuest = () => {
       isRemembered = true;
