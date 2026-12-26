@@ -16,7 +16,9 @@ import { attentionQuery } from "../home/attention.ts";
 import { Problems } from "../home/problems.tsx";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
+import { useCan } from "../shell/me.ts";
 import { useSite } from "../shell/site.ts";
+import { couriersQuery, type Courier } from "../shop/couriers/data.ts";
 import { useBackToSettings } from "./back.tsx";
 import { emailsQuery, emailStandingQuery } from "./emails/data.ts";
 import { words } from "./words.ts";
@@ -26,12 +28,14 @@ type Provider = Answer<"money.providers">[number];
 /** What the site needs from outside, whether it works, and what somebody can do if it doesn't. */
 export function ConnectionsPage() {
   const text = useWords(words);
-  const { payments } = useSite();
+  const { payments, shop } = useSite();
+  const can = useCan();
   const attention = useQuery(attentionQuery);
   return (
     <Page title={text.pages.connections} back={useBackToSettings()}>
       <div className="grid max-w-2xl gap-10">
         {payments && <Payments />}
+        {shop && can("orders.fulfil") && <Couriers />}
         <Emails />
         <Section title={text.failed} description={text.failedWhy}>
           <Loaded from={attention}>
@@ -127,7 +131,7 @@ function Emails() {
   );
 }
 
-const tones: Record<Provider["state"], Tone> = {
+export const tones: Record<Provider["state"], Tone> = {
   ready: "good",
   test: "waiting",
   missing: "bad",
@@ -160,26 +164,64 @@ function OneProvider({ provider }: { provider: Provider }) {
         <Mark tone={tones[state]}>{text.states[state]}</Mark>
       </p>
       <p className="text-pretty">{text[state](currencies, title)}</p>
-      {missing.length > 0 && (
-        <>
-          <ol className="border-border divide-border divide-y border-y">
-            {missing.map(({ name, help }) => (
-              <li key={name} data-line className="py-3">
-                <span className="block text-pretty">{help}</span>
-                <span className="text-muted-foreground block wrap-anywhere select-all">{name}</span>
-              </li>
-            ))}
-          </ol>
-          <p className="text-pretty">{text.missingNext}</p>
-          {noticesTo && (
-            <div className="grid gap-2">
-              <p className="text-pretty">{text.notices(title)}</p>
-              <CopyText text={noticesTo} label={text.copyAddress} />
-            </div>
-          )}
-        </>
-      )}
+      <Missing keys={missing} notices={text.notices(title)} noticesTo={noticesTo} />
       {said && <p className="text-muted-foreground wrap-anywhere">{text.said(said)}</p>}
     </>
   );
+}
+
+interface MissingProps {
+  keys: Provider["missing"];
+  /** Says who needs `noticesTo`, and for what. */
+  notices: string;
+  noticesTo: string | null;
+}
+
+/** What the owner still has to give to whoever looks after the site. */
+function Missing({ keys, notices, noticesTo }: MissingProps) {
+  const text = useWords(words);
+  if (!keys.length) return null;
+  return (
+    <>
+      <ol className="border-border divide-border divide-y border-y">
+        {keys.map(({ name, help }) => (
+          <li key={name} data-line className="py-3">
+            <span className="block text-pretty">{help}</span>
+            <span className="text-muted-foreground block wrap-anywhere select-all">{name}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-pretty">{text.missingNext}</p>
+      {noticesTo && (
+        <div className="grid gap-2">
+          <p className="text-pretty">{notices}</p>
+          <CopyText text={noticesTo} label={text.copyAddress} />
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Whether staff can book with a courier. */
+export function CourierStanding({ courier }: { courier: Courier }) {
+  const text = useWords(words);
+  const { title, state, missing, noticesTo } = courier;
+  return (
+    <div className="grid gap-3">
+      <p>
+        <Mark tone={tones[state]}>{text.states[state]}</Mark>
+      </p>
+      <p className="text-pretty">{text.courier[state](title)}</p>
+      <Missing keys={missing} notices={text.courierNotices(title)} noticesTo={noticesTo} />
+    </div>
+  );
+}
+
+function Couriers() {
+  const { data } = useQuery(couriersQuery);
+  return data?.couriers.map((courier) => (
+    <Section key={courier.id} title={courier.title}>
+      <CourierStanding courier={courier} />
+    </Section>
+  ));
 }

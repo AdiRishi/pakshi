@@ -6,8 +6,10 @@ import {
   Pencil,
   Printer,
   RotateCcw,
+  ScanBarcode,
   Truck,
   Undo2,
+  XCircle,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -15,6 +17,10 @@ import { Anchor } from "../../components/anchor.tsx";
 import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
 import { useCan } from "../../shell/me.ts";
+import { type Booking, usePacking } from "../couriers/data.ts";
+import { usePrintLabel } from "../couriers/print-label.ts";
+import { useCancelLabel } from "../couriers/use-cancel-label.ts";
+import { WithCourier } from "../couriers/with-courier.tsx";
 import type { Order } from "../data.ts";
 import { useThings } from "../things.ts";
 import { CameBack } from "./came-back.tsx";
@@ -46,6 +52,7 @@ export function ParcelList({ order, onPrint }: ParcelListProps) {
   const text = useWords(words);
   const { momentInside } = useFormat();
   const sent = order.parcels.filter(({ state }) => state !== "packed");
+  const packing = usePacking(order, useCan()("orders.fulfil") && sent.length > 0);
   const [first] = sent;
   if (!first) return null;
   // The buyer came for it.
@@ -62,6 +69,7 @@ export function ParcelList({ order, onPrint }: ParcelListProps) {
             key={parcel.id}
             order={order}
             parcel={parcel}
+            booking={packing?.bookings.find((booking) => booking.parcel === parcel.number)}
             isOnly={isOnly}
             onPrint={onPrint}
           />
@@ -80,17 +88,21 @@ const reportIcons = {
 
 interface OneParcelProps extends ParcelListProps {
   parcel: Parcel;
+  /** The one whose label is on it. */
+  booking: Booking | undefined;
   /** Everything is in it, so it needs no name and no contents. */
   isOnly: boolean;
 }
 
-function OneParcel({ order, parcel, isOnly, onPrint }: OneParcelProps) {
+function OneParcel({ order, parcel, booking, isOnly, onPrint }: OneParcelProps) {
   const text = useWords(words);
   const { momentInside } = useFormat();
   const now = useNow();
   const canSend = useCan()("orders.fulfil");
   const describe = useThings();
   const call = useOrderCall();
+  const printLabel = usePrintLabel();
+  const cancelLabel = useCancelLabel(order);
   const [open, setOpen] = useState<"tracking" | "back">();
   const close = () => setOpen(undefined);
   const { id, number, state, sentAt, tracking, trackingUrl, things, decided, isUnseen } = parcel;
@@ -132,6 +144,7 @@ function OneParcel({ order, parcel, isOnly, onPrint }: OneParcelProps) {
             </Mark>
           </p>
         )}
+        {booking && <WithCourier parcel={parcel} booking={booking} />}
         {state === "back" && !isUnseen && unfit > 0 && <p>{text.unfit(unfit)}</p>}
         {decided && <p className="text-muted-foreground">{text.decided[decided]}</p>}
         {tracking && (
@@ -167,6 +180,14 @@ function OneParcel({ order, parcel, isOnly, onPrint }: OneParcelProps) {
               },
             ],
             [
+              ...(booking
+                ? [
+                    {
+                      ...printLabel.again(booking.id, nameOf(order)),
+                      icon: <ScanBarcode aria-hidden />,
+                    },
+                  ]
+                : []),
               {
                 label: text.printSlip,
                 icon: <Printer aria-hidden />,
@@ -188,6 +209,10 @@ function OneParcel({ order, parcel, isOnly, onPrint }: OneParcelProps) {
                       toast.success(text.isTakenBack(nameOf(order)));
                     },
                   },
+                  // Once the courier has it, only the courier can say what happens.
+                  ...(booking?.canCancel && (booking.said?.state ?? "waiting") === "waiting"
+                    ? [{ ...cancelLabel(booking), icon: <XCircle aria-hidden /> }]
+                    : []),
                 ]
               : [],
           ]}

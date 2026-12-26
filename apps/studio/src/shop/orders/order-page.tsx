@@ -25,6 +25,7 @@ import { useCan } from "../../shell/me.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
+import { SpareLabel } from "../couriers/label-waits.tsx";
 import type { Order } from "../data.ts";
 import { Beside, isErased } from "./beside.tsx";
 import { Cancel } from "./cancel.tsx";
@@ -216,6 +217,7 @@ function OneOrder({ order: saved }: { order: Order }) {
         />
       </div>
       <Stranded order={order} />
+      <SpareLabel order={order} />
       <JustDoneNotice />
       <div className={clsx("empty:hidden", here && "max-md:order-2")}>
         <ParcelList order={order} onPrint={(parcel) => slips.print([id], { parcel })} />

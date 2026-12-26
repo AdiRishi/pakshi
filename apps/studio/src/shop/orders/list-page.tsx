@@ -15,6 +15,7 @@ import { useCan } from "../../shell/me.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
+import { LabelMark } from "../couriers/label-mark.tsx";
 import type { ListedOrder } from "../data.ts";
 import { useThings } from "../things.ts";
 import { mostAtOnce, readChosen } from "./chosen.ts";
@@ -147,6 +148,7 @@ function Orders(props: OrdersProps) {
       cell: (order) => (
         <span className="inline-flex flex-wrap gap-x-3">
           <OrderMark order={order} />
+          <LabelMark order={order} />
           {order.hasNotes && <NoteMark />}
         </span>
       ),

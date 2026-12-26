@@ -56,6 +56,23 @@ export const words = inLanguages({
     copyAddress: "Copy the address",
     said: (answer: string) => `The answer was: ${answer}`,
 
+    courier: {
+      ready: (courier: string) =>
+        `Your team can book parcels at ${courier} and print their labels.`,
+      test: (courier: string) =>
+        `Your team can try it, and nobody pays. No parcel goes anywhere with these labels. For real ones, ask whoever looks after your website to put in the live key from ${courier}.`,
+      missing: (courier: string) =>
+        `Nobody can book a parcel yet. Pakshi still needs this from your account at ${courier}:`,
+      refused: (courier: string) =>
+        `Nobody can book a parcel at the moment. Look in your account at ${courier} whether the key still exists. Then give a new one to whoever looks after your website.`,
+      unclear: (courier: string) =>
+        `${courier} isn't responding at the moment. Until it does, your team can send parcels another way.`,
+      pretend: (courier: string) =>
+        `This website runs on a computer for trying things out. Nothing is booked at ${courier}.`,
+    },
+    courierNotices: (courier: string) =>
+      `${courier} can tell Pakshi at once where a parcel is. Give it this address:`,
+
     hasFailed: (count: number) => (count === 1 ? "Something failed" : `${count} things failed`),
     failed: "What failed",
     failedWhy: "Work that Pakshi has given up, for you to try again or to leave.",
@@ -172,6 +189,23 @@ export const words = inLanguages({
       `${provider} doit aussi savoir où prévenir Pakshi des paiements. Indiquez-lui cette adresse :`,
     copyAddress: "Copier l'adresse",
     said: (answer) => `Réponse reçue : ${answer}`,
+
+    courier: {
+      ready: (courier) =>
+        `Votre équipe peut réserver des colis chez ${courier} et imprimer leurs étiquettes.`,
+      test: (courier) =>
+        `Votre équipe peut essayer, et personne ne paie. Aucun colis ne part avec ces étiquettes. Pour de vraies étiquettes, demandez à la personne qui s'occupe de votre site de mettre la clé réelle de ${courier}.`,
+      missing: (courier) =>
+        `Personne ne peut encore réserver de colis. Il manque ceci, à trouver dans votre compte ${courier} :`,
+      refused: (courier) =>
+        `Personne ne peut réserver de colis pour le moment. Regardez dans votre compte ${courier} si la clé existe encore. Donnez-en ensuite une nouvelle à la personne qui s'occupe de votre site.`,
+      unclear: (courier) =>
+        `${courier} ne répond pas pour le moment. D'ici là, votre équipe peut envoyer les colis autrement.`,
+      pretend: (courier) =>
+        `Ce site tourne sur un ordinateur pour faire des essais. Rien n'est réservé chez ${courier}.`,
+    },
+    courierNotices: (courier) =>
+      `${courier} peut dire aussitôt à Pakshi où se trouve un colis. Donnez-lui cette adresse :`,
 
     hasFailed: (count) => (count === 1 ? "Un échec" : `${count} échecs`),
     failed: "Ce qui a échoué",

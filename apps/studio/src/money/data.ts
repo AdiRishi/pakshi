@@ -44,6 +44,8 @@ const changes = [
   "shop.low_stock",
   "shop.sales",
   "orders.slips",
+  "couriers.of_order",
+  "couriers.labels",
   "shop.stock_changes",
   "shop.codes",
   "shop.deliveries",
