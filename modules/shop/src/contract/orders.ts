@@ -88,6 +88,8 @@ const Things = Schema.Array(
   }),
 ).check(Schema.isMinLength(1));
 
+export const ReturnedThings = Schema.fromJsonString(Things);
+
 /** Some pieces of a line, for a parcel. */
 const Piece = Schema.Struct({ line: Schema.String, quantity: Count });
 

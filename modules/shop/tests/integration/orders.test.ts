@@ -189,6 +189,9 @@ it("takes the parcel of a cancelled order back into the stock", async () => {
   expect(await stock()).toEqual({ stock: 9, held: 0, toSend: 0 });
 
   const other = await sellOne(shop);
+  await expect(shop.staff("orders.take_back", { ...parcel, id: other.id })).rejects.toMatchObject({
+    code: "condition",
+  });
   await shop.staff("orders.cancel", { id: other.id });
   expect(await shop.staff("orders.get", { order: other.id })).toMatchObject({
     canLeaveOut: "none",
