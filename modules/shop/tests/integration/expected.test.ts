@@ -160,3 +160,28 @@ it("releases a cancelled preorder even when staff say they put nothing back", as
     { onShelf: 2, free: 1, promised: 1 },
   ]);
 });
+
+it("reports the same free units in the low stock email as on Home", async () => {
+  const { shop, asha, delivery, variant } = await waitingForStock();
+  await shop.staff("stock.expect", { ...delivery, units: 30 });
+  await asha.add(variant);
+  await asha.buy(post);
+  await shop.runJob("shop.low_stock", {});
+  expect(
+    (await shop.staff("stock.list", { show: "warnings", search: null, cursor: null })).items,
+  ).toMatchObject([{ available: 29 }]);
+  expect(shop.emails.at(-1)?.text).toMatch(/Moor jumper, S\s+29/u);
+});
+
+it("keeps the product name and size on a delivery after unpublishing", async () => {
+  const { shop, delivery, jumper } = await waitingForStock();
+  await shop.staff("stock.expect", delivery);
+  await shop.unpublishProduct(jumper.id);
+  await shop.settle();
+  const { items } = await shop.staff("stock.list", {
+    show: "expected",
+    search: null,
+    cursor: null,
+  });
+  expect(items).toMatchObject([{ title: "Moor jumper", options: { Size: "S" }, isOnSale: false }]);
+});
