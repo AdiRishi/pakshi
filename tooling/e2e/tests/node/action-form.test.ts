@@ -1,5 +1,5 @@
 import { chromium, expect, type Page } from "@playwright/test";
-import { it, onTestFinished } from "vitest";
+import { aroundAll, it, type TestContext } from "vitest";
 
 import { buildSite, openBuiltSite } from "./built-site";
 
@@ -205,8 +205,19 @@ const photo = {
   ),
 };
 
-async function openPots(options: { readonly javaScriptEnabled?: boolean } = {}) {
-  const { address, runtime } = await openBuiltSite(await buildSite(files));
+let site: Awaited<ReturnType<typeof buildSite>>;
+
+aroundAll(async (runSuite) => {
+  await using cleanup = new AsyncDisposableStack();
+  site = await buildSite(files, "starter", (release) => cleanup.defer(release));
+  await runSuite();
+}, 60_000);
+
+async function openPots(
+  { onTestFinished }: TestContext,
+  options: { readonly javaScriptEnabled?: boolean } = {},
+) {
+  const { address, runtime } = await openBuiltSite({ ...site, onCleanup: onTestFinished });
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
   const page = await (await browser.newContext(options)).newPage();
@@ -252,8 +263,8 @@ const waiting = (page: Page) =>
     return all.result.flatMap(({ inputs }) => inputs.map(([name]) => name));
   });
 
-it("goes on in its own form with the photo and all that was typed, once somebody has signed in", async () => {
-  const { page, address, signIn, second } = await openPots();
+it("goes on in its own form with the photo and all that was typed, once somebody has signed in", async (context) => {
+  const { page, address, signIn, second } = await openPots(context);
   await page.goto(address);
   // The browser makes this page itself, and still knows the rules of each input.
   await page.getByRole("link", { name: "Pots" }).click();
@@ -307,8 +318,8 @@ it("goes on in its own form with the photo and all that was typed, once somebody
   await page.waitForURL(`${address}/`);
 }, 60_000);
 
-it("sends nothing by itself for the next person at the same computer", async () => {
-  const { page, address, signIn, second } = await openPots();
+it("sends nothing by itself for the next person at the same computer", async (context) => {
+  const { page, address, signIn, second } = await openPots(context);
   await page.goto(`${address}/pakshi/sign-in?returnTo=/pots`);
   await signIn("ana@home.example");
   await endSession(page);
@@ -354,8 +365,8 @@ it("sends nothing by itself for the next person at the same computer", async () 
   await expect.poll(() => waiting(page)).toEqual([]);
 }, 60_000);
 
-it("only fills in a form that opens later, and leaves the sending to the visitor", async () => {
-  const { page, address, signIn } = await openPots();
+it("only fills in a form that opens later, and leaves the sending to the visitor", async (context) => {
+  const { page, address, signIn } = await openPots(context);
   await page.goto(`${address}/later`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Open" }).click();
   await page.getByLabel("Glaze").fill("Celadon");
@@ -370,8 +381,8 @@ it("only fills in a form that opens later, and leaves the sending to the visitor
   expect(await pots(page)).toEqual([]);
 }, 60_000);
 
-it("keeps what a query has shown, whichever answer comes last and also when one is lost", async () => {
-  const { page, address, signIn, second } = await openPots();
+it("keeps what a query has shown, whichever answer comes last and also when one is lost", async (context) => {
+  const { page, address, signIn, second } = await openPots(context);
   await page.goto(`${address}/pakshi/sign-in?returnTo=/pots`);
   await signIn("ana@home.example");
   const shown = page.locator("output");
@@ -404,8 +415,8 @@ it("keeps what a query has shown, whichever answer comes last and also when one 
   await expect(page.locator("li")).toHaveCount(1);
 }, 60_000);
 
-it("works without JavaScript, and says what came of it once and in the right place", async () => {
-  const { page, address, signIn, second } = await openPots({ javaScriptEnabled: false });
+it("works without JavaScript, and says what came of it once and in the right place", async (context) => {
+  const { page, address, signIn, second } = await openPots(context, { javaScriptEnabled: false });
   await page.goto(`${address}/pots`);
   await send(second, "Celadon");
   await signIn("ana@home.example");
@@ -436,8 +447,8 @@ it("works without JavaScript, and says what came of it once and in the right pla
   expect(page.url()).toBe(`${address}/`);
 }, 60_000);
 
-it("refuses a form that another website sends", async () => {
-  const { page, address } = await openPots({ javaScriptEnabled: false });
+it("refuses a form that another website sends", async (context) => {
+  const { page, address } = await openPots(context, { javaScriptEnabled: false });
   await page.goto(`${address}/pots`);
   const target = await page.locator("form").first().getAttribute("action");
   const sent = async (Origin: string, path = target ?? "") => {
@@ -451,8 +462,8 @@ it("refuses a form that another website sends", async () => {
   expect(await sent("https://evil.example", elsewhere)).toBe(200);
 }, 60_000);
 
-it("goes to the next page while a form that is new there still asks for its rules", async () => {
-  const { page, address } = await openPots();
+it("goes to the next page while a form that is new there still asks for its rules", async (context) => {
+  const { page, address } = await openPots(context);
   await page.goto(`${address}/wish`, { waitUntil: "networkidle" });
   await page.getByLabel("Wish").fill("A blue bowl");
   await page.getByRole("button", { name: "Make it" }).click();
@@ -460,8 +471,8 @@ it("goes to the next page while a form that is new there still asks for its rule
   await expect(page.getByRole("button")).toHaveText("Forget A blue bowl");
 }, 60_000);
 
-it("takes what a guest writes at once, and nothing from a program that skips the page", async () => {
-  const { page, address } = await openPots();
+it("takes what a guest writes at once, and nothing from a program that skips the page", async (context) => {
+  const { page, address } = await openPots(context);
   await page.goto(`${address}/wish`);
   const target = await page.locator("form").getAttribute("action");
   const wish = new FormData();
@@ -477,8 +488,8 @@ it("takes what a guest writes at once, and nothing from a program that skips the
   await expect(page.getByRole("button")).toHaveText("Forget A blue bowl");
 }, 60_000);
 
-it("keeps the page when the rules of a new form can't come, and asks for them again", async () => {
-  const { page, address } = await openPots();
+it("keeps the page when the rules of a new form can't come, and asks for them again", async (context) => {
+  const { page, address } = await openPots(context);
   await page.goto(`${address}/wish`, { waitUntil: "networkidle" });
   let asked = 0;
   await page.route("**/_serverFn/**", async (route) => {

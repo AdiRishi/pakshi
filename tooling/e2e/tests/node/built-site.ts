@@ -8,7 +8,7 @@ import { builtWorker, runtimeWorker, startLocalRuntime } from "@repo/local";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
 import { onTestFinished } from "vitest";
 
-import { copySite, siteEnv } from "./dev-server";
+import { copySite, type OnCleanup, siteEnv } from "./dev-server";
 
 const passOn = {
   mainModule: "index.js",
@@ -21,8 +21,12 @@ const passOn = {
 };
 
 /** An example with these files, built as for a deployment. */
-export async function buildSite(files: Readonly<Record<string, string>>, example = "starter") {
-  const site = await copySite(`examples/${example}`, `examples/${example}`);
+export async function buildSite(
+  files: Readonly<Record<string, string>>,
+  example = "starter",
+  onCleanup?: OnCleanup,
+) {
+  const site = await copySite(`examples/${example}`, `examples/${example}`, onCleanup);
   for (const [path, code] of Object.entries(files)) {
     await mkdir(dirname(join(site, path)), { recursive: true });
     await writeFile(join(site, path), code);
@@ -42,9 +46,11 @@ export async function openBuiltSite(
     assets,
     secrets = {},
     worker,
+    onCleanup = onTestFinished,
   }: Awaited<ReturnType<typeof buildSite>> & {
     readonly secrets?: Readonly<Record<string, string>>;
     readonly worker?: string;
+    readonly onCleanup?: OnCleanup;
   },
   /** Each question of the site's code to the Runtime waits for this. */
   letThrough = () => Promise.resolve(),
@@ -112,6 +118,7 @@ export async function openBuiltSite(
       },
     ],
   });
+  onCleanup(() => miniflare.dispose());
   const { origin: address } = await miniflare.ready;
   const door = await miniflare.getWorker("door");
   const askSite = async (path: string, init: { method?: string; body?: string } = {}) => {
@@ -124,10 +131,7 @@ export async function openBuiltSite(
     site: async (request) =>
       askSite(new URL(request.url).pathname, { method: "POST", body: await request.text() }),
   });
-  onTestFinished(async () => {
-    await miniflare.dispose();
-    await runtime.stop();
-  });
+  onCleanup(() => runtime.stop());
   const definition = await (await askSite("/pakshi/definition")).json();
   await runtime.use(definition);
   return { address, runtime, definition };

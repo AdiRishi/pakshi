@@ -25,11 +25,17 @@ export function wranglerConfig(name: string) {
   };
 }
 
+export type OnCleanup = (release: () => Promise<void>) => void;
+
 /** The site in a folder of this workspace, somewhere else and without data, with these packages. */
-export async function copySite(source: string, packagesOf: string) {
+export async function copySite(
+  source: string,
+  packagesOf: string,
+  onCleanup: OnCleanup = onTestFinished,
+) {
   // Vite doesn't watch a folder inside of node_modules.
   const site = await mkdtemp(join(workspace, "tooling/e2e/.site-"));
-  onTestFinished(() => rm(site, { recursive: true }));
+  onCleanup(() => rm(site, { recursive: true }));
   await cp(join(workspace, source), site, {
     recursive: true,
     filter: (path) => !/\/(?:node_modules|\.\w+)$/u.test(path),
