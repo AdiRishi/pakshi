@@ -16,24 +16,27 @@ const Part = Schema.Union([
 export type Part = typeof Part.Type;
 export type Block = Extract<Part, { readonly type: "block" }>["attrs"];
 
-const readPart = Schema.decodeUnknownOption(Part);
-const readHolder = Schema.decodeUnknownOption(
-  Schema.StructWithRest(Schema.Struct({ content: Schema.Array(Schema.Json) }), [
-    Schema.Record(Schema.String, Schema.Json),
-  ]),
-);
+type Node = { readonly [name: string]: Json };
+const isNode = (value: Json | undefined): value is Node =>
+  value instanceof Object && !Array.isArray(value);
+const listIn = (value: Json | undefined): readonly Json[] | undefined =>
+  Array.isArray(value) ? value : undefined;
+
+const decodePart = Schema.decodeUnknownOption(Part);
+/** It asks for the type first. A schema would go through all that is inside, again at each level. */
+const readPart = (node: Json) =>
+  isNode(node) && (node.type === "image" || node.type === "block")
+    ? Option.getOrUndefined(decodePart(node))
+    : undefined;
+const contentOf = (node: Json) => (isNode(node) ? listIn(node.content) : undefined);
+const marksOf = (node: Json) => (isNode(node) ? listIn(node.marks)?.filter(isNode) : undefined);
+
 /** The parts of a document in the order in which people read them. */
 export function partsIn(document: Json): readonly Part[] {
-  const part = Option.getOrUndefined(readPart(document));
-  if (part) return [part];
-  return (Option.getOrUndefined(readHolder(document))?.content ?? []).flatMap(partsIn);
+  const part = readPart(document);
+  return part ? [part] : (contentOf(document) ?? []).flatMap(partsIn);
 }
 
-const readMarks = Schema.decodeUnknownOption(
-  Schema.Struct({ marks: Schema.Array(Schema.JsonObject) }),
-);
-const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
-const readAttributes = (attrs: Json | undefined) => Option.getOrElse(readObject(attrs), () => ({}));
 const readAddress = Schema.decodeUnknownOption(Schema.Struct({ href: Schema.String }));
 
 /**
@@ -41,13 +44,12 @@ const readAddress = Schema.decodeUnknownOption(Schema.Struct({ href: Schema.Stri
  * site's own blocks belong to the fields there.
  */
 export function linksIn(document: Json): readonly string[] {
-  if (Option.isSome(readPart(document))) return [];
-  const marks = Option.getOrUndefined(readMarks(document))?.marks ?? [];
+  if (readPart(document)) return [];
   return [
-    ...marks
+    ...(marksOf(document) ?? [])
       .filter(({ type }) => type === "link")
       .map(({ attrs }) => Option.getOrUndefined(readAddress(attrs))?.href ?? ""),
-    ...(Option.getOrUndefined(readHolder(document))?.content ?? []).flatMap(linksIn),
+    ...(contentOf(document) ?? []).flatMap(linksIn),
   ];
 }
 
@@ -69,20 +71,19 @@ export const linkedFiles = (document: Json): readonly string[] =>
  * its words stay.
  */
 export function changeLinks(document: Json, change: (link: string) => string | undefined): Json {
-  const changeMark = (mark: { readonly [name: string]: Json }) => {
+  const changeMark = (mark: Node) => {
     const link = mark.type === "link" ? Option.getOrUndefined(readAddress(mark.attrs)) : undefined;
     if (!link) return [mark];
     const href = change(link.href);
-    return href === undefined ? [] : [{ ...mark, attrs: { ...readAttributes(mark.attrs), href } }];
+    return href === undefined
+      ? []
+      : [{ ...mark, attrs: { ...(isNode(mark.attrs) && mark.attrs), href } }];
   };
   const visit = (node: Json): Json => {
-    if (Option.isSome(readPart(node))) return node;
-    const whole = Option.getOrUndefined(readObject(node));
-    if (!whole) return node;
-    const marks = Option.getOrUndefined(readMarks(node))?.marks;
-    const content = Option.getOrUndefined(readHolder(node))?.content;
+    if (!isNode(node) || readPart(node)) return node;
+    const [marks, content] = [marksOf(node), contentOf(node)];
     return {
-      ...whole,
+      ...node,
       ...(marks && { marks: marks.flatMap(changeMark) }),
       ...(content && { content: content.map(visit) }),
     };
@@ -100,13 +101,13 @@ export function changeParts(
 ): Json {
   let count = 0;
   const visit = (node: Json): readonly Json[] => {
-    const part = Option.getOrUndefined(readPart(node));
+    const part = readPart(node);
     if (part) {
       const attrs = change(part, count++);
       return attrs === undefined ? [] : [{ type: part.type, attrs }];
     }
-    const holder = Option.getOrUndefined(readHolder(node));
-    return [holder ? { ...holder, content: holder.content.flatMap(visit) } : node];
+    const content = contentOf(node);
+    return [isNode(node) && content ? { ...node, content: content.flatMap(visit) } : node];
   };
   return visit(document)[0] ?? null;
 }
@@ -116,6 +117,6 @@ export function changeParts(
  */
 export const plainText = (document: Json, wordsOf: (block: Block) => string) =>
   wordsIn(document, (node) => {
-    const part = Option.getOrUndefined(readPart(node));
+    const part = readPart(node);
     return part?.type === "block" ? wordsOf(part.attrs) : "";
   });

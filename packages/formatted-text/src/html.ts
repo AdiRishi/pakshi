@@ -39,6 +39,8 @@ const refused = [
   },
   { tags: ["pre"], advice: "Use <p>, with <br> between the lines" },
 ];
+/** Nobody reads these as a part of the text. */
+const unread = /^(?:script|style|noscript|template|svg|math|canvas|select|textarea|button)$/u;
 const withoutContent = new Set(["style", "source", "link", "meta", "noscript", "template"]);
 
 /** Elements that stand inside a line. Every other one starts a new paragraph. */
@@ -53,8 +55,17 @@ const headings = new Map([
   ["h6", 3],
 ]);
 
+/** Whoever writes for people doesn't go deeper, and somebody who does would slow every page down. */
+const mostNested = 10;
+/** An old page can have its text in many tables and boxes. */
+const mostElements = 100;
+const holders = new Set(["ul", "ol", "blockquote", "table"]);
+
 /** Shows something from another address, which is all that can be kept of it. */
 const embeds = new Set(["iframe", "video", "audio", "object", "embed"]);
+
+const isBox = (element: Element) =>
+  element.tagName === "input" && attributeOf(element, "type") === "checkbox";
 
 const attributeOf = ({ attrs }: Element, wanted: string) =>
   attrs.find(({ name }) => name === wanted)?.value ?? "";
@@ -91,15 +102,36 @@ const isInline = (node: Block | Inline): node is Inline =>
   node.type === "text" || node.type === "hardBreak";
 
 /** What stands in some blocks as one line, with a space where another block starts. */
-const lineIn = (blocks: readonly Block[]): readonly Inline[] =>
-  blocks.flatMap(({ content = [] }, index) => [
-    ...(index ? [{ type: "text", text: " ", marks: [] } as const] : []),
-    ...content.flatMap((node) => (isInline(node) ? [node] : lineIn([node]))),
-  ]);
+const lineIn = (nodes: readonly (Block | Inline)[]): readonly Inline[] =>
+  nodes.flatMap((node, index): readonly Inline[] =>
+    isInline(node)
+      ? [node]
+      : [
+          ...(index ? [{ type: "text", text: " ", marks: [] } as const] : []),
+          ...lineIn(node.content ?? []),
+        ],
+  );
 
-/** Everything that is written in a node. */
-const textIn = (node: Html): string =>
-  "value" in node ? node.value : "childNodes" in node ? node.childNodes.map(textIn).join("") : "";
+/**
+ * Everything that people read in a node, however deep it is, with a line for each block in it. It
+ * goes through them one by one, because thousands of elements in each other would be too many calls.
+ */
+function linesOf({ tagName, childNodes }: Element) {
+  let text = "";
+  const left: (Html | "end")[] = unread.test(tagName) ? [] : childNodes.toReversed();
+  for (let next = left.pop(); next !== undefined; next = left.pop()) {
+    if (next === "end") text += "\n";
+    else if ("value" in next) text += next.value;
+    else if (!("tagName" in next) || unread.test(next.tagName)) continue;
+    else if (next.tagName === "br") text += "\n";
+    else if (inline.test(next.tagName)) left.push(...next.childNodes.toReversed());
+    else {
+      if (!text.endsWith("\n")) text += "\n";
+      left.push("end", ...next.childNodes.toReversed());
+    }
+  }
+  return text.split("\n");
+}
 
 type MakeLine = (content: readonly Inline[]) => Block;
 const paragraph: MakeLine = (content) => ({ type: "paragraph", content });
@@ -125,6 +157,8 @@ export function readHtml(html: string, { pictureOf, report }: Reading = {}): Jso
         ]
       : around;
 
+  let depth = 0;
+  let nested = 0;
   function marksOf(element: Element, around: readonly Mark[]): readonly Mark[] {
     const add = (mark: Mark) => [...around.filter(({ type }) => type !== mark.type), mark];
     switch (element.tagName) {
@@ -172,12 +206,31 @@ export function readHtml(html: string, { pictureOf, report }: Reading = {}): Jso
       }
     };
     const addElement = (element: Element, marks: readonly Mark[]) => {
+      const { tagName } = element;
+      const isHolder = holders.has(tagName);
+      if (depth < mostElements && !(isHolder && nested >= mostNested)) {
+        depth += 1;
+        nested += Number(isHolder);
+        addWithin(element, marks);
+        depth -= 1;
+        nested -= Number(isHolder);
+        return;
+      }
+      // The words of what is deeper stay, as one line.
+      if (!inline.test(tagName)) endLine();
+      line.push({ type: "text", text: linesOf(element).join(" "), marks });
+      if (!inline.test(tagName)) endLine();
+    };
+    const addWithin = (element: Element, marks: readonly Mark[]) => {
       const { tagName, childNodes } = element;
       const advice = refused.find(({ tags }) => tags.includes(tagName))?.advice;
       const level = headings.get(tagName);
       if (advice !== undefined && report)
         reportOnce(`has a <${tagName}>, which formatted text can't hold. ${advice}.`);
-      else if (advice !== undefined) {
+      else if (isBox(element)) {
+        const isTicked = element.attrs.some(({ name }) => name === "checked");
+        line.push({ type: "text", text: isTicked ? "[x]" : "[ ]", marks });
+      } else if (advice !== undefined) {
         const words = wordsIn(element, marks);
         if (words.length) addBlocks(...words);
       } else if (withoutContent.has(tagName)) return;
@@ -208,9 +261,9 @@ export function readHtml(html: string, { pictureOf, report }: Reading = {}): Jso
     if (tagName === "form") return blocksIn(childNodes, marks);
     if (tagName === "table") return rowsIn(element, marks);
     if (tagName === "pre") {
-      const words = textIn(element).trimEnd();
-      if (!words) return [];
-      const lines = words.split("\n");
+      const lines = linesOf(element).map((one) => one.trimEnd());
+      while (lines.at(-1) === "") lines.pop();
+      if (!lines.length) return [];
       const content = lines.flatMap((text, index): readonly Inline[] => [
         ...(index ? [{ type: "hardBreak" } as const] : []),
         ...(text ? [{ type: "text", text, marks } as const] : []),
@@ -233,12 +286,13 @@ export function readHtml(html: string, { pictureOf, report }: Reading = {}): Jso
       if (node.tagName === "caption") return blocksIn(node.childNodes, marks);
       if (node.tagName !== "tr") return rowsIn(node, marks);
       const cells = node.childNodes
-        .map((cell) => lineIn(blocksIn([cell], marks)))
-        .filter(({ length }) => length);
+        .filter((cell) => "tagName" in cell)
+        .map((cell) => lineIn(blocksIn([cell], marks)));
+      if (!cells.some(({ length }) => length)) return [];
       const line = cells.flatMap((cell, index) =>
         index ? [{ type: "text", text: " | ", marks } as const, ...cell] : cell,
       );
-      return line.length ? [paragraph(line)] : [];
+      return [paragraph(line)];
     });
   }
 
