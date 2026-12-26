@@ -13,7 +13,7 @@ import * as Redacted from "effect/Redacted";
 import { type RazorpayApi, refused } from "./api.ts";
 import { least, mostWithoutBuyer, ours, theirs } from "./currencies.ts";
 import type { mandates } from "./mandates.ts";
-import { Customer, type Order } from "./objects.ts";
+import { Customer } from "./objects.ts";
 import type { orders } from "./orders.ts";
 
 /**
@@ -50,16 +50,30 @@ const mandateFor = ({ amount, expiresAt }: Checkout, { most, description }: Agre
   description: description.replaceAll(/[^A-Za-z\d .,-]/gu, "").slice(0, 50),
 });
 
+const customerFor = (api: RazorpayApi, buyer: Checkout["buyer"]) =>
+  api
+    .post("customers", Customer, {
+      // With "0", Razorpay gives the customer that has this address already.
+      fail_existing: "0",
+      ...(buyer.email !== null && { email: buyer.email }),
+      ...(buyer.name !== null && allowedName.test(buyer.name) && { name: buyer.name }),
+    })
+    .pipe(
+      Effect.map(({ id }) => id),
+      Effect.catchTag("RazorpayDeclined", (declined) => Effect.fail(refused(declined))),
+    );
+
 export function checkouts(
   api: RazorpayApi,
   keyId: Redacted.Redacted,
   order: ReturnType<typeof orders>,
   mandate: ReturnType<typeof mandates>,
 ) {
-  const standingOf = Effect.fnUntraced(function* (
+  const look = Effect.fn("Razorpay.look")(function* (
     checkout: Checkout,
-    known: typeof Order.Type,
-  ): Effect.fn.Return<Standing, ProviderUnclear> {
+  ): Effect.fn.Return<Standing | null, ProviderUnclear> {
+    const known = yield* order.find(checkout.id);
+    if (!known) return null;
     const payments = yield* order.paymentsOf(known);
     const paid = payments.find(({ captured }) => captured);
     if (paid)
@@ -74,24 +88,6 @@ export function checkouts(
     return payments.some(({ status }) => status === "authorized")
       ? { state: "processing" }
       : { state: "open" };
-  });
-
-  const customerFor = ({ buyer }: Checkout) =>
-    api
-      .post("customers", Customer, {
-        // With "0", Razorpay gives the customer that has this address already.
-        fail_existing: "0",
-        ...(buyer.email !== null && { email: buyer.email }),
-        ...(buyer.name !== null && allowedName.test(buyer.name) && { name: buyer.name }),
-      })
-      .pipe(
-        Effect.map(({ id }) => id),
-        Effect.catchTag("RazorpayDeclined", (declined) => Effect.fail(refused(declined))),
-      );
-
-  const look = Effect.fn("Razorpay.look")(function* (checkout: Checkout) {
-    const known = yield* order.find(checkout.id);
-    return known && (yield* standingOf(checkout, known));
   });
 
   return {
@@ -113,7 +109,7 @@ export function checkouts(
         notes: { pakshi_checkout: id },
         ...(agreement && {
           ...mandateFor(checkout, agreement),
-          customer_id: yield* customerFor(checkout),
+          customer_id: yield* customerFor(api, buyer),
         }),
       });
       if (known.status === "paid")
