@@ -1,12 +1,12 @@
 import { Records } from "@repo/data";
-import type { Refusal } from "@repo/module/runtime";
+import { type Refusal, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
-import { Goods, soldBy } from "../goods.ts";
+import { payments as contract } from "../contract/index.ts";
 
 /** Whose the places are that a payment keeps in a class or a calendar. */
 export const holderOf = ({ accountId, guest, buyerEmail, id }: Payment) =>
@@ -21,17 +21,18 @@ const ifThere = <E, R>(work: Effect.Effect<readonly Statement<object>[], Refusal
  * somebody else has them by now.
  */
 export const holdLonger = Effect.fnUntraced(function* (payment: Payment, until: number) {
-  const sold = soldBy(payment);
-  if (!payment.creates.length && !sold) return;
-  yield* (yield* Books).payments.update(payment.id, { heldUntil: until });
-  if (sold) yield* runTheirs((yield* Goods).keep(sold, until));
+  const { id, goods, creates } = payment;
+  if (!creates.length && goods === null) return;
+  yield* (yield* Books).payments.update(id, {
+    heldUntil: Math.max(until, payment.heldUntil ?? 0),
+  });
+  if (goods !== null) yield* tell(contract, "kept", { order: goods, payment: id, until });
   const held = { until: new Date(until), by: holderOf(payment) };
-  yield* runTheirs(ifThere((yield* Records).keep(payment.creates, held)));
+  yield* runTheirs(ifThere((yield* Records).keep(creates, held)));
 });
 
 /** Others can have the places and the goods of a payment that nobody makes any more. */
-export const freePlaces = Effect.fnUntraced(function* (payment: Payment) {
-  const sold = soldBy(payment);
-  if (sold) return yield* runTheirs((yield* Goods).release(sold));
-  yield* runTheirs(ifThere((yield* Records).release(payment.creates)));
+export const freePlaces = Effect.fnUntraced(function* ({ id, goods, creates }: Payment) {
+  if (goods !== null) yield* tell(contract, "released", { order: goods, payment: id });
+  else yield* runTheirs(ifThere((yield* Records).release(creates)));
 });

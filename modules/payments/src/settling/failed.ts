@@ -54,7 +54,8 @@ export const giveUp = Effect.fnUntraced(function* (
 const saleUnpaid = Effect.fnUntraced(function* (attempt: Attempt, payment: Payment) {
   const { payments } = yield* Books;
   const failedAt = yield* Clock.currentTimeMillis;
-  if (recordFor(payment) !== null) yield* payments.update(payment.id, { failedAt, state: "open" });
+  if (recordFor(payment) !== null || payment.bill !== null)
+    yield* payments.update(payment.id, { failedAt, state: "open" });
   else {
     yield* payments.close(payment.id, "failed");
     yield* payments.update(payment.id, { failedAt });

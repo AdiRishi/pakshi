@@ -1,12 +1,11 @@
-import { transaction, log } from "@repo/module/runtime";
+import { log, tell, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { dealOf, type Attempt, type Payment } from "../books/rows.ts";
 import type { Alert } from "../books/story.ts";
-import { runTheirs } from "../books/theirs.ts";
-import { Goods, soldBy } from "../goods.ts";
+import { payments as contract } from "../contract/index.ts";
 import { doAt, settleJob } from "../jobs.ts";
 import {
   type Amount,
@@ -20,6 +19,7 @@ import { changeAccess } from "../renewing/access.ts";
 import { periodWhileCharging } from "../renewing/calendar.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { isExpected, isWatched } from "../rules/attempts.ts";
+import { goneIn } from "../rules/taken-back.ts";
 import { deliver, refundAtOnce, type Arrived } from "./arrive.ts";
 import { chargeOf, checkoutOf } from "./asked.ts";
 import { giveUp } from "./failed.ts";
@@ -134,8 +134,7 @@ const check = Effect.fnUntraced(function* (
   if (has.minorUnits === attempt.amount && has.currency === attempt.currency) return answer;
   const taken = yield* provider.takenBack(reference).pipe(Effect.result);
   if (taken._tag === "Failure") return unclear(attempt, taken.failure);
-  const back = taken.success.filter(({ decided }) => decided !== "won");
-  return back.reduce((sum, one) => sum + one.amount.minorUnits, 0) >= has.minorUnits
+  return goneIn(taken.success) >= has.minorUnits
     ? nobodyPaid
     : ({ state: "wrong", has, provider: provider.name } as const satisfies Heard);
 });
@@ -276,8 +275,8 @@ const onItsWay = Effect.fnUntraced(function* (payment: Payment) {
   // The clock asked for this charge, and that is written down already.
   if (payment.state !== "processing") {
     yield* payments.update(payment.id, { state: "processing" });
-    const sold = soldBy(payment);
-    if (sold) yield* runTheirs((yield* Goods).expect(sold));
+    if (payment.goods !== null)
+      yield* tell(contract, "expected", { order: payment.goods, payment: payment.id });
     yield* note(about, { _tag: "on_its_way" });
   }
   const one = yield* subscriptions.one(payment.subscriptionId);

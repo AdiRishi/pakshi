@@ -10,6 +10,7 @@ import {
   leave,
   show,
   type Visit,
+  textIn,
 } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
@@ -21,7 +22,7 @@ import { enter } from "../sign-in/enter.ts";
 import { forVisitors } from "../texts/index.ts";
 import { codePath, detailsAddress, signInAddress } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-import { addressAfter, showSignIn, textIn, tooOften } from "./sign-in.ts";
+import { addressAfter, showSignIn, tooOften } from "./sign-in.ts";
 
 /** The input for a code from an email. */
 export const codeInput = (visit: Visit, isWrong: boolean) => {

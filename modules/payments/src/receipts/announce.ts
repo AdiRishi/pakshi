@@ -15,6 +15,8 @@ export const newsKinds = [
   "payment_failed",
   /** The buyer has to pay this one through a link. */
   "to_pay",
+  /** Staff wrote a bill, and the buyer gets its link. */
+  "asked",
   "cancelled",
   "ended",
   /** The money came for something that is gone, and all of it goes back. */

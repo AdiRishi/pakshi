@@ -162,4 +162,14 @@ export const fr = translation<typeof en>()({
   nameMissing: "Indiquez votre nom.",
   withhold: "Je préfère ne pas donner mon adresse",
   withholdWhy: "Votre facture ne portera alors que votre nom et votre pays.",
+  "mail.bill": "À payer : {title}",
+  "mail.billHeading": "Un paiement vous attend",
+  "mail.billWhy": "Merci de payer {amount} pour « {title} ».",
+  "mail.mistaken": "Nous avons fait une erreur : {title}",
+  "mail.mistakenHeading": "Ce n'est pas encore payé",
+  "mail.mistakenWhy":
+    "Nous vous avions écrit que nous avions reçu {amount} pour « {title} ». C'était une erreur de notre part, et cet argent n'est jamais arrivé.",
+  "mail.mistakenOver": "C'est donc annulé, et vous ne devez rien.",
+  "mail.backByHandWhy":
+    "Nous vous rendons {amount} pour « {title} ». Vous n'aviez pas payé en ligne, l'argent vient donc de nous et non d'une banque.",
 });

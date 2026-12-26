@@ -13,10 +13,9 @@ import { canChangeCard, changeCard } from "./card.ts";
 import { showEntrance } from "./entrance.ts";
 import { message, trouble, writingFor } from "./look.ts";
 
-const secretIn = ({ url }: Visit) => url.pathname.split("/")[3] ?? "";
 const find = Effect.fnUntraced(function* (visit: Visit) {
   const { sql, subscriptions } = yield* Books;
-  const [one] = yield* subscriptions.find(sql`secret = ${secretIn(visit)}`);
+  const [one] = yield* subscriptions.find(sql`secret = ${visit.params["secret"] ?? ""}`);
   return one ?? null;
 });
 type Outcome = "stopped" | "kept" | "cardSaved" | "cardOnceWhy" | "tryLater";
@@ -149,7 +148,7 @@ export const answerSubscription = Effect.fnUntraced(function* (visit: Visit, ans
 /** The buyer comes back from the page for another card. */
 export const cardGiven = Effect.fnUntraced(function* (visit: Visit) {
   const one = yield* find(visit);
-  const path = `/pakshi/subscriptions/${secretIn(visit)}`;
+  const path = `/pakshi/subscriptions/${visit.params["secret"]}`;
   if (!one) return yield* goOn(visit, path);
   const { sql, attempts: all, watched } = yield* Books;
   const attempts = yield* all.find(sql`subscription_id = ${one.id}

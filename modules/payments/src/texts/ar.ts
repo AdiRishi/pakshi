@@ -155,4 +155,14 @@ export const ar = translation<typeof en>()({
   nameMissing: "اكتب اسمك.",
   withhold: "أفضّل ألا أذكر عنواني",
   withholdWhy: "عندئذ لا يظهر على فاتورتك إلا اسمك وبلدك.",
+  "mail.bill": "مطلوب الدفع: {title}",
+  "mail.billHeading": "لديك مبلغ للدفع",
+  "mail.billWhy": "يُرجى دفع {amount} مقابل «{title}».",
+  "mail.mistaken": "أخطأنا: {title}",
+  "mail.mistakenHeading": "لم يُدفع هذا المبلغ بعد",
+  "mail.mistakenWhy":
+    "كتبنا إليك أننا استلمنا {amount} مقابل «{title}». كان ذلك خطأً منا، ولم يصلنا هذا المال قط.",
+  "mail.mistakenOver": "لذلك أُلغي الأمر، ولا يترتب عليك شيء.",
+  "mail.backByHandWhy":
+    "نعيد إليك {amount} مقابل «{title}». لم تدفع عبر الإنترنت، لذلك تستلم المال منا مباشرة لا من مصرف.",
 });

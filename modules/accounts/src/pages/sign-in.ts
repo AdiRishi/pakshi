@@ -15,9 +15,9 @@ import {
   returnAddress,
   show,
   type Visit,
+  textIn,
 } from "@repo/pages";
 import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
 
 import { accountSettings, cleanEmail } from "../people/rows.ts";
 import { findSession } from "../sessions/sessions.ts";
@@ -27,12 +27,6 @@ import { takeEmail } from "../sign-in/limits.ts";
 import { forVisitors } from "../texts/index.ts";
 import { showCodeForm } from "./code.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-
-/** What a form sent under a name. A file under it counts as nothing. */
-export const textIn = (form: FormData, name: string) => {
-  const value = form.get(name);
-  return Predicate.isString(value) ? value : "";
-};
 
 /**
  * Where somebody goes once they are in: to the page that they came from, or to the one that the site

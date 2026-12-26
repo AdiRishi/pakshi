@@ -12,6 +12,7 @@ import type { ListView } from "../listing/view.ts";
 import { useClock } from "../shell/site.ts";
 import { AllAlerts } from "./alerts.tsx";
 import { Bookkeeper } from "./bookkeeper.tsx";
+import { AskForMoney } from "./by-hand/ask.tsx";
 import { paymentsQuery } from "./data.ts";
 import { CannotPay } from "./getting-paid.tsx";
 import { PaymentMark } from "./marks.tsx";
@@ -37,7 +38,12 @@ export function PaymentsPage() {
   return (
     <ListPage
       title={t("menu.payments")}
-      actions={<Bookkeeper />}
+      actions={
+        <>
+          <AskForMoney />
+          <Bookkeeper />
+        </>
+      }
       intro={
         <>
           <MoneyTabs />

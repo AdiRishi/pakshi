@@ -4,11 +4,13 @@ import { contract, listing, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 /** Each collection with an ID, several, or "all" for everything in it, now and later. */
-const Opens = Schema.Record(
+export const Opens = Schema.Record(
   Schema.String,
   Schema.Union([Schema.String, Schema.Array(Schema.String)]),
 );
 export type Opens = typeof Opens.Type;
+/** The same as it is stored, always with a list. */
+export const OpensItems = Schema.Record(Schema.String, Schema.Array(Schema.String));
 
 const Holder = Schema.Struct({
   account: Person,

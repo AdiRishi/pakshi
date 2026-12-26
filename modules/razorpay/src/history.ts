@@ -43,20 +43,17 @@ export const history = (api: RazorpayApi) =>
       ],
       { concurrency: "unbounded" },
     );
-    const payers = new Map(payments.map(({ order_id: order, email }) => [order, email]));
+    // An order can have several tries, and one that brought the money.
+    const payers = new Map(
+      payments.filter(({ captured }) => captured).map((one) => [one.order_id, one]),
+    );
     const paid = orders.flatMap(
       ({ id: order, status, notes = {}, amount, currency }): History["paid"] => {
         const { pakshi_checkout: checkout, pakshi_charge: charge } = ourNotes(notes);
         const id = checkout ?? charge;
         if (status !== "paid" || id === undefined) return [];
-        return [
-          {
-            id,
-            reference: null,
-            amount: ours(amount, currency),
-            email: payers.get(order) ?? null,
-          },
-        ];
+        const { email = null, id: payment = null } = payers.get(order) ?? {};
+        return [{ id, reference: null, amount: ours(amount, currency), email, payment }];
       },
     );
     const takenBack = [...refunds, ...disputes].map(({ payment_id: id }) => id);
