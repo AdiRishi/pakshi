@@ -7,7 +7,7 @@ import {
   findNameServers,
   listDomains,
 } from "./cloudflare/domains.ts";
-import { Progress } from "./progress.ts";
+import { report } from "./progress.ts";
 import { AskHostname } from "./site/asking/ask-hostname.ts";
 import { keepAsking, NotYet } from "./site/asking/keep-asking.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
@@ -98,7 +98,6 @@ export const addDomain = Effect.fn("addDomain")(function* (
   { main }: { readonly main: boolean },
 ) {
   const state = yield* lookAtLiveSite(name);
-  const report = yield* Progress;
   const connected = yield* listDomains(name);
   const domain =
     connected.find((known) => known.hostname === hostname) ??
