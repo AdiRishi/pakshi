@@ -144,7 +144,8 @@ export const fr = translation<typeof en>()({
   "role.onlyOwner": "Seul un propriétaire connecté à Studio peut faire cela.",
   "role.owner": "Personne ne peut changer ce que peut faire un propriétaire.",
   "roles.bookkeeper": "Comptabilité",
-  "roles.bookkeeperHelp": "Consulte les paiements et les commandes, sans rien modifier.",
+  "roles.bookkeeperHelp":
+    "Consulte les paiements et les commandes, et corrige une facture qui n'est pas juste.",
   "roles.editor": "Rédaction",
   "roles.editorHelp": "Écrit et publie. Ne voit aucun montant.",
   "roles.manager": "Responsable",

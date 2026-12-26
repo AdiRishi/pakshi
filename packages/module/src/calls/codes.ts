@@ -7,6 +7,8 @@ import type { Permission } from "@repo/definition";
  */
 const asking: ReadonlyMap<string, Permission | "any staff"> = new Map([
   ["payments.refund", "payments.refund"],
+  // It issues tax documents.
+  ["money.correct_invoice", "payments.read"],
   ["staff.change_role", "staff.edit"],
   ["staff.save_role", "staff.edit"],
   ["staff.delete_role", "staff.edit"],

@@ -163,6 +163,75 @@ it("takes the tax of the buyer's state also for an invoice that had to wait", as
   ]);
 });
 
+it("corrects an invoice that has the tax of another state, without moving any money", async () => {
+  const site = await openSite({ definition: withTax({ name: "GST", percent: 18 }) });
+  await saveIssuer(site, jaipur);
+  const asha = browserOf(site, "asha");
+  const { id, url } = await asha.start({ title: "A course", amount: 50_000, currency: "INR" });
+  await asha.payAt(url, { answers: { country: "IN", region: "RJ" } });
+  await site.settleDown();
+  const refund = { payment: id, record: null, keep: true };
+  await site.call("payments.refund", { ...refund, amount: money(10_000, "INR"), once: "nice" });
+  await site.settleDown();
+  const before = site.emails.length;
+
+  const form = await site.staff("money.prepare_correction", { payment: id });
+  expect(form).toMatchObject({ number: "INV-0001", place: { country: "IN", region: "RJ" } });
+  const right = {
+    payment: id,
+    name: "Asha Verma",
+    place: { ...form.place, region: "MH" },
+    withheld: true,
+    reason: "Asha lives in Pune",
+    once: "dialog-1",
+  };
+  const fixed = await site.staff("money.correct_invoice", right);
+  // Two clicks correct it once.
+  expect(await site.staff("money.correct_invoice", right)).toEqual(fixed);
+  await site.settleDown();
+  const documents = await documentsOf(site, id);
+  expect(documents.map(({ number, gross }) => [number, gross])).toEqual([
+    ["INV-0001", 50_000],
+    ["CN-0001", 10_000],
+    ["CN-0002", 40_000],
+    ["INV-0002", 40_000],
+  ]);
+  const [, , credit, invoice] = documents;
+  expect(credit).toMatchObject({
+    replacedBy: "INV-0002",
+    corrects: [{ number: "INV-0001" }],
+    taxes: [{ name: "CGST" }, { name: "SGST" }],
+  });
+  expect(invoice).toMatchObject({
+    buyer: { name: "Asha Verma" },
+    place: { region: "MH" },
+    corrects: [{ number: "INV-0001" }, { number: "CN-0002" }],
+    // 40,000 with 18% in it.
+    taxes: [{ name: "IGST", rate: 180_000, amount: 6102 }],
+    lines: [{ quantity: 1, gross: 40_000 }],
+  });
+  expect(site.emails.slice(before)).toMatchObject([
+    { subject: "A new invoice: INV-0002", attached: ["INV-0002.pdf", "CN-0002.pdf"] },
+  ]);
+  expect(await site.bank.refunds()).toHaveLength(1);
+
+  const about = { source: "payments", sourceId: id };
+  const [wrong] = await site.during(ask(invoices, "about", about));
+  expect(await site.during(ask(invoices, "get", { id: wrong?.id ?? "" }))).toMatchObject({
+    isReplaced: true,
+  });
+
+  // What goes back from now on is about the new invoice, with its tax.
+  await site.call("payments.refund", { ...refund, amount: money(5000, "INR"), once: "more" });
+  await site.settleDown();
+  expect((await documentsOf(site, id)).at(-1)).toMatchObject({
+    gross: 5000,
+    corrects: [{ number: "INV-0002" }],
+    taxes: [{ name: "IGST" }],
+  });
+  expect(site.failures).toEqual([]);
+});
+
 it("asks a buyer of a French business for their name and address, which they can keep", async () => {
   const site = await openSite({ definition: vat });
   await saveIssuer(site, {

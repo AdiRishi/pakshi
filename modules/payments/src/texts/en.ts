@@ -188,6 +188,10 @@ export const en = {
   "mail.billDueHeading": "It isn't paid yet",
   "mail.billDueWhy":
     'Today is the last day to pay {amount} for "{title}". If you have paid already, you can ignore this email.',
+  "mail.corrected": "A new invoice: {number}",
+  "mail.correctedHeading": "We corrected your invoice",
+  "mail.correctedWhy":
+    'The invoice for "{title}" wasn\'t right. {number} takes its place, and the credit note cancels the old one. You have nothing to pay, and no money goes back.',
   "mail.bill": "To pay: {title}",
   "mail.billHeading": "Something to pay",
   "mail.billWhy": 'Please pay {amount} for "{title}".',

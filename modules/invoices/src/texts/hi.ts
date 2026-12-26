@@ -7,6 +7,7 @@ export const hi = translation<typeof en>()({
   allNet: "टैक्स से पहले कुल",
   cantPrint: "PDF अभी नहीं बन सकता। आप यह पेज प्रिंट कर सकते हैं या वहीं से PDF के रूप में सेव कर सकते हैं।",
   code: "HSN/SAC {code}",
+  replacedBy: "इसकी जगह",
   corrects: "किसका सुधार",
   correctsWhich: "{number}, {day}",
   discount: "छूट",

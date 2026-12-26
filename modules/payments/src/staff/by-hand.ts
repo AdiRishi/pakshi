@@ -28,17 +28,13 @@ import { closePages } from "../starting/hold.ts";
 import { startBill } from "../starting/start.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { staffName } from "./lines.ts";
-import { missing } from "./payments.ts";
+import { paymentOf } from "./payments.ts";
 
 /** An older day than this is a slip of the finger. */
 const oldest = 366 * 86_400_000;
 
 const { said } = forStaff;
 const refuse = (says: Said) => staffRefusal("condition", says);
-
-const paymentOf = Effect.fnUntraced(function* (id: string) {
-  return (yield* (yield* Books).payments.one(id)) ?? (yield* missing());
-});
 
 /**
  * A payment with whoever brought staff the money. If one person has agreed on the page and nobody else,

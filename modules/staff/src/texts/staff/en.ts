@@ -134,7 +134,7 @@ export const en = {
   "role.onlyOwner": "Only an owner who is signed in to Studio can do this.",
   "role.owner": "Nobody can change what an owner can do.",
   "roles.bookkeeper": "Bookkeeper",
-  "roles.bookkeeperHelp": "Reads payments and orders, and changes nothing.",
+  "roles.bookkeeperHelp": "Reads payments and orders, and corrects an invoice that is wrong.",
   "roles.editor": "Editor",
   "roles.editorHelp": "Writes and publishes. Sees no money.",
   "roles.manager": "Manager",

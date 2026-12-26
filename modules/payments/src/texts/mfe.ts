@@ -197,6 +197,10 @@ export const mfe = translation<typeof en>()({
   "mail.billDueHeading": "Li pa ankor peye",
   "mail.billDueWhy":
     'Zordi se dernie zour pou peye {amount} pou "{title}". Si ou finn deza peye, pa okip sa email-la.',
+  "mail.corrected": "Enn nouvo faktir: {number}",
+  "mail.correctedHeading": "Nou finn koriz ou faktir",
+  "mail.correctedWhy":
+    'Faktir pou "{title}" pa ti bon. {number} pran so plas, ek not kredi-la anil ansien-la. Ou pena nanye pou peye, ek pena larzan ki pou retourne.',
   "mail.bill": "Pou peye: {title}",
   "mail.billHeading": "Ena enn peyman pou fer",
   "mail.billWhy": 'Silvouple peye {amount} pou "{title}".',

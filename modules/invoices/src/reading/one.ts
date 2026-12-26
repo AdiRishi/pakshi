@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 
 import type { invoices } from "../contract/index.ts";
 import { catchUp } from "../issuing/catch-up.ts";
+import { isReplaced } from "../issuing/replaced.ts";
 import { keepJob } from "../jobs.ts";
 import { findStored, keepDocument } from "../keeping/keep.ts";
 import { drawPage } from "../page/page.ts";
@@ -43,6 +44,8 @@ export const showDocument = Effect.fnUntraced(function* ({ id }: Input<"get">) {
   const { secret, source, sourceId, document } = content;
   const { kind, number } = document;
   const isRegistering = registering === 1;
+  const [newer] = yield* sql`SELECT 1 FROM invoices_documents d
+    WHERE id = ${id} AND kind = 'invoice' AND ${isReplaced(sql)}`;
   return {
     id,
     kind,
@@ -56,6 +59,7 @@ export const showDocument = Effect.fnUntraced(function* ({ id }: Input<"get">) {
     registration,
     isRegistering,
     isLate: is_late === 1,
+    isReplaced: newer !== undefined,
     related: yield* findListed(sql`source = ${source} AND source_id = ${sourceId} AND id <> ${id}`),
   };
 });
