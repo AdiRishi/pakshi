@@ -130,8 +130,8 @@ async function invite(
   const signIn = page.frameLocator("iframe");
   await signIn.getByLabel("Email address").fill("asha@example.com");
   await signIn.getByRole("button", { name: "Email me a code" }).click();
-  await see(/\d{4} \d{4} is your code/u);
-  const [, code = ""] = /(\d{4} \d{4}) is your code/u.exec(printed()) ?? [];
+  await see(/\d{3} \d{3} is your code/u);
+  const [, code = ""] = /(\d{3} \d{3}) is your code/u.exec(printed()) ?? [];
   await signIn.getByLabel("Code").fill(code);
   await signIn.getByRole("button").first().click();
   await page.getByLabel("Name").fill(name);
@@ -282,8 +282,8 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   const door = owner.frameLocator("iframe");
   await door.getByLabel("Email address").fill("owner@walks.example");
   await door.getByRole("button", { name: "Email me a code" }).click();
-  await see(/Email to owner@walks\.example[\s\S]+\d{4} \d{4} is your code/u);
-  const sent = [...printed().matchAll(/(\d{4} \d{4}) is your code/gu)].at(-1);
+  await see(/Email to owner@walks\.example[\s\S]+\d{3} \d{3} is your code/u);
+  const sent = [...printed().matchAll(/(\d{3} \d{3}) is your code/gu)].at(-1);
   await door.getByLabel("Code").fill(sent?.[1] ?? "");
   await door.getByRole("button").first().click();
   await owner.getByLabel("Keep asha@example.com").waitFor();

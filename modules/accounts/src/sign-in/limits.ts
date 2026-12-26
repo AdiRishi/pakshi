@@ -1,4 +1,4 @@
-import { Limits, networkOf } from "@repo/module/runtime";
+import { Limits, networkOf, type Limit } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 const day = 24 * 60;
@@ -19,6 +19,24 @@ export const mayEmail = Effect.fnUntraced(function* (email: string, address: str
     { name: ["sign-in", "email", email], most: 30, minutes: day },
   ]);
 }, Effect.orDie);
+
+/**
+ * One guess at a code. Five wrong ones from one network are fewer than Better Auth allows for a code,
+ * so a stranger who guesses doesn't use up those of the owner. With 30 for an address in a day,
+ * somebody needs about 90 years for one of six digits.
+ */
+export const guessing = (email: string, address: string | null) => {
+  const limits: readonly Limit[] = [
+    { name: ["sign-in", "guess", networkOf(address), email], most: 5, minutes: 15 },
+    { name: ["sign-in", "guess", email], most: 30, minutes: day },
+  ];
+  return {
+    /** It counts before anybody knows whether the code is right, so many at once don't help. */
+    isAllowed: Effect.orDie(Effect.flatMap(Limits, ({ take }) => take(limits))),
+    /** Only what is wrong should count. */
+    wasRight: Effect.orDie(Effect.flatMap(Limits, ({ giveBack }) => giveBack(limits))),
+  };
+};
 
 /** Whether one more sign-in with another service may start. */
 export const mayGoElsewhere = Effect.fnUntraced(function* (address: string | null) {

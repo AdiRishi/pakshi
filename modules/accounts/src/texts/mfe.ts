@@ -19,7 +19,7 @@ export const mfe = translation<typeof en>()({
   tooMany:
     "Finn demann tro boukou kod. Atann 15 minit ek sey ankor, ouswa rod dernie imel ki nou finn avoye.",
   over: "Sa finn pran tro letan, ouswa kod-la finn deza servi. Rekoumanse.",
-  usedUp: "Finn ena tro boukou move kod. Demann enn nouvo.",
+  usedUp: "Finn ena tro boukou move kod. Atann 15 minit ek sey ankor.",
   notInvited:
     "{email} pena kont isi. Zis dimounn ki finn invite kapav konekte, avek ladres kot invitasion-la finn ale.",
   codeTitle: "Met ou kod",
@@ -28,7 +28,7 @@ export const mfe = translation<typeof en>()({
     other: "Nou finn avoy enn imel lor {email}. So kod marse pou {count} minit.",
   },
   code: "Kod",
-  codeHelp: "8 sif. Si ou pa trouv imel-la, get dan spam.",
+  codeHelp: "6 sif. Pa donn li personn. Si ou pa trouv imel-la, get dan spam.",
   codeWrong: "Sa pa kod ki dan dernie imel ki nou finn avoye.",
   another: "Avoy enn nouvo kod",
   otherAddress: "Servi enn lot ladres",
@@ -67,8 +67,8 @@ export const mfe = translation<typeof en>()({
   "mail.code": "{code} se ou kod pou {site}",
   "mail.codeHeading": "Ou kod",
   "mail.codeText": {
-    one: "Tap li dan navigater kot ou finn demann li. Li marse pou {count} minit.",
-    other: "Tap li dan navigater kot ou finn demann li. Li marse pou {count} minit.",
+    one: "Tap li lor paz ki pe demann li. Li marse pou {count} minit.",
+    other: "Tap li lor paz ki pe demann li. Li marse pou {count} minit.",
   },
   "mail.codeCare":
     "Pa donn li personn. Personn kot {site} pa pou demann ou li.\n\nSi ou pa finn demann enn kod, ou kapav inior sa imel-la.",

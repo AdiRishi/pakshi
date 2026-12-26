@@ -16,11 +16,13 @@ import {
   type Values,
 } from "@repo/fields";
 import { Call, Database, staffRefusal } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { aboutFields, accountFields, splitAbout, type AccountFields } from "../fields/kinds.ts";
+import { timeText } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import {
   addressTaken,
@@ -34,7 +36,9 @@ import {
 import { checkOpens } from "./opens.ts";
 import { findPerson, findPersonByEmail, noAccount, type PersonRow, versionOf } from "./rows.ts";
 
-type Change = Partial<Omit<PersonRow, "id" | "created_at" | "email_proven" | "joined_at">>;
+type Change = Partial<
+  Omit<PersonRow, "id" | "created_at" | "email_proven" | "joined_at" | "unfinished_since">
+>;
 
 /** An account has a value for each required field, and a person without one can lack some. */
 const checkRequired = Effect.fnUntraced(function* ({ fields }: PersonRow) {
@@ -72,7 +76,8 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
       yield* batch([
         sql`UPDATE accounts SET email = ${email}, name = ${name}, phone = ${phone},
           language = ${language}, fields = ${yield* encodeFields(fields)},
-          may_sign_in = ${Number(may_sign_in)} WHERE id = ${id}`,
+          may_sign_in = ${Number(may_sign_in)},
+          updated_at = ${timeText(yield* Clock.currentTimeMillis)} WHERE id = ${id}`,
         ...(yield* useFiles(id, fields)),
         ...(isNew ? yield* tellCreated(yield* asAccount(next)) : []),
       ]);

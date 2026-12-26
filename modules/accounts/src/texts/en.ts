@@ -15,7 +15,7 @@ export const en = {
   tooMany:
     "Too many codes were asked for. Wait 15 minutes and try again, or look for the last email we sent.",
   over: "That took too long, or the code was used already. Start again.",
-  usedUp: "There were too many wrong codes. Ask for a new one.",
+  usedUp: "There were too many wrong codes. Wait 15 minutes and try again.",
   notInvited:
     "{email} has no account here. Only people who were invited can sign in, with the address that the invitation was for.",
   codeTitle: "Enter your code",
@@ -24,7 +24,8 @@ export const en = {
     other: "We sent an email to {email}. The code in it works for {count} minutes.",
   },
   code: "Code",
-  codeHelp: "8 digits. If you can't find the email, look in your spam folder.",
+  codeHelp:
+    "6 digits. Never give it to anybody. If you can't find the email, look in your spam folder.",
   codeWrong: "This isn't the code from the last email we sent.",
   another: "Send a new code",
   otherAddress: "Use another address",
@@ -63,8 +64,8 @@ export const en = {
   "mail.code": "{code} is your code for {site}",
   "mail.codeHeading": "Your code",
   "mail.codeText": {
-    one: "Type it in the browser where you asked for it. It works for {count} minute.",
-    other: "Type it in the browser where you asked for it. It works for {count} minutes.",
+    one: "Type it on the page that asks for it. It works for {count} minute.",
+    other: "Type it on the page that asks for it. It works for {count} minutes.",
   },
   "mail.codeCare":
     "Never give it to anybody. Nobody from {site} will ask you for it.\n\nIf you didn't ask for a code, you can ignore this email.",

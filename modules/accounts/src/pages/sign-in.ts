@@ -1,12 +1,11 @@
 import { write } from "@repo/definition/texts";
 import { isAddress } from "@repo/email";
-import { Call, Database } from "@repo/module/runtime";
+import { Call } from "@repo/module/runtime";
 import {
   button,
   cameFrom,
   form as formTo,
   formParts,
-  goOn,
   hidden,
   html,
   Html,
@@ -21,24 +20,19 @@ import * as Predicate from "effect/Predicate";
 
 import { accountSettings, cleanEmail } from "../people/rows.ts";
 import { findSession } from "../sessions/sessions.ts";
-import { startAttempt } from "../sign-in/attempt.ts";
-import { emailCode } from "../sign-in/code-email.ts";
+import { emailCode } from "../sign-in/code.ts";
 import { googleOrigin, googlePath } from "../sign-in/google.ts";
 import { mayEmail } from "../sign-in/limits.ts";
 import { forVisitors } from "../texts/index.ts";
+import { showCodeForm } from "./code.ts";
+import { signInPath } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-
-export const signInPath = "/pakshi/sign-in";
 
 /** What a form sent under a name. A file under it counts as nothing. */
 export const textIn = (form: FormData, name: string) => {
   const value = form.get(name);
   return Predicate.isString(value) ? value : "";
 };
-
-/** The sign-in page, for somebody who comes back to `returnTo`. */
-export const signInAddress = (returnTo: string) =>
-  `${signInPath}?${new URLSearchParams({ returnTo }).toString()}`;
 
 /**
  * Where somebody goes once they are in: to the page that they came from, or to the one that the site
@@ -117,7 +111,7 @@ export const showSignIn = Effect.fnUntraced(function* (
   });
 });
 
-/** Sends a code to an address and goes on to the page that asks for it. */
+/** Sends a code to an address and asks for it. */
 export const sendCode = Effect.fnUntraced(function* (
   visit: Visit,
   written: string,
@@ -133,11 +127,8 @@ export const sendCode = Effect.fnUntraced(function* (
     });
   if (!(yield* mayEmail(email, (yield* Call).visitor?.address ?? null)))
     return yield* showSignIn(visit, returnTo, { status: 429, email, problem: say("tooMany") });
-  const { save, cookie, ...attempt } = yield* startAttempt(email, returnTo);
-  const { batch } = yield* Database;
-  yield* Effect.orDie(batch([save]));
-  return yield* emailCode(email, attempt, visit.language).pipe(
-    Effect.andThen(goOn(visit, `${signInPath}/code`, [cookie])),
+  return yield* emailCode(visit, email).pipe(
+    Effect.andThen(showCodeForm(visit, email, returnTo)),
     Effect.catchTag("Refusal", ({ message, says = message }) =>
       showSignIn(visit, returnTo, {
         status: 503,
@@ -145,6 +136,7 @@ export const sendCode = Effect.fnUntraced(function* (
         problem: write(says, visit.language),
       }),
     ),
+    Effect.orDie,
   );
 });
 

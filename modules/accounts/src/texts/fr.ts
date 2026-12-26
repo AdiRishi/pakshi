@@ -21,7 +21,7 @@ export const fr = translation<typeof en>()({
   tooMany:
     "Trop de codes ont été demandés. Attendez 15 minutes et réessayez, ou cherchez le dernier e-mail envoyé.",
   over: "Le délai est passé, ou le code a déjà servi. Recommencez.",
-  usedUp: "Il y a eu trop de codes erronés. Demandez-en un nouveau.",
+  usedUp: "Il y a eu trop de codes erronés. Attendez 15 minutes et réessayez.",
   notInvited:
     "{email} n'a pas de compte ici. La connexion est réservée aux personnes invitées, avec l'adresse de l'invitation.",
   codeTitle: "Entrez votre code",
@@ -31,7 +31,7 @@ export const fr = translation<typeof en>()({
   },
   code: "Code",
   codeHelp:
-    "8 chiffres. Si vous ne trouvez pas l'e-mail, regardez dans vos courriers indésirables.",
+    "6 chiffres. Ne le donnez à personne. Si vous ne trouvez pas l'e-mail, regardez dans vos courriers indésirables.",
   codeWrong: "Ce n'est pas le code du dernier e-mail envoyé.",
   another: "Envoyer un nouveau code",
   otherAddress: "Utiliser une autre adresse",
@@ -70,9 +70,8 @@ export const fr = translation<typeof en>()({
   "mail.code": "{code} est votre code pour {site}",
   "mail.codeHeading": "Votre code",
   "mail.codeText": {
-    one: "Saisissez-le dans le navigateur où vous l'avez demandé. Il est valable {count} minute.",
-    other:
-      "Saisissez-le dans le navigateur où vous l'avez demandé. Il est valable {count} minutes.",
+    one: "Saisissez-le sur la page qui le demande. Il est valable {count} minute.",
+    other: "Saisissez-le sur la page qui le demande. Il est valable {count} minutes.",
   },
   "mail.codeCare":
     "Ne le donnez à personne. Personne de {site} ne vous le demandera.\n\nSi vous n'avez pas demandé de code, vous pouvez ignorer cet e-mail.",

@@ -80,9 +80,9 @@ it("carries an account from its first code to its last event", async () => {
   const code = await vi.waitFor(async () => {
     await settle();
     const [email] = await emails();
-    return /\d{4} \d{4}/u.exec(email?.text ?? "")?.[0] ?? "";
+    return /\d{3} \d{3}/u.exec(email?.text ?? "")?.[0] ?? "";
   });
-  const signedIn = await visit("/sign-in/code", { code });
+  const signedIn = await visit("/sign-in/code", { email: asha, returnTo: "/courses", code });
   expect(signedIn.headers.get("Location")).toBe("https://site.example/courses");
   const { ok: account } = await ask("accounts.current", {});
   expect(account).toMatchObject({ email: asha });
@@ -112,7 +112,7 @@ it("carries an account from its first code to its last event", async () => {
   const linked = await deployer.post("/deploy/sign-in", JSON.stringify({ email: asha }));
   const { url } = await linked.json<{ url: string }>();
   expect(url).toContain("https://site.example/pakshi/sign-in/link?");
-  await visit("/sign-in/link", { token: new URL(url).searchParams.get("token") ?? "" });
+  await visit("/sign-in/code", Object.fromEntries(new URL(url).searchParams));
   expect(cookies.get("__Host-pakshi-session")).not.toBe(old);
   await visit("/account/delete", {});
   expect(await ask("accounts.current", {})).toEqual({ ok: null });
@@ -131,5 +131,7 @@ it("carries an account from its first code to its last event", async () => {
     const everything = JSON.stringify(await rows(`SELECT * FROM "${name}"`));
     if (everything.includes(account.id) || everything.includes(asha)) holding.push(name);
   }
-  expect(holding).toEqual([]);
+  // Staff still see that somebody made a link and deleted an account, and no longer whose.
+  expect(holding).toEqual(["pakshi_activity"]);
+  expect(JSON.stringify(await rows("SELECT * FROM pakshi_activity"))).not.toContain(asha);
 }, 40_000);

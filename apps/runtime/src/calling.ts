@@ -1,10 +1,11 @@
 import type { DurableObjectState } from "@cloudflare/workers-types";
-import { sessionIdOf } from "@repo/accounts/runtime";
+import { tokenIn } from "@repo/accounts/runtime";
 import type { PressedBy } from "@repo/definition";
 import { findRelease } from "@repo/kernel";
 import { Call, type Database, type Release, type Staff, type Visitor } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Redacted from "effect/Redacted";
 
 import { Bindings } from "./bindings.ts";
 import { atSimulatedTime } from "./simulation/clock.ts";
@@ -24,7 +25,7 @@ export class Host extends Context.Service<
 interface Caller {
   /** Nobody is taken for the business by mistake, so everyone says it. `asStaff` is for staff. */
   readonly actor: Call["Service"]["actor"];
-  /** With the secret of their session, as the cookie has it. */
+  /** With their session as the cookie has it. */
   readonly visitor?: Visitor | null;
   readonly staff?: Staff | null;
   readonly pressedBy?: PressedBy | null;
@@ -54,9 +55,9 @@ const inTime = <A, E, R>(work: Effect.Effect<A, E, R>) =>
 const readSession = Effect.fnUntraced(function* (visitor: Visitor, onlyReads: boolean) {
   // Nobody is signed in to a preview, whatever cookies somebody sends there.
   if (onlyReads) return { ...visitor, session: null, preview: null };
-  return visitor.session === null
-    ? visitor
-    : { ...visitor, session: yield* sessionIdOf(visitor.session) };
+  if (visitor.session === null) return visitor;
+  const key = Redacted.make((yield* Bindings).PAKSHI_KEY);
+  return { ...visitor, session: tokenIn(visitor.session, key) };
 });
 
 /**

@@ -10,20 +10,12 @@ import {
 } from "@repo/module/runtime";
 import { html, show, type PageRoute, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
-import type { HttpClient } from "effect/http/HttpClient";
 
+import type { Auth } from "../sign-in/auth.ts";
 import { forVisitors } from "../texts/index.ts";
 
 /** What the pages of this module need from others. */
-export type PageServices =
-  | Database
-  | Events
-  | Limits
-  | Email
-  | Files
-  | Settings
-  | HttpClient
-  | Modules;
+export type PageServices = Database | Events | Limits | Email | Files | Settings | Auth | Modules;
 
 /** A route that only a site with accounts has. */
 export const accountRoute = <Services>(

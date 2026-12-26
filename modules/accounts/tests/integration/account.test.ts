@@ -203,7 +203,7 @@ it("deletes an account after a fresh sign-in, and leaves nothing of it behind", 
     event: { accountId: id },
   });
 
-  for (const table of ["accounts", "accounts_sessions", "accounts_sign_ins", "files_used", "carts"])
+  for (const table of ["accounts", "accounts_sessions", "accounts_codes", "files_used", "carts"])
     expect(await site.rows(`SELECT * FROM ${table}`)).toEqual([]);
 });
 

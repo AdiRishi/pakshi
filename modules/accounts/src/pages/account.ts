@@ -35,10 +35,11 @@ import { savePerson } from "../people/change.ts";
 import { deleteAccount } from "../people/delete.ts";
 import { findSignedIn, type SignedInRow } from "../people/rows.ts";
 import { endAllSessions, endSession, noSession } from "../sessions/sessions.ts";
-import { missingFields } from "../sign-in/proof.ts";
+import { missingFields } from "../sign-in/enter.ts";
 import { forVisitors } from "../texts/index.ts";
+import { signInAddress } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-import { signInAddress, textIn } from "./sign-in.ts";
+import { textIn } from "./sign-in.ts";
 import { signOutPath } from "./sign-out.ts";
 
 const accountPath = "/pakshi/account";
@@ -191,7 +192,10 @@ const showAccount = Effect.fnUntraced(function* (
 });
 
 const isRecent = ({ signed_in_at }: SignedInRow) =>
-  Effect.map(Clock.currentTimeMillis, (now) => now - signed_in_at < recentMinutes * 60_000);
+  Effect.map(
+    Clock.currentTimeMillis,
+    (now) => now - Date.parse(signed_in_at) < recentMinutes * 60_000,
+  );
 
 export const accountRoutes = [
   forOwner("GET", accountPath, (visit, account) =>
