@@ -141,6 +141,27 @@ it("doesn't charge while it is cut off from the bank, and catches up afterwards"
   expect(await site.staff("money.alerts", {})).toEqual([]);
 });
 
+it("leaves a plan to staff if its money was taken back since the backup", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  await site.advance(day);
+  const restore = await site.backUp();
+  site.sleepUntil(site.now() + 60 * minute);
+  const [payment] = await site.bank.payments();
+  await site.bank.takeBack(payment?.reference ?? "", "dispute", club.amount);
+  await restore();
+  // The month is over before the hourly comparison, so the renewal is the first to look.
+  site.sleepUntil(at("2027-04-10T09:00"));
+  const [plan] = await site.rows("SELECT id FROM payments_subscriptions");
+  await site.job("payments.renew", { id: String(plan?.["id"]) });
+  await site.settleDown();
+  expect(await site.rows("SELECT paused, next_at FROM payments_subscriptions")).toEqual([
+    { paused: 1, next_at: null },
+  ]);
+  expect(await site.bank.payments()).toHaveLength(1);
+});
+
 it("compares its books in steps, however many payments are open", async () => {
   const site = await openSite();
   const cara = browserOf(site, "cara");

@@ -29,8 +29,14 @@ export const doWhatIsDue = Effect.fnUntraced(function* (id: string) {
   if (!one) return;
   // The provider may know that this period is paid.
   if (one.provider !== null && (yield* compareAfterRestore(one.provider)))
-    return yield* transaction(postpone(id, yield* Clock.currentTimeMillis));
+    return yield* transaction(decideAgain(id));
   yield* charge(id);
+});
+
+/** The comparison can have paid for it, stopped it or left it to staff. */
+const decideAgain = Effect.fnUntraced(function* (id: string) {
+  const one = yield* (yield* Books).subscriptions.one(id);
+  if (one?.state === "active" || one?.state === "waiting") yield* saveSubscription(id, {});
 });
 
 /** All that needs no bank. It gives the subscription back if it has to be charged. */
