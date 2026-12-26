@@ -45,7 +45,7 @@ site.action("classes", "send-recipe", {
       where: { classId: record.id },
       include: { account: true },
     }))
-      if (account)
+      if (account?.email)
         await site.email.send({
           to: account.email,
           subject: recipe.title,
@@ -59,7 +59,11 @@ site.action("classes", "send-recipe", {
 site.report("club-years-ending", {
   label: "Club years that end in the next 30 days",
   needs: "any staff",
-  columns: { name: field.text({ optional: true }), email: field.text(), ends: field.datetime() },
+  columns: {
+    name: field.text({ optional: true }),
+    email: field.text({ optional: true }),
+    ends: field.datetime(),
+  },
   async rows() {
     const soon = new Date(site.now().getTime() + 30 * 24 * 60 * 60 * 1000);
     const rows = [];

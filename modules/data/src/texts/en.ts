@@ -1,7 +1,7 @@
 export const en = {
-  "account.has": 'This account can\'t be deleted while it has something in "{collection}".',
+  "account.has": 'There is still something in "{collection}", so this can\'t be deleted yet.',
   "account.needed":
-    'This account can\'t be deleted while "{collection}" still needs something of it.',
+    '"{collection}" still needs something that belongs here, so this can\'t be deleted yet.',
   atLeastOne: '"{field}" must be 1 or more.',
   choiceGone:
     "\"{field}\" is something that isn't there any more, or isn't published. Choose again.",

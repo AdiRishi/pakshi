@@ -35,7 +35,7 @@ export type {
   TakenBack,
 } from "./wire/payment-provider.ts";
 export { formAnchor, formInputs } from "./wire/form-inputs.ts";
-export { onlyPreviewPath } from "./wire/pages.ts";
+export { onlyPreviewPath, signInPage } from "./wire/pages.ts";
 export { isSafeLink } from "./wire/links.ts";
 export { imageWidths, type ImageWidth } from "./wire/image-widths.ts";
 export {

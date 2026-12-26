@@ -15,11 +15,13 @@ import * as Predicate from "effect/Predicate";
 
 import { accountFields } from "../fields/kinds.ts";
 
-/** What every account has, in a column of its own. */
+/** What every person has, in a column of its own. */
 const columns = new Map<string, FieldDefinition>([
   ["id", { kind: "text" }],
   ["email", { kind: "text" }],
   ["name", { kind: "text", optional: true }],
+  ["phone", { kind: "text", optional: true }],
+  ["language", { kind: "text", optional: true }],
 ]);
 
 /** The value of a field as this release reads it: with the default for an older account. */

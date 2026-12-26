@@ -3,6 +3,7 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "opens.orders": "Commandes",
   "code.gone": "Ce code n'existe plus. Quelqu'un l'a supprimé.",
   "code.taken": "Il y a déjà un code avec ce nom.",
   "delivery.country": "Choisissez au moins un des pays où la boutique livre.",

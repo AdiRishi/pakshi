@@ -1,5 +1,5 @@
 import { type FieldDefinition, type Fields } from "@repo/definition";
-import { decimalsOf, isTimeOfDay } from "@repo/definition/values";
+import { decimalsOf, isDay, isTimeOfDay } from "@repo/definition/values";
 import { type Json } from "@repo/definition/wire";
 import { momentOf } from "@repo/fields";
 import * as Option from "effect/Option";
@@ -120,7 +120,7 @@ function convertValue(
     case "boolean":
       return Predicate.isBoolean(value) ? value : needs("true or false");
     case "date":
-      return Predicate.isString(value) && /^\d{4}-\d{2}-\d{2}$/u.test(value)
+      return Predicate.isString(value) && isDay(value)
         ? value
         : needs('a day, such as "2019-05-04"');
     case "time":

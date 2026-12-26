@@ -6,6 +6,7 @@ import {
   type Needs,
   type Permission,
   permissionOn,
+  permissionToSee,
   shopCurrency,
 } from "@repo/definition";
 import { changeWithin, isMoney } from "@repo/fields";
@@ -75,6 +76,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
               .map(({ name: collection, definition }) => ({
                 collection,
                 label: labelOf(collection, definition),
+                canGive: has(permissionToSee(release.definition, collection)),
               })),
           }
         : null,

@@ -35,6 +35,8 @@ export const en = {
   tooLate: "Your money goes back",
   tooLateWhy:
     "You paid, but it was no longer available when the money arrived. You get all of it back, and an email about it.",
+  ownerCannotSignIn:
+    "To pay for this you need to sign in, and you can't yet. Ask {site} to add your email address and invite you.",
   closed: "This payment was cancelled",
   closedWhy: "There is nothing to pay here any more.",
   missing: "There is no such payment",

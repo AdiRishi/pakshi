@@ -15,7 +15,9 @@ import { orRefuse } from "./only-deployer.ts";
 export const simulationCalls = HttpApiBuilder.group(SimulationApi, "simulation", (calls) =>
   calls
     .handle("emails", ({ query }) => orRefuse(simulatedEmails(query.skip)))
-    .handle("signIn", ({ payload }) => orRefuse(atSimulatedTime(simulatedSession(payload.account))))
+    .handle("signIn", ({ payload }) =>
+      orRefuse(calling({ actor: "business" }, atSimulatedTime(simulatedSession(payload.account)))),
+    )
     .handle("pay", ({ payload: { url, outcome } }) =>
       checkOutAsBuyer(url).pipe(
         Effect.flatMap((paying) => payAsBuyer(paying ?? url, outcome)),

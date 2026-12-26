@@ -1,5 +1,5 @@
 import { placeNames } from "@repo/definition/hosting";
-import { Progress } from "@repo/deploy/shared";
+import { report } from "@repo/deploy/shared";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -79,7 +79,7 @@ export const stepsFor =
     Effect.gen(function* () {
       const now = yield* askWanted;
       if (now === null || !isSame(now, want)) return yield* new WantsOther();
-      yield* (yield* Progress)(words);
+      yield* report(words);
       return yield* work;
     });
 export type Step = ReturnType<typeof stepsFor>;

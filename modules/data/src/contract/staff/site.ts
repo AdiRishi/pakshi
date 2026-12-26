@@ -85,7 +85,14 @@ export const siteCalls = [
            */
           fields: FieldsSchema,
           /** The collections that `access.give` can open something in. */
-          opens: Schema.Array(Schema.Struct({ collection: Schema.String, label: Schema.String })),
+          opens: Schema.Array(
+            Schema.Struct({
+              collection: Schema.String,
+              label: Schema.String,
+              /** This person sees the collection, so they can give others access to it. */
+              canGive: Schema.Boolean,
+            }),
+          ),
         }),
       ),
       /** The site takes money, and this person sees amounts. */

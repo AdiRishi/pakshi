@@ -4,7 +4,7 @@ import type { Account } from "../../cloudflare/account.ts";
 import type { Cloudflare } from "../../cloudflare/client.ts";
 import type { CloudflareFailure } from "../../cloudflare/errors.ts";
 import { type Version, versionHeader } from "../../cloudflare/workers.ts";
-import { Progress } from "../../progress.ts";
+import { report } from "../../progress.ts";
 import type { RuntimeClient } from "../asking/runtime-client.ts";
 import { openPage, testRelease, waitEverywhere } from "../asking/test-release.ts";
 import { NotActivated } from "../errors.ts";
@@ -23,7 +23,6 @@ export const switchTo = Effect.fn("switchTo")(function* (
   connect: Effect.Effect<void, CloudflareFailure, Cloudflare | Account> = Effect.void,
 ) {
   const { url, label } = worker;
-  const report = yield* Progress;
   yield* report(`Testing release ${release} before visitors get it`);
   yield* testBesideLive(
     worker,

@@ -3,6 +3,7 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "opens.payments": "Paiements",
   "did.money.export": "A téléchargé les paiements d'une période",
   "did.money.refund": "A remboursé {thing}",
   "did.money.refund_again": "A relancé un remboursement de {thing}",

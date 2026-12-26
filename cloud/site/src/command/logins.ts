@@ -57,7 +57,8 @@ export async function finishLogin({
     { request: hashOf(secret) },
     { include: { account: true } },
   );
-  if (!asked?.account || asked.until < site.now()) throw over();
+  const { id: accountId, email } = asked?.account ?? {};
+  if (!asked || !accountId || !email || asked.until < site.now()) throw over();
   try {
     // Before the look at the code, so that several guesses at once all count.
     await site.data.loginRequests.update(asked.id, { tries: { add: 1 } });
@@ -71,12 +72,12 @@ export async function finishLogin({
     });
 
   const token = `pakshi_login_${randomBytes(32).toString("base64url")}`;
-  const { account, computer } = asked;
+  const { computer } = asked;
   try {
     await site.batch((data) => {
       data.loginRequests.delete(asked.id, { forever: true });
       data.logins.create({
-        accountId: account.id,
+        accountId,
         hash: hashOf(token),
         computer,
         usedAt: site.now(),
@@ -87,20 +88,21 @@ export async function finishLogin({
     throw error;
   }
   await site.email.send({
-    to: account.email,
+    to: email,
     subject: `${computer} can now deploy your projects`,
     text: `Somebody signed in to Pakshi Cloud with the \`pakshi\` command on ${computer}. It can do there what you can: deploy your projects, and where you are an admin also change their secrets and domains and delete them.\n\nIf that wasn't you, disconnect it here: ${site.url("/account")}`,
   });
-  return { token, email: account.email };
+  return { token, email };
 }
 
 const isOver = (usedAt: Date) => usedAt.getTime() < site.now().getTime() - LOGIN_DAYS * day;
 
 export async function openLogin(token: string) {
   const login = await site.data.logins.get({ hash: hashOf(token) }, { include: { account: true } });
-  if (!login?.account || isOver(login.usedAt)) throw new LoginNeeded();
+  if (!login?.account?.email || isOver(login.usedAt)) throw new LoginNeeded();
   if (isNewUse(login.usedAt)) await site.data.logins.update(login.id, { usedAt: site.now() });
-  return { login: login.id, account: login.account };
+  const { id, email } = login.account;
+  return { login: login.id, account: { id, email } };
 }
 
 export const endLogin = (id: string) => site.data.logins.delete(id, { forever: true });

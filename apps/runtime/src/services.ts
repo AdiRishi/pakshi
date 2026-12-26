@@ -1,13 +1,5 @@
-import { Access } from "@repo/access";
 import { accessServiceLayer } from "@repo/access/runtime";
-import {
-  AccountDeletion,
-  AccountSections,
-  accountsLayer,
-  GuestMoves,
-  signedInLayer,
-} from "@repo/accounts/runtime";
-import { orRefuse, Records } from "@repo/data";
+import { rateLimitLayer, signedInLayer } from "@repo/accounts/runtime";
 import { dataLayer } from "@repo/data/runtime";
 import { emailServiceLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
@@ -25,12 +17,8 @@ import {
   Studio,
   WorkersAi,
 } from "@repo/module/runtime";
-import { Books, type PaymentsServices } from "@repo/payments";
-import {
-  accountHooks as paymentHooks,
-  afterDeletingLayer,
-  paymentsLayer,
-} from "@repo/payments/runtime";
+import { Books } from "@repo/payments";
+import { afterDeletingLayer, paymentsLayer } from "@repo/payments/runtime";
 import {
   cloudflareMeaning,
   followChanges,
@@ -38,15 +26,9 @@ import {
   searchLayer,
   wordsOnly,
 } from "@repo/search/runtime";
-import {
-  accountHooks as shopHooks,
-  followProducts,
-  orderGoods,
-  shopLayer,
-} from "@repo/shop/runtime";
+import { followProducts, orderGoods, shopLayer } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
 import { writeAgain } from "@repo/transcripts/runtime";
-import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -91,49 +73,6 @@ const kernelOf = (bound: Bound, storage: SiteStorage) =>
     Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync")),
   ).pipe(Layer.provideMerge(Database.layer(storage)));
 
-/** What the modules do when somebody signs in, looks at their account or deletes it. */
-const accountHooks = Layer.mergeAll(
-  Layer.effect(
-    GuestMoves,
-    Effect.map(Effect.context<PaymentsServices>(), (context) => ({
-      move: Effect.fnUntraced(function* (guest, account) {
-        const payments = yield* paymentHooks.move(guest, account);
-        return [...payments, ...(yield* shopHooks.move(guest, account))];
-      }, Effect.provideContext(context)),
-    })),
-  ),
-  Layer.effect(
-    AccountSections,
-    Effect.map(Effect.context<PaymentsServices>(), (context) => ({
-      show: (accountId, visit) =>
-        paymentHooks.show(accountId, visit).pipe(Effect.orDie, Effect.provideContext(context)),
-    })),
-  ),
-  Layer.effect(
-    AccountDeletion,
-    Effect.gen(function* () {
-      const { forget } = yield* Access;
-      const { deleteAllOf } = yield* Records;
-      const context = yield* Effect.context<PaymentsServices>();
-      return AccountDeletion.of({
-        orRefuse,
-        prepare: Effect.fnUntraced(function* (accountId) {
-          // Subscriptions end first, or the deletion of their records would end them another way.
-          const payments = yield* paymentHooks
-            .deleted(accountId)
-            .pipe(Effect.provideContext(context));
-          const records = yield* deleteAllOf(accountId).pipe(
-            // Only the batch can be refused, so one from here is a mistake in the data module.
-            Effect.catchTag("Refusal", Effect.die),
-          );
-          const cart = yield* shopHooks.deleted(accountId).pipe(Effect.provideContext(context));
-          return [...payments, ...records, ...cart, ...forget(accountId)];
-        }),
-      });
-    }),
-  ),
-);
-
 /**
  * The handlers of all modules, with the services that they use. What is lower knows nothing above.
  * The site's object builds it once, when it starts.
@@ -143,14 +82,13 @@ export const servicesOf = (bound: Bound, storage: SiteStorage) => {
   const key = Redacted.make(bound.PAKSHI_KEY);
   return Layer.mergeAll(
     SiteLayer,
+    rateLimitLayer,
     staffLayer({ storage, secret: key }),
-    accountsLayer,
     paymentsLayer,
     shopLayer,
     searchLayer,
     attentionLayer(modules),
   ).pipe(
-    Layer.provideMerge(accountHooks),
     Layer.provideMerge(Layer.mergeAll(accessServiceLayer, dataLayer)),
     Layer.provideMerge(
       Layer.mergeAll(afterDeletingLayer, orderGoods, Books.layer, providers(Boolean(SIMULATED))),

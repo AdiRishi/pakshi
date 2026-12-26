@@ -30,12 +30,13 @@ export const SavedRecord = Schema.Struct({
   values: Values,
   createdAt: Time,
   updatedAt: Time,
-  /** Who it belongs to, in a collection with accounts. */
+  /** Who it belongs to, in a collection with accounts. Only "people.read" shows more than the name. */
   account: Schema.NullOr(
     Schema.Struct({
       id: Schema.String,
       name: Schema.NullOr(Schema.String),
       email: Schema.NullOr(Schema.String),
+      phone: Schema.NullOr(Schema.String),
     }),
   ),
   /** The payment that created it. */

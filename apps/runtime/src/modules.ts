@@ -1,7 +1,7 @@
 import type { Access } from "@repo/access";
 import { accessModule } from "@repo/access/runtime";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
-import { accountsModule } from "@repo/accounts/runtime";
+import { accountsModule, rateLimitModule } from "@repo/accounts/runtime";
 import type { Collections, Published, Records } from "@repo/data";
 import { dataModule } from "@repo/data/runtime";
 import type { Email } from "@repo/email";
@@ -79,6 +79,7 @@ const parts: readonly Module<Services>[] = [
   emailModule(() => emails),
   dataModule,
   accountsModule,
+  rateLimitModule,
   accessModule,
   invoicesModule,
   paymentsModule(findProvider),

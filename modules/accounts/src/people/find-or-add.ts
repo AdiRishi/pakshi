@@ -1,0 +1,31 @@
+import type { InputOf } from "@repo/module/contract";
+import { Database } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+
+import type { accounts } from "../contract/index.ts";
+import { checkFindable, newPerson } from "./create.ts";
+import { cleanEmail, findPersonByEmail } from "./rows.ts";
+
+/**
+ * Anybody can order with the address of somebody else, so a person who is there already stays as they
+ * are. A family can share a phone number, so only the address says who it is.
+ */
+export const findOrAdd = Effect.fnUntraced(function* ({
+  email: written,
+  ...about
+}: InputOf<typeof accounts, "find_or_add">) {
+  const email = written === null ? null : cleanEmail(written);
+  const known = email === null ? null : yield* findPersonByEmail(email);
+  if (known) return { id: known.id };
+  yield* checkFindable({ email, ...about });
+  const { row, statements } = yield* newPerson({
+    ...about,
+    email,
+    fields: {},
+    email_proven: false,
+    may_sign_in: false,
+    joined_at: null,
+  });
+  yield* (yield* Database).batch(statements);
+  return { id: row.id };
+});
