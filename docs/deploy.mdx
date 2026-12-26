@@ -25,8 +25,9 @@ All records of a site are in one place in the world, and each page that reads th
 | `visitors` | For most visitors in |
 | --- | --- |
 | `africa` | Africa |
-| `asia` | India, and the rest of Asia |
+| `asia` | India, and the rest of Asia without Japan and South Korea |
 | `eastern-europe` | Eastern Europe |
+| `japan-and-korea` | Japan and South Korea |
 | `middle-east` | The Middle East |
 | `north-america-east` | The east of the United States and Canada |
 | `north-america-west` | The west of the United States and Canada |
@@ -34,8 +35,8 @@ All records of a site are in one place in the world, and each page that reads th
 | `south-america` | South America |
 | `western-europe` | The United Kingdom, and the rest of Western Europe |
 
-- **Ask the owner, or take the country of the business.** Without `visitors`, the place is near the computer that deploys first. That is wrong when a CI or somebody abroad does it.
-- **Cloudflare takes the nearest place that it has.** It has none in Africa, the Middle East or South America. A site for Kenya or Mauritius has its records in Europe, and one for India has them farther east in Asia, such as in Singapore.
+- **Without `visitors`, the place comes from the `timeZone` of the site.** That is right for a business whose customers live around it. Ask the owner if most visitors are somewhere else.
+- **Cloudflare takes the nearest place that it has.** It has none in Africa, the Middle East or South America. A site for Kenya or Mauritius has its records in Europe, and one for India has them in Singapore or Hong Kong.
 - **To move it later,** [move the site](./recover-a-site.mdx#move-a-site) into a new one with another `visitors`. `npx pakshi status` says which place a site has.
 
 On Pakshi Cloud, you choose the place on the website when you make the project.
