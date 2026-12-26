@@ -6,7 +6,9 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { refuseBeyondLimit } from "../browser/attempts.ts";
+import { openInvitation } from "../team/invitations.ts";
 import { newSalt, saltOf, type WantedKey } from "./made-keys.ts";
+import { openLink } from "./new-password.ts";
 
 const findHash = SqlSchema.findOneOption({
   Request: Schema.String,
@@ -35,12 +37,13 @@ const reading = <Input>(schema: Schema.Codec<Input, unknown>) => {
   return (input: Json) => decode(input);
 };
 const readSignIn = reading(Schema.Struct({ email: Schema.String, password: Schema.String }));
+const readWithLink = reading(Schema.Struct({ token: Schema.String, password: Schema.String }));
 const readPassword = reading(Schema.Struct({ password: Schema.String }));
 const readChange = reading(Schema.Struct({ current: Schema.String, next: Schema.String }));
 
 /**
- * The keys that a call needs before it runs. Whoever tried too often is refused here, before anybody
- * works for them. An input that can't be read needs none, because the call itself refuses it.
+ * The keys that a call needs before it runs. Whoever tried too often, or has a link that is over, is
+ * refused here, before anybody works for them. An input that can't be read needs none, because the call itself refuses it.
  */
 export const keysForSignIn = Effect.fnUntraced(function* (call: string, input: Json) {
   switch (call) {
@@ -51,9 +54,18 @@ export const keysForSignIn = Effect.fnUntraced(function* (call: string, input: J
       yield* refuseBeyondLimit(email);
       return [yield* known(email, asked.password)];
     }
-    case "sign_in.accept_invitation":
-    case "sign_in.set_password":
-      return Option.toArray(readPassword(input)).map(({ password }) => chosen(password));
+    case "sign_in.accept_invitation": {
+      const asked = Option.getOrNull(readWithLink(input));
+      if (!asked) return [];
+      yield* openInvitation(asked.token);
+      return [chosen(asked.password)];
+    }
+    case "sign_in.set_password": {
+      const asked = Option.getOrNull(readWithLink(input));
+      if (!asked) return [];
+      yield* openLink(asked.token);
+      return [chosen(asked.password)];
+    }
     default:
       return [];
   }
