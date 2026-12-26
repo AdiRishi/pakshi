@@ -27,6 +27,22 @@ export const LeftBehindSchema: Schema.Codec<LeftBehind> = Schema.Struct({
 
 const Link = Schema.Struct({ url: Schema.String, expiresAt: Schema.Int });
 
+/**
+ * Something of which Pakshi has given up some jobs. Whoever deploys may not know the visitors, so it
+ * has no sentence from an error.
+ */
+export const GivenUp = Schema.Struct({
+  /** Such as "event:order.paid:Send the ticket", or the name of a job of Pakshi. */
+  what: Schema.String,
+  count: Schema.Int,
+  /** When the first and the last of them failed. */
+  since: Schema.Int,
+  at: Schema.Int,
+  /** Finds what the logs have about the last one. */
+  request: Schema.NullOr(Schema.String),
+});
+export type GivenUp = typeof GivenUp.Type;
+
 const deployment = HttpApiGroup.make("deployment")
   .add(
     HttpApiEndpoint.get("status", "/status", {
@@ -41,6 +57,10 @@ const deployment = HttpApiGroup.make("deployment")
         /** The versions of the Runtime that the site's object has, and the one that visitors get. */
         runtimes: Schema.Struct({ live: Schema.String, all: Schema.Array(Schema.String) }),
       }),
+    }),
+    /** What Pakshi has given up, for whoever built the site. */
+    HttpApiEndpoint.get("problems", "/problems", {
+      success: Schema.Struct({ problems: Schema.Array(GivenUp) }),
     }),
     /** Gives visitors this version of the Runtime, or another one that the object has. */
     HttpApiEndpoint.post("switchRuntime", "/runtime", {

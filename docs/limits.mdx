@@ -1,0 +1,51 @@
+---
+title: "What Pakshi doesn't do"
+description: "What an owner can ask for and Pakshi doesn't have, and what you can offer in its place."
+---
+
+Compare the brief with this list before you write code. Tell the owner about each line that concerns them, and what you did in its place. Don't build under Pakshi's name what is missing here.
+
+## People
+
+| Pakshi doesn't | Offer this |
+| --- | --- |
+| **Sign visitors in by phone number, with a password or with a text message.** They use a code by email, a passkey or Google. | They type a code once and then stay signed in for 90 days. For somebody without email, staff write down a name and a number under [People](./accounts.mdx#people-without-an-account) and book for them. Without any account, [a private link](./records.mdx#give-somebody-without-an-account-a-link) opens one booking. Don't build a sign-in of your own: `signedIn` and `owned` wouldn't know who is there. |
+| **Let two people share one account.** | Give each person an account that [points at the family, the school or the company](./accounts.mdx#accounts-that-belong-to-a-family-a-school-or-a-company). [Access](./access.mdx) belongs to one account, so keep a membership of the whole family on its record, and check it in each query and action. |
+| **Let staff see only some of the records in a list.** | A page of your own for [helpers with an account](./accounts.mdx#helpers-who-may-see-only-a-part). |
+
+## Studio and content
+
+| Pakshi doesn't | Offer this |
+| --- | --- |
+| **Speak another language than English and French in Studio.** | Write each `label` and `help` in the language of the staff. For somebody who reads neither, build pages in their language: [invited accounts](./accounts.mdx#only-people-who-were-invited), `records()` and [actions](./actions.mdx). Records have no drafts and no preview. With the language in the address, as in `/it/desk`, Pakshi's words in forms are in it too. Pakshi's own sign-in page follows only the browser, so copy the [block `sign-in`](./blocks.mdx#signing-in-and-the-account) and write its words in that language. |
+| **Take pages of your own in Studio.** | [Buttons, reports](./studio.mdx#add-a-button), and [a board or a calendar](./records.mdx#choose-a-board-or-a-calendar). |
+| **Let the site's code write content.** | Staff write it, or [`pakshi import`](./import.mdx) brings it in from files. What code or visitors write goes into `records()`, and a page can show those that staff have approved. |
+| **Import a file in Studio.** | Whoever can deploy the site runs [`pakshi import`](./import.mdx). |
+| **Say that staff changed or deleted a record.** | A [button](./studio.mdx#add-a-button) that does the change and what follows, or a [job](./events-and-jobs.mdx#do-something-at-a-set-time) that compares. |
+
+## Forms and messages
+
+| Pakshi doesn't | Offer this |
+| --- | --- |
+| **Keep a state on the answers of a form,** such as "answered". | An [action that writes records with `todo`](./records.mdx#say-what-waits-for-staff). It has no protection from spam, so give it a [`limit`](./actions.mdx#when-it-cant-be-done). A field for the state in the form itself would be open to visitors. |
+| **Send text messages or WhatsApp.** | [Call a service](./pages.mdx#call-another-service) that does. The owner needs an account there. |
+| **Send emails with pictures, files or HTML of your own.** | Plain paragraphs, in the site's colours, with links. |
+
+## Money
+
+| Pakshi doesn't | Offer this |
+| --- | --- |
+| **Take a payment from somebody without an email address.** | Staff [write down cash or a bank transfer](./payments.mdx#cash-bank-transfers-and-other-bills). |
+| **Put goods and access to a course into one basket.** | Sell them separately. |
+| **Collect money that was tried with every provider.** Stripe works with its test cards. Razorpay and mIPS were never tried with a real account. | Tell the owner before they choose. |
+
+**The shop doesn't have these yet:** orders that staff enter, cash on delivery, several currencies, several tax rates, prices by customer or with a last day, delivery prices by weight or place within a country, an order sent in parts, and exchanges. For goods that need one of them, tell the owner before you start. Many products at once come in with `npx pakshi import shop/products <folder>`, with a file for each, but without their stock.
+
+## The website itself
+
+| Pakshi doesn't | Offer this |
+| --- | --- |
+| **Join a website that exists already.** It makes a new one. | [Bring in its articles and addresses](./import.mdx), or build the new part on an address of its own. |
+| **Run anywhere but on Cloudflare.** | Nothing. Tell the owner. |
+| **Count visitors or ask about cookies.** | Another service, or your own code. Pakshi's own cookies are only for what somebody does there, such as signing in or filling a basket. |
+| **Put pages of your own into `/sitemap.xml`.** It has the entries with a `path`. | Give the page a [`single()` with a `path`](./content.mdx). |

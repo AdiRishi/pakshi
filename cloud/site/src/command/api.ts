@@ -37,6 +37,7 @@ import { openProjectFor } from "../people/people";
 import { connectDomain, listDomains, removeDomain } from "../projects/domains";
 import { endPreview, putPreview } from "../projects/previews";
 import {
+  findProblems,
   linkForAccount,
   linkForOwner,
   listProjects,
@@ -156,6 +157,7 @@ const forProject = <A, const Refusals extends readonly AnyError[]>(
 const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
   calls
     .handle("status", () => forProject(readStatus))
+    .handle("problems", () => forProject(findProblems, Refused, NotNow))
     .handle("offer", ({ payload }) =>
       forProject((project) => offerBuild(project, payload.manifest), Refused, NotNow),
     )

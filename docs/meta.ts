@@ -4,6 +4,7 @@ export default defineMeta({
   pages: [
     "index",
     "agents",
+    "limits",
     "start",
     "what-to-use",
     "pages",

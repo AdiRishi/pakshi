@@ -1,8 +1,8 @@
 import type { Problem } from "@repo/module/site";
 
+import type { InLanguage } from "../data/reads.ts";
 import type { Language, SiteDefinition } from "../definition/site-definition.ts";
 import { languageOf, type Scope } from "../scope.ts";
-import type { LanguageArgs } from "./shop.ts";
 
 export interface MenuLink {
   readonly label: string;
@@ -27,7 +27,7 @@ export interface Menus<S extends SiteDefinition> {
       (Name extends keyof S["menus"]
         ? unknown
         : Problem<`There is no menu "${Name}". Add it to menus in defineSite.`>),
-    ...options: LanguageArgs<S, {}, Language<S>>
+    options?: InLanguage<Language<S>>,
   ): Promise<readonly MenuItem[]>;
 }
 
