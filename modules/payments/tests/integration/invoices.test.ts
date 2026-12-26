@@ -1,12 +1,14 @@
-import { invoices } from "@repo/invoices/contract";
+import type { SiteDefinition } from "@repo/definition";
+import { invoices, type IssuerForm } from "@repo/invoices/contract";
 import { ask } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
 import { browserOf } from "../people.ts";
-import { definition, money, openSite } from "../site.ts";
+import { definition, money, openSite, type TestSite } from "../site.ts";
 
 const school = {
   legalName: "Mill Street School Ltd",
+  legalForm: "",
   place: {
     line1: "4 Mill Street",
     line2: "",
@@ -19,6 +21,7 @@ const school = {
   taxNumber: "GB123456789",
   otherNumbers: [],
   footer: "",
+  timeZone: "Europe/London",
   yearStarts: 1,
   invoiceFormat: "INV-",
   creditFormat: "CN-",
@@ -28,21 +31,33 @@ const school = {
   collects: [],
 };
 
-/** A school whose prices have 20% VAT in them. */
-const openSchool = async () => {
+const withTax = (tax: { readonly name: string; readonly percent: number }): SiteDefinition => {
   const { payments, ...rest } = definition;
-  const tax = { name: "VAT", percent: 20 };
-  const site = await openSite({
-    definition: { ...rest, payments: { currencies: {}, ...payments, tax } },
-  });
-  await site.during(
+  return { ...rest, payments: { currencies: {}, ...payments, tax } };
+};
+const saveIssuer = (site: TestSite, issuer: IssuerForm = school) =>
+  site.during(
     ask(invoices, "save_issuer", {
       id: null,
-      issuer: school,
+      issuer,
       next: { invoice: null, credit_note: null },
     }),
   );
+const vat = withTax({ name: "VAT", percent: 20 });
+
+/** A school whose prices have 20% VAT in them. */
+const openSchool = async () => {
+  const site = await openSite({ definition: vat });
+  await saveIssuer(site);
   return site;
+};
+
+const documentsOf = async (site: TestSite, payment: string) => {
+  const about = { source: "payments", sourceId: payment };
+  const all = await site.during(ask(invoices, "about", about));
+  return Promise.all(
+    all.map(async ({ id }) => (await site.during(ask(invoices, "get", { id }))).document),
+  );
 };
 
 it("sends an invoice with the receipt, and a credit note for what goes back", async () => {
@@ -79,4 +94,120 @@ it("leaves the invoice as it is when a bank takes the money of a dispute", async
   await site.hourly();
   const about = { source: "payments", sourceId: payment };
   expect(await site.during(ask(invoices, "about", about))).toHaveLength(1);
+});
+
+it("tells of money that goes back for something that never had an invoice", async () => {
+  const site = await openSite();
+  const payment = await browserOf(site, "asha").buy({ title: "A class", amount: 1200 });
+  // The business registers for the tax afterwards.
+  await site.release(vat);
+  await saveIssuer(site);
+  await site.call("payments.refund", {
+    payment,
+    record: null,
+    amount: null,
+    keep: null,
+    once: null,
+  });
+  await site.settleDown();
+  expect(site.emails.at(-1)).toMatchObject({
+    subject: "Your money goes back: A class",
+    attached: [],
+  });
+  expect(site.events.map(({ name }) => name)).toEqual(["payment.paid", "payment.refunded"]);
+  expect(await documentsOf(site, payment)).toEqual([]);
+});
+
+it("gives a credit note also after the tax was taken out of the site's code", async () => {
+  const site = await openSchool();
+  const payment = await browserOf(site, "asha").buy({ title: "A class", amount: 1200 });
+  await site.release(definition);
+  await site.call("payments.refund", {
+    payment,
+    record: null,
+    amount: null,
+    keep: null,
+    once: null,
+  });
+  await site.settleDown();
+  expect((await documentsOf(site, payment)).map(({ number }) => number)).toEqual([
+    "INV-0001",
+    "CN-0001",
+  ]);
+});
+
+it("sends the buyer an invoice that had to wait for the name of the business", async () => {
+  const site = await openSite({ definition: vat });
+  await browserOf(site, "asha").buy({ title: "A class", amount: 1200 });
+  expect(site.emails).toMatchObject([{ subject: "Your receipt: A class", attached: [] }]);
+  await saveIssuer(site);
+  await site.settleDown();
+  expect(site.emails).toHaveLength(2);
+  expect(site.emails[1]).toMatchObject({
+    to: "asha@home.example",
+    subject: "Invoice INV-0001 for A class",
+    attached: ["INV-0001.pdf"],
+  });
+  expect(site.emails[1]?.text).toContain("It comes after your receipt");
+  const nothing = { search: null, cursor: null, kind: null, issuer: null, days: null };
+  const { items } = await site.during(ask(invoices, "list", nothing));
+  expect(items).toMatchObject([{ number: "INV-0001", isLate: true }]);
+});
+
+it("sends the receipt and the event also if nobody can issue the invoice", async () => {
+  const site = await openSchool();
+  await site.rows("ALTER TABLE invoices_series RENAME TO broken");
+  await browserOf(site, "asha").buy({ title: "A class", amount: 1200 });
+  expect(site.emails).toMatchObject([{ subject: "Your receipt: A class", attached: [] }]);
+  expect(site.events.map(({ name }) => name)).toEqual(["payment.paid"]);
+
+  await site.rows("ALTER TABLE broken RENAME TO invoices_series");
+  await site.settleDown();
+  expect(site.emails.at(-1)).toMatchObject({ attached: ["INV-0001.pdf"] });
+});
+
+const jaipur: IssuerForm = {
+  ...school,
+  place: {
+    line1: "14 Johari Bazar Road",
+    line2: "",
+    city: "Jaipur",
+    region: "RJ",
+    postcode: "302003",
+    country: "IN",
+  },
+  taxNumberName: "GSTIN",
+  taxNumber: "08AABCR1234M1Z5",
+  timeZone: "Asia/Kolkata",
+  yearStarts: 4,
+  keepsFor: 8,
+};
+
+it("asks a buyer in India for their state, because the tax depends on it", async () => {
+  const site = await openSite({ definition: withTax({ name: "GST", percent: 18 }) });
+  await saveIssuer(site, jaipur);
+  const asha = browserOf(site, "asha");
+  const sale = { title: "A course", amount: 50_000, currency: "INR" };
+  const { id, url } = await asha.start(sale);
+  const page = await asha.get(url);
+  expect(page.text).toContain("State (India)");
+  const refused = await asha.press(url, page, { country: "IN" });
+  expect(refused.text).toContain("Choose where you are.");
+  await asha.payAt(url, { answers: { country: "IN", region: "MH" } });
+  expect(await documentsOf(site, id)).toMatchObject([
+    { place: { country: "IN", region: "MH" }, taxes: [{ name: "IGST", amount: 7627 }] },
+  ]);
+
+  // The site can say it too, and then nobody is asked.
+  const place = { ...jaipur.place, line1: "", city: "", postcode: "" };
+  const known = await asha.start({
+    ...sale,
+    title: "Another course",
+    buyer: { name: "Asha Verma", email: null, place },
+  });
+  expect((await asha.get(known.url)).text).not.toContain("State (India)");
+  await asha.payAt(known.url);
+  expect(await documentsOf(site, known.id)).toMatchObject([
+    { buyer: { name: "Asha Verma" }, taxes: [{ name: "CGST" }, { name: "SGST" }] },
+  ]);
 });

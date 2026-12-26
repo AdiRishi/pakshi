@@ -3,7 +3,8 @@ import { Accounts, CurrentAccount } from "@repo/accounts";
 import { dataLayer, dataModule } from "@repo/data/runtime";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files, Shelf } from "@repo/files";
-import { Settings, type Site } from "@repo/module/runtime";
+import { invoicesModule, pretendPrinter } from "@repo/invoices/runtime";
+import { Bucket, Settings, type Site } from "@repo/module/runtime";
 import { Books, Providers } from "@repo/payments";
 import type { PaymentsCalls, PaymentsInput } from "@repo/payments/contract";
 import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
@@ -18,6 +19,7 @@ import {
   paymentsModule,
 } from "@repo/payments/runtime";
 import { openModules } from "@repo/testing/modules";
+import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
@@ -27,6 +29,14 @@ import { PretendKitepay } from "guide:pretend-kitepay";
 import { defineSite } from "pakshi";
 import { createSiteWorker } from "pakshi/worker";
 import { vi } from "vitest";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      FILES: R2Bucket;
+    }
+  }
+}
 
 const address = "https://theatre.example";
 const minute = 60_000;
@@ -110,12 +120,12 @@ export async function openTheatre() {
         vi.setSystemTime(time);
       },
     },
-    modules: [dataModule, accessModule, paymentsModule(findSiteProvider)],
+    modules: [dataModule, accessModule, invoicesModule, paymentsModule(findSiteProvider)],
     layer: paymentsLayer.pipe(
       Layer.provideMerge(accessServiceLayer),
       Layer.provideMerge(dataLayer),
       Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, providers, Books.layer)),
-      Layer.provideMerge(others),
+      Layer.provideMerge(Layer.mergeAll(others, pretendPrinter, Layer.succeed(Bucket, env.FILES))),
     ),
     caller: {
       staff: {
@@ -156,7 +166,7 @@ export async function openTheatre() {
           amount: { $money: [2000, "MUR"] },
           returnTo: "/thanks",
           cameFrom: "/",
-          buyer: { name: null, email: "asha@home.example" },
+          buyer: { name: null, email: "asha@home.example", place: null },
           metadata: {},
           creates: null,
           opens: null,

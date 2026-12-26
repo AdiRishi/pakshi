@@ -1,4 +1,4 @@
-import { Bucket, Database, Jobs } from "@repo/module/runtime";
+import { Database, Jobs } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -6,6 +6,7 @@ import { catchUp } from "../issuing/catch-up.ts";
 import { keepJob } from "../jobs.ts";
 import { forgetDownloads } from "../reading/download.ts";
 import { today } from "../today.ts";
+import { inBucket } from "./bucket.ts";
 import { fileOf } from "./files.ts";
 import { findStored } from "./keep.ts";
 
@@ -27,13 +28,12 @@ const keepWhatIsLeft = Effect.gen(function* () {
 /** The law asks for a document until a day. After that it is only somebody's name and address. */
 const forgetOld = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const bucket = yield* Bucket;
   const day = yield* today;
   const old = yield* findStored(sql`id IN (SELECT id FROM invoices_documents
     WHERE keep_until <= ${day} ORDER BY keep_until LIMIT ${atOnce})`);
   if (!old.length) return;
   // The bucket first. The other way round, a copy could stay that nobody knows of.
-  yield* Effect.promise(() =>
+  yield* inBucket((bucket) =>
     bucket.delete(old.flatMap(({ content }) => [fileOf(content, "json"), fileOf(content, "pdf")])),
   );
   yield* sql`DELETE FROM invoices_documents WHERE ${sql.in(

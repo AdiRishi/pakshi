@@ -24,6 +24,10 @@ export const ar = translation<typeof en>()({
   besideStop: "إيقافه في {day}",
   besideKeep: "الاحتفاظ بالاثنين",
   besideMissing: "اختر واحدًا من الاثنين.",
+  country: "أين أنت؟",
+  regionIn: "{region} ({country})",
+  regionMissing: "اختر مكانك. إذا كنت في بلد آخر، فاختر ذلك البلد.",
+  regionWhy: "فقط إذا كنت في ذلك البلد. تعتمد الضريبة عليه، وهو مكتوب في فاتورتك.",
   email: "البريد الإلكتروني",
   emailHelp: "لإرسال إيصالك.",
   emailWrong: "اكتب عنوان بريد إلكتروني، مثل asha@example.com.",
@@ -98,6 +102,14 @@ export const ar = translation<typeof en>()({
   "mail.renews": "الاشتراك مدفوع حتى {day}. بعد ذلك نخصم {amount} {every}.",
   "mail.renewsByLink":
     "الاشتراك مدفوع حتى {day}. قبل ذلك سنرسل إليك رابطًا بالبريد الإلكتروني لدفع المبلغ التالي، وهو {amount}.",
+  "mail.lateInvoice": "الفاتورة {number} مقابل {title}",
+  "mail.lateInvoiceHeading": "فاتورتك",
+  "mail.lateInvoiceWhy":
+    "هذه فاتورة «{title}». تصل بعد إيصالك لأنها انتظرت حتى أصبحت دفاترنا جاهزة لها.",
+  "mail.lateCredit": "الإشعار الدائن {number} مقابل {title}",
+  "mail.lateCreditHeading": "إشعارك الدائن",
+  "mail.lateCreditWhy":
+    "هذا الإشعار الدائن مقابل «{title}». يصل بعد البريد الإلكتروني عن أموالك لأنه انتظر حتى أصبحت دفاترنا جاهزة له.",
   "mail.receiptHeading": "وصلتنا دفعتك",
   "mail.freeHeading": "أصبح لك",
   "mail.total": "المبلغ المدفوع",

@@ -62,7 +62,7 @@ const showPage = withDocument(
       <button type="button" id="print">${say("print")}</button>
       <a href="${pagePath(secret)}/pdf">${say("save")}</a>
     </nav>`;
-    const page = yield* drawPage(document, registration, { bar, nonce, script });
+    const page = drawPage(content.written, registration, { bar, nonce, script });
     return send(page, {
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": `default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`,
@@ -79,7 +79,7 @@ const sendPdf = withDocument((stored, visit) =>
         "Content-Disposition": `inline; filename="${encodeURIComponent(fileName(stored.content.document.number, "pdf"))}"`,
       }),
     ),
-    Effect.catchTag("PrintFailed", (error) =>
+    Effect.catchTag(["PrintFailed", "BucketDown"], (error) =>
       Effect.andThen(
         Effect.logWarning("Somebody asked for a PDF, and nobody could make it", error),
         goOn(visit, `${pagePath(secretIn(visit))}?${cantPrint}`),

@@ -11,7 +11,14 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { invoices } from "./contract/index.ts";
-import { aboutCountry, listIssuers, removeIssuer, saveIssuer } from "./issuers/operations.ts";
+import {
+  aboutCountry,
+  confirmNumbers,
+  listIssuers,
+  needsPlace,
+  removeIssuer,
+  saveIssuer,
+} from "./issuers/operations.ts";
 import { issuerThing } from "./issuers/thing.ts";
 import { catchUp, issueLater, issueLaterJob } from "./issuing/catch-up.ts";
 import { issue } from "./issuing/issue.ts";
@@ -19,6 +26,7 @@ import { catchUpJob, keepJob, tidyJob } from "./jobs.ts";
 import { filesInSql } from "./keeping/files.ts";
 import { keep } from "./keeping/keep.ts";
 import { sameNumberJob } from "./keeping/read-back.ts";
+import { asksForNumbers } from "./keeping/restores.ts";
 import { tidy } from "./keeping/tidy.ts";
 import { previewIssuer } from "./page/preview.ts";
 import { invoiceRoutes } from "./page/routes.ts";
@@ -52,7 +60,7 @@ const explainJob: ExplainJob = (name, payload) => {
 
 const Owed = Schema.Struct({ count: Schema.Int, at: Schema.NullOr(Schema.Int) });
 
-/** Money doesn't wait for a name, but its invoice does. */
+/** Money waits neither for a name nor for a number, but its invoice does. */
 const findOwed: FindAttention<never> = Effect.gen(function* () {
   const { sql } = yield* Database;
   const read = SqlSchema.findOne({
@@ -61,6 +69,19 @@ const findOwed: FindAttention<never> = Effect.gen(function* () {
     execute: () => sql`SELECT count(*) AS count, min(asked_at) AS at FROM invoices_owed
       WHERE NOT EXISTS (SELECT 1 FROM invoices_issuers)`,
   });
+  if (yield* Effect.orDie(asksForNumbers))
+    return [
+      {
+        section: "problem",
+        needs: "settings.edit",
+        title: forStaff.said("confirm.title"),
+        detail: forStaff.said("confirm.why"),
+        count: null,
+        at: null,
+        by: null,
+        opens: { place: "issuers" },
+      },
+    ];
   const owed = yield* Effect.orDie(read());
   if (owed.count === 0) return [];
   return [
@@ -84,22 +105,26 @@ export const invoicesModule = defineModule(invoices, {
     issue,
     about: documentsAbout,
     attach: forEmail,
+    needs_place: () => needsPlace,
     registered: saveRegistration,
     issuers: () => listIssuers,
     country: aboutCountry,
     preview: previewIssuer,
     save_issuer: saveIssuer,
+    confirm_numbers: confirmNumbers,
     remove_issuer: removeIssuer,
     list: listDocuments,
     get: showDocument,
     download: downloadAddress,
   },
   jobs: [
-    // The queue brings it again, for hours.
-    doing(keepJob, (work) => Effect.catchTag(keep(work), "PrintFailed", Effect.die)),
-    doing(catchUpJob, () => catchUp),
+    // The queue brings each of them again, for hours.
+    doing(keepJob, (work) =>
+      Effect.catchTag(keep(work), ["PrintFailed", "BucketDown"], Effect.die),
+    ),
+    doing(catchUpJob, () => Effect.catchTag(catchUp, "BucketDown", Effect.die)),
     doing(issueLaterJob, issueLater),
-    doing(tidyJob, () => tidy),
+    doing(tidyJob, () => Effect.catchTag(tidy, "BucketDown", Effect.die)),
   ],
   pages: invoiceRoutes,
   things: { issuer: issuerThing, documents: documentsThing },

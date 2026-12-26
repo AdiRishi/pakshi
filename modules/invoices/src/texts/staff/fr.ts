@@ -3,17 +3,43 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "confirm.title": "Quel numéro de facture vient ensuite ?",
+  "confirm.why":
+    "Le site a été remis en place à partir d'une sauvegarde, et personne ici ne sait quels numéros les acheteurs ont reçus depuis. Les factures attendent que vous le disiez.",
+  "did.invoices.confirm_numbers": "A dit quels numéros de facture viennent ensuite",
+  "issuer.needsNumber": "Écrivez le numéro {name}. La loi de ce pays le veut sur chaque facture.",
+  "issuer.needsTaxNumber":
+    "Écrivez le {name}. Personne ne peut facturer cette taxe sans en avoir un.",
+  "issuer.onlyHigher":
+    "Le prochain numéro est {number}. Vous ne pouvez aller que plus haut, car des acheteurs ont ceux d'avant.",
+  "issuer.otherRegion": "Ce {name} appartient à {region}, et l'adresse est à {place}.",
+  "issuer.readingBack":
+    "Pakshi ne peut pas lire les factures d'avant en ce moment, et ne sait donc pas quels numéros les acheteurs ont. Réessayez dans quelques minutes.",
+  "issuer.zone": "Choisissez le fuseau horaire de l'entreprise.",
+  "kind.credit_note": "Avoir",
+  "kind.invoice": "Facture",
+  "log.legalForm": "Forme juridique",
+  "log.timeZone": "Fuseau horaire",
+  "table.buyer": "Acheteur",
+  "table.corrects": "Corrige",
+  "table.currency": "Devise",
+  "table.date": "Date",
+  "table.kind": "Document",
+  "table.net": "Hors taxe",
+  "table.number": "Numéro",
+  "table.place": "Lieu de la vente",
+  "table.rate": "Taux",
+  "table.taxNumber": "Numéro fiscal de l'acheteur",
+  "table.total": "Total",
   "did.invoices.download": "A téléchargé {thing}",
   "did.invoices.remove_issuer": "A retiré {thing} des émetteurs de factures",
   "did.invoices.save_issuer": "A modifié {thing} comme émetteur de factures",
   find: "Factures",
   gone: "Ce document n'existe plus.",
-  "issuer.address": "Indiquez la rue et la ville. La loi les demande sur chaque facture.",
+  "issuer.address": "Écrivez l'adresse entière. La loi la demande sur chaque facture.",
   "issuer.country": "Choisissez le pays de cette entreprise.",
   "issuer.fromOne": "Les numéros commencent à 1.",
   "issuer.gone": "Cet émetteur n'existe plus.",
-  "issuer.hasBegun":
-    "Pakshi a déjà émis des documents avec ces numéros. Ils continuent à partir de là, car aucun ne doit manquer.",
   "issuer.keeps": {
     one: "La loi de ce pays vous demande de conserver les factures au moins {count} an.",
     other: "La loi de ce pays vous demande de conserver les factures au moins {count} ans.",

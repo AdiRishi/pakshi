@@ -4,7 +4,16 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-const What = Schema.Literals(["attempt", "subscription", "refund", "taken_back", "news", "notice"]);
+const What = Schema.Literals([
+  "attempt",
+  "subscription",
+  "refund",
+  "taken_back",
+  "news",
+  "notice",
+  "document",
+  "late_document",
+]);
 
 /** Does what is due for one thing. Doing it twice, or too early, changes nothing. */
 export const actJob = call("payments.act", {

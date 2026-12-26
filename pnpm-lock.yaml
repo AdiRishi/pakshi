@@ -1582,6 +1582,9 @@ importers:
       '@repo/accounts':
         specifier: workspace:*
         version: link:../accounts
+      '@repo/addresses':
+        specifier: workspace:*
+        version: link:../../packages/addresses
       '@repo/data':
         specifier: workspace:*
         version: link:../data
@@ -2209,6 +2212,9 @@ importers:
       '@repo/files':
         specifier: workspace:*
         version: link:../../modules/files
+      '@repo/invoices':
+        specifier: workspace:*
+        version: link:../../modules/invoices
       '@repo/module':
         specifier: workspace:*
         version: link:../module

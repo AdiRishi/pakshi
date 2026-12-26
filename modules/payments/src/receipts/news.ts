@@ -9,13 +9,14 @@ import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { RecordName as RecordNameSchema, type Payment, type Subscription } from "../books/rows.ts";
 import { Goods, soldBy } from "../goods.ts";
+import { actAt } from "../jobs.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
 import { graceDays } from "../rules/renewals.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
 import { newsKinds } from "./announce.ts";
-import { documentFor } from "./documents.ts";
+import { creditNoteFor, invoiceFor } from "./documents.ts";
 import {
   backEmail,
   disputedEmail,
@@ -49,7 +50,7 @@ const News = Schema.Struct({
 type News = typeof News.Type;
 const readNews = Schema.decodeUnknownEffect(Schema.Array(News));
 
-type Issued = Effect.Success<ReturnType<typeof documentFor>>;
+type Issued = Effect.Success<ReturnType<typeof makeDocument>>;
 
 /** What an email or an event is about, as it is now. */
 interface Subject {
@@ -85,15 +86,37 @@ export const sendNews = Effect.fnUntraced(function* (id: string) {
 });
 
 /** A dispute takes the money, and the buyer owes it all the same. So the invoice stays as it is. */
-const findDocument = Effect.fnUntraced(function* (
+const makeDocument = Effect.fnUntraced(function* (
   { id, what, details }: News,
   payment: Payment | null,
 ) {
   const { amount: back = 0, disputed = false } = details;
-  if (payment && what === "paid") return yield* documentFor(payment, { news: id, back: null });
+  if (payment && what === "paid") return yield* invoiceFor(payment);
   if (payment && what === "refunded" && back > 0 && !disputed)
-    return yield* documentFor(payment, { news: id, back });
+    return yield* creditNoteFor(payment, { news: id, back });
   return null;
+});
+
+/** The buyer and the site hear their news in any case. A document that failed gets a job of its own. */
+const findDocument = Effect.fnUntraced(function* (news: News, payment: Payment | null) {
+  return yield* makeDocument(news, payment).pipe(
+    Effect.catchCause(
+      Effect.fnUntraced(function* (cause) {
+        yield* Effect.logError("A document couldn't be issued", cause);
+        yield* yield* actAt("document", news.id);
+        return null;
+      }),
+    ),
+  );
+});
+
+/** Tries again to issue a document that failed. The queue brings this until it works. */
+export const issueAgain = Effect.fnUntraced(function* (id: string) {
+  const { sql, payments } = yield* Books;
+  const [news] = yield* Effect.orDie(
+    readNews(yield* sql<object>`SELECT * FROM payments_news WHERE id = ${id}`),
+  );
+  if (news) yield* makeDocument(news, yield* payments.one(news.payment_id));
 });
 
 const describeRecords = Effect.fnUntraced(function* (names: readonly RecordName[]) {

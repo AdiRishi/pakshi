@@ -2,7 +2,7 @@ import type { InputOf } from "@repo/module/contract";
 import { expect, it } from "vitest";
 
 import type { invoices } from "../../src/contract/index.ts";
-import { openSite, orderOf } from "../site.ts";
+import { definition, openSite, orderOf } from "../site.ts";
 
 type Question = InputOf<typeof invoices, "download">;
 
@@ -61,6 +61,7 @@ it("packs what somebody chose into one file, for an hour", async () => {
   };
   const { url, names } = await namesIn({ ...everything, except: [] });
   expect(names).toEqual(["RJ-26-27-I00001.pdf", "RJ-26-27-I00002.pdf"]);
+  expect(await (await site.open(url)).text()).toContain("invoices.csv");
   const [two] = items;
   expect((await namesIn({ ...everything, except: [two?.id ?? ""] })).names).toEqual([
     "RJ-26-27-I00001.pdf",
@@ -88,6 +89,87 @@ it("gives no number twice after the database went back", async () => {
   expect(await site.issue(orderOf("two"))).toEqual(later);
   expect(await site.issue(orderOf("three"))).toMatchObject({ number: "RJ/26-27/I00003" });
   expect((await site.open(later?.url ?? "")).status).toBe(200);
+});
+
+it("goes on with the numbers after the database went back to before there was an issuer", async () => {
+  const site = await openSite();
+  const goBack = await site.backUp();
+  site.clock.now += 60_000;
+  await site.saveIssuer();
+  const invoice = await site.issue(orderOf("one"));
+  await site.settle();
+  await goBack();
+
+  // Staff see an empty form and write the business down again.
+  await site.saveIssuer();
+  expect(await site.issue(orderOf("two"))).toMatchObject({ number: "RJ/26-27/I00002" });
+  expect((await site.open(invoice?.url ?? "")).status).toBe(200);
+});
+
+it("asks which number comes next after a backup was put into a new site", async () => {
+  const site = await openSite();
+  const { id } = await site.saveIssuer();
+  await site.issue(orderOf("one"));
+  await site.settle();
+  const files = await site.files();
+  const goBack = await site.backUp();
+  site.clock.now += 86_400_000;
+  // Buyers have these, and the new site can't know it.
+  for (const order of ["two", "three"]) await site.issue(orderOf(order));
+  await site.settle();
+  await goBack();
+  await site.moveBucket(files);
+
+  expect(await site.issue(orderOf("four"))).toBeNull();
+  await site.settle();
+  expect(await site.attention()).toMatchObject([{ title: "Which invoice number comes next?" }]);
+  const { toConfirm } = await site.ask("invoices.issuers", {}, site.asStaff);
+  expect(toConfirm).toMatchObject([{ id, next: { invoice: { count: 2 } } }]);
+
+  const confirm = (invoice: number) =>
+    site.ask(
+      "invoices.confirm_numbers",
+      { issuers: [{ id, invoice, credit_note: 1 }] },
+      site.asStaff,
+    );
+  await expect(confirm(1)).rejects.toThrow(/only go higher/u);
+  await confirm(4);
+  await site.settle();
+  expect(await site.issue(orderOf("four"))).toMatchObject({ number: "RJ/26-27/I00004" });
+  expect(await site.attention()).toEqual([]);
+});
+
+it("doesn't hold up an email while the bucket is down, and gives no number twice", async () => {
+  const site = await openSite();
+  await site.saveIssuer();
+  const goBack = await site.backUp();
+  site.clock.now += 60_000;
+  await site.issue(orderOf("one"));
+  site.bucket.isDown = true;
+  expect(await site.attach("one")).toMatchObject({ number: "RJ/26-27/I00001", file: null });
+  site.bucket.isDown = false;
+  expect(await site.attach("one")).toMatchObject({ file: { name: "RJ-26-27-I00001.pdf" } });
+
+  // The copy was there before anybody had the PDF.
+  await goBack();
+  await site.issue(orderOf("two"));
+  await site.settle();
+  expect(await site.issue(orderOf("two"))).toMatchObject({ number: "RJ/26-27/I00002" });
+});
+
+it("says the same on an issued document, whatever the site says later", async () => {
+  const site = await openSite();
+  await site.saveIssuer();
+  const invoice = await site.issue(orderOf("one"));
+  await site.release({
+    ...definition,
+    texts: { en: { "invoices.title.tax_invoice": "Proof of purchase" } },
+  });
+  for (const url of [invoice?.url, (await site.issue(orderOf("two")))?.url]) {
+    const page = await (await site.open(url ?? "")).text();
+    expect(page).toContain("Tax invoice");
+    expect(page).not.toContain("Proof of purchase");
+  }
 });
 
 it("waits for a tax office before the buyer has the document", async () => {

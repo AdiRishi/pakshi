@@ -27,6 +27,20 @@ export const takeNumber = Effect.fnUntraced(function* (issuer: Issuer, kind: Kin
   return { prefix, count, number: numberOf(prefix, count, issuer.width) };
 });
 
+/** Whether two formats can give the same letters before a number, now or in another tax year. */
+export function canMeet(one: string, other: string) {
+  const years = String.raw`(?:\d{2}-\d{2}|\d{4})`;
+  const fits = (format: string, text: string) =>
+    new RegExp(
+      `^${format
+        .split("{year}")
+        .map((part) => RegExp.escape(part))
+        .join(years)}$`,
+      "u",
+    ).test(text);
+  return one === other || fits(one, other) || fits(other, one);
+}
+
 const Begun = Schema.Struct({ hasBegun: Schema.Int });
 
 /** The number that the next document gets, for staff to look at. */

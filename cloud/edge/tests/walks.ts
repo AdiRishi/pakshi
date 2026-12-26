@@ -150,6 +150,7 @@ const invoice = {
     language: "en",
     seller: {
       legalName: "Walks Ltd",
+      legalForm: "",
       place: nowhere,
       taxNumberName: "VAT",
       taxNumber: "",
@@ -164,6 +165,24 @@ const invoice = {
     taxes: [],
     gross: 0,
   },
+  written: {
+    language: "en",
+    direction: "ltr",
+    paper: "A4",
+    title: "Invoice",
+    asInLaw: null,
+    number: "W1",
+    seller: { name: "Walks Ltd", lines: [] },
+    facts: [],
+    buyer: null,
+    columns: [],
+    rows: [],
+    totals: [],
+    gross: ["Total", "£0.00"],
+    reasons: [],
+    footer: "",
+    registered: { label: "Registered", code: "Code" },
+  },
 };
 const addInvoice = (order: Order) =>
   order(
@@ -173,9 +192,9 @@ const addInvoice = (order: Order) =>
         {
           sql: `INSERT INTO invoices_documents (id, once, secret, kind, issuer_id, prefix, count,
               number, source, source_id, issued_at, issued_on, keep_until, issuer_name, buyer_name,
-              currency, net, gross, content, registering)
+              currency, net, gross, content, is_late, registering)
             VALUES ('invoice', 'test:1', 'secret', 'invoice', 'walks', 'W', 1, 'W1', 'test', '1', 0,
-              '2026-12-26', '2100-01-01', 'Walks Ltd', 'Asha', 'GBP', 0, 0, ?, 0)`,
+              '2026-12-26', '2100-01-01', 'Walks Ltd', 'Asha', 'GBP', 0, 0, ?, 0, 0)`,
           params: [JSON.stringify(invoice)],
         },
       ],

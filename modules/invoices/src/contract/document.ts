@@ -61,6 +61,8 @@ const NamedNumber = Schema.Struct({ name: Schema.String, number: Schema.String }
 /** What an issuer says about itself on each document. */
 export const Seller = Schema.Struct({
   legalName: Schema.String,
+  /** What a company has to say of itself, such as its legal form and its capital. Mostly empty. */
+  legalForm: Schema.String,
   place: PlaceSchema,
   /** What the number for the tax is called there, such as "GSTIN" or "ABN". */
   taxNumberName: Schema.String,
@@ -74,6 +76,7 @@ export const Seller = Schema.Struct({
 
 export const Buyer = Schema.Struct({
   name: Schema.String,
+  /** It can be a country and a region without a street. */
   place: Schema.NullOr(PlaceSchema),
   /** Only of a business that gave one. */
   taxNumber: Schema.NullOr(Schema.String),

@@ -1,3 +1,4 @@
+import { PlaceSchema } from "@repo/addresses/schema";
 import { WireDate, WireMoney } from "@repo/definition/schema";
 import { call, calls } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
@@ -66,7 +67,12 @@ export const PaymentsCalls = calls(
       returnTo: Schema.String.check(Schema.isStartingWith("/")),
       /** The page that the visitor was on, where somebody who doesn't pay goes back to. */
       cameFrom: Schema.String,
-      buyer: Schema.Struct({ name: Text, email: Text }),
+      buyer: Schema.Struct({
+        name: Text,
+        email: Text,
+        /** What the site knows of it. A country and a region are enough for the tax. */
+        place: Schema.NullOr(PlaceSchema),
+      }),
       metadata: Metadata,
       creates: Schema.NullOr(Schema.Record(Schema.String, Schema.Array(Values))),
       opens: Schema.NullOr(Opens),

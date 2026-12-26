@@ -1,15 +1,17 @@
 import { dayOf, newSecret } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, Jobs, Refusal, tell } from "@repo/module/runtime";
+import { Database, Jobs, Refusal, tell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { type Document, type DocumentLine, invoices, type Issuer } from "../contract/index.ts";
-import { readIssuers } from "../issuers/rows.ts";
+import { readFormerIssuers, readIssuers } from "../issuers/rows.ts";
 import { takeNumber } from "../issuers/series.ts";
 import { keepJob } from "../jobs.ts";
+import { findStored } from "../keeping/keep.ts";
+import { writeDocument } from "../page/write.ts";
 import { findNamed, urlOf } from "../reading/named.ts";
 import { addsUp, totalsOf } from "../rules/documents.ts";
 import { inRegion } from "../rules/regions.ts";
@@ -81,35 +83,54 @@ const yearsLater = (day: string, years: number) => {
   return dayOf(date.getTime(), "UTC");
 };
 
-/** Issues a document now. It is a part of the transaction of whoever asks. */
-export const write = Effect.fnUntraced(function* (asked: Asked, issuer: Issuer) {
-  const { kind, currency, language, buyer, suppliedOn, once, source, sourceId } = asked;
-  const issuedAt = yield* Clock.currentTimeMillis;
-  const issuedOn = dayOf(issuedAt, (yield* Call).release.definition.timeZone);
+const firstInvoice = Effect.fnUntraced(function* ({ source, sourceId }: Asked) {
+  const { sql } = yield* Database;
+  const [first] = yield* findStored(sql`id = (SELECT id FROM invoices_documents
+    WHERE source = ${source} AND source_id = ${sourceId} AND kind = 'invoice'
+    ORDER BY issued_at, rowid LIMIT 1)`);
+  return first?.content;
+});
+
+/** Who sells and where the tax is due. A credit note says it as the invoice that it corrects. */
+const partiesOf = Effect.fnUntraced(function* (asked: Asked, issuer: Issuer) {
+  const first = asked.kind === "credit_note" ? yield* firstInvoice(asked) : undefined;
+  if (first) return { seller: first.document.seller, place: first.document.place };
   const { country, region } = issuer.place;
   const place = asked.place ?? { country, region };
+  const { legalName, legalForm, taxNumberName, otherNumbers, footer } = issuer;
+  const taxNumber = taxNumberAt(issuer, place);
+  const seller = {
+    legalName,
+    legalForm,
+    place: issuer.place,
+    taxNumberName,
+    taxNumber,
+    otherNumbers,
+    footer,
+  };
+  return { seller, place };
+});
+
+/** Issues a document now. It is a part of the transaction of whoever asks. */
+export const write = Effect.fnUntraced(function* (asked: Asked, issuer: Issuer) {
+  const { kind, currency, language, buyer, suppliedAt, once, source, sourceId } = asked;
+  const issuedAt = yield* Clock.currentTimeMillis;
+  const issuedOn = dayOf(issuedAt, issuer.timeZone);
+  const { seller, place } = yield* partiesOf(asked, issuer);
   const lines =
     "back" in asked.lines
       ? yield* linesGoingBack(asked, asked.lines.back)
-      : asked.lines.map((line) => inRegion(line, issuer.place, place));
+      : asked.lines.map((line) => inRegion(line, seller.place, place));
   const corrects = kind === "credit_note" ? yield* findCorrected(asked, lines) : [];
   const { prefix, count, number } = yield* takeNumber(issuer, kind, issuedOn);
-  const { legalName, taxNumberName, otherNumbers, footer } = issuer;
   const document: Document = {
     kind,
     number,
     issuedOn,
-    suppliedOn,
+    suppliedOn: dayOf(suppliedAt, issuer.timeZone),
     currency,
     language,
-    seller: {
-      legalName,
-      place: issuer.place,
-      taxNumberName,
-      taxNumber: taxNumberAt(issuer, place),
-      otherNumbers,
-      footer,
-    },
+    seller,
     buyer,
     place,
     corrects,
@@ -128,12 +149,14 @@ export const write = Effect.fnUntraced(function* (asked: Asked, issuer: Issuer) 
     issuedAt,
     keepUntil: yearsLater(issuedOn, issuer.keepsFor),
     document,
+    written: writeDocument(document),
   };
   const { id } = kept;
   const nothing = { registration: null, copy_bytes: null, pdf_bytes: null };
-  yield* saveKept(kept, { registering: 0, ...nothing });
+  yield* saveKept(kept, { is_late: 0, registering: 0, ...nothing });
   const answers = yield* tell(invoices, "issued", {
     id,
+    once,
     issuer: issuer.id,
     source,
     sourceId,
@@ -142,6 +165,8 @@ export const write = Effect.fnUntraced(function* (asked: Asked, issuer: Issuer) 
   const { sql } = yield* Database;
   if (answers.some(({ registers }) => registers))
     yield* sql`UPDATE invoices_documents SET registering = 1 WHERE id = ${id}`;
+  if (answers.some(({ sends }) => sends))
+    yield* sql`UPDATE invoices_documents SET is_late = 1 WHERE id = ${id}`;
   yield* yield* (yield* Jobs).save(keepJob, { id, number }, { key: id });
   return { id, kind, number, url: yield* urlOf(kept.secret) };
 });
@@ -164,10 +189,23 @@ export const findKnown = Effect.fnUntraced(function* ({ once }: Asked) {
   return known;
 });
 
+/** Whether something has an invoice, or gets one as soon as it can have its number. */
+const hasInvoice = Effect.fnUntraced(function* ({ source, sourceId }: Asked) {
+  const { sql } = yield* Database;
+  const [one] = yield* sql`SELECT 1 FROM invoices_documents
+      WHERE source = ${source} AND source_id = ${sourceId} AND kind = 'invoice'
+    UNION ALL SELECT 1 FROM invoices_owed
+      WHERE asked ->> 'source' = ${source} AND asked ->> 'sourceId' = ${sourceId}
+        AND asked ->> 'kind' = 'invoice'`;
+  return one !== undefined;
+});
+
 export const issue = Effect.fnUntraced(function* (asked: Asked) {
   const known = yield* findKnown(asked);
   if (known) return known;
   yield* checkAmounts(asked);
+  // It was sold before the business had to give invoices, so nothing says that amount.
+  if (asked.kind === "credit_note" && !(yield* hasInvoice(asked))) return null;
   const issuer = yield* findIssuerFor(asked);
   if (!issuer || (yield* waitsForItsNumber)) {
     yield* putOff(asked);
@@ -176,30 +214,15 @@ export const issue = Effect.fnUntraced(function* (asked: Asked) {
   return yield* write(asked, issuer);
 });
 
-const IssuedBy = Schema.Struct({ issuer_id: Schema.String });
-
-/** Who issued the first invoice about the same thing. */
-const findIssuerBefore = Effect.fnUntraced(function* ({ source, sourceId }: Asked) {
-  const { sql } = yield* Database;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: IssuedBy,
-    execute: () => sql`SELECT issuer_id FROM invoices_documents
-      WHERE source = ${source} AND source_id = ${sourceId} AND kind = 'invoice'
-      ORDER BY issued_at LIMIT 1`,
-  });
-  const [found] = yield* read();
-  return found?.issuer_id;
-});
-
 /** `undefined` until staff have said who issues. */
 export const findIssuerFor = Effect.fnUntraced(function* (asked: Asked) {
   const all = yield* readIssuers;
   const { issuer: id, kind } = asked;
-  if (id === null) {
-    const before = kind === "credit_note" ? yield* findIssuerBefore(asked) : undefined;
-    return all.find((one) => one.id === before) ?? all.find(({ isMain }) => isMain);
-  }
+  const first = kind === "credit_note" ? yield* firstInvoice(asked) : undefined;
+  if (first)
+    // Its numbers go on, also after staff took the business away.
+    return [...all, ...(yield* readFormerIssuers)].find((one) => one.id === first.issuerId);
+  if (id === null) return all.find(({ isMain }) => isMain);
   return (
     all.find((one) => one.id === id) ??
     (yield* new Refusal({

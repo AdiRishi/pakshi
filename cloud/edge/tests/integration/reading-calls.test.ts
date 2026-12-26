@@ -35,6 +35,8 @@ const png =
 const bookings = { collection: "bookings", mine: false, language: null };
 const issuer = {
   legalName: "Walks Ltd",
+  legalForm: "",
+  timeZone: "Europe/London",
   place: { line1: "", line2: "", city: "", region: "", postcode: "", country: "GB" },
   taxNumberName: "VAT",
   taxNumber: "",

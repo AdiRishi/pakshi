@@ -55,7 +55,7 @@ it("simulates a provider by another author, with what it can and can't do", asyn
     returnTo: "/thanks",
     cameFrom: "/",
     metadata: {},
-    buyer: { name: null, email: "asha@example.com" },
+    buyer: { name: null, email: "asha@example.com", place: null },
     creates: null,
     opens: null,
     until: null,

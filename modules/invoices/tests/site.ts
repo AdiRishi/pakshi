@@ -31,7 +31,7 @@ declare global {
   }
 }
 
-const definition: SiteDefinition = {
+export const definition: SiteDefinition = {
   format: 4,
   name: "Rangrez",
   timeZone: "Asia/Kolkata",
@@ -54,6 +54,7 @@ const bookkeeper: Staff = {
 
 export const rangrez: IssuerForm = {
   legalName: "Rangrez Textiles Private Limited",
+  legalForm: "",
   place: {
     line1: "14 Johari Bazar Road",
     line2: "",
@@ -66,6 +67,7 @@ export const rangrez: IssuerForm = {
   taxNumber: "08AABCR1234M1Z5",
   otherNumbers: [],
   footer: "",
+  timeZone: "Asia/Kolkata",
   yearStarts: 4,
   invoiceFormat: "RJ/{year}/I",
   creditFormat: "RJ/{year}/C",
@@ -115,7 +117,7 @@ export const orderOf = (sourceId: string, more: Partial<Asked> = {}): Asked => (
   language: "en-IN",
   buyer: { name: "Meera Sharma", place: null, taxNumber: null },
   place: null,
-  suppliedOn: "2026-12-26",
+  suppliedAt: Date.parse("2026-12-26T09:00:00Z"),
   lines: [kurta],
   ...more,
 });
@@ -126,18 +128,30 @@ export const creditOf = (sourceId: string): Asked =>
 const taxOffice = defineModule(contract("tax_office", { operations: {} }), {
   migrations: [],
   handlers: {},
-  answers: [answerTo(invoices, "issued", () => Effect.succeed({ registers: true }))],
+  answers: [answerTo(invoices, "issued", () => Effect.succeed({ registers: true, sends: false }))],
 });
 
+/** The files of the site, which nobody can reach while the bucket is down. */
+const breakable = (real: R2Bucket, state: { isDown: boolean }) =>
+  new Proxy(real, {
+    get: (bucket, name) => {
+      if (state.isDown) throw new Error("The bucket is down.");
+      const value: unknown = Reflect.get(bucket, name);
+      return value instanceof Function ? value.bind(bucket) : value;
+    },
+  });
+
 interface Options {
+  readonly definition?: SiteDefinition;
   /** With an add-on that registers documents. */
   readonly registers?: boolean;
 }
 
 /** Starts the module with a real database and bucket, a clock, and a browser that can be down. */
-export async function openSite({ registers = false }: Options = {}) {
+export async function openSite({ registers = false, definition: site = definition }: Options = {}) {
   const clock = { now: Date.parse("2026-12-26T09:00:00Z") };
   const browser = { isDown: false, printed: 0 };
+  const bucket = { isDown: false };
   const problems: string[] = [];
   const all = [invoicesModule, ...(registers ? [taxOffice] : [])];
   const printer = Layer.succeed(Printer, {
@@ -149,17 +163,19 @@ export async function openSite({ registers = false }: Options = {}) {
         return Effect.succeed(new TextEncoder().encode("%PDF"));
       }),
   });
-  const site = await openModules({
-    definition,
+  const opened = await openModules({
+    definition: site,
     address: "https://rangrez.example",
     clock,
     modules: [...all, attentionModule(all)],
     layer: attentionLayer(all).pipe(
-      Layer.provideMerge(Layer.mergeAll(printer, Layer.succeed(Bucket, env.FILES))),
+      Layer.provideMerge(
+        Layer.mergeAll(printer, Layer.succeed(Bucket, breakable(env.FILES, bucket))),
+      ),
     ),
     onFailedJob: ({ name }) => problems.push(name),
   });
-  const { asking, context, during, rows, serve, settle } = site;
+  const { asking, context, during, rows, serve, settle } = opened;
   const web = HttpRouter.toWebHandler(
     invoiceRoutes.pipe(Layer.provide(Layer.succeedContext(context))),
     { disableLogger: true },
@@ -172,11 +188,13 @@ export async function openSite({ registers = false }: Options = {}) {
   return {
     clock,
     browser,
+    bucket,
     /** The names of the jobs that the queue would bring again. */
     problems,
     settle,
-    advanceTo: site.advanceTo,
-    tick: site.tick,
+    advanceTo: opened.advanceTo,
+    tick: opened.tick,
+    release: opened.release,
     /** What Studio asks for. */
     ask: askInvoices,
     asStaff,
@@ -204,7 +222,14 @@ export async function openSite({ registers = false }: Options = {}) {
     attach: (sourceId: string) =>
       during(ask(invoices, "attach", { once: `shop:${sourceId}:invoice` })),
     open: (url: string) => fetchPage(new Request(url)),
-    files: async () => (await env.FILES.list()).objects.map(({ key }) => key),
+    /** The copies and the PDFs in the bucket, without the name that it has. */
+    files: async () =>
+      (await env.FILES.list()).objects.map(({ key }) => key).filter((key) => key.includes("-")),
+    /** The site is made anew somewhere else, with only these files. */
+    moveBucket: async (kept: readonly string[]) => {
+      const { objects } = await env.FILES.list();
+      await env.FILES.delete(objects.flatMap(({ key }) => (kept.includes(key) ? [] : [key])));
+    },
     /** Copies the database, and gives back what puts the copy in its place. The bucket stays. */
     backUp: async () => {
       const takenAt = clock.now;

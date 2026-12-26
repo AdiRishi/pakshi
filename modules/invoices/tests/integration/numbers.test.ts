@@ -2,7 +2,7 @@ import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import { creditOf, openSite, orderOf, rangrez } from "../site.ts";
+import { creditOf, definition, openSite, orderOf, rangrez } from "../site.ts";
 
 const full = new Refusal({ code: "full", message: "There is nothing left to send." });
 
@@ -162,9 +162,93 @@ it("refuses numbers that the law or another issuer doesn't allow", async () => {
   expect(await site.issue(orderOf("one"))).toMatchObject({ number: "RJ/26-27/I00412" });
   // The form sends the number that it shows, and that one is right.
   await site.saveIssuer({}, { id, next: 413 });
-  await expect(site.saveIssuer({}, { id, next: 500 })).rejects.toThrow(/left out/u);
+  await expect(site.saveIssuer({}, { id, next: 411 })).rejects.toThrow(/only go higher/u);
+  await site.saveIssuer({}, { id, next: 500 });
 
   // Buyers have documents with these numbers, also when nobody issues them any more.
   await site.ask("invoices.remove_issuer", { id }, site.asStaff);
-  await expect(site.saveIssuer()).rejects.toThrow(/used already/u);
+  await expect(site.saveIssuer({ legalName: "Somebody else" })).rejects.toThrow(/used already/u);
+  // The same business goes on where it was.
+  await site.saveIssuer();
+  expect(await site.issue(orderOf("two"))).toMatchObject({ number: "RJ/26-27/I00500" });
+});
+
+it("corrects an invoice in the name in which it was issued", async () => {
+  const site = await openSite();
+  await site.saveIssuer();
+  const pune = {
+    isMain: false,
+    legalName: "Rangrez Pune LLP",
+    taxNumber: "27AABCR1234M1Z5",
+    place: { ...rangrez.place, region: "MH", city: "Pune" },
+    invoiceFormat: "MH/{year}/I",
+    creditFormat: "MH/{year}/C",
+  };
+  const { id } = await site.saveIssuer(pune);
+  await site.issue(orderOf("one", { issuer: id, lines: [lesson] }));
+  // They move to another state, and then give the business up.
+  await site.saveIssuer(
+    {
+      ...pune,
+      taxNumber: "29AABCR1234M1Z5",
+      place: { ...pune.place, region: "KA", city: "Mysuru" },
+    },
+    { id },
+  );
+  await site.ask("invoices.remove_issuer", { id }, site.asStaff);
+
+  const credit = await site.issue({ ...creditOf("one"), lines: { back: 118_000 } });
+  const { document } = await site.ask("invoices.get", { id: credit?.id ?? "" }, site.asStaff);
+  expect(document).toMatchObject({
+    number: "MH/26-27/C00001",
+    seller: { legalName: "Rangrez Pune LLP", taxNumber: "27AABCR1234M1Z5" },
+    place: { country: "IN", region: "MH" },
+  });
+  expect(document.taxes.map(({ name }) => name)).toEqual(["CGST", "SGST"]);
+});
+
+it("takes back nothing for something that never had an invoice", async () => {
+  const site = await openSite();
+  await site.saveIssuer();
+  expect(await site.issue({ ...creditOf("old"), lines: { back: 500 } })).toBeNull();
+  await site.settle();
+  expect(await site.attention()).toEqual([]);
+});
+
+it("refuses who can't issue invoices with this tax in India", async () => {
+  const tax = { name: "GST", percent: 18 };
+  const site = await openSite({
+    definition: { ...definition, payments: { currencies: { INR: "razorpay" }, tax } },
+  });
+  await expect(site.saveIssuer({ taxNumber: "" })).rejects.toThrow("Write the GSTIN.");
+  await expect(site.saveIssuer({ taxNumber: "27AABCR1234M1Z5" })).rejects.toThrow(
+    "This GSTIN belongs to Maharashtra, and the address is in Rajasthan.",
+  );
+  const nowhere = { ...rangrez.place, region: "", postcode: "" };
+  await expect(site.saveIssuer({ place: nowhere })).rejects.toThrow("Write the whole address.");
+});
+
+it("refuses formats that can make the same number, or grow too long", async () => {
+  const site = await openSite();
+  await site.saveIssuer({ invoiceFormat: "INV-{year}-", creditFormat: "CN-{year}-" });
+  const second = { isMain: false, legalName: "Second", creditFormat: "C2-{year}-" };
+  // It meets the other one in the next tax year.
+  await expect(site.saveIssuer({ ...second, invoiceFormat: "INV-27-28-" })).rejects.toThrow(
+    /used already/u,
+  );
+  // The first hundred would fit.
+  await expect(
+    site.saveIssuer({ ...second, invoiceFormat: "JAIPUR/{year}/I", width: 2 }),
+  ).rejects.toThrow("JAIPUR/26-27/I999999 is longer.");
+});
+
+it("begins a day and a tax year where the business is", async () => {
+  const site = await openSite({ definition: { ...definition, timeZone: "Europe/London" } });
+  await site.saveIssuer();
+  // Half past one in the night of 1 April in Jaipur.
+  site.clock.now = Date.parse("2027-03-31T20:00:00Z");
+  const invoice = await site.issue(orderOf("one", { suppliedAt: site.clock.now }));
+  expect(invoice?.number).toBe("RJ/27-28/I00001");
+  const { document } = await site.ask("invoices.get", { id: invoice?.id ?? "" }, site.asStaff);
+  expect(document).toMatchObject({ issuedOn: "2027-04-01", suppliedOn: "2027-04-01" });
 });

@@ -21,6 +21,8 @@ export const issuerThing: ReadThing<Database> = Effect.fnUntraced(function* (inp
   if (!issuer) return null;
   const values: readonly (readonly [Exclude<Label, "log.documents">, LoggedValue])[] = [
     ["log.legalName", issuer.legalName],
+    ["log.legalForm", issuer.legalForm],
+    ["log.timeZone", issuer.timeZone],
     ["log.place", addressLines(issuer.place, "en").join(", ")],
     ["log.taxNumberName", issuer.taxNumberName],
     ["log.taxNumber", issuer.taxNumber],

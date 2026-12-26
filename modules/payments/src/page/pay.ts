@@ -20,6 +20,7 @@ import { showEntrance } from "./entrance.ts";
 import { cameFrom, languageOf, message, toReturn, writingFor } from "./look.ts";
 import { showOffer, type Tried } from "./offer-page.ts";
 import { offerFor } from "./offer.ts";
+import { homeToCompare, readTypedPlace } from "./place.ts";
 
 const minute = 60_000;
 /** After this long, the waiting page says that it can take a while. */
@@ -133,8 +134,22 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
   });
   const typed = textIn(answers, "email");
   const at = Number(textIn(answers, "at"));
-  if (buyer.payment.buyerEmail === null && !isAddress(typed ?? ""))
-    return yield* lookAgain({ email: typed ?? "", emailError: say("emailWrong") });
+  const place = {
+    country: textIn(answers, "country") ?? "",
+    region: textIn(answers, "region") ?? "",
+  };
+  const again = { ...(typed !== null && { email: typed }), place };
+  const home = yield* homeToCompare(buyer.payment);
+  const buyerPlace =
+    home === null ? buyer.payment.buyerPlace : readTypedPlace(home, place, visit.language);
+  const isEmailMissing = buyer.payment.buyerEmail === null && !isAddress(typed ?? "");
+  const isPlaceMissing = home !== null && buyerPlace === null;
+  if (isEmailMissing || isPlaceMissing)
+    return yield* lookAgain({
+      ...again,
+      ...(isEmailMissing && { emailError: say("emailWrong") }),
+      ...(isPlaceMissing && { placeError: say("regionMissing") }),
+    });
 
   const beside = textIn(answers, "beside");
   const confirmed = yield* confirm(buyer.payment, {
@@ -143,6 +158,7 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
     accountId: buyer.payment.accountId,
     email: buyer.payment.buyerEmail ?? typed,
     name: buyer.payment.buyerName,
+    place: buyerPlace,
     beside: beside === "stop" || beside === "keep" ? beside : null,
     language: visit.language,
   });
@@ -152,14 +168,14 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
     case "wait":
       return yield* goOn(visit, `/pakshi/pay/${payment.secret}/back`);
     case "look_again":
-      return yield* lookAgain({ trouble: say("changed"), ...(typed !== null && { email: typed }) });
+      return yield* lookAgain({ trouble: say("changed"), ...again });
     case "missing":
       return yield* lookAgain({
         besideError: say("besideMissing"),
-        ...(typed !== null && { email: typed }),
+        ...again,
       });
     case "try_later":
-      return yield* lookAgain({ trouble: say("tryLater") });
+      return yield* lookAgain({ trouble: say("tryLater"), ...again });
     case "gone": {
       const more = html`<p>
         <a class="button" href="${(yield* cameFrom(payment)).href}" target="_top"

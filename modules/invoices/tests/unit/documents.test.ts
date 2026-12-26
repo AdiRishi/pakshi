@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import { withName } from "../../src/page/words.ts";
 import { documentLine, totalsOf } from "../../src/rules/documents.ts";
+import { inRegion } from "../../src/rules/regions.ts";
 import { numberOf, prefixOf } from "../../src/rules/series.ts";
 
 const said = { detail: "", code: null, unit: null, noTax: null };
@@ -76,4 +77,43 @@ test("a number has the tax year in which it was given", () => {
 test("a number that begins with its own name says it once", () => {
   expect(withName("VAT", "VAT20456789")).toBe("VAT20456789");
   expect(withName("VAT", "GB123456789")).toBe("VAT GB123456789");
+});
+
+/** A ticket of ₹500 with 18% in the price, worked out by hand: 50,000 × 9 ÷ 118 = 3,813.56. */
+const ticket = documentLine(
+  { ...said, source: "all", title: "Ticket", unitNet: 42_373, isDiscounted: false },
+  {
+    units: 1,
+    value: 50_000,
+    taxes: [{ name: "GST (18%)", ppm: 180_000, of: 180_000, base: 50_000, amount: 7627 }],
+  },
+  true,
+);
+
+test("in India, each half of the tax comes from the price, and one piece costs what its line says", () => {
+  const from = { country: "IN", region: "RJ" };
+  expect(inRegion(ticket, from, from)).toMatchObject({
+    unitNet: 42_372,
+    net: 42_372,
+    gross: 50_000,
+    taxes: [
+      { name: "CGST", rate: 90_000, taxable: 42_372, amount: 3814 },
+      { name: "SGST", rate: 90_000, taxable: 42_372, amount: 3814 },
+    ],
+  });
+  expect(inRegion(ticket, from, { country: "IN", region: "MH" })).toMatchObject({
+    net: 42_373,
+    taxes: [{ name: "IGST", rate: 180_000, amount: 7627 }],
+  });
+});
+
+test("the tax of a Union territory without an assembly has its own name", () => {
+  const namesIn = (region: string) => {
+    const place = { country: "IN", region };
+    return inRegion(ticket, place, place).taxes.map(({ name }) => name);
+  };
+  expect([namesIn("CH"), namesIn("DL")]).toEqual([
+    ["CGST", "UTGST"],
+    ["CGST", "SGST"],
+  ]);
 });

@@ -30,6 +30,8 @@ const Listed = Schema.Struct({
   /** The legal name of the issuer. */
   issuer: Schema.String,
   buyer: Schema.String,
+  /** The receipt went out without it, so the buyer got it in an email of its own. */
+  isLate: Schema.Boolean,
   net: StaffMoney,
   gross: StaffMoney,
 });
@@ -42,10 +44,7 @@ const NextNumber = Schema.Struct({
   hasBegun: Schema.Boolean,
 });
 
-/**
- * To go on with the numbers of another program. It counts only before Pakshi has issued one of them,
- * and `null` leaves them as they are.
- */
+/** To go on with higher numbers, such as those of another program. `null` leaves them as they are. */
 const ChosenNext = Schema.Struct({
   invoice: Schema.NullOr(Schema.Int),
   credit_note: Schema.NullOr(Schema.Int),
@@ -88,9 +87,10 @@ export const invoices = contract("invoices", {
         currency: Schema.String,
         language: Schema.String,
         buyer: Buyer,
-        /** `null` for where the issuer is. */
+        /** `null` for where the issuer is. A credit note has that of its invoice. */
         place: Schema.NullOr(SupplyPlace),
-        suppliedOn: Schema.String,
+        /** In milliseconds since 1970. The time zone of the issuer says which day that was. */
+        suppliedAt: Schema.Int,
         /**
          * `back` is for a credit note of a seller that keeps no books of its lines: so much money of
          * whatever its invoices still say.
@@ -100,7 +100,10 @@ export const invoices = contract("invoices", {
           Schema.Struct({ back: Schema.Int }),
         ]),
       },
-      /** `null` if it can't have a number yet. It is issued as soon as it can. */
+      /**
+       * `null` if it can't have a number yet. It is issued as soon as it can. Also `null` for a credit
+       * note about something that never had an invoice.
+       */
       output: Schema.NullOr(Named),
       who: byModules,
     }),
@@ -127,6 +130,14 @@ export const invoices = contract("invoices", {
       who: byModules,
       waits: true,
     }),
+    needs_place: operation({
+      says: "Whether a seller has to know where its buyer is before they pay, because the tax depends on it.",
+      input: {},
+      /** Where the issuer is. The region counts for buyers in the same country. */
+      output: Schema.NullOr(Schema.Struct({ country: Schema.String })),
+      who: byModules,
+      reads: true,
+    }),
     registered: operation({
       says: "Writes down what an authority gave for a document. The buyer can have it from then on.",
       input: { id: Schema.String, ...Registration.fields },
@@ -146,6 +157,17 @@ export const invoices = contract("invoices", {
         ),
         /** How many documents wait until somebody issues them. */
         waiting: Schema.Int,
+        /**
+         * The site was put back from a backup, and nobody can know which numbers buyers got since. So
+         * nothing is issued until somebody says which come next. Empty mostly.
+         */
+        toConfirm: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            legalName: Schema.String,
+            next: Schema.Struct({ invoice: NextNumber, credit_note: NextNumber }),
+          }),
+        ),
       }),
       who: settings,
       reads: true,
@@ -154,14 +176,28 @@ export const invoices = contract("invoices", {
       says: "What the law of a country asks of an issuer there, to begin a form with.",
       input: { country: Schema.String },
       output: Schema.Struct({
-        taxNumber: Schema.Struct({ name: Schema.String, example: Schema.NullOr(Schema.String) }),
-        otherNumbers: Schema.Array(Schema.Struct({ name: Schema.String, example: Schema.String })),
+        taxNumber: Schema.Struct({
+          name: Schema.String,
+          example: Schema.NullOr(Schema.String),
+          /** Nobody without one may charge the tax that this site has. */
+          isNeeded: Schema.Boolean,
+        }),
+        otherNumbers: Schema.Array(
+          Schema.Struct({ name: Schema.String, example: Schema.String, isNeeded: Schema.Boolean }),
+        ),
+        /** What a company writes about its legal form there, or `null` if nobody asks for it. */
+        legalForm: Schema.NullOr(Schema.String),
         yearStarts: Schema.Int,
         keepsFor: Schema.Int,
         /** Whether Pakshi knows the law there. Otherwise it is what most countries ask for. */
         isKnown: Schema.Boolean,
         /** The most characters that a number can have, or `null` if nobody says so. */
         numberLength: Schema.NullOr(Schema.Int),
+        /**
+         * The site takes money in several, and a document shows its tax only in its own. Some countries
+         * want it in theirs too.
+         */
+        hasSeveralCurrencies: Schema.Boolean,
         /** Numbers that nobody uses on this site yet. */
         invoiceFormat: Schema.String,
         creditFormat: Schema.String,
@@ -184,6 +220,8 @@ export const invoices = contract("invoices", {
     }),
     save_issuer: operation({
       says: "Adds or changes who issues invoices. Documents that exist stay as they are.",
+      // After the database went back, it reads the copies of what was issued since first.
+      waits: true,
       input: {
         /** `null` for a new one. */
         id: Schema.NullOr(Schema.String),
@@ -194,8 +232,18 @@ export const invoices = contract("invoices", {
       who: settings,
       thing: "issuer",
     }),
+    confirm_numbers: operation({
+      says: "Says which numbers come next after the site was put back from a backup.",
+      input: {
+        issuers: Schema.Array(
+          Schema.Struct({ id: Schema.String, invoice: Schema.Int, credit_note: Schema.Int }),
+        ),
+      },
+      output: Schema.Void,
+      who: settings,
+    }),
     remove_issuer: operation({
-      says: "Takes away who issues invoices. Their documents stay.",
+      says: "Takes away who issues invoices. Their documents stay, and can still get a credit note.",
       input: { id: Schema.String },
       output: Schema.Void,
       who: settings,
@@ -228,6 +276,8 @@ export const invoices = contract("invoices", {
         registration: Schema.NullOr(Registration),
         /** Somebody registers it first, so the buyer can't open it yet. */
         isRegistering: Schema.Boolean,
+        /** The receipt went out without it, so the buyer got it in an email of its own. */
+        isLate: Schema.Boolean,
         /** The others about the same thing, such as its credit notes. */
         related: Schema.Array(Listed),
       }),
@@ -261,8 +311,19 @@ export const invoices = contract("invoices", {
      */
     issued: hook({
       says: "An invoice or a credit note was issued.",
-      input: { id: Schema.String, issuer: Schema.String, ...source, document: Document },
-      output: Schema.Struct({ registers: Schema.Boolean }),
+      input: {
+        id: Schema.String,
+        /** As in `issue`, so that whoever asked knows it again. */
+        once: Schema.String,
+        issuer: Schema.String,
+        ...source,
+        document: Document,
+      },
+      output: Schema.Struct({
+        registers: Schema.Boolean,
+        /** You send it to the buyer by itself, because they heard of the sale without it. */
+        sends: Schema.Boolean,
+      }),
     }),
   },
 });

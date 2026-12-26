@@ -69,7 +69,7 @@ it("is online without its payment keys, starts no payment and holds no place", a
       returnTo: "/booked",
       cameFrom: "/",
       metadata: {},
-      buyer: { name: null, email: "asha@example.com" },
+      buyer: { name: null, email: "asha@example.com", place: null },
       creates: { bookings: [{ name: "Asha" }] },
       opens: null,
       until: null,

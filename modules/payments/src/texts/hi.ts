@@ -24,6 +24,10 @@ export const hi = translation<typeof en>()({
   besideStop: "{day} को बंद करें",
   besideKeep: "दोनों रखें",
   besideMissing: "दोनों में से एक चुनें।",
+  country: "आप कहाँ हैं?",
+  regionIn: "{region} ({country})",
+  regionMissing: "चुनें कि आप कहाँ हैं। अगर आप किसी और देश में हैं, तो वह देश चुनें।",
+  regionWhy: "सिर्फ़ अगर आप उसी देश में हैं। टैक्स इसी पर निर्भर है, और यह आपके इनवॉइस पर लिखा होता है।",
   email: "ईमेल पता",
   emailHelp: "रसीद भेजने के लिए।",
   emailWrong: "ईमेल पता लिखें, जैसे asha@example.com।",
@@ -100,6 +104,14 @@ export const hi = translation<typeof en>()({
   "mail.renews": "इसका भुगतान {day} तक हो चुका है। उसके बाद {amount} {every} कटेंगे।",
   "mail.renewsByLink":
     "इसका भुगतान {day} तक हो चुका है। उससे पहले हम आपको अगले पेमेंट ({amount}) के लिए ईमेल से लिंक भेजेंगे।",
+  "mail.lateInvoice": "{title} के लिए इनवॉइस {number}",
+  "mail.lateInvoiceHeading": "आपका इनवॉइस",
+  "mail.lateInvoiceWhy":
+    'यह "{title}" का इनवॉइस है। यह आपकी रसीद के बाद आ रहा है, क्योंकि इसे हमारे खाते तैयार होने तक रुकना पड़ा।',
+  "mail.lateCredit": "{title} के लिए क्रेडिट नोट {number}",
+  "mail.lateCreditHeading": "आपका क्रेडिट नोट",
+  "mail.lateCreditWhy":
+    'यह "{title}" का क्रेडिट नोट है। यह आपके पैसे वाले ईमेल के बाद आ रहा है, क्योंकि इसे हमारे खाते तैयार होने तक रुकना पड़ा।',
   "mail.receiptHeading": "आपका भुगतान मिल गया",
   "mail.freeHeading": "यह आपका है",
   "mail.total": "कुल भुगतान",

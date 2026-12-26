@@ -19,7 +19,7 @@ import type { invoices } from "../contract/index.ts";
 import { readIssuers } from "../issuers/rows.ts";
 import { daysOfTaxYear } from "../rules/series.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { today } from "../today.ts";
+import { today, todayOf } from "../today.ts";
 import { urlOf } from "./named.ts";
 
 type Asked = InputOf<typeof invoices, "list">;
@@ -34,6 +34,7 @@ const Row = Schema.Struct({
   issued_on: Schema.String,
   issuer_name: Schema.String,
   buyer_name: Schema.String,
+  is_late: Schema.BooleanFromBit,
   currency: Schema.String,
   net: Schema.Int,
   gross: Schema.Int,
@@ -44,7 +45,7 @@ const readRow = Schema.decodeUnknownEffect(Row);
 const daysOf = Effect.fnUntraced(function* (days: Narrowed["days"]) {
   if (days !== "tax_year") return days ?? ([null, null] as const);
   const main = (yield* readIssuers).find(({ isMain }) => isMain);
-  return daysOfTaxYear(yield* today, main?.yearStarts ?? 1);
+  return daysOfTaxYear(yield* main ? todayOf(main) : today, main?.yearStarts ?? 1);
 });
 
 /** The question of the list, as SQL. */
@@ -83,6 +84,7 @@ const listed = Effect.fnUntraced(function* ({ secret, currency, ...one }: typeof
     issuedOn: one.issued_on,
     issuer: one.issuer_name,
     buyer: one.buyer_name,
+    isLate: one.is_late,
     net: wireMoney(one.net, currency),
     gross: wireMoney(one.gross, currency),
   };

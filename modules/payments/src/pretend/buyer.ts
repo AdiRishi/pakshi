@@ -61,6 +61,7 @@ const agree = Effect.fnUntraced(function* (payment: Payment, outcome: Outcome) {
     accountId: payment.accountId,
     email,
     name: null,
+    place: null,
     beside: "keep",
     language: yield* languageOf(payment, readerOf("en", {})),
   });

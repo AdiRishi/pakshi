@@ -5,6 +5,7 @@ import type { Records } from "@repo/data";
 import { type SiteDefinition } from "@repo/definition";
 import { checkProviders } from "@repo/definition/check";
 import type { Email } from "@repo/email";
+import { invoices } from "@repo/invoices/contract";
 import { calls } from "@repo/module/contract";
 import {
   answerTo,
@@ -42,8 +43,9 @@ import {
   listPayments,
   listSubscriptions,
 } from "./reading/calls.ts";
+import { sendIfLate, sendLateDocument } from "./receipts/documents.ts";
 import { paymentEmails } from "./receipts/emails.ts";
-import { sendNews } from "./receipts/news.ts";
+import { issueAgain, sendNews } from "./receipts/news.ts";
 import { refund } from "./refunding/refund.ts";
 import { sendRefund } from "./refunding/send.ts";
 import { compareTakenBack } from "./refunding/taken-back.ts";
@@ -117,6 +119,7 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
     answerTo(accounts, "erased", closeBooks),
     answerTo(accounts, "opens", whatTheyPaid),
     answerTo(accounts, "section", showBooks),
+    answerTo(invoices, "issued", sendIfLate),
   ],
   pages: Layer.mergeAll(paymentRoutes, noticeRoute),
   emails: paymentEmails,
@@ -240,6 +243,10 @@ const jobs = PaymentsJobs.toLayer(
           return sendNews(id);
         case "notice":
           return readAgain(id);
+        case "document":
+          return issueAgain(id);
+        case "late_document":
+          return sendLateDocument(id);
       }
     }),
     "payments.sweep": handle(() => sweep),

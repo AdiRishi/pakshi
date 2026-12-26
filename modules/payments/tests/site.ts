@@ -100,7 +100,7 @@ export const definition: SiteDefinition = {
 };
 
 type StartInput = PaymentsInput<"payments.start">;
-export type Sale = Partial<Omit<StartInput, "amount" | "buyer">> & {
+export type Sale = Partial<Omit<StartInput, "amount">> & {
   readonly amount?: number;
   readonly currency?: string;
   readonly email?: string;
@@ -282,6 +282,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     events,
     emails,
     failures,
+    release: opened.release,
     life,
     during,
     call: opened.asking<RpcGroup.Rpcs<typeof PaymentsCalls>>(),

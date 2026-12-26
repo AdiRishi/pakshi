@@ -255,9 +255,26 @@ Money can also go back without your code: a buyer asks their bank for it, or som
 With `tax` in `payments`, every payment gets an invoice, and money that goes back gets a credit note. The buyer finds a link to it in the receipt, with the PDF attached. You write no code for that.
 
 - **`amount` includes the tax.** A class for £45 with 20% VAT is £37.50 and £7.50.
-- **Staff write down who issues the invoices** in Studio, under Settings, Invoices: the legal name, the address, the tax number and how the numbers begin. Until somebody has, payments work as usual and their invoices wait. Studio tells staff so.
-- **All of them are in Studio** under Payments, Invoices. Staff download those of a month or a tax year as one ZIP file.
+- **Staff write down who issues the invoices** in Studio, under Settings, Invoices: the legal name, the address, the tax number and how the numbers begin. Until somebody has, payments work as usual and their invoices wait. Studio tells staff so. Each buyer who paid meanwhile gets an email with the invoice once it is issued.
+- **All of them are in Studio** under Payments, Invoices. Staff download those of a month or a tax year as one ZIP file, with a table for the accountant in it.
 - **The numbers have no gaps,** and an invoice never changes. If something was wrong, give the money back, which makes a credit note, and sell it again.
+- **A credit note says what its invoice said,** also when the business has moved or `tax` has changed since. A payment that never had an invoice gets no credit note.
+- **In India, the tax depends on the buyer's state.** If the business is there, Pakshi's payment page asks for the state, and the invoice then has IGST, or CGST and SGST. If your site knows where the buyer is, it says so and nobody is asked:
+
+  ```ts
+  await site.payments.start({
+    title: "Evening raga workshop",
+    amount: money(1180, "INR"),
+    buyer: {
+      name: "Meera Sharma",
+      email: "meera@home.example",
+      address: { country: "IN", region: "MH", city: "Pune", postcode: "411001" },
+    },
+    returnTo: "/thank-you",
+  });
+  ```
+
+- **An invoice in another currency than the country's** doesn't show the tax in the country's own one. Some countries ask for that, so talk to your accountant first.
 - **A test payment gets no invoice,** because no money moved.
 - **On your computer, the PDF is a page with one sentence.** Open the link in the email to see how the invoice looks.
 

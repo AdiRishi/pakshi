@@ -23,7 +23,7 @@ const filesOfGuide: Plugin = {
   },
 };
 
-const engine = workerTests();
+const engine = workerTests({ miniflare: { r2Buckets: ["FILES"] } });
 
 export default defineConfig({
   test: {

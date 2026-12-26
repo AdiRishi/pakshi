@@ -4,12 +4,13 @@ Makes invoices and credit notes with consecutive numbers, for the shop and for p
 
 ## How it works
 
-- **A document is frozen.** `issue` writes everything that it says into `content`, also the name and the address of the seller. A trigger refuses any change. A mistake is corrected with a credit note and a new invoice.
+- **A document is frozen.** `issue` writes everything that it says into `content`: the seller, the buyer, the amounts, and also each word, such as the title and the names of the taxes. So a later version can move things on the page, and no document reads differently. A trigger refuses any change. A mistake is corrected with a credit note and a new invoice.
 - **Numbers have no gaps.** `takeNumber` counts up in the transaction of whoever asks, so a sale that fails gives its number back. The tax year is a part of what stands before the number, so a new year begins a new series.
 - **`once` names a document.** A job that runs twice gets the first one again.
-- **Some have to wait.** `issue` answers `null` while nobody has said who issues, or while copies are read back after a restore. The request stays in `invoices_owed`, and `catchUp` issues all of them in their order.
-- **A credit note never takes back more than the invoices say.** The shop keeps books of its lines and names them. A seller without such books, as payments is, only says how much money goes back, and `linesGoingBack` works out the tax.
-- **The bucket has a copy.** `keep` puts the document and its PDF into `invoices/`, with the time of issue at the beginning of the name. After a restore, `readBack` lists what came later and saves it again, before any new number is given.
+- **Some have to wait.** `issue` answers `null` while nobody has said who issues, while copies are read back after a restore, or until staff have said which number comes next. The request stays in `invoices_owed`, and `catchUp` issues all of them in their order.
+- **A credit note never takes back more than the invoices say.** The shop keeps books of its lines and names them. A seller without such books, as payments is, only says how much money goes back, and `linesGoingBack` works out the tax. The seller, the tax number and the place come from the invoice.
+- **A number only goes up.** Staff can leave some out, and the activity log says who did.
+- **The bucket has a copy.** `keep` puts the document and its PDF into `invoices/`, with the time of issue at the beginning of the name. After a rewind, `readBack` lists what came later and saves it again, before any new number is given. A backup that goes into a new site gets an empty bucket, which has a name of its own in `invoices/bucket`. Then nobody can know the numbers that buyers got since, and staff confirm the next one.
 
 ## The page and the PDF
 

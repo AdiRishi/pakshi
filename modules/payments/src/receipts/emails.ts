@@ -259,6 +259,50 @@ export const disputedEmail = defineEmail({
   ...moneyBack("mail.takenBack"),
 });
 
+interface LateDocument {
+  readonly title: string;
+  readonly document: Issued;
+}
+/** The two emails with a document that had to wait. The link is there also if nobody could print it. */
+const lateDocument = (kind: Issued["kind"], number: string) =>
+  ({
+    labels: { ...labels, number: forStaff.said("value.number") },
+    write: ({ title, document }: LateDocument, reader: Reader) => ({
+      values: { title, number: document.number },
+      parts: documentLink(document, reader),
+    }),
+    example: Effect.map(example, ({ title, link }): LateDocument => ({
+      title,
+      document: { kind, number, url: link },
+    })),
+  }) as const;
+
+export const lateInvoiceEmail = defineEmail({
+  id: "payments.late_invoice",
+  title: forStaff.said("email.late_invoice"),
+  when: forStaff.said("email.late_invoiceWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.lateInvoice",
+    heading: "mail.lateInvoiceHeading",
+    opening: "mail.lateInvoiceWhy",
+  },
+  ...lateDocument("invoice", "INV-0001"),
+});
+
+export const lateCreditNoteEmail = defineEmail({
+  id: "payments.late_credit_note",
+  title: forStaff.said("email.late_credit"),
+  when: forStaff.said("email.late_creditWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.lateCredit",
+    heading: "mail.lateCreditHeading",
+    opening: "mail.lateCreditWhy",
+  },
+  ...lateDocument("credit_note", "CN-0001"),
+});
+
 /** The money came for something that is gone. */
 export const lateEmail = defineEmail({
   id: "payments.late",
@@ -382,7 +426,9 @@ export const paymentEmails = [
   paidEmail,
   freeEmail,
   startsLaterEmail,
+  lateInvoiceEmail,
   backEmail,
+  lateCreditNoteEmail,
   disputedEmail,
   lateEmail,
   failedEmail,

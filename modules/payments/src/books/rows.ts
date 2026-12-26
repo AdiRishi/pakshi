@@ -1,3 +1,4 @@
+import { PlaceSchema } from "@repo/addresses/schema";
 import * as Schema from "effect/Schema";
 
 import { Amount, Method } from "../provider/values.ts";
@@ -134,6 +135,8 @@ export const Payment = Schema.Struct({
   once: Text,
   buyerName: Text,
   buyerEmail: Text,
+  /** For the tax and the invoice. It can be a country and a region alone. */
+  buyerPlace: Schema.NullOr(json(PlaceSchema)),
   accountId: Text,
   guest: Text,
   metadata: json(Metadata),
@@ -173,6 +176,8 @@ export const Subscription = Schema.Struct({
   madeRecord: Bit,
   buyerName: Text,
   buyerEmail: Text,
+  /** For the tax and the invoice. It can be a country and a region alone. */
+  buyerPlace: Schema.NullOr(json(PlaceSchema)),
   accountId: Text,
   guest: Text,
   metadata: json(Metadata),

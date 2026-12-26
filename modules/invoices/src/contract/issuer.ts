@@ -20,6 +20,8 @@ export const Collects = Schema.Struct({
 /** Who issues documents: one tax registration of the business. */
 export const IssuerForm = Schema.Struct({
   ...Seller.fields,
+  /** Such as "Asia/Kolkata". It says which day it is for this business. */
+  timeZone: Schema.String,
   /** The month in which the tax year begins, from 1 to 12. */
   yearStarts: Schema.Int,
   /** What stands before the numbers, such as "RJ/{year}/I". `{year}` becomes the tax year. */

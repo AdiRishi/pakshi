@@ -1,15 +1,24 @@
-import { dayOf } from "@repo/definition/values";
+import { Email } from "@repo/email";
 import { invoices } from "@repo/invoices/contract";
 import { documentLine, type TaxEntry } from "@repo/invoices/rules";
-import { ask, Call, Database } from "@repo/module/runtime";
+import type { InputOf } from "@repo/module/contract";
+import { ask, Call, Database, readerFor, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
+import { actAt } from "../jobs.ts";
 import { isTestAccount } from "../provider-tools/account.ts";
+import { personOf } from "../starting/people.ts";
+import { lateCreditNoteEmail, lateInvoiceEmail } from "./emails.ts";
 
 const million = 1_000_000;
+/** What invoices know a payment by, beside its ID. */
+const source = "payments";
+
+type JustIssued = NonNullable<(typeof invoices)["hooks"]>["issued"]["input"]["Type"];
 
 /** What the site says about its tax. Every price includes it. */
 interface Tax {
@@ -53,34 +62,128 @@ const isTest = Effect.fnUntraced(function* ({ paidBy }: Payment) {
   return attempt !== null && isTestAccount(attempt.account);
 });
 
-/**
- * The invoice of a payment that arrived, or the credit note for what went back of one. `null` for a
- * site without a tax, for an order of the shop, and while a document waits for its number. It can run
- * any number of times for the same `news`.
- */
-export const documentFor = Effect.fnUntraced(function* (
+/** An email address stands for a buyer only if nobody knows their name. */
+const buyerOf = Effect.fnUntraced(function* ({
+  buyerName,
+  buyerEmail,
+  buyerPlace: place,
+  accountId,
+}: Payment) {
+  const person = accountId === null ? null : yield* personOf(accountId);
+  return { name: buyerName ?? person?.name ?? buyerEmail ?? "", place, taxNumber: null };
+});
+
+const issue = Effect.fnUntraced(function* (
   payment: Payment,
-  { news, back }: { readonly news: string; readonly back: number | null },
+  document: Pick<InputOf<typeof invoices, "issue">, "once" | "kind" | "suppliedAt" | "lines">,
 ) {
-  const { payments, timeZone } = (yield* Call).release.definition;
-  const { amount, currency, language, goods, buyerName, buyerEmail, paidAt } = payment;
-  if (!payments?.tax || goods !== null || amount === 0 || (yield* isTest(payment))) return null;
-  const once = `payments:${back === null ? payment.id : news}`;
-  const suppliedAt = back === null ? paidAt : null;
+  const { id: sourceId, currency, language, buyerPlace } = payment;
+  // Elsewhere the law takes the place of the seller for what is sold here, wherever the buyer is.
+  const isAsked = (yield* ask(invoices, "needs_place", {})) !== null;
+  const { country, region } = buyerPlace ?? { country: "", region: "" };
   const issuing = ask(invoices, "issue", {
-    once,
-    kind: back === null ? "invoice" : "credit_note",
-    source: "payments",
-    sourceId: payment.id,
+    ...document,
+    source,
+    sourceId,
     issuer: null,
     currency,
     language,
-    buyer: { name: buyerName ?? buyerEmail ?? "", place: null, taxNumber: null },
-    // Nobody asks a buyer for an address here, and then the law takes that of the seller.
-    place: null,
-    suppliedOn: dayOf(suppliedAt ?? (yield* Clock.currentTimeMillis), timeZone),
-    lines: back === null ? [lineOf(payment, payments.tax)] : { back },
+    buyer: yield* buyerOf(payment),
+    place: isAsked && country ? { country, region } : null,
   });
   yield* (yield* Database).transaction(issuing);
-  return yield* ask(invoices, "attach", { once });
+  return yield* ask(invoices, "attach", { once: document.once });
+});
+
+const invoiceName = (payment: string) => `${source}:${payment}`;
+const creditNoteName = (news: string) => `${source}:${news}`;
+
+/**
+ * The invoice of a payment that arrived. `null` for a site without a tax, for an order of the shop, and
+ * while it waits for its number. It can run any number of times.
+ */
+export const invoiceFor = Effect.fnUntraced(function* (payment: Payment) {
+  const { payments } = (yield* Call).release.definition;
+  const { id, goods, amount, paidAt } = payment;
+  if (!payments?.tax || goods !== null || amount === 0 || (yield* isTest(payment))) return null;
+  return yield* issue(payment, {
+    once: invoiceName(id),
+    kind: "invoice",
+    suppliedAt: paidAt ?? (yield* Clock.currentTimeMillis),
+    lines: [lineOf(payment, payments.tax)],
+  });
+});
+
+/**
+ * The credit note for what went back of a payment, as `news` tells it. Its invoice decides whether
+ * there is one, and never what the site says about its tax today. `null` without an invoice.
+ */
+export const creditNoteFor = Effect.fnUntraced(function* (
+  payment: Payment,
+  { news, back }: { readonly news: string; readonly back: number },
+) {
+  // Whoever sold the goods writes their documents.
+  if (payment.goods !== null) return null;
+  const { sql } = yield* Books;
+  const [first] = yield* sql`SELECT 1 FROM payments_news
+    WHERE payment_id = ${payment.id} AND what = 'paid' AND told_at IS NULL`;
+  // Nobody has told of the payment itself yet, so its invoice comes first.
+  if (first) yield* invoiceFor(payment);
+  return yield* issue(payment, {
+    once: creditNoteName(news),
+    kind: "credit_note",
+    suppliedAt: yield* Clock.currentTimeMillis,
+    lines: { back },
+  });
+});
+
+const readTold = rowsOf(
+  Schema.Struct({ id: Schema.String, payment: Schema.String, told_at: Schema.NullOr(Schema.Int) }),
+);
+
+/**
+ * A document can have its number after the email that should have brought it. Then the buyer gets it in
+ * an email of its own.
+ */
+export const sendIfLate = Effect.fnUntraced(function* ({
+  once,
+  source: from,
+  sourceId,
+  document,
+}: JustIssued) {
+  const nothing = { registers: false, sends: false };
+  if (from !== source) return nothing;
+  const { sql, payments } = yield* Books;
+  const [news] = yield* readTold(
+    document.kind === "invoice"
+      ? sql`SELECT id, payment_id AS payment, told_at FROM payments_news
+          WHERE payment_id = ${sourceId} AND what = 'paid'`
+      : sql`SELECT id, payment_id AS payment, told_at FROM payments_news
+          WHERE id = ${once.slice(creditNoteName("").length)}`,
+  );
+  const payment = yield* payments.one(sourceId);
+  // One that is forgotten was told long ago.
+  if ((news && news.told_at === null) || payment?.buyerEmail == null) return nothing;
+  yield* yield* actAt("late_document", once);
+  return { registers: false, sends: true };
+});
+
+/** Sends the buyer a document that came after its receipt. */
+export const sendLateDocument = Effect.fnUntraced(function* (once: string) {
+  const found = yield* ask(invoices, "attach", { once });
+  if (!found) return yield* Effect.die(new Error(`${once} has no document.`));
+  const { sourceId } = yield* ask(invoices, "get", { id: found.id });
+  const payment = yield* (yield* Books).payments.one(sourceId);
+  if (payment?.buyerEmail == null) return;
+  yield* (yield* Email).tell(
+    found.kind === "invoice" ? lateInvoiceEmail : lateCreditNoteEmail,
+    { title: payment.title, document: found },
+    {
+      to: payment.buyerEmail,
+      reader: yield* readerFor(payment.language),
+      once: `${source}:late:${once}`,
+      secret: false,
+      attachments: found.file ? [found.file] : [],
+    },
+  );
 });

@@ -1,9 +1,11 @@
 import { countries } from "@repo/addresses/world";
+import { readerOf } from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
-import { Call, readerFor, staffRefusal } from "@repo/module/runtime";
+import { Call, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Document, invoices, Kind } from "../contract/index.ts";
+import { isTimeZone } from "../issuers/check.ts";
 import { tidy } from "../issuers/operations.ts";
 import { prefixFor } from "../issuers/series.ts";
 import { documentLine, totalsOf } from "../rules/documents.ts";
@@ -11,8 +13,9 @@ import { inRegion } from "../rules/regions.ts";
 import { numberOf } from "../rules/series.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { today } from "../today.ts";
+import { todayOf } from "../today.ts";
 import { drawPage } from "./page.ts";
+import { writeDocument } from "./write.ts";
 
 const hundred = 10_000;
 
@@ -22,13 +25,15 @@ export const previewIssuer = Effect.fnUntraced(function* ({
   next,
 }: InputOf<typeof invoices, "preview">) {
   const { languages, payments } = (yield* Call).release.definition;
-  const issuer = tidy(form);
+  const written = tidy(form);
+  const { timeZone: ofSite } = (yield* Call).release.definition;
+  const issuer = { ...written, timeZone: isTimeZone(written.timeZone) ? written.timeZone : ofSite };
   const { place } = issuer;
   if (!countries.includes(place.country))
     return yield* staffRefusal("invalid", forStaff.said("issuer.country"), { fields: ["place"] });
   const [language] = languages;
-  const say = forVisitors.in(yield* readerFor(language));
-  const day = yield* today;
+  const say = forVisitors.in(readerOf(language, {}));
+  const day = yield* todayOf(issuer);
   const tax = payments?.tax;
   const ppm = Math.round((tax?.percent ?? 0) * 10_000);
   const line = documentLine(
@@ -64,6 +69,7 @@ export const previewIssuer = Effect.fnUntraced(function* ({
     language,
     seller: {
       legalName: issuer.legalName || say("example.seller"),
+      legalForm: issuer.legalForm,
       place,
       taxNumberName: issuer.taxNumberName,
       taxNumber: issuer.taxNumber,
@@ -76,5 +82,9 @@ export const previewIssuer = Effect.fnUntraced(function* ({
     lines,
     ...totalsOf(lines),
   };
-  return { html: yield* drawPage(document, null), invoice, credit_note: numberFor("credit_note") };
+  return {
+    html: drawPage(writeDocument(document), null),
+    invoice,
+    credit_note: numberFor("credit_note"),
+  };
 });

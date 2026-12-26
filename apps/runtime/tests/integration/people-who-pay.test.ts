@@ -40,7 +40,7 @@ async function startPlace(more: { readonly [key: string]: Json }, session?: stri
     amount: { $money: [1000, "GBP"] },
     returnTo: "/thanks",
     cameFrom: "/",
-    buyer: { name: null, email: null },
+    buyer: { name: null, email: null, place: null },
     metadata: {},
     creates: null,
     opens: null,

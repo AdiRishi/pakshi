@@ -1,30 +1,44 @@
 import type { InputOf } from "@repo/module/contract";
-import { Database, Jobs, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, isOneOf, Jobs, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { invoices, Issuer, IssuerForm, Kind } from "../contract/index.ts";
 import { catchUpJob } from "../jobs.ts";
+import { readBack } from "../keeping/read-back.ts";
+import { asksForNumbers, isConfirmed } from "../keeping/restores.ts";
 import { isKnown, rulesOf } from "../rules/countries.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { today } from "../today.ts";
-import { checkIssuer } from "./check.ts";
-import { readIssuers, writeIssuer } from "./rows.ts";
+import { todayOf } from "../today.ts";
+import { checkIssuer, checkNumbers, kinds } from "./check.ts";
+import { readFormerIssuers, readIssuers, writeIssuer } from "./rows.ts";
 import { nextNumber, prefixFor } from "./series.ts";
 
 type Input<Name extends keyof (typeof invoices)["operations"]> = InputOf<typeof invoices, Name>;
 
 const Waiting = Schema.Struct({ waiting: Schema.Int });
 
-export const readNext = Effect.gen(function* () {
-  const day = yield* today;
-  return yield* Effect.forEach(yield* readIssuers, (issuer) =>
-    Effect.all({
-      invoice: nextNumber(issuer, "invoice", day),
-      credit_note: nextNumber(issuer, "credit_note", day),
-    }).pipe(Effect.map((next) => ({ ...issuer, next }))),
-  );
+const withNext = Effect.fnUntraced(function* (issuer: Issuer) {
+  const day = yield* todayOf(issuer);
+  const next = {
+    invoice: yield* nextNumber(issuer, "invoice", day),
+    credit_note: yield* nextNumber(issuer, "credit_note", day),
+  };
+  return { ...issuer, next };
+});
+
+/** Who issues documents, each with the numbers that come next. */
+export const readNext = Effect.flatMap(readIssuers, Effect.forEach(withNext));
+
+/** After the site was put into another place, also for those who only issue credit notes. */
+const readToConfirm = Effect.gen(function* () {
+  if (!(yield* asksForNumbers)) return [];
+  const former = yield* Effect.forEach(yield* readFormerIssuers, withNext);
+  return [
+    ...(yield* readNext),
+    ...former.filter(({ next }) => next.invoice.hasBegun || next.credit_note.hasBegun),
+  ].map(({ id, legalName, next }) => ({ id, legalName, next }));
 });
 
 export const listIssuers = Effect.gen(function* () {
@@ -34,11 +48,16 @@ export const listIssuers = Effect.gen(function* () {
     Result: Waiting,
     execute: () => sql`SELECT count(*) AS waiting FROM invoices_owed`,
   });
-  return { issuers: yield* readNext, waiting: (yield* Effect.orDie(count())).waiting };
+  return {
+    issuers: yield* readNext,
+    waiting: (yield* Effect.orDie(count())).waiting,
+    toConfirm: yield* readToConfirm,
+  };
 });
 
 export const aboutCountry = Effect.fnUntraced(function* ({ country }: Input<"country">) {
-  const { taxNumber, otherNumbers, yearStarts, keepsFor, number } = rulesOf(country);
+  const { taxNumber, otherNumbers, legalForm, yearStarts, keepsFor, number } = rulesOf(country);
+  const { payments } = (yield* Call).release.definition;
   const formats = (yield* readIssuers).flatMap((one) => [one.invoiceFormat, one.creditFormat]);
   const unused = (letters: string) => {
     for (let count = 1; ; count += 1) {
@@ -47,12 +66,22 @@ export const aboutCountry = Effect.fnUntraced(function* ({ country }: Input<"cou
     }
   };
   return {
-    taxNumber: { name: taxNumber.name, example: taxNumber.example },
-    otherNumbers,
+    taxNumber: {
+      name: taxNumber.name,
+      example: taxNumber.example,
+      isNeeded: taxNumber.isNeeded === true && payments?.tax !== undefined,
+    },
+    otherNumbers: otherNumbers.map(({ name, example, isNeeded = false }) => ({
+      name,
+      example,
+      isNeeded,
+    })),
+    legalForm: legalForm?.example ?? null,
     yearStarts,
     keepsFor,
     isKnown: isKnown(country),
     numberLength: number?.length ?? null,
+    hasSeveralCurrencies: Object.keys(payments?.currencies ?? {}).length > 1,
     invoiceFormat: unused("INV"),
     creditFormat: unused("CN"),
   };
@@ -61,6 +90,7 @@ export const aboutCountry = Effect.fnUntraced(function* ({ country }: Input<"cou
 export const tidy = ({ collects, otherNumbers, ...form }: IssuerForm): IssuerForm => ({
   ...form,
   legalName: form.legalName.trim(),
+  legalForm: form.legalForm.trim(),
   taxNumberName: form.taxNumberName.trim(),
   taxNumber: form.taxNumber.trim(),
   footer: form.footer.trim(),
@@ -81,25 +111,53 @@ const findIssuer = Effect.fnUntraced(function* (id: string) {
   return { issuer, others: all.filter((one) => one.id !== id) };
 });
 
-/** Goes on with the numbers of another program, before Pakshi has issued one of them. */
-const beginAt = Effect.fnUntraced(function* (issuer: Issuer, kind: Kind, next: number | null) {
-  if (next === null) return;
+/** Goes on with a higher number. Buyers have the ones below it, so there is no way back. */
+const goOnAt = Effect.fnUntraced(function* (issuer: Issuer, kind: Kind, wanted: number | null) {
   const { sql } = yield* Database;
-  const day = yield* today;
+  const day = yield* todayOf(issuer);
   const now = yield* nextNumber(issuer, kind, day);
+  const next = wanted ?? now.count;
+  yield* checkNumbers(issuer, kind, next);
   if (next === now.count) return;
-  if (now.hasBegun) return yield* staffRefusal("condition", forStaff.said("issuer.hasBegun"));
   if (next < 1) return yield* staffRefusal("out_of_range", forStaff.said("issuer.fromOne"));
+  if (now.hasBegun && next < now.count)
+    return yield* staffRefusal(
+      "condition",
+      forStaff.said("issuer.onlyHigher", { number: now.number }),
+    );
   yield* sql`INSERT INTO invoices_series (issuer_id, kind, prefix, next)
     VALUES (${issuer.id}, ${kind}, ${prefixFor(issuer, kind, day)}, ${next})
     ON CONFLICT DO UPDATE SET next = excluded.next`;
 });
 
-export const saveIssuer = Effect.fnUntraced(function* ({
-  id,
-  issuer: form,
-  next,
-}: Input<"save_issuer">) {
+const Issued = Schema.Struct({ id: Schema.String });
+
+/**
+ * The same business as it issued documents before, if staff write it down again: after they took it
+ * away, or after the database went back to before it was there. So its numbers go on.
+ */
+const findFormer = Effect.fnUntraced(function* (
+  { legalName, taxNumber }: IssuerForm,
+  others: readonly Issuer[],
+) {
+  const { sql } = yield* Database;
+  const read = SqlSchema.findAll({
+    Request: Schema.Void,
+    Result: Issued,
+    execute: () => sql`SELECT issuer_id AS id FROM invoices_documents
+      WHERE issuer_name = ${legalName}
+        AND content ->> '$.document.seller.taxNumber' = ${taxNumber}
+        AND NOT ${isOneOf(
+          sql,
+          "issuer_id",
+          others.map(({ id }) => id),
+        )}
+      ORDER BY issued_at DESC LIMIT 1`,
+  });
+  return (yield* read())[0]?.id;
+});
+
+const save = Effect.fnUntraced(function* ({ id, issuer: form, next }: Input<"save_issuer">) {
   const found = id === null ? null : yield* findIssuer(id);
   const others = found ? found.others : yield* readIssuers;
   const isMain = form.isMain || others.length === 0;
@@ -108,18 +166,56 @@ export const saveIssuer = Effect.fnUntraced(function* ({
     return yield* staffRefusal("condition", forStaff.said("issuer.needsMain"), {
       fields: ["isMain"],
     });
-  const issuer: Issuer = { ...tidy(form), id: id ?? crypto.randomUUID(), isMain };
+  const written = tidy(form);
+  const issuer: Issuer = {
+    ...written,
+    id: id ?? (yield* findFormer(written, others)) ?? crypto.randomUUID(),
+    isMain,
+  };
   yield* checkIssuer(issuer, others);
   yield* writeIssuer(issuer);
-  yield* beginAt(issuer, "invoice", next.invoice);
-  yield* beginAt(issuer, "credit_note", next.credit_note);
+  yield* goOnAt(issuer, "invoice", next.invoice);
+  yield* goOnAt(issuer, "credit_note", next.credit_note);
   yield* yield* (yield* Jobs).save(catchUpJob, {}, { key: "all" });
   return { id: issuer.id };
+}, transaction);
+
+/**
+ * Saves who issues documents. After the database went back, the copies in the bucket say first which
+ * numbers buyers have already.
+ */
+export const saveIssuer = Effect.fnUntraced(function* (asked: Input<"save_issuer">) {
+  yield* readBack.pipe(
+    Effect.catchTag("BucketDown", () =>
+      staffRefusal("condition", forStaff.said("issuer.readingBack")),
+    ),
+  );
+  return yield* save(asked);
+});
+
+/** Documents that wait are issued from the numbers that staff say. */
+export const confirmNumbers = Effect.fnUntraced(function* (asked: Input<"confirm_numbers">) {
+  const all = [...(yield* readIssuers), ...(yield* readFormerIssuers)];
+  for (const { id, ...next } of asked.issuers) {
+    const issuer = all.find((one) => one.id === id);
+    if (!issuer) return yield* gone;
+    for (const kind of kinds) yield* goOnAt(issuer, kind, next[kind]);
+  }
+  yield* isConfirmed;
+  yield* yield* (yield* Jobs).save(catchUpJob, {}, { key: "all" });
 });
 
 export const removeIssuer = Effect.fnUntraced(function* ({ id }: Input<"remove_issuer">) {
   const { issuer, others } = yield* findIssuer(id);
   if (issuer.isMain && others.length)
     return yield* staffRefusal("condition", forStaff.said("issuer.needsMain"));
-  yield* (yield* Database).sql`DELETE FROM invoices_issuers WHERE id = ${id}`;
+  yield* (yield* Database).sql`UPDATE invoices_issuers SET is_removed = 1, is_main = 0
+    WHERE id = ${id}`;
+});
+
+/** Where the main issuer is, if a tax there depends on where the buyer is. */
+export const needsPlace = Effect.gen(function* () {
+  const main = (yield* readIssuers).find(({ isMain }) => isMain);
+  if (!main || rulesOf(main.place.country).byRegion === null) return null;
+  return { country: main.place.country };
 });

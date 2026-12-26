@@ -16,9 +16,20 @@ export interface CountryRules {
     readonly name: string;
     readonly example: string | null;
     readonly pattern?: RegExp;
+    /** Nobody without the number may charge the tax. */
+    readonly isNeeded?: true;
+    /** The region that a number belongs to, if it says so. */
+    readonly regionOf?: (number: string) => string | undefined;
   };
   /** What else the law wants to stand beside it, such as the number of the company. */
-  readonly otherNumbers: readonly { readonly name: string; readonly example: string }[];
+  readonly otherNumbers: readonly {
+    readonly name: string;
+    readonly example: string;
+    /** Every business there has one. */
+    readonly isNeeded?: true;
+  }[];
+  /** What a company has to say of itself in one line, such as its legal form and its capital. */
+  readonly legalForm: { readonly example: string } | null;
   /** The month in which the tax year starts, for the series of numbers. */
   readonly yearStarts: number;
   /** How many years the business has to keep a document, at least. */
@@ -33,18 +44,63 @@ export interface CountryRules {
   readonly paper: "A4" | "letter";
   /**
    * A tax that has other names on a document: two equal parts where the buyer is in the region of the
-   * issuer, and one elsewhere. For a seller that only knows the whole rate.
+   * issuer, and one elsewhere. So a seller has to know the region of its buyer. This is for one that
+   * only knows the whole rate, whatever it calls the tax.
    */
   readonly byRegion: {
-    readonly name: string;
-    readonly inside: readonly [string, string];
+    readonly inside: (region: string) => readonly [string, string];
     readonly outside: string;
   } | null;
 }
 
+/** The first two digits of a GSTIN, with the state that they stand for. */
+const statesOfIndia = new Map([
+  ["01", "JK"],
+  ["02", "HP"],
+  ["03", "PB"],
+  ["04", "CH"],
+  ["05", "UK"],
+  ["06", "HR"],
+  ["07", "DL"],
+  ["08", "RJ"],
+  ["09", "UP"],
+  ["10", "BR"],
+  ["11", "SK"],
+  ["12", "AR"],
+  ["13", "NL"],
+  ["14", "MN"],
+  ["15", "MZ"],
+  ["16", "TR"],
+  ["17", "ML"],
+  ["18", "AS"],
+  ["19", "WB"],
+  ["20", "JH"],
+  ["21", "OD"],
+  ["22", "CG"],
+  ["23", "MP"],
+  ["24", "GJ"],
+  ["25", "DH"],
+  ["26", "DH"],
+  ["27", "MH"],
+  ["28", "AP"],
+  ["29", "KA"],
+  ["30", "GA"],
+  ["31", "LD"],
+  ["32", "KL"],
+  ["33", "TN"],
+  ["34", "PY"],
+  ["35", "AN"],
+  ["36", "TS"],
+  ["37", "AP"],
+  ["38", "LA"],
+]);
+/** Union territories without an assembly of their own, where the tax of the state has another name. */
+const withoutAssembly = ["AN", "CH", "DH", "LA", "LD"];
+
 const usual: CountryRules = {
   taxNumber: { name: "VAT", example: null },
   otherNumbers: [],
+  legalForm: null,
   yearStarts: 1,
   keepsFor: 10,
   titles: { invoice: "invoice", credit_note: "credit_note" },
@@ -63,13 +119,19 @@ const known = {
       name: "GSTIN",
       example: "08AAPFR1234C1Z5",
       pattern: /^\d{2}[A-Z]{5}\d{4}[A-Z][\dA-Z]Z[\dA-Z]$/u,
+      // Section 32 of the Act: whoever isn't registered must not collect the tax.
+      isNeeded: true,
+      regionOf: (number: string) => statesOfIndia.get(number.slice(0, 2)),
     },
     yearStarts: 4,
     keepsFor: 8,
     titles: { invoice: "tax_invoice", credit_note: "credit_note" },
     titleInEnglish: true,
     onExport: "why.exportUnderBond",
-    byRegion: { name: "GST", inside: ["CGST", "SGST"], outside: "IGST" },
+    byRegion: {
+      inside: (region: string) => ["CGST", withoutAssembly.includes(region) ? "UTGST" : "SGST"],
+      outside: "IGST",
+    },
     number: { length: 16, letters: /^[\dA-Za-z/-]*$/u },
   },
   // Section 20 of the VAT Act: "VAT INVOICE" in a prominent place, kept for at least five years.
@@ -93,6 +155,13 @@ const known = {
     yearStarts: 4,
     keepsFor: 6,
     titles: { invoice: "vat_invoice", credit_note: "credit_note" },
+  },
+  // Ten years from the end of the business year, so eleven from the day of issue are on the safe side.
+  FR: {
+    taxNumber: { name: "N° TVA", example: "FR40123456824" },
+    otherNumbers: [{ name: "SIREN", example: "123 456 824", isNeeded: true }],
+    legalForm: { example: "SAS au capital de 10 000 €" },
+    keepsFor: 11,
   },
   US: {
     taxNumber: { name: "Tax ID", example: "12-3456789" },

@@ -171,7 +171,7 @@ it("has one address for a bill, for as long as its record is there", async () =>
       amount: money(amount),
       returnTo: "/stay",
       cameFrom: "/",
-      buyer: { name: null, email: to ?? null },
+      buyer: { name: null, email: to ?? null, place: null },
       metadata: {},
       creates: null,
       opens: null,

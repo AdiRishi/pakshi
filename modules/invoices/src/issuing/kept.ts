@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Document } from "../contract/document.ts";
+import { Written } from "../page/written.ts";
 
 /**
  * All that is known about a document since it was issued. The database and the bucket both have it, so
@@ -24,6 +25,7 @@ export const Kept = Schema.Struct({
   /** The first day on which it may be deleted. */
   keepUntil: Schema.String,
   document: Document,
+  written: Written,
 });
 export type Kept = typeof Kept.Type;
 
@@ -34,6 +36,7 @@ const write = Schema.encodeSync(KeptText);
 export const saveKept = Effect.fnUntraced(function* (
   kept: Kept,
   more: {
+    readonly is_late: 0 | 1;
     readonly registering: 0 | 1;
     readonly registration: string | null;
     readonly copy_bytes: number | null;
