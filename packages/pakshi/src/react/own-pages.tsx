@@ -1,3 +1,4 @@
+import { signInPage } from "@repo/definition/wire";
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
@@ -24,8 +25,7 @@ export function SignIn(props: OwnPageProps): ReactNode {
     select: ({ searchStr }) => new URLSearchParams(searchStr).get("returnTo"),
   });
   const returnTo = asked ?? before;
-  const src =
-    returnTo === null ? "/pakshi/sign-in" : `/pakshi/sign-in?${new URLSearchParams({ returnTo })}`;
+  const src = returnTo === null ? signInPage : `${signInPage}?${new URLSearchParams({ returnTo })}`;
   return <PageFrame {...props} src={src} title="Sign in" room="17rem" />;
 }
 

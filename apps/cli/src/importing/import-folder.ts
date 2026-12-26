@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 
 import type { Outcomes } from "@repo/data/contract/importing";
 import { createStaffClient, type StaffClient } from "@repo/staff-client";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Semaphore from "effect/Semaphore";
 
@@ -134,7 +135,7 @@ export const importFolder = Effect.fn("importFolder")(function* (
 ) {
   const staff = createStaffClient({ send });
   const opened = yield* ask(() => staff.call("import.open", { collection }));
-  const target: Target = { ...opened, collection };
+  const target: Target = { ...opened, collection, now: yield* Clock.currentTimeMillis };
   const { entries, mistakes } = yield* readEntries(folder, target);
   yield* report(`Checking ${count(entries.length)}`);
   const files = yield* lookAtFiles(folder, target, entries);

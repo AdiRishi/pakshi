@@ -3,7 +3,7 @@ import {
   BuildManifest,
   describeLeftBehind,
   packBuild,
-  Progress,
+  report,
   secretWarnings,
   type SiteBuild,
 } from "@repo/deploy";
@@ -15,6 +15,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Schema from "effect/Schema";
 
 import { confirmLeftBehind } from "../confirm.ts";
+import { describeDeployed, describeSteps } from "../describe-deployment.ts";
 import type { Answer } from "../output.ts";
 import { describeMissingKeys } from "./missing-keys.ts";
 import type { CloudProject } from "./site.ts";
@@ -42,9 +43,7 @@ export const upload = Effect.fnUntraced(function* (
   const offer = cloud.project.offer({ params, payload: { manifest } });
   const { build, missing } = yield* offer;
   if (!missing.length) return build;
-  yield* (yield* Progress)(
-    missing.length === 1 ? "Uploading a file" : `Uploading ${missing.length} files`,
-  );
+  yield* report(missing.length === 1 ? "Uploading a file" : `Uploading ${missing.length} files`);
   yield* Effect.forEach(
     missing,
     ({ hash, url, headers }) =>
@@ -131,7 +130,7 @@ export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
   yield* confirmLeftBehind(given, name, describeLeftBehind(leftBehind));
   const started = yield* Clock.currentTimeMillis;
   const build = yield* upload(project, site);
-  yield* (yield* Progress)("Saving the source");
+  yield* report("Saving the source");
   const source = yield* saveSource(project, build);
   const { commit } = source;
   yield* cloud.project.deploy({ params, payload: { build, ...(commit !== null && { commit }) } });
@@ -139,11 +138,10 @@ export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
   const seconds = ((yield* Clock.currentTimeMillis) - started) / 1000;
   const { texts, data } = yield* describeLive(project, before, after, release);
   const { short, texts: about } = describeSource(source, { name, isFirst: before.live === null });
-  const text = data.changed
-    ? `Release ${release} is live at ${after.address} after ${seconds.toFixed(1)} seconds. ${short}`
-    : `Nothing has changed. Release ${release} of ${name} is live at ${after.address}. ${short}`;
+  const { address, changed } = data;
+  const text = describeDeployed({ name, release, address, changed, seconds });
   return {
-    text: [text, ...texts, ...about].join("\n\n"),
+    text: [`${text} ${short}`, ...texts, ...about].join("\n\n"),
     data: { ...data, seconds, commit, sourceProblem: source.problem },
   } satisfies Answer;
 });
@@ -162,9 +160,7 @@ export const planOnCloud = Effect.fnUntraced(function* <E, R>(
   });
   const warnings = secretWarnings({ required, payments });
   const left = describeLeftBehind(leftBehind);
-  const text = steps.length
-    ? `A deployment of ${name} would:\n${steps.map((step) => `- ${step}`).join("\n")}`
-    : `Release ${live} of ${name} is live, and a deployment would change nothing.`;
+  const text = describeSteps(name, steps, live);
   return {
     text: [text, ...(left === null ? [] : [left]), ...warnings].join("\n\n"),
     data: {

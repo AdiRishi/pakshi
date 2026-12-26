@@ -1,3 +1,4 @@
+import { signInPage } from "@repo/definition/wire";
 import {
   button,
   form as formTo,
@@ -25,10 +26,10 @@ import {
 import { continueAs } from "../sign-in/proof.ts";
 import { forVisitors } from "../texts/index.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-import { addressAfter, showSignIn, signInAddress, signInPath, textIn } from "./sign-in.ts";
+import { addressAfter, showSignIn, signInAddress, textIn } from "./sign-in.ts";
 
-const codePath = `${signInPath}/code` as const;
-export const detailsPath = `${signInPath}/details` as const;
+const codePath = `${signInPage}/code` as const;
+export const detailsPath = `${signInPage}/details` as const;
 
 const showCodeForm = (visit: Visit, { email, return_to }: Attempt, isWrong: boolean) => {
   const say = forVisitors.in(visit.language);
@@ -56,7 +57,7 @@ const showCodeForm = (visit: Visit, { email, return_to }: Attempt, isWrong: bool
     )}
     <div class="others">
       ${formTo(
-        { to: signInPath },
+        { to: signInPage },
         hidden("returnTo", return_to),
         hidden("email", email ?? ""),
         button(say("another"), "plain"),

@@ -1,6 +1,6 @@
 import { Refused } from "@repo/cloud-contract";
 import { nothingToPreview } from "@repo/cloud-contract/preview";
-import { Progress } from "@repo/deploy";
+import { report } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
 import { buildSite } from "../build.ts";
@@ -19,7 +19,7 @@ const put = Effect.fnUntraced(function* (project: CloudProject, prebuilt: boolea
     project,
     yield* Effect.flatMap(buildSite({ again: !prebuilt }), pack),
   );
-  yield* (yield* Progress)("Putting the preview at its address, which can take a minute");
+  yield* report("Putting the preview at its address, which can take a minute");
   const { address, until, problem } = yield* cloud.project.preview({ params, payload: { build } });
   const answer: Answer = {
     text: [

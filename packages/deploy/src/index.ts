@@ -23,7 +23,7 @@ export {
   planDeployment,
   secretWarnings,
 } from "./plan.ts";
-export { Progress } from "./progress.ts";
+export { Progress, report } from "./progress.ts";
 export { rewindSite } from "./rewind.ts";
 export { rollBack } from "./rollback.ts";
 export { deleteSecret, listSecrets, setSecret } from "./secrets.ts";
