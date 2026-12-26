@@ -367,14 +367,17 @@ export function fakeAccount() {
             ? source[key.replace("$metadata.", "")]
             : undefined;
     const { datasets = ["cloudflare-workers", "otel"] } = parameters;
-    const events = logs
+    const all = logs
       .filter(({ isSpan }) => datasets.includes(isSpan ? "otel" : "cloudflare-workers"))
-      .filter(({ at }) => at >= timeframe.from && at <= timeframe.to)
-      .filter((log) =>
-        parameters.filters.every(({ key, value }) =>
-          value.split(",").some((one) => one === valueOf(log, key)),
-        ),
-      )
+      .filter(({ at }) => at >= timeframe.from && at <= timeframe.to);
+    const found = all.filter((log) =>
+      parameters.filters.every(({ key, value }) =>
+        value.split(",").some((one) => one === valueOf(log, key)),
+      ),
+    );
+    // Lines of one millisecond have one ID, also those of other Workers, and Cloudflare gives them along.
+    const events = all
+      .filter(({ at }) => found.some((one) => one.at === at))
       .map(({ at, worker, namespace = null, source }) => ({
         timestamp: at,
         source,
