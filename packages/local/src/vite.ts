@@ -16,6 +16,7 @@ import { guardBrowser } from "./browser-guard.ts";
 import { checkPagesWithoutScripts } from "./check-pages.ts";
 import { checkApp, describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
+import { handlersOfApp, sayLeftOut } from "./existing-app/find-files.ts";
 import { handlerFiles, handlerFilesGlob } from "./handler-files.ts";
 import { hasOwnCloudflare, hasTanStack, pluginsIn } from "./installed-plugins.ts";
 import { readLook } from "./look.ts";
@@ -278,7 +279,11 @@ export function pakshi(): PluginOption {
         secrets: isApp ? null : new Set(secrets.keys()),
         isApp,
       });
-      if (isApp) followFiles(server, root, writeOfApp);
+      if (isApp) {
+        followFiles(server, root, writeOfApp);
+        const notLoaded = sayLeftOut((await handlersOfApp(root)).leftOut);
+        if (notLoaded !== null) server.config.logger.warn(notLoaded);
+      }
       siteChanged = development.siteChanged;
       return () => {
         server.middlewares.use((request, response, goOn) => {

@@ -11,8 +11,8 @@ import type { Alias } from "vite";
 import { buildAddedModules, definitionOf } from "./added-modules.ts";
 import { builtWorker } from "./built.ts";
 import { textsOfRuntime } from "./bundled-runtime.ts";
+import { textsOfApp } from "./existing-app/find-files.ts";
 import { nameWorker } from "./name-worker.ts";
-import { textsOfApp } from "./register.ts";
 
 /** Stops for a sentence of the site that can't be used, and warns of what a language doesn't have. */
 async function checkWords(definition: SiteDefinition, warn: (line: string) => void) {

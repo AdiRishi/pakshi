@@ -21,7 +21,7 @@ type Work<A, E, R> = (site: OwnSite) => Effect.Effect<A, E, R | Account | Cloudf
 const inAccount = <A, E, R>(work: Work<A, E, R>, site: OwnSite) =>
   Effect.provideService(work(site), Account, { id: site.account });
 
-const forCommand = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+export const forCommand = <A, E, R>(work: Effect.Effect<A, E, R>) =>
   work.pipe(
     // Standard output is for the answer alone.
     Effect.provideService(Progress, (step) => Console.error(`${step} ...`)),
