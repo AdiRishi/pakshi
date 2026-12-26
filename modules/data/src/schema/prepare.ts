@@ -48,8 +48,8 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
 
   const addIndex = Effect.fnUntraced(function* (table: string) {
     if (tables.has(foldedIn(table))) return;
-    for (const statement of textIndex(table)) yield* sql.unsafe(statement);
     if (tables.has(table)) yield* indexExisting(table);
+    for (const statement of textIndex(table)) yield* sql.unsafe(statement);
   });
   yield* addIndex("pakshi_entries");
 

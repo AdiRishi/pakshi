@@ -43,6 +43,7 @@ export function textIndex(table: string) {
       BEGIN ${statements} END`;
   return [
     `CREATE VIRTUAL TABLE ${index} USING fts5(folded, content=${literal(table)}, tokenize='trigram case_sensitive 1')`,
+    `INSERT INTO ${index}(${index}) VALUES ('rebuild')`,
     on("INSERT", "", insert),
     on("UPDATE OF folded", "WHEN new.folded <> old.folded", remove + insert),
     on("DELETE", "", remove),
