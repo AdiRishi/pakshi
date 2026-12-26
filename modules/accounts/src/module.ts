@@ -7,12 +7,14 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { accounts, PeopleAsked } from "./contract/index.ts";
+import { CurrentAccount } from "./current-account.ts";
 import { accountsServiceLayer } from "./directory.ts";
 import {
   codeEmail,
   givenAddressEmail,
   invitationEmail,
   newAddressEmail,
+  passkeyEmail,
   replacedAddressEmail,
   replacedByStaffEmail,
   strangerEmail,
@@ -25,6 +27,7 @@ import { detailsRoutes } from "./pages/details.ts";
 import { googleRoutes } from "./pages/google.ts";
 import { linkRoutes } from "./pages/link.ts";
 import { newAddressRoutes } from "./pages/new-address.ts";
+import { passkeyRoutes } from "./pages/passkey.ts";
 import type { PageServices } from "./pages/route.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { signOutRoutes } from "./pages/sign-out.ts";
@@ -45,7 +48,14 @@ import {
 import { accountThing, emailThing } from "./people/thing.ts";
 import { currentAccountServiceLayer } from "./sessions/current-account.ts";
 import { endAllSessions, endSession, whoIsThere } from "./sessions/sessions.ts";
-import { checkCode, goToGoogleFrom, openSignIn, sendCodeTo } from "./sign-in/by-visitor.ts";
+import {
+  checkCode,
+  goToGoogleFrom,
+  openSignIn,
+  ownPasskeys,
+  sendCodeTo,
+} from "./sign-in/by-visitor.ts";
+import { removePasskey } from "./sign-in/passkeys.ts";
 import { migrations } from "./tables.ts";
 import { tidy } from "./tidy.ts";
 
@@ -85,6 +95,11 @@ export const accountsModule = defineModule(accounts, {
       Effect.flatMap(everywhere ? whoIsThere : Effect.succeed(null), (id) =>
         id === null ? endSession : endAllSessions(id),
       ),
+    list_passkeys: ownPasskeys,
+    remove_passkey: ({ id }) =>
+      Effect.flatMap(CurrentAccount, ({ require }) =>
+        Effect.flatMap(require, (account) => removePasskey(account, id)),
+      ),
     save: withAccounts(saveOwnAccount),
     get: withAccounts(({ by }) =>
       Effect.flatMap("id" in by ? findAccount(by.id) : findAccountByEmail(by.email), shown),
@@ -106,7 +121,8 @@ export const accountsModule = defineModule(accounts, {
     "accounts.list": choosing(PeopleAsked, chooseAccounts),
   },
   backup: {
-    without: ["accounts_sessions", "accounts_codes"],
+    // Otherwise a restore brings back the passkey of a lost phone that somebody had deleted.
+    without: ["accounts_sessions", "accounts_codes", "accounts_passkeys"],
     withoutKey: ["DELETE FROM accounts_codes"],
   },
   things: { account: accountThing, sent_email: emailThing },
@@ -118,6 +134,7 @@ export const accountsModule = defineModule(accounts, {
     strangerEmail,
     invitationEmail,
     newAddressEmail,
+    passkeyEmail,
     replacedAddressEmail,
     replacedByStaffEmail,
     givenAddressEmail,
@@ -140,6 +157,7 @@ export const accountPages = pageRoutes<PageServices>([
   ...detailsRoutes,
   ...googleRoutes,
   ...linkRoutes,
+  ...passkeyRoutes,
   ...signOutRoutes,
   ...accountRoutes,
   ...newAddressRoutes,

@@ -161,13 +161,14 @@ export const Route = createFileRoute("/you")({
 - **A form that somebody sent before they signed in** [goes on afterwards](./actions.mdx#somebody-has-to-sign-in-first). The page says so, and lets them delete it.
 - **The page still asks for the code after a reload,** which phones often do while somebody reads their email. It then shows only a part of the address, because somebody else can be at the same computer.
 - **The button for Google** is there if `signInWith` in your definition has `"google"`.
+- **People can sign in with a passkey,** which is their fingerprint, their face or the PIN of their phone. They add one on the account page. [What to know about passkeys](./accounts.mdx#rules-that-cost-people-time).
 - **If your account fields include required ones,** Pakshi asks for them on a page of its own after the code.
 - **To let people change a field of your own,** such as their voice, add it to `openAccount` and to `input` of `saveDetails`, and give it an input in `account.tsx`.
 - **Everything that `openAccount` returns** is in the page, so name each field that somebody sees there.
 - **The email address, payments and deleting the account** are links to Pakshi's pages.
 - **Load no scripts of other companies on the sign-in page,** such as adverts, a chat or statistics. They could read the code while somebody types it.
 
-Both work without JavaScript.
+Both work without JavaScript, except for passkeys, which need it.
 
 ## What the command writes
 

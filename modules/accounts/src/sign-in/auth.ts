@@ -54,7 +54,7 @@ export class Auth extends Context.Service<
         question: (api: AuthApi, headers: Headers) => Promise<Answer>,
         { google = null }: Asking = {},
       ) {
-        const { accounts } = (yield* Call).release.definition;
+        const { accounts, name: site } = (yield* Call).release.definition;
         const now = yield* Clock.currentTimeMillis;
         const heard: Heard = { google: null, accountId: null };
         // Better Auth reads its options at once, and one request in a Worker can't wait for another's
@@ -63,6 +63,7 @@ export class Auth extends Context.Service<
           const { api } = openAuth({
             storage,
             secret: Redacted.value(visitorKey(secret)),
+            site,
             page: visit.url,
             now,
             join: accounts?.join ?? "invited",

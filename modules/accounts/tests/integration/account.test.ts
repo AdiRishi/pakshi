@@ -212,7 +212,7 @@ it("deletes an account after a fresh sign-in, and leaves nothing of it behind", 
   expect(await site.rows("SELECT identifier FROM accounts_codes")).toEqual([
     { identifier: `sign-in-otp-nat${asha}` },
   ]);
-  for (const table of ["accounts", "accounts_sessions", "files_used", "carts"])
+  for (const table of ["accounts", "accounts_sessions", "accounts_passkeys", "files_used", "carts"])
     expect(await site.rows(`SELECT * FROM ${table}`)).toEqual([]);
 });
 

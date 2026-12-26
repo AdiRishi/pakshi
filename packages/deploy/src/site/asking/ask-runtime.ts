@@ -221,6 +221,16 @@ export const deploymentCalls = <E, R>({ ask, once, who }: RuntimeAsker<E, R>) =>
       ask("make a link for signing in", ({ deployment }) =>
         deployment.linkForAccount({ payload: { email } }),
       ),
+    /** How many people have a passkey, or `null` if this Runtime can't say. */
+    countPasskeys: ask(
+      "count the people with a passkey",
+      ({ deployment }) => deployment.countPasskeys(),
+      { timeout: "10 seconds" },
+    ).pipe(
+      Effect.timeout("20 seconds"),
+      Effect.map(({ people }) => people),
+      Effect.orElseSucceed(() => null),
+    ),
     /** On Pakshi Cloud, opens a page of the site that visitors don't get yet. */
     openCandidate: (path: string) =>
       ask(
