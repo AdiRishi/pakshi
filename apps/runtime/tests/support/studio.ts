@@ -28,7 +28,7 @@ export async function readEmails() {
 }
 
 export const siteOf = (options: Partial<SiteDefinition>): SiteDefinition => ({
-  format: 3,
+  format: 4,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],

@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import { openDeployer } from "../integration/deployer.ts";
 
 const definition: SiteDefinition = {
-  format: 3,
+  format: 4,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],

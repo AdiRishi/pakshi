@@ -31,7 +31,7 @@ export const password = "correct horse battery";
 
 const origin = "https://studio.example";
 const site: SiteDefinition = {
-  format: 3,
+  format: 4,
   name: "Rare birds",
   timeZone: "Europe/London",
   languages: ["en"],

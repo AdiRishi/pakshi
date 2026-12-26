@@ -5,7 +5,7 @@ import { afterAll, expect, it } from "vitest";
 import { openFolder } from "./run-command.ts";
 
 const definition: SiteDefinition = {
-  format: 3,
+  format: 4,
   name: "Harbour Choir",
   timeZone: "Europe/London",
   languages: ["en"],

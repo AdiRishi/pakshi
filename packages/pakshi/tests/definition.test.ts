@@ -52,7 +52,7 @@ it("writes the definition down as data, with the secrets of its email provider",
 
   expect(await openSite(site).readDefinition()).toEqual({
     ...basics,
-    format: 3,
+    format: 4,
     email: { from: "hello@saanjh.example", provider: "site" },
     collections: {
       classes: {

@@ -51,7 +51,7 @@ const records = (
 ): CollectionDefinition => ({ made: "records", fields, ...more });
 
 export const definition: SiteDefinition = {
-  format: 3,
+  format: 4,
   name: "A school",
   timeZone: "Europe/London",
   languages: ["en-GB", "fr"],
