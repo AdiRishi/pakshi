@@ -97,10 +97,13 @@ export const openCourses = query(showCourses);
 
 export const openCourse = query({
   input: { slug: field.text(), payment: field.text({ optional: true }) },
-  run: async ({ input }) => ({
-    ...(await readCourse(input.slug)),
-    waitsFor: await readWaitingPayment(input.payment),
-  }),
+  run: async ({ input }) => {
+    const [course, waitsFor] = await Promise.all([
+      readCourse(input.slug),
+      readWaitingPayment(input.payment),
+    ]);
+    return { ...course, waitsFor };
+  },
 });
 
 export const openLesson = query({
@@ -108,11 +111,10 @@ export const openLesson = query({
   run: ({ input }) => readLesson(input.slug, input.lessonId),
 });
 
-export const openClasses = query(async () => ({
-  classes: await listClasses(),
-  names: await listNames(),
-  freeAMonth: FREE_CLASSES_A_MONTH,
-}));
+export const openClasses = query(async () => {
+  const [classes, names] = await Promise.all([listClasses(), listNames()]);
+  return { classes, names, freeAMonth: FREE_CLASSES_A_MONTH };
+});
 
 export const openLessons = query(async () => {
   const [times, prices, names] = await Promise.all([
@@ -219,10 +221,14 @@ export const openRoom = query({
 export const openHomework = query({
   signedIn: true,
   run: async () => {
-    const homework = await listHomework();
+    const [homework, names, isOneOfThem] = await Promise.all([
+      listHomework(),
+      listNames(),
+      isStudent(),
+    ]);
     return {
-      names: await listNames(),
-      isStudent: await isStudent(),
+      names,
+      isStudent: isOneOfThem,
       homework: homework.map(
         ({ id, createdAt, who, note, recording, answer, answerRecording }) => ({
           id,

@@ -15,10 +15,12 @@ import {
   type Wrong,
 } from "@repo/module/site";
 
+import { currentContext } from "../calling/context.ts";
 import { encodeFields, encodeFilter } from "../data/encode.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
 import type { Everything, Page, Paged } from "../data/reads.ts";
 import type { Language, SiteDefinition } from "../definition/site-definition.ts";
+import { whoIsHere } from "../page/who-is-here.ts";
 import type { Scope } from "../scope.ts";
 import {
   type Passkeys,
@@ -202,7 +204,7 @@ function encodeAccount({ accounts }: Scope["definition"], values: ValueObject) {
 export function accountsClient(scope: Scope) {
   const { ask, definition } = scope;
   return {
-    current: async (): Promise<FoundAccount | null> => ask("accounts.current", {}),
+    current: async (): Promise<FoundAccount | null> => whoIsHere(currentContext()),
     async save(changes: ValueObject): Promise<FoundAccount> {
       const { values, files } = encodeAccount(definition, changes);
       return ask("accounts.save", { changes: values }, files);
