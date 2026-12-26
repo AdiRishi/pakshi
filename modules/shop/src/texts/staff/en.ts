@@ -1,4 +1,5 @@
 export const en = {
+  "opens.orders": "Orders",
   "code.gone": "This code isn't there any more. Somebody has deleted it.",
   "code.taken": "There is a code with this name already.",
   "delivery.country": "Choose at least one of the countries that the shop delivers to.",

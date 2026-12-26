@@ -1,5 +1,5 @@
 import type { access } from "@repo/access/contract";
-import type { AccountsStaffCalls } from "@repo/accounts/contract";
+import type { accounts } from "@repo/accounts/contract";
 import type { ImportCalls } from "@repo/data/contract/importing";
 import type { DataStaffCalls } from "@repo/data/contract/staff";
 import type { email } from "@repo/email/contract";
@@ -20,7 +20,7 @@ export type StaffCall =
   | StaffOperationsOf<typeof activity>
   | StaffOperationsOf<typeof find>
   | CallsOf<typeof DataStaffCalls>
-  | CallsOf<typeof AccountsStaffCalls>
+  | StaffOperationsOf<typeof accounts>
   | StaffOperationsOf<typeof access>
   | CallsOf<typeof PaymentsStaffCalls>
   | StaffOperationsOf<typeof email>

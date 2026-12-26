@@ -1,5 +1,5 @@
 import { NotNow, Refused } from "@repo/cloud-contract";
-import { Progress } from "@repo/deploy";
+import { report } from "@repo/deploy";
 import type { KnownError } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
@@ -13,7 +13,6 @@ import type { CloudProject } from "./site.ts";
  */
 export const waitUntilDone = Effect.fnUntraced(
   function* ({ cloud, params }: CloudProject, build: string | null = null) {
-    const report = yield* Progress;
     let shown = "";
     for (;;) {
       const status = yield* cloud.project.status({ params });
@@ -54,7 +53,7 @@ export const patiently = <A, E extends KnownError, R>(call: Effect.Effect<A, E, 
     Effect.tapError(
       Effect.fnUntraced(function* (error) {
         if (error._tag === "NotNow")
-          yield* (yield* Progress)(`${error.message} This command does that by itself`);
+          yield* report(`${error.message} This command does that by itself`);
       }),
     ),
     Effect.retry({

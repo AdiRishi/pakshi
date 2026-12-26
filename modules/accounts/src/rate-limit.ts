@@ -1,4 +1,4 @@
-import { Call, Limits, networkOf, Refusal } from "@repo/module/runtime";
+import { Call, Limits, type Module, networkOf, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { LimitCalls } from "./contract/index.ts";
@@ -53,3 +53,10 @@ export const rateLimitLayer = LimitCalls.toLayer(
     };
   }),
 );
+
+/** What a site counts itself. It stays a call until an operation can say that it works in a preview. */
+export const rateLimitModule: Module<never> = {
+  id: "rate_limits",
+  migrations: [],
+  calls: LimitCalls,
+};

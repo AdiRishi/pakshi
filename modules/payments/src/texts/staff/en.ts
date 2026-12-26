@@ -1,4 +1,5 @@
 export const en = {
+  "opens.payments": "Payments",
   "did.money.export": "Downloaded the payments of a time",
   "did.money.refund": "Gave money back for {thing}",
   "did.money.refund_again": "Tried a refund for {thing} again",

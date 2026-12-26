@@ -140,7 +140,12 @@ export async function openSite({ definition: site = definition, bankIs }: Option
       const id = Effect.map(Call, ({ visitor }) => visitor?.session ?? null);
       const describe = (ids: readonly string[]) =>
         Effect.succeed(
-          new Map(ids.map((name) => [name, { id: name, email: emailOf(name), name: null }])),
+          new Map(
+            ids.map((name) => [
+              name,
+              { id: name, email: emailOf(name), name: null, phone: null, language: null },
+            ]),
+          ),
         );
       const signedOut = new Refusal({ code: "signed_out", message: "Sign in." });
       return Context.make(CurrentAccount, {
@@ -155,6 +160,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
         Context.add(Accounts, {
           describe,
           titles: () => Effect.succeed(new Map()),
+          canSignIn: () => Effect.succeed(true),
           findByEmail: (email) => Effect.succeed(email.split("@")[0] ?? null),
           exists: () => sql<object>`SELECT 1`,
         }),

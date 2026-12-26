@@ -394,7 +394,7 @@ One site can use several, as in `{ GBP: "stripe", INR: "razorpay" }`. For anothe
 | Code or message | What to do |
 | --- | --- |
 | `full` | Say that no place is left, and offer another day or a waiting list. |
-| `cannot_pay` | The live site has no keys of the payment provider yet. Say on the page that people can't pay yet. `npx pakshi deploy` names the keys. |
+| `cannot_pay` | The live site has no keys of the payment provider yet. Say on the page that people can't pay yet. `npx pakshi deploy` names the keys. It also comes if a payment that renews is for the record of [somebody without an account](./accounts.mdx#people-without-an-account), who couldn't sign in to pay it. |
 | `duplicate` | A `unique` rule has it already, or somebody is paying for it. Say so. |
 | `invalid` | Read `error.message`. It names an empty list, a wrong currency, or a refund of more than is left. |
 | `Type 'number' is not assignable to type 'Money'` | Write `money(25, "GBP")`. |

@@ -1,0 +1,223 @@
+import * as Schema from "effect/Schema";
+
+import { FieldsSchema } from "../fields/fields-schema.ts";
+import { May, Name, Names, Path, PermissionSchema, structOf } from "../shared-schema.ts";
+import type { SiteTexts } from "../texts/said.ts";
+import type { SitePaymentProvider } from "../wire/payment-provider.ts";
+import type { Json } from "../wire/wire.ts";
+import { acceptedFormats, refuseFormat } from "./format.ts";
+import type { SiteLook } from "./look.ts";
+
+const optional = Schema.optionalKey;
+
+/** Under our own name for JSON, so that a package without Effect can name every type here. */
+const AnyJson: Schema.Codec<Json> = Schema.Json;
+
+/** A filter as the site wrote it, with its dates and amounts in wire form. */
+export const Where = Schema.Record(Schema.String, AnyJson);
+
+export const CapacityRule = Schema.Struct({
+  /** What the site calls it, in `left("bus")` and in a refusal. */
+  name: optional(Name),
+  /** A number, or one reference and the number field there. */
+  max: Schema.Union([Schema.Int, Schema.Record(Name, Name)]),
+  per: optional(Names),
+  during: optional(Schema.Tuple([Name, Name])),
+  counts: optional(Name),
+  /** Which ones take a place. Without it, every one does. */
+  where: optional(Where),
+});
+
+export const Collection = Schema.Struct({
+  made: Schema.Literals(["content", "single", "records", "form"]),
+  fields: FieldsSchema,
+  label: optional(Schema.String),
+  path: optional(Path),
+  showIf: optional(Schema.Record(Name, Where)),
+  capacity: optional(Schema.Array(CapacityRule)),
+  unique: optional(Schema.Array(Names)),
+  indexes: optional(Schema.Array(Names)),
+  owned: optional(Schema.Boolean),
+  /**
+   * For one with `owned`, what happens when the account is deleted. "delete": the records go.
+   * "keep": they stay without an owner. "refuse": the account stays while it has one.
+   * "refuseIfUsed": the records go, and the account stays only while something still needs one.
+   */
+  whenAccountDeleted: optional(Schema.Literals(["delete", "keep", "refuse", "refuseIfUsed"])),
+  staff: optional(May),
+  /** Which records staff still have to do something with. */
+  todo: optional(Where),
+  /** How long a record is kept after it was made, as in "1 year". Then it is deleted for good. */
+  retain: optional(Schema.String),
+  staffQuestions: optional(Schema.Boolean),
+  /** "staff", or the addresses that hear about each new entry of a form. */
+  notify: optional(Schema.Union([Schema.Literal("staff"), Names])),
+});
+
+const Needs = Schema.Union([
+  Schema.Literal("any staff"),
+  PermissionSchema,
+  Schema.Array(PermissionSchema),
+]);
+
+/**
+ * What the site's code does when something happens. The site runs it, and only its name is here. An
+ * extension's own handlers are in the same lists, with its id and a slash before the name.
+ */
+export const Handlers = Schema.Struct({
+  /** Such as "payment.paid". */
+  events: Names,
+  jobs: Schema.Array(Schema.Struct({ name: Name, cron: Name })),
+  actions: Schema.Array(
+    Schema.Struct({
+      collection: Name,
+      name: Name,
+      label: Schema.String,
+      confirm: optional(Schema.String),
+      when: optional(Where),
+      /** What staff need on top of seeing the record with the button. */
+      needs: Needs,
+      input: FieldsSchema,
+    }),
+  ),
+  reports: Schema.Array(
+    Schema.Struct({
+      name: Name,
+      label: Schema.String,
+      help: optional(Schema.String),
+      /** Who sees it. */
+      needs: Needs,
+      columns: FieldsSchema,
+    }),
+  ),
+  workflows: Schema.Array(Schema.Struct({ name: Name, input: FieldsSchema })),
+});
+
+const ByName = Schema.Record(Name, Schema.String);
+const ByCurrency = Schema.Record(Name, Schema.Int);
+const PaymentProvider = structOf<SitePaymentProvider>()({
+  title: Name,
+  secrets: ByName,
+  account: Name,
+  testKeys: optional(Schema.Struct({ secret: Name, begins: Name })),
+  least: optional(ByCurrency),
+  renewals: optional(
+    structOf<NonNullable<SitePaymentProvider["renewals"]>>()({
+      most: optional(ByCurrency),
+      savesForNothing: Schema.Boolean,
+      takesHours: Schema.Finite,
+    }),
+  ),
+  refunds: Schema.Boolean,
+  history: Schema.Boolean,
+  notices: optional(Schema.Struct({ thanks: Schema.String })),
+});
+
+const Look = structOf<SiteLook>()({
+  background: optional(Schema.String),
+  foreground: optional(Schema.String),
+  muted: optional(Schema.String),
+  mutedForeground: optional(Schema.String),
+  primary: optional(Schema.String),
+  primaryForeground: optional(Schema.String),
+  border: optional(Schema.String),
+  radius: optional(Schema.String),
+  font: optional(Schema.String),
+  headingFont: optional(Schema.String),
+});
+
+// SAFETY: `checkTexts` says in sentences what is wrong with them, before a release is prepared. A
+// schema would refuse the same with an error that nobody can use.
+export const SiteTextsSchema = Schema.Record(Name, Schema.Json) as Schema.Codec<SiteTexts>;
+
+/**
+ * Everything that Pakshi needs to know about a site, as data. A release is one of these. A new
+ * Runtime also reads the releases that an older version of Pakshi stored, so a key that comes later
+ * must be optional.
+ */
+export const SiteDefinitionSchema = Schema.Struct({
+  /**
+   * `siteFormat` of the version of Pakshi that built it. It is first, so that a release from another
+   * time is refused for its format and not for a detail.
+   */
+  format: Schema.Int.check(
+    Schema.makeFilter((format) => refuseFormat(format, acceptedFormats) ?? true),
+  ),
+  name: Name,
+  timeZone: Name,
+  languages: Schema.NonEmptyArray(Name),
+  /** The site's own collections by name, and those of an extension as `<extension's id>/<name>`. */
+  collections: Schema.Record(Name, Collection),
+  email: optional(
+    Schema.Struct({
+      from: Name,
+      /** "site" when the site brings a provider, which runs there as `provider:email.send`. */
+      provider: optional(Schema.Literal("site")),
+    }),
+  ),
+  accounts: optional(
+    Schema.Struct({
+      join: Schema.Literals(["anyone", "invited"]),
+      signInWith: Schema.Array(Schema.Literals(["email", "google"])),
+      fields: FieldsSchema,
+    }),
+  ),
+  payments: optional(
+    Schema.Struct({
+      /** Who collects each currency, by a name in `paymentCompanies` or in `providers`. */
+      currencies: Schema.Record(Name, Name),
+      /** Those by other authors. Each runs in the site, as `provider:payments.<name>`. */
+      providers: optional(Schema.Record(Name, PaymentProvider)),
+      tax: optional(Schema.Struct({ name: Name, percent: Schema.Finite, number: Schema.String })),
+    }),
+  ),
+  shop: optional(Schema.Struct({ deliverTo: Names, path: optional(Path), fields: FieldsSchema })),
+  search: optional(Schema.Record(Name, Names)),
+  pages: Schema.Struct({
+    signIn: optional(Path),
+    /** Where somebody starts who signs in without coming from a page of the site. */
+    afterSignIn: optional(Path),
+    account: optional(Path),
+    payment: optional(Path),
+    checkout: optional(Path),
+    /** Of these pages, so that they look like the rest of the site. */
+    look: optional(
+      Schema.Struct({
+        /** As in "#1d4ed8". */
+        accent: optional(Schema.String),
+        background: optional(Schema.String),
+        text: optional(Schema.String),
+        /** The path of a file on the site, or names as CSS has them. */
+        font: optional(Schema.String),
+        headingFont: optional(Schema.String),
+        /** For visitors who prefer dark pages. */
+        dark: optional(
+          Schema.Struct({
+            background: Schema.String,
+            accent: optional(Schema.String),
+            text: optional(Schema.String),
+          }),
+        ),
+      }),
+    ),
+  }),
+  /**
+   * What the site's stylesheet says about its colours, letters and corners, in values that a mail
+   * program knows. The build reads them.
+   */
+  look: optional(Look),
+  secrets: Names,
+  /** The site's own sentences in place of Pakshi's, from `src/texts`. The build puts them here. */
+  texts: optional(SiteTextsSchema),
+  /** What staff may do beyond Pakshi's own permissions, each with the sentence that an owner reads. */
+  permissions: optional(Schema.Record(Name, Name)),
+  /** The site's own roles to start with. An owner changes them in Studio. */
+  roles: optional(
+    Schema.Record(Name, Schema.Struct({ label: Name, can: Schema.Array(PermissionSchema) })),
+  ),
+  /** What extensions tell the site, under the name that it listens to, such as "seats.sold". */
+  extensionEvents: optional(
+    Schema.Record(Name, Schema.Struct({ extension: Name, fields: FieldsSchema })),
+  ),
+  handlers: Handlers,
+});

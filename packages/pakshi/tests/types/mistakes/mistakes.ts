@@ -1180,3 +1180,13 @@ form({
     gift: field.money({ currency: ["INR", "GBP"] }),
   },
 });
+
+// 217. An email to the owner of a record, who may have no address
+const [booking] = (await cookery.data.bookings.list({ include: { account: true } })).items;
+if (booking?.account)
+  await cookery.email.send({
+    // @ts-expect-error
+    to: booking.account.email,
+    subject: "x",
+    text: "x",
+  });

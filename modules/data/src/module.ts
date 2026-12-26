@@ -1,8 +1,10 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
+import { accounts } from "@repo/accounts/contract";
 import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { call, calls } from "@repo/module/contract";
 import {
+  answerTo,
   choosing,
   inModule,
   type Database,
@@ -51,6 +53,7 @@ import { mediumThing } from "./studio/media.ts";
 import { chooseRecords } from "./studio/records/list.ts";
 import { collectionThing, entryThing, reportThing, recordsThing } from "./studio/thing.ts";
 import { tidy } from "./tidy.ts";
+import { eraseRecords, recordsOpened } from "./writing/for-accounts.ts";
 import { Records } from "./writing/records.ts";
 import { write } from "./writing/write.ts";
 
@@ -79,6 +82,7 @@ export const dataModule: Module<Services> = {
   calls: DataCalls,
   staff: DataStaffCalls,
   jobs: DataJobs,
+  answers: [answerTo(accounts, "erased", eraseRecords), answerTo(accounts, "opens", recordsOpened)],
   pages: Layer.mergeAll(formRoutes, previewRoutes, sitemapRoutes),
   pagesInPreview: Layer.mergeAll(formRoutes, onlyPreviewRoute),
   prepare,

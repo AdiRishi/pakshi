@@ -1,11 +1,11 @@
 import { chooseLanguage } from "@repo/definition/texts";
+import { signInPage } from "@repo/definition/wire";
 import { Email } from "@repo/email";
 import { Call, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { invitationEmail } from "../emails.ts";
-import { signInPath } from "../pages/sign-in.ts";
-import { accountSettings } from "./rows.ts";
+import { type AccountRow, accountSettings } from "./rows.ts";
 
 /** Words for one invitation. Without them, it says what staff or Pakshi say in every one. */
 export interface Inviting {
@@ -18,9 +18,9 @@ export interface Inviting {
 
 const textOf = (text: string | undefined) => text?.trim() || undefined;
 
-/** Tells somebody that they have an account, in the main language of the site. */
+/** Tells somebody that they have an account, in their language or else the first of the site. */
 export const emailInvitation = Effect.fnUntraced(function* (
-  to: string,
+  { email: to, language }: AccountRow,
   { from, subject, text }: Inviting,
 ) {
   const { definition } = (yield* Call).release;
@@ -32,11 +32,11 @@ export const emailInvitation = Effect.fnUntraced(function* (
       site,
       from: textOf(from) ?? site,
       to,
-      link: new URL(pages.signIn ?? signInPath, (yield* Site).address).href,
+      link: new URL(pages.signIn ?? signInPage, (yield* Site).address).href,
       withCode: signInWith.includes("email"),
       instead: { subject: textOf(subject), opening: textOf(text) },
     },
     // The link only leads to the sign-in page.
-    { to, reader: chooseLanguage("", definition), secret: false },
+    { to, reader: chooseLanguage(language ?? "", definition), secret: false },
   );
 });

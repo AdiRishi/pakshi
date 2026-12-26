@@ -9,6 +9,7 @@ import {
   momentOf,
   storedOr,
   sayTo,
+  type Reason,
   type Stored,
 } from "@repo/fields";
 import { html, type formParts, type Part } from "@repo/pages";
@@ -129,6 +130,10 @@ interface Asking {
 
 const hasFile = forVisitors.said("file.replace");
 
+/** What an input says about a wrong answer. */
+export const errorOf = (reason: Reason | undefined, language: Reader) =>
+  reason && write(sayTo(reason), language);
+
 /** The inputs for these fields. */
 export function askFor(fields: AccountFields, asking: Asking): readonly Part[] {
   const { parts, language, timeZone, stored, form, faults } = asking;
@@ -138,12 +143,11 @@ export function askFor(fields: AccountFields, asking: Asking): readonly Part[] {
       ? form.getAll(inputName(name)).filter(Predicate.isString)
       : writeStored(field, value, timeZone);
     const [first = ""] = written;
-    const fault = faults.get(name);
     const about = {
       name: inputName(name),
       label: labelOf(name, field),
       help: field.help,
-      error: fault && write(sayTo(fault), language),
+      error: errorOf(faults.get(name), language),
       optional: isOptional(field),
     };
     switch (field.kind) {

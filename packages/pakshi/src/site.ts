@@ -15,7 +15,7 @@ import type { FieldsBeside } from "./definition/mistakes.ts";
 import type { NeedsOf, PermissionOf } from "./definition/permissions.ts";
 import type { Extension, Language, Several, SiteDefinition } from "./definition/site-definition.ts";
 import type { Access, AccessSystem } from "./features/access.ts";
-import type { AccountOf, Accounts } from "./features/accounts.ts";
+import type { Accounts, PersonOf } from "./features/accounts.ts";
 import type { Email } from "./features/email.ts";
 import type { Payments } from "./features/payments.ts";
 import type { Search } from "./features/search.ts";
@@ -33,7 +33,7 @@ export interface Site<S extends SiteDefinition> {
   /** Only for the compiler: what a site was made from, for `pakshi/testing`. */
   readonly [definition]?: S;
   /** Each collection from `data`. */
-  readonly data: DataClient<S["data"], AccountOf<S>, Language<S>, Several<S>>;
+  readonly data: DataClient<S["data"], PersonOf<S>, Language<S>, Several<S>>;
   /**
    * Saves several changes together, or none of them. Read what you need before it, and use `if` to
    * stop when something changed since. Refusals: those of the writes in it.
