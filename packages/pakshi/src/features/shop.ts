@@ -74,15 +74,13 @@ export interface Cart {
     readonly image: ImageValue | null;
     readonly quantity: number;
     readonly total: Money;
-    /** What to tell the buyer, such as "Only 2 left", or `null`. */
-    readonly problem: string | null;
     readonly note: string | null;
   }[];
   /** The number of things in it. */
   readonly count: number;
   readonly discount: { readonly code: string; readonly amount: Money } | null;
-  /** What to tell the buyer about the code they typed, or `null`. */
-  readonly codeProblem: string | null;
+  /** What to tell the buyer about stock and their discount code, in the language of the cart. */
+  readonly problems: readonly string[];
   /** For what can be bought now, without delivery, which the buyer chooses at checkout. */
   readonly total: Money;
 }
@@ -340,7 +338,7 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
     ): Promise<Cart>;
     /** Sets the number. 0 takes it out. */
     set(lineId: string, quantity: number, options?: InLanguage<Language<S>>): Promise<Cart>;
-    /** An unknown code sets `codeProblem`. An empty text removes the code. */
+    /** An unknown code adds a message to `problems`. An empty text removes the code. */
     applyCode(code: string, options?: InLanguage<Language<S>>): Promise<Cart>;
   };
   /**
