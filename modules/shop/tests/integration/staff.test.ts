@@ -40,7 +40,8 @@ it("shows the last order in the preview of an email only to staff who may see or
 
 it("shows staff what nobody can buy: first what isn't counted, then what is nearly gone", async () => {
   const shop = await openShop();
-  const low = (atMost: number) => shop.staff("shop.low_stock", { atMost, cursor: null });
+  const list = (show: "low" | "out" | "all", search: string | null = null) =>
+    shop.staff("stock.list", { show, search, cursor: null });
   const { ids } = await addProduct(shop, { sizes: { S: [1800, 0], M: [1800, 3], L: [1800, 9] } });
   const gone = await addProduct(shop, { title: "Old mug", sizes: { "": [900, 0] } });
   await shop.unpublishProduct(gone.id);
@@ -50,12 +51,17 @@ it("shows staff what nobody can buy: first what isn't counted, then what is near
     {},
     { title: "Scarf", variants: [{ id: scarf, options: [], price: pounds(3000) }] },
   );
-  expect((await low(3)).items).toMatchObject([
-    { variant: scarf, title: "Scarf", stock: 0, isCounted: false },
-    { variant: ids["S"], title: "Moor jumper", options: { Size: "S" }, stock: 0, isCounted: true },
-    { variant: ids["M"], stock: 3 },
+  expect((await list("low")).items).toMatchObject([
+    { variant: scarf, title: "Scarf", free: 0, isCounted: false },
+    { variant: ids["S"], title: "Moor jumper", options: { Size: "S" }, free: 0, isCounted: true },
+    { variant: ids["M"], free: 3 },
   ]);
-  expect((await low(0)).items).toHaveLength(2);
+  expect((await list("out")).items).toHaveLength(2);
+  const names = (await list("all")).items.map(
+    ({ title, options }) => `${title} ${options["Size"]}`,
+  );
+  expect(names.slice(0, 3)).toEqual(["Moor jumper S", "Moor jumper M", "Moor jumper L"]);
+  expect((await list("all", "jump l")).items).toMatchObject([{ variant: ids["L"] }]);
 });
 
 it("copies a product as a draft whose variants have a stock of their own", async () => {

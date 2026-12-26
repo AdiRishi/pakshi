@@ -86,7 +86,7 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
   yield* carryOut([
     ...(yield* emptyCart(order)),
     ...(yield* endHolds(id)),
-    ...(yield* takeStock(piecesHere(lines))),
+    ...(yield* takeStock(piecesHere(lines), { reason: "ordered", order: id })),
     sql`UPDATE shop_codes SET used = used + 1 WHERE code = ${code}`,
     sql`UPDATE shop_orders SET status = 'placed', number = ${number}, placed_at = ${now},
       person_id = ${person}, updated_at = ${now} WHERE id = ${id}`,
@@ -166,7 +166,10 @@ export const cancelOrder = Effect.fnUntraced(function* (
     cancelled: line.cancelled + hereOf(line) + line.stranded,
   }));
   yield* carryOut([
-    ...(yield* giveBack([...piecesHere(lines), ...fitIn(parcels, lines)])),
+    ...(yield* giveBack([...piecesHere(lines), ...fitIn(parcels, lines)], {
+      reason: "cancelled",
+      order: id,
+    })),
     sql`UPDATE shop_parcels SET decided = 'cancelled' WHERE order_id = ${id} AND decided IS NULL
       AND state IN ('back', 'lost')`,
     ...(yield* dropLines(lines)),

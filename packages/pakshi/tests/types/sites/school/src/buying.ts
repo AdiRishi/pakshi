@@ -11,7 +11,7 @@ export const buyCourse = action({
     if (!course) return notFound();
     return site.payments.start({
       title: course.title,
-      amount: course.price,
+      price: { courses: course.id },
       opens: { courses: course.id },
       returnTo: `/courses/${course.slug}`,
     });
@@ -26,7 +26,7 @@ export const buyMembership = action({
     if (!title || !pricePerYear) return refuse("no_price");
     return site.payments.start({
       title,
-      amount: pricePerYear,
+      price: { membership: true },
       every: "year",
       opens: { courses: "all" },
       returnTo: "/account",

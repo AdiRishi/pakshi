@@ -1,4 +1,5 @@
 import { type RecordName, records } from "@repo/data/contract";
+import { nameWithOwner, wireMoney } from "@repo/definition/wire";
 import { Email } from "@repo/email";
 import {
   ask,
@@ -18,7 +19,7 @@ import * as Schema from "effect/Schema";
 import { Books } from "../books/books.ts";
 import { RecordName as RecordNameSchema, type Payment, type Subscription } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
-import { orderMoney } from "../contract/index.ts";
+import { orderMoney, type Payment as ShownPayment } from "../contract/index.ts";
 import { documentJob, doAt } from "../jobs.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
@@ -59,6 +60,7 @@ const News = Schema.Struct({
   details: Schema.fromJsonString(
     Schema.Struct({
       amount: Schema.optionalKey(Schema.Int),
+      refunded: Schema.optionalKey(Schema.Int),
       first: Schema.optionalKey(Schema.Boolean),
       removed: Schema.optionalKey(Schema.Array(RecordNameSchema)),
       disputed: Schema.optionalKey(Schema.Boolean),
@@ -66,8 +68,6 @@ const News = Schema.Struct({
       mistaken: Schema.optionalKey(Schema.Boolean),
       /** Whoever tried to pay, who can be somebody else than the buyer. */
       to: Schema.optionalKey(Schema.NullOr(Schema.String)),
-      /** The shop has told the site of it. */
-      isSaid: Schema.optionalKey(Schema.Boolean),
       /** The name that staff gave it. */
       correction: Schema.optionalKey(Schema.String),
     }),
@@ -98,15 +98,18 @@ export const sendNews = Effect.fnUntraced(function* (id: string) {
   const subject = { news, payment, one, document: yield* findDocument(news, payment) };
   // The email service sends each of these once, so a crash after it repeats nothing.
   yield* sendEmail(subject);
-  const event = yield* eventAbout(subject);
-  const extension = (payment ?? one)?.extension ?? null;
+  const events = yield* eventsAbout(subject);
   const { save } = yield* Events;
   yield* transaction(
     Effect.gen(function* () {
       // Two can have come here for the same news, and only the first one tells the site.
       const told = yield* sql`UPDATE payments_news SET told_at = ${yield* Clock.currentTimeMillis}
         WHERE id = ${id} AND told_at IS NULL RETURNING id`;
-      if (told.length && event) yield* runTheirs(save(event.name, event.payload, extension));
+      if (!told.length) return;
+      for (const { name, payload, extension } of events) {
+        const eventId = `${id}:${nameWithOwner(name, extension)}`;
+        yield* runTheirs(save(name, payload, extension, eventId));
+      }
     }),
   );
 });
@@ -147,34 +150,75 @@ const describeRecords = Effect.fnUntraced(function* (names: readonly RecordName[
   return names.length ? yield* ask(records, "describe", { records: names }) : {};
 });
 
-/** The event for the site's handlers, or `null` if only the buyer hears of it. */
-const eventAbout = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
-  // Whoever sells it tells the site about it.
-  const isSaid = news.what !== "paid" || news.details.isSaid === true;
-  if (payment && payment.goods !== null && isSaid) return null;
-  const event = (name: string, payload: EventPayload) => ({ name, payload });
+/** Collection names and notes of an extension belong to its own handlers. */
+function forSite(payment: ShownPayment) {
+  const { subscription } = payment;
+  return {
+    ...payment,
+    opens: null,
+    for: null,
+    once: null,
+    metadata: {},
+    subscription: subscription && { ...subscription, opens: null, for: null },
+  };
+}
+
+const event = (name: string, payload: EventPayload, extension: string | null) => ({
+  name,
+  payload,
+  extension,
+});
+
+const paymentEvents = Effect.fnUntraced(function* (payment: Payment, news: News) {
+  const { amount, refunded, disputed, mistaken, removed = [] } = news.details;
+  const back = news.what === "refunded";
+  if (back && (disputed || mistaken || payment.mistaken)) return [];
+  const shown = yield* presentPayment(refunded === undefined ? payment : { ...payment, refunded });
+  const names = back ? removed : payment.renewal ? [] : payment.creates;
+  const lists = yield* describeRecords(names);
+  const recipients: { sale: ShownPayment; records: typeof lists; extension: string | null }[] = [
+    { sale: shown, records: lists, extension: payment.extension },
+  ];
+  if (payment.extension !== null)
+    recipients.push({ sale: forSite(shown), records: {}, extension: null });
+  return recipients.flatMap(({ sale, records, extension }) => {
+    if (back) {
+      const refund = {
+        payment: sale,
+        amount: wireMoney(amount ?? 0, payment.currency),
+        removed: records,
+      };
+      return [event("payment.refunded", refund, extension)];
+    }
+    const paid = event("payment.paid", { payment: sale, created: records }, extension);
+    if (!sale.renewal || !sale.subscription) return [paid];
+    const renewal = { payment: sale, subscription: sale.subscription };
+    return [paid, event("subscription.renewed", renewal, extension)];
+  });
+});
+
+const eventsAbout = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
+  if (payment && (news.what === "paid" || news.what === "refunded"))
+    return yield* paymentEvents(payment, news);
   const { removed = [], first = false } = news.details;
-  if (payment && news.what === "paid")
-    return event("payment.paid", {
-      payment: yield* presentPayment(payment),
-      created: payment.renewal ? {} : yield* describeRecords(payment.creates),
-    });
-  if (payment && news.what === "refunded")
-    return event("payment.refunded", {
-      payment: yield* presentPayment(payment),
-      removed: yield* describeRecords(removed),
-    });
-  if (!one) return null;
+  if (!one) return [];
   const about = {
     subscription: yield* presentSubscription(one),
     buyer: buyerOfRow(one),
     accountId: one.accountId,
   };
-  if (news.what === "payment_failed" && first) return event("subscription.payment_failed", about);
-  if (news.what === "cancelled") return event("subscription.cancelled", about);
+  if (news.what === "payment_failed" && first)
+    return [event("subscription.payment_failed", about, one.extension)];
+  if (news.what === "cancelled") return [event("subscription.cancelled", about, one.extension)];
   if (news.what === "ended")
-    return event("subscription.ended", { ...about, removed: yield* describeRecords(removed) });
-  return null;
+    return [
+      event(
+        "subscription.ended",
+        { ...about, removed: yield* describeRecords(removed) },
+        one.extension,
+      ),
+    ];
+  return [];
 });
 
 /** Tells the buyer, in the language in which they bought it. */

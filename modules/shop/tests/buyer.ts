@@ -198,11 +198,12 @@ export async function addProduct(
     })),
   });
   const { id, revision } = await shop.publishProduct({}, values());
-  await shop.staff("shop.change_stock", {
+  await shop.staff("stock.count", {
     once: crypto.randomUUID(),
     changes: names.map((name) => ({
       product: id,
       variant: ids[name] ?? "",
+      revision: 0,
       from: 0,
       to: sizes[name]?.[1] ?? null,
     })),
@@ -267,10 +268,10 @@ export async function addDeliveries(shop: Shop) {
 }
 
 export async function stockOf(shop: Shop, product: string) {
-  const all = await shop.staff("shop.stock", { products: [product] });
+  const all = await shop.staff("stock.of", { products: [product] });
   return (variant: string | undefined) => {
     const found = all.find((one) => one.variant === variant);
-    return found && { stock: found.stock, held: found.held, toSend: found.toSend };
+    return found && { stock: found.free, held: found.held, toSend: found.promised };
   };
 }
 

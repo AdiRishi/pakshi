@@ -27,7 +27,9 @@ export const fittingProducts = Effect.fnUntraced(function* ({
   const fits =
     asked === "uncounted"
       ? sql`counted = 0`
-      : sql`counted = 1 AND stock <= ${asked === "sold_out" ? 0 : asked.atMost}`;
+      : asked === "sold_out"
+        ? sql`counted = 1 AND stock <= 0`
+        : sql`low_since IS NOT NULL`;
   const found = yield* readIds(sql`SELECT DISTINCT product FROM shop_variants
     WHERE on_sale = 1 AND stock IS NOT NULL AND ${fits}`);
   return { ids: found.map(({ product }) => product), needs: "stock.edit" as const };

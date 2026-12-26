@@ -159,7 +159,10 @@ const takeIn = Effect.fnUntraced(function* (
       sql<object>`UPDATE shop_order_lines SET ${counter} = ${counter} + ${units},
         ${sql.update(now)}
         WHERE id = ${line}`,
-      ...(yield* giveBack([{ variant: found.variant, units: restocked }])),
+      ...(yield* giveBack([{ variant: found.variant, units: restocked }], {
+        reason: parcel ? "parcel" : from === "shelf" ? "cancelled" : "returned",
+        order: id,
+      })),
     );
   }
   // Nobody brings the delivery and the fee any more if none of the things is left to be sent.

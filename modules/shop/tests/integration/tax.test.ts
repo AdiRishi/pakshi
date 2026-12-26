@@ -26,9 +26,9 @@ it("taxes each thing by its kind, and says so on the receipt and to staff", asyn
       variants: [{ id: "paper", price: pounds(3600), taxClass: "books", hsCode: "4901.99" }],
     },
   );
-  await shop.staff("shop.change_stock", {
+  await shop.staff("stock.count", {
     once: "count",
-    changes: [{ product: id, variant: "paper", from: 0, to: 3 }],
+    changes: [{ product: id, variant: "paper", revision: 0, from: 0, to: 3 }],
   });
   const asha = browserOf(shop, "asha");
   await asha.add(jumper.ids["S"] ?? "");
@@ -101,8 +101,8 @@ async function sendTo(
     const id = crypto.randomUUID();
     const variants = [{ id, price: pounds(price), taxClass }];
     const product = await shop.publishProduct({}, { title: "Thing", variants });
-    const changes = [{ product: product.id, variant: id, from: 0, to: 5 }];
-    await shop.staff("shop.change_stock", { once: id, changes });
+    const changes = [{ product: product.id, variant: id, revision: 0, from: 0, to: 5 }];
+    await shop.staff("stock.count", { once: id, changes });
     await asha.add(id);
   }
   const url = await asha.checkout();

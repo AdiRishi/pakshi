@@ -28,7 +28,7 @@ async function orderThree() {
       ...(state === "back" && { unfit: [] }),
     });
   const stock = async () => (await stockOf(shop, jumper.id))(variant);
-  return { shop, asha, id, order, send, report, stock, line: line?.id ?? "" };
+  return { shop, asha, id, order, send, report, stock, variant, line: line?.id ?? "" };
 }
 
 it("places an order that is paid at the door, in whole pounds, and tells the buyer what to pay", async () => {
@@ -65,6 +65,11 @@ it("collects with two parcels exactly what the order costs, and is paid after th
   await report(1, "delivered");
   await shop.settle();
   expect(await order()).toMatchObject({ paidAt: null, due: pounds(2100) });
+  const collected = (amount: number) => ({
+    name: "payment.paid",
+    event: { payment: { orderId: id, source: "shop", amount: pounds(amount) } },
+  });
+  expect(shop.heard).toMatchObject([{ name: "order.placed" }, collected(1500)]);
   // The receipt is for £15.00, and says what the whole order costs.
   expect(shop.emails.at(-1)?.text).toMatch(
     /£15\.00[^]*Total: £36\.00[^]*To pay at the door: £21\.00/u,
@@ -72,12 +77,30 @@ it("collects with two parcels exactly what the order costs, and is paid after th
   await report(2, "delivered");
   await shop.settle();
   expect(await asha.order(id)).toMatchObject({ status: "delivered", due: pounds(0) });
-  expect(shop.heard.map(({ name }) => name)).toEqual(["order.placed", "order.paid"]);
+  expect(shop.heard).toMatchObject([
+    { name: "order.placed" },
+    collected(1500),
+    { name: "order.paid" },
+    collected(2100),
+  ]);
   // The courier mixed up two orders: only the money of this parcel goes.
   await report(1, "refused");
   await shop.settle();
   expect(await order()).toMatchObject({ paidAt: null, due: pounds(1500) });
   expect(await brokenRules(shop)).toEqual({});
+});
+
+it("reserves cash orders and records a refused parcel when staff put it back on sale", async () => {
+  const { shop, id, variant, stock, send, report } = await orderThree();
+  expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 3 });
+  await send(1);
+  await report(1, "refused");
+  await report(1, "back");
+  expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 2 });
+  await shop.staff("orders.cancel_parcel", { id, once: "restock", parcel: 1 });
+  expect(await stock()).toEqual({ stock: 7, held: 0, toSend: 2 });
+  const { items } = await shop.staff("stock.history", { variant, cursor: null });
+  expect(items[0]).toMatchObject({ reason: "parcel", units: 1, free: 7, order: { id } });
 });
 
 it("asks for less once something was left out, on the slip as at the door", async () => {

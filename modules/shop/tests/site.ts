@@ -61,6 +61,7 @@ import type { ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
 import type { waysToPay } from "../src/contract/staff/ways.ts";
+import type { stock } from "../src/contract/stock.ts";
 import type { taxes } from "../src/contract/taxes.ts";
 import { shopLayer, shopModule, shopPages } from "../src/runtime.ts";
 
@@ -327,6 +328,7 @@ export async function openShop({
     emails,
     during,
     settle,
+    runJob: site.runJob,
     /** Copies the site's database, and gives back what puts the copy in its place. The bank forgets nothing. */
     backUp: async () => {
       const restore = await backUpSite(clock, ["pretend_bank"]);
@@ -348,7 +350,7 @@ export async function openShop({
     advance: (time: number) => site.advanceTo(clock.now + time),
     staff: site.asking<
       | CallsOf<typeof ShopStaffCalls>
-      | OperationsOf<typeof money | typeof orders | typeof waysToPay | typeof taxes>
+      | OperationsOf<typeof money | typeof orders | typeof waysToPay | typeof stock | typeof taxes>
     >(),
     call: site.asking<CallsOf<typeof ShopCalls> | OperationsOf<typeof payments>>(),
     data: site.asking<OperationsOf<typeof data>>(),

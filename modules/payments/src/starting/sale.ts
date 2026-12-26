@@ -1,6 +1,10 @@
+import { readPublished } from "@repo/data";
+import { WireMoney } from "@repo/definition/schema";
+import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { recordFor, type Payment } from "../books/rows.ts";
 import type { OneRecord, payments } from "../contract/index.ts";
@@ -21,11 +25,54 @@ const hasEmptyList = (lists: { readonly [collection: string]: string | readonly 
   return !all.length || all.some((list) => !list.length);
 };
 
+const isMoney = Schema.is(WireMoney);
+
+const amountOf = Effect.fnUntraced(function* (amount: InputOf<typeof payments, "start">["amount"]) {
+  if ("$money" in amount) return amount;
+  const { entry, field, language, currency, quantity } = amount;
+  const { collection, id } = nameOf(entry);
+  const { definition } = (yield* Call).release;
+  const found = definition.collections[collection];
+  if (found?.made !== "content" && found?.made !== "single")
+    return yield* invalid(`A price needs a published entry. Check "${collection}" in data.`);
+  const prices = Object.entries(found.fields).flatMap(([name, { kind }]) =>
+    kind === "money" || kind === "amount" || kind === "price" ? [name] : [],
+  );
+  if (!prices.length)
+    return yield* invalid(`${collection} has no price. Add field.price or field.money.`);
+  const name = field ?? (prices.length === 1 ? prices[0] : undefined);
+  if (!name || !prices.includes(name))
+    return yield* invalid(
+      `Name a price field of ${collection}.`,
+      `Choose field from ${prices.join(", ")}.`,
+    );
+  const chosen = found.fields[name];
+  const entries = yield* readPublished({
+    collection,
+    ids: [id],
+    language,
+    currency,
+    withPrivate: !!chosen && "private" in chosen && chosen.private === true,
+    needs: (key) => key === name,
+  });
+  const price = entries[id]?.[name];
+  if (!isMoney(price))
+    return yield* new Refusal({
+      code: "not_found",
+      message: `There is no available price for this entry of ${collection}.`,
+      collection,
+    });
+  const [unit, code] = price.$money;
+  const total = unit * quantity;
+  if (!Number.isSafeInteger(total)) return yield* invalid("The total is too large.");
+  return wireMoney(total, code);
+});
+
 /** Checks what the site wants to sell, and writes it in one form. */
 export const readSale = Effect.fnUntraced(function* (input: InputOf<typeof payments, "start">) {
   const { title, taxCode, amount, creates, opens, until, every, times, first, once } = input;
   const { definition } = (yield* Call).release;
-  const [minorUnits, currency] = amount.$money;
+  const [minorUnits, currency] = (yield* amountOf(amount)).$money;
   if (minorUnits < 0) return yield* invalid("An amount can't be below zero.");
   if (every !== null && minorUnits === 0)
     return yield* invalid("A payment that comes back needs an amount above zero.");
