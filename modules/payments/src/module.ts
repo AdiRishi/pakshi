@@ -38,6 +38,7 @@ import {
   lateDocumentJob,
   newsJob,
   noticeJob,
+  remindJob,
   renewJob,
   sendRefundJob,
   settleJob,
@@ -100,6 +101,7 @@ import {
   refundWasMarked,
 } from "./staff/refund.ts";
 import { paymentThing, subscriptionThing } from "./staff/things.ts";
+import { remindOfBill } from "./starting/due.ts";
 import { nameOrder, preparePayment, startPayment } from "./starting/for-order.ts";
 import { start } from "./starting/start.ts";
 import { forStaff } from "./texts/staff/index.ts";
@@ -239,6 +241,7 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       doing(takenBackJob, ({ id }) => untilAnswered(lookAtTakenBack(id))),
       doing(newsJob, ({ id }) => sendNews(id)),
       doing(noticeJob, ({ id }) => untilAnswered(readAgain(id))),
+      doing(remindJob, ({ id }) => remindOfBill(id)),
       doing(documentJob, ({ id }) => issueAgain(id)),
       doing(lateDocumentJob, ({ id }) => sendLateDocument(id)),
       doing(sweepJob, () => sweep),

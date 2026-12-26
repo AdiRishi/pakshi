@@ -12,6 +12,7 @@ import { nameFor } from "../books/names.ts";
 import { newAttempt, type Payment, recordFor } from "../books/rows.ts";
 import { uncountedOf } from "../books/uncounted.ts";
 import type { money } from "../contract/staff.ts";
+import { doAt, remindJob } from "../jobs.ts";
 import { offerFor } from "../page/offer.ts";
 import { lastPlace, missingOf, readTyped } from "../page/place.ts";
 import { announce } from "../receipts/announce.ts";
@@ -257,6 +258,7 @@ export const askForMoney = Effect.fnUntraced(function* ({
     Effect.gen(function* () {
       const { payments } = yield* Books;
       yield* payments.update(started.id, { dueOn, remindAt: sends ? remindAt : null });
+      if (sends && remindAt !== null) yield* doAt(remindJob, started.id, remindAt);
       if (sends) yield* announce("asked", [started.id], { payment: started.id });
     }),
   );

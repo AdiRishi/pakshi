@@ -17,6 +17,8 @@ export const newsJob = job("payments.send_news", id);
 export const noticeJob = job("payments.read_notice", id);
 /** Issues a document that failed when its news went out. */
 export const documentJob = job("payments.issue_document", id);
+/** Tells the buyer on its last day that a bill is still open. */
+export const remindJob = job("payments.remind", id);
 /** Sends the buyer a document that came after its receipt. */
 export const lateDocumentJob = job("payments.send_late_document", id);
 

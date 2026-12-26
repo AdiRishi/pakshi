@@ -34,14 +34,15 @@ export const readDue = Effect.fnUntraced(function* (day: string | null) {
   };
 });
 
-/** Tells buyers once, on the last day, that a bill is still open. */
-export const remindOfBills = Effect.gen(function* () {
-  const { sql, payments } = yield* Books;
-  const due = yield* payments.find(sql`remind_at <= ${yield* Clock.currentTimeMillis}`);
-  const uncounted = yield* uncountedOf(due.map(({ id }) => id));
-  for (const { id, state, dueOn } of due) {
-    yield* payments.update(id, { remindAt: null });
-    if (state === "open" && !uncounted.has(id))
-      yield* announce("bill_due", [id, dueOn ?? ""], { payment: id });
-  }
-}).pipe(transaction);
+/** Tells the buyer once, on the last day, that a bill is still open. After that day it would be wrong. */
+export const remindOfBill = Effect.fnUntraced(function* (id: string) {
+  const { payments } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
+  const payment = yield* payments.one(id);
+  if (!payment || payment.remindAt === null || payment.remindAt > now) return;
+  yield* payments.update(id, { remindAt: null });
+  const { state, dueOn } = payment;
+  const isToday = dueOn === dayOf(now, yield* siteTimeZone);
+  if (state === "open" && isToday && !(yield* uncountedOf([id])).has(id))
+    yield* announce("bill_due", [id, dueOn], { payment: id });
+}, transaction);
