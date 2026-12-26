@@ -27,13 +27,9 @@ export const site = defineSite({
   secrets: [
     // The address of the first administrator. Another one makes that person an administrator too.
     "ADMINISTRATOR",
-    // What the stack of cloud/infra printed, as JSON.
-    "INSTALLATION",
-    // The account of the projects, and what may change it.
-    "CLOUDFLARE_ACCOUNT",
-    "CLOUDFLARE_TOKEN",
-    "BUILDS_KEY_ID",
-    "BUILDS_KEY_SECRET",
+    // Not secret. They are those of cloud/infra, and different in each installation.
+    "SITES_DOMAIN",
+    "STUDIO_DOMAIN",
   ],
   data: {
     teams: records({

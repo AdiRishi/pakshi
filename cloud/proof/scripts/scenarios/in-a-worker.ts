@@ -2,16 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import * as Schema from "effect/Schema";
 
-import {
-  account,
-  ask,
-  bucketKeys,
-  deleteWorker,
-  json,
-  prefix,
-  putWorker,
-  token,
-} from "../account.ts";
+import { account, ask, deleteWorker, json, prefix, putWorker, token } from "../account.ts";
 import { bundleWorker } from "../builds.ts";
 import { online, type Tools, until } from "./scenario.ts";
 
@@ -29,7 +20,7 @@ export async function runInAWorker(tools: Tools) {
     { type: "workflow", name: "RUNS", workflow_name: workflow, class_name: "Run" },
     { type: "service", name: "EDGE", service: installation.edge },
     { type: "r2_bucket", name: "BUILDS", bucket_name: installation.builds },
-    { type: "secret_text", name: "BUCKET_KEYS", text: JSON.stringify(bucketKeys) },
+    { type: "kv_namespace", name: "DIRECTORY", namespace_id: installation.directory },
     { type: "secret_text", name: "TOKEN", text: token },
     { type: "plain_text", name: "ACCOUNT", text: account },
     { type: "plain_text", name: "INSTALLATION", text: JSON.stringify(installation) },

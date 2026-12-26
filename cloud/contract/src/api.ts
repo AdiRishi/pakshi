@@ -5,6 +5,7 @@ import { BuildId, BuildManifest } from "@repo/deploy/shared";
 import * as HttpApi from "effect/http-api/HttpApi";
 import * as HttpApiEndpoint from "effect/http-api/HttpApiEndpoint";
 import * as HttpApiGroup from "effect/http-api/HttpApiGroup";
+import * as HttpApiSchema from "effect/http-api/HttpApiSchema";
 import * as Schema from "effect/Schema";
 
 import {
@@ -129,14 +130,15 @@ const project = HttpApiGroup.make("project")
       payload: Schema.Struct({ manifest: BuildManifest }),
       success: Schema.Struct({
         build: BuildId,
-        missing: Schema.Array(
-          Schema.Struct({
-            hash: Schema.String,
-            url: Schema.String,
-            headers: Schema.Record(Schema.String, Schema.String),
-          }),
-        ),
+        /** The hashes of the files that aren't there yet, for `upload`. */
+        missing: Schema.Array(Schema.String),
       }),
+      error: [Refused, NotNow],
+    }).annotate(NeedsRole, "deployer"),
+    /** Takes a file of a build that was offered. */
+    HttpApiEndpoint.put("upload", "/builds/:build/files/:hash", {
+      params: { ...params, build: BuildId, hash: Schema.String },
+      payload: HttpApiSchema.StreamUint8Array(),
       error: [Refused, NotNow],
     }).annotate(NeedsRole, "deployer"),
     /** What a deployment of this build would do. Nothing is changed or kept. */

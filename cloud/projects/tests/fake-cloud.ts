@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import { isPreviewName, scriptNames } from "@repo/cloud-edge/names";
 import {
   accountId,
@@ -11,6 +13,7 @@ import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { answerBindings, type Bindings, bytesOf } from "./bindings.ts";
 import { quickClock } from "./clock.ts";
 import { fakeArtifacts } from "./fake-artifacts.ts";
 import { installation } from "./installation.ts";
@@ -63,12 +66,6 @@ const Manifest = Schema.Struct({
   manifest: Schema.Record(Schema.String, Schema.Struct({ hash: Schema.String })),
 });
 const Job = Schema.Struct({ prefix: Schema.String });
-const Written = Schema.Array(
-  Schema.Struct({
-    key: Schema.String,
-    value: Schema.String,
-  }),
-);
 const NewHostname = Schema.Struct({ hostname: Schema.String });
 
 /** The keys of `scripts`. */
@@ -113,7 +110,7 @@ export function fakeCloud() {
    * a secret comes later or the same version is uploaded again.
    */
   const behind = new Map<string, FakeScript>();
-  const directory = new Map<string, { value: string }>();
+  const directory = new Map<string, string>();
   const objects = new Map<string, Uint8Array<ArrayBuffer>>();
   /** What R2 knows of each object beside its bytes. */
   const written = new Map<string, { etag: string; at: number }>();
@@ -241,80 +238,66 @@ export function fakeCloud() {
     return answer(null);
   }
 
-  /** R2's S3 API. */
-  async function bucketApi(request: Request, { pathname, searchParams }: URL) {
-    const { method, headers } = request;
-    const key = pathname.slice(`/${installation.builds}/`.length);
-    const isSigned =
-      headers.get("Authorization")?.startsWith("AWS4-HMAC-SHA256 Credential=key/") ||
-      searchParams.get("X-Amz-Credential")?.startsWith("key/");
-    if (!isSigned) return new Response("<Error><Code>AccessDenied</Code></Error>", { status: 403 });
-    if (method === "GET" && key === "") {
-      const prefix = searchParams.get("prefix") ?? "";
-      const all = [...objects]
-        .filter(([key]) => key.startsWith(prefix))
-        .toSorted(([a], [b]) => (a < b ? -1 : 1));
-      if (searchParams.has("delimiter")) {
-        const names = all.flatMap(([key]) => key.slice(prefix.length).split("/", 1));
-        const folders = [...new Set(names)].map(
-          (name) => `<CommonPrefixes><Prefix>${prefix}${name}/</Prefix></CommonPrefixes>`,
-        );
-        return new Response(`<ListBucketResult>${folders.join("")}</ListBucketResult>`);
-      }
-      const from = Number(searchParams.get("continuation-token") ?? 0);
-      const page = all.slice(from, from + 1000).map(([key, { byteLength }]) => {
-        const at = new Date(written.get(key)?.at ?? 0).toISOString();
-        return `<Contents><Key>${key}</Key><LastModified>${at}</LastModified><Size>${byteLength}</Size></Contents>`;
-      });
-      const next = from + 1000 < all.length;
-      return new Response(
-        `<?xml version="1.0" encoding="UTF-8"?><ListBucketResult><IsTruncated>${next}</IsTruncated>${page.join("")}${next ? `<NextContinuationToken>${from + 1000}</NextContinuationToken>` : ""}</ListBucketResult>`,
-      );
-    }
-    const found = objects.get(key);
-    const { etag = null } = written.get(key) ?? {};
-    if (method === "GET")
-      return found
-        ? new Response(found, { headers: { ...(etag && { ETag: etag }) } })
-        : new Response("<Error><Code>NoSuchKey</Code></Error>", { status: 404 });
-    if (method === "DELETE") {
-      objects.delete(key);
-      written.delete(key);
-      return new Response(null, { status: 204 });
-    }
-    const bytes = new Uint8Array(await request.arrayBuffer());
-    const wanted = headers.get("If-Match");
-    if ((found && headers.has("If-None-Match")) || (wanted !== null && wanted !== etag))
-      return new Response("<Error><Code>PreconditionFailed</Code></Error>", { status: 412 });
-    putObject(key, bytes);
-    return new Response(null, { headers: { ETag: written.get(key)?.etag ?? "" } });
-  }
   function putObject(key: string, bytes: Uint8Array<ArrayBuffer>) {
     writes += 1;
     objects.set(key, bytes);
     written.set(key, { etag: `"${writes}"`, at: Date.now() + writes });
   }
 
-  async function directoryApi(request: Request, path: string, { searchParams }: URL) {
-    if (path === "keys") {
-      const prefix = searchParams.get("prefix") ?? "";
-      return answer(
-        [...directory.keys()].filter((name) => name.startsWith(prefix)).map((name) => ({ name })),
-      );
-    }
-    if (path === "bulk") {
-      const all = await Schema.decodeUnknownPromise(Written)(await request.json());
-      for (const { key, ...entry } of all) directory.set(key, entry);
-      return answer({});
-    }
-    const key = decodeURIComponent(path.slice("values/".length));
-    const found = directory.get(key);
-    if (request.method === "GET")
-      return found ? new Response(found.value) : refuse(404, 10009, "get: 'key not found'");
-    if (request.method === "PUT") directory.set(key, { value: await request.text() });
-    else directory.delete(key);
-    return answer({});
-  }
+  /** What the engine has as bindings. The rules are those of `bindings.ts`. */
+  const bindings: Bindings = {
+    builds: {
+      get: async (key) => {
+        const found = objects.get(key);
+        const { etag = "" } = written.get(key) ?? {};
+        return found ? { etag, arrayBuffer: async () => new Uint8Array(found).buffer } : null;
+      },
+      put: async (key, body, { onlyIf, sha256 } = {}) => {
+        const bytes = await bytesOf(body);
+        if (sha256 && createHash("sha256").update(bytes).digest("hex") !== sha256)
+          throw new Error("The SHA-256 checksum you specified did not match what we received.");
+        const { etag } = written.get(key) ?? {};
+        if (onlyIf?.etagDoesNotMatch === "*" && objects.has(key)) return null;
+        if (onlyIf?.etagMatches !== undefined && onlyIf.etagMatches !== etag) return null;
+        putObject(key, bytes);
+        return {};
+      },
+      delete: async (key) => {
+        objects.delete(key);
+        written.delete(key);
+      },
+      list: async ({ prefix, delimiter, cursor }) => {
+        const all = [...objects.keys()].filter((key) => key.startsWith(prefix)).toSorted();
+        if (delimiter !== undefined) {
+          const names = all.flatMap((key) => key.slice(prefix.length).split(delimiter, 1));
+          const delimitedPrefixes = [...new Set(names)].map((name) => prefix + name + delimiter);
+          return { objects: [], delimitedPrefixes, truncated: false };
+        }
+        const from = Number(cursor ?? 0);
+        const page = all.slice(from, from + 1000).map((key) => ({
+          key,
+          size: objects.get(key)?.byteLength ?? 0,
+          uploaded: new Date(written.get(key)?.at ?? 0),
+        }));
+        const next = from + 1000;
+        return {
+          objects: page,
+          delimitedPrefixes: [],
+          ...(next < all.length ? { truncated: true, cursor: String(next) } : { truncated: false }),
+        };
+      },
+    },
+    directory: {
+      put: async (key, value) => void directory.set(key, value),
+      delete: async (key) => void directory.delete(key),
+      list: async ({ prefix }) => ({
+        keys: [...directory.keys()]
+          .filter((name) => name.startsWith(prefix))
+          .map((name) => ({ name })),
+        list_complete: true,
+      }),
+    },
+  };
 
   /** The customers' hostnames of the zone. A new one waits until its owner's DNS leads here. */
   async function hostnamesApi(request: Request, id: string | undefined, { searchParams }: URL) {
@@ -350,9 +333,6 @@ export function fakeCloud() {
       const [, namespace = "", rest = ""] = namespaced;
       return scriptsApi(request, [namespace, ...rest.split("/").filter(Boolean)]);
     }
-    const inDirectory = `storage/kv/namespaces/${installation.directory}/`;
-    if (path.startsWith(inDirectory))
-      return directoryApi(request, path.slice(inDirectory.length), url);
     const inArtifacts = `artifacts/namespaces/${installation.prefix}/`;
     if (path.startsWith(inArtifacts))
       return mayUseArtifacts
@@ -468,7 +448,8 @@ export function fakeCloud() {
     const [name = "", ...domain] = url.hostname.split(".");
     if (domain.join(".") === installation.studioDomain) return askRuntime(name, request, url);
     if (domain.join(".") === installation.sitesDomain) return visit(name, url.pathname);
-    if (url.hostname === `${accountId}.r2.cloudflarestorage.com`) return bucketApi(request, url);
+    const fromBindings = await answerBindings(request, bindings);
+    if (fromBindings) return fromBindings;
     if (url.hostname === `${accountId}.artifacts.cloudflare.net`)
       return artifacts.git(request, url);
     if (url.hostname === "cloudflare-dns.com") {
@@ -512,7 +493,7 @@ export function fakeCloud() {
     allowRequests(left: number) {
       requestsLeft = left;
     },
-    /** How often Cloudflare's API was asked. R2's S3 API doesn't count. */
+    /** How often Cloudflare's API was asked. The bindings don't count. */
     countRequests: () => apiRequests,
     /** The token has no permission for Artifacts any more. */
     forbidArtifacts: () => void (mayUseArtifacts = false),

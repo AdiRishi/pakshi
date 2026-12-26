@@ -1,16 +1,18 @@
-import { openCloud, type Wish } from "@repo/cloud-projects";
+import { openEngine, type Wish } from "@repo/cloud-projects";
+import { bindingsOver } from "@repo/cloud-projects/testing/bindings";
 
-import { account, bucketKeys, findInstallation, token } from "./account.ts";
+import { account, findInstallation, token } from "./account.ts";
 import { openFront } from "./front.ts";
 import { foundBy } from "./scenarios/scenario.ts";
 
 /** Deletes what a proof left behind that stopped halfway. The stack of `cloud/infra` stays. */
 const front = await openFront("clean", []);
-const cloud = openCloud({
+const cloud = openEngine({
   installation: await findInstallation(),
   account,
   token,
-  bucketKeys: bucketKeys ?? { id: "none", secret: "none" },
+  ...bindingsOver(front.passOn),
+  runtime: () => Promise.reject(new Error("Nobody needs one here.")),
   fetch: front.passOn,
 });
 const { unknown } = foundBy(await cloud.reconcile([]));

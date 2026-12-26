@@ -20,7 +20,7 @@ it("connects a customer's domain once its owner has proven that it is theirs", a
 
   account.texts.set(proof.name, proof.value);
   expect(await cloud.setDomain(project, domain)).toMatchObject({ state: "waiting" });
-  expect(account.directory.get(key)?.value).toBe("walks");
+  expect(account.directory.get(key)).toBe("walks");
   // Their DNS leads here by now, and Cloudflare has made the certificate.
   for (const found of account.hostnames.values()) found.status = "active";
   expect(await cloud.setDomain(project, domain)).toMatchObject({ state: "ready" });
@@ -44,7 +44,7 @@ it("never lets a project have another one's domain", async () => {
 
   await songs.wantGone();
   await songs.converge();
-  expect(account.directory.get(key)?.value).toBe("walks");
+  expect(account.directory.get(key)).toBe("walks");
   await walks.wantGone();
   await walks.converge();
   expect([account.hostnames.size, account.directory.has(key)]).toEqual([0, false]);
@@ -70,7 +70,7 @@ it("never gives a domain to another project with the same name", async () => {
   const later = await openWalks(forgotten.account, "later-id");
   expect(await later.cloud.removeDomain(later.project, hostname)).toMatchObject({ found: false });
   expect(await later.connect(hostname)).toMatchObject({ status: "refused" });
-  expect(forgotten.account.directory.get(key)?.value).toBe("walks");
+  expect(forgotten.account.directory.get(key)).toBe("walks");
 });
 
 it("takes ten domains for a project", async () => {

@@ -31,6 +31,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
+import * as Stream from "effect/Stream";
 
 import { exportDatabase, finishRestore, openDoor, planBackup, startRestore } from "../data/data";
 import { openProjectFor } from "../people/people";
@@ -44,6 +45,7 @@ import {
   offerBuild,
   planDeployment,
   readStatus,
+  uploadFile,
 } from "../projects/projects";
 import { deleteSecret, listSecrets, renewKey, saveSecrets } from "../projects/secrets";
 import { askGit, findSource, openSource } from "../projects/source";
@@ -164,6 +166,11 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
     .handle("problems", () => forProject(findProblems, Refused, NotNow))
     .handle("offer", ({ payload }) =>
       onPlatform((project) => offerBuild(project, payload.manifest)),
+    )
+    .handle("upload", ({ params: { build, hash }, payload }) =>
+      onPlatform((project) =>
+        uploadFile(project, build, { hash, body: Stream.toReadableStream(payload) }),
+      ),
     )
     .handle("plan", ({ payload }) =>
       onPlatform((project) => planDeployment(project, payload.manifest)),

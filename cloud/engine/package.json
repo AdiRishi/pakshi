@@ -3,6 +3,9 @@
   "private": true,
   "description": "The Worker that has the Cloudflare token and does what the Cloud site asks for a project.",
   "type": "module",
+  "exports": {
+    "./testing": "./tests/stand-in.ts"
+  },
   "scripts": {
     "compile": "rm -rf dist && node scripts/write-runtime.ts",
     "test": "vitest run",
