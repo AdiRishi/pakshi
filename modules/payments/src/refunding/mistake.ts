@@ -30,8 +30,11 @@ interface Mistake {
   readonly attempt: Attempt;
   readonly staff: string;
   readonly reason: string;
-  /** `owed`: the buyer still has to pay. `cancel`: what they bought goes too. */
-  readonly outcome: "owed" | "cancel";
+  /**
+   * `owed`: the buyer still has to pay. `cancel`: what they bought goes too. `nothing`: whoever sold it
+   * decides, as the shop does after a parcel.
+   */
+  readonly outcome: "owed" | "cancel" | "nothing";
   readonly due: Effect.Success<ReturnType<typeof readDue>>;
 }
 
@@ -76,6 +79,7 @@ export const undoRecord = Effect.fnUntraced(function* (mistake: Mistake) {
   }
   yield* payments.update(payment.id, { mistaken: true });
 
+  if (outcome === "nothing") return null;
   if (outcome === "owed") return yield* oweAgain(mistake, now);
   yield* refundOnce({
     target,
@@ -86,6 +90,8 @@ export const undoRecord = Effect.fnUntraced(function* (mistake: Mistake) {
     cause: { _tag: "staff", name: staff },
   });
   yield* cancelWithPart(payment);
+  // The refund only told the shop. It can still refuse, and then nothing of this was saved.
+  yield* askOrder(payment.goods);
   return null;
 });
 

@@ -46,6 +46,7 @@ export const sayNote = Note.match({
   asked_again: ({ staff }) => said("note.asked_again", { staff }),
   on_its_way: () => said("note.on_its_way"),
   arrived: () => said("note.arrived"),
+  at_the_door: () => said("note.at_the_door"),
   recorded: ({ staff, way }) => said(`note.recorded_${way}`, { staff }),
   warned: () => said("note.warned"),
   invoice_corrected: ({ staff, reason, number }) =>

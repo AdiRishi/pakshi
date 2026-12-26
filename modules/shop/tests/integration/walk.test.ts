@@ -2,7 +2,7 @@ import { Refusal } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
 import { tidy } from "../../src/tidy.ts";
-import { addCode, addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { addCode, addDeliveries, addProduct, allowCash, browserOf, stockOf } from "../buyer.ts";
 import { brokenRules, changedIn, keptTooMuch, shopTables, unheard } from "../order-rules.ts";
 import { day, openShop, pounds, type Shop } from "../site.ts";
 
@@ -48,6 +48,7 @@ async function walk(seed: number) {
   const shop = await openShop({ hear: ["stock.changed"] });
   await addDeliveries(shop);
   await changePost(shop, 400, "GB");
+  await allowCash(shop, { fee: 150 });
   await addCode(shop, { code: "THIRD", takes: { percent: 33 }, most: 3 });
   const jumper = await addProduct(shop, { sizes: { S: [1000, 4] } });
   await shop.settle();
@@ -115,6 +116,11 @@ async function walk(seed: number) {
     look: async () => {
       const buyer = pick(buyers);
       await buyer?.get(await buyer.checkout());
+    },
+    payAtDoor: async () => {
+      const buyer = pick(buyers);
+      if ((await buyer?.cart())?.count === 0) await buyer?.add(variant, 1 + Math.floor(next() * 3));
+      await buyer?.orderWithCash();
     },
     pay: async () => {
       const buyer = pick(buyers);
@@ -211,7 +217,7 @@ async function walk(seed: number) {
     send: () =>
       withOrder("collects = 0", (id) => shop.staff("orders.send", { id, tracking: null })),
     sendPart: () =>
-      withOrder("collects = 0 AND paid_at IS NOT NULL", async (id) => {
+      withOrder("collects = 0 AND released_at IS NOT NULL", async (id) => {
         const { lines } = await shop.staff("orders.get", { order: id });
         const line = pick(lines.filter(({ toSend }) => toSend > 0));
         const items = [{ line: line?.id ?? "", quantity: 1 }];
@@ -227,7 +233,7 @@ async function walk(seed: number) {
         await shop.staff("orders.step_back", { id, parcel, from });
       }),
     comesBack: () =>
-      withOrder("paid_at IS NOT NULL", async (id) => {
+      withOrder("released_at IS NOT NULL", async (id) => {
         const { lines } = await shop.staff("orders.get", { order: id });
         const from = pick(["shelf", "buyer"] as const) ?? "shelf";
         const line = pick(
@@ -237,7 +243,7 @@ async function walk(seed: number) {
         const things = [{ line: line.id, quantity: 1, restock: true }];
         const once = `back ${story.length}`;
         const isRefunded = next() < 0.5;
-        const amount = await shop.staff("orders.price_of", { id, things });
+        const amount = await shop.staff("orders.price_of", { id, from, things });
         if (isRefunded && amount.$money[0] > 0)
           await shop.staff("orders.take_back_and_refund", { id, once, from, things, amount });
         else await shop.staff("orders.take_back", { id, once, from, things });
@@ -263,7 +269,7 @@ async function walk(seed: number) {
       }),
     /** Two parcels with the same thing are lost, and somebody cancels the first one twice. */
     cancelTwice: () =>
-      withOrder("collects = 0 AND paid_at IS NOT NULL", async (id) => {
+      withOrder("collects = 0 AND released_at IS NOT NULL", async (id) => {
         const { lines, parcels } = await shop.staff("orders.get", { order: id });
         const line = lines.find(({ toSend }) => toSend >= 2);
         if (!line) return;
@@ -280,7 +286,7 @@ async function walk(seed: number) {
       }),
     /** A parcel doesn't arrive, and staff decide what happens with its things. */
     roundTrip: () =>
-      withOrder("collects = 0 AND paid_at IS NOT NULL", async (id) => {
+      withOrder("collects = 0 AND released_at IS NOT NULL", async (id) => {
         const read = () => shop.staff("orders.get", { order: id });
         if (!(await read()).parcels.some(({ state }) => state === "sent"))
           await shop.staff("orders.send", { id, tracking: null });
@@ -385,7 +391,8 @@ async function walk(seed: number) {
       if (name === "rate") changed = await changedIn(shop, tables);
     } catch (error) {
       // Something can be sold out or cancelled by then, and staff and buyers hear that.
-      if (!(error instanceof Refusal) && !String(error).includes("Nobody can pay")) throw error;
+      if (!(error instanceof Refusal) && !String(error).match(/Nobody can (?:pay|order)/u))
+        throw error;
       if (
         [
           "send",

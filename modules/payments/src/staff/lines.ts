@@ -50,17 +50,12 @@ const readStandings = rowsOf(
   }),
 );
 
-const readSum = rowsOf(Schema.Struct({ minorUnits: Schema.Int }));
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
-/** What went back of the payments whose IDs this finds, or never comes because nobody can pay them. */
-export const sumLost = Effect.fnUntraced(function* (ids: Statement<object>) {
-  const { sql } = yield* Books;
-  const [row] = yield* readSum(sql`SELECT
-      coalesce(sum(CASE state WHEN 'closed' THEN amount ELSE refunded END), 0) AS minorUnits
-    FROM payments WHERE id IN (${ids})`);
-  return row?.minorUnits ?? 0;
-});
+/** A closed bill is a loss for the full amount, even though no refund was sent. */
+export const orderPayments = `SELECT id, goods, amount, refunded,
+    state = 'paid' AND mistaken = 0 AS arrived, iif(state = 'closed', amount, refunded) AS lost
+  FROM payments WHERE goods IS NOT NULL`;
 
 /** Those of these payments of which some money is still on its way back. */
 export const stillGoingBack = Effect.fnUntraced(function* (payments: readonly string[]) {

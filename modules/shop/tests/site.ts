@@ -60,6 +60,7 @@ import * as Predicate from "effect/Predicate";
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
+import type { waysToPay } from "../src/contract/staff/ways.ts";
 import type { stock } from "../src/contract/stock.ts";
 import type { taxes } from "../src/contract/taxes.ts";
 import { shopLayer, shopModule, shopPages } from "../src/runtime.ts";
@@ -104,12 +105,17 @@ const siteWith = (
   pages: {},
   secrets: [],
   handlers: {
-    events: ["order.paid", "order.cancelled", "payment.paid", "payment.refunded", ...hear].map(
-      (event) => ({
-        event,
-        name: "Hear it",
-      }),
-    ),
+    events: [
+      "order.placed",
+      "order.paid",
+      "order.cancelled",
+      "payment.paid",
+      "payment.refunded",
+      ...hear,
+    ].map((event) => ({
+      event,
+      name: "Hear it",
+    })),
     jobs: [],
     actions: [],
     reports: [],
@@ -326,7 +332,12 @@ export async function openShop({
       await work();
       return rowsRead - before;
     },
-    events: site.events,
+    /** What the site has heard of money and of what ended. */
+    get events() {
+      return site.events.filter(({ name }) => name !== "order.placed");
+    },
+    /** All that it has heard, also of orders before their money. */
+    heard: site.events,
     emails,
     during,
     settle,
@@ -352,7 +363,7 @@ export async function openShop({
     advance: (time: number) => site.advanceTo(clock.now + time),
     staff: site.asking<
       | CallsOf<typeof ShopStaffCalls>
-      | OperationsOf<typeof money | typeof orders | typeof stock | typeof taxes>
+      | OperationsOf<typeof money | typeof orders | typeof waysToPay | typeof stock | typeof taxes>
     >(),
     call: site.asking<CallsOf<typeof ShopCalls> | OperationsOf<typeof payments>>(),
     data: site.asking<OperationsOf<typeof data>>(),
