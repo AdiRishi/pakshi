@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import type { StockReason } from "./reasons.ts";
+import { checkWarnings } from "./warnings.ts";
 
 /*
  * Only this file changes how many there are, and it writes down why. Everything here gives statements for
@@ -39,6 +40,7 @@ export const moveStock = Effect.fnUntraced(function* (
   return [
     sql<object>`UPDATE shop_variants SET stock = stock + m.units FROM ${moved} m
       WHERE id = m.variant`,
+    yield* checkWarnings(sql`id IN (SELECT value ->> 0 FROM json_each(${list}))`),
     sql<object>`INSERT INTO shop_stock_moves
         (variant, units, free, reason, order_id, note, once, at, by)
       SELECT v.id, m.units, v.stock, ${reason}, ${order ?? null}, ${note?.trim() || null},

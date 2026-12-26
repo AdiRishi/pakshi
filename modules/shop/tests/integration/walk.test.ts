@@ -187,6 +187,13 @@ async function walk(seed: number) {
       await shop.staff("stock.count", { once: `count ${story.length}`, changes });
       counted += to - from;
     },
+    warning: async () => {
+      const lowAt = pick([null, 1, 4, 8]) ?? null;
+      await shop.staff("stock.set_warnings", {
+        usual: pick([2, 5, 7]) ?? 4,
+        changes: [{ variant, lowAt }],
+      });
+    },
     receive: async () => {
       const things = [{ variant, units: 1 + Math.floor(next() * 3) }];
       // Somebody presses twice.

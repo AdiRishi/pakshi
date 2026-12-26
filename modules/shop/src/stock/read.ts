@@ -16,6 +16,7 @@ import type { stock } from "../contract/stock.ts";
 import { pageSize } from "../finding/pages.ts";
 import { stockReasons } from "./reasons.ts";
 import { findStanding, presentStanding } from "./standing.ts";
+import { stockSettings } from "./warnings.ts";
 
 export const stockOf = Effect.fn("stock.of")(function* ({ products }: InputOf<typeof stock, "of">) {
   const { sql } = yield* Database;
@@ -26,9 +27,6 @@ export const stockOf = Effect.fn("stock.of")(function* ({ products }: InputOf<ty
 });
 
 const checkVariants = checkRows(Schema.Struct({ id: Schema.String }));
-
-/** With so many or fewer, somebody should get more. */
-export const fewLeft = 3;
 
 const likeStart = (word: string) => `% ${word.replaceAll(/[%_\\]/gu, "\\$&")}%`;
 
@@ -52,10 +50,12 @@ export const listStock = Effect.fn("stock.list")(function* ({
               sql`found_by || ' ' || coalesce(barcode, '') LIKE ${likeStart(word)} ESCAPE '\\'`,
           ),
         ]);
-  const isWanted =
-    show === "all"
-      ? sql`on_sale = 1`
-      : sql`on_sale = 1 AND stock IS NOT NULL AND (counted, stock) <= (1, ${show === "low" ? fewLeft : 0})`;
+  const isWanted = {
+    all: sql`on_sale = 1`,
+    out: sql`on_sale = 1 AND stock IS NOT NULL AND (counted, stock) <= (1, 0)`,
+    low: sql`on_sale = 1 AND stock IS NOT NULL AND (counted = 0 OR low_since IS NOT NULL)`,
+    warnings: sql`on_sale = 1 AND stock IS NOT NULL AND low_since IS NOT NULL`,
+  }[show];
   const [text, values] = sql`${isWanted} AND ${isFound}`.compile();
   const byName = [
     { value: "title COLLATE NOCASE", is: "text", direction: "asc" },
@@ -84,6 +84,7 @@ export const listStock = Effect.fn("stock.list")(function* ({
   const { items } = yield* presentStanding(yield* findStanding(isOneOf(sql, "v.id", ids)));
   const byVariant = new Map(items.map((item) => [item.variant, item]));
   return {
+    usual: (yield* stockSettings).low_at,
     items: ids.flatMap((id) => byVariant.get(id) ?? []),
     nextCursor: page.nextCursor,
     total: page.total,

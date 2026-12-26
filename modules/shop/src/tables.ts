@@ -216,4 +216,18 @@ export const migrations: Migrations = [
       WHERE arrived_at IS NOT NULL OR (state IN ('back', 'lost') AND decided IS NULL)
         OR (state = 'back' AND looked_at IS NULL)`,
   ],
+  [
+    `CREATE TABLE shop_stock_settings (low_at INTEGER NOT NULL, told_day TEXT) STRICT`,
+    `INSERT INTO shop_stock_settings (low_at) VALUES (4)`,
+    `ALTER TABLE shop_variants ADD COLUMN low_at INTEGER`,
+    `ALTER TABLE shop_variants ADD COLUMN low_since INTEGER`,
+    `ALTER TABLE shop_variants ADD COLUMN low_told INTEGER NOT NULL DEFAULT 0`,
+    `UPDATE shop_variants SET low_since = unixepoch() * 1000
+      WHERE on_sale = 1 AND counted = 1 AND stock < 4`,
+    `CREATE INDEX shop_variants_running_out ON shop_variants
+      (counted, stock, title COLLATE NOCASE, product, place, id)
+      WHERE on_sale = 1 AND stock IS NOT NULL AND (counted = 0 OR low_since IS NOT NULL)`,
+    `CREATE INDEX shop_stock_warnings ON shop_variants (low_since, id)
+      WHERE low_since IS NOT NULL AND low_told = 0`,
+  ],
 ];

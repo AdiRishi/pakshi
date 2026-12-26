@@ -4,8 +4,10 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { stock } from "../contract/stock.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { presentStanding, standingOf } from "./standing.ts";
+import { stockSettings } from "./warnings.ts";
 
 const Variants = Schema.Array(Schema.Struct({ variant: Schema.String }));
 const readAsked = Schema.decodeUnknownOption(
@@ -35,3 +37,29 @@ export const stockThing: ReadThing<Exclude<Effect.Services<ReturnType<typeof rea
       ),
     };
   });
+
+const readWarnings = Schema.decodeUnknownOption(stock.operations.set_warnings.input);
+
+export const warningThing: typeof stockThing = Effect.fnUntraced(function* (input) {
+  const asked = readWarnings(input);
+  if (Option.isNone(asked)) return null;
+  const { changes, usual } = asked.value;
+  const { items } = yield* read(changes.map(({ variant }) => variant));
+  return {
+    kind: "stock",
+    id: null,
+    name: forStaff.said("stock.warnings"),
+    needs: "stock.edit",
+    fields: {
+      ...(usual !== undefined && {
+        usual: { label: forStaff.said("stock.usual"), value: (yield* stockSettings).low_at },
+      }),
+      ...Object.fromEntries(
+        items.map((row) => [
+          `variant:${row.variant}`,
+          { label: nameOfThing(row), value: row.lowAt },
+        ]),
+      ),
+    },
+  };
+});

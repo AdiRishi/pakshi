@@ -21,6 +21,10 @@ const Standing = Schema.Struct({
   isOnSale: Schema.Boolean,
   /** Whether staff have ever said how many there are. Until then nobody can buy it. */
   isCounted: Schema.Boolean,
+  /** Warn below this many free units. A null value follows the shop. */
+  lowAt: Schema.NullOr(Count),
+  /** On sale, counted and below the warning number. */
+  isLow: Schema.Boolean,
   /**
    * How many somebody would count there now, with those that are promised. Below zero if staff have sent
    * more than they said there were.
@@ -61,14 +65,26 @@ export const stock = contract("stock", {
       reads: true,
     }),
     list: operation({
-      says: "The variants on sale. `low` are those that nobody has counted yet and those of which few are free, the fewest first. `out` are the ones that nobody can buy. `all` goes by their names. The search finds words of the name, a SKU or a barcode.",
+      says: "The variants on sale. `low` are those that nobody has counted yet and those of which few are free, the fewest first. `warnings` leaves out uncounted variants. `out` are the ones that nobody can buy. `all` goes by their names. The search finds words of the name, a SKU or a barcode.",
       input: {
         ...listing,
-        show: Schema.Literals(["low", "out", "all"]),
+        show: Schema.Literals(["low", "out", "all", "warnings"]),
       },
-      output: Schema.Struct(pageOf(Standing)),
+      output: Schema.Struct({ ...pageOf(Standing), usual: Count }),
       who: editing,
       reads: true,
+    }),
+    set_warnings: operation({
+      says: "Warn when fewer than this many units are free. Set the usual number for the shop, exceptions for up to 100 variants, or both. Clear an exception with null.",
+      input: {
+        usual: Schema.optionalKey(Count),
+        changes: Schema.Array(
+          Schema.Struct({ variant: Schema.String, lowAt: Schema.NullOr(Count) }),
+        ).check(Schema.isMaxLength(100)),
+      },
+      output: Schema.Void,
+      who: editing,
+      thing: "warnings",
     }),
     count: operation({
       says: "Says how many are on the shelf. `from` is the number that the person saw, and only the difference counts, so nothing is lost when somebody buys or sends one in the meantime. `null` is something that never runs out. It is refused with `condition` if fewer than none would be there.",

@@ -187,3 +187,73 @@ it("counts again what never ran out, without what is promised to orders", async 
   await count("endless", 10, null);
   expect((await stockOf(shop, jumper.id))(variant)).toMatchObject({ stock: null });
 });
+
+it("uses the shop warning number unless a size has its own, and clears an exception", async () => {
+  const shop = await openShop();
+  const { id, ids } = await addProduct(shop, {
+    sizes: { S: [900, 5], M: [900, 5], L: [900, 6], XL: [900, null] },
+  });
+  const small = ids["S"] ?? "";
+  const large = ids["L"] ?? "";
+  const warnings = () => shop.staff("stock.list", { show: "warnings", search: null, cursor: null });
+  const changes = [
+    { variant: small, lowAt: 5 },
+    { variant: large, lowAt: 7 },
+  ];
+  await shop.staff("stock.set_warnings", { usual: 6, changes });
+  expect(await warnings()).toMatchObject({
+    usual: 6,
+    items: [
+      { variant: ids["M"], lowAt: null },
+      { variant: large, lowAt: 7 },
+    ],
+  });
+  await shop.staff("stock.set_warnings", { changes: [{ variant: small, lowAt: null }] });
+  expect(await shop.staff("stock.of", { products: [id] })).toMatchObject([
+    { variant: small, lowAt: null, isLow: true },
+    { isLow: true },
+    { isLow: true },
+    { isLow: false },
+  ]);
+  await expect(
+    shop.staff("stock.set_warnings", {
+      usual: 3,
+      changes: [...changes, { variant: "missing", lowAt: 1 }],
+    }),
+  ).rejects.toMatchObject({ code: "not_found" });
+  expect(await warnings()).toMatchObject({
+    usual: 6,
+    items: [{ variant: small }, { variant: ids["M"] }, { variant: large }],
+  });
+});
+
+it("sends one email per day with just the sizes newly low, including one that recovered", async () => {
+  const shop = await openShop();
+  const { ids } = await addProduct(shop, {
+    sizes: { S: [900, 2], M: [900, 3], L: [900, 4], XL: [900, null] },
+  });
+  const tell = () => shop.runJob("shop.low_stock", {});
+  const small = ids["S"] ?? "";
+  await tell();
+  expect(shop.emails).toHaveLength(1);
+  expect(shop.emails[0]?.text).toContain("Moor jumper, S");
+  expect(shop.emails[0]?.text).toContain("Moor jumper, M");
+  expect(shop.emails[0]?.text).not.toContain("Moor jumper, L");
+  await shop.staff("stock.receive", { once: "delivery", things: [{ variant: small, units: 2 }] });
+  await shop.staff("stock.take_out", {
+    reason: "sold",
+    once: "market",
+    things: Object.values(ids).map((variant) => ({ variant, units: 1 })),
+  });
+  await tell();
+  expect(shop.emails).toHaveLength(1);
+  await shop.advance(day);
+  await tell();
+  expect(shop.emails[1]?.text).toContain("Moor jumper, S");
+  expect(shop.emails[1]?.text).toContain("Moor jumper, L");
+  expect(shop.emails[1]?.text).not.toContain("Moor jumper, M");
+  expect(shop.emails[1]?.text).not.toContain("Moor jumper, XL");
+  await shop.advance(day);
+  await tell();
+  expect(shop.emails).toHaveLength(2);
+});

@@ -1,6 +1,20 @@
 import { translation } from "@repo/definition/texts";
 
 const en = {
+  "did.stock.set_warnings": "Changed {thing}",
+  "stock.warnings": "low stock warnings",
+  "stock.usual": "Shop default",
+  "stock.email": "Low stock",
+  "stock.when": "Once a day if more items are running out.",
+  "stock.subject": "{site} is running low on stock",
+  "stock.heading": "Stock is running low",
+  "stock.opening":
+    "These items have fallen below their warning levels. The numbers show how many are still free to sell.",
+  "stock.open": "Open inventory",
+  "stock.site": "Site name",
+  "stock.more":
+    "The full list is in the inventory. The rest will follow in the next email if stock is still low.",
+  "stock.job": "Staff could not get the low stock email.",
   "did.stock.count": "Counted {thing}",
   "did.stock.receive": "Received {thing}",
   "did.stock.take_out": "Took {thing} out of stock",
@@ -19,6 +33,20 @@ const en = {
 } as const;
 
 const fr = translation<typeof en>()({
+  "did.stock.set_warnings": "A modifié {thing}",
+  "stock.warnings": "les alertes de stock",
+  "stock.usual": "Seuil par défaut",
+  "stock.email": "Stock faible",
+  "stock.when": "Une fois par jour si de nouveaux articles passent sous leur seuil d'alerte.",
+  "stock.subject": "Le stock de {site} est faible",
+  "stock.heading": "Le stock est faible",
+  "stock.opening":
+    "Ces articles sont passés sous leur seuil d'alerte. Les nombres indiquent les quantités encore disponibles à la vente.",
+  "stock.open": "Ouvrir l'inventaire",
+  "stock.site": "Nom du site",
+  "stock.more":
+    "La liste complète figure dans l'inventaire. Les autres articles figureront dans le prochain e-mail si leur stock reste faible.",
+  "stock.job": "L'équipe n'a pas pu recevoir l'alerte de stock.",
   "did.stock.count": "A compté {thing}",
   "did.stock.receive": "A reçu {thing}",
   "did.stock.take_out": "A retiré {thing} du stock",

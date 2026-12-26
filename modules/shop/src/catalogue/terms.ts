@@ -19,6 +19,7 @@ import * as Schema from "effect/Schema";
 import { again, changed } from "../refusals.ts";
 import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
+import { checkWarnings } from "../stock/warnings.ts";
 import { categoriesOfNew, namedByCategories, readShelves } from "./categories.ts";
 import { writeOptions } from "./options.ts";
 import { optionsOf } from "./product.ts";
@@ -100,6 +101,7 @@ const followProducts = Effect.fnUntraced(function* (products: readonly string[])
   const variants = shown.map(({ item }) => item);
   yield* sql`UPDATE shop_variants SET on_sale = ${isOneOf(sql, "id", variants)}
     WHERE ${isOneOf(sql, "product", products)}`;
+  yield* yield* checkWarnings(isOneOf(sql, "product", products));
   // One that isn't on sale any more keeps what it had, for the orders that have it.
   yield* sql`UPDATE shop_variants AS v SET barcode = n.value -> 'values' ->> 'barcode',
       grams = n.value -> 'values' ->> 'grams', hs_code = n.value -> 'values' ->> 'hsCode',

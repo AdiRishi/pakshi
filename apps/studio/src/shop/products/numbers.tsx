@@ -75,6 +75,8 @@ const neverCounted = (product: string, variant: string): Stock => ({
   options: {},
   isOnSale: false,
   isCounted: false,
+  lowAt: null,
+  isLow: false,
   sku: null,
   image: null,
   onShelf: 0,

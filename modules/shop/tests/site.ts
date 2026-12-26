@@ -253,6 +253,7 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
     emails,
     during,
     settle,
+    runJob: site.runJob,
     /** Copies the site's database, and gives back what puts the copy in its place. The bank forgets nothing. */
     backUp: async () => {
       const restore = await backUpSite(clock, ["pretend_bank"]);
