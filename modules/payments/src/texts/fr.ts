@@ -208,6 +208,10 @@ export const fr = translation<typeof en>()({
   "mail.billDueHeading": "Ce n'est pas encore payé",
   "mail.billDueWhy":
     "C'est aujourd'hui le dernier jour pour payer {amount} pour « {title} ». Si vous avez déjà payé, ignorez cet e-mail.",
+  "mail.corrected": "Une nouvelle facture : {number}",
+  "mail.correctedHeading": "Nous avons corrigé votre facture",
+  "mail.correctedWhy":
+    "La facture pour « {title} » n'était pas juste. {number} la remplace, et l'avoir annule l'ancienne. Vous n'avez rien à payer, et rien n'est remboursé.",
   "mail.bill": "À payer : {title}",
   "mail.billHeading": "Un paiement vous attend",
   "mail.billWhy": "Merci de payer {amount} pour « {title} ».",

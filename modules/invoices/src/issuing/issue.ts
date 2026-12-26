@@ -19,13 +19,17 @@ import { inRegion } from "../rules/regions.ts";
 import { linesGoingBack } from "./going-back.ts";
 import { type Kept, saveKept } from "./kept.ts";
 import { putOff, waitsForItsNumber } from "./owed.ts";
+import { isReplaced } from "./replaced.ts";
 
 export type Asked = InputOf<typeof invoices, "issue">;
 
 const Billed = Schema.Struct({ source: Schema.String, net: Schema.Int, gross: Schema.Int });
 const Corrected = Schema.Struct({ number: Schema.String, issuedOn: Schema.String });
 
-/** What the documents about a thing say of its lines up to now, and which invoices those are. */
+/**
+ * What the documents about a thing say of its lines up to now, and which invoices those are. One that
+ * another invoice has replaced isn't among them.
+ */
 const readBilled = Effect.fnUntraced(function* (
   { source, sourceId }: Asked,
   lines: readonly DocumentLine[],
@@ -49,7 +53,8 @@ const readBilled = Effect.fnUntraced(function* (
     Request: Schema.Void,
     Result: Corrected,
     execute: () => sql`SELECT DISTINCT d.number, d.issued_on AS issuedOn ${from}
-      WHERE ${named} AND d.kind = 'invoice' ORDER BY d.issued_at, d.count`,
+      WHERE ${named} AND d.kind = 'invoice' AND NOT ${isReplaced(sql)}
+      ORDER BY d.issued_at, d.count`,
   });
   return {
     left: new Map((yield* billed()).map((one) => [one.source, one])),
@@ -84,12 +89,12 @@ const yearsLater = (day: string, years: number) => {
   return dayOf(date.getTime(), "UTC");
 };
 
-const firstInvoice = Effect.fnUntraced(function* ({ source, sourceId }: Asked) {
+const lastInvoice = Effect.fnUntraced(function* ({ source, sourceId }: Asked) {
   const { sql } = yield* Database;
-  const [first] = yield* findStored(sql`id = (SELECT id FROM invoices_documents
+  const [last] = yield* findStored(sql`id = (SELECT id FROM invoices_documents
     WHERE source = ${source} AND source_id = ${sourceId} AND kind = 'invoice'
-    ORDER BY issued_at, rowid LIMIT 1)`);
-  return first?.content;
+    ORDER BY issued_at DESC, rowid DESC LIMIT 1)`);
+  return last?.content;
 });
 
 /** Where the tax is due if nobody says it: with the buyer if the law looks at that, and else with the seller. */
@@ -101,8 +106,8 @@ const usualPlace = ({ buyer }: Asked, issuer: Issuer) => {
 
 /** Who sells and where the tax is due. A credit note says it as the invoice that it corrects. */
 const partiesOf = Effect.fnUntraced(function* (asked: Asked, issuer: Issuer) {
-  const first = asked.kind === "credit_note" ? yield* firstInvoice(asked) : undefined;
-  if (first) return { seller: first.document.seller, place: first.document.place };
+  const last = asked.kind === "credit_note" ? yield* lastInvoice(asked) : undefined;
+  if (last) return { seller: last.document.seller, place: last.document.place };
   const place = asked.place ?? usualPlace(asked, issuer);
   const { legalName, legalForm, taxNumberName, otherNumbers, footer } = issuer;
   const taxNumber = taxNumberAt(issuer, place);
@@ -118,8 +123,15 @@ const partiesOf = Effect.fnUntraced(function* (asked: Asked, issuer: Issuer) {
   return { seller, place };
 });
 
-/** Issues a document now. It is a part of the transaction of whoever asks. */
-export const write = Effect.fnUntraced(function* (asked: Asked, issuer: Issuer) {
+/**
+ * Issues a document now. It is a part of the transaction of whoever asks. `others` are the documents
+ * that it names, if they don't follow from its lines.
+ */
+export const write = Effect.fnUntraced(function* (
+  asked: Asked,
+  issuer: Issuer,
+  others: Partial<Pick<Document, "corrects" | "replacedBy">> = {},
+) {
   const { kind, currency, language, buyer, suppliedAt, once, source, sourceId } = asked;
   const issuedAt = yield* Clock.currentTimeMillis;
   const issuedOn = dayOf(issuedAt, issuer.timeZone);
@@ -141,6 +153,7 @@ export const write = Effect.fnUntraced(function* (asked: Asked, issuer: Issuer) 
     buyer,
     place,
     corrects,
+    ...others,
     lines,
     ...totalsOf(lines),
   };
@@ -225,10 +238,10 @@ export const issue = Effect.fnUntraced(function* (asked: Asked) {
 export const findIssuerFor = Effect.fnUntraced(function* (asked: Asked) {
   const all = yield* readIssuers;
   const { issuer: id, kind } = asked;
-  const first = kind === "credit_note" ? yield* firstInvoice(asked) : undefined;
-  if (first)
+  const last = kind === "credit_note" ? yield* lastInvoice(asked) : undefined;
+  if (last)
     // Its numbers go on, also after staff took the business away.
-    return [...all, ...(yield* readFormerIssuers)].find((one) => one.id === first.issuerId);
+    return [...all, ...(yield* readFormerIssuers)].find((one) => one.id === last.issuerId);
   if (id === null) return all.find(({ isMain }) => isMain);
   return (
     all.find((one) => one.id === id) ??

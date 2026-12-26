@@ -19,6 +19,9 @@ import { accountOfBuyer, contains, isBill, paymentLines, storyOf } from "./lines
 import { chooseIn, inOrderOf, pageOfIds, paymentsTable } from "./lists.ts";
 
 export const missing = () => staffRefusal("not_found", forStaff.said("gone"));
+export const paymentOf = Effect.fnUntraced(function* (id: string) {
+  return (yield* (yield* Books).payments.one(id)) ?? (yield* missing());
+});
 
 /** Finds "£12.50" and "12,50 EUR" in the currencies of the site. */
 const costs = Effect.fnUntraced(function* (typed: string) {

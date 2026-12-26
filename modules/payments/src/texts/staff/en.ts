@@ -3,6 +3,7 @@ export const en = {
   "did.money.export": "Downloaded the payments of a time",
   "did.money.pause": "Paused {thing}",
   "did.money.go_on": "Ended the pause of {thing}",
+  "did.money.correct_invoice": "Corrected the invoice of {thing}",
   "did.money.refund": "Gave money back for {thing}",
   "did.money.give_back": "Gave back money for {thing} that Pakshi couldn't write down",
   "did.money.refund_again": "Tried a refund for {thing} again",
@@ -55,6 +56,7 @@ export const en = {
   "note.started": "Somebody wants to pay for “{title}”.",
   "note.on_its_way": "The money is on its way from the bank.",
   "note.arrived": "The money arrived.",
+  "note.invoice_corrected": "{name} corrected the invoice, and it is {number} now: {reason}",
   "note.warned": "The buyer got an email that the next payment is coming.",
   "note.nothing_to_pay": "There was nothing to pay.",
   "note.allGoesBack": "All of it goes back.",
@@ -244,6 +246,10 @@ export const en = {
   "record.no_name": "Write the name of the buyer.",
   "record.no_place":
     "Choose where the buyer is, or say that they keep their address to themselves.",
+  "invoice.none": "This payment has no invoice.",
+  "invoice.same": "Nothing is different yet. Write what is right.",
+  "invoice.place":
+    "This address isn't complete. If you don't know it, say so, and choose only the country and the state.",
   "due.day": "Choose today or a later day, at most a year ahead.",
   "pause.day": "Choose a day after today, at most a year ahead.",
   "pause.cannot":
@@ -261,6 +267,8 @@ export const en = {
   "bill.ofTheSite": "The website made this one, so it isn't yours to take back.",
   "email.mistaken": "A payment that was a mistake",
   "email.mistakenWhen": "When you had written down money that never came, and take that back.",
+  "email.corrected": "A corrected invoice",
+  "email.correctedWhen": "When staff replace an invoice that was wrong.",
   "email.bill": "Bill",
   "email.billDue": "The last day of a bill",
   "email.billDueWhen": "On the last day to pay a bill that is still open.",
