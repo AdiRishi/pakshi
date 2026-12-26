@@ -189,6 +189,8 @@ export const fr = translation<typeof en>()({
   "export.paidOut": "Viré le",
   "export.notInBooks": "Absent des comptes : {what}",
   "export.sum": "Total de ce virement",
+  "alert.not_compared":
+    "Une erreur s'est produite dans Pakshi en comparant ce paiement avec {provider}. Pakshi réessaie, et tous les autres sont comparés. Vérifiez chez {provider} si de l'argent a été rendu ou si l'acheteur conteste.",
   "alert.payouts_unread":
     "Pakshi ne peut pas lire ce que {provider} a viré depuis le {day}, et cela manque dans le fichier pour la comptabilité. Vérifiez dans les réglages que la clé de {provider} peut lire les virements. Pakshi continue d'essayer.",
   "kind.payout": "virement",

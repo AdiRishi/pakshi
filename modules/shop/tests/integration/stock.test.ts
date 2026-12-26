@@ -146,3 +146,17 @@ it("lets staff correct the stock while somebody pays, and serves whoever came fi
     by: "Mira",
   });
 });
+
+it("says that something is sold out if staff counted it away while the buyer had the page open", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 1] } });
+  const variant = jumper.ids["S"] ?? "";
+  const asha = browserOf(shop, "asha");
+  await asha.add(variant);
+  await asha.checkout();
+  const changes = [{ product: jumper.id, variant, from: 1, to: 0 }];
+  await shop.staff("shop.change_stock", { once: "count", changes });
+  const page = await asha.get(await asha.checkout());
+  expect(page.text).toContain("Nothing is left to order");
+});

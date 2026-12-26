@@ -24,9 +24,12 @@ const holdAfter = 5 * minute;
 /** An amount holds for as long as the page that shows it can reasonably be open. */
 const offerHolds = 60 * minute;
 
-/** Goods have their price for as long as they are kept for the buyer. */
-export const isNoLongerKept = ({ goods, heldUntil }: Payment, now: number) =>
-  goods !== null && (heldUntil ?? 0) <= now;
+/**
+ * Goods have their price for as long as they are kept for the buyer. A bill for them has it for good,
+ * and they are kept again when the buyer goes on to pay.
+ */
+export const isNoLongerKept = ({ goods, bill, heldUntil }: Payment, now: number) =>
+  goods !== null && bill === null && (heldUntil ?? 0) <= now;
 
 export interface Confirmation {
   readonly at: number;

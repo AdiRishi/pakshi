@@ -222,6 +222,10 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     /** How the bank treats the refunds that come next. */
     bankAnswersRefunds: (refunds: "done" | "refused") => run(bank.feel({ refunds })),
     refunds: () => run(bank.refundsMade),
+    paymentsAtBank: () => run(bank.paymentsMade),
+    /** A buyer goes to their bank. Pakshi hears of it when it asks. */
+    dispute: (reference: string, minorUnits: number) =>
+      run(bank.takeBack(reference, "dispute", minorUnits, "GBP")),
     /** A buyer asks their bank for the money of the only payment, and Pakshi hears of it. */
     takeBack: async (minorUnits: number) => {
       const [payment] = await run(bank.paymentsMade);
@@ -235,6 +239,8 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       (await during(tell(accounts, "opens", { account, proven }))).flat(),
     changeAddress: (account: string, before: string, now: string) =>
       during(tell(accounts, "readdressed", { account, before, now, proven: before })),
+    /** Somebody deletes their account. */
+    erase: (account: string) => during(tell(accounts, "erased", { account })),
     rows,
     /** Publishes a product as staff do, or changes one. A variant without an ID is new. */
     async publishProduct(

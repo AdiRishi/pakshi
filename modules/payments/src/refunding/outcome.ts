@@ -8,6 +8,7 @@ import type { Refund } from "../books/rows.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
 import { moneyText } from "../money-text.ts";
 import type { Amount, Reason, RefundStanding } from "../provider/index.ts";
+import { tellOrder } from "../settling/order-changed.ts";
 import { refundAlert } from "./link.ts";
 import { owedAgain, takeOut } from "./what-is-gone.ts";
 
@@ -114,7 +115,10 @@ const correct = Effect.fnUntraced(function* (row: Refund, gave: Amount, provider
   if (missing < 0) {
     const payment = yield* payments.one(row.source);
     // Otherwise it gives back a second payment for the same thing, and that one has no money here.
-    if (payment?.paidBy === row.attemptId) yield* takeOut(payment, -missing);
+    if (payment?.paidBy === row.attemptId) {
+      yield* takeOut(payment, -missing);
+      yield* tellOrder(payment.goods);
+    }
     return yield* alertStaff(`over:${row.id}`, about, {
       _tag: "refund_over",
       gave,
