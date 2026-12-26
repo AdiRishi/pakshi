@@ -67,6 +67,7 @@ export const presentOrder = Effect.fnUntraced(function* (
       tracking: parcel.tracking,
       trackingUrl: parcel.tracking_url,
       sentAt: wireDate(new Date(parcel.sent_at ?? order.updated_at)),
+      state: parcel.state === "packed" ? "sent" : parcel.state,
     })),
     createdAt: wireDate(new Date(order.placed_at ?? order.updated_at)),
   } satisfies Order;

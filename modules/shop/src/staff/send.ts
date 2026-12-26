@@ -191,6 +191,8 @@ export const stepBack = Effect.fn("orders.stepBack")(function* ({
   const refuse = yield* refuseWith;
   const found = yield* parcelById(id, parcel);
   if (!found) return yield* noParcel;
+  // One that the courier delivered has a report, which a later one corrects.
+  if (from === "collected") yield* orderThat("is collected", id);
   // A parcel that is ready again was ready before the buyer collected it. One that is sent keeps its
   // number, unless another one waits already.
   const staysPacked =

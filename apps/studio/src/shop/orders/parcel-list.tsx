@@ -1,5 +1,14 @@
-import { ActionMenu, CopyButton, Section, TextLink, toast, useFormat } from "@repo/ui";
-import { Pencil, Printer, RotateCcw } from "lucide-react";
+import { ActionMenu, CopyButton, Mark, Section, TextLink, toast, useFormat } from "@repo/ui";
+import {
+  CircleHelp,
+  PackageCheck,
+  PackageX,
+  Pencil,
+  Printer,
+  RotateCcw,
+  Truck,
+  Undo2,
+} from "lucide-react";
 import { useState } from "react";
 
 import { Anchor } from "../../components/anchor.tsx";
@@ -8,6 +17,7 @@ import { useWords } from "../../i18n/words.ts";
 import { useCan } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
 import { useThings } from "../things.ts";
+import { CameBack } from "./came-back.tsx";
 import { CorrectTracking } from "./correct-tracking.tsx";
 import { useOrderCall } from "./use-order-call.ts";
 import { nameOf } from "./use-queue.ts";
@@ -18,6 +28,10 @@ export type Parcel = Order["parcels"][number];
 /** When the buyer got the email about the last step. One about a step before doesn't count. */
 export const whenTold = ({ toldAt }: Parcel, stepAt: number | null) =>
   toldAt !== null && stepAt !== null && toldAt >= stepAt ? toldAt : null;
+
+/** One that didn't arrive, and nobody has decided what happens with its things. */
+export const isUndecided = ({ state, decided }: Parcel) =>
+  (state === "back" || state === "lost") && decided === null;
 
 const aMinute = 60_000;
 
@@ -34,7 +48,8 @@ export function ParcelList({ order, onPrint }: ParcelListProps) {
   const sent = order.parcels.filter(({ state }) => state !== "packed");
   const [first] = sent;
   if (!first) return null;
-  if (first.state === "delivered")
+  // The buyer came for it.
+  if (order.address === null)
     return (
       <Section title={text.whereIsIt}>{text.collectedAt(momentInside(first.sentAt ?? 0))}</Section>
     );
@@ -56,6 +71,13 @@ export function ParcelList({ order, onPrint }: ParcelListProps) {
   );
 }
 
+const reportIcons = {
+  sent: <Truck aria-hidden />,
+  delivered: <PackageCheck aria-hidden />,
+  refused: <PackageX aria-hidden />,
+  lost: <CircleHelp aria-hidden />,
+};
+
 interface OneParcelProps extends ParcelListProps {
   parcel: Parcel;
   /** Everything is in it, so it needs no name and no contents. */
@@ -69,14 +91,28 @@ function OneParcel({ order, parcel, isOnly, onPrint }: OneParcelProps) {
   const canSend = useCan()("orders.fulfil");
   const describe = useThings();
   const call = useOrderCall();
-  const [isCorrecting, setIsCorrecting] = useState(false);
-  const { id, number, sentAt, tracking, trackingUrl, things } = parcel;
+  const [open, setOpen] = useState<"tracking" | "back">();
+  const close = () => setOpen(undefined);
+  const { id, number, state, sentAt, tracking, trackingUrl, things, decided, isUnseen } = parcel;
   if (sentAt === null) return null;
   const isTold = whenTold(parcel, sentAt) !== null;
   const contents = order.lines.flatMap((line) => {
     const quantity = things.find((one) => one.line === line.id)?.quantity ?? 0;
     return quantity > 0 ? [{ ...line, quantity }] : [];
   });
+  const unfit = things.reduce((sum, one) => sum + one.unfit, 0);
+  const report = (to: "sent" | "delivered" | "refused" | "lost") => ({
+    label: text.reports[to],
+    icon: reportIcons[to],
+    onAction: async () => {
+      await call("orders.report", { id: order.id, parcel: number, state: to });
+      toast.success(text.isReported);
+    },
+  });
+  const others = (["delivered", "refused", "lost", "sent"] as const).filter(
+    // Once somebody has decided, it can only turn up or be lost after all.
+    (to) => to !== state && (decided === null || to === "lost"),
+  );
   return (
     <li className="flex items-start gap-3 py-3">
       <div className="grid min-w-0 flex-1 gap-1">
@@ -89,6 +125,15 @@ function OneParcel({ order, parcel, isOnly, onPrint }: OneParcelProps) {
           {text.sentAt(momentInside(sentAt))}.{" "}
           {isTold ? text.told : now - sentAt < aMinute ? text.isTold : text.wasNotTold}
         </p>
+        {state !== "sent" && state !== "packed" && (
+          <p>
+            <Mark tone={state === "delivered" ? "good" : "bad"}>
+              {text.reportedAt[state](momentInside(parcel.reportedAt ?? sentAt))}
+            </Mark>
+          </p>
+        )}
+        {state === "back" && !isUnseen && unfit > 0 && <p>{text.unfit(unfit)}</p>}
+        {decided && <p className="text-muted-foreground">{text.decided[decided]}</p>}
         {tracking && (
           <p className="flex flex-wrap items-center gap-x-1">
             <span className="text-muted-foreground">{text.tracking}:</span>
@@ -103,40 +148,58 @@ function OneParcel({ order, parcel, isOnly, onPrint }: OneParcelProps) {
         )}
         {!tracking && !trackingUrl && <p className="text-muted-foreground">{text.noTracking}</p>}
       </div>
-      {canSend && order.status !== "cancelled" && (
+      {canSend && (
         <ActionMenu
           variant="quiet"
           label={text.parcelActions(number)}
           groups={[
+            [
+              ...others.map(report),
+              {
+                label:
+                  state !== "back"
+                    ? text.reports.back
+                    : isUnseen
+                      ? text.sayUnfit
+                      : text.correctUnfit,
+                icon: <Undo2 aria-hidden />,
+                onAction: () => setOpen("back"),
+              },
+            ],
             [
               {
                 label: text.printSlip,
                 icon: <Printer aria-hidden />,
                 onAction: () => onPrint(id),
               },
-              {
-                label: tracking || trackingUrl ? text.correct : text.add,
-                icon: <Pencil aria-hidden />,
-                onAction: () => setIsCorrecting(true),
-              },
-              {
-                label: text.not.sent,
-                icon: <RotateCcw aria-hidden />,
-                onAction: async () => {
-                  await call("orders.step_back", { id: order.id, parcel: id, from: "sent" });
-                  toast.success(text.isTakenBack(nameOf(order)));
-                },
-              },
             ],
+            state === "sent" && order.status !== "cancelled"
+              ? [
+                  {
+                    label: tracking || trackingUrl ? text.correct : text.add,
+                    icon: <Pencil aria-hidden />,
+                    onAction: () => setOpen("tracking"),
+                  },
+                  {
+                    label: text.not.sent,
+                    icon: <RotateCcw aria-hidden />,
+                    onAction: async () => {
+                      await call("orders.step_back", { id: order.id, parcel: id, from: "sent" });
+                      toast.success(text.isTakenBack(nameOf(order)));
+                    },
+                  },
+                ]
+              : [],
           ]}
         />
       )}
       <CorrectTracking
         order={order}
         parcel={parcel}
-        isOpen={isCorrecting}
-        onOpenChange={setIsCorrecting}
+        isOpen={open === "tracking"}
+        onOpenChange={(isOpen) => setOpen(isOpen ? "tracking" : undefined)}
       />
+      {open === "back" && <CameBack order={order} parcel={parcel} onClose={close} />}
     </li>
   );
 }

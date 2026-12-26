@@ -1,4 +1,4 @@
-import { wireMoney } from "@repo/definition/wire";
+import { wireMoney, type WireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
 import { Call, Database, staffRefusal } from "@repo/module/runtime";
 import { startRefund } from "@repo/payments";
@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import type { orders, OrderShown } from "../contract/orders.ts";
-import { countParcels } from "../orders/parcels.ts";
+import { countParcels, type ParcelRow } from "../orders/parcels.ts";
 import {
   hereOf,
   isPaid,
@@ -24,9 +24,16 @@ import { drop } from "../rules/books.ts";
 import { giveBack } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { paidOrder, refuseWith, saveOnce } from "./refuse.ts";
+import { checkUndecided, ifStill, parcelToReport } from "./report.ts";
 
 type Things = InputOf<typeof orders, "take_back">["things"];
-type From = InputOf<typeof orders, "take_back">["from"];
+/** What comes back or is left out, and where it was. */
+interface Taken {
+  readonly from: InputOf<typeof orders, "take_back">["from"] | ParcelRow;
+  readonly things: Things;
+}
+/** Pieces that the buyer gave back. All others never reached them, so they are cancelled. */
+const isReturned = ({ from }: Taken) => from === "buyer";
 
 /** How many of a line come back, also if some go on the shelf and others don't. */
 const unitsOf = (things: Things, line: string) =>
@@ -61,15 +68,10 @@ export const canLeaveOut = (
  * Whether these things came back already, because the answer to the same click got lost. Whoever
  * chose something else since then hears that the first try worked.
  */
-const isTakenIn = Effect.fnUntraced(function* (
-  once: string,
-  from: From,
-  things: Things,
-  amount: number | null,
-) {
+const isTakenIn = Effect.fnUntraced(function* (once: string, taken: Taken, amount: number | null) {
   const { sql } = yield* Database;
-  const [same] = yield* sql<{ same: number }>`SELECT (things = ${JSON.stringify(things)}
-      AND amount IS ${amount} AND never_left = ${from === "shelf" ? 1 : 0}) AS same
+  const [same] = yield* sql<{ same: number }>`SELECT (things = ${JSON.stringify(taken.things)}
+      AND amount IS ${amount} AND never_left = ${taken.from === "shelf" ? 1 : 0}) AS same
     FROM shop_returns WHERE id = ${once}`;
   if (!same) return false;
   if (same.same) return true;
@@ -80,22 +82,26 @@ const isTakenIn = Effect.fnUntraced(function* (
 const takeIn = Effect.fnUntraced(function* (
   { id, status }: PaidOrder,
   once: string,
-  from: From,
-  things: Things,
+  taken: Taken,
   amount: number | null,
 ) {
+  const { from, things } = taken;
+  const parcel = typeof from === "string" ? null : from;
   const { sql } = yield* Database;
   const refuse = yield* refuseWith;
   const { staff } = yield* Call;
   if (status === "cancelled" && from === "shelf")
     return yield* staffRefusal("condition", forStaff.said("return.stockBack"));
+  if (parcel) yield* checkUndecided(parcel);
   const lines = new Map(((yield* linesOf([id])).get(id) ?? []).map((line) => [line.id, line]));
-  const counter = sql(from === "shelf" ? "cancelled" : "returned");
+  const counter = sql(isReturned(taken) ? "returned" : "cancelled");
+  const mostOf = (line: LineRow) =>
+    parcel ? line.stranded : isReturned(taken) ? withBuyer(line) : hereOf(line);
   const statements: Statement<object>[] = [];
   for (const [line, some] of Map.groupBy(things, (thing) => thing.line)) {
     const found = lines.get(line);
     const units = unitsOf(some, line);
-    if (!found || units > (from === "shelf" ? hereOf(found) : withBuyer(found)))
+    if (!found || units > mostOf(found))
       return yield* staffRefusal("condition", forStaff.said("return.tooMany"));
     const { left } = drop(poolOf(found), units);
     const restocked = some.reduce((sum, one) => sum + (one.restock ? one.quantity : 0), 0);
@@ -105,7 +111,7 @@ const takeIn = Effect.fnUntraced(function* (
         forStaff.said("order.changed"),
         sql`SELECT 1 FROM shop_order_lines WHERE id = ${line}
           AND (returned <> ${found.returned} OR cancelled <> ${found.cancelled}
-            OR sent <> ${found.sent})`,
+            OR sent <> ${found.sent} OR stranded <> ${found.stranded})`,
       ),
       sql<object>`UPDATE shop_order_lines SET ${counter} = ${counter} + ${units},
         unbilled_value = ${left.value}, unbilled_taxes = ${writeTaxes(left.taxes)}
@@ -122,7 +128,14 @@ const takeIn = Effect.fnUntraced(function* (
       at: yield* Clock.currentTimeMillis,
       by: staff?.name ?? null,
       never_left: from === "shelf" ? 1 : 0,
+      parcel: parcel?.number ?? null,
     })}`,
+    ...(parcel
+      ? [
+          yield* ifStill(parcel),
+          sql<object>`UPDATE shop_parcels SET decided = 'cancelled' WHERE id = ${parcel.id}`,
+        ]
+      : []),
     ...statements,
     ...countParcels(sql, id),
     refuse(
@@ -134,32 +147,24 @@ const takeIn = Effect.fnUntraced(function* (
   ];
 });
 
-export const takeBack = Effect.fn("orders.takeBack")(function* ({
-  id,
-  once,
-  from,
-  things,
-}: InputOf<typeof orders, "take_back">) {
-  if (yield* isTakenIn(once, from, things, null)) return;
-  yield* saveOnce(yield* takeIn(yield* paidOrder(id), once, from, things, null), "shop_returns.");
+const takeBackOnly = Effect.fnUntraced(function* (id: string, once: string, taken: Taken) {
+  if (yield* isTakenIn(once, taken, null)) return;
+  yield* saveOnce(yield* takeIn(yield* paidOrder(id), once, taken, null), "shop_returns.");
 });
 
-export const takeBackAndRefund = Effect.fn("orders.takeBackAndRefund")(function* ({
-  id,
-  once,
-  from,
-  things,
-  amount: {
-    $money: [minorUnits, currency],
-  },
-}: InputOf<typeof orders, "take_back_and_refund">) {
+const refundToo = Effect.fnUntraced(function* (
+  id: string,
+  once: string,
+  taken: Taken,
+  { $money: [minorUnits, currency] }: WireMoney,
+) {
   const order = yield* paidOrder(id);
   if (minorUnits <= 0 || currency !== order.currency || order.payment_id === null)
     return yield* staffRefusal(
       "invalid",
       forStaff.said("return.amount", { currency: order.currency }),
     );
-  if (yield* isTakenIn(once, from, things, minorUnits)) return;
+  if (yield* isTakenIn(once, taken, minorUnits)) return;
   const { staff } = yield* Call;
   yield* startRefund({
     target: { payment: order.payment_id },
@@ -167,6 +172,52 @@ export const takeBackAndRefund = Effect.fn("orders.takeBackAndRefund")(function*
     keep: true,
     once: `shop:${once}`,
     cause: { _tag: "staff", name: staff?.name ?? "" },
-    also: yield* takeIn(order, once, from, things, minorUnits),
+    also: yield* takeIn(order, once, taken, minorUnits),
   });
+});
+
+export const takeBack = Effect.fn("orders.takeBack")(function* ({
+  id,
+  once,
+  ...taken
+}: InputOf<typeof orders, "take_back">) {
+  yield* takeBackOnly(id, once, taken);
+});
+
+export const takeBackAndRefund = Effect.fn("orders.takeBackAndRefund")(function* ({
+  id,
+  once,
+  amount,
+  ...taken
+}: InputOf<typeof orders, "take_back_and_refund">) {
+  yield* refundToo(id, once, taken, amount);
+});
+
+/** All that is in a parcel that is back or lost. */
+const allOf = Effect.fnUntraced(function* (id: string, number: number) {
+  const from = yield* parcelToReport(id, number);
+  const things = from.things
+    .flatMap(({ line, quantity, unfit }) => [
+      { line, quantity: quantity - unfit, restock: true },
+      { line, quantity: unfit, restock: false },
+    ])
+    .filter(({ quantity }) => quantity > 0);
+  return { from, things };
+});
+
+export const cancelParcel = Effect.fn("orders.cancelParcel")(function* ({
+  id,
+  once,
+  parcel,
+}: InputOf<typeof orders, "cancel_parcel">) {
+  yield* takeBackOnly(id, once, yield* allOf(id, parcel));
+});
+
+export const cancelParcelAndRefund = Effect.fn("orders.cancelParcelAndRefund")(function* ({
+  id,
+  once,
+  parcel,
+  amount,
+}: InputOf<typeof orders, "cancel_parcel_and_refund">) {
+  yield* refundToo(id, once, yield* allOf(id, parcel), amount);
 });
