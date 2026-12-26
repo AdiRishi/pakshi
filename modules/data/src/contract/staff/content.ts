@@ -60,8 +60,14 @@ export const contentCalls = [
       collection: Schema.String,
       /** The language of the titles, the values and the filters. */
       language: Schema.String,
-      /** `changed` has changes that visitors don't see yet. A scheduled one can also be published. */
-      show: Schema.Literals(["all", "draft", "published", "changed", "scheduled"]),
+      /**
+       * `changed` has changes that visitors don't see yet. A scheduled one can also be published.
+       * `missingIn` has what visitors see in another language and not in this one.
+       */
+      show: Schema.Union([
+        Schema.Literals(["all", "draft", "published", "changed", "scheduled"]),
+        Schema.Struct({ missingIn: Schema.String }),
+      ]),
       ...listing,
     },
     output: Schema.Struct({
