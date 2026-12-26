@@ -3,7 +3,7 @@ import { orderHeaders } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { lookAt } from "./deploy/look.ts";
-import { keyFor, openRuntime } from "./deploy/runtime-client.ts";
+import { closeDoors, keyFor, openRuntime } from "./deploy/runtime-client.ts";
 import { Refused } from "./outcome.ts";
 import { type Project, studioAddress } from "./platform.ts";
 
@@ -22,8 +22,11 @@ export const openLive = Effect.fn("openLive")(function* (project: Project) {
 });
 
 /** A link with which somebody becomes an owner in the project's Studio. */
-export const linkForOwner = Effect.fn("linkForOwner")(function* (project: Project, email: string) {
-  return yield* (yield* openLive(project)).runtime.linkForOwner(email);
+export const linkForOwner = Effect.fn("linkForOwner")(function* (
+  project: Project,
+  { email, askedBy }: { readonly email: string; readonly askedBy: string },
+) {
+  return yield* (yield* openLive(project)).runtime.linkForOwner(email, askedBy);
 });
 
 /** A link with which somebody signs in on the project's site without a code. */
@@ -45,11 +48,41 @@ export type DoorPurpose = Exclude<DeployerPurpose, "everything">;
 /**
  * Where the project's Runtime is, and the headers with which it takes orders for one purpose, for 15
  * minutes. A command that takes longer asks again after 10. With the key for a backup it reads the
- * files, and with the one for a restore it fills the database.
+ * files, and with the one for a restore it fills the database. `holder` is the account that gets it.
  */
-export const openDoor = Effect.fn("openDoor")(function* (project: Project, purpose: DoorPurpose) {
+export const openDoor = Effect.fn("openDoor")(function* (
+  project: Project,
+  purpose: DoorPurpose,
+  holder: string,
+) {
   const { runtime } = yield* lookAt(project);
   if (!runtime) return yield* notDeployed();
-  const key = yield* keyFor(project, purpose);
+  const key = yield* keyFor(project, purpose, holder);
   return { url: yield* studioAddress(project), headers: orderHeaders(key) };
+});
+
+/**
+ * Leaves people who were removed no way into a project: the keys that they have got end, and they go
+ * from its staff. Says whether the site still has an owner. It is safe to repeat.
+ */
+export const removePeople = Effect.fn("removePeople")(function* (
+  project: Project,
+  {
+    accounts,
+    emails,
+  }: { readonly accounts: readonly string[]; readonly emails: readonly string[] },
+) {
+  yield* closeDoors(project, accounts);
+  const open = yield* openRuntime(project);
+  const nobody = { removed: [], hasOwner: true };
+  // Only a project that doesn't answer costs a look at Cloudflare. It may never have had a Runtime.
+  return yield* open()
+    .removeStaff(emails)
+    .pipe(
+      Effect.catchTag("NoAnswer", (error) =>
+        Effect.flatMap(lookAt(project), ({ runtime }) =>
+          runtime ? Effect.fail(error) : Effect.succeed(nobody),
+        ),
+      ),
+    );
 });
