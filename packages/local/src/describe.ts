@@ -11,6 +11,7 @@ import { buildAddedModules } from "./added-modules.ts";
 import { builtWorker } from "./built.ts";
 import { textsOfRuntime } from "./bundled-runtime.ts";
 import { nameWorker } from "./name-worker.ts";
+import { findShortRoutes } from "./short-routes.ts";
 
 /**
  * Starts a site that was just built, asks it for its definition, and writes that beside the build, with
@@ -63,7 +64,10 @@ export async function describeBuild(root: string, output: string, warn: (line: s
     if (!response.ok) throw new Error(`The site was built, but it can't start. ${answer}`);
     const definition: SiteDefinition = JSON.parse(answer);
     const texts = await textsOfRuntime();
-    const mistakes = checkTexts(definition, texts);
+    const mistakes = [
+      ...checkTexts(definition, texts),
+      ...(await findShortRoutes(root, definition)),
+    ];
     if (mistakes.length) throw new Error(mistakes.join("\n"));
     [...untranslatedTexts(definition, texts), ...menusWithoutLanguage(definition)].forEach(warn);
     await writeFile(join(output, "definition.json"), `${answer}\n`);

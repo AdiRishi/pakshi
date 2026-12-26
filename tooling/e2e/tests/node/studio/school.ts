@@ -252,7 +252,8 @@ export async function addJumper(title: string, stock: number) {
     id: "post",
     name: { "en-GB": "Royal Mail" },
     help: {},
-    countries: ["GB"],
+    goesTo: ["GB"],
+    notTo: [],
     collects: false,
     price: { $money: [395, "GBP"] },
     freeFrom: null,
@@ -268,7 +269,7 @@ async function startCheckout(variants: readonly string[]) {
     await ask("shop.cart.add", { language: "en-GB", variantId, quantity: 1, note: null });
   const { url } = z
     .object({ url: z.string() })
-    .parse(await ask("shop.checkout", { language: "en-GB", returnTo: "/", cameFrom: "/" }));
+    .parse(await ask("shop.checkout", { language: "en-GB", cameFrom: "/" }));
   return { url, guest };
 }
 

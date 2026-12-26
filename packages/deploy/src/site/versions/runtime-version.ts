@@ -78,6 +78,7 @@ export function runtimeVersion(
         CANDIDATE: null,
         DEPLOYERS: null,
         HOURS_HEARD_A_DAY: null,
+        CODES_A_DAY: null,
         VERSION: { type: "version_metadata" },
       }),
       ...secretNames(live).map(inherit),

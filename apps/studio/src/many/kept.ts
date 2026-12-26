@@ -11,6 +11,7 @@ const manyCalls = [
   "records.run_action",
   "content.publish",
   "content.unpublish",
+  "content.put_into",
   "content.delete",
   "content.bring_back",
   "content.run_action",

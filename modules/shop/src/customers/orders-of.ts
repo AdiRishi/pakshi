@@ -4,6 +4,7 @@ import { Database, keepThingsOf, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { type orders, OrdersOfPerson } from "../contract/orders.ts";
+import { newLink } from "../order-page/url.ts";
 import { forgetBegun, readBegun } from "../orders/forget-begun.ts";
 import { hasStatus } from "../staff/list.ts";
 import { forVisitors } from "../texts/index.ts";
@@ -38,7 +39,8 @@ const stillOpen = forVisitors.said("account.order");
  * Blanks whatever names the person on their orders, and what staff wrote about these goes with them. The
  * orders and their amounts stay, because the business has to account for them. While something is still
  * to be paid, sent or collected, nobody could do that without a name. What they began and didn't pay is
- * in no books, so it goes, also if they typed one of their addresses without signing in.
+ * in no books, so it goes, also if they typed one of their addresses without signing in. No link in an
+ * old email opens an order any more.
  */
 export const eraseOrders = Effect.fnUntraced(function* ({
   account,
@@ -69,6 +71,7 @@ export const eraseOrders = Effect.fnUntraced(function* ({
       AND term <> (SELECT CAST(number AS TEXT) FROM shop_orders o WHERE o.id = order_id)`,
     sql`UPDATE shop_order_lines SET note = '' WHERE order_id IN (${theirs})`,
     sql`UPDATE shop_orders SET name = NULL, email = NULL, phone = NULL, address = NULL,
-      guest = NULL, account_id = NULL, person_id = NULL WHERE person_id = ${account}`,
+      guest = NULL, account_id = NULL, person_id = NULL, link = ${newLink(sql)}
+      WHERE person_id = ${account}`,
   ]);
 });

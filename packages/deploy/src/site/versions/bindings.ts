@@ -80,6 +80,8 @@ export const runtimeBindings = ({
   readonly DEPLOYERS: HostBinding | null;
   /** `null` where the owner pays for Workers AI. */
   readonly HOURS_HEARD_A_DAY: HostBinding | null;
+  /** `null` where the owner's own account sends the emails. */
+  readonly CODES_A_DAY: HostBinding | null;
   /** Names the version of the Worker, so that a command knows when new settings are in use. */
   readonly VERSION: HostBinding;
 }) =>

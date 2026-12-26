@@ -59,7 +59,7 @@ export const asEditor = { staff: editor };
 
 interface Options {
   /** Stands for Cloudflare. Without it, and without `answer`, nothing leaves the site. */
-  readonly binding?: SendEmail;
+  readonly binding?: Parameters<typeof cloudflareDelivery>[0];
   /** Stands for the site, with a provider that it brings. */
   readonly answer?: (request: Request) => Promise<Response>;
   readonly staff?: readonly StaffReader[];

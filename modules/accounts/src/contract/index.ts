@@ -151,6 +151,8 @@ export const accounts = contract("accounts", {
         returnTo: Schema.String,
         /** Where a code went. After the first time, it is shortened, as in "a…@home.example". */
         sentTo: Schema.NullOr(Schema.String),
+        /** Why not everybody gets a code at the moment. It is the same for every address. */
+        notForAll: Schema.NullOr(Schema.String),
         /** Why they are back at the beginning. It is there once. */
         problem: Schema.NullOr(Schema.String),
         /** A form that somebody sent in this browser before, and the link that deletes it. */

@@ -2,7 +2,7 @@ import { accountsModule, Auth, signedInLayer } from "@repo/accounts/runtime";
 import { type CollectionDefinition, type SiteDefinition, siteFormat } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
 import { filesLayer, filesModule } from "@repo/files/runtime";
-import { type Call, Database, type RuleBroken, Settings } from "@repo/module/runtime";
+import { type Call, CodesADay, Database, type RuleBroken, Settings } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
@@ -89,6 +89,7 @@ export async function openSite() {
             filesLayer({ bucket: env.FILES, secret }),
             pretendEmail(() => undefined),
             Settings.layer({}),
+            Layer.succeed(CodesADay, { most: null }),
           ),
         ),
       ),

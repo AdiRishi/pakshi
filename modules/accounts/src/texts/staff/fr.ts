@@ -8,6 +8,11 @@ export const fr = translation<typeof en>()({
   "address.proven":
     "Cette personne s'est déjà connectée. Pour lui donner une autre adresse, il faut un code, avec « Changer l'adresse ».",
   "address.taken": "Quelqu'un ici a déjà cette adresse.",
+  "codes.many": "Des inconnus demandent peut-être des codes de connexion",
+  "codes.manyWhy":
+    "{count} codes ont été demandés et personne ne les a saisis. Jusqu'au {until}, seules les personnes qui ont un compte en reçoivent un. Les nouvelles personnes lisent quand redemander.",
+  "codes.allWhy":
+    "{count} codes ont été demandés en un jour. Jusqu'au {until}, seules les personnes dont le compte a plus d'un jour en reçoivent un. Les nouvelles personnes lisent quand redemander.",
   "did.accounts.add": "A ajouté {thing}",
   "did.accounts.block": "A bloqué {thing}",
   "did.accounts.unblock": "A laissé {thing} se connecter à nouveau",

@@ -85,7 +85,7 @@ const inputs = (booking: string, account: string) => ({
   "search.like": { entry: { routes: "1" }, in: null, limit: 5, language: null },
   "shop.cart.get": { language: null },
   "shop.categories": { language: null },
-  "shop.orders.get": { id: "1" },
+  "shop.orders.get": { link: "1" },
   "shop.orders.mine": {},
   "shop.products.get": { by: { id: "1" }, language: null },
   "shop.products.list": { category: null, search: null, ...firstPage, language: null },
