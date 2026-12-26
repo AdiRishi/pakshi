@@ -455,4 +455,12 @@ it("adds up what was sold in a time, without what was cancelled or came back", a
       },
     ],
   });
+  const nothing = { orders: 0, total: pounds(0) };
+  const today = until - (until % day);
+  const steps = [today - day, today, today + day];
+  expect(await shop.staff("shop.sales_over_time", { steps, until: today + 2 * day })).toEqual([
+    nothing,
+    { orders: 2, total: pounds(12_895) },
+    nothing,
+  ]);
 });

@@ -143,8 +143,11 @@ export interface Settled {
   readonly fee: number;
   /** What the provider writes about it, for what is about no payment. */
   readonly title: string | null;
-  /** As it can be found on the bank statement, and when it was paid out. */
-  readonly payout: { readonly id: string; readonly at: Date };
+  /**
+   * As it can be found on the bank statement, and when it was paid out. Some providers only say the
+   * day, such as "2027-04-01".
+   */
+  readonly payout: { readonly id: string; readonly at: Date | string };
 }
 export interface Payouts {
   readonly settled: readonly Settled[];
