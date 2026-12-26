@@ -96,17 +96,17 @@ export const studio = contract("studio", {
              * can't change a field with `visitor: "read"`, and staff can.
              */
             fields: FieldsSchema,
+            /** Which of the name and the phone number everybody has to give. */
+            required: Schema.Array(Schema.Literals(["name", "phone"])),
             /** Those of them that `where` of `accounts.list` can use. */
             filters: Schema.Array(Schema.String),
             /** Somebody can have a membership, which ends when they are deleted. */
             hasMemberships: Schema.Boolean,
-            /** The collections that `access.give` can open something in. */
+            /** What `access.give` can open something in, of the collections that this person sees. */
             opens: Schema.Array(
               Schema.Struct({
                 collection: Schema.String,
                 label: Schema.String,
-                /** This person sees the collection, so they can give others access to it. */
-                canGive: Schema.Boolean,
               }),
             ),
           }),

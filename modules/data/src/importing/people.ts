@@ -41,7 +41,7 @@ export const openPeople = Effect.gen(function* () {
     });
   const fields: Fields = {
     email: { kind: "text", format: "email" },
-    ...aboutFields({ languages }),
+    ...aboutFields({ languages, accounts: settings }),
     ...settings.fields,
   };
   const known = yield* readImported(sql`SELECT entry AS id, source, account_id AS account

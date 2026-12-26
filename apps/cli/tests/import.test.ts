@@ -60,7 +60,14 @@ const definition: SiteDefinition = {
         shelfId: { kind: "reference", to: "shelves", optional: true },
       },
     },
-    shelves: { made: "records", staff: "hidden", fields: { name: { kind: "text" } } },
+    shelves: {
+      made: "records",
+      staff: "hidden",
+      fields: {
+        name: { kind: "text" },
+        belowId: { kind: "reference", to: "shelves", optional: true },
+      },
+    },
     visits: { made: "records", fields: { day: { kind: "date" } } },
     loans: {
       made: "records",
@@ -71,6 +78,12 @@ const definition: SiteDefinition = {
         tool: { kind: "text" },
         helperId: { kind: "account", optional: true },
       },
+    },
+    swaps: {
+      made: "records",
+      owned: true,
+      whenAccountDeleted: "keep",
+      fields: { what: { kind: "text" }, helperId: { kind: "account", optional: true } },
     },
     quotes: {
       made: "records",
@@ -89,6 +102,7 @@ const definition: SiteDefinition = {
   secrets: [],
   handlers: {
     events: [{ event: "content.published", name: "Send the news" }],
+    checks: ["guides", "shelves", "swaps"],
     jobs: [],
     actions: [],
     reports: [],
@@ -101,8 +115,20 @@ const runtime = await startLocalRuntime({
   worker: await runtimeWorker(),
   address: "http://localhost:3000",
   site: async (request) => {
-    heard.push(await request.text());
-    return Response.json({ ok: null });
+    const text = await request.text();
+    heard.push(text);
+    const { handler, input } = JSON.parse(text);
+    if (handler === "check:shelves") return Response.json({ ok: input.entries.map(() => null) });
+    if (handler === "check:swaps")
+      return Response.json({
+        ok: input.entries.map(({ entry }: { entry: { accountId: string; helperId: string } }) =>
+          entry.accountId === entry.helperId ? { refused: "Nobody helps themselves." } : null,
+        ),
+      });
+    if (handler !== "check:guides") return Response.json({ ok: null });
+    const refuse = ({ entry }: { entry: { title: string } }) =>
+      entry.title.startsWith("Secret") ? { refused: { title: "Not for visitors." } } : null;
+    return Response.json({ ok: input.entries.map(refuse) });
   },
 });
 afterAll(() => runtime.stop());
@@ -361,6 +387,15 @@ it("gives each entry its own address, and the one that a file names to that entr
   expect(new Set(addresses).size).toBe(60);
 });
 
+it("names what a rule of the site refuses before it imports anything", async () => {
+  await writeEntry("guides/tides", { fields: { title: "Tides" } });
+  await writeEntry("guides/cave", { fields: { title: "Secret cave" } });
+  await writeEntry("guides/hut", { fields: { title: "Secret hut" } });
+  const { stderr } = await folder.pakshi("import", "guides", "guides", "--publish", "--local");
+  for (const name of ["cave", "hut"])
+    expect(stderr).toContain(`${name}.json: title is refused by the site: Not for visitors.`);
+});
+
 it("publishes a page after the one above it, also when they are far apart in the folder", async () => {
   await writeEntry("guides/a-crew", { fields: { title: "Crew", parentId: "z-boats" } });
   for (let number = 1; number <= 60; number += 1)
@@ -610,6 +645,41 @@ it("finds what a row points at, also where staff don't see it", async () => {
   await folder.write("stored/supplies.csv", "name,left,fresh,shelfId\nTea,4,yes,top\n");
   expect(await run("shelves", "shelves")).toMatchObject({ new: ["top"] });
   expect(await run("supplies", "stored")).toMatchObject({ new: ["Tea"] });
+});
+
+it("saves rows that point at each other together, also when the site has a rule about each", async () => {
+  await folder.write(
+    "stairs/shelves.csv",
+    "id,name,belowId\nfirst,First,third\nalone,Alone,\nthird,Third,first\n",
+  );
+  expect(await run("shelves", "stairs")).toMatchObject({ new: ["first", "alone", "third"] });
+});
+
+it("asks the rule of the site about whom a row names, before it adds anybody", async () => {
+  const swap = (helper: string) =>
+    folder.write(
+      "swaps/swaps.csv",
+      `id,account,what,helperId\n1,uma@home.example,Beans,${helper}\n`,
+    );
+  const names = async () => {
+    const { items } = await staff.call("accounts.list", { ...listing, where: {} });
+    return items.map(({ email }) => email);
+  };
+  await swap("Uma@home.example");
+  const { stderr } = await folder.pakshi("import", "swaps", "swaps", "--local");
+  expect(stderr).toContain("swaps.csv line 2: Nobody helps themselves.");
+  expect(await names()).not.toContain("uma@home.example");
+
+  await swap("ravi@home.example");
+  expect(await run("swaps", "swaps")).toMatchObject({ new: ["1"] });
+  expect(await names()).toEqual(expect.arrayContaining(["uma@home.example", "ravi@home.example"]));
+  // The rule sees the new owner of a record that is there.
+  await folder.write(
+    "swaps/swaps.csv",
+    "id,account,what,helperId\n1,ravi@home.example,Beans,ravi@home.example\n",
+  );
+  const again = await folder.pakshi("import", "swaps", "swaps", "--local");
+  expect(again.stderr).toContain("swaps.csv line 2: Nobody helps themselves.");
 });
 
 it("names the line of every mistake in a spreadsheet, and saves nothing", async () => {

@@ -9,6 +9,7 @@ interface OwnSite {
   readonly account?: string;
   readonly name?: string;
   readonly address?: string;
+  readonly services?: { readonly [binding: string]: string };
   readonly ownTool?: boolean;
 }
 
@@ -27,7 +28,7 @@ export async function nameWorker(
   output: string,
   { handlers, secrets }: Pick<SiteDefinition, "handlers" | "secrets">,
 ) {
-  const { account, name, address, ownTool } = await readOwnSite(root);
+  const { account, name, address, services = {}, ownTool } = await readOwnSite(root);
   if (!ownTool || account === undefined || name === undefined) return;
   const names = namesBeside(name);
   const domain = address === undefined ? null : new URL(address).hostname;
@@ -58,6 +59,9 @@ export async function nameWorker(
           exportName: workflowClass,
         },
       }),
+      ...Object.fromEntries(
+        Object.entries(services).map(([binding, worker]) => [binding, { type: "worker", worker }]),
+      ),
       // Cloudflare refuses the upload while one of these has no value.
       ...Object.fromEntries(secrets.map((secret) => [secret, { type: "secret" }])),
     },

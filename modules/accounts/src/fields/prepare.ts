@@ -5,7 +5,7 @@ import { Database, Refusal, releasesThatWereLive, rowsOf } from "@repo/module/ru
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { accountFields, checkFields } from "./kinds.ts";
+import { aboutFields, checkFields, personFields } from "./kinds.ts";
 
 const readCount = rowsOf(Schema.Struct({ accounts: Schema.Int }));
 const encodeFields = Schema.encodeEffect(Schema.fromJsonString(FieldsSchema));
@@ -17,24 +17,28 @@ const encodeFields = Schema.encodeEffect(Schema.fromJsonString(FieldsSchema));
 export const prepareAccounts = Effect.fn("accounts.prepare")(
   function* (site: SiteDefinition) {
     yield* checkFields(site);
-    const needed = Object.entries(accountFields(site)).filter(([, field]) => needsValue(field));
+    const needed = Object.entries(personFields(site)).filter(([, field]) => needsValue(field));
     if (!site.accounts || !needed.length) return;
     const { sql } = yield* Database;
     const fields = yield* Effect.orDie(encodeFields(site.accounts.fields));
+    const required = JSON.stringify(site.accounts.required ?? []);
     const [known] = yield* sql`SELECT 1 FROM ${sql.literal(releasesThatWereLive)}
-      WHERE definition -> '$.accounts.fields' = json(${fields}) LIMIT 1`;
+      WHERE definition -> '$.accounts.fields' = json(${fields})
+        AND coalesce(definition -> '$.accounts.required', '[]') = json(${required}) LIMIT 1`;
     if (known) return;
     const problems = yield* Effect.forEach(needed, ([name, field]) => {
       const path = `$."${keyOf(name, field)}"`;
+      const isColumn = Object.hasOwn(aboutFields(site), name);
+      const stored = isColumn ? name : "(fields ->> ?)";
       const count = sql.unsafe<object>(
         `SELECT count(*) AS accounts FROM accounts
-          WHERE may_sign_in = 1 AND ${isNothingInSql(field, "(fields ->> ?)")}`,
-        [path],
+          WHERE may_sign_in = 1 AND ${isNothingInSql(field, stored)}`,
+        isColumn ? [] : [path],
       );
       return Effect.map(readCount(count), ([{ accounts } = { accounts: 0 }]) => {
         const who = accounts === 1 ? "1 account has" : `${accounts} accounts have`;
         return accounts
-          ? `accounts.${name} is required, but ${who} no value for it. ${adviceForMissing(field)}`
+          ? `accounts.${name} is required, but ${who} no value for it. ${isColumn ? `Fill it in under People in Studio first, or take "${name}" out of accounts.required.` : adviceForMissing(field)}`
           : [];
       });
     }).pipe(Effect.map((all) => all.flat()));

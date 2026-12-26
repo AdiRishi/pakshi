@@ -159,6 +159,7 @@ export const importing = contract("import", {
         ),
       },
       output: Outcomes,
+      waits: true,
     }),
   },
 });

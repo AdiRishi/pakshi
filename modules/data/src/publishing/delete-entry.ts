@@ -1,4 +1,4 @@
-import { Database, Refusal } from "@repo/module/runtime";
+import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -7,6 +7,7 @@ import { cascade } from "../writing/deleting.ts";
 import { afterLosing } from "../writing/moderation.ts";
 import { finish } from "../writing/needed.ts";
 import { saveAll, toPart } from "../writing/parts.ts";
+import { followPeople } from "../writing/people.ts";
 import { deletingRules } from "../writing/rules.ts";
 import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
 
@@ -28,12 +29,14 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
   yield* findEntry(input);
   const now = yield* Clock.currentTimeMillis;
   const followed = cascade(collections, [name], now, yield* leftApproved(collections));
+  const { names } = followed;
+  const people = followPeople((yield* Call).release.definition, { names, stoppable: names, now });
   yield* saveAll([
     isUnchanged(input, input.revision),
     sql`INSERT INTO pakshi_touched (collection, id, change) VALUES (${name}, ${input.id}, 'deleted')`,
-    ...followed.steps.map(run),
+    ...[...followed.steps, ...people.steps].map(run),
     ...[...followed.changed].map((collection) => ({ look: afterLosing(collection, now) })),
-    ...deletingRules(collections, followed, "record").map(run),
+    ...[...deletingRules(collections, followed, "record"), ...people.rules].map(run),
     { look: finish(collections) },
   ]);
 });

@@ -55,6 +55,7 @@ export {
   field,
   type Field,
   type Fields,
+  type KeptAs,
   type ListField,
   type GroupField,
   type BlocksField,

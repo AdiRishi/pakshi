@@ -1,3 +1,4 @@
+import { type CollectionDefinition, sentByVisitors } from "@repo/definition";
 import { staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -43,13 +44,23 @@ export const findForRecords = find(isForRecords);
 /** Both. */
 export const findForStaff = find(isForStaff);
 
+/** Whether staff change something beside the answers of a form, such as who has dealt with it. */
+function hasOwnFields({ made, fields }: CollectionDefinition) {
+  if (made !== "form") return false;
+  const sent = sentByVisitors(fields);
+  return Object.entries(fields).some(
+    ([name, field]) =>
+      !Object.hasOwn(sent, name) && (("staff" in field && field.staff) || "edit") === "edit",
+  );
+}
+
 /** What staff may do with it, whoever they are. */
 export function allowed({ definition }: Collection) {
   const { made, staff = "edit", staffQuestions = false } = definition;
   const isTheirs = made === "records" && staff === "edit";
   return {
     create: made === "content" || isTheirs,
-    change: made === "content" || made === "single" || isTheirs,
+    change: made === "content" || made === "single" || isTheirs || hasOwnFields(definition),
     // Somebody can ask for what they sent to be deleted.
     delete: made === "content" || made === "form" || isTheirs,
     changeQuestions: staffQuestions,
