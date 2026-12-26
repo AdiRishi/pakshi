@@ -19,7 +19,7 @@ import {
 } from "./cloudflare/workers.ts";
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import { everyMinute, isPaired, type Plan } from "./plan.ts";
-import { Progress } from "./progress.ts";
+import { report } from "./progress.ts";
 import { type OpenRuntime, openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
 import { SecretsMissing } from "./site/errors.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/finding/claim.ts";
@@ -191,7 +191,6 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   fill: Fill<E, R>,
 ) {
   const { build, runtime: code, found } = plan;
-  const report = yield* Progress;
   const open = yield* openRuntime(workers.runtime, found.names.bucket);
   if (plan.uploadRuntime) {
     yield* report("Uploading Pakshi's Runtime");
@@ -240,7 +239,6 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
   const { names } = found;
   const { required } = plan.secrets;
   if (required.length) return yield* new SecretsMissing({ names: required });
-  const report = yield* Progress;
   if (plan.missing.length) yield* report(`Creating ${plan.missing.join(", ")}`);
   const workers = yield* claimWorkers(found);
   const storage = yield* createStorage(plan);

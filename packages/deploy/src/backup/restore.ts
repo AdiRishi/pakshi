@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 
 import { deploySite } from "../deploy.ts";
 import { type Deployment, planDeployment } from "../plan.ts";
-import { Progress } from "../progress.ts";
+import { report } from "../progress.ts";
 import {
   type BackupCalls,
   type DatabaseCalls,
@@ -103,7 +103,6 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
   without: readonly string[],
   progress: number | null,
 ) {
-  const report = yield* Progress;
   const local = yield* Effect.acquireRelease(
     Effect.sync(() => new DatabaseSync(at.database, { readOnly: true })),
     (opened) => Effect.sync(() => opened.close()),
@@ -145,7 +144,6 @@ const uploadFiles = Effect.fnUntraced(function* <E, R>(
   at: BackupFolder,
 ) {
   const fs = yield* FileSystem.FileSystem;
-  const report = yield* Progress;
   const keys = (yield* fs.readDirectory(at.files)).map(decodeURIComponent);
   for (let start = 0; start < keys.length; start += keysAtOnce) {
     const some = keys.slice(start, start + keysAtOnce);

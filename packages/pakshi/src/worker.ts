@@ -6,7 +6,7 @@ import type { ValueObject } from "@repo/module/site";
 
 import { callerOf } from "./calling/calls.ts";
 import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./calling/cloudflare-workflows.ts";
-import { runIn, type Context } from "./calling/context.ts";
+import { contextOf, runIn, type Context } from "./calling/context.ts";
 import { rememberGuest, visitorOf } from "./calling/cookies.ts";
 import { decode } from "./data/decode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
@@ -44,22 +44,14 @@ interface SiteWorker {
   readonly look?: SiteLook;
 }
 
-/** For work without a visitor. */
-const contextOf = (env: SiteBindings, origin: string): Context => ({
-  askRuntime: (call) => env.PAKSHI.fetch(call),
-  findSecret: (name) => findText(env, name),
-  workflows: env.WORKFLOWS,
-  onlyLooks: env.PREVIEW !== undefined,
-  origin,
-  page: "/",
-  cameFrom: null,
-  visitor: null,
-  questions: {},
-  guestIsUsed: false,
-  hasNoScripts: false,
-  run: null,
-  pressedBy: null,
-});
+const contextIn = (env: SiteBindings, origin: string) =>
+  contextOf({
+    askRuntime: (call) => env.PAKSHI.fetch(call),
+    findSecret: (name) => findText(env, name),
+    workflows: env.WORKFLOWS,
+    onlyLooks: env.PREVIEW !== undefined,
+    origin,
+  });
 
 /** Joins a site with its pages and with the Runtime. */
 export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
@@ -90,7 +82,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
     async fetch(request: Request, env: SiteBindings): Promise<Response> {
       const { pathname, origin } = new URL(request.url);
       const context = {
-        ...contextOf(env, origin),
+        ...contextIn(env, origin),
         page: pageOf(request),
         cameFrom: wayBack(request.headers.get("Referer"), request.url),
       };
@@ -135,7 +127,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
     /** Cloudflare Workflows calls it, through the class that the build adds to the site's Worker. */
     runWorkflow(event: RunEvent, step: CloudflareStep, env: SiteBindings) {
       const { origin, pressedBy } = event.payload;
-      const context = { ...contextOf(env, origin), run: event.instanceId, pressedBy };
+      const context = { ...contextIn(env, origin), run: event.instanceId, pressedBy };
       return runWorkflow(registry, event, step, context, ask);
     },
   };

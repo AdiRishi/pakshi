@@ -1,4 +1,5 @@
 import { sha256 } from "@repo/definition/values";
+import { signInPage } from "@repo/definition/wire";
 import { hash, Settings } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -8,7 +9,7 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-export const googlePath = "/pakshi/sign-in/google";
+export const googlePath = `${signInPage}/google` as const;
 export const googleOrigin = "https://accounts.google.com";
 
 /** The visitor changed their mind, or Google's answer can't be trusted. */
