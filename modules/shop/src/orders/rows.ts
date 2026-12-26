@@ -127,12 +127,12 @@ export function costOf(lines: readonly LineRow[]) {
 const decodeOrders = Schema.decodeUnknownEffect(Schema.Array(OrderRow));
 const decodeLines = Schema.decodeUnknownEffect(Schema.Array(LineRow));
 
-/** One that was paid. The site and staff see no draft, and none that waits for its money. */
+/** One that was paid. Staff see no draft, and none that waits for its money. */
 export type ShownOrder = OrderRow & { readonly paid_at: number };
 export const isShown = (order: OrderRow): order is ShownOrder => order.paid_at !== null;
 
 /** How staff call the state of an order. */
-export function statusOf(order: ShownOrder): ListedOrder["status"] {
+export function statusOf(order: OrderRow): ListedOrder["status"] {
   const { status, fulfilment_state: state, collects } = order;
   if (status === "cancelled") return "cancelled";
   if (state === "sent") return "sent";
@@ -140,8 +140,9 @@ export function statusOf(order: ShownOrder): ListedOrder["status"] {
   return state === "packed" && collects ? "ready" : "paid";
 }
 /** The site sees one that is packed as paid. */
-export const siteStatusOf = (order: ShownOrder): Order["status"] => {
+export const siteStatusOf = (order: OrderRow): Order["status"] => {
   const status = statusOf(order);
+  if (order.paid_at === null && status !== "cancelled") return "unpaid";
   return status === "ready" ? "paid" : status;
 };
 

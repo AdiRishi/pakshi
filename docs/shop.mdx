@@ -212,7 +212,8 @@ function OrderPage() {
   return (
     <main>
       <h1>Thank you. Your order is number {number}.</h1>
-      {status === "cancelled" && <p>It was cancelled, and your money goes back.</p>}
+      {status === "unpaid" && <p>We are waiting for your money.</p>}
+      {status === "cancelled" && <p>It was cancelled. What you have paid goes back.</p>}
       {lines.map(({ title, options, quantity, returned, total: price }, index) => (
         <p key={index}>
           {[title, ...Object.values(options)].join(", ")}, {quantity}, {price.text}
@@ -280,7 +281,9 @@ site.on("order.paid", {
 });
 ```
 
-`cart.add(variantId, 1, { note: "Happy birthday" })` keeps a wish for one line. `order.cancelled` comes when staff cancel an order, and when the buyer's bank takes all of its money back.
+`cart.add(variantId, 1, { note: "Happy birthday" })` keeps a wish for one line. `order.cancelled` comes when staff cancel an order, and when nobody has paid it by its last day. If the buyer's bank takes the money back, Studio asks staff what to do, and the order stays until they cancel it.
+
+`order.paid` can come twice for one order: staff write down cash, say later that it never came, and then the buyer pays. If your handler orders a courier or fills a list, remember `order.id`, so that the second one changes nothing.
 
 ## Rules that cost people time
 
@@ -297,11 +300,11 @@ site.on("order.paid", {
 - **A basket has one code.** Another code replaces it, also if the new one is wrong. `applyCode("")` removes it.
 - **A code with a limit is used when somebody goes on to pay.** It is held for as long as the stock.
 - **Whoever has paid has an order.** If somebody pays after their 40 minutes and others have bought the last one meanwhile, the order is there all the same, at the price that they saw. Studio then tells staff that something is missing, and they get more or cancel an order. The same goes for a code that has been used up since.
-- **An order that waits for its money has a last day.** That is so if staff wrote down cash that never came. The order keeps its things until then. After it, Pakshi cancels the order, sends `order.cancelled` and writes to the buyer. If it is packed already, Pakshi asks staff instead.
+- **An order that waits for its money has a last day.** That is so if staff wrote down cash that never came. The order keeps its things until then. Until then its `status` is `"unpaid"`. The emails and the payment page name the day, and say that the order is cancelled after it. Pakshi then asks the bank a last time, cancels the order, sends `order.cancelled` and writes to the buyer. If the bank doesn't answer, the order waits until it does. If it is packed already, Pakshi asks staff instead.
 - **A guest's basket stays when they sign in.** Pakshi deletes a basket that nobody changed for 30 days.
-- **A shop order sends `order.paid`,** and never `payment.paid`.
+- **A shop order sends `order.paid`** and not `payment.paid`. There is one exception: if staff sent an order whose cash never came, the money that comes later sends `payment.paid`, because the order itself doesn't change any more.
 - **A product and its variants belong together.** Staff copy a product in Studio, and the copy gets variants of its own. Pakshi refuses to publish a variant that another product has.
-- **An order is there once it is paid.** If the bank takes days, the buyer sees a page of Pakshi's that says so, and not your `returnTo`.
+- **An order is there once its money is there or on its way.** If the bank takes days, the buyer sees a page of Pakshi's that says so, and not your `returnTo`. Until the money arrives, the order's `status` is `"unpaid"`.
 - **`orders.get` finds only the visitor's own order,** also for a guest who comes back from the payment. `orders.mine()` lists the newest 100 of an account.
 - **`products.list({ category, search, limit })`** filters. It takes `limit`, `page`, `cursor` and `total` [as for records](./records.mdx#read), and `products.all({ category, search })` brings every match. `category` is a `slug`, from `site.shop.categories()` or `product.categories`. It stays the same when staff rename the category. `search` looks at the title and at your own short text fields that aren't private. A new product is found by these two a few seconds after it is published.
 

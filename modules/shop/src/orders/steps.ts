@@ -120,7 +120,7 @@ export const cancelOrder = Effect.fnUntraced(function* (
   const { id, code, fulfilment_state: state } = order;
   const now = yield* Clock.currentTimeMillis;
   const isHere = state === "unsent" || state === "packed";
-  const cancelled = { ...order, status: "cancelled", paid_at: order.paid_at ?? now } as const;
+  const cancelled = { ...order, status: "cancelled" } as const;
   yield* carryOut([
     ...(isHere ? yield* moveStock(lines, 1) : []),
     ...(isHere ? yield* dropLines(lines) : []),

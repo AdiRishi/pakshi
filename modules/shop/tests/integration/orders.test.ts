@@ -310,7 +310,7 @@ it("cancels an unpaid order and gives its things to others after the last day to
   const asha = browserOf(shop, "asha");
   await asha.add(jumper.ids["S"] ?? "", 3);
   await asha.goToPay(post);
-  const [order] = await shop.rows("SELECT payment_id FROM shop_orders");
+  const [order] = await shop.rows("SELECT id, payment_id FROM shop_orders");
   const payment = String(order?.["payment_id"]);
   await shop.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
   const { left } = await shop.staff("money.payment", { id: payment });
@@ -318,12 +318,18 @@ it("cancels an unpaid order and gives its things to others after the last day to
   await shop.staff("money.was_a_mistake", { ...wrong, due: "2027-03-13" });
   await shop.settle();
   const stock = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"]);
+  const id = String(order?.["id"]);
   await shop.advance(3 * day);
   expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 3 });
+  expect(await asha.order(id)).toMatchObject({ number: "1001", status: "unpaid" });
   await shop.advance(day);
   expect(await stock()).toEqual({ stock: 9, held: 0, toSend: 0 });
   expect(shop.emails.at(-1)?.subject).toBe("Your order 1001 is cancelled");
-  expect(shop.events.at(-1)?.name).toBe("order.cancelled");
+  const { createdAt } = (await asha.order(id)) ?? {};
+  expect(shop.events).toMatchObject([
+    { name: "order.paid", event: { order: { createdAt } } },
+    { name: "order.cancelled", event: { order: { status: "cancelled", createdAt } } },
+  ]);
 });
 
 /** Asha's order that isn't paid after all, and that she can pay in the next two months. */
@@ -420,15 +426,15 @@ it("asks only for the money of an order that is on its way already", async () =>
     due: null,
   });
   expect(await asha.order(id)).toMatchObject({ status: "sent" });
+  await shop.settle();
+  expect(shop.emails.at(-1)?.text).toContain("Please pay it by 24 March 2027.");
+  expect(shop.emails.at(-1)?.text).not.toContain("we cancel the order");
   expect(await shop.staff("money.payment", { id: instead ?? "" })).toMatchObject({
     standing: "open",
     amount: pounds(3395),
     order: id,
   });
   // The buyer has the things, so this price is for good, and nobody packs them twice.
-  await shop.settle();
-  expect(shop.emails.at(-1)?.text).toContain("Please pay it by 24 March 2027.");
-  expect(shop.emails.at(-1)?.text).not.toContain("we cancel the order");
   await shop.advance(40 * day);
   const { link } = await shop.staff("money.payment", { id: instead ?? "" });
   const { bank } = await asha.agree(link ?? "");

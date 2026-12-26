@@ -9,21 +9,20 @@ import { shopOfSite } from "../site.ts";
 import {
   findOrders,
   costOf,
-  isShown,
   itemsIn,
   linesOf,
   orderById,
   presentAddress,
   type LineRow,
+  type OrderRow,
   siteStatusOf,
-  type ShownOrder,
 } from "./rows.ts";
 
 /** An account with more has a list in Studio. */
 const mostOfMine = 100;
 
 /** An order as the site gets it. */
-export const presentOrder = (order: ShownOrder, lines: readonly LineRow[]): Order => {
+export const presentOrder = (order: OrderRow, lines: readonly LineRow[]): Order => {
   const { discount, delivery, total } = costOf(lines);
   return {
     id: order.id,
@@ -47,7 +46,7 @@ export const presentOrder = (order: ShownOrder, lines: readonly LineRow[]): Orde
     buyer: { name: order.name ?? "", email: order.email ?? "" },
     accountId: order.account_id,
     trackingUrl: order.sent_at === null ? null : order.tracking_url,
-    createdAt: wireDate(new Date(order.paid_at)),
+    createdAt: wireDate(new Date(order.placed_at ?? order.updated_at)),
   };
 };
 
@@ -56,7 +55,7 @@ export const getOrder = Effect.fn("shop.orders.get")(function* ({
 }: ShopInput<"shop.orders.get">) {
   yield* shopOfSite;
   const order = yield* orderById(id);
-  if (!order || !isShown(order) || !(yield* isTheirs)(order)) return null;
+  if (!order || order.status === "draft" || !(yield* isTheirs)(order)) return null;
   return presentOrder(order, (yield* linesOf([id])).get(id) ?? []);
 });
 
@@ -66,8 +65,8 @@ export const listMine = Effect.fn("shop.orders.mine")(function* () {
   const { visitor } = yield* Call;
   const { accountId } = yield* currentBuyer;
   if (!visitor || accountId === null) return [];
-  const orders = yield* findOrders(sql`account_id = ${accountId} AND paid_at IS NOT NULL
-    ORDER BY paid_at DESC LIMIT ${mostOfMine}`);
+  const orders = yield* findOrders(sql`account_id = ${accountId} AND placed_at IS NOT NULL
+    ORDER BY placed_at DESC LIMIT ${mostOfMine}`);
   const lines = yield* linesOf(orders.map(({ id }) => id));
-  return orders.filter(isShown).map((order) => presentOrder(order, lines.get(order.id) ?? []));
+  return orders.map((order) => presentOrder(order, lines.get(order.id) ?? []));
 });
