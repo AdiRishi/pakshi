@@ -1,3 +1,4 @@
+import type { SiteDefinition } from "@repo/definition";
 import { findText, isPlural, type Reader, readerOf, write } from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
 import {
@@ -14,14 +15,16 @@ import * as Effect from "effect/Effect";
 import type { email } from "../contract/index.ts";
 import { Email } from "../email.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { type OwnTexts, writeEmail } from "../writing/write.ts";
+import type { OwnTexts } from "../writing/write.ts";
 import { drawEmail } from "./draw.ts";
-import { readChanged, saveOwnTexts, strayBraces } from "./texts.ts";
+import { readChanged, readOwnTexts, saveOwnTexts, strayBraces } from "./texts.ts";
 
 const longest = { subject: 200, heading: 200, opening: 2000, note: 2000, button: 60 } as const;
 const anHour = { most: 20, minutes: 60 };
 
-const pakshisTexts = ({ texts }: Pick<ShownEmail, "texts">, reader: Reader) => {
+type Kind = Pick<ShownEmail, "canChange" | "labels" | "texts">;
+
+const pakshisTexts = ({ texts }: Pick<Kind, "texts">, reader: Reader) => {
   const own: { [Place in EmailPlace]?: string } = {};
   for (const place of emailPlaces) {
     const text = findText(texts[place] ?? "", reader)?.text;
@@ -30,63 +33,97 @@ const pakshisTexts = ({ texts }: Pick<ShownEmail, "texts">, reader: Reader) => {
   return own;
 };
 
+/**
+ * Whether this site sends it. The first part of its ID is the part of the site that it belongs to, so
+ * nobody finds emails about orders on a site without a shop.
+ */
+const isSent = ({ id, to }: Pick<ShownEmail, "id" | "to">, site: SiteDefinition) =>
+  site.email !== undefined && to === "visitors" && Object.hasOwn(site, id.split(".")[0] ?? "");
+
 /** What staff do with the emails to visitors. `emails` are those of all modules. */
 export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]) => {
-  const all = () => emails().filter(({ to }) => to === "visitors");
+  const all = Effect.map(Call, ({ release }) =>
+    emails().filter((one) => isSent(one, release.definition)),
+  );
 
-  const find = Effect.fnUntraced(function* (id: string, language: string) {
+  const none = () => staffRefusal("not_found", forStaff.said("change.none"));
+  const find = Effect.fnUntraced(function* (id: string) {
+    const found = (yield* all).find((one) => one.id === id);
+    return found ?? (yield* none());
+  });
+  const readerIn = Effect.fnUntraced(function* (language: string) {
     const { definition } = (yield* Call).release;
-    const one = all().find((kind) => kind.id === id);
-    if (!one || !definition.languages.includes(language))
-      return yield* staffRefusal("not_found", forStaff.said("change.none"));
-    return { one, reader: readerOf(language, definition) };
+    return definition.languages.includes(language) ? readerOf(language, definition) : yield* none();
   });
 
   const draw = Effect.fnUntraced(function* ({
     id,
     language,
     texts,
-  }: InputOf<typeof email, "show">) {
-    const { one, reader } = yield* find(id, language);
-    const own = texts && (yield* check(one, texts, reader));
-    return { one, reader, ...(yield* drawEmail(one, reader, own)) };
+  }: InputOf<typeof email, "preview">) {
+    const kind = yield* find(id);
+    const reader = yield* readerIn(language);
+    const staff = yield* staffReader;
+    if (!texts) return yield* drawEmail(kind, reader);
+    const { own, problems } = check(kind, texts, { reader, staff, path: "texts" });
+    return problems.length ? yield* refuse(problems) : yield* drawEmail(kind, reader, own);
   });
 
   return {
     list: Effect.fn("email.list")(function* () {
       const reader = yield* staffReader;
       const changed = yield* readChanged;
-      return all().map(({ id, title, canChange }) => ({
+      return (yield* all).map(({ id, title, when }) => ({
         id,
         title: write(title, reader),
-        places: canChange,
+        when: write(when, reader),
         changed: changed(id),
       }));
     }),
-    show: Effect.fn("email.show")(function* (input: InputOf<typeof email, "show">) {
-      const { one, reader, texts, outdated, content, composed } = yield* draw(input);
+    open: Effect.fn("email.open")(function* ({ id }: InputOf<typeof email, "open">) {
+      const kind = yield* find(id);
       const staff = yield* staffReader;
+      const { languages } = (yield* Call).release.definition;
       return {
-        ...composed,
-        texts,
-        outdated,
-        pakshis: pakshisTexts(one, reader),
-        values: Object.entries(one.labels).map(([name, label]) => ({
+        id,
+        title: write(kind.title, staff),
+        when: write(kind.when, staff),
+        places: kind.canChange,
+        values: Object.entries(kind.labels).map(([name, label]) => ({
           name,
           label: write(label, staff),
-          example: writeEmail({ texts: {} }, { ...content, parts: [] }, reader, {
-            subject: `{${name}}`,
-          }).subject,
         })),
+        languages: yield* Effect.forEach(
+          languages,
+          Effect.fnUntraced(function* (language) {
+            const reader = yield* readerIn(language);
+            return {
+              language,
+              ...(yield* readOwnTexts(kind, language)),
+              pakshis: pakshisTexts(kind, reader),
+            };
+          }),
+        ),
       };
     }),
-    change: Effect.fn("email.change")(function* ({
-      id,
-      language,
-      texts,
-    }: InputOf<typeof email, "change">) {
-      const { one, reader } = yield* find(id, language);
-      yield* saveOwnTexts(id, language, yield* check(one, texts, reader));
+    preview: Effect.fn("email.preview")(function* (input: InputOf<typeof email, "preview">) {
+      const { composed, isReal } = yield* draw(input);
+      return { ...composed, isReal };
+    }),
+    change: Effect.fn("email.change")(function* ({ id, texts }: InputOf<typeof email, "change">) {
+      const kind = yield* find(id);
+      const staff = yield* staffReader;
+      const checked = yield* Effect.forEach(
+        Object.entries(texts),
+        Effect.fnUntraced(function* ([language, own]) {
+          const reader = yield* readerIn(language);
+          const path = `texts.${language}`;
+          return [language, check(kind, own, { reader, staff, path })] as const;
+        }),
+      );
+      const problems = checked.flatMap(([, result]) => result.problems);
+      if (problems.length) return yield* refuse(problems);
+      yield* saveOwnTexts(id, new Map(checked.map(([language, { own }]) => [language, own])));
     }),
     send_to_myself: Effect.fn("email.sendToMyself")(function* (
       input: InputOf<typeof email, "send_to_myself">,
@@ -102,13 +139,16 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
   };
 };
 
-/** Leaves out what says the same as Pakshi, and refuses what couldn't be filled in. */
-const check = Effect.fnUntraced(function* <Services>(
-  { canChange, labels, texts: names }: ShownEmail<Services>,
+/** Leaves out what says the same as Pakshi, and finds what couldn't be filled in. */
+function check(
+  { canChange, labels, texts: names }: Kind,
   texts: OwnTexts,
-  reader: Reader,
+  {
+    reader,
+    staff,
+    path,
+  }: { readonly reader: Reader; readonly staff: Reader; readonly path: string },
 ) {
-  const staff = yield* staffReader;
   const pakshis = pakshisTexts({ texts: names }, reader);
   const own: { [Place in EmailPlace]?: string } = {};
   const problems = emailPlaces.flatMap((place) => {
@@ -126,9 +166,14 @@ const check = Effect.fnUntraced(function* <Services>(
     own[place] = text;
     if (wrong === null) return [];
     const label = write(forStaff.said(`place.${place}`), staff);
-    return [{ field: "texts", path: `texts.${place}`, label, message: write(wrong, staff) }];
+    return [{ field: "texts", path: `${path}.${place}`, label, message: write(wrong, staff) }];
   });
-  if (!problems.length) return own;
-  const says = { lines: problems.map(({ label, message }) => `${label}: ${message}`) };
-  return yield* staffRefusal("invalid", says, { problems });
-});
+  return { own, problems };
+}
+
+const refuse = (problems: ReturnType<typeof check>["problems"]) =>
+  staffRefusal(
+    "invalid",
+    { lines: problems.map(({ label, message }) => `${label}: ${message}`) },
+    { problems },
+  );

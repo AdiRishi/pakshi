@@ -4,6 +4,7 @@ import type { Reader } from "@repo/definition/texts";
 import type { EmailPart } from "@repo/definition/wire";
 import { Call, Database, defineEmail, mayDo } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import type { SqlError } from "effect/sql/SqlError";
 
 import { inLanguage, listDeliveries } from "../checkout/deliveries.ts";
 import { forVisitors } from "../texts/index.ts";
@@ -19,6 +20,15 @@ interface OrderNews {
     readonly options: { readonly [name: string]: string };
     readonly quantity: number;
   }[];
+}
+
+interface ParcelNews extends OrderNews {
+  readonly address: Place | null;
+  readonly tracking: string | null;
+}
+interface PickUpNews extends OrderNews {
+  /** Where the buyer comes for it, and when. */
+  readonly place: string;
 }
 
 const newsOf = Effect.fnUntraced(function* ({ id, number, name }: OrderRow) {
@@ -72,14 +82,18 @@ export const whereToCollect = (place: string, reader: Reader): readonly EmailPar
   place ? [{ facts: [[forVisitors.in(reader)("mail.at"), place]] }] : [];
 
 /** The last order that somebody paid, for staff who may see orders. */
-const lastOrder = Effect.fnUntraced(function* (collects: boolean) {
-  const { sql } = yield* Database;
-  const { staff } = yield* Call;
-  if (!staff || !mayDo(staff, "orders.read")) return undefined;
-  const [order] = yield* findOrders(sql`paid_at IS NOT NULL AND collects = ${collects ? 1 : 0}
-    ORDER BY paid_at DESC LIMIT 1`);
-  return order;
-}, Effect.orDie);
+const lastOrder = <News, Services>(
+  collects: boolean,
+  newsIn: (order: OrderRow) => Effect.Effect<News, SqlError, Services>,
+) =>
+  Effect.gen(function* () {
+    const { sql } = yield* Database;
+    const { staff } = yield* Call;
+    if (!staff || !mayDo(staff, "orders.read")) return undefined;
+    const [order] = yield* findOrders(sql`paid_at IS NOT NULL AND collects = ${collects ? 1 : 0}
+      ORDER BY paid_at DESC LIMIT 1`);
+    return order && (yield* newsIn(order));
+  }).pipe(Effect.orDie);
 
 const thingsOf = ({ things }: OrderNews) => ({
   things: things.map(({ title, options, quantity }) => ({
@@ -102,7 +116,7 @@ const asha: OrderNews = {
   ],
 };
 
-const ashasParcel = {
+const ashasParcel: ParcelNews = {
   ...asha,
   address: {
     line1: "12 MG Road",
@@ -118,6 +132,7 @@ const ashasParcel = {
 export const orderSent = defineEmail({
   id: "shop.sent",
   title: forStaff.said("email.sent"),
+  when: forStaff.said("email.sentWhen"),
   says: forVisitors,
   texts: {
     subject: "mail.sent",
@@ -126,10 +141,7 @@ export const orderSent = defineEmail({
     button: "mail.track",
   },
   labels,
-  write: (
-    order: OrderNews & { readonly address: Place | null; readonly tracking: string | null },
-    reader,
-  ) => {
+  write: (order: ParcelNews, reader) => {
     const { number, name, address, tracking } = order;
     return {
       values: { number, name },
@@ -137,27 +149,20 @@ export const orderSent = defineEmail({
       parts: [thingsOf(order), ...whereItGoes(address, name, reader)],
     };
   },
-  example: Effect.gen(function* () {
-    const order = yield* lastOrder(false);
-    return order ? yield* sentNews(order) : ashasParcel;
-  }).pipe(Effect.orDie),
+  example: Effect.succeed(ashasParcel),
+  real: lastOrder(false, sentNews),
 });
 export const orderReady = defineEmail({
   id: "shop.ready",
   title: forStaff.said("email.ready"),
+  when: forStaff.said("email.readyWhen"),
   says: forVisitors,
   texts: { subject: "mail.ready", heading: "mail.readyHeading", opening: "mail.readyText" },
   labels,
-  write: (
-    /** Where the buyer comes for it, and when. */
-    order: OrderNews & { readonly place: string },
-    reader,
-  ) => ({
+  write: (order: PickUpNews, reader) => ({
     values: { number: order.number, name: order.name },
     parts: [thingsOf(order), ...whereToCollect(order.place, reader)],
   }),
-  example: Effect.gen(function* () {
-    const order = yield* lastOrder(true);
-    return order ? yield* readyNews(order) : { ...asha, place: "7 Chhipa Mohalla\n10:00 - 18:00" };
-  }).pipe(Effect.orDie),
+  example: Effect.succeed({ ...asha, place: "7 Chhipa Mohalla\n10:00 - 18:00" }),
+  real: lastOrder(true, readyNews),
 });

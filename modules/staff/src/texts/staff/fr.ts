@@ -71,9 +71,14 @@ export const fr = translation<typeof en>()({
   "mail.passwordCare":
     "Si ce n'était pas vous, vous pouvez ignorer cet e-mail. Votre mot de passe ne change pas.",
   "email.guessed": "Quelqu'un devine des codes",
+  "email.guessedWhen": "Après dix codes faux de suite.",
   "email.invited": "Invitation à Studio",
+  "email.invitedWhen": "Quand un propriétaire invite un collègue.",
   "email.owner": "Un lien pour un propriétaire",
+  "email.ownerWhen":
+    "Quand quelqu'un qui peut mettre le site en ligne crée un lien pour un propriétaire.",
   "email.password": "Nouveau mot de passe",
+  "email.passwordWhen": "Quand un collègue demande un nouveau mot de passe.",
   "value.site": "Nom du site",
   "value.minutes": "Minutes",
   "value.name": "Qui a invité",

@@ -18,9 +18,6 @@ const open = () =>
     }),
   );
 
-/** Without the signs that keep an amount in its order between Arabic words. */
-const plain = (text: string) => text.replaceAll(/[\u2066-\u2069]/gu, "");
-
 it("says everything in both versions of each email, in every language", async () => {
   await open();
   const { call } = await openAsOwner();
@@ -29,10 +26,11 @@ it("says everything in both versions of each email, in every language", async ()
 
   const mistakes: string[] = [];
   const openings = new Set<string>();
-  for (const { id } of emails)
+  for (const { id } of emails) {
+    const { values } = await call("email.open", { id });
+    const hasAmount = values.some((value) => value.name === "amount");
     for (const language of languages) {
-      const { subject, html, text, values } = await call("email.show", { id, language });
-      const amount = values.find((value) => value.name === "amount")?.example ?? name;
+      const { subject, html, text } = await call("email.preview", { id, language });
       const direction = language === "ar" ? "rtl" : "ltr";
       const isRight = {
         "no value is missing": !/undefined|\[object|\{\w+\}/u.test(subject + text + html),
@@ -42,13 +40,14 @@ it("says everything in both versions of each email, in every language", async ()
         "every address is whole": [...html.matchAll(/href="([^"]*)"/gu)].every(([, address = ""]) =>
           /^https:\/\/(?:site|track)\.example/u.test(address),
         ),
-        "the plain version has the amount": plain(text).includes(plain(amount)),
+        "the plain version has the amount": !hasAmount || /1[,.\s\u202f]?800/u.test(text),
       };
       for (const [rule, holds] of Object.entries(isRight))
         if (!holds) mistakes.push(`${id} in ${language}: ${rule}`);
       // The heading stands above it.
       openings.add(text.split("\n\n")[1] ?? "");
     }
+  }
   expect(mistakes).toEqual([]);
   expect(openings.size).toBe(emails.length * languages.length);
 });

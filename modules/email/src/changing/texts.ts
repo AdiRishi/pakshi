@@ -66,24 +66,26 @@ export const readChanged = Effect.gen(function* () {
     );
 });
 
-/** Replaces what staff said there before. */
+/** Replaces what staff said before, in these languages and in no other. */
 export const saveOwnTexts = Effect.fnUntraced(function* (
   email: string,
-  language: string,
-  texts: OwnTexts,
+  languages: ReadonlyMap<string, OwnTexts>,
 ) {
   const { sql, batch } = yield* Database;
-  const { languages } = (yield* Call).release.definition;
-  const main = mainOf(language);
-  // What was said in "en" before the site was in "en-GB" would come back if it stayed.
-  const old = languages.includes(main) ? language : main;
-  yield* batch([
-    sql`DELETE FROM email_texts WHERE email = ${email} AND language IN (${language}, ${old})`,
-    ...emailPlaces.flatMap((place) => {
-      const text = texts[place];
-      return text === undefined
-        ? []
-        : [sql`INSERT INTO email_texts ${sql.insert({ email, language, place, text })}`];
-    }),
-  ]).pipe(Effect.orDie);
+  const { languages: ofSite } = (yield* Call).release.definition;
+  const statements = [...languages].flatMap(([language, texts]) => {
+    const main = mainOf(language);
+    // What was said in "en" before the site was in "en-GB" would come back if it stayed.
+    const old = ofSite.includes(main) ? language : main;
+    return [
+      sql`DELETE FROM email_texts WHERE email = ${email} AND language IN (${language}, ${old})`,
+      ...emailPlaces.flatMap((place) => {
+        const text = texts[place];
+        return text === undefined
+          ? []
+          : [sql`INSERT INTO email_texts ${sql.insert({ email, language, place, text })}`];
+      }),
+    ];
+  });
+  if (statements.length) yield* Effect.orDie(batch(statements));
 });

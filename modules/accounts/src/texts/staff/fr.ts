@@ -16,8 +16,12 @@ export const fr = translation<typeof en>()({
   "person.changed": "Ce compte a changé entre-temps. Ouvrez-le à nouveau pour voir.",
   "person.gone": "Ce compte n'existe plus.",
   "email.code": "Code de connexion",
+  "email.codeWhen": "Quand quelqu'un se connecte avec son adresse e-mail.",
   "email.stranger": "Pas de compte pour cette adresse",
+  "email.strangerWhen": "Quand quelqu'un sans compte essaie de se connecter.",
   "email.invited": "Invitation au site",
+  "email.invitedWhen":
+    "Quand quelqu'un de l'équipe, ou votre site, ajoute une personne et l'invite.",
   "value.site": "Nom du site",
   "value.code": "Code",
   "value.minutes": "Minutes",

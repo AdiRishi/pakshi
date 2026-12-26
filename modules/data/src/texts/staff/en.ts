@@ -70,6 +70,7 @@ export const en = {
   "notify.opening": "Somebody has filled in this form on your website.",
   "notify.open": "Open it in Studio",
   "notify.email": "Somebody filled in a form",
+  "notify.when": "When somebody fills in a form on your website.",
   "notify.values.title": "Form and name",
   "notify.values.form": "Form",
   "notify.inStudio": "in Studio",
