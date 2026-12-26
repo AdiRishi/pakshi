@@ -89,7 +89,7 @@ export function addValue(variants: readonly Item[], name: string, value: string)
     if (!like) return [];
     const options = optionsOf(like).map((one) => (one.name === name ? { name, value } : one));
     return withOptions(
-      { ...like, id: crypto.randomUUID(), sku: null, image: sharedPicture(group) },
+      { ...like, id: crypto.randomUUID(), sku: null, barcode: null, image: sharedPicture(group) },
       options,
     );
   });
@@ -248,6 +248,9 @@ export function addMissing(variants: readonly Item[], options: readonly Option[]
     options.filter(({ name, value }) => valueOf(variant, name) === value).length;
   const [like] = variants.toSorted((one, other) => alike(other) - alike(one));
   if (!like) return variants;
-  const added = withOptions({ ...like, id: crypto.randomUUID(), sku: null, image: null }, options);
+  const added = withOptions(
+    { ...like, id: crypto.randomUUID(), sku: null, barcode: null, image: null },
+    options,
+  );
   return arrange([...variants, added], choicesOf(variants));
 }
