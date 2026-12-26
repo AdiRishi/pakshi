@@ -20,9 +20,9 @@ import { MoneyAbout } from "../money/about.tsx";
 import { RecordsOf } from "../records/related.tsx";
 import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
-import { useClock, useSite, type Site } from "../shell/site.ts";
+import { useClock, useSite, useSiteLanguageName, type Site } from "../shell/site.ts";
 import { Access } from "./access.tsx";
-import { nameOfPerson, personQuery, useTitles, type Person } from "./data.ts";
+import { nameOfPerson, personQuery, refreshPeople, useTitles, type Person } from "./data.ts";
 import { PersonForm } from "./person-form.tsx";
 
 const route = getRouteApi("/studio/people/$id");
@@ -57,6 +57,7 @@ function OnePerson({ person, accounts, back }: PersonProps) {
   const { t } = useTranslation();
   const clock = useClock();
   const { collections } = useSite();
+  const languageName = useSiteLanguageName();
   const { fields } = accounts;
   const can = useCan();
   const [isEditing, setIsEditing] = useState(false);
@@ -77,7 +78,10 @@ function OnePerson({ person, accounts, back }: PersonProps) {
       title={nameOfPerson(person)}
       back={back}
       width="text"
-      note={t("people.sinceWhen", { when: formatMoment(person.createdAt, clock) })}
+      note={[
+        t("people.sinceWhen", { when: formatMoment(person.createdAt, clock) }),
+        ...(person.hasAccount ? [] : [t(person.email ? "people.canInvite" : "people.cantSignIn")]),
+      ].join(" ")}
       actions={
         !isEditing &&
         can("people.edit") && (
@@ -93,10 +97,12 @@ function OnePerson({ person, accounts, back }: PersonProps) {
                 </IconButton>
               }
             >
-              <MenuItem onClick={() => setAsks("invite")}>
-                <Mail aria-hidden />
-                {t("people.invite")}
-              </MenuItem>
+              {person.email && (
+                <MenuItem onClick={() => setAsks("invite")}>
+                  <Mail aria-hidden />
+                  {t("people.invite")}
+                </MenuItem>
+              )}
               <MenuItem onClick={() => setAsks("delete")}>
                 <Trash2 aria-hidden />
                 {t("people.delete")}
@@ -118,15 +124,22 @@ function OnePerson({ person, accounts, back }: PersonProps) {
           <ShowAll
             fields={{
               email: { kind: "text", format: "email", label: t("people.email") },
+              phone: { kind: "text", format: "phone", label: t("people.phone") },
+              language: { kind: "text", label: t("people.language") },
               ...fields,
             }}
-            values={{ email: person.email, ...person.values }}
+            values={{
+              email: person.email,
+              phone: person.phone,
+              language: person.language && languageName(person.language),
+              ...person.values,
+            }}
             titles={titles}
           />
         )}
       </Section>
       <Access accountId={person.id} name={nameOfPerson(person)} />
-      <MoneyAbout about={{ accountId: person.id }} email={person.email} />
+      <MoneyAbout about={{ accountId: person.id }} {...(person.email && { email: person.email })} />
       {owned.map((collection) => (
         <RecordsOf
           key={collection.name}
@@ -146,12 +159,14 @@ interface AskProps {
 }
 
 function InvitePerson({ person, onClose }: AskProps) {
-  const { id, email } = person;
+  const { id, email, hasAccount } = person;
   const { t } = useTranslation();
+  const client = useQueryClient();
   const explain = useExplain();
   const invite = useMutation({
     mutationFn: () => api.call("accounts.invite", { id }),
-    onSuccess: () => {
+    onSuccess: async () => {
+      await refreshPeople(client);
       toasts.add({ title: t("team.sent", { email }) });
       onClose();
     },
@@ -159,7 +174,7 @@ function InvitePerson({ person, onClose }: AskProps) {
   return (
     <FormDialog
       title={t("people.inviteTitle", { name: nameOfPerson(person) })}
-      description={t("people.inviteHelp", { email })}
+      description={t(hasAccount ? "people.inviteHelp" : "people.inviteHelpNew", { email })}
       action={t("people.send")}
       pending={invite.isPending}
       problem={invite.error ? explain(invite.error) : undefined}
@@ -187,7 +202,7 @@ function DeletePerson({ person, onClose }: AskProps) {
   return (
     <FormDialog
       title={t("people.deleteTitle", { name })}
-      description={t("people.deleteHelp")}
+      description={t(person.hasAccount ? "people.deleteHelp" : "people.deleteHelpNoAccount")}
       action={t("people.delete")}
       danger
       pending={remove.isPending}

@@ -4,24 +4,37 @@ import * as Schema from "effect/Schema";
 const Values = Schema.Record(Schema.String, Schema.Json);
 const id = { id: Schema.String };
 
+const about = {
+  ...id,
+  name: Schema.NullOr(Schema.String),
+  phone: Schema.NullOr(Schema.String),
+  /** One of the site's. */
+  language: Schema.NullOr(Schema.String),
+};
 /** What every account has, with the site's own fields in wire form. Private fields are left out. */
-export const Account = Schema.StructWithRest(
-  Schema.Struct({ id: Schema.String, email: Schema.String, name: Schema.NullOr(Schema.String) }),
+export const Account = Schema.StructWithRest(Schema.Struct({ ...about, email: Schema.String }), [
+  Values,
+]);
+export type Account = typeof Account.Type;
+/** Whom records, payments and access belong to. Not everybody has an account, or an address. */
+export const Person = Schema.StructWithRest(
+  Schema.Struct({ ...about, email: Schema.NullOr(Schema.String) }),
   [Values],
 );
-export type Account = typeof Account.Type;
+export type Person = typeof Person.Type;
 
-const Person = Schema.Struct({
-  id: Schema.String,
-  email: Schema.String,
-  name: Schema.NullOr(Schema.String),
-  /** From the first of the site's own fields with `format: "phone"` that they filled in. */
-  phone: Schema.NullOr(Schema.String),
+const ListedPerson = Schema.Struct({
+  ...about,
+  email: Schema.NullOr(Schema.String),
+  /** Without one they can't sign in, such as somebody who only ordered. */
+  hasAccount: Schema.Boolean,
   /** Milliseconds since 1970. */
   createdAt: Schema.Int,
 });
 const OpenedPerson = Schema.Struct({
-  ...Person.fields,
+  ...ListedPerson.fields,
+  /** They have signed in with their address, so staff can't change it any more. */
+  isEmailProven: Schema.Boolean,
   /** Goes back with a change. If the account has changed since, that is refused with `condition`. */
   version: Schema.String,
   /** The site's own fields, also the private ones. */
@@ -33,7 +46,7 @@ const site = { visitor: true } as const;
 const reading = { staff: { can: "people.read" } } as const;
 const changing = { staff: { can: "people.edit" } } as const;
 
-/** The people who sign in on the website. */
+/** The people whom the site knows, and their accounts. */
 export const accounts = contract("accounts", {
   operations: {
     current: operation({
@@ -69,7 +82,7 @@ export const accounts = contract("accounts", {
     add: operation({
       says: "Makes an account for somebody. If there is one with this email, it comes back unchanged.",
       input: {
-        /** `email`, perhaps `name`, and the site's own fields. */
+        /** `email`, perhaps `name`, `phone` and `language`, and the site's own fields. */
         person: Values,
         /** Tells them by email how to sign in, unless they had an account. `null` doesn't. */
         invite: Schema.NullOr(
@@ -98,10 +111,10 @@ export const accounts = contract("accounts", {
     }),
 
     list: operation({
-      says: "The people with an account, whoever came last first.",
+      says: "Everybody whom the site knows, whoever came last first.",
       /** `search` finds words in names and email addresses, and three digits or more of a phone number. */
       input: listing,
-      output: Schema.Struct(pageOf(Person)),
+      output: Schema.Struct(pageOf(ListedPerson)),
       who: reading,
       reads: true,
     }),
@@ -113,9 +126,9 @@ export const accounts = contract("accounts", {
       reads: true,
     }),
     create: operation({
-      says: "Makes an account for somebody who hasn't signed in yet. An email that has one is a `duplicate`.",
+      says: "Adds somebody. With an email they have an account, and one that is there already is a `duplicate`.",
       input: {
-        /** `email`, perhaps `name`, and the site's own fields. */
+        /** `email`, `name` or `phone`, perhaps `language`, and the site's own fields. */
         person: Values,
         /** Tells them by email how to sign in. */
         invite: Schema.Boolean,
@@ -130,7 +143,7 @@ export const accounts = contract("accounts", {
       input: {
         ...id,
         version: Schema.String,
-        /** Only what they changed: `name` and the site's own fields. */
+        /** Only what they changed, also `email` until they have signed in with it. */
         values: Values,
       },
       output: OpenedPerson,
@@ -139,7 +152,7 @@ export const accounts = contract("accounts", {
       thing: "account",
     }),
     invite: operation({
-      says: "Sends the email from `create`, also a second time.",
+      says: "Sends the email from `create`, also a second time, and gives them an account if they had none.",
       input: id,
       output: Schema.Void,
       who: changing,
@@ -147,7 +160,7 @@ export const accounts = contract("accounts", {
       thing: "account",
     }),
     delete: operation({
-      says: "Deletes an account with everything that belongs to it.",
+      says: "Deletes a person with everything that belongs to them.",
       input: id,
       output: Schema.Void,
       who: changing,

@@ -121,7 +121,12 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       const id = Effect.map(Call, ({ visitor }) => visitor?.session ?? null);
       const describe = (ids: readonly string[]) =>
         Effect.succeed(
-          new Map(ids.map((one) => [one, { id: one, email: `${one}@home.example`, name: null }])),
+          new Map(
+            ids.map((one) => [
+              one,
+              { id: one, email: `${one}@home.example`, name: null, phone: null, language: null },
+            ]),
+          ),
         );
       return Context.make(CurrentAccount, {
         id,

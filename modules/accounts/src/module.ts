@@ -19,17 +19,16 @@ import { linkRoutes } from "./pages/link.ts";
 import type { PageServices } from "./pages/route.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { signOutRoutes } from "./pages/sign-out.ts";
+import { addAccount, updateAccount } from "./people/by-site.ts";
 import { changePerson, createPerson, invitePerson } from "./people/by-staff.ts";
-import { updateAccount } from "./people/change.ts";
-import { addAccount } from "./people/create.ts";
 import { deleteAccount } from "./people/delete.ts";
 import { findPeople } from "./people/finds.ts";
 import { chooseAccounts, listAccounts, openPerson, pageOfAccounts } from "./people/list.ts";
 import {
   accountSettings,
   describeRow,
-  findByEmail,
-  findById,
+  findAccount,
+  findAccountByEmail,
   findSignedIn,
 } from "./people/rows.ts";
 import { accountThing } from "./people/thing.ts";
@@ -55,22 +54,20 @@ const forStudio = <Input, Output, E, R>(
     ),
   );
 
-const shown = (row: Effect.Success<ReturnType<typeof findById>>) =>
+const shown = (row: Effect.Success<ReturnType<typeof findAccount>>) =>
   row ? describeRow(row) : Effect.succeed(null);
 
-/** The people who sign in on the website. */
+/** The people whom the site knows, and their accounts. */
 export const accountsModule = defineModule(accounts, {
   migrations,
   handlers: {
     current: withAccounts(() => Effect.flatMap(findSignedIn, shown)),
     get: withAccounts(({ by }) =>
-      Effect.flatMap("id" in by ? findById(by.id) : findByEmail(by.email), shown),
+      Effect.flatMap("id" in by ? findAccount(by.id) : findAccountByEmail(by.email), shown),
     ),
     page: withAccounts(pageOfAccounts),
     add: withAccounts(addAccount),
-    update: withAccounts(({ id, changes }) =>
-      Effect.flatMap(updateAccount(id, changes), describeRow),
-    ),
+    update: withAccounts(updateAccount),
     list: forStudio(listAccounts),
     open: forStudio(openPerson),
     create: forStudio(createPerson),

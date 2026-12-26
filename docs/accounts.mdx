@@ -104,7 +104,8 @@ function Mine() {
 - `site.accounts.current()` is the visitor's account, or `null`.
 - `site.accounts.require()` sends anyone else to the sign-in page. They come back to the page that they were on.
 - `site.accounts.get(id)` and `get({ email })` find any account.
-- `site.accounts.list({ where: { voice: "Alto" } })` brings a page of them, the newest first, and `all({ where })` every one in a `for await` loop. `where` takes your own fields, `email` and `name`, [as for records](./records.mdx#read). Neither checks who asks. To write to everybody, see [Letters to everybody](./letters.mdx).
+- Every account has an `id` and an `email`. `name`, `phone` and `language` are `null` until somebody fills them in. `language` is one of your `languages`, and says in which of them Pakshi sends the person their invitation. At the first sign-in, it becomes the language of the page.
+- `site.accounts.list({ where: { voice: "Alto" } })` brings a page of them, the newest first, and `all({ where })` every one in a `for await` loop. `where` takes your own fields, `email`, `name`, `phone` and `language`, [as for records](./records.mdx#read). Neither checks who asks. To write to everybody, see [Letters to everybody](./letters.mdx).
 
 ## The pages that Pakshi serves
 
@@ -157,6 +158,20 @@ const meals = records({
 - **Put it beside the lists of a collection, not into one.** Inside a list nothing checks the ID, and `include` doesn't reach it.
 - It gives the person no right to read the record. Check `cookId` against `site.accounts.current()` in your own code.
 
+## People without an account
+
+Staff can add somebody in Studio with only a name or a phone number, such as a caller who leaves an order. That person is in the list under **People**, and has no account. `site.accounts` doesn't find them, and they can't sign in.
+
+A record can belong to them, and staff can give them [access](./access.mdx). They see both once they can sign in. So `include: { account: true }`, `site.system.access.holders` and the access events can bring somebody whose `email` is `null`, and whose required fields of yours are `null` too. Look before you send an email, as in `if (account?.email)`.
+
+They get an account in one of three ways, and keep their records:
+
+- They sign in with the address that staff wrote down, on a site where anyone can join.
+- Staff send them an invitation. The required account fields have to be filled in first.
+- Your code calls `site.accounts.add` with their address. The values that you pass replace what staff wrote down, and the rest stays.
+
+`account.created` runs at that moment, once.
+
 ## Accounts that belong to a family, a school or a company
 
 An account is one person. Make a collection for what they belong to, and let each account point at it. This food bank has partners, and several people work at each one:
@@ -196,7 +211,7 @@ Staff in Studio see [everything that their role opens](./studio.mdx#who-may-do-w
 
 ## Only people who were invited
 
-With `join: "invited"`, only people who have an account can sign in. Staff add them in Studio under **People**, where they fill in the account fields and can send an invitation by email. The invitation has a link to the sign-in page, and leads on to [`pages.afterSignIn`](#the-pages-that-pakshi-serves). It is in the first of the `languages`. `account.created` runs for these people too, so don't send a second welcome from there.
+With `join: "invited"`, only people who have an account can sign in. Staff add them in Studio under **People**, where they fill in the account fields and can send an invitation by email. The invitation has a link to the sign-in page, and leads on to [`pages.afterSignIn`](#the-pages-that-pakshi-serves). It is in the language of the person, or else in the first of the `languages`. `account.created` runs for these people too, so don't send a second welcome from there.
 
 Your code can add people too, and send them the same invitation:
 
@@ -232,7 +247,8 @@ async function addPupil(email: string, teacher: string) {
 - **The sign-in page asks for every required account field** that the person may edit. Ask for little, because each question loses people.
 - **`visitor` says what the person may do with a field themselves:** `"edit"`, which is the default, `"read"` or `"hidden"`. Use `"read"` for what a visitor must not decide, such as their membership number. They see it on their account page, if it is a text, a number, an amount, a date, a time or a choice. Use `"hidden"` for what they shouldn't be shown at all, such as a note of the desk. Staff change both in Studio, and your code with `site.accounts.update(id, changes)`. Such a field needs a default or `optional: true` if anyone can join.
 - **Use `changeNeeds: "staff.edit"` for a field that opens doors on your pages,** such as a role or `leader` above. The visitor can't change it, and in Studio only owners can. With `visitor: "read"` alone, everybody with [`people.edit`](./studio.mdx#who-may-do-what) can change it, and could then give themselves the role. Another permission, such as `"payments.refund"`, leaves it to whoever has that. The rule holds for your buttons too: `site.accounts.update` refuses it if whoever pressed may not change the field. The field needs a default or `optional: true`.
-- **Nobody can change the email address of an account,** because whoever reads that inbox can sign in. If it has a mistake, staff delete the account and add the person again.
+- **Nobody can change an email address that somebody has signed in with,** because whoever reads that inbox can sign in. Until then, staff can correct it in Studio.
+- **Don't make a field for the phone number or the language.** Every person has both already, and Studio finds people by a part of their number. Neither can be required.
 - **There are no passwords.** A code by email works for ten minutes. Somebody who comes back within 90 days is still signed in.
 - **`npm run dev` prints the email with the code** in the terminal. `npx pakshi sign-in asha@example.com --local` prints a link that needs [no code](./deploy.mdx#try-the-site-as-a-visitor). In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.
 - **Ask people to sign in before they fill in a form.** `require()` in the function that saves it sends them to the sign-in page, and when they come back, the form is empty. If `current()` is `null` in the loader, show a link to sign in in place of the form.
@@ -261,4 +277,5 @@ await plain.data.notes.mine.list();
 | `Your role can't change "Leader"` | The field has `changeNeeds`. An owner changes it. |
 | `A new account has no leader yet, and visitors can't set it` | Give the field a default or `optional: true`. |
 | `An invitation is an email, and this site doesn't send any` | Add `email: { from }`, or leave out `invite`. Nobody was added. |
-| `not_found` from `update` | The account was deleted. |
+| `Pakshi already keeps phone here` | Remove the field. `account.phone` is there without it. |
+| `not_found` from `update` | The account was deleted, or the person has none. |

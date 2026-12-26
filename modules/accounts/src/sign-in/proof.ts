@@ -1,15 +1,14 @@
 import { isNothing, needsValue, storedOr, type Stored } from "@repo/fields";
 import type { Files } from "@repo/files";
-import { Call, Database, Events, type RuleBroken } from "@repo/module/runtime";
+import { Call, Database, Events, type Refusal, type RuleBroken } from "@repo/module/runtime";
 import type { NewCookie } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
-import type { Statement } from "effect/sql/Statement";
 
 import { accountFields, isAsked, type AccountFields } from "../fields/kinds.ts";
 import { GuestMoves } from "../hooks.ts";
-import { newAccount } from "../people/create.ts";
-import { accountSettings, findByEmail, type AccountRow } from "../people/rows.ts";
+import { newPerson, tellCreated } from "../people/create.ts";
+import { accountSettings, findPersonByEmail, type PersonRow } from "../people/rows.ts";
 import { startSession } from "../sessions/sessions.ts";
 import { noAttempt, proveAttempt, useAttempt, usedTwice } from "./attempt.ts";
 
@@ -31,64 +30,81 @@ export const missingFields = (fields: AccountFields, stored: Stored): AccountFie
     ),
   );
 
+/** Somebody in this browser who has shown that an address is theirs. */
+export interface Proven {
+  readonly attemptId: string;
+  readonly email: string;
+  /** The one that they read the page in. Their emails follow it from then on. */
+  readonly language: string;
+}
+
+/** What gives them an account, or what they show with this sign-in about the one that they have. */
+const letIn = Effect.fnUntraced(function* (
+  { email, language }: Proven,
+  person: PersonRow | null,
+  given: Stored,
+) {
+  const proven = { email_proven: true, may_sign_in: true };
+  if (!person)
+    return yield* newPerson({ email, name: null, phone: null, language, fields: given, ...proven });
+  const row = { ...person, ...proven, language: person.language ?? language };
+  const { sql, guard } = yield* Database;
+  const change = sql`UPDATE accounts
+    SET email_proven = 1, may_sign_in = 1, language = ${row.language} WHERE id = ${row.id}`;
+  if (person.may_sign_in) return { row, statements: [change] };
+  const isFaster = guard(
+    joinedTwice,
+    sql`SELECT 1 FROM accounts WHERE id = ${row.id} AND may_sign_in = 1`,
+  );
+  const tell = yield* tellCreated({ ...row, email });
+  return { row, statements: [isFaster, change, ...tell] };
+});
+const joinedTwice = "accounts joined";
+
 /** Signs in with everything that belongs to it: a new account, and what the guest had before. */
 const enter = Effect.fnUntraced(function* (
-  attemptId: string,
-  account: Pick<AccountRow, "id" | "email">,
-  makeAccount: readonly Statement<object>[],
+  proven: Proven,
+  person: PersonRow | null,
+  given: Stored,
 ) {
   const { batch } = yield* Database;
   const guest = (yield* Call).visitor?.guest ?? null;
-  const session = yield* startSession(account.id);
+  const { row, statements } = yield* letIn(proven, person, given);
+  const session = yield* startSession(row.id);
   yield* batch([
-    ...(yield* useAttempt(attemptId)),
-    ...makeAccount,
+    ...(yield* useAttempt(proven.attemptId)),
+    ...statements,
     ...session.statements,
-    ...(guest === null ? [] : yield* (yield* GuestMoves).move(guest, account)),
+    ...(guest === null
+      ? []
+      : yield* (yield* GuestMoves).move(guest, { id: row.id, email: proven.email })),
   ]);
   const next: Next = { is: "signed_in", cookies: [session.cookie, noAttempt] };
   return next;
 });
 
-const enterAs = Effect.fnUntraced(function* (
-  attemptId: string,
-  email: string,
-  account: AccountRow | null,
-  given: Stored,
-) {
-  if (account) return yield* enter(attemptId, account, []);
-  const { row, statements } = yield* newAccount({ email, name: null, fields: given });
-  return yield* enter(attemptId, row, statements);
-});
-
-/**
- * Goes on once somebody has shown that an address is theirs. `given` is what they filled in for an
- * account that is new.
- */
-export const continueAs = Effect.fnUntraced(function* (
-  attemptId: string,
-  email: string,
-  given: Stored = {},
-) {
+/** Goes on with them. `given` is what they filled in for an account that is new. */
+export const continueAs = Effect.fnUntraced(function* (proven: Proven, given: Stored = {}) {
+  const { attemptId, email } = proven;
   const { join } = yield* accountSettings;
   const fields = accountFields((yield* Call).release.definition);
   const step = Effect.gen(function* (): Effect.gen.Return<
     Next,
-    RuleBroken | SqlError,
+    Refusal | RuleBroken | SqlError,
     Database | Call | Events | Files | GuestMoves
   > {
-    const account = yield* findByEmail(email);
+    const person = yield* findPersonByEmail(email);
     // They have proven that it is their own address, so this tells them nothing about others.
-    if (!account && join === "invited") return { is: "not_invited" };
-    if (Object.keys(missingFields(fields, account?.fields ?? given)).length) {
+    if (!person?.may_sign_in && join === "invited") return { is: "not_invited" };
+    if (Object.keys(missingFields(fields, person?.fields ?? given)).length) {
       yield* proveAttempt(attemptId, email);
       return { is: "details" };
     }
-    return yield* enterAs(attemptId, email, account, given);
+    return yield* enter(proven, person, given);
   });
   const again = (broken: RuleBroken) => {
     // The same address in another window was faster. The second time finds that account.
-    if (broken.rule === "accounts.email") return step;
+    if (broken.rule === "accounts.email" || broken.rule === joinedTwice) return step;
     // The attempt was used already, or the account was deleted in this moment.
     if (broken.rule === usedTwice || broken.kind === "foreign")
       return Effect.succeed<Next>({ is: "over" });

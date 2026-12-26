@@ -27,10 +27,11 @@ export const sendCallLinks = site.workflow("call-links", {
       await step.sleep(`until ${hours} hours before`, hoursAfter(starts, -hours));
       await step.do(`send the link ${hours} hours before`, async () => {
         const visit = await readVisit(kind, visitId);
-        if (!visit?.account) return;
-        const { what, callLink, timeZone, account } = visit;
+        const to = visit?.account?.email;
+        if (!to) return;
+        const { what, callLink, timeZone } = visit;
         await site.email.send({
-          to: account.email,
+          to,
           subject:
             hours === 1
               ? `${what} starts at ${timeIn(timeZone, starts)}`
@@ -61,7 +62,7 @@ site.action("classes", "call-off", {
       where: { classId: weekly.id, starts: { gte: starts, lte: starts } },
       include: { account: true },
     })) {
-      if (account)
+      if (account?.email)
         await site.email.send({
           to: account.email,
           subject: `No class on ${momentIn(timeZone, starts)}`,

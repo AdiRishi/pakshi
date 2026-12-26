@@ -21,7 +21,7 @@ site.job("first-of-the-month", {
           : "Everybody has practised in the last three weeks.",
         ...quiet.map(
           ({ name, email, lastPractice }) =>
-            `${name}, ${email}, ${lastPractice ? `last on ${dateInChennai(lastPractice)}` : "never so far"}`,
+            `${name}, ${email ?? "no email"}, ${lastPractice ? `last on ${dateInChennai(lastPractice)}` : "never so far"}`,
         ),
       ].join("\n\n"),
       once: `month:${month.month}`,
@@ -57,7 +57,7 @@ site.report("quiet-students", {
   help: "People with a course who opened no lesson and sent no homework.",
   columns: {
     name: field.text(),
-    email: field.text({ format: "email" }),
+    email: field.text({ format: "email", optional: true }),
     lastPractice: field.datetime({ optional: true, label: "Last practised" }),
   },
   rows: listQuietStudents,

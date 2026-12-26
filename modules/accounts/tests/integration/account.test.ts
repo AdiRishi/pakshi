@@ -126,7 +126,7 @@ it("lets staff add and invite somebody, and change what the person can't", async
   expect(await create({ email: "asha", school: null })).toMatchObject({
     refused: { problems: [{ path: "email" }, { path: "school", message: "Please fill this in." }] },
   });
-  const { id, version = null } = accountIn(
+  const { id } = accountIn(
     await create({ email: " Asha@Home.example ", school: "Hill Road", role: "teacher" }),
   );
   const invitations = (await site.emails()).filter(({ to }) => to === asha);
@@ -142,6 +142,7 @@ it("lets staff add and invite somebody, and change what the person can't", async
   await signIn(site, browser, asha);
   const current = () => site.ask("accounts.current", {}, { visitor: visitorOf(browser) });
   expect(await current()).toMatchObject({ ok: { id, role: "teacher", school: "Hill Road" } });
+  const { version = null } = accountIn(await site.ask("accounts.open", { id }));
   const demote = { id, version, values: { role: "pupil", notes: "Moved up" } };
   expect(await site.ask("accounts.change", demote)).toMatchObject({
     ok: { values: { role: "pupil", notes: "Moved up", school: "Hill Road" } },

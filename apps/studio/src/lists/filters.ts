@@ -19,9 +19,8 @@ export const searchPeople: SearchFound = async (text, options) => {
   );
   return {
     items: items.map((person) => {
-      const { id, name, email, phone } = person;
-      const hint = name && (email || phone);
-      return { value: id, label: nameOfPerson(person), ...(hint && { hint }) };
+      const hint = person.name && (person.email ?? person.phone);
+      return { value: person.id, label: nameOfPerson(person), ...(hint && { hint }) };
     }),
     hasMore: false,
   };

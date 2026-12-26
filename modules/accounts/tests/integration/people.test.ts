@@ -1,0 +1,110 @@
+import type { Json } from "@repo/definition/wire";
+import { expect, it } from "vitest";
+
+import { accountIn, openSite, signIn, visitorOf } from "../site.ts";
+
+const ines = "ines@home.example";
+const school = { kind: "text" } as const;
+const everybody = { where: {}, limit: 100, cursor: null };
+
+type Site = Awaited<ReturnType<typeof openSite>>;
+
+const change = async (site: Site, id: string, values: Json) => {
+  const { version = null } = accountIn(await site.ask("accounts.open", { id }));
+  return site.ask("accounts.change", { id, version, values });
+};
+
+/** Somebody who ordered on the phone, and gave their address later. */
+async function addCaller(site: Site) {
+  const caller = { name: "Ines", phone: "+230 5123 4567" };
+  const added = await site.ask("accounts.create", { person: caller, invite: false });
+  expect(added).toMatchObject({ ok: { ...caller, email: null, hasAccount: false } });
+  const { id } = accountIn(added);
+  expect(await change(site, id, { email: " Ines@Home.example" })).toMatchObject({
+    ok: { email: ines, hasAccount: false },
+  });
+  return id;
+}
+
+it("keeps somebody without an account away from the site's code until they sign in", async () => {
+  const site = await openSite({ accounts: { fields: { school } } });
+  const id = await addCaller(site);
+  expect(await site.ask("accounts.page", everybody)).toMatchObject({ ok: { items: [] } });
+  expect(await site.ask("accounts.get", { by: { email: ines } })).toEqual({ ok: null });
+  expect(await site.ask("accounts.update", { id, changes: { name: "X" } })).toMatchObject({
+    refused: { code: "not_found" },
+  });
+  expect(
+    await site.ask("accounts.list", { search: "1234 567", limit: 10, cursor: null }),
+  ).toMatchObject({ ok: { items: [{ id }] } });
+  // They have no value for it, and nobody has asked them yet.
+  await site.deploy({ fields: { school, town: { kind: "text" } } });
+  await site.deploy({ fields: { school } });
+  expect(await site.events()).toEqual([]);
+
+  const browser = site.browser();
+  const details = await signIn(site, browser, ines);
+  await browser.submit(details, "/pakshi/sign-in/details", { "field.school": "Hill Road" });
+  expect(await site.ask("accounts.current", {}, { visitor: visitorOf(browser) })).toMatchObject({
+    ok: { id, name: "Ines", phone: "+230 5123 4567", language: "en-GB", school: "Hill Road" },
+  });
+  await signIn(site, site.browser(), ines);
+  expect(await site.events()).toMatchObject([
+    { name: "account.created", event: { account: { id, email: ines, school: "Hill Road" } } },
+  ]);
+});
+
+it("lets nobody in on an invited site whom staff only wrote down, until they invite them", async () => {
+  const site = await openSite({ accounts: { join: "invited", fields: { school } } });
+  const id = await addCaller(site);
+  await signIn(site, site.browser(), ines);
+  expect((await site.emails()).map(({ subject }) => subject)).toEqual([
+    "Signing in to Tom & <Asha>",
+  ]);
+
+  expect(await site.ask("accounts.invite", { id })).toMatchObject({
+    refused: { problems: [{ path: "school" }] },
+  });
+  await change(site, id, { school: "Hill Road", language: "fr" });
+  await site.ask("accounts.invite", { id });
+  expect((await site.emails()).at(-1)).toMatchObject({
+    to: ines,
+    subject: "Vous avez un compte chez Tom & <Asha>",
+  });
+  const browser = site.browser();
+  await signIn(site, browser, ines);
+  expect(await site.currentId(visitorOf(browser))).toBe(id);
+});
+
+it("gives an account to somebody whom the site's code adds, with what they told before", async () => {
+  const site = await openSite({ accounts: { fields: { school } } });
+  const id = await addCaller(site);
+  const add = (name: string) =>
+    site.ask("accounts.add", { person: { email: ines, name, school: "Hill Road" }, invite: {} });
+  const account = { id, name: "Ines Moreau", phone: "+230 5123 4567", school: "Hill Road" };
+  expect(await add("Ines Moreau")).toMatchObject({ ok: account });
+  expect(await add("Somebody else")).toMatchObject({ ok: account });
+  expect(await site.emails()).toHaveLength(1);
+  expect(await site.events()).toHaveLength(1);
+});
+
+it("lets staff correct an address until somebody has signed in with it", async () => {
+  const site = await openSite();
+  const add = async (email: string) =>
+    accountIn(await site.ask("accounts.create", { person: { email }, invite: false })).id;
+  const id = await add("innes@home.example");
+  await add("ravi@home.example");
+  expect(await change(site, id, { email: "ravi@home.example" })).toMatchObject({
+    refused: { code: "duplicate" },
+  });
+  expect(await change(site, id, { email: null })).toMatchObject({
+    refused: { problems: [{ path: "email" }] },
+  });
+  expect(await change(site, id, { email: ines })).toMatchObject({ ok: { email: ines } });
+
+  await signIn(site, site.browser(), ines);
+  expect(await change(site, id, { email: "ravi2@home.example" })).toMatchObject({
+    refused: { code: "invalid" },
+  });
+  expect(await site.ask("accounts.get", { by: { email: ines } })).toMatchObject({ ok: { id } });
+});

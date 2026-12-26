@@ -36,6 +36,7 @@ export const SavedRecord = Schema.Struct({
       id: Schema.String,
       name: Schema.NullOr(Schema.String),
       email: Schema.NullOr(Schema.String),
+      phone: Schema.NullOr(Schema.String),
     }),
   ),
   /** The payment that created it. */

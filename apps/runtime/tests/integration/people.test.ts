@@ -89,6 +89,35 @@ it("shows people to the front desk, and leaves changing them to those who may", 
   expect((await hana.call("accounts.list", { search: null, cursor: null })).items).toHaveLength(1);
 });
 
+it("keeps a record and access for somebody who called and has no account", async () => {
+  await openSite(studio);
+  const olga = await openAsOwner("Olga");
+  const phone = "+230 5123 4567";
+  const { id: accountId } = await olga.call("accounts.create", {
+    person: { phone },
+    invite: false,
+  });
+  await olga.call("records.create", {
+    collection: "lessons",
+    id: "first",
+    values: { topic: "Breathing", accountId },
+  });
+  const { record } = await olga.call("records.open", { collection: "lessons", id: "first" });
+  expect(record.account).toEqual({ id: accountId, name: null, email: null, phone });
+  await olga.call("access.give", { accountId, opens: { courses: "all" }, until: null });
+  expect(await olga.call("access.list", { accountId })).toMatchObject([{ opens: "all" }]);
+
+  const log = { search: null, limit: 10, cursor: null };
+  expect((await olga.call("activity.list", log)).items).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        operation: "accounts.create",
+        thing: expect.objectContaining({ id: accountId, name: phone }),
+      }),
+    ]),
+  );
+});
+
 it("lets only the staff that a field names change it, also through a button of the site", async () => {
   await openSite(studio);
   const olga = await openAsOwner("Olga");

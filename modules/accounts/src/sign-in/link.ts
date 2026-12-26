@@ -2,7 +2,7 @@ import { isAddress } from "@repo/email";
 import { Call, Refusal, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { accountSettings, cleanEmail, findByEmail } from "../people/rows.ts";
+import { accountSettings, cleanEmail, findAccountByEmail } from "../people/rows.ts";
 import { startProven } from "./attempt.ts";
 
 export const linkPath = "/pakshi/sign-in/link";
@@ -17,7 +17,7 @@ export const linkForAccount = Effect.fn("linkForAccount")(function* (text: strin
   const email = cleanEmail(text);
   if (!isAddress(email))
     return yield* new Refusal({ code: "invalid", message: `"${text}" isn't an email address.` });
-  if (join === "invited" && !(yield* findByEmail(email)))
+  if (join === "invited" && !(yield* findAccountByEmail(email)))
     return yield* new Refusal({
       code: "not_found",
       message: `${email} has no account at ${name}, where only people who were invited can sign in.`,

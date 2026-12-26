@@ -26,7 +26,8 @@ export const prepareAccounts = Effect.fn("accounts.prepare")(
     const counts = yield* batch(
       needed.map(([name, field]) =>
         sql.unsafe<{ accounts: number }>(
-          `SELECT count(*) AS accounts FROM accounts WHERE ${isNothingInSql(field, "(fields ->> ?)")}`,
+          `SELECT count(*) AS accounts FROM accounts
+            WHERE may_sign_in = 1 AND ${isNothingInSql(field, "(fields ->> ?)")}`,
           [`$."${keyOf(name, field)}"`],
         ),
       ),

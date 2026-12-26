@@ -135,7 +135,13 @@ const accountsInMemory = Layer.effectContext(
             new Map(
               ids.map((one) => [
                 one,
-                { id: one, email: `${one}@home.example`, name: `Name of ${one}` },
+                {
+                  id: one,
+                  email: `${one}@home.example`,
+                  name: `Name of ${one}`,
+                  phone: null,
+                  language: null,
+                },
               ]),
             ),
           ),
