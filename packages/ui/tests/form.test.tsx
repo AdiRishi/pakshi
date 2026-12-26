@@ -65,6 +65,35 @@ test("what a colleague saves shows, except where somebody typed", async () => {
   expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
 });
 
+/** The same form in a window that somebody makes wider. */
+function Turned({ narrow }: { narrow: null | undefined }) {
+  const [isWide, setIsWide] = useState(false);
+  const form = useForm({ saved: { title: "Kurta" }, save: async () => {} });
+  return (
+    <Page title="Product" preview={isWide ? <p>The page</p> : narrow}>
+      <Button label="Turn" onAction={() => setIsWide(true)} />
+      <Form form={form}>
+        <TextField label="Title" {...form.field("title")} />
+      </Form>
+    </Page>
+  );
+}
+
+test("a wider window leaves the field that somebody types in, and the button that saves", async () => {
+  const { unmount } = show(<Turned narrow={null} />);
+  await type("Title", "My kurta");
+  const field = screen.getByLabelText("Title");
+  await press("Turn");
+  expect(screen.getByLabelText("Title")).toBe(field);
+  unmount();
+
+  // Also when the fields have to move.
+  show(<Turned narrow={undefined} />);
+  await type("Title", "My kurta");
+  await press("Turn");
+  expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
+});
+
 test("somebody who types the old value again sees what a colleague saves later", async () => {
   show(<Editor />);
   await type("Title", "Kurta x");

@@ -33,7 +33,10 @@ interface PageProps {
   tabs?: ReactNode;
   /** A narrow column for what somebody looks up while they work in the other one. */
   aside?: ReactNode;
-  /** The page of the website, beside what somebody writes. It needs a wide screen. */
+  /**
+   * The page of the website, beside what somebody writes. It needs a wide screen. `null` while there
+   * is no room for it, so that the fields stay where they are when there is.
+   */
   preview?: ReactNode;
   /** How its forms are saved, if there is more to say than that they are. */
   saving?: SavingOptions;
