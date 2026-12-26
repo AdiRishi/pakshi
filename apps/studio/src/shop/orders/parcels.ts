@@ -7,6 +7,7 @@ export interface Parcel {
   readonly name: string;
   readonly buyer: string;
   readonly town: string | null;
+  readonly comesOn: string | null;
   readonly missing: number;
 }
 declare module "@tanstack/react-router" {
@@ -22,4 +23,5 @@ export const toParcel = (order: ListedOrder): Parcel => ({
   buyer: order.buyer.name || order.buyer.email,
   town: order.town,
   missing: order.missing,
+  comesOn: order.comesOn,
 });

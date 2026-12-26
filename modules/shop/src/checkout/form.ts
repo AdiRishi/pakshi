@@ -1,9 +1,9 @@
 import { autoComplete, isNumber, type PlaceForm, type PlacePart } from "@repo/addresses";
 import { type Reader, write } from "@repo/definition/texts";
-import { describeThing, moneyText } from "@repo/definition/values";
+import { describeThing, moneyText, nameOfThing } from "@repo/definition/values";
 import { attributes, form, formParts, hidden, html, notice, type Html } from "@repo/pages";
 
-import { forVisitors, type SayToBuyers } from "../texts/index.ts";
+import { expectedOn, forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { type Field, fieldsOf, type Mistakes, type Typed } from "./answers.ts";
 import { tellDifference } from "./differences.ts";
 import { followCountry, ofCountry, showFields } from "./follow-country.ts";
@@ -40,7 +40,9 @@ const sums = (
     ${things.map(
       (thing) =>
         html`<div>
-          <dt>${describeThing(thing)}</dt>
+          <dt>
+            ${describeThing(thing)}${thing.comesOn && html`<br /><strong>${expectedOn(thing.comesOn, say)}</strong>`}
+          </dt>
           <dd>${money(thing.price * thing.quantity)}</dd>
         </div>`,
     )}
@@ -272,6 +274,15 @@ export function checkoutForm(shown: Shown) {
                 ${collects && html`<p>${say("addressOnly")}</p>`}`,
               place.rows.flat().map(ofPlace),
               chosen && howToPay(shown, chosen, payBy, say, money),
+              quote.things.flatMap((thing) =>
+                thing.comesOn
+                  ? [
+                      notice(
+                        `${nameOfThing(thing)} × ${thing.waiting}. ${expectedOn(thing.comesOn, say)}`,
+                      ),
+                    ]
+                  : [],
+              ),
               ofChosen && html`<button id="${ofDelivery.button}">${ofChosen.button}</button>`,
               // Whoever can collect it may find a way to their address too.
               whyNone(quote) !== null &&

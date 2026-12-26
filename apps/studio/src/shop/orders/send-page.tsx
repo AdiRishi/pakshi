@@ -66,7 +66,7 @@ interface ParcelsProps {
 
 function Parcels({ chosen, back }: ParcelsProps) {
   const text = useWords(words);
-  const { number } = useFormat();
+  const { number, day } = useFormat();
   const { explain } = useUi();
   const client = useQueryClient();
   const navigate = useNavigate();
@@ -205,7 +205,7 @@ function Parcels({ chosen, back }: ParcelsProps) {
           takesFocus
         >
           <div ref={column} className="border-border divide-border divide-y border-y">
-            {parcels.map(({ id, name, buyer, town, missing }) => (
+            {parcels.map(({ id, name, buyer, town, missing, comesOn }) => (
               <div key={id} className="flex flex-wrap items-start gap-x-4 gap-y-1.5 py-3">
                 <div className="min-w-0 flex-1 basis-52">
                   <p className="font-semibold wrap-anywhere">
@@ -213,6 +213,7 @@ function Parcels({ chosen, back }: ParcelsProps) {
                   </p>
                   <p className="text-muted-foreground flex flex-wrap gap-x-3">
                     {town}
+                    {comesOn && <Mark tone="waiting">{text.waitsUntil(day(comesOn))}</Mark>}
                     {missing > 0 && <Mark tone="bad">{text.itemsMissing(missing)}</Mark>}
                   </p>
                 </div>

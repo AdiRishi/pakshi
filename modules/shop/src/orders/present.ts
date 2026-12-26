@@ -7,6 +7,7 @@ import { currentBuyer } from "../cart/owner.ts";
 import type { Order } from "../contract/index.ts";
 import { orderUrl } from "../order-page/url.ts";
 import { shopOfSite } from "../site.ts";
+import { missingOf, onShelf } from "../stock/allocation.ts";
 import { dueAtDoor } from "./cash.ts";
 import { hasLeft, linesIn, type ParcelRow, parcelsOf } from "./parcels.ts";
 import {
@@ -20,6 +21,7 @@ import {
   type OrderRow,
   siteStatusOf,
 } from "./rows.ts";
+import { stockForBuyer } from "./stock-notice.ts";
 
 /** An account with more has a list in Studio. */
 const mostOfMine = 100;
@@ -29,7 +31,9 @@ export const presentOrder = Effect.fnUntraced(function* (
   order: OrderRow,
   lines: readonly LineRow[],
   parcels: readonly ParcelRow[],
+  shortages?: Effect.Success<ReturnType<typeof missingOf>>,
 ) {
+  const missing = shortages ?? (yield* missingOf([order.id]));
   const { discount, delivery, fee, total } = costOf(lines);
   const due = dueAtDoor(order, lines, parcels);
   return {
@@ -61,6 +65,7 @@ export const presentOrder = Effect.fnUntraced(function* (
         title,
         options,
         quantity,
+        ...stockForBuyer(order.status === "placed" ? missing({ id }) : onShelf),
         cancelled,
         sent,
         returned,
@@ -102,8 +107,9 @@ export const presentOrder = Effect.fnUntraced(function* (
 export const presenterFor = Effect.fnUntraced(function* (orders: readonly string[]) {
   const lines = yield* linesOf(orders);
   const parcels = yield* parcelsOf(orders);
+  const missing = yield* missingOf(orders);
   return (order: OrderRow) =>
-    presentOrder(order, lines.get(order.id) ?? [], parcels.get(order.id) ?? []);
+    presentOrder(order, lines.get(order.id) ?? [], parcels.get(order.id) ?? [], missing);
 });
 
 export const oneOrder = Effect.fn("orders.one")(function* ({ id }: { readonly id: string }) {

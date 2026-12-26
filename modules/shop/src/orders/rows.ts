@@ -91,6 +91,7 @@ export const LineRow = Schema.Struct({
   options: OptionsText,
   sku: Text,
   hs_code: Text,
+  on_slip: Schema.NullOr(Schema.Int),
   note: Schema.String,
   quantity: Schema.Int,
   price: Schema.Int,

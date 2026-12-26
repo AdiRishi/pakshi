@@ -72,7 +72,10 @@ export interface Variant {
   readonly recommended: Money | null;
   /** The picture of just this one, such as the red jumper, or `null`. */
   readonly image: ImageValue | null;
+  /** Includes goods the shop lets buyers order before they arrive. */
   readonly inStock: boolean;
+  /** Show this expected stock day beside the size. YYYY-MM-DD, or null for no wait. */
+  readonly comesOn: string | null;
 }
 export interface Cart {
   readonly lines: readonly {
@@ -84,6 +87,8 @@ export interface Cart {
     readonly quantity: number;
     readonly total: Money;
     readonly note: string | null;
+    /** When the shop expects the last piece. Show this day to the buyer. */
+    readonly comesOn: string | null;
   }[];
   /** The number of things in it. */
   readonly count: number;
@@ -154,6 +159,14 @@ export interface Order {
     /** How many of these came back. */
     readonly returned: number;
     readonly note: string | null;
+    /** Pieces waiting for an incoming delivery, including late ones. */
+    readonly waiting: number;
+    /** How many of those pieces are overdue on the shop's calendar. */
+    readonly late: number;
+    /** Pieces with no delivery scheduled. */
+    readonly missing: number;
+    /** Expected day for the remaining waiting pieces, or null if none have a current date. */
+    readonly comesOn: string | null;
     /** What the buyer paid for all of them, after the discount. */
     readonly total: Money;
   }[];
@@ -256,6 +269,10 @@ export interface OpenedCheckout {
     readonly options: { readonly [name: string]: string };
     readonly image: ImageValue | null;
     readonly quantity: number;
+    /** How many pieces need an incoming delivery. */
+    readonly waiting: number;
+    /** Expected day for the last of those pieces, in YYYY-MM-DD format. */
+    readonly comesOn: string | null;
     readonly note: string | null;
     /** Before the discount. */
     readonly total: Money;

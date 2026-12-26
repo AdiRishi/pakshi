@@ -45,6 +45,7 @@ const en = {
   "log.tracking": "Tracking",
   "order.address": "Say where this order goes.",
   "order.name": "Write the name of whoever gets it.",
+  "order.slipChanged": "What you can send has changed. Check the parcel and print a new slip.",
   "order.changed": "Somebody has changed this order in the meantime. Look at it again.",
   "order.country":
     "The buyer paid for the delivery to one country. For another one, cancel the order and ask them to order again.",
@@ -162,6 +163,8 @@ const fr = translation<typeof en>()({
   "log.tracking": "Suivi",
   "order.address": "Indiquez où va cette commande.",
   "order.name": "Indiquez le nom du destinataire.",
+  "order.slipChanged":
+    "Les articles disponibles ont changé. Vérifiez le colis et imprimez un nouveau bon.",
   "order.changed": "Quelqu'un a modifié cette commande entre-temps. Vérifiez-la à nouveau.",
   "order.country":
     "L'acheteur a payé la livraison dans un pays. Pour un autre, annulez la commande et demandez-lui de la passer à nouveau.",

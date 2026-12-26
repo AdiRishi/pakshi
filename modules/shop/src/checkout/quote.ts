@@ -46,8 +46,8 @@ export const quoteFor = Effect.fnUntraced(function* (
   }));
   const tax = yield* taxNow;
   const { ways, ...found } = yield* waysTo(to, { things, worth }, language);
-  const bought = things.map(({ variant, quantity, note }, index) =>
-    [variant, note, quantity, lines[index]].join(" "),
+  const bought = things.map(({ variant, quantity, note, comesOn, waiting }, index) =>
+    [variant, note, quantity, comesOn, waiting, lines[index]].join(" "),
   );
   const settings = yield* cashSettings(currency);
   const extra = (value: number) => ({

@@ -1,6 +1,12 @@
 export const en = {
   "account.order":
     "An order isn't paid yet, or is still on its way. Once it has arrived or is cancelled, this can be deleted.",
+  stockLate: "This delivery is late.",
+  stockUndated: "We don't have a date yet.",
+  expected: "We expect this in stock on {day}.",
+  "mail.expected": "The date has changed for order {number}",
+  "mail.expectedHeading": "A new date for your order",
+  "mail.expectedText": "Hello {name}, the date we expect this item in stock has changed.",
   notEnough: "There isn't enough of something in the order any more.",
   title: "Checkout",
   lead: "Where should your order go?",

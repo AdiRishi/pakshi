@@ -96,6 +96,7 @@ const inputs = (booking: string, account: string) => ({
   "shop.orders.mine": {},
   "shop.products.get": { by: { id: "1" }, language: null },
   "shop.products.list": { category: null, search: null, ...firstPage, language: null },
+  "stock.expected": { variant: "1" },
   "stock.history": { variant: "1", cursor: null },
   "stock.list": { show: "all", search: null, ...firstPage },
   "stock.of": { products: ["1"] },
