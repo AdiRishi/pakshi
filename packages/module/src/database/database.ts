@@ -107,6 +107,10 @@ export class Database extends Context.Service<
     ).pipe(Layer.provide(SqliteClient.layer({ db: storage.sql })));
 }
 
+/** `Database.transaction`, for work that needs nothing else of it. */
+export const transaction = <A, E, R>(work: Effect.Effect<A, E, R>) =>
+  Effect.flatMap(Database, (database) => database.transaction(work));
+
 /**
  * Lets the requests go first that wait for the site's object. The database is inside the object and
  * never makes anybody wait, so a loop over it holds every visitor until it ends. Long work, such as

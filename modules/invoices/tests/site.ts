@@ -20,7 +20,8 @@ import * as Layer from "effect/Layer";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import { invoices, type IssuerForm } from "../src/contract/index.ts";
-import { invoiceRoutes, invoicesModule, Printer, PrintFailed } from "../src/runtime.ts";
+import { invoiceRoutes } from "../src/page/routes.ts";
+import { invoicesModule, Printer, PrintFailed } from "../src/runtime.ts";
 
 declare global {
   namespace Cloudflare {

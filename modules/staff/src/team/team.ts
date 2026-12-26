@@ -4,7 +4,6 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
-import type { Statement } from "effect/sql/Statement";
 
 import type { team } from "../contract/index.ts";
 import { ownerRole } from "../contract/role.ts";
@@ -65,26 +64,12 @@ export const list = Effect.gen(function* () {
   };
 });
 
-/**
- * Runs a change to one member, whose first statement returns their row. It undoes the change if the
- * site would lose its last owner, also when two owners do this to each other at the same moment.
- */
-const change = Effect.fnUntraced(function* (
-  statements: readonly [Statement<object>, ...Statement<object>[]],
-) {
-  const { sql, batch, guard } = yield* Database;
-  const [found] = yield* batch([
-    ...statements,
-    guard(
-      "staff_owner",
-      sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM staff_users WHERE role = ${ownerRole})`,
-    ),
-  ]).pipe(
-    Effect.catchTag("RuleBroken", () =>
-      staffRefusal("condition", forStaff.said("member.lastOwner")),
-    ),
-  );
-  if (!found?.length) return yield* staffRefusal("not_found", forStaff.said("member.gone"));
+/** Undoes a change to a member if there was none, or if the site has no owner any more. */
+const checkChange = Effect.fnUntraced(function* ([changed]: readonly object[]) {
+  if (!changed) return yield* staffRefusal("not_found", forStaff.said("member.gone"));
+  const { sql } = yield* Database;
+  const [owner] = yield* sql`SELECT 1 FROM staff_users WHERE role = ${ownerRole} LIMIT 1`;
+  if (!owner) return yield* staffRefusal("condition", forStaff.said("member.lastOwner"));
 });
 
 export const changeRole = Effect.fnUntraced(function* ({
@@ -94,16 +79,16 @@ export const changeRole = Effect.fnUntraced(function* ({
   yield* signedInStaff;
   yield* checkRole(role);
   const { sql } = yield* Database;
-  return yield* change([
-    sql`UPDATE staff_users SET role = ${role} WHERE id = ${id} RETURNING id`,
-    // Else a former owner could still let in the people whom they invited.
-    sql`DELETE FROM staff_invitations WHERE invited_by = ${id} AND ${role} <> ${ownerRole}`,
-  ]);
+  yield* checkChange(
+    yield* sql`UPDATE staff_users SET role = ${role} WHERE id = ${id} RETURNING id`,
+  );
+  // Else a former owner could still let in the people whom they invited.
+  if (role !== ownerRole) yield* sql`DELETE FROM staff_invitations WHERE invited_by = ${id}`;
 });
 
 /** Their sessions, links and the invitations that they sent go with them. */
 export const remove = Effect.fnUntraced(function* ({ id }: InputOf<typeof team, "remove">) {
   yield* signedInStaff;
   const { sql } = yield* Database;
-  return yield* change([sql`DELETE FROM staff_users WHERE id = ${id} RETURNING id`]);
+  yield* checkChange(yield* sql`DELETE FROM staff_users WHERE id = ${id} RETURNING id`);
 });

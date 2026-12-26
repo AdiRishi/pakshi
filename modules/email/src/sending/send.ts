@@ -3,7 +3,6 @@ import { Call, Database, hash, Jobs, Refusal, studioLanguage } from "@repo/modul
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type { Statement } from "effect/sql/Statement";
 
 import { readOwnTexts } from "../changing/texts.ts";
 import { deliverJob, remember } from "../delivery/jobs.ts";
@@ -20,10 +19,14 @@ const notNow = new Refusal({
 });
 
 type Sending = Pick<NewEmail, "once" | "secret" | "attachments">;
+interface Name {
+  readonly key: string;
+  readonly forgetAt: number | null;
+}
 
 const make = Effect.gen(function* () {
   const database = yield* Database;
-  const { sql, batch } = database;
+  const { sql, transaction } = database;
   const jobs = yield* Jobs;
   const staff = yield* StaffAddresses;
 
@@ -48,6 +51,14 @@ const make = Effect.gen(function* () {
       });
   });
 
+  /** Takes the name, unless an email has it already. */
+  const claim = Effect.fnUntraced(function* ({ key, forgetAt }: Name) {
+    yield* sql`DELETE FROM email_once WHERE forget_at < ${yield* Clock.currentTimeMillis}`;
+    const taken = yield* sql`INSERT INTO email_once (key, forget_at) VALUES (${key}, ${forgetAt})
+      ON CONFLICT DO NOTHING RETURNING key`;
+    return taken.length > 0;
+  }, transaction);
+
   /** Saves what goes to each person, all of it or nothing. */
   const save = Effect.fnUntraced(
     function* <About>(sending: Sending, about: About, letters: readonly CheckedEmail[]) {
@@ -57,12 +68,6 @@ const make = Effect.gen(function* () {
           "Nobody of the staff gets emails, so this one has no reader",
         );
       const name = yield* nameOf(sending, about);
-      const claims: readonly Statement<object>[] = name
-        ? [
-            sql`DELETE FROM email_once WHERE forget_at < ${yield* Clock.currentTimeMillis}`,
-            sql`INSERT INTO email_once (key, forget_at) VALUES (${name.key}, ${name.forgetAt})`,
-          ]
-        : [];
       // One job for each person, so that one bad address doesn't hold up the others.
       const deliveries = letters.map((letter) => ({
         id: crypto.randomUUID(),
@@ -71,11 +76,13 @@ const make = Effect.gen(function* () {
         ...letter,
       }));
       if (!secret)
-        return yield* batch([
-          ...claims,
-          ...(yield* Effect.forEach(deliveries, (one) => jobs.save(deliverJob, one))),
-        ]);
-      if (claims.length) yield* batch(claims);
+        return yield* transaction(
+          Effect.gen(function* () {
+            if (name && !(yield* claim(name))) return;
+            for (const one of deliveries) yield* yield* jobs.save(deliverJob, one);
+          }),
+        );
+      if (name && !(yield* claim(name))) return;
       yield* Effect.forEach(deliveries, (one) =>
         jobs.sendSecret(deliverJob, one, { to: one.to }),
       ).pipe(
@@ -86,8 +93,6 @@ const make = Effect.gen(function* () {
       );
     },
     Effect.catchTags({
-      // Only the name can be there twice, because every job gets a new ID.
-      RuleBroken: (broken) => (broken.kind === "unique" ? Effect.void : Effect.die(broken)),
       // Nothing keeps a secret email for later, so whoever caused it has to try again.
       QueueFailed: (failed) =>
         Effect.logError("A secret email didn't get into the queue", failed).pipe(

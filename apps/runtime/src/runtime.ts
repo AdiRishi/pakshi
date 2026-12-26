@@ -1,13 +1,8 @@
 import { accountPages } from "@repo/accounts/runtime";
-import { formRoutes, onlyPreviewRoute, previewRoutes, sitemapRoutes } from "@repo/data/runtime";
 import { deployPath, restoringTable } from "@repo/definition/hosting";
 import { onlyPreviewPath } from "@repo/definition/wire";
-import { fileRoutes } from "@repo/files/runtime";
-import { invoiceRoutes } from "@repo/invoices/runtime";
 import { asStaff, Call } from "@repo/module/runtime";
 import { pretendRoutes } from "@repo/payments/pretend";
-import { noticeRoute, paymentRoutes } from "@repo/payments/runtime";
-import { checkoutRoutes } from "@repo/shop/runtime";
 import { readStaff } from "@repo/staff/runtime";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -22,6 +17,7 @@ import * as Scope from "effect/Scope";
 import { type Bound, SiteObject, Versions } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { doorHeader, type Door } from "./door.ts";
+import { pages as modulePages, pagesInPreview } from "./modules.ts";
 import { addressRoute, studioAddressRoute } from "./routes/addresses.ts";
 import { deploymentRoutes, simulationRoutes } from "./routes/deployer.ts";
 import { emailRoutes } from "./routes/emails.ts";
@@ -77,19 +73,7 @@ export function open(host: ObjectHost<Bound>) {
   const base = Layer.mergeAll(Layer.succeedContext(context), logFailures);
   // One router for each door, so that nobody reaches through one what belongs to another.
   const calls = HttpRouter.toWebHandler(siteRoutes.pipe(Layer.provideMerge(base)), options);
-  const visitorRoutes = Layer.mergeAll(
-    fileRoutes,
-    formRoutes,
-    previewRoutes,
-    releaseRoute,
-    sitemapRoutes,
-    accountPages,
-    invoiceRoutes,
-    paymentRoutes,
-    checkoutRoutes,
-    noticeRoute,
-    addressRoute,
-  );
+  const visitorRoutes = Layer.mergeAll(modulePages, accountPages, releaseRoute, addressRoute);
   const pages = HttpRouter.toWebHandler(
     (bound.SIMULATED
       ? Layer.mergeAll(visitorRoutes, pretendRoutes, emailRoutes)
@@ -100,11 +84,9 @@ export function open(host: ObjectHost<Bound>) {
   /** All that a build needs to look as it should. Nothing here changes anything. */
   const previewed = HttpRouter.toWebHandler(
     Layer.mergeAll(
-      fileRoutes,
-      formRoutes,
+      pagesInPreview,
       addressRoute,
       releaseRoute,
-      onlyPreviewRoute,
       HttpRouter.add("*", "/*", HttpServerResponse.redirect(onlyPreviewPath, { status: 303 })),
     ).pipe(Layer.provideMerge(base)),
     options,

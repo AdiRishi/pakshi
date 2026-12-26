@@ -1,7 +1,7 @@
 import type { access } from "@repo/access/contract";
 import type { AccountsCalls, LimitCalls } from "@repo/accounts/contract";
 import type { DataCalls } from "@repo/data/contract";
-import type { CallAnswer, CallMessage } from "@repo/definition/wire";
+import { type CallAnswer, type CallMessage, rememberGuestHeader } from "@repo/definition/wire";
 import type { email } from "@repo/email/contract";
 import type { SiteCalls } from "@repo/kernel/contract";
 import type { CallsOf, Input, OperationsOf, Output, Tag } from "@repo/module/contract";
@@ -78,7 +78,7 @@ async function send(context: Context, message: CallMessage, files: readonly File
     throw new Error(
       `Pakshi's Runtime answered ${message.call} with the status ${response.status}.`,
     );
-  if (response.headers.get("Pakshi-Remember-Guest") === "1") context.guestIsUsed = true;
+  if (response.headers.get(rememberGuestHeader) === "1") context.guestIsUsed = true;
   // SAFETY: The Runtime answers every call that it accepts in this form.
   return (await response.json()) as CallAnswer;
 }

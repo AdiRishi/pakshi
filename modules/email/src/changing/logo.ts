@@ -30,7 +30,7 @@ export const setLogo = Effect.fn("email.setLogo")(function* ({
 }: {
   readonly file: string | null;
 }) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const files = yield* Files;
   if (file !== null) {
     const picture = (yield* Effect.orDie(files.describe([file], { private: false }))).get(file);
@@ -38,10 +38,9 @@ export const setLogo = Effect.fn("email.setLogo")(function* ({
     if (!picture?.width || !shownEverywhere.has(picture.type) || picture.bytes > megabyte)
       return yield* staffRefusal("invalid", forStaff.said("logo.wrong"), { fields: ["file"] });
   }
-  yield* batch([
-    sql`DELETE FROM email_logo`,
-    ...(file === null ? [] : [sql`INSERT INTO email_logo (one, file) VALUES (1, ${file})`]),
-    // Emails that were sent point at every logo that there was, so none is ever let go.
-    ...(file === null ? [] : files.use({ collection: "pakshi/email", id: file }, [file])),
-  ]).pipe(Effect.orDie);
+  yield* Effect.orDie(sql`DELETE FROM email_logo`);
+  if (file === null) return;
+  yield* Effect.orDie(sql`INSERT INTO email_logo (one, file) VALUES (1, ${file})`);
+  // Emails that were sent point at every logo that there was, so none is ever let go.
+  yield* Effect.orDie(Effect.all(files.use({ collection: "pakshi/email", id: file }, [file])));
 });

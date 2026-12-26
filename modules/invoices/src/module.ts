@@ -21,6 +21,7 @@ import { keep } from "./keeping/keep.ts";
 import { sameNumberJob } from "./keeping/read-back.ts";
 import { tidy } from "./keeping/tidy.ts";
 import { previewIssuer } from "./page/preview.ts";
+import { invoiceRoutes } from "./page/routes.ts";
 import { downloadAddress } from "./reading/download.ts";
 import { findDocuments, listDocuments } from "./reading/list.ts";
 import { documentsAbout, forEmail, saveRegistration, showDocument } from "./reading/one.ts";
@@ -100,6 +101,7 @@ export const invoicesModule = defineModule(invoices, {
     doing(issueLaterJob, issueLater),
     doing(tidyJob, () => tidy),
   ],
+  pages: invoiceRoutes,
   things: { issuer: issuerThing, documents: documentsThing },
   finds: findDocuments,
   attention: findOwed,

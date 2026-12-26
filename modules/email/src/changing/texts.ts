@@ -71,19 +71,17 @@ export const saveOwnTexts = Effect.fnUntraced(function* (
     readonly places: ReadonlyMap<EmailPlace, string | null>;
   }[],
 ) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const { languages: ofSite } = (yield* Call).release.definition;
-  const statements = changes.flatMap(({ language, places }) => {
+  for (const { language, places } of changes) {
     const main = mainOf(language);
     // What was said in "en" before the site was in "en-GB" would come back if it stayed.
     const old = ofSite.includes(main) ? language : main;
-    return [...places].flatMap(([place, text]) => [
-      sql`DELETE FROM email_texts WHERE email = ${email} AND place = ${place}
-        AND language IN (${language}, ${old})`,
-      ...(text === null
-        ? []
-        : [sql`INSERT INTO email_texts ${sql.insert({ email, language, place, text })}`]),
-    ]);
-  });
-  if (statements.length) yield* Effect.orDie(batch(statements));
-});
+    for (const [place, text] of places) {
+      yield* sql`DELETE FROM email_texts WHERE email = ${email} AND place = ${place}
+        AND language IN (${language}, ${old})`;
+      if (text !== null)
+        yield* sql`INSERT INTO email_texts ${sql.insert({ email, language, place, text })}`;
+    }
+  }
+}, Effect.orDie);

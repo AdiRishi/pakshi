@@ -3,6 +3,7 @@ export {
   readVisitorCookie,
   visitorCookieName,
   type VisitorCookie,
+  rememberGuestHeader,
 } from "./wire/cookies.ts";
 export type {
   EmailAttachment,
