@@ -118,3 +118,23 @@ export const ErrorAnswer = Schema.Struct({
 const decodeError = Schema.decodeOption(Schema.fromJsonString(ErrorAnswer));
 export const reasonIn = (text: string) =>
   Option.getOrNull(decodeError(text))?.error.description ?? null;
+
+/** https://razorpay.com/docs/api/settlements/fetch-recon */
+export const Reconciled = listOf(
+  Schema.Struct({
+    entity_id: Schema.String,
+    type: Schema.String,
+    debit: Schema.Int,
+    credit: Schema.Int,
+    /** With the tax on it. */
+    fee: Schema.Int,
+    currency: Schema.String,
+    description: Schema.NullOr(Schema.String),
+    /** Of a refund. A payment is the entity itself. */
+    payment_id: Schema.NullOr(Schema.String),
+    settlement_id: Schema.NullOr(Schema.String),
+    /** The number on the bank statement. */
+    settlement_utr: Schema.NullOr(Schema.String),
+    settled_at: Schema.NullOr(Schema.Int),
+  }),
+);

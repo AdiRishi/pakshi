@@ -44,6 +44,8 @@ export class PretendRazorpay implements PretendCompany {
   readonly orders: Order[] = [];
   readonly paid: Payment[] = [];
   readonly refunds: object[] = [];
+  /** What was settled on a day such as "2027-3-12", for the tests that write it. */
+  readonly settlements = new Map<string, readonly object[]>();
   readonly disputes: object[] = [];
   /** The mandate of the buyer, or `null` once it is deleted. */
   mandate: { method: string; status: string } | null = { method: "upi", status: "confirmed" };
@@ -107,6 +109,10 @@ export class PretendRazorpay implements PretendCompany {
       }
       case "GET payments":
         return list(this.paid);
+      case "GET settlements/:id/combined": {
+        const day = ["year", "month", "day"].map((part) => url.searchParams.get(part)).join("-");
+        return list(this.settlements.get(day) ?? []);
+      }
       case "GET refunds":
         return list([]);
       case "GET disputes": {

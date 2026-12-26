@@ -321,7 +321,9 @@ Cloudflare's browser makes the PDFs. A Workers Paid plan includes 10 hours of it
 
 ## What came in
 
-Staff see each payment in Studio, and download a file for the bookkeeper there. For numbers of your own, `site.system.payments.all({ from, until })` brings every payment that arrived in a time, oldest first, with renewals:
+Staff see each payment in Studio, and download a file for the bookkeeper there. With Stripe and Razorpay, it also says what each payment cost, how much of it arrived in the bank, in which payout and on which day. Fees and corrections that belong to no payment have a line of their own, so the lines of one payout add up to what the bank statement says. Pakshi reads the payouts once a day. Stripe only says what was in the payouts that it makes by itself, and not in those that somebody asks for.
+
+For numbers of your own, `site.system.payments.all({ from, until })` brings every payment that arrived in a time, oldest first, with renewals:
 
 ```ts title="src/handlers/money.ts"
 import { field, money, type Money } from "pakshi";

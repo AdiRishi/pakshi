@@ -27,6 +27,7 @@ import { settle } from "../settling/settle.ts";
 import { asPaidBy } from "../settling/whose.ts";
 import { needsAccount } from "../starting/buyer.ts";
 import { saleOf } from "../starting/sale.ts";
+import { readPayouts } from "./payouts.ts";
 import { connectProvider } from "./webhooks.ts";
 
 const hour = 3_600_000;
@@ -66,8 +67,10 @@ export const compareAll = Effect.fnUntraced(function* (tries: number) {
         Effect.as(log.warning("Pakshi couldn't compare its books with a provider", error), error),
       ),
     );
-    if (compared === null) yield* solved(`keys:${name}`);
-    else if (compared.keyRefused)
+    if (compared === null) {
+      yield* solved(`keys:${name}`);
+      yield* readPayouts(name);
+    } else if (compared.keyRefused)
       yield* alertStaff(
         `keys:${name}`,
         {},

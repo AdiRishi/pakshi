@@ -250,4 +250,16 @@ export const migrations: Migrations = [
     `ALTER TABLE payments ADD COLUMN remind_at INTEGER`,
     `CREATE INDEX payments_to_remind ON payments (remind_at) WHERE remind_at IS NOT NULL`,
   ],
+  [
+    /* What was in each payout to the owner's bank account, by the provider's own names. */
+    `CREATE TABLE payments_settled (
+      provider TEXT NOT NULL, account TEXT NOT NULL, id TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('payment', 'back', 'other')), payment TEXT, refund TEXT,
+      amount INTEGER NOT NULL, fee INTEGER NOT NULL, currency TEXT NOT NULL, title TEXT,
+      payout TEXT NOT NULL, paid_out_at INTEGER NOT NULL,
+      PRIMARY KEY (provider, account, id)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX payments_settled_payment ON payments_settled (payment) WHERE payment IS NOT NULL`,
+    `CREATE INDEX payments_settled_at ON payments_settled (paid_out_at)`,
+    `ALTER TABLE payments_compared ADD COLUMN payouts_until INTEGER`,
+  ],
 ];

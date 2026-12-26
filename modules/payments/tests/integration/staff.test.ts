@@ -268,3 +268,34 @@ it("keeps payments with test keys out of sums and the bookkeeper's file", async 
   );
   expect(lines[2]).toContain(",refund,-2.00,GBP,");
 });
+
+it("says in the file for the bookkeeper what the bank got for each payment, and when", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const id = await asha.buy({ title: "A course", amount: 5000 });
+  await asha.buy({ title: "A class", amount: 1000 });
+  await (
+    await lookAtRefund(site, id)
+  )(2000, true, "click");
+  await site.advance(day);
+  // It arrived after the last payout.
+  await asha.buy({ title: "A workshop", amount: 700 });
+  await site.hourly();
+  const { csv } = await site.staff("money.export", { from: 0, until: site.now() + day });
+  const [head = "", ...lines] = csv.trim().split("\r\n");
+  const columns = head.split(",");
+  const parts = (line: string) => {
+    const cells = line.split(",");
+    const at = (name: string) => cells[columns.indexOf(name)];
+    return ["Title", "Amount", "Fee", "Arrived in the bank", "Payout", "Paid out on"].map(at);
+  };
+  // Two of them arrived at the same moment, and nothing says which one comes first.
+  expect(new Set(lines.map(parts))).toEqual(
+    new Set([
+      ["A course", "50.00", "0.50", "49.50", "PAYOUT 2027-03-11", "2027-03-11"],
+      ["A class", "10.00", "0.10", "9.90", "PAYOUT 2027-03-11", "2027-03-11"],
+      ["A course", "-20.00", "0.00", "-20.00", "PAYOUT 2027-03-11", "2027-03-11"],
+      ["A workshop", "7.00", "", "", "", ""],
+    ]),
+  );
+});

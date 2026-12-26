@@ -116,8 +116,20 @@ export class PretendStripe implements PretendCompany {
     return Response.json(known ? webhook : { ...webhook, secret: `whsec_${webhook.id}` });
   }
 
+  /** What each payout had in it, for the tests that write them. */
+  readonly payouts: { readonly payout: object; readonly had: readonly object[] }[] = [];
+
   #read(path: string, query: URLSearchParams) {
     const [kind, id, second] = path.split("/");
+    if (kind === "payouts")
+      return Response.json({ data: this.payouts.map(({ payout }) => payout), has_more: false });
+    if (kind === "balance_transactions") {
+      const isAsked = ({ payout }: { readonly payout: object }) =>
+        Object.entries(payout).some(
+          ([name, value]) => name === "id" && value === query.get("payout"),
+        );
+      return Response.json({ data: this.payouts.find(isAsked)?.had ?? [], has_more: false });
+    }
     if (kind === "account") return Response.json({ id: account });
     if (kind === "checkout" && second !== undefined) {
       const session = this.sessions.find((one) => one.id === second);
