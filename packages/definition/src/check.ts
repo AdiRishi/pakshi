@@ -12,6 +12,7 @@ import { checkSchedule } from "./check/schedule.ts";
 import { checkShop } from "./check/shop.ts";
 import { checkShowIf } from "./check/show-if.ts";
 import { checkTodo } from "./check/todo.ts";
+import { checkViews } from "./check/views.ts";
 import { isOfShop } from "./site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site/site.ts";
 
@@ -43,6 +44,7 @@ export function checkDefinition(site: Checked): readonly string[] {
       ...checkCapacity(name, collection, site),
       ...checkShowIf(name, collection),
       ...checkTodo(name, collection),
+      ...checkViews(name, collection),
       ...checkRetain(name, collection),
     ]),
     ...checkDeleting(site),

@@ -6,6 +6,7 @@ import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { readFilter } from "./filter.ts";
 import { include } from "./include.ts";
+import { whatOpens } from "./opened.ts";
 import { readPageOf } from "./page.ts";
 import { present } from "./present.ts";
 import { columnsOf } from "./rows.ts";
@@ -31,6 +32,7 @@ const conditionsOf = Effect.fnUntraced(function* (
 export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) {
   const { orderBy, withPrivate, language, currency } = input;
   const collection = yield* findCollection(input.collection);
+  const isForThemselves = yield* asksForThemselves;
   const { rows, nextCursor, total } = yield* readPageOf({
     ...(yield* checkPage(input)),
     collection,
@@ -38,11 +40,17 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
     wanted: yield* conditionsOf(collection, input),
     orderBy,
     newest: isContent(collection.definition) ? "publishedAt" : "createdAt",
-    withPrivate,
-    list: [yield* asksForThemselves],
+    // Nobody knows before the list is read which of its entries a visitor may open.
+    withPrivate: withPrivate && !(isForThemselves && isContent(collection.definition)),
+    list: [isForThemselves],
     currency,
   });
-  const shown = yield* present(collection, rows, { withPrivate, whole: false, currency });
+  const shown = yield* present(collection, rows, {
+    withPrivate,
+    ...(withPrivate && { opens: yield* whatOpens(collection, rows) }),
+    whole: false,
+    currency,
+  });
   const collections = yield* (yield* Collections).all;
   const items = yield* include(collections, collection, shown, input.include, {
     language,

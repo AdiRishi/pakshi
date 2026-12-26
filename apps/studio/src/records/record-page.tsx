@@ -223,9 +223,13 @@ function NewRecord({ collection }: { collection: Collection }) {
   // The ID stays the same when somebody presses twice, so that nothing is saved twice.
   const [id] = useState(() => crypto.randomUUID());
   const [person, setPerson] = useState<Found | null>(null);
+  const { values: given = {} } = getRouteApi("/studio/records/$collection/new").useSearch();
   const form = useRecordForm({
     fields,
-    saved: startsOf(fields),
+    saved: {
+      ...startsOf(fields),
+      ...Object.fromEntries(Object.entries(given).filter(([field]) => field in fields)),
+    },
     required: owned ? [owner] : [],
     send: async (values) => {
       await api.call("records.create", { collection: name, id, values });
