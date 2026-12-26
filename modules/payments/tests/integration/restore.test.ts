@@ -238,8 +238,11 @@ it("doesn't ask staff to give back money for a sale that it finds again", async 
   const site = await openSite();
   const pay = (payment: string) =>
     site.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
-  const mistake = (payment: string) =>
-    site.staff("money.was_a_mistake", { payment, reason: "Another Asha", outcome: "owed" });
+  const mistake = async (payment: string) => {
+    const { left } = await site.staff("money.payment", { id: payment });
+    const wrong = { payment, left, reason: "Another Asha", outcome: "owed" } as const;
+    return site.staff("money.was_a_mistake", wrong);
+  };
   const asha = browserOf(site, "asha");
   const { id } = await asha.start({ title: "A course", amount: 2500 });
   await pay(id);

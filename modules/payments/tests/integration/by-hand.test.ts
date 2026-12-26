@@ -18,8 +18,15 @@ const askAsha = (site: TestSite, once = "dialog") =>
 const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10);
 const pay = (site: TestSite, payment: string, day = dayOf(site.now())) =>
   site.staff("money.record", { payment, way: "cash", day, buyer: null });
-const mistake = (site: TestSite, payment: string, outcome: "owed" | "cancel" = "owed") =>
-  site.staff("money.was_a_mistake", { payment, reason: "That was Ravi's money", outcome });
+const mistake = async (site: TestSite, payment: string, outcome: "owed" | "cancel" = "owed") => {
+  const { left } = await site.staff("money.payment", { id: payment });
+  return site.staff("money.was_a_mistake", {
+    payment,
+    left,
+    reason: "That was Ravi's money",
+    outcome,
+  });
+};
 const courses = { title: "The course", opens: { videos: "all" }, amount: 4500 } as const;
 const lookAt = (site: TestSite, id: string) => site.staff("money.payment", { id });
 const subjects = (site: TestSite) => site.emails.map(({ subject }) => subject);
@@ -122,12 +129,13 @@ it("lets staff give cash back themselves", async () => {
   const site = await openSite();
   const { id } = await askAsha(site);
   await pay(site, id);
-  const prepared = await site.staff("money.prepare_refund", { payment: id });
+  const prepared = await site.staff("money.prepare_refund", { payment: id, left: null });
   expect(prepared).toMatchObject({ wasByHand: true, byHandAt: null, left: money(3000) });
   await site.staff("money.refund", {
     payment: id,
     amount: money(1000),
     keep: true,
+    left: prepared.left,
     seen: prepared.seen,
     once: "click",
   });
@@ -279,11 +287,17 @@ it("lets staff say that it was the wrong person after they gave half back", asyn
   const site = await openSchool();
   const { id } = await askAsha(site);
   await pay(site, id);
-  const { seen } = await site.staff("money.prepare_refund", { payment: id });
-  const half = { payment: id, amount: money(1500), keep: true, seen, once: "click" };
+  const { left, seen } = await site.staff("money.prepare_refund", { payment: id, left: null });
+  const half = { payment: id, amount: money(1500), keep: true, left, seen, once: "click" };
   await site.staff("money.refund", half);
   await site.settleDown();
   expect(await site.staff("money.alerts", {})).toMatchObject([{ canTryAgain: false }]);
+  // On a page from before the refund, there would be more to take away.
+  const old = { payment: id, left, reason: "That was Ravi's money", outcome: "owed" } as const;
+  await expect(site.staff("money.was_a_mistake", old)).rejects.toMatchObject({
+    code: "condition",
+    message: expect.stringContaining("went back already"),
+  });
   const { instead } = await mistake(site, id);
   await site.settleDown();
   expect(await site.staff("money.alerts", {})).toEqual([]);
@@ -296,7 +310,7 @@ it("lets staff say that it was the wrong person after they gave half back", asyn
   // Money that staff really gave back was there before.
   const other = await askAsha(site, "another");
   await pay(site, other.id);
-  const again = await site.staff("money.prepare_refund", { payment: other.id });
+  const again = await site.staff("money.prepare_refund", { payment: other.id, left: null });
   await site.staff("money.refund", { ...half, payment: other.id, seen: again.seen });
   await site.settleDown();
   const [alert] = await site.staff("money.alerts", {});

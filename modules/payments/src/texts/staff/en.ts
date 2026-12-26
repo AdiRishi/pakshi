@@ -139,6 +139,7 @@ export const en = {
     "A backup was put back, and Pakshi is still asking {provider} what went back since. Try again in a few minutes.",
   "refund.doneBefore":
     "Your first try worked, with another amount. Close this to see what went back.",
+  "refund.wentBack": "{amount} went back already. Look at how much is left before you go on.",
   "refund.changed":
     "Something changed while you were looking, for example a colleague gave money back. Look at the amounts again.",
   "export.date": "Date",

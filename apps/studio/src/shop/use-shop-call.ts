@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, type Call, type Question } from "../api.ts";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
-import { refreshShopAndMoney } from "./data.ts";
+import { refreshShopAndMoney } from "../money/data.ts";
 
 export const isAboutText = (error: Error | null) =>
   error instanceof StaffRefusal && error.code === "invalid";

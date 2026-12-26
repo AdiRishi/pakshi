@@ -4,14 +4,16 @@ import {
   CheckField,
   CountryField,
   DateField,
+  Dialog,
   FieldRow,
   FormDialog,
+  Loaded,
   SelectField,
   TextField,
   toast,
   useForm,
 } from "@repo/ui";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { api, ask, type Answer, type Question } from "../../api.ts";
 import { useNow } from "../../format/now.ts";
@@ -19,7 +21,7 @@ import { useWords } from "../../i18n/words.ts";
 import { atFields } from "../../saving/refused.ts";
 import { useClock } from "../../shell/site.ts";
 import type { Payment } from "../data.ts";
-import { useBuyerName, useMoney } from "../words.ts";
+import { useBuyerName, useMoney } from "../names.ts";
 import { words } from "./words.ts";
 
 interface RecordProps {
@@ -32,11 +34,19 @@ type Place = NonNullable<Record["buyer"]>["place"];
 
 /** Staff have the money for an open payment, and say how it came. */
 export function RecordMoney(props: RecordProps) {
-  const { data } = useQuery({
+  const text = useWords(words);
+  const query = useQuery({
     ...ask("money.prepare_record", { payment: props.payment.id }),
     gcTime: 0,
+    // Another answer would change the questions while somebody fills them in.
+    staleTime: Infinity,
   });
-  return data ? <RecordForm {...props} prepared={data} /> : null;
+  if (query.data) return <RecordForm {...props} prepared={query.data} />;
+  return (
+    <Dialog isOpen onOpenChange={props.onClose} title={text.recordTitle(props.payment.title)}>
+      <Loaded from={query}>{() => null}</Loaded>
+    </Dialog>
+  );
 }
 
 const nowhere = { line1: "", line2: "", city: "", region: "", postcode: "" };
@@ -47,7 +57,6 @@ function RecordForm({
   onClose,
 }: RecordProps & { prepared: Answer<"money.prepare_record"> }) {
   const text = useWords(words);
-  const client = useQueryClient();
   const { timeZone } = useClock();
   const money = useMoney();
   const name = useBuyerName()(payment.buyer);
@@ -77,7 +86,6 @@ function RecordForm({
           day,
           buyer: missing && buyer,
         });
-        await client.invalidateQueries();
         toast.success(text.recordDone);
         onClose();
       }),
@@ -92,6 +100,7 @@ function RecordForm({
       }}
       form={form}
       title={text.recordTitle(payment.title)}
+      description={text.recordHelp}
       submit={text.record}
       needsPerson={{
         kind: "charge",

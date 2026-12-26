@@ -150,6 +150,7 @@ export const fr = translation<typeof en>()({
     "Une sauvegarde a été remise en place, et Pakshi demande encore à {provider} ce qui a été remboursé depuis. Réessayez dans quelques minutes.",
   "refund.doneBefore":
     "Votre premier essai a réussi, avec un autre montant. Fermez cette fenêtre pour voir ce qui a été remboursé.",
+  "refund.wentBack": "{amount} a déjà été remboursé. Regardez ce qui reste avant de continuer.",
   "refund.changed":
     "Quelque chose a changé entre-temps, par exemple un collègue a déjà remboursé. Vérifiez à nouveau les montants.",
   "export.date": "Date",

@@ -16,6 +16,7 @@ import { Button, SubmitButton } from "../actions/button.tsx";
 import { askAndRun } from "../actions/question.tsx";
 import { useUi } from "../app/context.ts";
 import { inBackground } from "../app/in-background.ts";
+import { useEnter } from "./use-enter.ts";
 import type { FormHandle } from "./use-form.ts";
 
 interface SavingScope {
@@ -78,6 +79,14 @@ export function Saving({
   const { texts } = useUi();
   const [forms, setForms] = useState<ReadonlyMap<string, FormHandle>>(new Map());
   const bar = useRef<HTMLFormElement>(null);
+  const { watch } = useEnter();
+  const holdBar = useCallback(
+    (form: HTMLFormElement | null) => {
+      bar.current = form;
+      return watch(form);
+    },
+    [watch],
+  );
   const all = useMemo(() => [...forms.values()], [forms]);
   const hasChanges = all.some((form) => form.hasChanges);
   // Also between two forms, when neither of them is being sent.
@@ -154,7 +163,7 @@ export function Saving({
       {children}
       {hasBar && (
         <form
-          ref={bar}
+          ref={holdBar}
           aria-label={texts.form.saveBar}
           data-save-bar
           className="bg-background border-border sticky bottom-0 z-10 mt-8 flex flex-wrap items-center justify-end gap-2 border-t py-3"

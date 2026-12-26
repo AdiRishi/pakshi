@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 
+import { useMoney } from "../../money/names.ts";
 import { Story } from "../../money/story.tsx";
-import { useMoney } from "../../money/words.ts";
 import { useCan } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
 import { useThings } from "../things.ts";

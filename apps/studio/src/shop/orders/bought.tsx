@@ -1,8 +1,10 @@
 import { nameOfThing } from "@repo/definition/values";
 import { useTranslation } from "react-i18next";
 
+import { useWords } from "../../i18n/words.ts";
 import { Section } from "../../layout/page.tsx";
-import { useMoney } from "../../money/words.ts";
+import { useMoney } from "../../money/names.ts";
+import { words as ofMoney } from "../../money/words.ts";
 import { useCan } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
 
@@ -11,6 +13,7 @@ const rowClass = "flex items-baseline justify-between gap-6";
 /** What was bought, and what it cost for whoever may see that. */
 export function Bought({ order }: { order: Order }) {
   const { t } = useTranslation();
+  const ofPayments = useWords(ofMoney);
   const money = useMoney();
   const seesMoney = useCan()("payments.read");
   const { lines, discount, delivery, deliveryPrice, total, tax, refunded, isBack } = order;
@@ -43,7 +46,7 @@ export function Bought({ order }: { order: Order }) {
           </Amount>
           {tax && <Amount label={t("orders.tax")}>{money(tax)}</Amount>}
           {refunded && (
-            <Amount label={t(isBack ? "payments.standing.refunded" : "payments.goesBack")}>
+            <Amount label={isBack ? ofPayments.standing.refunded : ofPayments.goesBack}>
               −{money(refunded)}
             </Amount>
           )}
