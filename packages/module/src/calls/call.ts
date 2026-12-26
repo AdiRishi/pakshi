@@ -19,7 +19,7 @@ export interface Visitor {
   readonly session: string | null;
   /** Remembers a browser that hasn't signed in. */
   readonly guest: string | null;
-  /** Shows a draft to a member of staff. Only the data module reads it. */
+  /** Shows a draft to a member of staff. Only the data module reads it, from `browser`. */
   readonly preview: string | null;
   readonly address: string | null;
 }
@@ -44,8 +44,13 @@ export class Call extends Context.Service<
     readonly extension: string | null;
     /** What `{ $file: n }` in the input stands for. */
     readonly files: readonly File[];
-    /** `null` in a job or an event. */
+    /** The one who asks for themselves. `null` for `site.system`, a job or an event. */
     readonly visitor: Visitor | null;
+    /**
+     * Where the answer is shown in the end, also if the business asks. Only what depends on that looks
+     * at it: a preview, and the address of a private file. It says nothing about what they may have.
+     */
+    readonly browser: Visitor | null;
     /**
      * For whom this is done. A visitor gets their own things only, also when it is the site's code
      * that asks. The business is `site.system`, a job or an event.

@@ -1,6 +1,7 @@
-import { Records, type RecordName } from "@repo/data";
+import { type RecordName, records } from "@repo/data/contract";
 import { Email } from "@repo/email";
 import {
+  ask,
   Call,
   Events,
   type EventPayload,
@@ -58,6 +59,8 @@ const News = Schema.Struct({
       disputed: Schema.optionalKey(Schema.Boolean),
       /** There never was any money. */
       mistaken: Schema.optionalKey(Schema.Boolean),
+      /** Whoever tried to pay, who can be somebody else than the buyer. */
+      to: Schema.optionalKey(Schema.NullOr(Schema.String)),
     }),
   ),
   told_at: Schema.NullOr(Schema.Int),
@@ -132,7 +135,7 @@ export const issueAgain = Effect.fnUntraced(function* (id: string) {
 });
 
 const describeRecords = Effect.fnUntraced(function* (names: readonly RecordName[]) {
-  return names.length ? yield* (yield* Records).describe(names) : {};
+  return names.length ? yield* ask(records, "describe", { records: names }) : {};
 });
 
 /** The event for the site's handlers, or `null` if only the buyer hears of it. */
@@ -169,7 +172,7 @@ const sendEmail = Effect.fnUntraced(
   function* ({ news, payment, one, document }: Subject) {
     const { definition } = (yield* Call).release;
     const subject = payment ?? one;
-    const to = subject?.buyerEmail;
+    const to = news.details.to ?? subject?.buyerEmail;
     if (!subject || !to) return;
     const { tell } = yield* Email;
     const reader = yield* readerFor(subject.language);

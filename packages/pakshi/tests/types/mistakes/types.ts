@@ -29,10 +29,12 @@ type Lesson = RecordOf<
 >["modules"][number]["lessons"][number];
 is<Same<Lesson["video"], string>>();
 is<null extends Lesson["pdf"] ? true : false>();
-is<Same<RecordOf<typeof food.data.referrals>["status"], "waiting" | "packed" | "collected">>();
-is<Same<RecordOf<typeof food.data.referrals>["needs"], string | null>>();
-is<Same<RecordOf<typeof food.data.referrals>["accountId"], string>>();
-type ReferralChanges = ChangesOf<typeof food.data.referrals>;
+is<
+  Same<RecordOf<typeof food.system.data.referrals>["status"], "waiting" | "packed" | "collected">
+>();
+is<Same<RecordOf<typeof food.system.data.referrals>["needs"], string | null>>();
+is<Same<RecordOf<typeof food.system.data.referrals>["accountId"], string>>();
+type ReferralChanges = ChangesOf<typeof food.system.data.referrals>;
 look<ReferralChanges>({ status: "packed", needs: null });
 // @ts-expect-error `status` is always there
 look<ReferralChanges>({ status: null });
@@ -45,7 +47,7 @@ is<Same<NonNullable<NonNullable<typeof article>["section"]>["name"], string>>();
 // @ts-expect-error `authors` wasn't asked for
 look(article?.authors);
 
-const owned = await food.data.referrals.list({ include: { account: true }, limit: 5 });
+const owned = await food.system.data.referrals.list({ include: { account: true }, limit: 5 });
 // Somebody without an account has no address or lacks what a new account must have.
 is<Same<NonNullable<(typeof owned.items)[number]["account"]>["school"], string | null>>();
 school.on("access.ended", ({ reason, account }) => {
@@ -53,23 +55,23 @@ school.on("access.ended", ({ reason, account }) => {
   look(reason);
 });
 // An unowned collection doesn't ask for an owner, and `upsert` knows the unique rules.
-await food.data.lots.create({ name: "Beans", left: 3 });
-await food.data.lots.upsert({ name: "Beans" }, { left: 3 });
+await food.system.data.lots.create({ name: "Beans", left: 3 });
+await food.system.data.lots.upsert({ name: "Beans" }, { left: 3 });
 // @ts-expect-error `left` isn't unique
-await food.data.lots.get({ left: 3 });
+await food.system.data.lots.get({ left: 3 });
 // @ts-expect-error `lesson` is only unique together with the account
-await school.data.finishedLessons.get({ lesson: "x" });
-await school.data.finishedLessons.get({ accountId: "a", lesson: "x" });
-await school.data.finishedLessons.mine.upsert({ lesson: "x" }, { courseId: "c" });
+await school.system.data.finishedLessons.get({ lesson: "x" });
+await school.system.data.finishedLessons.get({ accountId: "a", lesson: "x" });
+await school.data.finishedLessons.upsert({ lesson: "x" }, { courseId: "c" });
 
 // A filter that is built in parts still works.
 const family = Math.random() > 0.5 ? "Okafor" : null;
-await food.data.referrals.list({
+await food.system.data.referrals.list({
   where: { status: "waiting", ...(family && { family }) },
   limit: 5,
 });
 // A batch returns what its callback returns.
-const newId = await food.batch((data) => data.lots.create({ name: "Rice", left: 1 }));
+const newId = await food.system.batch((data) => data.lots.create({ name: "Rice", left: 1 }));
 is<Same<typeof newId, string>>();
 
 // Draft 3
@@ -111,12 +113,12 @@ const hall = defineSite({
 });
 is<
   Same<
-    Parameters<typeof hall.data.hires.left>[0],
+    Parameters<typeof hall.system.data.hires.left>[0],
     { readonly roomId: string; readonly day: string }
   >
 >();
-is<Same<Parameters<typeof hall.data.visits.left>[0], { readonly day: string }>>();
-await hall.data.hires.list({
+is<Same<Parameters<typeof hall.system.data.visits.left>[0], { readonly day: string }>>();
+await hall.system.data.hires.list({
   where: { status: { in: ["new", "agreed"] }, paymentId: null },
   limit: 5,
 });
@@ -125,11 +127,11 @@ await hall.data.rooms.list({
   orderBy: { price: "asc" },
   limit: 5,
 });
-const hire = (await hall.data.hires.get({ code: "x" }))!;
-await hall.data.hires.update(hire.id, {
+const hire = (await hall.system.data.hires.get({ code: "x" }))!;
+await hall.system.data.hires.update(hire.id, {
   photos: hire.photos.map((photo) => ({ ...photo, caption: "New" })),
 });
-await hall.data.hires.upsert({ code: "x" }, { roomId: "r", day: "2027-01-01", photos: [] });
+await hall.system.data.hires.upsert({ code: "x" }, { roomId: "r", day: "2027-01-01", photos: [] });
 await hall.payments.start({
   title: "Desk",
   amount: money(10, "GBP"),
@@ -144,17 +146,17 @@ await hall.payments.refund(
 );
 await hall.payments.refund({ hires: hire.id });
 if (hire.paymentId) await hall.payments.refund(hire.paymentId, { keep: true });
-await hall.payments.start({
+await hall.system.payments.start({
   title: "The rest",
   amount: money(3, "GBP"),
   returnTo: "/",
   for: { hires: hire.id },
   once: `rest:${hire.id}`,
 });
-await hall.email.send({ to: "staff", subject: "x", text: "x" });
-await cookery.data.bookings.mine.get({ classId: "x" });
+await hall.system.email.send({ to: "staff", subject: "x", text: "x" });
+await cookery.data.bookings.get({ classId: "x" });
 await cookery.batch((data) => {
-  data.bookings.mine.delete("x");
+  data.bookings.delete("x");
 });
 await cookery.payments.start({
   title: "Three",
@@ -175,13 +177,16 @@ const club = defineSite({
   data: { court },
 });
 is<
-  Same<Parameters<typeof club.data.court.left>[0], { readonly from: Date; readonly until: Date }>
+  Same<
+    Parameters<typeof club.system.data.court.left>[0],
+    { readonly from: Date; readonly until: Date }
+  >
 >();
 
 // Draft 5
 import { site as bunkhouse } from "../sites/bunkhouse/src/site";
-is<Same<number, Awaited<ReturnType<typeof bunkhouse.data.lockers.left>>>>();
-await bunkhouse.data.lockers.left();
+is<Same<number, Awaited<ReturnType<typeof bunkhouse.system.data.lockers.left>>>>();
+await bunkhouse.system.data.lockers.left();
 const monthly = Math.random() > 0.5;
 await bunkhouse.payments.start({
   title: "Gift",
@@ -189,7 +194,7 @@ await bunkhouse.payments.start({
   returnTo: "/",
   ...(monthly && { every: "month" as const }),
 });
-await bunkhouse.payments.start({
+await bunkhouse.system.payments.start({
   title: "Locker",
   amount: money(8, "GBP"),
   returnTo: "/",
@@ -272,14 +277,11 @@ const lessons = defineSite({
 });
 is<
   Same<
-    Parameters<typeof lessons.data.lessons.left>[0],
+    Parameters<typeof lessons.system.data.lessons.left>[0],
     { readonly teacherId: string; readonly starts: Date; readonly ends: Date }
   >
 >();
-await lessons.data.lessons.mine.upsert(
-  {},
-  { teacherId: "a", starts: new Date(), ends: new Date() },
-);
+await lessons.data.lessons.upsert({}, { teacherId: "a", starts: new Date(), ends: new Date() });
 let sum = money(0, "GBP");
 for (const { amount, refunded } of await lessons.payments.list({ lessons: "id" })) {
   if (amount.currency === "GBP") sum = money.add(sum, amount);
@@ -326,11 +328,11 @@ const gym = defineSite({
     }),
   },
 });
-is<Same<number, Awaited<ReturnType<typeof gym.data.swims.left>>>>();
-await gym.data.profiles.mine.get({});
-await gym.data.profiles.mine.get({ id: "id" });
-await gym.data.profiles.mine.get({ link: "token" }, { withPrivate: true });
-await gym.data.profiles.get({ accountId: "a" });
+is<Same<number, Awaited<ReturnType<typeof gym.system.data.swims.left>>>>();
+await gym.data.profiles.get({});
+await gym.data.profiles.get({ id: "id" });
+await gym.data.profiles.get({ link: "token" }, { withPrivate: true });
+await gym.system.data.profiles.get({ accountId: "a" });
 
 // Draft 10
 import { RichText, seoHead } from "pakshi/react";
@@ -410,9 +412,11 @@ for (const found of await koz.search.find("shoes")) {
   else is<Same<typeof found.passage.text, string>>();
 }
 is<Same<NonNullable<Awaited<ReturnType<typeof koz.shop.products.get>>>["url"], string>>();
-look((await koz.data.talks.get({ id: "id" }, { withPrivate: true }))!.words.lines);
+look((await koz.system.data.talks.get({ id: "id" }, { withPrivate: true }))!.words.lines);
+const talk = (await koz.data.talks.get({ id: "id" }, { withPrivate: true }))!;
+if (talk.opened) look(talk.words.lines);
 look((await koz.data.links.get({ id: "id" }))!.url);
-is<Same<RecordOf<typeof koz.data.suppliers>["url"], string>>();
+is<Same<RecordOf<typeof koz.system.data.suppliers>["url"], string>>();
 
 // Only what is translated needs a language.
 const wedding = defineSite({
@@ -464,11 +468,11 @@ const reception = defineSite({
     }),
   },
 });
-is<Same<Awaited<ReturnType<typeof reception.data.guests.left>>, number>>();
-look(await reception.data.guests.left("bus"));
-look(await reception.data.guests.left("tables", { tableId: "x" }));
-look(await reception.data.guests.left({ tableId: "x" }));
-look(await reception.data.free.left({ accountId: "a", month: "2027-01" }));
+is<Same<Awaited<ReturnType<typeof reception.system.data.guests.left>>, number>>();
+look(await reception.system.data.guests.left("bus"));
+look(await reception.system.data.guests.left("tables", { tableId: "x" }));
+look(await reception.system.data.guests.left({ tableId: "x" }));
+look(await reception.system.data.free.left({ accountId: "a", month: "2027-01" }));
 
 // A time of day compares like a date, and two of them are a period.
 const weekly = defineSite({
@@ -486,8 +490,11 @@ const weekly = defineSite({
     }),
   },
 });
-await weekly.data.classes.create({ weekday: "Tuesday", ends: "10:30" });
-const evening = await weekly.data.classes.list({ where: { starts: { gte: "18:00" } }, limit: 5 });
+await weekly.system.data.classes.create({ weekday: "Tuesday", ends: "10:30" });
+const evening = await weekly.system.data.classes.list({
+  where: { starts: { gte: "18:00" } },
+  limit: 5,
+});
 look(evening.items.map(({ starts }) => weekly.at("2027-06-01", starts)));
 
 // A block with a label for staff has the same type as one without.
@@ -560,7 +567,7 @@ const priced = defineSite({
     }),
   },
 });
-const classes = priced.data.courses;
+const classes = priced.system.data.courses;
 const course = await classes.create({
   name: "Raga",
   price: { INR: money(4999, "INR"), GBP: money(49, "GBP") },
@@ -572,18 +579,27 @@ await classes.list({ currency: "GBP", orderBy: { price: "asc" }, limit: 5 });
 is<Same<ReturnType<typeof money.zero<"GBP">>["currency"], "GBP">>();
 look(money.add(money.zero("GBP"), money(25, "GBP")).minorUnits + 1);
 
-// A field that names a person brings their name, and nothing else about them.
-const meals = defineSite({
+// A field that names a person brings their name to a page, and all about them to the business.
+const kitchen = defineSite({
   name: "x",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
   email: { from: "x@example.com" },
   accounts: { join: "anyone" },
-  data: { meals: records({ fields: { dish: field.text(), cookId: field.account() } }) },
-}).data.meals;
-const meal = (await meals.get({ id: "id" }, { include: { cook: true } }))!;
+  data: {
+    meals: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: { dish: field.text(), cookId: field.account() },
+    }),
+  },
+});
+const meal = (await kitchen.data.meals.get({ id: "id" }, { include: { cook: true } }))!;
 is<Same<typeof meal.cook, { readonly id: string; readonly name: string | null } | null>>();
-await meals.list({ where: { cookId: meal.cookId }, limit: 5 });
+await kitchen.data.meals.list({ where: { cookId: meal.cookId }, limit: 5 });
+const { meals } = kitchen.system.data;
+const served = (await meals.get({ id: "id" }, { include: { cook: true, account: true } }))!;
+look<string | null | undefined>(served.cook?.email ?? served.account?.email);
 
 // Amounts add up when both can only be in one currency, or once the code has looked.
 look(money.add(money(1, "GBP"), money(2, "GBP"), money(3, "GBP")));
@@ -622,7 +638,7 @@ const shops = defineSite({
       staff: "read",
     }),
   },
-}).data.shops;
+}).system.data.shops;
 const shop = await shops.create({
   hours: { id: "main", opens: "09:00", code: "1234" },
   answer: [{ score: 3 }],
@@ -653,7 +669,7 @@ const answers = defineSite({
       },
     }),
   },
-}).data.answers;
+}).system.data.answers;
 const said = await answers.create({
   any: { a: [1, null] },
   said: { id: answerId, text: "Yes" },
@@ -678,7 +694,7 @@ const home = defineSite({
     }),
     shared: single({ fields: { rows: field.list({ fields: { name: field.text() } }) } }),
   },
-}).data;
+}).system.data;
 const [section] = (await home.home.get({ language: "fr" })).sections ?? [];
 is<Same<NonNullable<typeof section>["heading"], string>>();
 // @ts-expect-error
@@ -717,3 +733,38 @@ await paper.data.articles.list({
   },
   limit: 5,
 });
+// What a page passes, and what it gets back
+import { notFound } from "@tanstack/react-router";
+import { action, go, query } from "pakshi";
+const oneCourse = query({
+  input: { slug: field.text(), page: field.number({ optional: true }) },
+  run: async ({ input }) => (await school.data.courses.get({ slug: input.slug })) ?? notFound(),
+});
+is<
+  Same<Parameters<typeof oneCourse>[0], { readonly slug: string; readonly page?: number | null }>
+>();
+is<Same<Awaited<ReturnType<typeof oneCourse>>["title"], string>>();
+// `all()` only reads once somebody waits for it.
+const allCourses = query(() => school.data.courses.all());
+is<Same<Awaited<ReturnType<typeof allCourses>>[number]["title"], string>>();
+const book = action({
+  input: { photo: field.image({ optional: true }), home: field.address() },
+  refusals: { too_late: "Booking closes the day before." },
+  run: ({ input, refuse }) => {
+    is<Same<typeof input.photo, File | null>>();
+    if (input.home.city === "") return refuse("too_late");
+    return input.photo ? { bytes: input.photo.size } : go("/thanks");
+  },
+});
+const booked = await book({ home: { line1: "1 High Street", city: "Leeds", country: "GB" } });
+if (booked.ok) is<Same<typeof booked.value, { bytes: number }>>();
+else if (booked.code === "too_late") look(booked.message);
+// What another service sends is `any`, and an answer with it keeps its type.
+const weather = query(async () => {
+  const today: { degrees: number } = await (await fetch("https://weather.example")).json();
+  const all = JSON.parse("{}");
+  return { degrees: today.degrees, all, rows: [Object.fromEntries([["at", all]])] };
+});
+is<Same<Awaited<ReturnType<typeof weather>>["degrees"], number>>();
+const forwarded = query(async () => (await fetch("https://weather.example")).json());
+look<string>((await forwarded()).title);

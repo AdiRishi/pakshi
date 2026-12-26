@@ -1,8 +1,15 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
-import { labelOf } from "@repo/definition";
+import { inputsOf, labelOf } from "@repo/definition";
 import { write } from "@repo/definition/texts";
 import type { Files } from "@repo/files";
-import { Call, type Database, type Events, type Jobs, type Limits } from "@repo/module/runtime";
+import {
+  Call,
+  type Database,
+  type Events,
+  type Jobs,
+  type Limits,
+  type Modules,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -13,10 +20,20 @@ import { Collections } from "../schema/collections.ts";
 import { forVisitors } from "../texts/index.ts";
 import { notSent, senderOf, sent } from "./answer.ts";
 import { questionsOf } from "./questions.ts";
+import { thanksFor } from "./settings.ts";
 import { findSpam, mayStillSend } from "./spam.ts";
 import { submit } from "./submit.ts";
 
-type Services = Database | Files | Accounts | CurrentAccount | Collections | Events | Jobs | Limits;
+type Services =
+  | Database
+  | Files
+  | Accounts
+  | CurrentAccount
+  | Collections
+  | Events
+  | Jobs
+  | Limits
+  | Modules;
 
 /** All files of one form are in memory while they are saved. */
 const mostBytes = 60 * 1024 * 1024;
@@ -36,7 +53,10 @@ const showQuestions = Effect.gen(function* () {
   const { collection } = yield* requested;
   if (!collection) return HttpServerResponse.text("There is no such form.", { status: 404 });
   const { [collection.name]: questions = [] } = yield* questionsOf({ forms: [collection.name] });
-  return HttpServerResponse.jsonUnsafe({ questions }, { headers: { "Cache-Control": "no-store" } });
+  return HttpServerResponse.jsonUnsafe(
+    { questions, inputs: inputsOf(collection.definition.fields) },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 });
 
 const receive = Effect.gen(function* () {
@@ -57,8 +77,9 @@ const receive = Effect.gen(function* () {
   if (spam) return yield* refuse(422, say(`form.${spam}`));
 
   const { [collection.name]: questions = [] } = yield* questionsOf({ forms: [collection.name] });
-  return yield* submit(collection, questions, form.value).pipe(
-    Effect.andThen(sent(sender, collection.name)),
+  return yield* submit(collection, questions, form.value, language.tag).pipe(
+    Effect.andThen(thanksFor({ form: collection.name, language: language.tag })),
+    Effect.flatMap((thanks) => sent(sender, collection.name, thanks)),
     Effect.catchTag("Refusal", ({ problems = [], fields = [] }) => {
       const errors = problems.length
         ? // A form has no lists, so the path of a value is the name of its input.

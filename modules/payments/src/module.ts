@@ -1,7 +1,7 @@
 import type { Access } from "@repo/access";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
-import type { Records } from "@repo/data";
+import { records } from "@repo/data/contract";
 import { type SiteDefinition } from "@repo/definition";
 import { checkProviders } from "@repo/definition/check";
 import type { Email } from "@repo/email";
@@ -32,6 +32,7 @@ import { payments } from "./contract/index.ts";
 import { money } from "./contract/staff.ts";
 import {
   compareJob,
+  compareSoon,
   documentJob,
   lateDocumentJob,
   newsJob,
@@ -60,6 +61,7 @@ import {
 import { sendIfLate, sendLateDocument } from "./receipts/documents.ts";
 import { paymentEmails } from "./receipts/emails.ts";
 import { issueAgain, sendNews } from "./receipts/news.ts";
+import { closeForRecords, whenPaidFor } from "./refunding/for-records.ts";
 import { refund } from "./refunding/refund.ts";
 import { sendRefund } from "./refunding/send.ts";
 import { compareTakenBack } from "./refunding/taken-back.ts";
@@ -111,6 +113,8 @@ const checkRenewals = Effect.fnUntraced(function* ({ payments }: SiteDefinition)
 
 const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefinition) {
   const { missing } = yield* Providers;
+  // Somebody may have changed a key, and then an alert about the old one is over.
+  if (site.payments) yield* Effect.orDie(compareSoon);
   for (const name of providersIn(site)) {
     // The site is online before its owner has these keys, and saving the last one runs this again.
     if ((yield* missing(name)).length) continue;
@@ -129,7 +133,6 @@ const connectProviders = Effect.fn("payments.connect")(function* (site: SiteDefi
 export type PaymentsServices =
   | Books
   | Database
-  | Records
   | Access
   | Accounts
   | CurrentAccount
@@ -212,7 +215,7 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       doing(documentJob, ({ id }) => issueAgain(id)),
       doing(lateDocumentJob, ({ id }) => sendLateDocument(id)),
       doing(sweepJob, () => sweep),
-      doing(compareJob, () => compareAll),
+      doing(compareJob, ({ tries = 0 }) => compareAll(tries)),
     ],
     answers: [
       answerTo(accounts, "moved", moveBooks),
@@ -221,6 +224,8 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       answerTo(accounts, "opens", whatTheyPaid),
       answerTo(accounts, "section", showBooks),
       answerTo(invoices, "issued", sendIfLate),
+      answerTo(records, "removed", closeForRecords),
+      answerTo(records, "needed", whenPaidFor),
     ],
     pages: Layer.mergeAll(paymentRoutes, noticeRoute),
     emails: paymentEmails,

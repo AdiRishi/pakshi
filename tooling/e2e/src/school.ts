@@ -37,6 +37,9 @@ export const askForVisit = createServerFn({ method: "POST" })
     }),
   )
   .handler(async ({ data: { days, ...visit } }) => {
-    const { id } = await site.data.visits.create({ ...visit, days: days.map((day) => ({ day })) });
+    const { id } = await site.system.data.visits.create({
+      ...visit,
+      days: days.map((day) => ({ day })),
+    });
     return id;
   });

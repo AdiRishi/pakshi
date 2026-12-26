@@ -21,8 +21,9 @@ The menu shows the pages that the site has and that the role of a person include
 - **Menus:** the [menus that your code names](./content.mdx#menus). Staff add pages, addresses and headings, put them below each other and bring them into an order. An entry follows the title of its page until somebody writes another text. Studio says which entry visitors don't see because its page is offline, and what is missing in a language. A change counts at once, so it takes somebody who may publish.
 - **Old addresses:** the ones that lead visitors on to a page. Staff add an address of the old website, or a short one such as `/fair`, and choose a page or another address. Those that pages had before, and those of an [import](./import.mdx#old-addresses), are here too. A page of your site always wins, so an address counts only while it has no page.
 - **Records:** a table with search, filters for each kind of field and the columns that somebody chooses, one page for each to change it, an export, and deleted ones for 30 days. What the table shows is in its address, so staff can send it to a colleague.
+- **A board or a calendar:** [if your site has one for these records](./records.mdx#choose-a-board-or-a-calendar). Staff carry a record to another column, or in a week to another time, and can take that back. With the keyboard, the space bar picks it up and puts it down.
 - **Something on a day:** "Repeat every week" copies a record or an entry of the website to the same day of the next weeks, without the days that somebody leaves out. If it has several dates, such as a day and a date of birth, they choose the one that moves. For an entry of the website, Studio adds all weeks or none. If a day isn't free, it says which one.
-- **Answers of a form:** the same table, with one answer beside it. With [`staffQuestions`](./forms.mdx#rules-that-cost-people-time), its settings have the questions.
+- **Answers of a form:** the same table, with one answer beside it. Its [settings](./forms.mdx#what-staff-decide) say who gets an email about each answer, what visitors read after sending, and what they get as an automatic reply. With [`staffQuestions`](./forms.mdx#rules-that-cost-people-time), the questions are there too.
 - **Recordings and videos:** they play on the page of a record, and from the list if the field has [`types`](./files.mdx#show-them) such as `"audio/mpeg"`. So a teacher hears the homework of a week without opening a page for each.
 - **People:** everybody whom you know, also [somebody who only called](./accounts.mdx#people-without-an-account), adding and inviting people, changing their details, and giving access to something
 - **Payments:** finding what somebody paid, refunds of all or a part, writing down cash and bank transfers, asking somebody for a payment, open bills with their link, subscriptions, a file for the bookkeeper, and whether the payment provider works. On a site with a tax, also every invoice and credit note, with a download of many at once. A record and an account show what was paid for them.
@@ -83,7 +84,7 @@ Giving money back asks for a code from an authenticator app each time. So does c
 
 - **The name of a record** in lists, links and emails is its first text that is required. So put `name` or `title` before other required texts. A record without one has the name of what its first required `field.reference` points at: a row of stock is called "Tinned tomatoes", like its food. After that comes its first optional text, and then its first date, number or choice, such as "Tue, 29 Dec, 5:00 pm". A long text with `multiline: true` is never the name while there is something shorter. Search in Studio finds a record by this name too.
 - **Fields, collections, blocks and buttons** have the `label` that you wrote, or else their name in words: `openHours` becomes "Open hours".
-- **A refusal**, such as a full class, uses the same labels: `There isn't enough room in Guests for this "Table"`.
+- **A refusal**, such as a full class, uses the same labels, as in `There isn't enough room in Guests for this "Table"`. In Studio, staff read which one it is: `Mira already has something then`.
 
 ## Add a button
 
@@ -134,7 +135,7 @@ site.action("bookings", "came", {
   needs: "bookings.edit",
   when: { came: false },
   async run({ record }) {
-    await site.data.bookings.update(record.id, { came: true });
+    await site.system.data.bookings.update(record.id, { came: true });
     return `${record.name} is marked as here.`;
   },
 });
@@ -144,9 +145,9 @@ site.action("bookings", "move", {
   needs: "bookings.edit",
   input: { classId: field.reference({ to: "classes", label: "To which class?" }) },
   async run({ record, input }) {
-    await site.data.bookings.update(record.id, input);
-    const to = await site.data.classes.get({ id: input.classId });
-    await site.email.send({
+    await site.system.data.bookings.update(record.id, input);
+    const to = await site.system.data.classes.get({ id: input.classId });
+    await site.system.email.send({
       to: record.email,
       subject: "Your class has changed",
       text: `You are in ${to?.title ?? "another class"} now. ${to?.url ?? ""}`,
@@ -160,7 +161,7 @@ site.action("bookings", "cancel", {
   needs: "payments.refund",
   confirm: "Their place goes to someone else.",
   async run({ record }) {
-    await site.payments.refund({ bookings: record.id });
+    await site.system.payments.refund({ bookings: record.id });
     return "Cancelled. The money is on its way.";
   },
 });
@@ -215,14 +216,14 @@ site.report("next-classes", {
     income: field.money({ currency: "GBP" }),
   },
   async rows() {
-    const classes = await site.data.classes.all({
+    const classes = await site.system.data.classes.all({
       where: { starts: { gt: site.now() } },
       orderBy: { starts: "asc" },
     });
     return Promise.all(
       classes.map(async ({ id, title, starts, price }) => {
-        const booked = await site.data.bookings.count({ where: { classId: id } });
-        const left = await site.data.bookings.left({ classId: id });
+        const booked = await site.system.data.bookings.count({ where: { classId: id } });
+        const left = await site.system.data.bookings.left({ classId: id });
         return { title, starts, booked, left, income: money.times(price, booked) };
       }),
     );

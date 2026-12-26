@@ -3,7 +3,6 @@ import { advice, refuseToRun, type ValueObject } from "@repo/module/site";
 
 import { collectionOf, type Scope } from "../scope.ts";
 import { changesOf, type Condition, type GivenId } from "./changes.ts";
-import { requireOwner } from "./client.ts";
 
 /** Collects what the callback writes and sends it as one call, which saves all of it or nothing. */
 export async function runBatch<Result>(
@@ -27,33 +26,23 @@ interface BatchData {
 }
 
 function batchCollection(scope: Scope, name: string, changes: Change[], files: File[]) {
-  const writes = (mine: boolean) => {
-    const prepare = changesOf(scope, name, mine);
-    return {
-      create(values: ValueObject, options?: GivenId) {
-        const change = prepare.create(values, options, files);
-        changes.push(change);
-        return change.id;
-      },
-      update(id: string, values: ValueObject, options?: Condition) {
-        changes.push(prepare.update(id, values, options, files));
-      },
-      upsert(key: ValueObject, values: ValueObject) {
-        changes.push(prepare.upsert(key, values, files));
-      },
-      delete(id: string, options?: Parameters<typeof prepare.delete>[1]) {
-        changes.push(prepare.delete(id, options));
-      },
-    };
-  };
-  const { made, owned } = collectionOf(scope, name);
+  const { made } = collectionOf(scope, name);
   if (made === "content" || made === "single") return contentInBatch;
+  const prepare = changesOf(scope, name);
   return {
-    ...writes(false),
-    get mine() {
-      if (!owned) return refuseToRun("notOwned");
-      requireOwner(name);
-      return writes(true);
+    create(values: ValueObject, options?: GivenId) {
+      const change = prepare.create(values, options, files);
+      changes.push(change);
+      return change.id;
+    },
+    update(id: string, values: ValueObject, options?: Condition) {
+      changes.push(prepare.update(id, values, options, files));
+    },
+    upsert(key: ValueObject, values: ValueObject) {
+      changes.push(prepare.upsert(key, values, files));
+    },
+    delete(id: string, options?: Parameters<typeof prepare.delete>[1]) {
+      changes.push(prepare.delete(id, options));
     },
   };
 }

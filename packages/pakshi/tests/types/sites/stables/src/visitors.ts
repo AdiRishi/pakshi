@@ -44,8 +44,8 @@ export const cancelLesson = createServerFn({ method: "POST" })
     const lesson = await site.data.lessons.get({ link: data.token });
     if (!lesson) throw notFound();
     if (lesson.starts.getTime() - site.now().getTime() > 24 * 60 * minute)
-      await site.payments.refund({ lessons: lesson.id });
-    else await site.data.lessons.delete(lesson.id);
+      await site.system.payments.refund({ lessons: lesson.id });
+    else await site.system.data.lessons.delete(lesson.id);
     return "Your lesson is cancelled.";
   });
 
@@ -55,8 +55,8 @@ export const openHorse = createServerFn()
   .handler(async ({ data }) => {
     const horse = await site.data.horses.get({ link: data.token });
     if (!horse) throw notFound();
-    const paid = await site.payments.list({ horses: horse.id });
-    const open = await site.payments.bills({ horses: horse.id });
+    const paid = await site.system.payments.list({ horses: horse.id });
+    const open = await site.system.payments.bills({ horses: horse.id });
     return {
       name: horse.name,
       paid: paid.map(({ title, amount, refunded, status, paidAt }) => ({

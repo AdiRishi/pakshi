@@ -119,6 +119,23 @@ it("lets the nine others go on when one job always ends the object", async () =>
   expect(kitchen.cooked).toHaveLength(9);
 });
 
+it("holds up no job of Pakshi for the site's own code that was cut off", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
+  const kitchen = await openKitchen();
+  await kitchen.rows(`INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
+    SELECT 'handler ' || value, 'site.run', '{}', 0, value FROM json_each('[1,2,3,4,5,6,7,8]')`);
+  expect(await kitchen.take()).toHaveLength(8);
+  // The object ends, and each of the eight waits a while.
+  later(61);
+  expect(await kitchen.take()).toEqual([]);
+  later(21);
+  await kitchen.order("a receipt");
+  const names = (await kitchen.take()).map(({ name }) => name);
+  expect(names.toSorted()).toEqual(["kitchen.cook", "site.run"]);
+  await kitchen.order("another receipt");
+  expect(await kitchen.take()).toMatchObject([{ payload: { dish: "another receipt" } }]);
+});
+
 it("sends a code while all other places are taken, and has it only locked", async () => {
   const kitchen = await openKitchen();
   for (let dish = 0; dish < 12; dish += 1) await kitchen.order(`dish ${dish}`);

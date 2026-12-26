@@ -18,7 +18,7 @@ const site = defineSite({
   },
 });
 const send = (to: string, subject: string) =>
-  site.email.send({ to, subject, text: "Reply if you have a question." });
+  site.system.email.send({ to, subject, text: "Reply if you have a question." });
 
 const followUp = site.workflow("follow-up", {
   input: { email: field.text(), visitedAt: field.datetime() },
@@ -45,9 +45,9 @@ const bill = site.workflow("bill", {
 const book = site.workflow("book", {
   input: { email: field.text() },
   async run({ input, step }) {
-    await step.do("first", () => site.data.visits.create({ nurse: "Ada", room: "1" }));
+    await step.do("first", () => site.system.data.visits.create({ nurse: "Ada", room: "1" }));
     try {
-      await step.do("second", () => site.data.visits.create({ nurse: "Mary", room: "1" }));
+      await step.do("second", () => site.system.data.visits.create({ nurse: "Mary", room: "1" }));
     } catch (error) {
       if (!refused(error, "full")) throw error;
       await step.do("say", () => send(input.email, `${error.collection}: no ${error.rule}`));

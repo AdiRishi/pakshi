@@ -1,7 +1,7 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { ActionForm, useAction } from "pakshi/react";
 
-import { Action, Code, Command, Field, Problem, Quiet, typedIn, useChange } from "../components";
+import { Action, Code, Command, Field, Problem, Quiet, whyNot } from "../components";
 import { offer, takeBack } from "../projects/transfer-pages";
 
 export const Route = createFileRoute("/projects/$name/hand-over")({
@@ -30,8 +30,6 @@ function HandOver() {
 
 function Offer() {
   const { name } = Route.useParams();
-  const send = useServerFn(offer);
-  const { change, isBusy, problem } = useChange();
   return (
     <>
       <p className="mt-2">
@@ -55,25 +53,22 @@ function Offer() {
           them whether you delete yours.
         </li>
       </ul>
-      <form
-        className="mt-8 max-w-md"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const { email = "" } = typedIn(event.currentTarget);
-          change(() => send({ data: { name, email } }));
-        }}
-      >
-        <Field
-          id="email"
-          label="Their email address"
-          type="email"
-          help="Only whoever signs in with this address can take the project."
-        />
-        <Problem>{problem}</Problem>
-        <div className="mt-5">
-          <Action isBusy={isBusy}>Send the offer</Action>
-        </div>
-      </form>
+      <ActionForm action={offer} values={{ name }} className="mt-8 max-w-md">
+        {(form) => (
+          <>
+            <Field
+              {...form.field("email")}
+              label="Their email address"
+              error={form.errors.email}
+              help="Only whoever signs in with this address can take the project."
+            />
+            <Problem>{form.refused?.message}</Problem>
+            <div className="mt-5">
+              <Action isBusy={form.pending}>Send the offer</Action>
+            </div>
+          </>
+        )}
+      </ActionForm>
       <p className="text-muted mt-6">
         In a terminal, <Code>npx pakshi transfer</Code> with the address does the same.
       </p>
@@ -91,8 +86,7 @@ function Offered({
   readonly url: string;
 }) {
   const { name } = Route.useParams();
-  const end = useServerFn(takeBack);
-  const { change, isBusy, problem } = useChange();
+  const { run, pending, refused } = useAction(takeBack);
   return (
     <>
       <p className="mt-4">
@@ -103,10 +97,10 @@ function Offered({
         <Command>{url}</Command>
       </div>
       <p className="mt-4">Until they confirm it, nothing changes.</p>
-      <Quiet disabled={isBusy} onClick={() => change(() => end({ data: { name } }))}>
+      <Quiet disabled={pending} onClick={() => run({ name })}>
         Take the offer back
       </Quiet>
-      <Problem>{problem}</Problem>
+      <Problem>{whyNot(refused)}</Problem>
     </>
   );
 }

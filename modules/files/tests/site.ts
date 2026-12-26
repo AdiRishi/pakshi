@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { ask, Database, type Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
@@ -21,7 +21,7 @@ declare global {
 }
 
 const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "Rare birds",
   timeZone: "Europe/London",
   languages: ["en"],

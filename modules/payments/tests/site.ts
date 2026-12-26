@@ -3,7 +3,7 @@ import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import type { DataCalls } from "@repo/data/contract";
 import { dataLayer, dataModule } from "@repo/data/runtime";
-import type { CollectionDefinition, SiteDefinition } from "@repo/definition";
+import { type CollectionDefinition, type SiteDefinition, siteFormat } from "@repo/definition";
 import type { WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
@@ -33,7 +33,6 @@ import {
 import type { PaymentProvider } from "../src/provider/index.ts";
 import {
   aboutWith,
-  afterDeletingLayer,
   type FindProvider,
   noticeRoute,
   paymentRoutes,
@@ -60,7 +59,7 @@ const records = (
 ): CollectionDefinition => ({ made: "records", fields, ...more });
 
 export const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "A school",
   timeZone: "Europe/London",
   languages: ["en-GB", "fr"],
@@ -76,8 +75,15 @@ export const definition: SiteDefinition = {
     meals: records({
       stayId: { kind: "reference", to: "stays", whenDeleted: "delete" },
     }),
+    guests: records({
+      workshopId: { kind: "reference", to: "workshops", whenDeleted: "delete" },
+    }),
     lockers: records({ number: { kind: "number" } }, { unique: [["number"]] }),
     horses: records({ name: text }, { owned: true, whenAccountDeleted: "delete" }),
+    rides: records({
+      horseId: { kind: "reference", to: "horses", optional: true },
+      paper: { kind: "file", private: true, optional: true },
+    }),
   },
   pages: {},
   secrets: [],
@@ -241,7 +247,6 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     ],
     layer: accessServiceLayer.pipe(
       Layer.provideMerge(dataLayer),
-      Layer.provideMerge(afterDeletingLayer),
       Layer.provideMerge(providers),
       Layer.provideMerge(Books.layer),
       Layer.provideMerge(

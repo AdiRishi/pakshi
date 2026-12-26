@@ -44,7 +44,7 @@ import { site } from "./site";
 
 export const listMine = createServerFn().handler(async () => {
   const account = await site.accounts.require();
-  const absences = await site.data.absences.mine.all({
+  const absences = await site.data.absences.all({
     where: { evening: { gte: site.today() } },
     orderBy: { evening: "asc" },
   });
@@ -57,7 +57,7 @@ export const addAbsence = createServerFn({ method: "POST" })
   .validator((form: FormData) => absence.parse(Object.fromEntries(form)))
   .handler(async ({ data }) => {
     try {
-      await site.data.absences.mine.create(data);
+      await site.data.absences.create(data);
     } catch (error) {
       if (refused(error, "duplicate")) return "We know that already.";
       throw error;
@@ -69,7 +69,7 @@ export const addAbsence = createServerFn({ method: "POST" })
 export const listAll = createServerFn().handler(async () => {
   const { leader } = await site.accounts.require();
   if (!leader) throw redirect({ to: "/" });
-  const absences = await site.data.absences.all({ include: { account: true } });
+  const absences = await site.system.data.absences.all({ include: { account: true } });
   return absences.map(({ evening, account }) => ({ evening, who: account?.name ?? account?.email ?? account?.phone }));
 });
 ```
@@ -103,9 +103,9 @@ function Mine() {
 
 - `site.accounts.current()` is the visitor's account, or `null`.
 - `site.accounts.require()` sends anyone else to the sign-in page. They come back to the page that they were on.
-- `site.accounts.get({ id })` and `get({ email })` find any account.
+- `site.system.accounts.get({ id })` and `get({ email })` find any account.
 - Every account has an `id` and an `email`. `name`, `phone` and `language` are `null` until somebody fills them in. `language` is one of your `languages`, and says in which of them Pakshi sends the person their invitation. At the first sign-in, it becomes the language of the page.
-- `site.accounts.list({ where: { voice: "Alto" }, limit: 50 })` brings a page of them, the newest first, and `all({ where })` every one. They take `limit`, `page`, `cursor` and `total` [as for records](./records.mdx#read). `where` takes your own fields, `email`, `name`, `phone` and `language`. Neither checks who asks. To write to everybody, see [Letters to everybody](./letters.mdx).
+- `site.system.accounts.list({ where: { voice: "Alto" }, limit: 50 })` brings a page of them, the newest first, and `all({ where })` every one. They take `limit`, `page`, `cursor` and `total` [as for records](./records.mdx#read). `where` takes your own fields, `email`, `name`, `phone` and `language`. Look first whether this visitor may see everybody. To write to everybody, see [Letters to everybody](./letters.mdx).
 
 ## The pages that Pakshi serves
 
@@ -125,11 +125,13 @@ Somebody who opens the sign-in page from an email was on no page of the site. Th
 
 ## Records that belong to an account
 
-`owned: true` gives each record an `accountId`, and gives the collection `mine`.
+`owned: true` gives each record an `accountId`.
 
-- **`site.data.absences.mine` has the same methods, for the visitor's own records only.** Another person's record is `null`, whatever ID is in the address. Someone who isn't signed in goes to the sign-in page.
-- **`site.data.absences` without `mine` finds everybody's.** Use it in handlers, or after you checked who is asking.
-- `include: { account: true }` adds the owner.
+- **`site.data.absences` has only the visitor's own records.** Somebody else's is `null`, whatever ID is in the address, and changing it is refused with `not_found`. A new record belongs to the visitor.
+- **Somebody who isn't signed in has none:** a list is empty and a count is 0. Call `site.accounts.require()` first if the page is only for people who are signed in. Saving something sends them to the sign-in page.
+- **`site.system.data.absences` finds everybody's.** Use it in handlers, or after you checked who is asking.
+- `include` and a filter that follows a reference also stop at what the visitor may read. A record of somebody else comes as `null`.
+- `include: { account: true }` adds the owner. A page gets the `id` and the `name`, and `site.system` the whole account.
 - **Visitors can delete their own account** at `/pakshi/account`, and staff can delete one in Studio. So an owned collection must say what happens to its records then, with `whenAccountDeleted`:
 
 | `whenAccountDeleted` | What happens | For |
@@ -153,12 +155,12 @@ const meals = records({
 });
 ```
 
-- `include: { cook: true }` adds `cook` with the `id` and the `name` of the person, and nothing else about them.
+- `include: { cook: true }` adds `cook` with the `id` and the `name` of the person. With `site.system`, it is the whole account.
 - **A write that names an account which isn't there is refused** with `not_found`.
 - **Staff choose the person in Studio** by name, or by email address or phone number if they gave no name. Only staff who may see people read an address or a number there, and only they can choose somebody. So a role that adds such records needs `people.read` too.
 - **The ID stays when the account is deleted.** `cook` then reads as `null`.
 - **Put it beside the lists of a collection, not into one.** Inside a list nothing checks the ID, and `include` doesn't reach it.
-- It gives the person no right to read the record. Check `cookId` against `site.accounts.current()` in your own code.
+- It gives the person no right to read the record. Read it with `site.system`, and check `cookId` against `site.accounts.current()` in your own code.
 
 ## People without an account
 
@@ -172,7 +174,7 @@ They get an account in one of three ways, and keep their records:
 
 - They sign in with the address that staff wrote down, on a site where anyone can join.
 - Staff send them an invitation. The required account fields have to be filled in first.
-- Your code calls `site.accounts.add` with their address. The values that you pass fill in what is missing. What staff wrote down stays, because a visitor can type the address of somebody else into your form. `site.accounts.update` replaces it afterwards.
+- Your code calls `site.system.accounts.add` with their address. The values that you pass fill in what is missing. What staff wrote down stays, because a visitor can type the address of somebody else into your form. `site.system.accounts.update` replaces it afterwards.
 
 `account.created` runs at that moment, once.
 
@@ -203,7 +205,7 @@ const foodBank = defineSite({
 async function listParcels() {
   const { partnerId } = await foodBank.accounts.require();
   if (!partnerId) return [];
-  return await foodBank.data.parcels.all({ where: { partnerId } });
+  return await foodBank.system.data.parcels.all({ where: { partnerId } });
 }
 ```
 
@@ -221,7 +223,7 @@ Your code can add people too, and send them the same invitation:
 
 ```ts
 async function addSinger(email: string) {
-  await site.accounts.add({ email, voice: "Alto" }, { invite: true });
+  await site.system.accounts.add({ email, voice: "Alto" }, { invite: true });
 }
 ```
 
@@ -231,7 +233,7 @@ An invitation from Studio names the member of staff. In your code, say who invit
 
 ```ts
 async function addPupil(email: string, teacher: string) {
-  await site.accounts.add(
+  await site.system.accounts.add(
     { email, voice: "Soprano" },
     {
       invite: {
@@ -249,17 +251,17 @@ async function addPupil(email: string, teacher: string) {
 ## Rules that cost people time
 
 - **The sign-in page asks for every required account field** that the person may edit. Ask for little, because each question loses people.
-- **`visitor` says what the person may do with a field themselves:** `"edit"`, which is the default, `"read"` or `"hidden"`. Use `"read"` for what a visitor must not decide, such as their membership number. They see it on their account page, if it is a text, a number, an amount, a date, a time or a choice. Use `"hidden"` for what they shouldn't be shown at all, such as a note of the desk. Staff change both in Studio, and your code with `site.accounts.update(id, changes)`. Such a field needs a default or `optional: true` if anyone can join.
-- **Use `changeNeeds: "staff.edit"` for a field that opens doors on your pages,** such as a role or `leader` above. The visitor can't change it, and in Studio only owners can. With `visitor: "read"` alone, everybody with [`people.edit`](./studio.mdx#who-may-do-what) can change it, and could then give themselves the role. Another permission, such as `"payments.refund"`, leaves it to whoever has that. The rule holds for your buttons too: `site.accounts.update` refuses it if whoever pressed may not change the field. The field needs a default or `optional: true`.
+- **`visitor` says what the person may do with a field themselves:** `"edit"`, which is the default, `"read"` or `"hidden"`. Use `"read"` for what a visitor must not decide, such as their membership number. They see it on their account page, if it is a text, a number, an amount, a date, a time or a choice. Use `"hidden"` for what they shouldn't be shown at all, such as a note of the desk. Staff change both in Studio, and your code with `site.system.accounts.update(id, changes)`. Such a field needs a default or `optional: true` if anyone can join.
+- **Use `changeNeeds: "staff.edit"` for a field that opens doors on your pages,** such as a role or `leader` above. The visitor can't change it, and in Studio only owners can. With `visitor: "read"` alone, everybody with [`people.edit`](./studio.mdx#who-may-do-what) can change it, and could then give themselves the role. Another permission, such as `"payments.refund"`, leaves it to whoever has that. The rule holds for your buttons too: `site.system.accounts.update` refuses it if whoever pressed may not change the field. The field needs a default or `optional: true`.
 - **Only the person can change an email address that they have signed in with,** because whoever reads that inbox can sign in. They do it at `/pakshi/account`, if people sign in with a code by email. The new address counts once they have typed a code that went there. All their other sessions end then, they sign in with Google again, and the old address gets an email about it. Emails about their orders, payments and subscriptions go to the new one, also about what they bought with the old address without signing in. The links in earlier emails stop working: those to a subscription or an open bill, and each `field.privateLink` in a record that belongs to them. A private link in a record without an owner, such as a ticket that only has an email address, goes on working, because Pakshi can't know whose it is.
 - **Staff can give somebody another address too,** for example when a mailbox is lost. They need a role that shows everything that the account opens, and a code from their authenticator app. Both addresses get an email, and the history of the person says who did it.
-- **Keep the ID of an account, and not its address.** Your code hears nothing when an address changes. If you copy addresses to another service, such as one for newsletters, compare them now and then with `site.accounts.all()`.
+- **Keep the ID of an account, and not its address.** Your code hears nothing when an address changes. If you copy addresses to another service, such as one for newsletters, compare them now and then with `site.system.accounts.all()`.
 - **Don't make a field for the phone number or the language.** Every person has both already, and Studio finds people by a part of their number. Neither can be required.
 - **There are no passwords.** A code by email has eight digits and works once, for ten minutes, in any browser. Somebody can ask for it on a computer and type it on a phone. If they ask again within these ten minutes, they get the same code, and it works for ten more. So no code works for longer than 20 minutes. After five wrong codes they wait 15 minutes, and after ten they wait until a day after the first of them. The page says how long. This counts for each network, so a stranger who guesses from one place doesn't keep the owner of the address out. Somebody who comes back within 90 days is still signed in.
 - **An email address has the letters a to z before the `@`,** digits, and signs such as `.`, `+` and `&`. A domain in another script works in its `xn--` form, into which browsers turn it. Pakshi refuses any other address on every page and in Studio, because nobody could sign in with it.
 - **`npm run dev` prints the email with the code** in the terminal. `npx pakshi sign-in asha@example.com --local` prints a link that needs [no code](./deploy.mdx#try-the-site-as-a-visitor). In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.
 - **Ask people to sign in before they fill in a form.** `require()` in the function that saves it sends them to the sign-in page, and when they come back, the form is empty. If `current()` is `null` in the loader, show a link to sign in in place of the form.
-- **Handlers have no visitor.** `current()` is `null` there, and `require()` and `mine` throw. Use the `accountId` that the event or the record brings.
+- **Handlers have no visitor.** `site.accounts` and `site.data` throw there. Use `site.system`, and the `accountId` that the event or the record brings.
 - **For who may open what, use [access](./access.mdx),** not a flag on the account. Access knows when it ends.
 
 For Google, set `signInWith: ["email", "google"]`. Make a web client in Google Cloud with the redirect address `https://<your domain>/pakshi/auth/callback/google`, and store `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` with `npx pakshi secret set`.
@@ -273,14 +275,14 @@ const plain = defineSite({
   languages: ["en"],
   data: { notes: records({ fields: { text: field.text() } }) },
 });
-await plain.data.notes.mine.list({ limit: 10 });
-// Error: Add owned: true to this collection in src/site.ts, so that each record belongs to an account.
+await plain.data.notes.list({ limit: 10 });
+// Error: notes has no owner, so only the business reaches its records.
 ```
 
 | Message | What to do |
 | --- | --- |
 | `accounts needs email, for sign-in codes` | Add `email: { from }`. |
-| `A handler has no visitor. Use site.accounts.get({ id: accountId }).` | Take the ID from the event or the record. |
+| `This runs without a visitor, so site has nobody to act for` | A handler called `site.accounts.current()` or `require()`. Use `site.system.accounts.get({ id })`, with the ID from the event or the record. |
 | `Your role can't change "Leader"` | The field has `changeNeeds`. An owner changes it. |
 | `A new account has no leader yet, and visitors can't set it` | Give the field a default or `optional: true`. |
 | `An invitation is an email, and this site doesn't send any` | Add `email: { from }`, or leave out `invite`. Nobody was added. |

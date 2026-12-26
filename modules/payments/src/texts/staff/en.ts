@@ -94,6 +94,8 @@ export const en = {
   "alert.lost_sale":
     "{buyer} paid {amount} with {provider}. It is on invoice {number}, but the data has gone back to before this sale, so Pakshi doesn't know of it any more.",
   "alert.backAlready": "{amount} of it went back already.",
+  "alert.disputed":
+    "The buyer has asked their bank for it back. Give nothing back before the bank has decided.",
   "alert.settleUnknown":
     "Look for {reference} at {provider}. Then give the money back there, or give them what they paid for.",
   "alert.settleRest":
@@ -125,6 +127,12 @@ export const en = {
   "alert.setOldKeys": "Set the old keys again until it's paid or over.",
   "alert.page_refused": "{provider} refused to open its payment page, so this couldn't be paid.",
   "alert.keys_refused": "Pakshi can't work with {provider} at the moment, so nobody can pay.",
+  "alert.buyer_unknown":
+    "A backup was put back, and Pakshi doesn't know any more who bought this. So they got no receipt. Look for {reference} at {provider} to find out who it was.",
+  "alert.account_unknown":
+    "A backup was put back, and Pakshi doesn't know any more which account bought this. {email} paid for it and can't open it. Give them access under People, or give the money back. It is {reference} at {provider}.",
+  "alert.plan_of_nobody":
+    "The membership ends when what is paid for ends, and nothing more is charged.",
   "alert.compare_by_hand":
     "A backup was put back, and {provider} can't say what was paid since {day}. Compare its list with the one here.",
   payments: "Payments",
@@ -217,6 +225,9 @@ export const en = {
   "way.cash": "Cash",
   "way.transfer": "Bank transfer",
   "way.other": "Another way",
+  "record.no_name": "Write the name of the buyer.",
+  "record.no_place":
+    "Choose where the buyer is, or say that they keep their address to themselves.",
   "record.later": "Choose today or a day before.",
   "record.paid": "This is paid already, or the money is on its way.",
   "record.over": "Nobody can pay this any more.",
@@ -233,6 +244,10 @@ export const en = {
   "email.billWhen": "When you ask somebody for money in Studio.",
   "note.asked_again": "{staff} asked for this again. It had been written down as paid by mistake.",
   "note.asked": "{staff} asked for a payment for “{title}”.",
+  "mistake.chosen_owed":
+    "Somebody has taken this money away already, and the buyer still has to pay. Look at the new bill.",
+  "mistake.chosen_cancel":
+    "Somebody has taken this money away already, and cancelled what was bought.",
   "mistake.counted":
     "The time that this paid for was counted for another membership. End that one first.",
   "mistake.processing":

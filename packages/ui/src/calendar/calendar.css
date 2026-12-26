@@ -30,11 +30,7 @@
   border: 1px solid var(--ui-border);
 
   h3 {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 3;
     padding: 0.5rem;
-    border-block-end: 1px solid var(--ui-border);
     border-inline-start: 1px solid var(--ui-border);
     background: var(--ui-background);
     color: var(--ui-muted-foreground);
@@ -46,13 +42,28 @@
       font-weight: 600;
     }
   }
-  > div:first-child {
-    position: sticky;
-    inset-block-start: 0;
-    z-index: 3;
-    border-block-end: 1px solid var(--ui-border);
-    background: var(--ui-background);
-  }
+}
+.ui-week-head {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 3;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  border-block-end: 1px solid var(--ui-border);
+  background: var(--ui-background);
+}
+.ui-week-long {
+  display: grid;
+  grid-column: 2 / -1;
+  grid-template-columns: subgrid;
+  grid-auto-flow: row dense;
+  gap: 2px 0;
+  max-height: 8rem;
+  margin: 0;
+  padding: 0 0 2px;
+  overflow-y: auto;
+  list-style: none;
 }
 .ui-week-hours {
   color: var(--ui-muted-foreground);
@@ -80,11 +91,15 @@
   user-select: none;
 
   .ui-event {
+    /* Five minutes are still one line to read and to press. */
+    min-height: 1.25rem;
+    padding-block: 0;
+
     &:focus-visible {
       z-index: 2;
       outline: 2px solid var(--ui-ring);
     }
-    &:is([data-dragging], [data-resizing], [data-drawing]) {
+    &:is([data-dragging], [data-resizing], [data-drawing], [data-moving], [data-held]) {
       z-index: 2;
       box-shadow: var(--ui-shadow);
     }

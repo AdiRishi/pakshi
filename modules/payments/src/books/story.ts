@@ -93,6 +93,10 @@ export const Alert = Schema.TaggedUnion({
   unknown_money: {
     amount: Amount,
     back: Schema.optionalKey(Amount),
+    /** The buyer wants it back from their bank, which hasn't decided yet. */
+    isDisputed: Schema.optionalKey(Schema.Boolean),
+    /** What finds it again: who has it, and their own name for the payment. */
+    at: Schema.optionalKey(Schema.Struct({ provider: Text, payment: Text })),
     provider: Text,
     email: Schema.NullOr(Text),
     reference: Text,
@@ -114,9 +118,22 @@ export const Alert = Schema.TaggedUnion({
   /** Nobody can pay until somebody changes something at the provider. */
   page_refused: { provider: Text, said: Text },
   keys_refused: { provider: Text, said: Text },
+  /**
+   * It was paid after the backup that was put back, and the provider doesn't say who paid. With an
+   * `email` it needs an account, and nobody knows which one had bought it.
+   */
+  buyer_unknown: {
+    provider: Text,
+    reference: Text,
+    plan: Schema.Boolean,
+    email: Schema.NullOr(Text),
+  },
   /** Only staff know what they took themselves since the backup was made. */
   compare_own_money: { since: Schema.Int },
   /** The provider can't say what was paid since the backup was made. */
   compare_by_hand: { provider: Text, since: Schema.Int },
 });
 export type Alert = typeof Alert.Type;
+
+/** What names the alert for money that only a provider knows, by its own name there. */
+export const aboutUnknown = (reference: string) => `unknown:${reference}`;

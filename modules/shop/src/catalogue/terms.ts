@@ -1,18 +1,18 @@
-import { Published, PublishedChanges, shownItems } from "@repo/data";
-import type { Row } from "@repo/data/contract";
+import { orRefuse } from "@repo/data";
+import { type EntryName, published, type Row } from "@repo/data/contract";
 import { productsCollection, type Fields, type SiteDefinition } from "@repo/definition";
 import { WireDate } from "@repo/definition/schema";
 import { keyOf, textOf } from "@repo/fields";
 import { call } from "@repo/module/contract";
-import { Call, Database, Jobs, letOthersIn } from "@repo/module/runtime";
+import { ask, Call, Database, isOneOf, Jobs, letOthersIn } from "@repo/module/runtime";
 import { wordsOf } from "@repo/search";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
 import { again, changed } from "../refusals.ts";
 import { shopOfSite } from "../site.ts";
-import { takeVariants, type ProductVariant } from "./variants.ts";
+import { takeVariants } from "./variants.ts";
 
 /** What a product can be found by, in one column. */
 export const termOf = {
@@ -27,31 +27,35 @@ const atOnce = 50;
 /** Writes down what the products are found by that were published since the last time. */
 export const termsJob = call("shop.write_terms", { input: {}, output: Schema.Void });
 
-/** Puts every product that changes on the list, and takes its variants, in the batch of the change. */
-export const followProducts = Layer.effect(
-  PublishedChanges,
-  Effect.gen(function* () {
-    const context = yield* Effect.context<Database>();
-    const { sql } = yield* Database;
-    const { save } = yield* Jobs;
-    const others = yield* PublishedChanges;
-    return Effect.fnUntraced(function* (entries) {
-      const theirs = yield* others(entries);
-      if (!(yield* Call).release.definition.shop) return theirs;
-      const shown = yield* shownItems(productsCollection, "variants", entries);
-      const variants = sql<ProductVariant>`SELECT entry AS product, item AS variant FROM (${shown})`;
-      return [
-        ...theirs,
-        ...(yield* takeVariants(variants)),
-        sql`UPDATE shop_variants SET on_sale = id IN (SELECT variant FROM (${variants}))
-          WHERE product IN (SELECT id FROM (${entries}) WHERE collection = ${productsCollection})`,
-        sql`INSERT OR REPLACE INTO shop_changed (product)
-          SELECT id FROM (${entries}) WHERE collection = ${productsCollection}`,
-        yield* save(termsJob, {}, { key: "changes" }),
-      ];
-    }, Effect.provideContext(context));
-  }),
-);
+/** Puts every product that changes on the list, and takes its variants, in the transaction of the change. */
+export const followProducts = Effect.fnUntraced(function* ({
+  entries,
+}: {
+  readonly entries: readonly EntryName[];
+}) {
+  if (!(yield* Call).release.definition.shop) return;
+  const products = entries.flatMap(({ collection, id }) =>
+    collection === productsCollection ? [id] : [],
+  );
+  if (!products.length) return;
+  const { sql, batch } = yield* Database;
+  const shown = yield* ask(published, "items", {
+    collection: productsCollection,
+    list: "variants",
+    ids: products,
+  });
+  const taking = yield* takeVariants(
+    sql`SELECT value ->> 'entry' AS product, value ->> 'item' AS variant
+      FROM json_each(${JSON.stringify(shown)})`,
+  );
+  yield* Effect.catchTag(batch(taking), "RuleBroken", orRefuse);
+  const variants = shown.map(({ item }) => item);
+  yield* sql`UPDATE shop_variants SET on_sale = ${isOneOf(sql, "id", variants)}
+    WHERE ${isOneOf(sql, "product", products)}`;
+  yield* sql`INSERT OR REPLACE INTO shop_changed (product)
+    SELECT value FROM json_each(${JSON.stringify(products)})`;
+  yield* yield* (yield* Jobs).save(termsJob, {}, { key: "changes" });
+});
 
 const Found = Schema.Struct({
   id: Schema.String,
@@ -85,6 +89,9 @@ export const writeTerms = Effect.fn("shop.writeTerms")(function* () {
   while (yield* again(writeSome)) yield* letOthersIn;
 });
 
+/** A value of a statement can have 2 MB. */
+const listedAtOnce = 10_000;
+
 /** Puts every product on the list if a release finds them by other texts, or by none. */
 export const renewTerms = Effect.fnUntraced(function* ({ shop, languages }: SiteDefinition) {
   const { sql, batch } = yield* Database;
@@ -95,10 +102,13 @@ export const renewTerms = Effect.fnUntraced(function* ({ shop, languages }: Site
   const madeFor = JSON.stringify(shop ? [languages, own] : null);
   const [made] = yield* sql<{ what: string }>`SELECT what FROM shop_terms_made_for`;
   if (made?.what === madeFor) return;
+  const products = shop ? yield* ask(published, "ids", { collection: productsCollection }) : [];
   const renewed = shop
     ? [
-        sql`INSERT OR REPLACE INTO shop_changed (product)
-          SELECT id FROM (${yield* (yield* Published).names(productsCollection)})`,
+        ...Arr.chunksOf(products, listedAtOnce).map(
+          (some) => sql`INSERT OR REPLACE INTO shop_changed (product)
+            SELECT value FROM json_each(${JSON.stringify(some)})`,
+        ),
         yield* (yield* Jobs).save(termsJob, {}, { key: "changes" }),
       ]
     : [sql`DELETE FROM shop_terms`];
@@ -112,15 +122,15 @@ export const renewTerms = Effect.fnUntraced(function* ({ shop, languages }: Site
 /** Whether there may be more. */
 const writeSome = Effect.gen(function* () {
   const { sql, batch, guard } = yield* Database;
-  const published = yield* Published;
   const { languages } = (yield* Call).release.definition;
   const waiting = yield* sql<{ number: number; product: string }>`
     SELECT number, product FROM shop_changed ORDER BY number LIMIT ${atOnce}`;
   if (!waiting.length) return false;
   const products = waiting.map(({ product }) => product);
   const found = yield* Effect.forEach(languages, (language) =>
-    Effect.flatMap(published.read(productsCollection, products, language), (rows) =>
-      Effect.forEach([...rows.values()], (row) => describe(row, language)),
+    Effect.flatMap(
+      ask(published, "read", { collection: productsCollection, ids: products, language }),
+      (rows) => Effect.forEach(Object.values(rows), (row) => describe(row, language)),
     ),
   );
   const numbers = JSON.stringify(waiting.map(({ number }) => number));

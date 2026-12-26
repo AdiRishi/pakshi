@@ -1,4 +1,6 @@
-import { content, defineSite, field, form, records } from "pakshi";
+import type { Json } from "@repo/definition/wire";
+import { action, content, defineSite, field, form, query, records } from "pakshi";
+import { serve } from "pakshi/worker";
 import { expect, it, vi } from "vitest";
 
 import { openSite } from "./support/site-worker.ts";
@@ -44,7 +46,7 @@ it("sends a visitor who isn't signed in to the sign-in page, and back to where t
   const site = makeSite();
   const refused = { _tag: "Refusal", code: "signed_out", message: "Nobody is signed in." } as const;
   const { visit } = openSite(site, { answer: () => ({ refused }) });
-  const redirect = await visit(() => site.data.notes.mine.list({ limit: 1 })).catch(
+  const redirect = await visit(() => site.data.notes.list({ limit: 1 })).catch(
     (thrown: Response) => thrown,
   );
 
@@ -94,10 +96,23 @@ it("gives a new browser a cookie only once the Runtime keeps something for it", 
   );
 });
 
+it("tells a handler that uses site what to use in its place", async () => {
+  const site = makeSite();
+  site.on("form.submitted", async () => {
+    await site.data.notes.count();
+  });
+  const { handle, calls } = openSite(site);
+  const input = { eventId: "e1", collection: "enquiries", record: { id: "r1", name: "Asha" } };
+  expect(await handle("event:form.submitted", input, "e1")).toMatchObject({
+    failed: expect.stringContaining("Use site.system.data.notes."),
+  });
+  expect(calls).toEqual([]);
+});
+
 it("runs a handler for the Runtime alone, without a visitor and with the name of its run", async () => {
   const site = makeSite();
   site.on("form.submitted", async ({ record, eventId }) => {
-    await site.email.send({
+    await site.system.email.send({
       to: "staff",
       subject: `${record.name}, ${record.createdAt.getFullYear()}`,
       text: `${eventId} ${site.secrets.SMS_KEY} ${site.url("/desk")}`,
@@ -224,4 +239,94 @@ it("sends an address with a slash at the end on once, and for good", async () =>
   // A page wins against an old address, and so do the files that Pakshi serves.
   expect(await follow("/visit/")).toEqual([301, "https://saanjh.example/visit"]);
   expect((await open("/robots.txt")).status).toBe(200);
+});
+
+it("asks the Runtime once for a page with one query, and not at all before somebody signs in", async () => {
+  const site = makeSite();
+  const latest = query({
+    input: { text: field.text({ maxLength: 20 }), page: field.number({ default: 1 }) },
+    run: ({ input }) => site.system.data.notes.count({ where: { text: input.text } }),
+  });
+  const mine = query({ signedIn: true, run: () => site.data.notes.all() });
+  const { visit, calls } = openSite(site, { answer: () => 3 });
+  expect((await visit(() => latest({ text: "Rain" }))).result).toBe(3);
+  expect(calls.map(({ call }) => call)).toEqual(["data.count"]);
+
+  const signIn = await visit(() => mine()).catch((thrown: Response) => thrown);
+  expect(signIn instanceof Response && signIn.headers.get("Location")).toContain("/pakshi/sign-in");
+  expect(calls).toHaveLength(1);
+});
+
+it("lets nothing private wait in the browser while somebody signs in", async () => {
+  const site = makeSite();
+  const code = field.text({ private: true, optional: true });
+  const open = action({
+    signedIn: true,
+    input: { name: field.text(), door: field.group({ optional: true, fields: { code } }) },
+    run: () => null,
+  });
+  const { visit } = openSite(site, {
+    answer({ call, input }) {
+      if (call === "accounts.current") return null;
+      if (call !== "data.read_input") return { message: "Please sign in first.", fields: {} };
+      // SAFETY: It is what the site asks with this call.
+      const { values } = input as { readonly values: { readonly [name: string]: Json } };
+      return { door: null, ...values };
+    },
+  });
+  const waits = async (input: Parameters<typeof serve>[1]) => {
+    // SAFETY: It is an action of this site.
+    const { result } = await visit(() => serve(open as never, input));
+    return result;
+  };
+  const at = "/pakshi/sign-in";
+  expect(await waits({ name: "Ana" })).toMatchObject({ signIn: { at, waits: true } });
+  expect(await waits({ name: "Ana", door: { code: null } })).toMatchObject({
+    signIn: { waits: true },
+  });
+  expect(await waits({ name: "Ana", door: { code: "1234" } })).toMatchObject({
+    signIn: { waits: false },
+  });
+});
+
+it("reads a form as the visitor meant it", async () => {
+  const order = action({
+    input: {
+      name: field.text(),
+      note: field.text({ maxLength: 5 }),
+      home: field.address(),
+      kiln: field.text(),
+    },
+    run: ({ input }) => input,
+  });
+  const { visit } = openSite(makeSite(), {
+    answer({ input }) {
+      // SAFETY: It is what the site asks with `data.read_input`.
+      const { values } = input as { readonly values: { readonly [name: string]: Json } };
+      return values;
+    },
+  });
+  const form = new FormData();
+  const written = {
+    name: "Bea",
+    // A browser counts the line break once, and sends two characters.
+    note: "ab\r\ncd",
+    "home.line1": "1 High Street",
+    "home.country": "UK",
+    "pakshi.values": JSON.stringify({ kiln: "Kiln 2", name: "Ana" }),
+  };
+  for (const [name, value] of Object.entries(written)) form.set(name, value);
+  // SAFETY: It is an action of this site.
+  const { result } = await visit(() => serve(order as never, form));
+  expect(result).toMatchObject({
+    answer: {
+      ok: true,
+      value: {
+        name: "Bea",
+        note: "ab\ncd",
+        kiln: "Kiln 2",
+        home: { country: "GB" },
+      },
+    },
+  });
 });

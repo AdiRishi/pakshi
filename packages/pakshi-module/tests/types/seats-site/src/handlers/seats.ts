@@ -1,7 +1,7 @@
 import { site } from "../site";
 
 site.on("seats.sold", async ({ row, place, email }) => {
-  await site.email.send({
+  await site.system.email.send({
     to: email,
     subject: "Your ticket",
     text: `Row ${row}, seat ${place}. Show this at the door.`,

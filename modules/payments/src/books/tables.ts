@@ -218,4 +218,12 @@ export const migrations: Migrations = [
     `ALTER TABLE payments ADD COLUMN instead TEXT`,
     `ALTER TABLE payments_subscriptions ADD COLUMN owed_since INTEGER`,
   ],
+  [
+    /* Who agreed to pay. The payment gets its buyer from here once the money is there. */
+    `ALTER TABLE payments_attempts ADD COLUMN payer TEXT`,
+    `CREATE INDEX payments_attempts_of_guest ON payments_attempts (payer ->> 'guest')
+      WHERE payer ->> 'guest' IS NOT NULL`,
+    `CREATE INDEX payments_attempts_of_account ON payments_attempts (payer ->> 'accountId')
+      WHERE payer ->> 'accountId' IS NOT NULL`,
+  ],
 ];

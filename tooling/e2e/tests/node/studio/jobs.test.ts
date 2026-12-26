@@ -797,3 +797,82 @@ it("leads an address of the old website to the page that is there now", async ()
   await expect(page.getByText("/fairs/2027.html")).toBeVisible();
   expect(await visit("/fairs/2027.html")).toContain("Come and see us.");
 });
+
+const addVisit = (id: string, family: string) =>
+  staff.call("records.create", {
+    collection: "visits",
+    id,
+    values: {
+      family,
+      email: "family@example.com",
+      children: 1,
+      days: [{ id: "a", day: "2027-03-01" }],
+    },
+  });
+
+it("does the same when a card moves as when somebody edits the field", async () => {
+  await addVisit("lindqvist", "The Lindqvists");
+  await addVisit("haddad", "The Haddads");
+  const page = await openStudio();
+  const sent = (await emails()).length;
+  await openPage(page, "School visits");
+  await page.getByRole("searchbox", { name: /^Search/u }).fill("Lindqvist");
+  await expect(page).toHaveURL(/q=Lindqvist/u);
+  await page.getByRole("combobox", { name: "Show as" }).click();
+  await page.getByRole("option", { name: "Board" }).click();
+  const confirmed = page.getByRole("list", { name: "Confirmed" });
+  await page.getByRole("listitem").filter({ hasText: "The Lindqvists" }).last().dragTo(confirmed);
+  await expect(page.getByText("The Lindqvists: Confirmed")).toBeVisible();
+
+  await page.goto(new URL("/studio/records/visits/haddad", page.url()).href);
+  await page.getByRole("combobox", { name: "Status" }).click();
+  await page.getByRole("option", { name: "Confirmed" }).click();
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(messagesOn(page).getByText("Saved")).toBeVisible();
+
+  const doneTo = async (id: string) => {
+    const { record } = await staff.call("records.open", { collection: "visits", id });
+    const { items } = await staff.call("activity.list", { search: null, cursor: null });
+    const [last] = items.filter(({ thing }) => thing?.id === id);
+    return { status: record.values["status"], changes: last?.changes };
+  };
+  const edited = await doneTo("haddad");
+  expect(edited).toMatchObject({ status: "Confirmed", changes: [{ label: "Status" }] });
+  expect(await doneTo("lindqvist")).toEqual(edited);
+  await settle();
+  expect(await emails()).toHaveLength(sent);
+});
+
+it("moves a lesson once it is put down, and back where its teacher has no time", async () => {
+  const addLesson = (id: string, child: string, day: string) =>
+    staff.call("records.create", {
+      collection: "lessons",
+      id,
+      values: {
+        child,
+        teacher: "Mira",
+        startsAt: { $date: `${day}T10:05:00.000Z` },
+        endsAt: { $date: `${day}T10:50:00.000Z` },
+      },
+    });
+  await addLesson("drums", "Tomi", "2027-03-02");
+  await addLesson("flute", "Noor", "2027-03-03");
+  const page = await openStudio();
+  // The site has a calendar for these, so the list opens as one.
+  await page.goto(new URL("/studio/records/lessons?day=2027-03-03", page.url()).href);
+  await page.getByLabel(/^Tomi, .*2 Mar 2027, 10:05 to 10:50, Mira$/u).focus();
+  const press = async (...keys: readonly string[]) => {
+    for (const key of keys) await page.keyboard.press(key);
+  };
+  await press("ArrowDown", "Space", "ArrowRight", "Escape");
+  await press("Space", "ArrowDown", "ArrowDown", "Space");
+  await expect(page.getByText("Tomi is moved")).toBeVisible();
+  const moved = page.getByLabel(/^Tomi, .*2 Mar 2027, 10:35 to 11:20, Mira$/u);
+  await expect(moved).toBeFocused();
+
+  await press("Space", "ArrowRight", "Space");
+  await expect(page.getByText("Mira already has something then.")).toBeVisible();
+  await expect(moved).toBeFocused();
+  const { record } = await staff.call("records.open", { collection: "lessons", id: "drums" });
+  expect(record.values["startsAt"]).toEqual({ $date: "2027-03-02T10:35:00.000Z" });
+});

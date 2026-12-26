@@ -2,7 +2,7 @@ import { commitMessageOf } from "@repo/cloud-contract";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { addKey } from "../src/command/keys";
-import { takeOver } from "../src/projects/transfer";
+import { take } from "../src/projects/transfer-pages";
 import { site } from "../src/site";
 import { type Invited, invite, local, login } from "./cloud";
 
@@ -17,7 +17,7 @@ const goBackTo = (
   changes: Partial<Pick<Record, "run" | "progressAt" | "dataGoesAt" | "suspended">> = {},
 ) =>
   visitor.run(() =>
-    site.data.projects.update(projectId, {
+    site.system.data.projects.update(projectId, {
       wantedBuildId,
       wantedRuntime,
       liveBuildId,
@@ -94,17 +94,17 @@ it("notices a restore, and helps with what came after the backup", async () => {
   await goBackTo(vikram, old);
   const { visitor, projectId } = wanda;
   await visitor.run(async () => {
-    await site.data.projects.update(projectId, {
+    await site.system.data.projects.update(projectId, {
       wantedBuildId: null,
       liveBuildId: null,
       refusedBuildId: null,
     });
-    await site.data.projects.delete(projectId, { forever: true });
-    await site.data.lastTime.update("only", { time: new Date("2026-12-01T09:00Z") });
+    await site.system.data.projects.delete(projectId, { forever: true });
+    await site.system.data.lastTime.update("only", { time: new Date("2026-12-01T09:00Z") });
   });
 
   await local.advance("5 minutes");
-  const [restore] = (await visitor.run(() => site.data.restores.list({ limit: 1 }))).items;
+  const [restore] = (await visitor.run(() => site.system.data.restores.list({ limit: 1 }))).items;
   expect(restore).toMatchObject({ from: new Date("2026-12-01T09:00Z"), toldAt: null });
   expect((await vikram.record())?.trouble).toEqual(expect.any(String));
   expect((await ursula.record())?.trouble).toBeNull();
@@ -146,7 +146,7 @@ it("notices a restore, and helps with what came after the backup", async () => {
 const restoreEverything = async ({ visitor }: Invited) => {
   await local.advance("5 minutes");
   await visitor.run(() =>
-    site.data.lastTime.update("only", { time: new Date("2026-12-01T09:00Z") }),
+    site.system.data.lastTime.update("only", { time: new Date("2026-12-01T09:00Z") }),
   );
   await local.advance("5 minutes");
 };
@@ -154,12 +154,14 @@ const restoreEverything = async ({ visitor }: Invited) => {
 it("notices that its records are from some minutes ago", async () => {
   const operator = await local.visitor();
   const readTime = () =>
-    operator.run(async () => (await site.data.lastTime.get({ id: "only" }))?.time ?? site.now());
-  const countRestores = () => operator.run(() => site.data.restores.count());
+    operator.run(
+      async () => (await site.system.data.lastTime.get({ id: "only" }))?.time ?? site.now(),
+    );
+  const countRestores = () => operator.run(() => site.system.data.restores.count());
   await local.advance("6 minutes");
   const [earlier, before] = [await readTime(), await countRestores()];
   await local.advance("2 minutes");
-  await operator.run(() => site.data.lastTime.update("only", { time: earlier }));
+  await operator.run(() => site.system.data.lastTime.update("only", { time: earlier }));
   await local.advance("2 minutes");
   expect(await countRestores()).toBe(before + 1);
 });
@@ -175,10 +177,10 @@ it("ends the previews and offers that an old record has wrong, and finds the sou
   await goBackTo(hugo, old);
   await visitor.run(async () => {
     const none = { previewAddress: null, previewBuildId: null, previewUntil: null };
-    await site.data.projects.update(projectId, none);
+    await site.system.data.projects.update(projectId, none);
     // The builds that came later aren't in the backup.
-    const builds = await site.data.builds.all({ where: { projectId, hash: build } });
-    for (const { id } of builds) await site.data.builds.delete(id, { forever: true });
+    const builds = await site.system.data.builds.all({ where: { projectId, hash: build } });
+    for (const { id } of builds) await site.system.data.builds.delete(id, { forever: true });
   });
   await restoreEverything(hugo);
   await local.advance("6 minutes");
@@ -217,16 +219,10 @@ it("gives a project to whoever had taken it over since the backup", async () => 
   const owner = await login(kaya, "a laptop");
   const status = ({ ask }: Pick<Invited, "ask">) =>
     ask((cloud) => cloud.project.status({ params }));
-  await kaya.run(async () =>
-    takeOver(await site.accounts.require(), params.project, {
-      until,
-      organizationId: null,
-      keepsGiver: false,
-    }),
-  );
+  await kaya.run(() => take({ name: params.project, until }));
   const taken = await recordOf(jules);
   await visitor.run(async () => {
-    await site.data.projects.update(projectId, { organizationId });
+    await site.system.data.projects.update(projectId, { organizationId });
     await addKey({ id: projectId, name: params.project, organizationId }, "CI", accountId);
   });
   await expect(status(owner)).rejects.toThrow("You have no project");
@@ -234,5 +230,7 @@ it("gives a project to whoever had taken it over since the backup", async () => 
   await local.press("projects", "move", projectId, { organizationId: taken.organizationId });
   expect(await status(owner)).toMatchObject({ live: { release: 1 } });
   await expect(status(jules)).rejects.toThrow("You have no project");
-  expect(await visitor.run(() => site.data.deployKeys.count({ where: { projectId } }))).toBe(0);
+  expect(await visitor.run(() => site.system.data.deployKeys.count({ where: { projectId } }))).toBe(
+    0,
+  );
 });

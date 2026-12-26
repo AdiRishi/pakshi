@@ -1,3 +1,4 @@
+import { siteFormat } from "@repo/definition";
 import { expect, it } from "vitest";
 
 import { checkDefinition, checkProvider } from "../../src/check.ts";
@@ -13,7 +14,7 @@ const siteOf = (
   collections: SiteDefinition["collections"],
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 4,
+  format: siteFormat,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en-GB"],
@@ -164,6 +165,16 @@ it.each<[string, SiteDefinition, string]>([
     "records that all wait for staff",
     siteOf({ parcels: { ...records({ name: text }), todo: {} } }),
     `The todo of parcels is empty, so staff would have something to do with every record forever. Name what is still to be done, as in todo: { status: "New" }.`,
+  ],
+  [
+    "a calendar that begins at a time and ends on a day",
+    siteOf({
+      lessons: {
+        ...records({ startsAt: { kind: "datetime" }, until: { kind: "date" } }),
+        views: [{ calendar: ["startsAt", "until"] }],
+      },
+    }),
+    "The calendar of lessons begins with a datetime and ends with a date. Take two fields of the same kind.",
   ],
   [
     "a reference to nothing",

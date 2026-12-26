@@ -9,6 +9,7 @@ import {
   type Fields,
   permissionsIn,
   type SiteDefinition,
+  siteFormat,
 } from "@repo/definition";
 import { type Json, type WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
@@ -27,7 +28,6 @@ import {
 } from "@repo/payments/pretend";
 import {
   aboutWith,
-  afterDeletingLayer,
   type FindProvider,
   paymentRoutes,
   paymentsModule,
@@ -42,7 +42,7 @@ import * as Predicate from "effect/Predicate";
 
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
-import { checkoutRoutes, followProducts, shopLayer, shopModule } from "../src/runtime.ts";
+import { checkoutRoutes, shopLayer, shopModule } from "../src/runtime.ts";
 
 export const minute = 60_000;
 export const day = 24 * 60 * minute;
@@ -61,7 +61,7 @@ const shop: NonNullable<SiteDefinition["shop"]> = {
   fields: { maker: { kind: "text", optional: true } },
 };
 const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "Moor & Loom",
   timeZone: "Europe/London",
   languages: ["en-GB", "fr"],
@@ -176,8 +176,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     layer: shopLayer.pipe(
       Layer.provideMerge(accessServiceLayer),
       Layer.provideMerge(dataLayer),
-      Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, providers, Books.layer)),
-      Layer.provideMerge(followProducts),
+      Layer.provideMerge(Layer.mergeAll(providers, Books.layer)),
       Layer.provideMerge(Layer.mergeAll(outside, people)),
     ),
     caller: {

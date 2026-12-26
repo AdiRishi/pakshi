@@ -38,6 +38,13 @@ const ofSite = "site.run";
 
 /** While a job runs, the object wakes so often, because Cloudflare puts one away that only works. */
 const beat = 30_000;
+/**
+ * One wake starts jobs for so long. Cloudflare gives each a limit for the processor, thirty seconds,
+ * and nobody can use more of it than has passed.
+ */
+const oneWake = 10_000;
+/** A schedule that couldn't start is tried again so often. */
+const pause = 60_000;
 
 const minimum = (sql: SiteStorage["sql"], query: string, ...values: readonly number[]) =>
   sql.exec<{ at: number | null }>(query, ...values).toArray()[0]?.at ?? Infinity;
@@ -45,7 +52,14 @@ const minimum = (sql: SiteStorage["sql"], query: string, ...values: readonly num
 /** The next moment at which there is something to do, out of what the tables say and nothing else. */
 function nextIn({ sql }: SiteStorage, { after }: { readonly after: number }) {
   const due = minimum(sql, "SELECT min(due_at) AS at FROM pakshi_jobs WHERE due_at > ?", after);
-  const planned = minimum(sql, "SELECT min(next_at) AS at FROM pakshi_schedules");
+  const planned = minimum(
+    sql,
+    "SELECT min(next_at) AS at FROM pakshi_schedules WHERE next_at > ?",
+    after,
+  );
+  const isStuck =
+    sql.exec("SELECT 1 FROM pakshi_schedules WHERE next_at <= ? LIMIT 1", after).toArray().length >
+    0;
   const isBusy =
     sql
       .exec(
@@ -54,7 +68,8 @@ function nextIn({ sql }: SiteStorage, { after }: { readonly after: number }) {
         after,
       )
       .toArray().length > 0;
-  return Math.min(due, planned, isBusy ? Date.now() + beat : Infinity);
+  const now = Date.now();
+  return Math.min(due, planned, isBusy ? now + beat : Infinity, isStuck ? now + pause : Infinity);
 }
 
 interface Surroundings {
@@ -108,25 +123,35 @@ export function openWork(site: Surroundings) {
     site.wakeAt(next);
   }
 
-  async function doOne(job: Taken) {
-    try {
-      await site.run(runJob(job));
-    } finally {
-      plan();
-    }
-  }
-
-  /** Starts what is due, and says when to come again. */
-  async function wake() {
-    if (!site.isOpen()) return Infinity;
-    await site.run(startSchedules.pipe(Effect.orDie));
+  /** Starts the jobs that are due and fit in, and says when to come again. */
+  async function start(woken: number) {
     const taken = await site.run(takeJobs(roomsNow()).pipe(Effect.orDie));
     for (const job of taken) {
       if (job.secret === null) begun[job.name === ofSite ? "site" : "pakshi"] += 1;
-      site.waitUntil(doOne(job));
+      site.waitUntil(doOne(job, woken));
     }
     return nextIn(site.storage, { after: Date.now() });
   }
 
-  return { plan, wake };
+  /** The next job takes its place, without an alarm in between as long as this wake is young. */
+  async function doOne(job: Taken, woken: number) {
+    try {
+      await site.run(runJob(job));
+    } finally {
+      if (site.isOpen() && Date.now() - woken < oneWake)
+        await start(woken).then(site.wakeAt, () => plan());
+      else plan();
+    }
+  }
+
+  async function wake() {
+    if (!site.isOpen()) return Infinity;
+    await site.run(startSchedules.pipe(Effect.orDie));
+    return start(Date.now());
+  }
+
+  /** Starts what is due without waiting for the alarm, because somebody looks at a page meanwhile. */
+  const begin = () => site.waitUntil(wake().then(site.wakeAt));
+
+  return { plan, wake, begin };
 }

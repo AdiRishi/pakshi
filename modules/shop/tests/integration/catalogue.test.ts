@@ -33,9 +33,6 @@ const firstPage = {
   search: null,
   limit: 25,
   cursor: null,
-  page: null,
-  total: false,
-  isAll: false,
   language: "en-GB",
 };
 const listOf = async (

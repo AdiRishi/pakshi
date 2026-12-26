@@ -1,4 +1,4 @@
-import type { PressedBy, SiteDefinition } from "@repo/definition";
+import { type PressedBy, type SiteDefinition, siteFormat } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
 import { codeFrom } from "@repo/testing/authenticator";
@@ -30,7 +30,7 @@ export async function readEmails() {
 }
 
 export const siteOf = (options: Partial<SiteDefinition>): SiteDefinition => ({
-  format: 4,
+  format: siteFormat,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],

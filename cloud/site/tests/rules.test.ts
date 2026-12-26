@@ -1,9 +1,11 @@
 import { Refused } from "@repo/cloud-contract";
+import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
 import type { TestVisitor } from "pakshi/testing";
 import { expect, it } from "vitest";
 
+import { openProjects } from "../src/pages";
 import { listKept } from "../src/people/members";
-import { addOrganization, listOrganizations } from "../src/people/people";
+import { listOrganizations } from "../src/people/people";
 import { addProject } from "../src/projects/projects";
 import { site } from "../src/site";
 import { invite, local } from "./cloud";
@@ -18,7 +20,7 @@ it("deploys only what was uploaded for the same project", async () => {
     headers: {
       Authorization: `Bearer ${petr.token}`,
       "Content-Type": "application/json",
-      "Pakshi-Contract": "1",
+      [commandVersionHeader]: String(commandVersion),
     },
     body: JSON.stringify({ build: `../../${olga.projectId}/builds/${build}` }),
   });
@@ -54,11 +56,11 @@ it("deletes an organization with the account of the only one in it, unless it ha
 
   const vera = await local.visitor({ email: "vera@example.com" });
   const id = vera.accountId ?? "";
-  await vera.run(async () => addOrganization(await site.accounts.require()));
+  await vera.run(() => openProjects());
   expect(await vera.run(() => listOrganizations(id))).toHaveLength(1);
   expect(await vera.run(() => listKept(id))).toEqual([]);
   expect((await leave(vera)).status).toBe(303);
-  const left = () => site.data.organizations.get({ madeFor: id });
+  const left = () => site.system.data.organizations.get({ madeFor: id });
   expect(await sara.visitor.run(left)).toBeNull();
 });
 

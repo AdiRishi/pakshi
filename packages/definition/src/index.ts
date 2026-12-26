@@ -6,8 +6,25 @@ export {
   type Fields,
   type May,
 } from "./fields/fields.ts";
-export { acceptedFormats, type FormatRange, refuseFormat, siteFormat } from "./site/format.ts";
+export { type InputOfField, inputsOf, type InputsOfForm } from "./fields/inputs.ts";
+export {
+  acceptedFormats,
+  formatReasons,
+  type FormatRange,
+  refuseFormat,
+  releasedFormat,
+  siteFormat,
+} from "./site/format.ts";
 export { isGallery } from "./fields/gallery.ts";
+export {
+  isBlankText,
+  isMinorUnits,
+  readFileType,
+  readPlain,
+  usualMostMb,
+  wrongInNumber,
+  wrongInText,
+} from "./fields/plain-rules.ts";
 export { hasParts, isLeftEmpty } from "./fields/left-empty.ts";
 export { blockLabelOf, labelOf } from "./fields/labels.ts";
 export {
@@ -23,6 +40,7 @@ export type { OwnName } from "./site/own-names.ts";
 export { hiddenFields, startOf } from "./fields/show-if.ts";
 export type {
   CapacityRule,
+  RecordsView,
   CollectionDefinition,
   Handlers,
   MenuEntryDefinition,

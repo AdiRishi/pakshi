@@ -56,7 +56,10 @@ export interface InCurrency<Cur> {
 export type One<I extends PropertyKey, P, Cur> = InCurrency<Cur> & {
   /** Brings what a reference points at. It is `null` if that isn't published. */
   include?: { readonly [K in I]?: true };
-  /** Adds the fields marked `private`. Check that this visitor may see them first. */
+  /**
+   * Adds the fields marked `private`, and `opened`. In a page they come only for what the visitor may
+   * open: their own records, and content that they have access to. So look at `opened` first.
+   */
   withPrivate?: P;
   /** @deprecated */ populate?: Problem<"Use include, as in include: { course: true }.">;
   /** @deprecated */ with?: Problem<"Use include, as in include: { course: true }.">;
@@ -97,14 +100,21 @@ export type Paged<T extends boolean = boolean, Many extends number = number> = H
 
 export type With<
   C,
+  A,
   All,
   I extends keyof All,
   P extends boolean,
   L,
   Whole extends boolean = true,
-> = [I] extends [never]
-  ? ReadOne<C, P, L, Whole>
-  : Simplify<ReadOne<C, P, L, Whole> & Pick<All, I>>;
+> = P extends true
+  ? | Added<{ readonly opened: true } & ReadOne<C, true, L, Whole>, All, I>
+    | (A extends "visitor"
+        ? Added<{ readonly opened: false } & ReadOne<C, false, L, Whole>, All, I>
+        : never)
+  : [I] extends [never]
+    ? ReadOne<C, false, L, Whole>
+    : Added<ReadOne<C, false, L, Whole>, All, I>;
+type Added<One, All, I extends keyof All> = Simplify<One & Pick<All, I>>;
 
 /** Whether something in these fields is another in each language, also inside a list or a group. */
 type InEach<F> = {
@@ -147,12 +157,13 @@ export declare const reads: unique symbol;
 export interface Reads<
   D extends Collections,
   N extends keyof D,
+  A,
   All,
   L,
   Needs,
   Cur,
-  Key = KeyOf<D[N]>,
-  Allowed = Filters<D, D[N]>,
+  Key = KeyOf<D[N], A>,
+  Allowed = Filters<D, D[N], A>,
 > extends OtherNames<typeof otherReads> {
   /** For the types only. */
   readonly [reads]?: { readonly of: D[N]; readonly language: L };
@@ -160,7 +171,7 @@ export interface Reads<
   get<const K extends string | Key, I extends keyof All = never, P extends boolean = false>(
     key: K & KeyProblem<K, Key>,
     ...options: Args<Needs, L, One<I, P, Cur>>
-  ): Promise<With<D[N], All, I, P, L> | null>;
+  ): Promise<With<D[N], A, All, I, P, L> | null>;
   /** One page of them, at most `limit`. */
   list<
     const W extends Allowed,
@@ -174,12 +185,12 @@ export interface Reads<
       Sorted<D[N]> &
       Paged<T, Many> &
       One<I, P, Cur>,
-  ): Promise<Page<With<D[N], All, I, P, L, false>, T>>;
+  ): Promise<Page<With<D[N], A, All, I, P, L, false>, T>>;
   /** @deprecated */
   list(): Unavailable<Say<"noLimit">>;
   /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
   all<const W extends Allowed, I extends keyof All = never, P extends boolean = false>(
     ...options: Args<Needs, L, Filtered<Allowed, W> & Sorted<D[N]> & One<I, P, Cur>>
-  ): Everything<With<D[N], All, I, P, L, false>>;
+  ): Everything<With<D[N], A, All, I, P, L, false>>;
   count<const W extends Allowed>(...options: Args<Needs, L, Filtered<Allowed, W>>): Promise<number>;
 }

@@ -2,7 +2,12 @@ import { Accounts, CurrentAccount } from "@repo/accounts";
 import { deleteEntry, publish, saveDraft, unpublish } from "@repo/data";
 import type { Row } from "@repo/data/contract";
 import { dataLayer, dataModule } from "@repo/data/runtime";
-import type { FieldDefinition, Fields, SiteDefinition } from "@repo/definition";
+import {
+  type FieldDefinition,
+  type Fields,
+  type SiteDefinition,
+  siteFormat,
+} from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { pretendEmail } from "@repo/email/pretend";
 import { filesLayer, filesModule } from "@repo/files/runtime";
@@ -14,13 +19,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import {
-  followChanges,
-  SearchIndex,
-  searchLayer,
-  searchModule,
-  type Meaning,
-} from "../src/runtime.ts";
+import { SearchIndex, searchLayer, searchModule, type Meaning } from "../src/runtime.ts";
 
 declare global {
   namespace Cloudflare {
@@ -36,7 +35,7 @@ export const siteOf = (
   collections: { readonly [name: string]: Fields },
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 4,
+  format: siteFormat,
   name: "An archive",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
@@ -104,7 +103,7 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
     modules: [filesModule, dataModule, searchModule],
     layer: searchLayer.pipe(
       Layer.provideMerge(dataLayer),
-      Layer.provideMerge(Layer.mergeAll(followChanges, nobody)),
+      Layer.provideMerge(nobody),
       Layer.provideMerge(SearchIndex.layer(meaning)),
       Layer.provideMerge(filesLayer({ bucket: env.FILES, secret: Redacted.make("secret") })),
     ),

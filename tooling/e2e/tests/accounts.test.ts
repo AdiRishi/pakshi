@@ -58,21 +58,24 @@ it("keeps what belongs to a member apart, until they delete their account", asyn
 
   await asha.run(async () => {
     expect(await site.accounts.require()).toMatchObject({ id: accountId, voice: "alto" });
-    await site.data.absences.mine.create({ evening: "2027-03-01" });
+    await site.data.absences.create({ evening: "2027-03-01" });
     await site.system.access.give({ accountId, opens: { songs: "all" } });
     expect(await site.access.has("songs", "all")).toBe(true);
   });
   await ravi.run(async () => {
-    expect((await site.data.absences.mine.list({ limit: 10 })).items).toEqual([]);
+    expect((await site.data.absences.list({ limit: 10 })).items).toEqual([]);
     expect(await site.access.has("songs", "all")).toBe(false);
-    const { items } = await site.data.absences.list({ include: { account: true }, limit: 10 });
+    const { items } = await site.system.data.absences.list({
+      include: { account: true },
+      limit: 10,
+    });
     expect(items).toMatchObject([{ accountId, account: { email: "asha@choir.example" } }]);
   });
 
   expect((await deleteAccount(asha)).status).toBe(303);
   await ravi.run(async () => {
-    expect((await site.data.absences.list({ limit: 10 })).items).toEqual([]);
-    expect(await site.accounts.get({ id: accountId })).toBeNull();
+    expect((await site.system.data.absences.list({ limit: 10 })).items).toEqual([]);
+    expect(await site.system.accounts.get({ id: accountId })).toBeNull();
     expect(await Array.fromAsync(site.system.access.holders("songs"))).toEqual([]);
   });
 });
@@ -80,16 +83,16 @@ it("keeps what belongs to a member apart, until they delete their account", asyn
 it("keeps an account while it has something that must be settled first", async () => {
   const lena = await local.visitor({ email: "lena@choir.example", voice: "alto" });
   const { id } = await lena.run(async () => {
-    await site.data.absences.mine.create({ evening: "2027-04-01" });
-    return site.data.scores.mine.create({ title: "Requiem" });
+    await site.data.absences.create({ evening: "2027-04-01" });
+    return site.data.scores.create({ title: "Requiem" });
   });
 
   const refused = await deleteAccount(lena);
   expect(refused.status).toBe(409);
   expect(await refused.text()).toContain("Borrowed scores");
   await lena.run(async () => {
-    expect((await site.data.absences.mine.list({ limit: 10 })).items).toHaveLength(1);
-    await site.data.scores.mine.delete(id);
+    expect((await site.data.absences.list({ limit: 10 })).items).toHaveLength(1);
+    await site.data.scores.delete(id);
   });
   expect((await deleteAccount(lena)).status).toBe(303);
 });
@@ -97,32 +100,32 @@ it("keeps an account while it has something that must be settled first", async (
 it("keeps an account only while others need what it has", async () => {
   const host = await local.visitor({ email: "host@choir.example", voice: "bass" });
   const rehearsal = await host.run(async () => {
-    const { id: roomId } = await site.data.rooms.mine.create({ name: "The barn" });
-    return site.data.rehearsals.create({ roomId });
+    const { id: roomId } = await site.data.rooms.create({ name: "The barn" });
+    return site.system.data.rehearsals.create({ roomId });
   });
   const refused = await deleteAccount(host);
   expect(refused.status).toBe(409);
   expect(await refused.text()).toContain(
     "&quot;Rehearsals&quot; still needs something that belongs here, so this can&#39;t be deleted yet.",
   );
-  await host.run(() => site.data.rehearsals.delete(rehearsal.id));
+  await host.run(() => site.system.data.rehearsals.delete(rehearsal.id));
   expect((await deleteAccount(host)).status).toBe(303);
 });
 
 it("keeps what the business must keep when an account goes, without its owner", async () => {
   const mira = await local.visitor({ email: "mira@choir.example", voice: "soprano" });
   const other = await local.visitor({ email: "omar@choir.example", voice: "tenor" });
-  const { id } = await mira.run(() => site.data.fees.mine.create({ term: "Spring 2027" }));
+  const { id } = await mira.run(() => site.data.fees.create({ term: "Spring 2027" }));
 
   expect((await deleteAccount(mira)).status).toBe(303);
   await other.run(async () => {
-    expect(await site.data.fees.get({ id })).toMatchObject({
+    expect(await site.system.data.fees.get({ id })).toMatchObject({
       term: "Spring 2027",
       accountId: null,
     });
-    expect((await site.data.fees.mine.list({ limit: 10 })).items).toEqual([]);
+    expect((await site.data.fees.list({ limit: 10 })).items).toEqual([]);
     expect(
-      (await site.data.fees.list({ where: { accountId: null }, limit: 10 })).items,
+      (await site.system.data.fees.list({ where: { accountId: null }, limit: 10 })).items,
     ).toHaveLength(1);
   });
   await deleteAccount(other);
@@ -138,10 +141,13 @@ it("finds the accounts that want letters, and knows from which country somebody 
   expect(await countryOf(guest)).toBeNull();
 
   await guest.run(async () => {
-    await site.accounts.update(mira.accountId ?? "", { letters: true });
-    const found = await Array.fromAsync(site.accounts.all({ where: { letters: true } }));
+    await site.system.accounts.update(mira.accountId ?? "", { letters: true });
+    const found = await Array.fromAsync(site.system.accounts.all({ where: { letters: true } }));
     expect(found).toMatchObject([{ email: "mira@choir.example", voice: "alto" }]);
-    const { items } = await site.accounts.list({ where: { voice: { in: ["tenor"] } }, limit: 10 });
+    const { items } = await site.system.accounts.list({
+      where: { voice: { in: ["tenor"] } },
+      limit: 10,
+    });
     expect(items).toEqual([]);
   });
 });

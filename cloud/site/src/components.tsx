@@ -1,6 +1,6 @@
 import type { Notice } from "@repo/cloud-contract";
-import { useHydrated, useRouter } from "@tanstack/react-router";
-import { type ComponentProps, type ReactNode, useState, useTransition } from "react";
+import { useHydrated } from "@tanstack/react-router";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { z } from "zod";
 
 const tones = {
@@ -63,48 +63,32 @@ export const Notices = ({ notices }: { readonly notices: readonly Notice[] }) =>
   ));
 
 /**
- * The main button of a page. Before React runs, the browser would send the form itself and lose what
- * somebody typed, so until then it can't be pressed.
+ * The main button of a page. A form that an action knows works without JavaScript. Everything else only
+ * does something once React runs, and until then it can't be pressed.
  */
 export const Action = ({
   isBusy,
+  needsScript = false,
   ...button
-}: ComponentProps<"button"> & { readonly isBusy: boolean }) => (
-  <button
-    {...button}
-    disabled={!useHydrated() || isBusy}
-    aria-busy={isBusy}
-    className="bg-action text-action-ink hover:bg-action-hover inline-flex min-h-12 items-center justify-center rounded-lg px-5 font-semibold aria-busy:opacity-60"
-  />
-);
+}: ComponentProps<"button"> & { readonly isBusy: boolean; readonly needsScript?: boolean }) => {
+  const isReady = useHydrated() || !(needsScript || button.onClick);
+  return (
+    <button
+      {...button}
+      disabled={!isReady || isBusy}
+      aria-busy={isBusy}
+      className="bg-action text-action-ink hover:bg-action-hover inline-flex min-h-12 items-center justify-center rounded-lg px-5 font-semibold aria-busy:opacity-60"
+    />
+  );
+};
 
-/** Runs what a button does. The task returns what is wrong, or nothing. */
-export function useTask() {
-  const [problem, setProblem] = useState<string>();
-  const [isBusy, start] = useTransition();
-  const run = (task: () => Promise<string | undefined | void>) =>
-    start(async () => {
-      try {
-        setProblem((await task()) ?? undefined);
-      } catch {
-        setProblem("That didn’t work. Check your connection and try again.");
-      }
-    });
-  return { run, isBusy, problem };
+interface Refused {
+  readonly message: string;
+  readonly fields: { readonly [name: string]: string };
 }
-
-/** The same for what changes the page, which is loaded again afterwards. */
-export function useChange() {
-  const router = useRouter();
-  const { run, ...task } = useTask();
-  const change = (work: () => Promise<string | undefined>) =>
-    run(async () => {
-      const problem = await work();
-      await router.invalidate({ sync: true });
-      return problem;
-    });
-  return { change, ...task };
-}
+/** Why nothing was saved, with what is wrong about each value. */
+export const whyNot = (refused: Refused | null) =>
+  refused ? [refused.message, ...Object.values(refused.fields)].join(" ") : undefined;
 
 export const Problem = ({
   id,
@@ -123,7 +107,7 @@ export const Code = ({ children }: { readonly children: string }) => (
   <code className="font-mono text-[0.95em] break-words">{children}</code>
 );
 
-/** For what is less important than the main button of a page. It waits for React in the same way. */
+/** For what is less important than the main button of a page. It waits for React, unless it sends a form. */
 export const Quiet = ({
   isDanger = false,
   disabled = false,
@@ -132,7 +116,7 @@ export const Quiet = ({
   <button
     type="button"
     {...button}
-    disabled={!useHydrated() || disabled}
+    disabled={(!useHydrated() && button.type !== "submit") || disabled}
     className={`link min-h-11 shrink-0 ${isDanger ? "text-danger" : ""}`}
   />
 );
@@ -193,15 +177,17 @@ const Typed = z.record(z.string(), z.string());
 export const typedIn = (form: HTMLFormElement) =>
   Typed.parse(Object.fromEntries(new FormData(form)));
 
-/** A field with its label above. */
+/** A field with its label above, and what is wrong with it below. */
 export const Field = ({
   label,
   help,
+  error,
   ...input
 }: ComponentProps<"input"> & {
   readonly id: string;
   readonly label: string;
   readonly help?: string | undefined;
+  readonly error?: string | undefined;
 }) => (
   <div>
     <label htmlFor={input.id} className="block font-semibold">
@@ -222,5 +208,6 @@ export const Field = ({
         {help}
       </p>
     )}
+    <Problem>{error}</Problem>
   </div>
 );

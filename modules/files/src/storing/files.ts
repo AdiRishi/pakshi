@@ -1,3 +1,4 @@
+import { usualMostMb } from "@repo/definition";
 import { Call, Database, isOneOf, Jobs, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -8,7 +9,7 @@ import type { Statement } from "effect/sql/Statement";
 import { Files } from "../files.ts";
 import { cleanPicture, readPicture } from "../pictures/image.ts";
 import { Addresses, publicIdIn } from "../serving/addresses.ts";
-import { checkFile, cleanName, megabyte, mostImageMb } from "./checks.ts";
+import { checkFile, cleanName, megabyte } from "./checks.ts";
 import { cleanUpJob } from "./clean-up.ts";
 import { forgetFiles, isUnused } from "./forget.ts";
 import { Storage } from "./storage.ts";
@@ -51,7 +52,7 @@ const make = Effect.gen(function* () {
   return Files.of({
     save: Effect.fn("Files.save")(function* (file, accepts) {
       // The whole file is in memory here. Staff send larger ones in parts.
-      const claimed = yield* checkFile(file, accepts, accepts.maxMb ?? mostImageMb);
+      const claimed = yield* checkFile(file, accepts, accepts.maxMb ?? usualMostMb);
       let body: Blob = file;
       let found = { type: claimed, width: 0, height: 0 };
       if (accepts.image) {

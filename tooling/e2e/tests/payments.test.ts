@@ -24,7 +24,7 @@ afterAll(() => local.stop());
 it("sells the last place once, and frees it again with a refund", async () => {
   const guest = await local.visitor();
   const evening = await guest.run(async () =>
-    site.data.evenings.create({ title: "Evensong", places: 1 }),
+    site.system.data.evenings.create({ title: "Evensong", places: 1 }),
   );
   const book = async (name: string) =>
     (await local.visitor()).run(async () =>
@@ -46,16 +46,23 @@ it("sells the last place once, and frees it again with a refund", async () => {
   });
 
   await guest.run(async () => {
-    const [booking] = (await site.data.bookings.list({ limit: 10 })).items;
+    const [booking] = (await site.system.data.bookings.list({ limit: 10 })).items;
     expect(booking).toMatchObject({ name: "asha", paymentId: asha.id });
-    expect(await site.payments.list({ bookings: booking?.id ?? "" })).toMatchObject([
-      { status: "paid", buyer: null, amount: { minorUnits: 1250 } },
+    const paidFor = { bookings: booking?.id ?? "" };
+    expect(await site.payments.list(paidFor)).toEqual([]);
+    expect(await site.system.payments.list(paidFor)).toMatchObject([
+      { status: "paid", buyer: { name: null }, amount: { minorUnits: 1250 } },
     ]);
+    await expect(site.payments.refund(paidFor)).rejects.toMatchObject({ code: "not_found" });
     expect(await site.data.bookings.left({ eveningId: evening.id })).toBe(0);
+    expect(await site.payments.get(asha.id)).toBeNull();
+    expect(await site.system.payments.get(asha.id)).toMatchObject({
+      buyer: { email: "asha@home.example" },
+    });
   });
   await local.refund(asha.id);
   await guest.run(async () => {
-    expect((await site.data.bookings.list({ limit: 10 })).items).toEqual([]);
+    expect((await site.system.data.bookings.list({ limit: 10 })).items).toEqual([]);
     expect(await site.data.bookings.left({ eveningId: evening.id })).toBe(1);
   });
 });

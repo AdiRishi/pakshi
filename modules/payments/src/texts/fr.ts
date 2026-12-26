@@ -16,6 +16,15 @@ export const fr = translation<typeof en>()({
     "Ensuite {amount} {every}, à partir du {day}, jusqu'à ce que vous l'arrêtiez. Vous pouvez l'arrêter à tout moment avec le lien de votre reçu.",
   afterByLink:
     "Ensuite {amount} {every}, à partir du {day}. Nous vous enverrons chaque fois un lien, et rien n'est débité sans vous.",
+  once_month:
+    "Ceci paie un mois. Votre carte n'est pas gardée, et nous enverrons un lien par e-mail pour le mois suivant.",
+  once_month_for:
+    "Ceci paie un mois pour {name}. Votre carte n'est pas gardée, et {name} recevra un lien par e-mail pour le mois suivant.",
+  once_year:
+    "Ceci paie un an. Votre carte n'est pas gardée, et nous enverrons un lien par e-mail pour l'année suivante.",
+  once_year_for:
+    "Ceci paie un an pour {name}. Votre carte n'est pas gardée, et {name} recevra un lien par e-mail pour l'année suivante.",
+  isYours: "Est-ce votre abonnement ? Connectez-vous pour garder votre carte.",
   stopsNow: "Ceci remplace « {plan} », qui s'arrête maintenant.",
   stopsOn: "Ceci remplace « {plan} », qui s'arrête le {day}.",
   stopsOthers:

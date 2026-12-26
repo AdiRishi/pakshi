@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
 import { afterAll, beforeAll, expect, it } from "vitest";
+import zod from "zod/package.json" with { type: "json" };
 
 import { siteEnv as env, startDev } from "./dev-server";
 
@@ -81,6 +82,7 @@ beforeAll(async () => {
   const manifest = JSON.parse(await readFile(join(site, "package.json"), "utf8"));
   for (const name of Object.keys(packages)) manifest.devDependencies[name] = archiveOf(name);
   delete manifest.dependencies.pakshi;
+  manifest.dependencies.zod = zod.version;
   await writeFile(join(site, "package.json"), JSON.stringify(manifest));
   await run("pnpm", ["install", "--prefer-offline"], { cwd: site });
 }, 120_000);

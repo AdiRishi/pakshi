@@ -1,6 +1,8 @@
 import { type SiteDefinition } from "@repo/definition";
 import { DeploymentApi, OrderRefused } from "@repo/definition/deployment-api";
 import {
+  commandVersion,
+  commandVersionHeader,
   deployerKeyMinutes,
   deployersFolder,
   isOldDeployerFile,
@@ -67,7 +69,10 @@ export const openDeploymentApi = (
   HttpApiClient.make(DeploymentApi, {
     baseUrl: url,
     transformClient: HttpClient.mapRequest((request) => {
-      const allowed = HttpClientRequest.setHeaders(request, headers);
+      const allowed = HttpClientRequest.setHeaders(request, {
+        ...headers,
+        [commandVersionHeader]: String(commandVersion),
+      });
       return body ? HttpClientRequest.setBody(allowed, body) : allowed;
     }),
   });

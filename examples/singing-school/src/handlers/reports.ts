@@ -9,7 +9,7 @@ site.job("first-of-the-month", {
   async run({ now }) {
     const [readMonth, quiet] = await Promise.all([openBooks(), listQuietStudents()]);
     const month = readMonth(monthOf(hoursAfter(now, -24)));
-    await site.email.send({
+    await site.system.email.send({
       to: "staff",
       subject: `Your music room in ${month.month}`,
       text: [

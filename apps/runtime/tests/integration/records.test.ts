@@ -293,7 +293,7 @@ it("stops programs, and says so to a person that it takes for one", async () => 
   expect(codes.filter((code) => code === 200)).toHaveLength(16);
   expect(codes.at(-1)).toBe(429);
   const elsewhere = await submit(person, { ...json, "CF-Connecting-IP": "203.0.113.8" });
-  expect(await elsewhere.json()).toEqual({ sent: true });
+  expect(await elsewhere.json()).toEqual({ sent: true, thanks: null });
 });
 
 /** What the site's own code asks the Runtime, for nobody in particular. */
@@ -323,7 +323,7 @@ it("keeps a field that the site hides from staff out of everything that Studio g
   const olga = await openAsOwner();
   const id = crypto.randomUUID();
   const values = { family: "Okafor", concern: "Asked us not to phone." };
-  const written = { change: "create", collection: "visits", mine: false, id, values };
+  const written = { change: "create", collection: "visits", id, values };
   await askAsSite("data.write", { changes: [written] });
 
   const visits = { collection: "visits", show: "all" } as const;
@@ -374,7 +374,6 @@ it("keeps a field that the site hides from staff out of everything that Studio g
   expect(JSON.stringify(await readEmails())).not.toContain("Lost my job");
   const { ok } = await askAsSite("data.get", {
     collection: "visits",
-    mine: false,
     language: null,
     include: [],
     withPrivate: false,

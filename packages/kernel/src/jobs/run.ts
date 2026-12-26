@@ -47,58 +47,59 @@ export interface Rooms {
 const freeIn = ({ places, left }: Room, running: number) => Math.min(places - running, left);
 
 const readRunning = rowsOf(
-  Schema.Struct({
-    secret: Schema.Int,
-    site: Schema.Int,
-    pakshi: Schema.Int,
-    alone: Schema.Int,
-  }),
+  Schema.Struct({ secret: Schema.Int, site: Schema.Int, pakshi: Schema.Int, cut: Schema.Int }),
 );
+const none = { secret: 0, site: 0, pakshi: 0, cut: 0 };
 
 /**
  * Takes the jobs that are due and fit in, the oldest first. Those with a secret always come first.
- * One that was cut off waits like one that failed, and runs when no other does.
+ *
+ * One that was cut off waits like one that failed, because it may be what ended the object. If it is
+ * Pakshi's own, it then runs while no other of Pakshi's does. The site's code has a Worker with a
+ * memory of its own, so its jobs go on beside that, and one of those that were cut off at a time.
  */
 export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
-  yield* sql`UPDATE pakshi_jobs SET is_running = 0, alone = 1,
+  yield* sql`UPDATE pakshi_jobs SET is_running = 0, was_cut_off = 1,
       due_at = CASE WHEN attempts >= ${mostAttempts} THEN ${now}
         ELSE ${now} + ${firstRetry} * (1 << (attempts - 1)) END
     WHERE is_running = 1 AND due_at <= ${now}`;
-  const [running = { secret: 0, site: 0, pakshi: 0, alone: 0 }] =
-    yield* readRunning(sql`SELECT count(secret) AS secret,
-        count(*) FILTER (WHERE secret IS NULL AND name = ${ofSite}) AS site,
-        count(*) FILTER (WHERE secret IS NULL AND name <> ${ofSite}) AS pakshi,
-        count(*) FILTER (WHERE secret IS NULL AND alone = 1) AS alone
+  const isSite = sql`secret IS NULL AND name = ${ofSite}`;
+  const isPakshi = sql`secret IS NULL AND name <> ${ofSite}`;
+  const [running = none] = yield* readRunning(sql`SELECT count(secret) AS secret,
+        count(*) FILTER (WHERE ${isSite}) AS site, count(*) FILTER (WHERE ${isPakshi}) AS pakshi,
+        count(*) FILTER (WHERE ${isPakshi} AND was_cut_off = 1) AS cut
       FROM pakshi_jobs WHERE is_running = 1`);
+  const isDue = sql`is_running = 0 AND due_at <= ${now}`;
   const take = (which: Statement<object>, room: number) =>
     room <= 0
       ? Effect.succeed([])
       : readTaken(sql`UPDATE pakshi_jobs
           SET is_running = 1, attempts = attempts + 1, due_at = ${now + believed}
-          WHERE id IN (SELECT id FROM pakshi_jobs
-            WHERE is_running = 0 AND due_at <= ${now} AND ${which} ORDER BY due_at LIMIT ${room})
+          WHERE id IN (SELECT id FROM pakshi_jobs WHERE ${isDue} AND ${which}
+            ORDER BY due_at LIMIT ${room})
           RETURNING id, name, payload, secret, attempts, revision`);
+  let free = freeIn(rooms.both, running.site + running.pakshi);
 
+  const takePakshis = Effect.gen(function* () {
+    if (running.cut > 0) return [];
+    const room = Math.min(freeIn(rooms.pakshi, running.pakshi), free);
+    const isCut = sql`${isPakshi} AND was_cut_off = 1`;
+    const waits = yield* sql`SELECT 1 FROM pakshi_jobs WHERE ${isDue} AND ${isCut} LIMIT 1`;
+    if (!waits.length) return yield* take(isPakshi, room);
+    return yield* take(isCut, running.pakshi > 0 ? 0 : Math.min(room, 1));
+  });
   const secret = yield* take(sql`secret IS NOT NULL`, freeIn(rooms.secret, running.secret));
-  const others = running.site + running.pakshi;
-  const free = freeIn(rooms.both, others);
-  const waitsAlone = yield* sql`SELECT 1 FROM pakshi_jobs
-    WHERE is_running = 0 AND due_at <= ${now} AND alone = 1 AND secret IS NULL LIMIT 1`;
-  if (running.alone > 0) return secret;
-  if (waitsAlone.length)
-    return [
-      ...secret,
-      ...(yield* take(sql`alone = 1 AND secret IS NULL`, others ? 0 : Math.min(free, 1))),
-    ];
-  const pakshi = yield* take(
-    sql`secret IS NULL AND name <> ${ofSite}`,
-    Math.min(freeIn(rooms.pakshi, running.pakshi), free),
-  );
+  const pakshi = yield* takePakshis;
+  free -= pakshi.length;
   const site = yield* take(
-    sql`secret IS NULL AND name = ${ofSite}`,
-    Math.min(freeIn(rooms.site, running.site), free - pakshi.length),
+    sql`${isSite} AND (was_cut_off = 0 OR id = (SELECT id FROM pakshi_jobs
+      WHERE ${isDue} AND ${isSite} AND was_cut_off = 1
+        AND NOT EXISTS (SELECT 1 FROM pakshi_jobs
+          WHERE is_running = 1 AND ${isSite} AND was_cut_off = 1)
+      ORDER BY due_at LIMIT 1))`,
+    Math.min(freeIn(rooms.site, running.site), free),
   );
   return [...secret, ...pakshi, ...site];
 });
@@ -149,5 +150,5 @@ export const runTaken = Effect.fn("runTaken")(function* <Services>(
     return;
   }
   const again = (yield* Clock.currentTimeMillis) + retryDelay(attempts);
-  yield* sql`UPDATE pakshi_jobs SET is_running = 0, alone = 0, due_at = ${again} WHERE ${isMine}`;
+  yield* sql`UPDATE pakshi_jobs SET is_running = 0, was_cut_off = 0, due_at = ${again} WHERE ${isMine}`;
 });

@@ -1,7 +1,6 @@
 import type { Change } from "@repo/data/contract";
 import { otherNames, refuseToRun, type Value, type ValueObject } from "@repo/module/site";
 
-import { requireVisitor } from "../calling/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
 import { changesOf, type Condition, type GivenId } from "./changes.ts";
 import { encodeFilter, encodeRecord } from "./encode.ts";
@@ -19,6 +18,7 @@ export interface FindOptions extends ReadOptions {
   readonly orderBy?: { readonly [field: string]: "asc" | "desc" | undefined };
 }
 export type ListOptions = FindOptions & PageOptions;
+type AlsoPrivate = Pick<ReadOptions, "withPrivate">;
 
 /** What reading is called elsewhere. */
 export const otherReads = {
@@ -43,27 +43,12 @@ export const otherWrites = {
 
 /** `site.data.<name>`, with the methods that this kind of collection has. */
 export function collectionClient(scope: Scope, name: string) {
-  const { made, owned } = collectionOf(scope, name);
+  const { made } = collectionOf(scope, name);
   if (made === "single") return singleClient(scope, name);
-  const reads = readsOf(scope, name, false);
+  const reads = readsOf(scope, name);
   if (made === "content") return { ...reads, left: leftOf(scope, name), ...contentWrites };
-  return {
-    ...reads,
-    ...writesOf(scope, name, false),
-    left: leftOf(scope, name),
-    get mine() {
-      if (!owned) return refuseToRun("notOwned");
-      requireOwner(name);
-      return { ...readsOf(scope, name, true), ...writesOf(scope, name, true) };
-    },
-  };
+  return { ...reads, ...writesOf(scope, name), left: leftOf(scope, name) };
 }
-
-/** Stops `mine` in a handler, where nobody is visiting. */
-export const requireOwner = (name: string) =>
-  requireVisitor(
-    `site.data.${name}.mine is for the visitor, and a handler has none. Use site.data.${name} with their accountId.`,
-  );
 
 const contentWrites = {
   create: () => refuseToRun("createContent"),
@@ -72,9 +57,8 @@ const contentWrites = {
   delete: () => refuseToRun("deleteContent"),
 };
 
-const reading = (scope: Scope, name: string, mine: boolean, { language }: ReadOptions) => ({
+const reading = (scope: Scope, name: string, { language }: ReadOptions) => ({
   collection: collectionOf(scope, name).fullName,
-  mine,
   language: languageOf(scope, language),
 });
 const shaping = ({ include = {}, withPrivate = false, currency }: ReadOptions) => ({
@@ -83,13 +67,13 @@ const shaping = ({ include = {}, withPrivate = false, currency }: ReadOptions) =
   withPrivate,
 });
 
-function readsOf(scope: Scope, name: string, mine: boolean) {
+function readsOf(scope: Scope, name: string) {
   const { fields } = collectionOf(scope, name);
 
   const read = async (options: FindOptions, listing: ReturnType<typeof listingOf>) =>
     showPage(
       await scope.ask("data.list", {
-        ...reading(scope, name, mine, options),
+        ...reading(scope, name, options),
         ...shaping(options),
         where: encodeFilter(name, options.where ?? {}),
         orderBy: Object.entries(options.orderBy ?? {}).flatMap(([field, order]) =>
@@ -104,7 +88,7 @@ function readsOf(scope: Scope, name: string, mine: boolean) {
       if (!(key instanceof Object)) refuseToRun("plainKey");
       const { id } = key;
       const entry = await scope.ask("data.get", {
-        ...reading(scope, name, mine, options),
+        ...reading(scope, name, options),
         ...shaping(options),
         by:
           id === undefined
@@ -119,7 +103,7 @@ function readsOf(scope: Scope, name: string, mine: boolean) {
     all: (options: FindOptions = {}) => everything(name, (listing) => read(options, listing)),
     count: async (options: FindOptions = {}): Promise<number> =>
       scope.ask("data.count", {
-        ...reading(scope, name, mine, options),
+        ...reading(scope, name, options),
         where: encodeFilter(name, options.where ?? {}),
       }),
     ...otherNames(otherReads),
@@ -131,7 +115,7 @@ function singleClient(scope: Scope, name: string) {
   return {
     get: async (options: ReadOptions = {}) =>
       scope.ask("data.get", {
-        ...reading(scope, name, false, options),
+        ...reading(scope, name, options),
         ...shaping(options),
         by: { id: fullName },
       }),
@@ -155,23 +139,30 @@ function leftOf(scope: Scope, name: string) {
 }
 
 /** Saves changes together, and returns the records as they are now. */
-const save = (scope: Scope, changes: readonly Change[], files: readonly File[]) =>
-  scope.ask("data.write", { changes }, files);
+const save = (
+  scope: Scope,
+  changes: readonly Change[],
+  files: readonly File[],
+  { withPrivate = false }: AlsoPrivate = {},
+) => scope.ask("data.write", { changes, withPrivate }, files);
 
-function writesOf(scope: Scope, name: string, mine: boolean) {
-  const changes = changesOf(scope, name, mine);
-  async function saveOne(prepare: (files: File[]) => Change): Promise<Value> {
+function writesOf(scope: Scope, name: string) {
+  const changes = changesOf(scope, name);
+  async function saveOne(
+    prepare: (files: File[]) => Change,
+    options?: AlsoPrivate,
+  ): Promise<Value> {
     const files: File[] = [];
-    const [saved] = await save(scope, [prepare(files)], files);
+    const [saved] = await save(scope, [prepare(files)], files, options);
     return saved;
   }
   return {
-    create: (values: ValueObject, options?: GivenId) =>
-      saveOne((files) => changes.create(values, options, files)),
-    update: (id: string, values: ValueObject, options?: Condition) =>
-      saveOne((files) => changes.update(id, values, options, files)),
-    upsert: (key: ValueObject, values: ValueObject) =>
-      saveOne((files) => changes.upsert(key, values, files)),
+    create: (values: ValueObject, options?: GivenId & AlsoPrivate) =>
+      saveOne((files) => changes.create(values, options, files), options),
+    update: (id: string, values: ValueObject, options?: Condition & AlsoPrivate) =>
+      saveOne((files) => changes.update(id, values, options, files), options),
+    upsert: (key: ValueObject, values: ValueObject, options?: AlsoPrivate) =>
+      saveOne((files) => changes.upsert(key, values, files), options),
     async delete(id: string, options?: Parameters<typeof changes.delete>[1]) {
       await saveOne(() => changes.delete(id, options));
     },

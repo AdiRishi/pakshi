@@ -9,7 +9,7 @@ export const Route = createFileRoute("/$language/$section")({
   validateSearch: afterCursor,
   loaderDeps: ({ search }) => search,
   loader: ({ params: { language, section }, deps }) =>
-    openSection({ data: { language, slug: section, ...deps } }),
+    openSection({ language, slug: section, ...deps }),
   head: ({ params, loaderData }) =>
     pageHead(params.language, loaderData?.section.names[params.language]),
   component: SectionPage,

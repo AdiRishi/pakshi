@@ -5,6 +5,11 @@ export const en = {
   signIn: "Sign in",
   signInLead: "We'll email you a code.",
   signInLeadNew: "We'll email you a code. If you're new here, it also makes your account.",
+  isSent:
+    "Somebody has just filled in a form on this computer. When you sign in, it is sent in your name.",
+  waitsForLook:
+    "Somebody has just filled in a form on this computer. Once you have signed in, you can look at it and send it.",
+  notMine: "This wasn't me. Delete it.",
   email: "Email address",
   emailWrong: "Write an email address, such as asha@example.com.",
   emailCode: "Email me a code",

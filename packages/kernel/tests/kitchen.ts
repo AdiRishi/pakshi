@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { call, calls } from "@repo/module/contract";
 import { dispatcherOf, migrate } from "@repo/module/host";
 import { Call, Database, Jobs, Refusal, type SiteStorage } from "@repo/module/runtime";
@@ -33,7 +33,7 @@ const Work = calls(call("kitchen.cook", { input: { dish: Schema.String }, output
 const cookJob = call("kitchen.cook", { input: { dish: Schema.String }, output: Schema.Void });
 
 const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "A kitchen",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
@@ -122,6 +122,7 @@ async function open(real: SiteStorage) {
           extension: null,
           files: [],
           visitor: null,
+          browser: null,
           staff: null,
           pressedBy: null,
           actor: "business",

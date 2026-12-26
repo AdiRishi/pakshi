@@ -1,4 +1,4 @@
-import { type SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { type DeployerPurpose, newDeployerKey } from "@repo/definition/hosting";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
@@ -8,7 +8,7 @@ import { inDatabase, rows } from "../support/database.ts";
 import { openDeployer, withKey } from "./deployer.ts";
 
 const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],

@@ -33,6 +33,8 @@ export type WireProblem = {
   readonly message: string;
   /** The same before it is in any language. */
   readonly says?: Said;
+  /** For whoever wrote the site's code or the file, such as "title is required." */
+  readonly wrong?: string;
 };
 
 export interface WireRefusal {

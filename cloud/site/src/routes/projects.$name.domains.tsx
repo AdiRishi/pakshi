@@ -1,23 +1,12 @@
 import type { ProjectDomain } from "@repo/cloud-contract";
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { ActionForm, useAction } from "pakshi/react";
 
-import {
-  Action,
-  Code,
-  Command,
-  Field,
-  Problem,
-  Quiet,
-  State,
-  Sure,
-  typedIn,
-  useChange,
-} from "../components";
+import { Action, Code, Command, Field, Problem, Quiet, State, Sure, whyNot } from "../components";
 import { connect, disconnect, openDomains } from "../projects/settings-pages";
 
 export const Route = createFileRoute("/projects/$name/domains")({
-  loader: ({ params }) => openDomains({ data: params }),
+  loader: ({ params }) => openDomains(params),
   head: ({ params }) => ({ meta: [{ title: `Domains of ${params.name} | Pakshi Cloud` }] }),
   component: Domains,
 });
@@ -70,11 +59,11 @@ function Domain({
   readonly isAdmin: boolean;
 }) {
   const { name } = Route.useParams();
-  const add = useServerFn(connect);
-  const remove = useServerFn(disconnect);
-  const { change, isBusy, problem } = useChange();
+  const adding = useAction(connect);
+  const removing = useAction(disconnect);
+  const isBusy = adding.pending || removing.pending;
   const { tone, words } = states[state];
-  const look = (main: boolean) => change(() => add({ data: { name, hostname, main } }));
+  const look = (main: boolean) => adding.run({ name, hostname, main });
   return (
     <li className="py-4">
       <p>
@@ -110,7 +99,7 @@ function Domain({
       {isAdmin && (
         <div className="mt-1 flex flex-wrap items-start gap-x-6">
           <Quiet disabled={isBusy} onClick={() => look(false)}>
-            {isBusy
+            {adding.pending
               ? "Looking ..."
               : state === "ready"
                 ? "Look again"
@@ -125,49 +114,40 @@ function Domain({
             label="Remove"
             yes={`Remove ${hostname}`}
             isBusy={isBusy}
-            onYes={() => change(() => remove({ data: { name, hostname } }))}
+            onYes={() => removing.run({ name, hostname })}
           >
             Visitors don’t find the site there any more. That can take a minute.
           </Sure>
         </div>
       )}
-      <Problem>{problem}</Problem>
+      <Problem>{whyNot(adding.refused ?? removing.refused)}</Problem>
     </li>
   );
 }
 
 function NewDomain() {
   const { name } = Route.useParams();
-  const add = useServerFn(connect);
-  const { change, isBusy, problem } = useChange();
   return (
-    <form
-      className="mt-10 max-w-md"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const { hostname = "" } = typedIn(form);
-        change(async () => {
-          const refusal = await add({ data: { name, hostname, main: false } });
-          if (refusal === undefined) form.reset();
-          return refusal;
-        });
-      }}
-    >
-      <Field
-        id="hostname"
-        label="Add a domain of your own"
-        placeholder="www.example.com"
-        inputMode="url"
-        help="You then see the records to set. A name without www needs a DNS provider that can point it at another name, which is called ALIAS, ANAME or CNAME flattening."
-      />
-      <Problem>{problem}</Problem>
-      <div className="mt-5">
-        <Action isBusy={isBusy}>Add the domain</Action>
-      </div>
-      <p className="text-muted mt-4">
-        In a terminal: <Code>npx pakshi domain add www.example.com</Code>
-      </p>
-    </form>
+    <ActionForm action={connect} values={{ name, main: false }} className="mt-10 max-w-md">
+      {(form) => (
+        <>
+          <Field
+            {...form.field("hostname")}
+            label="Add a domain of your own"
+            error={form.errors.hostname}
+            placeholder="www.example.com"
+            inputMode="url"
+            help="You then see the records to set. A name without www needs a DNS provider that can point it at another name, which is called ALIAS, ANAME or CNAME flattening."
+          />
+          <Problem>{form.refused?.message}</Problem>
+          <div className="mt-5">
+            <Action isBusy={form.pending}>Add the domain</Action>
+          </div>
+          <p className="text-muted mt-4">
+            In a terminal: <Code>npx pakshi domain add www.example.com</Code>
+          </p>
+        </>
+      )}
+    </ActionForm>
   );
 }

@@ -23,7 +23,11 @@ it("lets a developer import into a project, and only an admin copy or replace it
   const [zahra, yusuf] = [await invite("zahra"), await invite("yusuf")];
   const { params, organizationId } = zahra;
   await yusuf.visitor.run(() =>
-    site.data.memberships.create({ accountId: yusuf.accountId, organizationId, role: "developer" }),
+    site.system.data.memberships.create({
+      accountId: yusuf.accountId,
+      organizationId,
+      role: "developer",
+    }),
   );
   await zahra.deploy("one");
   expect(await zahra.ask((cloud) => cloud.data.planBackup({ params }))).toMatchObject({

@@ -11,6 +11,13 @@ const emailAddress = new RegExp(
  */
 export const isEmailAddress = (text: string) => text.length <= 254 && emailAddress.test(text);
 
+/** Whether a text looks like what its field is for. */
+export const fitsFormat = {
+  email: isEmailAddress,
+  phone: (text: string) => /^\+?[\d\s().-]{5,}$/u.test(text),
+  url: (text: string) => /^https?:\/\/[^\s/]+\S*$/u.test(text),
+};
+
 /** Turns digits of any script into 0 to 9. In each script, all ten follow each other. */
 export const plainDigits = (text: string) =>
   text.normalize("NFKC").replaceAll(/\p{Nd}/gu, (digit) => {

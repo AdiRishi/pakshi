@@ -4,8 +4,8 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { orRefuse } from "../refusals.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { saveAll } from "../writing/parts.ts";
 import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
 import { finished } from "./finished.ts";
 import type { ToPublish } from "./publish.ts";
@@ -45,7 +45,7 @@ const whoAsks = Effect.flatMap(Call, ({ staff }) =>
  * something that couldn't go online. It stays open for changes.
  */
 export const askForReview = Effect.fn("data.askForReview")(function* (input: ToPublish) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const isUnchanged = yield* unchanged;
   const collection = yield* findContent(input.collection);
   const { draft } = yield* findEntry(input);
@@ -53,11 +53,11 @@ export const askForReview = Effect.fn("data.askForReview")(function* (input: ToP
   const { collection: name, id, revision, languages } = input;
   const at = yield* Clock.currentTimeMillis;
   const review = writeReview({ kind: "asked", by: yield* whoAsks, at, languages });
-  yield* batch([
+  yield* saveAll([
     isUnchanged({ collection: name, id }, revision),
     sql`UPDATE pakshi_entries SET review = ${review}
       WHERE collection = ${name} AND id = ${id}`,
-  ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
+  ]);
 });
 
 const nobodyAsks = ({ collection }: EntryName) =>

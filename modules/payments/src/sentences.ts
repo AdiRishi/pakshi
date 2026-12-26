@@ -110,12 +110,13 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
         said("alert.whichOne", { provider }),
       ),
     won_back: ({ amount }) => said("alert.won_back", { amount }),
-    unknown_money: ({ amount, back, provider, email, reference }) =>
+    unknown_money: ({ amount, back, isDisputed, provider, email, reference }) =>
       together(
         sale
           ? said("alert.lost_sale", { ...sale, amount, provider })
           : said("alert.unknown_money", { who: email ?? said("somebody"), amount, provider }),
         back ? said("alert.backAlready", { amount: back }) : null,
+        isDisputed ? said("alert.disputed") : null,
         said(back ? "alert.settleRest" : "alert.settleUnknown", { reference, provider }),
       ),
     refund_failed: ({ amount, reason, triesAgain }) =>
@@ -159,6 +160,13 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
       together(said("alert.page_refused", { provider }), inBrackets(words)),
     keys_refused: ({ provider, said: words }) =>
       together(said("alert.keys_refused", { provider }), inBrackets(words)),
+    buyer_unknown: ({ provider, reference, plan, email }) =>
+      together(
+        email === null
+          ? said("alert.buyer_unknown", { provider, reference })
+          : said("alert.account_unknown", { email, provider, reference }),
+        plan ? said("alert.plan_of_nobody") : null,
+      ),
     compare_own_money: ({ since }) =>
       said("alert.compare_own_money", { day: { day: since, timeZone } }),
     compare_by_hand: ({ provider, since }) =>

@@ -36,7 +36,7 @@ it("ends a login with its code, when its owner disconnects it, and after a month
   const wasUsed = (daysAgo: number) =>
     lena.visitor.run(() => {
       const usedAt = new Date(site.now().getTime() - daysAgo * 24 * 60 * 60_000);
-      return site.data.logins.update(id, { usedAt });
+      return site.system.data.logins.update(id, { usedAt });
     });
   await wasUsed(29);
   await listProjects();

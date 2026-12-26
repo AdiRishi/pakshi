@@ -11,18 +11,8 @@ import {
   textOf,
 } from "@repo/fields";
 
+import type { FieldText, Line } from "../contract/published.ts";
 import type { Collection } from "../schema/layout.ts";
-
-/** A paragraph, or a line of subtitles with the second when it is said. */
-export interface Line {
-  readonly at: number | null;
-  readonly text: string;
-}
-
-export interface FieldText {
-  readonly field: string;
-  readonly lines: readonly Line[];
-}
 
 const paragraphs = (text: string): readonly Line[] =>
   text.split("\n").map((paragraph) => ({ at: null, text: paragraph }));

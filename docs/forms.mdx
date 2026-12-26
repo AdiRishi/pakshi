@@ -37,7 +37,7 @@ export const Route = createFileRoute("/contact")({ component: Contact });
 
 function Contact() {
   return (
-    <Form to="enquiries" button={<button>Send</button>} thanks={<p>Thank you. We answer within a day.</p>}>
+    <Form to="enquiries" button={<button>Send</button>} thanks="Thank you. We answer within a day.">
       {({ errors }) => (
         <>
           <label>
@@ -61,16 +61,27 @@ function Contact() {
 
 The form works without JavaScript, and the visitor then comes back to the same place in the page, where `thanks` is. Pakshi stops spam. `errors` has one sentence for each field that is wrong.
 
+## What staff decide
+
+Every form has settings in Studio, for whoever may change the settings of the site. You don't write anything for them.
+
+- **Who gets the email about each answer:** the team, certain addresses or nobody. Until they change it, it is whom `notify` names.
+- **What visitors read after sending,** in each language. Until they write something, it is `thanks` of your page. To give this text a design, write `showThanks={(text) => <div className="card">{text}</div>}`. It is there around the words of staff too.
+- **An automatic reply** to the visitor, in each language, with answers such as the name in it. The form needs a field with `format: "email"` that isn't private. Nobody gets more than three of these a day. What a visitor typed is only repeated if it can be a name, with letters and no digits, because a stranger can write anybody's address into a form.
+
+So write no handler only to thank somebody. Write one if something else has to happen.
+
 ## React to a form
 
 ```ts title="src/handlers/enquiries.ts"
 import { site } from "../site";
 
 site.on("form.submitted", async ({ record }) => {
-  await site.email.send({
-    to: record.email,
-    subject: "We have your question",
-    text: "Thank you. A dentist reads it today and writes to you.",
+  if (!record.xray) return;
+  await site.system.email.send({
+    to: "radiology@harbour.example",
+    subject: `An X-ray from ${record.name}`,
+    text: "It is with the enquiry in Studio.",
   });
 });
 ```
@@ -88,7 +99,7 @@ site.action("enquiries", "ask-for-a-call", {
   label: "Ask them to call",
   needs: "enquiries.edit",
   async run({ record }) {
-    await site.email.send({
+    await site.system.email.send({
       to: record.email,
       subject: "Please call us",
       text: "Thank you for your question. Please call the practice, so that a dentist can ask you more.",
@@ -104,11 +115,11 @@ The message stays in Studio with everything in it. If staff have to follow what 
 
 - **Name each input after its field.** An input with another name stops the form, so that nothing a visitor wrote is lost. A required field without an input stops it too.
 - **What is inside a group or an address has a dot in its name,** as in `<input name="address.line1" />` or `<input name="child.age" />`. `errors["address.postcode"]` is what is wrong with that one. An address has `name`, `line1`, `line2`, `city`, `region`, `postcode`, `country` and `phone`. If all your visitors live in one country, choose it for them with `<input type="hidden" name="address.country" value="IN" />`. An optional address with only a country is empty, and so is an optional group in which nobody wrote, chose or ticked anything.
-- **`notify` is only for an email about each answer.** `"staff"` reaches the staff who asked for these emails in Studio and whose role lets them read this form. The email has all the answers in it, and a link to them in Studio. Somebody whose role doesn't show money reads that there is an amount, and not how much. Pakshi writes it in the language that each person uses in Studio. A list of addresses, as in `["desk@harbour.example"]`, always gets them. Both need `email` in the definition. A reply goes to the visitor, if a field has `format: "email"`.
+- **`notify` is only for an email about each answer.** `"staff"` reaches the staff who asked for these emails in Studio and whose role lets them read this form. The email has all the answers in it, and a link to them in Studio. Somebody whose role doesn't show money reads that there is an amount, and not how much. Pakshi writes it in the language that each person uses in Studio. A list of addresses, as in `["desk@harbour.example"]`, always gets them. [Staff can choose others](#what-staff-decide). Both need `email` in the definition. A reply goes to the visitor, if a field has `format: "email"`.
 - **What should stay in Studio needs `private: true`,** such as what a source tells a newspaper. The email never has the answer to such a field, also not in its subject or as the address for a reply. It says that some answers are only in Studio. Your code reads them with [`withPrivate: true`](./access.mdx#show-private-fields).
 - **With `staffQuestions: true`, staff add questions in Studio** without a developer. `<Form>` shows them between your inputs and the button, and `record.answers` has the answers as pairs of `question` and `answer`.
 - **A form isn't for everything that visitors send.** Use a server function that writes [records](./records.mdx) if the page needs to look something up first, if there is a limit, or if the visitor should see it again later.
-- **`<Form>` has no design.** It takes `className` and the other attributes of a `<form>`.
+- **`<Form>` has no design.** Beside `showThanks`, it takes `className` and the other attributes of a `<form>`.
 
 Your code can read and change the answers like [records](./records.mdx).
 

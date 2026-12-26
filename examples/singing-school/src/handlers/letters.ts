@@ -7,7 +7,7 @@ site.action("letters", "try", {
   label: "Send it to me first",
   needs: "letters.edit",
   async run({ record: { subject, text }, staff }) {
-    await site.email.send({ to: staff.email, subject, text });
+    await site.system.email.send({ to: staff.email, subject, text });
     return `Sent to ${staff.email}.`;
   },
 });
@@ -32,7 +32,7 @@ site.action("letters", "send", {
   confirm: "It goes out now, to everybody who wants my letters.",
   async run({ record: { id } }) {
     await sendLetter.start({ letterId: id }, { id });
-    await site.data.letters.update(id, { sentAt: site.now() });
+    await site.system.data.letters.update(id, { sentAt: site.now() });
     return "It is on its way.";
   },
 });

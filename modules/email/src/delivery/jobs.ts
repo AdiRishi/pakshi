@@ -99,6 +99,10 @@ export const deliver = Effect.fn("email.deliver")(
     const attachments = (yield* Effect.forEach(attached, readAttachment)).flat();
     const sending = { id, from, to, replyTo, unsubscribe, ...composed, attachments };
     yield* (yield* Delivery).deliver(sending).pipe(
+      Effect.timeoutOrElse({
+        duration: until === null ? "1 minute" : "5 seconds",
+        orElse: () => Effect.die(new Error("The email service didn't answer in time.")),
+      }),
       // A job that ends with a refusal isn't tried again.
       Effect.catchTag("DeliveryRefused", ({ message, says }) =>
         Effect.fail(new Refusal({ code: "invalid", message, says })),

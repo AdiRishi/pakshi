@@ -51,7 +51,7 @@ export const seats = defineExtension({
       async sold(
         event: string,
       ): Promise<readonly { readonly row: number; readonly place: number }[]> {
-        const tickets = await Array.fromAsync(own.data.tickets.all({ where: { event } }));
+        const tickets = await Array.fromAsync(own.system.data.tickets.all({ where: { event } }));
         return tickets.map(({ row, place }) => ({ row, place }));
       },
     };

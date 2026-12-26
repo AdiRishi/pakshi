@@ -71,7 +71,10 @@ const Link = z.object({ token: z.string() });
 export const openStay = createServerFn()
   .validator(Link)
   .handler(async ({ data }) => {
-    const stay = await site.data.stays.get({ link: data.token }, { include: { dorm: true } });
+    const stay = await site.system.data.stays.get(
+      { link: data.token },
+      { include: { dorm: true } },
+    );
     if (!stay) throw notFound();
     const { name, people, arrives, leaves, owed, dorm } = stay;
     return {
@@ -90,8 +93,9 @@ export const cancelStay = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const stay = await site.data.stays.get({ link: data.token });
     if (!stay) throw notFound();
-    if (stay.arrives > site.today({ days: 14 })) await site.payments.refund({ stays: stay.id });
-    else await site.data.stays.delete(stay.id); // keeps the money
+    if (stay.arrives > site.today({ days: 14 }))
+      await site.system.payments.refund({ stays: stay.id });
+    else await site.system.data.stays.delete(stay.id); // keeps the money
     return "Your stay is cancelled.";
   });
 

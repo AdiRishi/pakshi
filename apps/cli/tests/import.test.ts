@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { runtimeWorker, startLocalRuntime } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
@@ -9,7 +9,7 @@ import { afterAll, beforeEach, expect, it } from "vitest";
 import { openFolder } from "./run-command.ts";
 
 const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "Le Phare",
   timeZone: "Indian/Mauritius",
   languages: ["en", "fr"],
@@ -210,7 +210,6 @@ it("publishes what it imports with its own date, and leads old addresses to it",
     collection: "news",
     by: { id },
     language: "en",
-    mine: false,
     include: ["author"],
     withPrivate: false,
   });
@@ -386,7 +385,6 @@ it("fills in a single in all of its languages, until staff have changed it", asy
       collection: "front",
       by: { id: "front" },
       language,
-      mine: false,
       include: [],
       withPrivate: false,
     });

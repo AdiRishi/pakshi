@@ -27,7 +27,7 @@ const mostAtOnce = 100;
  * between saving a record and telling the site about it. `also` has to happen with it.
  */
 export const write = Effect.fnUntraced(function* (
-  { changes }: DataInput<"data.write">,
+  { changes, withPrivate = false }: DataInput<"data.write">,
   also: Effect.Effect<unknown, Refusal | SqlError> = Effect.void,
 ) {
   if (changes.length > mostAtOnce)
@@ -69,7 +69,9 @@ export const write = Effect.fnUntraced(function* (
   const shown = new Map<SavedRow, Row>();
   for (const [collection, all] of Map.groupBy(rows, ([{ collection }]) => collection)) {
     const own = all.flatMap(([, found]) => found);
-    (yield* presentSaved(collection, own)).forEach((row, at) => own[at] && shown.set(own[at], row));
+    (yield* presentSaved(collection, own, withPrivate)).forEach(
+      (row, at) => own[at] && shown.set(own[at], row),
+    );
   }
   return rows.map(([, [row]]) => (row && shown.get(row)) ?? null);
 });
@@ -90,9 +92,10 @@ const readBack = Effect.fnUntraced(function* (collection: Collection, saved: Tar
 const presentSaved = Effect.fnUntraced(function* (
   collection: Collection,
   rows: readonly SavedRow[],
+  withPrivate: boolean,
 ) {
   const files = yield* Files;
-  const all = present(collection, rows, { withPrivate: false, whole: true });
+  const all = present(collection, rows, { withPrivate, whole: true });
   return yield* all.pipe(
     Effect.retry({ times: 2 }),
     Effect.catchTag("SqlError", (error) =>

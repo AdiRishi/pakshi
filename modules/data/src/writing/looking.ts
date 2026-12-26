@@ -3,22 +3,11 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
+import type { RecordName } from "../contract/records.ts";
 import { present } from "../reading/present.ts";
 import { columnsOf, readSaved } from "../reading/rows.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { goesWith, pointersOf } from "./deleting.ts";
-
-export interface RecordName {
-  readonly collection: string;
-  readonly id: string;
-}
-
-export interface FoundRecord {
-  readonly isDeleted: boolean;
-  /** Its collection has `owned: true`. */
-  readonly isOwned: boolean;
-  readonly accountId: string | null;
-}
 
 const readFound = rowsOf(
   Schema.Struct({
@@ -38,7 +27,7 @@ export const find = Effect.fnUntraced(function* ({ collection: name, id }: Recor
     isDeleted: row.deleted_at !== null,
     isOwned: definition.owned === true,
     accountId: row.account_id,
-  } satisfies FoundRecord;
+  };
 });
 
 /** Follows `whenDeleted: "delete"` as whatever deletes them will. */

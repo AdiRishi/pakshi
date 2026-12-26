@@ -1,3 +1,4 @@
+import { isMinorUnits } from "@repo/definition";
 import { decimalsOf, moneyText } from "@repo/definition/values";
 
 import type { Problem, Unavailable } from "./advice.ts";
@@ -77,7 +78,7 @@ export function writeMoneyIn(first: string) {
 
 /** Makes an amount from the smallest units, such as pence. */
 export function fromMinor(minorUnits: number, currency: Currency): Money {
-  if (!Number.isSafeInteger(minorUnits) || minorUnits < 0)
+  if (!isMinorUnits(minorUnits))
     throw new RangeError(`An amount can't be ${minorUnits < 0 ? "below zero" : "this large"}.`);
   // Worked out when it is read, because a constant can exist before the site says its language.
   const amount = {

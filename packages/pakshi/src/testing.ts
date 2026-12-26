@@ -13,7 +13,7 @@ import { decode } from "./data/decode.ts";
 import { encodeFields } from "./data/encode.ts";
 import type { Differs } from "./data/reads.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
-import { accountsClient, signInPath, type Account } from "./features/accounts.ts";
+import { accountsSystem, signInPath, type Account } from "./features/accounts.ts";
 import type { Duration } from "./handlers/workflows.ts";
 import type { FormAnswer } from "./react/form.tsx";
 import { problemWith, RefusalError } from "./refusal.ts";
@@ -49,8 +49,10 @@ type LanguageOption<S, N extends keyof DataOf<S>> = DefinitionOf<S>["languages"]
     ? [options: { language: DefinitionOf<S>["languages"][number] }]
     : [options?: { language?: DefinitionOf<S>["languages"][number] }];
 
-/** What `site.accounts.add` takes. */
-type PersonOf<S> = S extends { readonly accounts: { add(person: infer P): Promise<Account> } }
+/** What `site.system.accounts.add` takes. */
+type PersonOf<S> = S extends {
+  readonly system: { readonly accounts: { add(person: infer P): Promise<Account> } };
+}
   ? P
   : never;
 
@@ -100,7 +102,8 @@ export interface TestSite<S extends AnySite> {
     ? TestShop<DefinitionOf<S>>
     : TurnedOff<Say<"shop">>;
   /**
-   * What the buyer does on the payment page. It returns when the handlers have run. With the `url`
+   * What the buyer does on the payment page, at the `url` of a payment or where an action leads with
+   * `go`. It returns when the handlers have run. With the `url`
    * of `site.shop.checkout` they first give an address in the first country of the shop, and take
    * the cheapest delivery.
    */
@@ -226,8 +229,10 @@ export async function startTestSite<S extends AnySite>(
     } while (runs.areBusy);
   }
 
+  const caller = { extension: null, signInPath: signInPath(definition) };
   const surroundings = contextOf({
     work: beginWork(crypto.randomUUID(), false),
+    site: { definition, ask: callerOf({ ...caller, actor: "visitor" }) },
     askRuntime,
     findSecret: (name) => secrets.get(name),
     workflows: runs.binding,
@@ -235,7 +240,8 @@ export async function startTestSite<S extends AnySite>(
     origin: address,
   });
   const run = async <T>(code: () => PromiseLike<T>, request: Request, visitor: Visitor | null) => {
-    const context = { ...surroundings, visitor };
+    const reads = request.headers.get("Accept-Language") ?? "";
+    const context = { ...surroundings, visitor, reads };
     const work = async () =>
       runWithStartContext(
         {
@@ -262,14 +268,14 @@ export async function startTestSite<S extends AnySite>(
     await settle();
     return result;
   };
-  const caller = { extension: null, signInPath: signInPath(definition) };
+  const actor = "business";
   const scope = {
     extension: null,
+    actor,
     definition,
-    ask: callerOf({ ...caller, actor: "visitor" }),
-    askAsBusiness: callerOf({ ...caller, actor: "business" }),
-  };
-  const accounts = accountsClient(scope);
+    ask: callerOf({ ...caller, actor }),
+  } as const;
+  const accounts = accountsSystem(scope);
 
   const staff = createStaffClient({ send: runtime.askAsStaff });
   // From now on there is somebody who gets the emails to "staff".
@@ -374,7 +380,7 @@ export async function startTestSite<S extends AnySite>(
     emails: runtime.emails,
     async pay(url, outcome = "paid") {
       await bank;
-      const answer = await runtime.pay(url, outcome);
+      const answer = await runtime.pay(new URL(url, address).href, outcome);
       await settle();
       return answer;
     },

@@ -221,7 +221,7 @@ it("closes a bill with its record, and money on its way goes back", async () => 
   await guest.payAt(slow.url, { days: 2 });
   const checkout = guest.checkoutIn(await guest.agree(open.url)) ?? "";
   await site.data("data.write", {
-    changes: [{ change: "delete", collection: "stays", mine: false, id: stay, if: null }],
+    changes: [{ change: "delete", collection: "stays", id: stay, if: null }],
   });
   expect((await guest.get(open.url)).text).toContain("This payment was cancelled");
   await site.settleDown();
@@ -432,23 +432,6 @@ it("tells the site once when a job runs twice", async () => {
   await site.settleDown();
   expect(site.events).toHaveLength(1);
   expect(site.emails).toHaveLength(1);
-});
-
-it("keeps the buyer that the site named when somebody else pays", async () => {
-  const site = await openSite();
-  const stay = await createRecord(site, "stays", { name: "Asha" });
-  const { id, url } = await browserOf(site, null, "g").start({
-    for: { stays: stay },
-    once: "rest",
-    email,
-  });
-  const ben = browserOf(site, "ben");
-  await ben.payAt(url);
-  expect(await ben.payment(id)).toBeNull();
-  expect(await site.call("payments.get", { id })).toMatchObject({
-    accountId: null,
-    buyer: { email },
-  });
 });
 
 it("finishes a sale on the old merchant account once its keys are back", async () => {

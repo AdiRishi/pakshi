@@ -1,6 +1,6 @@
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useState, useTransition } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useAction } from "pakshi/react";
+import { useState } from "react";
 import { z } from "zod";
 
 import { cancelVisit } from "../actions";
@@ -13,7 +13,7 @@ import { openRoom } from "../pages";
 export const Route = createFileRoute("/you/")({
   validateSearch: z.object({ payment: z.string().optional() }),
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => openRoom({ data: deps }),
+  loader: ({ deps }) => openRoom(deps),
   head: () => ({ meta: [{ title: "Your room | Asha’s Music Room" }] }),
   component: Room,
 });
@@ -126,9 +126,7 @@ function Visit({
   visit: Visit;
   onCancelled: (said: string) => void;
 }) {
-  const router = useRouter();
-  const cancel = useServerFn(cancelVisit);
-  const [cancelling, startCancelling] = useTransition();
+  const { run, pending } = useAction(cancelVisit);
   return (
     <li className="flex flex-wrap items-start justify-between gap-x-8 gap-y-3 py-5">
       <p>
@@ -150,13 +148,11 @@ function Visit({
           <button
             type="button"
             className="button mt-3"
-            disabled={cancelling}
-            onClick={() =>
-              startCancelling(async () => {
-                onCancelled(await cancel({ data: { kind, id } }));
-                await router.invalidate();
-              })
-            }
+            disabled={pending}
+            onClick={async () => {
+              const answer = await run({ kind, id });
+              onCancelled(answer.ok ? answer.value : answer.message);
+            }}
           >
             Cancel it
           </button>

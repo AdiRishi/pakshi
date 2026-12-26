@@ -1,39 +1,32 @@
-import { z } from "zod";
-
+import type { sendAnswers } from "./calls";
 import { mains } from "./wedding";
 
-const answer = z.enum(["Yes", "No"]);
+export type Answers = Parameters<typeof sendAnswers>[0];
 
-const answers = z.object({
-  song: z.string().trim(),
-  guests: z.array(
-    z.object({
-      id: z.string(),
-      mehndi: answer.optional(),
-      wedding: answer.optional(),
-      walk: answer.optional(),
-      main: z.enum(mains).optional(),
-      allergies: z.string().trim(),
-      bus: z.boolean(),
-    }),
-  ),
-});
-export type Answers = z.infer<typeof answers>;
+const isOneOf =
+  <const Options extends readonly string[]>(options: Options) =>
+  (value: FormDataEntryValue | null): Options[number] | null =>
+    options.find((option) => option === value) ?? null;
+const yesOrNo = isOneOf(["Yes", "No"]);
+const mainOf = isOneOf(mains);
+
+const textOf = (value: FormDataEntryValue | null) => (typeof value === "string" ? value : "");
 
 /** Reads the form of a household. The name of each input starts with the ID of its guest. */
-export const readAnswers = (form: FormData) =>
-  answers.parse({
-    song: form.get("song"),
-    guests: z
-      .array(z.string())
-      .parse(form.getAll("guest"))
-      .map((id) => ({
-        id,
-        mehndi: form.get(`${id}.mehndi`) ?? undefined,
-        wedding: form.get(`${id}.wedding`) ?? undefined,
-        walk: form.get(`${id}.walk`) ?? undefined,
-        main: form.get(`${id}.main`) ?? undefined,
-        allergies: form.get(`${id}.allergies`),
-        bus: form.has(`${id}.bus`),
-      })),
-  });
+export const readAnswers = (token: string, form: FormData): Answers => ({
+  token,
+  song: textOf(form.get("song")),
+  guests: form.getAll("guest").map((guest) => {
+    const guestId = textOf(guest);
+    const said = (name: string) => form.get(`${guestId}.${name}`);
+    return {
+      guestId,
+      mehndi: yesOrNo(said("mehndi")),
+      wedding: yesOrNo(said("wedding")),
+      walk: yesOrNo(said("walk")),
+      main: mainOf(said("main")),
+      allergies: textOf(said("allergies")),
+      bus: said("bus") !== null,
+    };
+  }),
+});

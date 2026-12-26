@@ -5,7 +5,7 @@ export async function readDinners() {
   const counts = new Map<string, number>();
   const allergies = [];
   const comes = { wedding: "Yes" } as const;
-  for await (const guest of site.data.guests.all({
+  for await (const guest of site.system.data.guests.all({
     where: comes,
     orderBy: { name: "asc" },
     include: { table: true },

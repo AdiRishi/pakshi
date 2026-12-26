@@ -136,7 +136,7 @@ const make = Effect.fnUntraced(function* ({ secret: key, begin }: JobsOptions) {
     return sql`INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
         VALUES (${id}, ${job._tag}, ${value}, ${dueAt}, ${crypto.randomUUID()})
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, due_at = excluded.due_at,
-          revision = excluded.revision, attempts = 0, is_running = 0, alone = 0`;
+          revision = excluded.revision, attempts = 0, is_running = 0, was_cut_off = 0`;
   });
 
   return Jobs.of({

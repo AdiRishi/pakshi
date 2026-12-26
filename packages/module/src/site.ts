@@ -28,6 +28,7 @@ export type {
   Seo,
   ReadOne,
   WhereOf,
+  Actor,
   Filters,
   Checked,
   OrderOf,

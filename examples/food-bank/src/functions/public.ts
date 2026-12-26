@@ -1,10 +1,10 @@
-import { createServerFn } from "@tanstack/react-start";
+import { query } from "pakshi";
 
 import { findDays } from "../server/referrals";
 import { findShortages } from "../server/stock";
 import { site } from "../site";
 
-export const openHome = createServerFn().handler(async () => {
+export const openHome = query(async () => {
   const [info, shortages, { collections }] = await Promise.all([
     site.data.info.get(),
     findShortages(),
@@ -23,4 +23,4 @@ export const openHome = createServerFn().handler(async () => {
   };
 });
 
-export const openInfo = createServerFn().handler(() => site.data.info.get());
+export const openInfo = query(() => site.data.info.get());

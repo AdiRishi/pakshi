@@ -1,6 +1,8 @@
+import { accounts } from "@repo/accounts/contract";
+import { tell } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
-import { browserOf, checkBooks, listOf } from "../people.ts";
+import { browserOf, business, checkBooks, createRecord, listOf } from "../people.ts";
 import { openSchool } from "../school.ts";
 import { day, minute, money, openSite } from "../site.ts";
 
@@ -192,6 +194,80 @@ it("says whose sale it lost and what went back of it, and is silent if all of it
   expect(await words()).toHaveLength(1);
 });
 
+it("follows what happens to a sale that it lost, until nobody has to do anything", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const restore = await site.backUp();
+  await asha.buy({ title: "A course", amount: 2500 });
+  const [paid] = await site.bank.payments();
+  const reference = paid?.reference ?? "";
+  await restore();
+  await site.hourly();
+  const words = async () => (await site.staff("money.alerts", {})).map((one) => one.words);
+  expect(await words()).toEqual([expect.stringContaining("give the money back there")]);
+
+  // Staff do as the alert says, in two parts.
+  await site.bank.takeBack(reference, "refund", 1000);
+  await site.hourly();
+  expect(await words()).toEqual([expect.stringContaining("£10.00 of it went back already")]);
+  await site.bank.takeBack(reference, "refund", 1500);
+  await site.hourly();
+  expect(await words()).toEqual([]);
+  await site.hourly();
+  expect(await words()).toEqual([]);
+});
+
+it("waits for the bank before it calls a disputed sale that it lost done", async () => {
+  const site = await openSite();
+  const restore = await site.backUp();
+  await browserOf(site, "asha").buy({ title: "A course", amount: 2500 });
+  const [paid] = await site.bank.payments();
+  await site.bank.takeBack(paid?.reference ?? "", "dispute", 2500);
+  await restore();
+  await site.hourly();
+  const words = async () => (await site.staff("money.alerts", {})).map((one) => one.words);
+  expect(await words()).toEqual([expect.stringContaining("before the bank has decided")]);
+  await site.advance(40 * day);
+  const [dispute] = await site.bank.refunds();
+  await site.bank.decide(dispute?.id ?? "", "won");
+  await site.hourly();
+  const [after] = await words();
+  expect(after).toContain("asha@home.example paid £25.00");
+  expect(after).not.toContain("decided");
+});
+
+it("doesn't ask staff to give back money for a sale that it finds again", async () => {
+  const site = await openSite();
+  const pay = (payment: string) =>
+    site.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
+  const mistake = async (payment: string) => {
+    const { left } = await site.staff("money.payment", { id: payment });
+    const wrong = { payment, left, reason: "Another Asha", outcome: "owed" } as const;
+    return site.staff("money.was_a_mistake", wrong);
+  };
+  const asha = browserOf(site, "asha");
+  const { id } = await asha.start({ title: "A course", amount: 2500 });
+  await pay(id);
+  const restore = await site.backUp();
+  const { instead } = await mistake(id);
+  const bill = await site.staff("money.payment", { id: instead ?? "" });
+  await asha.payAt(bill.link ?? "");
+  await restore();
+  await site.hourly();
+  expect(await site.staff("money.alerts", {})).toHaveLength(2);
+
+  // The mistake is gone from the books too, so staff take the money away once more.
+  await mistake(id);
+  await site.hourly();
+  await site.settleDown();
+  expect(await site.staff("money.payment", { id: instead ?? "" })).toMatchObject({
+    standing: "paid",
+  });
+  expect(await site.staff("money.alerts", {})).toEqual([
+    expect.objectContaining({ words: expect.stringContaining("nobody but you knows which cash") }),
+  ]);
+});
+
 it("compares its books in steps, however many payments are open", async () => {
   const site = await openSite();
   const cara = browserOf(site, "cara");
@@ -227,4 +303,50 @@ it("ends a comparison although many payments that the bank lists never arrive", 
   await site.settleDown();
   const [compared] = await site.rows("SELECT max(until) AS until FROM payments_compared");
   expect(compared).toEqual({ until: site.now() });
+});
+
+/** Anna starts paying every month after the backup, for a plan that named nobody. */
+async function openLostPlan() {
+  const site = await openSite();
+  const stay = await createRecord(site, "stays", { name: "Loft" });
+  const { url } = await business(site).start({
+    title: "Monthly",
+    for: { stays: stay },
+    every: "month",
+  });
+  const restore = await site.backUp();
+  await browserOf(site, null, "guest-1").payAt(url, { answers: { email: "anna@home.example" } });
+  site.emails.length = 0;
+  return { site, restore };
+}
+
+it("finds in the history of the bank who bought a plan after the backup", async () => {
+  const { site, restore } = await openLostPlan();
+  await restore();
+  await site.advance(day);
+  await site.advance(31 * day);
+  // The first receipt goes out again on a real site. This one keeps what it has sent outside of its
+  // database, so the restore doesn't take that back.
+  expect(site.emails.map(({ to }) => to)).toEqual(["anna@home.example"]);
+  expect(await site.bank.payments()).toHaveLength(2);
+  expect(await site.staff("money.alerts", {})).toEqual([]);
+  // She typed the address, and it can be somebody else's. So signing in with it gives nobody the plan.
+  await site.during(
+    tell(accounts, "moved", { guest: null, account: "anna", email: "anna@home.example" }),
+  );
+  expect(await browserOf(site, "anna").plans()).toEqual([]);
+});
+
+it("ends a plan of which nobody knows the buyer, and tells staff where to look", async () => {
+  const { site, restore } = await openLostPlan();
+  await site.rows("UPDATE pretend_bank SET value = json_set(value, '$.email', NULL)");
+  await restore();
+  await site.advance(day);
+  await site.advance(40 * day);
+  const paid = await site.bank.payments();
+  expect(paid).toHaveLength(1);
+  expect(await site.staff("money.alerts", {})).toMatchObject([
+    { title: "Monthly", words: expect.stringContaining(paid[0]?.reference ?? "") },
+  ]);
+  expect(await site.rows("SELECT state FROM payments_subscriptions")).toEqual([{ state: "ended" }]);
 });

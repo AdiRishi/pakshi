@@ -42,7 +42,7 @@ const noAccountYet = Effect.fnUntraced(function* (id: string) {
   return yield* new Refusal({
     code: "not_found",
     message: `${id} is somebody without an account.`,
-    fix: "Add them with site.accounts.add and their email address first, or let staff change them.",
+    fix: "Add them with site.system.accounts.add and their email address first, or let staff change them.",
     says: forStaff.said("person.noAccount"),
   });
 });

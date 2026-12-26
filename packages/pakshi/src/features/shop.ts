@@ -9,6 +9,7 @@ import type {
   RichTextValue,
   Say,
   Unavailable,
+  Wrong,
 } from "@repo/module/site";
 
 import type { Answer } from "../calling/calls.ts";
@@ -16,6 +17,8 @@ import { currentContext } from "../calling/context.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
 import type { Everything, Page, Paged } from "../data/reads.ts";
 import type { SiteDefinition, Language, Several } from "../definition/site-definition.ts";
+import { leadTo } from "../page/go.ts";
+import type { Go } from "../page/types.ts";
 import { languageOf, type Scope } from "../scope.ts";
 
 export type ProductFields<S extends SiteDefinition> = S["shop"] extends {
@@ -110,7 +113,8 @@ interface Among {
   category?: string;
   search?: string;
 }
-export interface Shop<S extends SiteDefinition> {
+/** What `site.shop` and `site.system.shop` both have. */
+interface Goods<S extends SiteDefinition> {
   readonly products: {
     get(
       which: { readonly slug: string } | { readonly id: string },
@@ -127,6 +131,18 @@ export interface Shop<S extends SiteDefinition> {
   };
   /** All of them, in the order of their titles, for a menu. */
   categories(...options: LanguageArgs<S>): Promise<readonly Category[]>;
+}
+/** For the business. */
+export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
+  readonly orders: {
+    /** Any order. */
+    get(which: { readonly id: string }): Promise<Order | null>;
+    readonly mine: Wrong<Say<"noCart">>;
+  };
+  readonly cart: Unavailable<Say<"noCart">>;
+  readonly checkout: Wrong<Say<"noCart">>;
+}
+export interface Shop<S extends SiteDefinition> extends Goods<S> {
   /** The visitor's cart. Every method returns the cart as it is now, in this language. */
   readonly cart: {
     get(...options: LanguageArgs<S>): Promise<Cart>;
@@ -152,9 +168,9 @@ export interface Shop<S extends SiteDefinition> {
         returnTo: `/${string}`;
       } & (Several<S> extends true ? { language: Language<S> } : {})
     >,
-  ): Promise<{ readonly url: string }>;
+  ): Promise<{ readonly url: string } & Go>;
   readonly orders: {
-    /** For a visitor it finds only their own. In src/handlers it finds any. */
+    /** An order of the visitor's own. Anybody else's is `null`. */
     get(which: { readonly id: string }): Promise<Order | null>;
     /** The orders of the visitor's account, newest first. */
     mine(): Promise<readonly Order[]>;
@@ -212,11 +228,13 @@ export function shopClient(scope: Scope) {
         ask("shop.cart.applyCode", { ...speaking(options), code }),
     },
     checkout: async ({ returnTo, ...options }: { returnTo: string; language?: string }) =>
-      ask("shop.checkout", {
-        ...speaking(options),
-        returnTo,
-        cameFrom: currentContext().page,
-      }),
+      leadTo(
+        await ask("shop.checkout", {
+          ...speaking(options),
+          returnTo,
+          cameFrom: currentContext().page,
+        }),
+      ),
     orders: {
       get: async ({ id }: { readonly id: string }) => ask("shop.orders.get", { id }),
       mine: async () => ask("shop.orders.mine", {}),

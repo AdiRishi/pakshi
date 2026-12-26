@@ -33,4 +33,19 @@ export const en = {
   "form.preview": "This is a preview, so nothing was sent.",
   "form.gone": "This form isn't here any more.",
   "form.another": "Choose another one.",
+  "refused.invalid": "This can't be done like this.",
+  "refused.duplicate": "This is here already.",
+  "refused.condition":
+    "Something has changed in the meantime. Please look again, and then try once more.",
+  "refused.range": "This is more or less than there can be.",
+  "refused.full": "There is no place left.",
+  "refused.notFound": "This isn't here any more.",
+  "refused.inUse": "Something else still needs this, so it stays.",
+  "refused.tooMany": "This was done too often. Please try again later.",
+  "refused.signIn": "Please sign in first.",
+  "refused.checkAgain": "You are signed in now. Look at this again, and send it.",
+  "refused.tooLate": "This has waited too long. Please fill it in again.",
+  "refused.cannotPay": "Nobody can pay here at the moment.",
+  "refused.failed":
+    "This didn't work. Please try again. If it goes wrong once more, tell us this number: {id}.",
 } as const;

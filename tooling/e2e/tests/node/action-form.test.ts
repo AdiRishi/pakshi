@@ -1,0 +1,388 @@
+import { chromium, expect, type Page } from "@playwright/test";
+import { it, onTestFinished } from "vitest";
+
+import { buildSite, openBuiltSite } from "./built-site";
+
+const files = {
+  "src/site.ts": `
+import { defineSite, field, form, records, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Hill Lane Pottery",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "hello@hill-lane.example" },
+  accounts: { join: "anyone" },
+  data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+    pots: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: { glaze: field.text(), kiln: field.text(), photo: field.image({ optional: true }) },
+    }),
+    questions: form({ fields: { name: field.text({ maxLength: 30 }) } }),
+  },
+});
+`,
+  "src/pots.ts": `
+import { action, field, go, query } from "pakshi";
+import { site } from "./site";
+
+export const myPots = query(async () =>
+  (await site.accounts.current())
+    ? (await site.data.pots.all()).map(({ id, glaze, kiln, photo }) => ({
+        id,
+        words: \`\${glaze} in \${kiln}\${photo ? " with a photo" : ""}\`,
+      }))
+    : [],
+);
+export const count = query({
+  input: { times: field.number() },
+  run: async ({ input }) => (await site.system.data.pots.count()) * input.times,
+});
+export const firePot = action({
+  signedIn: true,
+  input: {
+    glaze: field.text({ maxLength: 10 }),
+    size: field.select({ options: ["Small", "Large"], default: "Small" }),
+    photo: field.image({ optional: true }),
+    code: field.text({ optional: true, private: true }),
+    kiln: field.text(),
+  },
+  refusals: { off: "The kiln is off.", sign_in: "Sign in, and your pot is fired." },
+  run: async ({ input, refuse }) => {
+    if (input.glaze === "Soot") return refuse("off");
+    await site.data.pots.create({ glaze: input.glaze, kiln: input.kiln, photo: input.photo });
+    if (input.glaze === "Go") return go("/");
+  },
+});
+export const breakPot = action({
+  signedIn: true,
+  input: { id: field.text() },
+  run: async ({ input }) => { await site.data.pots.delete(input.id); },
+});
+`,
+  "src/routes/pots.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { ActionForm, Form, useQuery } from "pakshi/react";
+import { breakPot, count, firePot, myPots } from "../pots";
+
+export const Route = createFileRoute("/pots")({ loader: () => myPots(), component: Pots });
+
+function Pots() {
+  const { data, error } = useQuery(count, { times: 2 });
+  return (
+    <main>
+      <ul>
+        {Route.useLoaderData().map(({ id, words }) => (
+          <li key={id}>
+            <span>{words}</span>
+            <ActionForm action={breakPot} values={{ id }} thanks="Broken">
+              {(form) => <button disabled={form.pending}>Break it</button>}
+            </ActionForm>
+          </li>
+        ))}
+      </ul>
+      <output>{data}{error && " from before"}</output>
+      {["Kiln 1", "Kiln 2"].map((kiln) => (
+        <section key={kiln} aria-label={kiln}>
+          <ActionForm action={firePot} values={{ kiln }} thanks="Fired" showThanks={(text) => <article>{text}</article>}>
+            {(form) => (
+              <>
+                <input {...form.field("glaze")} aria-label="Glaze" />
+                {form.errors.glaze && <em>{form.errors.glaze}</em>}
+                <label><input {...form.option("size", "Small")} /> Small</label>
+                <label><input {...form.option("size", "Large")} /> Large</label>
+                <input {...form.field("photo")} aria-label="Photo" />
+                <input {...form.field("code")} aria-label="Code" />
+                <input name="password" type="password" aria-label="Password" />
+                <button disabled={form.pending}>Fire it</button>
+              </>
+            )}
+          </ActionForm>
+        </section>
+      ))}
+      <Form to="questions" button={<button>Ask</button>} thanks="Asked">
+        {(form) => <input {...form.field("name")} aria-label="Name" />}
+      </Form>
+    </main>
+  );
+}
+`,
+  "src/routes/later.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { useState } from "react";
+import { ActionForm } from "pakshi/react";
+import { firePot } from "../pots";
+
+export const Route = createFileRoute("/later")({ component: Later });
+
+function Later() {
+  const [isOpen, setIsOpen] = useState(false);
+  if (!isOpen) return <button onClick={() => setIsOpen(true)}>Open</button>;
+  return (
+    <ActionForm action={firePot} values={{ kiln: "Kiln 3" }}>
+      {(form) => <><input {...form.field("glaze")} aria-label="Glaze" /><button>Fire it</button></>}
+    </ActionForm>
+  );
+}
+`,
+  "src/routes/index.tsx": `
+import { createFileRoute, Link } from "@tanstack/react-router";
+
+export const Route = createFileRoute("/")({ component: () => <Link to="/pots">Pots</Link> });
+`,
+};
+const photo = {
+  name: "pot.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+};
+
+async function openPots(options: { readonly javaScriptEnabled?: boolean } = {}) {
+  const { address, runtime } = await openBuiltSite(await buildSite(files));
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const page = await (await browser.newContext(options)).newPage();
+  const signIn = async (email: string) => {
+    await page.getByLabel(/email/iu).fill(email);
+    await page.keyboard.press("Enter");
+    await page.getByLabel("Code", { exact: true }).waitFor();
+    await runtime.settle();
+    const [written = ""] =
+      /^\d{4}\s\d{4}/u.exec((await runtime.emails()).at(-1)?.subject ?? "") ?? [];
+    await page.getByLabel("Code", { exact: true }).fill(written);
+    await page.keyboard.press("Enter");
+    await page.waitForURL(/\/(?:pots|later)/u);
+  };
+  return { page, address, signIn, second: page.getByRole("region", { name: "Kiln 2" }) };
+}
+type Part = ReturnType<Page["getByRole"]>;
+async function send(form: Part, glaze: string) {
+  await form.getByLabel("Glaze").fill(glaze);
+  await form.getByLabel("Large").check();
+  await form.getByRole("button", { name: "Fire it" }).click();
+}
+const pots = (page: Page) => page.locator("li span").allTextContents();
+const signOut = (page: Page) => page.context().clearCookies({ name: /session/u });
+/** The browser still has its cookie, and the session is over. */
+async function endSession(page: Page) {
+  const cookies = await page.context().cookies();
+  const session = cookies.filter(({ name }) => name.includes("session"));
+  await page.context().addCookies(session.map((one) => ({ ...one, value: "over" })));
+  await page.reload({ waitUntil: "networkidle" });
+}
+/** The names of all inputs that wait in this browser. */
+const waiting = (page: Page) =>
+  page.evaluate(async () => {
+    const opening = indexedDB.open("pakshi", 1);
+    await new Promise((resolve) => opening.addEventListener("success", resolve));
+    const all: IDBRequest<{ readonly inputs: readonly (readonly [string])[] }[]> = opening.result
+      .transaction("waiting")
+      .objectStore("waiting")
+      .getAll();
+    await new Promise((resolve) => all.addEventListener("success", resolve));
+    opening.result.close();
+    return all.result.flatMap(({ inputs }) => inputs.map(([name]) => name));
+  });
+
+it("goes on in its own form with the photo and all that was typed, once somebody has signed in", async () => {
+  const { page, address, signIn, second } = await openPots();
+  await page.goto(address);
+  // The browser makes this page itself, and still knows the rules of each input.
+  await page.getByRole("link", { name: "Pots" }).click();
+  await expect(second.getByLabel("Glaze")).toHaveAttribute("maxlength", "10");
+  await expect(page.getByLabel("Name")).toHaveAttribute("maxlength", "30");
+
+  await second.getByLabel("Photo").setInputFiles(photo);
+  await second.getByLabel("Code").fill("a secret");
+  await send(second, "Celadon");
+  // A private value never waits in a browser, so the visitor stays here with it.
+  await expect(second.getByRole("alert")).toHaveText("Please sign in first.");
+  await expect(second.getByLabel("Code")).toHaveValue("a secret");
+
+  await second.getByLabel("Code").fill("");
+  await send(second, "Celadon");
+  const notice = page.getByRole("status");
+  await expect(notice).toContainText("Sign in, and your pot is fired.");
+  await expect(notice).toContainText("When you sign in, it is sent in your name.");
+  await signIn("ana@home.example");
+  await expect(page.getByRole("article")).toHaveCount(1);
+  await expect(second.getByRole("article")).toHaveText("Fired");
+  expect(await pots(page)).toEqual(["Celadon in Kiln 2 with a photo"]);
+  await expect(page.locator("output")).toHaveText("2");
+  expect(page.url()).toBe(`${address}/pots`);
+  await page.reload();
+  expect(await pots(page)).toHaveLength(1);
+
+  await second.getByLabel("Glaze").evaluate((input) => input.removeAttribute("maxlength"));
+  await send(second, "Much too long");
+  await expect(second.locator("em")).toHaveText("Use 10 characters at most. There are 13 now.");
+  await expect(second.getByLabel("Glaze")).toBeFocused();
+
+  // A refusal after the sign-in leaves everything where it was.
+  await endSession(page);
+  await second.getByLabel("Photo").setInputFiles(photo);
+  await send(second, "Soot");
+  await signIn("ana@home.example");
+  await expect(second.getByRole("alert")).toHaveText("The kiln is off.");
+  await expect(second.getByLabel("Glaze")).toHaveValue("Soot");
+  await expect(second.getByLabel("Large")).toBeChecked();
+  const chosen = second.getByLabel("Photo");
+  expect(await chosen.evaluate((input: HTMLInputElement) => input.files?.length)).toBe(1);
+  // What refuses it is often news, so the page shows what has changed since.
+  const other = await page.context().newPage();
+  await other.goto(`${address}/pots`, { waitUntil: "networkidle" });
+  await send(other.getByRole("region", { name: "Kiln 1" }), "Ash");
+  await expect(other.getByRole("article")).toBeVisible();
+  await send(second, "Soot");
+  await expect(page.locator("li")).toHaveCount(2);
+  await send(second, "Go");
+  await page.waitForURL(`${address}/`);
+}, 60_000);
+
+it("sends nothing by itself for the next person at the same computer", async () => {
+  const { page, address, signIn, second } = await openPots();
+  await page.goto(`${address}/pakshi/sign-in?returnTo=/pots`);
+  await signIn("ana@home.example");
+  await endSession(page);
+  const fillIn = async () => {
+    await second.getByLabel("Photo").setInputFiles(photo);
+    await second.getByLabel("Password").fill("a password");
+    await send(second, "Celadon");
+    await page.waitForURL(/sign-in/u);
+  };
+  const looksFirst = async () => {
+    await expect(second.getByRole("alert")).toHaveText(
+      "You are signed in now. Look at this again, and send it.",
+    );
+    await expect(second.getByLabel("Glaze")).toHaveValue("Celadon");
+    const chosen = second.getByLabel("Photo");
+    expect(await chosen.evaluate((input: HTMLInputElement) => input.files?.length)).toBe(0);
+    expect(await pots(page)).toEqual([]);
+  };
+
+  await fillIn();
+  await signIn("bo@home.example");
+  await looksFirst();
+  expect(await waiting(page)).toEqual([]);
+
+  // Now Bo had signed in here last, and a guest fills it in.
+  await signOut(page);
+  await page.reload({ waitUntil: "networkidle" });
+  await fillIn();
+  await expect(page.getByRole("status")).toContainText(
+    "Once you have signed in, you can look at it",
+  );
+  await signIn("bo@home.example");
+  await looksFirst();
+
+  await signOut(page);
+  await page.reload({ waitUntil: "networkidle" });
+  await fillIn();
+  const kept = await waiting(page);
+  expect(kept).toContain("glaze");
+  expect(kept).not.toContain("password");
+  await page.getByRole("link", { name: "This wasn't me. Delete it." }).click();
+  await expect(second.getByLabel("Glaze")).toHaveValue("");
+  await expect.poll(() => waiting(page)).toEqual([]);
+}, 60_000);
+
+it("only fills in a form that opens later, and leaves the sending to the visitor", async () => {
+  const { page, address, signIn } = await openPots();
+  await page.goto(`${address}/later`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Open" }).click();
+  await page.getByLabel("Glaze").fill("Celadon");
+  await page.getByRole("button", { name: "Fire it" }).click();
+  await signIn("ana@home.example");
+  await page.getByRole("button", { name: "Open" }).click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "You are signed in now. Look at this again, and send it.",
+  );
+  await expect(page.getByLabel("Glaze")).toHaveValue("Celadon");
+  await page.goto(`${address}/pots`);
+  expect(await pots(page)).toEqual([]);
+}, 60_000);
+
+it("keeps what a query has shown, whichever answer comes last and also when one is lost", async () => {
+  const { page, address, signIn, second } = await openPots();
+  await page.goto(`${address}/pakshi/sign-in?returnTo=/pots`);
+  await signIn("ana@home.example");
+  const shown = page.locator("output");
+  await expect(shown).toHaveText("0");
+  const first = page.getByRole("region", { name: "Kiln 1" });
+
+  let isSlow = true;
+  const { promise: isLate, resolve: letGo } = Promise.withResolvers<void>();
+  await page.route(/_serverFn.*times/u, async (route) => {
+    const response = await route.fetch();
+    if (isSlow) {
+      isSlow = false;
+      await isLate;
+    }
+    await route.fulfill({ response });
+  });
+  const isRead = page.waitForRequest(/_serverFn.*times/u);
+  await send(first, "Celadon");
+  await isRead;
+  await send(second, "Cobalt");
+  await expect(shown).toHaveText("4");
+  letGo();
+  await expect(first.getByRole("article")).toBeVisible();
+  await expect(shown).toHaveText("4");
+
+  await page.unrouteAll();
+  await page.route(/_serverFn.*times/u, (route) => route.abort());
+  await page.getByRole("button", { name: "Break it" }).first().click();
+  await expect(shown).toHaveText("4 from before");
+  await expect(page.locator("li")).toHaveCount(1);
+}, 60_000);
+
+it("works without JavaScript, and says what came of it once and in the right place", async () => {
+  const { page, address, signIn, second } = await openPots({ javaScriptEnabled: false });
+  await page.goto(`${address}/pots`);
+  await send(second, "Celadon");
+  await signIn("ana@home.example");
+
+  await second.getByLabel("Code").fill("a secret");
+  await send(second, "Soot");
+  await expect(page.getByRole("alert")).toHaveCount(1);
+  await expect(second.getByRole("alert")).toHaveText("The kiln is off.");
+  await expect(second.getByLabel("Glaze")).toHaveValue("Soot");
+  await expect(second.getByLabel("Large")).toBeChecked();
+  expect(await page.content()).not.toContain("a secret");
+
+  for (const glaze of ["Celadon", "Cobalt", "Copper"]) {
+    await page.goto(`${address}/pots`);
+    await send(second, glaze);
+    await expect(page.getByRole("article")).toHaveCount(1);
+    await expect(second.getByRole("article")).toHaveText("Fired");
+  }
+  await page.reload();
+  await expect(page.getByRole("article")).toHaveCount(0);
+  expect(await pots(page)).toHaveLength(3);
+
+  // The row is gone, and none of those that moved up says that it is broken.
+  await page.getByRole("button", { name: "Break it" }).first().click();
+  expect(await pots(page)).toHaveLength(2);
+  await expect(page.getByText("Broken")).toHaveCount(0);
+  await send(second, "Go");
+  expect(page.url()).toBe(`${address}/`);
+}, 60_000);
+
+it("refuses a form that another website sends", async () => {
+  const { page, address } = await openPots({ javaScriptEnabled: false });
+  await page.goto(`${address}/pots`);
+  const target = await page.locator("form").first().getAttribute("action");
+  const sent = async (Origin: string, path = target ?? "") => {
+    const init = { method: "POST", headers: { Origin }, body: new FormData() };
+    return (await fetch(address + path, init)).status;
+  };
+  expect(await sent(address)).toBe(422);
+  expect(await sent("https://evil.example")).toBe(403);
+  const elsewhere = `/pots?pakshi-action=${encodeURIComponent("https://evil.example/_serverFn/1")}`;
+  expect(await sent("https://evil.example", elsewhere)).toBe(404);
+}, 60_000);

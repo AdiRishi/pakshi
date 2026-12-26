@@ -71,6 +71,11 @@ export interface Host<Bound> {
   readonly key: string;
   /** Makes another key. The next request already gets a Runtime with it. */
   readonly renewKey: () => void;
+  /**
+   * Whether the object has found out if its database went to another moment. Before that, nobody may
+   * read the records or change them.
+   */
+  readonly knowsItself: () => Promise<boolean>;
   /** Whether the site does nothing by itself, as on Pakshi Cloud while it is offline. */
   readonly resting: { readonly get: () => boolean; readonly set: (isResting: boolean) => void };
   readonly env: Bound;
@@ -118,6 +123,7 @@ interface ShellBound {
   readonly SITE_ADDRESS: string;
 }
 
+const aSecond = 1000;
 const aMinute = 60_000;
 /** Together ten minutes, and Cloudflare lets an alarm work for fifteen. */
 const [mostTries, pauseBetweenTries] = [60, 10_000];
@@ -137,6 +143,13 @@ interface Note {
   readonly id: string;
   readonly wayBack: { readonly bookmark: string; readonly at: number } | null;
 }
+
+/**
+ * When an alarm can ring for something that is due at a time. A row can say that it is due since ever,
+ * and Cloudflare refuses the time 0. An alarm for the very millisecond in which another one rings gets
+ * lost, and one that always came at once would never let the object rest.
+ */
+const soonest = (time: number) => Math.max(time, Date.now() + aSecond);
 
 /** Only a deployment names a version, and each version checks its key itself. */
 const namesVersion = (request: Request) =>
@@ -285,7 +298,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
     #wakesAt = Infinity;
     /** Whether the bucket has said what the object left there for itself. */
     #hasNote = false;
-    #askedForNote = 0;
+    #reading: Promise<void> | undefined;
 
     constructor(...given: ConstructorParameters<typeof DurableObject<Bound>>) {
       super(...given);
@@ -298,11 +311,9 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
      * reason, but not when it only rested. So it says when to look for the note. Without it, the
      * site would answer with records that don't fit it, and would do once more what was done since.
      *
-     * A bucket that doesn't answer stops nobody who visits, because nearly always there is nothing new
-     * in the note. The jobs wait for it.
+     * While the bucket doesn't answer, nobody gets the records, and no command can end a rewind.
      */
     async #readNote() {
-      this.#askedForNote = Date.now();
       try {
         await this.#comeToLife();
         this.#hasNote = true;
@@ -314,6 +325,15 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
           ...problem,
         });
       }
+    }
+
+    /** Asks the bucket again if it didn't answer before. All who wait share one question. */
+    async #knowsItself() {
+      if (!this.#hasNote)
+        await (this.#reading ??= this.#readNote().finally(() => {
+          this.#reading = undefined;
+        }));
+      return this.#hasNote;
     }
 
     async #comeToLife() {
@@ -338,8 +358,6 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
             wayBack.bookmark,
             wayBack.at,
           );
-          // One that is open already doesn't know that the site is closed.
-          this.#open.clear();
         }
         // Only a site that is online goes to another moment, whatever it was then.
         storage.kv.delete(restingKey);
@@ -347,7 +365,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       }
       storage.kv.put(sessionKey, session);
       // The alarm of the other moment came back with the database, and Cloudflare never rings it.
-      if (alarm !== null) await this.#setAlarm(alarm);
+      if (alarm !== null) await storage.setAlarm(soonest(alarm));
     }
 
     /**
@@ -356,14 +374,10 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
      */
     #wakeAt(time: number) {
       const isComing = this.#wakesAt > Date.now() - aMinute;
-      if (time === Infinity || (isComing && this.#wakesAt <= time)) return;
-      this.#wakesAt = time;
-      this.ctx.waitUntil(this.#setAlarm(time));
-    }
-
-    /** Cloudflare refuses the time 0, and a row can say that it is due since ever. */
-    async #setAlarm(time: number) {
-      await this.ctx.storage.setAlarm(Math.max(time, Date.now()));
+      const at = soonest(time);
+      if (time === Infinity || (isComing && this.#wakesAt <= at)) return;
+      this.#wakesAt = at;
+      this.ctx.waitUntil(this.ctx.storage.setAlarm(at));
     }
 
     async #goTo({ bookmark, wayBack }: { bookmark: string; wayBack: Note["wayBack"] }) {
@@ -385,14 +399,13 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       this.#wakesAt = Infinity;
       await this.#comeAgain();
       try {
-        if (!this.#hasNote) await this.#readNote();
-        if (!this.#hasNote) return;
+        if (!(await this.#knowsItself())) return;
         const load = versions[this.#liveVersion];
         const next = load ? await (await this.#runtime(this.#liveVersion, load)).wake() : Infinity;
         // Somebody can have asked for an earlier time meanwhile.
         this.#wakesAt = Math.min(this.#wakesAt, next);
         if (this.#wakesAt === Infinity) await storage.deleteAlarm();
-        else await this.#setAlarm(this.#wakesAt);
+        else await storage.setAlarm((this.#wakesAt = soonest(this.#wakesAt)));
       } catch (error) {
         const problem = error instanceof Error ? problemOf(error) : {};
         writeLine("error", {
@@ -407,7 +420,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
     async #comeAgain() {
       for (let tries = 0; ; tries += 1)
         try {
-          return await this.#setAlarm(Date.now() + aMinute);
+          return await this.ctx.storage.setAlarm(Date.now() + aMinute);
         } catch (error) {
           if (tries === mostTries) throw error;
           await scheduler.wait(pauseBetweenTries);
@@ -443,6 +456,7 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
           waitUntil: (work) => this.ctx.waitUntil(work),
           goTo: (moment) => this.#goTo(moment),
           wakeAt: (time) => this.#wakeAt(time),
+          knowsItself: () => this.#knowsItself(),
           key: this.#key,
           renewKey: () => {
             this.#makeKey();
@@ -474,8 +488,6 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       // Anybody can send the header, and an object has more names than its versions.
       const load = Object.hasOwn(versions, version) ? versions[version] : undefined;
       if (!load) return new Response("This Runtime has no such version.", { status: 404 });
-      if (!this.#hasNote && Date.now() - this.#askedForNote > patience)
-        this.ctx.waitUntil(this.#readNote());
       return (await this.#runtime(version, load)).fetch(request);
     }
   }

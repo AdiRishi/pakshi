@@ -2,6 +2,7 @@ import { createHmac } from "node:crypto";
 
 import type { Json } from "@repo/definition/wire";
 import type { Visitor } from "@repo/module/runtime";
+import * as Predicate from "effect/Predicate";
 
 import { money, type Sale, type TestSite } from "./site.ts";
 
@@ -11,6 +12,8 @@ const pageOf = async (response: Response) => {
     : "";
   return {
     status: response.status,
+    /** What the browser keeps from now on, if this gave it a name. */
+    guest: /pakshi-guest=([^;]+)/u.exec(response.headers.get("Set-Cookie") ?? "")?.[1] ?? null,
     /** Where a redirect leads, as a path if it is on the site. */
     location: response.headers.get("Location")?.replace("https://school.example", "") ?? null,
     html,
@@ -40,21 +43,10 @@ interface Paying {
   readonly bounces?: boolean;
 }
 
-/** Somebody with a browser. A name is an account, and without one they are a guest. */
-export function browserOf(site: TestSite, account: string | null, guest: string | null = null) {
-  const visitor: Visitor = { session: account, guest, address: "192.0.2.1", preview: null };
-  const get = async (url: string) =>
-    pageOf(await site.fetchPage(new Request(new URL(url, "https://school.example")), { visitor }));
-  const send = async (url: string, answers: readonly (readonly [string, string])[]) => {
-    const body = new FormData();
-    for (const [name, value] of answers) body.append(name, value);
-    const address = new URL(url, "https://school.example");
-    const headers = { Origin: "https://school.example" };
-    const request = new Request(address, { method: "POST", body, headers });
-    return pageOf(await site.fetchPage(request, { visitor }));
-  };
-
-  const start = ({ amount = 1000, currency = "GBP", email, ...sale }: Sale) =>
+/** Starts a payment for this visitor, or for the business. */
+export const startAs =
+  (site: TestSite, visitor: Visitor | null) =>
+  ({ amount = 1000, currency = "GBP", email, ...sale }: Sale) =>
     site.call(
       "payments.start",
       {
@@ -76,6 +68,27 @@ export function browserOf(site: TestSite, account: string | null, guest: string 
       },
       { visitor },
     );
+
+/** Starts a payment as a handler does, for nobody who is there. */
+export const business = (site: TestSite) => ({ start: startAs(site, null) });
+
+/** Somebody with a browser. A name is an account, and without one they are a guest. */
+export function browserOf(site: TestSite, account: string | null, guest: string | null = null) {
+  const visitor: Visitor = { session: account, guest, address: "192.0.2.1", preview: null };
+  const get = async (url: string) =>
+    pageOf(await site.fetchPage(new Request(new URL(url, "https://school.example")), { visitor }));
+  const send = async (url: string, answers: readonly (readonly [string, string])[]) => {
+    const body = new FormData();
+    for (const [name, value] of answers) body.append(name, value);
+    const address = new URL(url, "https://school.example");
+    const headers = { Origin: "https://school.example" };
+    const request = new Request(address, { method: "POST", body, headers });
+    return pageOf(await site.fetchPage(request, { visitor }));
+  };
+
+  /** For a record without an owner, the site's code finds it by a link and starts as the business. */
+  const start = (sale: Sale) =>
+    startAs(site, sale.for && !("horses" in sale.for) ? null : visitor)(sale);
 
   /** Presses the button of a payment's page as it was when they opened it. */
   const press = (url: string, { html }: SeenPage, answers: Paying["answers"] = {}) =>
@@ -116,6 +129,20 @@ export function browserOf(site: TestSite, account: string | null, guest: string 
       return id;
     },
     payment: (id: string) => site.call("payments.get", { id }, { visitor }),
+    /** A payment by its ID, or a record. */
+    refund: (what: string | { readonly [collection: string]: string }) =>
+      site.call(
+        "payments.refund",
+        {
+          ...(Predicate.isString(what)
+            ? { payment: what, record: null }
+            : { payment: null, record: what }),
+          amount: null,
+          keep: null,
+          once: null,
+        },
+        { visitor },
+      ),
     plans: () => site.call("payments.subscriptions", { accountId: null }, { visitor }),
   };
 }
@@ -126,7 +153,6 @@ export const sorted = (amounts: readonly number[]) => amounts.toSorted((one, oth
 export async function listOf(site: TestSite, collection: string) {
   const { items } = await site.data("data.list", {
     collection,
-    mine: false,
     language: null,
     include: [],
     withPrivate: false,
@@ -134,9 +160,6 @@ export async function listOf(site: TestSite, collection: string) {
     orderBy: [],
     limit: 100,
     cursor: null,
-    page: null,
-    total: false,
-    isAll: false,
   });
   // SAFETY: Every record has an ID.
   return items as readonly { readonly id: string; readonly [field: string]: Json }[];
@@ -149,7 +172,7 @@ export async function createRecord(
 ) {
   const id = crypto.randomUUID();
   await site.data("data.write", {
-    changes: [{ change: "create", collection, mine: false, id, values }],
+    changes: [{ change: "create", collection, id, values }],
   });
   return id;
 }

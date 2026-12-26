@@ -1,7 +1,6 @@
 import { refused } from "pakshi";
 
 import { halfYearBefore, weekdayOf } from "../calendar";
-import type { Family } from "../family";
 import { collects, keepFamilyDays, visitsPerHalfYear, waiting, vans, type Van } from "../rules";
 import { site } from "../site";
 
@@ -34,16 +33,32 @@ export async function withVan<T>(save: (van: Van) => Promise<T>) {
   }
 }
 
-/** Saves what a partner sends. It returns what is wrong, or nothing. */
-export async function sendFamily(partnerId: string, sentBy: string, family: Family) {
-  const { delivery, ages, ...rest } = family;
-  const { collections, deliveries } = await findDays();
-  const offered = delivery ? deliveries.map(({ day }) => day) : collections;
-  if (!offered.includes(family.day)) return "We can't do that day. Please choose another one.";
+interface Family extends Pick<
+  Parameters<typeof site.system.data.referrals.create>[0],
+  | "name"
+  | "phone"
+  | "address"
+  | "postcode"
+  | "adults"
+  | "cannotEat"
+  | "noCooker"
+  | "noFridge"
+  | "note"
+> {
+  ages: readonly number[];
+  how: "collect" | "delivery";
+  day: string;
+}
 
+/** Saves what a partner sends. It refuses when the vans are full, and a family that they sent before. */
+export async function sendFamily(
+  partnerId: string,
+  sentBy: string,
+  { how, ages, ...family }: Family,
+) {
   const save = (by: Van | typeof collects) =>
-    site.data.referrals.create({
-      ...rest,
+    site.system.data.referrals.create({
+      ...family,
       children: ages.map((age) => ({ age })),
       by,
       partnerId,
@@ -51,23 +66,18 @@ export async function sendFamily(partnerId: string, sentBy: string, family: Fami
       // It waits until the checks are done, so that a failure halfway can't plan it unchecked.
       status: waiting,
     });
-  try {
-    const { id } = await (delivery ? withVan(save) : save(collects));
-    await checkVisits(id, family);
-  } catch (error) {
-    if (refused(error, "full")) return "The vans are full on that day. Please choose another one.";
-    if (refused(error, "duplicate"))
-      return "You have already sent this family for that day. It is in your list.";
-    throw error;
-  }
+  const { id } = await (how === "delivery" ? withVan(save) : save(collects));
+  await checkVisits(id, family);
 }
 
 /** Plans the parcel, or asks staff for a yes. The partner doesn't read why: others may have sent the family too. */
 async function checkVisits(id: string, { phone, day }: Pick<Family, "phone" | "day">) {
   const status = { in: [waiting, "To pack", "Packed", "Handed over"] } as const;
   const [visits, sameDay] = await Promise.all([
-    site.data.referrals.count({ where: { phone, status, day: { gte: halfYearBefore(day) } } }),
-    site.data.referrals.count({ where: { phone, status, day } }),
+    site.system.data.referrals.count({
+      where: { phone, status, day: { gte: halfYearBefore(day) } },
+    }),
+    site.system.data.referrals.count({ where: { phone, status, day } }),
   ]);
   const check = [
     visits > visitsPerHalfYear && `This is visit ${visits} in half a year.`,
@@ -76,11 +86,11 @@ async function checkVisits(id: string, { phone, day }: Pick<Family, "phone" | "d
     .filter((reason) => reason !== false)
     .join(" ");
   if (!check) {
-    await site.data.referrals.update(id, { status: "To pack" });
+    await site.system.data.referrals.update(id, { status: "To pack" });
     return;
   }
-  await site.data.referrals.update(id, { check });
-  await site.email.send({
+  await site.system.data.referrals.update(id, { check });
+  await site.system.email.send({
     to: "staff",
     subject: "A family needs your yes",
     text: `${check}\n\nIt waits for you on the first page of Studio. Choose "Yes, plan it" or "Cancel this parcel".`,
@@ -89,7 +99,7 @@ async function checkVisits(id: string, { phone, day }: Pick<Family, "phone" | "d
 }
 
 export async function listSent(partnerId: string) {
-  const sent = await site.data.referrals.all({
+  const sent = await site.system.data.referrals.all({
     where: { partnerId },
     orderBy: { day: "desc" },
     withPrivate: true,
@@ -105,8 +115,8 @@ export async function listSent(partnerId: string) {
 }
 
 export async function forgetFamilies() {
-  const old = site.data.referrals.all({
+  const old = site.system.data.referrals.all({
     where: { day: { lt: site.today({ days: -keepFamilyDays }) } },
   });
-  for await (const { id } of old) await site.data.referrals.delete(id, { forever: true });
+  for await (const { id } of old) await site.system.data.referrals.delete(id, { forever: true });
 }

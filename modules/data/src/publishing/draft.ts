@@ -2,20 +2,19 @@ import { isSameEverywhere } from "@repo/definition";
 import { SaidSchema } from "@repo/definition/schema";
 import { checkLocked, encode, refuseProblems, Stored, withHiddenAmounts } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, Refusal, type RuleBroken } from "@repo/module/runtime";
+import { Call, Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
-import type { Statement } from "effect/sql/Statement";
 
 import type { Row } from "../contract/index.ts";
 import { Seo } from "../reading/pages.ts";
 import { chooseLanguage } from "../reading/scope.ts";
-import { orRefuse, refuseIf } from "../refusals.ts";
 import { findCollection } from "../schema/collections.ts";
 import { type Collection, fieldsOf, isContent } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { type Part, saveAll } from "../writing/parts.ts";
 import { compareWithLive, isSameIn, Live } from "./changed.ts";
 import {
   addressesOfDraft,
@@ -108,23 +107,22 @@ export const findEntry = Effect.fnUntraced(function* ({ collection, id }: EntryN
   return entry ?? (yield* noEntry(collection));
 });
 
-/** Stops a batch if somebody else has changed the entry in the meantime. */
+/** Refuses if somebody else has changed the entry in the meantime. */
 export const unchanged = Effect.map(
-  Effect.all([refuseIf, Database]),
-  ([refuse]) =>
-    ({ collection, id }: EntryName, revision: string) =>
-      refuse(
-        new Refusal({
-          code: "condition",
-          message: "Somebody else has changed this entry in the meantime.",
-          fix: "Open it again to see their changes.",
-          says: forStaff.said("draft.changed"),
-          collection,
-        }),
-        `SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pakshi_entries
-          WHERE collection = ? AND id = ? AND revision = ? AND deleted_at IS NULL)`,
-        [collection, id, revision],
-      ),
+  Database,
+  ({ sql }) =>
+    ({ collection, id }: EntryName, revision: string): Part => ({
+      refusal: new Refusal({
+        code: "condition",
+        message: "Somebody else has changed this entry in the meantime.",
+        fix: "Open it again to see their changes.",
+        says: forStaff.said("draft.changed"),
+        collection,
+      }),
+      broken: sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pakshi_entries
+        WHERE collection = ${collection} AND id = ${id} AND revision = ${revision}
+          AND deleted_at IS NULL)`,
+    }),
 );
 
 export const emptyDraft: Draft = { shared: {}, languages: {}, seo: {} };
@@ -202,7 +200,7 @@ interface ToStore {
     | undefined;
 }
 
-/** The statements that replace some drafts, and the revision that those get. */
+/** What replaces some drafts, and the revision that those get. */
 export const draftsToStore = Effect.fnUntraced(function* (
   collection: Collection,
   drafts: readonly ToStore[],
@@ -245,37 +243,18 @@ export const draftsToStore = Effect.fnUntraced(function* (
       ...use,
     ];
   });
-  const statements = yield* Effect.forEach(drafts, save);
-  return { revision: next, statements: statements.flat() };
+  const parts = yield* Effect.forEach(drafts, save);
+  return { revision: next, parts: parts.flat() };
 });
-
-/** What a batch with new drafts was refused for. */
-export const orSavedBefore =
-  ({ name }: Collection) =>
-  (broken: RuleBroken) =>
-    broken.kind === "unique"
-      ? Effect.fail(
-          new Refusal({
-            code: "duplicate",
-            message: `${name} has an entry with this ID already.`,
-            says: forStaff.said("savedBefore"),
-            collection: name,
-            fields: ["id"],
-          }),
-        )
-      : orRefuse(broken);
 
 /** Replaces some drafts, all or none. */
 export const storeDrafts = Effect.fnUntraced(function* (
   collection: Collection,
   drafts: readonly ToStore[],
   /** What else has to happen, or nothing does. */
-  also: readonly Statement<object>[] = [],
+  also: readonly Part[] = [],
 ) {
-  const { batch } = yield* Database;
-  const { revision, statements } = yield* draftsToStore(collection, drafts);
-  yield* batch([...statements, ...also]).pipe(
-    Effect.catchTag("RuleBroken", orSavedBefore(collection)),
-  );
+  const { revision, parts } = yield* draftsToStore(collection, drafts);
+  yield* saveAll([...parts, ...also]);
   return { revision };
 });

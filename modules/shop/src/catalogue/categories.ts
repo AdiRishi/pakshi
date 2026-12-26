@@ -1,7 +1,8 @@
-import { chooseLanguage, Published } from "@repo/data";
-import type { Row } from "@repo/data/contract";
+import { chooseLanguage } from "@repo/data";
+import { published, type Row } from "@repo/data/contract";
 import { categoriesCollection } from "@repo/definition";
 import { textOf } from "@repo/fields";
+import { ask } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -15,19 +16,24 @@ const read = Schema.decodeUnknownEffect(
 );
 export const presentCategory = (row: Row): Effect.Effect<Category> => Effect.orDie(read(row));
 
+const readPage = (language: string | null, cursor: string | null) =>
+  ask(published, "list", {
+    collection: categoriesCollection,
+    language,
+    limit: mostAtOnce,
+    cursor,
+    isAll: true,
+  });
+
 /** A shop has a few, so a menu gets all of them. */
 export const listCategories = Effect.fn("shop.categories")(function* ({
   language,
 }: ShopInput<"shop.categories">) {
   yield* shopOfSite;
-  const published = yield* Published;
   const rows: Row[] = [];
   let cursor: string | null = null;
   do {
-    const page: Effect.Success<ReturnType<typeof published.list>> = yield* published.list(
-      categoriesCollection,
-      { language, limit: mostAtOnce, cursor, page: null, total: false, isAll: true },
-    );
+    const page: Effect.Success<ReturnType<typeof readPage>> = yield* readPage(language, cursor);
     rows.push(...page.items);
     cursor = page.nextCursor;
   } while (cursor !== null);
@@ -39,6 +45,10 @@ export const listCategories = Effect.fn("shop.categories")(function* ({
 
 /** The ID of a category, by its slug in a language. */
 export const findCategory = Effect.fnUntraced(function* (slug: string, language: string) {
-  const row = yield* (yield* Published).find(categoriesCollection, { key: { slug } }, language);
+  const row = yield* ask(published, "find", {
+    collection: categoriesCollection,
+    by: { key: { slug } },
+    language,
+  });
   return row && textOf(row["id"]);
 });

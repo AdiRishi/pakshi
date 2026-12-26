@@ -27,6 +27,7 @@ export { answerBroken, requestIdOf } from "./log/request-id.ts";
 export { guarded } from "./log/tracer.ts";
 export { beginWork, finishWork, ShowsWholeErrors, type Work } from "./log/work.ts";
 export type { JobMessage } from "./jobs/jobs.ts";
+export { isForSite } from "./operations/operation.ts";
 export type { Runnable, RunnableOperation } from "./operations/run.ts";
 export { forReader } from "./refusal.ts";
 export { keepReleases, StoredDefinition } from "./releases.ts";

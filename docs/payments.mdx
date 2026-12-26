@@ -112,8 +112,8 @@ import { site } from "../site";
 
 site.on("payment.paid", async ({ created }) => {
   for (const { classId, email, link } of created.bookings) {
-    const cookery = await site.data.classes.get({ id: classId });
-    await site.email.send({
+    const cookery = await site.system.data.classes.get({ id: classId });
+    await site.system.email.send({
       to: email,
       subject: `See you at ${cookery?.title ?? "your class"}`,
       text: `See or cancel your booking here: ${link.url}`,
@@ -133,7 +133,7 @@ On the page, call `bookClass` through [`useServerFn`](./pages.mdx#rules-that-cos
 | A booking, a ticket, an entry in a list | `creates: { bookings: { ... } }` |
 | Access to a course or a film | `opens: { courses: course.id }`, and `until` if it ends |
 | Something that renews | [`every: "month"`](./subscriptions.mdx) |
-| A bill for a record that exists | `for: { bookings: booking.id }` and `once: "rest"` |
+| A bill for a record that exists | `for: { bookings: booking.id }` and `once: "rest"`, as in [A deposit now, the rest later](#a-deposit-now-the-rest-later) |
 | Nothing, for a donation | only `title`, `amount` and `returnTo`, as below |
 | Goods from a basket | [the shop](./shop.mdx) |
 
@@ -178,28 +178,28 @@ Pakshi's page asks for the email address. `metadata` comes back in every event a
 
 ## A waiting list
 
-People join it with `site.data.waiting.create`. When somebody cancels, tell the first one:
+People join it with `site.system.data.waiting.create`. When somebody cancels, tell the first one:
 
 ```ts title="src/handlers/waiting.ts"
 import { site } from "../site";
 
 site.on("payment.refunded", async ({ removed }) => {
   for (const { classId } of removed.bookings) {
-    const { items } = await site.data.waiting.list({
+    const { items } = await site.system.data.waiting.list({
       where: { classId, told: false },
       orderBy: { createdAt: "asc" },
       limit: 1,
     });
-    const cookery = await site.data.classes.get({ id: classId });
+    const cookery = await site.system.data.classes.get({ id: classId });
     for (const { id, email } of items) {
       if (!cookery) continue;
-      await site.email.send({
+      await site.system.email.send({
         to: email,
         subject: `A place is free in ${cookery.title}`,
         text: `Whoever books first gets it: ${cookery.url}`,
         once: `waiting:${id}`,
       });
-      await site.data.waiting.update(id, { told: true });
+      await site.system.data.waiting.update(id, { told: true });
     }
   }
 });
@@ -211,9 +211,9 @@ The deposit `creates` the record. The rest is a bill `for` it. Its `url` works i
 
 ```ts
 async function askForTheRest(bookingId: string) {
-  const found = await site.data.bookings.get({ id: bookingId });
+  const found = await site.system.data.bookings.get({ id: bookingId });
   if (!found) return;
-  const { url } = await site.payments.start({
+  const { url } = await site.system.payments.start({
     title: "The rest for your class",
     amount: money(30, "GBP"),
     for: { bookings: found.id },
@@ -221,11 +221,36 @@ async function askForTheRest(bookingId: string) {
     buyer: { email: found.email },
     returnTo: "/paid",
   });
-  await site.email.send({ to: found.email, subject: "The rest", text: `Please pay here: ${url}` });
+  await site.system.email.send({ to: found.email, subject: "The rest", text: `Please pay here: ${url}` });
 }
 ```
 
 `once` is the name of the bill within the record. For bills that can come again, such as repairs, give each its own name, such as the date or `crypto.randomUUID()`. `payments.list({ bookings: id })` shows what was paid for a record, and `payments.bills({ bookings: id })` what is still open. In `payment.paid`, `payment.for` and `payment.once` say which bill it was.
+
+**Anybody can pay at the `url`,** such as a grandmother who pays the rest for a child. So send her the `url`, or give the child a button that copies it. Starting it again, as somebody else, gives the same `url` and changes nothing about the buyer. Who that is depends on what you pass:
+
+- **With an email in `buyer`, or an account, the bill is theirs,** whoever pays. The receipt and the invoice go to them, and the grandmother can't give the money back. Once they sign in with that email, `site.payments` has it for them.
+- **With neither, the buyer is whoever pays it.** The page asks them for an email. If several people open the `url`, the one whose money arrived counts.
+- **A new plan belongs to whoever pays the first time,** unless an account started it. It's their card, so they have to be able to stop it. Whoever pays a later month for somebody else pays that one month. The page says so, their card isn't kept, and the owner of the plan gets a link for the next one. An owner who opens the link on another device can sign in there first, and then their card is kept.
+
+In a page, `site.payments.start` takes a record only from its owner, so it needs `owned: true`. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and then start the bill as the business, as `askForTheRest` does. Whoever pays finds the payment with `site.payments.get`, so your thank-you page works for them. If the bill is somebody else's, they get its title, amount, status and date, and `buyer` is `null`.
+
+```ts
+/** For the button on the page that the link opens. */
+async function payTheRest(token: string) {
+  const found = await site.data.bookings.get({ link: token });
+  if (!found) return null;
+  const { url } = await site.system.payments.start({
+    title: "The rest for your class",
+    amount: money(30, "GBP"),
+    for: { bookings: found.id },
+    once: "rest",
+    buyer: { email: found.email },
+    returnTo: "/paid",
+  });
+  return url;
+}
+```
 
 ## Cash, bank transfers and other bills
 
@@ -234,7 +259,7 @@ Staff do these in Studio under Payments, and you write no code for them:
 - **They say that something is paid** if they have the money already, in cash or by bank transfer. It works for each open payment: a booking that somebody has started, a bill, or the next month of a membership. Your site gets the same `payment.paid`, and the buyer the same receipt.
 - **They ask somebody for a payment** for anything that the site doesn't sell. Pakshi emails the link, or staff send it themselves. Such a bill stays open until it is paid or staff take it back.
 - **They say that it was a mistake** if the money never came, for example because somebody else paid. The payment stays in the books with the same amount taken off, and staff choose what is true now:
-  - **They still have to pay.** A new bill for the same thing takes the place of the old one, and the old link leads to it. A booking keeps its place, and an order waits up to 30 days for its payment. What `opens` had opened is closed until they pay. A membership whose month is owed ends after seven days without payment.
+  - **They still have to pay.** A new bill for the same thing takes the place of the old one, and the old link leads to it. A booking and an order wait up to 30 days for their payment, and then go. A booking for which other money came stays. What `opens` had opened is closed until they pay. A membership whose month is owed ends after seven days without payment.
   - **Cancel what they bought too.** It goes as with a refund of all of the money.
 
   Your site gets `payment.refunded` in both cases, and `removed` has the records only if they were cancelled. The buyer gets an email that says it was a mistake.
@@ -246,16 +271,16 @@ The first payment of a membership can need an answer of the buyer, for example a
 ```ts
 const pounds = (amount: number) => money(amount, "GBP");
 
-/** Cancels the booking and gives back all that was paid for it. The places are free at once. */
-const cancel = (id: string) => site.payments.refund({ bookings: id });
+/** Cancels the booking and gives back all that was paid for it. The places are free at once. Check who asks first. */
+const cancel = (id: string) => site.system.payments.refund({ bookings: id });
 
 /** Cancels it and gives back ten pounds. */
 const cancelLate = (id: string) =>
-  site.payments.refund({ bookings: id }, { amount: pounds(10), keep: false });
+  site.system.payments.refund({ bookings: id }, { amount: pounds(10), keep: false });
 
 /** Gives back ten pounds, and they still come. */
 const sorry = (id: string) =>
-  site.payments.refund({ bookings: id }, { amount: pounds(10), keep: true, once: "sorry" });
+  site.system.payments.refund({ bookings: id }, { amount: pounds(10), keep: true, once: "sorry" });
 ```
 
 `refund(payment.id)` gives back one payment, deletes the records that it created, and ends the access that it gave. That also works for a payment of zero, such as a free place: no money moves, and the place is free again. To cancel and keep the money, `delete` the record. Staff can refund in Studio too, so a site needs no refund page of its own. In a button, only [staff who may give money back](./studio.mdx#who-may-press-a-button) get through this line.
@@ -299,7 +324,7 @@ Cloudflare's browser makes the PDFs. A Workers Paid plan includes 10 hours of it
 
 ## What came in
 
-Staff see each payment in Studio, and download a file for the bookkeeper there. For numbers of your own, `site.payments.all({ from, until })` brings every payment that arrived in a time, oldest first, with renewals:
+Staff see each payment in Studio, and download a file for the bookkeeper there. For numbers of your own, `site.system.payments.all({ from, until })` brings every payment that arrived in a time, oldest first, with renewals:
 
 ```ts title="src/handlers/money.ts"
 import { field, money, type Money } from "pakshi";
@@ -325,7 +350,7 @@ site.report("months", {
       months.set(name, row);
       return row;
     };
-    for await (const { amount, paidAt, refunds } of site.payments.all()) {
+    for await (const { amount, paidAt, refunds } of site.system.payments.all()) {
       const row = rowOf(paidAt);
       row.arrived = money.add(row.arrived, amount);
       for (const { amount: back, at } of refunds) {
@@ -368,11 +393,11 @@ const school = defineSite({
   },
 });
 
-await school.data.courses.create({
+await school.system.data.courses.create({
   name: "Raga",
   price: { GBP: money(49, "GBP"), INR: money(4999, "INR") },
 });
-const [cheapest] = await school.data.courses.all({
+const [cheapest] = await school.system.data.courses.all({
   currency: "INR",
   orderBy: { price: "asc" },
 });
@@ -419,8 +444,8 @@ const currencyOfVisitor = () => (getRequestHeader("cf-ipcountry") === "IN" ? "IN
 - **Read the price on the server.** Take it from the entry or work it out there, never from what the browser sends.
 - **Show `price.text`.** `price.minorUnits` is in pence or paise. Calculate with `money.add`, `money.subtract` and `money.times(price, 0.25)`.
 - **`payment.paid` also comes for renewals,** with `payment.renewal: true` and nothing in `created`. Shop orders send `order.paid` instead.
-- **Somebody who is signed in finds only what their account paid.** `get` finds what a guest paid in the same browser, until somebody signs in there. What a guest paid moves to their account when they sign in with the same email address.
-- **Refund and list don't check who asks.** Look first whether this visitor may do it, as with a [private link](./records.mdx#give-somebody-without-an-account-a-link) or `mine`.
+- **Somebody who is signed in finds only what their account bought or paid.** `get` finds what a guest paid in the same browser, until somebody signs in there. What a guest bought moves to their account when they sign in with the same email address.
+- **In a page, `site.payments` is about the visitor.** `refund` gives back only what they bought, and cancels only their own record, or one without an owner that they bought. Anything else is `not_found`, also a bill that they paid for somebody else. `list` and `bills` show everything about a record of their own, and of any other only what they bought or started. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and go on with `site.system.payments`.
 - **With an amount of zero,** `creates` still checks the limit and saves at once, and `payment.paid` is sent.
 - **Don't put a private link in `returnTo`.** Anyone who has the `url` ends up there. Email the link instead.
 
