@@ -12,11 +12,23 @@ export type Accounts = NonNullable<Site["accounts"]>;
 /** What Pakshi keeps about everybody. `language` has a control of its own, which names it. */
 export function useAbout(hasEmail = true): Fields {
   const text = useWords(words);
-  const optional = true;
+  const required = useSite().accounts?.required ?? [];
   return {
-    name: { kind: "text", label: text.name, optional, maxLength: 200 },
-    ...(hasEmail && { email: { kind: "text", format: "email", label: text.email, optional } }),
-    phone: { kind: "text", format: "phone", label: text.phone, optional },
+    name: {
+      kind: "text",
+      label: text.name,
+      optional: !required.includes("name"),
+      maxLength: 200,
+    },
+    ...(hasEmail && {
+      email: { kind: "text", format: "email", label: text.email, optional: true },
+    }),
+    phone: {
+      kind: "text",
+      format: "phone",
+      label: text.phone,
+      optional: !required.includes("phone"),
+    },
   };
 }
 

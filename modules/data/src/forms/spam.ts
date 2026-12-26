@@ -1,10 +1,11 @@
-import { formInputs } from "@repo/definition/wire";
-import { Call, Limits, networkOf } from "@repo/module/runtime";
+import { formInputs, leastTimeOpen } from "@repo/definition/wire";
+import { Call, Limits, networkOf, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-/** Nobody reads and fills in a form in less. */
-const leastMilliseconds = 2000;
+import type { DataInput } from "../contract/index.ts";
+import { forVisitors } from "../texts/index.ts";
+
 const minutesOfDay = 24 * 60;
 
 /** Another website can make a browser send a form, but it can't change where that comes from. */
@@ -13,16 +14,32 @@ const isFromElsewhere = ({ headers, url }: Request) => {
   return origin !== null && origin !== "null" && origin !== new URL(url).origin;
 };
 
-/**
- * Milliseconds between opening the page and sending the form. A browser without JavaScript sends the
- * time at which the server made the page, and a program that skips the page has neither.
- */
-function waited(form: FormData, now: number) {
-  const measured = form.get(formInputs.waited);
-  if (measured !== null) return Number(measured);
-  const opened = Number(form.get(formInputs.opened) ?? NaN);
-  return now - opened;
+/** What a page adds to a form, to tell a person from a program. */
+interface Signs {
+  /** Whether something is in the input that people don't see. A program fills in whatever it finds. */
+  readonly isTrapped: boolean;
+  /** Milliseconds that the page was open. Only a browser with JavaScript says it. */
+  readonly waited: number | null;
+  /** When the server made the page, for a browser without JavaScript. */
+  readonly opened: number | null;
 }
+
+const numberIn = (form: FormData, name: string) => {
+  const written = form.get(name);
+  return written === null ? null : Number(written);
+};
+const signsIn = (form: FormData): Signs => ({
+  isTrapped: Boolean(form.get(formInputs.trap)),
+  waited: numberIn(form, formInputs.waited),
+  opened: numberIn(form, formInputs.opened),
+});
+
+/** A program that skips the page knows neither time. */
+const judge = ({ isTrapped, waited, opened }: Signs, now: number) => {
+  if (isTrapped) return "trap";
+  const time = waited ?? (opened === null ? 0 : now - opened);
+  return time >= leastTimeOpen ? null : "tooFast";
+};
 
 /**
  * Finds out whether a program sends this. It never pretends that something was sent, because a
@@ -33,18 +50,38 @@ export const findSpam = Effect.fnUntraced(function* (
   form: FormData,
 ): Effect.fn.Return<"elsewhere" | "trap" | "tooFast" | null, never, Call> {
   if (isFromElsewhere(request)) return "elsewhere";
-  // People don't see this input. A program fills in whatever it finds.
-  if (form.get(formInputs.trap)) return "trap";
-  const time = waited(form, yield* Clock.currentTimeMillis);
-  return time >= leastMilliseconds ? null : "tooFast";
+  return judge(signsIn(form), yield* Clock.currentTimeMillis);
 });
 
 /** A whole school can be behind one address, so this only stops what no group of people does. */
-export const mayStillSend = Effect.fnUntraced(function* (form: string) {
+export const mayStillSend = Effect.fnUntraced(function* (form: string, inTenMinutes = 20) {
   const { visitor } = yield* Call;
   const network = networkOf(visitor?.address ?? null);
   return yield* (yield* Limits).take([
-    { name: ["form", form, network], most: 20, minutes: 10 },
-    { name: ["form", form, network, "day"], most: 200, minutes: minutesOfDay },
+    { name: ["form", form, network], most: inTenMinutes, minutes: 10 },
+    { name: ["form", form, network, "day"], most: inTenMinutes * 10, minutes: minutesOfDay },
   ]);
+});
+
+/** A class signs in at once, and people press twice, so an action may be used more often than a form. */
+const mostOfAction = 60;
+
+/** The same for a form of the site that runs an action. TanStack Start knows where it comes from. */
+export const checkSender = Effect.fn("forms.check_sender")(function* ({
+  action,
+  ...signs
+}: DataInput<"forms.check_sender">) {
+  const reason = judge(signs, yield* Clock.currentTimeMillis);
+  if (reason)
+    return yield* new Refusal({
+      code: "invalid",
+      message: "This looks as if a program had filled in the form.",
+      says: forVisitors.said(`form.${reason}`),
+    });
+  if (yield* mayStillSend(action, mostOfAction)) return null;
+  return yield* new Refusal({
+    code: "too_many",
+    message: "This form was sent too often from one network.",
+    says: forVisitors.said("form.tooOften"),
+  });
 });

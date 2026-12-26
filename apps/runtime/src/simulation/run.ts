@@ -1,5 +1,5 @@
 import { takeJobs, type Taken } from "@repo/kernel";
-import { Database } from "@repo/module/runtime";
+import { Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -29,6 +29,45 @@ const drain = Effect.gen(function* () {
 
 /** What a deployed site does whenever something is due. */
 export const settle = atSimulatedTime(Effect.andThen(startSchedules, drain));
+
+const ofSite = "site.";
+const readNames = rowsOf(Schema.Struct({ name: Schema.String }));
+const readRuns = rowsOf(
+  Schema.Struct({ isOver: Schema.BooleanFromBit, error: Schema.NullOr(Schema.String) }),
+);
+
+/** Runs a job of the site without waiting for its time, and says why it failed, or `null`. */
+export const runJobNow = Effect.fn("runJobNow")(function* (name: string) {
+  const { sql } = yield* Database;
+  // After a change of the site, its jobs are only listed once somebody has looked for what is due.
+  yield* atSimulatedTime(startSchedules);
+  const now = yield* atSimulatedTime(Clock.currentTimeMillis);
+  const schedule = ofSite + name;
+  const due = yield* sql`UPDATE pakshi_schedules SET next_at = ${now}
+    WHERE name = ${schedule} RETURNING name`;
+  if (!due.length) {
+    const all = yield* readNames(
+      sql`SELECT name FROM pakshi_schedules WHERE name LIKE ${`${ofSite}%`} ORDER BY name`,
+    );
+    const names = all.map((one) => one.name.slice(ofSite.length)).join(", ");
+    return yield* new Refusal({
+      code: "not_found",
+      message: `The site has no job "${name}".`,
+      fix: names ? `It has ${names}.` : "Write one with site.job in src/handlers.",
+    });
+  }
+  yield* settle;
+  const id = `site.run:${schedule}@${now}`;
+  const look = readRuns(sql`SELECT
+    NOT EXISTS (SELECT 1 FROM pakshi_jobs WHERE id = ${id} AND is_running = 1) AS isOver,
+    (SELECT error FROM pakshi_jobs_failed WHERE id = ${id}) AS error`);
+  // The development server starts what is due as well, and can be the first.
+  for (;;) {
+    const [run] = yield* look;
+    if (run?.isOver !== false) return run?.error ?? null;
+    yield* Effect.sleep("100 millis");
+  }
+});
 
 const Due = Schema.Struct({ at: Schema.NullOr(Schema.Int) });
 

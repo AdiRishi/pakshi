@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 291 mistakes.
-- 170 answer with a sentence of Pakshi's in the first line.
+- 293 mistakes.
+- 172 answer with a sentence of Pakshi's in the first line.
 - 9 have the sentence in a later line.
 - 112 are TypeScript's own message.
 
@@ -1601,14 +1601,14 @@ records({ fields: request, todo: { status: "Needs a yes" }, staff: "hidden" });
 Type '{ status: "Needs a yes"; }' is not assignable to type 'Where<NoInfer<{ status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "edit">; }>> & {} & Problem<"staff: \"hidden\" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.">'.
 ```
 
-## 164. Something waits in a form, where every new entry does
+## 164. What a visitor sent waits for staff, who can't change it
 
 ```ts
 form({ fields: request, todo: { status: "Needs a yes" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'todo' does not exist in type '{ label?: string | undefined; fields: FieldsOf$2<"form", { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "ed…'.
+Type '"Needs a yes"' is not assignable to type '(Test<"Needs a yes" | "Yes"> & Problem<"A visitor sends status, and staff can't change that, so it would wait for ever. Name a field with visitor: \"hidden\".">…'.
 ```
 
 ## 166. A language that the site doesn't have
@@ -1905,6 +1905,16 @@ needs: "bookkeeper",
 Type '"bookkeeper"' is not assignable to type '"bookkeeper" & Problem<"\"bookkeeper\" isn't a permission of this site. A permission is \"<collection or part>.<verb>\", as in \"bookings.edit\" or \"payments.read\". \"any staff\" is for everybody in Studio.">'.
 ```
 
+## 356. A field for staff in a form, with nothing in it when the form is sent
+
+```ts
+form({ fields: { message: field.text(), answeredAt: field.datetime({ visitor: "hidden" }) } });
+```
+
+```text
+Property '"Nothing is in answeredAt when the form is sent. Give it a default, or optional: true."' is missing in type 'Field<"datetime", Date, Date, false, false, false, "edit", "hidden">' but required in type 'Problem<"Nothing is in answeredAt when the form is sent. Give it a default, or optional: true.">'.
+```
+
 ## 196. A capacity beside a status, without saying which records take a place
 
 ```ts
@@ -1942,7 +1952,7 @@ records({ fields: { note: field.text({ optional: true, visitor: "read" }) } });
 ```
 
 ```text
-Property '"visitor belongs to a field of accounts. Remove it from note: owned says whose a record is, and staff what staff may do."' is missing in type 'Field<"text", string, string, true, false, false, "edit", "read"> & InLanguages<false, never>' but required in type 'Problem<"visitor belongs to a field of accounts. Remove it from note: owned says whose a record is, and staff what staff may do.">'.
+Property '"visitor belongs to a field of accounts or of a form. Remove it from note: owned says whose a record is, and staff what staff may do."' is missing in type 'Field<"text", string, string, true, false, false, "edit", "read"> & InLanguages<false, never>' but required in type 'Problem<"visitor belongs to a field of accounts or of a form. Remove it from note: owned says whose a record is, and staff what staff may do.">'.
 ```
 
 ## 200. A value that staff would lose with the list around it
@@ -2942,6 +2952,16 @@ events: { "Workshop.moved": { id: field.text() } },
 
 ```text
 Object literal may only specify known properties, and 'id' does not exist in type 'Problem<"Start \"Workshop.moved\" with a small letter.">'.
+```
+
+## 357. An account without the name that the site requires
+
+```ts
+await orchestra.system.accounts.add({ email: "ada@example.com" });
+```
+
+```text
+Argument of type '{ email: string; }' is not assignable to parameter of type '{ readonly email: string; } & Given<{ name: "x"; timeZone: "Europe/London"; languages: readonly ["en"]; email: { readonly from: "x@example.com"; }; accounts: { …'.
 ```
 
 ## 360. Reviews that nobody could approve

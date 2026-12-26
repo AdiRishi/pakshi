@@ -1,4 +1,9 @@
-import type { CollectionDefinition, FieldDefinition, SiteDefinition } from "@repo/definition";
+import {
+  type CollectionDefinition,
+  type FieldDefinition,
+  sentByVisitors,
+  type SiteDefinition,
+} from "@repo/definition";
 import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -6,7 +11,13 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
-import { collectionOf, openCollection, type Collection, type ShownCollection } from "./layout.ts";
+import {
+  collectionOf,
+  fieldsOf,
+  openCollection,
+  type Collection,
+  type ShownCollection,
+} from "./layout.ts";
 
 export type SiteCollections = ReadonlyMap<string, Collection>;
 export type ShownCollections = ReadonlyMap<string, ShownCollection>;
@@ -55,14 +66,27 @@ export const openCollections = (
 export const isForStaff = (one: FieldDefinition | CollectionDefinition) =>
   !("staff" in one && one.staff === "hidden");
 
+/** Staff read what a visitor sent, and change nothing in it. */
+const onlyRead = (field: FieldDefinition): FieldDefinition =>
+  field.kind === "slug" || field.kind === "privateLink" ? field : { ...field, staff: "read" };
+
 /** A collection as Studio may know it: without the fields that the site hides from staff. */
-function withoutHidden(collection: Collection): ShownCollection {
-  const { definition, fields } = collection;
-  const shown = Object.entries(definition.fields).filter(([, field]) => isForStaff(field));
+function forStaffOf(collection: Collection): ShownCollection {
+  const { definition } = collection;
+  const sent = definition.made === "form" ? sentByVisitors(fieldsOf(definition)) : {};
+  const fields = [...collection.fields.values()].flatMap((stored) => {
+    const { name, field } = stored;
+    if (!isForStaff(field)) return [];
+    return [{ ...stored, field: Object.hasOwn(sent, name) ? onlyRead(field) : field }];
+  });
+  const own = fields.filter(({ name }) => Object.hasOwn(definition.fields, name));
   return {
     ...collection,
-    definition: { ...definition, fields: Object.fromEntries(shown) },
-    fields: new Map([...fields].filter(([, { field }]) => isForStaff(field))),
+    definition: {
+      ...definition,
+      fields: Object.fromEntries(own.map(({ name, field }) => [name, field])),
+    },
+    fields: new Map(fields.map((stored) => [stored.name, stored])),
     isShown: true,
   };
 }
@@ -116,7 +140,7 @@ export class Collections extends Context.Service<
           if (opened) return opened;
           const collections = new Map(
             [...(yield* all)].flatMap(([name, collection]) =>
-              isForStaff(collection.definition) ? [[name, withoutHidden(collection)]] : [],
+              isForStaff(collection.definition) ? [[name, forStaffOf(collection)]] : [],
             ),
           );
           shown.set(release.number, collections);

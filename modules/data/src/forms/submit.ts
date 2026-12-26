@@ -1,4 +1,4 @@
-import type { Fields } from "@repo/definition";
+import { type Fields, sentByVisitors } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { refuseProblems, textIn } from "@repo/fields";
 import { Call, Refusal, type Problem as RefusedInput } from "@repo/module/runtime";
@@ -39,9 +39,10 @@ export const submit = Effect.fn("forms.submit")(function* (
   const { name, definition } = collection;
   const call = yield* Call;
   const { timeZone } = call.release.definition;
-  const { values, files } = readForm(form, definition.fields, timeZone);
+  const fields = sentByVisitors(definition.fields);
+  const { values, files } = readForm(form, fields, timeZone);
   const { answers, problems, names } = yield* readAnswers(form, questions);
-  const wrong = [...unknownInputs(form, [...inputsFor(definition.fields), ...names]), ...problems];
+  const wrong = [...unknownInputs(form, [...inputsFor(fields), ...names]), ...problems];
   const id = crypto.randomUUID();
   const all = definition.staffQuestions ? { ...values, answers } : values;
 
@@ -52,6 +53,7 @@ export const submit = Effect.fn("forms.submit")(function* (
     yield* write(
       { changes: [{ change: "create", collection: name, id, values: all }] },
       Effect.all(replies),
+      { checkIn: language },
     ).pipe(withFiles);
     return;
   }

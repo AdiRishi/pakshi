@@ -1,4 +1,9 @@
-import type { CollectionDefinition, FieldDefinition, Fields } from "@repo/definition";
+import {
+  type CollectionDefinition,
+  type FieldDefinition,
+  type Fields,
+  sentByVisitors,
+} from "@repo/definition";
 import { holdsMany, keyOf, nameFromSql, nameInSql } from "@repo/fields";
 
 import { identifier, literal } from "./text.ts";
@@ -116,6 +121,17 @@ export interface Collection {
   readonly approved?: Collection;
   /** For a read: this is what staff have approved, and here are the latest versions. */
   readonly latest?: Collection;
+}
+
+/**
+ * The fields that say what an entry is, for its title, an answer to it and whatever quotes it. What the
+ * business notes beside the answer of a visitor isn't among them.
+ */
+export function describingFields({ definition, fields }: Collection): readonly StoredField[] {
+  const all = [...fields.values()];
+  if (definition.made !== "form") return all;
+  const sent = sentByVisitors(definition.fields);
+  return all.filter(({ name }) => Object.hasOwn(sent, name));
 }
 
 /**

@@ -109,9 +109,10 @@ it("opens a course when it is paid, and closes it after a refund", async () => {
 
 | Call | What it does |
 | --- | --- |
-| `local.visitor()` | Somebody on the website. With `{ email }` they are signed in. A second argument gives the headers of their requests, as in `local.visitor({ email }, { headers: { "cf-ipcountry": "IN" } })` for somebody in India, or `{ headers: { "accept-language": "fr" } }` for somebody who reads French. |
+| `local.visitor()` | Somebody on the website, whose browser keeps its cookies. With `{ email }` they are signed in. A second argument gives the headers of their requests, as in `local.visitor({ email }, { headers: { "cf-ipcountry": "IN" } })` for somebody in India, or `{ headers: { "accept-language": "fr" } }` for somebody who reads French. |
 | `visitor.run(() => ...)` | Runs your server code as this visitor |
-| `visitor.fetch("/courses/raag-yaman")` | Opens a page, and returns its `Response` |
+| `visitor.fetch("/courses/raag-yaman")` | Opens a page, and returns its `Response`. It doesn't follow a redirect. It also takes a whole address of the site, such as the `url` of a private file. |
+| `local.addPerson({ name, phone })` | Adds a person as staff do in Studio, also without an email address. It returns their `id`, which is the `accountId` of their records. |
 | `local.publish(collection, values)` | Publishes an entry as staff would, and returns its `id`. A site with several languages needs `{ language }` as well. |
 | `local.publish(collection, changes, { id, language })` | Changes an entry that is there and publishes it, such as its translation |
 | `local.approve(collection, id)` | Approves a record in a collection with [`moderated`](./records.mdx#records-that-staff-approve), as staff do |
@@ -203,6 +204,7 @@ To publish sections or a list in a second language, write all its items again in
 - **Test queries and actions as a visitor.** They run in a test as they do for a page, with the check of the input and the sign-in. Look at `ok`, and then at `value` and `go`, or at `code` and `message`. A fault in your code is thrown, so you see the error itself.
 - **A test file has one site, and its tests share it.** Use other days and other people in each test, or start another site in another file.
 - **`site` only works inside `visitor.run`,** because it needs to know who is asking.
+- **To begin with records that staff made, use `site.system`,** as in `asha.run(() => site.system.data.lessons.create({ accountId: ravi.accountId, day: "2027-03-02" }))`. It acts for the business, whoever the visitor is.
 - **Code that uses `new Date()` doesn't notice `advance`.** Use `site.now()` and `site.today()`.
 - **Test what would cost the owner money or trust:** a limit when two people book at once, who may open something, what a refund does, and that a reminder is sent once. Don't test that a page has a heading.
 - **`advance` takes about ten seconds for a year.** Give a test about a yearly membership more time, as in `it("...", run, 60_000)`, or start the site on a later day.

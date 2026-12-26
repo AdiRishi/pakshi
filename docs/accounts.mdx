@@ -325,7 +325,7 @@ async function listParcels() {
 }
 ```
 
-The parcels belong to the partner, so they stay when one of its people deletes their account. A reference needs `visitor: "read"` or `"hidden"`, because visitors must not choose it. `foodBank.accounts.all({ where: { partnerId } })` finds the people of a partner.
+The parcels belong to the partner, so they stay when one of its people deletes their account. A reference needs `visitor: "read"` or `"hidden"`, because visitors must not choose it. A partner to whom somebody still belongs can't be deleted. If its people should stay without one, add `whenDeleted: "clear"` to `partnerId`. `foodBank.accounts.all({ where: { partnerId } })` finds the people of a partner.
 
 ## Helpers who may see only a part
 
@@ -416,7 +416,7 @@ A block is about one account. As long as it holds, nobody can make a new account
 - **Only the person can change an email address that they have signed in with,** because whoever reads that inbox can sign in. They do it at `/pakshi/account`, if people sign in with a code by email. The new address counts once they have typed a code that went there. All their other sessions end then, they sign in with Google again, and the old address gets an email about it. Emails about their orders, payments and subscriptions go to the new one, also about what they bought with the old address without signing in. The links in earlier emails stop working: those to a subscription or an open bill, and each `field.privateLink` in a record that belongs to them. A private link in a record without an owner, such as a ticket that only has an email address, goes on working, because Pakshi can't know whose it is.
 - **Staff can give somebody another address too,** for example when a mailbox is lost. They need a role that shows everything that the account opens, and a code from their authenticator app. Both addresses get an email, and the history of the person says who did it.
 - **Keep the ID of an account, and not its address.** Your code hears nothing when an address changes. If you copy addresses to another service, such as one for newsletters, compare them now and then with `site.system.accounts.all()`.
-- **Don't make a field for the phone number or the language.** Every person has both already, and Studio finds people by a part of their number. Neither can be required.
+- **Don't make a field for the name, the phone number or the language.** Every person has all three already, and Studio finds people by them. With `required: ["name", "phone"]` in `accounts`, everybody has to give those two: the sign-in page asks for them, and `site.system.accounts.add` needs them. The language can't be required. Decide it early, because a deployment stops while an account has no value for what you require.
 - **A passkey signs somebody in without a code,** with the fingerprint, the face or the PIN of their phone or computer. The blocks [`sign-in` and `account`](./blocks.mdx#signing-in-and-the-account) have the buttons for it. Pakshi's own pages have none.
   - The code by email always works too, so nobody is locked out without their phone.
   - Whoever adds one has to have signed in within the last ten minutes, and gets an email about it.

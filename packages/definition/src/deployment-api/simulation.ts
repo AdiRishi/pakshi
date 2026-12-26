@@ -41,6 +41,11 @@ const simulation = HttpApiGroup.make("simulation")
     HttpApiEndpoint.get("next", "/next", { success: NextDue }),
     /** Runs the jobs that are due. */
     HttpApiEndpoint.post("settle", "/settle"),
+    /** Runs one of the site's own jobs now, and says why it failed. `null` if it didn't. */
+    HttpApiEndpoint.post("runJob", "/run-job", {
+      payload: Schema.Struct({ name: Schema.String }),
+      success: Schema.Struct({ failed: Schema.NullOr(Schema.String) }),
+    }),
     /** Sets the clock, and runs nothing. */
     HttpApiEndpoint.post("start", "/start", { payload: Moment }),
     /** Moves the clock there in one step and runs what is due then. */

@@ -7,7 +7,7 @@ import type { SiteCall as ModulesCall } from "@repo/modules/contracts";
 import { decode, type Decoded } from "../data/decode.ts";
 import { RefusalError } from "../refusal.ts";
 import { ownName } from "../scope.ts";
-import { currentContext, type Context, isInQuery } from "./context.ts";
+import { currentContext, type Context, isInCheck, isInQuery } from "./context.ts";
 import { closedRedirect, previewRedirect, signInRedirect } from "./redirect.ts";
 
 /** The kernel is no module, so it stands beside them. */
@@ -52,6 +52,7 @@ export function callerOf({ extension, actor, signInPath }: Caller): Ask {
         run: context.run,
         pressedBy: context.pressedBy,
         ...(isInQuery() && { inQuery: true }),
+        ...(isInCheck() && { inCheck: true }),
       },
       files,
     );

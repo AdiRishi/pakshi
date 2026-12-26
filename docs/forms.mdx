@@ -112,12 +112,35 @@ site.action("enquiries", "ask-for-a-call", {
 });
 ```
 
-The message stays in Studio with everything in it. If staff have to follow what became of each one, such as a booking that needs a yes, use [records with `todo`](./records.mdx#say-what-waits-for-staff) instead of a form.
+The message stays in Studio with everything in it.
+
+## What became of a message
+
+Give the form a field with `visitor: "hidden"` for what staff note, such as whether somebody has answered:
+
+```ts
+const questions = form({
+  label: "Questions",
+  fields: {
+    email: field.text({ format: "email" }),
+    message: field.text({ multiline: true, maxLength: 2000 }),
+    answered: field.boolean({ visitor: "hidden" }),
+  },
+  todo: { answered: false },
+});
+```
+
+- **Staff change it in Studio,** for one message or for many at once. What the visitor wrote stays as it is.
+- **`<Form>` has no input for it,** and Pakshi refuses a value for it that somebody sends anyway. It isn't in the email about the message or in the automatic reply.
+- **It needs a default or `optional: true`,** because nothing is in it when the form is sent. A `field.boolean()` begins as `false`.
+- **With `todo`,** Studio counts the messages that still wait, on its first page and in the menu.
+- **Your code changes it too,** as in `site.system.data.questions.update(id, { answered: true })` in a button.
 
 ## Rules that cost people time
 
 - **If you write an input by hand, name it after its field.** An input with another name stops the form, so that nothing a visitor wrote is lost. A required field without an input stops it too.
 - **What is inside a group or an address has a dot in its name,** as in `form.field("address.line1")` or `form.field("child.age")`. `form.errors["address.postcode"]` is what is wrong with that one. An address has `name`, `line1`, `line2`, `city`, `region`, `postcode`, `country` and `phone`. If all your visitors live in one country, choose it for them with `<input type="hidden" name="address.country" value="IN" />`. An optional address with only a country is empty, and so is an optional group in which nobody wrote, chose or ticked anything.
+- **A rule across several inputs is a [`site.check`](./studio.mdx#refuse-what-breaks-a-rule-of-yours),** such as a day that must be a Monday. Its sentence stands beside the input, and nothing is kept.
 - **`notify` is only for an email about each answer.** `"staff"` reaches the staff who asked for these emails in Studio and whose role lets them read this form. The email has all the answers in it, and a link to them in Studio. Somebody whose role doesn't show money reads that there is an amount, and not how much. Pakshi writes it in the language that each person uses in Studio. A list of addresses, as in `["desk@harbour.example"]`, always gets them. [Staff can choose others](#what-staff-decide). Both need `email` in the definition. A reply goes to the visitor, if a field has `format: "email"`.
 - **What should stay in Studio needs `private: true`,** such as what a source tells a newspaper. The email never has the answer to such a field, also not in its subject or as the address for a reply. It says that some answers are only in Studio. Your code reads them with [`withPrivate: true`](./access.mdx#show-private-fields).
 - **With `staffQuestions: true`, staff add questions in Studio** without a developer. `<Form>` shows them between your inputs and the button, and `record.answers` has the answers as pairs of `question` and `answer`.

@@ -1,7 +1,9 @@
+import { readGiven } from "@repo/fields";
 import { Call, Refusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 
+import { hasCheck } from "../checks/ask-site.ts";
 import type { ImportedEntry, ImportInput, Outcomes } from "../contract/importing.ts";
 import {
   emptyDraft,
@@ -14,6 +16,7 @@ import { publishTogether } from "../publishing/publish.ts";
 import { shorterIn, valuesIn } from "../publishing/values-in.ts";
 import { findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
+import { referencesIn } from "../titles/references.ts";
 import { approve, isModerated } from "../writing/moderation.ts";
 import { keepOldPaths } from "./old-paths.ts";
 import { saveRecords } from "./records.ts";
@@ -55,23 +58,69 @@ export const draftOf = Effect.fnUntraced(function* (
  * Does it for all of them in one batch. If something stops that, each gets a batch of its own, so
  * that one can't stop the others.
  */
-const doTogether = <Item, R>(
+const doTogether = Effect.fnUntraced(function* <Item, R>(
   items: readonly Item[],
   work: (items: readonly Item[]) => Effect.Effect<void, Refusal | SqlError, R>,
-): Effect.Effect<Outcomes, SqlError, R> =>
-  work(items).pipe(
+): Effect.fn.Return<Outcomes, SqlError, R> {
+  const alone = Effect.map(
+    Effect.forEach(items, (item) => outcomeOf(work([item]))),
+    (each): Outcomes => each,
+  );
+  if (items.length === 1) return yield* alone;
+  return yield* work(items).pipe(
     Effect.as<Outcomes>(items.map(() => null)),
+    Effect.catchTag("Refusal", () => alone),
+  );
+});
+
+/**
+ * With a rule of the site each gets a batch of its own from the beginning, because the rule may look
+ * at those before it. Only those that `belong` together share one.
+ */
+const doInTurn = Effect.fnUntraced(function* <Item, R>(
+  { name }: Collection,
+  items: readonly Item[],
+  work: (items: readonly Item[]) => Effect.Effect<void, Refusal | SqlError, R>,
+  belong: (one: Item, other: Item) => boolean = () => false,
+): Effect.fn.Return<Outcomes, SqlError, R | Call> {
+  if (!(yield* hasCheck(name))) return yield* doTogether(items, work);
+  let groups: readonly (readonly Item[])[] = [];
+  for (const item of items) {
+    const isIts = (group: readonly Item[]) => group.some((one) => belong(one, item));
+    groups = [...groups.filter((group) => !isIts(group)), [...groups.filter(isIts).flat(), item]];
+  }
+  const outcomes = new Map<Item, Outcomes[number]>();
+  for (const group of groups) {
+    const found = yield* doTogether(group, work);
+    for (const [at, item] of group.entries()) outcomes.set(item, found[at] ?? null);
+  }
+  return items.map((item) => outcomes.get(item) ?? null);
+});
+
+const outcomeOf = <R>(work: Effect.Effect<void, Refusal | SqlError, R>) =>
+  work.pipe(
+    Effect.as<Outcomes[number]>(null),
     Effect.catchTag("Refusal", ({ code, message }) =>
-      items.length > 1
-        ? Effect.map(
-            Effect.forEach(items, (item) => doTogether([item], work)),
-            (each) => each.flat(),
-          )
-        : Effect.succeed<Outcomes>([{ message, isStaffs: code === "condition" }]),
+      Effect.succeed<Outcomes[number]>({ message, isStaffs: code === "condition" }),
     ),
   );
 
 type ToSave = ImportInput<"import.save">["entries"];
+
+/** Whether one of two rows points at the other, so that it can't be there without it. */
+const findPointing = Effect.fnUntraced(function* (collection: Collection, toSave: ToSave) {
+  const fields = fieldsOf(collection.definition);
+  const pointsAt = new Map(
+    yield* Effect.forEach(toSave, ({ entry: { id, languages } }) =>
+      Effect.map(readGiven(fields, languages[0]?.values ?? {}), ({ stored }) => {
+        const own = referencesIn(fields, stored).filter(({ to }) => to === collection.name);
+        return [id, new Set(own.map((reference) => reference.id))] as const;
+      }),
+    ),
+  );
+  return ({ entry: one }: ToSave[number], { entry: other }: ToSave[number]) =>
+    pointsAt.get(one.id)?.has(other.id) === true || pointsAt.get(other.id)?.has(one.id) === true;
+});
 
 const queriesAtOnce = 6;
 
@@ -107,15 +156,17 @@ export const saveImported = Effect.fn("data.saveImported")(function* ({
   entries,
 }: ImportInput<"import.save">) {
   const collection = yield* findCollection(name);
-  const save = isContent(collection.definition) ? saveDrafts : saveRecords;
-  return yield* doTogether(
-    entries,
-    Effect.fnUntraced(function* (some) {
-      const ids = some.map(({ entry }) => entry.id);
-      const saving = yield* inRun({ collection, run, step: "import", ids });
-      yield* saving(save(collection, some));
-    }),
-  );
+  const isDraft = isContent(collection.definition);
+  const save = isDraft ? saveDrafts : saveRecords;
+  const work = Effect.fnUntraced(function* (some: ToSave) {
+    const ids = some.map(({ entry }) => entry.id);
+    const saving = yield* inRun({ collection, run, step: "import", ids });
+    yield* saving(save(collection, some));
+  });
+  // A draft may be unfinished, so nobody asks the site about it.
+  return yield* isDraft
+    ? doTogether(entries, work)
+    : doInTurn(collection, entries, work, yield* findPointing(collection, entries));
 });
 
 export const publishImported = Effect.fn("data.publishImported")(function* ({
@@ -124,7 +175,8 @@ export const publishImported = Effect.fn("data.publishImported")(function* ({
   entries,
 }: ImportInput<"import.publish">) {
   const collection = yield* findCollection(name);
-  return yield* doTogether(
+  return yield* doInTurn(
+    collection,
     entries,
     Effect.fnUntraced(function* (some) {
       const ids = some.map(({ id }) => id);

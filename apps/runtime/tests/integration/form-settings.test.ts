@@ -101,6 +101,49 @@ const reply = {
 };
 const settings = { collection, revision: null, notify: [], thanks: {}, reply };
 
+it("answers, names and quotes only what the visitor sent, whatever staff keep beside it", async () => {
+  const forStaff = { visitor: "hidden" } as const;
+  await openSite(
+    siteOf({
+      collections: {
+        enquiries: {
+          made: "form",
+          fields: {
+            verdict: { kind: "text", default: "Time waster", ...forStaff },
+            handledBy: { kind: "text", format: "email", default: "lead@site.example", ...forStaff },
+            score: { kind: "number", default: 3, ...forStaff },
+            since: { kind: "date", default: "2031-01-01", ...forStaff },
+            state: { kind: "select", options: ["New", "Closed"], default: "New", ...forStaff },
+            isDone: { kind: "boolean", ...forStaff },
+            name: { kind: "text" },
+            email: { kind: "text", format: "email" },
+          },
+          notify: "staff",
+        },
+      },
+    }),
+  );
+  const olga = await openAsOwner("Olga");
+  expect(await olga.call("forms.settings", { collection })).toMatchObject({
+    repliesTo: "Email",
+    values: [{ name: "name", label: "Name" }],
+  });
+  await olga.call("forms.save_settings", {
+    collection,
+    revision: null,
+    notify: null,
+    thanks: {},
+    reply: { en: { subject: "Your question", text: "Hello {name}, we have it." } },
+  });
+  await send({ name: "Asha", email: "asha@home.example" });
+
+  expect(await emailsTo("asha@home.example")).toMatchObject([{ subject: "Your question" }]);
+  expect(await emailsTo("lead@site.example")).toEqual([]);
+  const [told] = await emailsTo("olga@site.example");
+  expect(told).toMatchObject({ subject: "Enquiries: Asha", replyTo: "asha@home.example" });
+  expect(told?.text).not.toMatch(/Time waster|lead@|Score|Since|New|Is done/u);
+});
+
 it("lets nobody use the automatic reply to write to others", async () => {
   await openSite(site);
   const olga = await openAsOwner("Olga");
