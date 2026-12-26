@@ -1,6 +1,6 @@
 import { notFound } from "@tanstack/react-router";
 
-import { currencyOfVisitor, settleCurrency, type Pays } from "./buyers";
+import { type Buyer, currencyOfVisitor, settleCurrency, type Pays } from "./buyers";
 import { site } from "./site";
 
 interface Module {
@@ -130,8 +130,8 @@ export async function keepProgress(practice: {
   await site.data.progress.upsert({ courseId, lessonId }, changes);
 }
 
-export async function buyCourse(slug: string) {
-  const paysIn = await settleCurrency();
+export async function buyCourse(buyer: Buyer, slug: string) {
+  const paysIn = await settleCurrency(buyer);
   const course = await site.data.courses.get({ slug }, { currency: paysIn });
   if (!course) throw notFound();
   return site.payments.start({

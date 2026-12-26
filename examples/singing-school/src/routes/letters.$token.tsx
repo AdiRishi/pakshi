@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useState, useTransition } from "react";
+import { useAction } from "pakshi/react";
 
 import { chooseByLink } from "../actions";
 import { chooseLetters } from "../letters";
@@ -18,7 +17,7 @@ export const Route = createFileRoute("/letters/$token")({
       },
     },
   },
-  loader: ({ params }) => openLetterLink({ data: params }),
+  loader: ({ params }) => openLetterLink(params),
   head: () => ({
     meta: [{ title: "Letters | Asha’s Music Room" }, { name: "robots", content: "noindex" }],
   }),
@@ -28,9 +27,8 @@ export const Route = createFileRoute("/letters/$token")({
 /** Opening the page changes nothing, because mail programs open every link to check it. */
 function Letters() {
   const { token } = Route.useParams();
-  const choose = useServerFn(chooseByLink);
-  const [stopped, setStopped] = useState(false);
-  const [choosing, startChoosing] = useTransition();
+  const choice = useAction(chooseByLink);
+  const stopped = choice.value === false;
   return (
     <main className="page py-16">
       <h1>{stopped ? "No more letters" : "Shall I stop writing to you?"}</h1>
@@ -43,13 +41,8 @@ function Letters() {
       <button
         type="button"
         className={`${stopped ? "button-quiet" : "button"} mt-6`}
-        disabled={choosing}
-        onClick={() =>
-          startChoosing(async () => {
-            await choose({ data: { token, wantsLetters: stopped } });
-            setStopped(!stopped);
-          })
-        }
+        disabled={choice.pending}
+        onClick={() => choice.run({ token, wantsLetters: stopped })}
       >
         {stopped ? "That was a mistake, write to me" : "No more letters, please"}
       </button>

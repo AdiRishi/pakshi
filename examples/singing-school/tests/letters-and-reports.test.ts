@@ -1,9 +1,8 @@
 import { expect, it } from "vitest";
 
-import { buyCourse } from "../src/courses";
-import { startMembership } from "../src/membership";
+import { buy, join } from "../src/actions";
 import { site } from "../src/site";
-import { inChennai, openSchool } from "./school";
+import { inChennai, openSchool, placeAfter } from "./school";
 
 const { local, student, visitor } = await openSchool();
 
@@ -35,11 +34,11 @@ it("tells Asha on the first who came and went, what came in, and who has gone qu
     await student("dev", "GB"),
     await student("esha"),
   ];
-  await local.pay((await joins.run(() => startMembership("year"))).url);
-  const month = await stops.run(() => startMembership("month"));
-  await local.pay(month.url);
-  await local.pay((await buys.run(() => buyCourse("first-steps"))).url);
-  await local.refund(month.id);
+  await local.pay(placeAfter(await joins.run(() => join({ every: "year" }))));
+  await local.pay(placeAfter(await stops.run(() => join({ every: "month" }))));
+  await local.pay(placeAfter(await buys.run(() => buy({ slug: "first-steps" }))));
+  const [month] = await stops.run(() => Array.fromAsync(site.payments.all()));
+  await local.refund(month?.id ?? "");
 
   await local.advance(inChennai("2027-01-01", "11:00"));
   const report = (await local.emails()).findLast(({ subject }) => subject.endsWith("2026-12"));
