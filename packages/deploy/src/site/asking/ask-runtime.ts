@@ -101,27 +101,26 @@ interface Asking {
 /** Asks one version of a site's Runtime what only a deployer may ask. */
 export function runtimeAsker<E, R>({ who, url, headers }: RuntimeDoor<E, R>) {
   /** An older Runtime says 404 to a call that it doesn't know, as another version of it does. */
-  const ask = <A>(
+  const once = <A>(
     doing: string,
     call: (
       runtime: Runtime,
     ) => Effect.Effect<A, OrderRefused | HttpClientError | Schema.SchemaError>,
     { timeout = "2 minutes", body }: Asking = {},
   ) =>
-    keepAsking(
-      who,
-      Effect.gen(function* () {
-        const runtime = yield* openDeploymentApi(url, yield* headers, body);
-        return yield* call(runtime).pipe(
-          Effect.catch((error) => explain(doing, error)),
-          Effect.timeoutOrElse({
-            duration: timeout,
-            orElse: () => Effect.fail(new NotYet({ last: "no answer" })),
-          }),
-        );
-      }),
-    );
-  return { ask, who };
+    Effect.gen(function* () {
+      const runtime = yield* openDeploymentApi(url, yield* headers, body);
+      return yield* call(runtime).pipe(
+        Effect.catch((error) => explain(doing, error)),
+        Effect.timeoutOrElse({
+          duration: timeout,
+          orElse: () => Effect.fail(new NotYet({ last: "no answer" })),
+        }),
+      );
+    });
+  /** Asks until the answer comes from the Runtime. */
+  const ask = <A>(...asked: Parameters<typeof once<A>>) => keepAsking(who, once(...asked));
+  return { ask, once, who };
 }
 export type RuntimeAsker<E, R> = ReturnType<typeof runtimeAsker<E, R>>;
 
@@ -129,22 +128,38 @@ export type RuntimeAsker<E, R> = ReturnType<typeof runtimeAsker<E, R>>;
 export const aboutRuntime = <E, R>({ ask }: RuntimeAsker<E, R>) =>
   ask("say what it keeps", ({ backup }) => backup.about());
 
+const steadyAnswers = [1, 2, 3, 4, 5];
+
 /** Longer than one try with a provider that never answers. A broken site has to go all the same. */
 const patienceWithProviders = "40 seconds";
 
 /** What a deployment asks a Runtime for. */
-export const deploymentCalls = <E, R>({ ask, who }: RuntimeAsker<E, R>) => {
+export const deploymentCalls = <E, R>({ ask, once, who }: RuntimeAsker<E, R>) => {
   const status = ask("say what is live", ({ deployment }) => deployment.status(), {
     timeout: "10 seconds",
   });
-  /** Waits until the site's object runs a version of the Runtime Worker, with its settings. */
-  const runs = ({ id }: { readonly id: string }) =>
-    keepAsking(
-      who,
-      Effect.flatMap(status, ({ worker }) =>
+  /**
+   * Waits until the site's object runs an upload of the Runtime Worker, with its settings, and until
+   * the Worker in front of the object answers with it too. Some of Cloudflare's servers go on with
+   * the Worker from before for some seconds, so one good answer proves nothing: on a real account
+   * on 26 Dec 2026, a Worker that threw for every request passed with one. It takes five in a row,
+   * a second apart.
+   */
+  const runs = ({ id }: { readonly id: string }) => {
+    const sees = once("say what is live", ({ deployment }) => deployment.status(), {
+      timeout: "10 seconds",
+    }).pipe(
+      Effect.flatMap(({ worker }) =>
         worker === id ? Effect.void : Effect.fail(new NotYet({ last: "the version before" })),
       ),
     );
+    return keepAsking(
+      who,
+      Effect.forEach(steadyAnswers, () => Effect.andThen(sees, Effect.sleep("1 second")), {
+        discard: true,
+      }),
+    );
+  };
   const activate = (release: number) =>
     ask("make the release live", ({ deployment }) =>
       Effect.asVoid(deployment.activate({ payload: { release } })),

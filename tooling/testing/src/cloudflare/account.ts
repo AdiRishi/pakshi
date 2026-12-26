@@ -585,8 +585,9 @@ export function fakeAccount() {
     const name = domains.get(url.hostname) ?? url.hostname.replace(".try.workers.dev", "");
     const version = routedVersion(name, request);
     if (!version) return new Response("There is nothing here yet", { status: 404 });
+    // An object takes new code at once here, while some servers still have the Worker from before.
     return isRuntime(version)
-      ? fakeRuntime(version, databases.get(name), request, files)
+      ? fakeRuntime(liveVersion(name) ?? version, databases.get(name), request, files, version)
       : runSite(version, url);
   }
 
