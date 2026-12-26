@@ -21,6 +21,7 @@ import {
   writeTaxes,
 } from "../orders/rows.ts";
 import { drop } from "../rules/books.ts";
+import { giveBack } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { paidOrder, refuseWith, saveOnce } from "./refuse.ts";
 
@@ -109,7 +110,7 @@ const takeIn = Effect.fnUntraced(function* (
       sql<object>`UPDATE shop_order_lines SET ${counter} = ${counter} + ${units},
         unbilled_value = ${left.value}, unbilled_taxes = ${writeTaxes(left.taxes)}
         WHERE id = ${line}`,
-      sql<object>`UPDATE shop_variants SET stock = stock + ${restocked} WHERE id = ${found.variant}`,
+      ...(yield* giveBack([{ variant: found.variant, units: restocked }])),
     );
   }
   return [

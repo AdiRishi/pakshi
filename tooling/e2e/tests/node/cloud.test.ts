@@ -392,6 +392,27 @@ it("saves the source of each release without secrets, and gets an earlier one ba
     /src\/site\.ts.+key CI/u,
   );
 
+  const broken = {
+    level: "error",
+    what: "A handler failed",
+    request: "77aa",
+    handler: "job:tidy",
+    error: "TypeError",
+    message: "The list of rooms is empty.",
+  };
+  const [worker = ""] = cloud.account.namesIn("sites");
+  const lost = { worker, namespace: "sites", source: broken };
+  cloud.account.logs.push(
+    { at: Date.now() - 60_000, ...lost },
+    { at: Date.now() - 1_000, ...lost },
+  );
+  expect((await pakshi("failures")).answer).toContain("The list of rooms is empty.");
+  await page.getByRole("link", { name: "Failures" }).click();
+  await expect(page.getByText("2 times")).toBeVisible();
+  await page.getByRole("button", { name: "Show all of it" }).click();
+  await expect(page.getByRole("dialog")).toContainText("TypeError");
+  await page.keyboard.press("Escape");
+
   const pulled = join(computer, "hills-2");
   const { answer } = await pakshi("pull", "hills", pulled, "--release", "2");
   expect(answer).toContain("links that lead out of the folder: out.");

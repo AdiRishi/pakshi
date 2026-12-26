@@ -25,6 +25,10 @@ export const fr = translation<typeof en>()({
   address: "Adresse",
   addressOnly: "Seulement si nous la livrons.",
   none: "Nous ne livrons pas pour le moment dans ce pays : {country}. Choisissez un autre pays, ou écrivez-nous.",
+  noneHere:
+    "Nous ne livrons pas pour le moment à cette adresse. Essayez une autre adresse, ou écrivez-nous.",
+  placeFirst: "Indiquez votre adresse pour voir comment votre commande peut vous parvenir.",
+  showDeliveries: "Afficher les livraisons",
   pay: "Payer {amount}",
   placeOrder: "Passer la commande",
   totalNow:

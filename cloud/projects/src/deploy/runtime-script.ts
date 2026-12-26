@@ -1,4 +1,4 @@
-import { entrypoints } from "@repo/cloud-edge/names";
+import { codesADay, entrypoints } from "@repo/cloud-edge/names";
 import type { Place } from "@repo/definition/hosting";
 import {
   filesToKeep,
@@ -57,6 +57,7 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       CANDIDATE: toEdge(entrypoints.toCandidate),
       DEPLOYERS: toEdge(entrypoints.deployers, { folder: folderOf(project) }),
       HOURS_HEARD_A_DAY: { type: "plain_text", text: String(hoursHeardADay) },
+      CODES_A_DAY: { type: "plain_text", text: String(codesADay) },
       VERSION: { type: "json", json: { id } },
     });
   const label: RuntimeLabel = {

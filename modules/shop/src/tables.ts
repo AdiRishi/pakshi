@@ -5,12 +5,12 @@ export const migrations: Migrations = [
   [
     /* Each variant that was ever published or counted. "stock" is how many can be sold, and empty
        for something that nobody counts. Until staff have said one of the two, "counted" is 0. Below zero
-       is how many buyers have paid for and aren't there. The last four are as the product was last
-       published. An empty "tax_class" is what most goods are. */
+       is how many buyers have paid for and aren't there. The last five are as the product was last
+       published. An empty "tax_class" is what most goods are, and "options" follows a moment later. */
     `CREATE TABLE shop_variants (
       id TEXT PRIMARY KEY, product TEXT NOT NULL, on_sale INTEGER NOT NULL DEFAULT 0,
       stock INTEGER DEFAULT 0, counted INTEGER NOT NULL DEFAULT 0,
-      barcode TEXT, grams REAL, hs_code TEXT, tax_class TEXT)
+      barcode TEXT, grams REAL, hs_code TEXT, tax_class TEXT, options TEXT)
       STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_variants_product ON shop_variants (product)`,
     `CREATE INDEX shop_variants_low ON shop_variants (counted, stock, id)
@@ -20,11 +20,13 @@ export const migrations: Migrations = [
       once TEXT NOT NULL, variant TEXT NOT NULL, from_stock INTEGER, to_stock INTEGER,
       at INTEGER NOT NULL, by TEXT, PRIMARY KEY (variant, once)) STRICT, WITHOUT ROWID`,
 
-    /* What a product is found by: the words of its short texts, and the IDs of its categories. */
+    /* What a product is found by: the words of its short texts, its tags, and the IDs of its categories
+       and of those above them. "place" is when it was published, and the highest is first. One that staff put
+       first in a category has a higher place there than any time. */
     `CREATE TABLE shop_terms (
-      language TEXT NOT NULL, term TEXT NOT NULL, published_at INTEGER NOT NULL,
+      language TEXT NOT NULL, term TEXT NOT NULL, place INTEGER NOT NULL,
       product TEXT NOT NULL,
-      PRIMARY KEY (language, term, published_at, product)) STRICT, WITHOUT ROWID`,
+      PRIMARY KEY (language, term, place, product)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_terms_product ON shop_terms (product, language, term)`,
     /* The products that changed since their terms were written. One that changes again gets a higher
        number, so whoever finishes the change before doesn't cross it off. */
@@ -47,9 +49,10 @@ export const migrations: Migrations = [
       title TEXT NOT NULL, options TEXT NOT NULL, price INTEGER NOT NULL, added_at INTEGER NOT NULL,
       UNIQUE (owner, variant, note)) STRICT, WITHOUT ROWID`,
 
+    /* "goes_to" and "not_to" have countries, such as "GB", and IDs of zones. */
     `CREATE TABLE shop_deliveries (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, help TEXT NOT NULL, countries TEXT NOT NULL,
-      collects INTEGER NOT NULL, currency TEXT NOT NULL,
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, help TEXT NOT NULL, goes_to TEXT NOT NULL,
+      not_to TEXT NOT NULL DEFAULT '[]', collects INTEGER NOT NULL, currency TEXT NOT NULL,
       price INTEGER NOT NULL CHECK (price >= 0), free_from INTEGER) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_codes (
       code TEXT PRIMARY KEY, currency TEXT NOT NULL, percent INTEGER, amount INTEGER,
@@ -67,9 +70,9 @@ export const migrations: Migrations = [
        and gets its number then. While "held_until" lasts, a draft keeps what is in "shop_holds".
        "paid_at" is when the money covered all of it. An order that waits for its money again has none,
        and "pay_until" says for how long. "fulfilment_state" is "unsent" or the state of its parcel, for
-       the lists. */
+       the lists. "secret" opens the checkout, and "link" the page of the order for whoever has it. */
     `CREATE TABLE shop_orders (
-      id TEXT PRIMARY KEY, secret TEXT NOT NULL UNIQUE, number INTEGER UNIQUE,
+      id TEXT PRIMARY KEY, secret TEXT NOT NULL UNIQUE, link TEXT UNIQUE, number INTEGER UNIQUE,
       status TEXT NOT NULL CHECK (status IN ('draft', 'placed', 'cancelled')),
       account_id TEXT, guest TEXT, language TEXT NOT NULL,
       follows_browser INTEGER NOT NULL DEFAULT 0,
@@ -167,9 +170,10 @@ export const migrations: Migrations = [
       WHERE fulfilment_state IN ('unsent', 'packed', 'part_sent')`,
   ],
   [
-    /* Opens the page of the order, for whoever has it. The secret of the checkout opens nothing else. */
-    `ALTER TABLE shop_orders ADD COLUMN link TEXT`,
-    `UPDATE shop_orders SET link = lower(hex(randomblob(20)))`,
-    `CREATE UNIQUE INDEX shop_orders_link ON shop_orders (link)`,
+    /* Places that staff named once, for several ways of delivery. "regions" are codes of the only country,
+       and "postcodes" its postcodes as "rules/postcodes.ts" reads them. */
+    `CREATE TABLE shop_zones (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, countries TEXT NOT NULL,
+      regions TEXT NOT NULL, postcodes TEXT NOT NULL) STRICT, WITHOUT ROWID`,
   ],
 ];

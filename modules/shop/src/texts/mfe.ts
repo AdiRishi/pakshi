@@ -25,6 +25,9 @@ export const mfe = translation<typeof en>()({
   address: "Ladres",
   addressOnly: "Zis si nou livre li.",
   none: "Pou lemoman nou pa livre dan sa pei-la: {country}. Swazir enn lot pei, ouswa ekrir nou.",
+  noneHere: "Pou lemoman nou pa livre dan sa ladres-la. Esey enn lot ladres, ouswa ekrir nou.",
+  placeFirst: "Ekrir ou ladres pou trouve kouma ou komann kapav ariv kot ou.",
+  showDeliveries: "Montre bann livrezon",
   pay: "Pey {amount}",
   placeOrder: "Pas komann-la",
   totalNow:

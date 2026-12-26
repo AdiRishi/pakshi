@@ -33,17 +33,26 @@ export interface ProductBase {
   readonly title: string;
   readonly description: RichTextValue;
   readonly images: readonly ImageValue[];
-  readonly categories: readonly Category[];
+  /** Those that staff chose on its page. It is also in every category that one of them is inside of. */
+  readonly categories: readonly CategoryName[];
+  /** What staff wrote, such as ["linen", "summer"]. */
+  readonly tags: readonly string[];
   /** The lowest price of its variants. */
   readonly from: Money;
   /** Such as [{ name: "Size", values: ["S", "M"] }]. Empty when there is one variant. */
   readonly options: readonly { readonly name: string; readonly values: readonly string[] }[];
   readonly variants: readonly Variant[];
 }
-export interface Category {
-  /** Names it in an address, and in `products.list({ category })`. */
+export interface CategoryName {
+  /** Names it in an address, and in `products.list({ category })`. It never has a slash. */
   readonly slug: string;
   readonly title: string;
+}
+export interface Category extends CategoryName {
+  /** The `slug` of the category that it is inside of, or `null`. */
+  readonly parent: string | null;
+  readonly image: ImageValue | null;
+  readonly description: string | null;
 }
 export interface Variant {
   readonly id: string;
@@ -160,9 +169,18 @@ export type ProductOf<S extends SiteDefinition> = Simplify<
 >;
 /** Which products. */
 interface Among {
-  /** The `slug` of a category. */
+  /**
+   * The `slug` of a category, which also has the products of those inside of it. The ones that staff
+   * put first come first.
+   */
   category?: string;
   search?: string;
+  /** Capital letters make no difference. */
+  tag?: string;
+  /** Only products with a variant that has all of these, as in `{ Size: "M", Colour: "Moss" }`. */
+  options?: { readonly [name: string]: string };
+  /** Only products with something left. With `options`, that very variant has to be there. */
+  inStock?: boolean;
 }
 /** What `site.shop` and `site.system.shop` both have. */
 interface Goods<S extends SiteDefinition> {
@@ -180,7 +198,7 @@ interface Goods<S extends SiteDefinition> {
     /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
     all(options?: InLanguage<Language<S>> & Among): Everything<ProductOf<S>>;
   };
-  /** All of them, in the order of their titles, for a menu. */
+  /** All of them for a menu. Each is followed by those that are inside of it, whose `parent` is its slug. */
   categories(options?: InLanguage<Language<S>>): Promise<readonly Category[]>;
 }
 /**
@@ -280,13 +298,16 @@ export function shopClient(scope: Scope) {
     language: languageOf(scope, language),
   });
   const readProducts = async (
-    { category, search, language }: ProductQuery,
+    { category, search, tag, options, inStock, language }: ProductQuery,
     listing: ReturnType<typeof listingOf>,
   ) =>
     showPage<Answer<"shop.products.list">["items"][number], boolean>(
       await ask("shop.products.list", {
         category: category ?? null,
         search: search ?? null,
+        ...(tag !== undefined && { tag }),
+        ...(options && { options }),
+        ...(inStock && { inStock }),
         ...listing,
         language: languageOf(scope, language),
       }),

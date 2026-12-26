@@ -263,6 +263,22 @@ export const content = contract("content", {
       many,
       thing: "entry",
     }),
+    put_into: operation({
+      says: "Puts an entry into something that one of its references names, such as a product into a category, or takes it out. Visitors see it at once if the entry has no other changes and this person may publish. Otherwise it waits in the draft.",
+      input: {
+        ...entry,
+        revision: revisionSeen,
+        /** The reference, which has several. */
+        field: Schema.String,
+        target: Schema.String,
+        isIn: Schema.Boolean,
+      },
+      output: EntryState,
+      who: { staff: editing },
+      many: { ...many, inOrder: true },
+      thing: "entry",
+      waits: true,
+    }),
     /** It must be finished now. Scheduling again replaces the time and the text. */
     schedule: operation({
       says: "Publishes the draft of now at that time, without what somebody changes until then.",

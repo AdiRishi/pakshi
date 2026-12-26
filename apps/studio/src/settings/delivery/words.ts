@@ -8,6 +8,8 @@ export const words = inLanguages({
     noneWhy: "Say how orders reach your buyers, and what that costs. Then they can order.",
     missing: (countries: string) =>
       `Nobody in ${countries} can have anything sent, because no delivery goes there.`,
+    goesTo: (places: string, without: string) =>
+      without ? `${places}, but not ${without}` : places,
     free: "Free",
     freeFrom: (amount: string) => `Free from ${amount}`,
     collected: "Buyers come for it",
@@ -24,8 +26,27 @@ export const words = inLanguages({
     howLongHint: "Such as “Two to three days”.",
     where: "Where and when",
     whereHint: "Such as “12 Mill Street, Thursday to Saturday”.",
-    countries: "Where it goes",
-    nowhere: "Choose at least one country.",
+    places: "Where it goes",
+    placesHint: "For a part of a country, make a zone first.",
+    nowhere: "Choose at least one of them.",
+    except: "But not to",
+    exceptHint: "Buyers there can't choose this delivery.",
+
+    zones: "Zones",
+    zonesWhy:
+      "A zone is a part of a country, or several countries together. Use it for a delivery that costs something else there, or that doesn't go there.",
+    addZone: "New zone",
+    zoneNameHint: "Only your team sees it. Such as “Highlands and islands”.",
+    countries: "Countries",
+    regionsHint: "Everybody in these states is in the zone.",
+    postcodesHint: (example: string) =>
+      `One on each line. The beginning of a postcode is enough. For several in a row, write the first and the last: ${example}.`,
+    allOfIt: (country: string) =>
+      `If you fill in nothing more, the zone is the whole country: ${country}.`,
+    zoneDone: "Zone saved",
+    zoneNote: "It counts for every delivery that names this zone.",
+    deleteZoneWhy: "A zone that a delivery still names can't be deleted.",
+    postcodeCount: (count: string) => `Postcodes: ${count}`,
     price: "Price",
     priceHint: "0 if it's free.",
     freeFromLabel: "Free from",
@@ -44,6 +65,7 @@ export const words = inLanguages({
       "Indiquez comment les commandes arrivent chez vos acheteurs, et ce que cela coûte. Ils pourront alors commander.",
     missing: (countries) =>
       `Aucune livraison ne va dans ces pays, personne ne peut donc y commander : ${countries}.`,
+    goesTo: (places, without) => (without ? `${places}, sauf ${without}` : places),
     free: "Gratuit",
     freeFrom: (amount) => `Gratuit dès ${amount}`,
     collected: "Les acheteurs viennent chercher la commande",
@@ -60,8 +82,27 @@ export const words = inLanguages({
     howLongHint: "Par exemple « Deux à trois jours ».",
     where: "Où et quand",
     whereHint: "Par exemple « 12 rue du Moulin, du jeudi au samedi ».",
-    countries: "Où elle va",
-    nowhere: "Choisissez au moins un pays.",
+    places: "Où elle va",
+    placesHint: "Pour une partie d'un pays, créez d'abord une zone.",
+    nowhere: "Choisissez-en au moins un.",
+    except: "Mais pas vers",
+    exceptHint: "Les acheteurs qui y habitent ne peuvent pas choisir cette livraison.",
+
+    zones: "Zones",
+    zonesWhy:
+      "Une zone est une partie d'un pays, ou plusieurs pays ensemble. Elle sert quand une livraison y coûte un autre prix, ou n'y va pas.",
+    addZone: "Nouvelle zone",
+    zoneNameHint: "Seule votre équipe le voit. Par exemple « Corse ».",
+    countries: "Pays",
+    regionsHint: "Toutes les adresses de ces régions sont dans la zone.",
+    postcodesHint: (example) =>
+      `Un par ligne. Le début d'un code postal suffit. Pour plusieurs codes qui se suivent, écrivez le premier et le dernier : ${example}.`,
+    allOfIt: (country) =>
+      `Si vous n'indiquez rien de plus, la zone couvre tout le pays : ${country}.`,
+    zoneDone: "Zone enregistrée",
+    zoneNote: "Cela compte pour chaque livraison qui nomme cette zone.",
+    deleteZoneWhy: "Une zone qu'une livraison nomme encore ne peut pas être supprimée.",
+    postcodeCount: (count) => `Codes postaux : ${count}`,
     price: "Prix",
     priceHint: "0 si c'est gratuit.",
     freeFromLabel: "Gratuite dès",

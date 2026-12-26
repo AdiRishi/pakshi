@@ -187,17 +187,17 @@ export function fakeCloud() {
     return answer({});
   }
 
+  const scriptsIn = (namespace: string) =>
+    [...scripts].flatMap(([key, { tags }]) => {
+      const [space, id = ""] = key.split("/");
+      return space === namespace ? [{ id, tags }] : [];
+    });
+
   async function scriptsApi(
     request: Request,
     [namespace = "", name, part, secretName]: readonly string[],
   ) {
-    if (name === undefined)
-      return answer(
-        [...scripts].flatMap(([key, { tags }]) => {
-          const [space, id = ""] = key.split("/");
-          return space === namespace ? [{ id, tags }] : [];
-        }),
-      );
+    if (name === undefined) return answer(scriptsIn(namespace));
     const key = `${namespace}/${name}`;
     const script = scripts.get(key);
     if (part === "assets-upload-session") {
@@ -489,12 +489,16 @@ export function fakeCloud() {
     fetch,
     clock,
     scripts,
+    /** The names under which Cloudflare has the scripts of a namespace, and keeps their logs. */
+    namesIn: (namespace: string) => scriptsIn(namespace).map(({ id }) => id),
     directory,
     objects,
     putObject,
     hostnames,
     texts,
     databases: account.databases,
+    logs: account.logs,
+    access: account.access,
     files: account.files,
     buckets: account.buckets,
     indexes: account.indexes,
