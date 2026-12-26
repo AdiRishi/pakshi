@@ -400,10 +400,13 @@ it("tells the site only when the public product changes, including its last day 
 
 it("says that a product is there to a service, also if no code of the site listens", async () => {
   const shop = await openShop({ tells: ["product.published"] });
+  await shop.rows(
+    "INSERT INTO pakshi_receivers (name, address) VALUES ('feed', 'https://feed.example/hook')",
+  );
   const variants = [{ id: "paper", options: [], price: pounds(900) }];
   await shop.publishProduct({}, { title: "Moor tales", variants });
-  expect(shop.events).toMatchObject([
-    { name: "product.published", event: { product: { title: "Moor tales" } } },
+  expect(await shop.rows("SELECT webhook, event FROM pakshi_outgoing")).toEqual([
+    { webhook: "feed", event: "product.published" },
   ]);
 });
 
