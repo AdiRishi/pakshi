@@ -39,26 +39,6 @@ export function Account(props: OwnPageProps): ReactNode {
 }
 
 /**
- * Pakshi's page for the address and the delivery of an order, for a page of your own. Give the path
- * of yours in `pages: { checkout: "/checkout" }`. `site.shop.checkout` then leads there. Its button
- * asks for the whole amount and leads to the payment provider. A provider's form that needs no page of
- * its own shows in the same place.
- */
-export function Checkout(props: OwnPageProps): ReactNode {
-  const order = useLocation({
-    select: ({ searchStr }) => new URLSearchParams(searchStr).get("checkout") ?? "",
-  });
-  return (
-    <PageFrame
-      {...props}
-      src={`/pakshi/checkout/${encodeURIComponent(order)}`}
-      title="Your order"
-      room="60rem"
-    />
-  );
-}
-
-/**
  * Pakshi's payment page, for a page of your own. Give the path of yours in
  * `pages: { payment: "/pay" }`, and your colours and fonts in `pages.look`. The `url` of a payment then leads there, and visitors go on to the
  * page that the payment names when they have paid.

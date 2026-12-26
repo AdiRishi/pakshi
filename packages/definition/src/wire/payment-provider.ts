@@ -105,7 +105,8 @@ export interface ProviderQuestions {
   };
 }
 
-type Written<Value> = Value extends Date
+/** A value as JSON has it on the way to the site. */
+export type Written<Value> = Value extends Date
   ? WireDate
   : Value extends object
     ? { readonly [Key in keyof Value]: Written<Value[Key]> }

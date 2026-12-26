@@ -9,3 +9,6 @@ import { mfe } from "./mfe.ts";
 export const forVisitors = visitorTexts("shop", { en, fr, hi, mfe, ar });
 
 export type SayToBuyers = ReturnType<typeof forVisitors.in>;
+
+export const expectedOn = (day: string, say: SayToBuyers) =>
+  say("expected", { day: { day: Date.parse(day), timeZone: "UTC" } });

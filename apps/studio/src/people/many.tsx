@@ -90,7 +90,7 @@ export function useManyPeople(options: ListNow): ManyPeople {
               { label: text.endMany, onAction: () => setOpen({ does: "end", choice }) },
             ]
           : []),
-        ...(canSignIn
+        ...(canSignIn && accounts.join !== "app"
           ? [
               {
                 label: text.invite,

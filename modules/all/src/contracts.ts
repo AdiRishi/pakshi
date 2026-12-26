@@ -10,8 +10,10 @@ import type { payments } from "@repo/payments/contract";
 import type { money } from "@repo/payments/contract/staff";
 import type { search } from "@repo/search/contract";
 import type { ShopCalls } from "@repo/shop/contract";
+import type { couriers } from "@repo/shop/contract/couriers";
 import type { orders } from "@repo/shop/contract/orders";
 import type { ShopStaffCalls } from "@repo/shop/contract/staff";
+import type { waysToPay } from "@repo/shop/contract/staff/ways";
 import type { stock } from "@repo/shop/contract/stock";
 import type { taxes } from "@repo/shop/contract/taxes";
 import type { own, team, views } from "@repo/staff/contract";
@@ -34,6 +36,7 @@ export type SiteCall =
       | typeof payments
       | typeof search
       | typeof visits
+      | typeof stock
     >
   | CallsOf<typeof ShopCalls>;
 
@@ -42,6 +45,7 @@ export type StaffCall =
   | StaffOperationsOf<
       | typeof access
       | typeof accounts
+      | typeof couriers
       | typeof groups
       | typeof email
       | typeof files
@@ -49,6 +53,7 @@ export type StaffCall =
       | typeof money
       | typeof orders
       | typeof own
+      | typeof waysToPay
       | typeof taxes
       | typeof stock
       | typeof team

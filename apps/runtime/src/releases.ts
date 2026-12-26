@@ -1,3 +1,4 @@
+import { eraseAgain, erasedIds } from "@repo/accounts/runtime";
 import type { SiteDefinition } from "@repo/definition";
 import { restoredTable, restoringTable, rewindingTable } from "@repo/definition/hosting";
 import { activateRelease, addRelease, findRelease, pretendReceivers } from "@repo/kernel";
@@ -90,6 +91,16 @@ export const prepareRelease = Effect.fnUntraced(function* (
 ) {
   yield* refuseHalfRestored;
   yield* makeFit(definition);
+  const rewind = yield* hasTable(rewindingTable);
+  if (rewind || (yield* hasTable(restoredTable))) {
+    if (rewind) {
+      const { sql } = yield* Database;
+      const ids = yield* erasedIds;
+      for (let i = 0; i < ids.length; i += 1000)
+        yield* sql`INSERT OR IGNORE INTO accounts_erased SELECT value FROM json_each(${JSON.stringify(ids.slice(i, i + 1000))})`;
+    }
+    if (yield* liveRelease) yield* calling({ actor: "business" }, eraseAgain);
+  }
   return yield* addRelease(definition, name);
 });
 

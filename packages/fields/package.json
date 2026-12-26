@@ -18,7 +18,8 @@
     "@repo/files": "workspace:*",
     "@repo/module": "workspace:*",
     "@repo/pages": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "libphonenumber-js": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",

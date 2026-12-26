@@ -10,7 +10,7 @@ import {
 
 import { sentForm, thanksOf, wasSent } from "#form-page";
 
-import { formMissing } from "../page/offline.ts";
+import { connectionBroke, formMissing } from "../page/offline.ts";
 import {
   type AnyFormParts,
   type FormChildren,
@@ -37,8 +37,6 @@ interface Problems {
   readonly errors: { readonly [field: string]: string };
 }
 
-const unreachable: Problems = { message: "This couldn't be sent. Please try again.", errors: {} };
-
 async function send(to: string, body: FormData): Promise<FormAnswer> {
   try {
     const response = await fetch(formPath(to), {
@@ -49,7 +47,7 @@ async function send(to: string, body: FormData): Promise<FormAnswer> {
     // SAFETY: Only the Runtime answers here, always in this form.
     return (await response.json()) as FormAnswer;
   } catch {
-    return unreachable;
+    return { message: connectionBroke(), errors: {} };
   }
 }
 

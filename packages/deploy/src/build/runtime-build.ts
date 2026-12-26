@@ -73,6 +73,7 @@ export function runtimeScript(kept: readonly Module[], newest: string, modules: 
 const made = newest.shell({ ${loaders.join(", ")} });
 export default made.Entrance;
 export const SiteObject = made.SiteObject;
+export const NightlyBackup = newest.NightlyBackup;
 `;
   return { main: codeName, modules: [javaScript(codeName, entry), ...all] };
 }

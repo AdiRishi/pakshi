@@ -1,12 +1,14 @@
 import { Ellipsis, History, Infinity as Endless, ListOrdered } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
 import { IconButton } from "../../components/button.tsx";
 import { goDownTheColumn } from "../../components/down-the-column.ts";
 import { controlClass } from "../../components/field.tsx";
 import { Menu, MenuItem } from "../../components/menu.tsx";
+import { words as fieldWords } from "../../fields/words.ts";
+import { useWords } from "../../i18n/words.ts";
 import type { Stock } from "../data.ts";
+import { words } from "./count-words.ts";
 import { readCount } from "./counting.ts";
 import { StockHistory } from "./history.tsx";
 import type { Counting } from "./use-counting.ts";
@@ -18,12 +20,13 @@ interface CountProps {
 
 /** What stands in the field of one variant, and what to know about it. */
 export function useCount({ stock, counting }: CountProps) {
-  const { t } = useTranslation();
+  const labels = useWords(words);
+  const fieldText = useWords(fieldWords);
   const { variant, onShelf, promised, free, held, isCounted } = stock;
   const typed = counting.counts.get(variant);
   const from = typed ? typed.from : onShelf;
   /** Buyers have paid for so many more than there are. */
-  const missing = Math.max(0, -(free ?? 0));
+  const missing = Math.max(0, -(free ?? 0) - stock.sells);
   const isKnown = isCounted && (onShelf ?? 0) >= 0;
   const text = typed ? typed.text : onShelf === null ? null : isKnown ? String(from) : "";
   const read = text === null ? undefined : readCount(text);
@@ -34,13 +37,13 @@ export function useCount({ stock, counting }: CountProps) {
     text,
     from,
     isChanged: counting.changes.some((one) => one.variant === variant),
-    problem: isWrong ? t("fields.notWhole") : isAgain ? t("stock.again") : undefined,
+    problem: isWrong ? fieldText.notWhole : isAgain ? labels.again : undefined,
     notes: [
-      !isCounted && !typed && t("stock.uncounted"),
-      stock.isLow && text !== null && free !== null && free >= 0 && t("stock.low", { count: free }),
-      missing > 0 && t("stock.missing", { count: missing }),
-      promised > 0 && missing === 0 && t("stock.promised", { count: promised }),
-      held > 0 && t("stock.held", { count: held }),
+      !isCounted && !typed && labels.uncounted,
+      stock.isLow && text !== null && free !== null && free >= 0 && labels.low(free),
+      missing > 0 && labels.missing(missing),
+      promised > 0 && missing === 0 && labels.promised(promised),
+      held > 0 && labels.held(held),
     ].filter((note) => note !== false),
   };
 }
@@ -92,14 +95,14 @@ interface CountMenuProps extends CountProps {
 
 /** Whether somebody counts it at all, and who counted it when. */
 export function CountMenu({ name, isEndless, stock, counting, children }: CountMenuProps) {
-  const { t } = useTranslation();
+  const labels = useWords(words);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   return (
     <>
       <Menu
         align="end"
         trigger={
-          <IconButton label={t("stock.more", { name })}>
+          <IconButton label={labels.more(name)}>
             <Ellipsis aria-hidden />
           </IconButton>
         }
@@ -107,17 +110,17 @@ export function CountMenu({ name, isEndless, stock, counting, children }: CountM
         {isEndless ? (
           <MenuItem onClick={() => counting.type(stock, "")}>
             <ListOrdered aria-hidden />
-            {t("stock.count")}
+            {labels.count}
           </MenuItem>
         ) : (
           <MenuItem onClick={() => counting.type(stock, null)}>
             <Endless aria-hidden />
-            {t("stock.makeEndless")}
+            {labels.makeEndless}
           </MenuItem>
         )}
         <MenuItem onClick={() => setIsHistoryOpen(true)}>
           <History aria-hidden />
-          {t("stock.history")}
+          {labels.history}
         </MenuItem>
         {children}
       </Menu>

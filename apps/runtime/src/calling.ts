@@ -1,6 +1,8 @@
 import type { DurableObjectState } from "@cloudflare/workers-types";
-import { tokenIn } from "@repo/accounts/runtime";
+import { syncUser, tokenIn } from "@repo/accounts/runtime";
+import { onlyLooks } from "@repo/data/runtime";
 import type { PressedBy } from "@repo/definition";
+import { AppUserSchema } from "@repo/definition/schema";
 import { findRelease, nameRelease } from "@repo/kernel";
 import {
   Call,
@@ -13,6 +15,7 @@ import {
 } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Bindings, SiteObject } from "./bindings.ts";
 import { atSimulatedTime } from "./simulation/clock.ts";
@@ -31,6 +34,7 @@ export class Host extends Context.Service<
 
 interface Caller {
   /** Nobody is taken for the business by mistake, so everyone says it. `asStaff` is for staff. */
+  readonly appUser?: string | null | undefined;
   readonly actor: Call["Service"]["actor"];
   /** With their session as the cookie has it. */
   readonly visitor?: Visitor | null;
@@ -63,6 +67,8 @@ const readRelease = Effect.fnUntraced(function* (asked: number | "live") {
 const inTime = <A, E, R>(work: Effect.Effect<A, E, R>) =>
   Effect.flatMap(Bindings, ({ SIMULATED }) => (SIMULATED ? atSimulatedTime(work) : work));
 
+const readUser = Schema.decodeUnknownSync(Schema.fromJsonString(AppUserSchema));
+
 const readSession = Effect.fnUntraced(function* (visitor: Visitor, onlyReads: boolean) {
   // Nobody is signed in to a preview, whatever cookies somebody sends there.
   if (onlyReads) return { ...visitor, session: null, preview: null };
@@ -77,6 +83,7 @@ const readSession = Effect.fnUntraced(function* (visitor: Visitor, onlyReads: bo
  */
 export const calling = <A, E, R>(
   {
+    appUser,
     visitor = null,
     browser = visitor,
     staff = null,
@@ -94,8 +101,11 @@ export const calling = <A, E, R>(
     const release = yield* readRelease(asked ?? "live");
     yield* note({ release: release.number });
     const later: Effect.Effect<void>[] = [];
-    const here = browser && (yield* readSession(browser, onlyReads));
-    const call = {
+    const inApp = release.definition.accounts?.join === "app";
+    const here =
+      browser && (yield* readSession(inApp ? { ...browser, session: null } : browser, onlyReads));
+    const call: Call["Service"] = {
+      after: (next) => void later.push(next),
       release,
       actor,
       visitor: visitor && here,
@@ -108,8 +118,21 @@ export const calling = <A, E, R>(
       onlyReads,
       rememberGuest,
     };
+    let signedIn = here;
+    if (
+      inApp &&
+      appUser &&
+      here &&
+      visitor &&
+      !onlyReads &&
+      !(here.preview && (yield* Effect.provideService(onlyLooks, Call, call)))
+    ) {
+      const user = readUser(decodeURIComponent(appUser));
+      const person = yield* Effect.provideService(syncUser(user), Call, call);
+      signedIn = { ...here, session: person.id };
+    }
     const result = yield* work.pipe(
-      Effect.provideService(Call, { ...call, after: (next) => void later.push(next) }),
+      Effect.provideService(Call, { ...call, visitor: visitor && signedIn, browser: signedIn }),
     );
     const runLater = Effect.gen(function* () {
       // This work can leave some of its own, such as an email that it saves.

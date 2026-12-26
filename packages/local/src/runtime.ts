@@ -1,3 +1,5 @@
+import { ReadableStream, type ReadableStreamDefaultController } from "node:stream/web";
+
 import {
   addedModulesFile,
   fromPakshi,
@@ -12,6 +14,7 @@ import {
   Miniflare,
   Response as WorkerResponse,
   type LegacyWorkerOptions,
+  type V4FetchHandler,
   type V4ServiceDesignator,
   type Request as WorkerRequest,
 } from "miniflare";
@@ -97,6 +100,7 @@ export function simulatedRuntime(
     readonly studioAddress: string;
     readonly site: V4ServiceDesignator;
     readonly assets?: string;
+    readonly studioChanges?: V4FetchHandler;
   },
 ): LegacyWorkerOptions {
   const { name, worker, added = noAddedModules, address, studioAddress, site, assets } = options;
@@ -116,8 +120,44 @@ export function simulatedRuntime(
       SITE_ADDRESS: address,
       STUDIO_ADDRESS: studioAddress,
     },
-    serviceBindings: { SITE: site, ...(assets !== undefined && { ASSETS: assets }) },
+    serviceBindings: {
+      SITE: site,
+      ...(assets !== undefined && { ASSETS: assets }),
+      ...(options.studioChanges && { STUDIO_CHANGES: options.studioChanges }),
+    },
     outboundService: () => new WorkerResponse("Nothing leaves this computer.", { status: 403 }),
+  };
+}
+
+/** EventSource reconnects to the same address when a new bundle replaces the local Runtime. */
+function buildChanges() {
+  let current: Uint8Array | undefined;
+  const streams = new Set<ReadableStreamDefaultController<Uint8Array>>();
+  return {
+    listen(this: void) {
+      let stream: ReadableStreamDefaultController<Uint8Array>;
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          stream = controller;
+          streams.add(controller);
+          if (current) controller.enqueue(current);
+        },
+        cancel() {
+          streams.delete(stream);
+        },
+      });
+      return new WorkerResponse(body, {
+        headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-store" },
+      });
+    },
+    changed() {
+      current = new TextEncoder().encode(`data: ${crypto.randomUUID()}\n\n`);
+      for (const stream of streams) stream.enqueue(current);
+    },
+    close() {
+      for (const stream of streams) stream.close();
+      streams.clear();
+    },
   };
 }
 
@@ -137,12 +177,14 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
       ? async (request: WorkerRequest) => toWorker(await site(await fromWorker(request), proof))
       : { name: site.worker, props: fromPakshi };
   const asker = `${door}-asker`;
+  const changes = buildChanges();
   const { workers } = convertV4MiniflareOptions({
     workers: [
       simulatedRuntime({
         ...options,
         name,
         studioAddress: url,
+        studioChanges: changes.listen,
         site: siteBinding,
         ...(studioFiles !== undefined && { assets: studio }),
       }),
@@ -202,6 +244,10 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
 
   return {
     ...client,
+    async use(definition, options) {
+      await client.use(definition, options);
+      changes.changed();
+    },
     url,
     studio: studioOf(url),
     proof,
@@ -225,6 +271,9 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
         answer.status === 204 || answer.status === 304 ? null : await answer.arrayBuffer();
       return new Response(body, { status: answer.status, headers: [...answer.headers] });
     },
-    stop: () => miniflare.dispose(),
+    stop() {
+      changes.close();
+      return miniflare.dispose();
+    },
   };
 }

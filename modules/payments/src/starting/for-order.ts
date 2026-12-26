@@ -15,7 +15,13 @@ import { hasSameTerms, newPayment, nextTerms } from "./terms.ts";
 
 type ForOrder = InputOf<typeof orderMoney, "start">;
 
-const saleFor = ({ order, once, title, amount, currency }: ForOrder): Sale => ({
+export const saleFor = ({
+  order,
+  once,
+  title,
+  amount,
+  currency,
+}: Pick<ForOrder, "order" | "once" | "title" | "amount" | "currency">): Sale => ({
   title,
   taxCode: null,
   amount: { minorUnits: amount, currency },
@@ -40,7 +46,7 @@ export const nameOrder = Effect.fnUntraced(function* ({
 });
 
 /** The payment of this name that is open, or that somebody made already. */
-const findKnown = Effect.fnUntraced(function* (sale: Sale) {
+export const findKnown = Effect.fnUntraced(function* (sale: Sale) {
   const { sql, payments } = yield* Books;
   const purchase = purchaseName(sale, null, null);
   const found = yield* payments.find(sql`purchase = ${purchase} AND state <> 'closed'`);

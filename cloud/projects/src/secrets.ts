@@ -12,7 +12,7 @@ import { folderOf, readBuild } from "./builds/store.ts";
 import { findOwnTags, refuseUsedName, scriptsOf } from "./deploy/look.ts";
 import { uploadPlaceholder } from "./deploy/placeholder.ts";
 import { holding } from "./lease.ts";
-import { Refused } from "./outcome.ts";
+import { ProjectRefused } from "./outcome.ts";
 import type { Project } from "./platform.ts";
 
 /** The site gets the names in its definition's `secrets`, and the Runtime all others. */
@@ -61,7 +61,7 @@ export const setSecret = Effect.fn("setSecret")(function* (
 ) {
   yield* Schema.decodeEffect(SecretName)(name).pipe(
     Effect.mapError(
-      ({ message }) => new Refused({ reason: `${name} can't be a secret. ${message}.` }),
+      ({ message }) => new ProjectRefused({ reason: `${name} can't be a secret. ${message}.` }),
     ),
   );
   const set = Effect.gen(function* () {

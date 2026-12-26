@@ -109,7 +109,7 @@ export async function describeBuild(root: string, output: string, warn: (line: s
     const definition = parseSiteDefinition(answer);
     await checkSite({ root, definition, hasRoutes: true, warn });
     await writeFile(join(output, "definition.json"), `${answer}\n`);
-    const added = await buildAddedModules(root, definition.modules);
+    const added = await buildAddedModules(root, definition);
     await writeFile(join(output, addedModulesFile), added.code);
     await appendFile(
       join(output, "workers/default/assets/_headers"),

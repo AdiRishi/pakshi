@@ -5,7 +5,7 @@ import { Fetch } from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
-import { Later, Refused } from "./outcome.ts";
+import { Later, ProjectRefused } from "./outcome.ts";
 import { Platform, type Project } from "./platform.ts";
 import { takePush } from "./push.ts";
 
@@ -177,7 +177,9 @@ export const askGit = Effect.fn("askGit")(function* (
   const push =
     use === "save" && body ? yield* Effect.promise(() => takePush(body, branch)) : undefined;
   if (push === null)
-    return yield* new Refused({ reason: "A push can only save one commit, in the branch main." });
+    return yield* new ProjectRefused({
+      reason: "A push can only save one commit, in the branch main.",
+    });
   const account = yield* Account;
   const { prefix } = yield* Platform;
   const token = yield* orNull(
@@ -191,7 +193,7 @@ export const askGit = Effect.fn("askGit")(function* (
     }),
   );
   if (!token)
-    return yield* new Refused({
+    return yield* new ProjectRefused({
       reason:
         use === "read"
           ? `The source of ${name} was never saved.`

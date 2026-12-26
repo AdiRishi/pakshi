@@ -50,7 +50,7 @@ export const dropUnused = Effect.gen(function* () {
   if (!unknown.length) return;
   const without = JSON.stringify(Object.fromEntries(unknown.map(({ key }) => [key, null])));
   yield* batch([
-    sql`UPDATE accounts SET fields = json_patch(fields, ${without})`,
+    sql`UPDATE accounts SET fields = json_patch(fields, ${without}),folded = json_patch(folded,${without})`,
     files.forgetUnnamed("accounts", sql`SELECT id AS owner, fields AS names FROM accounts`),
   ]);
 });

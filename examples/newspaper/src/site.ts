@@ -1,4 +1,4 @@
-import { content, defineSite, field, form, records, single } from "pakshi";
+import { content, defineSite, field, form, single } from "pakshi";
 
 import { languages } from "./languages";
 import { sections } from "./sections";
@@ -184,22 +184,6 @@ export const site = defineSite({
           ],
         }),
       },
-    }),
-    readers: records({
-      label: "Abonnés à la lettre",
-      staff: "read",
-      fields: {
-        email: field.text({ format: "email", label: "Adresse e-mail" }),
-        language: field.select({ options: languages, label: "Langue" }),
-        confirmed: field.boolean({ label: "Confirmé" }),
-        confirm: field.privateLink({
-          path: "/lettre/confirmer/$token",
-          label: "Lien pour confirmer",
-        }),
-        stop: field.privateLink({ path: "/lettre/arreter/$token", label: "Lien pour arrêter" }),
-      },
-      unique: ["email"],
-      indexes: ["confirmed"],
     }),
   },
   search: { stories: ["title", "standfirst", "body"] },

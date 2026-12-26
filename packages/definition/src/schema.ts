@@ -4,6 +4,7 @@ import { Name, Names, PermissionSchema } from "./shared-schema.ts";
 import { SiteDefinitionSchema } from "./site/site-schema.ts";
 import type { SiteDefinition } from "./site/site.ts";
 import type { Said, Value } from "./texts/said.ts";
+import type { AppUser } from "./wire.ts";
 import type { EmailPart, EmailPurpose, OutgoingEmail, SiteEmailPart } from "./wire/email.ts";
 
 export { FieldsSchema } from "./fields/fields-schema.ts";
@@ -27,6 +28,15 @@ export function parseSiteDefinition(text: string): SiteDefinition {
 }
 
 const optional = Schema.optionalKey;
+
+/** The session details that the app supplies, either on a visit or when a user changes. */
+export const AppUserSchema = Schema.Struct({
+  id: Schema.NonEmptyString,
+  email: Schema.NullOr(Schema.String),
+  emailVerified: Schema.Boolean,
+  name: optional(Schema.NullOr(Schema.String)),
+  phone: optional(Schema.NullOr(Schema.String)),
+}) satisfies Schema.Codec<AppUser>;
 
 const Several = Schema.Array(Schema.suspend((): Schema.Codec<Said> => SaidSchema));
 const ValueSchema: Schema.Codec<Value> = Schema.Union([

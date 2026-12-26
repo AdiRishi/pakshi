@@ -248,6 +248,7 @@ export const en = {
   "did.money.record": "Wrote down that {thing} was paid",
   "did.money.was_a_mistake": "Took away the payment of {thing}, which was a mistake",
   "cause.mistake": "{name} says that this was written down by mistake: {reason}",
+  "note.at_the_door": "It was paid in cash at the door.",
   "note.recorded_cash": "{staff} wrote down that it was paid in cash.",
   "note.recorded_transfer": "{staff} wrote down that it was paid by bank transfer.",
   "note.recorded_other": "{staff} wrote down that it was paid.",

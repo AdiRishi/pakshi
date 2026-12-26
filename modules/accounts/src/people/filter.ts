@@ -1,7 +1,10 @@
-import type { FieldDefinition, Where } from "@repo/definition";
+import { foldText, type FieldDefinition, type Where } from "@repo/definition";
 import {
   boundFilter,
   fallbackOf,
+  foldedIn,
+  identifier,
+  searchPhrase,
   holdsMany,
   isComparable,
   isOptional,
@@ -20,7 +23,7 @@ const columns = new Map<string, FieldDefinition>([
   ["id", { kind: "text" }],
   ["email", { kind: "text" }],
   ["name", { kind: "text", optional: true }],
-  ["phone", { kind: "text", optional: true }],
+  ["phone", { kind: "text", format: "phone", optional: true }],
   ["language", { kind: "text", optional: true }],
 ]);
 
@@ -55,14 +58,34 @@ export const comparable = (fields: AccountFields): AccountFields =>
 /** Reads a `where` as a condition, and refuses what would match by accident. */
 export const filterAccounts = Effect.fnUntraced(function* (where: Where, asks: "site" | "staff") {
   const { sql } = yield* Database;
-  const own = new Map(Object.entries(comparable(accountFields((yield* Call).release.definition))));
+  const { definition } = (yield* Call).release;
+  const own = new Map(Object.entries(comparable(accountFields(definition))));
   const others = new Map([...columns, ...(asks === "staff" ? forStaff : [])]);
   const fieldOf = (name: string) => others.get(name) ?? own.get(name);
   const names = [...own.keys(), ...others.keys()];
-  const tests = yield* Effect.fromResult(readTests({ name: "accounts", names, fieldOf }, where));
-  const { text, values } = boundFilter(tests, (name, bind) => {
-    const field = own.get(name);
-    return field ? valueOf(name, field, bind) : (sqlNames.get(name) ?? name);
-  });
+  const tests = yield* Effect.fromResult(
+    readTests({ name: "accounts", language: definition.languages[0], names, fieldOf }, where),
+  );
+  const { text, values } = boundFilter(
+    tests,
+    (name, bind) => {
+      const field = own.get(name);
+      return field ? valueOf(name, field, bind) : (sqlNames.get(name) ?? name);
+    },
+    (name, text, starts, bind) => {
+      const word = foldText(text);
+      const field = own.get(name);
+      const fallback = field && !isOptional(field) ? fallbackOf(field) : undefined;
+      const other = typeof fallback === "string" ? foldText(fallback) : undefined;
+      const phrase = searchPhrase(word);
+      const narrow =
+        phrase && !other?.includes(word)
+          ? `rowid IN (SELECT rowid FROM ${identifier(foldedIn("accounts"))} WHERE folded MATCH ${bind(phrase)})`
+          : "1";
+      const value = `folded ->> ${bind(`$."${field ? keyOf(name, field) : name}"`)}`;
+      const read = other === undefined ? value : `coalesce(${value},${bind(other)})`;
+      return `(${narrow} AND instr(${read},${bind(word)}) ${starts ? "= 1" : "> 0"})`;
+    },
+  );
   return sql.unsafe<object>(text, values);
 });

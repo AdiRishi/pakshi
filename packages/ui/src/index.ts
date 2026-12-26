@@ -4,6 +4,7 @@ export { pageAgent } from "./app/agent.ts";
 export { useColorScheme } from "./app/color-scheme.ts";
 export { useUi, type UiSettings } from "./app/context.ts";
 export { useFormat } from "./app/use-format.ts";
+export { useSettledChange } from "./app/use-settled-change.ts";
 export { useWidth } from "./app/use-width.ts";
 export { CommandPalette, type PaletteGroup, type PaletteItem } from "./app/palette.tsx";
 export { UiProvider } from "./app/provider.tsx";
@@ -16,7 +17,7 @@ export { Button } from "./actions/button.tsx";
 export { CopyButton, CopyText } from "./actions/copy.tsx";
 export { download } from "./actions/download.ts";
 export { ActionMenu } from "./actions/menu.tsx";
-export { askAndRun } from "./actions/question.tsx";
+export { askAndRun, askToLeave } from "./actions/question.tsx";
 export { TextLink } from "./actions/text-link.tsx";
 export { Dialog, SidePanel } from "./overlay/dialog.tsx";
 

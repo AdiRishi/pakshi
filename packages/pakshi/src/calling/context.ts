@@ -27,6 +27,8 @@ export interface Context {
   readonly workflows: WorkflowsBinding | undefined;
   /** Somebody looks at a draft, or at a build that visitors don't get, so nothing may change. */
   readonly onlyLooks: boolean;
+  /** Which deployment is answering, when Cloudflare gives it a version. */
+  readonly version?: string;
   /**
    * The site's own address, such as `https://saanjh.example`. `null` in an app whose own handler runs
    * without a request, if `pakshi.json` has no address.
@@ -38,6 +40,8 @@ export interface Context {
   readonly page: string;
   /** The page of the site that they were on before this one. */
   readonly cameFrom: string | null;
+  /** The country that a visitor is probably in, as Cloudflare says it: "IN". */
+  readonly country: string | null;
   /** The languages that the visitor reads, as a browser writes them. */
   readonly reads: string;
   /** `null` in a handler. */
@@ -89,6 +93,7 @@ export const contextOf = (surroundings: Surroundings): Context => ({
   isOpened: false,
   page: "/",
   cameFrom: null,
+  country: null,
   reads: "",
   visitor: null,
   words: { questions: {}, thanks: null },

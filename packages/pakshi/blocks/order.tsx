@@ -6,6 +6,9 @@ import { link, notice, quiet, strong } from "./parts";
 
 /** Write these in the language of your site. */
 const words = {
+  expected: "We expect this in stock on",
+  late: "This delivery is late.",
+  undated: "We don't have a date yet.",
   gone: "We can't find this order",
   goneWhy:
     "The address isn't complete, or the order was deleted. Look for the link in the newest email about your order.",
@@ -16,6 +19,9 @@ const words = {
   thanksWhy: "We have your order and your payment. We'll write to you when it is on its way.",
   thanksCollect:
     "We have your order and your payment. We'll write to you when you can come for it.",
+  placedWhy:
+    "We have your order. You pay when it arrives, and we'll write to you when it is on its way.",
+  dueAtDoor: (amount: string) => `To pay at the door: ${amount}`,
   ready: "Your order is ready",
   sent: "We sent your order on",
   partSent: "A part of your order is on its way",
@@ -39,6 +45,7 @@ const words = {
   returned: (count: number) => `${count} came back`,
   discount: (code: string) => `Discount with ${code}, taken off above`,
   delivery: "Delivery",
+  cash: "Cash on delivery",
   total: "Total",
   refunded: "Gone back to you",
   goingBack: "On its way back to you",
@@ -60,6 +67,8 @@ function newsIn(order: OpenedOrder): readonly [ReactNode, string?] {
       return [words.paying, words.payingWhy];
     case "thanks":
       return [words.thanks(buyerName ?? ""), collect ? words.thanksCollect : words.thanksWhy];
+    case "placed":
+      return [words.thanks(buyerName ?? ""), words.placedWhy];
     case "ready":
       return [words.ready];
     case "part_sent":
@@ -99,7 +108,7 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
         </a>
       </div>
     );
-  const { number, status, lines, discount, delivery, total, refunded, goingBack } = order;
+  const { number, status, lines, discount, delivery, fee, total, refunded, goingBack, due } = order;
   const { toPay, toCome, collect, address, parcels, leftOut } = order;
   const isInParts = status === "part_sent" || parcels.length > 1;
   const [title, why] = newsIn(order);
@@ -108,11 +117,15 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
     <div data-block="order" className="grid max-w-xl content-start gap-6">
       <h1 className="m-0 text-3xl font-semibold wrap-anywhere">{title}</h1>
       {why !== undefined && <p className="m-0">{why}</p>}
+      {lines.map((line) => (
+        <StockNotice key={line.id} line={line} />
+      ))}
       {toPay && (
         <a href={toPay.url} className={strong}>
           {words.pay(toPay.amount.text)}
         </a>
       )}
+      {due && due.minorUnits > 0 && <p className="m-0">{words.dueAtDoor(due.text)}</p>}
       {parcels.map((parcel) => (
         <AboutParcel key={parcel.number} parcel={parcel} isInParts={isInParts} />
       ))}
@@ -140,6 +153,7 @@ export function Order({ order }: { readonly order: OpenedOrder | null }) {
             />
           ))}
           <Row name={words.delivery} amount={delivery.text} />
+          {fee && <Row name={words.cash} amount={fee.text} />}
           <Row
             name={words.total}
             help={discount ? words.discount(discount.code) : ""}
@@ -256,3 +270,25 @@ const Row = ({
     <dd className="m-0 whitespace-nowrap tabular-nums">{amount}</dd>
   </div>
 );
+
+function StockNotice({ line }: { line: OpenedOrder["lines"][number] }) {
+  const { comesOn, waiting, late, missing } = line;
+  const about = (quantity: number, message: ReactNode) => (
+    <p className={notice}>
+      {nameOf(line)} × {quantity}. {message}
+    </p>
+  );
+  return (
+    <>
+      {comesOn &&
+        about(
+          waiting - late,
+          <>
+            {words.expected} <Time value={comesOn} />.
+          </>,
+        )}
+      {late > 0 && about(late, words.late)}
+      {missing > 0 && about(missing, words.undated)}
+    </>
+  );
+}

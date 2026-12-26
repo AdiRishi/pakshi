@@ -1,0 +1,42 @@
+---
+title: "Receive a webhook"
+description: "Accept signed delivery notices and keep one record for each parcel."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Books",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  secrets: ["COURIER_KEY"],
+  data: {
+    parcels: records({
+      fields: { tracking: field.text(), delivered: field.boolean() },
+      unique: ["tracking"],
+    }),
+  },
+});
+```
+
+```ts title="src/handlers/courier.ts"
+import { field } from "pakshi";
+import { site } from "../site";
+
+site.webhook("delivered", {
+  signedWith: { secret: "COURIER_KEY", as: "standard" },
+  input: { tracking: field.text() },
+  async run({ input }) {
+    await site.system.data.parcels.upsert({ tracking: input.tracking }, { delivered: true });
+  },
+});
+```
+
+Give the sender `https://your-site.example/pakshi/hooks/delivered` on your domain. Store its signing secret with `npx pakshi secret set COURIER_KEY`. For a change of keys, name both secrets in `secrets` and use a list in `signedWith.secret` until the sender switches.
+
+`"standard"` expects Standard Webhooks. There are also `"stripe"` and `"github"`. Choose JSON delivery on GitHub. For a custom signature use `as: { header: "X-Signature", hmac: "sha256" }` and add `once: { header: "X-Delivery-Id" }` next to `signedWith`. A message ID must identify a delivery, not a parcel that can have several updates.
+
+Pakshi verifies the signature and checks `input` before accepting the request. The limit is 1 MB. `run` gets the named fields, the original `body`, `headers` and a stable `eventId`. Acceptance doesn't mean the job finished. Failures can retry.
+
+Call `await local.webhook("delivered", { tracking: "A12" }, { id: "notice1" })` twice in a test. Check for one delivery. For the other direction see [send a webhook](./webhooks-out.mdx).

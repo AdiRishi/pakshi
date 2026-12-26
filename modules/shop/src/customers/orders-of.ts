@@ -8,7 +8,7 @@ import type { SqlClient } from "effect/sql/SqlClient";
 import { type orders, OrdersOfPerson } from "../contract/orders.ts";
 import { newLink } from "../order-page/url.ts";
 import { forgetBegun, readBegun } from "../orders/forget-begun.ts";
-import { hasStatus } from "../staff/list.ts";
+import { needsBuyer } from "../staff/list.ts";
 import { forVisitors } from "../texts/index.ts";
 
 const readCounts = rowsOf(OrdersOfPerson);
@@ -36,7 +36,7 @@ export const buyers = Effect.succeed([
 ]);
 
 export const begunBy = (sql: SqlClient, { account, addresses }: Subject) =>
-  sql`person_id IS NULL AND paid_at IS NULL AND status <> 'placed' AND (account_id = ${account}
+  sql`person_id IS NULL AND paid_at IS NULL AND released_at IS NULL AND status <> 'placed' AND (account_id = ${account}
     OR (account_id IS NULL AND lower(email) IN
       (SELECT lower(value) FROM json_each(${JSON.stringify(addresses)}))))`;
 
@@ -54,17 +54,21 @@ const stillOpen = forVisitors.said("account.order");
  * in no books, so it goes, also if they typed one of their addresses without signing in. No link in an
  * old email opens an order any more.
  */
-export const eraseOrders = Effect.fnUntraced(function* (who: Subject) {
-  const { account } = who;
+export const eraseOrders = Effect.fnUntraced(function* (
+  who: Subject & { readonly restoring?: boolean },
+) {
+  const { account, restoring } = who;
   const { sql, batch } = yield* Database;
-  const [open] = yield* sql`SELECT 1 FROM shop_orders WHERE person_id = ${account}
-    AND ${hasStatus(sql, "unpaid", "to_send", "part_sent", "to_collect", "ready")} LIMIT 1`;
-  if (open)
-    return yield* new Refusal({
-      code: "in_use",
-      message: inEnglish(stillOpen),
-      says: stillOpen,
-    });
+  if (!restoring) {
+    const [open] = yield* sql`SELECT 1 FROM shop_orders WHERE person_id = ${account}
+    AND ${needsBuyer(sql)} LIMIT 1`;
+    if (open)
+      return yield* new Refusal({
+        code: "in_use",
+        message: inEnglish(stillOpen),
+        says: stillOpen,
+      });
+  }
   const carts = cartsOf(sql, who);
   yield* batch([
     sql`DELETE FROM shop_holds WHERE order_id IN
@@ -79,6 +83,7 @@ export const eraseOrders = Effect.fnUntraced(function* (who: Subject) {
   const theirs = sql<object>`SELECT id FROM shop_orders WHERE person_id = ${account}`;
   yield* batch([
     ...(yield* keepThingsOf(account, { kind: "order", ids: theirs })),
+    sql`DELETE FROM shop_bookings WHERE order_id IN (${theirs})`,
     sql`DELETE FROM shop_order_terms WHERE order_id IN (${theirs})
       AND term <> (SELECT CAST(number AS TEXT) FROM shop_orders o WHERE o.id = order_id)`,
     sql`UPDATE shop_order_lines SET note = '' WHERE order_id IN (${theirs})`,

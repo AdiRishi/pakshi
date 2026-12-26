@@ -1,0 +1,98 @@
+---
+title: "Add a third-party module"
+description: "Use a module's visitor operation in a query and check the result in a test."
+---
+
+```ts title="src/site.ts"
+import { defineSite } from "pakshi";
+import { delivery } from "./delivery";
+
+export const site = defineSite({
+  name: "Harbour Books",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {},
+  modules: { delivery: delivery() },
+});
+```
+
+```ts title="src/check.ts"
+import { field, query } from "pakshi";
+import { site } from "./site";
+
+export const canDeliver = query({
+  input: { postcode: field.text() },
+  run: ({ input }) => site.modules.delivery.serves(input),
+});
+```
+
+Install the author's package and import the function it exports in place of `./delivery`. Use the options the author documents. The key you choose under `modules` gives you `site.modules.delivery` for visitors and `site.system.modules.delivery` for the business. Only call business operations after checking permission.
+
+## Try a local module
+
+For a complete example without an outside service, run `npm install @pakshi/module effect` and merge this mapping into the site's `package.json`. Keep the existing scripts and dependencies.
+
+```json title="package.json"
+{
+  "type": "module",
+  "imports": { "#delivery/runtime": "./src/delivery/runtime.ts" }
+}
+```
+
+```ts title="src/delivery/index.ts"
+import { siteModule } from "@pakshi/module";
+import type { area } from "./contract";
+
+export const delivery = () =>
+  siteModule<typeof area>({
+    id: "harbour-delivery",
+    package: "#delivery",
+  });
+```
+
+```ts title="src/delivery/contract.ts"
+import { contract, operation } from "@pakshi/module/contract";
+import * as Schema from "effect/Schema";
+
+export const area = contract("harbour-delivery", {
+  operations: {
+    serves: operation({
+      says: "Whether we deliver to this postcode.",
+      input: { postcode: Schema.String },
+      output: Schema.Boolean,
+      reads: true,
+      who: { visitor: true },
+    }),
+  },
+});
+```
+
+```ts title="src/delivery/runtime.ts"
+import { defineModule } from "@pakshi/module/runtime";
+import * as Effect from "effect/Effect";
+import { area } from "./contract";
+
+export default defineModule(area, {
+  migrations: [],
+  handlers: {
+    serves: ({ postcode }) => Effect.succeed(postcode.trim().toUpperCase().startsWith("LS1 ")),
+  },
+});
+```
+
+```ts title="tests/delivery.test.ts"
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+import { site } from "../src/site";
+import { canDeliver } from "../src/check";
+
+const local = await startTestSite(site);
+afterAll(() => local.stop());
+
+it("offers local delivery in LS1", async () => {
+  const visitor = await local.visitor();
+  expect(await visitor.run(() => canDeliver({ postcode: "LS1 2AB" }))).toBe(true);
+});
+```
+
+Run `npm run check`. A published module exports `./runtime` from its package. Keep the module ID stable across updates. Choose a hyphenated name outside the reserved `pakshi-` prefix. For a rule used on one site alone, a normal query is enough.

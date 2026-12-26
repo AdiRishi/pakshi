@@ -1,13 +1,15 @@
 import type { StoredImage } from "@repo/definition/wire";
 import { Palette, Plus, Ruler, Tag, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { useTranslation } from "react-i18next";
 
 import { Button, IconButton } from "../../components/button.tsx";
 import { controlClass } from "../../components/field.tsx";
 import { Menu, MenuItem } from "../../components/menu.tsx";
 import type { Item } from "../../fields/values.ts";
+import { words as fieldWords } from "../../fields/words.ts";
+import { useWords } from "../../i18n/words.ts";
 import { ChoiceValue } from "./choice-value.tsx";
+import { words } from "./variant-words.ts";
 import { addValue, removeChoice, removeValue, renameChoice, type Choice } from "./variants.ts";
 
 type How = (variants: readonly Item[]) => readonly Item[];
@@ -17,12 +19,12 @@ interface ChoicesEditorProps {
   pictures: readonly StoredImage[];
   onChange: (how: How) => void;
   onChangeWithUndo: (title: string, how: How) => void;
-  canTakeOut: (how: How) => boolean;
 }
 
 /** Sizes, colours and whatever else a buyer chooses. Each new value makes the variants with it. */
 export function ChoicesEditor({ choices, ...props }: ChoicesEditorProps) {
-  const { t } = useTranslation();
+  const labels = useWords(words);
+  const fieldText = useWords(fieldWords);
   /** A choice without a value yet. With its first one it becomes the last of `choices`. */
   const [started, setStarted] = useState<string>();
   const names = choices.map(({ name }) => name);
@@ -31,7 +33,7 @@ export function ChoicesEditor({ choices, ...props }: ChoicesEditorProps) {
   return (
     <div className="grid gap-4">
       {all.length === 0 && (
-        <p className="text-muted-foreground text-sm text-pretty">{t("product.choicesHelp")}</p>
+        <p className="text-muted-foreground text-sm text-pretty">{labels.choicesHelp}</p>
       )}
       {all.map((choice, index) => (
         // A choice keeps its place when it gets another name or its first value, and so the focus.
@@ -47,10 +49,9 @@ export function ChoicesEditor({ choices, ...props }: ChoicesEditorProps) {
             if (choice.values.length) props.onChange((now) => renameChoice(now, choice.name, next));
             else if (!names.includes(next)) setStarted(next);
           }}
-          canRemove={props.canTakeOut((now) => removeChoice(now, choice.name))}
           onRemove={() => {
             if (choice.values.length)
-              props.onChangeWithUndo(t("fields.removed", { item: choice.name }), (now) =>
+              props.onChangeWithUndo(fieldText.removed(choice.name), (now) =>
                 removeChoice(now, choice.name),
               );
             else setStarted(undefined);
@@ -60,12 +61,12 @@ export function ChoicesEditor({ choices, ...props }: ChoicesEditorProps) {
       {!isStarted && (
         <div>
           <Menu
-            trigger={<Button icon={<Plus aria-hidden />}>{t("product.addChoice")}</Button>}
+            trigger={<Button icon={<Plus aria-hidden />}>{labels.addChoice}</Button>}
             finalFocus={false}
           >
             {[
-              { name: t("product.size"), Icon: Ruler },
-              { name: t("product.colour"), Icon: Palette },
+              { name: labels.size, Icon: Ruler },
+              { name: labels.colour, Icon: Palette },
             ]
               .filter(({ name }) => !names.includes(name))
               .map(({ name, Icon }) => (
@@ -76,7 +77,7 @@ export function ChoicesEditor({ choices, ...props }: ChoicesEditorProps) {
               ))}
             <MenuItem onClick={() => setStarted("")}>
               <Tag aria-hidden />
-              {t("product.something")}
+              {labels.something}
             </MenuItem>
           </Menu>
         </div>
@@ -88,7 +89,6 @@ export function ChoicesEditor({ choices, ...props }: ChoicesEditorProps) {
 interface OneChoiceProps extends Omit<ChoicesEditorProps, "choices"> {
   choice: Choice;
   onRename: (name: string) => void;
-  canRemove: boolean;
   onRemove: () => void;
 }
 
@@ -98,12 +98,11 @@ function OneChoice({
   pictures,
   onChange,
   onChangeWithUndo,
-  canTakeOut,
   onRename,
-  canRemove,
   onRemove,
 }: OneChoiceProps) {
-  const { t } = useTranslation();
+  const labels = useWords(words);
+  const fieldText = useWords(fieldWords);
   /** What somebody is writing instead of the name. */
   const [typed, setTyped] = useState<string>();
   const [text, setText] = useState("");
@@ -138,14 +137,14 @@ function OneChoice({
 
   return (
     <fieldset
-      aria-label={name || t("product.something")}
+      aria-label={name || labels.something}
       className="ring-line grid gap-3 rounded-xl p-3 ring-1 ring-inset"
     >
       <div className="flex items-center gap-2">
         <input
           ref={nameInput}
-          aria-label={t("product.choiceName")}
-          placeholder={t("product.choiceNameExample")}
+          aria-label={labels.choiceName}
+          placeholder={labels.choiceNameExample}
           value={typed ?? name}
           onChange={({ target }) => setTyped(target.value)}
           onBlur={rename}
@@ -157,11 +156,9 @@ function OneChoice({
           className={`${controlClass} max-w-48 font-medium`}
         />
         <span className="flex-1" />
-        {canRemove && (
-          <IconButton label={t("fields.takeOut", { item: name })} onClick={onRemove}>
-            <Trash2 aria-hidden />
-          </IconButton>
-        )}
+        <IconButton label={fieldText.removeOne(name)} onClick={onRemove}>
+          <Trash2 aria-hidden />
+        </IconButton>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         {values.map((value, index) => (
@@ -171,18 +168,15 @@ function OneChoice({
             choice={name}
             isFirst={index === 0}
             isLast={index === values.length - 1}
-            canRemove={canTakeOut((now) => removeValue(now, name, value))}
             onRemove={() =>
-              onChangeWithUndo(t("fields.removed", { item: value }), (now) =>
-                removeValue(now, name, value),
-              )
+              onChangeWithUndo(fieldText.removed(value), (now) => removeValue(now, name, value))
             }
           />
         ))}
         <input
           ref={input}
-          aria-label={t("product.addValue", { name })}
-          placeholder={t(values.length ? "product.another" : "product.valuesExample")}
+          aria-label={labels.addValue(name)}
+          placeholder={values.length ? labels.another : labels.valuesExample}
           enterKeyHint="enter"
           value={text}
           onChange={({ target }) => setText(target.value)}

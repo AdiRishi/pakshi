@@ -1,0 +1,87 @@
+---
+title: "Let visitors write to staff"
+description: "Keep enquiries in Studio and let staff mark the ones they have answered."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, form } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Clinic",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "desk@harbour.example" },
+  data: {
+    enquiries: form({
+      label: "Enquiries",
+      fields: {
+        email: field.text({ format: "email" }),
+        message: field.text({ multiline: true, maxLength: 2000 }),
+        answered: field.boolean({ visitor: "hidden", default: false }),
+      },
+      todo: { answered: false },
+      notify: "staff",
+      staffQuestions: true,
+    }),
+  },
+});
+```
+
+```tsx title="src/routes/contact.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+import { Form } from "pakshi/react";
+
+export const Route = createFileRoute("/contact")({ component: Contact });
+
+function Contact() {
+  return (
+    <Form to="enquiries" button={<button>Send</button>} thanks="We received your message.">
+      {(form) => (
+        <>
+          <label>
+            Email <input {...form.field("email")} />
+          </label>
+          <p>{form.errors.email}</p>
+          <label>
+            Message <textarea {...form.field("message")} />
+          </label>
+          <p>{form.errors.message}</p>
+        </>
+      )}
+    </Form>
+  );
+}
+```
+
+A form keeps no state between visits. Each submission creates a separate answer. `<Form>` works without JavaScript, checks for spam, and preserves input on errors. The success text replaces the form. Staff can change that text, set an automatic reply, and add questions above the button when `staffQuestions` is on.
+
+Visitors can send every visitor field, even one missing from the page. Set `visitor: "hidden"` on staff notes and give each a default or `optional: true`. The `todo` filter puts unanswered enquiries on Home. Try sending one and marking it answered in Studio.
+
+Use `site.system.data.enquiries` for staff work. To run code on each answer, handle `form.submitted` and check `collection` first. For a visitor who returns to edit something, use [records](./records.mdx) and [an action](./actions.mdx).
+
+## Check what staff receive
+
+```ts title="tests/enquiries.test.ts"
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+import { site } from "../src/site";
+
+const local = await startTestSite(site);
+afterAll(() => local.stop());
+
+it("puts a new message on the unanswered list", async () => {
+  await local.submit("enquiries", {
+    email: "ada@example.com",
+    message: "Are you open on Saturday?",
+  });
+  const visitor = await local.visitor();
+  const waiting = await visitor.run(() =>
+    site.system.data.enquiries.all({ where: { answered: false } }),
+  );
+  expect(waiting).toMatchObject([
+    { email: "ada@example.com", message: "Are you open on Saturday?" },
+  ]);
+});
+```
+
+`local.submit` resolves without a return value. Invalid input throws a refusal with `fields` by input name. Try an empty message and check that no answer appears in Studio.

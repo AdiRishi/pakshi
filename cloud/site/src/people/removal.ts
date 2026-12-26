@@ -3,6 +3,7 @@ import { inboxOf } from "@repo/definition/values";
 import { type RecordOf, refused } from "pakshi";
 
 import { endKeysOf } from "../command/keys";
+import { ignore } from "../data/refusals";
 import { dropRewindsOf } from "../data/rewinds";
 import { noteIn } from "../deeds/note";
 import { clearStudios } from "../handlers/clear-studios";
@@ -210,12 +211,7 @@ export async function findOwnRemoval(email: string) {
 
 /** Lets somebody in again. The record goes last, so that somebody can press the button again until then. */
 export async function endRemoval({ id, person }: Removal) {
-  try {
-    await site.system.accounts.unblock(person);
-  } catch (error) {
-    // Somebody has erased the account since.
-    if (!refused(error, "not_found")) throw error;
-  }
+  await site.system.accounts.unblock(person).catch(ignore("not_found"));
   await site.system.data.removals.delete(id, { forever: true });
 }
 

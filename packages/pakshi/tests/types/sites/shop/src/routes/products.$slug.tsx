@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Image, RichText, useAction } from "pakshi/react";
+import { Image, RichText, Time, useAction } from "pakshi/react";
 import { useState } from "react";
 
 import { addToCart, openProduct } from "../shop";
@@ -27,7 +27,7 @@ function ProductPage() {
       ))}
       <RichText value={product.description} />
       {product.care && <p>{product.care}</p>}
-      {product.variants.map(({ id, options, inStock }) => (
+      {product.variants.map(({ id, options, inStock, comesOn }) => (
         <label key={id}>
           <input
             type="radio"
@@ -37,6 +37,12 @@ function ProductPage() {
             onChange={() => choose(id)}
           />
           {Object.values(options).join(", ")}
+          {comesOn && (
+            <>
+              {" "}
+              Expected in stock on <Time value={comesOn} />.
+            </>
+          )}
           {!inStock && " (sold out)"}
         </label>
       ))}

@@ -7,6 +7,8 @@ import type {
   R2Bucket,
 } from "@cloudflare/workers-types";
 import {
+  type BackupAction,
+  type Night,
   activatePath,
   deployPath,
   siteObjectName,
@@ -28,6 +30,7 @@ import {
 } from "@repo/staff/runtime";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 
+import { sendBackup } from "./backup/workflow.ts";
 import { againHeader, doorHeader, type Door } from "./door.ts";
 import { studioAssets, studioFile } from "./studio-files.ts";
 
@@ -99,6 +102,7 @@ export interface Host<Bound> {
 }
 
 interface Runtime {
+  readonly backup?: (night: Night, action: BackupAction) => Promise<number>;
   readonly fetch: (request: Request) => Promise<Response>;
   /** Does what is due, and says when to come again, or `Infinity`. */
   readonly wake: () => Promise<number>;
@@ -128,6 +132,8 @@ interface ShellBound {
   readonly IMAGES: ImagesBinding;
   /** Studio's files. */
   readonly ASSETS?: Fetcher;
+  /** Only the local development server supplies a stream of build changes. */
+  readonly STUDIO_CHANGES?: Fetcher;
   readonly SITE_ADDRESS: string;
   readonly STUDIO_ADDRESS: string;
 }
@@ -259,6 +265,12 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
    * that somebody may have it.
    */
   class Entrance extends WorkerEntrypoint<Bound, Door> {
+    backup(night: Night, action: BackupAction) {
+      if (!("backup" in this.ctx.props && this.ctx.props.backup === true))
+        throw new Error("Only the hosting Worker can start a backup.");
+      return sendBackup(this.env, night, action);
+    }
+
     #send(request: Request, door: Door, { body, isAgain, madeKeys }: Sending = {}) {
       const headers = new Headers(request.headers);
       headers.set(doorHeader, JSON.stringify(door));
@@ -301,6 +313,13 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       const { props } = this.ctx;
       const { pathname } = new URL(request.url);
       const { FILES: bucket, IMAGES: images, ASSETS, SITE_ADDRESS: siteAddress } = this.env;
+      if (
+        props.door === undefined &&
+        request.method === "GET" &&
+        pathname === "/simulation/changes" &&
+        this.env.STUDIO_CHANGES
+      )
+        return this.env.STUDIO_CHANGES.fetch(request);
       if (props.door !== undefined && pathname === studioOriginPath)
         return new Response(new URL(this.env.STUDIO_ADDRESS).origin);
       if (props.door === undefined && request.method === "GET" && pathname.startsWith(studioAssets))
@@ -564,6 +583,14 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       );
       this.#open.set(version, opened);
       return opened;
+    }
+
+    async backup(night: Night, action: BackupAction) {
+      const load = versions[this.#liveVersion];
+      if (!load || !(await this.#knowsItself())) throw new Error("The site is not ready.");
+      const { backup } = await this.#runtime(this.#liveVersion, load);
+      if (!backup) throw new Error("The live Runtime cannot make a backup.");
+      return backup(night, action);
     }
 
     override async fetch(request: Request) {

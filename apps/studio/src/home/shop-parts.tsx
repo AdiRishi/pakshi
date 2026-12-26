@@ -147,8 +147,8 @@ function RunningOut() {
     id: stock.variant,
     label: nameOfThing(stock),
     end:
-      (stock.free ?? 0) > 0 ? (
-        text.left(number(stock.free ?? 0))
+      (stock.available ?? 0) > 0 ? (
+        text.left(number(stock.available ?? 0))
       ) : (
         <Mark tone="bad">{text.soldOut}</Mark>
       ),

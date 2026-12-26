@@ -49,4 +49,9 @@ export const migrations: Migrations = [
       upload_id TEXT NOT NULL, number INTEGER NOT NULL, etag TEXT NOT NULL,
       PRIMARY KEY (upload_id, number)) STRICT, WITHOUT ROWID`,
   ],
+  [
+    "ALTER TABLE files_deleted ADD COLUMN remove_at INTEGER NOT NULL DEFAULT 0",
+    "CREATE INDEX files_due ON files_deleted(remove_at)",
+    "CREATE TABLE files_erased (id TEXT PRIMARY KEY) STRICT, WITHOUT ROWID",
+  ],
 ];

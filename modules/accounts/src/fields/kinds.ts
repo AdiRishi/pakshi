@@ -117,7 +117,13 @@ const refused = (message: string, fix: string) => new Refusal({ code: "invalid",
 /** Refuses a definition with which nobody could sign in. */
 export const checkFields = Effect.fnUntraced(function* (site: SiteDefinition) {
   if (!site.accounts) return;
-  if (!site.email)
+  const inApp = site.accounts.join === "app";
+  if (inApp && !site.pages.signIn)
+    return yield* refused(
+      "The app signs visitors in.",
+      "Set pages.signIn to the app's sign-in page.",
+    );
+  if (!inApp && !site.email)
     return yield* refused(
       "The site has accounts and can't send the codes for signing in.",
       'Add email: { from: "hello@your-domain.example" } to defineSite.',
@@ -125,7 +131,11 @@ export const checkFields = Effect.fnUntraced(function* (site: SiteDefinition) {
   for (const [name, field] of Object.entries(site.accounts.fields)) {
     const place = `accounts.${name}`;
     const names = [name, storedName(name, field)];
-    if (["id", "email", ...Object.keys(aboutFields(site))].some((one) => names.includes(one)))
+    if (
+      ["id", ...(inApp ? ["userId"] : []), "email", ...Object.keys(aboutFields(site))].some((one) =>
+        names.includes(one),
+      )
+    )
       return yield* refused(
         `Pakshi keeps the ${name} of every person already, so ${place} can't be a field of your own.`,
         ["name", "phone"].includes(name)
@@ -147,7 +157,7 @@ export const checkFields = Effect.fnUntraced(function* (site: SiteDefinition) {
         `${place} is required and only some staff can fill it in, so the others could add nobody.`,
         `Give ${name} a default, or make it optional.`,
       );
-    if (site.accounts.join !== "invited" && !isAsked(field) && needsValue(field))
+    if ((inApp || (site.accounts.join !== "invited" && !isAsked(field))) && needsValue(field))
       return yield* refused(
         `${place} is required and nobody is asked for it, so an account that a visitor makes would have none.`,
         `Give ${name} a default, or make it optional.`,

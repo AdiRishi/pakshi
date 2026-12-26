@@ -23,6 +23,7 @@ export type Test = { readonly name: string } & (
 
 /** What somebody filters: a collection, or the accounts. */
 export interface Filtered {
+  readonly language: string;
   readonly name: string;
   /** The names that a filter can use, for a message that lists them. */
   readonly names: readonly string[];
@@ -78,7 +79,7 @@ function readLine(
 
   const many = holdsMany(field);
   const read = (value: Json) => {
-    const scalar = toScalar(field, value);
+    const scalar = toScalar(field, value, filtered.language);
     return scalar === undefined
       ? refuse(`The filter for ${place} needs ${describeValue(field)}.`)
       : Result.succeed(scalar);
@@ -122,6 +123,12 @@ const isText = ({ kind }: FieldDefinition) => kind === "text" || kind === "slug"
 
 /** Writes the values of a filter into a statement. It is asked in the order of the text. */
 export interface TestWriter {
+  readonly letters?: (
+    name: string,
+    word: string,
+    starts: boolean,
+    bind: (value: Scalar) => string,
+  ) => string;
   readonly one: (value: Scalar) => string;
   readonly isIn: (value: string, list: readonly Scalar[]) => string;
   readonly has: (list: string, value: Scalar) => string;
@@ -131,9 +138,11 @@ export interface TestWriter {
 export const conditionsOf = (
   tests: readonly Test[],
   valueOf: (name: string) => string,
-  { one, isIn, has }: TestWriter,
+  { one, isIn, has, letters }: TestWriter,
 ) =>
   tests.map((test) => {
+    if (letters && "contains" in test) return letters(test.name, test.contains, false, one);
+    if (letters && "startsWith" in test) return letters(test.name, test.startsWith, true, one);
     const value = valueOf(test.name);
     if ("is" in test) return test.is === null ? `${value} IS NULL` : `${value} = ${one(test.is)}`;
     if ("not" in test)
@@ -151,6 +160,7 @@ export const conditionsOf = (
 export function boundFilter(
   tests: readonly Test[],
   valueOf: (name: string, bind: (value: Scalar) => string) => string,
+  letters?: TestWriter["letters"],
 ) {
   const values: Scalar[] = [];
   const one = (value: Scalar) => {
@@ -159,6 +169,7 @@ export function boundFilter(
   };
   const conditions = conditionsOf(tests, (name) => valueOf(name, one), {
     one,
+    ...(letters && { letters }),
     // SQLite in an object binds at most 100 values, so a list travels as one.
     isIn: (value, list) =>
       `${value} IN (SELECT value FROM json_each(${one(JSON.stringify(list))}))`,

@@ -20,7 +20,6 @@ import { Route as PromisesRouteImport } from './routes/promises'
 import { Route as ThankYouRouteImport } from './routes/thank-you'
 import { Route as ConcertsSlugRouteImport } from './routes/concerts.$slug'
 import { Route as CoursesIndexRouteImport } from './routes/courses.index'
-import { Route as LettersTokenRouteImport } from './routes/letters.$token'
 import { Route as TicketsTokenRouteImport } from './routes/tickets.$token'
 import { Route as YouIndexRouteImport } from './routes/you.index'
 import { Route as YouDetailsRouteImport } from './routes/you.details'
@@ -82,11 +81,6 @@ const CoursesIndexRoute = CoursesIndexRouteImport.update({
   path: '/courses/',
   getParentRoute: () => rootRouteImport,
 } as any)
-const LettersTokenRoute = LettersTokenRouteImport.update({
-  id: '/letters/$token',
-  path: '/letters/$token',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const TicketsTokenRoute = TicketsTokenRouteImport.update({
   id: '/tickets/$token',
   path: '/tickets/$token',
@@ -124,7 +118,6 @@ export interface FileRoutesByFullPath {
   '/promises': typeof PromisesRoute
   '/thank-you': typeof ThankYouRoute
   '/concerts/$slug': typeof ConcertsSlugRoute
-  '/letters/$token': typeof LettersTokenRoute
   '/tickets/$token': typeof TicketsTokenRoute
   '/you/details': typeof YouDetailsRoute
   '/courses/': typeof CoursesIndexRoute
@@ -143,7 +136,6 @@ export interface FileRoutesByTo {
   '/promises': typeof PromisesRoute
   '/thank-you': typeof ThankYouRoute
   '/concerts/$slug': typeof ConcertsSlugRoute
-  '/letters/$token': typeof LettersTokenRoute
   '/tickets/$token': typeof TicketsTokenRoute
   '/you/details': typeof YouDetailsRoute
   '/courses': typeof CoursesIndexRoute
@@ -163,7 +155,6 @@ export interface FileRoutesById {
   '/promises': typeof PromisesRoute
   '/thank-you': typeof ThankYouRoute
   '/concerts/$slug': typeof ConcertsSlugRoute
-  '/letters/$token': typeof LettersTokenRoute
   '/tickets/$token': typeof TicketsTokenRoute
   '/you/details': typeof YouDetailsRoute
   '/courses/': typeof CoursesIndexRoute
@@ -184,7 +175,6 @@ export interface FileRouteTypes {
     | '/promises'
     | '/thank-you'
     | '/concerts/$slug'
-    | '/letters/$token'
     | '/tickets/$token'
     | '/you/details'
     | '/courses/'
@@ -203,7 +193,6 @@ export interface FileRouteTypes {
     | '/promises'
     | '/thank-you'
     | '/concerts/$slug'
-    | '/letters/$token'
     | '/tickets/$token'
     | '/you/details'
     | '/courses'
@@ -222,7 +211,6 @@ export interface FileRouteTypes {
     | '/promises'
     | '/thank-you'
     | '/concerts/$slug'
-    | '/letters/$token'
     | '/tickets/$token'
     | '/you/details'
     | '/courses/'
@@ -242,7 +230,6 @@ export interface RootRouteChildren {
   PromisesRoute: typeof PromisesRoute
   ThankYouRoute: typeof ThankYouRoute
   ConcertsSlugRoute: typeof ConcertsSlugRoute
-  LettersTokenRoute: typeof LettersTokenRoute
   TicketsTokenRoute: typeof TicketsTokenRoute
   YouDetailsRoute: typeof YouDetailsRoute
   CoursesIndexRoute: typeof CoursesIndexRoute
@@ -330,13 +317,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CoursesIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/letters/$token': {
-      id: '/letters/$token'
-      path: '/letters/$token'
-      fullPath: '/letters/$token'
-      preLoaderRoute: typeof LettersTokenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/tickets/$token': {
       id: '/tickets/$token'
       path: '/tickets/$token'
@@ -386,7 +366,6 @@ const rootRouteChildren: RootRouteChildren = {
   PromisesRoute: PromisesRoute,
   ThankYouRoute: ThankYouRoute,
   ConcertsSlugRoute: ConcertsSlugRoute,
-  LettersTokenRoute: LettersTokenRoute,
   TicketsTokenRoute: TicketsTokenRoute,
   YouDetailsRoute: YouDetailsRoute,
   CoursesIndexRoute: CoursesIndexRoute,

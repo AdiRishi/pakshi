@@ -1,0 +1,30 @@
+---
+title: "Set staff permissions"
+description: "Give a writer permission to prepare an article while the editor decides when to publish."
+---
+
+```ts title="src/site.ts"
+import { defineSite, content, field } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour News",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    stories: content({ fields: { title: field.text(), story: field.richText() } }),
+  },
+  roles: {
+    writer: { label: "Writer", can: ["stories.read", "stories.edit"] },
+    editor: { label: "Editor", can: ["stories.read", "stories.edit", "stories.publish"] },
+  },
+});
+```
+
+An owner invites each colleague to Studio and assigns a role. `roles` supplies starting choices. Check the current role in Studio because the owner can change it. Try the same article as a writer and an editor. Confirm the writer can save a draft and only the editor can publish.
+
+- Give permission for one collection by name. `website.read`, `website.edit` and `website.publish` cover all content, including collections added later. A moderated collection has its own publish permission.
+- `people.read` and `people.edit` apply to people. Only an owner has `staff.edit`. Use `changeNeeds: "staff.edit"` on an account field that decides who gets special privileges.
+- Staff need `payments.read` to see amounts and `payments.refund` to return money. A refund requires a second step.
+- Declare a permission such as `permissions: { "results.read": "See exam results" }` before using it in a role and the `needs` of a [button or report](./studio.mdx). A list in `needs` requires every permission.
+
+A menu or filtered view doesn't restrict access. For a coach who may see only assigned pupils, give them a visitor account and a [separate page](./staff-language.mdx). Check the assignment for every read and write, including requests by ID.

@@ -1,8 +1,9 @@
-import { CheckField, FormDialog, TextField, useForm } from "@repo/ui";
+import { CheckField, FormDialog, useForm } from "@repo/ui";
 
 import { useWords } from "../../i18n/words.ts";
 import { atFields } from "../../saving/refused.ts";
 import type { Order } from "../data.ts";
+import { Tracking } from "./tracking.tsx";
 import { useOrderCall } from "./use-order-call.ts";
 import { words } from "./words.ts";
 
@@ -38,7 +39,7 @@ export function CorrectTracking({ order, parcel, ...overlay }: CorrectTrackingPr
       submit={text.save}
       done={text.saved}
     >
-      <TextField label={text.tracking} hint={text.trackingHint} {...form.field("tracking")} />
+      <Tracking {...form.field("tracking")} />
       <CheckField
         label={text.tellAgain(buyer.name)}
         hint={text.tellAgainHint}

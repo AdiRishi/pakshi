@@ -83,13 +83,19 @@ const prepare =
     };
     fillHeads(router, headOf, currentWork()?.isOnline ? undefined : sayUnused);
     const visit = currentContext();
-    const { languages, timeZone } = visit.site.definition;
+    const { languages, timeZone, texts: own = {} } = visit.site.definition;
     if (!isApp && visit.page.split("?")[0] === "/sitemap.xml") {
       const routes: readonly AnyRoute[] = Object.values(router.routesById);
       visit.routes = routes.flatMap(({ path, fullPath, options }) =>
         path && !("server" in options && !options.component) ? [fullPath] : [],
       );
     }
+    const texts = Object.fromEntries(
+      Object.entries(own).map(([tag, words]) => [
+        tag,
+        Object.fromEntries(Object.entries(words).filter(([key]) => key.startsWith("browser."))),
+      ]),
+    );
     if (!isApp && languages.length > 1) onlyLanguages(router, languages);
     const { dehydrate } = router.options;
     // After the queries of the page, and before it renders.
@@ -105,7 +111,7 @@ const prepare =
       }
       return {
         ...(await dehydrate?.call(router.options)),
-        pakshi: { isApp, site: { languages, timeZone }, head, counts },
+        pakshi: { isApp, site: { languages, timeZone, texts }, head, counts },
       } satisfies HandedOver;
     };
     return router;

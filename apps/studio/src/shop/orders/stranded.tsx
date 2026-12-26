@@ -76,14 +76,14 @@ function Decide({ order, parcel }: ParcelProps) {
   const can = useCan();
   const call = useOrderCall();
   const [isCancelling, setIsCancelling] = useState(false);
-  const { id, lines, paidAt } = order;
+  const { id, lines, isReleased } = order;
   const { number, state, things } = parcel;
   const inIt = things.reduce((sum, { quantity }) => sum + quantity, 0);
   const all = lines.reduce((sum, { quantity, cancelled }) => sum + quantity - cancelled, 0);
   const close = () => setIsCancelling(false);
   // Without its things, nothing would be left of the order.
   const isAll = inIt === all;
-  const canCancel = isAll ? can("payments.refund") : can("orders.edit") && paidAt !== null;
+  const canCancel = isAll ? can("payments.refund") : can("orders.edit") && isReleased;
   return (
     <NextStep
       title={state === "back" ? text.parcelIsBack(number) : text.parcelIsLost(number)}

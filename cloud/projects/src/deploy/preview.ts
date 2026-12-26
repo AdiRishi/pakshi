@@ -16,7 +16,7 @@ import { deleteScript, uploadScript } from "../account/scripts.ts";
 import { readRuntime } from "../builds/runtimes.ts";
 import { folderOf, readBuild } from "../builds/store.ts";
 import { holding } from "../lease.ts";
-import { Refused } from "../outcome.ts";
+import { ProjectRefused } from "../outcome.ts";
 import { addressAt, Platform, type Project } from "../platform.ts";
 import { checkBuild } from "./check-build.ts";
 import { orCantStart } from "./deploy-release.ts";
@@ -86,17 +86,18 @@ export interface PreviewRecord {
 
 const place = Effect.fnUntraced(function* (project: Project, build: string, record: PreviewRecord) {
   const { site, runtime } = yield* lookAt(project);
-  if (!site || !runtime) return yield* new Refused({ reason: nothingToPreview(project.name) });
+  if (!site || !runtime)
+    return yield* new ProjectRefused({ reason: nothingToPreview(project.name) });
   const manifest = yield* readBuild(project, build);
   const { pakshi } = partsOfVersion(runtime.runtime);
   yield* checkBuild(manifest, yield* readRuntime(pakshi), site, []);
   if (versionWith(pakshi, manifest.added?.hash ?? null) !== runtime.runtime)
-    return yield* new Refused({
+    return yield* new ProjectRefused({
       reason: `This build of ${project.name} has other modules than the live site, and a preview works with those. Deploy it instead.`,
     });
   // The live Runtime isn't bound to one, and only a deployment starts another Runtime.
   if (manifest.definition.search && runtime.search !== "yes")
-    return yield* new Refused({
+    return yield* new ProjectRefused({
       reason: `The live site of ${project.name} has no search yet, so a preview can't show one. Deploy the search first.`,
     });
   const open = yield* openRuntime(project);

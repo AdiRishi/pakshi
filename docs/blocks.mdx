@@ -1,0 +1,53 @@
+---
+title: "Copy and style a header"
+description: "Add a header to every page of a new site and keep its styles in your project."
+---
+
+```css title="src/styles.css"
+:root {
+  --border: #b9c9c4;
+}
+
+body {
+  margin: 0;
+  font-family: Georgia, serif;
+}
+```
+
+Create the stylesheet first, then run the command in the project folder.
+
+```sh
+npx pakshi add header
+```
+
+```tsx title="src/routes/__root.tsx"
+import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
+import { Header } from "../blocks/header";
+import css from "../styles.css?url";
+
+export const Route = createRootRoute({
+  head: () => ({ links: [{ rel: "stylesheet", href: css }] }),
+  component: () => (
+    <html lang="en">
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        <Header brand="Harbour Club">
+          <a href="mailto:crew@club.example">Write to us</a>
+        </Header>
+        <Outlet />
+        <Scripts />
+      </body>
+    </html>
+  ),
+});
+```
+
+Use the starter's site definition. Keep any existing root route settings when adding the header. The command copies the component and shared files. The stylesheet link matters even when the code compiles. Build the page and check the header on a narrow screen.
+
+For a sign-in link, load the current account with [a query](./accounts.mdx) and pass the result as `account`. A null account shows the sign-in link. Omitting the prop hides both links.
+
+Run `npx pakshi add` to list the blocks in an installed site. `npx pakshi add sign-in account` copies editable pages. For a page that only needs your layout, set `pages.signIn` to your route and render `<SignIn />` from `pakshi/react` there. Set `pages.look` for colours and fonts.
+
+Commit `pakshi.blocks.json` with your edits before upgrading. `npx pakshi doctor` lists changes to copied blocks. Use `npx pakshi update` to merge them and inspect the result.

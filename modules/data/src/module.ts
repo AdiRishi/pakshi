@@ -21,11 +21,12 @@ import {
   type Studio,
 } from "@repo/module/runtime";
 import { team } from "@repo/staff/contract";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { left } from "./capacity/left.ts";
-import { data, drafts, events, forms, menus } from "./contract/index.ts";
+import { data, drafts, events, forms, menus, published } from "./contract/index.ts";
 import { DeletedAsked, EntriesAsked } from "./contract/staff/content.ts";
 import { RecordsAsked } from "./contract/staff/records.ts";
 import { emit } from "./emit.ts";
@@ -76,7 +77,13 @@ import {
   recordsThing,
 } from "./studio/thing.ts";
 import { tidy } from "./tidy.ts";
-import { copyRecords, eraseRecords, recordsOpened, renewLinks } from "./writing/for-accounts.ts";
+import {
+  claimRecords,
+  copyRecords,
+  eraseRecords,
+  recordsOpened,
+  renewLinks,
+} from "./writing/for-accounts.ts";
 import { approveWhatWasThere } from "./writing/moderation.ts";
 import { recordsModule } from "./writing/records.ts";
 import { write } from "./writing/write.ts";
@@ -132,6 +139,11 @@ const siteModules = [
   }),
 ];
 
+/** A request that publishes something waits for older reads to expire before it confirms. */
+export const OnPublish = Context.Reference<() => void>("@repo/data/OnPublish", {
+  defaultValue: () => () => {},
+});
+
 /** Content, singles, records and forms: everything in `data` of a site. */
 export const dataModule: Module<Services> = {
   id: "data",
@@ -149,6 +161,8 @@ export const dataModule: Module<Services> = {
     doing(forgetJob, forgetSome),
   ],
   answers: [
+    answerTo(accounts, "claimed", claimRecords),
+    answerTo(published, "changed", () => Effect.map(OnPublish, (notify) => notify())),
     answerTo(accounts, "erased", eraseRecords),
     answerTo(accounts, "copied", copyRecords),
     answerTo(accounts, "readdressed", renewLinks),

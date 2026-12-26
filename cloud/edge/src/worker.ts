@@ -1,6 +1,7 @@
 import type { Bindings } from "./bindings.ts";
 import { visit } from "./visitors.ts";
 
+export { Backups, NightlyBackup } from "./backups.ts";
 export { Deployers } from "./deployers.ts";
 export { PreviewToRuntime, ToCandidate, ToRuntime, ToSite } from "./between.ts";
 export { Email } from "./email.ts";

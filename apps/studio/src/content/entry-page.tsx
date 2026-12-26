@@ -27,13 +27,11 @@ import { useDescribe } from "../fields/describe.ts";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import { Described } from "../fields/files.tsx";
 import type { Values } from "../fields/values.ts";
-import { useWords } from "../i18n/words.ts";
 import { wayOf } from "../lists/way.ts";
 import { Related } from "../records/related.tsx";
 import { datesIn } from "../records/repeat.ts";
 import { Clashes } from "../saving/clashes.tsx";
 import { isSame } from "../saving/merge.ts";
-import { useMe } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useCollection, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
@@ -46,16 +44,7 @@ import {
   useSharingFields,
   withAddresses,
 } from "./differences.tsx";
-import {
-  isGone,
-  partsOf,
-  seoKey,
-  shared,
-  type EntryState,
-  type Opened,
-  type Seo,
-} from "./draft.ts";
-import { words } from "./editor-words.ts";
+import { isGone, partsOf, seoKey, shared, type Opened, type Seo } from "./draft.ts";
 import { EntryFields, valuesIn } from "./entry-fields.tsx";
 import { Languages } from "./languages.tsx";
 import { languagesToOffer, standingOf } from "./online.ts";
@@ -63,6 +52,7 @@ import { OtherLanguage } from "./other-language.tsx";
 import { PagePreview } from "./page-preview.tsx";
 import { fieldAt, namesIn } from "./parted.ts";
 import { placeOf } from "./pressed.ts";
+import { PublicationNotices } from "./publication-notices.tsx";
 import { PublishDialog } from "./publish-dialog.tsx";
 import { RepeatEntry } from "./repeat-entry.tsx";
 import { SendBackDialog } from "./send-back.tsx";
@@ -163,7 +153,6 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const { momentInside } = useFormat();
   const { languages } = useSite();
   const client = useQueryClient();
-  const { isLooking } = useMe();
   const describe = useDescribe();
   const explain = useExplain();
   const languageName = useSiteLanguageName();
@@ -215,7 +204,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const isOnline = Boolean(state?.published.length);
   const isEdited = draft.isUnsaved || !isOnline || Boolean(state?.changed.length);
   /** What counts as soon as it is saved, such as how many there are of a product. */
-  const numbers = additionsTo(name).useNumbers(id, isOnline);
+  const numbers = additionsTo(name).useNumbers(id, isOnline, values);
   const hasNumbers = numbers.count > 0;
 
   const { data: unfinished } = useQuery({
@@ -352,6 +341,9 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const offered = review?.kind === "asked" ? review.languages : usual;
   const pageOnline = state?.published.find((one) => one.language === language)?.page;
 
+  const recent = asked === "news" ? news : null;
+  const before = recent?.before ?? (asked === "changes" ? online?.values : undefined);
+
   const place: Editing = {
     collection: name,
     addressAbove: tree.addressAbove,
@@ -449,81 +441,19 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     >
       <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-6">
         <div className="grid gap-3 empty:hidden">
-          {state?.problem && (
-            <Notice tone="bad" title={text.wasStopped}>
-              {state.problem}
-            </Notice>
-          )}
-          {state?.scheduled && (
-            <Plan
-              plan={state.scheduled}
-              asksLanguages={asksLanguage}
-              canPublish={can.publish}
+          {state && (
+            <PublicationNotices
+              collection={collection}
+              state={state}
+              asksLanguage={asksLanguage}
+              runStep={runStep}
+              onSendBack={() => setAsked("send_back")}
               onTakeAlong={async ({ at, languages: chosen }) => {
                 if (news) setAsked("news");
                 else if (await run({ kind: "schedule", languages: chosen, at }))
                   toast.success(text.isTakenAlong);
               }}
-              onDrop={async () => {
-                await runStep({ kind: "unschedule" });
-                toast.success(text.staysDraft);
-              }}
             />
-          )}
-          {state?.offline && (
-            <Notice
-              title={text.goesOffline(momentInside(state.offline.at))}
-              actions={
-                can.publish
-                  ? [
-                      {
-                        label: text.stay,
-                        onAction: async () => {
-                          await runStep({ kind: "take_offline_at", at: null });
-                          toast.success(text.stays);
-                        },
-                      },
-                    ]
-                  : []
-              }
-            >
-              {null}
-            </Notice>
-          )}
-          {review?.kind === "asked" && can.publish && (
-            <Notice
-              tone="waiting"
-              title={text.asks(review.by)}
-              actions={[{ label: text.sendBack, onAction: () => setAsked("send_back") }]}
-            >
-              {asksLanguage ? text.asksIn(review.languages.map(languageName)) : text.asksToPublish}
-            </Notice>
-          )}
-          {review?.kind === "asked" && !can.publish && (
-            <Notice
-              title={text.waits}
-              actions={
-                // An owner who looks with another role sees what a colleague with it does.
-                review.isYours && !isLooking
-                  ? [
-                      {
-                        label: text.withdraw,
-                        onAction: async () => {
-                          await runStep({ kind: "withdraw_review" });
-                          toast.success(text.isWithdrawn);
-                        },
-                      },
-                    ]
-                  : []
-              }
-            >
-              {text.waitsWhy}
-            </Notice>
-          )}
-          {review?.kind === "sent_back" && (
-            <Notice tone="waiting" title={text.cameBack(review.by)}>
-              <span className="whitespace-pre-line">{review.note}</span>
-            </Notice>
           )}
           {isLost && (
             <Notice
@@ -760,44 +690,25 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
           onClose={() => setAsked(undefined)}
         />
       )}
-      {asked === "news" && news && (
+      {before && (
         <SidePanel
           isOpen
           isWide
           onOpenChange={() => {
-            draft.look();
+            if (recent) draft.look();
             setAsked(undefined);
           }}
-          title={text.newsTitle(news.by ?? text.byCode)}
-          description={text.newsLook}
+          title={recent ? text.newsTitle(recent.by ?? text.byCode) : text.changedTitle}
+          description={recent ? text.newsLook : text.changedWhy}
         >
           <Differences
             fields={fields}
-            before={complete(news.before)}
+            before={complete(before)}
             now={nowSeen}
-            titles={titles}
-            beforeName={text.before}
+            titles={recent ? titles : [...(online?.titles ?? []), ...titles]}
+            beforeName={recent ? text.before : text.online}
             canPutBack={can.change}
-            onPutBack={(key) => putBack([key], news.before)}
-          />
-        </SidePanel>
-      )}
-      {asked === "changes" && online && (
-        <SidePanel
-          isOpen
-          isWide
-          onOpenChange={() => setAsked(undefined)}
-          title={text.changedTitle}
-          description={text.changedWhy}
-        >
-          <Differences
-            fields={fields}
-            before={complete(online.values)}
-            now={nowSeen}
-            titles={[...online.titles, ...titles]}
-            beforeName={text.online}
-            canPutBack={can.change}
-            onPutBack={(key) => putBack([key], online.values)}
+            onPutBack={(key) => draft.putBack(key, before)}
           />
         </SidePanel>
       )}
@@ -806,42 +717,6 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
         warns={draft.isUnsaved || hasNumbers}
       />
     </Page>
-  );
-}
-
-type Planned = NonNullable<EntryState["scheduled"]>;
-
-interface PlanProps {
-  plan: Planned;
-  asksLanguages: boolean;
-  canPublish: boolean;
-  /** Plans the draft of now for the same time. */
-  onTakeAlong: (plan: Planned) => Promise<void>;
-  onDrop: () => Promise<void>;
-}
-
-/** What goes online by itself, and whether the latest changes are in it. */
-function Plan({ plan, asksLanguages, canPublish, onTakeAlong, onDrop }: PlanProps) {
-  const text = useWords(words);
-  const { momentInside } = useFormat();
-  const languageName = useSiteLanguageName();
-  const languages = asksLanguages ? plan.languages.map(languageName) : [];
-  const moment = momentInside(plan.at);
-  return (
-    <Notice
-      {...(plan.isOld && { tone: "waiting" })}
-      title={(plan.isOld ? text.goesOnlineOld : text.goesOnline)(moment, languages)}
-      actions={
-        canPublish
-          ? [
-              ...(plan.isOld ? [{ label: text.takeAlong, onAction: () => onTakeAlong(plan) }] : []),
-              { label: text.dontPublish, onAction: onDrop },
-            ]
-          : []
-      }
-    >
-      {plan.isOld && text.oldPlanWhy}
-    </Notice>
   );
 }
 

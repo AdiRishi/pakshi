@@ -4,6 +4,7 @@ import type { Json } from "@repo/definition/wire";
 import type { Output, StaffCall } from "@repo/staff-client";
 
 import { entryIdOf } from "./entry-id.ts";
+import { type ImportedPrice, splitPrices } from "./product-prices.ts";
 import { languagesOf, type Mistake, type NamedEntry } from "./read-folder.ts";
 import {
   convertFields,
@@ -12,7 +13,6 @@ import {
   type NamedReference,
   readTime,
 } from "./values.ts";
-import { withVariantIds } from "./variant-ids.ts";
 
 /** What the site says about the collection that everything goes into. */
 export type Target = Output<StaffCall, "import.open"> & {
@@ -21,7 +21,7 @@ export type Target = Output<StaffCall, "import.open"> & {
   readonly now: number;
 };
 
-interface InOneLanguage {
+export interface InOneLanguage {
   readonly language: string;
   readonly values: { readonly [name: string]: Json };
   readonly seo: { readonly title: string | null; readonly description: string | null };
@@ -38,6 +38,7 @@ export interface Converted {
   readonly entry: {
     readonly id: string;
     readonly account?: string | null;
+    readonly prices?: readonly ImportedPrice[];
     readonly languages: readonly InOneLanguage[];
   };
   readonly publishedAt: number | null;
@@ -91,28 +92,29 @@ export function convertEntry(
     for (const address of oldAddresses)
       if (!isOldAddress(address))
         report("oldAddresses", `can't have "${address}". Write one such as "/2019/05/storm.html".`);
-    const values = convertFields(fields, written.fields, {
-      key,
-      products: new Map(Object.entries(products)),
-      timeZone,
-      namesPeople: made === "records",
-      report,
-      refer: (reference) => references.push(reference),
-      idOf(named, field, why) {
-        files.push({ file: named, field });
-        return idOf(named, field, why);
-      },
-    });
     return {
       language,
-      values:
-        collection === productsCollection
-          ? withVariantIds(values, (variant) => entryIdOf(key, `${collection}/${name}`, variant))
-          : values,
+      values: convertFields(fields, written.fields, {
+        key,
+        products: new Map(Object.entries(products)),
+        timeZone,
+        namesPeople: made === "records",
+        report,
+        refer: (reference) => references.push(reference),
+        idOf(named, field, why) {
+          files.push({ file: named, field });
+          return idOf(named, field, why);
+        },
+      }),
       seo: { title: seo.title ?? null, description: seo.description ?? null },
       oldPaths: oldAddresses.filter(isOldAddress),
     };
   });
+
+  const { languages: inLanguages, prices } =
+    collection === productsCollection
+      ? splitPrices(inEach, (variant) => entryIdOf(key, `${collection}/${name}`, variant))
+      : { languages: inEach, prices: undefined };
 
   if (account === null ? owner === "required" : account !== undefined && !isEmailAddress(account))
     own("account", "needs the email address of whom this belongs to.");
@@ -129,7 +131,8 @@ export function convertEntry(
     entry: {
       id: made === "single" ? collection : entryIdOf(key, collection, name),
       ...(account !== undefined && { account }),
-      languages: inEach,
+      ...(prices && { prices }),
+      languages: inLanguages,
     },
     publishedAt,
     references,

@@ -1,4 +1,6 @@
+import { once } from "node:events";
 import { readFile, writeFile } from "node:fs/promises";
+import { connect } from "node:net";
 import { join } from "node:path";
 
 import type { SiteDefinition } from "@repo/definition";
@@ -7,6 +9,7 @@ import { localProofHeader, noAddedModules } from "@repo/definition/hosting";
 import { parseSiteDefinition } from "@repo/definition/schema";
 import { untranslatedTexts } from "@repo/definition/texts";
 import type { OutgoingEmail } from "@repo/definition/wire";
+import { createStaffClient } from "@repo/staff-client";
 
 import { buildAddedModules, modulesOfSite } from "./added-modules.ts";
 import { runtimeWorker, studioFiles, textsOfRuntime } from "./bundled-runtime.ts";
@@ -33,9 +36,14 @@ interface Development {
 const byRoot = new Map<string, Promise<Development>>();
 
 /** Both would work with the records of one of them, so this one must not go on. */
-export class AnotherCopy extends Error {
-  override readonly message =
-    "Another copy of this app runs on this computer already, and this one would read and change its data. Cloudflare's tools find a Worker only by its name. Stop the other one first.";
+class AnotherCopy extends Error {
+  constructor(pid?: number) {
+    super(
+      pid
+        ? `Another copy of this app runs as process ${pid} and holds the local database in .pakshi/data. Press Ctrl+C in its terminal or run \`kill ${pid}\`, then start this app again.`
+        : "Another copy of this app runs on this computer already, and this one would read and change its data. Cloudflare's tools find a Worker only by its name. Stop the other one first.",
+    );
+  }
 }
 
 /** Where it says something, as Vite does. */
@@ -65,30 +73,69 @@ interface Options {
   readonly terminal: Terminal;
 }
 
-/** The port that Studio had here before, because a browser keeps its settings for each port. */
-async function lastPort(root: string) {
+/** Whether the list has a Worker of this name that still runs. One that was killed can stand there too. */
+async function isRunning(workersList: string, name: string) {
+  const file = await readFile(join(workersList, name), "utf8").catch(() => null);
+  if (file === null) return false;
+  // SAFETY: Cloudflare's tools write this file. Without an address it is one of another version.
+  const { debugPortAddress } = JSON.parse(file) as { readonly debugPortAddress?: string };
+  if (debugPortAddress === undefined) return false;
+  const { hostname, port } = new URL(`http://${debugPortAddress}`);
+  return isListening(hostname, Number(port));
+}
+
+async function isListening(hostname: string, port: number) {
+  const socket = connect(port, hostname);
+  const isThere = await once(socket, "connect").then(
+    () => true,
+    () => false,
+  );
+  socket.destroy();
+  return isThere;
+}
+
+function isAlive(pid: number) {
+  if (!Number.isSafeInteger(pid) || pid <= 0 || pid === process.pid) return false;
   try {
-    const saved: unknown = JSON.parse(await readFile(join(root, localKeyFile), "utf8"));
-    if (saved instanceof Object && "url" in saved && typeof saved.url === "string")
-      return Number(new URL(saved.url).port);
-    return undefined;
+    process.kill(pid, 0);
+    return true;
   } catch {
-    // The site is new.
-    return undefined;
+    return false;
   }
 }
 
-async function start(
-  { root, name, site, workersList }: Options,
-  address: string,
-  added: string,
-): Promise<Development> {
+/** The port that Studio had here before, because a browser keeps its settings for each port. */
+async function lastPort({ root, workersList, name }: Options) {
+  let previous: unknown;
+  try {
+    previous = JSON.parse(await readFile(join(root, localKeyFile), "utf8"));
+  } catch {
+    // There is no file before the first start or while it is being written.
+  }
+  let port: number | undefined;
+  if (previous instanceof Object && "url" in previous && typeof previous.url === "string") {
+    port = Number(URL.parse(previous.url)?.port);
+    if (
+      port &&
+      "pid" in previous &&
+      typeof previous.pid === "number" &&
+      isAlive(previous.pid) &&
+      (await isListening("127.0.0.1", port))
+    )
+      throw new AnotherCopy(previous.pid);
+  }
+  if (workersList && (await isRunning(workersList, name))) throw new AnotherCopy();
+  return port || undefined;
+}
+
+async function start(options: Options, address: string, added: string): Promise<Development> {
+  const { root, name, site, workersList } = options;
   const runtime = await startLocalRuntime({
     worker: await runtimeWorker(),
     added,
     studioFiles: studioFiles(),
     address,
-    port: await lastPort(root),
+    port: await lastPort(options),
     storage: join(root, ".pakshi/data"),
     sharedAs: name,
     ...(workersList !== undefined && { workersList }),
@@ -121,6 +168,27 @@ async function startAt(options: Options, address: string, added?: string) {
 const describeEmail = ({ to, subject, text, attachments }: OutgoingEmail) =>
   `Email to ${to}\n  Subject: ${subject}\n${attachments.map(({ name }) => `  Attached: ${name}\n`).join("")}\n${text.replaceAll(/^(?=.)/gmu, "  ")}\n`;
 
+async function beforeSelling(runtime: LocalRuntime, terminal: Terminal) {
+  const staff = createStaffClient({ send: runtime.askAsStaff });
+  const deliveries = await staff.call("shop.deliveries", {});
+  if (!deliveries.length)
+    terminal.info(
+      "  ➜  Add a way to deliver or collect orders in Studio under Settings, Delivery.",
+    );
+  const first = async (show: "low" | "all") =>
+    (await staff.call("stock.list", { show, search: null, cursor: null, limit: 1 })).items[0];
+  // The low stock list puts uncounted variants first.
+  const low = await first("low");
+  if (low && !low.isCounted)
+    terminal.info(
+      "  ➜  Some stock is uncounted. Count it in Studio under Inventory before buyers can order it.",
+    );
+  else if (!low && !(await first("all")))
+    terminal.info(
+      "  ➜  Publish a product in Studio and count its stock under Inventory before buyers can order it.",
+    );
+}
+
 /**
  * Runs Pakshi beside a site in development: the Runtime with its data in `.pakshi`, Studio, and the
  * jobs that are due.
@@ -134,18 +202,33 @@ export async function runBeside(options: Options) {
     const { url, deployerKey } = current.runtime;
     const key = await deployerKey();
     if (key === current.keyBefore) return;
-    await writeFile(join(options.root, localKeyFile), JSON.stringify({ url, key }), {
-      mode: 0o600,
-    });
+    const file = join(options.root, localKeyFile);
+    await writeFile(file, JSON.stringify({ url, key, pid: process.pid }), { mode: 0o600 });
     current.keyBefore = key;
   }
 
   let toldAboutSearch = false;
+  let toldAboutShop = false;
   async function makeLive(definition: SiteDefinition, text: string) {
     const { runtime } = development;
     await runtime.use(definition);
-    if (!development.definition) development.emailsSeen = (await runtime.emails()).length;
+    if (!development.definition) {
+      development.emailsSeen = (await runtime.emails()).length;
+      if (
+        Object.values(definition.collections).some(
+          ({ made, indexes }) => made === "records" && !indexes?.length,
+        )
+      )
+        terminal.info(
+          "  ➜  If a filter is slow, add its fields to the collection's indexes in src/site.ts.",
+        );
+      terminal.info(
+        "  ➜  Read local emails in this terminal. Pakshi prints them here without sending them.",
+      );
+    }
     development.definition = text;
+    if (definition.shop && !toldAboutShop) await beforeSelling(runtime, terminal);
+    toldAboutShop = definition.shop !== undefined;
     if (definition.search && !toldAboutSearch)
       terminal.info(
         "  ➜  Search looks for words only on this computer. Once deployed, also for meaning.",
@@ -220,7 +303,7 @@ export async function runBeside(options: Options) {
       if (response.status === 404 && options.notJoined !== null) throw new Error(options.notJoined);
       if (!response.ok) return null;
       const definition = parseSiteDefinition(text);
-      const { code, sources } = await buildAddedModules(options.root, definition.modules);
+      const { code, sources } = await buildAddedModules(options.root, definition);
       const hasNewRuntime = code !== development.added;
       if (hasNewRuntime) development = await startAt(options, development.address, code);
       if (text !== development.definition) await makeLive(definition, text);
