@@ -31,6 +31,19 @@ interface Reading {
   readonly locale?: string;
 }
 
+/** An amount as every spreadsheet reads it: "25.00 GBP". */
+const plainAmount = (minor: number, currency: string) =>
+  `${(minor / 10 ** decimalsOf(currency)).toFixed(decimalsOf(currency))} ${currency}`;
+
+const readPrice = Schema.decodeUnknownOption(Schema.Record(Schema.String, Schema.Int));
+const readAmount = Schema.decodeUnknownOption(Schema.Tuple([Schema.Int, Schema.String]));
+/** The amounts of a price, or the one of an amount that is kept with its currency. */
+function amountsIn(value: Json): readonly (readonly [currency: string, minor: number])[] {
+  const [minor, currency] = Option.getOrUndefined(readAmount(value)) ?? [];
+  if (minor !== undefined && currency !== undefined) return [[currency, minor]];
+  return Object.entries(Option.getOrElse(readPrice(value), () => ({})));
+}
+
 /** A stored value as people write it, for titles, emails and spreadsheets. */
 export function asText(field: FieldDefinition, value: Json, reading: Reading): string {
   if (value === null) return "";
@@ -44,7 +57,15 @@ export function asText(field: FieldDefinition, value: Json, reading: Reading): s
     case "boolean":
       return value === 1 ? "Yes" : "No";
     case "money":
-      return `${(Number(value) / 10 ** decimalsOf(field.currency)).toFixed(decimalsOf(field.currency))} ${field.currency}`;
+      return plainAmount(Number(value), field.currency);
+    case "amount":
+      return amountsIn(value)
+        .map(([currency, minor]) => plainAmount(minor, currency))
+        .join("");
+    case "price":
+      return amountsIn(value)
+        .map(([currency, minor]) => plainAmount(minor, currency))
+        .join(", ");
     case "datetime":
       // Every spreadsheet reads this as a time.
       return clockTimeOf(Number(value), timeZone).replace("T", " ");
@@ -86,6 +107,11 @@ function inWords(field: FieldDefinition, value: Json, clock: Clock) {
       return Number(value).toLocaleString(locale);
     case "money":
       return moneyText(Number(value), field.currency, locale);
+    case "amount":
+    case "price":
+      return amountsIn(value)
+        .map(([currency, minor]) => moneyText(minor, currency, locale))
+        .join(", ");
     case "date":
       return dayText(textOf(value), locale);
     case "time":

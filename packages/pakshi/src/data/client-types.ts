@@ -17,6 +17,7 @@ import type {
   Changes,
   New,
   Simplify,
+  Currency,
   Fields,
   OtherNames,
   Problem,
@@ -35,6 +36,8 @@ export type One<I extends PropertyKey, P> = {
   include?: { readonly [K in I]?: true };
   /** Adds the fields marked `private`. Check that this visitor may see them first. */
   withPrivate?: P;
+  /** The currency of a `field.price`. The default is the first one that the site collects. A price without an amount in it comes in its own first currency. */
+  currency?: Currency;
   /** @deprecated */ populate?: Problem<"Use include, as in include: { course: true }.">;
   /** @deprecated */ with?: Problem<"Use include, as in include: { course: true }.">;
   /** @deprecated */ depth?: Problem<"Use include, as in include: { course: true }.">;

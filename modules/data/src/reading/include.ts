@@ -25,11 +25,12 @@ export const include = Effect.fnUntraced(function* (
   collection: Collection,
   rows: readonly Row[],
   names: readonly string[],
-  asked: string | null,
+  asked: { readonly language: string | null; readonly currency: string | undefined },
 ) {
   if (!names.length || !rows.length) return rows;
   const { sql, batch } = yield* Database;
-  const language = yield* chooseLanguage(asked);
+  const language = yield* chooseLanguage(asked.language);
+  const { currency } = asked;
   const known = [...collection.fields.values()].flatMap(({ name, field }) => {
     const included = includedName(name, field);
     const target = field.kind === "reference" ? collections.get(field.to) : undefined;
@@ -58,13 +59,16 @@ export const include = Effect.fnUntraced(function* (
     }),
   );
   const added = yield* Effect.forEach(wanted, ({ name, included, target, many }, index) =>
-    Effect.map(present(target, found[index] ?? [], { withPrivate: false, whole: false }), (all) => {
-      const byId = new Map(all.map((row) => [row.id, row]));
-      return (row: Row): readonly [string, Json] => {
-        const there = listOf(row[name]).flatMap((id) => byId.get(id) ?? []);
-        return [included, many ? there : (there[0] ?? null)];
-      };
-    }),
+    Effect.map(
+      present(target, found[index] ?? [], { withPrivate: false, whole: false, currency }),
+      (all) => {
+        const byId = new Map(all.map((row) => [row.id, row]));
+        return (row: Row): readonly [string, Json] => {
+          const there = listOf(row[name]).flatMap((id) => byId.get(id) ?? []);
+          return [included, many ? there : (there[0] ?? null)];
+        };
+      },
+    ),
   );
   if (withAccount) {
     const ids = [...new Set(rows.flatMap((row) => listOf(row.accountId)))];

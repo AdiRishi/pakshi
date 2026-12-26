@@ -60,6 +60,14 @@ export type FieldDefinition =
       readonly currency: string;
       readonly default?: WireMoney;
     })
+  /** One amount that is in one of several currencies, such as the total of an order. */
+  | (Common & {
+      readonly kind: "amount";
+      readonly currencies: readonly string[];
+      readonly default?: WireMoney;
+    })
+  /** What something costs, with one amount for each currency. */
+  | (Omit<Common, "private"> & { readonly kind: "price"; readonly currencies: readonly string[] })
   | (Common & { readonly kind: "boolean"; readonly default?: boolean })
   | (Common & { readonly kind: "date"; readonly default?: string })
   | (Common & { readonly kind: "datetime" })

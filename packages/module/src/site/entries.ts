@@ -81,7 +81,9 @@ type SystemWhere<M, O> = M extends "content" | "single"
       : unknown) &
       (O extends true ? { readonly accountId?: OneOf | null | { readonly not: null } } : unknown);
 export type WhereOf<C> =
-  C extends Collection<infer M, infer F, any, infer O> ? Where<F> & SystemWhere<M, O> : never;
+  C extends Collection<infer M, infer F, any, infer O>
+    ? Where<F> & SystemWhere<M, O> & NoPrices<F>
+    : never;
 /** Says what is wrong with a filter. A forgotten value would otherwise match every record. */
 export type Checked<W, Allowed> = {
   readonly [K in keyof W]: K extends keyof Allowed
@@ -94,12 +96,22 @@ export type Checked<W, Allowed> = {
       ? Problem<`Filter by ${K & string}Id.`>
       : Problem<`There is no "${K & string}" to filter by.`>;
 };
+/** A price sorts by its amount in the `currency` of the read. */
+type Prices<F extends Fields> = {
+  [K in keyof F]: F[K]["kind"] extends "price" ? K : never;
+}[keyof F];
+type NoPrices<F extends Fields> = {
+  readonly [
+    K in Prices<F>
+  ]?: Problem<`A price has an amount for each currency, so nothing filters by ${K & string}. Sort by it with orderBy and currency, or filter in your code.`>;
+};
 export type OrderOf<C> =
   C extends Collection<infer M, infer F, any, any>
     ? {
         readonly [
           K in
             | Scalar<F>
+            | Prices<F>
             | (M extends "content" | "single" ? "publishedAt" : "createdAt" | "updatedAt")
         ]?: "asc" | "desc";
       }

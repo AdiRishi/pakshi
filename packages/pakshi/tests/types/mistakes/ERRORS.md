@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 195 mistakes.
-- 107 answer with a sentence of Pakshi's in the first line.
+- 198 mistakes.
+- 109 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
-- 80 are TypeScript's own message.
+- 81 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -124,7 +124,7 @@ await paper.data.articles.list({ language: "en", where: { section: "id" } });
 ```
 
 ```text
-Object literal may only specify known properties, but 'section' does not exist in type 'Where<{ title: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<true, never>; slug: Field<"slug", string, string, false, true, f…'. Did you mean to write 'sectionId'?
+Type '"id"' is not assignable to type '"id" & Problem<"Filter by sectionId.">'.
 ```
 
 ## 13. A read inside a batch
@@ -2011,4 +2011,34 @@ todo: { risk: "high" },
 
 ```text
 Type '"high"' is not assignable to type '(Test<"high" | "low"> & Problem<"Staff can't see risk, so they couldn't find what waits. Name a field that they see.">) | undefined'.
+```
+
+## 204. A price without its amount in one of the currencies
+
+```ts
+await courses.create({ price: { INR: money(4999, "INR") } });
+```
+
+```text
+Property 'GBP' is missing in type '{ INR: Amount<"INR">; }' but required in type '{ readonly GBP: Amount<"GBP">; readonly INR: Amount<"INR">; }'.
+```
+
+## 205. A filter by a price
+
+```ts
+await courses.list({ where: { price: { lte: money(50, "GBP") } } });
+```
+
+```text
+Object literal may only specify known properties, and 'lte' does not exist in type 'Problem<"A price has an amount for each currency, so nothing filters by price. Sort by it with orderBy and currency, or filter in your code.">'.
+```
+
+## 206. An amount in a currency that the field doesn't have
+
+```ts
+paid: money(1, "USD"),
+```
+
+```text
+Type 'Amount<"USD">' is not assignable to type 'Amount<"GBP"> | Amount<"INR"> | null | undefined'.
 ```

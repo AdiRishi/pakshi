@@ -4,6 +4,7 @@ import type { en } from "./en.ts";
 
 export const ar = translation<typeof en>()({
   amount: "اكتب مبلغًا بعملة {currency}.",
+  amountEach: "اكتب مبلغًا لكل عملة.",
   at: "{place}: {why}",
   atIn: "{place} ({language}): {why}",
   date: "اختر تاريخًا.",

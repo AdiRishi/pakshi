@@ -8,6 +8,7 @@ import {
   permissionOn,
   shopCurrency,
 } from "@repo/definition";
+import { holdsMoney } from "@repo/fields";
 import { permissionsOf } from "@repo/module/contract";
 import { asksForCode, Call, mayDo, seesAmounts, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -130,7 +131,7 @@ function fieldsFor(
           (one) => one !== undefined && !has(one),
         );
         if (needed !== undefined) return [name, lock(field, needed)];
-        if (field.kind === "money" && !seesMoney) return [name, lock(field, "payments.read")];
+        if (holdsMoney(field) && !seesMoney) return [name, lock(field, "payments.read")];
         return [name, field.kind === "list" ? { ...field, fields: forThem(field.fields) } : field];
       }),
     );

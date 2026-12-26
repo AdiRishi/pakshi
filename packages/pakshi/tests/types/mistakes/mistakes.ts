@@ -1101,3 +1101,29 @@ records({
   // @ts-expect-error
   todo: { risk: "high" },
 });
+
+// 204 to 206: prices and amounts in several currencies
+const courses = defineSite({
+  ...basics,
+  payments: { currencies: { INR: "razorpay", GBP: "stripe" } },
+  data: {
+    courses: records({
+      fields: {
+        price: field.price({ currencies: ["INR", "GBP"] }),
+        paid: field.money({ currency: ["INR", "GBP"], optional: true }),
+      },
+    }),
+  },
+}).data.courses;
+// 204. A price without its amount in one of the currencies
+// @ts-expect-error
+await courses.create({ price: { INR: money(4999, "INR") } });
+// 205. A filter by a price
+// @ts-expect-error
+await courses.list({ where: { price: { lte: money(50, "GBP") } } });
+// 206. An amount in a currency that the field doesn't have
+await courses.create({
+  price: { INR: money(1, "INR"), GBP: money(1, "GBP") },
+  // @ts-expect-error
+  paid: money(1, "USD"),
+});

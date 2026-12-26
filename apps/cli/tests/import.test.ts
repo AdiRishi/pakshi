@@ -37,6 +37,7 @@ const definition: SiteDefinition = {
         name: { kind: "text" },
         left: { kind: "number", min: 0 },
         price: { kind: "money", currency: "EUR", optional: true },
+        abroad: { kind: "price", currencies: ["EUR", "MUR"], optional: true },
         fresh: { kind: "boolean" },
         writerId: { kind: "reference", to: "authors", optional: true },
         shelfId: { kind: "reference", to: "shelves", optional: true },
@@ -356,10 +357,10 @@ it("brings a spreadsheet in once, however often it is imported", async () => {
   const table = (...rows: string[]) =>
     folder.write("sheets/supplies.csv", `\uFEFF${rows.join("\r\n")}\r\n`);
   await table(
-    "name;left;price;fresh;writerId",
-    '"Beans; ""red""";12;1,50;oui;maria',
-    "Rice;3;;non;",
-    "Milk;7;2 EUR;yes;",
+    "name;left;price;abroad;fresh;writerId",
+    '"Beans; ""red""";12;1,50;1,80 EUR, 90 MUR;oui;maria',
+    "Rice;3;;;non;",
+    "Milk;7;2 EUR;;yes;",
   );
   expect(await run("supplies", "sheets")).toMatchObject({ new: ['Beans; "red"', "Rice", "Milk"] });
   expect(await run("supplies", "sheets")).toMatchObject({ new: [], same: { length: 3 } });
@@ -367,6 +368,7 @@ it("brings a spreadsheet in once, however often it is imported", async () => {
   expect(known.get('Beans; "red"')?.values).toMatchObject({
     left: 12,
     price: { $money: [150, "EUR"] },
+    abroad: { EUR: { $money: [180, "EUR"] }, MUR: { $money: [9000, "MUR"] } },
     fresh: true,
     writerId: expect.any(String),
   });

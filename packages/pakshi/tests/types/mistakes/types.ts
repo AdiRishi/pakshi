@@ -534,3 +534,29 @@ await boutique.checkout({ returnTo: "/order", language: "fr" });
 await koz.shop.cart.add("id", 1, { note: "Happy birthday" });
 for (const { slug } of await koz.shop.categories())
   await koz.shop.products.list({ category: slug });
+
+// A price is written with an amount for each currency, read as one amount, and sorts by it.
+const classes = defineSite({
+  name: "x",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  email: { from: "x@example.com" },
+  payments: { currencies: { INR: "razorpay", GBP: "stripe" } },
+  data: {
+    courses: records({
+      fields: {
+        name: field.text(),
+        price: field.price({ currencies: ["INR", "GBP"] }),
+        paid: field.money({ currency: ["INR", "GBP"], optional: true }),
+      },
+    }),
+  },
+}).data.courses;
+const course = await classes.create({
+  name: "Raga",
+  price: { INR: money(4999, "INR"), GBP: money(49, "GBP") },
+  paid: money(49, "GBP"),
+});
+is<Same<(typeof course)["price"]["currency"], "INR" | "GBP">>();
+is<Same<NonNullable<(typeof course)["paid"]>["currency"], "INR" | "GBP">>();
+await classes.list({ currency: "GBP", orderBy: { price: "asc" } });

@@ -25,6 +25,8 @@ type Definition<Kind extends FieldKind> = Extract<FieldDefinition, { kind: Kind 
 /** What each kind of field is on the site's side. The kinds that aren't here are already JSON. */
 interface Written {
   readonly money: Money;
+  readonly amount: Money;
+  readonly price: { readonly [currency: string]: Money };
   readonly datetime: Date;
   readonly image: File | StoredImage;
   readonly file: File | StoredFile;
@@ -55,6 +57,14 @@ const attach = (file: File, { files }: Place) => ({ $file: files.push(file) - 1 
 
 const encoders: Encoders = {
   money: ({ minor, currency }) => wireMoney(minor, currency),
+  amount: ({ minor, currency }) => wireMoney(minor, currency),
+  price: (amounts) =>
+    Object.fromEntries(
+      Object.entries(amounts).map(([name, { minor, currency }]) => [
+        name,
+        wireMoney(minor, currency),
+      ]),
+    ),
   datetime: (date, _field, place) => encodeDate(date, place.name),
   image: (image, _field, place) =>
     image instanceof File ? attach(image, place) : { $image: { ...image } },

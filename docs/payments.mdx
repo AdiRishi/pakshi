@@ -298,7 +298,45 @@ site.report("months", {
 
 ## Two currencies
 
-Name both in the definition, as in `payments: { currencies: { GBP: "stripe", INR: "razorpay" } }`, and keep a price in each. Cloudflare tells the site from which country a visitor comes:
+Name both in the definition, as in `payments: { currencies: { GBP: "stripe", INR: "razorpay" } }`. The first one is what a page gets if it doesn't ask.
+
+A price that staff set has an amount for each currency:
+
+```ts
+const school = defineSite({
+  name: "Raga School",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  email: { from: "hello@raga.example" },
+  payments: { currencies: { GBP: "stripe", INR: "razorpay" } },
+  data: {
+    courses: records({
+      fields: {
+        name: field.text(),
+        price: field.price({ currencies: ["GBP", "INR"] }),
+        // What one buyer paid, in whichever of the two.
+        paid: field.money({ currency: ["GBP", "INR"], optional: true }),
+      },
+    }),
+  },
+});
+
+await school.data.courses.create({
+  name: "Raga",
+  price: { GBP: money(49, "GBP"), INR: money(4999, "INR") },
+});
+const { items } = await school.data.courses.list({
+  currency: "INR",
+  orderBy: { price: "asc" },
+});
+items[0]?.price; // money(4999, "INR")
+```
+
+- **A read gives one amount,** in the `currency` that it asks for. Staff fill in every currency in Studio, and a write without one of them is refused.
+- **Sort by a price with `orderBy`.** It can't be filtered, and neither can an amount in several currencies, because rupees are neither more nor less than pounds.
+- **A currency that you add later is empty in the old records.** Such a price comes in the first currency of the field, so check `price.currency` before you charge it.
+
+Cloudflare tells the site from which country a visitor comes:
 
 ```ts
 import { getRequestHeader } from "@tanstack/react-start/server";

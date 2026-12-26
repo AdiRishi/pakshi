@@ -14,6 +14,7 @@ import {
   readItems,
   readMoment,
   readMoney,
+  readPrice,
   readNumber,
   readPrivateLink,
   readRichText,
@@ -45,10 +46,15 @@ export function useDescribe() {
     switch (field.kind) {
       case "number":
         return readNumber(value)?.toLocaleString(locale) ?? "";
-      case "money": {
+      case "money":
+      case "amount": {
         const money = readMoney(value);
         return money ? moneyText(...money, locale) : "";
       }
+      case "price":
+        return Object.values(readPrice(value))
+          .map(({ $money }) => moneyText(...$money, locale))
+          .join(", ");
       case "boolean":
         return t(readBoolean(value) ? "common.yes" : "common.no");
       case "date":

@@ -101,6 +101,24 @@ function checkField(
         problems.push(`${place} has the option "${twice}" twice. Remove one of them.`);
       break;
     }
+    case "amount":
+    case "price": {
+      const twice = field.currencies.find(
+        (currency, index) => field.currencies.indexOf(currency) !== index,
+      );
+      if (!field.currencies.length)
+        problems.push(`${place} has no currencies, so it could hold no amount. Add them.`);
+      if (twice !== undefined)
+        problems.push(`${place} has the currency "${twice}" twice. Remove one of them.`);
+      if (field.kind === "amount" && field.default) {
+        const [, currency] = field.default.$money;
+        if (!field.currencies.includes(currency))
+          problems.push(
+            `The default of ${place} is in ${currency}, which isn't one of its currencies. The field has ${field.currencies.join(", ")}.`,
+          );
+      }
+      break;
+    }
     case "privateLink":
       if (!field.path.includes("$token"))
         problems.push(`${place} needs $token in its path, as in "/bookings/$token".`);

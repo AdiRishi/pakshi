@@ -212,6 +212,7 @@ export async function openSite(first: SiteDefinition) {
             language: options.language ?? null,
             include: options.include ?? [],
             withPrivate: options.withPrivate ?? false,
+            ...(options.currency !== undefined && { currency: options.currency }),
           },
           asker,
         ),

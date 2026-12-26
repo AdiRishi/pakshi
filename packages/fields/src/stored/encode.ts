@@ -19,10 +19,11 @@ import { changeParts, linksIn, partsIn, plainText, type Part } from "../text/ric
 import { toSlug } from "../text/slugs.ts";
 import { decodeSubtitles, readSubtitles, toWebVtt, writeSubtitles } from "../text/subtitles.ts";
 import { keyOf } from "./keys.ts";
-import { toScalar } from "./scalars.ts";
+import { toAmount, toScalar } from "./scalars.ts";
 import type { Stored, Values } from "./values.ts";
 
 const readList = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
+const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 const readUpload = Schema.decodeUnknownOption(Schema.Struct({ $file: Schema.Int }));
 const readImage = Schema.decodeUnknownOption(
   Schema.Struct({
@@ -247,6 +248,21 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
         );
         const document = changeParts(text.document, (_, index) => parts[index] ?? null);
         return [document, plainText(document)];
+      }
+      case "amount": {
+        const amount = toAmount(field.currencies, value);
+        return amount && [...amount];
+      }
+      case "price": {
+        const written = Object.entries(Option.getOrUndefined(readObject(value)) ?? {});
+        // A draft may lack a currency. Whoever publishes it, or writes a record, hears which one.
+        const amounts = written.flatMap(([currency, amount]) => {
+          const read = field.currencies.includes(currency) && toAmount([currency], amount);
+          return read ? [[currency, read[0]] as const] : [];
+        });
+        return written.length && amounts.length === written.length
+          ? Object.fromEntries(amounts)
+          : undefined;
       }
       case "slug":
         return Predicate.isString(value) ? toSlug(value) || undefined : undefined;

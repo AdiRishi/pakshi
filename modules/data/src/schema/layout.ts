@@ -179,6 +179,10 @@ export function storedValue({ key, place, field }: StoredField, alias: string) {
   return `(${alias}.more ${isJson ? "->" : "->>"} ${pathOf(key)})`;
 }
 
+/** One amount of a price as a number. `currency` must be one of the field's own, which are names. */
+export const amountIn = ({ key }: StoredField, currency: string, alias: string) =>
+  `(${alias}.more ->> ${literal(`$."${key}"."${currency}"`)})`;
+
 /** What follows SET to change one value with SQL. Lists are given as JSON text. */
 export function assignment({ key, place, field }: StoredField, value: string) {
   if (place === "column") return `${identifier(key)} = ${value}`;

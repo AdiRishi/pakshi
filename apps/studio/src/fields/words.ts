@@ -5,6 +5,7 @@ export const words = inLanguages({
     untitled: "Untitled",
     isEmpty: "Nothing filled in",
     fromRecord: "Days that it has already",
+    currency: "Currency",
     zone: (zone: string) => `This is the time of your site: ${zone}.`,
 
     address: "Web address",
@@ -32,6 +33,7 @@ export const words = inLanguages({
     untitled: "Sans titre",
     isEmpty: "Rien de rempli",
     fromRecord: "Jours déjà indiqués",
+    currency: "Devise",
     zone: (zone) => `C'est l'heure de votre site : ${zone}.`,
 
     address: "Adresse web",

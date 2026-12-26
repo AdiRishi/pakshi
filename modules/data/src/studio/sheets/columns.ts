@@ -1,6 +1,6 @@
 import { labelOf, type FieldDefinition, type Fields } from "@repo/definition";
 import { wireMoney } from "@repo/definition/wire";
-import { asText, filesIn, keyOf, storedOr, type Stored } from "@repo/fields";
+import { asText, filesIn, holdsMoney, keyOf, storedOr, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, seesAmounts } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -41,7 +41,7 @@ export const columnsOf = (
 ): Effect.Effect<readonly SheetColumn[], never, Call> =>
   Effect.map(Call, (call) =>
     Object.entries(fields).flatMap(([name, field]) =>
-      field.kind === "money" && !seesAmounts(call) ? [] : columnFor(name, field, words),
+      holdsMoney(field) && !seesAmounts(call) ? [] : columnFor(name, field, words),
     ),
   );
 

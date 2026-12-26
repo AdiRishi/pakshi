@@ -3,7 +3,15 @@ import { needsValue } from "@repo/fields";
 import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-type OnlyInData = "slug" | "richText" | "transcript" | "privateLink" | "list" | "blocks";
+type OnlyInData =
+  | "slug"
+  | "richText"
+  | "transcript"
+  | "privateLink"
+  | "list"
+  | "blocks"
+  | "amount"
+  | "price";
 /** A field that an account can have. */
 export type AccountField = Exclude<FieldDefinition, { readonly kind: OnlyInData }>;
 export type AccountFields = { readonly [name: string]: AccountField };
@@ -15,6 +23,8 @@ const onlyInData = new Set<FieldDefinition["kind"]>([
   "privateLink",
   "list",
   "blocks",
+  "amount",
+  "price",
 ]);
 const isForAccounts = (field: FieldDefinition): field is AccountField =>
   !onlyInData.has(field.kind);

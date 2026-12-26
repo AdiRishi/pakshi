@@ -306,3 +306,49 @@ it("brings the records of one batch back in the order in which they were made", 
   expect(await read("asc")).toEqual(names);
   expect(await read("desc")).toEqual(names.toReversed());
 });
+
+it("gives and sorts a price in the currency that a page asks for, and refuses a third one", async () => {
+  const currencies = ["INR", "GBP"];
+  const site = await openSite(
+    siteOf(
+      {
+        courses: collection("records", {
+          name: text,
+          price: { kind: "price", currencies },
+          paid: { kind: "amount", currencies, optional: true },
+        }),
+      },
+      { payments: { currencies: { INR: "razorpay", GBP: "stripe" } } },
+    ),
+  );
+  const price = { INR: { $money: [499900, "INR"] }, GBP: { $money: [4900, "GBP"] } };
+  const paid = { $money: [4900, "GBP"] };
+  const created = await site.create("courses", { name: "Raga", price, paid });
+
+  expect(created).toMatchObject({ price: price.INR, paid });
+  expect(await site.get("courses", created.id, { currency: "GBP" })).toMatchObject({
+    price: price.GBP,
+    paid,
+  });
+  // Dearer in rupees and cheaper in pounds than the first one.
+  const dear = { INR: { $money: [999900, "INR"] }, GBP: { $money: [900, "GBP"] } };
+  await site.create("courses", { name: "Tala", price: dear });
+  const cheapestIn = async (currency: string) => {
+    const { items } = await site.list("courses", { currency, orderBy: [["price", "asc"]] });
+    return items.map((course) => course.price);
+  };
+  expect(await cheapestIn("GBP")).toEqual([dear.GBP, price.GBP]);
+  expect(await cheapestIn("INR")).toEqual([price.INR, dear.INR]);
+  await expect(cheapestIn("USD")).rejects.toMatchObject({ code: "invalid", fields: ["price"] });
+
+  const refused = { code: "invalid", fields: ["price"] };
+  await expect(
+    site.create("courses", { name: "Laya", price: { INR: price.INR } }),
+  ).rejects.toMatchObject(refused);
+  await expect(
+    site.create("courses", { name: "Laya", price: { ...price, USD: { $money: [1, "USD"] } } }),
+  ).rejects.toMatchObject(refused);
+  await expect(
+    site.create("courses", { name: "Laya", price, paid: { $money: [1, "USD"] } }),
+  ).rejects.toMatchObject({ code: "invalid", fields: ["paid"] });
+});

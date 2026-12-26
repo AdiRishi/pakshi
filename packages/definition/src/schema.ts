@@ -72,6 +72,7 @@ const common = {
   visitor: optional(May),
   changeNeeds: optional(PermissionSchema),
 };
+const { private: _, ...withoutPrivate } = common;
 const translated = { translated: optional(Schema.Boolean) };
 
 export const FieldsSchema: Schema.Codec<Fields> = Schema.Record(
@@ -105,6 +106,8 @@ const Field = Schema.Union([
     decimals: optional(Schema.Int),
   }),
   kind("money", { ...common, currency: Name, default: optional(WireMoney) }),
+  kind("amount", { ...common, currencies: Names, default: optional(WireMoney) }),
+  kind("price", { ...withoutPrivate, currencies: Names }),
   kind("boolean", { ...common, default: optional(Schema.Boolean) }),
   kind("date", { ...common, default: optional(Schema.String) }),
   kind("datetime", common),

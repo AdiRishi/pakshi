@@ -16,6 +16,21 @@ const readMoney = Schema.decodeUnknownOption(
 );
 const readDate = Schema.decodeUnknownOption(WireDate);
 
+/** An amount of the wire in one of these currencies, as it is stored beside its currency. */
+export function toAmount(currencies: readonly string[], value: Json) {
+  const [minor, currency] = Option.getOrUndefined(readMoney(value))?.$money ?? [];
+  return minor !== undefined && currency !== undefined && currencies.includes(currency)
+    ? ([minor, currency] as const)
+    : undefined;
+}
+/** The way back. `undefined` for what isn't an amount with its currency. */
+export const fromAmount = (value: Json) => {
+  const [minor, currency] = Array.isArray(value) ? value : [];
+  return Predicate.isNumber(minor) && Predicate.isString(currency)
+    ? wireMoney(minor, currency)
+    : undefined;
+};
+
 /** A stored text. Anything else is empty, because an old release may have saved it. */
 export const textOf = (value: Json | undefined) => (Predicate.isString(value) ? value : "");
 
@@ -72,6 +87,12 @@ export function describeValue(field: FieldDefinition): string {
       return "true or false";
     case "money":
       return `an amount in ${field.currency}, as in money(25, "${field.currency}")`;
+    case "amount":
+      return `an amount in ${field.currencies.join(" or ")}, as in money(25, "${field.currencies[0] ?? ""}")`;
+    case "price":
+      return `an amount for each of ${field.currencies.join(" and ")}, as in { ${field.currencies
+        .map((currency) => `${currency}: money(25, "${currency}")`)
+        .join(", ")} }`;
     case "datetime":
       return "a Date";
     case "date":
@@ -107,6 +128,8 @@ export function fallbackOf(field: FieldDefinition): Json | undefined {
       return field.default;
     case "money":
       return field.default?.$money[0];
+    case "amount":
+      return field.default && [...field.default.$money];
     case "select":
       return field.default ?? (field.many ? [] : undefined);
     case "reference":
@@ -118,6 +141,10 @@ export function fallbackOf(field: FieldDefinition): Json | undefined {
       return undefined;
   }
 }
+
+/** Whether it holds money, which some of the staff may not see. */
+export const holdsMoney = ({ kind }: FieldDefinition) =>
+  kind === "money" || kind === "amount" || kind === "price";
 
 /** Whether it holds a list of IDs or options, which is kept as JSON. */
 export const holdsMany = (field: FieldDefinition) =>

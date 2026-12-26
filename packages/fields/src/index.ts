@@ -40,6 +40,7 @@ export {
   fallbackOf,
   fromScalar,
   holdsMany,
+  holdsMoney,
   isNothing,
   isNothingInSql,
   isOptional,

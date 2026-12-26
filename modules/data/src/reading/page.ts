@@ -7,7 +7,8 @@ import * as Effect from "effect/Effect";
 import { valueOf } from "../conditions/sql.ts";
 import { comparable } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
-import { columnTypeOf, isContent, type Collection } from "../schema/layout.ts";
+import { amountIn, columnTypeOf, isContent, type Collection } from "../schema/layout.ts";
+import { currencyOf } from "./present.ts";
 import type { SavedRow } from "./rows.ts";
 import type { Condition } from "./scope.ts";
 
@@ -24,6 +25,8 @@ export interface ListAsked {
   readonly withPrivate: boolean;
   /** What else makes this list another one than the next, so that a cursor can't change it. */
   readonly list: readonly Json[];
+  /** The currency in which a price sorts, as `currencyOf` reads it. */
+  readonly currency?: string | undefined;
 }
 
 export interface PageAsked extends ListAsked {
@@ -41,10 +44,29 @@ export interface PageAsked extends ListAsked {
 const orderOf = Effect.fnUntraced(function* (
   collection: Collection,
   asked: OrderBy,
-  { newest, withPrivate }: Pick<ListAsked, "newest" | "withPrivate">,
+  { newest, withPrivate, currency }: Pick<ListAsked, "newest" | "withPrivate" | "currency">,
 ) {
   const chosen = asked.length ? asked : ([[newest, "desc"]] as const);
-  for (const [name] of chosen) {
+  const order: Order[] = [];
+  for (const [name, direction] of chosen) {
+    const price = collection.fields.get(name);
+    if (price?.field.kind === "price") {
+      const { currencies } = price.field;
+      const wanted = yield* currencyOf(currency);
+      if (!currencies.includes(wanted))
+        return yield* new Refusal({
+          code: "invalid",
+          message: `${collection.name}.${name} has no amounts in ${wanted || "a currency that the site collects"}, so nothing can be sorted by them.`,
+          fix: `Pass currency: ${currencies.map((one) => `"${one}"`).join(" or ")}.`,
+          collection: collection.name,
+          fields: [name],
+        });
+      // A price from before the site had this currency has no amount in it, and comes last.
+      const last = direction === "asc" ? "9223372036854775807" : "-1";
+      const value = `coalesce(${amountIn(price, wanted, "e")}, ${last})`;
+      order.push({ value, is: "number", direction });
+      continue;
+    }
     const field = comparable(collection, name);
     if (!field || holdsMany(field))
       return yield* new Refusal({
@@ -61,12 +83,12 @@ const orderOf = Effect.fnUntraced(function* (
         collection: collection.name,
         fields: [name],
       });
+    order.push({
+      value: valueOf(collection, name, "e"),
+      is: isText(field) ? "text" : "number",
+      direction,
+    });
   }
-  const order = chosen.map(([name, direction]): Order => ({
-    value: valueOf(collection, name, "e"),
-    is: isText(comparable(collection, name)) ? "text" : "number",
-    direction,
-  }));
   const last: Pick<Order, "value" | "is"> = isContent(collection.definition)
     ? { value: "e.id", is: "text" }
     : { value: "e.rowid", is: "number" };
@@ -94,13 +116,21 @@ export const readPageOf = Effect.fnUntraced(function* ({
   ...asked
 }: PageAsked) {
   const { collection, list, wanted, orderBy } = asked;
+  const rows = yield* rowsOf(asked);
   return yield* readPage<SavedRow>({
-    ...(yield* rowsOf(asked)),
+    ...rows,
     columns,
     limit,
     cursor,
     total,
-    // The condition without its values, because "still to come" is another time on each page.
-    list: [collection.name, ...list, wanted.text, [...orderBy]],
+    // The condition without its values, because "still to come" is another time on each page. A
+    // price sorts by its amount in one currency, and a cursor belongs to that one.
+    list: [
+      collection.name,
+      ...list,
+      wanted.text,
+      [...orderBy],
+      rows.order.map(({ value }) => value),
+    ],
   });
 });

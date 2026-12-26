@@ -30,7 +30,7 @@ const conditionsOf = Effect.fnUntraced(function* (
 });
 
 export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) {
-  const { mine, orderBy, cursor, withPrivate, language } = input;
+  const { mine, orderBy, cursor, withPrivate, language, currency } = input;
   const collection = yield* findCollection(input.collection);
   const { rows, nextCursor } = yield* readPageOf({
     collection,
@@ -41,11 +41,15 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
     limit: yield* checkLimit(input.limit),
     cursor,
     withPrivate,
-    list: [mine],
+    list: [mine, currency ?? null],
+    currency,
   });
-  const shown = yield* present(collection, rows, { withPrivate, whole: false });
+  const shown = yield* present(collection, rows, { withPrivate, whole: false, currency });
   const collections = yield* (yield* Collections).all;
-  const items = yield* include(collections, collection, shown, input.include, language);
+  const items = yield* include(collections, collection, shown, input.include, {
+    language,
+    currency,
+  });
   return { items, nextCursor };
 });
 

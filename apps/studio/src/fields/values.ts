@@ -52,6 +52,11 @@ const readMoneyValue = reader(z.object({ $money: z.tuple([z.number(), z.string()
 export const readMoney = (value: Json | undefined) => readMoneyValue(value)?.$money;
 /** The same for an input, where nothing is `null`. */
 export const readAmount = (value: Json | undefined) => readMoneyValue(value) ?? null;
+const readPriceValue = reader(
+  z.record(z.string(), z.object({ $money: z.tuple([z.number(), z.string()]) })),
+);
+/** The amounts of a price by their currency. Empty if nobody has set one. */
+export const readPrice = (value: Json | undefined) => readPriceValue(value) ?? {};
 
 const readTextValue = reader(z.object({ $text: z.object({ document: Json, plain: z.string() }) }));
 export const readRichText = (value: Json | undefined) => readTextValue(value)?.$text;

@@ -40,17 +40,25 @@ const ticks = new Map<string, boolean>([
 
 /** What a file of an entry would say for this cell. One that doesn't fit stays a text, and is reported as that. */
 function readCell(field: FieldDefinition, cell: string, hasDecimalComma: boolean): Json {
-  const number = () => {
-    const digits = cell
-      .replaceAll(/\s/gu, "")
-      .replace(field.kind === "money" ? field.currency : "", "");
+  const numberIn = (text: string) => {
+    const digits = text.replaceAll(/\s/gu, "");
     const value = Number(hasDecimalComma ? digits.replace(",", ".") : digits);
     return digits && Number.isFinite(value) ? value : cell;
   };
   switch (field.kind) {
     case "number":
+      return numberIn(cell);
     case "money":
-      return number();
+      return numberIn(cell.replace(field.currency, ""));
+    // Such as "4999 INR, 60 GBP".
+    case "amount":
+    case "price": {
+      const amounts = [...cell.matchAll(/([\d.,\s]+)([A-Z]{3})/gu)].map(
+        ([, digits = "", currency = ""]) =>
+          [currency, numberIn(digits.replace(/^[\s,]+/u, ""))] as const,
+      );
+      return amounts.length ? Object.fromEntries(amounts) : cell;
+    }
     case "boolean":
       return ticks.get(cell.toLowerCase()) ?? cell;
     // Spreadsheets drop the first zero, and some add seconds.
