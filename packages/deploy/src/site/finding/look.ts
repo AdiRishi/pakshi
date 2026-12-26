@@ -10,7 +10,9 @@ import {
 } from "../../cloudflare/workers.ts";
 import { findWorkflow } from "../../cloudflare/workflows.ts";
 import { NameTaken, NotDeployed, OwnTool } from "../errors.ts";
+import { studioAddressBinding } from "../versions/bindings.ts";
 import { readLabel, type Label } from "../versions/label.ts";
+import { readText } from "../versions/runtime-version.ts";
 import { namesOf, type Names } from "./names.ts";
 
 export interface FoundWorker {
@@ -122,7 +124,12 @@ export const findRuntime = Effect.fn("findRuntime")(function* (name: string) {
   return {
     names: state.names,
     site: { ...site, live: site.live },
-    runtime: { ...runtime, live: runtime.live },
+    // Its owner may have turned off the address that Cloudflare gives it.
+    runtime: {
+      ...runtime,
+      live: runtime.live,
+      url: readText(runtime.live, studioAddressBinding) ?? runtime.url,
+    },
     bucket,
     release: null,
   };

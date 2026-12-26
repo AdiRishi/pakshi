@@ -10,7 +10,7 @@ import type { NewBinding, Version } from "../../cloudflare/workers.ts";
 /** The main address of the site, for links in email and for the way back from a payment. */
 export const addressBinding = "SITE_ADDRESS";
 /** The Runtime's own address, for links to Studio in emails to staff. */
-const studioAddressBinding = "STUDIO_ADDRESS";
+export const studioAddressBinding = "STUDIO_ADDRESS";
 
 /** Where Cloudflare makes the site's object, which has the database. */
 const placeBinding = "LOCATION_HINT";
