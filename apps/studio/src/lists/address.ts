@@ -47,13 +47,22 @@ export const toView = ({ list, q, filters, sort, columns }: ListAddress, first: 
   columns: columns ?? null,
 });
 
-export const toAddress = ({ id, search, filters, sort, columns }: ListView): ListAddress => ({
-  list: id,
-  ...(search && { q: search }),
-  ...(Object.keys(filters).length > 0 && { filters }),
-  ...(sort && { sort }),
-  ...(columns && { columns }),
-});
+export const toAddress = ({ id, search, filters, sort, columns }: ListView) =>
+  ({
+    list: id,
+    ...(search && { q: search }),
+    ...(Object.keys(filters).length > 0 && { filters }),
+    ...(sort && { sort }),
+    ...(columns && { columns }),
+  }) satisfies ListAddress;
+
+const Stored = z.record(z.string(), z.json());
+/** The same for a list that the team keeps, which `readAddress` reads again. */
+export const toStored = (view: ListView) => Stored.parse(toAddress(view));
+
+/** Whether nobody has searched or filtered in it. */
+export const isUntouched = ({ search, filters }: Pick<ListView, "search" | "filters">) =>
+  search === "" && Object.keys(filters).length === 0;
 
 type Compared = Pick<Collection, "fields" | "filters" | "owned">;
 

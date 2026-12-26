@@ -1,0 +1,126 @@
+import type { Json } from "@repo/definition/wire";
+import { openView, type KeptView, type ListView, type SavedView, type ViewsProps } from "@repo/ui";
+import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { api, ask } from "../api.ts";
+import { useWords } from "../i18n/words.ts";
+import { readAddress, toStored, toView } from "./address.ts";
+import { words } from "./words.ts";
+
+interface Options<List extends SavedView, Asked extends Readonly<Record<string, Json>>> {
+  readonly operation: "records.list" | "content.list";
+  readonly collection: string;
+  /** Those that the page has by itself. */
+  readonly lists: readonly List[];
+  /** The one of them that isn't narrowed. */
+  readonly everything: List;
+  /** What the server is asked for a view that starts from one of these lists. */
+  readonly askedOf: (list: List, view: KeptView) => Asked;
+  readonly countOf: (asked: Asked, signal: AbortSignal) => Promise<number>;
+}
+
+type SavingProps = "onSaveView" | "onReplaceView" | "onDeleteView";
+
+/** What a list needs to be kept for the team. */
+interface Kept {
+  /** The list of the page that it starts from, which can narrow it by more than its filters say. */
+  readonly base: string;
+  readonly isCounted: boolean;
+  /** It would show too much, because a part of what it asks is gone. */
+  readonly isBroken: boolean;
+}
+
+/** The lists above a table: those of the page, and then those that the team has saved. */
+export function useTeamViews<List extends SavedView, Asked extends Readonly<Record<string, Json>>>({
+  operation,
+  collection,
+  lists,
+  everything,
+  askedOf,
+  countOf,
+}: Options<List, Asked>) {
+  const text = useWords(words);
+  const client = useQueryClient();
+  const list = { operation, collection };
+  const query = useQuery(ask("staff.views", { list }));
+
+  const saved = (query.data ?? []).map(({ id, name, isCounted, view, problem }) => {
+    const from = readAddress(view ?? {});
+    const known = lists.find((one) => one.id === from.list);
+    const base = known ?? everything;
+    const isBroken = problem !== null || !known;
+    const { id: _, ...kept } = toView(from, base.id);
+    return {
+      ...base,
+      id,
+      name,
+      view: kept,
+      group: undefined,
+      empty: isBroken ? { title: text.viewBroken, text: problem ?? text.viewBrokenWhy } : undefined,
+      canChange: true,
+      base: base.id,
+      isCounted,
+      isBroken,
+    };
+  });
+  const counts = useQueries({
+    queries: saved.map((one) => {
+      const asked = askedOf(one, one.view);
+      return {
+        queryKey: [operation, "count", asked],
+        queryFn: ({ signal }: { signal: AbortSignal }) => countOf(asked, signal),
+        enabled: one.isCounted && !one.isBroken,
+      };
+    }),
+  });
+  const own = (one: List) => ({ ...one, base: one.id, isCounted: false, isBroken: false });
+  const all: readonly (List & Kept)[] = [
+    ...lists.map(own),
+    ...saved.map((one, at) => ({ ...one, count: counts[at]?.data })),
+  ];
+
+  const refresh = async () => {
+    // The page only opens a list that it knows.
+    await query.refetch();
+    await client.invalidateQueries({ queryKey: [operation, "count"] });
+  };
+  const save = async (start: List & Kept, view: SavedView & Pick<Kept, "isCounted">) => {
+    const { id: _, ...kept } = openView(view);
+    await api.call("staff.save_view", {
+      id: view.id,
+      name: view.name,
+      isCounted: view.isCounted,
+      list,
+      asked: askedOf(start, kept),
+      view: toStored({ ...kept, id: start.base }),
+    });
+    await refresh();
+  };
+
+  const openOf = ({ id }: Pick<ListView, "id">) =>
+    all.find((one) => one.id === id) ?? own(everything);
+
+  return {
+    lists: all,
+    openOf,
+    /** Whether an address can name a list that this doesn't have yet. */
+    isLoading: query.isPending,
+    /** What somebody can do with the list that is open now. */
+    savingOf: ({ id: open }: ListView): Pick<ViewsProps, SavingProps> => ({
+      onSaveView: async (view, about) => {
+        const made = { ...about, id: crypto.randomUUID(), view };
+        await save(openOf({ id: open }), made);
+        return made;
+      },
+      onReplaceView: async (id, view) => {
+        const start = openOf({ id });
+        await save(start, { ...start, view });
+      },
+      onDeleteView: async (id) => {
+        await api.call("staff.delete_view", { id, list });
+        // The page opens another one before this one is gone.
+        refresh().catch(reportError);
+      },
+    }),
+  };
+}

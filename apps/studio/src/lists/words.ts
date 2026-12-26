@@ -32,6 +32,8 @@ export const words = inLanguages({
     playPrevious: "The recording before",
     playNext: "The next recording",
     close: "Close",
+    viewBroken: "This list doesn't work any more",
+    viewBrokenWhy: "It started from a list that isn't there now. Delete it and save a new one.",
   },
   fr: {
     all: "Tous",
@@ -63,5 +65,8 @@ export const words = inLanguages({
     playPrevious: "L'enregistrement précédent",
     playNext: "L'enregistrement suivant",
     close: "Fermer",
+    viewBroken: "Cette liste ne fonctionne plus",
+    viewBrokenWhy:
+      "Elle partait d'une liste qui n'existe plus. Supprimez-la et gardez-en une nouvelle.",
   },
 });

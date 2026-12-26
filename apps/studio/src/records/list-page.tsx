@@ -1,4 +1,12 @@
-import { DataTable, download, Page, useCursorPages, type Action, type ListView } from "@repo/ui";
+import {
+  DataTable,
+  download,
+  Page,
+  useCursorPages,
+  type Action,
+  type KeptView,
+  type ListView,
+} from "@repo/ui";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Download, Plus, Settings2, Trash2 } from "lucide-react";
@@ -6,9 +14,17 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
-import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lists/address.ts";
+import {
+  isUntouched,
+  stillThere,
+  toAddress,
+  toView,
+  whereOf,
+  withKnownColumns,
+} from "../lists/address.ts";
 import { recordingIn } from "../lists/field-columns.tsx";
 import { PlayingNow, usePlaying } from "../lists/playing.tsx";
+import { useTeamViews } from "../lists/team-views.ts";
 import { keepWay } from "../lists/way.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, type Collection } from "../shell/site.ts";
@@ -16,11 +32,13 @@ import { useWaiting } from "../shell/waiting.ts";
 import { AnswerPanel } from "./answer-panel.tsx";
 import { useColumns, type Row } from "./columns.tsx";
 import { recordsQuery } from "./data.ts";
-import { useFilters, useLists } from "./filters.ts";
+import { useFilters, useLists, type List } from "./filters.ts";
+import { useManyRecords } from "./many.tsx";
 import { words } from "./words.ts";
 
 const route = getRouteApi("/studio/records/$collection/");
 const pageSize = 50;
+const noRows: readonly Row[] = [];
 
 export function RecordsPage() {
   const { collection: name } = route.useParams();
@@ -49,24 +67,47 @@ function Records({ collection }: { collection: Collection }) {
 
   const search = route.useSearch();
   const isDeleted = can.delete && search.list === "deleted";
-  const lists = useLists(collection, count, isDeleted);
+  const askedOf = (list: List, { search: words, filters, sort }: KeptView) =>
+    ({
+      collection: name,
+      show: isDeleted ? "deleted" : "all",
+      search: words.trim() || null,
+      where: { ...list.where, ...whereOf(collection, filters, clock) },
+      orderBy: sort ? [[sort.by, sort.isDescending ? "desc" : "asc"] as const] : [],
+    }) as const;
+  const { lists, openOf, isLoading, savingOf } = useTeamViews({
+    operation: "records.list",
+    collection: name,
+    ...useLists(collection, count, isDeleted),
+    askedOf,
+    countOf: async (question, signal) => {
+      const input = { ...question, limit: 1, cursor: null, total: true };
+      return (await api.call("records.list", input, { signal })).total ?? 0;
+    },
+  });
   const asks = stillThere(search, collection, lists);
   const view = toView(asks, first ?? "all");
-  const list = lists.find(({ id }) => id === view.id);
+  const list = openOf(view);
   const { cursor, pages } = useCursorPages(view);
-  const asked = {
-    collection: name,
-    show: isDeleted ? "deleted" : "all",
-    search: view.search.trim() || null,
-    where: { ...list?.where, ...whereOf(collection, view.filters, clock) },
-    orderBy: view.sort ? [[view.sort.by, view.sort.isDescending ? "desc" : "asc"] as const] : [],
-  } as const;
-  const query = useQuery({
-    ...recordsQuery({ ...asked, limit: pageSize, cursor }),
-    enabled: asks.list !== undefined || first !== undefined,
+  const asked = askedOf(list, view);
+  const isBroken = list.isBroken && isUntouched(view);
+  const shown = {
+    enabled:
+      !isBroken &&
+      (asks.list !== undefined || (first !== undefined && !(isLoading && search.list))),
     placeholderData: keepPreviousData,
+  };
+  const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
+  const { data: total } = useQuery({
+    ...recordsQuery(firstPage),
+    ...shown,
+    select: ({ total }) => total ?? undefined,
   });
-  const rows = query.data?.items;
+  const query = useQuery({
+    ...recordsQuery(cursor === null ? firstPage : { ...asked, limit: pageSize, cursor }),
+    ...shown,
+  });
+  const rows = isBroken ? noRows : query.data?.items;
 
   const playing = usePlaying();
   const { title, columns, recordings } = useColumns({
@@ -118,6 +159,15 @@ function Records({ collection }: { collection: Collection }) {
     },
   ];
   const filters = useFilters(collection);
+  const many = useManyRecords({
+    collection,
+    area: isForm ? "forms" : "records",
+    asked,
+    total: total ?? 0,
+    titles: query.data?.titles ?? [],
+    rows: rows ?? [],
+    isDeleted,
+  });
 
   return (
     <Page
@@ -147,6 +197,7 @@ function Records({ collection }: { collection: Collection }) {
       <DataTable
         label={label}
         rows={rows}
+        total={isBroken ? 0 : total}
         title={{ ...title, linkTo }}
         columns={columns}
         filters={isDeleted ? [] : filters}
@@ -154,8 +205,10 @@ function Records({ collection }: { collection: Collection }) {
         view={toView(address, first ?? "all")}
         onView={show}
         views={lists}
+        {...(!isDeleted && savingOf(view))}
+        {...(many.bulkActions && { bulkActions: many.bulkActions })}
         pages={pages(query.data?.nextCursor)}
-        isLoading={query.isPlaceholderData}
+        isLoading={!isBroken && query.isPlaceholderData}
         error={query.error}
         onRetry={async () => {
           await query.refetch();
@@ -166,6 +219,7 @@ function Records({ collection }: { collection: Collection }) {
           ...(can.create && { action: add }),
         }}
       />
+      {many.dialog}
       <PlayingNow
         playing={playing}
         recordings={(rows ?? []).flatMap((row) =>

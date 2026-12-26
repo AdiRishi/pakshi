@@ -237,11 +237,14 @@ it("asks for one code, before it touches the first, and does each once in two wi
   const studio = await withApp(olga);
   const id = crypto.randomUUID();
   const everything = { list: allRooms, total: 65, except: [] } as const;
-  const press = (onProgress = () => {}) =>
-    studio.callMany("records.run_action", giveBack, everything, { id, onProgress });
-  await expect(press(closeAfterFirst())).rejects.toThrow("closes the window");
-  // Both go on with the other 45 at the same time.
-  expect(await Promise.all([press(), press()])).toEqual([
+  const begin = studio.callMany("records.run_action", giveBack, everything, {
+    id,
+    onProgress: closeAfterFirst(),
+  });
+  await expect(begin).rejects.toThrow("closes the window");
+  // Both go on with the other 45 at the same time. The Runtime knows which.
+  const goOn = () => studio.goOnWithMany("records.run_action", { id });
+  expect(await Promise.all([goOn(), goOn()])).toEqual([
     { done: 65, refused: [] },
     { done: 65, refused: [] },
   ]);

@@ -29,6 +29,14 @@ function bodyOf(message: string, files: readonly File[]) {
   return form;
 }
 
+interface ManyOptions {
+  /** `crypto.randomUUID()` for each time that somebody begins, and not for each try. */
+  readonly id: string;
+  readonly onProgress?: (done: number) => void;
+  readonly signal?: AbortSignal;
+}
+export type ManyResult = Omit<ManyDone, "left">;
+
 /** Studio's way to the Runtime that serves it. Both methods throw `StaffRefusal` when refused. */
 export interface StaffClient {
   /** Asks as whoever is signed in. */
@@ -39,20 +47,20 @@ export interface StaffClient {
   ) => Promise<Output<StaffCall, Name>>;
   /**
    * Does an operation to each of what somebody chose, a few at a time. One that is refused doesn't
-   * stop the others, and neither does one that a colleague has changed since. If it throws
-   * `StaffCallFailed`, the same call with the same `id` goes on where it stopped, for a day.
+   * stop the others, and neither does one that a colleague has changed since. Nothing is done before
+   * the first `onProgress`.
    */
   readonly callMany: <const Name extends Tag<StaffCall>>(
     call: Name,
     input: Omit<Input<StaffCall, Name>, "id" | "accountId" | "version" | "revision">,
     selection: Selection,
-    options: {
-      /** `crypto.randomUUID()` for each time that somebody begins, and not for each try. */
-      readonly id: string;
-      readonly onProgress?: (done: number) => void;
-      readonly signal?: AbortSignal;
-    },
-  ) => Promise<Omit<ManyDone, "left">>;
+    options: ManyOptions,
+  ) => Promise<ManyResult>;
+  /**
+   * Goes on with a `callMany` that stopped, such as when the window closed. The Runtime knows for a
+   * day what was chosen and what is done.
+   */
+  readonly goOnWithMany: (call: Tag<StaffCall>, options: ManyOptions) => Promise<ManyResult>;
   /**
    * Uploads a photo, a document or a video of up to 5 GB. If it throws `StaffCallFailed`, the same
    * call with the same file goes on where it stopped.
@@ -142,12 +150,12 @@ export function createStaffClient({
       }
   }
   const call: StaffClient["call"] = (call, input, options) => askWithCode({ call, input }, options);
-  const callMany: StaffClient["callMany"] = async (
-    call,
-    input,
-    selection,
-    { id, onProgress, signal },
-  ) => {
+  /** The selection only counts in the first request, and so does the input. */
+  async function doMany(
+    { call, input }: Omit<Message, "many">,
+    selection: Selection | null,
+    { id, onProgress, signal }: ManyOptions,
+  ): Promise<ManyResult> {
     const goOn = (chosen: Selection | null) => {
       const many: ManyAsked = { id, selection: chosen };
       return askWithCode<ManyDone>({ call, input, many }, signal && { signal });
@@ -159,11 +167,12 @@ export function createStaffClient({
     }
     onProgress?.(answer.done);
     return { done: answer.done, refused: answer.refused };
-  };
+  }
 
   return {
     call,
-    callMany,
+    callMany: (call, input, selection, options) => doMany({ call, input }, selection, options),
+    goOnWithMany: (call, options) => doMany({ call, input: {} }, null, options),
     upload: (file, options) =>
       uploadFile(file, options, {
         sendWhole: (whole, accepts, signal) =>

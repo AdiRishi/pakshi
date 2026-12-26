@@ -4,6 +4,8 @@ import { useEffect } from "react";
 
 import { api, meQuery } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
+import { putAllAway } from "../many/kept.ts";
+import { useMe } from "./me.ts";
 import { words } from "./words.ts";
 
 /**
@@ -12,12 +14,14 @@ import { words } from "./words.ts";
  */
 export function SignOut() {
   const client = useQueryClient();
+  const { id } = useMe();
   const { explain } = useUi();
   const { signOut, stillSignedIn } = useWords(words);
   const { mutate: leave, error } = useMutation({
     mutationFn: () => api.call("staff.sign_out", {}),
     onSuccess: () => {
       // The next person must find nothing of this one, not even in memory.
+      putAllAway(id);
       client.clear();
       client.setQueryData(meQuery.queryKey, null);
       location.assign("/studio/");

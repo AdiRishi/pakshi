@@ -589,3 +589,75 @@ it("makes a role for a weekend, and invites a colleague to it", async () => {
   for (const hidden of ["Club places", "Website", "Products", "Payments", "Settings"])
     await expect(page.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
 });
+
+/** Families that wait for a visit. */
+async function addVisits(names: readonly string[]) {
+  const ids = names.map(() => crypto.randomUUID());
+  for (const [at, family] of names.entries())
+    await staff.call("records.create", {
+      collection: "visits",
+      id: ids[at] ?? "",
+      values: {
+        family,
+        email: `family${at}@example.com`,
+        children: 1,
+        days: [{ id: crypto.randomUUID(), day: "2027-03-01" }],
+      },
+    });
+  return ids;
+}
+
+it("deletes a whole list, goes on after the window closed, and names the one that stays", async () => {
+  const names = Array.from({ length: 30 }, (_, at) => `Class outing ${at + 1}`);
+  const [used = ""] = await addVisits(names);
+  await staff.call("records.create", {
+    collection: "clubPlaces",
+    id: crypto.randomUUID(),
+    values: { child: "Noah", clubId: await addClub(), visitId: used },
+  });
+  const page = await openStudio();
+  await openPage(page, "School visits");
+  await page.getByRole("searchbox", { name: /^Search/u }).fill("outing");
+  await expect(page.getByText("30", { exact: true })).toBeVisible();
+  await page.getByRole("checkbox", { name: "Select all on this page" }).click();
+  await page.getByRole("button", { name: "Delete" }).click();
+  // The first request only writes down what they chose, and the window closes before the others.
+  let requests = 0;
+  await page.route("**/staff/call", async (route) => {
+    if (!route.request().postData()?.includes('"many"')) return route.continue();
+    requests += 1;
+    return requests < 3 ? route.continue() : route.abort();
+  });
+  await page.getByRole("alertdialog").getByRole("button", { name: "Delete 30" }).click();
+  await expect(page.getByRole("button", { name: "Go on" })).toBeVisible();
+  await page.unrouteAll();
+  const list = page.url();
+  const next = await page.context().newPage();
+  await page.close();
+
+  await next.goto(list);
+  await expect(next.getByText("“Delete” in School visits has stopped")).toBeVisible();
+  await next.getByRole("button", { name: "Go on" }).click();
+  const outcome = next.getByRole("alert");
+  await expect(outcome).toContainText("29 are deleted. 1 stayed as it was.");
+  await expect(outcome).toContainText("Class outing 1: Club places still needs this.");
+});
+
+it("keeps a list with its number for the whole team", async () => {
+  await addVisits(["Harbour school A", "Harbour school B"]);
+  const page = await openStudio();
+  await openPage(page, "School visits");
+  await page.getByRole("searchbox", { name: /^Search/u }).fill("Harbour");
+  await page.getByRole("button", { name: "Save this list" }).click();
+  await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("From the harbour");
+  await page.getByRole("checkbox", { name: /how many there are$/u }).click();
+  await page.getByRole("button", { name: "Save list" }).click();
+  await expect(page.getByText("List saved")).toBeVisible();
+
+  const colleague = await openStudio();
+  await openPage(colleague, "School visits");
+  const list = colleague.getByRole("radio", { name: "From the harbour" });
+  await expect(list.locator("[data-count]")).toHaveAttribute("data-count", "2");
+  await list.click();
+  await expect(colleague.getByRole("link", { name: /^Harbour school/u })).toHaveCount(2);
+});
