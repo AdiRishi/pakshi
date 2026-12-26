@@ -60,10 +60,6 @@ const Stored = z.record(z.string(), z.json());
 /** The same for a list that the team keeps, which `readAddress` reads again. */
 export const toStored = (view: ListView) => Stored.parse(toAddress(view));
 
-/** Whether nobody has searched or filtered in it. */
-export const isUntouched = ({ search, filters }: Pick<ListView, "search" | "filters">) =>
-  search === "" && Object.keys(filters).length === 0;
-
 type Compared = Pick<Collection, "fields" | "filters" | "owned">;
 
 /** The database would sort a reference by its ID, which means nothing to anybody. */

@@ -15,6 +15,7 @@ const outcomes: Outcomes = {
   "content.publish": are("on your website"),
   "content.unpublish": are("off your website"),
   "content.delete": are("deleted"),
+  "content.bring_back": are("back"),
   "content.run_action": pressed,
 };
 
@@ -29,26 +30,39 @@ const issues: Outcomes = {
   "content.publish": sont("sur votre site", "sur votre site"),
   "content.unpublish": sont("hors ligne", "hors ligne"),
   "content.delete": sont("supprimé", "supprimés"),
+  "content.bring_back": sont("de retour", "de retour"),
   "content.run_action": appuye,
 };
 
 export const words = inLanguages({
   en: {
     outcomes,
-    underWay: (label: string, list: string) => `“${label}” in ${list}`,
-    hasStopped: (label: string, list: string) => `“${label}” in ${list} has stopped`,
+    goneForGood: (count: number, shown: string) =>
+      `${shown} ${count === 1 ? "is" : "are"} gone for good`,
+    underWay: (label: string, count: string, list: string) => `“${label}” for ${count} in ${list}`,
+    hasStopped: (what: string) => `${what} has stopped`,
+    notBegun: (what: string) => `${what} didn't begin`,
+    percent: (what: string, percent: string) => `${what}: ${percent} done.`,
     progress: (done: string, count: string) => `${done} of ${count} are done.`,
     atLeast: (done: string, count: string) => `At least ${done} of ${count} are done.`,
-    windowClosed: "The window closed before the rest.",
+    windowClosed: "The window closed, or you signed out, before the rest.",
     youStopped: "You stopped it. The rest is as it was.",
     needsCode: "It needs a code from your phone.",
     elsewhere: "Another window of yours is at it.",
     stop: "Stop",
+    stopsSoon: "Stops after this one.",
     goOn: "Go on",
     leaveRest: "Leave the rest",
     close: "Close",
     stayed: (count: number, shown: string) =>
       count === 1 ? "1 stayed as it was." : `${shown} stayed as they were.`,
+    halfway: (count: number, shown: string) =>
+      count === 1 ? "1 stopped halfway." : `${shown} stopped halfway.`,
+    added: (count: number, shown: string) =>
+      count === 1
+        ? "1 new one came in meanwhile and stays as it is."
+        : `${shown} new ones came in meanwhile and stay as they are.`,
+    undo: "Undo",
     because: (message: string) => `: ${message}`,
     unknown: "One that isn't there any more",
     untitled: ofLists.en.untitled,
@@ -59,6 +73,11 @@ export const words = inLanguages({
     changeTitle: (count: string) => `Change ${count}`,
     changeWhy: "All of them get the same value here. Everything else in them stays as it is.",
     whichField: "What do you want to change?",
+    empty: (field: string) => `Empty ${field}`,
+    emptyHint: "Nothing stands there afterwards.",
+    emptyTitle: (field: string, count: string) => `Empty ${field} in ${count}?`,
+    emptyWhy: "What stands there now is gone, and nobody can bring it back.",
+    emptyConfirm: (count: string) => `Empty it in ${count}`,
     changeConfirm: (count: string) => `Change ${count}`,
     changing: (field: string) => `Change ${field}`,
     delete: "Delete",
@@ -84,20 +103,32 @@ export const words = inLanguages({
   },
   fr: {
     outcomes: issues,
-    underWay: (label, list) => `« ${label} » dans ${list}`,
-    hasStopped: (label, list) => `« ${label} » dans ${list} s'est arrêté`,
+    goneForGood: (count, shown) =>
+      count === 1 ? "1 a disparu pour de bon" : `${shown} ont disparu pour de bon`,
+    underWay: (label, count, list) => `« ${label} » pour ${count} dans ${list}`,
+    hasStopped: (what) => `${what} s'est arrêté`,
+    notBegun: (what) => `${what} n'a pas commencé`,
+    percent: (what, percent) => `${what} : fait à ${percent}.`,
     progress: (done, count) => `C'est fait pour ${done} sur ${count}.`,
     atLeast: (done, count) => `C'est fait pour au moins ${done} sur ${count}.`,
-    windowClosed: "La fenêtre s'est fermée avant la fin.",
+    windowClosed: "La fenêtre s'est fermée, ou vous vous êtes déconnecté, avant la fin.",
     youStopped: "Vous l'avez arrêté. Le reste est comme avant.",
     needsCode: "Il faut un code de votre téléphone.",
     elsewhere: "Une autre de vos fenêtres s'en occupe.",
     stop: "Arrêter",
+    stopsSoon: "S'arrête après celui-ci.",
     goOn: "Continuer",
     leaveRest: "Laisser le reste",
     close: "Fermer",
     stayed: (count, shown) =>
       count === 1 ? "1 est resté comme avant." : `${shown} sont restés comme avant.`,
+    halfway: (count, shown) =>
+      count === 1 ? "1 s'est arrêté à mi-chemin." : `${shown} se sont arrêtés à mi-chemin.`,
+    added: (count, shown) =>
+      count === 1
+        ? "1 nouveau est arrivé entre-temps et reste comme il est."
+        : `${shown} nouveaux sont arrivés entre-temps et restent comme ils sont.`,
+    undo: "Annuler",
     because: (message) => ` : ${message}`,
     unknown: "Un élément qui n'existe plus",
     untitled: ofLists.fr.untitled,
@@ -108,6 +139,11 @@ export const words = inLanguages({
     changeTitle: (count) => `En modifier ${count}`,
     changeWhy: "Tous reçoivent la même valeur ici. Le reste de chacun ne change pas.",
     whichField: "Que voulez-vous modifier ?",
+    empty: (field) => `Vider ${field}`,
+    emptyHint: "Il n'y aura plus rien à cet endroit.",
+    emptyTitle: (field, count) => `Vider ${field} pour ${count} ?`,
+    emptyWhy: "Ce qui s'y trouve disparaît, et personne ne peut le récupérer.",
+    emptyConfirm: (count) => `Vider pour ${count}`,
     changeConfirm: (count) => `En modifier ${count}`,
     changing: (field) => `Modifier ${field}`,
     delete: "Supprimer",

@@ -1,16 +1,22 @@
 import { isSameEverywhere } from "@repo/definition";
 import { ChecksField, FormDialog, useForm, useFormat, type Action, type Selected } from "@repo/ui";
-import { Trash2 } from "lucide-react";
+import { Trash2, Undo2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import type { Titles } from "../fields/describe.ts";
 import { useWords } from "../i18n/words.ts";
 import { useManyActions } from "../many/site-actions.tsx";
-import { useSend, type ChosenIn } from "../many/use-send.ts";
+import {
+  choiceIn,
+  useSend,
+  type Choice,
+  type ListNow,
+  type ManyActions,
+} from "../many/use-send.ts";
 import { words } from "../many/words.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 
-interface Options extends ChosenIn {
+interface Options extends ListNow {
   readonly titles: Titles;
 }
 
@@ -28,15 +34,15 @@ export function useManyEntries(options: Options): ManyEntries {
   const { languages } = useSite();
   const send = useSend(options);
   const ofSite = useManyActions(options);
-  const [publishing, setPublishing] = useState<Selected>();
+  const [publishing, setPublishing] = useState<Choice>();
   const close = () => setPublishing(undefined);
-  const bulkActions = (selected: Selected): readonly Action[] => {
-    const count = number(selected.count);
+  const bulkActions: ManyActions = (choice) => {
+    const count = number(choice.count);
     return [
-      ...ofSite.actionsFor(selected, () => true),
+      ...ofSite.actionsFor(choice, () => true),
       ...(can.publish
         ? [
-            { label: text.publish, onAction: () => setPublishing(selected) },
+            { label: text.publish, onAction: () => setPublishing(choice) },
             {
               label: text.takeOffline,
               onAction: () =>
@@ -46,7 +52,7 @@ export function useManyEntries(options: Options): ManyEntries {
                     input: { collection, languages },
                     label: text.takeOffline,
                   },
-                  selected,
+                  choice,
                 ),
               asks: {
                 kind: "publish",
@@ -63,10 +69,7 @@ export function useManyEntries(options: Options): ManyEntries {
               label: text.delete,
               icon: <Trash2 aria-hidden />,
               onAction: () =>
-                send(
-                  { call: "content.delete", input: { collection }, label: text.delete },
-                  selected,
-                ),
+                send({ call: "content.delete", input: { collection }, label: text.delete }, choice),
               asks: {
                 kind: "delete",
                 question: text.deleteTitle(count),
@@ -79,21 +82,36 @@ export function useManyEntries(options: Options): ManyEntries {
     ];
   };
   return {
-    bulkActions: actions.length || can.publish || can.delete ? bulkActions : undefined,
+    bulkActions:
+      actions.length || can.publish || can.delete ? choiceIn(options, bulkActions) : undefined,
     dialog: publishing ? (
-      <PublishDialog {...options} selected={publishing} onClose={close} />
+      <PublishDialog {...options} choice={publishing} onClose={close} />
     ) : (
       ofSite.dialog
     ),
   };
 }
 
+/** What staff can do to many deleted ones at once. */
+export function useManyDeleted(list: ListNow) {
+  const text = useWords(words);
+  const send = useSend(list);
+  const input = { collection: list.collection.name };
+  return choiceIn(list, (choice) => [
+    {
+      label: text.bringBack,
+      icon: <Undo2 aria-hidden />,
+      onAction: () => send({ call: "content.bring_back", input, label: text.bringBack }, choice),
+    },
+  ]);
+}
+
 interface PublishDialogProps extends Options {
-  selected: Selected;
+  choice: Choice;
   onClose: () => void;
 }
 
-function PublishDialog({ selected, onClose, ...options }: PublishDialogProps) {
+function PublishDialog({ choice, onClose, ...options }: PublishDialogProps) {
   const { collection } = options;
   const text = useWords(words);
   const { number } = useFormat();
@@ -101,13 +119,13 @@ function PublishDialog({ selected, onClose, ...options }: PublishDialogProps) {
   const languageName = useSiteLanguageName();
   const send = useSend(options);
   const isOne = isSameEverywhere(collection);
-  const count = number(selected.count);
+  const count = number(choice.count);
   const form = useForm<{ languages: readonly string[] }>({
     saved: { languages: isOne ? languages : [languages[0]] },
     required: ["languages"],
     save: async (chosen) => {
       const input = { collection: collection.name, languages: chosen.languages };
-      await send({ call: "content.publish", input, label: text.publish }, selected);
+      await send({ call: "content.publish", input, label: text.publish }, choice);
       onClose();
     },
   });

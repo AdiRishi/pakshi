@@ -99,11 +99,18 @@ export interface Item extends Values {
 const readItemList = reader(z.array(z.catchall(z.object({ id: z.string() }), Json)));
 export const readItems = (value: Json | undefined): readonly Item[] => readItemList(value) ?? [];
 
+/** Whether its value is a list, which is empty and not missing when nothing is there. */
+export const holdsMany = (field: FieldDefinition) =>
+  field.kind === "list" || field.kind === "blocks" || ("many" in field && field.many === true);
+
+export const canBeEmpty = (field: FieldDefinition) =>
+  holdsMany(field) || ("optional" in field && field.optional === true);
+
 /** Whether somebody has to fill it in. A box to tick and an empty list say something already. */
 export const isNeeded = (field: FieldDefinition) =>
   !("optional" in field && field.optional) &&
-  !["boolean", "list", "blocks", "slug", "transcript"].includes(field.kind) &&
-  !("many" in field && field.many);
+  !["boolean", "slug", "transcript"].includes(field.kind) &&
+  !holdsMany(field);
 
 /** What a new item or block starts with. */
 export const startingValues = (fields: Fields): Values =>

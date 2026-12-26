@@ -19,7 +19,7 @@ interface Options<List extends SavedView, Asked extends Readonly<Record<string, 
   readonly countOf: (asked: Asked, signal: AbortSignal) => Promise<number>;
 }
 
-type SavingProps = "onSaveView" | "onReplaceView" | "onDeleteView";
+type SavingProps = "onSaveView" | "onReplaceView" | "onRenameView" | "onDeleteView";
 
 /** What a list needs to be kept for the team. */
 interface Kept {
@@ -49,14 +49,18 @@ export function useTeamViews<List extends SavedView, Asked extends Readonly<Reco
     const known = lists.find((one) => one.id === from.list);
     const base = known ?? everything;
     const isBroken = problem !== null || !known;
-    const { id: _, ...kept } = toView(from, base.id);
+    // Without the rest of what it asked, its filters would show something else under its name.
+    const { id: _, ...kept } = toView(isBroken ? {} : from, base.id);
     return {
       ...base,
       id,
       name,
       view: kept,
       group: undefined,
-      empty: isBroken ? { title: text.viewBroken, text: problem ?? text.viewBrokenWhy } : undefined,
+      empty: undefined,
+      problem: isBroken
+        ? { title: text.viewBroken, text: problem ?? text.viewBrokenWhy }
+        : undefined,
       canChange: true,
       base: base.id,
       isCounted,
@@ -107,6 +111,12 @@ export function useTeamViews<List extends SavedView, Asked extends Readonly<Reco
     isLoading: query.isPending,
     /** What somebody can do with the list that is open now. */
     savingOf: ({ id: open }: ListView): Pick<ViewsProps, SavingProps> => ({
+      ...(!openOf({ id: open }).isBroken && {
+        onRenameView: async (id, about) => {
+          const start = openOf({ id });
+          await save(start, { ...start, ...about });
+        },
+      }),
       onSaveView: async (view, about) => {
         const made = { ...about, id: crypto.randomUUID(), view };
         await save(openOf({ id: open }), made);

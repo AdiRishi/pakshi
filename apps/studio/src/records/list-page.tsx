@@ -14,14 +14,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
-import {
-  isUntouched,
-  stillThere,
-  toAddress,
-  toView,
-  whereOf,
-  withKnownColumns,
-} from "../lists/address.ts";
+import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lists/address.ts";
 import { recordingIn } from "../lists/field-columns.tsx";
 import { PlayingNow, usePlaying } from "../lists/playing.tsx";
 import { useTeamViews } from "../lists/team-views.ts";
@@ -38,7 +31,6 @@ import { words } from "./words.ts";
 
 const route = getRouteApi("/studio/records/$collection/");
 const pageSize = 50;
-const noRows: readonly Row[] = [];
 
 export function RecordsPage() {
   const { collection: name } = route.useParams();
@@ -85,12 +77,14 @@ function Records({ collection }: { collection: Collection }) {
       return (await api.call("records.list", input, { signal })).total ?? 0;
     },
   });
-  const asks = stillThere(search, collection, lists);
+  const wanted = stillThere(search, collection, lists);
+  const list = openOf(toView(wanted, first ?? "all"));
+  const { isBroken } = list;
+  // Whatever else the address asks for, a list that lost a part of its question shows nothing.
+  const asks = isBroken ? { list: list.id } : wanted;
   const view = toView(asks, first ?? "all");
-  const list = openOf(view);
   const { cursor, pages } = useCursorPages(view);
   const asked = askedOf(list, view);
-  const isBroken = list.isBroken && isUntouched(view);
   const shown = {
     enabled:
       !isBroken &&
@@ -98,16 +92,16 @@ function Records({ collection }: { collection: Collection }) {
     placeholderData: keepPreviousData,
   };
   const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
-  const { data: total } = useQuery({
+  const { data: { total, readAt } = {} } = useQuery({
     ...recordsQuery(firstPage),
     ...shown,
-    select: ({ total }) => total ?? undefined,
+    select: ({ total, readAt }) => ({ total: total ?? 0, readAt: readAt ?? 0 }),
   });
   const query = useQuery({
     ...recordsQuery(cursor === null ? firstPage : { ...asked, limit: pageSize, cursor }),
     ...shown,
   });
-  const rows = isBroken ? noRows : query.data?.items;
+  const rows = query.data?.items;
 
   const playing = usePlaying();
   const { title, columns, recordings } = useColumns({
@@ -164,6 +158,7 @@ function Records({ collection }: { collection: Collection }) {
     area: isForm ? "forms" : "records",
     asked,
     total: total ?? 0,
+    readAt: readAt ?? 0,
     titles: query.data?.titles ?? [],
     rows: rows ?? [],
     isDeleted,
@@ -183,32 +178,37 @@ function Records({ collection }: { collection: Collection }) {
               },
             ]
           : []),
-        {
-          label: text.download,
-          icon: <Download aria-hidden />,
-          onAction: async () => {
-            const file = await api.call("records.export", asked);
-            download({ name: file.name, type: "text/csv", content: file.csv });
-          },
-        },
+        ...(isBroken
+          ? []
+          : [
+              {
+                label: text.download,
+                icon: <Download aria-hidden />,
+                onAction: async () => {
+                  const file = await api.call("records.export", asked);
+                  download({ name: file.name, type: "text/csv", content: file.csv });
+                },
+              },
+            ]),
       ]}
       more={can.delete ? [more] : []}
     >
       <DataTable
         label={label}
         rows={rows}
-        total={isBroken ? 0 : total}
+        total={total}
         title={{ ...title, linkTo }}
         columns={columns}
         filters={isDeleted ? [] : filters}
         search={text.search}
+        chosenIn={JSON.stringify({ ...asked, orderBy: null })}
         view={toView(address, first ?? "all")}
         onView={show}
         views={lists}
         {...(!isDeleted && savingOf(view))}
         {...(many.bulkActions && { bulkActions: many.bulkActions })}
         pages={pages(query.data?.nextCursor)}
-        isLoading={!isBroken && query.isPlaceholderData}
+        isLoading={query.isPlaceholderData}
         error={query.error}
         onRetry={async () => {
           await query.refetch();

@@ -1,36 +1,50 @@
 import type { Json } from "@repo/definition/wire";
-import type { Selected } from "@repo/ui";
+import type { Action, Selected } from "@repo/ui";
 
 import type { Collection } from "../shell/site.ts";
 import type { Kept, ManyCall } from "./kept.ts";
 import { useMany, type Job } from "./provider.tsx";
 
-/** The list that somebody chose in. */
-export interface ChosenIn {
+/** The list that somebody chooses in, as the page shows it now. */
+export interface ListNow {
   readonly collection: Collection;
   readonly area: Kept["area"];
   /** What the list was asked, without its page. */
   readonly asked: Readonly<Record<string, Json>>;
-  /** How many it has on all of its pages. */
+  /** How many it has on all of its pages, and when that was so. */
   readonly total: number;
+  readonly readAt: number;
+}
+
+/**
+ * What somebody chose, in the list as it was then. A question shows its number and sends exactly
+ * this, whatever the page reads again while it is open.
+ */
+export type Choice = Selected & Pick<ListNow, "asked" | "total" | "readAt">;
+export type ManyActions = (choice: Choice) => readonly Action[];
+
+export const choiceIn =
+  ({ asked, total, readAt }: ListNow, actions: ManyActions) =>
+  (selected: Selected) =>
+    actions({ ...selected, asked, total, readAt });
+
+function selectionOf({ selection, asked, total, readAt }: Choice): Job<ManyCall>["selection"] {
+  if (selection.kind === "matching")
+    return { list: asked, total, readAt, except: selection.except };
+  const [first = "", ...others] = selection.ids;
+  return { list: asked, ids: [first, ...others] };
 }
 
 /** Does something to what somebody chose, and then lets go of it. */
-export function useSend({ collection, area, asked, total }: ChosenIn) {
+export function useSend({ collection, area }: Pick<ListNow, "collection" | "area">) {
   const { begin } = useMany();
   return async <Name extends ManyCall>(
-    job: Pick<Job<Name>, "call" | "input" | "label">,
-    { selection, count, clear }: Selected,
+    job: Pick<Job<Name>, "call" | "input" | "label"> & Partial<Pick<Job<Name>, "isForGood">>,
+    choice: Choice,
   ) => {
+    const { count, clear } = choice;
     const place = { list: collection.label, area, collection: collection.name, count };
-    if (selection.kind === "matching") {
-      const { except } = selection;
-      await begin({ ...job, ...place, selection: { list: asked, total, except } });
-    } else {
-      const [first, ...others] = selection.ids;
-      if (first === undefined) return;
-      await begin({ ...job, ...place, selection: { list: asked, ids: [first, ...others] } });
-    }
-    clear();
+    if (await begin({ isForGood: false, ...job, ...place, selection: selectionOf(choice) }))
+      clear();
   };
 }

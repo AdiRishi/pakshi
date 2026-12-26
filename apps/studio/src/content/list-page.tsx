@@ -18,14 +18,7 @@ import { useEffect } from "react";
 
 import { api, type Answer, type Question } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
-import {
-  isUntouched,
-  stillThere,
-  toAddress,
-  toView,
-  whereOf,
-  withKnownColumns,
-} from "../lists/address.ts";
+import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lists/address.ts";
 import { recordingIn, useFieldColumns } from "../lists/field-columns.tsx";
 import { useFieldFilters, usePeriods } from "../lists/filters.ts";
 import { PlayingNow, usePlaying } from "../lists/playing.tsx";
@@ -35,12 +28,11 @@ import { useClock, useSite, useSiteLanguageName, type Collection } from "../shel
 import { additionsTo } from "../shop/products/additions.tsx";
 import { deletedQuery, entriesPage, refreshLists } from "./data.ts";
 import { words } from "./list-words.ts";
-import { useManyEntries } from "./many.tsx";
+import { useManyDeleted, useManyEntries } from "./many.tsx";
 import { EntryMark } from "./state.tsx";
 
 const route = getRouteApi("/studio/content/$collection/");
 const pageSize = 50;
-const noRows: readonly Row[] = [];
 
 type Row = Answer<"content.list">["items"][number];
 
@@ -174,27 +166,29 @@ function Entries({ collection, add }: EntriesProps) {
     },
   });
   const wanted = route.useSearch();
-  const search = stillThere(wanted, collection, lists);
+  const known = stillThere(wanted, collection, lists);
+  const list = openOf(toView(known, "all"));
+  const { isBroken } = list;
+  // Whatever else the address asks for, a list that lost a part of its question shows nothing.
+  const search = isBroken ? { list: list.id } : known;
   const view = toView(search, "all");
-  const list = openOf(view);
   const { cursor, pages } = useCursorPages(view);
   const asked = askedOf(list, view);
-  const isBroken = list.isBroken && isUntouched(view);
   const shown = {
     enabled: !isBroken && (search.list !== undefined || !(isLoading && wanted.list)),
     placeholderData: keepPreviousData,
   };
   const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
-  const { data: total } = useQuery({
+  const { data: { total, readAt } = {} } = useQuery({
     ...entriesPage(firstPage),
     ...shown,
-    select: ({ total }) => total ?? undefined,
+    select: ({ total, readAt }) => ({ total: total ?? 0, readAt: readAt ?? 0 }),
   });
   const query = useQuery({
     ...entriesPage(cursor === null ? firstPage : { ...asked, limit: pageSize, cursor }),
     ...shown,
   });
-  const rows = isBroken ? noRows : query.data?.items;
+  const rows = query.data?.items;
   const playing = usePlaying();
   const { title, columns, recordings } = useEntryColumns({
     collection,
@@ -209,6 +203,7 @@ function Entries({ collection, add }: EntriesProps) {
     area: "content",
     asked,
     total: total ?? 0,
+    readAt: readAt ?? 0,
     titles: query.data?.titles ?? [],
   });
   const filters = useFieldFilters(collection, "content");
@@ -225,7 +220,7 @@ function Entries({ collection, add }: EntriesProps) {
       <DataTable
         label={label}
         rows={rows}
-        total={isBroken ? 0 : total}
+        total={total}
         title={{ ...title, linkTo }}
         columns={columns}
         filters={[
@@ -233,13 +228,14 @@ function Entries({ collection, add }: EntriesProps) {
           { name: "updatedAt", label: text.lastChange, kind: "days", presets: past },
         ]}
         search={text.search}
+        chosenIn={JSON.stringify({ ...asked, orderBy: null })}
         view={toView(address, "all")}
         onView={useShow(collection)}
         views={lists}
         {...savingOf(view)}
         {...(many.bulkActions && { bulkActions: many.bulkActions })}
         pages={pages(query.data?.nextCursor)}
-        isLoading={!isBroken && query.isPlaceholderData}
+        isLoading={query.isPlaceholderData}
         error={query.error}
         onRetry={async () => {
           await query.refetch();
@@ -326,14 +322,29 @@ function Deleted({ collection }: { collection: Collection }) {
   const { lists } = useLists(collection);
   const view = toView({ list: "deleted" }, "deleted");
   const { cursor, pages } = useCursorPages(view);
+  const asked = { collection: name, language: languages[0] };
+  const firstPage = { ...asked, limit: pageSize, cursor: null, total: true };
+  const { data: { total, readAt } = {} } = useQuery({
+    ...deletedQuery(firstPage),
+    select: ({ total, readAt }) => ({ total: total ?? 0, readAt: readAt ?? 0 }),
+  });
   const query = useQuery({
-    ...deletedQuery({ collection: name, language: languages[0], cursor }),
+    ...deletedQuery(cursor === null ? firstPage : { ...asked, limit: pageSize, cursor }),
     placeholderData: keepPreviousData,
+  });
+  const bulkActions = useManyDeleted({
+    collection,
+    area: "content",
+    asked,
+    total: total ?? 0,
+    readAt: readAt ?? 0,
   });
   return (
     <DataTable
       label={label}
       rows={query.data?.items}
+      total={total}
+      bulkActions={bulkActions}
       title={{ name: "title", label: text.name, textOf: ({ title }) => title || text.untitled }}
       columns={[
         { name: "deletedAt", label: text.deletedOn, cell: ({ deletedAt }) => moment(deletedAt) },

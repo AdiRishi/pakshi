@@ -35,7 +35,7 @@ export const fr = translation<typeof en>()({
   "did.staff.change_role": "A donné un autre rôle à {thing}",
   "did.staff.confirm_authenticator": "A relié une application d'authentification",
   "did.staff.delete_role": "A supprimé le rôle {thing}",
-  "did.staff.delete_view": "A supprimé la vue {thing}",
+  "did.staff.delete_view": "A supprimé la liste {thing}",
   "did.staff.disconnect_authenticator": "A déconnecté son application d'authentification",
   "did.staff.invite": "A invité {thing} dans l'équipe",
   "did.staff.link_for_owner":
@@ -45,7 +45,7 @@ export const fr = translation<typeof en>()({
   "did.staff.renew_recovery_codes": "A créé de nouveaux codes de secours",
   "did.staff.save_role": "A modifié le rôle {thing}",
   "did.staff.save_settings": "A modifié ses propres réglages",
-  "did.staff.save_view": "A enregistré la vue {thing}",
+  "did.staff.save_view": "A enregistré la liste {thing}",
   "find.team": "Équipe",
   "link.over": "Ce lien ne marche plus. Demandez-en un autre.",
   "log.getsEmails": "Reçoit les e-mails du site",

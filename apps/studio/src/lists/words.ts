@@ -13,7 +13,7 @@ export const words = inLanguages({
     periods: {
       today: "Today",
       fromToday: "From today",
-      untilToday: "Until today",
+      beforeToday: "Before today",
       nextWeek: "Next 7 days",
       lastWeek: "Last 7 days",
       lastMonth: "Last month",
@@ -46,7 +46,7 @@ export const words = inLanguages({
     periods: {
       today: "Aujourd'hui",
       fromToday: "À partir d'aujourd'hui",
-      untilToday: "Jusqu'à aujourd'hui",
+      beforeToday: "Avant aujourd'hui",
       nextWeek: "7 prochains jours",
       lastWeek: "7 derniers jours",
       lastMonth: "Le mois dernier",

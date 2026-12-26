@@ -29,7 +29,7 @@ export const en = {
   "did.staff.change_role": "Gave {thing} another role",
   "did.staff.confirm_authenticator": "Connected an authenticator app",
   "did.staff.delete_role": "Deleted the role {thing}",
-  "did.staff.delete_view": "Deleted the view {thing}",
+  "did.staff.delete_view": "Deleted the list {thing}",
   "did.staff.disconnect_authenticator": "Disconnected their authenticator app",
   "did.staff.invite": "Invited {thing} to the team",
   "did.staff.link_for_owner":
@@ -39,7 +39,7 @@ export const en = {
   "did.staff.renew_recovery_codes": "Made new recovery codes",
   "did.staff.save_role": "Changed the role {thing}",
   "did.staff.save_settings": "Changed their own settings",
-  "did.staff.save_view": "Saved the view {thing}",
+  "did.staff.save_view": "Saved the list {thing}",
   "find.team": "Team",
   "link.over": "This link doesn't work any more. Ask for a new one.",
   "log.getsEmails": "Gets emails from the site",

@@ -10,6 +10,7 @@ const manyCalls = [
   "content.publish",
   "content.unpublish",
   "content.delete",
+  "content.bring_back",
   "content.run_action",
 ] as const satisfies readonly Call[];
 export type ManyCall = (typeof manyCalls)[number];
@@ -25,6 +26,8 @@ const Kept = z.object({
   area: z.enum(["records", "forms", "content"]),
   collection: z.string(),
   count: z.number(),
+  /** Nobody can bring back what it deletes. */
+  isForGood: z.boolean(),
   done: z.number(),
   /** All of it is done, and nobody has read yet which ones stayed as they were. */
   isOver: z.boolean(),
@@ -47,7 +50,7 @@ const write = (staffId: string, all: readonly Kept[]) =>
 
 export const keep = (staffId: string, one: Kept) => write(staffId, [...readKept(staffId), one]);
 
-/** Changes nothing if it was put away meanwhile, such as when they signed out. */
+/** Changes nothing if it was put away meanwhile, in another window. */
 export const changeKept = (staffId: string, id: string, change: Partial<Kept>) =>
   write(
     staffId,
@@ -59,5 +62,3 @@ export const putAway = (staffId: string, id: string) =>
     staffId,
     readKept(staffId).filter((one) => one.id !== id),
   );
-
-export const putAllAway = (staffId: string) => write(staffId, []);
