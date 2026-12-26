@@ -1,7 +1,7 @@
 import type { SiteCaller } from "@repo/definition/hosting";
 import { visitorCookieName } from "@repo/definition/wire";
 import { connectToRuntime } from "@repo/local/runtime-client";
-import type { Say, TurnedOff, New, Fields, Money, ValueObject } from "@repo/module/site";
+import type { Fields, KeptAs, Money, New, Say, TurnedOff, ValueObject } from "@repo/module/site";
 import { createStaffClient } from "@repo/staff-client";
 import { runWithStartContext } from "@tanstack/start-storage-context";
 
@@ -37,6 +37,8 @@ type WrittenByStaff<S> = {
   [N in keyof DataOf<S>]: DataOf<S>[N] extends { readonly made: "content" | "single" } ? N : never;
 }[keyof DataOf<S>] &
   string;
+/** The fields of a form that a visitor fills in. */
+type Sent<F extends Fields> = Omit<F, KeptAs<"hidden", F>>;
 /** What visitors send. */
 type FormsOf<S> = {
   [N in keyof DataOf<S>]: DataOf<S>[N] extends { readonly made: "form" } ? N : never;
@@ -94,7 +96,7 @@ export interface TestSite<S extends AnySite> {
    * Sends a form as a visitor would. If something is wrong with it, it throws a `Refusal` whose
    * `fields` say what the visitor sees.
    */
-  submit<N extends FormsOf<S>>(form: N, values: New<FieldsIn<DataOf<S>[N]>>): Promise<void>;
+  submit<N extends FormsOf<S>>(form: N, values: New<Sent<FieldsIn<DataOf<S>[N]>>>): Promise<void>;
   /** Presses a button in Studio, and returns what it says. */
   press(
     collection: keyof DataOf<S> & string,

@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { seoHead } from "pakshi/react";
 
 import { Photo } from "../components/photo";
 import { StoryList } from "../components/story-list";
@@ -10,7 +9,7 @@ export const Route = createFileRoute("/$language/auteurs/$slug")({
   validateSearch: afterCursor,
   loaderDeps: ({ search }) => search,
   loader: ({ params, deps }) => openAuthor({ ...params, ...deps }),
-  head: ({ loaderData }) => seoHead(loaderData?.seo),
+  head: ({ loaderData }) => ({ links: loaderData && [{ rel: "canonical", href: loaderData.url }] }),
   component: AuthorPage,
 });
 

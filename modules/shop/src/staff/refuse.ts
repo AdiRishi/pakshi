@@ -4,14 +4,31 @@ import { Database, RuleBroken, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import { isShown, orderById } from "../orders/rows.ts";
+import { findOrders, isPaid, orderById } from "../orders/rows.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
-/** An order that staff see. */
-export const shownOrder = Effect.fnUntraced(function* (id: string) {
+const noOrder = staffRefusal("not_found", forStaff.said("order.none"));
+
+/** An order with a number, also one that waits for its money. */
+export const placedOrder = Effect.fnUntraced(function* (id: string) {
   const order = yield* orderById(id);
-  if (order && isShown(order)) return order;
-  return yield* staffRefusal("not_found", forStaff.said("order.none"));
+  return order && order.status !== "draft" ? order : yield* noOrder;
+});
+
+/** An order that somebody paid, for a step that needs one. */
+export const paidOrder = Effect.fnUntraced(function* (id: string) {
+  const order = yield* placedOrder(id);
+  if (isPaid(order)) return order;
+  return yield* staffRefusal("condition", forStaff.said("order.unpaid"));
+});
+
+/** An order by its number, or by its ID. A buyer who never went on to pay has only a cart. */
+export const orderNamed = Effect.fnUntraced(function* (name: string) {
+  const { sql } = yield* Database;
+  const isNumber = /^\d{1,15}$/u.test(name);
+  const [order] = yield* findOrders(isNumber ? sql`number = ${Number(name)}` : sql`id = ${name}`);
+  const isKnown = order && (order.status !== "draft" || order.payment_id !== null);
+  return isKnown ? order : yield* noOrder;
 });
 
 /** Stops a batch with a sentence for staff if `broken` finds something. */

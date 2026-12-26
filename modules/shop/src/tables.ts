@@ -127,4 +127,11 @@ export const migrations: Migrations = [
       at INTEGER NOT NULL, by TEXT) STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_returns_order ON shop_returns (order_id, at)`,
   ],
+  [
+    /* The order of the lists of staff. Whatever waits for somebody here is in the second one, which stays
+       small however many orders were sent. */
+    `CREATE INDEX shop_orders_latest ON shop_orders (coalesce(placed_at, updated_at), id)`,
+    `CREATE INDEX shop_orders_here ON shop_orders (coalesce(placed_at, updated_at), id)
+      WHERE fulfilment_state IN ('unsent', 'packed')`,
+  ],
 ];

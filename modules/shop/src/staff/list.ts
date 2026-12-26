@@ -1,0 +1,178 @@
+import { chooseIn, inOrderOf, type MoneyTable, pageOfIds } from "@repo/fields";
+import type { InputOf } from "@repo/module/contract";
+import {
+  checkPage,
+  checkRows,
+  Database,
+  isOneOf,
+  mostCounted,
+  readPage,
+} from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { SqlClient } from "effect/sql/SqlClient";
+
+import type { Order } from "../contract/index.ts";
+import {
+  type ListedOrder,
+  type orders as contract,
+  type OrdersAsked,
+  orderStatuses,
+} from "../contract/orders.ts";
+import { havingAll } from "../finding/terms.ts";
+import { presentOrder } from "../orders/present.ts";
+import { findOrders, linesOf } from "../orders/rows.ts";
+import { orderNumberIn, orderTermsIn } from "../orders/terms.ts";
+import { orderLine, refundedOf } from "./lines.ts";
+import { missingOf } from "./missing.ts";
+
+const isPaid = "status = 'placed' AND paid_at IS NOT NULL AND fulfilment_state";
+/** What is true of the orders that staff call this, as `statusOf` says it of one. */
+const conditions: Record<ListedOrder["status"], string> = {
+  // Nobody has chosen a way to pay before that, and it is only a cart.
+  started: "status = 'draft' AND payment_id IS NOT NULL",
+  unpaid: "status = 'placed' AND paid_at IS NULL",
+  to_send: `${isPaid} IN ('unsent', 'packed') AND collects = 0`,
+  to_collect: `${isPaid} = 'unsent' AND collects = 1`,
+  ready: `${isPaid} = 'packed' AND collects = 1`,
+  sent: `${isPaid} = 'sent'`,
+  collected: `${isPaid} = 'delivered'`,
+  cancelled: "status = 'cancelled'",
+};
+export const hasStatus = (sql: SqlClient, ...statuses: readonly ListedOrder["status"][]) =>
+  sql<object>`${sql.or(statuses.map((status) => sql`(${sql.literal(conditions[status])})`))}`;
+
+type Show = (typeof OrdersAsked.Type)["show"];
+/**
+ * What is true of the orders in each view. For the first three, SQLite looks into the small index of what
+ * is still here, because it reads the same words there. The plus signs keep it from sorting all that was
+ * ever sent, where the index by time has the newest at once.
+ */
+const stillHere = "fulfilment_state IN ('unsent', 'packed')";
+const views: Record<Show, string> = {
+  to_send: `${stillHere} AND ${conditions.to_send}`,
+  to_collect: `${stillHere} AND status = 'placed' AND paid_at IS NOT NULL AND collects = 1`,
+  unpaid: `${stillHere} AND ((${conditions.started}) OR (${conditions.unpaid}))`,
+  sent: "+status = 'placed' AND +fulfilment_state IN ('sent', 'delivered')",
+  all: "(+status <> 'draft' OR payment_id IS NOT NULL)",
+};
+const isQueue = (show: Show) => show === "to_send" || show === "to_collect";
+
+const at = "coalesce(placed_at, updated_at)";
+const ordersTable: MoneyTable = {
+  name: "shop_orders",
+  amount: "(SELECT sum(l.value) FROM shop_order_lines l WHERE l.order_id = shop_orders.id)",
+  latest: at,
+  createdAt: at,
+  filters: {
+    at: { field: { kind: "datetime" }, value: at },
+    status: {
+      field: { kind: "select", options: orderStatuses },
+      value: `CASE ${orderStatuses.map((one) => `WHEN ${conditions[one]} THEN '${one}'`).join(" ")} END`,
+    },
+    country: { field: { kind: "text" }, value: "country" },
+  },
+};
+
+/** All of them, for whoever chooses many. */
+export const chooseOrders = Effect.fnUntraced(function* (asked: typeof OrdersAsked.Type) {
+  const { sql } = yield* Database;
+  const typed = asked.search?.trim() ?? "";
+  const terms = orderTermsIn(typed);
+  const { where } = yield* havingAll(terms, {
+    rows: sql`shop_order_terms WHERE 1`,
+    owner: sql`order_id`,
+    of: sql`shop_orders.id`,
+  });
+  // Signs without a word find nothing.
+  const isFound = typed && !terms.length ? sql`0` : where;
+  const wanted = sql`${sql.literal(views[asked.show])} AND ${isFound}`;
+  const number = orderNumberIn(typed);
+  const [named] = yield* sql<object>`SELECT 1 FROM shop_orders WHERE number = ${number}`;
+  return yield* chooseIn(ordersTable, wanted, asked, {
+    usually: isQueue(asked.show) ? "asc" : "desc",
+    // Whoever has these digits in their phone number comes after it.
+    ...(named && { first: `number IS ${number}` }),
+  });
+});
+
+export const listOrders = Effect.fn("orders.list")(function* (
+  asked: InputOf<typeof contract, "list">,
+) {
+  const { sql } = yield* Database;
+  const { search, show, where = {} } = asked;
+  const chosen = yield* chooseOrders(asked);
+  const { ids, nextCursor, total, seen } = yield* pageOfIds(chosen, [show, search, where], asked);
+  const orders = inOrderOf(ids, yield* findOrders(isOneOf(sql, "id", ids)));
+  const lines = yield* linesOf(ids);
+  const refunded = yield* refundedOf(orders);
+  const missing = yield* missingOf(ids);
+  return {
+    items: orders.map((one) => orderLine(one, lines.get(one.id) ?? [], refunded(one), missing)),
+    nextCursor,
+    total,
+    seen,
+  };
+});
+
+const queues = ["to_send", "to_collect"] as const;
+const checkQueue = checkRows(
+  Schema.Struct({ count: Schema.Int, oldest: Schema.NullOr(Schema.Int) }),
+);
+
+/** How many orders each of the two queues has, as its view shows them, and since when the first waits. */
+export const findQueues = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  return yield* Effect.forEach(queues, (show) =>
+    Effect.map(
+      sql<object>`SELECT count(*) AS count, min(at) AS oldest FROM (SELECT ${sql.literal(at)} AS at
+        FROM shop_orders WHERE ${sql.literal(views[show])} ORDER BY 1 LIMIT ${mostCounted})`.pipe(
+        Effect.flatMap(checkQueue),
+      ),
+      ([found]) => ({ show, count: found?.count ?? 0, oldest: found?.oldest ?? null }),
+    ),
+  );
+});
+
+export const countWaiting = Effect.fnUntraced(function* () {
+  const [toSend, toCollect] = (yield* findQueues).map(({ count }) => count);
+  return { toSend: toSend ?? 0, toCollect: toCollect ?? 0 };
+});
+
+const statesOf: Record<Order["status"], readonly ListedOrder["status"][]> = {
+  unpaid: ["unpaid"],
+  paid: ["to_send", "to_collect", "ready"],
+  sent: ["sent"],
+  collected: ["collected"],
+  cancelled: ["cancelled"],
+};
+const checkIds = checkRows(Schema.Struct({ id: Schema.String }));
+
+/** For the site's code. A cart whose buyer never paid isn't there for it. */
+export const allOrders = Effect.fn("orders.all")(function* ({
+  status,
+  ...asked
+}: InputOf<typeof contract, "all">) {
+  const { sql } = yield* Database;
+  const states = status === null ? sql`1` : hasStatus(sql, ...statesOf[status]);
+  const [text, values] = sql`status <> 'draft' AND (${states})`.compile();
+  const page = yield* readPage({
+    ...(yield* checkPage(asked)),
+    columns: "id",
+    from: "shop_orders",
+    where: { text, values },
+    order: [
+      { value: "coalesce(placed_at, updated_at)", is: "number", direction: "desc" },
+      { value: "id", is: "text", direction: "desc" },
+    ],
+    list: ["shop_orders", status],
+  });
+  const ids = (yield* checkIds(page.rows)).map(({ id }) => id);
+  const orders = inOrderOf(ids, yield* findOrders(isOneOf(sql, "id", ids)));
+  const lines = yield* linesOf(ids);
+  return {
+    items: orders.map((one) => presentOrder(one, lines.get(one.id) ?? [])),
+    nextCursor: page.nextCursor,
+    total: page.total,
+  };
+});

@@ -1,6 +1,7 @@
 import { write } from "@repo/definition/texts";
 import { decimalsOf, readDecimal } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
+import { chooseIn, inOrderOf, pageOfIds } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
 import { Call, isOneOf, staffReader, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -16,7 +17,7 @@ import { sayCause } from "../sentences.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { alertsAbout } from "./alerts.ts";
 import { accountOfBuyer, contains, isBill, paymentLines, storyOf } from "./lines.ts";
-import { chooseIn, inOrderOf, pageOfIds, paymentsTable } from "./lists.ts";
+import { paymentsTable } from "./lists.ts";
 
 export const missing = () => staffRefusal("not_found", forStaff.said("gone"));
 export const paymentOf = Effect.fnUntraced(function* (id: string) {

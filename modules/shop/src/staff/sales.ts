@@ -15,10 +15,10 @@ import * as Effect from "effect/Effect";
 
 import { readOptions } from "../catalogue/options.ts";
 import type { StaffInput } from "../contract/staff.ts";
-import { costOf, findOrders, isShown, itemsIn, linesOf, statusOf } from "../orders/rows.ts";
+import { costOf, findOrders, isPaid, itemsIn, linesOf, statusOf } from "../orders/rows.ts";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { refundedOf } from "./orders.ts";
+import { refundedOf } from "./lines.ts";
 
 /** They are all in memory at once. */
 const mostRows = 10_000;
@@ -53,7 +53,7 @@ const paidIn = Effect.fnUntraced(function* ({ from, until }: StaffInput<"shop.ex
   const lines = yield* linesOf(orders.map(({ id }) => id));
   const refunded = yield* refundedOf(orders);
   return orders
-    .filter(isShown)
+    .filter(isPaid)
     .map((order) => ({ order, lines: lines.get(order.id) ?? [], refunded: refunded(order) }));
 });
 

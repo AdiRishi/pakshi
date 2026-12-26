@@ -11,6 +11,8 @@ export interface InputOfField {
   readonly accept?: string;
   readonly multiple?: boolean;
   readonly autoComplete?: string;
+  /** Somebody can write whatever they want into it, so the server looks who sends it. */
+  readonly isFree?: true;
   /** What stands in it before somebody writes something. */
   readonly start?: string | readonly string[] | boolean;
 }
@@ -21,14 +23,14 @@ export interface InputsOfForm {
 
 /** The parts of an address with the names that browsers know them by. The country says what else it needs. */
 const address: InputsOfForm = {
-  name: { required: false, autoComplete: "name" },
-  line1: { required: true, autoComplete: "address-line1" },
-  line2: { required: false, autoComplete: "address-line2" },
-  city: { required: true, autoComplete: "address-level2" },
-  region: { required: false, autoComplete: "address-level1" },
-  postcode: { required: false, autoComplete: "postal-code" },
+  name: { required: false, autoComplete: "name", isFree: true },
+  line1: { required: true, autoComplete: "address-line1", isFree: true },
+  line2: { required: false, autoComplete: "address-line2", isFree: true },
+  city: { required: true, autoComplete: "address-level2", isFree: true },
+  region: { required: false, autoComplete: "address-level1", isFree: true },
+  postcode: { required: false, autoComplete: "postal-code", isFree: true },
   country: { required: true, autoComplete: "country" },
-  phone: { required: false, type: "tel", autoComplete: "tel" },
+  phone: { required: false, type: "tel", autoComplete: "tel", isFree: true },
 };
 
 /** The type of the input, and what a browser may fill in. */
@@ -41,6 +43,7 @@ function inputOf(field: FieldDefinition): InputOfField {
       const { format, maxLength, multiline, default: start } = field;
       return {
         required,
+        isFree: true,
         ...(format
           ? { type: typeOf[format], autoComplete: typeOf[format] }
           : !multiline && { type: "text" }),

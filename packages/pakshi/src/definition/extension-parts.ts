@@ -21,6 +21,17 @@ export const partsOf = (extension: Extension<unknown, unknown>) =>
   // SAFETY: Only `extensionFrom` makes one.
   extension as Extension<unknown, unknown> & ExtensionParts;
 
+/** An event of the site and one of an extension can't have the same name, so no first word is of both. */
+export function checkEventNames(events: readonly string[], keys: readonly string[]) {
+  for (const name of events) {
+    const key = keys.find((one) => name.startsWith(`${one}.`));
+    if (key !== undefined)
+      throw new Error(
+        `Events that start with "${key}." come from the extension "${key}". Choose another first word than in "${name}".`,
+      );
+  }
+}
+
 export function checkExtensions(extensions: readonly ExtensionParts[]) {
   const ids = extensions.map(({ id }) => id);
   const twice = ids.find((id, place) => ids.indexOf(id) !== place);

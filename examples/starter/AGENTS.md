@@ -107,7 +107,7 @@ export const site = defineSite({
 - **`capacity` is the most that fits,** and `unique` stops two records with the same values. The database checks both on every save, so they hold when twenty people book the last place at once. Don't count places yourself. For something that comes back every week, make one entry for the class, give the booking a `day: field.date()`, and write `capacity: { max: { classId: "places" }, per: ["day"] }`. If a booking has a status, say which ones take a place, as in `where: { status: "booked" }`.
 - **`owned: true` gives a record to the visitor's account.** `site.data` then finds only their own.
 - **Studio follows this file,** so you don't build pages for staff. They have drafts, a preview, a schedule, lists with search and a download. `label` and `help` are for people who never see the code. `todo` says which records wait for staff. `staff: "read"` or `"hidden"` keeps them from changing or seeing something.
-- **A `form()` has its answers in Studio.** `notify` sends each one to staff, and staff write the automatic reply in Studio. A form keeps no state. If staff follow what became of each message, such as whether it has an answer, save `records()` with `todo` in an action instead, as `ideas` does.
+- **A `form()` has its answers in Studio.** `notify` sends each one to staff, and staff write the automatic reply in Studio. For what staff note about a message, such as `answered: field.boolean({ visitor: "hidden" })`, visitors have no input.
 - **Signing in, the account and paying have pages of Pakshi's own.** `pages.look` gives them your colours. Link to `/pakshi/sign-in`, `/pakshi/account` and `/pakshi/sign-out` with `<a href>`. For pages of the site itself, run `npx pakshi add sign-in account`.
 
 ## Queries and actions
@@ -314,7 +314,7 @@ export const Route = createFileRoute("/contact")({
 
 - The page of an entry with a `path` has the title and the description that staff wrote, by itself. Any other page writes `head`, as the contact page does.
 - `npm run dev` and `npm run check` write `src/routeTree.gen.ts`. Run one of them if TypeScript doesn't know a new page.
-- `form.field("note")` gives an input its name, type and limits. `form.errors.note` is what is wrong with it, and what somebody typed stays. `values` is for what nobody types, such as an ID. `thanks` works on `<ActionForm>` too, and `form.done` says that it worked, for a form that stays.
+- `form.field("note")` gives an input its name, type and limits. `form.errors.note` is what is wrong with it, and what somebody typed stays. `values` is for what nobody types, such as an ID. `thanks` works on `<ActionForm>` too, and `form.done` says that it worked, for a form that stays. Both kinds of form stop spam by themselves.
 - Import a stylesheet once, in `src/routes/__root.tsx`: `import css from "../styles.css?url"`, and `head: () => ({ links: [{ rel: "stylesheet", href: css }] })`. For Tailwind, run `npm install tailwindcss @tailwindcss/vite`, and add `tailwindcss()` to `plugins` in `vite.config.ts`. Files in `public/` are served as they are.
 
 ## What runs by itself, and buttons for staff

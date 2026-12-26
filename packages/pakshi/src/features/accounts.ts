@@ -3,6 +3,7 @@ import {
   refuseToRun,
   type Checked,
   type Changes,
+  type KeptAs,
   type New,
   type Read,
   type Say,
@@ -44,10 +45,6 @@ export type OwnAccountOf<S extends SiteDefinition> = Simplify<
     AboutOf<S> &
     Omit<Read<AccountFields<S>, false>, KeptAs<"hidden", AccountFields<S>>>
 >;
-/** The names of the fields with this `visitor`. */
-type KeptAs<V extends "read" | "hidden", F extends Fields> = keyof {
-  [K in keyof F as F[K] extends { readonly visitor: V } ? K : never]: true;
-};
 /** Somebody whom a record or access belongs to, with or without an account. */
 export type PersonOf<S extends SiteDefinition> = Simplify<
   Omit<Person, "language"> & AboutOf<S> & Incomplete<AccountFields<S>>

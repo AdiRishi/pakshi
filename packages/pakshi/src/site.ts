@@ -35,6 +35,15 @@ type NotAsync<R> = R extends PromiseLike<unknown> ? Problem<Say<"asyncBatch">> :
 
 declare const definition: unique symbol;
 
+/** Sends one of the events in `events` of the definition. */
+type Emit<Events, Sent> = <const E extends keyof Events & string>(
+  event: Events extends object
+    ? E
+    : Problem<'Add your events to defineSite, as in events: { "workshop.confirmed": { requestId: field.text() } }.'>,
+  values: Events extends { readonly [K in E]: infer F extends Fields } ? New<F> : never,
+  options?: { readonly once?: string },
+) => Sent;
+
 /** What `site` and `site.system` both have, with the same names. */
 interface Parts<S extends SiteDefinition, A extends Actor> {
   /** Each collection from `data`. In a page, what staff published and the visitor's own records. */
@@ -43,7 +52,13 @@ interface Parts<S extends SiteDefinition, A extends Actor> {
    * Saves several changes together, or none of them. Read what you need before it, and use `if` to
    * stop when something changed since. Refusals: those of the writes in it.
    */
-  batch<R>(changes: (data: BatchClient<S["data"], A>) => NotAsync<R>): Promise<R>;
+  batch<R>(
+    changes: (
+      data: BatchClient<S["data"], A>,
+      /** Sends an event of your own together with these changes, or not at all. */
+      more: { readonly emit: Emit<S["events"], void> },
+    ) => NotAsync<R>,
+  ): Promise<R>;
   readonly payments: S["payments"] extends object ? Payments<S, A> : TurnedOff<Say<"payments">>;
   readonly search: S["search"] extends object ? Search<S> : TurnedOff<Say<"search">>;
   readonly menus: S["menus"] extends object ? Menus<S> : TurnedOff<Say<"menus">>;
@@ -146,6 +161,13 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
         }
       | ((event: never) => HandlerWithoutName),
   ): void;
+  /**
+   * Sends an event of your own, from `events` in the definition. It is saved before this returns, and
+   * its handlers run after the answer. So a page gives work to the background with it. Of all with the
+   * same `once`, only the first is sent. To send it with what you write, or not at all, use the `emit`
+   * that `batch` gives you.
+   */
+  readonly emit: Emit<S["events"], Promise<void>>;
   /** Runs on a schedule. `cron` follows the site's time zone: "0 6 * * *" is six in the morning. */
   job(
     name: string,

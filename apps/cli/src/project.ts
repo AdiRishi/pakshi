@@ -1,6 +1,6 @@
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import { type Place, placeNames, places } from "@repo/definition/hosting";
-import { AccountId, listAccounts, SiteName } from "@repo/deploy";
+import { AccountId, listAccounts, Services, SiteName } from "@repo/deploy";
 import { Prompt } from "effect/cli";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -44,6 +44,8 @@ const OwnSite = Schema.Struct({
   name: SiteName,
   /** Where most of them are. Without it, the database is made near whoever deploys first. */
   visitors: Schema.optionalKey(Schema.Literals(placeNames)),
+  /** Other Workers of the account that the site's code can call, as in `{ "WAREHOUSE": "stock" }`. */
+  services: Schema.optionalKey(Services),
   /** Its owner deploys it with a tool of their own. `npx pakshi runtime` writes this. */
   ownTool: Schema.optionalKey(Schema.Literal(true)),
   /** Of such a site, if they aren't under workers.dev. */
@@ -56,7 +58,16 @@ export type OwnSite = typeof OwnSite.Type;
 const ProjectName = Schema.String.check(
   Schema.makeFilter((name) => refuseProjectName(name) ?? true),
 );
-const OnCloud = Schema.Struct({ cloud: ProjectName });
+const OnCloud = Schema.Struct({
+  cloud: ProjectName,
+  // Otherwise nobody would hear that the site can't call it.
+  services: Schema.optionalKey(
+    Schema.Never.annotate({
+      message:
+        "A site on Pakshi Cloud can't be bound to other Workers, because its account isn't yours. Call the other Worker at its address, with a secret that both know",
+    }),
+  ),
+});
 /** What pakshi.json says: a site in its owner's account, or the name of a project on Pakshi Cloud. */
 type Project = OwnSite | typeof OnCloud.Type;
 

@@ -145,5 +145,18 @@ it("sells the last one once, at the price that the buyer saw", async () => {
     expect((await site.shop.cart.get()).lines).toMatchObject([{ problem: null }]),
   );
   const { returnedTo } = await local.pay(await checkOut(ben));
-  expect(orderIn(returnedTo)).not.toBeNull();
+  const id = orderIn(returnedTo) ?? "";
+
+  // The site's own code works through the orders as staff do.
+  await ben.run(async () => {
+    const { orders } = site.system.shop;
+    const { items, total } = await orders.list({ status: "paid", limit: 10, total: true });
+    expect([items.map((one) => one.id), total]).toEqual([[id], 1]);
+    await orders.send({ id }, { trackingUrl: "https://post.example/BC2" });
+    await expect(orders.send({ id })).rejects.toMatchObject({ code: "condition" });
+    expect(await orders.all({ status: "sent" })).toContainEqual(
+      expect.objectContaining({ id, trackingUrl: "https://post.example/BC2" }),
+    );
+  });
+  expect((await local.emails()).at(-1)?.text).toContain("https://post.example/BC2");
 });

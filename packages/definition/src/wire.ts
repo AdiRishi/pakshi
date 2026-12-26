@@ -37,7 +37,7 @@ export type {
   TakenBack,
 } from "./wire/payment-provider.ts";
 export { goOnParameter, isOnlyKept, isSentAfterwards, markOf } from "./wire/going-on.ts";
-export { formAnchor, formInputs } from "./wire/form-inputs.ts";
+export { formAnchor, formInputs, leastTimeOpen } from "./wire/form-inputs.ts";
 export { closedPath, onlyPreviewPath, signInPage } from "./wire/pages.ts";
 export { isSafeLink, linkedPage, linkToPage, type SitePage } from "./wire/links.ts";
 export { refusalCodes, type WireProblem, type WireRefusal } from "./wire/refusal.ts";

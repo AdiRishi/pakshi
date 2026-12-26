@@ -19,6 +19,8 @@ type Paid = {
 type Published<Language> = {
   readonly id: string;
   readonly publishedAt: Date;
+  /** The one that its texts are in, for `<article lang={entry.language}>`. */
+  readonly language: Language;
   /** The languages in which it is published. */
   readonly languages: readonly Language[];
 };

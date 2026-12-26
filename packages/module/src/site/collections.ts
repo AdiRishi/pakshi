@@ -122,9 +122,18 @@ type NobodyFills<M extends Made, K, X, Staff> = X extends { staff: "read" | "hid
         ? never
         : `Staff can't fill in ${K & string} when they add a record. Give it a default, optional: true, or set staff: "read" on the collection.`
   : never;
-/** `visitor` is for what a person may do with their own account. */
-type ForAccounts<K, X> = X extends { visitor: "read" | "hidden" }
-  ? `visitor belongs to a field of accounts. Remove it from ${K & string}: owned says whose a record is, and staff what staff may do.`
+/** `visitor` is for what a person may do with their own account, and for what nobody types into a form. */
+type WhatVisitorsMay<M extends Made, K, X> = X extends { visitor: "read" | "hidden" }
+  ? M extends "form"
+    ? X extends { visitor: "read" }
+      ? `Nobody sees again what they have sent. Write visitor: "hidden" for ${K & string}, if it is for your staff.`
+      : X extends { optional: true } | { hasDefault: true }
+        ? never
+        : `Nothing is in ${K & string} when the form is sent. Give it a default, or optional: true.`
+    : `visitor belongs to a field of accounts or of a form. Remove it from ${K & string}: owned says whose a record is, and staff what staff may do.`
+  : never;
+type NotInItems<K, X> = X extends { visitor: "read" | "hidden" }
+  ? `visitor doesn't work inside a list, a group or a text. Put ${K & string} beside it.`
   : never;
 type Special =
   | Date
@@ -182,13 +191,17 @@ type LostInList<K, X> = X extends { staff: "hidden" }
   : never;
 /** The fields that have a name which Pakshi fills in itself, each with its sentence. */
 export type Taken<F, Names> = {
-  [K in keyof F]: K extends Names ? `Pakshi already keeps ${K & string} here. Remove it.` : never;
+  [K in keyof F]: K extends Names
+    ? K extends "language"
+      ? "Pakshi has the name language for the one that the texts are in. For anything else, choose another name."
+      : `Pakshi already keeps ${K & string} here. Remove it.`
+    : never;
 }[keyof F];
 type InItems<M extends Made, G, Staff, Names> =
   | {
       [K in keyof G]:
         | LostInList<K, G[K]>
-        | ForAccounts<K, G[K]>
+        | NotInItems<K, G[K]>
         | NobodyFills<M, K, G[K], Staff>
         | NotJson<K, G[K]>
         | Inside<M, G[K], Staff>;
@@ -239,7 +252,7 @@ type OtherProblem<M extends Made, F, K extends keyof F, Staff> =
           : `Call this field ${K & string}Id. It holds the ID of an account, and include adds ${K & string}.`
       : never)
   | FromWrong<F, K>
-  | ForAccounts<K, F[K]>
+  | WhatVisitorsMay<M, K, F[K]>
   | (F[K] extends { kind: "json" }
       ? JsonProblem<M, K, F[K], Staff>
       : NotInForm<M, K, F[K]> | NobodyFills<M, K, F[K], Staff>)
@@ -452,8 +465,23 @@ export function form<
   const T extends "staff" | readonly string[] = never,
 >(options: {
   label?: string;
-  /** The questions that your code or page needs. Staff can't change these. */
+  /**
+   * What a visitor fills in. Staff can't change that, and can't change the answers. A field with
+   * `visitor: "hidden"` is for staff, such as whether somebody has answered: they see it and change it
+   * in Studio, and what a visitor sends for it is refused. It needs a default or `optional: true`.
+   */
   fields: FieldsOf<"form", F, false, "edit", Q>;
+  /**
+   * The answers that staff still have to do something with, as in `{ answered: false }`. Studio counts
+   * them on its first page and in the menu. Name a field with `visitor: "hidden"`, because staff can't
+   * change what a visitor sent.
+   */
+  todo?: Where<NoInfer<F>> & {
+    readonly [
+      K in keyof F as F[K] extends { visitor: "hidden" } ? never : K
+    ]?: Problem<`A visitor sends ${K &
+      string}, and staff can't change that, so it would wait for ever. Name a field with visitor: "hidden".`>;
+  };
   /** Staff can add questions of their own in Studio. `<Form>` shows them, and each record has `answers`. */
   staffQuestions?: Q;
   /** Who gets an email about each one. It needs `email` in the definition. */

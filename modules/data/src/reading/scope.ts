@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
+import { literal } from "../schema/text.ts";
 import { visible } from "./rows.ts";
 
 /** A part of a WHERE. `values` belong to the question marks in `text`. */
@@ -80,16 +81,45 @@ export const chooseLanguage = Effect.fnUntraced(function* (asked: string | null)
   });
 });
 
+/** In which language somebody reads. */
+export interface InLanguage {
+  readonly language: string | null;
+  /** Whether they also want what isn't published in it, in another one that it has. */
+  readonly fallback?: boolean | undefined;
+}
+
+/** The languages in which an entry may come, the most wanted first. */
+export const languagesFor = Effect.fnUntraced(function* ({ language, fallback }: InLanguage) {
+  const first = yield* chooseLanguage(language);
+  const { languages } = (yield* Call).release.definition;
+  const others = fallback ? languages.filter((one) => one !== first) : [];
+  return [first, ...others] as const;
+});
+
+/**
+ * A collection as a page in this language sees it: each entry once, in the first language that it has.
+ * Each language is a query of its own, because SQLite then merges what an index has for each. With one
+ * condition for all of them, it would read the whole collection for a page of 20.
+ */
+export const seenIn = Effect.fnUntraced(function* (collection: Collection, asked: InLanguage) {
+  if (!isContent(collection.definition)) return collection;
+  const { source: everyLanguage } = collection;
+  const languages = yield* languagesFor(asked);
+  const parts = languages.map((language, index, all) => {
+    const before = all.slice(0, index).map(literal).join(", ");
+    const isFirst = `NOT EXISTS (SELECT 1 FROM ${everyLanguage} b
+      WHERE b.id = o.id AND b.language IN (${before}))`;
+    return `SELECT * FROM ${everyLanguage} o
+      WHERE o.language = ${literal(language)}${before && ` AND ${isFirst}`}`;
+  });
+  const source = `(${parts.join(" UNION ALL ")})`;
+  return { ...collection, source, everyLanguage, readIn: languages[0] };
+});
+
 /** Which rows somebody may see at all. Every read of the site starts with this. */
-export const scopeOf = Effect.fnUntraced(function* (
-  collection: Collection,
-  { language }: { readonly language: string | null },
-) {
-  if (isContent(collection.definition))
-    return {
-      text: "e.language = ?",
-      values: [yield* chooseLanguage(language)],
-    } satisfies Condition;
+export const scopeOf = Effect.fnUntraced(function* (collection: Collection) {
+  // Everybody may see what is published.
+  if (isContent(collection.definition)) return { text: "1", values: [] } satisfies Condition;
   const { text, values } = yield* readableTo(collection, "e");
   return { text: `${visible(collection, "e")} AND ${text}`, values } satisfies Condition;
 });

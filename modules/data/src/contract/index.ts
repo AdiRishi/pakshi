@@ -23,6 +23,8 @@ const reading = {
   collection: Schema.String,
   /** `null` on a site with one language. */
   language: Schema.NullOr(Schema.String),
+  /** Whether an entry that isn't published in this language may come in another one. */
+  fallback: Schema.optionalKey(Schema.Boolean),
 };
 const shaping = {
   /** Names of references without their `Id`, such as "course". */
@@ -69,6 +71,15 @@ const Change = Schema.Union([
   }),
 ]);
 export type Change = typeof Change.Type;
+
+const OwnEvent = {
+  /** What the site listens to, such as "seats.sold". */
+  event: Schema.String,
+  values: Values,
+  /** Of all events of this kind with the same `once`, only the first is sent, ever. */
+  once: Schema.NullOr(Schema.NonEmptyString),
+};
+export type OwnEvent = Schema.Struct<typeof OwnEvent>["Type"];
 
 /** What `site.data` asks the Runtime for. */
 /**
@@ -151,6 +162,8 @@ export const data = contract("data", {
       says: "Saves all of these changes or none, and gives the saved records, with `null` for a deleted one.",
       input: {
         changes: Schema.Array(Change),
+        /** Events that the site sends together with these changes, or not at all. */
+        events: Schema.optionalKey(Schema.Array(Schema.Struct(OwnEvent))),
         /** The answer has the private fields too, such as the private link of a new record. */
         withPrivate: Schema.optionalKey(Schema.Boolean),
       },
@@ -251,16 +264,12 @@ export const menus = contract("menus", {
   },
 });
 
-/** What an extension tells the site. */
+/** What the site's own code tells itself, and an extension the site. */
 export const events = contract("events", {
   operations: {
     emit: operation({
-      says: "Tells the site about something that one of its extensions did.",
-      input: {
-        /** What the site listens to, such as "seats.sold". */
-        event: Schema.String,
-        values: Values,
-      },
+      says: "Tells the handlers of the site about something that its own code or an extension did.",
+      input: OwnEvent,
       output: Schema.Void,
       log: "never",
     }),
@@ -270,6 +279,21 @@ export const events = contract("events", {
 /** What staff changed in a form, for its page. */
 export const forms = contract("forms", {
   operations: {
+    check_sender: operation({
+      says: "Refuses a form of the site that a program has filled in, by what the page added to it.",
+      input: {
+        /** Each one is counted by itself. */
+        action: Schema.String,
+        isTrapped: Schema.Boolean,
+        waited: Schema.NullOr(Schema.Finite),
+        opened: Schema.NullOr(Schema.Finite),
+      },
+      output: Schema.Null,
+      who: { visitor: true },
+      // It keeps its count when it refuses, so nothing around it may take that back.
+      waits: true,
+      log: "never",
+    }),
     questions: operation({
       says: "What staff ask in these forms, for `<Form>`.",
       input: { forms: Schema.Array(Schema.String) },

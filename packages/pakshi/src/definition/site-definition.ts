@@ -186,6 +186,11 @@ export interface SiteDefinition {
    * `{ teacher: { label: "Teacher", can: ["lessons.edit"] } }`. An owner changes them in Studio.
    */
   roles?: { readonly [name: string]: { readonly label: string; readonly can: readonly string[] } };
+  /**
+   * Events of your own, with what each one carries, as in
+   * `{ "workshop.confirmed": { requestId: field.text() } }`. `site.emit` sends one, and `site.on` hears it.
+   */
+  events?: { readonly [name: string]: Fields };
   /** Names of keys for other services, such as ["SMS_KEY"]. `pakshi secret set SMS_KEY` stores the value. */
   secrets?: readonly string[];
   /**

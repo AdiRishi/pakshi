@@ -44,6 +44,7 @@ export function openOwnSite(name: string, account: FakeAccount = fakeAccount()) 
     visitors: null,
     build,
     runtime: runtimeOf("first"),
+    services: {},
   });
   return {
     account,

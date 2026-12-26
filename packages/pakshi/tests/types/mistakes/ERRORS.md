@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 282 mistakes.
-- 163 answer with a sentence of Pakshi's in the first line.
+- 289 mistakes.
+- 169 answer with a sentence of Pakshi's in the first line.
 - 9 have the sentence in a later line.
-- 110 are TypeScript's own message.
+- 111 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -1190,7 +1190,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.url);
 ```
 
 ```text
-Property 'url' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: string; readonly portrait: ImageValue | …'.
+Property 'url' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: …'.
 ```
 
 ## 124. Search data of an entry without a page
@@ -1200,7 +1200,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.seo);
 ```
 
 ```text
-Property 'seo' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: string; readonly portrait: ImageValue | …'.
+Property 'seo' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: …'.
 ```
 
 ## 125. Text with parts, without saying how they look
@@ -1310,7 +1310,7 @@ look((await archive.search.find("silence")).map(({ entry }) => entry.title));
 ```
 
 ```text
-Property 'title' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; readonly title: string; read…'.
+Property 'title' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; …'.
 ```
 
 ## 136. A capacity for an option that doesn't exist
@@ -1368,7 +1368,7 @@ look((await archive.data.talks.list({ limit: 5 })).items.map((talk) => talk.tran
 ```
 
 ```text
-Property 'transcript' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; readonly title: string; read…'.
+Property 'transcript' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; …'.
 ```
 
 ## 141. A contact form that emails staff, on a site without a sender
@@ -1601,14 +1601,14 @@ records({ fields: request, todo: { status: "Needs a yes" }, staff: "hidden" });
 Type '{ status: "Needs a yes"; }' is not assignable to type 'Where<NoInfer<{ status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "edit">; }>> & {} & Problem<"staff: \"hidden\" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.">'.
 ```
 
-## 164. Something waits in a form, where every new entry does
+## 164. What a visitor sent waits for staff, who can't change it
 
 ```ts
 form({ fields: request, todo: { status: "Needs a yes" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'todo' does not exist in type '{ label?: string | undefined; fields: FieldsOf$2<"form", { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "ed…'.
+Type '"Needs a yes"' is not assignable to type '(Test<"Needs a yes" | "Yes"> & Problem<"A visitor sends status, and staff can't change that, so it would wait for ever. Name a field with visitor: \"hidden\".">…'.
 ```
 
 ## 166. A language that the site doesn't have
@@ -1905,6 +1905,16 @@ needs: "bookkeeper",
 Type '"bookkeeper"' is not assignable to type '"bookkeeper" & Problem<"\"bookkeeper\" isn't a permission of this site. A permission is \"<collection or part>.<verb>\", as in \"bookings.edit\" or \"payments.read\". \"any staff\" is for everybody in Studio.">'.
 ```
 
+## 356. A field for staff in a form, with nothing in it when the form is sent
+
+```ts
+form({ fields: { message: field.text(), answeredAt: field.datetime({ visitor: "hidden" }) } });
+```
+
+```text
+Property '"Nothing is in answeredAt when the form is sent. Give it a default, or optional: true."' is missing in type 'Field<"datetime", Date, Date, false, false, false, "edit", "hidden">' but required in type 'Problem<"Nothing is in answeredAt when the form is sent. Give it a default, or optional: true.">'.
+```
+
 ## 196. A capacity beside a status, without saying which records take a place
 
 ```ts
@@ -1942,7 +1952,7 @@ records({ fields: { note: field.text({ optional: true, visitor: "read" }) } });
 ```
 
 ```text
-Property '"visitor belongs to a field of accounts. Remove it from note: owned says whose a record is, and staff what staff may do."' is missing in type 'Field<"text", string, string, true, false, false, "edit", "read"> & InLanguages<false, never>' but required in type 'Problem<"visitor belongs to a field of accounts. Remove it from note: owned says whose a record is, and staff what staff may do.">'.
+Property '"visitor belongs to a field of accounts or of a form. Remove it from note: owned says whose a record is, and staff what staff may do."' is missing in type 'Field<"text", string, string, true, false, false, "edit", "read"> & InLanguages<false, never>' but required in type 'Problem<"visitor belongs to a field of accounts or of a form. Remove it from note: owned says whose a record is, and staff what staff may do.">'.
 ```
 
 ## 200. A value that staff would lose with the list around it
@@ -2270,7 +2280,7 @@ await food.system.data.referrals.list({ where: { status: "waiting" } });
 ```
 
 ```text
-Argument of type '{ where: { status: "waiting"; }; }' is not assignable to parameter of type 'InLanguage<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> …'.
+Argument of type '{ where: { status: "waiting"; }; }' is not assignable to parameter of type 'ReadIn<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> & In…'.
 Property '"A list says how many: list({ limit: 20 }). For all of them use all()."' is missing in type '{ where: { status: "waiting"; }; }' but required in type 'Problem<"A list says how many: list({ limit: 20 }). For all of them use all().">'.
 ```
 
@@ -2381,7 +2391,7 @@ await food.system.data.referrals.list({ orderBy: { createdAt: "desc" } });
 ```
 
 ```text
-Argument of type '{ orderBy: { createdAt: "desc"; }; }' is not assignable to parameter of type 'InLanguage<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> …'.
+Argument of type '{ orderBy: { createdAt: "desc"; }; }' is not assignable to parameter of type 'ReadIn<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> & In…'.
 Property '"A list says how many: list({ limit: 20 }). For all of them use all()."' is missing in type '{ orderBy: { createdAt: "desc"; }; }' but required in type 'Problem<"A list says how many: list({ limit: 20 }). For all of them use all().">'.
 ```
 
@@ -2882,4 +2892,64 @@ await bunkhouse.system.data.stays.count({ by: ["createdAt"] });
 
 ```text
 Type '"createdAt"' is not assignable to type '"arrives" | "dormId" | "email" | "leaves" | "name" | "people" | { readonly day?: "arrives" | "createdAt" | "leaves" | "updatedAt" | undefined; readonly month?: …'.
+```
+
+## 343. An event of one's own that Pakshi could send
+
+```ts
+events: { "payment.late": { id: field.text() } },
+```
+
+```text
+Object literal may only specify known properties, and 'id' does not exist in type 'Problem<"Pakshi sends events that start like \"payment.late\" itself. Choose another first word.">'.
+```
+
+## 344. An event that carries something else than it says
+
+```ts
+await workshops.emit("workshop.confirmed", { request: "1" });
+```
+
+```text
+Object literal may only specify known properties, but 'request' does not exist in type '{ readonly on?: string | null | undefined; readonly requestId: string; }'. Did you mean to write 'requestId'?
+```
+
+## 345. An event that isn't in the definition
+
+```ts
+await workshops.emit("workshop.confirm", { requestId: "1" });
+```
+
+```text
+Argument of type '"workshop.confirm"' is not assignable to parameter of type '"workshop.confirmed"'.
+```
+
+## 346. A site without events of its own
+
+```ts
+await cookery.emit("workshop.confirmed", { requestId: "1" });
+```
+
+```text
+Argument of type 'string' is not assignable to parameter of type 'Problem<"Add your events to defineSite, as in events: { \"workshop.confirmed\": { requestId: field.text() } }.">'.
+```
+
+## 366. An event with a field that Pakshi fills in
+
+```ts
+events: { "workshop.moved": { eventId: field.text() } },
+```
+
+```text
+Object literal may only specify known properties, and 'eventId' does not exist in type 'Problem<"Pakshi gives each event an eventId. Choose another name for that field of \"workshop.moved\".">'.
+```
+
+## 367. An event that starts with a capital letter
+
+```ts
+events: { "Workshop.moved": { id: field.text() } },
+```
+
+```text
+Object literal may only specify known properties, and 'id' does not exist in type 'Problem<"Start \"Workshop.moved\" with a small letter.">'.
 ```

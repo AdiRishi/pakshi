@@ -33,8 +33,8 @@ function AskCancel({ order, onClose }: CancelOrderProps) {
   const money = useMoney();
   const describe = useThings();
   const { id, number, buyer, payment, sentAt } = order;
-  const prepared = useQuery(ask("money.prepare_refund", { payment, left: null }));
-  const cancel = useShopCall("shop.cancel_order", () => {
+  const prepared = useQuery(ask("money.prepare_refund", { payment: payment ?? "", left: null }));
+  const cancel = useShopCall("orders.cancel", () => {
     toasts.add({ title: t("orders.isCancelled", { number }) });
     onClose();
   });
