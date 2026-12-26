@@ -28,6 +28,8 @@ const shaping = {
   /** Names of references without their `Id`, such as "course". */
   include: Schema.Array(Schema.String),
   withPrivate: Schema.Boolean,
+  /** Only these of each entry, beside its ID. Without it, all of them. */
+  select: Schema.optionalKey(Schema.Array(Schema.String)),
   /** The currency to read a price in. Without it, the first one that the site collects. */
   currency: Schema.optionalKey(Schema.String),
 };

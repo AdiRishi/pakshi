@@ -1512,3 +1512,14 @@ const canteen = defineSite({
 await canteen.data.shifts.list({ limit: 5 });
 // @ts-expect-error
 await canteen.data.shifts.create({ cookId: "x" });
+// 350. Something that select left out
+const cards = await cookery.data.recipes.list({ limit: 5, select: { title: true, url: true } });
+look([cards.items[0]!.title, cards.items[0]!.id]);
+// @ts-expect-error
+look(cards.items[0]!.photo);
+// 351. A private field in select, without asking for it
+// @ts-expect-error
+await cookery.data.recipes.get({ slug: "bread" }, { select: { steps: true } });
+// 352. Only some fields, as in another library
+// @ts-expect-error
+await cookery.data.recipes.all({ fields: { title: true } });

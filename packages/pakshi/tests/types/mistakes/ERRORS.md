@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 277 mistakes.
-- 159 answer with a sentence of Pakshi's in the first line.
+- 280 mistakes.
+- 161 answer with a sentence of Pakshi's in the first line.
 - 9 have the sentence in a later line.
-- 109 are TypeScript's own message.
+- 110 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -2848,4 +2848,34 @@ await canteen.data.shifts.create({ cookId: "x" });
 
 ```text
 Object literal may only specify known properties, and 'cookId' does not exist in type 'Problem<"shifts has no owner, so only the business writes its records. Use site.system.data.shifts. Add owned: true if each one belongs to the visitor who made it.">'.
+```
+
+## 350. Something that select left out
+
+```ts
+look(cards.items[0]!.photo);
+```
+
+```text
+Property 'photo' does not exist on type '{ readonly id: string; readonly url: string; readonly title: string; }'.
+```
+
+## 351. A private field in select, without asking for it
+
+```ts
+await cookery.data.recipes.get({ slug: "bread" }, { select: { steps: true } });
+```
+
+```text
+Type 'boolean' is not assignable to type 'Problem<"steps is private. Add withPrivate: true, and check first that this visitor may see it.">'.
+```
+
+## 352. Only some fields, as in another library
+
+```ts
+await cookery.data.recipes.all({ fields: { title: true } });
+```
+
+```text
+Object literal may only specify known properties, and 'title' does not exist in type 'Problem<"Use select, as in select: { title: true }.">'.
 ```

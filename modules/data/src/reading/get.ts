@@ -18,12 +18,14 @@ import {
   scopeOf,
   type Condition,
 } from "./scope.ts";
+import { needsAddresses, readSelect } from "./select.ts";
 import { unfinishedGroups, unknownIn, withoutWords } from "./singles.ts";
 
 /** Finds one by its ID or by something that no two share. `null` if there is none. */
 export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
   const { sql } = yield* Database;
   const collection = yield* findCollection(input.collection);
+  const { needs, pick } = yield* readSelect(collection, input);
   // Whoever holds a private link reads the record, whoever it belongs to.
   const scope =
     "key" in input.by && isPrivateLink(collection, input.by.key)
@@ -41,7 +43,7 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
     ? [single.row]
     : yield* readSaved(
         sql.unsafe(
-          `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
+          `SELECT ${columnsOf(collection, "e", true, needsAddresses(needs))} FROM ${collection.source} e
             WHERE ${scope.text} AND ${by.text} LIMIT 1`,
           [...scope.values, ...by.values],
         ),
@@ -51,6 +53,7 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
     withPrivate,
     ...(yield* rightsTo(collection, rows, { withPrivate })),
     whole: true,
+    needs,
     currency,
   });
   const collections = yield* (yield* Collections).all;
@@ -64,7 +67,8 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
     language,
     currency,
   });
-  return all[0] ?? null;
+  const [one] = all;
+  return one ? pick(one) : null;
 });
 
 const isPrivateLink = ({ fields }: Collection, key: Row) => {
