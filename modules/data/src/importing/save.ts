@@ -1,5 +1,5 @@
 import { readGiven } from "@repo/fields";
-import { Call, Refusal, transaction } from "@repo/module/runtime";
+import { Call, Refusal, type Thing, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 
@@ -16,9 +16,11 @@ import { publishTogether } from "../publishing/publish.ts";
 import { shorterIn, valuesIn } from "../publishing/values-in.ts";
 import { findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
-import { referencesIn } from "../titles/references.ts";
+import { wholeOf } from "../studio/thing.ts";
+import { people, referencesIn } from "../titles/references.ts";
 import { approve, isModerated } from "../writing/moderation.ts";
 import { keepOldPaths } from "./old-paths.ts";
+import { allPeople, savePeople } from "./people.ts";
 import { saveRecords } from "./records.ts";
 import { inRun } from "./run-line.ts";
 import { findImported, rememberImported } from "./standing.ts";
@@ -155,18 +157,30 @@ export const saveImported = Effect.fn("data.saveImported")(function* ({
   collection: name,
   entries,
 }: ImportInput<"import.save">) {
+  const saveIn = <E, R>(thing: Thing, save: (some: ToSave) => Effect.Effect<void, E, R>) =>
+    Effect.fnUntraced(function* (some: ToSave) {
+      const ids = some.map(({ entry }) => entry.id);
+      const saving = yield* inRun({ thing, run, step: "import", ids });
+      yield* saving(save(some));
+    });
+  if (name === people)
+    return yield* doTogether(
+      entries,
+      saveIn(allPeople, (some) => transaction(savePeople(some))),
+    );
   const collection = yield* findCollection(name);
-  const isDraft = isContent(collection.definition);
-  const save = isDraft ? saveDrafts : saveRecords;
-  const work = Effect.fnUntraced(function* (some: ToSave) {
-    const ids = some.map(({ entry }) => entry.id);
-    const saving = yield* inRun({ collection, run, step: "import", ids });
-    yield* saving(save(collection, some));
-  });
   // A draft may be unfinished, so nobody asks the site about it.
-  return yield* isDraft
-    ? doTogether(entries, work)
-    : doInTurn(collection, entries, work, yield* findPointing(collection, entries));
+  if (isContent(collection.definition))
+    return yield* doTogether(
+      entries,
+      saveIn(wholeOf(collection), (some) => saveDrafts(collection, some)),
+    );
+  return yield* doInTurn(
+    collection,
+    entries,
+    saveIn(wholeOf(collection), (some) => saveRecords(collection, some)),
+    yield* findPointing(collection, entries),
+  );
 });
 
 export const publishImported = Effect.fn("data.publishImported")(function* ({
@@ -181,7 +195,7 @@ export const publishImported = Effect.fn("data.publishImported")(function* ({
     Effect.fnUntraced(function* (some) {
       const ids = some.map(({ id }) => id);
       yield* findImported(collection, ids);
-      const saving = yield* inRun({ collection, run, step: "publish", ids });
+      const saving = yield* inRun({ thing: wholeOf(collection), run, step: "publish", ids });
       yield* saving(
         isModerated(collection)
           ? transaction(approve(collection, ids))

@@ -6,19 +6,22 @@ import { addJumper, openCheckout, staff } from "./studio/school";
 let jumper = "";
 beforeAll(async () => {
   ({ small: jumper } = await addJumper("Checkout jumper", 20));
-  await staff.call("shop.save_delivery", {
-    id: "abroad",
-    name: { "en-GB": "By air" },
-    help: {},
-    countries: ["US", "IN", "AE"],
-    collects: false,
-    price: { $money: [900, "GBP"] },
-    freeFrom: null,
-  });
+  const save = (id: string, name: string, countries: string[], price: number) =>
+    staff.call("shop.save_delivery", {
+      id,
+      name: { "en-GB": name },
+      help: {},
+      countries,
+      collects: false,
+      price: { $money: [price, "GBP"] },
+      freeFrom: null,
+    });
+  await save("abroad", "By air", ["US", "IN", "AE"], 900);
+  await save("tomorrow", "By tomorrow", ["GB"], 1200);
 });
 
 const country = (page: Page) => page.getByLabel("Country");
-const goOn = (page: Page) => page.getByRole("button", { name: "Go on to the payment" });
+const pay = (page: Page) => page.getByRole("button", { name: /^Pay £/u });
 
 async function fill(page: Page, values: Readonly<Record<string, string>>) {
   for (const [label, value] of Object.entries(values))
@@ -40,8 +43,7 @@ it("never takes the state of one country for another, and keeps what else somebo
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue("Emily Carter");
 
   await fill(page, { "PIN code": "400050" });
-  await goOn(page).click();
-  await page.getByRole("button", { name: /^Pay £/u }).click();
+  await pay(page).click();
   await page.getByRole("button", { name: "Pay", exact: true }).click();
   await expect
     .poll(async () => {
@@ -86,18 +88,33 @@ it("brings the fields of a country without sending the page, for the keyboard an
   await expect(page.getByLabel("City")).toHaveValue("New York");
 });
 
+it("shows the total and asks for it with each way of delivery", async () => {
+  const page = await openCheckout([jumper]);
+  const total = page.getByRole("definition").last();
+  const ways = page.getByRole("radio");
+  await expect(ways).toHaveCount(2);
+  const seen = [];
+  for (const way of await ways.all()) {
+    await way.check();
+    const says = await total.textContent();
+    await expect(pay(page)).toHaveText(`Pay ${says}`);
+    seen.push(says);
+  }
+  expect(new Set(seen).size).toBe(2);
+});
+
 it("works without scripts, and begins with what is wrong", async () => {
   const page = await openCheckout([jumper], { hasScripts: false });
   await expect(page.getByRole("button")).toHaveText([
     "Show the fields for this country",
-    "Go on to the payment",
+    /^Pay £/u,
   ]);
   await fill(page, { "Email address": "emily@home.example" });
   await country(page).selectOption({ label: "United Arab Emirates" });
   await page.getByRole("button", { name: "Show the fields for this country" }).click();
   await expect(page.getByLabel("Email address")).toHaveValue("emily@home.example");
   await fill(page, { Name: "Fatima Al Mansoori", "Street and number": "Villa 12, Street 4" });
-  await goOn(page).click();
+  await pay(page).click();
 
   const wrong = page.getByRole("alert");
   await expect(wrong).toBeFocused();
@@ -114,7 +131,7 @@ it("asks for the state again if somebody changes the country and goes on without
   await fill(page, { "Email address": "emily@home.example", Name: "Emily Carter" });
   await fill(page, { "Street and number": "14 Hill Road", City: "Mumbai", "ZIP code": "30301" });
   await country(page).selectOption({ label: "India" });
-  await goOn(page).click();
+  await pay(page).click();
   await expect(page.getByRole("alert").getByRole("link")).toHaveText(["PIN code"]);
   await expect(page.getByLabel("State")).toHaveValue("");
 });

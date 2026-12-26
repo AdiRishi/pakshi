@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 
 import {
   deleteObject,
+  jsonObject,
   listObjects,
   readObject,
   replaceObject,
@@ -17,29 +18,21 @@ import type { Project } from "./platform.ts";
 
 const nothing = new Uint8Array();
 
-const nameKey = (name: string) => `used-names/${name}`;
-const Deleted = Schema.fromJsonString(
-  Schema.Struct({
-    project: Schema.String,
-    /** `null` if the Runtime couldn't say. */
-    webhooks: Schema.NullOr(Schema.Array(LeftWebhook)),
-  }),
-);
+const Deleted = Schema.Struct({
+  project: Schema.String,
+  /** `null` if the Runtime couldn't say. */
+  webhooks: Schema.NullOr(Schema.Array(LeftWebhook)),
+});
+const usedName = (name: string) => jsonObject(`used-names/${name}`, Deleted);
 /**
  * From now on nobody gets this name, because jobs and runs that still have it can come for months.
  * Deleting a project takes several runs, and only the first one can find out which webhooks stay at
  * its payment providers. So that is written down here, where it outlives the project.
  */
-export const useUpName = Effect.fnUntraced(function* (name: string, deleted: typeof Deleted.Type) {
-  const text = yield* Effect.orDie(Schema.encodeEffect(Deleted)(deleted));
-  yield* writeObject(nameKey(name), new TextEncoder().encode(text));
-});
+export const useUpName = (name: string, deleted: typeof Deleted.Type) =>
+  usedName(name).write(deleted);
 /** The deleted project that had this name, or `null`. */
-export const findDeleted = Effect.fnUntraced(function* (name: string) {
-  const found = yield* readObject(nameKey(name));
-  if (found === null) return null;
-  return yield* Effect.orDie(Schema.decodeEffect(Deleted)(new TextDecoder().decode(found.bytes)));
-});
+export const findDeleted = (name: string) => usedName(name).read;
 
 const domainsFolder = "domains/";
 /** The value is the ID of the project, because two projects can want one name after a restore. */

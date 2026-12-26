@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { Product } from "../contract/index.ts";
+import { pricesNow } from "../prices/now.ts";
 import { shopOfSite } from "../site.ts";
 import { presentCategoryName } from "./categories.ts";
 import { fits, freeStock } from "./stock.ts";
@@ -46,7 +47,7 @@ const optionsOf = ({ options }: Pick<VariantRow, "options">) =>
   Object.fromEntries((options ?? []).map(({ name, value }) => [name, value]));
 
 /** Each option once, with its values, in the order of the variants. */
-const choicesOf = (variants: readonly VariantRow[]) =>
+const choicesOf = (variants: readonly Pick<VariantRow, "options">[]) =>
   [
     ...Map.groupBy(
       variants.flatMap(({ options }) => options ?? []),
@@ -59,8 +60,10 @@ export const presentProducts = Effect.fnUntraced(function* (
   rows: readonly Row[],
   language: string | null,
 ) {
-  const { currency, fields, path } = yield* shopOfSite;
+  const { fields, path } = yield* shopOfSite;
   const products = yield* Effect.forEach(rows, productOf);
+  const { currency, prices } = yield* pricesNow(products.flatMap(({ variants }) => variants));
+  const money = (minorUnits: number) => wireMoney(minorUnits, currency);
   const free = yield* freeStock(products.flatMap(({ variants }) => variants.map(({ id }) => id)));
   const named = [...new Set(products.flatMap(({ categoryIds }) => categoryIds ?? []))];
   const categories = yield* ask(published, "read", {
@@ -73,6 +76,10 @@ export const presentProducts = Effect.fnUntraced(function* (
     Effect.gen(function* () {
       const { id, slug, title, description, images, categoryIds, variants } = product;
       const row = rows[index] ?? {};
+      const sold = variants.flatMap((variant) => {
+        const now = prices.get(variant.id);
+        return now ? [{ ...variant, ...now }] : [];
+      });
       const own = [...Object.keys(fields), ...(path === undefined ? [] : ["url", "seo"])];
       // One that isn't published in this language has no name to show.
       const theirs = (categoryIds ?? [])
@@ -86,13 +93,13 @@ export const presentProducts = Effect.fnUntraced(function* (
         description: description ?? noText,
         images: (images ?? []).flatMap(({ image }) => image ?? []),
         categories: yield* Effect.forEach(theirs, presentCategoryName),
-        from: wireMoney(Math.min(...variants.map(({ price }) => price.$money[0])), currency),
-        options: choicesOf(variants),
-        variants: variants.map((variant) => ({
+        from: money(Math.min(...sold.map(({ price }) => price))),
+        options: choicesOf(sold),
+        variants: sold.map((variant) => ({
           id: variant.id,
           options: optionsOf(variant),
-          price: variant.price,
-          was: variant.was,
+          price: money(variant.price),
+          was: variant.was === null ? null : money(variant.was),
           image: variant.image,
           inStock: fits(free(variant.id)),
         })),
@@ -133,20 +140,24 @@ export const offeredBy = Effect.fnUntraced(function* (
     rows.push(...Object.values(found));
     missing = missing.filter((id) => !Object.hasOwn(found, id));
   }
+  const found = yield* Effect.forEach(rows, productOf);
+  const { prices } = yield* pricesNow(found.flatMap(({ variants }) => variants));
   return new Map(
-    (yield* Effect.forEach(rows, productOf)).flatMap(({ id, title, images, variants }) =>
-      variants.map((variant): readonly [string, Offered] => [
-        variant.id,
-        {
+    found.flatMap(({ id, title, images, variants }) =>
+      variants.flatMap((variant): readonly (readonly [string, Offered])[] => {
+        const now = prices.get(variant.id);
+        if (!now) return [];
+        const offered = {
           product: id,
           variant: variant.id,
           title,
           options: optionsOf(variant),
           image: variant.image ?? images?.[0]?.image ?? null,
           sku: variant.sku,
-          price: variant.price.$money[0],
-        },
-      ]),
+          price: now.price,
+        };
+        return [[variant.id, offered]];
+      }),
     ),
   );
 });

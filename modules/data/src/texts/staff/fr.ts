@@ -155,6 +155,7 @@ export const fr = translation<typeof en>()({
   "media.usedBy": "{titles} en a encore besoin. Retirez-le d'abord là.",
   "needed.first": "Le site en a besoin. À remplir, puis à publier.",
   onlySite: "Seul le site lui-même peut modifier cela.",
+  people: "Personnes",
   "preview.noPage": "Ceci n'a pas de page à soi, il n'y a donc rien à montrer.",
   "publish.chooseLanguage": "Choisissez une langue.",
   "publish.onlyPublishers":

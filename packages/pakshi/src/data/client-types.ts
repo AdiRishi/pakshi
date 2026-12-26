@@ -13,6 +13,7 @@ import type {
   ExactKey,
   Filters,
   Included,
+  Others,
   ReadOne,
   UpsertKey,
   WhereOf,
@@ -330,14 +331,14 @@ type VisitorsClient<
  * Records that staff approve. Everybody reads the approved versions, and `latest` has what the owner
  * wrote last.
  */
-interface ModeratedReads<D extends Collections, C, Account, A extends Actor, L, Cur> extends Reads<
-  D,
-  Approved<C, A>,
-  A,
-  Included<D, Approved<C, A>, Account, L, A>,
+interface ModeratedReads<
+  D extends Collections,
+  C,
+  More extends Others,
+  A extends Actor,
   L,
-  Cur
-> {
+  Cur,
+> extends Reads<D, Approved<C, A>, A, Included<D, Approved<C, A>, More, L, A>, L, Cur> {
   readonly left: LeftOf<C>;
 }
 interface ModeratedRecords<
@@ -345,20 +346,20 @@ interface ModeratedRecords<
   C,
   F extends Fields,
   O,
-  Account,
+  More extends Others,
   A extends Actor,
   L,
   Cur,
 >
-  extends ModeratedReads<D, C, Account, A, L, Cur>, Writes<Latest<C>, F, O, A, L> {
-  readonly latest: LatestReads<D, C, Account, A, L, Cur>;
+  extends ModeratedReads<D, C, More, A, L, Cur>, Writes<Latest<C>, F, O, A, L> {
+  readonly latest: LatestReads<D, C, More, A, L, Cur>;
 }
 /** The visitor's own, or everybody's with `site.system`, whether they wait or not. Each says so in `moderation`. */
-type LatestReads<D extends Collections, C, Account, A extends Actor, L, Cur> = Reads<
+type LatestReads<D extends Collections, C, More extends Others, A extends Actor, L, Cur> = Reads<
   D,
   Latest<C>,
   A,
-  Included<D, Latest<C>, Account, L, A>,
+  Included<D, Latest<C>, More, L, A>,
   L,
   Cur
 >;
@@ -366,16 +367,16 @@ type LatestReads<D extends Collections, C, Account, A extends Actor, L, Cur> = R
 interface OthersApproved<
   D extends Collections,
   N extends keyof D,
-  Account,
+  More extends Others,
   L,
   Cur,
-> extends ModeratedReads<D, D[N], Account, "visitor", L, Cur> {
+> extends ModeratedReads<D, D[N], More, "visitor", L, Cur> {
   readonly create: Wrong<OnlyBusinessWrites<N>>;
   readonly update: Wrong<OnlyBusinessWrites<N>>;
   readonly upsert: Wrong<OnlyBusinessWrites<N>>;
   readonly delete: Wrong<OnlyBusinessWrites<N>>;
   readonly latest: D[N] extends { readonly shared: true }
-    ? LatestReads<D, D[N], Account, "visitor", L, Cur>
+    ? LatestReads<D, D[N], More, "visitor", L, Cur>
     : Unavailable<OnlyBusiness<N>>;
 }
 type ModeratedClient<
@@ -384,17 +385,17 @@ type ModeratedClient<
   F extends Fields,
   O,
   A extends Actor,
-  Account,
+  More extends Others,
   L,
 > = true extends O | (A extends "business" ? true : false)
-  ? ModeratedRecords<D, D[N], F, O, Account, A, L, PricedIn<D>>
-  : OthersApproved<D, N, Account, L, PricedIn<D>>;
+  ? ModeratedRecords<D, D[N], F, O, More, A, L, PricedIn<D>>
+  : OthersApproved<D, N, More, L, PricedIn<D>>;
 
-export type DataClient<D extends Collections, A extends Actor, Account, L> = {
+export type DataClient<D extends Collections, A extends Actor, More extends Others, L> = {
   readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>
     ? D[N] extends { readonly moderated: true }
-      ? ModeratedClient<D, N, F, O, A, Account, L>
-      : ClientOf<D, N, M, F, O, A, Included<D, D[N], Account, L, A>, L>
+      ? ModeratedClient<D, N, F, O, A, More, L>
+      : ClientOf<D, N, M, F, O, A, Included<D, D[N], More, L, A>, L>
     : never;
 };
 type ClientOf<

@@ -3,6 +3,7 @@ import { Accounts, CurrentAccount } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
 import { publish, saveDraft, unpublish } from "@repo/data";
 import { Collections } from "@repo/data";
+import type { data } from "@repo/data/contract";
 import { dataModule } from "@repo/data/runtime";
 import {
   productsCollection,
@@ -17,7 +18,14 @@ import { type Json, type WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
 import type { CallsOf, OperationsOf } from "@repo/module/contract";
-import { Call, Database, type SiteStorage, type Staff, tell } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  type Module,
+  type SiteStorage,
+  type Staff,
+  tell,
+} from "@repo/module/runtime";
 import { Books, Providers } from "@repo/payments";
 import type { payments } from "@repo/payments/contract";
 import type { money } from "@repo/payments/contract/staff";
@@ -113,7 +121,14 @@ export const mira: Staff = {
 
 export const pounds = (minorUnits: number): WireMoney => ({ $money: [minorUnits, "GBP"] });
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
-export async function openShop({ missingKeys = [] }: { missingKeys?: readonly string[] } = {}) {
+interface ShopOptions {
+  readonly missingKeys?: readonly string[];
+  /** What the site stores beside its products. */
+  readonly collections?: SiteDefinition["collections"];
+  /** Whatever else hears what the shop hears. */
+  readonly also?: Module<never>;
+}
+export async function openShop({ missingKeys = [], collections, also }: ShopOptions = {}) {
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
   let rowsRead = 0;
   /** On Workers the clock moves with every answer from outside. */
@@ -145,6 +160,8 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
         chosenIn: () => Effect.succeed(null),
       }).pipe(
         Context.add(Accounts, {
+          bringIn: () => Effect.die(new Error("Nobody imports people here.")),
+          countUninvited: Effect.succeed(0),
           describe,
           titles: () => Effect.succeed(new Map()),
           canSignIn: () => Effect.succeed(true),
@@ -170,7 +187,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     ),
   );
   const site = await openModules({
-    definition,
+    definition: { ...definition, collections: { ...definition.collections, ...collections } },
     address,
     clock,
     storage,
@@ -180,6 +197,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       accessModule,
       paymentsModule(find),
       shopModule,
+      ...(also ? [also] : []),
     ],
     layer: shopLayer.pipe(
       Layer.provideMerge(accessServiceLayer),
@@ -243,6 +261,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money | typeof orders>
     >(),
     call: site.asking<CallsOf<typeof ShopCalls> | OperationsOf<typeof payments>>(),
+    data: site.asking<OperationsOf<typeof data>>(),
     fetchPage: site.serve(pages.handler),
     pay: (checkout: string, how?: { days?: number; bounces?: boolean }) =>
       run(bank.pay(checkout, how)),

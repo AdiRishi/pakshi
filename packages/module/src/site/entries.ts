@@ -19,6 +19,8 @@ type Paid = {
 type Published<Language> = {
   readonly id: string;
   readonly publishedAt: Date;
+  /** When staff last published a change to it. Until they do, it is `publishedAt`. */
+  readonly updatedAt: Date;
   /** The one that its texts are in, for `<article lang={entry.language}>`. */
   readonly language: Language;
   /** The languages in which it is published. */
@@ -194,14 +196,18 @@ type NotTheirs<A, C> = A extends "visitor"
       ? never
       : "accountId"
   : never;
+/** Where a reference to a product of the shop points. */
+export type ShopProducts = "shop/products";
 /** Follows a reference, as in `{ course: { level: "beginner" } }`. */
 type Through<D extends Collections, F extends Fields, A> = {
   readonly [
     K in keyof F as F[K] extends ReferenceField<any, any, any> ? NameOfReference<K> : never
   ]?: F[K] extends ReferenceField<infer To, any, any>
-    ? MayRead<A, D[To]> extends true
-      ? WhereOf<D[To]>
-      : Problem<`A visitor can't read ${To}, so nothing in a page filters by it. Use site.system.data.`>
+    ? To extends ShopProducts
+      ? Problem<`Nothing filters by what is in a product. Filter by ${K & string}.`>
+      : MayRead<A, D[To]> extends true
+        ? WhereOf<D[To]>
+        : Problem<`A visitor can't read ${To}, so nothing in a page filters by it. Use site.system.data.`>
     : never;
 };
 type Line<D extends Collections, C, A> =
@@ -351,26 +357,44 @@ export type KeyFields<F extends Fields, O, Names extends string> = Simplify<
     : unknown)
 >;
 
+/** What `include` brings that isn't in `data`: who somebody is, and a product as `site.shop` gives it. */
+export interface Others {
+  readonly account: unknown;
+  readonly product: unknown;
+}
+/** What a reference points at, or `never` if whoever asks can't read it. */
+type Pointed<
+  D extends Collections,
+  To extends string,
+  O extends Others,
+  Language,
+  A,
+> = To extends ShopProducts
+  ? O["product"]
+  : MayRead<A, D[To]> extends true
+    ? ReadOne<Approved<D[To], A>, false, Language, false>
+    : never;
+
 /** `roomId` can bring `room`, and `authorIds` can bring `authors`. */
-export type Included<D extends Collections, C, Account, Language, A> =
-  C extends Collection<any, infer F, any, infer O>
+export type Included<D extends Collections, C, O extends Others, Language, A> =
+  C extends Collection<any, infer F, any, infer Owned>
     ? {
         readonly [
           K in keyof F as F[K] extends ReferenceField<infer To, infer Many, any>
-            ? MayRead<A, D[To]> extends true
-              ? K extends `${infer Name}Id`
+            ? [Pointed<D, To, O, Language, A>] extends [never]
+              ? never
+              : K extends `${infer Name}Id`
                 ? Many extends true
                   ? never
                   : Name
                 : K extends `${infer Name}Ids`
                   ? `${Name}s`
                   : never
-              : never
             : never
         ]: F[K] extends ReferenceField<infer To, infer Many, any>
           ? Many extends true
-            ? readonly ReadOne<Approved<D[To], A>, false, Language, false>[]
-            : ReadOne<Approved<D[To], A>, false, Language, false> | null
+            ? readonly Pointed<D, To, O, Language, A>[]
+            : Pointed<D, To, O, Language, A> | null
           : never;
       } & {
         readonly [
@@ -379,8 +403,8 @@ export type Included<D extends Collections, C, Account, Language, A> =
               ? Name
               : never
             : never
-        ]: PersonTo<A, Account> | null;
-      } & (O extends true ? { readonly account: OwnerTo<A, C, Account> | null } : unknown)
+        ]: PersonTo<A, O["account"]> | null;
+      } & (Owned extends true ? { readonly account: OwnerTo<A, C, O["account"]> | null } : unknown)
     : never;
 type OwnerTo<A, C, Account> = A extends "visitor"
   ? C extends { readonly moderated: true }

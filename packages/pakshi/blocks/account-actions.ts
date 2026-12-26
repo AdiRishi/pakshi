@@ -2,13 +2,6 @@ import { action, field, go, query } from "pakshi";
 
 import { site } from "../site";
 
-/** The page of the server and that of the browser have to say the same time. */
-const when = new Intl.DateTimeFormat("en-GB", {
-  dateStyle: "long",
-  timeStyle: "short",
-  timeZone: site.timeZone,
-});
-
 async function listPasskeys() {
   const here = new URL(site.url("/")).hostname;
   const passkeys = await site.accounts.passkeys.list();
@@ -16,7 +9,7 @@ async function listPasskeys() {
     id,
     browser,
     system,
-    added: when.format(createdAt),
+    createdAt,
     /** The site's other address, if the passkey only works there. */
     elsewhere: host === here ? null : host,
   }));

@@ -1,7 +1,7 @@
-import { Refused } from "@repo/cloud-contract";
 import type { SecretReader } from "@repo/cloud-projects";
 import { refused } from "pakshi";
 
+import { refusedOnPage } from "../command/on-page";
 import { noted } from "../deeds/note";
 import type { Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
@@ -90,8 +90,10 @@ export async function deleteSecret(project: Asked, name: string) {
   const readers = await noted(project, { what: "secret.deleted", about: name }, async () => {
     const { readers } = foundIn(await openPlatform().deleteSecret(project, name));
     if (readers.length) return readers;
-    throw new Refused({
-      reason: `${project.name} has no secret called ${name}. See them with \`npx pakshi secret list\`.`,
+    const onPage = `${project.name} has no secret called ${name}.`;
+    throw refusedOnPage({
+      reason: `${onPage} See them with \`npx pakshi secret list\`.`,
+      onPage,
     });
   });
   if (readers.includes("runtime")) await startRuntimeAgain(project.id, liveBuildId !== null);

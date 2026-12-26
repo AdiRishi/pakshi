@@ -4,7 +4,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
-import { call, ensure, orNull } from "./client.ts";
+import { at, call, ensure, orNull } from "./client.ts";
 
 const permission = "Workers Scripts: Edit";
 
@@ -101,7 +101,7 @@ export const findWorker = Effect.fn("findWorker")(function* (name: string) {
       doing: `look for the Worker ${name}`,
       permission,
       method: "GET",
-      path: `/accounts/${id}/workers/workers/${name}`,
+      path: at`/accounts/${id}/workers/workers/${name}`,
       answer: Worker,
     }),
   );
@@ -113,7 +113,7 @@ export const createWorker = Effect.fn("createWorker")(function* (name: string, m
     doing: `create the Worker ${name}`,
     permission,
     method: "POST",
-    path: `/accounts/${id}/workers/workers`,
+    path: at`/accounts/${id}/workers/workers`,
     body: {
       name,
       tags: [mark],
@@ -133,7 +133,7 @@ export const deleteWorker = Effect.fn("deleteWorker")(function* (name: string) {
       doing: `delete the Worker ${name}`,
       permission,
       method: "DELETE",
-      path: `/accounts/${id}/workers/workers/${name}`,
+      path: at`/accounts/${id}/workers/workers/${name}`,
       // The site and its Runtime are bound to each other, so neither can go first without this.
       query: { force: "true" },
       answer: Schema.Unknown,
@@ -155,7 +155,7 @@ export const uploadVersion = Effect.fn("uploadVersion")(function* (
     doing: `accept a new version of ${worker}`,
     permission,
     method: "POST",
-    path: `/accounts/${id}/workers/workers/${worker}/versions`,
+    path: at`/accounts/${id}/workers/workers/${worker}/versions`,
     ...(live && { query: { deploy: "true" } }),
     body: {
       main_module: main,
@@ -194,7 +194,7 @@ export const readVersion = Effect.fn("readVersion")(function* (
     doing: `show a version of ${worker}`,
     permission,
     method: "GET",
-    path: `/accounts/${id}/workers/workers/${worker}/versions/${version}`,
+    path: at`/accounts/${id}/workers/workers/${worker}/versions/${version}`,
     ...(withCode && { query: { include: "modules" } }),
     answer: Version,
   });
@@ -207,7 +207,7 @@ export const listVersions = Effect.fn("listVersions")(function* (worker: string)
     doing: `list the versions of ${worker}`,
     permission,
     method: "GET",
-    path: `/accounts/${id}/workers/workers/${worker}/versions`,
+    path: at`/accounts/${id}/workers/workers/${worker}/versions`,
     query: { per_page: "100" },
     answer: Schema.Array(Version),
   });
@@ -225,7 +225,7 @@ export const listLiveVersions = Effect.fn("listLiveVersions")(function* (worker:
     doing: `show what is live on ${worker}`,
     permission,
     method: "GET",
-    path: `/accounts/${id}/workers/scripts/${worker}/deployments`,
+    path: at`/accounts/${id}/workers/scripts/${worker}/deployments`,
     query: { per_page: "100" },
     answer: Schema.Struct({
       deployments: Schema.Array(Schema.Struct({ versions: Schema.Array(Share) })),
@@ -256,7 +256,7 @@ export const deployVersion = Effect.fn("deployVersion")(function* (
     doing: `switch ${worker} to another version`,
     permission,
     method: "POST",
-    path: `/accounts/${id}/workers/scripts/${worker}/deployments`,
+    path: at`/accounts/${id}/workers/scripts/${worker}/deployments`,
     body: {
       strategy: "percentage",
       versions: [
@@ -281,7 +281,7 @@ export const workersAddress = Effect.fn("workersAddress")(function* (worker: str
     doing: "read the account's address under workers.dev",
     permission,
     method: "GET",
-    path: `/accounts/${id}/workers/subdomain`,
+    path: at`/accounts/${id}/workers/subdomain`,
     answer: Schema.Struct({ subdomain: Schema.String }),
   });
   return `https://${worker}.${subdomain}.workers.dev`;

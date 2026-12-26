@@ -112,37 +112,43 @@ async function openFolder(cloud: string, redirect: string) {
 
 type CloudSite = Awaited<ReturnType<typeof startCloudSite>>;
 
-/**
- * `vite dev` takes a stylesheet of its own out while a page wakes up. Everything jumps then, and a click
- * that began on a button ends beside it. A built site has none.
- */
-async function makeProject(page: Page, name: string, visitors: string) {
-  await page.getByLabel("Name").waitFor();
-  await page.waitForLoadState("networkidle");
-  await page.getByLabel("Name").fill(name);
-  await page.getByLabel("Where are most of its visitors?").selectOption(visitors);
-  await page.getByRole("button", { name: "Make the project" }).click();
-  await expect(page.getByText("Not online yet")).toBeVisible();
+/** Presses a button that asks first, and says yes to its question. */
+async function pressAndConfirm(page: Page, name: string | RegExp, yes = name) {
+  await page.getByRole("button", { name }).first().click();
+  await page.getByRole("alertdialog").getByRole("button", { name: yes }).click();
+}
+
+async function choose(page: Page, label: string, option: string) {
+  await page.getByRole("combobox", { name: label }).click();
+  await page.getByRole("option", { name: option, exact: true }).click();
 }
 
 /** Signs somebody in with the code that the printed email has. */
 async function signIn(page: Page, { see, printed }: CloudSite, email: string) {
-  const door = page.frameLocator("iframe");
-  await door.getByLabel("Email address").fill(email);
-  await door.getByRole("button", { name: "Email me a code" }).click();
+  await page.getByLabel("Email address").fill(email);
+  await page.getByRole("button", { name: "Email me a code" }).click();
   await see(new RegExp(`Email to ${RegExp.escape(email)}[\\s\\S]+\\d{4} \\d{4} is your code`, "u"));
   const sent = [...printed().matchAll(/(\d{4} \d{4}) is your code/gu)].at(-1);
-  await door.getByLabel("Code").fill(sent?.[1] ?? "");
-  await door.getByRole("button").first().click();
+  await page.getByLabel("Code").fill(sent?.[1] ?? "");
+  await page.getByRole("button", { name: "Sign in" }).click();
 }
 
-/** Opens a new installation as its first administrator, who makes a project. */
+async function makeSite(page: Page, address: string, name: string, visitors: string) {
+  await page.goto(`${address}/sites/new`);
+  await page.getByLabel("Name").fill(name);
+  await choose(page, "Where are most of its visitors?", visitors);
+  await page.getByRole("button", { name: "Make the site" }).click();
+  await expect(page.getByText("Not online yet")).toBeVisible();
+}
+
+/** Opens a new installation as its first administrator, who makes a site. */
 async function begin(browser: Browser, cloud: CloudSite, name: string) {
   const person = await browser.newContext();
   const page = await person.newPage();
-  await page.goto(`${cloud.address}/projects`);
+  await page.goto(`${cloud.address}/sites`);
   await signIn(page, cloud, "ada@acme.example");
-  await makeProject(page, name, "Africa");
+  await expect(page.getByText("No site here yet")).toBeVisible();
+  await makeSite(page, cloud.address, name, "Africa");
   return { person, page };
 }
 
@@ -151,8 +157,8 @@ async function connect(person: BrowserContext, { pakshi }: Awaited<ReturnType<ty
   const { answer } = await pakshi("login", "--json");
   const page = await person.newPage();
   await page.goto(JSON.parse(answer).url);
-  await page.getByRole("button", { name: "Let it in" }).click();
-  await pakshi("login", (await page.locator("output").textContent()) ?? "");
+  await page.getByRole("button", { name: "Let it in and show the code" }).click();
+  await pakshi("login", (await page.locator("p output").textContent()) ?? "");
   return page;
 }
 
@@ -196,36 +202,62 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   ]);
   await comeBack();
   await expect(page.getByRole("link", { name: hostname })).toBeVisible();
-  await page.getByRole("button", { name: "Put it online" }).click();
-  await expect(page.getByText("Release 3 has been online")).toBeVisible();
+  await pressAndConfirm(page, "Put it online");
+  await expect(page.getByText("Release 2 has been online")).toBeVisible();
   expect(await pageOf()).toBe("Down the hill");
-  await page.getByRole("button", { name: "End it" }).click();
+  await pressAndConfirm(page, /^End it/u, "End it");
   await expect(page.getByRole("link", { name: hostname })).toBeHidden();
   expect(account.visit(hostname.split(".")[0] ?? "").status).toBe(404);
   const { answer: back } = await pakshi("rollback");
   expect(back).toContain("What was release 1 is live again");
   expect(await pageOf()).toBe("Up the hill");
-  expect(back).toContain("`npx pakshi pull walks ../walks-4 --release 4`");
+  expect(back).toContain("`npx pakshi pull walks ../walks-3 --release 3`");
   expect((await pakshi("status")).answer).toMatch(
-    /Release 4 of walks is live[\s\S]+near visitors in Africa[\s\S]+ 3 {2}went live/u,
+    /Release 3 of walks is live[\s\S]+near visitors in Africa[\s\S]+ 2 {2}went live/u,
   );
   await comeBack();
-  await expect(page.getByText("Release 4 has been online")).toBeVisible();
+  await expect(page.getByText("Release 3 has been online")).toBeVisible();
   await expect(page.getByText("npx @pakshi/cli pull walks")).toBeVisible();
 
-  await page.getByRole("link", { name: "Domains" }).click();
-  await page.getByLabel("Add a domain of your own").fill("www.walks.example");
-  await page.getByRole("button", { name: "Add the domain" }).click();
-  await expect(page.getByText("_pakshi.www.walks.example")).toBeVisible();
+  // The releases say what changed and who did it, and somebody can go back to each.
+  await page.getByRole("link", { name: "Releases" }).click();
+  await expect(page.getByRole("row", { name: /Release 2/u })).toContainText("ada@acme.example");
+  await expect(page.getByRole("row", { name: /Release 3/u })).toContainText("Online now");
+  await expect(page.getByText("Online now")).toHaveCount(1);
+
+  await page.getByRole("link", { name: "Settings" }).click();
+  // The page refreshes itself, and a lost request takes nothing away from somebody who types.
+  await page.getByRole("button", { name: "Save a secret" }).click();
+  await page.getByLabel("Name").fill("WEATHER_KEY");
+  await page.route(/_serverFn/u, (route) => route.abort());
+  await comeBack();
+  await expect(page.getByText("This page couldn't be refreshed")).toBeAttached();
+  await expect(page.getByLabel("Name")).toHaveValue("WEATHER_KEY");
+  await page.unroute(/_serverFn/u);
+  await comeBack();
+  await expect(page.getByText("This page couldn't be refreshed")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+
+  await page.getByRole("button", { name: "Add a domain" }).click();
+  await page.getByLabel("Domain", { exact: true }).fill("www.walks.example");
+  // The button works, and then the connection is lost. The page stays, and shows the domain by itself.
+  await page.route(/_serverFn/u, (route) =>
+    route.request().method() === "GET" ? route.abort() : route.continue(),
+  );
+  await page.getByRole("dialog").getByRole("button", { name: "Add a domain" }).click();
+  await expect(page.getByText("This page couldn't be refreshed")).toBeVisible();
+  await page.unroute(/_serverFn/u);
+  await expect(page.getByText("_pakshi.www.walks.example").first()).toBeVisible();
   expect((await pakshi("domain", "list")).answer).toContain(
     "https://www.walks.example (doesn't show the site yet)",
   );
 
   expect((await pakshi("destroy", "--confirm", "walks")).answer).toContain("walks is offline");
   expect(account.visit("walks").ok).toBe(false);
-  await page.getByRole("link", { name: "Status" }).click();
-  await page.getByRole("button", { name: "Bring it back" }).click();
-  await expect(page.getByText("Release 4 has been online")).toBeVisible();
+  await page.getByRole("link", { name: "Overview" }).click();
+  await pressAndConfirm(page, "Bring it back");
+  await expect(page.getByText("Release 3 has been online")).toBeVisible();
   const databaseOf = (id: number) => {
     const found = [...account.databases.values()][id];
     if (!found) throw new Error(`There is no database ${id}.`);
@@ -256,8 +288,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   // In the folder of the site, where its source is saved from.
   const copy = join(folder, "copy");
   expect((await pakshi("backup", copy)).answer).toContain("has the records of walks");
-  await page.goto(`${address}/projects`);
-  await makeProject(page, "hills", "Western Europe");
+  await makeSite(page, address, "hills", "The United Kingdom, and the rest of Western Europe");
   await write("pakshi.json", JSON.stringify({ cloud: "hills" }));
   expect((await pakshi("deploy", "--dry-run")).answer).toContain("- Put hills online");
   expect((await pakshi("restore", copy)).answer).toContain(
@@ -271,31 +302,35 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await expect(page.getByText("Release 1 has been online")).toBeVisible();
 
   await write("pakshi.json", JSON.stringify({ cloud: "walks" }));
-  await page.getByRole("link", { name: "People", exact: true }).first().click();
-  await page.getByLabel("Name of a new team").fill("Clients");
+  await page.goto(`${address}/sites/nothing-here`);
+  await expect(page.getByRole("heading", { name: "This page isn't here" })).toBeVisible();
+  await page.getByRole("link", { name: "People" }).click();
+  await page.getByRole("link", { name: "Teams" }).click();
+  await page.getByRole("button", { name: "New team" }).click();
+  await page.getByRole("dialog").getByLabel("Name").fill("Clients");
   await page.getByRole("button", { name: "Make the team" }).click();
   await expect(page.getByRole("heading", { name: "Clients" })).toBeVisible();
   await page.goto(`${address}/people`);
+  await page.getByRole("button", { name: "Invite somebody" }).click();
   await page.getByLabel("Email address").fill("ravi@elsewhere.example");
-  await page.getByRole("combobox", { name: "Team" }).selectOption("Clients");
-  await page.getByRole("button", { name: "Invite" }).click();
+  await choose(page, "Team", "Clients");
+  await page.getByRole("dialog").getByRole("button", { name: "Invite" }).click();
   await see(/Email to ravi@elsewhere\.example[\s\S]+added you to the team Clients/u);
 
   const { answer: moved } = await pakshi("transfer", "Clients", "--confirm", "walks");
   expect(moved).toContain("walks is in the team Clients now");
   const ravi = await (await browser.newContext()).newPage();
-  await ravi.goto(`${address}/projects/walks`);
+  await ravi.goto(`${address}/sites/walks`);
   await signIn(ravi, cloud, "ravi@elsewhere.example");
   await expect(ravi.getByRole("heading", { name: "walks" })).toBeVisible();
 
   await page.goto(`${address}/people`);
   await page.getByRole("link", { name: "ravi@elsewhere.example" }).click();
-  await page.getByRole("button", { name: /^Remove from/u }).click();
-  await page.getByRole("button", { name: "Remove ravi@elsewhere.example" }).click();
-  await expect(page.getByText("removed them")).toBeVisible();
+  await pressAndConfirm(page, "Remove from Arishi");
+  await expect(page.getByText("By ada@acme.example")).toBeVisible();
   await ravi.reload();
-  await expect(ravi.getByRole("heading", { name: "Open your projects" })).toBeVisible();
-}, 120_000);
+  await expect(ravi.getByRole("heading", { name: "The sites of Arishi" })).toBeVisible();
+}, 180_000);
 
 it("saves the source of each release without secrets, and gets an earlier one back", async () => {
   const cloud = await startCloudSite();
@@ -305,10 +340,12 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   const site = await openFolder(cloud.address, cloud.redirect);
   const { computer, folder, write, writePage, pakshi, withKey } = site;
   await connect(person, site);
-  await page.getByRole("link", { name: "Keys" }).click();
-  await page.getByLabel("New key for").fill("CI");
+  await page.getByRole("link", { name: "Settings" }).click();
   await page.getByRole("button", { name: "Make a key" }).click();
-  const ci = withKey((await page.locator("output code").first().textContent()) ?? "");
+  await page.getByLabel("What it is for").fill("CI");
+  await page.getByRole("dialog").getByRole("button", { name: "Make a key" }).click();
+  const key = page.getByText(/^pakshi_key_/u);
+  const ci = withKey((await key.textContent()) ?? "");
 
   await write("pakshi.json", JSON.stringify({ cloud: "hills" }));
   // The site is a part of a larger repository, which has a rule of its own.
@@ -348,6 +385,13 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   await deploy(3);
   await expect(stat(ran)).rejects.toThrow("ENOENT");
 
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: "Releases" }).click();
+  await expect(page.getByText("Release 3 has been online")).toBeVisible();
+  await expect(page.getByRole("row", { name: /Release 2/u })).toContainText(
+    /src\/site\.ts.+key CI/u,
+  );
+
   const pulled = join(computer, "hills-2");
   const { answer } = await pakshi("pull", "hills", pulled, "--release", "2");
   expect(answer).toContain("links that lead out of the folder: out.");
@@ -369,8 +413,12 @@ it("saves the source of each release without secrets, and gets an earlier one ba
 
   // The site matters more than the copy of its source. In another project, because one can have
   // three deployments a minute.
-  await page.goto(`${cloud.address}/projects`);
-  await makeProject(page, "cliffs", "Western Europe");
+  await makeSite(
+    page,
+    cloud.address,
+    "cliffs",
+    "The United Kingdom, and the rest of Western Europe",
+  );
   await write("pakshi.json", JSON.stringify({ cloud: "cliffs" }));
   await write("film.mp4", "");
   await truncate(join(folder, "film.mp4"), 40 * 1024 * 1024);
