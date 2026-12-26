@@ -10,9 +10,9 @@ import {
   useFormat,
 } from "@repo/ui";
 import { useAction, useQuery } from "pakshi/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { goBack, readReleases } from "../../pages/site";
+import { compareReleases, goBack, readReleases } from "../../pages/site";
 import { useWords } from "../../words";
 import { orSay } from "../use-do";
 import { useSite } from "./frame";
@@ -29,6 +29,10 @@ export function Releases() {
   const [view, setView] = useState<ListView>(() => openView({ id: "all", name: "", view: {} }));
   const { cursor, pages } = useCursorPages(view);
   const { data, pending, error } = useQuery(readReleases, { name, cursor });
+  const isCompared = data?.isCompared ?? true;
+  useEffect(() => {
+    if (!isCompared) compareReleases({ name, cursor }).catch(console.error);
+  }, [isCompared, name, cursor]);
   const { run } = useAction(goBack);
   const canChange = working === null && state !== "offline" && state !== "deleted";
 

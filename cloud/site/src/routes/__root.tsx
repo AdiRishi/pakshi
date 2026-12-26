@@ -25,7 +25,6 @@ export const Route = createRootRoute({
   errorComponent: () => (
     <main className="mx-auto max-w-prose p-6">
       <h1 className="text-xl">This page can't open now</h1>
-      <p className="mt-2">Your websites go on as before.</p>
       <button type="button" className="mt-2 underline" onClick={() => location.reload()}>
         Load it again
       </button>

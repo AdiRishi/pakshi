@@ -102,18 +102,24 @@ export async function noteRelease(
 /** So many comparisons that didn't come about are asked for at once. */
 const comparedAtOnce = 3;
 
+/** Whether nobody has compared a release with the one before it. */
+export const isLeft = ({
+  number,
+  backTo,
+  changed,
+  noStory,
+}: Pick<Shown, "number" | "backTo" | "changed" | "noStory">) =>
+  number > 1 && backTo === null && changed === null && noStory === null;
+
 /**
  * Compares those of these releases that nobody has compared yet, because Cloudflare didn't answer or the
- * process ended. `true` if there is something new.
+ * process ended.
  */
 export async function compareLeft(
   project: Pick<Project, "id" | "name">,
   releases: readonly Shown[],
 ) {
-  const left = releases.filter(
-    ({ number, backTo, changed, noStory }) =>
-      number > 1 && backTo === null && changed === null && noStory === null,
-  );
+  const left = releases.filter(isLeft);
   await Promise.all(
     left.slice(0, comparedAtOnce).map(async ({ id, number, commit }) => {
       const before = await site.system.data.releases.get(
@@ -123,7 +129,6 @@ export async function compareLeft(
       await compare(project, id, { before: before?.build?.commit ?? null, after: commit });
     }),
   );
-  return left.length > 0;
 }
 
 /** Beside the live one, of which somebody can put each online again. */

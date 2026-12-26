@@ -32,6 +32,7 @@ export const words = inLanguages({
     secretsWhy:
       "Keys and passwords for other services. Nobody can read a value again, not even you.",
     noSecrets: "None is saved yet",
+    secretsNotRead: "The names couldn't be loaded. Load the page again.",
     newSecret: "Save a secret",
     replace: "Replace",
     secretName: "Name",
@@ -145,6 +146,7 @@ export const words = inLanguages({
     secretsWhy:
       "Clés et mots de passe d'autres services. Personne ne peut relire une valeur, même pas vous.",
     noSecrets: "Aucun n'est enregistré",
+    secretsNotRead: "Les noms n'ont pas pu être chargés. Rechargez la page.",
     newSecret: "Enregistrer un secret",
     replace: "Remplacer",
     secretName: "Nom",
