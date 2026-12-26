@@ -35,6 +35,20 @@ export const listWords = inLanguages<Partial<ListWords>>({
   },
 });
 
+/** The same for categories, which are pages of the website like others. */
+export const categoryWords = inLanguages<Partial<ListWords>>({
+  en: {
+    new: "New category",
+    none: "No categories yet",
+    noneWhy: "Add the first one, and put products into it.",
+  },
+  fr: {
+    new: "Nouvelle catégorie",
+    none: "Aucune catégorie pour l'instant",
+    noneWhy: "Ajoutez la première, et mettez-y des articles.",
+  },
+});
+
 export const words = inLanguages({
   en: {
     price: "Price",

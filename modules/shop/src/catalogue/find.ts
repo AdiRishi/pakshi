@@ -89,15 +89,11 @@ const findByWords = Effect.fnUntraced(function* (
   const [counted] = onlyCounts
     ? yield* sql<{ total: number }>`SELECT count(*) AS total FROM ${matching}`
     : [];
-  const found = yield* sql<{ product: string; published_at: number }>`
-    SELECT t.product, t.published_at FROM ${matching}
-      AND ${older(sql, cursor, { time: "t.published_at", id: "t.product" })}
-    ORDER BY ${sql.literal(isShort ? "+" : "")}t.published_at DESC, t.product DESC
+  const found = yield* sql<{ product: string; place: number }>`
+    SELECT t.product, t.place FROM ${matching}
+      AND ${older(sql, cursor, { time: "t.place", id: "t.product" })}
+    ORDER BY ${sql.literal(isShort ? "+" : "")}t.place DESC, t.product DESC
     LIMIT ${limit + 1} OFFSET ${skip}`;
-  const { items, nextCursor } = pageOf(
-    found,
-    ({ published_at: time, product }) => [time, product],
-    limit,
-  );
+  const { items, nextCursor } = pageOf(found, ({ place, product }) => [place, product], limit);
   return { ids: items.map(({ product }) => product), nextCursor, total: counted?.total ?? null };
 });
