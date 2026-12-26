@@ -28,6 +28,7 @@ import { RecordsOf } from "../records/related.tsx";
 import { editable, isSetBySite, useRecordForm } from "../records/use-record-form.ts";
 import { saveOver } from "../saving/merge.ts";
 import { useCan } from "../shell/me.ts";
+import { usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
 import { useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
@@ -47,15 +48,15 @@ import { words } from "./words.ts";
 
 /** Leads back to the list as somebody left it. */
 function useBack() {
-  const { title } = useWords(words);
+  const { people } = usePageNames();
   return {
-    label: title,
+    label: people,
     link: <Link to="/people" search={wayOf("accounts")?.address ?? {}} />,
   };
 }
 
 export function PersonPage() {
-  const { title } = useWords(words);
+  const { people } = usePageNames();
   const back = useBack();
   const { id } = getRouteApi("/studio/people/$id").useParams();
   const { accounts } = useSite();
@@ -64,7 +65,7 @@ export function PersonPage() {
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
   if (query.data) return <OnePerson key={id} person={query.data} accounts={accounts} />;
   return (
-    <Page title={title} back={back}>
+    <Page title={people} back={back}>
       <Loaded from={query}>{() => null}</Loaded>
     </Page>
   );
@@ -109,6 +110,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
     },
   });
 
+  const names = usePageNames();
   const { invite, block, remove, held } = useActions(person);
   const hasPaid = useHasMoney({ accountId: id });
   const [isReaddressing, setIsReaddressing] = useState(false);
@@ -155,7 +157,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
           {joinedAt === null && invitedAt !== null && (
             <span>{text.invitedOn(momentInside(invitedAt))}</span>
           )}
-          {hasPaid && <TextLink link={<Anchor href="#money" />}>{text.payments}</TextLink>}
+          {hasPaid && <TextLink link={<Anchor href="#money" />}>{names.payments}</TextLink>}
           {email && <TextLink link={<Anchor href={`mailto:${email}`} />}>{email}</TextLink>}
           {phone && (
             <TextLink link={<Anchor href={`tel:${phone.replaceAll(/[^\d+]/gu, "")}`} />}>

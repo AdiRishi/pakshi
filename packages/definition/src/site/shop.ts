@@ -35,7 +35,7 @@ const productFields = (currency: string): Fields => ({
         optional: true,
         label: "Price before the sale",
       },
-      sku: { kind: "text", optional: true, label: "Your own code for it" },
+      sku: { kind: "text", optional: true, label: "SKU" },
       image: { kind: "image", optional: true, label: "Picture" },
     },
   },
@@ -63,14 +63,19 @@ export const productNames: ReadonlySet<string> = new Set([
 export const shopCollections = (
   { path, fields }: NonNullable<SiteDefinition["shop"]>,
   currency: string,
+  names: NonNullable<SiteDefinition["studio"]>["names"] = {},
 ): SiteDefinition["collections"] => ({
   [productsCollection]: {
     made: "content",
-    label: "Products",
+    label: names.products ?? "Products",
     ...(path !== undefined && { path }),
     fields: { ...productFields(currency), ...fields },
   },
-  [categoriesCollection]: { made: "content", label: "Categories", fields: { title, slug } },
+  [categoriesCollection]: {
+    made: "content",
+    label: names.categories ?? "Categories",
+    fields: { title, slug },
+  },
 });
 
 export const isOfShop = (collection: string) =>

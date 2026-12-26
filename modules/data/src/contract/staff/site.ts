@@ -3,6 +3,7 @@ import {
   JoinSchema,
   PermissionSchema,
   RecordsViewSchema,
+  StudioMenuEntry,
 } from "@repo/definition/schema";
 import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
@@ -134,6 +135,10 @@ export const studio = contract("studio", {
           }),
         ),
         tiles: Schema.Array(Schema.Struct({ name: Schema.String, label: Schema.String })),
+        /** What this business calls the pages of Studio, for those that it names. */
+        names: Schema.Record(Schema.String, Schema.String),
+        /** The menu as the site has it, with what this person may see. `null` for Studio's own. */
+        menu: Schema.NullOr(Schema.Array(StudioMenuEntry)),
       }),
       who: { staff: { can: "any staff" } },
       reads: true,

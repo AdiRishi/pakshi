@@ -11,6 +11,7 @@ export {
   RecordsViewSchema,
   SiteDefinitionSchema,
   SiteTextsSchema,
+  StudioMenuEntry,
 } from "./site/site-schema.ts";
 export { describeIssue, strictly } from "./strictly.ts";
 export { StaffMoney, WireDate, WireImage, WireMoney, WireText } from "./wire/wire-schema.ts";

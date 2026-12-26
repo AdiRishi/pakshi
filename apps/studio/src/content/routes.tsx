@@ -26,12 +26,12 @@ const root = createRoute({
         icon: made === "single" ? PanelTop : FileText,
         link: { to: "/content/$collection", params: { collection: name } },
       })),
-    beginnings: ({ site, names }) =>
+    beginnings: ({ site, newOne }) =>
       site.collections
         .filter(({ made, can }) => made === "content" && can.create)
         .map(({ name, label }) => ({
           id: `in ${name}`,
-          label: names.newIn(label),
+          label: newOne({ name, label }),
           icon: Plus,
           link: () => ({
             to: "/content/$collection/$id",

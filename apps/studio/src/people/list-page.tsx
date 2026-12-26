@@ -28,6 +28,7 @@ import { useWhileHere } from "../lists/use-while-here.ts";
 import { keepWay } from "../lists/way.ts";
 import { mostAtOnce } from "../many/use-send.ts";
 import { useCan } from "../shell/me.ts";
+import { useNewOne, usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useSite, useSiteLanguageName } from "../shell/site.ts";
 import { nameOfPerson, peopleQuery } from "./data.ts";
@@ -104,6 +105,8 @@ function useFilters({ fields, filters }: Accounts): readonly Filter[] {
 function People({ accounts }: { accounts: Accounts }) {
   const text = useWords(words);
   const domains = domainsIn(accounts.join);
+  const names = usePageNames();
+  const newOne = useNewOne();
   const { moment } = useFormat();
   const clock = useClock();
   const navigate = useNavigate();
@@ -212,23 +215,23 @@ function People({ accounts }: { accounts: Accounts }) {
     whileHere(() => navigate({ to: "/people", search: toAddress(next), replace: true }));
   };
   const add: Action = {
-    label: text.new,
+    label: newOne("people"),
     icon: <Plus aria-hidden />,
     link: <Link to="/people/new" />,
   };
   const canEdit = can("people.edit");
   const many = useManyPeople({
-    collection: { name: "accounts", label: text.title },
+    collection: { name: "accounts", label: names.people },
     area: "people",
     asked,
     total: total ?? 0,
     seen: seen ?? "",
   });
   return (
-    <Page title={text.title} {...(canEdit && { mainAction: add })}>
+    <Page title={names.people} {...(canEdit && { mainAction: add })}>
       <LostFilters asked={search} known={wanted} />
       <DataTable
-        label={text.title}
+        label={names.people}
         rows={rows}
         total={total}
         title={{

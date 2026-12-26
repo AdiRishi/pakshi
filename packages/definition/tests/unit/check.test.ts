@@ -45,9 +45,9 @@ const bookings: CollectionDefinition = {
 
 it("finds nothing wrong with a site that works", () => {
   const suppliers: CollectionDefinition = { made: "records", fields: { url: text } };
-  expect(checkDefinition(siteOf({ classes, bookings, suppliers, "seats/rows": bookings }))).toEqual(
-    [],
-  );
+  const collections = { classes, bookings, suppliers, "seats/bookings": bookings };
+  const menu = [{ collection: "bookings" }, { collection: "seats/bookings" }, "media"] as const;
+  expect(checkDefinition(siteOf(collections, { studio: { menu } }))).toEqual([]);
 });
 
 const records = (fields: CollectionDefinition["fields"]): CollectionDefinition => ({
@@ -298,6 +298,19 @@ it.each<[string, SiteDefinition, string]>([
       b: records({ aId: { kind: "reference", to: "a", whenDeleted: "delete" } }),
     }),
     `a and b delete each other. Use whenDeleted: "refuse" or "clear" in one of them.`,
+  ],
+  [
+    "a page of Studio that the site doesn't have",
+    siteOf({ suppliers: records({ url: text }) }, { studio: { menu: ["media"] } }),
+    'studio.menu has "media", and this site has no content. Leave it out.',
+  ],
+  [
+    "a list that is twice in the menu of Studio",
+    siteOf(
+      { clubPlaces: records({ url: text }) },
+      { studio: { menu: [{ collection: "clubPlaces" }, { collection: "clubPlaces" }] } },
+    ),
+    'studio.menu has the collection "clubPlaces" twice. Remove one of them.',
   ],
   [
     "a font that isn't a file or a name",
