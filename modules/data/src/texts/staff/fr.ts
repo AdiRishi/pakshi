@@ -159,6 +159,8 @@ export const fr = translation<typeof en>()({
   "publish.dateToCome":
     "Cette date est à venir. Pour publier ce jour-là, choisissez « Publier plus tard ».",
   "publish.notOnline": "Ceci n'est pas en ligne, donc il n'a pas encore de date.",
+  "job.goneForm":
+    "Le site n’a plus de formulaire « {form} », donc personne n’a été informé de cette réponse.",
   "publish.timePassed": "Ce moment est passé. Choisissez-en un autre, ou publiez maintenant.",
   "questions.changed":
     "Quelqu'un d'autre a modifié les questions entre-temps. Ouvrez-les à nouveau.",

@@ -241,7 +241,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   fillShop(sql, account.files, 20, definition);
   // As the Runtime writes down the live release. The fake one has no table for it.
   sql
-    .prepare("INSERT INTO pakshi_releases VALUES (?, ?, 0, 0)")
+    .prepare("INSERT INTO pakshi_releases VALUES (?, ?, 0, 0, NULL)")
     .run(live, JSON.stringify(definition));
   const records = contentOf(sql);
   const earlier = "2026-12-25T09:00:00.000Z";

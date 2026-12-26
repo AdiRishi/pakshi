@@ -6,7 +6,7 @@ export { allBackupRules } from "./backup.ts";
 export { siteModule } from "./events.ts";
 export { findModule } from "./finding/find.ts";
 export { deliver } from "./jobs/deliver.ts";
-export { type Rooms, runTaken, takeJobs, type Taken } from "./jobs/run.ts";
+export { releaseOf, type Rooms, runTaken, takeJobs, type Taken } from "./jobs/run.ts";
 export { tick } from "./jobs/schedules.ts";
 export { jobMigrations, jobsModule } from "./jobs/tables.ts";
 export { limitsModule } from "./limits/tables.ts";
@@ -17,6 +17,8 @@ export {
   findRelease,
   nameRelease,
   releaseMigrations,
+  findNamedRelease,
+  rememberAsked,
   releasesModule,
 } from "./releases.ts";
 export { whenLiveOf } from "./when-live.ts";

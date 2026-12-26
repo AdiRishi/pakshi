@@ -428,6 +428,14 @@ it("only takes and deletes what is Pakshi's", async () => {
   expect([...account.buckets]).toEqual(["shop"]);
 });
 
+it("puts a site online under the name of one that was deleted", async () => {
+  const shop = openShop();
+  await shop.deploy(withSearch("one"));
+  await shop.destroy();
+  await shop.deploy(withSearch("two"));
+  expect(await shop.page()).toEqual(online("two", 1));
+});
+
 it("deletes a site whose webhook stays at the payment provider, and says so", async () => {
   const webhook = {
     provider: "Stripe",
@@ -461,3 +469,26 @@ it.each([{ applied: false }, { applied: true }])(
     }
   },
 );
+
+it("looks after a site whose owner uploads it with a tool of their own, and leaves the rest to that", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"));
+  // As `cf` uploads them: without Pakshi's tags, and with the binding of `npx pakshi runtime`.
+  for (const [name, worker] of shop.account.workers) {
+    const [live] = worker.versions;
+    if (!live) throw new Error(`${name} has no version.`);
+    shop.account.workers.set(name, { ...worker, tags: [] });
+    Object.assign(live, { annotations: { "workers/tag": "" } });
+    if (name === "shop-runtime")
+      Object.assign(live, {
+        bindings: [...live.bindings, { type: "plain_text", name: "FOLLOWS_SITE", text: "true" }],
+      });
+  }
+  expect((await shop.ownerLink("olga@shop.example")).url).toContain("/studio/new-password");
+  expect(await shop.status()).toMatchObject({ release: 1, unfinished: false });
+  const before = [...shop.account.workers.keys()];
+  await expect(shop.deploy(buildOf("two"))).rejects.toThrow("a tool of your own");
+  await expect(shop.setSecret("STRIPE_SECRET_KEY", "sk_1")).rejects.toThrow("a tool of your own");
+  await expect(shop.destroy()).rejects.toThrow("a tool of your own");
+  expect([...shop.account.workers.keys()]).toEqual(before);
+});

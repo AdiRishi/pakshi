@@ -1,11 +1,11 @@
 import { type Json } from "@repo/definition/wire";
-import { runTaken, takeJobs, type Taken, tick } from "@repo/kernel";
+import { releaseOf, runTaken, takeJobs, type Taken, tick } from "@repo/kernel";
 import { dispatcherOf, tellJob } from "@repo/module/host";
 import { Call, log, ModuleFailed, type SiteStorage, tellSoon } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 
-import { calling } from "./calling.ts";
+import { calling, Host } from "./calling.ts";
 import { modules, whenLive } from "./modules.ts";
 
 const jobs = dispatcherOf(
@@ -43,15 +43,18 @@ export const startSchedules = calling(
   }),
 ).pipe(Effect.catchTag("Refusal", () => Effect.void));
 
-/** One attempt of a job, for the live release. */
+/** One attempt of a job, for the live release or for a newer one that saved it. */
 export const runJob = (job: Taken) =>
-  calling(
-    { actor: "business", run: job.id },
-    Effect.flatMap(runTaken(job, run), (isGivenUp) =>
-      // If the email itself fails, the nightly job tries it again.
-      isGivenUp && job.name !== tellJob._tag ? tellSoon : Effect.void,
+  releaseOf(job).pipe(
+    Effect.flatMap((release) =>
+      calling(
+        { actor: "business", run: job.id },
+        Effect.flatMap(runTaken(job, run), (isGivenUp) =>
+          // If the email itself fails, the nightly job tries it again.
+          isGivenUp && job.name !== tellJob._tag ? tellSoon : Effect.void,
+        ),
+      ).pipe(Effect.updateService(Host, (host) => ({ ...host, release }))),
     ),
-  ).pipe(
     // The table still has it as running, so it comes due again by itself.
     Effect.catchCause((cause) => log.error("A job could not run", cause)),
   );

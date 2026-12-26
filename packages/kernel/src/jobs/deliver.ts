@@ -27,6 +27,9 @@ export interface Delivery {
   readonly dead?: "cut_off" | "locked";
   /** Of its row, which can have been saved again meanwhile. Only a test has none. */
   readonly revision?: string;
+  /** Which release saved it and when, for whoever starts it again. */
+  readonly release?: number | null;
+  readonly savedAt?: number | null;
 }
 
 /** An error can know what to tell staff, also one that may pass. */
@@ -64,7 +67,7 @@ const requestOf = Effect.fnUntraced(function* ({ message, attempts }: Delivery) 
  */
 export const deliver = Effect.fn("deliver")(
   function* <Services>(
-    { message, attempts, dead, revision }: Delivery,
+    { message, attempts, dead, revision, release = null, savedAt = null }: Delivery,
     run: (name: string, payload: Json) => Effect.Effect<unknown, Refusal, Services | Call>,
   ) {
     const { sql } = yield* Database;
@@ -81,21 +84,22 @@ export const deliver = Effect.fn("deliver")(
       const now = yield* Clock.currentTimeMillis;
       // A job with a key can be saved again with newer data, so only a first attempt replaces it.
       const isNew = Number(attempts === 1);
-      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at)
-        VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, ${status}, ${attempts}, ${error}, ${says}, ${request}, ${now})
+      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at, release, saved_at)
+        VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, ${status}, ${attempts}, ${error}, ${says}, ${request}, ${now}, ${release}, ${savedAt})
         ON CONFLICT (id) DO UPDATE SET status = excluded.status, attempts = excluded.attempts,
           error = iif(${isNew} OR NOT is_forgotten, excluded.error, ''),
           says = iif(${isNew} OR NOT is_forgotten, excluded.says, NULL),
           request = excluded.request, failed_at = excluded.failed_at,
           payload = iif(${isNew}, excluded.payload, payload),
+          release = excluded.release, saved_at = excluded.saved_at,
           can_run_again = min(excluded.can_run_again, iif(${isNew}, 1, can_run_again)),
           is_forgotten = iif(${isNew}, 0, is_forgotten)`;
     });
     if (dead) {
-      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at)
+      yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at, release, saved_at)
         VALUES (${id}, ${name}, ${kept}, ${canRunAgain(shown)}, 'failed', ${attempts},
           ${deadBecause[dead].error}, ${JSON.stringify(deadBecause[dead].says)}, ${request},
-          ${yield* Clock.currentTimeMillis})
+          ${yield* Clock.currentTimeMillis}, ${release}, ${savedAt})
         ON CONFLICT (id) DO UPDATE SET status = excluded.status, failed_at = excluded.failed_at`;
       yield* note({ outcome: "given_up" });
       return true;

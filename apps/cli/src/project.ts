@@ -32,11 +32,23 @@ export class ProjectIncomplete extends Schema.TaggedError<
   }
 }
 
+const Origin = Schema.String.check(
+  Schema.makeFilter(
+    (address) =>
+      (URL.parse(address)?.protocol === "https:" && URL.parse(address)?.origin === address) ||
+      "Write a whole address without a path, such as https://shop.example",
+  ),
+);
 const OwnSite = Schema.Struct({
   account: AccountId,
   name: SiteName,
   /** Where most of them are. Without it, the database is made near whoever deploys first. */
   visitors: Schema.optionalKey(Schema.Literals(placeNames)),
+  /** Its owner deploys it with a tool of their own. `npx pakshi runtime` writes this. */
+  ownTool: Schema.optionalKey(Schema.Literal(true)),
+  /** Of such a site, if they aren't under workers.dev. */
+  address: Schema.optionalKey(Origin),
+  studio: Schema.optionalKey(Origin),
 });
 /** A site in its owner's Cloudflare account. */
 export type OwnSite = typeof OwnSite.Type;
@@ -119,6 +131,12 @@ const askForCloudProject = Effect.gen(function* () {
   return { cloud: name };
 });
 
+export const saveProject = Effect.fnUntraced(function* (project: Project) {
+  const fs = yield* FileSystem.FileSystem;
+  yield* fs.writeFileString(file, `${JSON.stringify(project, null, 2)}\n`);
+  yield* Console.error(`Saved in ${file}. Commit it, so that others deploy the same site.`);
+});
+
 /** Asks where the site goes, and keeps the answer in the project. */
 const askForProject = Effect.fnUntraced(function* (packageName: string) {
   const isOnCloud = (yield* canAsk)
@@ -135,9 +153,7 @@ const askForProject = Effect.fnUntraced(function* (packageName: string) {
   const project: Project = isOnCloud
     ? yield* askForCloudProject
     : yield* askForOwnSite(packageName);
-  const fs = yield* FileSystem.FileSystem;
-  yield* fs.writeFileString(file, `${JSON.stringify(project, null, 2)}\n`);
-  yield* Console.error(`Saved in ${file}. Commit it, so that others deploy the same site.`);
+  yield* saveProject(project);
   return project;
 });
 

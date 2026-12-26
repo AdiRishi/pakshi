@@ -1,3 +1,4 @@
+import { workflowClass } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
 import type { AssetWithBytes } from "./build/files.ts";
@@ -187,8 +188,6 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   return { client, release, goBack };
 });
 
-/** The class that Vite adds to the site's Worker for all of its workflows. */
-const workflowClass = "Workflows";
 const connectWorkflows = ({ found: { names }, createWorkflow: isMissing }: Plan) =>
   isMissing ? createWorkflow(names.workflows, names.site, workflowClass) : Effect.void;
 
