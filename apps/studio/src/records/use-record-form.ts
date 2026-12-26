@@ -5,7 +5,7 @@ import { useForm, type Mistakes, type Refused } from "@repo/ui";
 import { useEffect, useRef, useState } from "react";
 
 import { byPath, type Problem } from "../fields/editing.ts";
-import type { Values } from "../fields/values.ts";
+import { isNeeded, type Values } from "../fields/values.ts";
 
 type ValuesForm = ReturnType<typeof useForm<Record<string, Json>>>;
 
@@ -28,11 +28,6 @@ export const editable = (fields: Fields): Fields =>
 /** What the form of something new starts with. */
 export const startsOf = (fields: Fields): Values =>
   Object.fromEntries(Object.entries(fields).map(([name, field]) => [name, startOf(field)]));
-
-const isNeeded = (field: Fields[string]) =>
-  !("optional" in field && field.optional) &&
-  !["boolean", "list", "blocks"].includes(field.kind) &&
-  !("many" in field && field.many);
 
 interface Options {
   fields: Fields;

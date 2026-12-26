@@ -1,7 +1,16 @@
-import { Popover } from "@base-ui/react/popover";
-import { Toolbar } from "@base-ui/react/toolbar";
 import { blockLabelOf } from "@repo/definition";
 import { type Json } from "@repo/definition/wire";
+import {
+  ActionMenu,
+  Button,
+  FormDialog,
+  GroupField,
+  TextField,
+  Tool,
+  Tools,
+  ToolSeparator,
+  useForm,
+} from "@repo/ui";
 import { mergeAttributes, Node } from "@tiptap/core";
 import {
   EditorContent,
@@ -32,21 +41,18 @@ import {
   Redo2,
   Trash2,
   Undo2,
-  type LucideIcon,
 } from "lucide-react";
-import { createContext, use, useEffect, useMemo, useRef, useState, type SubmitEvent } from "react";
+import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 
-import { Button, IconButton } from "../components/button.tsx";
-import { TextField } from "../components/field.tsx";
-import { Menu, MenuItem, popupClass } from "../components/menu.tsx";
+import { useWords } from "../i18n/words.ts";
 import { applyChange } from "./change.ts";
-import { FieldList, useFrame, type EditProps } from "./edit.tsx";
+import { FieldList, useOwn, type EditProps } from "./edit.tsx";
 import { useEditing, useProblem } from "./editing.ts";
 import { changeImage, Picture } from "./files.tsx";
-import { Group } from "./group.tsx";
 import { completeAddress, isSafeAddress } from "./links.ts";
 import { readImage, readObject, readRichText, readText, startingValues } from "./values.ts";
+import { words } from "./words.ts";
 
 /** Parts that somebody has just inserted, by their ID. They go on writing in there. */
 const fresh = new Set<string>();
@@ -131,45 +137,41 @@ const contentOf = (document: Json): JSONContent =>
   };
 
 export function RichTextField(props: EditProps<"richText">) {
-  const frame = useFrame(props);
+  const own = useOwn(props);
   const { field, path } = props;
   const text = useMemo(() => ({ field, path }), [field, path]);
   return (
-    <Group {...frame}>
-      {(labelId) => (
-        <Text value={text}>
-          <RichTextEditor {...props} labelId={labelId} isWrong={frame.error !== undefined} />
-        </Text>
-      )}
-    </Group>
+    <GroupField {...own}>
+      <Text value={text}>
+        <RichTextEditor {...props} label={own.label} isWrong={own.error !== undefined} />
+      </Text>
+    </GroupField>
   );
 }
 
 interface EditorProps extends EditProps<"richText"> {
-  labelId: string;
+  label: string;
   isWrong: boolean;
 }
 
-function RichTextEditor({ field, value, onChange, labelId, isWrong }: EditorProps) {
-  const { language, readOnly } = useEditing();
+function RichTextEditor({ field, value, onChange, label, isWrong }: EditorProps) {
+  const { language } = useEditing();
   const document = readRichText(value)?.document ?? null;
   const shown = useRef<Json>(document);
   const editor = useEditor({
     extensions,
     content: contentOf(document),
-    editable: !readOnly,
     // The page's own styles cover this, and the Runtime's rules for pages refuse others.
     injectCSS: false,
     editorProps: {
       attributes: {
         role: "textbox",
         "aria-multiline": "true",
-        "aria-labelledby": labelId,
-        "aria-readonly": String(readOnly),
+        "aria-label": label,
         "aria-invalid": String(isWrong),
         lang: language,
         dir: "auto",
-        class: "rich-text min-h-40 px-4 py-3.5 text-base outline-none",
+        class: "rich-text min-h-32 px-3 py-2.5 outline-none",
       },
     },
     onUpdate: ({ editor: current }) => {
@@ -192,57 +194,26 @@ function RichTextEditor({ field, value, onChange, labelId, isWrong }: EditorProp
   return (
     <div
       className={clsx(
-        "bg-raised rounded-lg ring-inset transition-shadow",
-        isWrong
-          ? "ring-danger ring-2"
-          : "ring-control has-[.rich-text:focus]:ring-accent ring-1 has-[.rich-text:focus]:ring-2",
+        "border has-[.rich-text:focus]:outline-ring has-[.rich-text:focus]:outline-4",
+        isWrong ? "border-destructive" : "border-control",
       )}
     >
-      {!readOnly && <Tools editor={editor} field={field} />}
+      <TextTools editor={editor} field={field} />
       <EditorContent editor={editor} />
     </div>
   );
 }
 
-const toolLook =
-  "text-muted-foreground hover:bg-wash hover:text-ink aria-pressed:bg-accent-wash aria-pressed:text-accent data-popup-open:bg-wash rounded-md transition-colors duration-150 data-disabled:opacity-40 [&_svg]:size-4.5";
-const toolClass = `${toolLook} grid size-10 place-items-center lg:size-8`;
-
-/** A press on a button leaves the cursor in the text. */
-const keepWriting = (event: { preventDefault: () => void }) => event.preventDefault();
-
-interface ToolProps {
-  icon: LucideIcon;
-  label: string;
-  pressed?: boolean;
-  disabled?: boolean;
-  onClick: () => void;
-}
-
-const Tool = ({ icon: Icon, label, pressed, disabled = false, onClick }: ToolProps) => (
-  <Toolbar.Button
-    aria-label={label}
-    aria-pressed={pressed}
-    title={label}
-    disabled={disabled}
-    onMouseDown={keepWriting}
-    onClick={onClick}
-    className={toolClass}
-  >
-    <Icon aria-hidden />
-  </Toolbar.Button>
-);
-
-const Divider = () => <Toolbar.Separator className="bg-line mx-1 my-2 w-px" />;
-
-function Tools({ editor, field }: { editor: Editor; field: RichTextDefinition }) {
+function TextTools({ editor, field }: { editor: Editor; field: RichTextDefinition }) {
   const parts = Object.keys(field.blocks ?? {});
   const { t } = useTranslation();
+  const [isLinking, setIsLinking] = useState(false);
   const active = useEditorState({
     editor,
     selector: ({ editor: current }) => ({
       bold: current.isActive("bold"),
       italic: current.isActive("italic"),
+      link: current.isActive("link"),
       heading: current.isActive("heading", { level: 2 }),
       subheading: current.isActive("heading", { level: 3 }),
       bullets: current.isActive("bulletList"),
@@ -253,212 +224,164 @@ function Tools({ editor, field }: { editor: Editor; field: RichTextDefinition })
     }),
   });
   const run = () => editor.chain().focus();
+  /** After what is selected, because nobody means to lose that. */
   const insert = (type: string, attrs: Record<string, Json>) =>
-    run().insertContent({ type, attrs }).run();
+    editor.chain().setTextSelection(editor.state.selection.to).insertContent({ type, attrs }).run();
 
   return (
-    <Toolbar.Root
-      aria-label={t("text.tools")}
-      className="border-line bg-raised sticky top-[var(--bar-height,0px)] z-10 m-0.5 mb-0 flex flex-wrap gap-0.5 rounded-t-[7px] border-b p-1"
-    >
-      <Tool
-        icon={Bold}
-        label={t("text.bold")}
-        pressed={active.bold}
-        onClick={() => run().toggleBold().run()}
-      />
-      <Tool
-        icon={Italic}
-        label={t("text.italic")}
-        pressed={active.italic}
-        onClick={() => run().toggleItalic().run()}
-      />
-      <LinkTool editor={editor} />
-      <Divider />
-      <Tool
-        icon={Heading2}
-        label={t("text.heading")}
-        pressed={active.heading}
-        onClick={() => run().toggleHeading({ level: 2 }).run()}
-      />
-      <Tool
-        icon={Heading3}
-        label={t("text.subheading")}
-        pressed={active.subheading}
-        onClick={() => run().toggleHeading({ level: 3 }).run()}
-      />
-      <Tool
-        icon={List}
-        label={t("text.bullets")}
-        pressed={active.bullets}
-        onClick={() => run().toggleBulletList().run()}
-      />
-      <Tool
-        icon={ListOrdered}
-        label={t("text.numbers")}
-        pressed={active.numbers}
-        onClick={() => run().toggleOrderedList().run()}
-      />
-      <Tool
-        icon={Quote}
-        label={t("text.quote")}
-        pressed={active.quote}
-        onClick={() => run().toggleBlockquote().run()}
-      />
-      <Tool icon={Minus} label={t("text.rule")} onClick={() => run().setHorizontalRule().run()} />
-      <Divider />
-      <Tool
-        icon={ImagePlus}
-        label={t("text.picture")}
-        onClick={() => insert("image", { image: null })}
-      />
-      {parts.length > 0 && (
-        <Menu
-          finalFocus={false}
-          trigger={
-            <Toolbar.Button className={`${toolLook} flex h-10 items-center gap-1.5 px-2.5 lg:h-8`}>
-              <Plus aria-hidden />
-              {t("text.part")}
-            </Toolbar.Button>
-          }
-        >
-          {parts.map((name) => (
-            <MenuItem
-              key={name}
-              onClick={() => {
-                const id = crypto.randomUUID();
-                fresh.add(id);
-                editor.commands.insertContent({
-                  type: sitePart,
-                  attrs: { id, block: name, values: startingValues(field.blocks?.[name] ?? {}) },
-                });
-              }}
-            >
-              {blockLabelOf(field, name)}
-            </MenuItem>
-          ))}
-        </Menu>
+    <>
+      <Tools label={t("text.tools")}>
+        <Tool
+          icon={<Bold aria-hidden />}
+          label={t("text.bold")}
+          isPressed={active.bold}
+          onAction={() => run().toggleBold().run()}
+        />
+        <Tool
+          icon={<Italic aria-hidden />}
+          label={t("text.italic")}
+          isPressed={active.italic}
+          onAction={() => run().toggleItalic().run()}
+        />
+        <Tool
+          icon={<Link2 aria-hidden />}
+          label={t("text.link")}
+          isPressed={active.link}
+          onAction={() => setIsLinking(true)}
+        />
+        <ToolSeparator />
+        <Tool
+          icon={<Heading2 aria-hidden />}
+          label={t("text.heading")}
+          isPressed={active.heading}
+          onAction={() => run().toggleHeading({ level: 2 }).run()}
+        />
+        <Tool
+          icon={<Heading3 aria-hidden />}
+          label={t("text.subheading")}
+          isPressed={active.subheading}
+          onAction={() => run().toggleHeading({ level: 3 }).run()}
+        />
+        <Tool
+          icon={<List aria-hidden />}
+          label={t("text.bullets")}
+          isPressed={active.bullets}
+          onAction={() => run().toggleBulletList().run()}
+        />
+        <Tool
+          icon={<ListOrdered aria-hidden />}
+          label={t("text.numbers")}
+          isPressed={active.numbers}
+          onAction={() => run().toggleOrderedList().run()}
+        />
+        <Tool
+          icon={<Quote aria-hidden />}
+          label={t("text.quote")}
+          isPressed={active.quote}
+          onAction={() => run().toggleBlockquote().run()}
+        />
+        <Tool
+          icon={<Minus aria-hidden />}
+          label={t("text.rule")}
+          onAction={() => run().setHorizontalRule().run()}
+        />
+        <ToolSeparator />
+        <Tool
+          icon={<ImagePlus aria-hidden />}
+          label={t("text.picture")}
+          onAction={() => insert("image", { image: null })}
+        />
+        {parts.length > 0 && (
+          <ActionMenu
+            variant="quiet"
+            label={t("text.part")}
+            groups={[
+              parts.map((name) => ({
+                label: blockLabelOf(field, name),
+                onAction: () => {
+                  const id = crypto.randomUUID();
+                  fresh.add(id);
+                  insert(sitePart, {
+                    id,
+                    block: name,
+                    values: startingValues(field.blocks?.[name] ?? {}),
+                  });
+                },
+              })),
+            ]}
+          >
+            <Plus aria-hidden />
+            <span>{t("text.part")}</span>
+          </ActionMenu>
+        )}
+        <span className="flex-1" />
+        <Tool
+          icon={<Undo2 aria-hidden />}
+          label={t("common.undo")}
+          isDisabled={!active.canUndo}
+          onAction={() => run().undo().run()}
+        />
+        <Tool
+          icon={<Redo2 aria-hidden />}
+          label={t("text.redo")}
+          isDisabled={!active.canRedo}
+          onAction={() => run().redo().run()}
+        />
+      </Tools>
+      {isLinking && (
+        <LinkDialog editor={editor} isLink={active.link} onClose={() => setIsLinking(false)} />
       )}
-      <span className="flex-1" />
-      <Tool
-        icon={Undo2}
-        label={t("common.undo")}
-        disabled={!active.canUndo}
-        onClick={() => run().undo().run()}
-      />
-      <Tool
-        icon={Redo2}
-        label={t("text.redo")}
-        disabled={!active.canRedo}
-        onClick={() => run().redo().run()}
-      />
-    </Toolbar.Root>
+    </>
   );
 }
 
-function LinkTool({ editor }: { editor: Editor }) {
+interface LinkDialogProps {
+  editor: Editor;
+  /** Whether the cursor is in a link, which then changes. */
+  isLink: boolean;
+  onClose: () => void;
+}
+
+function LinkDialog({ editor, isLink, onClose }: LinkDialogProps) {
   const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
-  const [isWrong, setIsWrong] = useState(false);
-  const isLink = useEditorState({
-    editor,
-    selector: ({ editor: current }) => current.isActive("link"),
+  const form = useForm({
+    saved: { address: readText(editor.getAttributes("link").href) ?? "" },
+    required: ["address"],
+    check: ({ address }) => ({
+      address: completeAddress(address) ? undefined : t("text.linkWrong"),
+    }),
+    save: async ({ address }) => {
+      const href = completeAddress(address) ?? "";
+      if (editor.state.selection.empty && !isLink) {
+        const marks = [{ type: "link", attrs: { href } }];
+        editor.commands.insertContent({ type: "text", text: address.trim(), marks });
+      } else editor.chain().extendMarkRange("link").setLink({ href }).run();
+      onClose();
+    },
   });
-
-  function apply(event: SubmitEvent) {
-    // The events of a popover still reach the page around it.
-    event.preventDefault();
-    event.stopPropagation();
-    const href = completeAddress(text);
-    if (!href) {
-      setIsWrong(true);
-      return;
-    }
-    if (editor.state.selection.empty && !isLink)
-      editor
-        .chain()
-        .focus()
-        .insertContent({
-          type: "text",
-          text: text.trim(),
-          marks: [{ type: "link", attrs: { href } }],
-        })
-        .run();
-    else editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
-    setOpen(false);
-  }
-
   return (
-    <Popover.Root
-      open={open}
-      onOpenChange={(next, { reason }) => {
-        if (next) {
-          setText(readText(editor.getAttributes("link").href) ?? "");
-          setIsWrong(false);
-        }
-        setOpen(next);
-        if (reason === "escape-key") editor.commands.focus();
+    <FormDialog
+      isOpen
+      onOpenChange={(isOpen) => {
+        if (!isOpen) onClose();
       }}
+      form={form}
+      title={t("text.link")}
+      submit={t("text.setLink")}
     >
-      <Toolbar.Button
-        render={<Popover.Trigger />}
-        aria-label={t("text.link")}
-        aria-pressed={isLink}
-        title={t("text.link")}
-        className={toolClass}
-      >
-        <Link2 aria-hidden />
-      </Toolbar.Button>
-      <Popover.Portal>
-        <Popover.Positioner
-          align="start"
-          sideOffset={6}
-          collisionPadding={8}
-          className="z-50 outline-none"
-        >
-          <Popover.Popup
-            aria-label={t("text.link")}
-            // Applying a link focuses the text at once, and the popup must not take that back.
-            finalFocus={false}
-            className={`${popupClass} w-80 max-w-(--available-width) p-4`}
-          >
-            <form noValidate onSubmit={apply} className="grid gap-4">
-              <TextField
-                label={t("text.linkTo")}
-                error={isWrong ? t("text.linkWrong") : undefined}
-                inputMode="url"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder="https://"
-                value={text}
-                onChange={({ target }) => {
-                  setText(target.value);
-                  setIsWrong(false);
-                }}
-              />
-              <div className="flex justify-end gap-2">
-                {isLink && (
-                  <Button
-                    variant="quiet"
-                    onClick={() => {
-                      editor.chain().focus().extendMarkRange("link").unsetLink().run();
-                      setOpen(false);
-                    }}
-                  >
-                    {t("text.unlink")}
-                  </Button>
-                )}
-                <Button type="submit" variant="primary">
-                  {t("text.setLink")}
-                </Button>
-              </div>
-            </form>
-          </Popover.Popup>
-        </Popover.Positioner>
-      </Popover.Portal>
-    </Popover.Root>
+      <TextField {...form.field("address")} label={t("text.linkTo")} placeholder="https://" />
+      {isLink && (
+        <div>
+          <Button
+            label={t("text.unlink")}
+            onAction={() => {
+              editor.chain().extendMarkRange("link").unsetLink().run();
+              onClose();
+            }}
+          />
+        </div>
+      )}
+    </FormDialog>
   );
 }
 
@@ -470,10 +393,10 @@ function PartFrame({
 }: {
   title: string;
   view: NodeViewProps;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const { readOnly } = useEditing();
+  const { removeOne } = useWords(words);
   const { editor, getPos, node, deleteNode } = view;
 
   function move(by: -1 | 1) {
@@ -490,25 +413,35 @@ function PartFrame({
   return (
     <NodeViewWrapper
       contentEditable={false}
-      className="bg-paper ring-line my-4 rounded-xl whitespace-normal ring-1"
+      className="border-border my-3 border whitespace-normal"
     >
-      <div className="flex items-center gap-1 pt-1 pr-1 pl-4">
-        <p className="flex-1 font-medium">{title}</p>
-        {!readOnly && (
-          <>
-            <IconButton label={t("text.up", { part: title })} onClick={() => move(-1)}>
-              <ArrowUp aria-hidden />
-            </IconButton>
-            <IconButton label={t("text.down", { part: title })} onClick={() => move(1)}>
-              <ArrowDown aria-hidden />
-            </IconButton>
-            <IconButton label={t("fields.takeOut", { item: title })} onClick={() => deleteNode()}>
-              <Trash2 aria-hidden />
-            </IconButton>
-          </>
-        )}
+      <div className="flex items-center gap-1 ps-3">
+        <p className="flex-1 font-semibold">{title}</p>
+        <Button
+          variant="quiet"
+          isIconOnly
+          label={t("text.up", { part: title })}
+          icon={<ArrowUp aria-hidden />}
+          onAction={() => move(-1)}
+        />
+        <Button
+          variant="quiet"
+          isIconOnly
+          label={t("text.down", { part: title })}
+          icon={<ArrowDown aria-hidden />}
+          onAction={() => move(1)}
+        />
+        <Button
+          variant="quiet"
+          isIconOnly
+          label={removeOne(title)}
+          icon={<Trash2 aria-hidden />}
+          onAction={() => {
+            deleteNode();
+          }}
+        />
       </div>
-      <div className="px-4 pt-2 pb-4">{children}</div>
+      <div className="px-3 pt-1 pb-3">{children}</div>
     </NodeViewWrapper>
   );
 }
@@ -546,7 +479,7 @@ function PictureView(view: NodeViewProps) {
           readOnly={readOnly}
           onChange={(change) => changeAttribute(view, "image", changeImage(change))}
         />
-        {error !== undefined && <p className="text-danger mt-1.5 text-sm">{error}</p>}
+        {error !== undefined && <p className="text-destructive mt-1.5 text-xs">{error}</p>}
       </div>
     </PartFrame>
   );

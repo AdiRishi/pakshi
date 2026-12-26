@@ -173,19 +173,7 @@ export function Reference({
   if (title === undefined) return <span className="text-muted-foreground">{t("fields.gone")}</span>;
   const text = title || t("common.untitled");
   if (!known) return <span>{text}</span>;
-  return (
-    <TextLink
-      link={
-        known.made === "content" || known.made === "single" ? (
-          <Link to="/content/$collection/$id" params={{ collection, id }} />
-        ) : (
-          <Link {...linkToRecord(known, id)} />
-        )
-      }
-    >
-      {text}
-    </TextLink>
-  );
+  return <TextLink link={<Link {...linkToRecord(known, id)} />}>{text}</TextLink>;
 }
 
 export function ShowAll({
