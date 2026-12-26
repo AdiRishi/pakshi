@@ -7,7 +7,6 @@ import {
   type Permission,
   permissionOn,
   opensPage,
-  permissionToSee,
   shopCurrency,
   type StudioMenuEntry,
   type StudioMenuItem,
@@ -123,14 +122,13 @@ export const openStudio = Effect.fn("studio.open")(function* () {
             filters: Object.entries(accounts.fields).flatMap(([field, one]) =>
               isComparable(one) && (seesAmounts(call) || !holdsMoney(one)) ? [field] : [],
             ),
-            opens: [...all.values()]
+            opens: theirs
               .filter(
                 (one) => !["single", "form"].includes(one.definition.made) && !isOfShop(one.name),
               )
               .map(({ name: collection, definition }) => ({
                 collection,
                 label: labelOf(collection, definition),
-                canGive: has(permissionToSee(release.definition, collection)),
               })),
           }
         : null,

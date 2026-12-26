@@ -5,6 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 
+import { checkRecord, rowOf } from "../checks/records.ts";
 import type { DataInput, Row } from "../contract/index.ts";
 import { emit } from "../emit.ts";
 import { notifyAbout } from "../forms/notify.ts";
@@ -18,7 +19,6 @@ import type { NewRecord, Target } from "./changes.ts";
 import { partsFor } from "./parts-for.ts";
 import { carryOut } from "./parts.ts";
 import { readChange } from "./read-change.ts";
-import { divide } from "./saving.ts";
 import { targeted } from "./steps.ts";
 
 /** A change needs up to nine statements, and nobody else gets an answer meanwhile. */
@@ -31,6 +31,11 @@ const mostAtOnce = 100;
 export const write = Effect.fnUntraced(function* (
   { changes, events: own = [], withPrivate = false }: DataInput<"data.write">,
   also: Effect.Effect<unknown, Refusal | SqlError> = Effect.void,
+  /**
+   * Asks the rule of the site first, in the language of whoever writes. The site's own code isn't
+   * asked about what it writes itself.
+   */
+  { checkIn }: { readonly checkIn?: string } = {},
 ) {
   if (changes.length + own.length > mostAtOnce)
     return yield* new Refusal({
@@ -45,6 +50,8 @@ export const write = Effect.fnUntraced(function* (
     ),
   );
 
+  if (checkIn !== undefined)
+    for (const { change, collection } of ready) yield* checkRecord(collection, change, checkIn);
   const now = yield* Clock.currentTimeMillis;
   const parts = yield* partsFor(
     collections,
@@ -119,17 +126,10 @@ const submitted = Effect.fnUntraced(function* (
   record: NewRecord,
   now: number,
 ) {
-  const { columns, more } = divide(collection.fields.values(), record.values);
-  const row: SavedRow = {
-    ...Object.fromEntries(columns),
-    id: record.id,
-    version: record.version,
-    created_at: now,
-    updated_at: now,
-    account_id: record.accountId,
-    more: more ?? "{}",
-  };
-  const [shown] = yield* present(collection, [row], { withPrivate: true, whole: true });
+  const [shown] = yield* present(collection, [rowOf(collection, record, now)], {
+    withPrivate: true,
+    whole: true,
+  });
   const { extension, name } = ownerOf(collection.name);
   const events = yield* (yield* Events).save(
     "form.submitted",

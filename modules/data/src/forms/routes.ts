@@ -16,6 +16,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
+import { hadNoAnswer } from "../checks/ask-site.ts";
 import { onlyLooks } from "../previews/previews.ts";
 import { Collections } from "../schema/collections.ts";
 import { forVisitors } from "../texts/index.ts";
@@ -82,7 +83,12 @@ const receive = Effect.gen(function* () {
   return yield* submit(collection, questions, form.value, language.tag).pipe(
     Effect.andThen(thanksFor({ form: collection.name, language: language.tag })),
     Effect.flatMap((thanks) => sent(sender, collection.name, thanks)),
-    Effect.catchTag("Refusal", ({ problems = [], fields = [] }) => {
+    Effect.catchTag("Refusal", (refusal) => {
+      const { says, problems = [], fields = [] } = refusal;
+      if (hadNoAnswer(refusal)) return refuse(503, say("form.notNow"));
+      // The rule of the site has a sentence that belongs to no input.
+      if (says !== undefined && !problems.length && !fields.length)
+        return refuse(422, write(says, language));
       const errors = problems.length
         ? // A form has no lists, so the path of a value is the name of its input.
           [...Map.groupBy(problems, ({ path }) => path)].map(([field, all]) => ({

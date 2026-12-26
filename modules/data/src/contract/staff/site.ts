@@ -100,13 +100,11 @@ export const studio = contract("studio", {
             filters: Schema.Array(Schema.String),
             /** Somebody can have a membership, which ends when they are deleted. */
             hasMemberships: Schema.Boolean,
-            /** The collections that `access.give` can open something in. */
+            /** What `access.give` can open something in, of the collections that this person sees. */
             opens: Schema.Array(
               Schema.Struct({
                 collection: Schema.String,
                 label: Schema.String,
-                /** This person sees the collection, so they can give others access to it. */
-                canGive: Schema.Boolean,
               }),
             ),
           }),
