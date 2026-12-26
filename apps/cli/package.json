@@ -7,6 +7,11 @@
     "pakshi": "./dist/index.js"
   },
   "type": "module",
+  "imports": {
+    "#hosted": {
+      "default": "./dist/hosted.js"
+    }
+  },
   "exports": {
     "./vite": "./dist/vite.js"
   },
@@ -17,6 +22,7 @@
   },
   "scripts": {
     "compile": "build-package && cp node_modules/@repo/runtime-bundle/dist/worker.js dist/runtime-worker.js && cp node_modules/@repo/runtime-bundle/dist/texts.json dist/ && cp node_modules/@repo/local/dist/test-worker.js dist/ && cp -r node_modules/@repo/runtime-bundle/dist/studio-files dist/",
+    "prepack": "node scripts/pack-hosted.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p tests"
   },

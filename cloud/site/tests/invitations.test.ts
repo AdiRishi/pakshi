@@ -45,24 +45,28 @@ it("keeps somebody out who comes with another address of their mailbox, or after
     const { signedIn } = await visitor.run(() => openDoor());
     return { id: visitor.accountId ?? "", signedIn };
   };
-  const zoe = await comesIn("zoe@arishi.dev");
+  const zoe = await comesIn("zoe@pakshi-organization.example");
   expect(zoe.signedIn).toBe(true);
   await remove(zoe.id);
-  await expect(local.visitor({ email: "zoe+site@arishi.dev" })).rejects.toThrow("blocked");
+  await expect(local.visitor({ email: "zoe+site@pakshi-organization.example" })).rejects.toThrow(
+    "blocked",
+  );
 
   await ada.run(() =>
     site.system.data.removals.create({
       person: "erased",
       name: null,
-      addresses: [{ email: "yan@arishi.dev" }],
+      addresses: [{ email: "yan@pakshi-organization.example" }],
       accounts: [{ account: "erased" }],
       isEverywhere: false,
       by: "ada@acme.example",
       at: site.now(),
     }),
   );
-  expect(await comesIn("Yan+2@arishi.dev")).toMatchObject({ signedIn: false });
-  await expect(local.visitor({ email: "yan@arishi.dev" })).rejects.toThrow("blocked");
+  expect(await comesIn("Yan+2@pakshi-organization.example")).toMatchObject({ signedIn: false });
+  await expect(local.visitor({ email: "yan@pakshi-organization.example" })).rejects.toThrow(
+    "blocked",
+  );
 });
 
 it("removes an address whose owner has deleted their account", async () => {

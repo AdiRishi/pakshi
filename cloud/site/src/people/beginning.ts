@@ -1,4 +1,5 @@
-import { organization } from "../organization";
+import { organization } from "@repo/cloud-contract/organization";
+
 import { site } from "../site";
 import { invitePerson } from "./members";
 
