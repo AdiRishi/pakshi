@@ -62,11 +62,20 @@ declare module "@tanstack/react-router" {
   }
 }
 
-/** Everything that this person can open, in the order of the parts. */
-export function useMenuItems(): readonly MenuItem[] {
-  const { t } = useTranslation("start");
+/** Who opens Studio, and what the site has for them. */
+function usePageContext(): PageContext {
   const site = useSite();
   const can = useCan();
+  return useMemo(() => ({ site, can }), [site, can]);
+}
+
+/** Everything that this person can open, in the order of the parts. */
+export function useMenuItems(): readonly MenuItem[] {
+  return useItemsFor(usePageContext());
+}
+
+function useItemsFor({ site, can }: PageContext): readonly MenuItem[] {
+  const { t } = useTranslation("start");
   const { routesById } = useRouter();
   return useMemo(() => {
     const items = Object.values(routesById).flatMap(({ options: { staticData } }) =>
@@ -111,9 +120,12 @@ const mostLists = 3;
 export const linkTo = ({ link }: Pick<MenuItem, "link">) => link as LinkProps;
 
 /** The menu as a tree. An owner sees one line for the website, and an editor all of its pages. */
-export function useMenu(): readonly Place[] {
+export const useMenu = () => useMenuFor(usePageContext());
+
+/** The menu that somebody with other permissions gets. */
+export function useMenuFor(context: PageContext): readonly Place[] {
   const { t } = useTranslation("start");
-  const items = useMenuItems();
+  const items = useItemsFor(context);
   const router = useRouter();
   const { pathname } = useLocation();
   const { allProducts, daily, website, reports } = useWords(words);

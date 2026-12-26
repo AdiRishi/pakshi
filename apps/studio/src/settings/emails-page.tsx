@@ -2,14 +2,14 @@ import { Loaded, Mark, Notice, Page, Section } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 
-import { ask } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { useBackToSettings } from "./back.tsx";
+import { teamQuery } from "./team/data.ts";
 import { words } from "./words.ts";
 
 export function EmailSettings() {
   const text = useWords(words);
-  const team = useQuery(ask("staff.list", {}));
+  const team = useQuery(teamQuery);
   return (
     <Page title={text.pages.emails} back={useBackToSettings()}>
       <div className="max-w-2xl">
