@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import { tidy } from "../../src/tidy.ts";
 import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
 import { day, openShop, pounds, type Shop } from "../site.ts";
 
@@ -321,6 +322,28 @@ it("gives the things of an unpaid order to others after the last day to pay it",
   expect(await stock()).toEqual({ stock: 9, held: 3, toSend: 0 });
   await shop.advance(day);
   expect(await stock()).toEqual({ stock: 9, held: 0, toSend: 0 });
+});
+
+it("keeps an unpaid order until its last day, also if that is in two months", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 9] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "", 3);
+  await asha.goToPay(post);
+  const [order] = await shop.rows("SELECT payment_id FROM shop_orders");
+  const payment = String(order?.["payment_id"]);
+  await shop.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
+  const { left } = await shop.staff("money.payment", { id: payment });
+  const wrong = { payment, left, reason: "Another Asha paid", outcome: "owed" } as const;
+  await shop.staff("money.was_a_mistake", { ...wrong, due: "2027-05-10" });
+  const orders = async () => (await shop.rows("SELECT 1 FROM shop_orders")).length;
+  await shop.advance(58 * day);
+  await shop.during(tidy());
+  expect(await orders()).toBe(1);
+  await shop.advance(10 * day);
+  await shop.during(tidy());
+  expect(await orders()).toBe(0);
 });
 
 it("asks only for the money of an order that is on its way already", async () => {

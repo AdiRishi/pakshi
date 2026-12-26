@@ -283,16 +283,46 @@ it("cancels a booking with its bill, or once its last day to pay is over", async
   const second = await book("2027-06-02");
   await site.staff("money.take_bill_back", { payment: second, cancels: false });
   await book("2027-06-03");
-  await book("2027-06-04");
+  const fourth = await book("2027-06-04");
   const partly = (await listOf(site, "bookings")).find((one) => one["day"] === "2027-06-04");
   const rest = { title: "Rest", amount: 100, for: { bookings: String(partly?.["id"]) } };
-  await buyer.buy({ ...rest, once: "rest" });
+  const paid = await buyer.buy({ ...rest, once: "rest" });
+  expect(await lookAt(site, fourth)).toMatchObject({
+    besides: [{ id: paid, buyer: { email: asha.email }, amount: money(100) }],
+  });
   await site.advance(13 * day);
   expect(await listOf(site, "bookings")).toHaveLength(3);
   await site.advance(2 * day);
   const left = new Set((await listOf(site, "bookings")).map((one) => one["day"]));
   expect(left).toEqual(new Set(["2027-06-02", "2027-06-04"]));
   expect(site.failures).toEqual([]);
+});
+
+it("sends no link to a bill whose booking is gone when the bank says no after the last day", async () => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const { id } = await buyer.start({
+    title: "A class",
+    amount: 2500,
+    creates: { bookings: [{ day: "2027-06-01" }] },
+  });
+  await pay(site, id);
+  const { left } = await lookAt(site, id);
+  const { instead } = await site.staff("money.was_a_mistake", {
+    payment: id,
+    left,
+    reason: "That was Ravi's money",
+    outcome: "owed",
+    due: dayOf(site.now() + 2 * day),
+  });
+  const { link } = await lookAt(site, instead ?? "");
+  // The bank keeps them waiting for longer than two weeks, and the booking stays that long.
+  await buyer.payAt(link ?? "", { days: 20, bounces: true });
+  await site.advance(21 * day);
+  const last = site.emails.findLast(({ subject }) => subject.includes("didn't work"));
+  expect(last?.text).toContain("free again");
+  expect(last?.text).not.toContain("/pakshi/pay/");
+  expect(await listOf(site, "bookings")).toEqual([]);
 });
 
 it("owes a month of a membership again, and ends it a week later", async () => {

@@ -179,6 +179,10 @@ export const money = contract("money", {
         isOwnBill: Schema.Boolean,
         /** The payment that takes the place of this one, because the buyer still has to pay. */
         instead: Text,
+        /** Other money that is there for the same record. It doesn't go back when staff delete that. */
+        besides: Schema.Array(
+          Schema.Struct({ id: Schema.String, buyer: PaymentLine.fields.buyer, amount: WireMoney }),
+        ),
         refunds: Schema.Array(
           Schema.Struct({
             id: Schema.String,

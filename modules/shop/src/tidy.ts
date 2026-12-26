@@ -17,7 +17,7 @@ interface Old {
   readonly payment_id: string | null;
 }
 
-/** Forgets carts that nobody touched for a month, and orders that nobody paid, with whose they were. */
+/** Forgets carts that nobody touched for a month, and orders that nobody paid by their last day, with whose they were. */
 export const tidy = Effect.fn("shop.tidy")(function* () {
   const { sql, batch } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
@@ -32,6 +32,7 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
   for (;;) {
     const old = yield* sql<Old>`SELECT id, state, payment_id FROM shop_orders
       WHERE paid_at IS NULL AND updated_at < ${before} AND state <> 'processing'
+        AND coalesce(pays_until, 0) < ${now}
       ORDER BY updated_at LIMIT ${atOnce}`;
     // Nobody can pay it from now on. The engine closes it, and with it the order.
     for (const { state, payment_id: payment } of old)

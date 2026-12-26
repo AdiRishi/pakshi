@@ -270,10 +270,13 @@ const sendEmail = Effect.fnUntraced(
         return yield* tell(lateEmail, { title, amount: money(back), document }, sending);
       case "payment_failed": {
         if (!payment) return;
+        const now = yield* Clock.currentTimeMillis;
+        // What it is for goes with the last day to pay it.
+        const isOver = payment.heldUntil !== null && payment.heldUntil <= now;
         const failed = {
           title,
           amount: money(payment.amount),
-          pay: payment.state === "open" ? yield* payUrl(payment) : null,
+          pay: payment.state === "open" && !isOver ? yield* payUrl(payment) : null,
           ends: one && on(one.paidUntil + graceDays * day),
           manage,
         };
