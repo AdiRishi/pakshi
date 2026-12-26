@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { divideWords, type FieldDefinition, valueIn } from "../../src/index.ts";
+import { divideWords, type FieldDefinition, valueIn, wordsPutBack } from "../../src/index.ts";
 
 const text = { kind: "text" } as const;
 const translated = { kind: "text", translated: true } as const;
@@ -75,4 +75,26 @@ it("gives each language what it read when it gets a list of its own", () => {
   const all = [english, french];
   expect(read(sections, {}, { all, own: english, isFirst: true })).toEqual([hero]);
   expect(read(sections, {}, { all, own: french })).toEqual([{ ...hero, heading: "Bienvenue" }]);
+});
+
+it("brings the words of an item back with it, also of one inside a section", () => {
+  const other = { id: "o", ask: "Where?", link: "/where" };
+  const then = divideWords(
+    sections,
+    [hero, { ...faq, questions: [...faq.questions, other] }],
+    byName,
+  );
+  const now = divideWords(
+    sections,
+    [
+      { ...hero, heading: "Hello" },
+      { ...faq, questions: [other] },
+    ],
+    byName,
+  );
+  const own = wordsPutBack(sections, now, then, byName);
+  expect(read(sections, { sections: then.shared }, { own: { "sections:own": own } })).toEqual([
+    { ...hero, heading: "Hello" },
+    { ...faq, questions: [...faq.questions, other] },
+  ]);
 });

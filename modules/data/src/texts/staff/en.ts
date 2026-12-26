@@ -131,6 +131,7 @@ export const en = {
     "“{item}” isn't on the page in {languages} yet. Its words there are missing: {fields}.",
   "elsewhere.waits":
     "“{item}” isn't on the page in {languages} yet. Publish that language too, and it is.",
+  "elsewhere.gone": "“{item}” also goes from the page in {languages}.",
   "elsewhere.empty":
     "“{field}” would have nothing to show in {languages}. Publish that language too.",
   "repeat.stopped": "Nothing was added, because {day} isn't free.",

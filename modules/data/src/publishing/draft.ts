@@ -233,7 +233,7 @@ export const draftsToStore = Effect.fnUntraced(function* (
           VALUES (${name}, ${id}, ${text}, ${summary}, ${next}, ${now}, ${now}, ${by})`,
         ...use,
       ];
-    const { live, changed, rewritten } = yield* compareWithLive(draft, before);
+    const { live, changed, rewritten } = yield* compareWithLive(collection, draft, before);
     const { planned, publish_languages: languages } = before;
     const isPlanOld = planned !== null && !isSameIn(languages ?? [], planned, draft);
     return [

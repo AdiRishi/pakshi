@@ -361,6 +361,19 @@ it("can run again: it corrects its own entries, and leaves those that staff have
   expect((await find("withdrawn")).published).toEqual([]);
 });
 
+it("doesn't lose what a translation leaves out of a list", async () => {
+  const facts = [
+    { year: 1904, what: "Founded" },
+    { year: 1950, what: "Moved" },
+  ];
+  await writeEntry("front/texts", {
+    fields: { headline: "Welcome", opens: "09:00", facts },
+    translations: { fr: { fields: { headline: "Bienvenue", facts: [{ what: "Fondé" }] } } },
+  });
+  const { stderr } = await folder.pakshi("import", "front", "front", "--local");
+  expect(stderr).toContain("In fr, facts has 1, and in en 2.");
+});
+
 it("fills in a single in all of its languages, until staff have changed it", async () => {
   const front = {
     fields: { headline: "Welcome", opens: "09:00", facts: [{ year: 1904, what: "Founded" }] },

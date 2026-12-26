@@ -67,6 +67,8 @@ export interface Ready extends ToPublish {
   /** What visitors get. */
   readonly out: Draft;
   readonly values: ReadonlyMap<string, Stored>;
+  /** The languages of a copy whose pages leave out what they left out in the original. */
+  readonly lacking?: readonly string[];
   /** The same batch makes the entry. */
   readonly isNew?: boolean;
 }
@@ -112,9 +114,10 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
     Effect.fnUntraced(function* (input) {
       const entry = entries.get(input.id) ?? (yield* noEntry(collection.name));
       const languages = yield* languagesWith(collection, input.languages);
-      // Nobody can bring back an item once what visitors see is without it.
-      const draft = withoutGone(collection, entry.draft);
-      const out = input.isPlanned && entry.planned ? withoutGone(collection, entry.planned) : draft;
+      const planned = input.isPlanned ? entry.planned : null;
+      const out = withoutGone(collection, planned ?? entry.draft);
+      // What somebody took out of the draft since the plan can still come back with its words.
+      const draft = planned ? entry.draft : out;
       const values = yield* finished(collection, out, languages);
       const ready: Ready = {
         revision: entry.revision,
@@ -249,7 +252,16 @@ const publishValues = Effect.fnUntraced(function* (
 /** What changes for one entry. */
 const showEntry = Effect.fnUntraced(function* (
   collection: Collection,
-  { id, imported, isPlanned = false, isNew = false, entry, out, values: finishedValues }: Ready,
+  {
+    id,
+    imported,
+    isPlanned = false,
+    isNew = false,
+    entry,
+    out,
+    lacking: lacksAlready = [],
+    values: finishedValues,
+  }: Ready,
   addresses: readonly Address[],
   now: number,
 ): Effect.fn.Return<
@@ -271,25 +283,26 @@ const showEntry = Effect.fnUntraced(function* (
     ]),
   );
   const languages = [...values.keys()];
-  const { live, changed, rewritten } = yield* compareWithLive(entry.draft, entry, {
-    draft: out,
-    languages,
-  });
-
   const [first] = (yield* Call).release.definition.languages;
   const shownNow = onlyIn(languages, out);
-  // Without what they share, which is the same in all languages from now on.
   const others = Object.keys(entry.live).filter((language) => !languages.includes(language));
-  const elsewhere = others.length
-    ? { ...(yield* readOnline({ collection: name, id }, others)), shared: {} }
-    : emptyDraft;
+  const online = others.length ? yield* readOnline({ collection: name, id }, others) : emptyDraft;
+  // Without what they share, which is the same in all languages from now on.
+  const elsewhere = { ...online, shared: {} };
 
   const inOthers = isNew
     ? []
     : yield* changesElsewhere(collection, { collection: name, id, draft: out, values });
-  const lacking = JSON.stringify(
-    inOthers.flatMap(({ language, left }) => (left.length ? [language] : [])),
-  );
+  const { live, changed, rewritten } = yield* compareWithLive(collection, entry.draft, entry, {
+    draft: out,
+    languages,
+    online,
+    elsewhere: new Map(inOthers.map(({ language, words }) => [language, words])),
+  });
+  const lacking = JSON.stringify([
+    ...lacksAlready,
+    ...inOthers.flatMap(({ language, left }) => (left.length ? [language] : [])),
+  ]);
 
   const rows = [...values].map(([language, stored]) => {
     const { columns, more } = divide(collection.fields.values(), stored);

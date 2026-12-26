@@ -11,7 +11,7 @@ import { mostCopies } from "../contract/staff/content.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { canonical } from "./changed.ts";
-import { copyDraft } from "./copy-entry.ts";
+import { copyDraft, newIds } from "./copy-entry.ts";
 import {
   type Draft,
   draftsToStore,
@@ -22,6 +22,7 @@ import {
   unchanged,
   type EntryName,
 } from "./draft.ts";
+import { leftOutNow } from "./elsewhere.ts";
 import { finished } from "./finished.ts";
 import { inTheWay } from "./in-the-way.ts";
 import { readOnline } from "./online.ts";
@@ -123,20 +124,26 @@ export const repeat = Effect.fn("data.repeat")(function* (input: StaffInput<"con
 
   const copies = missing.map((copy) => {
     const days = Math.round((Date.parse(copy.day) - Date.parse(from)) / day);
-    const { shared, ...others } = copyDraft(collection, copied);
+    const idOf = newIds();
+    const { shared, ...others } = copyDraft(collection, copied, idOf);
     const dated = Object.entries(shared).map(([key, value]): [string, StoredValue] => [
       key,
       moving.has(key) ? moved(value, days, timeZone) : value,
     ]);
     const draft: Draft = { ...others, shared: Object.fromEntries(dated) };
-    return { ...copy, draft };
+    return { ...copy, draft, idOf };
   });
   const isUnchanged = (yield* unchanged)(entry, input.revision);
   if (!online.length) return yield* Effect.asVoid(storeDrafts(collection, copies, [isUnchanged]));
 
   const { revision, statements } = yield* draftsToStore(collection, copies);
-  const ready = yield* Effect.forEach(copies, ({ id, draft }) =>
-    Effect.map(finished(collection, draft, online), (values): Ready => ({
+  const leftOut = yield* leftOutNow(collection, input.id, copied, online);
+  const lacking = online.filter((language) => leftOut.get(language)?.size);
+  const ready = yield* Effect.forEach(copies, ({ id, draft, idOf }) => {
+    const leavesOut = new Map(
+      [...leftOut].map(([language, ids]) => [language, new Set([...ids].map(idOf))]),
+    );
+    return Effect.map(finished(collection, draft, online, leavesOut), (values): Ready => ({
       collection: name,
       id,
       languages: online,
@@ -144,9 +151,10 @@ export const repeat = Effect.fn("data.repeat")(function* (input: StaffInput<"con
       entry: { draft, live: {} },
       out: draft,
       values,
+      lacking,
       isNew: true,
-    })),
-  );
+    }));
+  });
   return yield* publishReady(collection, ready, [isUnchanged, ...statements]).pipe(
     Effect.catchTag("SlugTaken", ({ refusal }) => Effect.fail(refusal)),
     Effect.catchTag("Refusal", (refusal) =>

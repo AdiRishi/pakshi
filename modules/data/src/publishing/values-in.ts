@@ -96,28 +96,67 @@ export function withoutGone({ definition }: Collection, draft: Draft): Draft {
 }
 
 const readRows = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
+const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 
 /**
- * The same values with an ID for each item that has none, of the one that stands in its place. A test
- * and an import write the sections of a page once for each language, in the same order.
+ * The same values with an ID for each item, of the one that stands in its place, if none of them has
+ * one. A test and an import write the sections of a page once for each language, in the same order.
  */
 export const withKnownIds = (fields: Fields, given: Row, was: Stored): Row =>
   Object.fromEntries(
     Object.entries(given).map(([name, value]) => {
       const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
-      const rows = Option.getOrUndefined(readRows(value));
-      if (!field || !rows || !hasOwnWords(field)) return [name, value];
+      if (!field || !hasOwnWords(field)) return [name, value];
       const known = itemsIn(field, was[keyOf(name, field)] ?? null);
+      if (field.kind === "group") {
+        const group = Option.getOrUndefined(readObject(value));
+        return [name, group ? withKnownIds(field.fields, group, known[0]?.values ?? {}) : value];
+      }
+      const rows = Option.getOrUndefined(readRows(value));
+      if (!rows) return [name, value];
+      const areUnnamed = rows.every(({ id }) => id === undefined);
       return [
         name,
         rows.map((row, index) => {
-          const item = known.find(({ id }) => id === row["id"]) ?? known[index];
+          const item = areUnnamed ? known[index] : known.find(({ id }) => id === row["id"]);
           if (!item || (item.values["type"] ?? null) !== (row["type"] ?? null)) return row;
           return { id: item.id, ...withKnownIds(item.fields, row, item.values) };
         }),
       ];
     }),
   );
+
+interface Shorter {
+  /** Such as "sections.2.questions". */
+  readonly path: string;
+  readonly given: number;
+  readonly known: number;
+}
+
+/** The lists without IDs that have fewer items than there are, so that some would be gone. */
+export const shorterIn = (
+  fields: Fields,
+  given: Row,
+  was: Stored,
+  place = "",
+): readonly Shorter[] =>
+  Object.entries(given).flatMap(([name, value]) => {
+    const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
+    if (!field || !hasOwnWords(field)) return [];
+    const path = place + name;
+    const known = itemsIn(field, was[keyOf(name, field)] ?? null);
+    const group = field.kind === "group" && Option.getOrUndefined(readObject(value));
+    const rows = group ? [group] : Option.getOrElse(readRows(value), () => []);
+    if (rows.some(({ id }) => id !== undefined)) return [];
+    if (!group && rows.length < known.length)
+      return [{ path, given: rows.length, known: known.length }];
+    return rows.flatMap((row, index) => {
+      const item = known[index];
+      return item
+        ? shorterIn(item.fields, row, item.values, group ? `${path}.` : `${path}.${index + 1}.`)
+        : [];
+    });
+  });
 
 /**
  * Adds what staff changed in one language. A value has one place: when its field gets languages or

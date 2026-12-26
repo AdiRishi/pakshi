@@ -5,6 +5,7 @@ import {
   fieldIn,
   fieldsIn,
   hasOwnWords,
+  idsWithin,
   labelOf,
   type SiteDefinition,
   valueIn,
@@ -13,6 +14,7 @@ import {
 import {
   itemsIn,
   keyOf,
+  needsValue,
   problemsIn,
   refuseProblems,
   type Stored,
@@ -27,6 +29,7 @@ import { parseMore } from "../reading/rows.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import type { WordsElsewhere } from "./changed.ts";
 import type { Draft, EntryName } from "./draft.ts";
 import { valuesIn } from "./values-in.ts";
 
@@ -63,6 +66,15 @@ const titleOf = (field: FieldDefinition, value: StoredValue, id: string) => {
 interface Shown {
   readonly shown: StoredValue;
   readonly left: readonly LeftOut[];
+  /** What the items are called there that go from the page, because somebody took them out. */
+  readonly gone: readonly string[];
+  /** The lists that a page needs, and that have nothing to show there any more. */
+  readonly emptied: readonly Place[];
+}
+
+interface Place {
+  readonly path: string;
+  readonly label: string;
 }
 
 interface Sides {
@@ -79,14 +91,15 @@ interface Sides {
  * words stay as visitors see them now. An item that is new to it waits until its words are
  * published, because a page never gets an item without a text that it needs.
  */
-function showIn(
-  field: FieldDefinition,
-  { next, now, inOther }: Sides,
-  place: { readonly path: string; readonly label: string },
-): Shown {
-  if (next === null) return { shown: null, left: [] };
+function showIn(field: FieldDefinition, { next, now, inOther }: Sides, place: Place): Shown {
   const left: LeftOut[] = [];
   const known = itemsIn(field, now);
+  const stays = new Set(itemsIn(field, next).map(({ id }) => id));
+  const gone = known
+    .filter(({ id }) => !stays.has(id))
+    .map(({ id }) => titleOf(field, now, id) || place.label);
+  if (next === null) return { shown: null, left, gone, emptied: [] };
+  const emptied: Place[] = [];
   const others = itemsIn(field, inOther);
   const items = itemsIn(field, next).flatMap(({ id, fields, values }, index): Stored[] => {
     const isOne = field.kind === "group";
@@ -108,12 +121,18 @@ function showIn(
     const item = { ...values, ...Object.fromEntries(inside.map(({ key, shown }) => [key, shown])) };
     if (before || !problemsIn(fields, item).length) {
       left.push(...inside.flatMap((one) => one.left));
+      gone.push(...inside.flatMap((one) => one.gone));
+      emptied.push(...inside.flatMap((one) => one.emptied));
       return [item];
     }
     left.push({ path, label, title: titleOf(field, inOther, id) });
     return [];
   });
-  return { shown: field.kind === "group" && !items.length ? null : items, left };
+  if (field.kind !== "group") {
+    if (!items.length && known.length && needsValue(field)) emptied.push(place);
+    return { shown: items, left, gone, emptied };
+  }
+  return { shown: items.length ? items : null, left, gone, emptied };
 }
 
 /** Another language of an entry, with what changes there. */
@@ -121,6 +140,8 @@ export interface Elsewhere {
   readonly language: string;
   readonly values: Stored;
   readonly left: readonly LeftOut[];
+  readonly gone: readonly string[];
+  readonly words: WordsElsewhere;
 }
 
 /**
@@ -138,34 +159,49 @@ export const changesElsewhere = Effect.fnUntraced(function* (
   const { languages } = (yield* Call).release.definition;
   const rows = yield* sql.unsafe<{ language: string; more: string }>(
     `SELECT language, more FROM ${identifier(collection.table)}
-      WHERE id = ? AND language NOT IN (SELECT value FROM json_each(?))`,
-    [id, JSON.stringify([...values.keys()])],
+      WHERE id = ? AND language IN (SELECT value FROM json_each(?))`,
+    // A language that the site has dropped stays as it was. Nobody can write in it any more.
+    [id, JSON.stringify(languages.filter((language) => !values.has(language)))],
   );
   return yield* Effect.forEach(
     rows,
     Effect.fnUntraced(function* ({ language, more }) {
       const live = parseMore(more);
       const left: LeftOut[] = [];
+      const gone: string[] = [];
       const changed: [string, StoredValue][] = [];
+      const wordsBefore: [string, StoredValue][] = [];
+      const wordsAfter: [string, StoredValue][] = [];
       for (const [name, one] of parted) {
         const [key, field] = [keyOf(name, one), fieldIn(one, language)];
         const now = live[key] ?? null;
-        const own = { [wordsKeyOf(key)]: divideWords(field, now, keyOf).own };
+        const wordsKey = wordsKeyOf(key);
+        const own = { [wordsKey]: divideWords(field, now, keyOf).own };
         const shared = { [key]: divideWords(field, inOther[key] ?? null, keyOf).shared };
         const next = valueIn(field, key, { shared, own }, keyOf) ?? null;
-        const { shown, left: waiting } = showIn(
+        const there = showIn(
           field,
           { next, now, inOther: inOther[key] ?? null },
           { path: name, label: labelOf(name, field) },
         );
-        const lacks = (value: StoredValue) =>
-          problemsIn({ [name]: field }, { [key]: value }).some(({ path }) => path === name);
-        if (lacks(shown) && !lacks(now))
-          return yield* refuseEmpty(collection, draft, { language, languages, name });
-        left.push(...waiting);
-        changed.push([key, shown]);
+        const [empty] = there.emptied;
+        if (empty) return yield* refuseEmpty(collection, draft, { language, languages, ...empty });
+        left.push(...there.left);
+        gone.push(...there.gone);
+        changed.push([key, there.shown]);
+        wordsBefore.push([wordsKey, own[wordsKey] ?? null]);
+        wordsAfter.push([wordsKey, divideWords(field, there.shown, keyOf).own]);
       }
-      const change: Elsewhere = { language, values: Object.fromEntries(changed), left };
+      const change: Elsewhere = {
+        language,
+        values: Object.fromEntries(changed),
+        left,
+        gone,
+        words: {
+          before: Object.fromEntries(wordsBefore),
+          after: Object.fromEntries(wordsAfter),
+        },
+      };
       return change;
     }),
   );
@@ -183,34 +219,32 @@ const missingWords = (
     valuesIn(collection, draft, language, languages),
   ).filter(({ isOwn }) => isOwn);
 
-interface Emptied {
+interface Emptied extends Place {
   readonly language: string;
   readonly languages: SiteDefinition["languages"];
-  readonly name: string;
 }
 
 const refuseEmpty = Effect.fnUntraced(function* (
   collection: Collection,
   draft: Draft,
-  { language, languages, name }: Emptied,
+  { language, languages, path, label }: Emptied,
 ) {
-  const missing = missingWords(collection, draft, language, languages).filter(({ path }) =>
-    path.startsWith(`${name}.`),
+  const missing = missingWords(collection, draft, language, languages).filter((one) =>
+    one.path.startsWith(`${path}.`),
   );
   yield* refuseProblems(
     collection.name,
     missing.map((problem) => ({ ...problem, language })),
   );
-  const field = fieldsOf(collection.definition)[name];
   return yield* new Refusal({
     code: "invalid",
-    message: `${collection.name}.${name} would have nothing to show in ${language}. Publish ${language} too.`,
+    message: `${collection.name}.${path} would have nothing to show in ${language}. Publish ${language} too.`,
     says: forStaff.said("elsewhere.empty", {
-      field: field ? labelOf(name, field) : name,
+      field: label,
       languages: { languages: [language] },
     }),
     collection: collection.name,
-    fields: [name],
+    fields: path.split(".", 1),
   });
 });
 
@@ -221,17 +255,49 @@ export const sayLeftOut = (
   elsewhere: readonly Elsewhere[],
   languages: SiteDefinition["languages"],
 ) =>
-  elsewhere.flatMap(({ language, left }) => {
+  elsewhere.flatMap(({ language, left, gone }) => {
     const missing = missingWords(collection, draft, language, languages);
     const inLanguage = { languages: [language] };
-    return left.map(({ path, label, title }) => {
-      const item = title || label;
-      const names = missing
-        .filter((one) => one.path.startsWith(`${path}.`))
-        .map(({ name }) => name);
-      const fields = Arr.dedupe(names).join(", ");
-      return fields
-        ? forStaff.said("elsewhere.missing", { item, languages: inLanguage, fields })
-        : forStaff.said("elsewhere.waits", { item, languages: inLanguage });
-    });
+    return [
+      ...gone.map((item) => forStaff.said("elsewhere.gone", { item, languages: inLanguage })),
+      ...left.map(({ path, label, title }) => {
+        const item = title || label;
+        const names = missing
+          .filter((one) => one.path.startsWith(`${path}.`))
+          .map(({ name }) => name);
+        const fields = Arr.dedupe(names).join(", ");
+        return fields
+          ? forStaff.said("elsewhere.missing", { item, languages: inLanguage, fields })
+          : forStaff.said("elsewhere.waits", { item, languages: inLanguage });
+      }),
+    ];
   });
+
+/**
+ * The items that each of these languages leaves out of its page now, by their ID. A copy of what is
+ * online leaves out the same.
+ */
+export const leftOutNow = Effect.fnUntraced(function* (
+  collection: Collection,
+  id: string,
+  { shared }: Draft,
+  languages: readonly string[],
+) {
+  const { sql } = yield* Database;
+  const parted = partedIn(collection);
+  if (!parted.length) return new Map<string, ReadonlySet<string>>();
+  const rows = yield* sql.unsafe<{ language: string; more: string }>(
+    `SELECT language, more FROM ${identifier(collection.table)}
+      WHERE id = ? AND language IN (SELECT value FROM json_each(?))`,
+    [id, JSON.stringify(languages)],
+  );
+  const idsIn = (values: Stored) =>
+    parted.flatMap(([name, field]) => idsWithin(field, values[keyOf(name, field)], keyOf));
+  const all = idsIn(shared);
+  return new Map(
+    rows.map(({ language, more }): [string, ReadonlySet<string>] => {
+      const there = new Set(idsIn(parseMore(more)));
+      return [language, new Set(all.filter((one) => !there.has(one)))];
+    }),
+  );
+});

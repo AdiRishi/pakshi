@@ -50,6 +50,10 @@ const nameIn = (value: Json | undefined) => (typeof value === "string" ? value :
 const fieldsOfItem = (field: Holder, item: Kept): Fields =>
   field.kind === "blocks" ? (field.types[nameIn(item["type"])] ?? {}) : field.fields;
 
+/** Words have an order of their own, so that moving an item changes no language. */
+const inOrder = (own: readonly Kept[]) =>
+  own.toSorted((one, other) => (nameIn(one["id"]) < nameIn(other["id"]) ? -1 : 1));
+
 interface Divided<Value> {
   readonly shared: Value;
   /** The items with words of this language, each with nothing else but its ID and its type. */
@@ -76,7 +80,14 @@ export function divideWords<Value extends Json>(
     for (const [name, inner] of Object.entries(fieldsOfItem(field, item))) {
       const key = keyOf(name, inner);
       const inside = item[key];
-      if (inside === undefined) continue;
+      if (inside === undefined) {
+        // Whoever leaves out a word may not know it. To empty it, they write `null`.
+        for (const one of [key, wordsKeyOf(key)]) {
+          const word = had?.[one];
+          if (word !== undefined) words[one] = word;
+        }
+        continue;
+      }
       if (isTranslated(inner)) {
         words[key] = inside;
         delete shared[key];
@@ -91,9 +102,7 @@ export function divideWords<Value extends Json>(
       own.push({ ...(id !== undefined && { id }), ...(type !== undefined && { type }), ...words });
     return shared;
   });
-  // In an order of their own, so that moving an item changes no language.
-  const inOrder = own.toSorted((one, other) => (nameIn(one["id"]) < nameIn(other["id"]) ? -1 : 1));
-  return { shared: shapedLike(value, items), own: inOrder };
+  return { shared: shapedLike(value, items), own: inOrder(own) };
 }
 
 /**
@@ -133,6 +142,156 @@ export const wordsOfThose = (
   return divideWords(field, valueIn(field, "value", kept, keyOf) ?? null, keyOf).own;
 };
 
+interface WithWords {
+  readonly shared: Json | undefined;
+  readonly own: Json | undefined;
+}
+
+/**
+ * The words of a language, once a list is again as it was `then`: an item that comes back brings the
+ * words that it had, and every other one keeps those of `now`.
+ */
+export function wordsPutBack(
+  field: FieldDefinition,
+  now: WithWords,
+  then: WithWords,
+  keyOf: KeyOf,
+): readonly Kept[] {
+  if (!isHolder(field)) return [];
+  const find = (items: Json | undefined, id: Json | undefined) =>
+    itemsIn(items).find((one) => one["id"] === id);
+  const words = itemsIn(then.shared).flatMap((item): readonly Kept[] => {
+    const { id, type } = item;
+    const [has, had] = [find(now.own, id), find(then.own, id)];
+    const there = find(now.shared, id);
+    if (!there) return had ? [had] : [];
+    const joined: Making = { ...has };
+    for (const [name, inner] of Object.entries(fieldsOfItem(field, item))) {
+      if (!hasOwnWords(inner)) continue;
+      const [key, wordsKey] = [keyOf(name, inner), wordsKeyOf(keyOf(name, inner))];
+      const inside = wordsPutBack(
+        inner,
+        { shared: there[key], own: has?.[wordsKey] },
+        { shared: item[key], own: had?.[wordsKey] },
+        keyOf,
+      );
+      if (inside.length) joined[wordsKey] = inside;
+    }
+    if (!Object.keys(joined).length) return [];
+    return [{ ...(id !== undefined && { id }), ...(type !== undefined && { type }), ...joined }];
+  });
+  const others = itemsIn(now.own).filter(({ id }) => !find(then.shared, id));
+  return inOrder([...words, ...others]);
+}
+
+/** The words of a language in the items for which `isWanted` says so, at every depth. */
+export const onlyWords = (
+  own: Json | undefined,
+  isWanted: (id: string) => boolean,
+): readonly Kept[] =>
+  itemsIn(own)
+    .filter(({ id }) => id === undefined || isWanted(nameIn(id)))
+    .map((item) =>
+      Object.fromEntries(
+        Object.entries(item).map(([key, value]) => [
+          key,
+          keyOfWords(key) === undefined ? value : onlyWords(value, isWanted),
+        ]),
+      ),
+    );
+
+/** The words that stand in each item itself, by its ID, also of those inside others. */
+export function wordsById(own: Json | undefined): ReadonlyMap<string, Kept> {
+  const found = new Map<string, Kept>();
+  for (const { id, ...words } of itemsIn(own)) {
+    const said: Making = {};
+    for (const [key, value] of Object.entries(words))
+      if (keyOfWords(key) === undefined) said[key] = value;
+      else for (const [inside, one] of wordsById(value)) found.set(inside, one);
+    if (id !== undefined) found.set(nameIn(id), said);
+  }
+  return found;
+}
+
+/** The words of a language without the items in which nobody has written anything. */
+export const writtenWords = (own: Json, isBlank: (value: Json) => boolean): readonly Kept[] =>
+  itemsIn(own).flatMap(({ id, type, ...words }) => {
+    const said = Object.entries(words).flatMap(([key, value]): [string, Json][] => {
+      if (keyOfWords(key) === undefined) return isBlank(value) ? [] : [[key, value]];
+      const inside = writtenWords(value, isBlank);
+      return inside.length ? [[key, inside]] : [];
+    });
+    if (!said.length) return [];
+    return [
+      {
+        ...(id !== undefined && { id }),
+        ...(type !== undefined && { type }),
+        ...Object.fromEntries(said),
+      },
+    ];
+  });
+
+/**
+ * Changes the ID of each item, in a value and in the words of a language alike, so that both still
+ * belong together.
+ */
+export function withOtherIds<Value extends Json>(
+  field: FieldDefinition,
+  value: Value,
+  idOf: (id: string) => string,
+  keyOf: KeyOf,
+): Value {
+  if (!isHolder(field)) return value;
+  const items = itemsIn(value).map((item) => {
+    const id = nameIn(item["id"]);
+    const changed: Making = { ...item, ...(id && { id: idOf(id) }) };
+    for (const [name, inner] of Object.entries(fieldsOfItem(field, item)))
+      for (const key of [keyOf(name, inner), wordsKeyOf(keyOf(name, inner))]) {
+        const inside = item[key];
+        if (inside !== undefined) changed[key] = withOtherIds(inner, inside, idOf, keyOf);
+      }
+    return changed;
+  });
+  return shapedLike(value, items);
+}
+
+/** The items for which `isWanted` says so, at every depth. */
+export function onlyItems<Value extends Json>(
+  field: FieldDefinition,
+  value: Value,
+  isWanted: (id: string) => boolean,
+  keyOf: KeyOf,
+): Value {
+  if (!isHolder(field)) return value;
+  const items = itemsIn(value)
+    .filter(({ id }) => id === undefined || isWanted(nameIn(id)))
+    .map((item) => {
+      const kept: Making = { ...item };
+      for (const [name, inner] of Object.entries(fieldsOfItem(field, item))) {
+        const key = keyOf(name, inner);
+        const inside = item[key];
+        if (inside !== undefined) kept[key] = onlyItems(inner, inside, isWanted, keyOf);
+      }
+      return kept;
+    });
+  return shapedLike(value, items);
+}
+
+/** The IDs of all items in a value, also of those inside others. */
+export const idsWithin = (
+  field: FieldDefinition,
+  value: Json | undefined,
+  keyOf: KeyOf,
+): readonly string[] =>
+  isHolder(field)
+    ? itemsIn(value).flatMap((item) => [
+        ...(item["id"] === undefined ? [] : [nameIn(item["id"])]),
+        ...Object.entries(fieldsOfItem(field, item)).flatMap(([name, inner]) =>
+          idsWithin(inner, item[keyOf(name, inner)], keyOf),
+        ),
+      ])
+    : [];
+
 export interface InLanguages<Value = Json> {
   readonly shared: Kept<Value>;
   /** What the language has that somebody reads. */
@@ -160,9 +319,10 @@ export function valueIn<Value extends Json>(
   if (isTranslated(field)) {
     if (own[key] !== undefined) return own[key];
     const base = shared[key];
-    return base !== undefined && (isFirst || words !== undefined)
-      ? overlaid(base, words)
-      : undefined;
+    // A list that each language had its words in was a list of every language, also of one that has
+    // written none yet.
+    const wasInEach = [own, ...all].some((one) => one[wordsKeyOf(key)] !== undefined);
+    return base !== undefined && (isFirst || wasInEach) ? overlaid(base, words) : undefined;
   }
   const kept = shared[key] === undefined ? all : [shared];
   const base = (kept.find((one) => (one[key] ?? null) !== null) ?? kept[0])?.[key];

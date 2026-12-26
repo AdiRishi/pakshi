@@ -141,6 +141,7 @@ export const fr = translation<typeof en>()({
     "« {item} » n'est pas encore sur la page en {languages}. Il y manque : {fields}.",
   "elsewhere.waits":
     "« {item} » n'est pas encore sur la page en {languages}. Publiez aussi cette langue pour l'y mettre.",
+  "elsewhere.gone": "« {item} » disparaît aussi de la page en {languages}.",
   "elsewhere.empty":
     "« {field} » n'aurait rien à montrer en {languages}. Publiez aussi cette langue.",
   "repeat.stopped": "Rien n'a été ajouté, car le {day} n'est pas libre.",

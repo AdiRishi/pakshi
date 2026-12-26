@@ -15,19 +15,21 @@ const faq: Fields = {
   questions: { kind: "list", fields: { ask: words, answer: { ...words, optional: true } } },
 };
 
-const siteWith = (sections: Fields[string]) =>
-  siteOf(
-    { pages: collection("content", { title: { kind: "text" }, sections }) },
-    { languages: ["en", "fr"] },
-  );
+const siteWith = (
+  sections: Fields[string],
+  languages: readonly [string, ...string[]] = ["en", "fr"],
+) => siteOf({ pages: collection("content", { title: { kind: "text" }, sections }) }, { languages });
 const blocks: Fields[string] = {
   kind: "blocks",
   types: { hero, faq, photo: { credit: { kind: "text" } } },
 };
 
 /** One page, and what staff do with it in Studio. */
-async function openPage(sections: Fields[string] = blocks) {
-  const site = await openSite(siteWith(sections));
+async function openPage(
+  sections: Fields[string] = blocks,
+  languages?: readonly [string, ...string[]],
+) {
+  const site = await openSite(siteWith(sections, languages));
   const page = { collection: "pages", id: "one" };
   let revision: string | null = null;
   return {
@@ -193,6 +195,74 @@ it("refuses to leave a page without the sections that it needs", async () => {
   expect(await page.online("en")).toEqual([{ ...opening, heading: "Welcome" }]);
 });
 
+it("says what goes from the page in another language, and refuses to empty a list there", async () => {
+  const page = await openPage();
+  const [when, where] = [{ id: "when" }, { id: "where" }];
+  const section = { id: "faq", type: "faq" };
+  const start = { ...opening, heading: "Welcome" };
+  const inEnglish = [start, { ...section, questions: [{ ...when, ask: "When?" }] }];
+  const inFrench = [
+    { ...opening, heading: "Bienvenue" },
+    { ...section, questions: [{ ...when, ask: "Quand ?" }] },
+  ];
+  await page.save("en", { title: "Us", sections: inEnglish });
+  await page.save("fr", { sections: inFrench });
+  await page.publish("en", "fr");
+
+  await page.save("fr", { sections: inFrench.slice(1) });
+  expect(await page.leftOut("fr")).toEqual(["“Welcome” also goes from the page in English."]);
+  await page.publish("fr");
+  expect(await page.online("en")).toMatchObject(inEnglish.slice(1));
+
+  await page.save("fr", {
+    sections: [{ ...section, questions: [{ ...where, ask: "Où ?" }] }],
+  });
+  await expect(page.publish("fr")).rejects.toMatchObject({
+    problems: [{ path: "sections.1.questions.1.ask", language: "en" }],
+  });
+});
+
+it("publishes without a language that the site has dropped", async () => {
+  const page = await openPage(blocks, ["en", "fr", "de"]);
+  await page.save("en", { title: "Us", sections: [{ ...opening, heading: "Welcome" }] });
+  await page.save("de", { sections: [{ ...opening, heading: "Willkommen" }] });
+  await page.publish("en", "de");
+  await page.release(siteWith(blocks));
+  await page.save("en", { sections: [{ ...hall, heading: "Our hall" }] });
+  await page.publish("en");
+  expect(await page.online("en")).toEqual([{ ...hall, heading: "Our hall" }]);
+});
+
+it("has no group in a single whose words nobody has written in that language", async () => {
+  const banner: Fields[string] = {
+    kind: "group",
+    fields: { heading: words, since: { kind: "number" } },
+  };
+  const site = await openSite(
+    siteOf(
+      { home: { made: "single", fields: { banner, footer: { ...banner, optional: true } } } },
+      { languages: ["en", "fr"] },
+    ),
+  );
+  const home = { collection: "home", id: "home" };
+  const said = { heading: "Welcome", since: 1904 };
+  const { revision } = await site.during(
+    saveDraft({
+      ...home,
+      language: "en",
+      values: { banner: said, footer: said },
+      seo: {},
+      revision: null,
+    }),
+  );
+  await site.during(publish({ ...home, languages: ["en"], revision }));
+  expect(await site.get("home", "home", { language: "en" })).toMatchObject({ banner: said });
+  expect(await site.get("home", "home", { language: "fr" })).toMatchObject({
+    banner: null,
+    footer: null,
+  });
+});
+
 it("shares a list inside a section, and leaves out only the question that isn't translated", async () => {
   const page = await openPage();
   const [when, where] = [{ id: "when" }, { id: "where" }];
@@ -256,4 +326,23 @@ it("loses no words when a release translates a text in a list, or stops doing it
   expect(await page.draft("fr")).toEqual(both);
   await page.release(siteWith(inEach));
   expect(await page.draft("en")).toEqual([{ id: "c", name: "Oars" }]);
+});
+
+it("gives a language without words the list that it shows, when each gets its own", async () => {
+  const photos: Fields[string] = {
+    kind: "list",
+    optional: true,
+    fields: { photo: { kind: "text" }, caption: { ...words, optional: true } },
+  };
+  const page = await openPage(photos);
+  await page.save("en", { title: "Us", sections: [{ id: "a", photo: "boats", caption: "Oars" }] });
+  await page.publish("en", "fr");
+  const own: Fields[string] = {
+    kind: "list",
+    optional: true,
+    translated,
+    fields: { photo: { kind: "text" }, caption: { kind: "text", optional: true } },
+  };
+  await page.release(siteWith(own));
+  expect(await page.draft("fr")).toEqual([{ id: "a", photo: "boats", caption: null }]);
 });

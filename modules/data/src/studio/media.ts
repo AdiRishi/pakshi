@@ -25,7 +25,7 @@ import { placesOf } from "../publishing/files.ts";
 import { readAllOnline } from "../publishing/online.ts";
 import { isAsked } from "../publishing/review.ts";
 import { stepOf } from "../publishing/step.ts";
-import { valuesIn } from "../publishing/values-in.ts";
+import { partsOf, valuesIn } from "../publishing/values-in.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type ShownCollection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -166,11 +166,11 @@ const sayPages = (uses: readonly Use[]) =>
   );
 
 /** How the pictures of a draft are described on the page itself, by language if that matters. */
-function descriptionsIn(collection: ShownCollection, { shared, languages }: Draft, file: string) {
+function descriptionsIn(collection: ShownCollection, draft: Draft, file: string) {
   const fields = fieldsOf(collection.definition);
-  return [[null, shared] as const, ...Object.entries(languages)].flatMap(([language, values]) =>
+  return partsOf(draft).flatMap(([language, values]) =>
     filesIn(fields, values).flatMap(({ id, alt }) =>
-      id === file && alt !== undefined ? [{ language, text: alt.trim() }] : [],
+      id === file && alt !== undefined ? [{ language: language || null, text: alt.trim() }] : [],
     ),
   );
 }
