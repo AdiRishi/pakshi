@@ -40,14 +40,14 @@ export const listWords = inLanguages<Partial<ListWords>>({
 export const pageWords = inLanguages<Partial<EditorWords>>({
   en: {
     newIn: () => "New product",
-    keptWhy: "Texts, pictures and prices are kept as a draft. Buyers see them once you publish it.",
+    keptWhy: "Texts and pictures stay in the draft. Buyers see them once you publish it.",
     isOnline: "It's in the shop",
     publishWhy: "Buyers see it at once.",
   },
   fr: {
     newIn: () => "Nouvel article",
     keptWhy:
-      "Les textes, les photos et les prix restent un brouillon. Les acheteurs les voient quand vous publiez.",
+      "Les textes et les photos restent dans le brouillon. Les acheteurs les voient quand vous publiez.",
     isOnline: "C'est en vente",
     publishWhy: "Les acheteurs le voient aussitôt.",
   },
@@ -79,16 +79,25 @@ export const words = inLanguages({
       `${count} left, ${new Intl.ListFormat("en").format(names)} sold out`,
     leftNotMany: (count: string, sizes: string) => `${count} left, ${sizes} kinds sold out`,
     waiting: (count: number) =>
-      count === 1 ? "1 number isn't saved yet." : `${count} numbers aren't saved yet.`,
+      count === 1
+        ? "One change is waiting to be saved."
+        : `${count} changes are waiting to be saved.`,
     saveNumbers: "Save stock",
+    savePrices: "Save prices",
+    editPrices: "Edit prices",
+    done: "Done",
+    discardPrices: "Discard changes",
+    priceHelp: "Enter moves down the column. Buyers see new prices as soon as you save them.",
+    pasteProblem: "Paste one price per row, with no more rows than you can see.",
+    noPrice: "No price",
+    saveBoth: "Save prices and stock",
     savedFirst: (count: number) =>
       count === 1
-        ? "One new number in the stock is saved with it."
-        : `${count} new numbers in the stock are saved with it.`,
+        ? "This also saves one change to prices or stock."
+        : `This also saves ${count} changes to prices or stock.`,
     countsNow:
-      "The stock isn't part of the draft. Buyers see a new number as soon as you save it, and everything else after “Publish”.",
-    countsLater:
-      "The stock isn't part of the draft. You can save it before the product is in the shop.",
+      "Buyers see new prices and stock as soon as you save them. Other changes wait until you publish.",
+    countsLater: "You can save prices and stock before you publish the product.",
     soldOut: "Sold out",
     uncounted: "Not counted",
     endless: "Never runs out",
@@ -108,17 +117,25 @@ export const words = inLanguages({
     leftNotMany: (count, sizes) => `${count} en stock, ${sizes} variantes épuisées`,
     waiting: (count) =>
       count === 1
-        ? "1 nombre n'est pas encore enregistré."
-        : `${count} nombres ne sont pas encore enregistrés.`,
+        ? "Une modification reste à enregistrer."
+        : `${count} modifications restent à enregistrer.`,
     saveNumbers: "Enregistrer le stock",
+    savePrices: "Enregistrer les prix",
+    editPrices: "Modifier les prix",
+    done: "Terminer",
+    discardPrices: "Abandonner les modifications",
+    priceHelp:
+      "Entrée passe à la ligne suivante. Les acheteurs voient les nouveaux prix dès que vous les enregistrez.",
+    pasteProblem: "Collez un prix par ligne, sans dépasser le nombre de lignes visibles.",
+    noPrice: "Sans prix",
+    saveBoth: "Enregistrer les prix et le stock",
     savedFirst: (count) =>
       count === 1
-        ? "Un nouveau nombre du stock est enregistré en même temps."
-        : `${count} nouveaux nombres du stock sont enregistrés en même temps.`,
+        ? "Une modification des prix ou du stock sera aussi enregistrée."
+        : `${count} modifications des prix ou du stock seront aussi enregistrées.`,
     countsNow:
-      "Le stock ne fait pas partie du brouillon. Les acheteurs voient un nouveau nombre dès que vous l'enregistrez, et le reste après « Publier ».",
-    countsLater:
-      "Le stock ne fait pas partie du brouillon. Vous pouvez l'enregistrer avant que l'article soit en vente.",
+      "Les acheteurs voient les nouveaux prix et le stock dès que vous les enregistrez. Les autres modifications attendent la publication.",
+    countsLater: "Vous pouvez enregistrer les prix et le stock avant de publier l'article.",
     soldOut: "Épuisé",
     uncounted: "Pas compté",
     endless: "Jamais épuisé",

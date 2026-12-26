@@ -6,13 +6,12 @@ import {
   addValue,
   missingIn,
   nameOfVariant,
-  hasLost,
+  addedTo,
   removeChoice,
-  restorePrices,
   setPicture,
 } from "../../src/shop/products/variants.ts";
 
-const jumper: Item = { id: "first", options: [], price: { $money: [9000, "GBP"] }, sku: "JU" };
+const jumper: Item = { id: "first", options: [], sku: "JU" };
 const names = (variants: readonly Item[]) => variants.map(nameOfVariant);
 const inSizesAndColours = ["Moss", "Rust"].reduce<readonly Item[]>(
   (made, colour) => addValue(made, "Colour", colour),
@@ -23,8 +22,7 @@ it("makes a variant of each size in each colour, and leaves the first one its st
   expect(names(inSizesAndColours)).toEqual(["S, Moss", "S, Rust", "M, Moss", "M, Rust"]);
   expect(inSizesAndColours[0]).toMatchObject({ id: "first", sku: "JU" });
   expect(new Set(inSizesAndColours.map(({ id }) => id)).size).toBe(4);
-  // A buyer pays the same for a new one until staff say something else.
-  expect(inSizesAndColours[3]).toMatchObject({ price: { $money: [9000, "GBP"] }, sku: null });
+  expect(inSizesAndColours[3]).toMatchObject({ sku: null });
   expect(names(removeChoice(inSizesAndColours, "Colour"))).toEqual(["S", "M"]);
 });
 
@@ -44,13 +42,13 @@ it("offers again what somebody removed, in its place", () => {
   expect(names(addMissing(without, missing))).toEqual(names(inSizesAndColours));
 });
 
-it("brings back the prices that one for all wrote over", () => {
-  const price = (minor: number) => ({ $money: [minor, "GBP"] });
-  const before = inSizesAndColours.map((one, index) => ({ ...one, price: price(index) }));
-  const all = before.map((one) => ({ ...one, price: price(3000), sku: "NEW" }));
-  expect(hasLost(before, all, "price")).toBe(true);
-  // Another size came since, and it keeps its price.
-  const undone = restorePrices(addValue(all, "Size", "L"), before, "price");
-  expect(undone.map((one) => one["price"])).toEqual([0, 1, 2, 3, 3000, 3000].map(price));
-  expect(undone[0]).toMatchObject({ sku: "NEW" });
+it("takes the price of the same colour when adding a size", () => {
+  const larger = addValue(inSizesAndColours, "Size", "L");
+  const byId = new Map(larger.map((one) => [one.id, nameOfVariant(one)]));
+  expect(
+    addedTo(inSizesAndColours, larger).map(([id, like]) => [byId.get(id), byId.get(like)]),
+  ).toEqual([
+    ["L, Moss", "S, Moss"],
+    ["L, Rust", "S, Rust"],
+  ]);
 });

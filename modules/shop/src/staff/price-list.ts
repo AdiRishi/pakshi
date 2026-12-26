@@ -14,7 +14,16 @@ import { shopOfSite } from "../site.ts";
 const readDraft = Schema.decodeUnknownEffect(
   Schema.Struct({
     id: Schema.String,
-    variants: Schema.NullOr(Schema.Array(Schema.Struct({ id: Schema.String }))),
+    variants: Schema.NullOr(
+      Schema.Array(
+        Schema.Struct({
+          id: Schema.String,
+          options: Schema.NullOr(
+            Schema.Array(Schema.Struct({ value: Schema.NullOr(Schema.String) })),
+          ),
+        }),
+      ),
+    ),
   }),
 );
 
@@ -28,9 +37,14 @@ export const showPrices = Effect.fnUntraced(function* ({
   const { currency } = yield* shopOfSite;
   const [language] = (yield* Call).release.definition.languages;
   const inShop = [...(yield* offeredBy(products, language)).values()].map(
-    ({ product, price }) => [product, price] as const,
+    ({ product, variant, options, price }) => ({
+      product,
+      variant,
+      name: Object.values(options).join(", "),
+      price,
+    }),
   );
-  const there = new Set(inShop.map(([product]) => product));
+  const there = new Set(inShop.map(({ product }) => product));
   const others = products.filter((product) => !there.has(product));
   const { items } = yield* ask(drafts, "list", {
     collection: productsCollection,
@@ -45,19 +59,26 @@ export const showPrices = Effect.fnUntraced(function* ({
   const { prices } = yield* pricesNow(
     written.flatMap(({ variants }) => (variants ?? []).map(({ id }) => id)),
   );
-  const inDrafts = written.flatMap(({ id, variants }) =>
-    (variants ?? []).flatMap((variant) => {
-      const now = prices.get(variant.id);
-      return now ? [[id, now.price] as const] : [];
-    }),
+  const inDrafts = written.flatMap(({ id: product, variants }) =>
+    (variants ?? []).map(({ id: variant, options }) => ({
+      product,
+      variant,
+      name: (options ?? []).map(({ value }) => value).join(", "),
+      price: prices.get(variant)?.price ?? null,
+    })),
   );
-  const all = Map.groupBy([...inShop, ...inDrafts], ([product]) => product);
-  return [...all].map(([product, prices]) => {
-    const amounts = prices.map(([, price]) => price);
+  const all = Map.groupBy([...inShop, ...inDrafts], ({ product }) => product);
+  return [...all].map(([product, variants]) => {
+    const amounts = variants.flatMap(({ price }) => price ?? []);
     return {
       product,
-      from: wireMoney(Math.min(...amounts), currency),
-      to: wireMoney(Math.max(...amounts), currency),
+      from: amounts.length ? wireMoney(Math.min(...amounts), currency) : null,
+      to: amounts.length ? wireMoney(Math.max(...amounts), currency) : null,
+      variants: variants.map(({ variant, name, price }) => ({
+        variant,
+        name,
+        price: price === null ? null : wireMoney(price, currency),
+      })),
     };
   });
 });

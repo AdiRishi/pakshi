@@ -1,4 +1,4 @@
-import { type FieldDefinition, type Fields } from "@repo/definition";
+import type { Fields } from "@repo/definition";
 import { type Json } from "@repo/definition/wire";
 import { Section } from "@repo/ui";
 import clsx from "clsx";
@@ -16,27 +16,17 @@ import { applyChange, type Change } from "../../fields/change.ts";
 import { FieldList, useFrame, type EditProps } from "../../fields/edit.tsx";
 import { useEditing } from "../../fields/editing.ts";
 import { Group } from "../../fields/group.tsx";
-import { readAmount, readImage, readItems, readText, type Item } from "../../fields/values.ts";
+import { readImage, readItems, readText, type Item } from "../../fields/values.ts";
 import { useWords } from "../../i18n/words.ts";
-import { AmountInput } from "../../money/amount-input.tsx";
+import { AmountInput, type Amount } from "../../money/amount-input.tsx";
 import { CountRow } from "../stock/count-row.tsx";
 import { CountInput, CountMenu, useCount } from "../stock/count.tsx";
 import { words } from "../words.ts";
 import { ChoicesEditor } from "./choices-editor.tsx";
 import { useNumbers, type Numbers } from "./numbers.tsx";
-import {
-  addMissing,
-  choicesOf,
-  hasLost,
-  losesPrice,
-  missingIn,
-  nameOfVariant,
-  restore,
-  restorePrices,
-  withoutNewPrices,
-} from "./variants.ts";
+import { addMissing, choicesOf, addedTo, missingIn, nameOfVariant, restore } from "./variants.ts";
 
-const columns = ["price", "was", "stock", "sku", "barcode"] as const;
+const columns = ["price", "stock", "sku", "barcode"] as const;
 const written = ["sku", "barcode"] as const;
 type ColumnName = (typeof columns)[number];
 
@@ -60,25 +50,27 @@ export function VariantsField({
   const { t } = useTranslation();
   const frame = useFrame(props);
   const { field } = props;
-  const canPrice = !isLocked(field.fields.price);
-  const change = canPrice
-    ? changeAll
-    : (how: How) => changeAll((now) => withoutNewPrices(now, how(now)));
-  /** Whoever takes a variant away takes its price away too. */
-  const canTakeOut = (how: How) => canPrice || !losesPrice(variants, how(variants));
-
-  const offerUndo = (title: string, how: How) =>
-    toasts.add({
-      title,
-      actionProps: { children: t("common.undo"), onClick: () => change(how) },
-    });
-  /** For something that takes variants with their prices away. */
+  const { pricing, product, canPrice, seesPrices, stock, why } = useNumbers();
+  function change(how: How) {
+    const next = how(variants);
+    changeAll(() => next);
+    if (canPrice)
+      for (const [added, like] of addedTo(variants, next))
+        for (const name of ["price", "recommended"] as const)
+          pricing.type(product, [added], name, pricing.value(like, name));
+  }
   function changeWithUndo(title: string, how: How) {
     change(how);
-    offerUndo(title, (now) => restore(now, variants));
+    toasts.add({
+      title,
+      actionProps: {
+        children: t("common.undo"),
+        onClick: () => changeAll((now) => restore(now, variants)),
+      },
+    });
   }
 
-  const table = { ...props, variants, change, changeWithUndo, offerUndo, canPrice, canTakeOut };
+  const table = { ...props, variants, change, changeWithUndo };
   const [only, ...others] = variants;
   return (
     <Group {...frame} help={undefined}>
@@ -89,12 +81,17 @@ export function VariantsField({
           pictures={readItems(pictures).flatMap(({ image }) => readImage(image) ?? [])}
           onChange={change}
           onChangeWithUndo={changeWithUndo}
-          canTakeOut={canTakeOut}
         />
+        {(seesPrices || stock) && (
+          <p className="text-muted-foreground text-sm text-pretty">{why}</p>
+        )}
         {only && others.length === 0 ? (
           <OneKind
             fields={field.fields}
             only={only}
+            onStart={() => {
+              if (!readItems(props.value).length) changeAll((now) => now);
+            }}
             path={props.path}
             onChange={(name, next) =>
               change((now) => now.map((one) => ({ ...one, [name]: applyChange(next, one[name]) })))
@@ -120,6 +117,7 @@ export function VariantsField({
 interface OneKindProps {
   fields: Fields;
   only: Item;
+  onStart: () => void;
   path: string;
   onChange: (name: string, next: Change) => void;
 }
@@ -128,10 +126,12 @@ const only = (fields: Fields, names: readonly string[]): Fields =>
   Object.fromEntries(Object.entries(fields).filter(([name]) => names.includes(name)));
 
 /** A product that comes in one kind: its price, how many there are, and what else there is to say. */
-function OneKind({ fields, only: variant, path, onChange }: OneKindProps) {
+function OneKind({ fields, only: variant, path, onChange, onStart }: OneKindProps) {
   const { t } = useTranslation();
   const text = useWords(words);
-  const numbers = useNumbers();
+  const { pricing, product, canPrice, seesPrices, stock: numbers } = useNumbers();
+  const { problems } = useEditing();
+  const problem = problems.get(`${path}.1.price`)?.message;
   const list = (names: readonly string[]) => (
     <FieldList
       fields={only(fields, names)}
@@ -142,7 +142,23 @@ function OneKind({ fields, only: variant, path, onChange }: OneKindProps) {
   );
   return (
     <>
-      {list(["price", "was"])}
+      {seesPrices &&
+        (["price", "recommended"] as const).map((name) => (
+          <AmountInput
+            key={name}
+            label={text.columns[name]}
+            currency={pricing.currency}
+            value={pricing.value(variant.id, name)}
+            readOnly={!canPrice}
+            help={name === "recommended" ? text.recommendedHelp : undefined}
+            error={name === "price" && !pricing.value(variant.id, name) ? problem : undefined}
+            onChange={(amount) => {
+              onStart();
+              pricing.type(product, [variant.id], name, amount);
+            }}
+          />
+        ))}
+      {!seesPrices && problem && <p className="text-danger text-sm">{t("product.needsPrice")}</p>}
       {numbers && (
         <div className="grid gap-1.5">
           <ul className="border-line border-y">
@@ -152,7 +168,6 @@ function OneKind({ fields, only: variant, path, onChange }: OneKindProps) {
               counting={numbers.counting}
             />
           </ul>
-          <p className="text-muted-foreground text-sm text-pretty">{numbers.why}</p>
         </div>
       )}
       {list(written)}
@@ -239,99 +254,97 @@ function StockNote({ numbers: { counting, stockOf }, variant }: StockProps) {
   );
 }
 
-interface RowMenuProps {
+function RowMenu({
+  name,
+  variant,
+  onTakeOut,
+  onRecommend,
+}: {
   name: string;
   variant: string;
-  numbers: Numbers | undefined;
-  /** `undefined` for whoever may not take its price away. */
-  onTakeOut: (() => void) | undefined;
-}
-
-function RowMenu({ name, variant, numbers, onTakeOut }: RowMenuProps) {
+  onTakeOut: () => void;
+  onRecommend: () => void;
+}) {
   const { t } = useTranslation();
-  const label = t("product.dontOffer", { name });
+  const { stock: numbers, canPrice } = useNumbers();
+  const text = useWords(words);
+  const items = (
+    <>
+      {canPrice && <MenuItem onClick={onRecommend}>{text.columns.recommended}</MenuItem>}
+      <MenuItem onClick={onTakeOut}>
+        <X aria-hidden />
+        {t("product.dontOffer", { name })}
+      </MenuItem>
+    </>
+  );
   if (!numbers)
     return (
-      onTakeOut && (
-        <IconButton label={label} onClick={onTakeOut}>
-          <X aria-hidden />
-        </IconButton>
-      )
+      <Menu
+        align="end"
+        trigger={
+          <IconButton label={t("stock.more", { name })}>
+            <Ellipsis aria-hidden />
+          </IconButton>
+        }
+      >
+        {items}
+      </Menu>
     );
   const { counting, stockOf } = numbers;
   const stock = stockOf(variant);
   const typed = counting.counts.get(variant);
   const isEndless = (typed ? typed.text : stock.stock) === null;
-  return (
-    <CountMenu {...{ name, stock, counting, isEndless }}>
-      {onTakeOut && (
-        <MenuItem onClick={onTakeOut}>
-          <X aria-hidden />
-          {label}
-        </MenuItem>
-      )}
-    </CountMenu>
-  );
+  return <CountMenu {...{ name, stock, counting, isEndless }}>{items}</CountMenu>;
 }
 
 interface VariantTableProps extends Omit<VariantsFieldProps, "pictures"> {
   changeWithUndo: (title: string, how: How) => void;
-  offerUndo: (title: string, how: How) => void;
-  canPrice: boolean;
-  canTakeOut: (how: How) => boolean;
 }
 
-const isLocked = (field: FieldDefinition | undefined) =>
-  field !== undefined && "staff" in field && field.staff === "read";
-const currencyOf = (field: FieldDefinition | undefined) =>
-  field?.kind === "money" ? field.currency : "";
-const rowClasses = {
-  withPrices:
-    "grid grid-cols-[minmax(0,1fr)_7.5rem_2.75rem] items-center gap-x-3 @2xl:grid-cols-[minmax(0,1fr)_7rem_7rem_4.5rem_6rem_7rem_2.75rem]",
-  withoutPrices:
-    "grid grid-cols-[minmax(0,1fr)_7.5rem_2.75rem] items-center gap-x-3 @2xl:grid-cols-[minmax(0,1fr)_4.5rem_8rem_8rem_2.75rem]",
-};
-
-function VariantTable({
-  field,
-  path,
-  variants,
-  change,
-  changeWithUndo,
-  offerUndo,
-  canPrice,
-  canTakeOut,
-}: VariantTableProps) {
+function VariantTable({ path, variants, change, changeWithUndo }: VariantTableProps) {
   const { t } = useTranslation();
   const { problems } = useEditing();
-  // A phone has room for one column beside the names.
-  const seesPrices = canPrice || variants.some(({ price }) => readAmount(price));
-  const prices = seesPrices ? (["price", "was"] as const) : [];
-  const numbers = useNumbers();
+  const { pricing, product, canPrice, seesPrices, stock: numbers } = useNumbers();
   const text = useWords(words);
   const inTable = columns.filter((column) => {
-    if (column === "price" || column === "was") return seesPrices;
+    if (column === "price") return seesPrices;
     return column !== "stock" || numbers !== undefined;
   });
   const [chosen, setShown] = useState<ColumnName>("price");
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const shown = inTable.includes(chosen) ? chosen : inTable[0];
-  const rowClass = rowClasses[seesPrices ? "withPrices" : "withoutPrices"];
-  /** What there was before somebody began to write one price for all. */
-  const [before, setBefore] = useState(variants);
-  const currency = currencyOf(field.fields.price);
+  const rowClass = clsx(
+    "grid grid-cols-[minmax(0,1fr)_7.5rem_2.75rem] items-center gap-x-3",
+    seesPrices && numbers && "@2xl:grid-cols-[minmax(0,1fr)_8rem_4.5rem_7rem_8rem_2.75rem]",
+    seesPrices && !numbers && "@2xl:grid-cols-[minmax(0,1fr)_8rem_7rem_8rem_2.75rem]",
+    !seesPrices && numbers && "@2xl:grid-cols-[minmax(0,1fr)_4.5rem_7rem_8rem_2.75rem]",
+    !seesPrices && !numbers && "@2xl:grid-cols-[minmax(0,1fr)_7rem_8rem_2.75rem]",
+  );
   const missing = missingIn(variants);
   const cellClass = (column: ColumnName) => clsx(column !== shown && "hidden @2xl:block");
 
-  const set = (name: ColumnName, next: Change, id?: string) =>
+  const set = (name: ColumnName, next: Change, id: string) =>
     change((now) =>
-      now.map((one) =>
-        id === undefined || one.id === id ? { ...one, [name]: applyChange(next, one[name]) } : one,
-      ),
+      now.map((one) => (one.id === id ? { ...one, [name]: applyChange(next, one[name]) } : one)),
     );
-  const same = (name: "price" | "was") => {
-    const [one, ...others] = variants.map((variant) => JSON.stringify(variant[name] ?? null));
-    return others.every((other) => other === one) ? variants[0]?.[name] : null;
-  };
+  const ids = variants.map(({ id }) => id);
+  const prices = new Map(ids.map((id) => [id, pricing.value(id, "price")]));
+  const [before, setBefore] = useState<ReadonlyMap<string, Amount>>(new Map());
+  const [first, ...others] = prices.values();
+  const same = others.every((price) => price?.$money[0] === first?.$money[0]);
+  function offerUndo() {
+    if (![...before].some(([id, price]) => price && price.$money[0] !== prices.get(id)?.$money[0]))
+      return;
+    toasts.add({
+      title: t("product.sameForAll"),
+      actionProps: {
+        children: t("common.undo"),
+        onClick: () => {
+          for (const [id, price] of before) pricing.type(product, [id], "price", price);
+        },
+      },
+    });
+  }
 
   return (
     <div className="@container">
@@ -360,29 +373,23 @@ function VariantTable({
         {(canPrice || numbers) && (
           <div className={`${rowClass} bg-wash border-line border-b py-2 pl-3 @2xl:border-t`}>
             <span className="font-medium">{t("product.all")}</span>
-            {canPrice
-              ? prices.map((column) => (
-                  <span
-                    key={column}
-                    className={cellClass(column)}
-                    onFocus={() => setBefore(variants)}
-                    onBlur={() => {
-                      if (hasLost(before, variants, column))
-                        offerUndo(t("product.sameForAll"), (now) =>
-                          restorePrices(now, before, column),
-                        );
-                    }}
-                  >
-                    <AmountInput
-                      label={`${t("product.all")}, ${text.columns[column]}`}
-                      column={column}
-                      currency={currency}
-                      value={readAmount(same(column))}
-                      onChange={(next) => set(column, next ?? null)}
-                    />
-                  </span>
-                ))
-              : prices.map((column) => <span key={column} className={cellClass(column)} />)}
+            {seesPrices && (
+              <span
+                className={cellClass("price")}
+                onFocus={() => setBefore(prices)}
+                onBlur={offerUndo}
+              >
+                {canPrice && (
+                  <AmountInput
+                    label={`${t("product.all")}, ${text.columns.price}`}
+                    column="price"
+                    currency={pricing.currency}
+                    value={same ? first : null}
+                    onChange={(next) => pricing.type(product, ids, "price", next)}
+                  />
+                )}
+              </span>
+            )}
             {numbers && (
               <>
                 <span className={cellClass("stock")} />
@@ -414,7 +421,9 @@ function VariantTable({
         <ul className="divide-line divide-y">
           {variants.map((variant, index) => {
             const name = nameOfVariant(variant);
-            const problem = problems.get(`${path}.${index + 1}.price`)?.message;
+            const price = pricing.value(variant.id, "price");
+            const recommended = pricing.value(variant.id, "recommended");
+            const problem = price ? undefined : problems.get(`${path}.${index + 1}.price`)?.message;
             const image = readImage(variant.image);
             const takeOut: How = (now) => now.filter(({ id }) => id !== variant.id);
             return (
@@ -430,19 +439,19 @@ function VariantTable({
                     )}
                     <span className="min-w-0 wrap-anywhere">{name || t("fields.newItem")}</span>
                   </span>
-                  {prices.map((column) => (
-                    <span key={column} className={cellClass(column)}>
+                  {seesPrices && (
+                    <span className={cellClass("price")}>
                       <AmountInput
-                        label={`${name}, ${text.columns[column]}`}
-                        column={column}
-                        currency={currency}
-                        value={readAmount(variant[column])}
+                        label={`${name}, ${text.columns.price}`}
+                        column="price"
+                        currency={pricing.currency}
+                        value={price}
                         readOnly={!canPrice}
-                        error={column === "price" ? problem : undefined}
-                        onChange={(next) => set(column, next ?? null, variant.id)}
+                        error={problem}
+                        onChange={(next) => pricing.type(product, [variant.id], "price", next)}
                       />
                     </span>
-                  ))}
+                  )}
                   {numbers && (
                     <span className={cellClass("stock")}>
                       <StockCell name={name} numbers={numbers} variant={variant.id} />
@@ -465,14 +474,25 @@ function VariantTable({
                   <RowMenu
                     name={name}
                     variant={variant.id}
-                    numbers={numbers}
-                    onTakeOut={
-                      canTakeOut(takeOut)
-                        ? () => changeWithUndo(t("fields.removed", { item: name }), takeOut)
-                        : undefined
-                    }
+                    onRecommend={() => setExpanded((old) => new Set([...old, variant.id]))}
+                    onTakeOut={() => changeWithUndo(t("fields.removed", { item: name }), takeOut)}
                   />
                 </div>
+                {seesPrices && (recommended !== null || expanded.has(variant.id)) && (
+                  <div className="mt-2">
+                    <AmountInput
+                      label={`${name}, ${text.columns.recommended}`}
+                      currency={pricing.currency}
+                      value={recommended}
+                      help={text.recommendedHelp}
+                      readOnly={!canPrice}
+                      onChange={(next) => {
+                        setExpanded((old) => new Set([...old, variant.id]));
+                        pricing.type(product, [variant.id], "recommended", next);
+                      }}
+                    />
+                  </div>
+                )}
                 {numbers && <StockNote numbers={numbers} variant={variant.id} />}
                 {problem && (
                   <p className="text-danger mt-1 text-sm">
@@ -484,7 +504,6 @@ function VariantTable({
           })}
         </ul>
       </div>
-      {numbers && <p className="text-muted-foreground mt-2 text-sm text-pretty">{numbers.why}</p>}
       {missing.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <span className="text-muted-foreground">{t("product.notOffered")}</span>

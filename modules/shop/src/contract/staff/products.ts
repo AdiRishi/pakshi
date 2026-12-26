@@ -43,8 +43,15 @@ export const ProductCalls = calls(
       Schema.Struct({
         product: Schema.String,
         /** The lowest and the highest price of its sizes. */
-        from: StaffMoney,
-        to: StaffMoney,
+        from: Schema.NullOr(StaffMoney),
+        to: Schema.NullOr(StaffMoney),
+        variants: Schema.Array(
+          Schema.Struct({
+            variant: Schema.String,
+            name: Schema.String,
+            price: Schema.NullOr(StaffMoney),
+          }),
+        ),
       }),
     ),
     staff: { can: "products.read" },

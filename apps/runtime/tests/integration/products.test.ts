@@ -115,7 +115,7 @@ it("finds products by what is left of one of their sizes, for whoever counts the
   expect(await find("uncounted")).toEqual(["mug"]);
 
   const pounds = (amount: number) => ({ $money: [amount, "GBP"] });
-  expect(await olga.call("shop.price_list", { products: ["draft", "jumper"] })).toEqual([
+  expect(await olga.call("shop.price_list", { products: ["draft", "jumper"] })).toMatchObject([
     { product: "jumper", from: pounds(1800), to: pounds(2100) },
     { product: "draft", from: pounds(500), to: pounds(500) },
   ]);

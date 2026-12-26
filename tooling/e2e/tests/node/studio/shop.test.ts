@@ -361,6 +361,9 @@ it("sells a new product in two sizes and two colours", async () => {
   await add("Colour", ["Moss", "Rust"]);
   await page.getByLabel("All, Price").fill("30");
   await page.getByLabel("Long, Rust, Price").fill("35");
+  await page.getByRole("button", { name: "More about Long, Rust" }).click();
+  await page.getByRole("menuitem", { name: "Recommended price" }).click();
+  await page.getByLabel("Long, Rust, Recommended price").fill("42");
   await page.getByLabel("Short, Moss, In stock").fill("4");
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await page
@@ -370,19 +373,43 @@ it("sells a new product in two sizes and two colours", async () => {
   await expect(messagesOn(page).getByText("It's in the shop")).toBeVisible();
 
   const id = page.url().split("/").at(-1) ?? "";
-  const { languages } = await staff.call("content.open", { collection: "shop/products", id });
-  expect(languages[0]?.values).toMatchObject({
-    variants: [
-      { options: [{ value: "Short" }, { value: "Moss" }], price: { $money: [3000, "GBP"] } },
-      { options: [{ value: "Short" }, { value: "Rust" }], price: { $money: [3000, "GBP"] } },
-      { options: [{ value: "Long" }, { value: "Moss" }], price: { $money: [3000, "GBP"] } },
-      { options: [{ value: "Long" }, { value: "Rust" }], price: { $money: [3500, "GBP"] } },
-    ],
+  const prices = await staff.call("shop.prices", { products: [id] });
+  expect(prices.find(({ price }) => price?.$money?.[0] === 3500)?.recommended).toEqual({
+    $money: [4200, "GBP"],
   });
-  expect(await staff.call("shop.stock", { products: [id] })).toMatchObject([
+  const amounts = new Map(prices.map(({ variant, price }) => [variant, price?.$money?.[0]]));
+  const stock = await staff.call("shop.stock", { products: [id] });
+  expect(stock.map(({ variant, options }) => [options, amounts.get(variant)])).toEqual([
+    [{ Size: "Short", Colour: "Moss" }, 3000],
+    [{ Size: "Short", Colour: "Rust" }, 3000],
+    [{ Size: "Long", Colour: "Moss" }, 3000],
+    [{ Size: "Long", Colour: "Rust" }, 3500],
+  ]);
+  expect(stock).toMatchObject([
     { options: { Size: "Short", Colour: "Moss" }, stock: 4, isCounted: true },
     { isCounted: false },
     { isCounted: false },
     { isCounted: false },
   ]);
+});
+
+it("sets prices for several products in the list without republishing them", async () => {
+  const first = await addJumper("Shetland jumper", 4);
+  const second = await addJumper("Fair Isle jumper", 5);
+  const page = await openStudio();
+  await openPage(page, "Products");
+  await page.getByRole("button", { name: "Edit prices" }).click();
+  await paste(page.getByLabel("Shetland jumper, S, Price"), "23.50\n24");
+  await page.getByLabel("Fair Isle jumper, M, Price").fill("26");
+  await page.getByRole("button", { name: "Save prices" }).click();
+  await expect(page.getByRole("button", { name: "Done", exact: true })).toBeVisible();
+  const prices = await staff.call("shop.prices", { products: [first.product, second.product] });
+  expect(
+    Object.fromEntries(prices.map(({ variant, price }) => [variant, price?.$money?.[0]])),
+  ).toEqual({
+    [first.small]: 2350,
+    [first.medium]: 2400,
+    [second.small]: 1800,
+    [second.medium]: 2600,
+  });
 });

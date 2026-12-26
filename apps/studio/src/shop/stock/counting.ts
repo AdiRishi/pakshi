@@ -55,9 +55,9 @@ export function startFrom(counts: Counts, { changes }: Batch): Counts {
  * What to send for these counts. The answer to a batch in doubt got lost, and the Runtime may have
  * saved it. So it goes first and under its own name, and whatever somebody typed since comes on top.
  */
-export function batchesOf(counts: Counts, inDoubt?: Batch): readonly Batch[] {
+export function batchesOf(counts: Counts, inDoubt?: Batch, limit = mostAtOnce): readonly Batch[] {
   const changes = changesIn(inDoubt ? startFrom(counts, inDoubt) : counts);
-  const batches = Map.groupBy(changes, (_, index) => Math.floor(index / mostAtOnce));
+  const batches = Map.groupBy(changes, (_, index) => Math.floor(index / limit));
   return [
     ...(inDoubt ? [inDoubt] : []),
     ...[...batches.values()].map((some) => ({ once: crypto.randomUUID(), changes: some })),
