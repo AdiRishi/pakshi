@@ -173,6 +173,13 @@ const secret = Command.make("secret").pipe(
       secretName,
       answerWith(() => import("./commands/secret.ts").then(({ deleteSecret }) => deleteSecret)),
     ).pipe(Command.withDescription("Delete a secret")),
+    Command.make(
+      "renew",
+      { confirm },
+      answerWith(() => import("./commands/secret.ts").then(({ renewKey }) => renewKey)),
+    ).pipe(
+      Command.withDescription("Give the site another key of its own, which signs everybody out"),
+    ),
   ]),
 );
 

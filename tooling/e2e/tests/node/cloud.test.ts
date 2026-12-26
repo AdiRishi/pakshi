@@ -237,6 +237,8 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await expect
     .poll(async () => (await pakshi("status")).answer, { timeout: 20_000 })
     .not.toContain("happening now");
+  const renewed = await pakshi("secret", "renew", "--confirm", "walks");
+  expect(renewed.answer).toContain("Everybody has to sign in again");
   const database = databaseOf(0);
   const { sql, live } = database;
   fillShop(sql, account.files, 20, definition);
