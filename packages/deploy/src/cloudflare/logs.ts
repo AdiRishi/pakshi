@@ -12,6 +12,8 @@ export interface LogFilter {
 export interface LogQuestion {
   /** The Workers that wrote it. */
   readonly workers: readonly string[];
+  /** The dispatch namespaces that they are in. On Pakshi Cloud, both Workers of a site have one name. */
+  readonly namespaces?: readonly string[];
   readonly filter: LogFilter;
   /** Milliseconds since 1970. */
   readonly from: number;
@@ -26,6 +28,7 @@ const LogEvent = Schema.Struct({
     service: Schema.optional(Schema.String),
     message: Schema.optional(Schema.String),
   }),
+  $workers: Schema.optional(Schema.Struct({ dispatchNamespace: Schema.optional(Schema.String) })),
 });
 export type LogEvent = typeof LogEvent.Type;
 
@@ -39,6 +42,7 @@ const most = 2000;
 /** What Workers have logged, the newest first. Cloudflare keeps it for seven days. */
 export const readLogs = Effect.fn("readLogs")(function* ({
   workers,
+  namespaces,
   filter: { key, value },
   from,
   to,
@@ -62,6 +66,16 @@ export const readLogs = Effect.fn("readLogs")(function* ({
         filterCombination: "and",
         filters: [
           { key: "$metadata.service", operation: "in", type: "string", value: workers.join(",") },
+          ...(namespaces
+            ? [
+                {
+                  key: "$workers.dispatchNamespace",
+                  operation: "in",
+                  type: "string",
+                  value: namespaces.join(","),
+                },
+              ]
+            : []),
           { key, operation: "eq", type: "string", value },
         ],
       },
