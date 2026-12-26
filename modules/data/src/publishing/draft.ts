@@ -17,7 +17,7 @@ import { type Part, saveAll } from "../writing/parts.ts";
 import { compareWithLive, isSameIn, Live } from "./changed.ts";
 import { addressesOfDraft, filesOfDraft, keepInLibrary, ownerOf } from "./files.ts";
 import { summaryOf } from "./summary.ts";
-import { valuesIn, withChanges, withKnownIds } from "./values-in.ts";
+import { valuesIn, withChanges, withKnown } from "./values-in.ts";
 
 /** What staff have written, finished or not. */
 export const Draft = Schema.Struct({
@@ -146,9 +146,16 @@ export const writeInto = Effect.fnUntraced(function* (
   // Whoever copies a text from another language brings the amounts in it, also those that they
   // don't see.
   const others = languages.filter((one) => one !== language).map(saysIn);
+  const { files: sent } = yield* Call;
+  const known = sent.length ? filesOfDraft(before) : [];
+  const files = yield* Files;
+  // What stands in a place already isn't stored again there, so a job doesn't fill the library.
+  const same = known.length
+    ? yield* Effect.forEach(sent, (file) => files.findSame(file, known))
+    : [];
   const values = yield* withHiddenAmounts(
     fields,
-    withKnownIds(fields, written.values, was),
+    withKnown(fields, written.values, was, same),
     was,
     others,
   );

@@ -1,5 +1,6 @@
 import {
   divideWords,
+  type FieldDefinition,
   fieldIn,
   type Fields,
   hasOwnWords,
@@ -97,22 +98,45 @@ export function withoutGone({ definition }: Collection, draft: Draft): Draft {
 
 const readRows = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
 const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
+const readUpload = Schema.decodeUnknownOption(Schema.Struct({ $file: Schema.Int }));
+
+/** A file that came along, if the one that stands in its place came from the same upload. */
+function knownFile(
+  field: FieldDefinition | undefined,
+  value: Json,
+  was: StoredValue,
+  same: readonly (readonly string[])[],
+): Json {
+  const upload = Option.getOrUndefined(readUpload(value));
+  const there = upload && same[upload.$file];
+  if (field?.kind === "file" && there?.some((id) => id === was)) return { $stored: { id: was } };
+  if (field?.kind !== "image" || !Array.isArray(was)) return value;
+  const [id = null, alt = null] = was;
+  return there?.some((one) => one === id) ? { $image: { id, alt } } : value;
+}
 
 /**
  * The same values with an ID for each item, of the one that stands in its place, if none of them has
  * one. A test, an import and the site's code write the sections of a page once for each language, in
  * the same order, and the same again must be the same.
  */
-export const withKnownIds = (fields: Fields, given: Row, was: Stored): Row =>
+export const withKnown = (
+  fields: Fields,
+  given: Row,
+  was: Stored,
+  /** For each file that came along, those that are there from the same upload. */
+  same: readonly (readonly string[])[] = [],
+): Row =>
   Object.fromEntries(
     Object.entries(given).map(([name, value]) => {
       const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
+      const there = (field && was[keyOf(name, field)]) ?? null;
       if (field?.kind !== "list" && field?.kind !== "blocks" && field?.kind !== "group")
-        return [name, value];
-      const known = itemsIn(field, was[keyOf(name, field)] ?? null);
+        return [name, knownFile(field, value, there, same)];
+      const known = itemsIn(field, there);
       if (field.kind === "group") {
         const group = Option.getOrUndefined(readObject(value));
-        return [name, group ? withKnownIds(field.fields, group, known[0]?.values ?? {}) : value];
+        return [name, group ? withKnown(field.fields, group, known[0]?.values ?? {}, same) : value];
       }
       const rows = Option.getOrUndefined(readRows(value));
       if (!rows) return [name, value];
@@ -122,7 +146,7 @@ export const withKnownIds = (fields: Fields, given: Row, was: Stored): Row =>
         rows.map((row, index) => {
           const item = areUnnamed ? known[index] : known.find(({ id }) => id === row["id"]);
           if (!item || (item.values["type"] ?? null) !== (row["type"] ?? null)) return row;
-          return { id: item.id, ...withKnownIds(item.fields, row, item.values) };
+          return { id: item.id, ...withKnown(item.fields, row, item.values, same) };
         }),
       ];
     }),

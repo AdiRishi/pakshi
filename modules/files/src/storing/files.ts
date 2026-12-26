@@ -90,11 +90,10 @@ const make = Effect.gen(function* () {
     }),
 
     findSame: Effect.fnUntraced(function* (file, among) {
-      if (!among.length) return undefined;
-      const [found] = yield* readId(sql`SELECT id FROM files
-        WHERE sent = ${yield* hashOf(file)} AND ${isOneOf(sql, "id", among)} LIMIT 1`);
-      return found?.id;
-    }),
+      const found = yield* readId(sql`SELECT id FROM files
+        WHERE sent = ${yield* hashOf(file)} AND ${isOneOf(sql, "id", among)}`);
+      return found.map(({ id }) => id);
+    }, Effect.orDie),
 
     readBytes: Effect.fn("Files.readBytes")(function* (id) {
       const [found] = yield* Effect.orDie(

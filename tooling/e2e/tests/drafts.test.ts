@@ -17,6 +17,7 @@ const site = defineSite({
         slug: field.slug({ from: "title", translated: true }),
         desk: field.select({ options: ["City", "Sport"] }),
         photo: field.image({ optional: true }),
+        notes: field.file({ optional: true }),
         source: field.text({ private: true }),
         facts: field.list({ optional: true, fields: { text: field.text() } }),
       },
@@ -112,6 +113,31 @@ it("never takes away words of staff, however soon after code writes", () =>
     expect(versions.map(({ title }) => title)).toEqual(expect.arrayContaining(words));
   }));
 
+it("keeps the words of staff through days in which a job writes every hour", async () => {
+  const en = { language: "en" } as const;
+  const { id } = await code.run(() => drafts.create({ title: "Machine" }, en));
+  const entry = { collection: "articles", id };
+  await staff.call("content.save_draft", {
+    ...entry,
+    ...en,
+    values: { title: "What staff wrote" },
+    seo: null,
+    revision: await revisionOf(id),
+  });
+  for (let hour = 0; hour < 60; hour += 1) {
+    await local.advance("61 minutes");
+    await code.run(() => drafts.update(id, { title: `Machine ${hour}` }, en));
+  }
+  const versions = await staff.call("content.versions", entry);
+  const theirs = versions.find(({ title }) => title === "What staff wrote");
+  await staff.call("content.restore_version", {
+    ...entry,
+    number: theirs?.number ?? 0,
+    revision: await revisionOf(id),
+  });
+  expect(await code.run(() => drafts.get({ id }, en))).toMatchObject({ title: "What staff wrote" });
+}, 30_000);
+
 it("saves nothing if a job brings the same list and the same picture again", () =>
   code.run(async () => {
     const photo = () => new File([pixel], "harbour.png", { type: "image/png" });
@@ -124,6 +150,15 @@ it("saves nothing if a job brings the same list and the same picture again", () 
     const revision = await revisionOf(first.id);
     expect(await bring()).toEqual(first);
     expect(await revisionOf(first.id)).toBe(revision);
+  }));
+
+it("puts no file into a field that refuses it, also if another field has it", () =>
+  code.run(async () => {
+    const notes = new File(["%PDF-1.7"], "notes.pdf", { type: "application/pdf" });
+    const { id } = await drafts.create({ title: "Report", notes }, { language: "en" });
+    await expect(drafts.update(id, { photo: notes }, { language: "en" })).rejects.toMatchObject({
+      code: "invalid",
+    });
   }));
 
 it("shows visitors nothing of a draft, and leaves what is online to staff", () =>

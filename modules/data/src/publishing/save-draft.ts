@@ -39,7 +39,8 @@ const keepBefore = Effect.fnUntraced(function* (
   const { staff } = yield* Call;
   const now = yield* Clock.currentTimeMillis;
   const isTheirs = byId === (staff?.id ?? null);
-  if (isTheirs && at > now - oneSitting) return [];
+  // Code writes over its own text as often as it likes. Kept, those would push out what staff wrote.
+  if (isTheirs && (staff === null || at > now - oneSitting)) return [];
   // What a colleague wrote is always kept before the site's code writes over it, and the other way round.
   const areColleagues = !isTheirs && staff !== null && byId !== null;
   const since = areColleagues ? now - oneTurn : now;

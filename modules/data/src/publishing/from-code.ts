@@ -1,4 +1,3 @@
-import { Files } from "@repo/files";
 import { Call, checkPage, Database, hash, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -13,7 +12,6 @@ import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { savedAs } from "../writing/saving.ts";
 import { deleteEntry } from "./delete-entry.ts";
 import { type Draft, type Entry, findContent, findEntry, noEntry, readEntries } from "./draft.ts";
-import { filesOfDraft } from "./files.ts";
 import { saveDraft } from "./save-draft.ts";
 import { draftsOf } from "./summary.ts";
 import { valuesIn } from "./values-in.ts";
@@ -90,22 +88,6 @@ const show = Effect.fnUntraced(function* (
   }));
 });
 
-/** The picture that code sends again is the one that the draft has, so a job doesn't fill the library. */
-const withFilesOf = Effect.fnUntraced(function* (collection: string, id: string) {
-  const files = yield* Files;
-  const entry = (yield* readEntries(collection, [id])).get(id);
-  const known = entry ? filesOfDraft(entry.draft) : [];
-  return Files.of({
-    ...files,
-    save: Effect.fnUntraced(function* (file, accepts) {
-      return (
-        (yield* files.findSame(file, known).pipe(Effect.orDie)) ??
-        (yield* files.save(file, accepts))
-      );
-    }),
-  });
-});
-
 /** Writes a draft that staff publish. */
 export const saveFromCode = Effect.fn("drafts.save")(function* ({
   collection: name,
@@ -117,9 +99,7 @@ export const saveFromCode = Effect.fn("drafts.save")(function* ({
   const collection = yield* findContent(name);
   const id = by ? yield* idOf(collection, by) : crypto.randomUUID();
   const revision = by && (yield* findBefore(collection, by, id));
-  yield* saveDraft({ collection: name, id, revision, language, values }).pipe(
-    Effect.provideServiceEffect(Files, withFilesOf(name, id)),
-  );
+  yield* saveDraft({ collection: name, id, revision, language, values });
   const entry = yield* findEntry({ collection: name, id });
   const [saved = {}] = yield* show(collection, [entry], { language, withPrivate, whole: true });
   return saved;
