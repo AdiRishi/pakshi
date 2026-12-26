@@ -118,13 +118,12 @@ function Home() {
 
 ```tsx title="src/routes/products.$slug.tsx"
 import { createFileRoute } from "@tanstack/react-router";
-import { Image, RichText, seoHead, useAction } from "pakshi/react";
+import { Image, RichText, useAction } from "pakshi/react";
 
 import { addToCart, openProduct } from "../shop";
 
 export const Route = createFileRoute("/products/$slug")({
   loader: ({ params }) => openProduct(params),
-  head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: ProductPage,
 });
 

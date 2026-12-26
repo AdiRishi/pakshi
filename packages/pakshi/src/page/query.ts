@@ -1,4 +1,4 @@
-import type { ValueObject } from "@repo/module/site";
+import type { Seo, ValueObject } from "@repo/module/site";
 import { isNotFound, isRedirect, notFound, type NotFoundError } from "@tanstack/react-router";
 
 import { type Context, currentContext, runAs } from "../calling/context.ts";
@@ -13,6 +13,12 @@ import { readInput } from "./read-input.ts";
 import { sendFile } from "./send-file.ts";
 import type { Answered, Awaitable, Query, QueryOptions } from "./types.ts";
 import { whoIsHere } from "./who-is-here.ts";
+
+/** What a browser gets. */
+export interface Shown {
+  readonly answer: Returned;
+  readonly heads: readonly Seo[];
+}
 
 interface Written {
   readonly input?: WrittenInput;
@@ -55,10 +61,13 @@ export function query(written: Written | Run) {
     });
     const account = signedIn ? await whoIsHere(context) : undefined;
     if (account === null) throw signInRedirect(context, signInPath(context.site.definition));
+    const heads: Seo[] = [];
     // SAFETY: The input was read by the fields that the type of `run` comes from.
-    const answer = await runAs("query", () => run({ input: values, account } as never));
+    const answer = await runAs("query", () => run({ input: values, account } as never), heads);
     if (isNotFound(answer) || isRedirect(answer)) throw answer;
     checkAnswer(answer);
+    // Not before, because a page that isn't there must not have the title of the entry.
+    context.heads.push(...heads);
     return answer;
   }
   const read = async (given: ValueObject = {}) => {
@@ -72,7 +81,11 @@ export function query(written: Written | Run) {
     kind: "query",
     fields,
     // A query has no files, so TanStack Start sends its input as it is.
-    serve: async (data) => sendFile(await read(data instanceof FormData ? {} : data)),
+    async serve(data) {
+      const answer = await read(data instanceof FormData ? {} : data);
+      if (answer instanceof File) return sendFile(answer);
+      return { answer, heads: currentContext().heads } satisfies Shown;
+    },
   };
   // SAFETY: The first signature says what a page passes and gets, and the input is checked above.
   return Object.assign(read, { [about]: known }) as never;

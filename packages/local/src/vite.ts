@@ -80,16 +80,8 @@ export const worker = createSiteWorker({ site, handler, texts, look });
  * empty of its own, and the list of server functions. In a build, Pakshi stands between, and writes a
  * line for what fails there.
  */
+const routerEntry = "#tanstack-router-entry";
 const between = new Map([
-  [
-    "#tanstack-router-entry",
-    `
-import { getRouter as make } from "#tanstack-router-entry";
-import { watchRouter } from "pakshi/worker";
-
-export const getRouter = watchRouter(make);
-`,
-  ],
   [
     "#tanstack-start-server-fn-resolver",
     `
@@ -123,7 +115,22 @@ export const startInstance = createStart(async () => {
 `,
   ],
 ]);
+/** What a browser asks for ends at a "#", so these names go without it. */
 const standIn = "\0virtual:pakshi/between/";
+const standInFor = (name: string) => standIn + name.slice(1);
+
+/** The head of a page is filled wherever that is made, also in the browser and in development. */
+const routerCode = (isBrowser: boolean, isBuild: boolean) => {
+  const [from, make] = isBrowser
+    ? ["pakshi/browser", "withHeads(own)"]
+    : ["pakshi/worker", isBuild ? "watchRouter(withHeads(own))" : "withHeads(own)"];
+  return `
+import { getRouter as own } from "${routerEntry}";
+import { ${isBuild && !isBrowser ? "watchRouter, " : ""}withHeads } from "${from}";
+
+export const getRouter = ${make};
+`;
+};
 
 /** Vite leaves a linked package as it is. If it bundled this one, `pakshi` would be there twice. */
 const bundledByVite = import.meta.url.includes("/node_modules/") ? ["pakshi/worker"] : [];
@@ -178,9 +185,13 @@ export function pakshi(): PluginOption {
       };
     },
     configResolved(config) {
+      if (/^\/./u.test(config.base))
+        throw new Error(
+          `A Pakshi site begins at the root of its address, so its pages can't all be below "${config.base}". Take base out of vite.config.ts.`,
+        );
       root = config.root;
       entries = new Map(
-        [...between.keys()].flatMap((name) => [
+        [routerEntry, ...between.keys()].flatMap((name) => [
           [name, name],
           ...config.resolve.alias
             .filter(({ find }) => find === name)
@@ -195,11 +206,15 @@ export function pakshi(): PluginOption {
         : undefined,
     resolveId(id, importer) {
       if (id === entry || id === loadedSite || id === lookOfSite) return `\0${id}`;
-      const name = isBuild && this.environment.name === "ssr" ? entries.get(id) : undefined;
-      return name && !importer?.startsWith(standIn) ? standIn + name : undefined;
+      const name = entries.get(id);
+      if (name === undefined || importer?.startsWith(standIn)) return undefined;
+      const isWatched = isBuild && this.environment.name === "ssr";
+      return isWatched || name === routerEntry ? standInFor(name) : undefined;
     },
     async load(id) {
-      if (id.startsWith(standIn)) return between.get(id.slice(standIn.length));
+      if (id === standInFor(routerEntry))
+        return routerCode(this.environment.name === "client", isBuild);
+      if (id.startsWith(standIn)) return between.get(`#${id.slice(standIn.length)}`);
       if (id === `\0${entry}`) return entryCode(isBuild);
       if (id === `\0${loadedSite}`) return siteCode;
       if (id !== `\0${lookOfSite}`) return undefined;

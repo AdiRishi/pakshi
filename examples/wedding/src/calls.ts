@@ -16,12 +16,12 @@ const language = field.select({ options: languages });
 export const openFront = query({
   input: { language },
   run: async ({ input }) => {
-    const [{ seo, headline, welcome }, { meeraPhone }, plan] = await Promise.all([
+    const [{ headline, welcome }, { meeraPhone }, plan] = await Promise.all([
       site.data.home.get({ language: input.language }),
       site.data.details.get(),
       readPlan(input.language),
     ]);
-    return { language: input.language, seo, headline, welcome, meeraPhone, ...plan };
+    return { language: input.language, headline, welcome, meeraPhone, ...plan };
   },
 });
 

@@ -64,13 +64,12 @@ export const redeemVoucher = action({
 
 ```tsx title="src/routes/articles.$slug.tsx"
 import { createFileRoute } from "@tanstack/react-router";
-import { RichText, seoHead } from "pakshi/react";
+import { RichText } from "pakshi/react";
 
 import { openArticle } from "../articles";
 
 export const Route = createFileRoute("/articles/$slug")({
   loader: ({ params }) => openArticle(params),
-  head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: ArticlePage,
 });
 

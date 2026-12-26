@@ -1,11 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { seoHead } from "pakshi/react";
 
 import { openHome } from "../pages";
 
 export const Route = createFileRoute("/")({
   loader: () => openHome(),
-  head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: Home,
 });
 
