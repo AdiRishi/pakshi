@@ -14,16 +14,18 @@ import {
 import { claimDomain, hasDomain, listOwnDomains, releaseDomain } from "./claims.ts";
 import { lookAt } from "./deploy/look.ts";
 import { holding } from "./lease.ts";
-import { Refused } from "./outcome.ts";
+import { ProjectRefused } from "./outcome.ts";
 import { Platform, type Project } from "./platform.ts";
 
 const checkHostname = Effect.fnUntraced(function* (hostname: string) {
   yield* Schema.decodeEffect(Hostname)(hostname).pipe(
-    Effect.mapError(({ message }) => new Refused({ reason: `${message}.` })),
+    Effect.mapError(({ message }) => new ProjectRefused({ reason: `${message}.` })),
   );
   const { sitesDomain, studioDomain } = yield* Platform;
   if ([sitesDomain, studioDomain].some((own) => `.${hostname}`.endsWith(`.${own}`)))
-    return yield* new Refused({ reason: `${hostname} belongs to Pakshi Cloud. Use your own.` });
+    return yield* new ProjectRefused({
+      reason: `${hostname} belongs to Pakshi Cloud. Use your own.`,
+    });
 });
 
 /** A hostname that somebody says is theirs. */
@@ -77,27 +79,27 @@ export const setDomain = Effect.fn("setDomain")(function* (
   const records = yield* domainRecords(project, domain);
   const { domainsZone } = yield* Platform;
   if (domainsZone === null)
-    return yield* new Refused({
+    return yield* new ProjectRefused({
       reason: "This installation of Pakshi Cloud takes no domains of its customers.",
     });
   const connect = Effect.gen(function* () {
     // Without a Runtime, nothing in Cloudflare says that this project has its name.
     if (!(yield* lookAt(project)).runtime)
-      return yield* new Refused({
+      return yield* new ProjectRefused({
         reason: "Deploy the site first. Before that, a domain would lead to nothing.",
       });
     const isOurs = yield* hasDomain(project, hostname);
     if (isOurs === null) {
       const others = (yield* listOwnDomains(project)).filter((own) => own !== hostname);
       if (others.length >= mostDomains)
-        return yield* new Refused({
+        return yield* new ProjectRefused({
           reason: `This project has ${others.length} domains, and Pakshi Cloud takes ${mostDomains}. Remove one first.`,
         });
       if (!(yield* findTexts(records.proof.name)).includes(records.proof.value))
         return { state: "unproven", records, problem: null, isRenewing: false } as const;
     }
     if (isOurs === false || !(yield* claimDomain(project, hostname)))
-      return yield* new Refused({
+      return yield* new ProjectRefused({
         reason: `${hostname} is connected to another project. Remove it there first.`,
       });
     yield* connectDomain(hostname, project.name);

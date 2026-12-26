@@ -3,7 +3,7 @@ import { readRelease, testRelease } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { findTags, type Script } from "../account/scripts.ts";
-import { Later, Refused } from "../outcome.ts";
+import { Later, ProjectRefused } from "../outcome.ts";
 import { readSiteLabel, type SiteLabel } from "./labels.ts";
 import type { RuntimeClient } from "./runtime-client.ts";
 import { versionOf } from "./site-script.ts";
@@ -42,7 +42,7 @@ export const testCandidate = Effect.fn("testCandidate")(function* (
     return answer;
   });
   const refuse = (what: string) => () =>
-    new Refused({
+    new ProjectRefused({
       isTried: true,
       reason: `${what} Visitors still get what was live before.${wordsOf(last)}`,
     });
