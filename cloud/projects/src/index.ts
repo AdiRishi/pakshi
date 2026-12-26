@@ -55,7 +55,6 @@ export type { DoorPurpose } from "./live-runtime.ts";
 export type { Reconciled, Seen };
 export type { BuildsBucket, DirectoryNamespace, Outcome, OwnRuntime };
 export { Installation, type Project } from "./platform.ts";
-export { packRuntime } from "./builds/runtimes.ts";
 export type { SecretReader } from "./secrets.ts";
 export type { ChangedFile };
 
