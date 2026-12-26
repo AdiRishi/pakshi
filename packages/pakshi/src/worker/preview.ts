@@ -21,6 +21,27 @@ function barIn(language: string, draft: Draft | null) {
   return `<div role="status" lang="${speech}" style="position:fixed;inset:auto 0 0;z-index:2147483647;display:flex;gap:1rem;justify-content:center;padding:.6rem 1rem;background:#1f2937;color:#fff;font:14px/1.4 system-ui,sans-serif">${texts.join(" ")}${end}</div>`;
 }
 
+/**
+ * In Studio, the page stands beside the fields. It tells Studio what somebody pressed, so that the
+ * field with that text or picture opens. A tab of its own tells nobody. The cookie of a preview in a
+ * frame is only for the site that the frame was opened in, so no other site gets this page.
+ */
+const tellStudio = `<script>(() => {
+  if (parent === window) return;
+  addEventListener("click", (event) => {
+    const { target } = event;
+    if (!(target instanceof Element)) return;
+    if (target.closest("a")) event.preventDefault();
+    const texts = [];
+    for (let at = target; at && at !== document.body && texts.length < 4; at = at.parentElement) {
+      const text = (at.innerText ?? "").trim();
+      if (text && text.length < 5000) texts.push(text);
+    }
+    const image = target.closest("picture")?.querySelector("img") ?? target;
+    parent.postMessage({ pakshi: "pressed", texts, image: image.currentSrc || null }, "*");
+  }, true);
+})()</script>`;
+
 /** Adds the bar in the language that the page says it is in, once the whole page has gone by. */
 function addBar(draft: Draft | null) {
   const decoder = new TextDecoder();
@@ -32,7 +53,8 @@ function addBar(draft: Draft | null) {
     },
     flush(page) {
       const [, language = ""] = /<html[^>]*\slang=["']?([\w-]+)/iu.exec(start) ?? [];
-      page.enqueue(new TextEncoder().encode(barIn(language.toLowerCase(), draft)));
+      const bar = barIn(language.toLowerCase(), draft);
+      page.enqueue(new TextEncoder().encode(draft ? bar + tellStudio : bar));
     },
   });
 }
