@@ -299,9 +299,12 @@ export function open(host: ObjectHost<Bound>) {
     async wake() {
       if (!follower || isClosed) return jobs.wake();
       await follower.ready();
-      // The jobs need a live release that this Runtime can read, and a look can bring one.
-      const next = await follower.wake();
-      return Math.min(next, await jobs.wake());
+      // The jobs don't wait for the site. They can fail for want of a live release that this Runtime
+      // can read, and a look can bring one.
+      const [next, nextLook] = await Promise.allSettled([jobs.wake(), follower.wake()]);
+      jobs.plan();
+      if (next.status === "rejected") throw next.reason;
+      return Math.min(next.value, nextLook.status === "fulfilled" ? nextLook.value : Infinity);
     },
   };
 }

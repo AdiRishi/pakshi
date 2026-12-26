@@ -11,6 +11,15 @@ const emailAddress = new RegExp(
  */
 export const isEmailAddress = (text: string) => text.length <= 254 && emailAddress.test(text);
 
+/** One mailbox has many addresses: with something after a plus, and at Google with dots anywhere. */
+export function inboxOf(address: string) {
+  const [local = "", domain = ""] = address.toLowerCase().split("@");
+  const [name = ""] = local.split("+");
+  return domain === "gmail.com" || domain === "googlemail.com"
+    ? `${name.replaceAll(".", "")}@gmail.com`
+    : `${name}@${domain}`;
+}
+
 /** Whether a text looks like what its field is for. */
 export const fitsFormat = {
   email: isEmailAddress,

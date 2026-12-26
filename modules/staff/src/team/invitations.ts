@@ -35,22 +35,27 @@ interface NewInvitation {
   readonly role: string;
   /** `null` for the command line. */
   readonly invitedBy: string | null;
+  /** The address of whoever asked for it on Pakshi Cloud. */
+  readonly askedBy?: string | null;
 }
 
 /** Makes the link. An earlier invitation of the same person stops working. */
 export const addInvitation = Effect.fnUntraced(function* (invitation: NewInvitation) {
-  const { email, role, invitedBy } = invitation;
+  const { email, role, invitedBy, askedBy = null } = invitation;
   const { sql } = yield* Database;
   const token = newSecret();
   const tokenHash = yield* hash(token);
   const expiresAt = (yield* Clock.currentTimeMillis) + invitationLasts;
   // A colleague can take the owner's role away while this runs, and then it must do nothing.
-  yield* sql`INSERT INTO staff_invitations (id, token_hash, email, role, invited_by, expires_at)
-    SELECT ${crypto.randomUUID()}, ${tokenHash}, ${email}, ${role}, ${invitedBy}, ${expiresAt}
+  yield* sql`INSERT INTO staff_invitations (id, token_hash, email, role, invited_by, asked_by,
+      expires_at)
+    SELECT ${crypto.randomUUID()}, ${tokenHash}, ${email}, ${role}, ${invitedBy},
+      ${askedBy}, ${expiresAt}
     WHERE ${invitedBy} IS NULL
       OR EXISTS (SELECT 1 FROM staff_users WHERE id = ${invitedBy} AND role = ${ownerRole})
     ON CONFLICT (email) DO UPDATE SET id = excluded.id, token_hash = excluded.token_hash,
-      role = excluded.role, invited_by = excluded.invited_by, expires_at = excluded.expires_at`;
+      role = excluded.role, invited_by = excluded.invited_by,
+      asked_by = excluded.asked_by, expires_at = excluded.expires_at`;
   return { url: yield* linkTo("invitation", token), expiresAt };
 });
 
@@ -96,11 +101,18 @@ export const cancelInvitation = Effect.fnUntraced(function* ({
 
 const findInvitation = SqlSchema.findOneOption({
   Request: Schema.Struct({ tokenHash: Schema.String, now: Schema.Int }),
-  Result: Schema.Struct({ email: Schema.String, role: Schema.String }),
+  Result: Schema.Struct({
+    email: Schema.String,
+    role: Schema.String,
+    /** The address of whoever sent it, if anybody did. */
+    sender: Schema.NullOr(Schema.String),
+  }),
   execute: ({ tokenHash, now }) =>
     Effect.flatMap(
       Database,
-      ({ sql }) => sql`SELECT email, role FROM staff_invitations
+      ({ sql }) => sql`SELECT email, role,
+          COALESCE(asked_by, (SELECT u.email FROM staff_users u WHERE u.id = invited_by)) AS sender
+        FROM staff_invitations
         WHERE token_hash = ${tokenHash} AND expires_at > ${now}`,
     ),
 });
@@ -133,13 +145,13 @@ export const acceptInvitation = Effect.fnUntraced(function* (
   const now = new Date(yield* Clock.currentTimeMillis).toISOString();
   const id = crypto.randomUUID();
   const join = Effect.gen(function* () {
-    const { email, role } = yield* openInvitation(input.token);
+    const { email, role, sender } = yield* openInvitation(input.token);
     // The link came to this address, or an owner gave it to the person by hand.
     yield* sql`INSERT INTO staff_users
         (id, name, email, emailVerified, createdAt, updatedAt, role, getsEmails, language,
-          twoFactorEnabled)
+          twoFactorEnabled, broughtBy)
       VALUES (${id}, ${name}, ${email}, 1, ${now}, ${now}, ${role}, ${input.getsEmails ? 1 : 0},
-        ${language}, 0)`;
+        ${language}, 0, ${sender})`;
     yield* sql`INSERT INTO staff_accounts
         (id, accountId, providerId, userId, password, createdAt, updatedAt)
       VALUES (${crypto.randomUUID()}, ${id}, 'credential', ${id}, ${password}, ${now}, ${now})`;

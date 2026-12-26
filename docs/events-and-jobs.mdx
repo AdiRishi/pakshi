@@ -3,7 +3,7 @@ title: "Events, jobs and workflows"
 description: "Run code after something happened, at a set time, or over several days."
 ---
 
-Code that isn't for a page goes into a file in `src/handlers`. Pakshi loads every file there.
+Code that isn't for a page goes into a file in `src/handlers`. Pakshi loads every file there, in TypeScript or JavaScript.
 
 | You want to | Use |
 | --- | --- |
@@ -40,15 +40,18 @@ export const site = defineSite({
 ```ts title="src/handlers/news.ts"
 import { site } from "../site";
 
-site.on("content.published", async ({ collection, entry, first }) => {
-  if (collection !== "news" || !first) return;
-  for await (const reader of site.system.data.readers.all())
-    await site.system.email.send({
-      to: reader.email,
-      subject: entry.title,
-      text: entry.url,
-      once: `news:${entry.id}:${reader.id}`,
-    });
+site.on("content.published", {
+  name: "Send the news to readers",
+  async run({ collection, entry, first }) {
+    if (collection !== "news" || !first) return;
+    for await (const reader of site.system.data.readers.all())
+      await site.system.email.send({
+        to: reader.email,
+        subject: entry.title,
+        text: entry.url,
+        once: `news:${entry.id}:${reader.id}`,
+      });
+  },
 });
 ```
 
@@ -137,8 +140,11 @@ const followUp = site.workflow("follow-up", {
   },
 });
 
-site.on("form.submitted", async ({ eventId, record }) => {
-  await followUp.start({ name: record.name, email: record.email }, { id: eventId });
+site.on("form.submitted", {
+  name: "Follow up an enquiry",
+  async run({ eventId, record }) {
+    await followUp.start({ name: record.name, email: record.email }, { id: eventId });
+  },
 });
 ```
 
@@ -153,23 +159,26 @@ site.on("form.submitted", async ({ eventId, record }) => {
 
 ## Rules that cost people time
 
-- **A handler can run twice.** If it throws or the server stops, Pakshi runs it again for some hours, and then shows it to staff. So make it safe to repeat: `upsert` instead of `create`, `if` in an `update`, `once` for an email. For another service, pass `eventId` along if it accepts a key against duplicates.
+- **A handler can run twice.** If it throws or the server stops, Pakshi runs it again for some hours, and then shows it to staff. So make it safe to repeat: `upsert` instead of `create`, `if` in an `update`, `once` for an email. For another service, pass `eventId` along if it accepts a key against duplicates. It belongs to this handler and this event, and stays the same in every run, so it is also safe as `once`.
 - **Keep each run of a handler short.** A handler has ten minutes, and on Pakshi Cloud five seconds of the processor. After that it runs again later, and in the end staff see that it took too long. For longer work, use a workflow with several steps.
-- **Put everything for one event into one function** in each site. A second handler for the same event is an error.
+- **Several handlers can hear one event.** Give each a `name` that says what it does, because staff read it when it fails. Each is tried again alone, so an email that can't go out doesn't stop the others.
+- **A new name makes a new handler.** An event that still waits for the old one goes to nobody, and staff see on Home that there is no such handler any more. So don't rename a handler while it fails. Repair it first.
 - **There is no visitor, so use `site.system`.** It [acts for the business](./pages.mdx#who-acts-the-visitor-or-the-business). `site.data`, `site.payments` and the others throw here, also in a function of another file that your handler calls. Whether somebody may open something, ask with `site.system.access.has` and `{ accountId }`.
-- **`site.on` and the others only work in `src/handlers`.** Put functions that pages need too into a file outside, and import them.
+- **`site.on` and the others only work in `src/handlers`.** The build stops at a page's file that has one, and anywhere else they throw. Put functions that pages need too into a file outside, and import them.
 - **Use `site.today()` and `site.now()`,** so that [a test](./testing.mdx) can move the time.
 
 ## What Pakshi refuses
 
 ```ts
-site.on("payment.succeeded", () => {});
+site.on("payment.succeeded", { name: "Send the ticket", run: () => {} });
 // Error: There are payment.paid and payment.refunded.
 ```
 
 | Message | What to do |
 | --- | --- |
 | `Turn on payments in defineSite to get payment.paid` | Add the feature, or remove the handler. |
-| `payment.paid already has a handler` | Put both into one function. |
+| `Give the handler a name` | Write `{ name: "Send the ticket", run: async (event) => { ... } }` in place of the function. |
+| `Two handlers of payment.paid have the name "Send the ticket"` | Give one of them another name. |
+| `site.on only works at the top of a file in src/handlers` | Move the handler into a file there. |
 | `"0 25 * * *" in the time zone Europe/London isn't a schedule` | Write five parts, as in `"0 9 * * *"`. |
 | `A job has no visitor. Pass { accountId }.` | Name the account. |

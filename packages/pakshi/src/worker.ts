@@ -17,6 +17,7 @@ import { leaveCookies, readCookie, visitorOf } from "./calling/cookies.ts";
 import { decode } from "./data/decode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
+import { UnknownHandler } from "./handlers/registry.ts";
 import { wayBack } from "./react/way-back.ts";
 import { introduce } from "./worker/introduce.ts";
 import { beginWork, catchPageErrors, tellFailure, tellRequest, type Work } from "./worker/log.ts";
@@ -28,6 +29,7 @@ import { questionsFor, thanksOn } from "./worker/questions.ts";
 import { leadToOwnPages } from "./worker/redirects.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
 
+export { endHandlers, startHandlers } from "./handlers/loading.ts";
 export { connect, serve } from "./page/connect.ts";
 export { findFunction, watchFunction, watchRequest, watchRouter } from "./worker/tanstack.ts";
 
@@ -88,6 +90,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
         ),
       };
     } catch (error) {
+      if (error instanceof UnknownHandler) return { failed: error.message, isUnknown: true };
       tellFailure("A handler failed", context.work, { handler: name }, error);
       return { failed: error instanceof Error ? error.message : String(error) };
     }

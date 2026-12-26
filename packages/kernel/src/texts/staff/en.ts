@@ -8,6 +8,9 @@ export const en = {
   "job.gone": "This isn't there any more. Somebody else may have tried it again.",
   "job.over": "Pakshi has stopped trying.",
   "job.site": "Something that the site does by itself failed",
+  "job.handler": '"{name}" failed',
+  "job.goneHandler":
+    "The site has no handler with this name any more, so nothing did this for {event}.",
   "job.siteAdvice": "If it stays here, tell whoever built the site.",
   "job.unknown": "Something that Pakshi does by itself failed",
   "job.unknownAdvice": "If it stays here, tell whoever looks after the site.",

@@ -1,0 +1,46 @@
+import type { InputOf } from "@repo/module/contract";
+import { isOneOf } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+
+import { Books } from "../books/books.ts";
+import type { OrderPayment, orderMoney } from "../contract/orders.ts";
+import { wayOf } from "../rules/by-hand.ts";
+import { totalOf } from "../rules/money.ts";
+
+export const paymentsOfOrder = Effect.fnUntraced(function* ({
+  order,
+}: InputOf<typeof orderMoney, "of">) {
+  const { sql, payments, attempts, refunds } = yield* Books;
+  const found = yield* payments.find(sql`goods = ${order}`);
+  const paidBy = found.flatMap((payment) => payment.paidBy ?? []);
+  const paidWith = yield* attempts.find(isOneOf(sql, "id", paidBy));
+  // Money that came a second time isn't in the payment, and what went back of that isn't either.
+  const back = yield* refunds.find(isOneOf(sql, "attempt_id", paidBy));
+  return found.flatMap((payment): readonly OrderPayment[] => {
+    const { id, title, amount, currency, state, paidAt, refunded } = payment;
+    // Only a plan waits, and nobody buys an order with one.
+    if (state === "waiting") return [];
+    const attempt = paidWith.find((one) => one.id === payment.paidBy);
+    const own = back.filter(({ attemptId }) => attemptId === payment.paidBy);
+    const outside = own.filter(({ kind }) => kind === "dispute" || kind === "dashboard");
+    return [
+      {
+        id,
+        title,
+        amount,
+        currency,
+        state,
+        until: payment.heldUntil,
+        way: attempt ? wayOf(attempt) : null,
+        paidAt,
+        refunded,
+        goingBack: totalOf(own.filter((one) => one.state !== "done")),
+        takenOutside: totalOf(
+          outside.flatMap(({ took }) => took.filter(({ refund }) => refund === null)),
+        ),
+        isCancelled: payment.cancelledAt !== null && payment.instead === null,
+        isMistaken: payment.mistaken,
+      },
+    ];
+  });
+});

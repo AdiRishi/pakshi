@@ -17,7 +17,7 @@ const stable = siteOf({
   accounts: { join: "anyone", signInWith: ["email"], fields: {} },
   payments: { currencies: { GBP: "stripe" } },
   handlers: {
-    events: ["account.deleted", "subscription.ended"],
+    events: ["account.deleted", "subscription.ended"].map((event) => ({ event, name: "Hear it" })),
     jobs: [],
     actions: [],
     reports: [],
@@ -43,6 +43,7 @@ async function startPlace(more: { readonly [key: string]: Json }, session?: stri
     cameFrom: "/",
     buyer: { name: null, email: null, place: null },
     taxCode: null,
+    times: null,
     metadata: {},
     creates: null,
     opens: null,
@@ -98,8 +99,8 @@ it("ends a subscription once when its owner goes, together with the record that 
   await settle();
   expect(await states()).toEqual([{ state: "ended", ended_because: "removed" }]);
   expect((await handlersSeen()).toSorted()).toEqual([
-    "event:account.deleted",
-    "event:subscription.ended",
+    "event:account.deleted:Hear it",
+    "event:subscription.ended:Hear it",
   ]);
   expect(await rows("SELECT id FROM records_horses WHERE deleted_at IS NULL")).toEqual([]);
 });
@@ -110,7 +111,7 @@ it("takes back every bill of staff that somebody has chosen, and none of the web
   const ask = async (title: string) => {
     const buyer = { name: "Ines", email: null };
     const bill = { title, amount: { $money: [1000, "GBP"] } as const, buyer, language: null };
-    return (await olga.call("money.ask", { ...bill, sends: false, once: title })).id;
+    return (await olga.call("money.ask", { ...bill, due: null, sends: false, once: title })).id;
   };
   const hay = await ask("Hay");
   await ask("Straw");

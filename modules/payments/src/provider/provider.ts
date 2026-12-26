@@ -127,6 +127,31 @@ export interface Webhooks {
   readonly disconnect: (id: string) => Effect.Effect<void, ProviderUnclear>;
 }
 
+/** Something that was in a payout to the owner's bank account. */
+export interface Settled {
+  /** The provider's own name for it. */
+  readonly id: string;
+  /** `back`: a refund or a dispute, or money of one that came again. `other`: about no payment. */
+  readonly kind: "payment" | "back" | "other";
+  /** By `Standing.reference`. */
+  readonly payment: string | null;
+  /** By `TakenBack.id`. */
+  readonly refund: string | null;
+  /** Before the fee, in the currency of the bank account. Below zero for what was taken off. */
+  readonly amount: Amount;
+  /** What the provider kept, in the smallest unit of the same currency. */
+  readonly fee: number;
+  /** What the provider writes about it, for what is about no payment. */
+  readonly title: string | null;
+  /** As it can be found on the bank statement, and when it was paid out. */
+  readonly payout: { readonly id: string; readonly at: Date };
+}
+export interface Payouts {
+  readonly settled: readonly Settled[];
+  /** Everything up to then is in it. If that is long ago, there is more to ask for. */
+  readonly until: Date;
+}
+
 /**
  * A company that collects money. Everything here asks the provider or tells it to do something, and
  * decides nothing. `ProviderRefused` means that nothing happened. `ProviderUnclear` means that nobody
@@ -177,6 +202,16 @@ export interface PaymentProvider {
    * and a database can be restored from a backup. `null` if the provider can't say.
    */
   readonly history: ((since: Date) => Effect.Effect<History, ProviderUnclear>) | null;
+  /**
+   * What the owner's bank account got since a time. If there is a lot of it, one answer can stop at any
+   * day later than `beyond`. `null` if the provider can't say.
+   */
+  readonly payouts:
+    | ((asked: {
+        readonly since: Date;
+        readonly beyond: Date;
+      }) => Effect.Effect<Payouts, ProviderUnclear>)
+    | null;
 
   /**
    * Checks who sent a message, with the bytes as they came. `null` is a genuine one that is about

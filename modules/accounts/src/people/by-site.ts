@@ -6,8 +6,9 @@ import type { accounts } from "../contract/index.ts";
 import { aboutFields, accountFields, isAsked } from "../fields/kinds.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { updatePerson } from "./change.ts";
-import { addPerson, asAccount, writtenEmail } from "./create.ts";
+import { addPerson, asAccount, refuseBlocked, writtenEmail } from "./create.ts";
 import { emailInvitation } from "./invitation.ts";
+import { canSignIn, isBlocked } from "./may-sign-in.ts";
 import {
   describeOwn,
   describeRow,
@@ -24,9 +25,13 @@ type Input<Name extends keyof (typeof accounts)["operations"]> = InputOf<typeof 
  * Gives an account to somebody. The site may pass on what a visitor typed, who hasn't proven that the
  * address is theirs. So the values only fill in what staff haven't written down.
  */
-const makeAccount = Effect.fnUntraced(function* (person: Input<"add">["person"], email: string) {
+const makeAccount = Effect.fnUntraced(function* (
+  { person, isSomebodyElse = false }: Input<"add">,
+  email: string,
+) {
   const known = yield* findPersonByEmail(email);
-  if (known?.may_sign_in) return { row: known, isNew: false };
+  if (known?.may_sign_in && (yield* canSignIn(known))) return { row: known, isNew: false };
+  if (!isSomebodyElse && (yield* isBlocked(email))) return yield* refuseBlocked;
   const { email: _, ...values } = person;
   if (known)
     return {
@@ -38,8 +43,9 @@ const makeAccount = Effect.fnUntraced(function* (person: Input<"add">["person"],
   return isNew ? { row, isNew } : { row: yield* updatePerson(row.id, {}, { letIn: true }), isNew };
 });
 
-export const addAccount = Effect.fnUntraced(function* ({ person, invite }: Input<"add">) {
-  const { row, isNew } = yield* makeAccount(person, writtenEmail(person["email"]) ?? "");
+export const addAccount = Effect.fnUntraced(function* (asked: Input<"add">) {
+  const { person, invite } = asked;
+  const { row, isNew } = yield* makeAccount(asked, writtenEmail(person["email"]) ?? "");
   const account = yield* asAccount(row);
   // Whoever had one knows how to sign in, and code can run twice.
   if (invite && isNew) yield* emailInvitation(account, invite);

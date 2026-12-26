@@ -1,4 +1,4 @@
-import { AdminNeeded } from "@repo/cloud-contract";
+import { LeadNeeded } from "@repo/cloud-contract";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { deleteProject } from "../src/projects/wanted";
@@ -19,13 +19,13 @@ async function fill({ ask, params }: Invited, ...statements: readonly string[]) 
   return response.ok ? response.json() : response.status;
 }
 
-it("lets a developer import into a project, and only an admin copy or replace its data", async () => {
+it("lets a developer import into a project, and only a lead copy or replace its data", async () => {
   const [zahra, yusuf] = [await invite("zahra"), await invite("yusuf")];
-  const { params, organizationId } = zahra;
+  const { params, teamId } = zahra;
   await yusuf.visitor.run(() =>
     site.system.data.memberships.create({
       accountId: yusuf.accountId,
-      organizationId,
+      teamId,
       role: "developer",
     }),
   );
@@ -41,14 +41,14 @@ it("lets a developer import into a project, and only an admin copy or replace it
   expect((await yusuf.ask((cloud) => cloud.data.signInLink({ params, payload }))).url).toContain(
     "zahra-site",
   );
-  const forAdmins = [
+  const forLeads = [
     yusuf.ask((cloud) => cloud.data.planBackup({ params })),
     // It opens the sign-ins and passwords of staff.
     yusuf.ask((cloud) => cloud.data.openBackupDoor({ params })),
     yusuf.ask((cloud) => cloud.data.openRestoreDoor({ params })),
     yusuf.ask((cloud) => cloud.data.rewind({ params, payload: rewindTo(earlier) })),
   ];
-  for (const call of forAdmins) await expect(call).rejects.toThrow(AdminNeeded);
+  for (const call of forLeads) await expect(call).rejects.toThrow(LeadNeeded);
 });
 
 it("keeps a project offline until all data of a backup is there", async () => {
@@ -204,8 +204,8 @@ it("leaves the data of a project alone while it is deleted or suspended", async 
     rewind: { to: earlier, undo: expect.any(Date), problem: null },
   });
 
-  const { visitor, projectId: id, organizationId, accountId } = quinn;
-  await visitor.run(() => deleteProject({ id, name: "quinn-site", organizationId }, accountId));
+  const project = await quinn.opened();
+  await quinn.visitor.run(() => deleteProject(project));
   await expect(rewind(quinn)).rejects.toThrow("is deleted");
   await expect(
     quinn.ask((cloud) => cloud.data.planBackup({ params: quinn.params })),

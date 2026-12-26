@@ -242,7 +242,7 @@ it("doesn't ask staff to give back money for a sale that it finds again", async 
     site.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
   const mistake = async (payment: string) => {
     const { left } = await site.staff("money.payment", { id: payment });
-    const wrong = { payment, left, reason: "Another Asha", outcome: "owed" } as const;
+    const wrong = { payment, left, reason: "Another Asha", outcome: "owed", due: null } as const;
     return site.staff("money.was_a_mistake", wrong);
   };
   const asha = browserOf(site, "asha");
@@ -266,6 +266,54 @@ it("doesn't ask staff to give back money for a sale that it finds again", async 
   expect(await site.staff("money.alerts", {})).toEqual([
     expect.objectContaining({ words: expect.stringContaining("nobody but you knows which cash") }),
   ]);
+});
+
+it("finds the money of a bill that somebody had tried to pay many times before", async () => {
+  const site = await openSite();
+  const { url, id } = await site.staff("money.ask", {
+    title: "Piano lesson",
+    amount: money(3000),
+    buyer: { name: null, email: "asha@home.example" },
+    sends: false,
+    language: null,
+    due: null,
+    once: "bill",
+  });
+  const asha = browserOf(site, null, "guest-1");
+  for (let time = 0; time < 15; time += 1) {
+    await asha.agree(url);
+    await site.advance(4 * day);
+  }
+  const restore = await site.backUp();
+  await asha.payAt(url);
+  await site.advance(minute);
+  await restore();
+  await site.job("payments.compare", {});
+  await site.settleDown();
+  expect(await site.staff("money.payment", { id })).toMatchObject({ standing: "paid" });
+  expect(await site.bank.payments()).toHaveLength(1);
+});
+
+it("lets nobody try more often than a restored database could find again", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, null, "guest-1");
+  const { url } = await site.staff("money.ask", {
+    title: "Piano lesson",
+    amount: money(3000),
+    buyer: { name: null, email: "asha@home.example" },
+    sends: false,
+    language: null,
+    due: null,
+    once: "bill",
+  });
+  for (let time = 0; time < 12; time += 1) {
+    expect(asha.checkoutIn(await asha.agree(url))).not.toBeNull();
+    await site.advance(day);
+  }
+  expect((await asha.agree(url)).text).toContain("many times without paying");
+  await site.advance(20 * day);
+  await asha.payAt(url);
+  expect(await site.bank.payments()).toHaveLength(1);
 });
 
 it("compares its books in steps, however many payments are open", async () => {

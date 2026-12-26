@@ -1,21 +1,20 @@
-import { type PersonRole, Refused } from "@repo/cloud-contract";
-import { type BatchOf, refused } from "pakshi";
+import { Refused, type TeamRole } from "@repo/cloud-contract";
+import type { RecordOf } from "pakshi";
 
 import { endKeysOf } from "../command/keys";
+import { noteIn } from "../deeds/note";
+import { organization } from "../organization";
 import { limitTo } from "../platform";
-import { dropPreview, dropPreviewsOf } from "../projects/previews";
-import type { Project } from "../projects/projects";
-import { mostPeople, site } from "../site";
+import { closePreviews } from "../projects/previews";
+import { site } from "../site";
+import { emailInvitation } from "./emails";
+import { AdministratorNeeded, holds, NoTeam } from "./people";
+import { block, endRemoval, findOwnRemoval, giveAway, isKeptOut, type Removal } from "./removal";
+import { type By, hasChanged, save } from "./save";
 
-// Who works on what. The callers have checked that whoever asks may do it.
-
-interface Named {
+interface Team {
   readonly id: string;
   readonly name: string;
-}
-interface Invited {
-  readonly email: string;
-  readonly role: PersonRole;
 }
 
 export interface Member {
@@ -23,247 +22,188 @@ export interface Member {
   readonly accountId: string;
   readonly email: string;
   readonly name: string | null;
-  readonly role: PersonRole;
+  readonly role: TeamRole;
 }
 
-const everybody = {
-  include: { account: true },
-  orderBy: { createdAt: "asc" },
-} as const;
-const describe = ({
-  id,
-  role,
-  account,
-}: {
-  readonly id: string;
-  readonly role: PersonRole;
+type Listed = RecordOf<typeof site.system.data.memberships> & {
   readonly account: {
     readonly id: string;
     readonly email: string | null;
     readonly name: string | null;
   } | null;
-}): readonly Member[] =>
+};
+const describe = ({ id, role, account }: Listed): readonly Member[] =>
   account?.email
     ? [{ id, role, accountId: account.id, email: account.email, name: account.name }]
     : [];
 
-export async function listMembers(organizationId: string) {
+export async function listMembers(teamId: string) {
   const members = await site.system.data.memberships.all({
-    ...everybody,
-    where: { organizationId },
-  });
-  return members.flatMap(describe);
-}
-
-/** Those who are only in this project. */
-export async function listProjectMembers({
-  id: projectId,
-  organizationId,
-}: Pick<Project, "id" | "organizationId">) {
-  const where = { projectId, organizationId };
-  const members = await site.system.data.projectMemberships.all({ ...everybody, where });
-  return members.flatMap(describe);
-}
-
-const hasChanged = () =>
-  new Refused({ reason: "Somebody else changed this a moment ago. Load the page again." });
-
-/** Saves something. What the database refuses becomes what the person who asked reads. */
-async function saving<Saved>(work: Promise<Saved>) {
-  try {
-    return await work;
-  } catch (error) {
-    if (refused(error, "duplicate"))
-      throw new Refused({
-        reason: "This person is in it already. You can change their role above.",
-      });
-    if (refused(error, "full"))
-      throw new Refused({
-        reason: `There are ${mostPeople} people in it, and there is no room for more.`,
-      });
-    if (refused(error, "condition", "not_found")) throw hasChanged();
-    throw error;
-  }
-}
-
-const abilities = {
-  admin:
-    "As an admin, you can also invite others, change secrets and domains, and delete projects.",
-  developer: "You can deploy, go back to an earlier release, and see what is online.",
-} satisfies Record<PersonRole, string>;
-
-/** The account of whoever was invited, made now unless they have one. */
-export async function addAccount(organizationId: string, email: string) {
-  await limitTo(30, "invitation", organizationId);
-  return site.system.accounts.add({ email, guest: true });
-}
-
-const tell = (
-  { email, role }: Invited,
-  { by, to, page }: { readonly by: string; readonly to: string; readonly page: `/${string}` },
-) =>
-  site.system.email.send({
-    to: email,
-    subject: `${by} invited you to ${to} on Pakshi Cloud`,
-    text: `${by} invited you to ${to} on Pakshi Cloud. ${abilities[role]}\n\nSign in here with this email address, ${email}. You then get a code by email, so you don't need a password:\n\n${site.url(page)}\n\nIf you didn't expect this email, you can ignore it.`,
-  });
-
-export async function inviteToOrganization({ id, name }: Named, by: string, invited: Invited) {
-  const { id: accountId } = await addAccount(id, invited.email);
-  const { role } = invited;
-  await saving(site.system.data.memberships.create({ accountId, organizationId: id, role }));
-  await tell(invited, { by, to: `the organization ${name}`, page: `/organizations/${id}` });
-}
-
-export async function inviteToProject(
-  { id, name, organizationId }: Project,
-  by: string,
-  invited: Invited,
-) {
-  const { id: accountId } = await addAccount(organizationId, invited.email);
-  await saving(
-    site.system.data.projectMemberships.create({
-      accountId,
-      projectId: id,
-      organizationId,
-      role: invited.role,
-    }),
-  );
-  await tell(invited, { by, to: `the project ${name}`, page: `/projects/${name}` });
-}
-
-async function findMember(organizationId: string, id: string) {
-  const member = await site.system.data.memberships.get(
-    { id },
-    { include: { organization: true } },
-  );
-  if (member?.organizationId !== organizationId || !member.organization) throw hasChanged();
-  return { ...member, organization: member.organization };
-}
-
-/** The admin who keeps the organization once this member doesn't. */
-async function findKeeper({ id, organization }: Awaited<ReturnType<typeof findMember>>) {
-  if (organization.keeperId !== null && organization.keeperId !== id) return organization.keeperId;
-  const { items } = await site.system.data.memberships.list({
-    where: { organizationId: organization.id, role: "admin" },
+    where: { teamId },
+    include: { account: true },
     orderBy: { createdAt: "asc" },
-    limit: 2,
   });
-  const next = items.find((admin) => admin.id !== id);
-  if (!next)
-    throw new Refused({
-      reason: "An organization needs an admin. Make somebody else an admin first.",
-    });
-  return next.id;
+  return members.flatMap(describe);
 }
 
-/** Changes a member who isn't an admin afterwards. It is refused if the keeper goes meanwhile. */
-async function withoutAdmin(
-  { accountId, organization }: Awaited<ReturnType<typeof findMember>>,
-  keeperId: string,
-  change: (data: BatchOf<typeof site.system>) => void,
-) {
-  await saving(
-    site.system.batch((data) => {
-      data.organizations.update(
-        organization.id,
-        { keeperId },
-        { if: { keeperId: organization.keeperId } },
-      );
-      data.memberships.update(keeperId, { role: "admin" }, { if: { role: "admin" } });
-      change(data);
-    }),
-  );
-  await endKeysOf(accountId);
-  await dropPreviewsOf(organization.id);
+/** Whether everybody at this address may sign in anyway, so that a lead can add them. */
+const isOurs = (email: string) =>
+  organization.domains.some((domain) => email.endsWith(`@${domain}`));
+
+/** The team's name, unless there is only one. Then nobody has heard of teams. */
+async function nameOfTeam(id: string) {
+  const { items } = await site.system.data.teams.list({ limit: 2 });
+  const team = items.length > 1 ? await site.system.data.teams.get({ id }) : null;
+  return team?.name ?? null;
 }
 
-export async function changeRole(organizationId: string, id: string, role: PersonRole) {
-  const member = await findMember(organizationId, id);
-  if (role === "admin") await saving(site.system.data.memberships.update(id, { role }));
-  else
-    await withoutAdmin(member, await findKeeper(member), (data) =>
-      data.memberships.update(id, { role }),
-    );
-}
-
-/** They lose every project of the organization, also those to which they were invited alone. */
-export async function removeMember(organizationId: string, id: string) {
-  const member = await findMember(organizationId, id);
-  const keeperId = await findKeeper(member);
-  // The organization goes last, so that whoever was stopped halfway can be removed again.
-  const theirs = site.system.data.projectMemberships.all({
-    where: { accountId: member.accountId, organizationId },
-  });
-  for await (const alone of theirs)
-    await saving(site.system.data.projectMemberships.delete(alone.id));
-  await withoutAdmin(member, keeperId, (data) => data.memberships.delete(id));
-}
-
-/** Everybody who can change something about a project. */
-export async function listAdmins(project: Pick<Project, "id" | "organizationId">) {
-  const all = await Promise.all([listMembers(project.organizationId), listProjectMembers(project)]);
-  return [...new Set(all.flat().flatMap(({ role, email }) => (role === "admin" ? [email] : [])))];
-}
-
-/** The addresses of everybody who is an admin anywhere. */
-export async function listAllAdmins() {
-  const admins = { where: { role: "admin" }, include: { account: true } } as const;
-  const emails = new Set<string>();
-  for await (const { account } of site.system.data.memberships.all(admins))
-    if (account?.email) emails.add(account.email);
-  for await (const { account } of site.system.data.projectMemberships.all(admins))
-    if (account?.email) emails.add(account.email);
-  return [...emails];
+interface Invitation {
+  readonly email: string;
+  readonly isAdministrator: boolean;
+  readonly team: { readonly id: string; readonly role: TeamRole } | null;
 }
 
 /**
- * The organizations that keep somebody from deleting their account, and what to do about each. One
- * without a project and without anybody else isn't among them, because it goes with the account.
+ * The account that an invitation is for. Whoever was removed gets theirs back, and can't sign in before
+ * the invitation is saved. Somebody can have erased it since.
  */
-export async function listKept(accountId: string) {
-  const memberships = await site.system.data.memberships.all({
-    where: { accountId },
-    include: { organization: true },
-  });
-  const kept = await Promise.all(
-    memberships.map(async ({ id, organization }) => {
-      if (organization?.keeperId !== id) return [];
-      const organizationId = organization.id;
-      const [members, projects] = await Promise.all([
-        listMembers(organizationId),
-        site.system.data.projects.count({ where: { organizationId } }),
-      ]);
-      if (members.length === 1 && !projects) return [];
-      const others = members.filter((member) => member.id !== id);
-      const first = !others.length
-        ? ("delete projects" as const)
-        : others.some(({ role }) => role === "admin")
-          ? ("leave" as const)
-          : ("name an admin" as const);
-      return [{ id: organizationId, name: organization.name, first }];
-    }),
-  );
-  return kept.flat();
+async function openAccountFor(email: string, removal: Removal | null) {
+  if (removal && (await block(removal.person))) return removal.person;
+  const somebodyElse = { isSomebodyElse: true };
+  return (await site.system.accounts.add({ email, hasArrived: true }, somebodyElse)).id;
 }
 
-async function findProjectMember(projectId: string, id: string) {
-  const member = await site.system.data.projectMemberships.get({ id });
-  if (member?.projectId !== projectId) throw hasChanged();
+/** Lets anybody in, also from outside, and also somebody who was removed. Only for an administrator. */
+export async function invitePerson(by: By | null, { email, isAdministrator, team }: Invitation) {
+  await limitTo(60, "invitation", "everybody");
+  if (by && !(await holds(by.right))) throw new AdministratorNeeded();
+  if (team && !(await site.system.data.teams.get({ id: team.id }))) throw new NoTeam();
+  const removal = await findOwnRemoval(email);
+  if (!removal) await giveAway(email);
+  const accountId = await openAccountFor(email, removal);
+  const [known, membership] = await Promise.all([
+    site.system.data.administrators.get({ accountId }),
+    team && site.system.data.memberships.get({ accountId, teamId: team.id }),
+  ]);
+  const before = membership?.role;
+  await save(by, (data) => {
+    if (isAdministrator && !known) data.administrators.create({ accountId, since: site.now() });
+    if (team) data.memberships.upsert({ accountId, teamId: team.id }, { role: team.role });
+    if (!by) return;
+    if (before === undefined) noteIn(data, by.actor, { what: "person.invited", about: email });
+    else if (before !== team?.role)
+      noteIn(data, by.actor, { what: "person.role", about: `${email}: ${team?.role ?? ""}` });
+    if (isAdministrator && !known)
+      noteIn(data, by.actor, { what: "administrator.made", about: email });
+  });
+  if (removal) await endRemoval(removal);
+  await site.system.accounts.update(accountId, { hasArrived: true });
+  if (before === "lead" && team?.role !== "lead") await endKeysOf(accountId);
+  await emailInvitation({
+    email,
+    role: isAdministrator ? "administrator" : (team?.role ?? "developer"),
+    team: team && !isAdministrator ? await nameOfTeam(team.id) : null,
+    by: by?.actor.email ?? null,
+  });
+}
+
+/** Puts somebody of the organization into a team. A lead can't let anybody in from outside. */
+export async function addToTeam(by: By, team: Team, email: string, role: TeamRole) {
+  await limitTo(30, "invitation", team.id);
+  const known = await site.system.accounts.get({ email });
+  if (!known && (await isKeptOut(email)))
+    throw new Refused({
+      reason: `An administrator removed ${email} from ${organization.name}. Ask one of them.`,
+    });
+  if (!known && !isOurs(email))
+    throw new Refused({
+      reason: `${email} isn't an address of ${organization.name}. Only an administrator can invite somebody from outside.`,
+    });
+  const { id: accountId } = known ?? (await site.system.accounts.add({ email }));
+  await site.system.accounts.update(accountId, { hasArrived: true });
+  await save(
+    by,
+    (data) => {
+      data.memberships.create({ accountId, teamId: team.id, role });
+      noteIn(data, by.actor, { what: "person.invited", about: email });
+    },
+    () => new Refused({ reason: "This person has a role there already. You can change it." }),
+  );
+  await emailInvitation({
+    email,
+    role,
+    team: await nameOfTeam(team.id),
+    by: by.actor.email,
+  });
+}
+
+async function findMember(teamId: string, id: string) {
+  const member = await site.system.data.memberships.get({ id }, { include: { account: true } });
+  if (member?.teamId !== teamId) throw hasChanged();
   return member;
 }
 
-export async function changeProjectRole(projectId: string, id: string, role: PersonRole) {
-  const { accountId } = await findProjectMember(projectId, id);
-  await saving(site.system.data.projectMemberships.update(id, { role }));
-  if (role === "admin") return;
-  await endKeysOf(accountId);
-  await dropPreview(projectId);
+export async function changeRole(by: By, team: Team, id: string, role: TeamRole) {
+  const { accountId, account, role: before } = await findMember(team.id, id);
+  if (role === before) return;
+  await save(by, (data) => {
+    data.memberships.update(id, { role }, { if: { role: before } });
+    noteIn(data, by.actor, { what: "person.role", about: `${account?.email ?? ""}: ${role}` });
+  });
+  if (role !== "lead") await endKeysOf(accountId);
 }
 
-export async function removeProjectMember(projectId: string, id: string) {
-  const { accountId } = await findProjectMember(projectId, id);
-  await saving(site.system.data.projectMemberships.delete(id));
+/** Takes somebody out of one team. They stay in the organization, and in their other teams. */
+export async function leaveTeam(by: By, team: Team, id: string) {
+  const { accountId, account } = await findMember(team.id, id);
+  await save(by, (data) => {
+    data.memberships.delete(id, { forever: true });
+    noteIn(data, by.actor, { what: "person.left_team", about: account?.email ?? "" });
+  });
   await endKeysOf(accountId);
-  await dropPreview(projectId);
+  await closePreviews([team.id]);
+}
+
+/** Makes somebody an administrator, or ends that. Nobody ends it for themselves, so one always stays. */
+export async function setAdministrator(by: By, accountId: string, isOne: boolean) {
+  const [account, known] = await Promise.all([
+    site.system.accounts.get({ id: accountId }),
+    site.system.data.administrators.get({ accountId }),
+  ]);
+  if (!account) throw hasChanged();
+  if (isOne === (known !== null)) return;
+  if (accountId === by.actor.accountId)
+    throw new Refused({
+      reason: "You can't take this from yourself. Ask another administrator, so that one stays.",
+    });
+  await save(by, (data) => {
+    if (known) data.administrators.delete(known.id, { forever: true });
+    else data.administrators.create({ accountId, since: site.now() });
+    const what = known ? "administrator.ended" : "administrator.made";
+    noteIn(data, by.actor, { what, about: account.email });
+  });
+  if (!known) return;
+  await endKeysOf(accountId);
+  await closePreviews(null);
+}
+
+/** Everybody who can change something about a project of a team. */
+export async function listLeads(teamId: string) {
+  const members = await listMembers(teamId);
+  const leads = members.flatMap(({ role, email }) => (role === "lead" ? [email] : []));
+  return leads.length ? leads : listAdministrators();
+}
+
+async function listAdministrators() {
+  const all = await site.system.data.administrators.all({ include: { account: true } });
+  return all.flatMap(({ account }) => account?.email ?? []);
+}
+
+/** The addresses of everybody who leads a team or looks after the installation. */
+export async function listAllLeads() {
+  const leads = { where: { role: "lead" }, include: { account: true } } as const;
+  const emails = new Set(await listAdministrators());
+  for await (const { account } of site.system.data.memberships.all(leads))
+    if (account?.email) emails.add(account.email);
+  return [...emails];
 }

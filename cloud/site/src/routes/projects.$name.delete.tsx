@@ -15,7 +15,7 @@ function Delete() {
       <ul className="mt-4 list-disc space-y-2 pl-5">
         <li>Visitors find no site from now on, and nobody can deploy it.</li>
         <li>
-          Its records, files and Studio go in a week. Until then, an admin can bring it back here as
+          Its records, files and Studio go in a week. Until then, a lead can bring it back here as
           it was.
         </li>
         <li>Nobody can use its name again, not even you.</li>

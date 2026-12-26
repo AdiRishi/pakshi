@@ -1,10 +1,10 @@
 import { records } from "@repo/data/contract";
-import { ask, Call, tell } from "@repo/module/runtime";
+import { ask, Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
-import { payments as contract } from "../contract/index.ts";
+import { askOrder, tellOrder } from "./order-changed.ts";
 
 /** Whose the places are that a payment keeps in a class or a calendar. */
 export const holderOf = ({ accountId, guest, buyerEmail, id }: Payment) =>
@@ -26,15 +26,13 @@ export const holdLonger = Effect.fnUntraced(function* (payment: Payment, until: 
   yield* (yield* Books).payments.update(id, {
     heldUntil: Math.max(until, payment.heldUntil ?? 0),
   });
-  if (goods !== null) yield* tell(contract, "kept", { order: goods, payment: id, until });
-  else {
-    const hold = { until, by: holderOf(payment) };
-    yield* ask(records, "keep", { records: yield* stillThere(creates), hold });
-  }
+  if (goods !== null) return yield* Effect.asVoid(askOrder(goods));
+  const hold = { until, by: holderOf(payment) };
+  yield* ask(records, "keep", { records: yield* stillThere(creates), hold });
 });
 
 /** Others can have the places and the goods of a payment that nobody makes any more. */
-export const freePlaces = Effect.fnUntraced(function* ({ id, goods, creates }: Payment) {
-  if (goods !== null) yield* tell(contract, "released", { order: goods, payment: id });
-  else yield* ask(records, "release", { records: yield* stillThere(creates) });
+export const freePlaces = Effect.fnUntraced(function* ({ goods, creates }: Payment) {
+  if (goods !== null) return yield* tellOrder(goods);
+  yield* ask(records, "release", { records: yield* stillThere(creates) });
 });

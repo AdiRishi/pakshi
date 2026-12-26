@@ -86,6 +86,8 @@ export const publishDue = Effect.fnUntraced(function* ({
   const { sql, batch } = yield* Database;
   const files = yield* Files;
   const name = { collection, id };
+  // Without it, nothing could be published, and somebody has to hear of that.
+  yield* findContent(collection);
   const entry = yield* findEntry(name).pipe(Effect.catchTag("Refusal", () => Effect.undefined));
   // It was deleted, published or planned for another time. This job can also arrive twice.
   if (entry?.publish_at !== at) return;

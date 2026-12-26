@@ -52,10 +52,11 @@ export const forOwner = (
 
 /** What somebody could do for good on a borrowed phone needs a sign-in as recent as this. */
 const recentMinutes = 10;
-export const isRecent = ({ signed_in_at }: SignedInRow) =>
+/** `more` is for the second step of what somebody began in time. */
+export const isRecent = ({ signed_in_at }: SignedInRow, more = 0) =>
   Effect.map(
     Clock.currentTimeMillis,
-    (now) => now - Date.parse(signed_in_at) < recentMinutes * 60_000,
+    (now) => now - Date.parse(signed_in_at) < (recentMinutes + more) * 60_000,
   );
 
 /** Ends the session, and leads back to a page after another sign-in. */

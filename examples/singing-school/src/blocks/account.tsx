@@ -1,9 +1,9 @@
 // Copied from pakshi 0.0.0. Keep this line, because an update reads it.
-import { ActionForm } from "pakshi/react";
+import { ActionForm, useNewPasskey } from "pakshi/react";
 import type { ReactNode } from "react";
 
-import { type openAccount, saveDetails, signOut } from "./account-actions";
-import { control, label, link, mistake, quiet, strong } from "./parts";
+import { type openAccount, removePasskey, saveDetails, signOut } from "./account-actions";
+import { control, label, link, mistake, notice, plain, quiet, strong } from "./parts";
 
 /** Write these in the language of your site. */
 const words = {
@@ -16,6 +16,17 @@ const words = {
   signedInAs: (email: string) => `You sign in with ${email}, and our emails go there.`,
   newAddress: "Change address",
   payments: "Payments and subscriptions",
+  passkeys: "Signing in without a code",
+  passkeyWhy:
+    "With a passkey, you sign in with your fingerprint, your face or the PIN of your phone.",
+  passkeyAdd: "Add a passkey",
+  passkeyAdded: "This phone or computer has a passkey now.",
+  /** Such as "Chrome on Android". A browser can keep quiet about both. */
+  passkeyOn: (browser: string | null, system: string | null) =>
+    [browser ?? "A browser", system].filter(Boolean).join(" on "),
+  passkeyElsewhere: (host: string) => `It works only at ${host}.`,
+  passkeyLost: "Have you lost a phone? Delete its passkey, and sign out everywhere.",
+  passkeyRemove: "Delete",
   signingOut: "Signing out",
   signOut: "Sign out",
   everywhereWhy:
@@ -33,6 +44,7 @@ export function Account({ account }: AccountProps) {
   return (
     <div data-block="account" className="grid max-w-md content-start gap-10">
       <Details account={account} />
+      <Passkeys passkeys={account.passkeys} />
       <Part title={words.signingOut}>
         <SignOut everywhere={false}>{words.signOut}</SignOut>
         <p className="m-0">{words.everywhereWhy}</p>
@@ -111,6 +123,47 @@ function Details({ account }: AccountProps) {
           </>
         )}
       </ActionForm>
+    </Part>
+  );
+}
+
+function Passkeys({ passkeys }: Pick<AccountProps["account"], "passkeys">) {
+  const { isPossible, pending, problem, isDone, add } = useNewPasskey();
+  if (!isPossible && !passkeys.length) return null;
+  return (
+    <Part title={words.passkeys}>
+      <p className="m-0">{words.passkeyWhy}</p>
+      {passkeys.length > 0 && (
+        <ul className="m-0 grid w-full list-none p-0">
+          {passkeys.map(({ id, browser, system, added, elsewhere }) => (
+            <li key={id} className="flex flex-wrap items-center justify-between gap-x-6">
+              <span>
+                {words.passkeyOn(browser, system)}, {added}.{" "}
+                {elsewhere !== null && words.passkeyElsewhere(elsewhere)}
+              </span>
+              <ActionForm action={removePasskey} values={{ id }}>
+                {(form) => (
+                  <button disabled={form.pending} className={plain}>
+                    {words.passkeyRemove}
+                  </button>
+                )}
+              </ActionForm>
+            </li>
+          ))}
+        </ul>
+      )}
+      {passkeys.length > 0 && <p className="m-0">{words.passkeyLost}</p>}
+      {isDone && <output className={notice}>{words.passkeyAdded}</output>}
+      {problem !== null && (
+        <p className={mistake} role="alert">
+          {problem}
+        </p>
+      )}
+      {isPossible && (
+        <button type="button" disabled={pending} onClick={() => void add()} className={quiet}>
+          {words.passkeyAdd}
+        </button>
+      )}
     </Part>
   );
 }

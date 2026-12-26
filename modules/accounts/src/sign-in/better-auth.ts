@@ -1,11 +1,15 @@
+import { passkey } from "@better-auth/passkey";
 import { forBetterAuth, openSession } from "@repo/better-auth";
-import type { SiteDefinition } from "@repo/definition";
+import { domainsIn, isAtDomain, isOpenTo, type Join } from "@repo/definition";
 import { isPlainLocalhost, visitorCookieName } from "@repo/definition/wire";
 import type { SiteStorage } from "@repo/module/runtime";
 import { betterAuth, type GenericEndpointContext } from "better-auth";
 import { APIError } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins/email-otp";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
+import { maySignIn } from "../people/may-sign-in.ts";
 import { sessionLasts } from "../sessions/sessions.ts";
 import { codeDigits, codeMinutes } from "./digits.ts";
 import { guessesInDay } from "./limits.ts";
@@ -19,7 +23,8 @@ export interface FromGoogle {
   readonly email: string;
   /**
    * Google runs these mailboxes. It checked any other address only once, perhaps years ago, and it can
-   * have a new owner since.
+   * have a new owner since. If the site is open to the domain of the address, Google also has to name
+   * that organization, because the text of an address proves nothing.
    */
   readonly isCertain: boolean;
 }
@@ -27,6 +32,8 @@ export interface FromGoogle {
 export interface AuthOptions {
   readonly storage: SiteStorage;
   readonly secret: string;
+  /** Its name, which a phone shows with the passkey. */
+  readonly site: string;
   /** A page of the site. */
   readonly page: URL;
   /**
@@ -34,12 +41,41 @@ export interface AuthOptions {
    * after ten real minutes also in a test.
    */
   readonly now: number;
-  readonly join: NonNullable<SiteDefinition["accounts"]>["join"];
+  readonly join: Join;
   readonly google: { readonly clientId: string; readonly clientSecret: string } | null;
   readonly onGoogle: (person: FromGoogle) => void;
   /** The account that a new session is for. */
   readonly onSession: (accountId: string) => void;
 }
+
+/** What a browser gives back once its owner has used a passkey, as `toJSON` writes it. */
+export interface UsedPasskey {
+  id: string;
+  rawId: string;
+  type: "public-key";
+  response: { clientDataJSON: string; authenticatorData: string; signature: string };
+  clientExtensionResults: {};
+}
+/** The same for a new one, for the library. `forLibrary` makes it. */
+export interface MadePasskey extends Omit<UsedPasskey, "response"> {
+  response: { clientDataJSON: string; attestationObject: string; transports: string[] };
+}
+
+/** What the tables say about a person, under Better Auth's names. */
+const readKnown = Schema.decodeUnknownOption(
+  Schema.Struct({
+    email: Schema.NullOr(Schema.String),
+    may_sign_in: Schema.Boolean,
+    is_exception: Schema.Boolean,
+    blocked_at: Schema.NullOr(Schema.Finite),
+  }).pipe(
+    Schema.encodeKeys({
+      may_sign_in: "maySignIn",
+      is_exception: "isException",
+      blocked_at: "blockedAt",
+    }),
+  ),
+);
 
 type WithCookies<Response> = Promise<{ readonly headers: Headers; readonly response: Response }>;
 
@@ -72,6 +108,24 @@ export interface AuthApi {
     readonly headers: Headers;
     readonly asResponse: true;
   }) => Promise<Response>;
+  readonly generatePasskeyAuthenticationOptions: (asked: {
+    readonly headers: Headers;
+    readonly returnHeaders: true;
+  }) => WithCookies<object>;
+  readonly verifyPasskeyAuthentication: (asked: {
+    readonly body: { response: UsedPasskey };
+    readonly headers: Headers;
+    readonly returnHeaders: true;
+  }) => WithCookies<object>;
+  readonly generatePasskeyRegistrationOptions: (asked: {
+    readonly headers: Headers;
+    readonly returnHeaders: true;
+  }) => WithCookies<object>;
+  readonly verifyPasskeyRegistration: (asked: {
+    readonly body: { response: MadePasskey; readonly name: string };
+    readonly headers: Headers;
+    readonly returnHeaders: true;
+  }) => WithCookies<{ readonly id: string }>;
   readonly openSession: (asked: {
     readonly body: { readonly userId: string };
     readonly returnHeaders: true;
@@ -87,14 +141,20 @@ const cookieSeconds = 400 * 86_400;
  * Google comes back. So an update of the library can't open a new way in.
  */
 export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
-  const { storage, secret, page, join, google, now } = options;
+  const { storage, secret, site, page, join, now } = options;
   const isPlain = isPlainLocalhost(page);
   const since = { createdAt: new Date(now), updatedAt: new Date(now) };
-  const refuseUninvited = async (userId: string, ctx: GenericEndpointContext | null) => {
-    if (join !== "invited") return;
-    const person = await ctx?.context.internalAdapter.findUserById(userId);
-    if (person && "maySignIn" in person && person.maySignIn === true) return;
-    throw new APIError("FORBIDDEN", { code: "NOT_INVITED" });
+  /** What Google says about whoever comes from there now. */
+  let google: FromGoogle | null = null;
+  const refuseOthers = async (userId: string, ctx: GenericEndpointContext | null) => {
+    const found = readKnown(await ctx?.context.internalAdapter.findUserById(userId));
+    if (Option.isNone(found) || !maySignIn(join, found.value))
+      throw new APIError("FORBIDDEN", { code: "NOT_INVITED" });
+    if (!google || !domainsIn(join)) return;
+    // They can have left the organization since they came through Google for the first time.
+    const isStillThere = found.value.is_exception || isAtDomain(join, google.email.toLowerCase());
+    if (!google.isCertain || !isStillThere)
+      throw new APIError("FORBIDDEN", { code: "NOT_CERTAIN" });
   };
   return betterAuth({
     database: forBetterAuth(storage),
@@ -106,6 +166,13 @@ export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
       fields: { emailVerified: "email_proven", ...times },
       additionalFields: {
         maySignIn: { type: "boolean", required: false, input: false, fieldName: "may_sign_in" },
+        isException: {
+          type: "boolean",
+          required: false,
+          input: false,
+          fieldName: "is_exception",
+        },
+        blockedAt: { type: "number", required: false, input: false, fieldName: "blocked_at" },
         unfinishedSince: {
           type: "number",
           required: false,
@@ -139,6 +206,8 @@ export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
         create: {
           before: async (user) => {
             if (!user.emailVerified) throw new APIError("FORBIDDEN", { code: "NOT_CERTAIN" });
+            if (!isOpenTo(join, user.email))
+              throw new APIError("FORBIDDEN", { code: "NOT_INVITED" });
             return { data: { ...user, ...since, unfinishedSince: now } };
           },
         },
@@ -146,7 +215,7 @@ export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
       session: {
         create: {
           before: async (session, ctx) => {
-            await refuseUninvited(session.userId, ctx);
+            await refuseOthers(session.userId, ctx);
             const expiresAt = new Date(now + sessionLasts);
             // Where somebody is and with what is nobody's business, until a page shows it to them.
             return {
@@ -160,7 +229,7 @@ export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
         create: {
           before: async (login, ctx) => {
             // Better Auth takes the address for proven once this is saved, and staff can't correct it.
-            await refuseUninvited(login.userId, ctx);
+            await refuseOthers(login.userId, ctx);
             // Google's tokens open more than we need, so they aren't kept.
             return {
               data: {
@@ -177,16 +246,21 @@ export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
         },
       },
     },
-    socialProviders: google
+    socialProviders: options.google
       ? {
           google: {
-            ...google,
+            ...options.google,
             disableSignUp: join === "invited",
             prompt: "select_account",
             mapProfileToUser: ({ email, email_verified: isVerified, hd }) => {
+              const address = email.toLowerCase();
               const isCertain =
-                isVerified && (email.toLowerCase().endsWith("@gmail.com") || hd !== undefined);
-              if (isVerified) options.onGoogle({ email, isCertain });
+                isVerified &&
+                (isAtDomain(join, address)
+                  ? domainsIn(join)?.includes(hd?.toLowerCase() ?? "") === true
+                  : address.endsWith("@gmail.com") || hd !== undefined);
+              google = { email, isCertain };
+              if (isVerified) options.onGoogle(google);
               return { emailVerified: isCertain, image: undefined };
             },
           },
@@ -201,6 +275,27 @@ export const openAuth = (options: AuthOptions): { readonly api: AuthApi } => {
         storeOTP: "encrypted",
         // Nothing asks for it. Our operation sends the code, because it hears if that fails.
         sendVerificationOTP: async () => {},
+      }),
+      passkey({
+        rpID: page.hostname,
+        rpName: site,
+        origin: page.origin,
+        // A phone that somebody has left unlocked isn't enough, and a page needn't ask who it is.
+        authenticatorSelection: { residentKey: "required", userVerification: "required" },
+        schema: {
+          passkey: {
+            modelName: "accounts_passkeys",
+            fields: {
+              name: "made",
+              publicKey: "public_key",
+              userId: "account_id",
+              credentialID: "credential_id",
+              deviceType: "device_type",
+              backedUp: "backed_up",
+              createdAt: "created_at",
+            },
+          },
+        },
       }),
       { id: "pakshi-accounts", endpoints: { openSession } },
     ],

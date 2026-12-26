@@ -27,7 +27,7 @@ export const connect = action({
   refusals,
   run: ({ input: { name, hostname, main }, account, refuse }) =>
     orRefuse(refuse, async () => {
-      await connectDomain(await openProjectFor(account, name, "admin"), hostname, main);
+      await connectDomain(await openProjectFor(account, name, "lead"), hostname, main);
     }),
 });
 
@@ -37,7 +37,7 @@ export const disconnect = action({
   refusals,
   run: ({ input: { name, hostname }, account, refuse }) =>
     orRefuse(refuse, async () => {
-      await removeDomain(await openProjectFor(account, name, "admin"), hostname);
+      await removeDomain(await openProjectFor(account, name, "lead"), hostname);
     }),
 });
 
@@ -73,7 +73,7 @@ export const save = action({
   refusals,
   run: ({ input: { name, secrets }, account, refuse }) =>
     orRefuse(refuse, async () => {
-      await saveSecrets(await openProjectFor(account, name, "admin"), secrets);
+      await saveSecrets(await openProjectFor(account, name, "developer"), secrets);
     }),
 });
 
@@ -83,7 +83,7 @@ export const forgetSecret = action({
   refusals,
   run: ({ input: { name, secret }, account, refuse }) =>
     orRefuse(refuse, async () =>
-      deleteSecret(await openProjectFor(account, name, "admin"), secret),
+      deleteSecret(await openProjectFor(account, name, "developer"), secret),
     ),
 });
 
@@ -109,9 +109,7 @@ export const newKey = action({
   input: { ...one, keyName: field.text({ maxLength: 60 }) },
   refusals,
   run: ({ input: { name, keyName }, account, refuse }) =>
-    orRefuse(refuse, async () =>
-      addKey(await openProjectFor(account, name, "admin"), keyName, account.id),
-    ),
+    orRefuse(refuse, async () => addKey(await openProjectFor(account, name, "lead"), keyName)),
 });
 
 export const stopKey = action({
@@ -119,7 +117,7 @@ export const stopKey = action({
   input: { ...one, id: field.text() },
   refusals,
   run: ({ input: { name, id }, account, refuse }) =>
-    orRefuse(refuse, async () => endKey((await openProjectFor(account, name, "admin")).id, id)),
+    orRefuse(refuse, async () => endKey(await openProjectFor(account, name, "lead"), id)),
 });
 
 export const startDeletion = action({
@@ -127,9 +125,7 @@ export const startDeletion = action({
   input: one,
   refusals,
   run: async ({ input: { name }, account, refuse }) => {
-    await orRefuse(refuse, async () =>
-      deleteProject(await openProjectFor(account, name, "admin"), account.id),
-    );
+    await orRefuse(refuse, async () => deleteProject(await openProjectFor(account, name, "lead")));
     return go(`/projects/${name}`);
   },
 });
@@ -140,6 +136,6 @@ export const undoDeletion = action({
   refusals,
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () => {
-      await cancelDeletion(await openProjectFor(account, input.name, "admin"));
+      await cancelDeletion(await openProjectFor(account, input.name, "lead"));
     }),
 });

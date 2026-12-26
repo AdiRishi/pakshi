@@ -361,8 +361,9 @@ it.each([
       { words: expect.stringContaining(words) },
     ],
   });
-  const file = await site.staff("money.export", { from: 0, until: site.now() + day });
-  expect(JSON.stringify(file).match(/-?[\d.]+(?=,GBP)/gu)).toEqual(amounts);
+  const file = await site.staff("money.export", { from: 0, until: site.now() + day, by: "sale" });
+  const lines = file.csv.trim().split("\r\n").slice(1);
+  expect(lines.map((line) => line.split(",")[2])).toEqual(amounts);
 });
 
 it("writes down what staff give back in the provider's dashboard", async () => {
@@ -400,7 +401,11 @@ it("tries again when a bank refuses, and tells staff", async () => {
 
 /** What the bookkeeper's file and the site's own reports say that went back. */
 async function reported(site: TestSite) {
-  const { csv } = await site.staff("money.export", { from: 0, until: site.now() + day });
+  const { csv } = await site.staff("money.export", {
+    from: 0,
+    until: site.now() + day,
+    by: "sale",
+  });
   const all = { from: null, until: null, accountId: null, cursor: null };
   const { items } = await site.call("payments.all", all);
   const refunds = items.flatMap((payment) => payment.refunds.map(({ amount }) => amount));

@@ -20,7 +20,10 @@ const site = defineSite({
   },
 });
 const paid: string[] = [];
-site.on("order.paid", ({ order }) => void paid.push(`${order.number} ${order.total.text}`));
+site.on("order.paid", {
+  name: "Note the order",
+  run: ({ order }) => void paid.push(`${order.number} ${order.total.text}`),
+});
 const local = await startTestSite(site);
 afterAll(() => local.stop());
 

@@ -5,16 +5,14 @@ import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { newRefund, type Payment, type Refund } from "../books/rows.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
+import { totalOf } from "../rules/money.ts";
 import { planTaken } from "../rules/returns.ts";
-
-const sumOf = (parts: readonly { readonly amount: number }[]) =>
-  parts.reduce((sum, { amount }) => sum + amount, 0);
 
 /** Takes money that is gone from the payments that have it. `total` is less if they have less. */
 export const takeOut = Effect.fnUntraced(function* ({ id: source }: Payment, amount: number) {
   const { payments, holdings } = yield* Books;
   const took = planTaken(source, yield* holdings.from(source), amount);
-  const total = sumOf(took);
+  const total = totalOf(took);
   for (const one of took) yield* holdings.take(one.payment, source, one.amount);
   yield* payments.addRefunded(source, total);
   return { took: took.map((one) => ({ ...one, refund: null })), total };
@@ -40,7 +38,7 @@ export const owedAgain = Effect.fnUntraced(function* (
 export const putBack = Effect.fnUntraced(function* (payment: Payment, { took, attemptId }: Refund) {
   const { sql, payments, refunds, holdings, note } = yield* Books;
   const own = took.filter(({ refund }) => refund === null);
-  const kept = sumOf(own);
+  const kept = totalOf(own);
   yield* payments.addRefunded(payment.id, -kept);
   for (const one of own) yield* holdings.add(one.payment, payment.id, one.amount);
   for (const { refund, amount } of took) {

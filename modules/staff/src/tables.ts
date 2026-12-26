@@ -9,7 +9,7 @@ export const migrations: Migrations = [
       emailVerified INTEGER NOT NULL, image TEXT, createdAt DATE NOT NULL, updatedAt DATE NOT NULL,
       role TEXT NOT NULL,
       getsEmails INTEGER NOT NULL, language TEXT CHECK (language IN ('en', 'fr')),
-      twoFactorEnabled INTEGER)`,
+      twoFactorEnabled INTEGER, broughtBy TEXT)`,
     `CREATE TABLE staff_sessions (
       id TEXT NOT NULL PRIMARY KEY, expiresAt DATE NOT NULL, token TEXT NOT NULL UNIQUE,
       createdAt DATE NOT NULL, updatedAt DATE NOT NULL, ipAddress TEXT, userAgent TEXT,
@@ -34,16 +34,17 @@ export const migrations: Migrations = [
     `CREATE INDEX staff_authenticators_secret_idx ON staff_authenticators (secret)`,
     `CREATE INDEX staff_authenticators_userId_idx ON staff_authenticators (userId)`,
 
-    /* An invitation ends with whoever sent it. Those from the command line have no sender. */
+    /* An invitation ends with whoever sent it. Those from the command line have no sender. On Pakshi
+       Cloud, `asked_by` is the address of whoever asked for a link there. */
     `CREATE TABLE staff_invitations (
       id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, email TEXT NOT NULL UNIQUE,
       role TEXT NOT NULL, invited_by TEXT REFERENCES staff_users (id) ON DELETE CASCADE,
-      expires_at INTEGER NOT NULL) STRICT`,
+      asked_by TEXT, expires_at INTEGER NOT NULL) STRICT`,
     `CREATE INDEX staff_invitations_by ON staff_invitations (invited_by)`,
     `CREATE TABLE staff_password_links (
       token_hash TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES staff_users (id) ON DELETE CASCADE,
-      expires_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
+      asked_by TEXT, expires_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE INDEX staff_password_links_for ON staff_password_links (user_id)`,
 
     /* Wrong codes from the authenticator app since the last right one, and right ones that can't be

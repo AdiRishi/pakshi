@@ -1,6 +1,6 @@
 // Copied from pakshi 0.0.0. Keep this line, because an update reads it.
 import type { OpenedSignIn } from "pakshi";
-import { ActionForm } from "pakshi/react";
+import { ActionForm, usePasskey } from "pakshi/react";
 import { useId, useState } from "react";
 
 import { control, label, link, mistake, notice, plain, quiet, strong } from "./parts";
@@ -10,11 +10,12 @@ import { checkCode, goToGoogle, sendAgain, sendCode, startOver } from "./sign-in
 const words = {
   /** With `join: "anyone"`, whoever is new gets an account. */
   anyone: "If you are new here, the code also makes your account.",
-  invited: "We'll email you a code.",
+  others: "We'll email you a code.",
   email: "Email address",
   send: "Email me a code",
   or: "or",
   google: "Continue with Google",
+  passkey: "Use a passkey",
   sentTo: (email: string) => `We sent an email to ${email}. The code in it works for 10 minutes.`,
   code: "Code",
   codeHelp:
@@ -52,13 +53,14 @@ export function SignIn({ signIn }: { readonly signIn: OpenedSignIn }) {
 function AskWho({ signIn: { ways, join, returnTo } }: { readonly signIn: OpenedSignIn }) {
   const hasEmail = ways.includes("email");
   const hasGoogle = ways.includes("google");
+  const passkey = usePasskey({ returnTo });
   return (
     <>
       {hasEmail && (
         <ActionForm action={sendCode} noValidate className="grid gap-4">
           {(form) => (
             <>
-              <p className="m-0">{words[join]}</p>
+              <p className="m-0">{join === "anyone" ? words.anyone : words.others}</p>
               <div>
                 <label htmlFor={form.field("email").id} className={label}>
                   {words.email}
@@ -66,6 +68,7 @@ function AskWho({ signIn: { ways, join, returnTo } }: { readonly signIn: OpenedS
                 <input
                   {...form.field("email")}
                   autoFocus
+                  autoComplete="email webauthn"
                   autoCapitalize="none"
                   spellCheck={false}
                   className={control}
@@ -80,7 +83,9 @@ function AskWho({ signIn: { ways, join, returnTo } }: { readonly signIn: OpenedS
           )}
         </ActionForm>
       )}
-      {hasEmail && hasGoogle && <p className="m-0 text-center">{words.or}</p>}
+      {hasEmail && (hasGoogle || passkey.isPossible) && (
+        <p className="m-0 text-center">{words.or}</p>
+      )}
       {hasGoogle && (
         <ActionForm action={goToGoogle} values={{ returnTo }} className="grid gap-4">
           {(form) => (
@@ -93,6 +98,19 @@ function AskWho({ signIn: { ways, join, returnTo } }: { readonly signIn: OpenedS
             </>
           )}
         </ActionForm>
+      )}
+      {passkey.isPossible && (
+        <div className="grid gap-4">
+          {passkey.problem !== null && <Refused message={passkey.problem} />}
+          <button
+            type="button"
+            disabled={passkey.pending}
+            onClick={() => void passkey.signIn()}
+            className={quiet}
+          >
+            {words.passkey}
+          </button>
+        </div>
       )}
     </>
   );

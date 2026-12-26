@@ -1,5 +1,5 @@
 import { readerOf } from "@repo/definition/texts";
-import { isEmailAddress } from "@repo/definition/values";
+import { inboxOf, isEmailAddress } from "@repo/definition/values";
 import { Email, withAddresses } from "@repo/email";
 import { keyOf, textOf } from "@repo/fields";
 import { job } from "@repo/module/contract";
@@ -8,10 +8,10 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { columnsOf, readSaved, storedIn } from "../reading/rows.ts";
-import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { clockOf } from "../titles/title.ts";
+import { findForm, goneForm } from "./gone.ts";
 import { addressField, fillIn } from "./reply-values.ts";
 import { inLanguage, settingsOf } from "./settings.ts";
 
@@ -39,25 +39,18 @@ export const replyLater = Effect.fnUntraced(function* (
 /** Whoever writes somebody else's address into a form must not fill their inbox. */
 const mostADay = 3;
 
-/** One inbox has many addresses: with something after a plus, and at Google with dots anywhere. */
-function inboxOf(address: string) {
-  const [local = "", domain = ""] = address.toLowerCase().split("@");
-  const [name = ""] = local.split("+");
-  return domain === "gmail.com" || domain === "googlemail.com"
-    ? `${name.replaceAll(".", "")}@gmail.com`
-    : `${name}@${domain}`;
-}
-
 export const reply = Effect.fn("data.reply")(function* ({
   collection: name,
   id,
   language,
 }: typeof replyJob.payloadSchema.Type) {
   const { sql } = yield* Database;
-  const form = (yield* (yield* Collections).all).get(name);
+  const form = yield* findForm(name);
   const found = yield* inLanguage((yield* settingsOf(name)).reply, language);
-  const address = form && addressField(form);
-  if (!form || !found || !address) return;
+  // Staff can have turned the replies off since.
+  if (!found) return;
+  const address = addressField(form);
+  if (!address) return yield* goneForm(name);
   const [row] = yield* readSaved(
     sql.unsafe(
       `SELECT ${columnsOf(form, "e", true)} FROM ${identifier(form.table)} e

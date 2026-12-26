@@ -127,6 +127,14 @@ it("charges the saved card once, also when it is asked again after Stripe forgot
   expect(stripe.intents.filter(({ amount }) => amount === 1200)).toHaveLength(1);
 });
 
+it("gives Stripe the address that the buyer has now, for its receipts", async () => {
+  const { stripe, provider, run, method } = await member();
+  await run(
+    provider.charge({ ...chargeOf(method), buyer: { email: "new@home.example", name: null } }),
+  );
+  expect([...stripe.emails]).toEqual([["cus_1", "new@home.example"]]);
+});
+
 it.each([
   ["insufficient_funds", "failed"],
   ["authentication_required", "needs_buyer"],
@@ -217,4 +225,93 @@ it("has one webhook for a site, also after its address changed, and takes it awa
   await run(webhooks.disconnect(id));
   await run(webhooks.disconnect(id));
   expect(urls()).toEqual([theirs]);
+});
+
+it("says what was in each payout that Stripe made by itself", async () => {
+  const company = new PretendStripe();
+  const connection = new Connection(company);
+  const arrives = Date.parse("2027-03-12T00:00:00Z") / 1000;
+  const line = { currency: "gbp", description: null, fee: 0 };
+  company.payouts.push(
+    {
+      payout: { id: "po_1", arrival_date: arrives, automatic: true },
+      had: [
+        {
+          ...line,
+          id: "txn_1",
+          type: "charge",
+          amount: 5000,
+          fee: 95,
+          source: { id: "ch_1", object: "charge", payment_intent: "pi_1", metadata: {} },
+        },
+        {
+          ...line,
+          id: "txn_2",
+          type: "refund",
+          amount: -2000,
+          source: {
+            id: "re_1",
+            object: "refund",
+            payment_intent: "pi_1",
+            metadata: { pakshi_refund: "ours" },
+          },
+        },
+        {
+          ...line,
+          id: "txn_3",
+          type: "stripe_fee",
+          amount: -150,
+          description: "Billing",
+          source: null,
+        },
+        {
+          ...line,
+          id: "txn_4",
+          type: "payout",
+          amount: -2755,
+          source: { id: "po_1", object: "payout", metadata: {} },
+        },
+      ],
+    },
+    { payout: { id: "po_2", arrival_date: arrives, automatic: false }, had: [] },
+  );
+  const { payouts } = withKey(key);
+  expect(payouts).not.toBeNull();
+  if (!payouts) return;
+  const { settled } = await connection.run(payouts({ since: now, beyond: now }));
+  const payout = { id: "po_1", at: new Date(arrives * 1000) };
+  expect(settled).toMatchObject([
+    {
+      kind: "payment",
+      payment: "pi_1",
+      refund: null,
+      amount: { minorUnits: 5000 },
+      fee: 95,
+      payout,
+    },
+    { kind: "back", payment: "pi_1", refund: "ours", amount: { minorUnits: -2000 }, payout },
+    { kind: "other", payment: null, title: "Billing", amount: { minorUnits: -150 }, payout },
+  ]);
+  // They add up to what the bank got.
+  expect(settled.reduce((sum, { amount, fee }) => sum + amount.minorUnits - fee, 0)).toBe(2755);
+});
+
+it("gets further with each reading, however many payouts there are a day", async () => {
+  const company = new PretendStripe();
+  const connection = new Connection(company);
+  const dayOf = (days: number) => Date.parse("2027-01-01T00:00:00Z") + days * 86_400_000;
+  for (let number = 0; number < 60; number += 1)
+    company.payouts.push({
+      payout: {
+        id: `po_${number}`,
+        arrival_date: dayOf(Math.floor(number / 6)) / 1000,
+        automatic: true,
+      },
+      had: [],
+    });
+  const { payouts } = withKey(key);
+  if (!payouts) throw new Error("Stripe can say what it paid out.");
+  const beyond = new Date(dayOf(3));
+  const { until } = await connection.run(payouts({ since: new Date(dayOf(0)), beyond }));
+  expect(until).toEqual(new Date(dayOf(4)));
 });

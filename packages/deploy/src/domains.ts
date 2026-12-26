@@ -90,7 +90,8 @@ export const readDomains = Effect.fn("readDomains")(function* (name: string) {
 /**
  * Connects a hostname. The first one becomes the main one, and a later one if it is asked for, but
  * only once visitors reach the site there. `ready` is false if that takes longer than 90 seconds,
- * and then the same command goes on with it.
+ * and then the same command goes on with it. `passkeys` says how many people have one for the main
+ * address of before, if there is another one now.
  */
 export const addDomain = Effect.fn("addDomain")(function* (
   name: string,
@@ -108,8 +109,13 @@ export const addDomain = Effect.fn("addDomain")(function* (
     Effect.catchTag("NoAnswer", () => Effect.succeed(false)),
   );
   const becomesMain = main || mainOf(state) === state.site.url;
-  if (ready && becomesMain) yield* setMainAddress(state, addressOf(hostname));
-  return { hostname, ready, main: ready && becomesMain ? addressOf(hostname) : mainOf(state) };
+  const before = mainOf(state);
+  const next = ready && becomesMain ? addressOf(hostname) : before;
+  if (next === before) return { hostname, ready, main: before, passkeys: null };
+  const live = (yield* openRuntime(state.runtime, state.bucket))();
+  const people = yield* live.countPasskeys;
+  yield* setMainAddress(state, next);
+  return { hostname, ready, main: next, passkeys: people ? { people, address: before } : null };
 });
 
 export const removeDomain = Effect.fn("removeDomain")(function* (name: string, hostname: string) {

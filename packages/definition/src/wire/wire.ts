@@ -139,7 +139,13 @@ export interface HandleMessage {
    */
   readonly pressedBy: PressedBy | null;
 }
-export type HandleAnswer = { readonly ok: Json } | { readonly failed: string };
+export type HandleAnswer =
+  | { readonly ok: Json }
+  | {
+      readonly failed: string;
+      /** This version of the site has no such handler, and another one can have it. */
+      readonly isUnknown?: true;
+    };
 
 export type HandlerKind = "event" | "job" | "action" | "report" | "workflow" | "provider";
 
@@ -161,3 +167,17 @@ export function ownerOf(full: string) {
 /** What the Runtime calls a handler when it asks for it, such as `event:payment.paid`. */
 export const handlerName = (kind: HandlerKind, name: string, extension: string | null = null) =>
   `${kind}:${nameWithOwner(name, extension)}`;
+
+/** The same for one of those that hear an event, such as `event:payment.paid:Send the ticket`. */
+export const eventHandlerName = ({
+  event,
+  name,
+}: {
+  readonly event: string;
+  readonly name: string;
+}) => `event:${event}:${name}`;
+/** The event and the name of a handler, out of that. `null` for one of another kind. */
+export function readEventHandler(handler: string) {
+  const [, event, name] = /^event:([^:]+):(.+)$/su.exec(handler) ?? [];
+  return event === undefined || name === undefined ? null : { event, name };
+}

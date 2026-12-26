@@ -60,6 +60,7 @@ export const fr = translation<typeof en>()({
   "order.email": "Indiquez une adresse e-mail, comme asha@example.com.",
   "order.phone":
     "Écrivez un numéro de téléphone. Les livreurs y appellent l'acheteur avant de venir.",
+  "order.isCancelled": "Cette commande est annulée : personne n'a plus rien à payer.",
   "order.none": "Cette commande n'existe pas.",
   "order.tracking": "Collez l'adresse entière, comme https://www.laposte.fr/suivi/AB123.",
   "price.wrong": "Indiquez un montant en {currency}, pas en dessous de zéro.",

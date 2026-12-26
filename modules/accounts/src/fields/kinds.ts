@@ -121,7 +121,7 @@ export const checkFields = Effect.fnUntraced(function* (site: SiteDefinition) {
         `${place} is required and only some staff can fill it in, so the others could add nobody.`,
         `Give ${name} a default, or make it optional.`,
       );
-    if (site.accounts.join === "anyone" && !isAsked(field) && needsValue(field))
+    if (site.accounts.join !== "invited" && !isAsked(field) && needsValue(field))
       return yield* refused(
         `${place} is required and nobody is asked for it, so an account that a visitor makes would have none.`,
         `Give ${name} a default, or make it optional.`,

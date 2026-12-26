@@ -1,4 +1,5 @@
 import { directionOf } from "@repo/definition/texts";
+import type { Json } from "@repo/definition/wire";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -56,6 +57,16 @@ const answer = (
     all.append("Set-Cookie", Predicate.isString(cookie) ? cookie : writeCookie(cookie, url));
   return HttpServerResponse.raw(new Response(body, { status, headers: all }));
 };
+
+/** Answers a script of the site's own page, with what it needs to go on. */
+export const answerScript = (
+  visit: Visit,
+  data: Json,
+  { status = 200, cookies }: { readonly status?: number; readonly cookies?: Cookies } = {},
+) =>
+  Effect.succeed(
+    answer(visit, JSON.stringify(data), status, { "Content-Type": "application/json" }, cookies),
+  );
 
 /** A frame follows the site: it is only dark inside a page that is. It runs before anything shows. */
 const followSite = `try{let s=getComputedStyle(frameElement).colorScheme;document.documentElement.style.colorScheme=s==="normal"?"light":s}catch{}`;

@@ -2,7 +2,7 @@ import { defineExtension } from "@pakshi/module";
 import { fromPakshi } from "@repo/definition/hosting";
 import type { CallMessage, Json } from "@repo/definition/wire";
 import { content, defineSite, field, money, records } from "pakshi";
-import { createSiteWorker } from "pakshi/worker";
+import { createSiteWorker, endHandlers, startHandlers } from "pakshi/worker";
 import { expect, it } from "vitest";
 
 const seats = defineExtension({
@@ -18,12 +18,18 @@ const seats = defineExtension({
   },
   events: { sold: { row: field.number(), at: field.datetime() } },
   setup(own, options: { rows: number }) {
-    own.on("access.started", async () => {
-      await own.data.tickets.count();
+    own.on("access.started", {
+      name: "Count the tickets",
+      async run() {
+        await own.data.tickets.count();
+      },
     });
-    own.on("payment.paid", async ({ payment, created }) => {
-      for (const { row } of created.tickets)
-        await own.emit("sold", { row, at: payment.paidAt ?? own.now() });
+    own.on("payment.paid", {
+      name: "Tell the site what was sold",
+      async run({ payment, created }) {
+        for (const { row } of created.tickets)
+          await own.emit("sold", { row, at: payment.paidAt ?? own.now() });
+      },
     });
     return {
       buy: async (hallId: string, row: number) => {
@@ -51,7 +57,12 @@ it("keeps an extension's data, sales and events under its own name", async () =>
     extensions: { seats: seats({ rows: 12 }) },
   });
   const sold: number[] = [];
-  site.on("seats.sold", ({ row, at }) => void sold.push(row, at.getUTCFullYear()));
+  startHandlers("seats.ts");
+  site.on("seats.sold", {
+    name: "Note the seat",
+    run: ({ row, at }) => void sold.push(row, at.getUTCFullYear()),
+  });
+  endHandlers("seats.ts");
 
   const calls: CallMessage[] = [];
   const env = {
@@ -81,7 +92,7 @@ it("keeps an extension's data, sales and events under its own name", async () =>
 
   await worker.fetch(new Request("https://theatre.example/"), env);
   await askSite("handle", {
-    handler: "event:pakshi-seats/payment.paid",
+    handler: "event:pakshi-seats/payment.paid:Tell the site what was sold",
     input: {
       eventId: "e1",
       payment: { paidAt: { $date: "2027-02-14T09:00:00.000Z" }, opens: null, for: null },
@@ -110,11 +121,14 @@ it("keeps an extension's data, sales and events under its own name", async () =>
   // Nobody visits in a handler, so an extension has to ask as the business there too.
   const started = { eventId: "e3", accountId: "a1", opens: {} };
   expect(
-    await askSite("handle", { handler: "event:pakshi-seats/access.started", input: started }),
+    await askSite("handle", {
+      handler: "event:pakshi-seats/access.started:Count the tickets",
+      input: started,
+    }),
   ).toMatchObject({ failed: expect.stringContaining("Use own.system.data.tickets.") });
 
   await askSite("handle", {
-    handler: "event:seats.sold",
+    handler: "event:seats.sold:Note the seat",
     input: { eventId: "e2", row: 3, at: { $date: "2027-02-14T09:00:00.000Z" } },
   });
   expect(sold).toEqual([3, 2027]);
@@ -126,7 +140,11 @@ it("keeps an extension's data, sales and events under its own name", async () =>
       "pakshi-seats/tickets": { fields: { hallId: { to: "pakshi-seats/halls" } } },
     },
     handlers: {
-      events: ["pakshi-seats/access.started", "pakshi-seats/payment.paid", "seats.sold"],
+      events: [
+        { event: "pakshi-seats/access.started", name: "Count the tickets" },
+        { event: "pakshi-seats/payment.paid", name: "Tell the site what was sold" },
+        { event: "seats.sold", name: "Note the seat" },
+      ],
     },
   });
 });

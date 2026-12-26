@@ -21,6 +21,14 @@ export const mfe = translation<typeof en>()({
   or: "ouswa",
   google: "Kontigne avek Google",
   googleFailed: "Koneksion avek Google pa finn marse. Sey ankor, ouswa servi enn kod par imel.",
+  passkeyFailed:
+    "Koneksion avek enn passkey pa finn marse. Sey ankor, ouswa servi enn kod par imel.",
+  passkeyNotAdded: "Nou pa finn kapav azout passkey la. Sey ankor.",
+  passkeyAgainWhy:
+    "Ou finn konekte depi enn moman. Pou nou sir ki se ou, konekte ankor enn fwa, apre ou kapav azout enn passkey.",
+  passkeyTooOften: "Zordi ou finn sey azout enn passkey tro souvan.",
+  passkeyTooMany: "Ou deza ena 20 passkey. Efas enn ki ou nepli bizin.",
+  passkeyThere: "Sa telefonn ouswa ordinater la deza ena enn passkey pou ou kont.",
   tooMany: "Finn demann tro boukou kod. Rod dernie imel ki nou finn avoye.",
   over: "Sa finn pran tro letan, ouswa kod-la finn deza servi. Rekoumanse.",
   tooManyWrong: "Finn ena tro boukou move kod.",
@@ -33,7 +41,7 @@ export const mfe = translation<typeof en>()({
     other: "Atann {count} er-tan ek sey ankor.",
   },
   notInvited:
-    "{email} pena kont isi. Zis dimounn ki finn invite kapav konekte, avek ladres kot invitasion-la finn ale.",
+    "{email} pa kapav konekte isi. Servi ladres ki nou konn, ouswa demann nou enn invitasion.",
   codeTitle: "Met ou kod",
   codeLead: {
     one: "Nou finn avoy enn imel lor {email}. So kod marse pou {count} minit.",
@@ -69,6 +77,7 @@ export const mfe = translation<typeof en>()({
   newAddressNo: "Gard mo ladres",
   newAddressTaken:
     "Enn lot dimounn ena sa ladres-la isi. Servi enn lot, ouswa dekonekte ek konekte avek li.",
+  newAddressClosed: "Pa kapav konekte isi avek sa ladres-la. Servi enn lot.",
   newAddressKnown:
     "Nou deza konn enn lot dimounn avek sa ladres-la. Servi enn lot, ouswa demann nou.",
   newAddressAgainWhy:
@@ -107,6 +116,11 @@ export const mfe = translation<typeof en>()({
   },
   "mail.newAddressCare":
     "Pa donn li personn. Si ou pa finn demann {site} servi sa ladres-la, inior sa imel-la.",
+  "mail.passkey": "Ou kont kot {site} ena enn nouvo passkey",
+  "mail.passkeyHeading": "Ou ena enn nouvo passkey",
+  "mail.passkeyText":
+    "Aster ou kapav konekte lor {site} avek lanprint, figir ouswa PIN telefonn ouswa ordinater kot ou finn azout li. Kod par imel ankor marse osi.",
+  "mail.passkeyCare": "Si pa ti ou, konekte, efas passkey la dan ou kont, ek dekonekte partou.",
   "mail.replaced": "Ou ladres imel kot {site} finn sanze",
   "mail.replacedHeading": "Ou ladres finn sanze",
   "mail.replacedText":
@@ -120,7 +134,7 @@ export const mfe = translation<typeof en>()({
   "mail.givenText": "{site} finn sanz li pou ou. Depi aster, konekte avek sa ladres-la.",
   "mail.strangerHeading": "Pena kont pou sa ladres-la",
   "mail.strangerText":
-    "Kikenn, kitfwa ou, finn sey konekte lor {site} avek sa ladres-la. Zis dimounn ki finn invite ena enn kont. Si ou finn gagn enn invitasion, konekte avek ladres kot li finn arive.",
+    "Kikenn, kitfwa ou, finn sey konekte lor {site} avek sa ladres-la. Pa tou dimounn kapav ena enn kont laba. Servi ladres ki {site} konn, par exanp sa ki finn gagn enn invitasion, ouswa demann enn invitasion.",
   "mail.strangerCare": "Si sa pa ti ou, ou kapav inior sa imel-la.",
   "mail.invitedHeading": "Bienvini kot {site}",
   "mail.invitedText": "{from} finn kre enn kont pou ou. Konekte kan ou anvi.",

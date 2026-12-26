@@ -41,7 +41,7 @@ export const ProjectStatus = Schema.Struct({
   visitors: Schema.NullOr(Schema.Literals(placeNames)),
   /** Pakshi Cloud took it offline. */
   suspended: Schema.Boolean,
-  /** An admin deleted it. The site is offline, and at this time its data goes. */
+  /** A lead deleted it. The site is offline, and at this time its data goes. */
   dataGoesAt: Schema.NullOr(Schema.Date),
   /** What visitors get, or got before it was suspended. `null` before the first deployment. */
   live: Schema.NullOr(
@@ -196,7 +196,7 @@ const project = HttpApiGroup.make("project")
       payload: Schema.Struct({ email: Schema.String }),
       success: Schema.Struct({ url: Schema.String, expiresAt: Schema.Date }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "admin"),
+    }).annotate(NeedsRole, "lead"),
   )
   .prefix(projectPath)
   .middleware(OnProject)

@@ -17,6 +17,13 @@ export const en = {
   or: "or",
   google: "Continue with Google",
   googleFailed: "Signing in with Google didn't work. Try again, or use a code by email.",
+  passkeyFailed: "Signing in with a passkey didn't work. Try again, or use a code by email.",
+  passkeyNotAdded: "The passkey couldn't be added. Try again.",
+  passkeyAgainWhy:
+    "You signed in a while ago. To be sure that it's you, sign in once more, and then you can add a passkey.",
+  passkeyTooOften: "You have tried to add a passkey too often today.",
+  passkeyTooMany: "You have 20 passkeys already. Delete one that you don't need any more.",
+  passkeyThere: "This phone or computer has a passkey for your account already.",
   tooMany: "Too many codes were asked for. Look for the last email we sent.",
   over: "That took too long, or the code was used already. Start again.",
   tooManyWrong: "There were too many wrong codes.",
@@ -29,7 +36,7 @@ export const en = {
     other: "Wait {count} hours and try again.",
   },
   notInvited:
-    "{email} has no account here. Only people who were invited can sign in, with the address that the invitation was for.",
+    "{email} can't sign in here. Use the address that we know you by, or ask us for an invitation.",
   codeTitle: "Enter your code",
   codeLead: {
     one: "We sent an email to {email}. The code in it works for {count} minute.",
@@ -66,6 +73,7 @@ export const en = {
   newAddressNo: "Keep my address",
   newAddressTaken:
     "Somebody else has this address here. Use another one, or sign out and sign in with it.",
+  newAddressClosed: "Nobody can sign in here with this address. Use another one.",
   newAddressKnown:
     "We know somebody else by this address already. Use another one, or ask us about it.",
   newAddressAgainWhy:
@@ -104,6 +112,12 @@ export const en = {
   },
   "mail.newAddressCare":
     "Never give it to anybody. If you didn't ask {site} to use this address, you can ignore this email.",
+  "mail.passkey": "Your account at {site} has a new passkey",
+  "mail.passkeyHeading": "You have a new passkey",
+  "mail.passkeyText":
+    "From now on, you can sign in to {site} with the fingerprint, face or PIN of the phone or computer where you added it. A code by email still works too.",
+  "mail.passkeyCare":
+    "If that wasn't you, sign in, delete the passkey in your account, and sign out everywhere.",
   "mail.replaced": "Your email address at {site} was changed",
   "mail.replacedHeading": "Your address was changed",
   "mail.replacedText":
@@ -117,7 +131,7 @@ export const en = {
   "mail.givenText": "{site} has changed it for you. Sign in with this address from now on.",
   "mail.strangerHeading": "There is no account for this address",
   "mail.strangerText":
-    "Somebody, perhaps you, tried to sign in to {site} with it. Only people who were invited have an account. If you were, sign in with the address that the invitation was for.",
+    "Somebody, perhaps you, tried to sign in to {site} with it. Not everybody can have an account there. Use the address that {site} knows you by, such as the one that an invitation went to, or ask for an invitation.",
   "mail.strangerCare": "If it wasn't you, you can ignore this email.",
   "mail.invitedHeading": "Welcome to {site}",
   "mail.invitedText": "{from} has made you an account. Sign in whenever you like.",

@@ -8,6 +8,7 @@ export const mfe = translation<typeof en>()({
   cantPrint:
     "Pa kapav fer PDF la aster. Ou kapav inprim sa paz-la, ouswa anrezistre li an PDF laba.",
   code: "HSN/SAC {code}",
+  replacedBy: "Ranplase par",
   corrects: "Koriz",
   correctsWhich: "{number} dan {day}",
   discount: "Rabe",

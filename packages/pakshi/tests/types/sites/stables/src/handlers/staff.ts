@@ -2,25 +2,31 @@ import { field, money } from "pakshi";
 
 import { site } from "../site";
 
-site.on("payment.paid", async ({ created }) => {
-  for (const { email, link } of created.lessons)
-    await site.system.email.send({
-      to: email,
-      subject: "Your riding lesson",
-      text: `See or cancel your lesson here: ${link.url}`,
-    });
+site.on("payment.paid", {
+  name: "Confirm a lesson",
+  async run({ created }) {
+    for (const { email, link } of created.lessons)
+      await site.system.email.send({
+        to: email,
+        subject: "Your riding lesson",
+        text: `See or cancel your lesson here: ${link.url}`,
+      });
+  },
 });
 
-site.on("subscription.payment_failed", async ({ subscription, buyer }) => {
-  const horse =
-    subscription.for?.horses &&
-    (await site.system.data.horses.get({ id: subscription.for.horses }));
-  if (horse)
-    await site.system.email.send({
-      to: "staff",
-      subject: `The fee for ${horse.name} failed`,
-      text: `Pakshi has told ${buyer.email}.`,
-    });
+site.on("subscription.payment_failed", {
+  name: "Say that a fee failed",
+  async run({ subscription, buyer }) {
+    const horse =
+      subscription.for?.horses &&
+      (await site.system.data.horses.get({ id: subscription.for.horses }));
+    if (horse)
+      await site.system.email.send({
+        to: "staff",
+        subject: `The fee for ${horse.name} failed`,
+        text: `Pakshi has told ${buyer.email}.`,
+      });
+  },
 });
 
 site.action("horses", "monthly-fee", {

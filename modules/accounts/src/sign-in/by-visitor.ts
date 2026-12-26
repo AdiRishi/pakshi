@@ -5,6 +5,7 @@ import { writeCookie, type NewCookie } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import type { accounts } from "../contract/index.ts";
+import { CurrentAccount } from "../current-account.ts";
 import { detailsAddress } from "../pages/paths.ts";
 import { accountSettings, cleanEmail } from "../people/rows.ts";
 import { findSession } from "../sessions/sessions.ts";
@@ -15,6 +16,7 @@ import { sendCode, tooOften, useCode } from "./code.ts";
 import { readCode } from "./digits.ts";
 import { goToGoogle } from "./google.ts";
 import { mayGoElsewhere } from "./limits.ts";
+import { listPasskeys } from "./passkeys.ts";
 import { forget, readProgress, remember, shortened } from "./progress.ts";
 import { whatWaits } from "./waiting.ts";
 
@@ -153,4 +155,9 @@ export const goToGoogleFrom = Effect.fnUntraced(function* ({
     to: address.href,
     cookies: headersFor(browser, [...cookies, remember({ isAtGoogle: true })]),
   };
+});
+
+export const ownPasskeys = Effect.fnUntraced(function* () {
+  const account = yield* (yield* CurrentAccount).id;
+  return account === null ? [] : yield* listPasskeys(account);
 });

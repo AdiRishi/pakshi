@@ -83,13 +83,40 @@ const deployment = HttpApiGroup.make("deployment")
     }),
     /** A link with which somebody becomes the first owner, or gets back into their account. */
     HttpApiEndpoint.post("linkForOwner", "/owner", {
-      payload: Schema.Struct({ email: Schema.String }),
+      payload: Schema.Struct({
+        email: Schema.String,
+        /** The address of whoever asked for it on Pakshi Cloud. */
+        askedBy: Schema.optionalKey(Schema.String),
+      }),
       success: Link,
+    }),
+    /**
+     * Takes people off the staff who were removed from Pakshi Cloud, and ends the links to Studio that
+     * they asked for. Without an owner, the site goes on, and somebody needs a link to become one.
+     */
+    HttpApiEndpoint.post("removeStaff", "/staff/remove", {
+      payload: Schema.Struct({ emails: Schema.Array(Schema.String) }),
+      success: Schema.Struct({
+        removed: Schema.Array(Schema.String),
+        hasOwner: Schema.Boolean,
+        /** Who is still there and may be the same person as `of`: invited by them, or in their mailbox. */
+        staying: Schema.Array(
+          Schema.Struct({
+            email: Schema.String,
+            of: Schema.String,
+            why: Schema.Literals(["invited", "mailbox"]),
+          }),
+        ),
+      }),
     }),
     /** A link with which somebody signs in on the site, before its emails can bring a code. */
     HttpApiEndpoint.post("linkForAccount", "/sign-in", {
       payload: Schema.Struct({ email: Schema.String }),
       success: Link,
+    }),
+    /** How many people have a passkey. Each works only at the address of the site where it was made. */
+    HttpApiEndpoint.get("countPasskeys", "/passkeys", {
+      success: Schema.Struct({ people: Schema.Int }),
     }),
     /** On Pakshi Cloud, opens a page of the site that no visitor gets yet. */
     HttpApiEndpoint.get("openCandidate", "/candidate", {

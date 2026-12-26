@@ -41,6 +41,10 @@ export const fr = translation<typeof en>()({
   "issuer.address": "Écrivez l'adresse entière. La loi la demande sur chaque facture.",
   "issuer.country": "Choisissez le pays de cette entreprise.",
   "issuer.fromOne": "Les numéros commencent à 1.",
+  "correct.none": "Il n'y a pas de facture à corriger.",
+  "correct.later":
+    "D'autres factures attendent encore leur numéro. Réessayez quand elles seront émises.",
+  "correct.wentBack": "Tout cet argent a été rendu, il ne reste donc rien à facturer.",
   "issuer.gone": "Cet émetteur n'existe plus.",
   "issuer.keeps": {
     one: "La loi de ce pays vous demande de conserver les factures au moins {count} an.",

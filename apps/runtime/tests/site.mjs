@@ -4,6 +4,8 @@ let failed = false;
 let deployed = [];
 /** Whether it takes a long time to say what it is. */
 let isSlow = false;
+/** So many times in a row, a version answers that doesn't know the handler. */
+let older = 0;
 let asked = 0;
 const seen = [];
 /** As the Runtime refused something that the button did, with the words that it has for staff. */
@@ -32,7 +34,8 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === "/seen") return Response.json(seen);
     if (pathname === "/deploy") {
-      ({ definitions: deployed, isSlow = false } = await request.json());
+      ({ definitions: deployed, isSlow = false, older = 0 } = await request.json());
+      seen.length = 0;
       return new Response();
     }
     if (props.from !== "pakshi") return new Response("Not found", { status: 404 });
@@ -43,12 +46,16 @@ export default {
       return Response.json(deployed[asked % deployed.length]);
     }
     const { handler, input } = await request.json();
+    if (older > 0) {
+      older -= 1;
+      return Response.json({ failed: "This version has no such handler.", isUnknown: true });
+    }
     if (handler === "job:flaky" && !failed) {
       failed = true;
       return Response.json({ failed: "Not yet." });
     }
     seen.push(handler);
-    if (handler === "job:broken") return Response.json({ failed: "It is broken." });
+    if (handler.endsWith(":broken")) return Response.json({ failed: "It is broken." });
     return Response.json({ ok: answers[handler]?.(input) ?? null });
   },
 };

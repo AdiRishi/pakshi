@@ -2,7 +2,7 @@ import { Database, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { DocumentLine } from "../contract/index.ts";
-import { findStored } from "../keeping/keep.ts";
+import { findStored, type Stored } from "../keeping/keep.ts";
 import { partOf, shares } from "../rules/shares.ts";
 import type { Asked } from "./issue.ts";
 
@@ -44,20 +44,41 @@ function some(line: DocumentLine, gross: number): DocumentLine {
   };
 }
 
+/** Two invoices with the same line, such as for two parcels. Both have the same taxes in the same order. */
+const together = (line: DocumentLine, more: DocumentLine): DocumentLine => ({
+  ...line,
+  quantity: line.quantity + more.quantity,
+  discount: line.discount + more.discount,
+  net: line.net + more.net,
+  gross: line.gross + more.gross,
+  taxes: line.taxes.map((tax, index) => ({
+    ...tax,
+    taxable: tax.taxable + (more.taxes[index]?.taxable ?? 0),
+    amount: tax.amount + (more.taxes[index]?.amount ?? 0),
+  })),
+});
+
+/** What the documents about a thing still say of its lines. */
+export function linesLeft(documents: readonly Stored[]) {
+  const left = new Map<string, DocumentLine>();
+  for (const { content } of documents)
+    for (const line of content.document.lines) {
+      const before = left.get(line.source);
+      const goesBack = content.document.kind === "credit_note";
+      // Of one that went back whole, nothing is left that the next invoice could add to.
+      if (!before || (!goesBack && before.gross === 0)) left.set(line.source, line);
+      else left.set(line.source, goesBack ? less(before, line) : together(before, line));
+    }
+  return [...left.values()].filter(({ gross }) => gross > 0);
+}
+
 /** Finds the lines of a credit note for so much money, out of what the invoices still say. */
 export const linesGoingBack = Effect.fnUntraced(function* (
   { source, sourceId }: Asked,
   back: number,
 ) {
   const { sql } = yield* Database;
-  const left = new Map<string, DocumentLine>();
-  const documents = yield* findStored(sql`source = ${source} AND source_id = ${sourceId}`);
-  for (const { content } of documents)
-    for (const line of content.document.lines) {
-      const before = left.get(line.source);
-      left.set(line.source, before ? less(before, line) : line);
-    }
-  const lines = [...left.values()].filter(({ gross }) => gross > 0);
+  const lines = linesLeft(yield* findStored(sql`source = ${source} AND source_id = ${sourceId}`));
   const all = lines.reduce((sum, { gross }) => sum + gross, 0);
   if (back <= 0 || back > all)
     return yield* new Refusal({

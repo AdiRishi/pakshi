@@ -3,7 +3,9 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const mfe = translation<typeof en>()({
+  week: "par semenn",
   month: "par mwa",
+  quarter: "sak trwa mwa",
   year: "par an",
   named: '"{name}"',
   dueNow: "Pou peye aster",
@@ -16,10 +18,18 @@ export const mfe = translation<typeof en>()({
     "Apre sa {amount} {every}, apartir {day}, ziska ki ou aret li. Ou kapav aret li ninport kan avek lien ki dan ou resi.",
   afterByLink:
     "Apre sa {amount} {every}, apartir {day}. Nou pou avoy ou enn lien par imel sak fwa, ek nou pa pran nanye san ou dakor.",
+  once_week:
+    "Sa pey enn semenn. Nou pa gard ou kart, ek nou pou avoy enn lien par imel pou prosin semenn.",
+  once_week_for:
+    "Sa pey enn semenn pou {name}. Nou pa gard ou kart, ek nou pou avoy {name} enn lien par imel pou prosin semenn.",
   once_month:
     "Sa pey enn mwa. Nou pa gard ou kart, ek nou pou avoy enn lien par imel pou prosin mwa.",
   once_month_for:
     "Sa pey enn mwa pou {name}. Nou pa gard ou kart, ek nou pou avoy {name} enn lien par imel pou prosin mwa.",
+  once_quarter:
+    "Sa pey trwa mwa. Nou pa gard ou kart, ek nou pou avoy enn lien par imel pou prosin trwa mwa.",
+  once_quarter_for:
+    "Sa pey trwa mwa pou {name}. Nou pa gard ou kart, ek nou pou avoy {name} enn lien par imel pou prosin trwa mwa.",
   once_year:
     "Sa pey enn an. Nou pa gard ou kart, ek nou pou avoy enn lien par imel pou prosin lane.",
   once_year_for:
@@ -66,6 +76,12 @@ export const mfe = translation<typeof en>()({
     "Li pou ou pou touletan, alor pena nanye pou peye. Ou ankor pe pey {plans}. Eski ou anvi aret li?",
   ownedStop: "Aret li le {day}",
   ownedKeep: "Gard li",
+  byParts: "Ou deza pe pey sa an plizir fwa",
+  byPartsWhy:
+    "{plan} mem sa, alor pena nanye lot pou aste. Kan tou peyman finn fer, li pou ou pou touletan.",
+  inPartsByThem: "Sa deza pe peye an plizir fwa",
+  inPartsByThemWhy: "Personn pena nanye pou peye isi.",
+  byPartsSee: "Get mo bann peyman",
   other: "Sa pou enn lot kont",
   otherWhy: "Konekte avek kont pou ki sa peyman-la ti fer.",
   signIn: "Konekte",
@@ -94,11 +110,14 @@ export const mfe = translation<typeof en>()({
   over: "Li finn fini.",
   stop: "Aret labonnman-la",
   stopWhy: "Si ou aret li, ou gard tou ziska {day}, ek nou pa pran nanye ankor.",
+  stopWhyPaused:
+    "Si ou aret li, nou pa pran nanye ankor. Letan ki ou finn peye res pou ou, depi {from} ziska {day}.",
   keep: "Gard li finalman",
   card: "Servi enn lot kart",
   cardOnce: "Servi enn lot kart prosin fwa",
   cardOnceWhy: "Nou pou avoy ou enn lien par imel pou prosin peyman, ek laba ou swazir kart-la.",
   cardSaved: "Ou kart finn sanze.",
+  onBreak: "Li an poz ziska {day}. Nou pa pou pran nanye avan sa.",
   stopped: "Li pa pou renouvle.",
   kept: "Li kontigne kouma avan.",
   payments: "Bann peyman",
@@ -157,10 +176,20 @@ export const mfe = translation<typeof en>()({
   "mail.failedPlan": "Nou pou sey ankor dan bann prosin zour. San enn peyman, li fini le {day}.",
   "mail.failedSale":
     "Seki nou ti pe garde pou ou finn vinn lib ankor. Ou kapav rekoumans lor nou sit.",
+  "mail.chargeSoon": "Biento: {amount} pou {title}",
+  "mail.chargeSoonHeading": "Enn peyman pe vini",
+  "mail.chargeSoonWhy": 'Le {day}, nou pou pran {amount} pou "{title}". Ou pa bizin fer nanye.',
+  "mail.chargeSoonCard":
+    "Nou pou pran li lor {card}. Si ou pa anvi kontigne, aret li avan sa zour-la.",
   "mail.toPay": "Ler pou peye: {title}",
   "mail.toPayWhy":
     'Prosin peyman {amount} pou "{title}" bizin peye le {day}. Nou pa pran nanye tanki ou pa dakor.',
   "mail.toPayEnds": "San enn peyman, li fini le {day}.",
+  "mail.break": "Enn poz: {title}",
+  "mail.breakHeading": "Li pran enn poz",
+  "mail.breakWhy":
+    '"{title}" an poz depi zordi, ek li rekoumanse le {day}. Letan ki ou finn peye pa pase pandan sa.',
+  "mail.breakNext": "Prosin peyman {amount} se le {day}.",
   "mail.stopped": 'Ou finn aret "{title}"',
   "mail.stoppedWhy": "Li dire ziska {day}, ek nou pa pou pran nanye ankor.",
   "mail.over": '"{title}" finn fini',
@@ -171,6 +200,15 @@ export const mfe = translation<typeof en>()({
   nameMissing: "Ekrir ou nom.",
   withhold: "Mo prefer pa donn mo ladres",
   withholdWhy: "Alor lor ou faktir ena zis ou nom ek ou pei.",
+  "mail.billBy": "Silvouple peye avan ouswa le {day}.",
+  "mail.billDue": "Ankor pou peye: {title}",
+  "mail.billDueHeading": "Li pa ankor peye",
+  "mail.billDueWhy":
+    'Zordi se dernie zour pou peye {amount} pou "{title}". Si ou finn deza peye, pa okip sa email-la.',
+  "mail.corrected": "Enn nouvo faktir: {number}",
+  "mail.correctedHeading": "Nou finn koriz ou faktir",
+  "mail.correctedWhy":
+    'Faktir pou "{title}" pa ti bon. {number} pran so plas, ek not kredi-la anil ansien-la. Ou pena nanye pou peye, ek pena larzan ki pou retourne.',
   "mail.bill": "Pou peye: {title}",
   "mail.billHeading": "Ena enn peyman pou fer",
   "mail.billWhy": 'Silvouple peye {amount} pou "{title}".',
@@ -181,4 +219,11 @@ export const mfe = translation<typeof en>()({
   "mail.mistakenOver": "Alor li finn anile, ek ou pa dwa nou nanye.",
   "mail.backByHandWhy":
     'Nou pe rann ou {amount} pou "{title}". Ou pa ti peye lor internet, alor ou pou gagn larzan-la ar nou, pa ar enn labank.',
+  tooOften:
+    "Ou finn ouver paz peyman boukou fwa san peye, alor li res ferme pou detrwa zour. Nou pa finn pran nanye. Ekrir nou si ou anvi peye aster.",
+  inParts: "Sa fer {times} peyman antou. Apre dernie-la nou pa pran nanye ankor, ek li pou ou.",
+  partsPaid: "{paid} lor {times} peyman finn fer.",
+  allPaid: "Tou {times} peyman finn fer. Nou pa pran nanye ankor, ek li pou ou.",
+  "mail.part": "Sa ti peyman {paid} lor {times}.",
+  "mail.lastPart": "Sa ti dernie lor {times} peyman. Nou pa pran nanye ankor, ek li pou ou.",
 });

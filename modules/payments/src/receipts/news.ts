@@ -18,7 +18,7 @@ import * as Schema from "effect/Schema";
 import { Books } from "../books/books.ts";
 import { RecordName as RecordNameSchema, type Payment, type Subscription } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
-import { payments as contract } from "../contract/index.ts";
+import { orderMoney } from "../contract/index.ts";
 import { documentJob, doAt } from "../jobs.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
@@ -27,11 +27,15 @@ import { wayOf } from "../rules/by-hand.ts";
 import { graceDays } from "../rules/renewals.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
 import { newsKinds } from "./announce.ts";
-import { creditNoteFor, invoiceFor } from "./documents.ts";
+import { creditNoteFor, findCorrection, invoiceFor } from "./documents.ts";
 import {
   backByHandEmail,
   backEmail,
+  chargeSoonEmail,
+  correctedEmail,
+  billDueEmail,
   billEmail,
+  breakEmail,
   disputedEmail,
   failedEmail,
   freeEmail,
@@ -61,6 +65,10 @@ const News = Schema.Struct({
       mistaken: Schema.optionalKey(Schema.Boolean),
       /** Whoever tried to pay, who can be somebody else than the buyer. */
       to: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      /** The shop has told the site of it. */
+      isSaid: Schema.optionalKey(Schema.Boolean),
+      /** The name that staff gave it. */
+      correction: Schema.optionalKey(Schema.String),
     }),
   ),
   told_at: Schema.NullOr(Schema.Int),
@@ -141,7 +149,8 @@ const describeRecords = Effect.fnUntraced(function* (names: readonly RecordName[
 /** The event for the site's handlers, or `null` if only the buyer hears of it. */
 const eventAbout = Effect.fnUntraced(function* ({ news, payment, one }: Subject) {
   // Whoever sells it tells the site about it.
-  if (payment && payment.goods !== null) return null;
+  const isSaid = news.what !== "paid" || news.details.isSaid === true;
+  if (payment && payment.goods !== null && isSaid) return null;
   const event = (name: string, payload: EventPayload) => ({ name, payload });
   const { removed = [], first = false } = news.details;
   if (payment && news.what === "paid")
@@ -198,6 +207,7 @@ const sendEmail = Effect.fnUntraced(
           every: one.every,
           on: on(one.paidUntil),
           isAutomatic: yield* willCharge(one),
+          parts: one.times === null ? null : { paid: one.timesPaid, of: one.times },
         };
         const { amount, paidAt, createdAt, lines, credit } = payment;
         if (amount === 0) {
@@ -207,7 +217,7 @@ const sendEmail = Effect.fnUntraced(
         const about =
           payment.goods === null
             ? []
-            : yield* tellShop(contract, "receipt", {
+            : yield* tellShop(orderMoney, "receipt", {
                 order: payment.goods,
                 language: reader.tag,
               }).pipe(
@@ -246,7 +256,13 @@ const sendEmail = Effect.fnUntraced(
           const pay = owed?.state === "open" ? yield* payUrl(owed) : null;
           return yield* tell(
             mistakenEmail,
-            { title, amount: money(payment.amount), document, pay },
+            {
+              title,
+              amount: money(payment.amount),
+              document,
+              pay,
+              due: dayIn(owed?.dueOn ?? null),
+            },
             sending,
           );
         }
@@ -260,22 +276,41 @@ const sendEmail = Effect.fnUntraced(
         return yield* tell(lateEmail, { title, amount: money(back), document }, sending);
       case "payment_failed": {
         if (!payment) return;
+        const now = yield* Clock.currentTimeMillis;
+        // What it is for goes with the last day to pay it.
+        const isOver =
+          payment.goods === null && payment.heldUntil !== null && payment.heldUntil <= now;
         const failed = {
           title,
           amount: money(payment.amount),
-          pay: payment.state === "open" ? yield* payUrl(payment) : null,
+          pay: payment.state === "open" && !isOver ? yield* payUrl(payment) : null,
           ends: one && on(one.paidUntil + graceDays * day),
           manage,
         };
         return yield* tell(failedEmail, failed, sending);
       }
       case "asked":
+      case "bill_due": {
         if (payment?.state !== "open") return;
+        const amount = money(payment.amount);
         return yield* tell(
-          billEmail,
-          { title, amount: money(payment.amount), pay: yield* payUrl(payment) },
+          news.what === "asked" ? billEmail : billDueEmail,
+          { title, amount, due: dayIn(payment.dueOn), pay: yield* payUrl(payment) },
           sending,
         );
+      }
+      case "invoice_corrected": {
+        const both = yield* findCorrection(news.details.correction ?? "");
+        if (!both) return;
+        const files = [both.invoice.file, both.credit.file].filter((file) => file !== null);
+        return yield* tell(correctedEmail, { title, ...both }, { ...sending, attachments: files });
+      }
+      case "charge_soon": {
+        if (!one?.method || !one.renews || manage === null) return;
+        const { price, paidUntil, method } = one;
+        const next = { amount: money(price), day: on(paidUntil), card: method.label };
+        return yield* tell(chargeSoonEmail, { title, ...next, manage }, sending);
+      }
       case "to_pay": {
         if (payment?.state !== "open" || !one || manage === null) return;
         const bill = {
@@ -287,6 +322,12 @@ const sendEmail = Effect.fnUntraced(
           manage,
         };
         return yield* tell(toPayEmail, bill, sending);
+      }
+      case "on_a_break": {
+        if (one?.pausedUntil == null || manage === null) return;
+        const { price, pausedUntil, paidUntil } = one;
+        const next = { amount: money(price), due: on(paidUntil) };
+        return yield* tell(breakEmail, { title, day: on(pausedUntil), ...next, manage }, sending);
       }
       case "cancelled":
         if (!one || manage === null) return;
@@ -304,6 +345,10 @@ const sendEmail = Effect.fnUntraced(
     log.warning("An email about a payment wasn't sent", refusal),
   ),
 );
+
+/** A date as it stands on a calendar is the same everywhere. */
+const dayIn = (date: string | null) =>
+  date === null ? null : { day: Date.parse(date), timeZone: "UTC" };
 
 const wasTakenByHand = Effect.fnUntraced(function* (payment: Payment | null) {
   const attempt = yield* (yield* Books).attempts.one(payment?.paidBy ?? null);

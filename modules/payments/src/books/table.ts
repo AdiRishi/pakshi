@@ -5,7 +5,7 @@ import type { SqlClient } from "effect/sql/SqlClient";
 import type { Statement } from "effect/sql/Statement";
 import * as String from "effect/String";
 
-interface Columns {
+export interface Columns {
   readonly [name: string]: string | number | null;
 }
 type RowSchema<Row> = Schema.Codec<Row, Columns> & { readonly fields: object };
@@ -16,6 +16,11 @@ interface Options<Row> {
   /** What lists are ordered by, in SQL and in a row. */
   readonly when?: Statement<object>;
   readonly timeOf?: (row: Row) => number;
+  /** For a field whose column can't hold all of its values: what to read, as SQL, and what to write. */
+  readonly instead?: {
+    readonly reads: { readonly [field: string]: string };
+    readonly writes: (values: Columns) => Columns;
+  };
 }
 
 const inColumns = (values: Columns) =>
@@ -33,23 +38,25 @@ export const tableOf = <Row extends { readonly id: string; readonly createdAt: n
     counts = false,
     when = sql`created_at`,
     timeOf = ({ createdAt }) => createdAt,
+    instead,
   }: Options<Row> = {},
 ) => {
   const table = sql(name);
   const columns = sql.literal(
     Object.keys(row.fields)
-      .map((field) => `${String.camelToSnake(field)} AS "${field}"`)
+      .map((field) => `${instead?.reads[field] ?? String.camelToSnake(field)} AS "${field}"`)
       .join(", "),
   );
   const read = rowsOf(row);
   const encode = Schema.encodeSync(row);
   const encodeSome = Schema.encodeSync(some);
+  const written = (values: Columns) => inColumns(instead ? instead.writes(values) : values);
 
   /** The oldest first, or in another `order`. */
   const find = (where: Statement<object>, order = sql<object>`created_at, rowid`) =>
     read(sql`SELECT ${columns} FROM ${table} WHERE ${where} ORDER BY ${order}`);
   const updateAll = (where: Statement<object>, changes: Partial<Row>) =>
-    sql`UPDATE ${table} SET ${sql.update(inColumns(encodeSome(changes)))}
+    sql`UPDATE ${table} SET ${sql.update(written(encodeSome(changes)))}
       ${sql.literal(counts ? ", version = version + 1" : "")} WHERE ${where}`;
   return {
     find,
@@ -74,7 +81,7 @@ export const tableOf = <Row extends { readonly id: string; readonly createdAt: n
       const hasMore = last !== undefined && rows.length > size;
       return { items, nextCursor: hasMore ? `${timeOf(last)} ${last.id}` : null };
     }),
-    insert: (one: Row) => sql`INSERT INTO ${table} ${sql.insert(inColumns(encode(one)))}`,
+    insert: (one: Row) => sql`INSERT INTO ${table} ${sql.insert(written(encode(one)))}`,
     update: (id: string, changes: Partial<Row>) => updateAll(sql`id = ${id}`, changes),
     /** Changes all that this finds. */
     updateAll,

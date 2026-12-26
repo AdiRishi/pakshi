@@ -25,7 +25,7 @@ const soon = <Result>(check: () => Promise<Result>) => vi.waitFor(check, { timeo
 
 const often = siteOf({
   handlers: {
-    events: ["form.submitted"],
+    events: ["form.submitted"].map((event) => ({ event, name: "Hear it" })),
     jobs: [{ name: "often", cron: "* * * * *" }],
     actions: [],
     reports: [],

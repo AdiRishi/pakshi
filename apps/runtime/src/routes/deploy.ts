@@ -1,10 +1,10 @@
-import { linkForAccount } from "@repo/accounts/runtime";
+import { countPasskeyOwners, linkForAccount } from "@repo/accounts/runtime";
 import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import { DeploymentApi } from "@repo/definition/deployment-api";
 import { keepReleases } from "@repo/module/host";
 import { Refusal } from "@repo/module/runtime";
 import { disconnectProviders } from "@repo/payments/runtime";
-import { linkForOwner } from "@repo/staff/runtime";
+import { linkForOwner, removeAddresses } from "@repo/staff/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
@@ -72,6 +72,12 @@ const renewKey = Effect.fnUntraced(function* (duringRewind: boolean) {
   });
 }, orRefuse);
 
+/** Before the first release is prepared, there are no tables and no staff. */
+const removeStaff = Effect.fnUntraced(function* (emails: readonly string[]) {
+  if (!(yield* hasTable("staff_users"))) return { removed: [], hasOwner: true, staying: [] };
+  return yield* calling({ actor: "business" }, removeAddresses(emails));
+});
+
 export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment", (calls) =>
   calls
     .handle("status", () => status)
@@ -97,10 +103,14 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     .handle("rest", () => Effect.map(SiteObject, ({ resting }) => resting.set(true)))
     .handle("renewKey", ({ payload }) => renewKey(payload.duringRewind))
     .handle("linkForOwner", ({ payload }) =>
-      orRefuse(calling({ actor: "business" }, linkForOwner(payload.email))),
+      orRefuse(calling({ actor: "business" }, linkForOwner(payload.email, payload.askedBy))),
     )
+    .handle("removeStaff", ({ payload }) => orRefuse(removeStaff(payload.emails)))
     .handle("linkForAccount", ({ payload }) =>
       orRefuse(calling({ actor: "business" }, linkForAccount(payload.email))),
+    )
+    .handle("countPasskeys", () =>
+      Effect.map(Effect.orDie(countPasskeyOwners), (people) => ({ people })),
     )
     .handle("openCandidate", ({ query }) =>
       Effect.flatMap(Bindings, (bindings) =>

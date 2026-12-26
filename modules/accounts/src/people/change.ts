@@ -29,9 +29,11 @@ import {
   checkFindable,
   encodeFields,
   problemWithEmail,
+  refuseBlocked,
   tellCreated,
   useFiles,
 } from "./create.ts";
+import { needsInvitation } from "./may-sign-in.ts";
 import { checkOpens } from "./opens.ts";
 import {
   changedTo,
@@ -45,7 +47,17 @@ import {
 } from "./rows.ts";
 
 type Change = Partial<
-  Pick<PersonRow, "email" | "name" | "phone" | "language" | "fields" | "may_sign_in">
+  Pick<
+    PersonRow,
+    | "email"
+    | "name"
+    | "phone"
+    | "language"
+    | "fields"
+    | "may_sign_in"
+    | "is_exception"
+    | "blocked_at"
+  >
 >;
 
 /** An account has a value for each required field, and a person without one can lack some. */
@@ -75,10 +87,12 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
       const before = yield* findPerson(id);
       if (!before) return yield* noAccount(id);
       const next = yield* changedTo(before, { ...before, ...(yield* change(before)) });
-      const { email, name, phone, language, fields, may_sign_in } = next;
+      const { email, name, phone, language, fields, may_sign_in, blocked_at } = next;
       const isNew = may_sign_in && !before.may_sign_in;
       yield* checkFindable(next);
       const isTheirsNow = email !== null && email !== before.email;
+      // The block holds for the mailboxes that they had when it began.
+      if (isTheirsNow && before.blocked_at !== null) return yield* refuseBlocked;
       if (isNew || isTheirsNow) yield* checkOpens(before);
       if (isNew) yield* checkRequired(next);
       if (isTheirsNow && before.email !== null)
@@ -96,7 +110,8 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
           : []),
         sql`UPDATE accounts SET email = ${email}, name = ${name}, phone = ${phone},
           language = ${language}, fields = ${yield* encodeFields(fields)},
-          may_sign_in = ${Number(may_sign_in)},
+          may_sign_in = ${Number(may_sign_in)}, blocked_at = ${blocked_at},
+          is_exception = ${Number(next.is_exception || (isTheirsNow && (yield* needsInvitation(email))))},
           updated_at = ${next.updated_at}, version = ${next.version} WHERE id = ${id}`,
         ...(yield* useFiles(id, fields)),
         ...(isNew ? yield* tellCreated(yield* asAccount(next)) : []),
@@ -198,7 +213,10 @@ export const updatePerson = Effect.fnUntraced(function* (
     id,
     Effect.fnUntraced(function* (before) {
       yield* checkVersion(before, version);
-      if (letIn) yield* asAccount(before);
+      if (letIn) {
+        yield* asAccount(before);
+        if (before.blocked_at !== null) return yield* refuseBlocked;
+      }
       const hasAccount = before.may_sign_in || letIn;
       yield* refuseProblems(
         "accounts",
@@ -220,6 +238,7 @@ export const updatePerson = Effect.fnUntraced(function* (
         ...next.about,
         fields: next.fields,
         may_sign_in: hasAccount,
+        is_exception: before.is_exception || (letIn && (yield* needsInvitation(before.email))),
         ...(email !== undefined && { email: yield* correctEmail(before, email) }),
       };
     }),
