@@ -10,6 +10,6 @@ export {
   type Clock,
 } from "./values/dates.ts";
 export { describeThing, nameOfThing } from "./values/parcel.ts";
-export { keptSince } from "./values/retain.ts";
+export { firstDayKept } from "./values/retain.ts";
 export { isDay, isTimeOfDay } from "./values/time-of-day.ts";
 export { isSigned, newSecret, sha256 } from "./values/secrets.ts";

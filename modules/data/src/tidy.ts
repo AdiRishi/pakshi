@@ -2,10 +2,10 @@ import { Files } from "@repo/files";
 import { Database, forgetOldReleases } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 
 import { eachForItself } from "./each-for-itself.ts";
-import { forgetOldNotes, forgetPastRetain } from "./retaining.ts";
-import { Collections } from "./schema/collections.ts";
+import { forgetPastRetain } from "./retaining.ts";
 import { dropUnused } from "./schema/drop-unused.ts";
 import { collectionOf } from "./schema/layout.ts";
 import { identifier } from "./schema/text.ts";
@@ -67,22 +67,21 @@ const forgetEntries = Effect.fnUntraced(function* (now: number) {
 });
 
 /**
- * Forgets what a collection keeps no longer than its `retain`, what was deleted 30 days ago, with
- * its files, and what no release needs any more. What
+ * Starts the deleting of what a collection keeps no longer than its `retain`, and forgets what was
+ * deleted 30 days ago, with its files, and what no release needs any more. What
  * fails doesn't stop the rest, and at the end the job fails with it, so that owners see it.
  */
 export const tidy = Effect.fn("data.tidy")(function* () {
   const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
   const tables = yield* recordTables;
-  const collections = yield* (yield* Collections).all;
+  const started = yield* Effect.result(forgetPastRetain(now));
   yield* eachForItself([
     ...tables.map((table) => forgetRecords(table, now)),
     forgetEntries(now),
     sql`DELETE FROM pakshi_previews WHERE ends_at < ${now}`,
     forgetOldReleases,
     dropUnused(),
-    ...[...collections.values()].map((collection) => forgetPastRetain(collection, now)),
-    forgetOldNotes(collections.values()),
   ]);
+  if (Result.isFailure(started)) return yield* Effect.fail(started.failure);
 });

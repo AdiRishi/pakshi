@@ -32,6 +32,7 @@ import { publishDue, publishJob } from "./publishing/schedule.ts";
 import { get } from "./reading/get.ts";
 import { count, list } from "./reading/list.ts";
 import { Published } from "./reading/published.ts";
+import { forgetJob, forgetSome } from "./retaining.ts";
 import { Collections } from "./schema/collections.ts";
 import { leavesBehind } from "./schema/left-behind.ts";
 import { prepare } from "./schema/prepare.ts";
@@ -47,7 +48,7 @@ import { Records } from "./writing/records.ts";
 import { write } from "./writing/write.ts";
 
 const tidyJob = call("data.tidy", { input: {}, output: Schema.Void });
-const DataJobs = calls(publishJob, notifyJob, tidyJob);
+const DataJobs = calls(publishJob, notifyJob, tidyJob, forgetJob);
 
 /** Content, singles, records and forms: everything in `data` of a site. */
 export const dataModule: Module<Accounts | Database | Collections | Files | Site | Studio> = {
@@ -116,6 +117,7 @@ const JobsLayer = DataJobs.toLayer(
     "data.publish": handle(publishDue),
     "data.notify": handle(notify),
     "data.tidy": handle(tidy),
+    "data.forget": handle(forgetSome),
   })),
 );
 
