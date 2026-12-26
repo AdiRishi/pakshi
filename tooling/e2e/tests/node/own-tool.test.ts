@@ -20,7 +20,13 @@ async function openBuiltSite() {
     const { stdout, stderr } = await run(process.execPath, args, {
       cwd,
       // Without a way to sign in, so that nothing here can reach an account.
-      env: { ...siteEnv, HOME: site, CLOUDFLARE_API_TOKEN: "", CI: "1" },
+      env: {
+        ...siteEnv,
+        HOME: site,
+        XDG_CONFIG_HOME: site,
+        CLOUDFLARE_API_TOKEN: undefined,
+        CI: "1",
+      },
     });
     return stdout + stderr;
   };
@@ -34,7 +40,13 @@ async function openBuiltSite() {
       studio: "https://studio.clinic.example",
     }),
   );
+  const nameOfBuild = async () => {
+    const config = await readFile(join(site, output, "workers/default/worker.config.json"), "utf8");
+    return JSON.parse(config).name;
+  };
+  // Cloudflare refuses this name's bindings, so nobody uploads it over a site of `pakshi deploy`.
   await node(site, "node_modules/vite/bin/vite.js", "build");
+  expect(await nameOfBuild()).not.toBe("clinic");
   const said = await node(site, join(workspace, "apps/cli/dist/index.js"), "runtime");
   const cf = join(workspace, "apps/cli/node_modules/cf/bin/cf");
   const check = (folder: string) =>

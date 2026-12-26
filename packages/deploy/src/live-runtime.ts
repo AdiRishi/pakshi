@@ -1,6 +1,9 @@
+import { type FormatRange, refuseFormat } from "@repo/definition";
 import * as Effect from "effect/Effect";
 
 import { openKey, orderHeaders } from "./site/asking/ask-runtime.ts";
+import { openRuntime } from "./site/asking/runtime-client.ts";
+import { LiveReleaseRefused } from "./site/errors.ts";
 import { findRuntime } from "./site/finding/look.ts";
 
 /** Where the Runtime of the live site is, and the headers with which it takes orders. */
@@ -10,3 +13,22 @@ export const openLiveRuntime = Effect.fn("openLiveRuntime")(function* (name: str
   const headers = Effect.map(key, (current) => orderHeaders(current));
   return { url: runtime.url, headers };
 });
+
+/**
+ * Refuses a Runtime that can't read the live release of a site, for an owner who uploads it with a
+ * tool of their own. Its visitors would get errors until the next release.
+ */
+export const checkLiveFormat = Effect.fn("checkLiveFormat")(
+  function* (name: string, accepts: FormatRange) {
+    const { runtime, bucket } = yield* findRuntime(name);
+    const [[live] = []] = yield* (yield* openRuntime(runtime, bucket))().askDatabase([
+      {
+        sql: `SELECT json_extract(definition, '$.format') FROM pakshi_releases
+        WHERE live_at IS NOT NULL ORDER BY live_at DESC, number DESC LIMIT 1`,
+      },
+    ]);
+    if (live && refuseFormat(Number(live[0]), accepts) !== null)
+      return yield* new LiveReleaseRefused({ site: name });
+  },
+  Effect.catchTag("NotDeployed", () => Effect.void),
+);

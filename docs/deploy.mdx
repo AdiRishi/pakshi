@@ -183,29 +183,34 @@ A site is two Workers: your site, and Pakshi's Runtime with the database and Stu
    ```
 
 2. Deploy any Worker with that name first, if there is none yet. An empty page is enough. Cloudflare refuses a Runtime whose site doesn't exist.
-3. Write the Runtime and upload it. The command prints the line for the tool that it finds in the folder:
+3. Write the Runtime and upload it. The command also builds the site, notes in `pakshi.json` that you deploy it yourself, and prints the line for the tool that it finds in the folder:
 
    ```sh
    npx pakshi runtime
    (cd .pakshi/runtime && npx cf deploy --prebuilt)
    ```
 
-4. Build and deploy the site, and make the first owner:
+4. Deploy the site, and make the first owner:
 
    ```sh
-   npm run build
    npx cf deploy --prebuilt
    npx pakshi owner owner@marlow-dental.example
    ```
 
-From then on, only step 4 without its last line is left. **Nothing of Pakshi has to run for a deployment.** The Runtime learns a new version of the site from its first visitor and makes the database fit. Studio, jobs and events follow the version that is live, most times within seconds. Cloudflare can take a minute until all of its servers have a new version.
+From then on, `npm run build && npx cf deploy --prebuilt` is a whole deployment. **Nothing of Pakshi has to run for it.** The Runtime learns a new version of the site from its first visitor and makes the database fit.
 
-- **If you go back to an earlier version,** Pakshi follows within about a minute, once somebody visits the site.
-- **In a deployment in steps,** each visitor gets the version that Cloudflare chose for them. Studio, jobs and events are with the new one.
+Every visitor gets the version that Cloudflare chose for them, with Pakshi's pages for it. For Studio, jobs and events there is one rule: **they are with the version that nearly all visitors get.**
+
+- **After a deployment, they follow within seconds** once somebody has opened the site or Studio. Cloudflare can take a minute until all of its servers have a new version, and Pakshi looks again until it has found it. Going back with your tool works the same way.
+- **In a deployment in steps, they stay with the version before** until about nine of ten visitors get the new one.
 - **A version that doesn't fit the stored data shows an error page to visitors.** Your tool doesn't try it before, as `pakshi deploy` does. Studio and jobs stay with the version before. `npx pakshi failures` says what doesn't fit. Go back with your tool.
-- **After an update of Pakshi,** run `npx pakshi runtime` again and upload it before the site.
-- **Schedules start with the first visitor or the first look into Studio.** So open the site once after a deployment that changes them.
+- **After an update of Pakshi,** run `npx pakshi runtime` again and upload it before the site. If the version that is live is too old for the new Runtime, the command says so and changes nothing.
+- **New schedules start with the first visitor or the first look into Studio.** So open the site once after a deployment that changes them.
+- **A page that was open before a deployment loads anew** at the next link that needs a script from before.
 - **Set no `placement` for the two Workers.** With it, Cloudflare drops what says that a request comes from Pakshi, and the site's jobs, events and buttons in Studio stop.
+- **Bind no second site to the same Runtime,** such as a copy for tests. It would work with the live data.
+
+A site that is already online with `pakshi deploy` can change over: do step 3 and step 4, and add `--force` to `cf deploy` the first time. Its records stay. There is no way back to `pakshi deploy`.
 
 | | With what |
 | --- | --- |
@@ -232,7 +237,7 @@ A name in `secrets` of the definition belongs to the site's Worker, and Cloudfla
 
 ### With Alchemy
 
-Put both Workers into one stack. The Runtime names your site by its text and not as a resource, because each of them needs the other:
+Put both Workers into one stack. The Runtime names your site by its text and not as a resource, because each of them needs the other. If you made the empty Worker of step 2 with another tool, add `--adopt` to the first `npx alchemy deploy`, or Alchemy refuses to touch it.
 
 ```js
 const name = "marlow-dental";
@@ -243,10 +248,10 @@ const compatibility = { date: "2026-12-01", flags: ["nodejs_compat"] };
 const files = yield* Cloudflare.R2.Bucket("PakshiFiles", { name: `${name}-files` });
 const pakshi = yield* Cloudflare.Worker("Pakshi", {
   name: `${name}-runtime`,
+  domain: "studio.marlow-dental.example",
   main: `${runtime}/bundle/worker.js`,
   bundle: false,
   compatibility,
-  workersDev: true,
   assets: { directory: `${runtime}/assets`, runWorkerFirst: true },
   env: {
     OBJECT: Cloudflare.DurableObject("SiteObject"),
@@ -267,19 +272,26 @@ yield* pakshi.bind("Site", {
 });
 yield* Cloudflare.Worker("Site", {
   name,
+  domain: "www.marlow-dental.example",
   main: `${site}/bundle/index.js`,
   bundle: false,
   compatibility,
-  workersDev: true,
   assets: { directory: `${site}/assets` },
   env: {
     PAKSHI: Cloudflare.WorkerEntrypoint(pakshi, { props: { door: "site" } }),
     VERSION: Cloudflare.Workers.VersionMetadata(),
+    // Only for a site with workflows.
+    WORKFLOWS: Cloudflare.Workflows.Workflow("Workflows", {
+      workflowName: `${name}-workflows`,
+      className: "Workflows",
+    }),
+    // One line for each name in the `secrets` of your site.
+    WEATHER_KEY: Redacted.make(process.env.WEATHER_KEY),
   },
 });
 ```
 
-`LOCATION_HINT` and the addresses stand in `.pakshi/runtime/wrangler/wrangler.jsonc`, as `npx pakshi runtime` wrote them. A site with `search` also needs the index that this file names.
+Both Workers get their domain here. For addresses under `workers.dev`, write `workersDev: true` in place of `domain`. `LOCATION_HINT` and the addresses stand in `.pakshi/runtime/wrangler/wrangler.jsonc`, as `npx pakshi runtime` wrote them. A site with `search` also needs the index that this file names.
 
 ## Try the site as a visitor
 

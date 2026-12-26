@@ -1,9 +1,16 @@
-import { createVectors, namesOf, workersAddress, writeFinishedRuntime } from "@repo/deploy";
+import {
+  checkLiveFormat,
+  createVectors,
+  namesOf,
+  workersAddress,
+  writeFinishedRuntime,
+} from "@repo/deploy";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
-import * as Schema from "effect/Schema";
 
+import { buildSite } from "../build.ts";
 import type { Answer } from "../output.ts";
+import { saveProject } from "../project.ts";
 import { readRuntime } from "../runtime.ts";
 import { withOwnSite } from "../with-site.ts";
 
@@ -29,25 +36,20 @@ const findUpload = Effect.gen(function* () {
   return otherwise;
 });
 
-const OnlySearch = Schema.fromJsonString(
-  Schema.Struct({ search: Schema.optionalKey(Schema.Json) }),
-);
-
-/** Whether the last build has a search. Without a build, the Runtime finds words and no meanings. */
-const hasSearch = FileSystem.FileSystem.use((fs) =>
-  fs.readFileString(".cloudflare/output/v1/definition.json"),
-).pipe(
-  Effect.flatMap(Schema.decodeEffect(OnlySearch)),
-  Effect.map(({ search }) => search !== undefined),
-  Effect.orElseSucceed(() => false),
-);
-
 /** For a site that its owner deploys with a tool of their own. */
 export const runtime = () =>
   withOwnSite(
-    Effect.fnUntraced(function* ({ account, name, visitors = null, address, studio }) {
+    Effect.fnUntraced(function* (site) {
+      const { account, name, visitors = null, address, studio } = site;
+      const code = yield* readRuntime;
+      // The files can be made without a sign-in, such as in a CI that only builds.
+      yield* checkLiveFormat(name, code.accepts).pipe(
+        Effect.catchTag("SignInNeeded", () => Effect.void),
+      );
       const names = namesOf(name);
-      const search = yield* hasSearch;
+      // Before the build, which only then gives the site its real names.
+      if (!site.ownTool) yield* saveProject({ ...site, ownTool: true });
+      const search = (yield* buildSite({ again: true })).definition.search !== undefined;
       if (search) yield* createVectors(names.searchIndex, names.mark);
       const settings = {
         account,
@@ -57,10 +59,10 @@ export const runtime = () =>
         studioAddress: studio ?? (yield* workersAddress(names.runtime)),
         hasSearch: search,
       };
-      yield* writeFinishedRuntime(folder, yield* readRuntime, settings);
+      yield* writeFinishedRuntime(folder, code, settings);
       const upload = yield* findUpload;
       return {
-        text: `Pakshi's Runtime is in ${folder}. Upload it now, and again after each update of Pakshi:\n${upload}\nStudio is then at ${settings.studioAddress}.`,
+        text: `Pakshi's Runtime is in ${folder}. Upload it now, and again after each update of Pakshi:\n${upload}\nThen deploy the site, which is built, with your tool. Studio is then at ${settings.studioAddress}.`,
         data: { folder, upload, studio: settings.studioAddress, address: settings.address },
       } satisfies Answer;
     }),
