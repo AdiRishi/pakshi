@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 
 import type { StaffInput } from "../contract/staff.ts";
 import { present } from "../reading/present.ts";
-import { columnsOf, type SavedRow, visible } from "../reading/rows.ts";
+import { columnsOf, readSaved, visible } from "../reading/rows.ts";
 import { chooseLanguage } from "../reading/scope.ts";
 import { type Collection, isContent } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
@@ -50,12 +50,14 @@ const run = Effect.fnUntraced(function* (
 
   const language = yield* chooseLanguage(asked);
   const inLanguage = isContent(collection.definition) ? "e.language = ?" : "1";
-  const [row] = yield* sql.unsafe<SavedRow>(
-    `SELECT ${columnsOf(collection, "e", true)}, ${fittingColumn(collection, handlers, "e")} AS fitting,
+  const [row] = yield* readSaved(
+    sql.unsafe(
+      `SELECT ${columnsOf(collection, "e", true)}, ${fittingColumn(collection, handlers, "e")} AS fitting,
         ${isContent(collection.definition) ? "(SELECT revision FROM pakshi_entries WHERE collection = ? AND id = e.id)" : "e.version"} AS seen
       FROM ${identifier(collection.table)} e
       WHERE e.id = ? AND ${visible(collection, "e")} AND ${inLanguage}`,
-    isContent(collection.definition) ? [collection.name, id, language] : [id],
+      isContent(collection.definition) ? [collection.name, id, language] : [id],
+    ),
   );
   if (!row)
     return yield* refuse(
@@ -87,7 +89,11 @@ const run = Effect.fnUntraced(function* (
         },
         language,
       },
-      { label: action.label, needs: action.needs },
+      {
+        label: action.label,
+        needs: action.needs,
+        record: { collection: collection.name, id },
+      },
     )
     .pipe(Effect.flatMap(readAnswer), Effect.orDie);
   if ("refused" in answer) return yield* refuse("condition", saidTo(answer.refused));

@@ -39,6 +39,7 @@ export const PressedBySchema = Schema.Struct({
   name: Schema.String,
   press: Schema.String,
   button: Schema.NullOr(Schema.String),
+  record: Schema.optionalKey(Schema.Struct({ collection: Schema.String, id: Schema.String })),
   permissions: Schema.Array(PermissionSchema),
   hasAuthenticator: Schema.Boolean,
   passedSecondStep: Schema.Boolean,

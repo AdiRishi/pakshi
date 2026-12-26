@@ -19,7 +19,6 @@ declare global {
   namespace Cloudflare {
     interface Env {
       FILES: R2Bucket;
-      IMAGES: ImagesBinding;
     }
   }
 }
@@ -65,7 +64,7 @@ export async function openSite() {
       Layer.provideMerge(signedInLayer),
       Layer.provideMerge(
         Layer.mergeAll(
-          filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
+          filesLayer({ bucket: env.FILES, secret: Redacted.make("secret") }),
           pretendEmail(() => undefined),
         ),
       ),

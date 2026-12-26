@@ -129,6 +129,7 @@ A module never has a sentence in its code. It names one, and the sentence is wri
 - Pakshi's own code checks data with Effect Schema. Zod is only for Studio, site code and Better Auth, which asks for it.
 - Writes that belong together are saved together, in one `batch` or in `Database.transaction`. A transaction runs in one go. What has to be awaited, such as a hash or an answer from a bank, comes before it.
 - A failure that a caller can expect is a `Refusal` that says what to do. Anything else is a defect: it goes to the log.
+- Only `log` of `@repo/module/runtime` writes to the log. It takes a sentence that stands in the code, and the error. It keeps the kind of the error and its place, and leaves out the message, because that can have a value in it. `note` adds what the request is about, and takes only the names in `Facts`.
 - No `any`, and no type assertion without a comment that says why it is safe. Let TypeScript infer.
 - A rule lives in one place. Fix the cause and not one caller.
 - A comment gives a reason that the code can't show.

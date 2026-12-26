@@ -6,7 +6,11 @@ import type * as Effect from "effect/Effect";
 
 import type { ViewedList } from "../contract/views.ts";
 
-/** What the door of Studio knows about the lists of all modules. */
+/**
+ * What the door of Studio knows about the lists of all modules.
+ *
+ * @effect-expect-leaking Call
+ */
 export class Doors extends Context.Service<
   Doors,
   {

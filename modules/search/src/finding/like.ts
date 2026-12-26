@@ -1,7 +1,7 @@
-import { Refusal } from "@repo/module/runtime";
+import { Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
-import { SearchIndex } from "../indexing/search-index.ts";
 import { among, type Asked } from "./among.ts";
 import { matchMeaning, readMeaning } from "./by-meaning.ts";
 import { matchWords } from "./by-words.ts";
@@ -17,6 +17,8 @@ const spread = <A>(items: readonly A[], most: number) => {
   const step = Math.max(items.length / most, 1);
   return items.filter((_, index) => index % step < 1);
 };
+
+const readTexts = rowsOf(Schema.Struct({ text: Schema.String }));
 
 /** The entries that are closest to one, without itself. */
 export const like = Effect.fnUntraced(function* (
@@ -37,10 +39,10 @@ export const like = Effect.fnUntraced(function* (
       message: "like needs one entry, as in like({ articles: article.id }).",
     });
   const [collection, id] = named;
-  const { passages } = yield* SearchIndex;
-  const own = yield* passages.sql<{ text: string }>`SELECT text FROM passages
+  const { sql } = yield* Database;
+  const own = yield* readTexts(sql`SELECT text FROM passages
     WHERE collection = ${collection} AND entry = ${id} AND language = ${language}
-    ORDER BY number`;
+    ORDER BY number`);
   if (!own.length) return [];
   const text = spread(own, mostPassages)
     .map((passage) => passage.text)

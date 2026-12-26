@@ -4,6 +4,7 @@ export const en = {
   "did.email.set_logo": "Changed {thing}",
   "log.logo": "the logo of the emails",
   "log.file": "File",
+  "did.email.send": 'Sent the email "{thing}"',
   "job.one": '{to} didn\'t get the email "{subject}"',
   "job.secret": "{to} didn't get an email with a code or a link that is only for them",
   "job.secretAdvice": "They can ask for a new one.",

@@ -26,7 +26,9 @@ import {
   linkForOwner,
   staffAddressesServiceLayer,
   staffLayer,
+  madeKeysHeader,
   staffModule,
+  withMadeKeys,
 } from "../src/runtime.ts";
 import { shopModule } from "./shop.ts";
 
@@ -171,7 +173,16 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
     ).pipe(Layer.provideMerge(Layer.succeedContext(context))),
     { disableLogger: true },
   );
-  const answer = serve(web.handler);
+  const inObject = serve(web.handler);
+  /** As the Worker in front of the site's object asks it. */
+  const answer = async (request: Request) => {
+    const body = await request.text();
+    return withMadeKeys((keys) => {
+      const headers = new Headers(request.headers);
+      headers.set(madeKeysHeader, keys);
+      return inObject(new Request(request.url, { method: "POST", headers, body }));
+    });
+  };
   const openBrowser = ({ address = "203.0.113.5" } = {}) => browserAt(address, answer);
 
   const owner = openBrowser();

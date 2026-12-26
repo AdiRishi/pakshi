@@ -1,10 +1,16 @@
-import { Database, Refusal } from "@repo/module/runtime";
+import type { FieldDefinition } from "@repo/definition";
+import { keyOf } from "@repo/fields";
+import { Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
 import { Collections, type SiteCollections } from "./collections.ts";
-import { assignment, isContent, storedValue } from "./layout.ts";
-import { allOf, identifier } from "./text.ts";
+import { contentsIn, type Objects } from "./contents.ts";
+import { assignment, type Collection, isContent, storedValue } from "./layout.ts";
+import { allOf, identifier, literal } from "./text.ts";
+
+const isEmail = (field: FieldDefinition) => field.kind === "text" && field.format === "email";
 
 /**
  * A text that is an email address is saved and looked up in small letters. What was saved before
@@ -19,13 +25,38 @@ const emailsIn = (collections: SiteCollections) =>
     isContent(collection.definition)
       ? []
       : [...collection.fields.values()].flatMap((stored) =>
-          stored.field.kind === "text" &&
-          stored.field.format === "email" &&
-          stored.place !== "nowhere"
-            ? [{ collection, stored }]
-            : [],
+          isEmail(stored.field) && stored.place !== "nowhere" ? [{ collection, stored }] : [],
         ),
   );
+
+/** Selects those that stand inside a field: in lists, groups and page parts, however deep. */
+const emailsWithin = (field: FieldDefinition, objects: Objects, key: string): readonly string[] =>
+  contentsIn(field, objects, key).flatMap(({ fields, objects: { source, item, tests, depth } }) =>
+    Object.entries(fields).flatMap(([name, own]) => {
+      const inside = keyOf(name, own);
+      return isEmail(own)
+        ? [
+            `SELECT lower(${item} ->> ${literal(`$."${inside}"`)}) AS address FROM ${source}
+              WHERE ${allOf(tests)}`,
+          ]
+        : emailsWithin(own, { source, item, tests, depth }, inside);
+    }),
+  );
+
+/** Selects each `address` that some records of a collection have. `ids` is SQL for a list of IDs. */
+export function selectEmails({ table, fields }: Collection, ids: string) {
+  const isWanted = `e.id IN ${ids}`;
+  const source = `${identifier(table)} e`;
+  const objects: Objects = { source, item: "e.more", tests: [isWanted], depth: 0 };
+  const all = [...fields.values()].flatMap((stored) =>
+    isEmail(stored.field)
+      ? [`SELECT lower(${storedValue(stored, "e")}) AS address FROM ${source} WHERE ${isWanted}`]
+      : emailsWithin(stored.field, objects, stored.key),
+  );
+  return all.join(" UNION ") || "SELECT NULL AS address WHERE 0";
+}
+
+const readTwice = rowsOf(Schema.Struct({ first: Schema.String, second: Schema.String }));
 
 /**
  * Two records that would then have one address under a `unique` rule stop the release, with both,
@@ -41,10 +72,12 @@ export const refuseSharedEmails = Effect.fnUntraced(function* (collections: Site
       const beside = rule
         .filter((field) => field !== stored.name)
         .map((field) => valueOf(collection, field, "e"));
-      const [twice] = yield* sql.unsafe<{ first: string; second: string }>(
-        `SELECT min(${value}) AS first, max(${value}) AS second FROM ${identifier(table)} e
+      const [twice] = yield* readTwice(
+        sql.unsafe(
+          `SELECT min(${value}) AS first, max(${value}) AS second FROM ${identifier(table)} e
           WHERE e.deleted_at IS NULL AND ${allOf([value, ...beside].map((one) => `${one} IS NOT NULL`))}
           GROUP BY ${[`lower(${value})`, ...beside].join(", ")} HAVING count(*) > 1 LIMIT 1`,
+        ),
       );
       if (twice)
         return yield* new Refusal({

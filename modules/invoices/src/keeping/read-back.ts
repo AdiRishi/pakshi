@@ -1,5 +1,5 @@
 import { job } from "@repo/module/contract";
-import { Database, Jobs, letOthersIn, transaction } from "@repo/module/runtime";
+import { Database, Jobs, letOthersIn, transaction, log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -50,7 +50,7 @@ const bringBack = Effect.fnUntraced(function* (key: string, sizes: ReadonlyMap<s
   if (text === undefined) return true;
   const copy = yield* Effect.result(readCopy(text));
   if (copy._tag === "Success") yield* saveCopy(copy.success, sizes);
-  else yield* Effect.logError(`Nobody can read ${key}`, copy.failure);
+  else yield* log.error("Nobody can read the copy of a document", copy.failure);
   return copy._tag === "Success";
 });
 

@@ -82,6 +82,7 @@ export function Saving({
   const hasChanges = all.some((form) => form.hasChanges);
   // Also between two forms, when neither of them is being sent.
   const [isBusy, setIsBusy] = useState(false);
+  const isReceiving = all.some((form) => form.isReceiving);
   const problem = all.find((form) => form.problem !== undefined)?.problem;
 
   const report = useCallback(
@@ -181,7 +182,7 @@ export function Saving({
           )}
           <SubmitButton
             label={submit ?? texts.form.save}
-            isBusy={isBusy}
+            isBusy={isBusy || isReceiving}
             needsPerson={needsPerson}
           />
         </form>

@@ -1,6 +1,6 @@
 export type { LoggedField, LoggedValue, ReadThing, Thing } from "./activity/thing.ts";
 export { savedWith, writeLineNow } from "./activity/alongside.ts";
-export { forgetInActivity, lineFor } from "./activity/write.ts";
+export { forgetNames, lineFor } from "./activity/write.ts";
 export {
   type ExplainJob,
   type FindAttention,
@@ -46,19 +46,18 @@ export {
   type ShownEmail,
 } from "./emails/kind.ts";
 export { Events, type EventPayload } from "./events.ts";
-export { storedBody } from "./files/stored-body.ts";
 export type { Finder, Finds, Found } from "./finding/finder.ts";
 export { Jobs, QueueFailed } from "./jobs/jobs.ts";
 export type { Schedule } from "./jobs/schedule.ts";
 export { Limits, networkOf, type Limit } from "./limits/limits.ts";
 export { choosing, type Chosen } from "./lists/choosing.ts";
-export { type Cell, toCsv } from "./lists/csv.ts";
+export { type Cell, linesOf, startOfCsv, toCsv } from "./lists/csv.ts";
 export type { Order } from "./lists/cursor.ts";
 export { checkLimit, readPage } from "./lists/page.ts";
 export type { Module, Pages } from "./module.ts";
 export { defineModule } from "./operations/define-module.ts";
 export { answerTo } from "./operations/hook.ts";
-export { ModuleFailed } from "./operations/in-one-go.ts";
+export { ModuleFailed } from "./operations/module-failed.ts";
 export { doing } from "./operations/job.ts";
 export { ask, Modules, tell } from "./operations/modules.ts";
 export { forReader, Refusal, staffRefusal, type Problem } from "./refusal.ts";
@@ -67,5 +66,6 @@ export { deriveKey, hash, isSignedBy, sign } from "./secrets.ts";
 export { SettingMissing, Settings } from "./settings.ts";
 export { Site, SiteFailed } from "./site-code.ts";
 export { Studio } from "./studio.ts";
+export { CurrentWork, log, note } from "./log/work.ts";
 export type { TextLanguage } from "./words.ts";
 export { WorkersAi } from "./workers-ai.ts";

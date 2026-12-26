@@ -1,5 +1,5 @@
 import { keyOf } from "@repo/fields";
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, isOneOf } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
@@ -9,7 +9,7 @@ import { isContent, tableOf } from "./schema/layout.ts";
 import { identifier } from "./schema/text.ts";
 
 /** Selects entries by their `collection` and `id`. */
-export type EntryNames = Statement<{ readonly collection: string; readonly id: string }>;
+export type EntryNames = Statement<object>;
 
 /**
  * What another module saves together with a change of what visitors can read. These entries were
@@ -32,11 +32,15 @@ export const deletedEntries = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const changed = yield* PublishedChanges;
   return yield* changed(sql`SELECT collection, id FROM pakshi_touched WHERE change = 'deleted'
-    AND collection IN (SELECT value FROM json_each(${JSON.stringify(content.map(({ name }) => name))}))`);
+    AND ${isOneOf(
+      sql,
+      "collection",
+      content.map(({ name }) => name),
+    )}`);
 });
 
 /**
- * Selects the items of a list in these entries, as visitors can read them once the change is made.
+ * Selects each `item` of a list in these entries with its `entry`, as visitors can read them once the change is made.
  * For a module that keeps something of its own for each item.
  */
 export const shownItems = Effect.fnUntraced(function* (
@@ -49,7 +53,7 @@ export const shownItems = Effect.fnUntraced(function* (
   const field = definition?.fields[list];
   if (!definition || !field) return yield* Effect.die(new Error(`${name} has no ${list}.`));
   const table = sql.literal(identifier(tableOf(name, definition)));
-  return sql<{ readonly entry: string; readonly item: string }>`
+  return sql<object>`
     SELECT DISTINCT e.id AS entry, item.value ->> 'id' AS item
     FROM ${table} e, json_each(e.more, ${`$."${keyOf(list, field)}"`}) item
     WHERE e.id IN (SELECT id FROM (${entries}) WHERE collection = ${name})`;

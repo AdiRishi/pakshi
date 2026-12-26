@@ -1,7 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 
 import type { Migrations } from "@repo/definition/deployment-api";
-import { restoringTable } from "@repo/definition/hosting";
+import { restoredTable, restoringTable } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
@@ -128,11 +128,12 @@ const loadDatabase = Effect.fnUntraced(function* <E, R>(
       sql: sql.replace(/^CREATE TRIGGER /u, "CREATE TRIGGER IF NOT EXISTS "),
     })),
     {
-      // By the clock of the site's object, which also dates its releases.
+      // By the clock of the site's object, which also dates its payments.
       sql: `UPDATE pakshi_restores SET restored_at = CAST(unixepoch('subsec') * 1000 AS INTEGER)
         WHERE id = ?`,
       params: [id],
     },
+    { sql: `CREATE TABLE IF NOT EXISTS ${restoredTable} (id TEXT NOT NULL)` },
     { sql: `DROP TABLE IF EXISTS ${restoringTable}` },
   ]);
 });

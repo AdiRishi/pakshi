@@ -1,6 +1,6 @@
 import { EmailPartSchema } from "@repo/definition/schema";
 import { job } from "@repo/module/contract";
-import { Bucket, Call, Database, Refusal, Site } from "@repo/module/runtime";
+import { Bucket, Call, Database, Refusal, Site, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -46,7 +46,7 @@ const markSent = Effect.fnUntraced(
     yield* sql`DELETE FROM email_sent WHERE sent_at < ${now - remember}`;
   },
   Effect.retry({ times: 2 }),
-  Effect.catch((error) => Effect.logError("An email is sent, but not marked", error)),
+  Effect.catch((error) => log.error("An email is sent, but not marked", error)),
 );
 
 /** `from` is an address, or a name with an address in angle brackets. */
@@ -63,7 +63,7 @@ const readAttachment = Effect.fnUntraced(function* ({ name, type, key }: Attachm
     const bytes = yield* Effect.promise(() => file.bytes());
     return [{ name, type, content: bytes.toBase64() }];
   }
-  yield* Effect.logWarning(`The bucket doesn't have ${key}, so an email goes out without it`);
+  yield* log.warning("An email goes out without a file that the bucket doesn't have");
   return [];
 });
 

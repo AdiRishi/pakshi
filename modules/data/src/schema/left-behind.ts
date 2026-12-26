@@ -1,7 +1,8 @@
 import type { FieldDefinition, Fields, SiteDefinition } from "@repo/definition";
 import { isNothingInSql, keyOf } from "@repo/fields";
-import { Database } from "@repo/module/runtime";
+import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { openCollections, readPlaces } from "./collections.ts";
 import { contentsIn, type Objects } from "./contents.ts";
@@ -21,10 +22,12 @@ interface Unused {
   readonly ids: string;
 }
 
+const readCount = rowsOf(Schema.Struct({ entries: Schema.Int }));
+
 /** Says which values of the live release the next one doesn't use, and how many entries have one. */
 export const leavesBehind = Effect.fn("data.leavesBehind")(
   function* (live: SiteDefinition, next: SiteDefinition) {
-    const { sql, batch } = yield* Database;
+    const { sql } = yield* Database;
     const places = yield* readPlaces;
     const open = (site: SiteDefinition) => [
       ...openCollections(site, (table, key) => places.get(`${table} ${key}`) ?? "nowhere").values(),
@@ -36,19 +39,22 @@ export const leavesBehind = Effect.fn("data.leavesBehind")(
       ),
     );
     const found = [...Map.groupBy(unused, ({ place }) => place).values()];
-    const counts = yield* batch(
-      found.map((all) =>
-        sql.unsafe<{ entries: number }>(
-          `SELECT count(DISTINCT id) AS entries FROM (${all.map(({ ids }) => ids).join(" UNION ALL ")})`,
-        ),
-      ),
+    const all = yield* Effect.forEach(
+      found,
+      Effect.fnUntraced(function* (places) {
+        const ids = places.map((one) => one.ids).join(" UNION ALL ");
+        const [counted] = yield* readCount(
+          sql.unsafe(`SELECT count(DISTINCT id) AS entries FROM (${ids})`),
+        );
+        const [first] = places;
+        return first && counted?.entries
+          ? [{ place: first.place, isInside: first.isInside, entries: counted.entries }]
+          : [];
+      }),
     );
-    return found.flatMap(([first], index) => {
-      const entries = counts[index]?.[0]?.entries ?? 0;
-      return first && entries ? [{ place: first.place, isInside: first.isInside, entries }] : [];
-    });
+    return all.flat();
   },
-  Effect.catchTags({ RuleBroken: Effect.die, SqlError: Effect.die }),
+  Effect.catchTag("SqlError", Effect.die),
 );
 
 /** Content is there twice: what visitors see, and the draft, which may never have been published. */

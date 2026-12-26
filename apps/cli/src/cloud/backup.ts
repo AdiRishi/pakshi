@@ -19,10 +19,10 @@ export const openProjectToBackUp = Effect.fnUntraced(function* ({
     from: { account: new URL(site).host, site: name, release, secrets },
     runtime: yield* openBackupCalls(patiently(cloud.data.openBackupDoor({ params }))),
     exportTo: (path: string, bookmark: string) =>
-      patiently(
-        Effect.flatMap(cloud.data.exportDatabase({ params, payload: { bookmark } }), (copy) =>
-          Stream.run(copy, fs.sink(path, { mode: 0o600 })),
-        ),
-      ).pipe(Effect.as(true)),
+      cloud.data.exportDatabase({ params, payload: { bookmark } }).pipe(
+        Effect.flatMap((copy) => Stream.run(copy, fs.sink(path, { mode: 0o600 }))),
+        Effect.as(true),
+        Effect.catchTag("NotNow", () => Effect.succeed(false)),
+      ),
   };
 });

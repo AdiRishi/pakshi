@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@effect/platform-cloudflare": "catalog:",
     "@repo/access": "workspace:*",
     "@repo/accounts": "workspace:*",
     "@repo/addresses": "workspace:*",

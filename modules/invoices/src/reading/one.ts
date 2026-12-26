@@ -1,5 +1,5 @@
 import type { InputOf } from "@repo/module/contract";
-import { Database, Jobs, Refusal, staffReader, staffRefusal } from "@repo/module/runtime";
+import { Database, Jobs, Refusal, staffReader, staffRefusal, log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { invoices } from "../contract/index.ts";
@@ -48,8 +48,8 @@ export const showDocument = Effect.fnUntraced(function* ({ id }: Input<"get">) {
 export const fileName = (number: string, end: "html" | "pdf") =>
   `${number.replaceAll(/[^\p{L}\d.-]+/gu, "-")}.${end}`;
 
-const withoutIt = (error: { readonly message: string }) =>
-  Effect.as(Effect.logWarning("An email goes out without its document", error), null);
+const withoutIt = (error: Error) =>
+  Effect.as(log.warning("An email goes out without its document", error), null);
 
 /**
  * Nobody waits for a document while its bucket or the browser is down. The email then has the link

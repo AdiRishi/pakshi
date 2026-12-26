@@ -1,11 +1,11 @@
 import { Published } from "@repo/data";
 import { embedding } from "@repo/definition/hosting";
-import { Call, hash } from "@repo/module/runtime";
+import { Call, Database, hash, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { cutIntoPassages, type Line } from "../text/passages.ts";
 import { addPassages, type NewPassage, removePassages } from "./passages.ts";
-import { SearchIndex } from "./search-index.ts";
 
 /**
  * Part of every passage's ID, so that a change makes the whole index again. Raise the number when
@@ -48,19 +48,20 @@ const readPassages = Effect.fnUntraced(function* (collection: string, entries: r
   return new Map(named.map((passage) => [passage.id, passage]));
 });
 
+const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+
 /** Makes the passages and their words fit what is published of some entries now. */
 export const update = Effect.fn("search.update")(function* (
   collection: string,
   entries: readonly string[],
 ) {
-  const { sql } = (yield* SearchIndex).passages;
+  const { sql } = yield* Database;
   // Somebody can publish in the meantime, and another job works beside this one. So it looks again
   // until there is nothing to do.
   for (;;) {
     const wanted = yield* readPassages(collection, entries);
-    const there = yield* sql<{ id: string }>`SELECT id FROM passages
-      WHERE collection = ${collection}
-        AND entry IN (SELECT value FROM json_each(${JSON.stringify(entries)}))`;
+    const there = yield* readIds(sql`SELECT id FROM passages
+      WHERE collection = ${collection} AND ${isOneOf(sql, "entry", entries)}`);
     const known = new Set(there.map(({ id }) => id));
     const gone = [...known].filter((id) => !wanted.has(id));
     const added = [...wanted.values()].filter(({ id }) => !known.has(id));

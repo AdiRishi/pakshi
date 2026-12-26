@@ -75,6 +75,12 @@ const Bodies = {
   crons: Schema.Array(Schema.Struct({ cron: Schema.String })),
   workflow: Schema.Struct({ script_name: Schema.String }),
   domain: Schema.Struct({ hostname: Schema.String, service: Schema.String }),
+  logs: Schema.Struct({
+    timeframe: Schema.Struct({ from: Schema.Int, to: Schema.Int }),
+    parameters: Schema.Struct({
+      filters: Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.String })),
+    }),
+  }),
 };
 
 export interface FakeVersion extends Omit<typeof NewVersion.Type, "assets"> {
@@ -96,6 +102,12 @@ interface FakeWorker {
   /** How many requests can still meet the deployment before the newest. */
   unsettled: number;
   cron: readonly string[];
+}
+
+interface FakeLog {
+  readonly at: number;
+  readonly worker: string;
+  readonly source: Schema.Json;
 }
 
 const token = "a-token-for-tests";
@@ -168,6 +180,9 @@ export function fakeAccount() {
   const zones = new Map([["shop.example", new Set<string>()]]);
   const uploaded = new Set<string>();
   const manifests = new Map<string, ReadonlyMap<string, string>>();
+  /** What the Workers have logged, by the name of the Worker. A token may not always read it. */
+  const logs: FakeLog[] = [];
+  const access = { mayReadLogs: true };
   let ids = 0;
   const newId = () => `id-${(ids += 1)}`;
 
@@ -266,6 +281,7 @@ export function fakeAccount() {
     }
     const body = <A>(schema: Schema.Codec<A, unknown>) =>
       request.json().then(Schema.decodeUnknownPromise(schema));
+    if (kind === "observability") return logsApi(await body(Bodies.logs));
     if (kind === "domains") return domainsApi(method, name, url, request);
     if (kind === "assets") {
       const form = await request.formData();
@@ -349,6 +365,29 @@ export function fakeAccount() {
       default:
         throw new Error(`The fake account doesn't know ${method} ${url.pathname}.`);
     }
+  }
+
+  function logsApi({ timeframe, parameters }: typeof Bodies.logs.Type) {
+    if (!access.mayReadLogs) return refuse(403, 10000, "Authentication error");
+    const valueOf = ({ worker, source }: FakeLog, key: string) =>
+      key === "$metadata.service"
+        ? worker
+        : Schema.is(Schema.JsonObject)(source)
+          ? source[key.replace("$metadata.", "")]
+          : undefined;
+    const events = logs
+      .filter(({ at }) => at >= timeframe.from && at <= timeframe.to)
+      .filter((log) =>
+        parameters.filters.every(({ key, value }) =>
+          value.split(",").some((one) => one === valueOf(log, key)),
+        ),
+      )
+      .map(({ at, worker, source }) => ({
+        timestamp: at,
+        source,
+        $metadata: { service: worker },
+      }));
+    return answer({ events: { count: events.length, events } });
   }
 
   async function domainsApi(method: string, id: string | undefined, url: URL, request: Request) {
@@ -619,6 +658,8 @@ export function fakeAccount() {
     workflows,
     domains,
     zones,
+    logs,
+    access,
     liveVersion,
     uploaded,
     /** Its token has no permission for Vectorize. */

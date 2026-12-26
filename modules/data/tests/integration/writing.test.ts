@@ -594,3 +594,28 @@ it("keeps a group, an address and a JSON value whole, and never a part of the on
     "shops.hours.days is required, but 1 entry of shops has no value for it",
   );
 });
+
+it("sees a private value that the same batch has written, or emptied", async () => {
+  const phone = { kind: "text", private: true, optional: true } as const;
+  const shops = collection("records", {
+    details: { kind: "group", fields: { town: text, phone } },
+  });
+  const site = await openSite(siteOf({ shops }));
+  const change = (id: string, details: Row): Change => {
+    const values = { details };
+    return { change: "update", collection: "shops", mine: false, id, values, if: null };
+  };
+  const made = (id: string) =>
+    creating("shops", { details: { town: "Leeds", phone: "0113" } }, false, id);
+  await expect(site.write([made("one"), change("one", { town: "York" })])).rejects.toMatchObject({
+    fields: ["details"],
+    message: expect.stringMatching(/^shops\.details\.phone is private and has a value/u),
+  });
+
+  await site.write([made("two")]);
+  const emptied = change("two", { town: "Leeds", phone: null });
+  await site.write([emptied, change("two", { town: "York" })]);
+  expect(await site.get("shops", "two", { withPrivate: true })).toMatchObject({
+    details: { town: "York", phone: null },
+  });
+});

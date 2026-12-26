@@ -1,8 +1,9 @@
 import type { CollectionDefinition, FieldDefinition, SiteDefinition } from "@repo/definition";
-import { Call, Database, Refusal } from "@repo/module/runtime";
+import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
 import { openCollection, type Collection, type ShownCollection } from "./layout.ts";
@@ -10,11 +11,18 @@ import { openCollection, type Collection, type ShownCollection } from "./layout.
 export type SiteCollections = ReadonlyMap<string, Collection>;
 export type ShownCollections = ReadonlyMap<string, ShownCollection>;
 
+const readKept = rowsOf(
+  Schema.Struct({
+    table_name: Schema.String,
+    key: Schema.String,
+    place: Schema.Literals(["column", "more"]),
+  }),
+);
+
 /** Where the values are whose fields have a column type. The rest are always in `more`. */
 export const readPlaces = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const rows = yield* sql<{ table_name: string; key: string; place: "column" | "more" }>`
-    SELECT table_name, key, place FROM pakshi_columns`;
+  const rows = yield* readKept(sql`SELECT table_name, key, place FROM pakshi_columns`);
   return new Map(rows.map((row) => [`${row.table_name} ${row.key}`, row.place]));
 });
 

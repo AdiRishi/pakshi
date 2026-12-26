@@ -1,4 +1,4 @@
-import { Database, readerFor } from "@repo/module/runtime";
+import { Database, readerFor, log } from "@repo/module/runtime";
 import { goOn, html, pageRoutes, show, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -81,7 +81,7 @@ const sendPdf = withDocument((stored, visit) =>
     ),
     Effect.catchTag(["PrintFailed", "BucketDown"], (error) =>
       Effect.andThen(
-        Effect.logWarning("Somebody asked for a PDF, and nobody could make it", error),
+        log.warning("Somebody asked for a PDF, and nobody could make it", error),
         goOn(visit, `${pagePath(secretIn(visit))}?${cantPrint}`),
       ),
     ),

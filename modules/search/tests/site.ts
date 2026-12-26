@@ -26,7 +26,6 @@ declare global {
   namespace Cloudflare {
     interface Env {
       FILES: R2Bucket;
-      IMAGES: ImagesBinding;
     }
   }
 }
@@ -106,9 +105,7 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
       Layer.provideMerge(dataLayer),
       Layer.provideMerge(Layer.mergeAll(followChanges, nobody)),
       Layer.provideMerge(SearchIndex.layer(meaning)),
-      Layer.provideMerge(
-        filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
-      ),
+      Layer.provideMerge(filesLayer({ bucket: env.FILES, secret: Redacted.make("secret") })),
     ),
     twice: true,
     // The queue gives it up. The index finds out every hour what it missed.
@@ -165,7 +162,7 @@ export async function openSite(first: SiteDefinition, meaning: Meaning) {
     /** What the clock starts every hour. */
     async checkHourly() {
       for (const { job, payload } of searchModule.schedules?.(first) ?? [])
-        await site.runJob(job, { ...payload });
+        await site.runJob(job, payload);
     },
     /** What the clock starts every night to forget old releases. */
     tidy: () => site.runJob("data.tidy", {}),

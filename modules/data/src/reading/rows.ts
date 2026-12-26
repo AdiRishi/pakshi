@@ -1,4 +1,5 @@
 import { holdsMany, Stored, textOf } from "@repo/fields";
+import { rowsOf } from "@repo/module/runtime";
 import * as Schema from "effect/Schema";
 
 import { withoutHidden } from "../conditions/hidden.ts";
@@ -10,6 +11,10 @@ import { identifier, literal } from "../schema/text.ts";
 export interface SavedRow {
   readonly [column: string]: string | number | null;
 }
+
+export const readSaved = rowsOf(
+  Schema.Record(Schema.String, Schema.NullOr(Schema.Union([Schema.String, Schema.Finite]))),
+);
 
 export const parseMore = Schema.decodeUnknownSync(Schema.fromJsonString(Stored));
 const parseList = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Array(Schema.Json)));
