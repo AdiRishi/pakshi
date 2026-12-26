@@ -33,7 +33,7 @@ export const applyCode = action({
   run: ({ input }) => site.shop.cart.applyCode(input.code),
 });
 
-export const checkout = action(() => site.shop.checkout());
+export const checkout = action(() => site.shop.checkout.start());
 
 export const openOrder = query({
   input: { order: field.text() },

@@ -86,27 +86,24 @@ export function browserOf(
     const next = await send(url, hiddenIn((await get(url)).html));
     return { next, bank: bankOn(next) };
   };
-  /** Chooses a delivery on the page, whose script then writes the total of it into the form. */
+  /** Chooses a delivery on the page, whose script then writes into the form what the buyer sees. */
   const choose = ({ html }: SeenPage, form: Form) => ({
     ...form,
-    total:
+    seen:
       new RegExp(
-        `value="${form["delivery"]}"[^>]* data-${form["payBy"] === "cash" ? "cash-" : ""}amount="(\\d+)"`,
+        `value="${form["delivery"]}"[^>]* data-${form["payBy"] === "cash" ? "cash-" : ""}seen="(\\w+)"`,
         "u",
       ).exec(html)?.[1] ?? "",
   });
-  /** Presses the button of the checkout. There is no bank for an order that costs nothing. */
+  /**
+   * Presses the button of the checkout, and goes on to the bank. There is none for an order that costs
+   * nothing. `url` is where they come back from it.
+   */
   const pressPay = async (url: string, seen: SeenPage, form: Form) => {
-    const next = await fill(url, seen, form);
-    const bank = bankOn(next);
-    if (bank === null && next.location === null) throw new Error(`Nobody can pay: ${next.text}`);
-    const [payment] = await shop.rows(
-      `SELECT secret FROM payments WHERE id = (SELECT payment_id FROM payments_attempts WHERE id = ?)`,
-      bank,
-    );
-    // The bank knows where the buyer comes back to.
-    const path = payment ? `/pakshi/pay/${String(payment["secret"])}` : next.location;
-    return { bank, url: path?.replace(/\/back$/u, "") ?? "" };
+    const { location, text } = await fill(url, seen, form);
+    if (location === null) throw new Error(`Nobody can pay: ${text}`);
+    const payment = location.replace(/\/(?:go|back)$/u, "");
+    return { url: payment, bank: location.endsWith("/go") ? bankOn(await get(location)) : null };
   };
   const comeBack = async (url: string) => {
     const back = await get(`${new URL(url, "https://loom.example").pathname}/back`);

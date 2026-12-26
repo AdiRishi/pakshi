@@ -18,7 +18,7 @@ export const followDelivery = `
     const choice = document.getElementById("${ofCash.choice}");
     const cash = choice?.querySelector('[value="cash"]');
     const online = choice?.querySelector('[value="online"]');
-    const canPayCash = dataset.cashAmount !== undefined;
+    const canPayCash = dataset.cashSeen !== undefined;
     if (choice) choice.hidden = !canPayCash;
     const isCash = canPayCash && cash?.checked === true;
     const totals = isCash
@@ -29,7 +29,7 @@ export const followDelivery = `
     const fee = document.getElementById("${ofCash.fee}");
     if (fee) fee.hidden = !isCash;
     if (!online && cash) cash.checked = true;
-    form.elements.namedItem("total").value = isCash ? dataset.cashAmount : dataset.amount;
+    form.elements.namedItem("seen").value = isCash ? dataset.cashSeen : dataset.seen;
   };
   form.addEventListener("change", showTotal);
   // A browser remembers what was chosen when somebody comes back to the page.

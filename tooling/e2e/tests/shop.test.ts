@@ -93,7 +93,7 @@ const pounds = (amount: number) => money(amount, "GBP");
 await local.shop.addDelivery({ name: "Royal Mail", price: pounds(3.95), countries: ["GB"] });
 
 const checkOut = (visitor: TestVisitor) =>
-  visitor.run(async () => (await site.shop.checkout()).url);
+  visitor.run(async () => (await site.shop.checkout.start()).url);
 const linkIn = (path: string) =>
   new URL(path, "https://site.example").searchParams.get("order") ?? "";
 
