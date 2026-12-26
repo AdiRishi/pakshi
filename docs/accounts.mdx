@@ -209,16 +209,17 @@ async function handIn(classId: string, answer: string) {
 }
 
 /** For the teacher. `all()` alone would also bring homework of their own. */
-async function listToRead() {
-  const me = await school.accounts.require();
-  return school.data.homework.all({ where: { teacherId: me.id }, include: { account: true } });
-}
+export const toRead = query({
+  signedIn: true,
+  run: ({ account }) =>
+    school.data.homework.all({ where: { teacherId: account.id }, include: { account: true } }),
+});
 
 /** For the child. */
-async function listMine() {
-  const me = await school.accounts.require();
-  return school.data.homework.all({ where: { accountId: me.id } });
-}
+export const myHomework = query({
+  signedIn: true,
+  run: ({ account }) => school.data.homework.all({ where: { accountId: account.id } }),
+});
 
 async function remark(homeworkId: string, text: string) {
   const work = await school.data.homework.get({ id: homeworkId });
