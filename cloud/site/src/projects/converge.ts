@@ -61,7 +61,7 @@ async function openAllowed(run: Run) {
   return null;
 }
 
-/** Asks the platform for what is wanted. For an upgrade, any failure is a refusal: the site has to go on. */
+/** Asks the platform for what is wanted. An interrupted call can resume even during an upgrade. */
 async function bringAbout(
   run: Run,
   project: RunningProject,
@@ -77,11 +77,11 @@ async function bringAbout(
       noteRelease: noteRelease(project.id),
       report,
     });
-  if (!isUpgrade(project) || isOffline(project)) return ask();
+  if (!isUpgrade(project) || isOffline(project) || round < patience) return ask();
   try {
     const outcome = await ask();
     // It only waits as long as something else is in the way, such as Cloudflare's own limit.
-    if (outcome.status !== "later" || !outcome.isTried || round < patience) return outcome;
+    if (outcome.status !== "later" || !outcome.isTried) return outcome;
     return { status: "refused", reason: outcome.reason, isTried: true } as const;
   } catch (error) {
     console.error(`An upgrade of project ${project.name} failed.`, error);
