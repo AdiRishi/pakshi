@@ -3,8 +3,9 @@ import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
 import type { TestVisitor } from "pakshi/testing";
 import { expect, it } from "vitest";
 
+import { openProjects } from "../src/pages";
 import { listKept } from "../src/people/members";
-import { addOrganization, listOrganizations } from "../src/people/people";
+import { listOrganizations } from "../src/people/people";
 import { addProject } from "../src/projects/projects";
 import { site } from "../src/site";
 import { invite, local } from "./cloud";
@@ -55,7 +56,7 @@ it("deletes an organization with the account of the only one in it, unless it ha
 
   const vera = await local.visitor({ email: "vera@example.com" });
   const id = vera.accountId ?? "";
-  await vera.run(async () => addOrganization(await site.accounts.require()));
+  await vera.run(() => openProjects());
   expect(await vera.run(() => listOrganizations(id))).toHaveLength(1);
   expect(await vera.run(() => listKept(id))).toEqual([]);
   expect((await leave(vera)).status).toBe(303);

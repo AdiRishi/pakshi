@@ -98,30 +98,34 @@ export async function openParcel(id: string) {
   };
 }
 
-/** How many of each food, by the ID of the food. */
-type Contents = Readonly<Record<string, number>>;
+interface Packing {
+  id: string;
+  contents: readonly { foodId: string; quantity: number }[];
+  packedBy: string;
+}
 
-/**
- * Takes the food out of the stock and marks the parcel as packed, or does neither. It returns what
- * is wrong, or nothing.
- */
+/** Takes the food out of the stock and marks the parcel as packed, or does neither. */
 export async function packParcel(
-  id: string,
-  contents: Contents,
-  packedBy: string,
-): Promise<string | undefined> {
+  packing: Packing,
+  refuse: (code: "condition" | "short", why?: string) => never,
+): Promise<void> {
+  const { id, contents, packedBy } = packing;
   const { status } = await findToday(id);
-  if (status !== "To pack") return "A colleague has packed this parcel already.";
+  if (status !== "To pack") refuse("condition");
 
+  const quantities = new Map(contents.map(({ foodId, quantity }) => [foodId, quantity]));
   const items: { lotId: string; food: string; quantity: number }[] = [];
   const short: string[] = [];
   for (const { id: foodId, name, here, lots } of await readStock()) {
-    const quantity = contents[foodId] ?? 0;
+    const quantity = quantities.get(foodId) ?? 0;
     if (here < quantity) short.push(here ? `only ${here} of ${name}` : `no ${name}`);
     for (const taken of takeOldest(lots, quantity)) items.push({ ...taken, food: name });
   }
   if (short.length)
-    return `Somebody else has just taken some. There is ${list.format(short)} left. Check your box, and press again.`;
+    refuse(
+      "short",
+      `Somebody else has just taken some. There is ${list.format(short)} left. Check your box, and press again.`,
+    );
 
   try {
     await site.system.batch((data) => {
@@ -134,9 +138,8 @@ export async function packParcel(
         data.lots.update(lotId, { left: { add: -quantity } });
     });
   } catch (error) {
-    if (refused(error, "condition")) return "A colleague has packed this parcel already.";
     // Somebody took from the same lot since we read it. Another lot may still have enough.
-    if (refused(error, "out_of_range")) return packParcel(id, contents, packedBy);
+    if (refused(error, "out_of_range")) return packParcel(packing, refuse);
     throw error;
   }
 }

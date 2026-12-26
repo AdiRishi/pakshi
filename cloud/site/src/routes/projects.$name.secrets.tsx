@@ -1,12 +1,12 @@
 import { createFileRoute, getRouteApi } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { useAction } from "pakshi/react";
 import { type ReactNode, useState } from "react";
 
-import { Action, Code, Field, Problem, Quiet, Sure, typedIn, useChange } from "../components";
+import { Action, Code, Field, Problem, Quiet, Sure, typedIn, whyNot } from "../components";
 import { forgetSecret, openSecrets, save } from "../projects/settings-pages";
 
 export const Route = createFileRoute("/projects/$name/secrets")({
-  loader: ({ params }) => openSecrets({ data: params }),
+  loader: ({ params }) => openSecrets(params),
   head: ({ params }) => ({ meta: [{ title: `Secrets of ${params.name} | Pakshi Cloud` }] }),
   component: Secrets,
 });
@@ -87,8 +87,7 @@ function MissingSecrets({
   readonly children: ReactNode;
 }) {
   const { name: project } = Route.useParams();
-  const send = useServerFn(save);
-  const { change, isBusy, problem } = useChange();
+  const { run, pending, refused } = useAction(save);
   if (!missing.length) return null;
   return (
     <form
@@ -100,7 +99,7 @@ function MissingSecrets({
           const value = typed[name]?.trim();
           return value ? [{ name, reader, value }] : [];
         });
-        if (secrets.length) change(() => send({ data: { name: project, secrets } }));
+        if (secrets.length) void run({ name: project, secrets });
       }}
     >
       <h3 className="font-bold">{title}</h3>
@@ -114,8 +113,10 @@ function MissingSecrets({
           help={company === null ? undefined : `For payments with ${company}`}
         />
       ))}
-      <Problem>{problem}</Problem>
-      <Action isBusy={isBusy}>Save</Action>
+      <Problem>{whyNot(refused)}</Problem>
+      <Action isBusy={pending} needsScript>
+        Save
+      </Action>
       <p>{children}</p>
     </form>
   );
@@ -129,10 +130,14 @@ function Saved({
   readonly isAdmin: boolean;
 }) {
   const { name: project } = Route.useParams();
-  const send = useServerFn(save);
-  const forget = useServerFn(forgetSecret);
+  const saving = useAction(save);
+  const forgetting = useAction(forgetSecret);
+  const isBusy = saving.pending || forgetting.pending;
   const [isReplacing, setIsReplacing] = useState(false);
-  const { change, isBusy, problem } = useChange();
+  async function replace(value: string) {
+    const { ok } = await saving.run({ name: project, secrets: [{ name, reader, value }] });
+    if (ok) setIsReplacing(false);
+  }
   return (
     <li className="py-3">
       <div className="flex flex-wrap items-center justify-between gap-x-6">
@@ -151,7 +156,7 @@ function Saved({
               label="Delete"
               yes={`Delete ${name}`}
               isBusy={isBusy}
-              onYes={() => change(() => forget({ data: { name: project, secret: name } }))}
+              onYes={() => forgetting.run({ name: project, secret: name })}
             >
               What needs it stops working at once.
             </Sure>
@@ -164,13 +169,7 @@ function Saved({
           onSubmit={(event) => {
             event.preventDefault();
             const { [name]: value = "" } = typedIn(event.currentTarget);
-            change(async () => {
-              const refusal = await send({
-                data: { name: project, secrets: [{ name, reader, value }] },
-              });
-              if (refusal === undefined) setIsReplacing(false);
-              return refusal;
-            });
+            void replace(value);
           }}
         >
           <Field id={name} label="New value" type="password" />
@@ -180,7 +179,7 @@ function Saved({
           </div>
         </form>
       )}
-      <Problem>{problem}</Problem>
+      <Problem>{whyNot(saving.refused ?? forgetting.refused)}</Problem>
     </li>
   );
 }

@@ -1,11 +1,11 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { ActionForm } from "pakshi/react";
 
-import { Action, Problem, typedIn, useTask } from "../components";
+import { Action, Problem } from "../components";
 import { openOffer, take } from "../projects/transfer-pages";
 
 export const Route = createFileRoute("/projects/$name_/take")({
-  loader: ({ params }) => openOffer({ data: params }),
+  loader: ({ params }) => openOffer(params),
   head: ({ params }) => ({ meta: [{ title: `Take over ${params.name} | Pakshi Cloud` }] }),
   component: Take,
 });
@@ -44,9 +44,8 @@ const listed = new Intl.ListFormat("en-GB");
 
 function Offer({ by, until, ends, isOnline, host, hasDomain, secrets, homes }: Offered) {
   const { name } = Route.useParams();
-  const confirm = useServerFn(take);
-  const { run, isBusy, problem } = useTask();
   const [home] = homes;
+  const isChoice = homes.length > 1;
   return (
     <>
       <h1 className="break-words">Take over {name}</h1>
@@ -86,60 +85,45 @@ function Offer({ by, until, ends, isOnline, host, hasDomain, secrets, homes }: O
           </li>
         )}
       </ul>
-      <form
-        className="mt-8 max-w-xl"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const { organization, keep } = typedIn(event.currentTarget);
-          run(() =>
-            confirm({
-              data: {
-                name,
-                until,
-                organizationId: organization ?? null,
-                keepsGiver: keep !== undefined,
-              },
-            }),
-          );
-        }}
-      >
-        {homes.length > 1 ? (
-          <div className="mb-6 max-w-md">
-            <label htmlFor="organization" className="block font-semibold">
-              Into which organization?
-            </label>
-            <select id="organization" name="organization" className="input mt-1.5">
-              {homes.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
-          </div>
-        ) : (
-          home && <input type="hidden" name="organization" value={home.id} />
+      <ActionForm action={take} values={{ name, until }} className="mt-8 max-w-xl">
+        {(form) => (
+          <>
+            {isChoice ? (
+              <div className="mb-6 max-w-md">
+                <label htmlFor={form.field("organizationId").id} className="block font-semibold">
+                  Into which organization?
+                </label>
+                <select {...form.field("organizationId")} className="input mt-1.5">
+                  {homes.map(({ id, name }) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            ) : (
+              home && (
+                <input {...form.field("organizationId")} type="hidden" defaultValue={home.id} />
+              )
+            )}
+            <div className="flex gap-3">
+              <input {...form.field("keepsGiver")} className="accent-accent mt-1 size-5 shrink-0" />
+              <label htmlFor={form.field("keepsGiver").id}>
+                Keep <span className="break-all">{by}</span> as a developer of this project. They
+                can then deploy it, and so read all of its data. Tick this if they still look after
+                the website for you.
+              </label>
+            </div>
+            <Problem>{form.refused?.message}</Problem>
+            <div className="mt-7 flex flex-wrap items-center gap-6">
+              <Action isBusy={form.pending}>Take over {name}</Action>
+              <Link to="/projects" className="link">
+                Not now
+              </Link>
+            </div>
+          </>
         )}
-        <div className="flex gap-3">
-          <input
-            type="checkbox"
-            id="keep"
-            name="keep"
-            className="accent-accent mt-1 size-5 shrink-0"
-          />
-          <label htmlFor="keep">
-            Keep <span className="break-all">{by}</span> as a developer of this project. They can
-            then deploy it, and so read all of its data. Tick this if they still look after the
-            website for you.
-          </label>
-        </div>
-        <Problem>{problem}</Problem>
-        <div className="mt-7 flex flex-wrap items-center gap-6">
-          <Action isBusy={isBusy}>Take over {name}</Action>
-          <Link to="/projects" className="link">
-            Not now
-          </Link>
-        </div>
-      </form>
+      </ActionForm>
     </>
   );
 }

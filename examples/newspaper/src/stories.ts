@@ -43,29 +43,32 @@ async function toPage(page: Promise<Page>, edition: Language) {
   return { stories: stories.map((story) => toTeaser(story, edition)), older: nextCursor };
 }
 
-const pageOf = (after: string | undefined) => ({
+const pageOf = (after: string | null) => ({
   ...newestFirst,
   limit: 20,
-  cursor: after ?? null,
+  cursor: after,
 });
 
-export const storiesOfSection = (section: SectionName, edition: Language, after?: string) =>
-  toPage(site.system.data.stories.list({ ...pageOf(after), where: { section } }), edition);
+export const storiesOfSection = (
+  section: SectionName,
+  edition: Language,
+  after: string | null = null,
+) => toPage(site.system.data.stories.list({ ...pageOf(after), where: { section } }), edition);
 
-export const storiesOfTopic = (id: string, edition: Language, after?: string) =>
+export const storiesOfTopic = (id: string, edition: Language, after: string | null = null) =>
   toPage(
     site.system.data.stories.list({ ...pageOf(after), where: { topicIds: { has: id } } }),
     edition,
   );
 
-export const storiesOfAuthor = (id: string, edition: Language, after?: string) =>
+export const storiesOfAuthor = (id: string, edition: Language, after: string | null = null) =>
   toPage(
     site.system.data.stories.list({ ...pageOf(after), where: { authorIds: { has: id } } }),
     edition,
   );
 
 export const newestStories = (edition: Language) =>
-  toPage(site.system.data.stories.list(pageOf(undefined)), edition);
+  toPage(site.system.data.stories.list(pageOf(null)), edition);
 
 /** Five main stories and the ten newest. If the editor left a place empty, the next story moves up. */
 export async function arrangeFront(edition: Language) {

@@ -2,7 +2,7 @@ import { commitMessageOf } from "@repo/cloud-contract";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { addKey } from "../src/command/keys";
-import { takeOver } from "../src/projects/transfer";
+import { take } from "../src/projects/transfer-pages";
 import { site } from "../src/site";
 import { type Invited, invite, local, login } from "./cloud";
 
@@ -219,13 +219,7 @@ it("gives a project to whoever had taken it over since the backup", async () => 
   const owner = await login(kaya, "a laptop");
   const status = ({ ask }: Pick<Invited, "ask">) =>
     ask((cloud) => cloud.project.status({ params }));
-  await kaya.run(async () =>
-    takeOver(await site.accounts.require(), params.project, {
-      until,
-      organizationId: null,
-      keepsGiver: false,
-    }),
-  );
+  await kaya.run(() => take({ name: params.project, until }));
   const taken = await recordOf(jules);
   await visitor.run(async () => {
     await site.system.data.projects.update(projectId, { organizationId });

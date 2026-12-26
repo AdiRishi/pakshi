@@ -1,12 +1,11 @@
 import { createFileRoute, getRouteApi, Link } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useAction } from "pakshi/react";
 
-import { Action, Command, Problem, useTask } from "../components";
+import { Action, Command, Problem, whyNot } from "../components";
 import { becomeOwner, openTaken } from "../projects/transfer-pages";
 
 export const Route = createFileRoute("/projects/$name/taken")({
-  loader: ({ params }) => openTaken({ data: params }),
+  loader: ({ params }) => openTaken(params),
   head: ({ params }) => ({ meta: [{ title: `${params.name} is yours | Pakshi Cloud` }] }),
   component: Taken,
 });
@@ -110,13 +109,11 @@ function Taken() {
 
 function Studio() {
   const { name } = Route.useParams();
-  const make = useServerFn(becomeOwner);
-  const [url, setUrl] = useState<string>();
-  const { run, isBusy, problem } = useTask();
-  if (url !== undefined)
+  const { run, pending, refused, value } = useAction(becomeOwner);
+  if (value)
     return (
       <output>
-        <a href={url} className="link font-semibold">
+        <a href={value.url} className="link font-semibold">
           Open Studio and choose a password
         </a>
         <span className="text-muted block">This link works once. Give it to nobody.</span>
@@ -124,19 +121,10 @@ function Studio() {
     );
   return (
     <>
-      <Action
-        isBusy={isBusy}
-        onClick={() =>
-          run(async () => {
-            const answer = await make({ data: { name } });
-            if ("problem" in answer) return answer.problem;
-            setUrl(answer.url);
-          })
-        }
-      >
+      <Action isBusy={pending} onClick={() => run({ name })}>
         Become an owner
       </Action>
-      <Problem>{problem}</Problem>
+      <Problem>{whyNot(refused)}</Problem>
     </>
   );
 }
