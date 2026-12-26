@@ -32,7 +32,14 @@ passOn({ to: address, domains });
 keepLastTime();
 skipPauses();
 
-export const local = await startTestSite(site, { secrets });
+/**
+ * Some jobs run every five minutes, and a test site does what is due after each step. So it starts right
+ * after such a moment, or the job would sometimes do what a test looks for before it can look.
+ */
+const fiveMinutes = 300_000;
+const now = new Date(Math.floor(Date.now() / fiveMinutes) * fiveMinutes + 1000);
+
+export const local = await startTestSite(site, { secrets, now });
 afterAll(() => local.stop());
 
 // All test files share one account, and one of them publishes a version that doesn't work.
