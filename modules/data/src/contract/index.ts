@@ -25,6 +25,8 @@ const reading = {
   language: Schema.NullOr(Schema.String),
   /** Whether an entry that isn't published in this language may come in another one. */
   fallback: Schema.optionalKey(Schema.Boolean),
+  /** Of records that staff approve, the latest versions, also those that wait. */
+  latest: Schema.optionalKey(Schema.Boolean),
 };
 const shaping = {
   /** Names of references without their `Id`, such as "course". */

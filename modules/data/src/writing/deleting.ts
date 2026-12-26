@@ -1,6 +1,6 @@
 import { holdsMany } from "@repo/fields";
 
-import type { SiteCollections } from "../schema/collections.ts";
+import type { LeftApproved, SiteCollections } from "../schema/collections.ts";
 import {
   assignment,
   isContent,
@@ -11,6 +11,7 @@ import {
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier, literal } from "../schema/text.ts";
 import type { ChangeOf } from "./changes.ts";
+import { isModerated, letWait, type Moderated, readAgain, withdraw } from "./moderation.ts";
 import { everSaved, held, mustExist, targeted, type Step } from "./steps.ts";
 
 /** A field that points at entries of a collection, and what happens to its entry when they go. */
@@ -50,7 +51,9 @@ const pointing = (pointer: Pointer) =>
   `${pointingAt(pointer, deletedOf(pointer.to))} AND ${isThere(pointer.from, "e")}`;
 
 /** Takes away what `pakshi_touched` lists as deleted in this collection. */
-function remove({ name, table, definition }: Collection, now: number): readonly Step[] {
+function remove(collection: Collection, now: number, left: LeftApproved): readonly Step[] {
+  const { name, table, definition } = collection;
+  const approved = collection.approved?.table ?? left.get(name);
   const ids = deletedOf(name);
   if (!isContent(definition))
     return [
@@ -58,6 +61,7 @@ function remove({ name, table, definition }: Collection, now: number): readonly 
         text: `UPDATE ${identifier(table)} SET deleted_at = ${now}
           WHERE id IN ${ids} AND deleted_at IS NULL`,
       },
+      ...(approved === undefined ? [] : withdraw(name, approved, ids)),
     ];
   return [
     { text: `DELETE FROM ${identifier(table)} WHERE id IN ${ids}` },
@@ -81,6 +85,7 @@ export function goesWith({ from, field }: Pointer) {
 export function deleteRecords(
   { collection, target, condition, mayBeGone, forever }: ChangeOf<"delete">,
   now: number,
+  left: LeftApproved,
 ): readonly Step[] {
   const { name, table } = collection;
   const { text, values } = targeted(target);
@@ -102,7 +107,7 @@ export function deleteRecords(
         SELECT ${literal(name)}, e.id, 'deleted' FROM ${identifier(table)} e WHERE ${text}`,
       values,
     },
-    ...remove(collection, now),
+    ...remove(collection, now, left),
   ];
 }
 
@@ -158,12 +163,27 @@ function clear(pointer: Pointer, now: number): Step {
   };
 }
 
+/** Without what it points at, nobody reads the approved version any more, and the latest one waits. */
+function lose({ latest, ...pointer }: Pointer & { readonly latest: Moderated }, now: number) {
+  const table = identifier(pointer.from.table);
+  const ids = `(SELECT e.id FROM ${table} e WHERE ${pointing(pointer)})`;
+  return [
+    letWait(latest, `m.id IN ${ids}`, now),
+    { text: `DELETE FROM ${table} WHERE id IN ${ids}` },
+  ] satisfies readonly Step[];
+}
+
 /**
  * Follows `whenDeleted` from the entries that a batch deletes. The definition's own check makes
  * sure that no two collections delete each other, so each one is visited once, after all that it
  * depends on.
  */
-export function cascade(collections: SiteCollections, deleted: Iterable<string>, now: number) {
+export function cascade(
+  collections: SiteCollections,
+  deleted: Iterable<string>,
+  now: number,
+  left: LeftApproved,
+) {
   const pointers = pointersOf(collections);
   const deleting = pointers.filter(({ whenDeleted }) => whenDeleted === "delete");
   const order: string[] = [];
@@ -174,6 +194,10 @@ export function cascade(collections: SiteCollections, deleted: Iterable<string>,
   };
   for (const name of deleted) visit(name);
 
+  // What is approved can still point at something else than the latest version does.
+  const approved = pointers.flatMap(({ from, ...pointer }) =>
+    isModerated(from) ? [{ ...pointer, from: from.approved, latest: from }] : [],
+  );
   const steps = order.flatMap((name): readonly Step[] => {
     const collection = collections.get(name);
     if (!collection) return [];
@@ -187,10 +211,22 @@ export function cascade(collections: SiteCollections, deleted: Iterable<string>,
             WHERE ${pointing(pointer)}`,
       })),
       ...(own ?? []).map(followOwn),
-      ...remove(collection, now),
+      ...remove(collection, now, left),
       ...pointers
         .filter(({ whenDeleted, to }) => whenDeleted === "clear" && to === name)
         .map((pointer) => clear(pointer, now)),
+      ...approved
+        .filter(({ to }) => to === name)
+        .flatMap((pointer) =>
+          pointer.whenDeleted === "clear" ? [clear(pointer, now)] : lose(pointer, now),
+        ),
+      ...new Set(
+        pointers.flatMap(({ from, to, whenDeleted }) =>
+          whenDeleted === "clear" && to === name && isModerated(from) ? [from] : [],
+        ),
+      )
+        .values()
+        .flatMap((one) => readAgain(one)),
     ];
   });
   const refusing = pointers.filter(

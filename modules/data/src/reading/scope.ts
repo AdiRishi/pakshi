@@ -53,13 +53,14 @@ export const readersOf = (collection: Collection, table: string): readonly strin
 ];
 
 /**
- * Which records of a collection somebody may read. Content is for everybody. Of the rest, a visitor
- * gets their own and those that name them in `readers`, and none as long as they aren't signed in.
+ * Which records of a collection somebody may read. Content is for everybody, and so is what staff have
+ * approved. Of the rest, a visitor gets their own and those that name them in `readers`, and none as
+ * long as they aren't signed in.
  */
 export const readableTo = Effect.fnUntraced(function* (collection: Collection, table: string) {
   const { definition } = collection;
   const all: Condition = { text: "1", values: [] };
-  if (isContent(definition) || !(yield* asksForThemselves)) return all;
+  if (isContent(definition) || collection.latest || !(yield* asksForThemselves)) return all;
   const people = readersOf(collection, table);
   if (!people.length) return yield* notTheirs(collection, "reaches");
   const account = yield* (yield* CurrentAccount).id;
@@ -96,13 +97,48 @@ export const languagesFor = Effect.fnUntraced(function* ({ language, fallback }:
   return [first, ...others] as const;
 });
 
+/** What nobody learns of a record that everybody reads. */
+export const ofTheOwner = ["accountId", "paymentId"];
+
 /**
- * A collection as a page in this language sees it: each entry once, in the first language that it has.
+ * Of records that staff approve, everybody reads what they have approved, and a visitor can't look for
+ * the records of somebody there. The latest versions are for their owner and the business.
+ */
+const versionOf = Effect.fnUntraced(function* (collection: Collection, isLatest: boolean) {
+  const { name, approved } = collection;
+  if (isLatest && !approved)
+    return yield* new Refusal({
+      code: "invalid",
+      message: `${name} has only one version of each record, because nobody approves them.`,
+      fix: `Read it without .latest, or add moderated: true to ${name}.`,
+      collection: name,
+    });
+  if (isLatest || !approved) return collection;
+  const isForThemselves = yield* asksForThemselves;
+  const system = [...approved.system].filter(
+    ([one]) => !isForThemselves || !ofTheOwner.includes(one),
+  );
+  return { ...approved, system: new Map(system), latest: collection } satisfies Collection;
+});
+
+/**
+ * What a read sees of a collection. Every read of the site opens it here, and so it does with what the
+ * references point at.
+ *
+ * Records come as staff approved them, or in their latest version with `isLatest`. That is never
+ * passed on to what they point at.
+ *
+ * Content comes as a page in this language sees it: each entry once, in the first language that it has.
  * Each language is a query of its own, because SQLite then merges what an index has for each. With one
  * condition for all of them, it would read the whole collection for a page of 20.
  */
-export const seenIn = Effect.fnUntraced(function* (collection: Collection, asked: InLanguage) {
-  if (!isContent(collection.definition)) return collection;
+export const seenIn = Effect.fnUntraced(function* (
+  collection: Collection,
+  asked: InLanguage,
+  isLatest = false,
+) {
+  const version = yield* versionOf(collection, isLatest);
+  if (!isContent(collection.definition)) return version;
   const { source: everyLanguage } = collection;
   const languages = yield* languagesFor(asked);
   const parts = languages.map((language, index, all) => {

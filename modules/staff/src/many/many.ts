@@ -85,7 +85,7 @@ export const doMany = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
     if (!selection) return yield* over();
     yield* checkSame(selection, input);
     const chosen = yield* choose(selection.list);
-    yield* beginWork({ id, staffId, operation, input, selection, chosen });
+    yield* beginWork({ id, staffId, operation, input, selection, chosen, many: doing.many });
     known = yield* find;
     // Somebody else has this ID, or it was for another operation.
     if (!known) return yield* over();

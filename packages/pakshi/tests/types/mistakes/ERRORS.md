@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 288 mistakes.
-- 167 answer with a sentence of Pakshi's in the first line.
+- 291 mistakes.
+- 170 answer with a sentence of Pakshi's in the first line.
 - 9 have the sentence in a later line.
 - 112 are TypeScript's own message.
 
@@ -195,7 +195,7 @@ data: { books: records({ fields: { authorId: field.reference({ to: "authors" }) 
 ```
 
 ```text
-Property '"authorId points at \"authors\", and data has no collection of that name."' is missing in type 'Collection<"records", { authorId: ReferenceField<"authors", false, false, "edit", "edit">; }, [], false, {}, "edit", boolean, true, false>' but required in type 'Problem<"authorId points at \"authors\", and data has no collection of that name.">'.
+Property '"authorId points at \"authors\", and data has no collection of that name."' is missing in type 'Collection<"records", { authorId: ReferenceField<"authors", false, false, "edit", "edit">; }, [], false, {}, "edit", boolean, true, false, false>' but required in type 'Problem<"authorId points at \"authors\", and data has no collection of that name.">'.
 ```
 
 ## 20. A reference that isn't called ...Id
@@ -766,7 +766,7 @@ await cookery.data.bookings.list({ where: { accountId: "x" }, limit: 5 });
 ```
 
 ```text
-Type '"x"' is not assignable to type '"x" & Problem<"In a page, site.data has only the visitor's own records. For everybody's, use site.system.data, in a collection with owned: true.">'.
+Type '"x"' is not assignable to type '"x" & Problem<"In a page, nothing filters by accountId: the visitor's own records need no filter, and nobody learns whose the others are. Use site.system.data, in a collection with owned: true.">'.
 ```
 
 ## 79. A private link without asking for it
@@ -2082,7 +2082,7 @@ data: { meals: records({ fields: { cookId: field.account() } }) },
 ```
 
 ```text
-Property '"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { cookId: Field<"account", string, string, false, false, false, "edit", May>; }, [], false, {}, "edit", boolean, true, false>' but required in type 'Problem<"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
+Property '"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { cookId: Field<"account", string, string, false, false, false, "edit", May>; }, [], false, {}, "edit", boolean, true, false, false>' but required in type 'Problem<"cookId names a person with an account. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
 ```
 
 ## 214. A filter by the person and not by the field that holds the ID
@@ -2942,4 +2942,34 @@ events: { "Workshop.moved": { id: field.text() } },
 
 ```text
 Object literal may only specify known properties, and 'id' does not exist in type 'Problem<"Start \"Workshop.moved\" with a small letter.">'.
+```
+
+## 360. Reviews that nobody could approve
+
+```ts
+moderated: true,
+```
+
+```text
+Type 'true' is not assignable to type 'true & Problem<"staff: \"hidden\" keeps staff from seeing these records, so nobody could approve one. Remove one of the two.">'.
+```
+
+## 361. Whose a review is, for everybody
+
+```ts
+await gallery.data.reviews.all({ where: { accountId: "x" } });
+```
+
+```text
+Type '"x"' is not assignable to type '"x" & Problem<"In a page, nothing filters by accountId: the visitor's own records need no filter, and nobody learns whose the others are. Use site.system.data, in a collection with owned: true.">'.
+```
+
+## 362. What waits, among what is approved
+
+```ts
+await gallery.data.reviews.all({ where: { moderation: "waiting" } });
+```
+
+```text
+Type '"waiting"' is not assignable to type '"waiting" & Problem<"Only .latest has moderation, in a collection with moderated: true, as in site.data.reviews.latest.all({ where: { moderation: \"waiting\" } }).">'.
 ```

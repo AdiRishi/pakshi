@@ -2,7 +2,7 @@ import { Database, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { Collections } from "../schema/collections.ts";
+import { Collections, leftApproved } from "../schema/collections.ts";
 import { cascade } from "../writing/deleting.ts";
 import { finish } from "../writing/needed.ts";
 import { saveAll, toPart } from "../writing/parts.ts";
@@ -25,7 +25,12 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
       collection: name,
     });
   yield* findEntry(input);
-  const followed = cascade(collections, [name], yield* Clock.currentTimeMillis);
+  const followed = cascade(
+    collections,
+    [name],
+    yield* Clock.currentTimeMillis,
+    yield* leftApproved(collections),
+  );
   yield* saveAll([
     isUnchanged(input, input.revision),
     sql`INSERT INTO pakshi_touched (collection, id, change) VALUES (${name}, ${input.id}, 'deleted')`,

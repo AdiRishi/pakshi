@@ -89,6 +89,7 @@ function filesInMemory() {
           collections.set(owner.id, owner.collection);
           return [sql<object>`SELECT 1`];
         },
+        useAsPart: () => [],
         forget: (_, ids) => {
           for (const owner of uses.keys())
             if (ids.includes(owner.split("/")[0] ?? "")) uses.delete(owner);
@@ -257,6 +258,7 @@ export async function openSite(
             withPrivate: options.withPrivate ?? false,
             ...(options.fallback && { fallback: options.fallback }),
             ...(options.select && { select: options.select }),
+            ...(options.latest && { latest: true }),
             ...(options.currency !== undefined && { currency: options.currency }),
           },
           asker,

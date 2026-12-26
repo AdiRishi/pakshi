@@ -42,6 +42,8 @@ const Collection = Schema.Struct({
   todo: Schema.NullOr(Filter),
   /** How staff can look at the records besides a table. The first one opens. */
   views: Schema.Array(RecordsViewSchema),
+  /** Everybody reads its records once staff have approved them. */
+  moderated: Schema.Boolean,
   /** What this person may do with it. */
   can: Schema.Struct({
     create: Schema.Boolean,
@@ -49,7 +51,7 @@ const Collection = Schema.Struct({
     delete: Schema.Boolean,
     /** Staff can ask questions of their own in this form. */
     changeQuestions: Schema.Boolean,
-    /** Put it on the website, change it there and take it off. */
+    /** Put it on the website, change it there and take it off. Of records, approve them or send them back. */
     publish: Schema.Boolean,
   }),
   /** Those that this person may press. */

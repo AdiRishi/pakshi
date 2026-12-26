@@ -62,6 +62,11 @@ export const Collection = Schema.Struct({
   whenAccountDeleted: optional(Schema.Literals(["delete", "keep", "refuse", "refuseIfUsed"])),
   /** Fields that name an account. That person reads the record too, and doesn't write it. */
   readers: optional(Names),
+  /**
+   * Everybody reads a record once staff have approved it, and a later change waits too. The fields in
+   * `except` change at once.
+   */
+  moderated: optional(Schema.Union([Schema.Boolean, Schema.Struct({ except: Names })])),
   staff: optional(May),
   /** Which records staff still have to do something with. */
   todo: optional(Where),

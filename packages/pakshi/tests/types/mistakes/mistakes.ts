@@ -1568,3 +1568,28 @@ defineSite({
   // @ts-expect-error
   events: { "Workshop.moved": { id: field.text() } },
 });
+// 360. Reviews that nobody could approve
+records({
+  fields: { words: field.text() },
+  // @ts-expect-error
+  moderated: true,
+  staff: "hidden",
+});
+const gallery = defineSite({
+  ...basics,
+  accounts: { join: "anyone" },
+  data: {
+    reviews: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      moderated: true,
+      fields: { words: field.text() },
+    }),
+  },
+});
+// 361. Whose a review is, for everybody
+// @ts-expect-error
+await gallery.data.reviews.all({ where: { accountId: "x" } });
+// 362. What waits, among what is approved
+// @ts-expect-error
+await gallery.data.reviews.all({ where: { moderation: "waiting" } });

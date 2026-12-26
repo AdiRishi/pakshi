@@ -81,6 +81,21 @@ export const withdrawReview = Effect.fn("data.withdrawReview")(function* (entry:
 });
 
 const longest = 1000;
+/** What somebody writes who sends something back. */
+export const noteFor = Effect.fnUntraced(function* ({
+  collection,
+  note: written,
+}: {
+  readonly collection: string;
+  readonly note: string;
+}) {
+  const note = written.trim();
+  if (note && note.length <= longest) return note;
+  return yield* staffRefusal("invalid", forStaff.said("review.note", { most: longest }), {
+    collection,
+    fields: ["note"],
+  });
+});
 
 /**
  * Leaves it a draft, and says why to whoever asked. It gets a new revision, so a colleague who has it
@@ -91,12 +106,7 @@ export const sendBack = Effect.fn("data.sendBack")(function* ({
   ...entry
 }: EntryName & { readonly note: string }) {
   const { sql } = yield* Database;
-  const note = written.trim();
-  if (!note || note.length > longest)
-    return yield* staffRefusal("invalid", forStaff.said("review.note", { most: longest }), {
-      collection: entry.collection,
-      fields: ["note"],
-    });
+  const note = yield* noteFor({ ...entry, note: written });
   const by = yield* whoAsks;
   const at = yield* Clock.currentTimeMillis;
   const answer = writeReview({ kind: "sent_back", by, at, note, to: "" });

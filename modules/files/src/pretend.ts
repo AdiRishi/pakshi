@@ -13,6 +13,7 @@ export const noFiles = Layer.succeed(Files, {
   readBytes: () => Effect.undefined,
   readPart: () => Effect.undefined,
   use: () => [],
+  useAsPart: () => [],
   forget: () => nobody("Nothing is deleted for good"),
   forgetUnnamed: (_, owners) => owners,
   erase: () => Effect.succeed([]),

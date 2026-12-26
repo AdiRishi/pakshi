@@ -44,6 +44,7 @@ export function checkDefinition(site: Checked): readonly string[] {
       ...checkNames(name, collection),
       ...checkOwner(name, collection, site),
       ...checkReaders(name, collection),
+      ...checkModerated(name, collection),
       ...checkFields(name, collection.fields, site, collection.made),
       ...checkPath(name, collection),
       ...checkCapacity(name, collection, site),
@@ -71,6 +72,43 @@ const checkReaders = (collection: string, { fields, readers = [] }: CollectionDe
       (name) =>
         `${collection}.readers names "${name}", and ${collection} has no field.account() with this name.`,
     );
+
+function checkModerated(
+  collection: string,
+  { fields, moderated = false, staff }: CollectionDefinition,
+): readonly string[] {
+  if (moderated === false) return [];
+  const except = moderated === true ? [] : moderated.except;
+  return [
+    ...except
+      .filter((name) => !fields[name])
+      .map(
+        (name) => `${collection}.moderated names "${name}" in except, and there is no such field.`,
+      ),
+    ...Object.entries(fields)
+      .filter(
+        ([name, field]) =>
+          "staff" in field &&
+          field.staff === "hidden" &&
+          !("private" in field && field.private) &&
+          !except.includes(name),
+      )
+      .map(
+        ([name]) =>
+          `${collection}.${name} is hidden from staff, so nobody could read it before they approve it. Name it in except: \`moderated: { except: ${JSON.stringify([...except, name])} }\`.`,
+      ),
+    ...(fields["moderation"]
+      ? [
+          `${collection}.moderation is the name of what Pakshi says about approving. Choose another name for this field.`,
+        ]
+      : []),
+    ...(staff === "hidden"
+      ? [
+          `${collection} has moderated and staff: "hidden", so nobody could approve its records. Remove one of the two.`,
+        ]
+      : []),
+  ];
+}
 
 function checkOwner(collection: string, { owned }: CollectionDefinition, site: Checked) {
   return owned && !site.accounts

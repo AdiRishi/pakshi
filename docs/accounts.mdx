@@ -276,6 +276,8 @@ async function changeTeacher(classId: string, teacherId: string) {
 - **In Studio, only staff who see all of a record choose its readers.** That includes amounts, and fields with `staff: "hidden"`, which only an owner of the site may give to somebody.
 - **`readers` names fields and no conditions.** Without `owned: true`, the people in it read the records, and only the business writes them. For somebody who sees the records of many people, such as a manager, read with `site.system`, and check who is asking.
 
+For records that everybody reads once staff have approved them, such as reviews, see [Records that staff approve](./records.mdx#records-that-staff-approve).
+
 ## People without an account
 
 Staff can add somebody in Studio with only a name or a phone number, such as a caller who leaves an order. That person is in the list under **People**, and has no account. `site.accounts` doesn't find them, and they can't sign in.

@@ -67,6 +67,15 @@ export class Files extends Context.Service<
       ids: readonly string[],
       addresses?: readonly string[],
     ) => readonly Statement<object>[];
+    /**
+     * What each of these owners uses under `<id>/<key>`, it also uses under `<id>/<part>/<key>` from now
+     * on, and nothing else there. So a file stays when they let go of it otherwise. `ids` selects each `id`.
+     */
+    readonly useAsPart: (
+      collection: string,
+      ids: Statement<object>,
+      which: { readonly part: string; readonly keys: readonly string[] },
+    ) => readonly Statement<object>[];
     /** These are gone, with all of their parts: owners whose ID starts with theirs and a `/`. */
     readonly forget: (collection: string, ids: readonly string[]) => Statement<object>;
     /**

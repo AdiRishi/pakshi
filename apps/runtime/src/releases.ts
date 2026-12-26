@@ -90,7 +90,11 @@ export const prepareRelease = Effect.fnUntraced(function* (
 
 export const goLive = Effect.fnUntraced(function* (release: number) {
   yield* refuseHalfRewound;
-  const switched = Effect.flatMap(whenLive.save, (jobs) => activateRelease(release, jobs));
+  // `bringUpToDate` has said it if this Runtime can't read that one.
+  const before = yield* Effect.catchCause(liveRelease, () => Effect.undefined);
+  const switched = Effect.flatMap(whenLive.save(before?.definition), (jobs) =>
+    activateRelease(release, jobs),
+  );
   yield* calling({ actor: "business" }, switched).pipe(
     Effect.updateService(Host, (host) => ({ ...host, release })),
   );

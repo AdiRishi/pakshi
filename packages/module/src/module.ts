@@ -76,10 +76,12 @@ export interface Module<Services = never> {
   ) => Effect.Effect<readonly string[], never, Services>;
   /**
    * Statements that are saved together with the switch to a release, also to an earlier one. For what
-   * must be true from its first moment. `whenLive` is for the rest.
+   * must be true from its first moment. `whenLive` is for the rest. Nobody gets an answer meanwhile, so
+   * it does only what is different from `before`, the release that was live until now.
    */
   readonly goesLive?: (
     site: SiteDefinition,
+    before: SiteDefinition | undefined,
   ) => Effect.Effect<readonly Statement<object>[], never, Services | Call>;
   /**
    * Makes what is outside of Pakshi fit the live release, such as the settings of a payment provider.

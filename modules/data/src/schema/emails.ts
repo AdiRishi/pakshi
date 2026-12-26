@@ -7,7 +7,7 @@ import * as Schema from "effect/Schema";
 import { valueOf } from "../conditions/sql.ts";
 import { Collections, type SiteCollections } from "./collections.ts";
 import { contentsIn, type Objects } from "./contents.ts";
-import { assignment, type Collection, isContent, storedValue } from "./layout.ts";
+import { assignment, type Collection, isContent, storedValue, tablesOf } from "./layout.ts";
 import { allOf, identifier, literal } from "./text.ts";
 
 const isEmail = (field: FieldDefinition) => field.kind === "text" && field.format === "email";
@@ -94,11 +94,13 @@ export const refuseSharedEmails = Effect.fnUntraced(function* (collections: Site
 export const foldEmails = Effect.gen(function* () {
   const { sql } = yield* Database;
   const collections = yield* Effect.orDie((yield* Collections).all);
-  return emailsIn(collections).map(({ collection: { table }, stored }) => {
-    const value = storedValue(stored, identifier(table));
-    return sql.unsafe<object>(
-      `UPDATE ${identifier(table)} SET ${assignment(stored, `lower(${value})`)}
-        WHERE ${value} <> lower(${value})`,
-    );
-  });
+  return emailsIn(collections).flatMap(({ collection, stored }) =>
+    tablesOf([collection]).map(({ table }) => {
+      const value = storedValue(stored, identifier(table));
+      return sql.unsafe<object>(
+        `UPDATE ${identifier(table)} SET ${assignment(stored, `lower(${value})`)}
+          WHERE ${value} <> lower(${value})`,
+      );
+    }),
+  );
 });

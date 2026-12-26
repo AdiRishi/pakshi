@@ -1,11 +1,27 @@
-import { defineSite, field, single } from "pakshi";
+import { defineSite, field, records, single } from "pakshi";
 
 export const site = defineSite({
   name: "Moor & Loom",
   timeZone: "Europe/London",
   languages: ["en-GB"],
   email: { from: "hello@moorandloom.example" },
-  data: { home: single({ path: "/", fields: { headline: field.text() } }) },
+  accounts: { join: "anyone" },
+  data: {
+    home: single({ path: "/", fields: { headline: field.text() } }),
+    reviews: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      moderated: { except: ["size"] },
+      unique: [["accountId", "productId"]],
+      fields: {
+        productId: field.text(),
+        stars: field.number({ min: 1, max: 5 }),
+        words: field.text(),
+        size: field.text({ optional: true }),
+        email: field.text({ private: true }),
+      },
+    }),
+  },
   payments: {
     currencies: { GBP: "stripe" },
     tax: { name: "VAT", percent: 20 },
