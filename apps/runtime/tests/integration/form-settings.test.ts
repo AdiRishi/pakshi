@@ -75,7 +75,8 @@ it("follows staff in who hears about a form, and in what it says to visitors", a
   const [told] = await emailsTo("desk@site.example");
   expect(told?.text).toContain("Asha");
   // Staff chose this address, and it isn't of anybody who may see amounts.
-  expect(told?.text).not.toContain("120");
+  // The link has an ID, which can have any digits.
+  expect(told?.text.replaceAll(/https:\S+/gu, "")).not.toContain("120");
 
   const hal = await openAsColleague(olga, "Hal", "helper");
   await expect(hal.call("forms.settings", { collection })).rejects.toMatchObject({
