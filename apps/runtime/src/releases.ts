@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import { Bindings, SiteObject } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { hasTable } from "./has-table.ts";
+import { refuseMissing } from "./missing-module.ts";
 import { modules, whenLive } from "./modules.ts";
 import { simulationMigrations } from "./simulation/clock.ts";
 
@@ -40,12 +41,14 @@ export const liveRelease = Effect.gen(function* () {
 
 /** Makes the tables that this version of the Runtime needs for a definition. */
 const makeFit = Effect.fnUntraced(function* (definition: SiteDefinition | null) {
+  const missing = definition && refuseMissing(definition);
+  if (missing) return yield* missing;
   const simulation = {
     id: "simulation",
     migrations: [...simulationMigrations, ...simulatedEmailMigrations, ...pretendMigrations],
   };
   const all = (yield* Bindings).SIMULATED ? [...modules, simulation] : modules;
-  yield* migrate(all.map(({ id, migrations }) => ({ module: id, migrations })));
+  yield* migrate(all);
   if (definition)
     yield* Effect.forEach(modules, ({ prepare }) => prepare?.(definition) ?? Effect.void, {
       discard: true,
@@ -54,14 +57,18 @@ const makeFit = Effect.fnUntraced(function* (definition: SiteDefinition | null) 
 
 /**
  * For a Runtime that was just deployed, and that no command prepares. It can be too new for the live
- * release. Then it waits for the next one, and `isReadable` is false.
+ * release, or lack a module that the site added. Then it waits for the next one, and `isReadable` is false.
  */
 export const bringUpToDate = Effect.gen(function* () {
   yield* refuseHalfRestored;
   const live = yield* liveRelease.pipe(
-    Effect.map((release) => ({ definition: release?.definition ?? null, isReadable: true })),
+    Effect.flatMap((release) => {
+      const definition = release?.definition ?? null;
+      const missing = definition && refuseMissing(definition);
+      return missing ? Effect.fail(missing) : Effect.succeed({ definition, isReadable: true });
+    }),
     Effect.catchCause((cause) =>
-      Effect.as(log.error("This Runtime can't read the live release of the site", cause), {
+      Effect.as(log.error("This Runtime can't work with the live release of the site", cause), {
         definition: null,
         isReadable: false,
       }),

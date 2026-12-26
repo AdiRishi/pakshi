@@ -149,16 +149,7 @@ export async function openModules<Services, E>({
     return inObject(() => Effect.runPromise(clock ? atTime(() => clock.now, ready) : ready));
   };
 
-  await run(
-    migrate(
-      [releasesModule, jobsModule, limitsModule, activityModule, ...modules].map(
-        ({ id, migrations }) => ({
-          module: id,
-          migrations,
-        }),
-      ),
-    ),
-  );
+  await run(migrate([releasesModule, jobsModule, limitsModule, activityModule, ...modules]));
 
   /**
    * Puts the jobs that are due into `queue`, where a test sees them and does them one by one. `false`

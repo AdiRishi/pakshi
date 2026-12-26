@@ -1,4 +1,16 @@
 /** For whoever runs modules: the kernel, the Runtime and the module that lets staff in. */
+export type {
+  Added,
+  AddedHost,
+  AddedModule,
+  Now,
+  PlainAnswer,
+  PlainCall,
+  StartedModule,
+} from "./added/protocol.ts";
+export { fromNow, runNow } from "./added/run-now.ts";
+export { faultInNames } from "./added/names.ts";
+export { InTransaction } from "./database/database.ts";
 export type { FailedWork } from "./attention/attention.ts";
 export { timeOfCopy } from "./backup.ts";
 export { AttentionItem, WaitingItem } from "./attention/item.ts";
@@ -27,7 +39,7 @@ export { answerBroken, requestIdOf } from "./log/request-id.ts";
 export { guarded } from "./log/tracer.ts";
 export { beginWork, finishWork, ShowsWholeErrors, type Work } from "./log/work.ts";
 export type { JobMessage } from "./jobs/jobs.ts";
-export { isForSite } from "./operations/operation.ts";
+export { isForAdded, isForSite } from "./operations/operation.ts";
 export type { Runnable, RunnableOperation } from "./operations/run.ts";
 export { forReader } from "./refusal.ts";
 export { keepReleases, StoredDefinition } from "./releases.ts";

@@ -1,0 +1,24 @@
+/** The newest protocol that anybody outside can have. Each release of Pakshi sets it to `addedProtocol`. */
+export const releasedProtocol = 0;
+
+/**
+ * Why each protocol is another one than that before it. As long as the last one isn't released, a
+ * change adds a sentence to its reason, as for the format of a site.
+ */
+export const protocolReasons = ["The first one."];
+
+/**
+ * What the Runtime has in common with the modules that a site added. They bring their own version of
+ * `@pakshi/module`, and an operator can change the Runtime without building the site again. It is
+ * another one after a change with which such a module can't go on, in `packages/module/src/added` or
+ * in the contracts that `@pakshi/module/contracts` has.
+ */
+export const addedProtocol = protocolReasons.length;
+
+/**
+ * The file beside the Runtime with those modules. The build of a site makes it, and the Runtime
+ * imports it under this name.
+ */
+export const addedModulesFile = "added-modules.js";
+/** What it says for a site that added none. */
+export const noAddedModules = `export default { protocol: ${addedProtocol}, modules: [] };\n`;

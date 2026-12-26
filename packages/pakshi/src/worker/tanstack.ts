@@ -1,4 +1,9 @@
-import { currentWork } from "../calling/context.ts";
+import type { AnyRouter } from "@tanstack/react-router";
+
+import { currentContext, currentWork } from "../calling/context.ts";
+import type { HandedOver } from "../page/heads-in-browser.ts";
+import { type Compare, fillHeads, pathOf, pathOfPage } from "../page/heads.ts";
+import { seoHead } from "../react/seo-head.ts";
 import { isRefusal } from "../refusal.ts";
 import { leadsOn } from "./leads-on.ts";
 import { tellFailure } from "./log.ts";
@@ -38,6 +43,41 @@ export const watchRouter =
   async () => {
     const router = await getRouter();
     watchRoutes(router);
+    return router;
+  };
+
+/** Says once for each address that nobody sees what staff write there. */
+const said = new Set<string>();
+const sayUnused: Compare = (path, own, entry) => {
+  const titleIn = ({ meta = [] }: Parameters<Compare>[1]) =>
+    meta.find((tag) => tag?.title !== undefined)?.title;
+  const title = titleIn(own);
+  if (title === undefined || title === titleIn(entry) || said.has(path)) return;
+  said.add(path);
+  console.warn(
+    `${path} has the title "${title}" from its route, so the title that staff write for it in Studio does nothing. Without a title in head, the page has theirs.`,
+  );
+};
+
+/** What the queries of this request have read about the entry with this address. */
+const find = (path: string | undefined) =>
+  currentContext().heads.findLast(({ url }) => pathOf(url) === path);
+
+/** Puts what staff wrote about an entry into the head of its page. */
+export const withHeads =
+  <One extends AnyRouter>(getRouter: () => One | Promise<One>) =>
+  async () => {
+    const router = await getRouter();
+    const headOf = (path: string) => {
+      const seo = find(path);
+      return seo && seoHead(seo);
+    };
+    fillHeads(router, headOf, currentWork()?.isOnline ? undefined : sayUnused);
+    const { dehydrate } = router.options;
+    router.options.dehydrate = async () => {
+      const seo = find(pathOfPage(router.state.matches));
+      return { ...(await dehydrate?.call(router.options)), pakshi: { seo } } satisfies HandedOver;
+    };
     return router;
   };
 

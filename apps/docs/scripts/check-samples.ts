@@ -13,7 +13,7 @@ const output = ".samples";
 await rm(output, { recursive: true, force: true });
 
 const pages = (await readPages("../../docs")).filter(({ samples }) =>
-  samples.some(({ language }) => language !== "css"),
+  samples.some(({ language }) => language === "ts" || language === "tsx"),
 );
 const projects = await Promise.all(
   pages.map((page) => writeProject(page, join(process.cwd(), output, page.name))),
@@ -31,5 +31,8 @@ await writeFile(
   join(output, "vitest.config.ts"),
   `export default { test: { projects: ["*/vite.config.ts"] } };\n`,
 );
-const { status } = spawnSync("vitest", ["run", "--root", output, "starts"], { stdio: "inherit" });
+// The guide for modules has a whole module, and its own test says whether that works.
+const { status } = spawnSync("vitest", ["run", "--root", output, "starts", "follow"], {
+  stdio: "inherit",
+});
 process.exitCode = status ?? 1;

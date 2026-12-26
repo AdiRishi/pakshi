@@ -31,7 +31,13 @@ import { runWorkflow } from "./worker/run-workflow.ts";
 
 export { endHandlers, startHandlers } from "./handlers/loading.ts";
 export { connect, serve } from "./page/connect.ts";
-export { findFunction, watchFunction, watchRequest, watchRouter } from "./worker/tanstack.ts";
+export {
+  findFunction,
+  watchFunction,
+  watchRequest,
+  watchRouter,
+  withHeads,
+} from "./worker/tanstack.ts";
 
 /** What a deployment gives to the site's Worker, beside one text for each of its secrets. */
 export interface SiteBindings {
@@ -148,6 +154,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
       lastAccount: readCookie(request, "last"),
       signingIn: readCookie(request, "signing-in"),
       waiting: readCookie(request, "waiting"),
+      heads: [],
       // The page says it once.
       newCookies: done === null ? [] : [{ kept: "done", value: null, seconds: 0 }],
     };

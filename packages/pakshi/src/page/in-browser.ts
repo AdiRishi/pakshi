@@ -6,10 +6,12 @@ import { isRedirect, type AnyRouter } from "@tanstack/react-router";
 import type { ComeBack, Sent } from "./action.ts";
 import { about, type Returned } from "./call.ts";
 import { followRedirects } from "./follow-redirects.ts";
+import { keepHeads } from "./heads-in-browser.ts";
 import { leaveFor, moveOn } from "./move-on.ts";
 import { connectionBroke } from "./offline.ts";
 import { readAgain } from "./on-this-page.ts";
 import { pack, parts } from "./pack.ts";
+import type { Shown } from "./query.ts";
 import { saveFile } from "./save-file.ts";
 import type { Answer } from "./types.ts";
 import { forgetOthers, keep, noticeUse } from "./waiting.ts";
@@ -41,8 +43,12 @@ export function query(serverFunction: ServerFunction, findRouter: FindRouter) {
     const data = pack(input);
     if (data instanceof FormData) throw new Error("A query takes no file. Use an action.");
     const headers = pageBefore(await findRouter());
-    const answer = await serverFunction({ data, headers });
-    return answer instanceof Response ? saveFile(answer) : answer;
+    const sent = await serverFunction({ data, headers });
+    if (sent instanceof Response) return saveFile(sent);
+    // SAFETY: `serve` answers a query in no other form.
+    const { answer, heads } = sent as Shown;
+    keepHeads(heads);
+    return answer;
   };
   return Object.assign(read, { [about]: { kind: "query", url: serverFunction.url } });
 }

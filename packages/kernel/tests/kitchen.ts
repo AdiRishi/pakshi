@@ -137,10 +137,10 @@ async function open(real: SiteStorage) {
 
   await during(
     migrate([
-      { module: "releases", migrations: releaseMigrations },
-      { module: "jobs", migrations: jobMigrations },
+      { id: "releases", migrations: releaseMigrations },
+      { id: "jobs", migrations: jobMigrations },
       {
-        module: "kitchen",
+        id: "kitchen",
         migrations: [["CREATE TABLE kitchen_orders (dish TEXT NOT NULL) STRICT"]],
       },
     ]),

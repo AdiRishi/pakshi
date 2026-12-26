@@ -85,11 +85,12 @@ export const dispatcherOf = <Services = never>(
   runnables: readonly (Runnable<Services> | RunnableOperation<Services>)[] = [],
 ) => {
   const known = new Map(groups.flatMap(({ requests }) => [...requests]));
-  const named = new Map(
-    runnables
-      .filter((one) => !("about" in one && one.about.who.modules))
-      .map((one) => [one.name, asItSays(one)]),
-  );
+  const named = new Map<string, ReturnType<typeof asItSays<Services>>>();
+  for (const one of runnables) {
+    if ("about" in one && one.about.who.modules) continue;
+    if (named.has(one.name)) throw new Error(`Two modules have the name ${one.name}.`);
+    named.set(one.name, asItSays(one));
+  }
 
   /** `group.toLayer` puts each handler into the context, under the key of its call. */
   const handlerOf = ({ key, _tag }: AnyCall) =>

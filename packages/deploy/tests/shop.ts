@@ -1,9 +1,10 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { type SiteDefinition, siteFormat } from "@repo/definition";
-import type { Place } from "@repo/definition/hosting";
+import { noAddedModules, type Place } from "@repo/definition/hosting";
 import {
   accountId,
   fakeAccount,
+  liveModulesOf,
   liveRuntimeOf,
   runtimeCode,
   type FakeAccount,
@@ -105,6 +106,7 @@ export function buildOf(page: string, change: Partial<SiteDefinition> = {}): Sit
     modules: [moduleOf("index.js", Buffer.from(page))],
     compatibility: { date: "2026-12-01", flags: ["nodejs_compat"] },
     assets: files,
+    added: noAddedModules,
   };
 }
 
@@ -195,6 +197,12 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
       const version = account.liveVersion(`${name}-runtime`);
       const database = siteDatabase();
       return version && database && liveRuntimeOf(version, database);
+    },
+    /** The file with the modules of this site, beside the version that visitors get. */
+    addedModules() {
+      const version = account.liveVersion(`${name}-runtime`);
+      const database = siteDatabase();
+      return version && database && liveModulesOf(version, database);
     },
     /** Asks the live Runtime with the headers that a command gets for it. */
     askRuntime: async (path: string) => {

@@ -1,3 +1,4 @@
+import type { Json } from "@repo/definition/wire";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -8,9 +9,16 @@ import type { Module } from "../module.ts";
 import type { Refusal } from "../refusal.ts";
 import { checkNames, inTheirOrder, type Joined } from "./hook.ts";
 import { blaming, inOneGo } from "./in-one-go.ts";
-import type { AnyHooks, AnyOperation, AnyOperations, Contract } from "./operation.ts";
+import {
+  type AnyHooks,
+  type AnyOperation,
+  type AnyOperations,
+  type Contract,
+  isForAdded,
+} from "./operation.ts";
 import type { RunnableOperation } from "./run.ts";
 
+type Schemas = Pick<AnyOperation, "input" | "output">;
 /** What the contract says that it takes. */
 type Input = AnyOperation["input"]["Type"];
 type Work<Output> = Effect.Effect<Output, Refusal, Call | Database>;
@@ -23,11 +31,13 @@ type Work<Output> = Effect.Effect<Output, Refusal, Call | Database>;
 export class Modules extends Context.Service<
   Modules,
   {
-    readonly ask: (operation: string, input: Input) => Work<unknown>;
+    readonly ask: (operation: string, input: Input, schemas: Schemas) => Work<unknown>;
+    /** The same for a module that a site added, which has its own schemas. */
+    readonly askAsJson: (operation: string, input: Json) => Work<Json>;
     readonly tell: (
       hook: string,
       input: Input,
-      how: { readonly reads: boolean },
+      how: Schemas & { readonly reads: boolean },
     ) => Work<readonly unknown[]>;
   }
 >()("@repo/module/Modules") {
@@ -52,15 +62,30 @@ export class Modules extends Context.Service<
     );
     if (areAll) checkNames(all, new Set(modules.map(({ id }) => id)));
     const answers = inTheirOrder(all);
+    const find = (name: string) => {
+      const operation = operations.get(name);
+      return operation
+        ? Effect.succeed(operation)
+        : Effect.die(new Error(`No module here has the operation ${name}.`));
+    };
     return Layer.succeed(Modules, {
-      ask: (name, input) => {
-        const operation = operations.get(name);
-        return operation
-          ? withServices<unknown, Services>(asked(operation, input))
-          : Effect.die(new Error(`No module here has the operation ${name}.`));
-      },
-      tell: (hook, input, { reads }) =>
-        withServices<readonly unknown[], Services>(told(answers.get(hook) ?? [], input, reads)),
+      ask: (name, input) =>
+        Effect.flatMap(find(name), (operation) =>
+          withServices<unknown, Services>(
+            // SAFETY: `ask` takes the input from the contract that this operation belongs to.
+            asked(operation, operation.runValues(input as never)),
+          ),
+        ),
+      askAsJson: (name, input) =>
+        Effect.flatMap(find(name), (operation) =>
+          isForAdded(operation.about.who)
+            ? withServices<Json, Services>(asked(operation, operation.run(input)))
+            : Effect.die(
+                new Error(`${name} is only for staff, so no module that a site added can ask.`),
+              ),
+        ),
+      tell: (hook, input, how) =>
+        withServices<readonly unknown[], Services>(told(answers.get(hook) ?? [], input, how)),
     });
   };
 }
@@ -77,9 +102,9 @@ const withServices = <Output, Services>(
     Effect.provideContext(work, context as Context.Context<Services | Call | Database>),
   );
 
-const asked = Effect.fnUntraced(function* <Services>(
-  { name, about, module, runValues }: RunnableOperation<Services> & { readonly module: string },
-  input: Input,
+const asked = Effect.fnUntraced(function* <Output, Services>(
+  { name, about, module }: RunnableOperation<Services> & { readonly module: string },
+  doing: Effect.Effect<Output, Refusal, Services | Call>,
 ) {
   const isInside = yield* InTransaction;
   if (about.waits && isInside)
@@ -87,8 +112,7 @@ const asked = Effect.fnUntraced(function* <Services>(
       new Error(`${name} waits, so nobody can ask for it in a transaction. Ask before it starts.`),
     );
   const part = { module, doing: name };
-  // SAFETY: `ask` takes the input from the contract that this operation belongs to.
-  const work = blaming(part, forTheBusiness(runValues(input as never))).pipe(Effect.withSpan(name));
+  const work = blaming(part, forTheBusiness(doing)).pipe(Effect.withSpan(name));
   // One that only reads is in one go here too, so that it is named if it waits.
   return yield* about.waits || (about.reads && !isInside) ? work : inOneGo(part, work);
 });
@@ -97,7 +121,7 @@ const asked = Effect.fnUntraced(function* <Services>(
 const told = Effect.fnUntraced(function* <Services>(
   answers: readonly Joined<Services>[],
   input: Input,
-  reads: boolean,
+  { reads, ...schemas }: Schemas & { readonly reads: boolean },
 ) {
   const [first] = answers;
   if (!first) return [];
@@ -105,7 +129,7 @@ const told = Effect.fnUntraced(function* <Services>(
   const all = Effect.forEach(answers, ({ module, hook, run }) => {
     const part = { module, doing: hook };
     // SAFETY: `tell` takes the input from the contract that this hook belongs to.
-    const work = blaming(part, forTheBusiness(run(input as never))).pipe(
+    const work = blaming(part, forTheBusiness(run(input as never, schemas))).pipe(
       Effect.withSpan(`${hook} ${module}`),
     );
     return isInOneGo ? inOneGo(part, work) : work;
@@ -126,16 +150,17 @@ const told = Effect.fnUntraced(function* <Services>(
  * ```
  */
 export const ask = <Operations extends AnyOperations, Name extends keyof Operations & string>(
-  { id }: Contract<string, Operations>,
+  { id, operations }: Contract<string, Operations>,
   name: Name,
   input: Operations[Name]["input"]["Type"],
 ): Effect.Effect<Operations[Name]["output"]["Type"], Refusal, Modules | Call | Database> =>
   // SAFETY: `defineModule` has checked the handler against this contract.
-  Effect.flatMap(Modules, (modules) => modules.ask(`${id}.${name}`, input)) as Effect.Effect<
-    Operations[Name]["output"]["Type"],
-    Refusal,
-    Modules | Call | Database
-  >;
+  Effect.flatMap(Modules, (modules) => {
+    const operation = operations[name];
+    return operation
+      ? modules.ask(`${id}.${name}`, input, operation)
+      : Effect.die(new Error(`${id} has no operation ${name}.`));
+  }) as Effect.Effect<Operations[Name]["output"]["Type"], Refusal, Modules | Call | Database>;
 
 /**
  * Lets the other modules join in at a hook of this one, and gives what each of them answers. If one
@@ -147,6 +172,9 @@ export const tell = <Hooks extends AnyHooks, Name extends keyof Hooks & string>(
   input: Hooks[Name]["input"]["Type"],
 ): Effect.Effect<readonly Hooks[Name]["output"]["Type"][], Refusal, Modules | Call | Database> =>
   // SAFETY: `answerTo` has checked each handler against this contract.
-  Effect.flatMap(Modules, (modules) =>
-    modules.tell(`${id}.${name}`, input, { reads: hooks?.[name]?.reads ?? false }),
-  ) as Effect.Effect<readonly Hooks[Name]["output"]["Type"][], Refusal, Modules | Call | Database>;
+  Effect.flatMap(Modules, (modules) => {
+    const hook = hooks?.[name];
+    return hook
+      ? modules.tell(`${id}.${name}`, input, hook)
+      : Effect.die(new Error(`${id} has no hook ${name}.`));
+  }) as Effect.Effect<readonly Hooks[Name]["output"]["Type"][], Refusal, Modules | Call | Database>;

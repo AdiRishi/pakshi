@@ -1,5 +1,7 @@
 import type { Collections, Fields, Currency } from "@repo/module/site";
 
+import type { AddedModules } from "./added-module.ts";
+
 declare const parts: unique symbol;
 declare const collects: unique symbol;
 /** A feature by another author. Their package exports a function that makes one. */
@@ -158,7 +160,12 @@ export interface SiteDefinition {
   roles?: { readonly [name: string]: { readonly label: string; readonly can: readonly string[] } };
   /** Names of keys for other services, such as ["SMS_KEY"]. `pakshi secret set SMS_KEY` stores the value. */
   secrets?: readonly string[];
-  /** Features by other authors. */
+  /**
+   * Modules by other authors, which work beside the data in the Runtime. The site asks them at
+   * `site.modules.<name>`.
+   */
+  modules?: AddedModules;
+  /** Features by other authors, which are a part of the site's own code. */
   extensions?: { readonly [name: string]: Extension<unknown, unknown> };
 }
 

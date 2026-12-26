@@ -3,17 +3,19 @@ import { join } from "node:path";
 
 import type { SiteDefinition } from "@repo/definition";
 import { menusWithoutLanguage } from "@repo/definition/check";
-import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
+import { addedModulesFile, fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import { checkTexts, untranslatedTexts } from "@repo/definition/texts";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
 
+import { buildAddedModules } from "./added-modules.ts";
 import { builtWorker } from "./built.ts";
 import { textsOfRuntime } from "./bundled-runtime.ts";
 import { nameWorker } from "./name-worker.ts";
 
 /**
- * Starts a site that was just built, asks it for its definition, and writes that beside the build. So
- * a site that can't start fails here, and not when it is deployed. `warn` hears what stops nothing.
+ * Starts a site that was just built, asks it for its definition, and writes that beside the build, with
+ * the modules that it added. So a site that can't start fails here, and not when it is deployed.
+ * `warn` hears what stops nothing.
  */
 export async function describeBuild(root: string, output: string, warn: (line: string) => void) {
   const miniflare = new Miniflare({
@@ -65,6 +67,8 @@ export async function describeBuild(root: string, output: string, warn: (line: s
     if (mistakes.length) throw new Error(mistakes.join("\n"));
     [...untranslatedTexts(definition, texts), ...menusWithoutLanguage(definition)].forEach(warn);
     await writeFile(join(output, "definition.json"), `${answer}\n`);
+    const added = await buildAddedModules(root, definition.modules);
+    await writeFile(join(output, addedModulesFile), added.code);
     await nameWorker(root, output, definition);
   } finally {
     await miniflare.dispose();

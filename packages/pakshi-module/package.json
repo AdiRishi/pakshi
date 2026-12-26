@@ -1,7 +1,7 @@
 {
   "name": "@pakshi/module",
   "version": "0.0.0",
-  "description": "What the authors of extensions, email providers and payment providers for Pakshi import.",
+  "description": "What the authors of modules, extensions, email providers and payment providers for Pakshi import.",
   "license": "MIT",
   "files": [
     "*",
@@ -11,6 +11,11 @@
   "sideEffects": false,
   "exports": {
     ".": "./dist/index.js",
+    "./added": "./dist/added.js",
+    "./contract": "./dist/contract.js",
+    "./contracts": "./dist/contracts.js",
+    "./pages": "./dist/pages.js",
+    "./runtime": "./dist/runtime.js",
     "./testing": "./dist/testing.js"
   },
   "publishConfig": {
@@ -35,6 +40,7 @@
     "@repo/invoices": "workspace:*",
     "@repo/module": "workspace:*",
     "@repo/packaging": "workspace:*",
+    "@repo/pages": "workspace:*",
     "@repo/payments": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
@@ -51,6 +57,7 @@
     "zod": "catalog:"
   },
   "peerDependencies": {
+    "effect": "catalog:",
     "pakshi": "workspace:^",
     "vitest": "^5.0.0"
   },

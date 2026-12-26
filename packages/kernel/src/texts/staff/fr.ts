@@ -3,6 +3,9 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "added.job": "Quelque chose que le module {id} fait tout seul n'a pas marché",
+  "added.silent": "Le module {id} n'a pas pu dire ce qui a besoin de vous",
+  "added.silentWhy": "La raison est dans les journaux. Prévenez la personne qui a créé le site.",
   "did.jobs.dismiss": "A retiré de la liste : {thing}",
   "did.jobs.run_again": "A relancé : {thing}",
   "job.locked":

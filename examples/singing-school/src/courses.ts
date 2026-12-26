@@ -52,7 +52,6 @@ export async function readCourse(slug: string) {
   return {
     id: course.id,
     slug: course.slug,
-    seo: course.seo,
     title: course.title,
     tamil: course.tamil,
     summary: course.summary,

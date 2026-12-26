@@ -5,7 +5,7 @@ export { BuildUnreadable, readFiles } from "./build/files.ts";
 export { BuildManifest, packBuild } from "./build/manifest.ts";
 export { readBuild, type SiteBuild } from "./build/read-build.ts";
 export { writeFinishedRuntime } from "./build/finished-runtime.ts";
-export { runtimeBuildOf, type RuntimeBuild } from "./build/runtime-build.ts";
+export { runtimeBuildOf, type RuntimeBuild, withModules } from "./build/runtime-build.ts";
 export { Account, AccountId, listAccounts } from "./cloudflare/account.ts";
 export { Cloudflare } from "./cloudflare/client.ts";
 export type { DatabaseStatement } from "./site/asking/runtime-client.ts";

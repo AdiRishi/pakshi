@@ -5,6 +5,7 @@ import { fingerprint } from "../../build/fingerprint.ts";
 import {
   type RuntimeBuild,
   runtimeCompatibility,
+  runtimeModules,
   runtimeScript,
 } from "../../build/runtime-build.ts";
 import type { Asset } from "../../cloudflare/assets.ts";
@@ -54,7 +55,11 @@ export function runtimeVersion(
 ): NewVersion {
   const inherit = (name: string) =>
     ({ type: "inherit", name, version_id: live.id }) satisfies NewBinding;
-  const script = runtimeScript(kept, build.module);
+  const script = runtimeScript(
+    kept,
+    build.version,
+    runtimeModules(build.version, build.code, build.added),
+  );
   return {
     main: script.main,
     modules: [...script.modules, writeAssetsRecord(build.studio, studio.kept)],

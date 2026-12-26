@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 
 import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import {
+  addedModulesFile,
   createRewinding,
   type DeployerPurpose,
   deployerFileOf,
@@ -15,7 +16,7 @@ import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { timeOfCopy } from "@repo/module/host";
 import * as Schema from "effect/Schema";
 
-import { bindingOf, codeOf, type FakeVersion } from "./account.ts";
+import { bindingOf, codeOf, type FakeVersion, textOf } from "./account.ts";
 import { bookmarkOf } from "./object-export.ts";
 
 export interface FakeDatabase {
@@ -75,14 +76,21 @@ export const runtimeCode = (note: string) =>
 export const isRuntime = (version: FakeVersion) => codeOf(version).includes("class Runtime");
 
 /** The versions of the Runtime that a script has, in the order of its entry. */
-const runtimesIn = ({ modules }: FakeVersion) =>
-  modules.flatMap(({ name }) => /^runtime-(.+)\.js$/u.exec(name)?.[1] ?? []);
+type Script = Pick<FakeVersion, "modules">;
+const runtimesIn = ({ modules }: Script) =>
+  modules.flatMap(({ name }) => /^runtime-(.+)\/worker\.js$/u.exec(name)?.[1] ?? []);
 
 /** The version that visitors get: the one that the object's row names, or the first. */
-export const liveRuntimeOf = (version: FakeVersion, { liveRuntime }: FakeDatabase) => {
+export const liveRuntimeOf = (version: Script, { liveRuntime }: FakeDatabase) => {
   const all = runtimesIn(version);
   return liveRuntime !== null && all.includes(liveRuntime) ? liveRuntime : (all[0] ?? "");
 };
+/** The file with the modules that the site added, beside that version. */
+export function liveModulesOf(script: Script, database: FakeDatabase) {
+  const file = `runtime-${liveRuntimeOf(script, database)}/${addedModulesFile}`;
+  const added = script.modules.find(({ name }) => name === file);
+  return added ? textOf(added) : null;
+}
 
 /** The purposes of the keys that open each address, beside those for everything. */
 const alsoFor = (method: string, pathname: string): readonly DeployerPurpose[] => {

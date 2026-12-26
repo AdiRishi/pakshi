@@ -1,4 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
+import { addedModulesFile } from "@repo/definition/hosting";
 import { describeIssue, SiteDefinitionSchema, strictly } from "@repo/definition/schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -24,6 +25,8 @@ export interface SiteBuild {
   readonly modules: readonly Module[];
   readonly compatibility: { readonly date: string; readonly flags: readonly string[] };
   readonly assets: readonly AssetWithBytes[];
+  /** The file with the modules that the site added, for its Runtime. */
+  readonly added: string;
 }
 
 const WorkerConfig = Schema.Struct({
@@ -65,6 +68,7 @@ export const readBuild = Effect.fn("readBuild")(
       advice: "`pakshi` and `@pakshi/cli` need the same version, so that both know every property.",
     });
     const config = yield* read("workers/default/worker.config.json", WorkerConfig);
+    const added = yield* fs.readFileString(path.join(directory, addedModulesFile));
     const code = yield* readFiles(path.join(directory, "workers/default/bundle"));
     const files = yield* readFiles(path.join(directory, "workers/default/assets"));
 
@@ -83,6 +87,7 @@ export const readBuild = Effect.fn("readBuild")(
       ],
       compatibility,
       assets,
+      added,
       fingerprint: fingerprint([
         JSON.stringify([definition, compatibility, config.manifest.mainModule]),
         ...[...code, ...rules].flatMap(({ name, bytes }) => [name, bytes]),

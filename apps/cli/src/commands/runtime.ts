@@ -2,6 +2,7 @@ import {
   checkLiveFormat,
   createVectors,
   namesOf,
+  withModules,
   workersAddress,
   writeFinishedRuntime,
 } from "@repo/deploy";
@@ -33,7 +34,8 @@ export const runtime = () =>
       const names = namesOf(name);
       // Before the build, which only then gives the site its real names.
       if (!site.ownTool) yield* saveProject({ ...site, ownTool: true });
-      const search = (yield* buildSite({ again: true })).definition.search !== undefined;
+      const { definition, added } = yield* buildSite({ again: true });
+      const search = definition.search !== undefined;
       if (search) yield* createVectors(names.searchIndex, names.mark);
       const settings = {
         account,
@@ -43,7 +45,7 @@ export const runtime = () =>
         studioAddress: studio ?? (yield* workersAddress(names.runtime)),
         hasSearch: search,
       };
-      yield* writeFinishedRuntime(folder, code, settings);
+      yield* writeFinishedRuntime(folder, withModules(code, added), settings);
       const fs = yield* FileSystem.FileSystem;
       const upload = (yield* fs.exists("alchemy.run.ts")) ? withAlchemy : uploads;
       return {

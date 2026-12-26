@@ -1,4 +1,5 @@
 export { activityModule } from "./activity/activity.ts";
+export { AddedModules, adopt } from "./added/adopt.ts";
 export { attentionModule } from "./attention/attention.ts";
 export { allBackupRules } from "./backup.ts";
 export { siteModule } from "./events.ts";

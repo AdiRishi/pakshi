@@ -1,10 +1,11 @@
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { Call } from "../calls/call.ts";
 import { type Failure, onlyRefusals } from "../calls/failure.ts";
 import type { Refusal } from "../refusal.ts";
-import type { AnyHooks, AnyOperations, Contract, Hook } from "./operation.ts";
+import type { AnyHook, AnyHooks, AnyOperations, Contract, Hook } from "./operation.ts";
+import { type Runnable, runnable } from "./run.ts";
 
 /**
  * A moment at which other modules join in, such as when an account is erased. They do it in the same
@@ -26,18 +27,26 @@ export const hook = <const Input extends Schema.Struct.Fields, Output extends Sc
   readonly reads?: boolean;
 }): Hook<Input, Output> => ({ says, input: Schema.Struct(input), output, reads });
 
+type Schemas = Pick<AnyHook, "input" | "output">;
+
 /** What one module does at the hook of another. */
 export interface HookAnswer<Services> {
   /** Such as "accounts.erased". */
   readonly hook: string;
   /** The modules that have to be done before, if they answer too. */
   readonly after: readonly string[];
-  readonly run: (input: never) => Effect.Effect<unknown, Refusal, Services | Call>;
+  readonly run: (
+    input: never,
+    /** What the hook says that it takes and gives, for whoever has to send it as JSON. */
+    schemas: Schemas,
+  ) => Effect.Effect<unknown, Refusal, Services | Call>;
+  /** The same for a module that a site added, which is on the other side of a border. */
+  readonly runAsJson: Runnable<Services>["run"];
 }
 
 /** Says what this module does at a hook, for `answers` of `defineModule`. */
 export const answerTo = <Hooks extends AnyHooks, Name extends keyof Hooks & string, Services>(
-  { id }: Contract<string, AnyOperations, Hooks>,
+  { id, hooks }: Contract<string, AnyOperations, Hooks>,
   name: Name,
   handler: (
     input: Hooks[Name]["input"]["Type"],
@@ -47,6 +56,16 @@ export const answerTo = <Hooks extends AnyHooks, Name extends keyof Hooks & stri
   hook: `${id}.${name}`,
   after,
   run: (input) => onlyRefusals(handler(input)),
+  // Only then, because what a hook gives back can be something that isn't JSON.
+  runAsJson: (input) => {
+    const schemas = hooks?.[name];
+    if (!schemas) return Effect.die(new Error(`${id} has no hook ${name}.`));
+    return runnable<Hooks[Name]["input"]["Type"], Hooks[Name]["output"]["Type"], Services>(
+      `${id}.${name}`,
+      schemas,
+      handler,
+    ).run(input);
+  },
 });
 
 export interface Joined<Services> extends HookAnswer<Services> {
