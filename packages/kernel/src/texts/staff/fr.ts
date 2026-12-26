@@ -17,5 +17,5 @@ export const fr = translation<typeof en>()({
   "log.byButton": "{what}, avec le bouton « {button} »",
   "log.goneAccount": "un compte supprimé ({id})",
   "log.gone": "quelque chose qui n'existe plus",
-  "log.hidden": "quelque chose que votre rôle ne montre pas",
+  "log.hidden": "A modifié quelque chose que votre rôle ne montre pas",
 });

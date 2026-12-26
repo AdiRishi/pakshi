@@ -144,6 +144,7 @@ export const deliveryThing: ReadThing<Database> = Effect.fnUntraced(function* (i
     kind: "delivery",
     id,
     name,
+    needs: "settings.edit",
     fields: {
       name: { label: forStaff.said("log.name"), value: name },
       countries: {
@@ -185,6 +186,7 @@ export const codeThing: ReadThing<Database> = Effect.fnUntraced(function* (input
     kind: "code",
     id: code,
     name: code,
+    needs: "prices.edit",
     fields: {
       percent: { label: forStaff.said("log.percent"), value: row.percent },
       amount: {

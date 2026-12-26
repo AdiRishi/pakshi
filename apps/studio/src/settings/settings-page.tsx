@@ -33,6 +33,7 @@ export function SettingsPage() {
     team: team.people,
     roles: useRoles(has("roles")),
     website: useWebsite(),
+    activity: { detail: text.activityWhy },
   };
   return (
     <Page title={text.title}>
