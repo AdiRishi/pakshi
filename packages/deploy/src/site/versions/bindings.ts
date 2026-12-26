@@ -3,7 +3,6 @@ import { ownBindings, type Place, placeNames, places } from "@repo/definition/ho
 import * as Schema from "effect/Schema";
 
 import type { NewBinding, Version } from "../../cloudflare/workers.ts";
-import { studioBinding } from "./assets-record.ts";
 
 // What the two Workers of a site are bound to. A site in its owner's account and a project on Pakshi
 // Cloud both get it from here, so that neither can miss something that the other has.
@@ -11,7 +10,7 @@ import { studioBinding } from "./assets-record.ts";
 /** The main address of the site, for links in email and for the way back from a payment. */
 export const addressBinding = "SITE_ADDRESS";
 /** The Runtime's own address, for links to Studio in emails to staff. */
-const studioAddressBinding = "STUDIO_ADDRESS";
+export const studioAddressBinding = "STUDIO_ADDRESS";
 
 /** Where Cloudflare makes the site's object, which has the database. */
 const placeBinding = "LOCATION_HINT";
@@ -75,7 +74,7 @@ export const runtimeBindings = ({
     IMAGES: { type: "images" },
     AI: { type: "ai" },
     BROWSER: { type: "browser" },
-    [studioBinding]: { type: "assets" },
+    ASSETS: { type: "assets" },
     ...(searchIndex !== null && { VECTORS: { type: "vectorize", index_name: searchIndex } }),
     [addressBinding]: { type: "plain_text", text: address },
     [studioAddressBinding]: { type: "plain_text", text: studioAddress },

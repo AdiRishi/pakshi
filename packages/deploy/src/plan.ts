@@ -13,7 +13,13 @@ import {
   OldDatabase,
   SecretsMissing,
 } from "./site/errors.ts";
-import { checkOwner, type FoundSite, type FoundWorker, lookAtSite } from "./site/finding/look.ts";
+import {
+  checkOwner,
+  refuseOwnTool,
+  type FoundSite,
+  type FoundWorker,
+  lookAtSite,
+} from "./site/finding/look.ts";
 import { findMissingSecrets, type MissingSecrets } from "./site/finding/missing-secrets.ts";
 import { hasSiteObject, readPlace } from "./site/versions/bindings.ts";
 import { secretNames } from "./site/versions/copy-version.ts";
@@ -51,6 +57,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
   const { name, build } = asked;
   const deployment = { ...asked, runtime: withModules(asked.runtime, build.added) };
   const found = yield* lookAtSite(name);
+  yield* refuseOwnTool(found);
   yield* checkOwner(found);
   const { names, site, runtime, bucket, workflows } = found;
   const { search } = build.definition;

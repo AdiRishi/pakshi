@@ -139,7 +139,13 @@ export interface HandleMessage {
    */
   readonly pressedBy: PressedBy | null;
 }
-export type HandleAnswer = { readonly ok: Json } | { readonly failed: string };
+export type HandleAnswer =
+  | { readonly ok: Json }
+  | {
+      readonly failed: string;
+      /** This version of the site has no such handler, and another one can have it. */
+      readonly isUnknown?: true;
+    };
 
 export type HandlerKind = "event" | "job" | "action" | "report" | "workflow" | "provider";
 

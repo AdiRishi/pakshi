@@ -167,6 +167,152 @@ The site stays online as it is, with its data, files, domains, secrets and Studi
 
 To give a site to somebody outside of the organization, [restore a backup](./recover-a-site.mdx#move-a-site) in their own Cloudflare account.
 
+## Deploy with a tool of your own
+
+`npx pakshi deploy` does everything that a site needs, so use that for a new site. This is for a team that already deploys with Cloudflare's `cf`, Wrangler or Alchemy and wants one way for everything.
+
+A site is two Workers: your site, and Pakshi's Runtime with the database and Studio. You deploy your site as often as you like. The Runtime changes only with a new version of Pakshi or a change in `pakshi.json`.
+
+1. Write `pakshi.json`. `name` is the name of your site's Worker, and the Runtime gets the same with `-runtime` at the end. Leave out `address` and `studio` if both stay under `workers.dev`:
+
+   ```json
+   {
+     "account": "<account ID>",
+     "name": "marlow-dental",
+     "visitors": "western-europe",
+     "address": "https://www.marlow-dental.example",
+     "studio": "https://studio.marlow-dental.example"
+   }
+   ```
+
+2. Deploy any Worker with that name first, if there is none yet. An empty page is enough. Cloudflare refuses a Runtime whose site doesn't exist.
+3. Write the Runtime and upload it. The command also builds the site, and notes in `pakshi.json` that you deploy it yourself:
+
+   ```sh
+   npx pakshi runtime
+   (cd .pakshi/runtime && npx cf deploy --prebuilt)
+   ```
+
+4. Deploy the site, and make the first owner:
+
+   ```sh
+   npx cf deploy --prebuilt
+   npx pakshi owner owner@marlow-dental.example
+   ```
+
+From then on, `npm run build && npx cf deploy --prebuilt` is a whole deployment. **Nothing of Pakshi has to run for it.** The Runtime learns a new version of the site from its first visitor and makes the database fit.
+
+Every visitor gets the version that Cloudflare chose for them, with Pakshi's pages for it. For Studio, jobs and events there is one rule: **they are with the version that nearly all visitors get.**
+
+- **After a deployment, they follow within seconds** once somebody has opened the site or Studio. Cloudflare can take a minute until all of its servers have a new version, and Pakshi looks again until it has found it. Going back with your tool works the same way.
+- **In a deployment in steps, they stay with the version before** until about nine of ten visitors get the new one. What a visitor sends with the new version is still worked on with that one: staff get the email about a new form, and its event reaches your new code.
+- **A version that doesn't fit the stored data shows an error page to visitors.** Your tool doesn't try it before, as `pakshi deploy` does. Studio and jobs stay with the version before. `npx pakshi failures` says what doesn't fit. Go back with your tool.
+- **After an update of Pakshi,** run `npx pakshi runtime` again and upload it before the site. If the version that is live is too old for the new Runtime, the command says so and changes nothing.
+- **The same goes for [modules](./modules.mdx)** that you add or update, because they are part of the Runtime. Take one out of the site first, and out of the Runtime afterwards.
+- **New schedules start with the first visitor or the first look into Studio.** So open the site once after a deployment that changes them.
+- **A page that was open before a deployment loads anew** at the next link that needs a script from before.
+- **Set no `placement` for the two Workers.** With it, Cloudflare drops what says that a request comes from Pakshi, and the site's jobs, events and buttons in Studio stop.
+- **Bind no second site to the same Runtime,** such as a copy for tests. It would work with the live data.
+
+A site that is already online with `pakshi deploy` can change over: do step 3 and step 4, and add `--force` to `cf deploy` the first time. Its records stay. There is no way back to `pakshi deploy`.
+
+| | With what |
+| --- | --- |
+| Deploy, go back, set secrets, connect domains, delete | Your tool |
+| `npx pakshi owner`, `sign-in`, `status`, `failures`, `backup`, `rewind`, `secret renew` | They work as for any other site |
+
+A name in `secrets` of the definition belongs to the site's Worker, and Cloudflare refuses the upload until it has a value. The keys of a payment provider belong to the Runtime: `npx wrangler secret put STRIPE_SECRET_KEY --name marlow-dental-runtime`. People can pay once the Runtime has started with the last one.
+
+### With Wrangler
+
+Upload the Runtime with `npx wrangler deploy --config .pakshi/runtime/wrangler/wrangler.jsonc`. For the site, write `wrangler/wrangler.jsonc` in a folder of its own, because Cloudflare's build refuses a `wrangler.jsonc` beside `vite.config.ts`. Leave out `workflows` if the site has none:
+
+```json
+{
+  "name": "marlow-dental",
+  "account_id": "<account ID>",
+  "main": "../.cloudflare/output/v1/workers/default/bundle/index.js",
+  "base_dir": "../.cloudflare/output/v1/workers/default/bundle",
+  "no_bundle": true,
+  "find_additional_modules": true,
+  "rules": [{ "type": "ESModule", "globs": ["**/*.js"] }],
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "../.cloudflare/output/v1/workers/default/assets",
+    "binding": "ASSETS"
+  },
+  "routes": [{ "pattern": "www.marlow-dental.example", "custom_domain": true }],
+  "services": [
+    { "binding": "PAKSHI", "service": "marlow-dental-runtime", "props": { "door": "site" } }
+  ],
+  "version_metadata": { "binding": "VERSION" },
+  "workflows": [
+    { "binding": "WORKFLOWS", "name": "marlow-dental-workflows", "class_name": "Workflows" }
+  ]
+}
+```
+
+A deployment is then `npm run build && npx wrangler deploy --config wrangler/wrangler.jsonc`.
+
+### With Alchemy
+
+Put both Workers into one stack. The Runtime names your site by its text and not as a resource, because each of them needs the other. If you made the empty Worker of step 2 with another tool, add `--adopt` to the first `npx alchemy deploy`, or Alchemy refuses to touch it.
+
+```js
+const name = "marlow-dental";
+const runtime = "./.pakshi/runtime/.cloudflare/output/v1/workers/default";
+const site = "./.cloudflare/output/v1/workers/default";
+const compatibility = { date: "2026-12-01", flags: ["nodejs_compat"] };
+
+const files = yield* Cloudflare.R2.Bucket("PakshiFiles", { name: `${name}-files` });
+const pakshi = yield* Cloudflare.Worker("Pakshi", {
+  name: `${name}-runtime`,
+  domain: "studio.marlow-dental.example",
+  main: `${runtime}/bundle/worker.js`,
+  bundle: false,
+  compatibility,
+  assets: { directory: `${runtime}/assets`, runWorkerFirst: true },
+  env: {
+    OBJECT: Cloudflare.DurableObject("SiteObject"),
+    FILES: files,
+    IMAGES: Cloudflare.Images.Images(),
+    AI: Cloudflare.Workers.AI(),
+    BROWSER: Cloudflare.Workers.Browser(),
+    EMAIL: Cloudflare.Email.SendEmail("EMAIL"),
+    VERSION: Cloudflare.Workers.VersionMetadata(),
+    FOLLOWS_SITE: "true",
+    LOCATION_HINT: "weur",
+    SITE_ADDRESS: "https://www.marlow-dental.example",
+    STUDIO_ADDRESS: "https://studio.marlow-dental.example",
+  },
+});
+yield* pakshi.bind("Site", {
+  bindings: [{ type: "service", name: "SITE", service: name, props: { from: "pakshi" } }],
+});
+yield* Cloudflare.Worker("Site", {
+  name,
+  domain: "www.marlow-dental.example",
+  main: `${site}/bundle/index.js`,
+  bundle: false,
+  compatibility,
+  assets: { directory: `${site}/assets` },
+  env: {
+    PAKSHI: Cloudflare.WorkerEntrypoint(pakshi, { props: { door: "site" } }),
+    VERSION: Cloudflare.Workers.VersionMetadata(),
+    // Only for a site with workflows.
+    WORKFLOWS: Cloudflare.Workflows.Workflow("Workflows", {
+      workflowName: `${name}-workflows`,
+      className: "Workflows",
+    }),
+    // One line for each name in the `secrets` of your site.
+    WEATHER_KEY: Redacted.make(process.env.WEATHER_KEY),
+  },
+});
+```
+
+Both Workers get their domain here. For addresses under `workers.dev`, write `workersDev: true` in place of `domain`. `LOCATION_HINT` and the addresses stand in `.pakshi/runtime/wrangler/wrangler.jsonc`, as `npx pakshi runtime` wrote them. A site with `search` also needs the index that this file names.
+
 ## Try the site as a visitor
 
 ```sh

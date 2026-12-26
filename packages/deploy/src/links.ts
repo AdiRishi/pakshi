@@ -1,10 +1,10 @@
 import * as Effect from "effect/Effect";
 
 import { openRuntime } from "./site/asking/runtime-client.ts";
-import { lookAtLiveSite } from "./site/finding/look.ts";
+import { findRuntime } from "./site/finding/look.ts";
 
 const openLive = Effect.fnUntraced(function* (name: string) {
-  const { runtime, bucket } = yield* lookAtLiveSite(name);
+  const { runtime, bucket } = yield* findRuntime(name);
   return (yield* openRuntime(runtime, bucket))();
 });
 

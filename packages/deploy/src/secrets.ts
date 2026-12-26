@@ -3,7 +3,7 @@ import type * as Redacted from "effect/Redacted";
 
 import { openRuntime } from "./site/asking/runtime-client.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/finding/claim.ts";
-import { checkOwner, lookAtLiveSite, lookAtSite } from "./site/finding/look.ts";
+import { checkOwner, findRuntime, lookAtSite, refuseOwnTool } from "./site/finding/look.ts";
 import { copyVersion, secretNames } from "./site/versions/copy-version.ts";
 import { writeLabel } from "./site/versions/label.ts";
 import { replaceLive } from "./site/versions/replace-live.ts";
@@ -44,6 +44,7 @@ const changeRuntimeSecret = Effect.fnUntraced(function* (
 
 const openWorkers = Effect.fnUntraced(function* (name: string) {
   const found = yield* lookAtSite(name);
+  yield* refuseOwnTool(found);
   yield* checkOwner(found);
   return found;
 });
@@ -76,7 +77,7 @@ export const listSecrets = Effect.fn("listSecrets")(function* (site: string) {
 
 /** Gives the live site another key for what it signs itself. Everybody has to sign in again. */
 export const renewKey = Effect.fn("renewKey")(function* (name: string) {
-  const { runtime, bucket } = yield* lookAtLiveSite(name);
+  const { runtime, bucket } = yield* findRuntime(name);
   yield* (yield* openRuntime(runtime, bucket))().renewKey({ duringRewind: false });
 });
 

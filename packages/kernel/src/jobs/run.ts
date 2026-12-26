@@ -16,6 +16,8 @@ const Taken = Schema.Struct({
   secret: Schema.NullOr(Schema.String),
   attempts: Schema.Int,
   revision: Schema.String,
+  release: Schema.NullOr(Schema.Int),
+  saved_at: Schema.NullOr(Schema.Int),
 });
 export type Taken = typeof Taken.Type;
 const readTaken = rowsOf(Taken);
@@ -79,7 +81,7 @@ export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
           SET is_running = 1, attempts = attempts + 1, due_at = ${now + believed}
           WHERE id IN (SELECT id FROM pakshi_jobs WHERE ${isDue} AND ${which}
             ORDER BY due_at LIMIT ${room})
-          RETURNING id, name, payload, secret, attempts, revision`);
+          RETURNING id, name, payload, secret, attempts, revision, release, saved_at`);
   let free = freeIn(rooms.both, running.site + running.pakshi);
 
   const takePakshis = Effect.gen(function* () {
@@ -104,6 +106,25 @@ export const takeJobs = Effect.fn("takeJobs")(function* (rooms: Rooms) {
   return [...secret, ...pakshi, ...site];
 });
 
+const readFrom = rowsOf(Schema.Struct({ number: Schema.Int, live_at: Schema.Int }));
+/**
+ * The release with which a job runs, or `null` for the live one. A visitor can have a newer one before
+ * it is live, and only that one knows what they sent. A job from before the live release went live
+ * runs with the live one, also after somebody went back to it.
+ */
+export const releaseOf = Effect.fnUntraced(function* ({
+  release,
+  saved_at: savedAt,
+}: Pick<Taken, "release" | "saved_at">) {
+  if (release === null || savedAt === null) return null;
+  const { sql } = yield* Database;
+  const [live] = yield* readFrom(sql`SELECT number, live_at FROM pakshi_releases
+    WHERE live_at IS NOT NULL ORDER BY live_at DESC, number DESC LIMIT 1`);
+  if (live && (release <= live.number || savedAt < live.live_at)) return null;
+  const stored = yield* sql`SELECT 1 FROM pakshi_releases WHERE number = ${release}`;
+  return stored.length ? release : null;
+});
+
 /** Longer work belongs into a workflow. */
 const longest = "10 minutes";
 
@@ -113,7 +134,7 @@ const longest = "10 minutes";
  * Answers whether Pakshi has given it up.
  */
 export const runTaken = Effect.fn("runTaken")(function* <Services>(
-  { id, name, payload, secret, attempts, revision }: Taken,
+  { id, name, payload, secret, attempts, revision, release, saved_at: savedAt }: Taken,
   run: (name: string, payload: Json) => Effect.Effect<unknown, Refusal, Services | Call>,
 ) {
   const { sql } = yield* Database;
@@ -123,6 +144,8 @@ export const runTaken = Effect.fn("runTaken")(function* <Services>(
     message: { id, name, payload: opened, ...(secret !== null && { shown: payload }) },
     attempts: Math.min(attempts, mostAttempts),
     revision,
+    release,
+    savedAt,
   };
   const isMine = sql`id = ${id} AND revision = ${revision}`;
   const goOn = Effect.gen(function* () {

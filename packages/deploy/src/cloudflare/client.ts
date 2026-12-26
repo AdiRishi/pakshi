@@ -242,11 +242,14 @@ export class Cloudflare extends Context.Service<
 
 export const call = <A>(request: ApiCall<A>) => Cloudflare.use((api) => api.call(request));
 
+/** With 410, Cloudflare says that it had something with this name before. */
+const isGone = (status: number) => status === 404 || status === 410;
+
 /** `null` if Cloudflare doesn't have it. */
 export const orNull = <A, R>(request: Effect.Effect<A, CloudflareFailure, R>) =>
   request.pipe(
     Effect.catchIf(
-      (error) => error._tag === "CloudflareError" && error.status === 404,
+      (error) => error._tag === "CloudflareError" && isGone(error.status),
       () => Effect.succeed(null),
     ),
   );

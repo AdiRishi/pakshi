@@ -36,6 +36,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { referencesIn } from "../titles/references.ts";
 import { clockOf, titleColumn, titleReader, titlesOf } from "../titles/title.ts";
 import { answersIn } from "./answers.ts";
+import { findForm } from "./gone.ts";
 import { formEmail, type Notice } from "./notice.ts";
 import { settingsOf, toldAbout } from "./settings.ts";
 
@@ -169,8 +170,10 @@ export const notify = Effect.fn("data.notify")(function* ({
   id,
 }: typeof notifyJob.payloadSchema.Type) {
   const { sql } = yield* Database;
+  yield* findForm(name);
   const collections = yield* (yield* Collections).forStaff;
   const form = collections.get(name);
+  // Staff see nothing of it in Studio either.
   if (!form) return;
   const settings = yield* settingsOf(name);
   const to = toldAbout(form, settings);

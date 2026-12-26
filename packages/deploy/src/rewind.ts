@@ -7,7 +7,7 @@ import { rewindDatabase } from "./backup/rewind.ts";
 import { NoHistory } from "./cloudflare/errors.ts";
 import { report } from "./progress.ts";
 import { type Moment, openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
-import { lookAtLiveSite } from "./site/finding/look.ts";
+import { findRuntime } from "./site/finding/look.ts";
 
 class RewindStopped extends Schema.TaggedError<RewindStopped, { readonly brand: unique symbol }>(
   "@repo/deploy/RewindStopped",
@@ -70,7 +70,7 @@ export const rewindSite = Effect.fn("rewindSite")(function* (
   name: string,
   { at, bookmark: given }: Earlier,
 ) {
-  const { runtime, bucket } = yield* lookAtLiveSite(name);
+  const { runtime, bucket } = yield* findRuntime(name);
   const open = yield* openRuntime(runtime, bucket);
   const database = open();
   const bookmark = given ?? (yield* database.momentAt(at));
