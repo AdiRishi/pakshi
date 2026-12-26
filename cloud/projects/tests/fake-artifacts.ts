@@ -68,6 +68,16 @@ export function fakeArtifacts() {
         message: message.join("\n"),
       });
     }
+    if (part === "tree") {
+      const ref = new URL(request.url).searchParams.get("ref") ?? "HEAD";
+      const lines = gitIn(name, "ls-tree", "-r", ref).trimEnd().split("\n").filter(Boolean);
+      const entries = lines.map((line) => {
+        const [about = "", path = ""] = line.split("\t");
+        const [, type = "", hash = ""] = about.split(" ");
+        return { path, hash, type };
+      });
+      return answer({ truncated: false, entries });
+    }
     if (part !== "refs") return refuse(404, 10200, "Not found");
     if (!isOnDisk(name)) return answer({ refs: [] });
     const lines = gitIn(name, "for-each-ref", "--format=%(refname) %(objectname)");

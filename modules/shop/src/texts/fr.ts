@@ -4,13 +4,14 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   notEnough: "Il n'y a plus assez d'un article de la commande.",
-  title: "Livraison",
+  title: "Finaliser la commande",
   lead: "Où faut-il envoyer votre commande ?",
   yourOrder: "Votre commande",
   order: "Commande {number}",
   withCode: "{thing} (avec {code})",
   discount: "Réduction {code}",
-  beforeDelivery: "Avant la livraison",
+  forDelivery: "Livraison",
+  total: "Total",
   email: "Adresse e-mail",
   emailHelp: "Pour votre reçu, et pour vous prévenir quand la commande est en route ou prête.",
   emailWrong: "Indiquez une adresse e-mail, comme asha@example.com.",
@@ -23,10 +24,11 @@ export const fr = translation<typeof en>()({
   free: "gratuit",
   address: "Adresse",
   addressOnly: "Seulement si nous la livrons.",
-  choose: "Choisissez l'une de ces possibilités.",
   none: "Nous ne livrons pas pour le moment dans ce pays : {country}. Choisissez un autre pays, ou écrivez-nous.",
-  goOn: "Continuer vers le paiement",
-  goOnWhy: "Vous voyez le montant total avant de payer.",
+  pay: "Payer {amount}",
+  placeOrder: "Passer la commande",
+  totalNow:
+    "Avec {delivery}, votre commande s'élève à {amount} au total. Appuyez encore une fois sur le bouton.",
   back: "Revenir à votre panier",
   changed: "Votre commande a changé depuis que vous avez ouvert cette page. Vérifiez-la à nouveau.",
   tooLittle: "Le montant est trop faible pour un paiement. Ajoutez un autre article.",
@@ -65,5 +67,6 @@ export const fr = translation<typeof en>()({
   "mail.readyHeading": "Votre commande est prête",
   "mail.to": "Adresse de livraison",
   "mail.at": "À retirer ici",
+  "mail.tracking": "Numéro de suivi",
   "mail.track": "Suivre le colis",
 });

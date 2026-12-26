@@ -175,7 +175,9 @@ async function open(real: SiteStorage) {
       return answer;
     },
     activate: async (number: number) => {
-      await during(Effect.flatMap(whenLive.save, (jobs) => activateRelease(number, jobs)));
+      await during(
+        Effect.flatMap(whenLive.save(undefined), (jobs) => activateRelease(number, jobs)),
+      );
       for (const next of later.splice(0)) await run(next);
     },
     /** What waits, the oldest first. */

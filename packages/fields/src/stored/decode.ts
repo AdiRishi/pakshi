@@ -175,11 +175,12 @@ interface Decoding {
   readonly languages?: readonly string[];
   readonly fileOf: FileOf;
   /**
-   * The currency in which a price is read, for a page. A price that has no amount in it comes in
-   * the first currency of its field that it has one in. Without it, a price has every amount that is
-   * kept, as staff edit them, also one in a currency that the site has dropped.
+   * The currencies in which a price is read for a page, the best one first. A price that has no
+   * amount in any of them comes in the first currency of its field that it has one in. Without this,
+   * a price has every amount that is kept, as staff edit them, also one in a currency that the site
+   * has dropped.
    */
-  readonly currency?: string;
+  readonly currencies?: readonly string[];
   /** Where a link leads now, for a page. Without it, each is as staff chose it. */
   readonly leadsTo?: (link: string) => Json | undefined;
   /** In whose language an address names its country. */
@@ -280,11 +281,13 @@ export function decode(
       case "amount":
         return amountsOf(field, value)[0] ?? null;
       case "price": {
-        if (options.currency === undefined)
+        if (options.currencies === undefined)
           return Object.fromEntries(keptAmounts(value).map((amount) => [amount.$money[1], amount]));
         const amounts = amountsOf(field, value);
-        const asked = amounts.find(({ $money: [, currency] }) => currency === options.currency);
-        return asked ?? amounts[0] ?? null;
+        const [best] = options.currencies.flatMap(
+          (wanted) => amounts.find(({ $money: [, currency] }) => currency === wanted) ?? [],
+        );
+        return best ?? amounts[0] ?? null;
       }
       case "select":
       case "reference":

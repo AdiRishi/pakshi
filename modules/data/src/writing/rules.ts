@@ -230,7 +230,12 @@ const referenceRules = (collections: SiteCollections, collection: Collection): S
       if (!target) return [];
       // A visitor may only name what they may read. It sounds as if the other one didn't exist, so
       // that nobody learns that it does.
-      const people = readersOf(target, "o").map((one) => `${one} = t.mine`);
+      const people = [
+        ...readersOf(target, "o").map((one) => `${one} = t.mine`),
+        ...(target.approved
+          ? [`EXISTS (SELECT 1 FROM ${target.approved.source} a WHERE a.id = o.id)`]
+          : []),
+      ];
       const own = people.length ? ` AND (${["t.mine IS NULL", ...people].join(" OR ")})` : "";
       const [source, id] = holdsMany(reference)
         ? [`${from}, json_each(${value}) one`, "one.value"]

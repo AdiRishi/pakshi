@@ -1,3 +1,4 @@
+import { PermissionSchema } from "@repo/definition/schema";
 import { contract, hook, operation, siteListing, sitePageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -15,6 +16,11 @@ const language = Schema.NullOr(Schema.String);
 /** A paragraph, or a line of subtitles with the second when it is said. */
 const Line = Schema.Struct({ at: Schema.NullOr(Schema.Finite), text: Schema.String });
 export type Line = typeof Line.Type;
+/** `null` for what is empty, and for what the live release has no field for. */
+export const ItemValues = Schema.Record(
+  Schema.String,
+  Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])),
+);
 const FieldText = Schema.Struct({ field: Schema.String, lines: Schema.Array(Line) });
 export type FieldText = typeof FieldText.Type;
 
@@ -66,8 +72,12 @@ export const published = contract("published", {
         /** The name of a field with `list`. */
         list: Schema.String,
         ids,
+        /** Texts and numbers of an item that aren't translated, which come as `values`. */
+        fields: Schema.optionalKey(Schema.Array(Schema.String)),
       },
-      output: Schema.Array(Schema.Struct({ entry: Schema.String, item: Schema.String })),
+      output: Schema.Array(
+        Schema.Struct({ entry: Schema.String, item: Schema.String, values: ItemValues }),
+      ),
       ...reads,
     }),
     ids: operation({
@@ -82,6 +92,18 @@ export const published = contract("published", {
       says: "Visitors read these entries in another way from now on, or no longer. They were published, taken off the site or deleted, or a file in them was replaced.",
       input: { entries: Schema.Array(EntryName) },
       output: Schema.Void,
+    }),
+    fitting: hook({
+      says: 'Which entries or drafts of this collection fit a filter of yours, such as products that are sold out? Its name begins with that of your module, as in "shop.stock". Answer `null` if you have no such filter.',
+      input: { collection, filter: Schema.String, wanted: Schema.Json },
+      output: Schema.NullOr(
+        Schema.Struct({
+          ids,
+          /** What staff need to use it. A list that they share with it needs that too. */
+          needs: PermissionSchema,
+        }),
+      ),
+      reads: true,
     }),
   },
 });

@@ -54,6 +54,8 @@ export const importing = contract("import", {
         fields: FieldsSchema,
         /** What no two records share. A row of a spreadsheet is found again by it. */
         unique: Schema.Array(Schema.Array(Schema.String)),
+        /** Records that nobody reads before they are approved, which `import.publish` does. */
+        moderated: Schema.Boolean,
         /** Its entries have pages, so an old address can lead to one. */
         hasPages: Schema.Boolean,
         languages: Schema.NonEmptyArray(Schema.String),
@@ -127,7 +129,7 @@ export const importing = contract("import", {
     }),
     /** The site's handlers don't hear about it, because an old article is no news. */
     publish: operation({
-      says: "Shows the entries of an import to visitors.",
+      says: "Shows the entries of an import to visitors, or approves its records.",
       input: {
         run: Run,
         collection: Schema.String,
@@ -141,6 +143,7 @@ export const importing = contract("import", {
         ),
       },
       output: Outcomes,
+      waits: true,
     }),
   },
 });

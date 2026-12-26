@@ -1,7 +1,7 @@
 import { notFound } from "@tanstack/react-router";
 import { money } from "pakshi";
 
-import { currencyOfVisitor } from "./buyers";
+import { currencyOfCountry } from "./buyers";
 import { site } from "./site";
 import { CHENNAI, momentIn } from "./when";
 
@@ -15,7 +15,7 @@ export async function nextConcert() {
 }
 
 export async function readConcert(slug: string) {
-  const concert = await site.data.concerts.get({ slug }, { currency: await currencyOfVisitor() });
+  const concert = await site.data.concerts.get({ slug }, { currency: currencyOfCountry() });
   if (!concert) throw notFound();
   return {
     slug: concert.slug,
@@ -33,7 +33,7 @@ export async function readConcert(slug: string) {
 
 /** One ticket for each name. All of them, or none if the hall is too full. */
 export async function buyTickets(slug: string, names: readonly string[], email: string) {
-  const concert = await site.data.concerts.get({ slug }, { currency: await currencyOfVisitor() });
+  const concert = await site.data.concerts.get({ slug }, { currency: currencyOfCountry() });
   if (!concert || concert.starts <= site.now()) throw notFound();
   return site.payments.start({
     title: `${concert.title}, ${names.length === 1 ? "1 ticket" : `${names.length} tickets`}`,

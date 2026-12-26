@@ -4,6 +4,7 @@ import { otherNames, refuseToRun, type Value, type ValueObject } from "@repo/mod
 import { isInQuery, noteHeadOf } from "../calling/context.ts";
 import { collectionOf, languageOf, type Scope } from "../scope.ts";
 import { changesOf, type Condition, type GivenId } from "./changes.ts";
+import { draftOf, draftsOf } from "./drafts.ts";
 import { encodeFilter, encodeRecord } from "./encode.ts";
 import { addressAsked, leaveOldAddress, onlyChosen, withPage } from "./old-address.ts";
 import { everything, listingOf, type PageOptions, showPage } from "./pages.ts";
@@ -58,11 +59,22 @@ export const otherWrites = {
 
 /** `site.data.<name>`, with the methods that this kind of collection has. */
 export function collectionClient(scope: Scope, name: string) {
-  const { made } = collectionOf(scope, name);
+  const { made, moderated } = collectionOf(scope, name);
   if (made === "single") return singleClient(scope, name);
   const reads = readsOf(scope, name);
-  if (made === "content") return { ...reads, left: leftOf(scope, name), ...contentWrites };
-  return { ...reads, ...writesOf(scope, name), left: leftOf(scope, name) };
+  if (made === "content")
+    return {
+      ...reads,
+      left: leftOf(scope, name),
+      drafts: draftsOf(scope, name),
+      ...contentWrites,
+    };
+  return {
+    ...reads,
+    ...writesOf(scope, name),
+    left: leftOf(scope, name),
+    ...(moderated && { latest: readsOf(scope, name, { latest: true }) }),
+  };
 }
 
 const contentWrites = {
@@ -90,18 +102,21 @@ const shaping = ({ include = {}, withPrivate = false, select = {}, currency }: R
   };
 };
 
-function readsOf(scope: Scope, name: string) {
+export const orderFrom = ({ orderBy = {} }: Pick<FindOptions, "orderBy">) =>
+  Object.entries(orderBy).flatMap(([field, order]) => (order ? [[field, order] as const] : []));
+
+/** `version` says which one, of records that staff approve. */
+function readsOf(scope: Scope, name: string, version: { readonly latest?: true } = {}) {
   const { fields, path } = collectionOf(scope, name);
 
   const read = async (options: FindOptions, listing: ReturnType<typeof listingOf>) =>
     showPage(
       await scope.ask("data.list", {
         ...reading(scope, name, options),
+        ...version,
         ...shaping(options),
         where: encodeFilter(name, options.where ?? {}),
-        orderBy: Object.entries(options.orderBy ?? {}).flatMap(([field, order]) =>
-          order ? [[field, order] as const] : [],
-        ),
+        orderBy: orderFrom(options),
         ...listing,
       }),
     );
@@ -109,6 +124,7 @@ function readsOf(scope: Scope, name: string) {
   const tally = async (sum: string | null, options: TallyOptions) =>
     scope.ask("data.tally", {
       ...reading(scope, name, options),
+      ...version,
       where: encodeFilter(name, options.where ?? {}),
       by: (options.by ?? []).flatMap((by): readonly Group[] =>
         by instanceof Object
@@ -130,6 +146,7 @@ function readsOf(scope: Scope, name: string) {
       const asked = isByKey || isInQuery() ? withPage(scope, name, options) : options;
       const entry = await scope.ask("data.get", {
         ...reading(scope, name, options),
+        ...version,
         ...shaping(asked),
         by: isByKey
           ? { key: encodeRecord(fields, key, { name, files: [] }) }
@@ -151,6 +168,7 @@ function readsOf(scope: Scope, name: string) {
         return (await tally(null, options)).map(({ group, count }) => ({ ...group, count }));
       return scope.ask("data.count", {
         ...reading(scope, name, options),
+        ...version,
         where: encodeFilter(name, options.where ?? {}),
       });
     },
@@ -177,6 +195,7 @@ function singleClient(scope: Scope, name: string) {
       if (path !== undefined) noteHeadOf(entry);
       return entry && asked !== options ? onlyChosen(entry, options) : entry;
     },
+    drafts: draftOf(scope, name),
   };
 }
 

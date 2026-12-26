@@ -24,20 +24,22 @@ import { useWords } from "../i18n/words.ts";
 import { searchPeople } from "../lists/filters.ts";
 import { wayOf } from "../lists/way.ts";
 import { MoneyAbout } from "../money/about.tsx";
+import { Notes } from "../notes/notes.tsx";
 import { nameOfPerson } from "../people/data.ts";
-import { saveOver } from "../saving/merge.ts";
 import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
 import { useCollection, type Collection } from "../shell/site.ts";
 import { recordQuery, refreshRecords } from "./data.ts";
 import { useDeleting } from "./delete.ts";
+import { Compared, RecordMark, useModerating } from "./moderation.tsx";
 import { RecordFields } from "./record-fields.tsx";
 import { Related } from "./related.tsx";
 import { RepeatRecord } from "./repeat-record.tsx";
 import { datesIn } from "./repeat.ts";
 import { useSiteActions } from "./site-actions.tsx";
 import { editable, isSetBySite, startsOf, useRecordForm } from "./use-record-form.ts";
+import { useSavedRecord } from "./use-saved-record.ts";
 import { words } from "./words.ts";
 
 /** Leads back to the list as somebody left it. */
@@ -76,33 +78,16 @@ function Record({ collection, opened }: RecordProps) {
   const { name, fields, can } = collection;
   const text = useWords(words);
   const { momentInside } = useFormat();
-  const client = useQueryClient();
   const navigate = useNavigate();
   const [isRepeating, setIsRepeating] = useState(false);
   const isDeleted = record.deletedAt !== null;
   const isOpen = can.change && !isDeleted;
   const title = record.title || text.untitled;
 
-  const form = useRecordForm({
-    fields: editable(fields),
-    saved: record.values,
-    send: async (_, changes) => {
-      const change = { collection: name, id: record.id, values: changes };
-      const isSaved = await saveOver({
-        saved: record.values,
-        changes,
-        version: record.version,
-        send: (version) => api.call("records.change", { ...change, version }),
-        readAgain: async () =>
-          (await client.query({ ...recordQuery(name, record.id), staleTime: 0 })).record,
-      });
-      if (!isSaved) return { problem: text.changedMeanwhile };
-      await refreshRecords(client);
-      return undefined;
-    },
-  });
+  const form = useSavedRecord({ collection, record });
   const site = useSiteActions({ collection, record, titles });
-  const [first, second, ...others] = site.actions;
+  const moderating = useModerating(collection, record, { title, isEdited: form.hasChanges });
+  const [first, second, ...others] = [...moderating.actions, ...site.actions];
   const deleting = useDeleting(collection, record, () =>
     navigate({
       to: "/records/$collection",
@@ -131,6 +116,7 @@ function Record({ collection, opened }: RecordProps) {
       back={backTo(collection)}
       facts={
         <span className="flex flex-wrap gap-x-4">
+          <RecordMark moderation={record.moderation} />
           <span>{text.addedOn(momentInside(record.createdAt))}</span>
           {record.account && (
             <span>
@@ -173,6 +159,7 @@ function Record({ collection, opened }: RecordProps) {
             {text.wasDeletedWhy}
           </Notice>
         )}
+        {!isDeleted && <Compared collection={collection} opened={opened} />}
         {isOpen && (
           <Form form={form}>
             <RecordFields collection={name} fields={editable(fields)} form={form} titles={titles} />
@@ -192,8 +179,10 @@ function Record({ collection, opened }: RecordProps) {
           <MoneyAbout about={{ record: { collection: name, id: record.id } }} />
         </div>
         <Related collection={name} id={record.id} title={title} />
+        <Notes about={{ kind: "entry", collection: name, id: record.id }} />
       </div>
       {site.dialog}
+      {moderating.dialog}
       {isRepeating && (
         <RepeatRecord
           collection={collection}

@@ -11,9 +11,22 @@ const site = defineSite({
   accounts: {
     join: "anyone",
     signInWith: ["email"],
-    fields: { voice: field.text(), letters: field.boolean() },
+    fields: {
+      voice: field.text(),
+      letters: field.boolean(),
+      familyId: field.reference({ to: "families", visitor: "read", optional: true }),
+      teamIds: field.reference({
+        to: "teams",
+        many: true,
+        visitor: "read",
+        optional: true,
+        whenDeleted: "clear",
+      }),
+    },
   },
   data: {
+    families: records({ fields: { name: field.text() } }),
+    teams: records({ fields: { name: field.text() } }),
     songs: content({ fields: { title: field.text() } }),
     absences: records({
       owned: true,
@@ -158,4 +171,34 @@ it("signs visitors in after the clock has moved past the end of a session", asyn
   await jon.run(async () => {
     expect(await site.accounts.current()).toMatchObject({ id: jon.accountId });
   });
+});
+
+it("keeps a family while somebody belongs to it, and lets people leave a team that is gone", async () => {
+  const visitor = await local.visitor();
+  const { families, teams } = site.system.data;
+  const make = () =>
+    Promise.all([
+      families.create({ name: "Okafor" }),
+      teams.create({ name: "Tea" }),
+      teams.create({ name: "Chairs" }),
+    ]);
+  const [family, tea, chairs] = await visitor.run(make);
+  const { accountId } = await local.visitor({
+    email: "ada@choir.example",
+    voice: "alto",
+    familyId: family.id,
+    teamIds: [tea.id, chairs.id],
+  });
+  const id = accountId ?? "";
+
+  await expect(visitor.run(() => families.delete(family.id))).rejects.toMatchObject({
+    code: "in_use",
+  });
+  await visitor.run(() => teams.delete(tea.id));
+  expect(await visitor.run(() => site.system.accounts.get({ id }))).toMatchObject({
+    familyId: family.id,
+    teamIds: [chairs.id],
+  });
+  await visitor.run(() => site.system.accounts.update(id, { familyId: null }));
+  await visitor.run(() => families.delete(family.id));
 });

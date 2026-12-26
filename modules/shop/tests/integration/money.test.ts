@@ -18,9 +18,9 @@ async function openWith(stock: number) {
 async function order(shop: Shop, variant: string, who: string, quantity: number) {
   const buyer = browserOf(shop, who);
   await buyer.add(variant, quantity);
-  const url = await buyer.goToPay(post);
+  const { url, bank } = await buyer.goToPay(post);
   const [row] = await shop.rows("SELECT id, payment_id FROM shop_orders ORDER BY rowid DESC");
-  return { buyer, url, id: String(row?.["id"]), payment: String(row?.["payment_id"]) };
+  return { buyer, url, bank, id: String(row?.["id"]), payment: String(row?.["payment_id"]) };
 }
 const today = (shop: Shop) => new Date(shop.now()).toISOString().slice(0, 10);
 const payInCash = (shop: Shop, payment: string) =>
@@ -51,7 +51,7 @@ it("doesn't pack an order that comes back from the post before anybody has paid 
   const { shop, variant, left } = await openWith(9);
   const { buyer, id, payment } = await order(shop, variant, "asha", 2);
   await payInCash(shop, payment);
-  await shop.staff("orders.send", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, tracking: null });
   await neverCame(shop, payment, "2027-03-13");
   expect(await buyer.order(id)).toMatchObject({ status: "sent" });
   await shop.staff("orders.step_back", { id, from: "sent" });
@@ -138,8 +138,7 @@ it("writes down the disputes of all buyers, also about an order that was deleted
   const { shop, variant } = await openWith(9);
   await shop.bankAnswersRefunds("refused");
   const asha = await order(shop, variant, "asha", 1);
-  const { bank } = await asha.buyer.agree(asha.url);
-  await shop.pay(bank ?? "", { days: 3 });
+  await shop.pay(asha.bank ?? "", { days: 3 });
   await asha.buyer.comeBack(asha.url);
   // Staff cancel it while the money is on its way, and the card takes nothing back.
   await shop.call("payments.refund", {
@@ -167,8 +166,7 @@ it("keeps the things of an order that waits for its money again, also if there a
   const { shop, jumper, variant, left } = await openWith(5);
   const asha = await order(shop, variant, "asha", 3);
   await payInCash(shop, asha.payment);
-  const ben = await order(shop, variant, "ben", 2);
-  await ben.buyer.agree(ben.url);
+  await order(shop, variant, "ben", 2);
   await shop.staff("shop.change_stock", {
     once: "count",
     changes: [{ product: jumper.id, variant, from: 2, to: 0 }],
@@ -181,8 +179,7 @@ it("keeps the things of an order that waits for its money again, also if there a
 
 it("leaves the new cart of a buyer alone while their bank takes its time", async () => {
   const { shop, variant } = await openWith(9);
-  const { buyer, url } = await order(shop, variant, "asha", 2);
-  const { bank } = await buyer.agree(url);
+  const { buyer, url, bank } = await order(shop, variant, "asha", 2);
   await shop.pay(bank ?? "", { days: 3 });
   await buyer.comeBack(url);
   expect((await buyer.cart()).count).toBe(0);
@@ -198,7 +195,7 @@ it("counts a sent order as sold until nobody can pay it any more", async () => {
   const { shop, variant } = await openWith(9);
   const { payment, id } = await order(shop, variant, "asha", 3);
   await payInCash(shop, payment);
-  await shop.staff("orders.send", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, tracking: null });
   const instead = await neverCame(shop, payment);
   const sales = async () => shop.staff("shop.sales", { from: 0, until: shop.now() + day });
   expect(await sales()).toMatchObject({ refunded: pounds(0) });
@@ -211,7 +208,7 @@ it("tells the site when the bill of an order that was sent is paid", async () =>
   const { shop, variant } = await openWith(9);
   const { buyer, payment, id } = await order(shop, variant, "asha", 3);
   await payInCash(shop, payment);
-  await shop.staff("orders.send", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, tracking: null });
   await payInCash(shop, await neverCame(shop, payment));
   await shop.settle();
   expect(shop.events.map(({ name }) => name)).toEqual(["order.paid", "payment.paid"]);

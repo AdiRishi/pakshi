@@ -16,6 +16,10 @@ import { takePush } from "./push.ts";
 const permission = "Artifacts: Edit";
 const branch = "refs/heads/main";
 
+/**
+ * Cloudflare makes the namespace with the first repository, but not again if somebody has deleted one
+ * with this name. It then says "Namespace is not active", and the operator has to make it.
+ */
 const namespacePath = Effect.gen(function* () {
   const { id } = yield* Account;
   const { prefix } = yield* Platform;
@@ -82,6 +86,57 @@ export const deleteSource = Effect.fn("deleteSource")(function* ({ id, name }: P
       answer: Schema.Unknown,
     }),
   );
+});
+
+const Tree = Schema.Struct({
+  truncated: Schema.Boolean,
+  entries: Schema.Array(
+    Schema.Struct({ path: Schema.String, hash: Schema.String, type: Schema.String }),
+  ),
+});
+/** As many as Cloudflare gives at once. A website with more files has a story without its files. */
+const mostFiles = 1000;
+
+/** The hash of each file of a commit, or `null` if there are too many to compare. */
+const readFiles = Effect.fnUntraced(function* ({ id, name }: Project, commit: string) {
+  const { truncated, entries } = yield* call({
+    doing: `look for what has changed in ${name}`,
+    permission,
+    method: "GET",
+    path: at`${yield* namespacePath}/repos/${id}/tree`,
+    query: { ref: commit, recursive: "true", limit: String(mostFiles) },
+    answer: Tree,
+  });
+  if (truncated) return null;
+  return new Map(
+    entries.flatMap(({ path, hash, type }) => (type === "tree" ? [] : [[path, hash] as const])),
+  );
+});
+
+export interface ChangedFile {
+  readonly path: string;
+  readonly change: "added" | "changed" | "deleted";
+}
+
+/** Which files are different in the later of two commits, or why nobody can say. */
+export const findChanges = Effect.fn("findChanges")(function* (
+  project: Project,
+  { before, after }: { readonly before: string; readonly after: string },
+) {
+  const found = yield* orNull(
+    Effect.all([readFiles(project, before), readFiles(project, after)], { concurrency: 2 }),
+  );
+  if (!found) return { files: null, why: "no_source" } as const;
+  const [earlier, later] = found;
+  if (!earlier || !later) return { files: null, why: "too_many" } as const;
+  const files = [...new Set([...earlier.keys(), ...later.keys()])]
+    .toSorted()
+    .flatMap((path): readonly ChangedFile[] => {
+      if (!earlier.has(path)) return [{ path, change: "added" }];
+      if (!later.has(path)) return [{ path, change: "deleted" }];
+      return earlier.get(path) === later.get(path) ? [] : [{ path, change: "changed" }];
+    });
+  return { files, why: null };
 });
 
 /** The IDs of all projects whose source is there. */

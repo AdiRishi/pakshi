@@ -1,5 +1,6 @@
 export type { LeftBehind, UnusedValues } from "./site/left-behind.ts";
 export {
+  sentByVisitors,
   storedName,
   type FieldDefinition,
   type FieldKind,
@@ -98,4 +99,5 @@ export {
   productsCollection,
   shopCollections,
   shopCurrency,
+  variantFacts,
 } from "./site/shop.ts";

@@ -20,7 +20,7 @@ const folder = ".pakshi/runtime";
 
 const uploads = `(cd ${folder} && npx cf deploy --prebuilt)
 or, with Wrangler: npx wrangler deploy --config ${folder}/wrangler/wrangler.jsonc`;
-const withAlchemy = `Add the Worker in ${folder} to alchemy.run.ts, as the guide "Put a site online" shows, and deploy that`;
+const withAlchemy = `Add the Worker in ${folder} to alchemy.run.ts, with the bindings and settings that ${folder}/wrangler/wrangler.jsonc lists, and deploy that`;
 
 /** For a site that its owner deploys with a tool of their own. */
 export const runtime = () =>

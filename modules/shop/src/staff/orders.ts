@@ -19,7 +19,7 @@ import {
   presentAddress,
   stillTheirs,
 } from "../orders/rows.ts";
-import { orderLine, refundedOf } from "./lines.ts";
+import { notedAmong, orderLine, refundedOf } from "./lines.ts";
 import { missingOf } from "./missing.ts";
 import { orderNamed } from "./refuse.ts";
 import { canComeBack } from "./returns.ts";
@@ -54,6 +54,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const lines = (yield* linesOf([id])).get(id) ?? [];
   const refunded = yield* refundedOf([order]);
   const missing = yield* missingOf([id]);
+  const isNoted = yield* notedAmong([id]);
   const pictureOf = yield* picturesOf(order, itemsIn(lines));
   const { isBack, problems } = yield* refundsOf(order.payment_id ?? "");
   const returns = yield* sql<ReturnRow>`SELECT things, amount, at, by FROM shop_returns
@@ -61,7 +62,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
   const money = (minorUnits: number) => wireMoney(minorUnits, order.currency);
   const { discount, delivery, tax } = costOf(lines);
   return {
-    ...orderLine(order, lines, refunded(order), missing),
+    ...orderLine(order, lines, refunded(order), missing, isNoted(id)),
     language: order.language,
     phone: order.phone,
     address: presentAddress(order.address, order.name, (yield* staffReader).locale),
@@ -87,6 +88,7 @@ export const showOrder = Effect.fn("orders.get")(function* ({
     tax: tax === null ? null : money(tax),
     paidAt: order.paid_at,
     payUntil: order.status === "placed" ? order.pay_until : null,
+    tracking: order.tracking,
     trackingUrl: order.tracking_url,
     toldAt: order.told_at,
     readyAt: order.collects ? order.packed_at : null,

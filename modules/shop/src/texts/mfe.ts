@@ -4,13 +4,14 @@ import type { en } from "./en.ts";
 
 export const mfe = translation<typeof en>()({
   notEnough: "Pena ase stok ankor pou enn zafer dan komann-la.",
-  title: "Livrezon",
+  title: "Fini ou komann",
   lead: "Kot bizin avoy ou komann?",
   yourOrder: "Ou komann",
   order: "Komann {number}",
   withCode: "{thing} (avek {code})",
   discount: "Rabe {code}",
-  beforeDelivery: "Avan livrezon",
+  forDelivery: "Livrezon",
+  total: "Total",
   email: "Ladres imel",
   emailHelp: "Pou ou resi, ek pou dir ou kan ou komann finn ale ouswa finn pare.",
   emailWrong: "Ekrir enn ladres imel, kouma asha@example.com.",
@@ -23,10 +24,11 @@ export const mfe = translation<typeof en>()({
   free: "gratis",
   address: "Ladres",
   addressOnly: "Zis si nou livre li.",
-  choose: "Swazir enn parmi sa bann-la.",
   none: "Pou lemoman nou pa livre dan sa pei-la: {country}. Swazir enn lot pei, ouswa ekrir nou.",
-  goOn: "Kontigne pou peye",
-  goOnWhy: "Ou pou trouv montan total avan ou peye.",
+  pay: "Pey {amount}",
+  placeOrder: "Pas komann-la",
+  totalNow:
+    "Avek {delivery}, ou komann fer {amount} antou. Pez bouton-la ankor enn fwa, silvouple.",
   back: "Retourn dan ou panie",
   changed:
     "Enn zafer dan ou komann finn sanze depi ki ou finn ouver sa paz-la. Get li ankor enn fwa, silvouple.",
@@ -62,5 +64,6 @@ export const mfe = translation<typeof en>()({
   "mail.readyHeading": "Ou komann finn pare",
   "mail.to": "Ladres livrezon",
   "mail.at": "Vinn pran li isi",
+  "mail.tracking": "Nimero swivi",
   "mail.track": "Get kot li ete",
 });

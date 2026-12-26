@@ -24,6 +24,7 @@ const systemNames = (definition: CollectionDefinition) =>
     ? [
         "id",
         "publishedAt",
+        "updatedAt",
         "language",
         "languages",
         ...(definition.path === undefined ? [] : ["url", "seo"]),
@@ -35,6 +36,7 @@ const systemNames = (definition: CollectionDefinition) =>
         "updatedAt",
         ...(definition.owned ? ["accountId"] : []),
         ...(definition.made === "records" ? ["paymentId"] : []),
+        ...(definition.moderated ? ["moderation"] : []),
       ];
 
 /** Reads `select`. Without it, an entry comes with everything. */

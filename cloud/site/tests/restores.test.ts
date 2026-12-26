@@ -1,8 +1,11 @@
 import { commitMessageOf } from "@repo/cloud-contract";
 import { expect, it, onTestFinished, vi } from "vitest";
 
+import { findDifferences, writeDownAll } from "../src/installation/reconcile";
+import { tellLeads } from "../src/installation/restores";
+import { addFromCloudflare } from "../src/installation/write-down";
 import { site } from "../src/site";
-import { type Invited, invite, local } from "./cloud";
+import { invite, type Invited, local, openInstallation } from "./cloud";
 
 // This site is brought back from a backup, and projects have changed since.
 
@@ -12,7 +15,7 @@ type Record = NonNullable<Awaited<ReturnType<Invited["record"]>>>;
 const goBackTo = (
   { visitor, projectId }: Invited,
   { wantedBuildId, wantedRuntime, liveBuildId, liveRuntime, newestRelease, dataGoesAt }: Record,
-  changes: Partial<Pick<Record, "run" | "progressAt" | "dataGoesAt" | "suspended">> = {},
+  changes: Partial<Pick<Record, "run" | "progressAt" | "dataGoesAt" | "takenOffline">> = {},
 ) =>
   visitor.run(() =>
     site.system.data.projects.update(projectId, {
@@ -22,7 +25,7 @@ const goBackTo = (
       liveRuntime,
       newestRelease,
       dataGoesAt,
-      suspended: false,
+      takenOffline: false,
       ...changes,
     }),
   );
@@ -53,7 +56,7 @@ it("follows no run of an old record, and lets people deploy once it is up to dat
     reason: expect.stringContaining("brought back from a backup"),
   });
 
-  await local.press("projects", "write-down", freya.projectId);
+  await freya.keepLive();
   expect(await freya.status()).toMatchObject({ live: { release: 2 }, working: null });
   await freya.deploy("one");
   expect(await freya.page()).toBe("one");
@@ -63,7 +66,7 @@ it("deletes no project that was brought back, also if it is offline now", async 
   const [umar, tariq] = [await invite("umar"), await invite("tariq")];
   await umar.deploy("one");
   await tariq.deploy("one");
-  await local.press("projects", "suspend", tariq.projectId);
+  await tariq.takeOffline();
   // Both were deleted at the time of the backup, and came back later.
   const dataGoesAt = new Date(Date.now() - 60_000);
   for (const person of [umar, tariq])
@@ -73,15 +76,16 @@ it("deletes no project that was brought back, also if it is offline now", async 
   for (const person of [umar, tariq])
     expect(await person.record()).toMatchObject({ run: null, trouble: expect.any(String) });
 
-  await local.press("projects", "write-down", umar.projectId);
-  await local.press("projects", "write-down", tariq.projectId);
-  expect(await umar.record()).toMatchObject({ dataGoesAt: null, suspended: false });
-  expect(await tariq.record()).toMatchObject({ dataGoesAt: null, suspended: true });
-  await local.press("projects", "bring-back", tariq.projectId);
+  await umar.keepLive();
+  await tariq.keepLive();
+  expect(await umar.record()).toMatchObject({ dataGoesAt: null, takenOffline: false });
+  expect(await tariq.record()).toMatchObject({ dataGoesAt: null, takenOffline: true });
+  await tariq.bringBack();
   expect(await tariq.page()).toBe("one");
 });
 
 it("notices a restore, and helps with what came after the backup", async () => {
+  const { visitor: ada, by } = await openInstallation();
   const [wanda, vikram, ursula] = await Promise.all(["wanda", "vikram", "ursula"].map(invite));
   if (!wanda || !vikram || !ursula) throw new Error("Somebody is missing.");
   await wanda.deploy("one");
@@ -106,32 +110,30 @@ it("notices a restore, and helps with what came after the backup", async () => {
   expect(restore).toMatchObject({ from: new Date("2026-12-01T09:00Z"), toldAt: null });
   expect((await vikram.record())?.trouble).toEqual(expect.any(String));
   expect((await ursula.record())?.trouble).toBeNull();
-  const rows = await local.report("cloudflare");
-  expect(rows.filter((row) => row["projectId"] === projectId)).toEqual([
+  const found = await ada.run(findDifferences);
+  expect(found.filter((one) => one.kind === "unknown" && one.projectId === projectId)).toEqual([
     {
-      what: "No project has it",
-      things: expect.stringMatching(/site wanda-site, .*online mark wanda-site/u),
-      project: "wanda-site",
+      kind: "unknown",
+      name: "wanda-site",
       projectId,
+      things: expect.arrayContaining(["site wanda-site", "online mark wanda-site"]),
     },
   ]);
-  expect(rows).toContainEqual(
-    expect.objectContaining({ project: "vikram-site", things: "Visitors get release 2" }),
+  expect(found).toContainEqual(
+    expect.objectContaining({ kind: "behind", name: "vikram-site", release: 2 }),
   );
 
-  const id = restore?.id ?? "";
-  await local.press("restores", "write-down-all", id);
+  const actor = await by();
+  await ada.run(() => writeDownAll(actor));
   expect(await vikram.status()).toMatchObject({ live: { release: 2 } });
-  await local.press("teams", "take-from-cloudflare", wanda.teamId, {
-    name: "wanda-site",
-    id: projectId,
-  });
+  await ada.run(() =>
+    addFromCloudflare(actor, wanda.teamId, { name: "wanda-site", id: projectId }),
+  );
   expect(await wanda.status()).toMatchObject({ live: { release: 1 } });
   await wanda.deploy("two");
   expect(await wanda.page()).toBe("two");
 
-  await local.press("restores", "tell-leads", id);
-  await local.press("restores", "tell-leads", id).catch(() => {});
+  for (const _ of [1, 2]) await ada.run(async () => restore && tellLeads(restore));
   const told = (await local.emails()).filter(
     ({ to, subject }) => to === "wanda@example.com" && subject.startsWith("Look at your people"),
   );
@@ -199,7 +201,7 @@ it("ends the previews and offers that an old record has wrong, and finds the sou
         : null;
     return result ? Response.json({ success: true, errors: [], result }) : works(input, init);
   });
-  await local.press("projects", "write-down", projectId);
+  await hugo.keepLive();
   expect(await ask((cloud) => cloud.source.find({ params, payload: { release: null } }))).toEqual({
     release: 2,
     isLive: true,

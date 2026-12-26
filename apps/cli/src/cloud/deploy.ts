@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 import { confirmLeftBehind } from "../confirm.ts";
 import { describeDeployed, describeSteps } from "../describe-deployment.ts";
 import type { Answer } from "../output.ts";
+import { isSpreading } from "../spreading.ts";
 import { describeMissingKeys } from "./missing-keys.ts";
 import type { CloudProject } from "./site.ts";
 import { saveSource } from "./source/save.ts";
@@ -109,7 +110,7 @@ function describeSource(
       ],
     };
   const texts = [
-    `The source is on Pakshi Cloud for every developer of ${name}. On another computer, \`npx @pakshi/cli pull ${name}\` gets it. These stay on this computer: ${whatStaysHere}, and what \`.gitignore\` names. The list is also in node_modules/pakshi/docs/deploy.md.`,
+    `The source is on Pakshi Cloud for every developer of ${name}. On another computer, \`npx @pakshi/cli pull ${name}\` gets it. These stay on this computer: ${whatStaysHere}, and what \`.gitignore\` names.`,
   ];
   return { short: "Its source is saved.", texts: isFirst ? texts : [] };
 }
@@ -141,7 +142,12 @@ export const deployOnCloud = Effect.fnUntraced(function* <E, R>(
   const { address, changed } = data;
   const text = describeDeployed({ name, release, address, changed, seconds });
   return {
-    text: [`${text} ${short}`, ...texts, ...about].join("\n\n"),
+    text: [
+      // Before the first release, Pakshi Cloud waits until the site is there everywhere.
+      `${text} ${changed && before.live !== null ? `${isSpreading} ` : ""}${short}`,
+      ...texts,
+      ...about,
+    ].join("\n\n"),
     data: { ...data, seconds, commit, sourceProblem: source.problem },
   } satisfies Answer;
 });

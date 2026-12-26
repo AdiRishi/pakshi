@@ -2,9 +2,9 @@ import { NoProject } from "@repo/cloud-contract";
 import { expect, it } from "vitest";
 
 import { addKey } from "../src/command/keys";
+import { takeSite } from "../src/pages/site";
 import { changeRole, listMembers } from "../src/people/members";
 import { openTeamFor } from "../src/people/people";
-import { take } from "../src/projects/transfer-pages";
 import { site } from "../src/site";
 import { commandOf, invite, type Invited, local } from "./cloud";
 
@@ -13,7 +13,7 @@ const moveTo = ({ ask, params }: Invited, name: string) =>
 const status = ({ ask }: Pick<Invited, "ask">, { params }: Invited) =>
   ask((cloud) => cloud.project.status({ params }));
 const accept = ({ visitor }: Invited, { params }: Invited, team: string) =>
-  visitor.run(() => take({ name: params.project, team }));
+  visitor.run(() => takeSite({ name: params.project, team }));
 
 it("waits for a lead of the other team, and leaves nobody of the earlier one in it", async () => {
   const [carl, emma, ben] = [await invite("carl"), await invite("emma"), await invite("ben")];

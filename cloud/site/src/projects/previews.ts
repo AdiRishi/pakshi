@@ -2,13 +2,14 @@ import { Refused } from "@repo/cloud-contract";
 import { type RecordOf, refused } from "pakshi";
 
 import { noted } from "../deeds/note";
-import { refuseVersion } from "../operator/runtimes";
+import { refuseVersion } from "../installation/runtimes";
 import { onlyWith, type Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
-import { findBuild, openToChange, type Project } from "./projects";
+import { type BuildTaken, findBuild, openToChange, type Project } from "./projects";
 
-const week = 7 * 24 * 60 * 60 * 1000;
+/** So long a preview stays, and the data of a deleted project. */
+export const week = 7 * 24 * 60 * 60 * 1000;
 
 const none = { previewAddress: null, previewBuildId: null } as const;
 /**
@@ -52,19 +53,22 @@ const isEnded = () =>
   new Refused({ reason: "While this preview was made, somebody ended it. Try again." });
 
 /** Shows a build that `offerBuild` has taken, in place of the preview that the project has. */
-export const putPreview = async (project: Asked, hash: string) =>
-  noted(project, { what: "preview.made" }, () => makePreview(project, hash));
+export const putPreview = async (project: Asked, taken: BuildTaken) =>
+  noted(project, { what: "preview.made" }, () => makePreview(project, taken));
 
-async function makePreview(project: Asked, hash: string) {
+async function makePreview(project: Asked, { build: hash, commit }: BuildTaken) {
   await openToChange(project);
   await limitTo(6, "preview", project.id);
-  const { id: previewBuildId } = await findBuild(project, hash);
+  const { id: previewBuildId, commit: known } = await findBuild(project, hash);
+  // It keeps its first one, as for a deployment.
+  if (commit !== undefined && known === null)
+    await site.system.data.builds.update(previewBuildId, { commit });
   const until = new Date(site.now().getTime() + week);
   const { address, problem } = foundIn(
     await openPlatform().putPreview(project, hash, {
       // The time comes first, so that the job ends the preview also if this stops halfway.
       async claim() {
-        const isOnline = { suspended: false, dataGoesAt: null };
+        const isOnline = { takenOffline: false, dataGoesAt: null };
         try {
           await site.system.batch((data) => {
             onlyWith(data, project.right);
@@ -85,6 +89,19 @@ async function makePreview(project: Asked, hash: string) {
   if ((await site.system.data.projects.get({ id: project.id }))?.previewAddress !== address)
     throw isEnded();
   return { address, until, problem };
+}
+
+/** The saved values that visitors' version has, and this build of a preview doesn't use. */
+export async function leftBehindByPreview(project: Project, hash: string) {
+  await limitTo(20, "plan of a preview", project.id, "minute");
+  const { leftBehind } = foundIn(await openPlatform().findLeftBehind(project, hash));
+  if (!leftBehind) return { values: [], remarks: [], keptUntil: site.now(), isKnown: false };
+  return {
+    isKnown: true,
+    values: leftBehind.values.map(({ place, entries }) => ({ place, entries })),
+    remarks: leftBehind.remarks,
+    keptUntil: new Date(leftBehind.keptUntil),
+  };
 }
 
 /** Nobody finds the preview any more. Also for a project that has none. */

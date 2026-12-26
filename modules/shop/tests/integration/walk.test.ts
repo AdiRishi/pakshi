@@ -80,9 +80,10 @@ async function walk(seed: number) {
     pay: async () => {
       const buyer = pick(buyers);
       if ((await buyer?.cart())?.count === 0) await buyer?.add(variant);
-      const url = await buyer?.goToPay({ delivery: pick(["post", "post", "collect"]) ?? "post" });
-      const { bank = null } = url === undefined ? {} : ((await buyer?.agree(url)) ?? {});
-      if (bank === null || url === undefined) return;
+      const delivery = pick(["post", "post", "collect"]) ?? "post";
+      const paying = await buyer?.goToPay({ delivery });
+      if (!paying?.bank) return;
+      const { bank, url } = paying;
       if (next() < 0.2) return;
       const how = pick([{}, {}, { days: 3 }, { days: 3 }, { days: 2, bounces: true }]);
       if (next() < 0.7) await shop.pay(bank, how);
@@ -125,7 +126,7 @@ async function walk(seed: number) {
             id,
           );
           if (order?.["fulfilment_state"] !== "sent")
-            await shop.staff("orders.send", { id, trackingUrl: null });
+            await shop.staff("orders.send", { id, tracking: null });
           const { instead } = await neverCame(String(order?.["payment_id"]), "owed");
           const bill = { payment: instead ?? "", cancels: false };
           await shop.staff("money.take_bill_back", bill);
@@ -145,7 +146,7 @@ async function walk(seed: number) {
       counted += to - from;
     },
     send: () =>
-      withOrder("collects = 0", (id) => shop.staff("orders.send", { id, trackingUrl: null })),
+      withOrder("collects = 0", (id) => shop.staff("orders.send", { id, tracking: null })),
     ready: () => withOrder("collects = 1", (id) => shop.staff("orders.ready", { id })),
     collected: () => withOrder("collects = 1", (id) => shop.staff("orders.collected", { id })),
     stepBack: () =>

@@ -142,6 +142,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
         id,
         require: Effect.die(new Error("Nothing in a shop needs an account.")),
         query: Effect.map(id, (one) => sql<object>`SELECT ${one}`),
+        chosenIn: () => Effect.succeed(null),
       }).pipe(
         Context.add(Accounts, {
           describe,
@@ -271,7 +272,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     changeAddress: (account: string, before: string, now: string) =>
       during(tell(accounts, "readdressed", { account, before, now, proven: before })),
     /** Somebody deletes their account. */
-    erase: (account: string) => during(tell(accounts, "erased", { account })),
+    erase: (account: string) => during(tell(accounts, "erased", { account, addresses: [] })),
     rows,
     /** Publishes a product as staff do, or changes one. A variant without an ID is new. */
     async publishProduct(

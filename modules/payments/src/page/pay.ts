@@ -2,7 +2,16 @@ import { Accounts } from "@repo/accounts";
 import { isEmailAddress } from "@repo/definition/values";
 import { signInPage } from "@repo/definition/wire";
 import { Call } from "@repo/module/runtime";
-import { goOn, html, leave, type NewCookie, show, type Visit, textIn } from "@repo/pages";
+import {
+  goOn,
+  html,
+  inLanguage,
+  leave,
+  type NewCookie,
+  show,
+  type Visit,
+  textIn,
+} from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -20,9 +29,9 @@ import { currentPerson } from "../starting/people.ts";
 import { saleOf } from "../starting/sale.ts";
 import { confirm, isNoLongerKept } from "./confirm.ts";
 import { showEntrance } from "./entrance.ts";
-import { cameFrom, languageOf, message, toReturn, writingFor } from "./look.ts";
+import { cameFrom, message, readerIn, toReturn, writingFor } from "./look.ts";
 import { showOffer, type Tried } from "./offer-page.ts";
-import { needsOwner, offerFor } from "./offer.ts";
+import { needsOwner, offerFor, textOf } from "./offer.ts";
 import { missingOf, readTyped } from "./place.ts";
 
 const minute = 60_000;
@@ -39,7 +48,10 @@ const findPayment = Effect.fnUntraced(function* (visit: Visit) {
 /** With the page in the language of what is paid. */
 const openPage = Effect.fnUntraced(function* (asked: Visit) {
   const payment = yield* findPayment(asked);
-  return { payment, visit: { ...asked, language: yield* languageOf(payment, asked.language) } };
+  // Nobody knew what the buyer reads, so their browser says it.
+  if (!payment || payment.followsBrowser) return { payment, visit: asked };
+  const language = yield* readerIn(payment.language, asked.language);
+  return { payment, visit: { ...asked, language } };
 });
 
 const nowhere = Effect.fnUntraced(function* (visit: Visit) {
@@ -80,7 +92,7 @@ const signInFor = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const own = visit.framed ? undefined : pages.signIn;
   const url = new URL(own ?? signInPage, visit.url);
   url.searchParams.set("returnTo", yield* payUrl(payment));
-  return url.href;
+  return (yield* inLanguage(url, visit.language.tag)).href;
 });
 
 /** Only one account can go on. Somebody who is in with another one learns that, and nothing more. */
@@ -257,6 +269,50 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
       </p>`;
       return yield* message(visit, say("gone"), say("goneWhy"), { more });
     }
+  }
+});
+
+/**
+ * Leads the buyer of an order straight to the provider. They have agreed to the amount on the page of
+ * the shop, which says `trouble` if nobody can pay now.
+ */
+export const payAtOnce = Effect.fnUntraced(function* (
+  visit: Visit,
+  { id, amount }: { readonly id: string; readonly amount: number },
+) {
+  const { say } = yield* writingFor(visit);
+  const payment = yield* (yield* Books).payments.one(id);
+  if (!payment) return yield* Effect.die(new Error(`There is no payment ${id}.`));
+  if (payment.state !== "open") return { page: yield* backTo(visit, payment) };
+  const buyer = yield* asBuyer(visit, payment);
+  if (buyer.page) return { page: buyer.page };
+  const at = yield* Clock.currentTimeMillis;
+  const shown = yield* offerFor(buyer.payment, at, buyer.payer);
+  // The same buyer can have changed the order in another tab.
+  if (shown.kind !== "offer" || shown.offer.due !== amount) return { trouble: say("changed") };
+  const { payer, cookies } = buyer;
+  const seen = textOf(shown.offer);
+  const confirmed = yield* confirm(buyer.payment, { at, seen, payer, beside: null });
+  switch (confirmed.next) {
+    case "provider":
+      return {
+        page: yield* showEntrance(
+          visit,
+          `/pakshi/pay/${payment.secret}`,
+          confirmed.entrance,
+          cookies,
+        ),
+      };
+    case "wait":
+      return { page: yield* goOn(visit, `/pakshi/pay/${payment.secret}/back`, cookies) };
+    case "too_often":
+      return { trouble: say("tooOften") };
+    case "try_later":
+      return { trouble: say("tryLater") };
+    case "look_again":
+    case "missing":
+    case "gone":
+      return { trouble: say("changed") };
   }
 });
 

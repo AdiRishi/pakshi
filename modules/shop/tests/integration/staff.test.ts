@@ -91,10 +91,10 @@ it("copies a product as a draft whose variants have a stock of their own", async
 it("lets staff correct what they sent, and send it again", async () => {
   const { shop, jumper, asha, id, subjects } = await sellOne();
   const toSend = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"])?.toSend;
-  await shop.staff("orders.send", { id, trackingUrl: "https://post.example/WRONG" });
+  await shop.staff("orders.send", { id, tracking: "https://post.example/WRONG" });
   await shop.staff("orders.correct_tracking", {
     id,
-    trackingUrl: "https://post.example/AB1",
+    tracking: "https://post.example/AB1",
     tellBuyer: true,
   });
   expect((await subjects()).slice(1)).toEqual([
@@ -113,9 +113,9 @@ it("lets staff correct what they sent, and send it again", async () => {
     toldAt: expect.any(Number),
   });
   await expect(
-    shop.staff("orders.correct_tracking", { id, trackingUrl: null, tellBuyer: true }),
+    shop.staff("orders.correct_tracking", { id, tracking: null, tellBuyer: true }),
   ).rejects.toMatchObject({ code: "condition" });
-  await shop.staff("orders.send", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, tracking: null });
   expect(await subjects()).toHaveLength(4);
 });
 
@@ -129,7 +129,7 @@ it("writes to the new address of a buyer who changed theirs, and staff find the 
   const search = "asha@work.example";
   const { items } = await shop.staff("orders.list", { show: "all", search, cursor: null });
   expect(items).toMatchObject([{ id, buyer: { email: "asha@work.example" } }]);
-  await shop.staff("orders.send", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, tracking: null });
   expect((await subjects()).at(-1)).toBe("asha@work.example: Your order 1001 is on its way");
 });
 
@@ -165,7 +165,7 @@ it("corrects the buyer and the address until an order is sent", async () => {
     address: { line1: "2 Mill Street" },
   });
 
-  await shop.staff("orders.send", { id, trackingUrl: null });
+  await shop.staff("orders.send", { id, tracking: null });
   await expect(shop.staff("orders.change_buyer", right)).rejects.toMatchObject({
     code: "condition",
   });
@@ -179,8 +179,7 @@ it("shows staff whose money is on its way, and how many orders there are", async
   const { shop, jumper } = await sellOne();
   const ben = browserOf(shop, "ben");
   await ben.add(jumper.ids["S"] ?? "", 2);
-  const paying = await ben.goToPay({ ...post, name: "Ben Hale" });
-  const { bank } = await ben.agree(paying);
+  const { url: paying, bank } = await ben.goToPay({ ...post, name: "Ben Hale" });
   await shop.pay(bank ?? "", { days: 3 });
   await ben.comeBack(paying);
   // Cara leaves at the payment, so she has no number.
@@ -206,8 +205,7 @@ it("cancels an order whose money is still on its way, and gives it back when it 
   const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
   const asha = browserOf(shop, "asha");
   await asha.add(jumper.ids["S"] ?? "");
-  const url = await asha.goToPay(post);
-  const { bank } = await asha.agree(url);
+  const { url, bank } = await asha.goToPay(post);
   await shop.pay(bank ?? "", { days: 3 });
   await asha.comeBack(url);
   const [row] = await shop.rows("SELECT id FROM shop_orders");
@@ -257,6 +255,17 @@ it("has the order with the typed number first, and finds no phone by letters", a
   expect(await find("anna.br")).toEqual(["1002"]);
 });
 
+it("tells the buyer the number that somebody scanned, and refuses half a link", async () => {
+  const { shop, asha, id } = await sellOne();
+  await expect(shop.staff("orders.send", { id, tracking: "post.example/AB1" })).rejects.toThrow(
+    "paste the whole link",
+  );
+  await shop.staff("orders.send", { id, tracking: " AB 123 456 GB " });
+  await shop.settle();
+  expect(shop.emails.at(-1)?.text).toContain("AB 123 456 GB");
+  expect(await asha.order(id)).toMatchObject({ tracking: "AB 123 456 GB", trackingUrl: null });
+});
+
 it("counts on the first page what the views show, and says why an order can't be sent", async () => {
   const { shop, asha, jumper } = await sellOne();
   await asha.add(jumper.ids["S"] ?? "");
@@ -265,7 +274,7 @@ it("counts on the first page what the views show, and says why an order can't be
     { title: "Orders to send", count: 1 },
     { title: "Orders to collect", count: 1 },
   ]);
-  await expect(shop.staff("orders.send", { id, trackingUrl: null })).rejects.toThrow(
+  await expect(shop.staff("orders.send", { id, tracking: null })).rejects.toThrow(
     "The buyer collects this order",
   );
 });
@@ -309,14 +318,14 @@ it("narrows and counts the orders, and shows no amounts to somebody who packs", 
 it("writes to the buyer half a minute after a step that somebody can still take back", async () => {
   const { shop, id, subjects } = await sellOne();
   const before = (await subjects()).length;
-  await shop.staff("orders.send", { id, trackingUrl: null, canTakeBack: true });
+  await shop.staff("orders.send", { id, tracking: null, canTakeBack: true });
   await shop.advance(10_000);
   await shop.staff("orders.step_back", { id, from: "sent" });
   await shop.advance(60_000);
   expect(await subjects()).toHaveLength(before);
   expect(await shop.staff("orders.get", { order: id })).toMatchObject({ toldAt: null });
 
-  await shop.staff("orders.send", { id, trackingUrl: null, canTakeBack: true });
+  await shop.staff("orders.send", { id, tracking: null, canTakeBack: true });
   await shop.advance(60_000);
   expect((await subjects()).slice(before)).toEqual([
     "asha@home.example: Your order 1001 is on its way",

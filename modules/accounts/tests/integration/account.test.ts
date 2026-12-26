@@ -296,6 +296,26 @@ it("never reads a value as another kind, and finds it again when its field comes
   });
 });
 
+it("asks everybody for the name that a site requires, and nobody can take it away again", async () => {
+  const site = await openSite({ accounts: { required: ["name"] } });
+  const browser = site.browser();
+  const details = await signIn(site, browser, asha, "/courses");
+  const empty = await browser.submit(details, "/pakshi/sign-in/details", { "field.name": " " });
+  expect(empty.status).toBe(422);
+  expect(await site.ask("accounts.get", { by: { email: asha } })).toEqual({ ok: null });
+  await browser.submit(empty, "/pakshi/sign-in/details", { "field.name": "Asha" });
+  const whoIsIn = () => site.ask("accounts.current", {}, { visitor: visitorOf(browser) });
+  expect(await whoIsIn()).toMatchObject({ ok: { name: "Asha" } });
+
+  const page = await browser.open(accountPage);
+  expect((await browser.submit(page, accountPage, { name: "" })).status).toBe(422);
+  expect(await whoIsIn()).toMatchObject({ ok: { name: "Asha" } });
+
+  expect(await site.deploy({ required: ["name", "phone"] })).toBe(
+    'accounts.phone is required, but 1 account has no value for it. Fill it in under People in Studio first, or take "phone" out of accounts.required.',
+  );
+});
+
 it("refuses a release that needs something that accounts don't have", async () => {
   const site = await openSite();
   const { id } = accountIn(
