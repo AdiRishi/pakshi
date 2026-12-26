@@ -8,9 +8,11 @@ import {
 } from "@repo/definition/hosting";
 import { newSecret } from "@repo/definition/values";
 import {
+  convertV4MiniflareOptions,
   Miniflare,
   Response as WorkerResponse,
-  type MiniflareWorkerConfig,
+  type LegacyWorkerOptions,
+  type V4ServiceDesignator,
   type Request as WorkerRequest,
 } from "miniflare";
 
@@ -74,13 +76,6 @@ async function toWorker(response: Response) {
   return new WorkerResponse(await response.arrayBuffer(), { status, headers: [...headers] });
 }
 
-const text = (value: string) => ({ type: "text" as const, value });
-const script = (contents: string) => ({ type: "esm" as const, contents });
-const oneFile = (contents: string) => ({
-  mainModule: "worker.js",
-  modules: { "worker.js": script(contents) },
-});
-
 /** Lets the site in, and says to it which requests are from this Runtime. */
 const doorCode = `
 export default {
@@ -92,17 +87,43 @@ export default {
 };
 `;
 
-/** What a Runtime on this computer has as text, here and in the tests of a site. */
-export const simulatedTexts = {
-  PAKSHI_VERSION: "local",
-  SIMULATED: "true",
-};
-export const nothingLeaves = () =>
-  new WorkerResponse("Nothing leaves this computer.", { status: 403 });
+/** The test Worker leaves its keys in the same bucket as the Runtime. */
+export const r2Buckets = { FILES: "files" };
+
+/** Vitest takes Miniflare's v4 options and converts them as we do in development. */
+export function simulatedRuntime(
+  options: Pick<Options, "worker" | "added" | "address"> & {
+    readonly name: string;
+    readonly studioAddress: string;
+    readonly site: V4ServiceDesignator;
+    readonly assets?: string;
+  },
+): LegacyWorkerOptions {
+  const { name, worker, added = noAddedModules, address, studioAddress, site, assets } = options;
+  return {
+    name,
+    ...workerCompatibility,
+    modules: [
+      { type: "ESModule", path: "worker.js", contents: worker },
+      { type: "ESModule", path: addedModulesFile, contents: added },
+    ],
+    r2Buckets,
+    durableObjects: { OBJECT: { className: "SiteObject", useSQLite: true } },
+    images: { binding: "IMAGES" },
+    bindings: {
+      PAKSHI_VERSION: "local",
+      SIMULATED: "true",
+      SITE_ADDRESS: address,
+      STUDIO_ADDRESS: studioAddress,
+    },
+    serviceBindings: { SITE: site, ...(assets !== undefined && { ASSETS: assets }) },
+    outboundService: () => new WorkerResponse("Nothing leaves this computer.", { status: 403 }),
+  };
+}
 
 /** Runs Pakshi's Runtime on this computer. It simulates payments and emails, and nothing leaves. */
 export async function startLocalRuntime(options: Options): Promise<LocalRuntime> {
-  const { worker, added = noAddedModules, studioFiles, storage, address, sharedAs } = options;
+  const { studioFiles, storage, address, sharedAs, site } = options;
   // Miniflare could choose one itself, but emails to staff have links to Studio in them.
   const port = await freePort(options.port);
   const url = `http://127.0.0.1:${port}/`;
@@ -111,37 +132,50 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   const name = `${door}-runtime`;
   const studio = `${door}-studio`;
   const proof = { [localProofHeader]: newSecret() };
-  const { site } = options;
   const siteBinding =
     typeof site === "function"
-      ? {
-          type: "fetcher" as const,
-          handler: async (request: WorkerRequest) =>
-            toWorker(await site(await fromWorker(request), proof)),
-        }
-      : { type: "worker" as const, worker: site.worker, props: fromPakshi };
+      ? async (request: WorkerRequest) => toWorker(await site(await fromWorker(request), proof))
+      : { name: site.worker, props: fromPakshi };
   const asker = `${door}-asker`;
-  const runtime: MiniflareWorkerConfig = {
-    name,
-    ...workerCompatibility,
-    manifest: {
-      mainModule: "worker.js",
-      modules: { "worker.js": script(worker), [addedModulesFile]: script(added) },
-    },
-    exports: { SiteObject: { type: "durable-object", storage: "sqlite" } },
-    env: {
-      OBJECT: { type: "durable-object", worker: name, exportName: "SiteObject" },
-      FILES: { type: "r2", name: "files" },
-      IMAGES: { type: "images" },
-      SITE: siteBinding,
-      SITE_ADDRESS: text(address),
-      STUDIO_ADDRESS: text(url),
-      ...Object.fromEntries(
-        Object.entries(simulatedTexts).map(([name, value]) => [name, text(value)]),
-      ),
-      ...(studioFiles !== undefined && { ASSETS: { type: "worker" as const, worker: studio } }),
-    },
-  };
+  const { workers } = convertV4MiniflareOptions({
+    workers: [
+      simulatedRuntime({
+        ...options,
+        name,
+        studioAddress: url,
+        site: siteBinding,
+        ...(studioFiles !== undefined && { assets: studio }),
+      }),
+      {
+        name: door,
+        ...workerCompatibility,
+        modules: true,
+        script: doorCode,
+        serviceBindings: { PAKSHI: { name, props: { door: "site" } } },
+        bindings: { PROOF: proof[localProofHeader] },
+      },
+      {
+        name: asker,
+        ...workerCompatibility,
+        modules: true,
+        script: "export default { fetch: (request, env) => env.SITE.fetch(request) }",
+        serviceBindings: { SITE: siteBinding },
+      },
+    ],
+  });
+  // Miniflare drops the `props` of a binding to a Worker with assets.
+  if (studioFiles !== undefined)
+    workers.push({
+      config: {
+        name: studio,
+        ...workerCompatibility,
+        manifest: {
+          mainModule: "worker.js",
+          modules: { "worker.js": { type: "esm", contents: "export default {}" } },
+        },
+        assets: { directory: studioFiles, hasUserWorker: false },
+      },
+    });
   const miniflare = new Miniflare({
     host: "127.0.0.1",
     port,
@@ -151,45 +185,7 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     // Otherwise Miniflare refuses the forms of a site that isn't on localhost, as in tests.
     unsafeCdnCgiAllowedHosts: [new URL(address).hostname],
     ...(storage && { resourcePersistencePath: storage }),
-    workers: [
-      {
-        config: runtime,
-        dev: { outboundService: { type: "fetcher", handler: nothingLeaves } },
-      },
-      {
-        config: {
-          name: door,
-          ...workerCompatibility,
-          manifest: oneFile(doorCode),
-          env: {
-            PAKSHI: { type: "worker", worker: name, props: { door: "site" } },
-            PROOF: text(proof[localProofHeader]),
-          },
-        },
-      },
-      {
-        config: {
-          name: asker,
-          ...workerCompatibility,
-          manifest: oneFile("export default { fetch: (request, env) => env.SITE.fetch(request) }"),
-          env: { SITE: siteBinding },
-        },
-      },
-      // Miniflare drops the `props` of a binding to a Worker that has files, as the Runtime has them
-      // on Cloudflare. So these are in a Worker of their own.
-      ...(studioFiles === undefined
-        ? []
-        : [
-            {
-              config: {
-                name: studio,
-                ...workerCompatibility,
-                manifest: oneFile("export default {}"),
-                assets: { directory: studioFiles, hasUserWorker: false },
-              },
-            },
-          ]),
-    ],
+    workers,
   });
   await miniflare.ready;
   const [sitesDoor, sitesAsker] = await Promise.all([
