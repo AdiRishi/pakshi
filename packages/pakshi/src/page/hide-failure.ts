@@ -21,7 +21,7 @@ export async function hideFailure<Thrown>(
   const facts = name === undefined ? {} : { handler: `query:${name}` };
   tellFailure("A query failed", work, facts, thrown, isRefusal(thrown) ? "warn" : "error");
   const said = isRefusal(thrown)
-    ? await refusedByPakshi(context, thrown, []).catch(() => null)
+    ? await refusedByPakshi(context, thrown, {}, []).catch(() => null)
     : null;
   const hidden = said
     ? Object.assign(new Error(said.message), { code: said.code, fields: said.fields })

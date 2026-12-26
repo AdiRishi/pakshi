@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 266 mistakes.
+- 271 mistakes.
 - 154 answer with a sentence of Pakshi's in the first line.
 - 10 have the sentence in a later line.
-- 102 are TypeScript's own message.
+- 107 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -1610,7 +1610,7 @@ form({ fields: request, todo: { status: "Needs a yes" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'todo' does not exist in type '{ label?: string | undefined; fields: FieldsOf<"form", { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "edit…'.
+Object literal may only specify known properties, and 'todo' does not exist in type '{ label?: string | undefined; fields: FieldsOf$1<"form", { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "ed…'.
 ```
 
 ## 165. The cart without a language, on a site with several
@@ -2560,7 +2560,7 @@ action({ refusals: { closed: true }, run: () => {} });
 ```
 
 ```text
-Type 'boolean' is not assignable to type 'string | { readonly [x: string]: string; }'.
+Type 'boolean' is not assignable to type 'string | { readonly "en-GB": string; }'.
 ```
 
 ## 246. OR as in another library
@@ -2731,4 +2731,62 @@ records({ fields: lessons, views: ["table", { calendar: ["startsAt", "endsAt"] }
 
 ```text
 Type '["startsAt", "endsAt"]' is not assignable to type '"startsAt" | readonly [start: "startsAt", end: "startsAt"]'.
+```
+
+## 314. A query in place of an action
+
+```ts
+useAction(readOne);
+```
+
+```text
+Argument of type 'Query<{ readonly slug: string; }, string, "useQuery reads a query. Run an action with useAction or <ActionForm>.">' is not assignable to parameter of type 'Action<{ readonly slug: string; }, unknown, string, "useAction and <ActionForm> run an action. Read a query in a loader or with useQuery.">'.
+```
+
+## 315. An action in place of a query
+
+```ts
+useQuery(action(() => {}));
+```
+
+```text
+Argument of type 'Action<{}, void, never, "useAction and <ActionForm> run an action. Read a query in a loader or with useQuery.">' is not assignable to parameter of type 'Query<{}, Answer<void, never, "Check answer.ok first. Then it has a value, and otherwise a message.">, "useQuery reads a query. Run an action with useAction or …'.
+```
+
+## 316. An input that the action doesn't take
+
+```ts
+look(ActionForm({ action: sendOne, children: (form) => form.errors.glase }));
+```
+
+```text
+Property 'glase' does not exist on type '{ readonly glaze?: string | undefined; readonly photo?: string | undefined; }'. Did you mean 'glaze'?
+```
+
+## 317. A field of a form that isn't there
+
+```ts
+look(ActionForm({ action: sendOne, children: (form) => form.field("glase").id }));
+```
+
+```text
+Argument of type '"glase"' is not assignable to parameter of type '"glaze" | "photo"'.
+```
+
+## 318. A form that isn't in data
+
+```ts
+look(Form({ to: "enquiry", button: null, thanks: null, children: null }));
+```
+
+```text
+Type '"enquiry"' is not assignable to type '"enquiries"'.
+```
+
+```ts
+look(Form({ to: "enquiry", button: null, thanks: null, children: null }));
+```
+
+```text
+Type 'null' is not assignable to type 'string'.
 ```

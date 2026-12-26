@@ -681,7 +681,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.url);
 // 124. Search data of an entry without a page
 // @ts-expect-error
 look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.seo);
-import { RichText } from "pakshi/react";
+import { ActionForm, Form, RichText, useAction, useQuery } from "pakshi/react";
 const story = (await paper.data.articles.get({ id: "id" }, { language: "en" }))!;
 // 125. Text with parts, without saying how they look
 // @ts-expect-error
@@ -1464,3 +1464,18 @@ records({ fields: lessons, views: [{ board: "topic" }] });
 // 341. A calendar of a field that isn't there
 // @ts-expect-error
 records({ fields: lessons, views: ["table", { calendar: ["startsAt", "endsAt"] }] });
+// 314. A query in place of an action
+// @ts-expect-error
+useAction(readOne);
+// 315. An action in place of a query
+// @ts-expect-error
+useQuery(action(() => {}));
+// 316. An input that the action doesn't take
+// @ts-expect-error
+look(ActionForm({ action: sendOne, children: (form) => form.errors.glase }));
+// 317. A field of a form that isn't there
+// @ts-expect-error
+look(ActionForm({ action: sendOne, children: (form) => form.field("glase").id }));
+// 318. A form that isn't in data
+// @ts-expect-error
+look(Form({ to: "enquiry", button: null, thanks: null, children: null }));

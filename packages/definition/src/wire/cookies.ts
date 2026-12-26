@@ -1,8 +1,9 @@
 /**
- * `session` is who signed in, `guest` a browser, `sign-in` somebody who is signing in now, and
- * `preview` a member of staff who looks at a draft.
+ * `session` is who signed in, `guest` a browser, and `preview` a member of staff who looks at a draft.
+ * `last` is a mark of the account that signed in here last. `waiting` has the site's words for what goes
+ * on after the sign-in, and `done` says which form has just worked.
  */
-export type VisitorCookie = "session" | "guest" | "preview";
+export type VisitorCookie = "session" | "guest" | "preview" | "last" | "waiting" | "done";
 
 /** Browsers only accept the `__Host-` prefix and `Secure` with HTTPS, which localhost doesn't have. */
 export const isPlainLocalhost = ({ protocol, hostname }: URL) =>

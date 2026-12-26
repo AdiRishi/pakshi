@@ -10,6 +10,11 @@ export const fr = translation<typeof en>()({
   signInLead: "Nous vous enverrons un code par e-mail.",
   signInLeadNew:
     "Nous vous enverrons un code par e-mail. Si c'est votre première visite, il crée aussi votre compte.",
+  isSent:
+    "Quelqu'un vient de remplir un formulaire sur cet ordinateur. Si vous vous connectez, il sera envoyé en votre nom.",
+  waitsForLook:
+    "Quelqu'un vient de remplir un formulaire sur cet ordinateur. Connectez-vous pour le relire et l'envoyer.",
+  notMine: "Ce n'était pas moi. L'effacer.",
   email: "Adresse e-mail",
   emailWrong: "Écrivez une adresse e-mail, comme asha@example.com.",
   emailCode: "Recevoir un code",

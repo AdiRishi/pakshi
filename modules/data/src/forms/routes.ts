@@ -1,5 +1,5 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
-import { labelOf } from "@repo/definition";
+import { inputsOf, labelOf } from "@repo/definition";
 import { write } from "@repo/definition/texts";
 import type { Files } from "@repo/files";
 import { Call, type Database, type Events, type Jobs, type Limits } from "@repo/module/runtime";
@@ -37,7 +37,10 @@ const showQuestions = Effect.gen(function* () {
   const { collection } = yield* requested;
   if (!collection) return HttpServerResponse.text("There is no such form.", { status: 404 });
   const { [collection.name]: questions = [] } = yield* questionsOf({ forms: [collection.name] });
-  return HttpServerResponse.jsonUnsafe({ questions }, { headers: { "Cache-Control": "no-store" } });
+  return HttpServerResponse.jsonUnsafe(
+    { questions, inputs: inputsOf(collection.definition.fields) },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 });
 
 const receive = Effect.gen(function* () {

@@ -53,6 +53,7 @@ it("works outside this workspace, and names nothing that npm doesn't have", asyn
     "@tanstack/react-router",
     "@tanstack/start-storage-context",
     "node:async_hooks",
+    "node:crypto",
     "react",
   ]);
   const declarations = (await readdir(installed)).filter((file) => file.endsWith(".d.ts"));

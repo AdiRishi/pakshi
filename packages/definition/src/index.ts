@@ -6,6 +6,7 @@ export {
   type Fields,
   type May,
 } from "./fields/fields.ts";
+export { type InputOfField, inputsOf, type InputsOfForm } from "./fields/inputs.ts";
 export {
   acceptedFormats,
   formatReasons,

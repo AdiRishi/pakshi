@@ -1,4 +1,5 @@
-import type { Fields } from "@repo/definition";
+import { type Fields, inputsOf } from "@repo/definition";
+import { isOnlyKept, isSentAfterwards, markOf } from "@repo/definition/wire";
 import type { Value, ValueObject } from "@repo/module/site";
 import { isNotFound, isRedirect, type NotFoundError } from "@tanstack/react-router";
 
@@ -7,16 +8,24 @@ import { isPakshisRedirect, previewRedirect } from "../calling/redirect.ts";
 import { signInPath } from "../features/accounts.ts";
 import { isRefusal } from "../refusal.ts";
 import { tellFailure } from "../worker/log.ts";
-import { about, fieldsOfInput, type Served, type Returned, type Run } from "./call.ts";
+import { about, fieldsOfInput, type ServedWithFields, type Returned, type Run } from "./call.ts";
 import { checkAnswer } from "./check-answer.ts";
 import { addressIn } from "./go.ts";
 import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
 import { isObject } from "./loosen.ts";
-import { parts, unpack } from "./pack.ts";
-import { readForm } from "./read-form.ts";
+import { goesOnFor, parts } from "./pack.ts";
+import { inputIn, unreadIn } from "./read-form.ts";
 import { readInput } from "./read-input.ts";
 import { sendFile } from "./send-file.ts";
-import { failed, refusedByPakshi, refusedBySite, Stopped, type NotDone } from "./stopped.ts";
+import {
+  failed,
+  refusedByPakshi,
+  refusedBySite,
+  Stopped,
+  wordsFor,
+  type NotDone,
+} from "./stopped.ts";
+import { typedIn } from "./typed.ts";
 import type {
   Action,
   ActionOptions,
@@ -33,15 +42,30 @@ interface Written {
   readonly input?: WrittenInput;
   readonly signedIn?: boolean;
   readonly refusals?: WrittenRefusals;
+  readonly refresh?: boolean;
   readonly limit?: { readonly times: number; readonly per: "minute" | "hour" | "day" };
   readonly run: Run;
+}
+
+/** Whether what waited for a sign-in goes on. Otherwise the visitor reads why, and presses the button. */
+export interface ComeBack {
+  readonly goesOn: boolean;
+  readonly message: string;
 }
 
 /** What a browser gets. */
 export interface Sent {
   readonly answer: Answer<Returned, string>;
-  /** Where to sign in before the action is done, with what was typed. Nothing has run yet. */
-  readonly signInAt?: string;
+  /** The page shows nothing of it, so it needs no new data. */
+  readonly keepsPage?: boolean;
+  /** Where to sign in first. Nothing has run yet. */
+  readonly signIn?: {
+    readonly at: string;
+    /** Whether what was typed can wait in the browser, and the action is then done with it. */
+    readonly waits: boolean;
+    /** See `goesOnFor`. */
+    readonly goesOnFor: string;
+  };
 }
 
 const refuse = (code: string, fields?: { readonly [name: string]: string }) => {
@@ -50,13 +74,19 @@ const refuse = (code: string, fields?: { readonly [name: string]: string }) => {
 
 /** All files of one call that wait in the browser while somebody signs in. */
 const mostBytesThatWait = 10 * 1024 * 1024;
+const secondsToSignIn = 15 * 60;
 
 /**
- * Whether what was typed can wait in the browser. Not a private value, not much, and not where a session
- * has ended: then somebody else may have typed it than who signs in next.
+ * Whoever fills in a form while nobody is signed in may be a guest of the one who signs in here next. Only
+ * if a session has just ended on this page, it is known whose words these are.
  */
-function canWait({ visitor }: Context, fields: Fields, values: ValueObject) {
-  if (visitor?.session) return false;
+function goesOnAfter({ visitor, lastAccount }: Context) {
+  if (visitor?.session) return lastAccount ?? goesOnFor.nobody;
+  return lastAccount === null ? goesOnFor.anybody : goesOnFor.nobody;
+}
+
+/** Whether what was typed can wait in the browser. Not a private value, and not much. */
+function canWait(fields: Fields, values: ValueObject) {
   const bytes = Object.values(values).map((value) => (value instanceof File ? value.size : 0));
   return (
     !hasPrivate(fields, values) && bytes.reduce((sum, one) => sum + one, 0) <= mostBytesThatWait
@@ -108,7 +138,7 @@ export function action<
 ): Action<Passed<FieldsOf<I>>, Answered<Exclude<Awaited<R>, Go>>, keyof X & string>;
 export function action(written: Written | Run) {
   const options = written instanceof Function ? { run: written } : written;
-  const { input, signedIn = false, refusals = {}, limit, run }: Written = options;
+  const { input, signedIn = false, refusals = {}, limit, refresh = true, run }: Written = options;
   const fields = fieldsOfInput(input);
 
   async function perform(context: Context, given: ValueObject): Promise<Sent> {
@@ -119,8 +149,16 @@ export function action(written: Written | Run) {
       const account = signedIn ? await whoIsHere(context) : undefined;
       if (account === null) {
         const sent = await notDone(refusedBySite(context, new Stopped("sign_in"), {}));
-        const signInAt = signInPath(context.site.definition);
-        return { ...sent, ...(canWait(context, fields, values) && { signInAt }) };
+        const forWhom = goesOnAfter(context);
+        const words = wordsFor(context, "sign_in", refusals) ?? "";
+        const goesOn = forWhom !== goesOnFor.nobody;
+        context.newCookies.push({
+          kept: "waiting",
+          value: encodeURIComponent(goesOn ? isSentAfterwards + words : isOnlyKept),
+          seconds: secondsToSignIn,
+        });
+        const at = signInPath(context.site.definition);
+        return { ...sent, signIn: { at, waits: canWait(fields, values), goesOnFor: forWhom } };
       }
       if (limit) {
         const { file, name } = known;
@@ -132,14 +170,15 @@ export function action(written: Written | Run) {
       if (isNotFound(value)) throw value;
       if (isRedirect(value)) throw value;
       const goTo = addressIn(value, context.origin);
-      if (goTo !== null) return { answer: { ok: true, value: undefined, go: goTo } };
-      checkAnswer(value);
-      return { answer: { ok: true, value, go: null } };
+      if (goTo === null) checkAnswer(value);
+      const answer = { ok: true, value: goTo === null ? value : undefined, go: goTo } as const;
+      return { answer, ...(!refresh && { keepsPage: true }) };
     } catch (error) {
       if (isNotFound(error))
         return notDone(refusedBySite(context, new Stopped("not_found"), refusals));
       if (error instanceof Stopped) return notDone(refusedBySite(context, error, refusals));
-      if (isRefusal(error)) return notDone(refusedByPakshi(context, error, Object.keys(fields)));
+      if (isRefusal(error))
+        return notDone(refusedByPakshi(context, error, refusals, Object.keys(fields)));
       if (isRedirect(error) && !isPakshisRedirect(error))
         throw new Error('In an action, write return go("/thanks") in place of redirect().');
       throw error;
@@ -155,19 +194,37 @@ export function action(written: Written | Run) {
       return { answer: await failed(context) };
     });
 
-  const known: Served = {
+  async function comeBack(context: Context, forWhom: string): Promise<ComeBack> {
+    const account = await whoIsHere(context);
+    const isTheirs =
+      account !== null && (forWhom === goesOnFor.anybody || forWhom === (await markOf(account.id)));
+    if (isTheirs) return { goesOn: true, message: "" };
+    const why = forWhom === goesOnFor.tooLate ? "waited_too_long" : "check_again";
+    const stopped = new Stopped(account === null ? "sign_in" : why);
+    const { message } = await refusedBySite(context, stopped, {});
+    return { goesOn: false, message };
+  }
+
+  const known: ServedWithFields = {
     kind: "action",
+    fields,
     async serve(data) {
+      if (data instanceof FormData && data.has(parts.describe)) return inputsOf(fields);
       const context = currentContext();
-      const packed = data instanceof FormData ? data.get(parts.input) : null;
-      const given =
-        data instanceof FormData
-          ? typeof packed === "string"
-            ? unpack(packed, data)
-            : readForm(data, fields)
-          : (data ?? {});
+      const forWhom = data instanceof FormData ? data.get(parts.comeBack) : null;
+      if (typeof forWhom === "string") return comeBack(context, forWhom);
+      const given = data instanceof FormData ? inputIn(data, fields, context.reads) : (data ?? {});
+      const lost = data instanceof FormData ? unreadIn(data, fields) : [];
+      if (lost.length && !context.work.isOnline)
+        console.warn(
+          `What a visitor writes in ${lost.join(" and ")} is lost, because the input of ${known.name ?? "the action"} has no such field.`,
+        );
       const sent: Sent = await performSafely(context, given);
       const { answer } = sent;
+      if (context.posted && data instanceof FormData) {
+        context.posted.sent = sent;
+        context.posted.typed = typedIn(data, fields);
+      }
       return answer.ok && answer.value instanceof File ? sendFile(answer.value) : sent;
     },
   };

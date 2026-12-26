@@ -9,8 +9,16 @@ import { isObject, loosen } from "./loosen.ts";
 
 /** Anybody can send anything here, also something that its field has no form for. */
 function encode(fields: Fields, values: ValueObject) {
+  // Such as a time that the clocks skip. The Runtime says so at its input.
+  const unread = Object.entries(values).flatMap(([name, value]) =>
+    fields[name]?.kind === "datetime" && typeof value === "string" ? [[name, value] as const] : [],
+  );
+  const left = Object.fromEntries(unread.map(([name]) => [name, undefined]));
   try {
-    const encoded = encodeFields(fields, values, { name: "input", files: [] });
+    const encoded = {
+      ...encodeFields(fields, { ...values, ...left }, { name: "input", files: [] }),
+      ...Object.fromEntries(unread),
+    };
     // What JSON has no form for, such as a BigInt, throws here and not on its way to the Runtime.
     JSON.stringify(encoded);
     return encoded;
@@ -28,7 +36,7 @@ function encode(fields: Fields, values: ValueObject) {
  * a field is left out.
  */
 export async function readInput(
-  { site }: Pick<Context, "site">,
+  { site, reads }: Pick<Context, "site" | "reads">,
   fields: Fields,
   sent: ValueObject | null | undefined,
 ): Promise<ValueObject> {
@@ -36,7 +44,10 @@ export async function readInput(
   const known = Object.keys(fields).flatMap((name) =>
     Object.hasOwn(given, name) && given[name] !== undefined ? [[name, given[name]] as const] : [],
   );
-  const values = loosen(fields, Object.fromEntries(known), site.definition.timeZone);
+  const values = loosen(fields, Object.fromEntries(known), {
+    reads,
+    timeZone: site.definition.timeZone,
+  });
   const checked = checkSimple(fields, values);
   if (checked) return checked;
 
