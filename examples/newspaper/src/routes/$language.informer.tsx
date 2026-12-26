@@ -20,7 +20,8 @@ function Tip() {
       <Form
         to="tips"
         button={<button>{text.tipButton}</button>}
-        thanks={<p className="answer">{text.tipThanks}</p>}
+        thanks={text.tipThanks}
+        showThanks={(said) => <div className="answer">{said}</div>}
       >
         <label>
           {text.tipMessage}

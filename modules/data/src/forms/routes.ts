@@ -13,6 +13,7 @@ import { Collections } from "../schema/collections.ts";
 import { forVisitors } from "../texts/index.ts";
 import { notSent, senderOf, sent } from "./answer.ts";
 import { questionsOf } from "./questions.ts";
+import { thanksFor } from "./settings.ts";
 import { findSpam, mayStillSend } from "./spam.ts";
 import { submit } from "./submit.ts";
 
@@ -57,8 +58,9 @@ const receive = Effect.gen(function* () {
   if (spam) return yield* refuse(422, say(`form.${spam}`));
 
   const { [collection.name]: questions = [] } = yield* questionsOf({ forms: [collection.name] });
-  return yield* submit(collection, questions, form.value).pipe(
-    Effect.andThen(sent(sender, collection.name)),
+  return yield* submit(collection, questions, form.value, language.tag).pipe(
+    Effect.andThen(thanksFor({ form: collection.name, language: language.tag })),
+    Effect.flatMap((thanks) => sent(sender, collection.name, thanks)),
     Effect.catchTag("Refusal", ({ problems = [], fields = [] }) => {
       const errors = problems.length
         ? // A form has no lists, so the path of a value is the name of its input.
