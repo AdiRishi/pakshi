@@ -5,10 +5,10 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import type { Subscription } from "../books/rows.ts";
 import { announce } from "../receipts/announce.ts";
-import { isPaidUp, withoutPause, withPause } from "../rules/renewals.ts";
+import { isFarAway, isPaidUp, withoutPause, withPause } from "../rules/renewals.ts";
 import { siteTimeZone } from "../site.ts";
 import { changeAccess } from "./access.ts";
-import { periodOf } from "./calendar.ts";
+import { noticeOf, periodOf } from "./calendar.ts";
 import { saveSubscription } from "./saving.ts";
 import { closeNextPayment } from "./stop.ts";
 
@@ -42,7 +42,14 @@ export const pausePlan = Effect.fnUntraced(function* (id: string, until: number,
   const now = yield* Clock.currentTimeMillis;
   if (!one || !(yield* canPause(one, now))) return false;
   yield* closeNextPayment(one);
-  yield* save(one, { ...withPause(one, until, now), nextPayment: null, reminders: 0 });
+  const paused = withPause(one, until, now);
+  yield* save(one, {
+    ...paused,
+    nextPayment: null,
+    reminders: 0,
+    // They heard of the next charge for another day, or they may have forgotten it by then.
+    warns: one.warns || isFarAway({ until: paused.paidUntil, now, notice: noticeOf(one) }),
+  });
   const about = { subscription: id };
   yield* note(about, { _tag: "taking_a_break", staff, until, timeZone: yield* siteTimeZone });
   yield* announce("on_a_break", [id, now], about);
@@ -52,10 +59,10 @@ export const pausePlan = Effect.fnUntraced(function* (id: string, until: number,
 /** The pause is over: on its day, or because staff say so. */
 export const goOn = Effect.fnUntraced(function* (one: Subscription, staff: string | null) {
   const { note } = yield* Books;
-  const { pausedUntil, paidUntil, countedFrom, periods } = withoutPause(
-    one,
-    yield* Clock.currentTimeMillis,
-  );
-  yield* save(one, { pausedUntil, paidUntil, countedFrom, periods });
+  const { pausedUntil, paidFrom, paidUntil, countedFrom, periods } = withoutPause(one, {
+    now: yield* Clock.currentTimeMillis,
+    timeZone: yield* siteTimeZone,
+  });
+  yield* save(one, { pausedUntil, paidFrom, paidUntil, countedFrom, periods });
   yield* note({ subscription: one.id }, { _tag: "goes_on", staff });
 });

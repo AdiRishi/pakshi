@@ -208,7 +208,7 @@ export const en = {
   "email.failedWhen": "When the bank refuses a payment, such as for a renewal.",
   "email.chargeSoon": "A charge is coming",
   "email.chargeSoonWhen":
-    "A week before a card is charged for another year, or after a time that was free or cheaper.",
+    "Before a card is charged for another year, after a time that was free or cheaper, or after a long pause.",
   "email.to_pay": "Time to pay",
   "email.to_payWhen": "When a renewal is due and the buyer has to approve it.",
   "email.break": "A subscription is paused",

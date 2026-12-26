@@ -116,6 +116,8 @@ const isSameEmail = (one: string, other: string | null) =>
 function takesOver(plan: NewPlan, old: RunningPlan) {
   if (isGift(old) || isGift(plan, plan.creates)) return false;
   if (old.record) return isSameRecord(plan.record, old.record);
+  // A price in parts buys something for good, so it goes on beside whatever they subscribe to.
+  if (plan.times !== null || old.times !== null) return false;
   if (!isSameBuyer(plan.buyer, old.buyer)) return false;
   const coversOld = covers(plan.opens, old.opens) || covers(plan.opens, old.paid.opens);
   const hasRecord = plan.creates || plan.record !== null;
@@ -196,6 +198,7 @@ export function decide(plan: NewPlan, olds: readonly RunningPlan[], moment: Mome
       olds.filter(
         (old) =>
           !taken.includes(old) &&
+          old.times === null &&
           old.renews &&
           old.record === null &&
           plan.record === null &&

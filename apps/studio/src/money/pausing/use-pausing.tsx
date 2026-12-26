@@ -16,7 +16,7 @@ export function usePausing(membership: Membership) {
   const client = useQueryClient();
   const [isAsking, setIsAsking] = useState(false);
   const canRecord = useCan()("payments.record");
-  const { id, state } = membership;
+  const { id, state, next } = membership;
   const icon = <CirclePause aria-hidden />;
   const pause: Action = { label: text.pause, icon, onAction: () => setIsAsking(true) };
   const goOn: Action = {
@@ -34,7 +34,7 @@ export function usePausing(membership: Membership) {
       confirm: text.goOn,
     },
   };
-  const actions = state === "active" ? [pause] : state === "on_a_break" ? [goOn] : [];
+  const actions = state === "active" ? [pause] : next?.what === "go_on" ? [goOn] : [];
   return {
     actions: canRecord ? actions : [],
     dialog: isAsking && <Pause membership={membership} onClose={() => setIsAsking(false)} />,

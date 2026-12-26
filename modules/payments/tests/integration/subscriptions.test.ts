@@ -121,7 +121,7 @@ it("charges another first price once, and takes no fee for joining off a bigger 
   await booksAgree(site);
 });
 
-it("writes a week before a year or a free time ends, with the way to stop it", async () => {
+it("writes a month before a further year and a week before a free time ends, with the way to stop it", async () => {
   const site = await openSite();
   const asha = browserOf(site, "asha");
   const ben = browserOf(site, "ben");
@@ -139,13 +139,32 @@ it("writes a week before a year or a free time ends, with the way to stop it", a
   ]);
   expect(await charged(site)).toEqual([12_000]);
   // The months that follow cost what the last one did, so nobody needs to hear of them.
-  await site.advance(320 * day);
+  await site.advance(300 * day);
   expect(warnings()).toHaveLength(1);
   await site.advance(15 * day);
   expect(warnings().map(({ to }) => to)).toEqual(["ben@home.example", "asha@home.example"]);
   await site.advance(365 * day);
   expect(warnings()).toHaveLength(3);
   expect(site.failures).toEqual([]);
+});
+
+it("writes two months before a further year to a buyer in France", async () => {
+  const site = await openSite();
+  const place = {
+    line1: "4 rue des Tisserands",
+    line2: "",
+    city: "Lyon",
+    region: "",
+    postcode: "69001",
+    country: "FR",
+  };
+  const claire = browserOf(site, "claire");
+  await claire.buy({ ...club, every: "year", buyer: { name: "Claire", email: null, place } });
+  const before = site.emails.length;
+  await site.advance(300 * day);
+  expect(site.emails).toHaveLength(before);
+  await site.advance(8 * day);
+  expect(site.emails.at(-1)?.subject).toContain("Coming up");
 });
 
 it("asks the bank to allow the usual price when the first one is lower", async () => {

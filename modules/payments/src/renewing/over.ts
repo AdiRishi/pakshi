@@ -9,7 +9,7 @@ import { doAt, renewJob } from "../jobs.ts";
 import { announce } from "../receipts/announce.ts";
 import { endAccess } from "./access.ts";
 import { saveSubscription } from "./saving.ts";
-import { closeNextPayment } from "./stop.ts";
+import { closeNextPayment, closeOwedParts } from "./stop.ts";
 
 /** Marks a subscription as over. `finish` does the rest, now or when the clock finds it. */
 export const endNow = Effect.fnUntraced(function* (
@@ -29,6 +29,7 @@ export const endNow = Effect.fnUntraced(function* (
   });
   yield* doAt(renewJob, one.id);
   yield* closeNextPayment(one);
+  yield* closeOwedParts(one.id);
 });
 
 /** Ends the access of a subscription that is over, deletes the record it made, and says so. */

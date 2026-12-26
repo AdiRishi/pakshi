@@ -219,7 +219,7 @@ export const fr = translation<typeof en>()({
   "email.failedWhen": "Quand la banque refuse un paiement, par exemple pour un renouvellement.",
   "email.chargeSoon": "Un débit arrive",
   "email.chargeSoonWhen":
-    "Une semaine avant de débiter une carte pour une nouvelle année, ou après une période gratuite ou moins chère.",
+    "Avant de débiter une carte pour une nouvelle année, après une période gratuite ou moins chère, ou après une longue pause.",
   "email.to_pay": "C'est le moment de payer",
   "email.to_payWhen": "Quand un renouvellement est dû et que l'acheteur doit l'approuver.",
   "email.break": "Un abonnement est en pause",

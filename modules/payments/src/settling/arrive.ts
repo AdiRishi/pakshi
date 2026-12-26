@@ -23,7 +23,9 @@ import { announce } from "../receipts/announce.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { beginPlan, moveCredit, type Collector } from "../renewing/begin.ts";
 import { periodOf } from "../renewing/calendar.ts";
+import { countPart } from "../renewing/parts.ts";
 import { saveSubscription } from "../renewing/saving.ts";
+import { closeOwedParts } from "../renewing/stop.ts";
 import { isExpected } from "../rules/attempts.ts";
 import { covers, opensOf } from "../rules/opens.ts";
 import { isPaidUp } from "../rules/renewals.ts";
@@ -113,6 +115,7 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
   deal: Deal | null,
 ) {
   if (payment.every === null) {
+    if (payment.subscriptionId !== null) return yield* countPart(payment.subscriptionId);
     yield* openOnce(payment);
     return null;
   }
@@ -188,6 +191,7 @@ const renew = Effect.fnUntraced(function* (
     owedSince: null,
     ...(collector?.method && { ...collector, method: collector.method }),
   });
+  if (isLast) yield* closeOwedParts(one.id);
   yield* moveCredit(
     payment.id,
     credits.map(({ old, credit }) => ({ from: old?.lastPayment ?? "", amount: credit })),

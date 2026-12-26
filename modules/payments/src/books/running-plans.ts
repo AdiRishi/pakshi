@@ -53,7 +53,9 @@ export const runningPlansOf = Effect.fnUntraced(function* (
       "id",
       found.flatMap(({ replacedBy }) => replacedBy ?? []),
     )})`);
-  const all = new Map([...found, ...linked].map((one) => [one.id, withoutPause(one, at)]));
+  const all = new Map(
+    [...found, ...linked].map((one) => [one.id, withoutPause(one, { now: at, timeZone })]),
+  );
 
   const paying = yield* payments.find(sql`state = 'processing' AND
     ${isOneOf(

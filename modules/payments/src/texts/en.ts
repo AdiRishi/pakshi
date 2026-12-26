@@ -14,9 +14,16 @@ export const en = {
     "Then {amount} {every}, from {day} on, until you stop it. You can stop it at any time with the link in your receipt.",
   afterByLink:
     "Then {amount} {every}, from {day} on. We'll email you a link each time, and nothing is charged without you.",
+  once_week: "This pays one week. Your card isn't kept, and we'll email a link for the next one.",
+  once_week_for:
+    "This pays one week for {name}. Your card isn't kept, and we'll email {name} a link for the next one.",
   once_month: "This pays one month. Your card isn't kept, and we'll email a link for the next one.",
   once_month_for:
     "This pays one month for {name}. Your card isn't kept, and we'll email {name} a link for the next one.",
+  once_quarter:
+    "This pays three months. Your card isn't kept, and we'll email a link for the next three.",
+  once_quarter_for:
+    "This pays three months for {name}. Your card isn't kept, and we'll email {name} a link for the next three.",
   once_year: "This pays one year. Your card isn't kept, and we'll email a link for the next one.",
   once_year_for:
     "This pays one year for {name}. Your card isn't kept, and we'll email {name} a link for the next one.",
@@ -88,6 +95,8 @@ export const en = {
   over: "It has ended.",
   stop: "Stop the subscription",
   stopWhy: "If you stop it, you keep everything until {day}, and nothing more is charged.",
+  stopWhyPaused:
+    "If you stop it, nothing more is charged. You still have the time that you paid for, from {from} to {day}.",
   keep: "Keep it after all",
   card: "Use another card",
   cardOnce: "Use another card next time",

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
-import { browserOf, listOf } from "../people.ts";
-import { day, openSite } from "../site.ts";
+import { browserOf, listOf, sorted } from "../people.ts";
+import { day, money, openSite, type TestSite } from "../site.ts";
 
 const course = {
   title: "The course",
@@ -85,4 +85,121 @@ it("refuses parts of something that doesn't come back", async () => {
   const gift = { title: "A gift", amount: 5000, times: 3 };
   await expect(asha.start(gift)).rejects.toMatchObject({ code: "invalid" });
   await expect(asha.start({ ...course, times: 1 })).rejects.toMatchObject({ code: "invalid" });
+});
+
+it("doesn't count a free first month as a part", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy({ ...course, first: money(0) });
+  expect(await asha.plans()).toMatchObject([{ parts: { paid: 0, of: 3 } }]);
+  await site.advance(400 * day);
+  const charged = (await site.bank.payments()).map(({ minorUnits }) => minorUnits);
+  expect(charged.filter((amount) => amount > 0)).toEqual([5000, 5000, 5000]);
+});
+
+it("goes on beside a bigger membership, and is theirs when that one ends", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(course);
+  await site.advance(35 * day);
+  const gold = { title: "Gold", every: "month", amount: 9000 } as const;
+  await asha.buy({ ...gold, opens: { videos: "all", workshops: "all" } });
+  const plans = await asha.plans();
+  expect(plans.map(({ title }) => title).toSorted()).toEqual(["Gold", "The course"]);
+  const id = plans.find(({ title }) => title === "Gold")?.id ?? "";
+  await site.call("payments.cancel", { id }, { visitor: asha.visitor });
+  await site.advance(60 * day);
+  const charged = (await site.bank.payments()).map(({ minorUnits }) => minorUnits);
+  expect(sorted(charged)).toEqual([5000, 5000, 5000, 9000]);
+  expect(await site.has("asha", "workshops")).toBe(false);
+  expect(await site.has("asha", "videos")).toBe(true);
+});
+
+/** Staff write down the first `count` parts as cash. */
+async function payInCash(site: TestSite, count: number) {
+  const asha = browserOf(site, "asha");
+  const { id: first } = await asha.start({ ...course, currency: "MUR" });
+  const record = async (payment: string) => {
+    const day = new Date(site.now()).toISOString().slice(0, 10);
+    await site.staff("money.record", { payment, way: "cash", day, buyer: null });
+    await site.settleDown();
+  };
+  await record(first);
+  for (let part = 1; part < count; part += 1) {
+    await site.advance(29 * day);
+    const [next] = await site.rows("SELECT id FROM payments WHERE state = 'open'");
+    await record(String(next?.["id"]));
+  }
+  return { asha, first };
+}
+const wrong = async (site: TestSite, payment: string, outcome: "owed" | "cancel") => {
+  const { left } = await site.staff("money.payment", { id: payment });
+  const { instead } = await site.staff("money.was_a_mistake", {
+    payment,
+    left,
+    reason: "That was Ravi's money",
+    outcome,
+  });
+  await site.settleDown();
+  return instead ?? "";
+};
+const partsOf = async (asha: ReturnType<typeof browserOf>) => (await asha.plans())[0]?.parts;
+
+it("owes an earlier part again if its money never came, and is theirs once all are paid", async () => {
+  const site = await openSite();
+  const { asha, first } = await payInCash(site, 2);
+  const bill = await wrong(site, first, "owed");
+  expect(await partsOf(asha)).toEqual({ paid: 1, of: 3 });
+  expect(await site.has("asha", "videos")).toBe(true);
+  const { link } = await site.staff("money.payment", { id: bill });
+  await asha.payAt(link ?? "");
+  expect(await partsOf(asha)).toEqual({ paid: 2, of: 3 });
+
+  await site.advance(29 * day);
+  const [last] = await site.rows("SELECT secret FROM payments WHERE state = 'open'");
+  await asha.payAt(`https://school.example/pakshi/pay/${String(last?.["secret"])}`);
+  expect(await partsOf(asha)).toEqual({ paid: 3, of: 3 });
+  await site.advance(400 * day);
+  expect(await site.has("asha", "videos")).toBe(true);
+});
+
+it("takes the course away again if one of all its parts never came and nobody pays it", async () => {
+  const site = await openSite();
+  const { asha, first } = await payInCash(site, 3);
+  expect(await asha.plans()).toMatchObject([{ renewal: "paid" }]);
+  const bill = await wrong(site, first, "owed");
+  expect(await partsOf(asha)).toEqual({ paid: 2, of: 3 });
+  await site.advance(60 * day);
+  expect(await asha.plans()).toEqual([]);
+  expect(await site.has("asha", "videos")).toBe(false);
+  expect(await site.staff("money.payment", { id: bill })).toMatchObject({ link: null });
+});
+
+it("ends the course if staff cancel it with a part that never came", async () => {
+  const site = await openSite();
+  const { asha, first } = await payInCash(site, 2);
+  await wrong(site, first, "cancel");
+  expect(await asha.plans()).toEqual([]);
+  expect(await site.has("asha", "videos")).toBe(false);
+});
+
+it("takes one part from somebody who helps out, and charges neither of them for the next one", async () => {
+  const site = await openSite();
+  const [asha, meera] = [browserOf(site, "asha"), browserOf(site, "meera")];
+  // What opens something for an account is only paid by that account. A stay is paid by anybody.
+  const stay = { creates: { stays: [{ name: "Asha" }] }, email: "asha@home.example" };
+  await asha.buy({ ...stay, title: "A stay", every: "month", times: 3, amount: 5000 });
+  await site.bank.feel({ charges: "declined" });
+  await site.advance(32 * day);
+  await site.bank.feel({ charges: "paid" });
+  const [plan] = await asha.plans();
+  const { html } = await asha.get(plan?.manageUrl ?? "");
+  await meera.payAt(/href="([^"]*\/pakshi\/pay\/\w+)"/u.exec(html)?.[1] ?? "");
+  expect(await partsOf(asha)).toEqual({ paid: 2, of: 3 });
+
+  const paid = await site.bank.payments();
+  await site.advance(35 * day);
+  expect(await site.bank.payments()).toEqual(paid);
+  expect(await asha.plans()).toMatchObject([{ renewal: "by_link" }]);
+  expect(site.emails.at(-1)).toMatchObject({ to: "asha@home.example" });
 });

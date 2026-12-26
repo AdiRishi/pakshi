@@ -12,9 +12,12 @@ import { runTheirs } from "../books/theirs.ts";
 import { payments as contract } from "../contract/index.ts";
 import { announce } from "../receipts/announce.ts";
 import { changeAccess } from "../renewing/access.ts";
+import { cancelWithPart, owePart } from "../renewing/parts.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { closeNextPayment } from "../renewing/stop.ts";
 import { totalOf } from "../rules/money.ts";
+import { withoutPause } from "../rules/renewals.ts";
+import { siteTimeZone } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { refundAlert } from "./link.ts";
 import { refundOnce } from "./refund.ts";
@@ -82,6 +85,7 @@ export const undoRecord = Effect.fnUntraced(function* (mistake: Mistake) {
     once: "staff:mistake:cancel",
     cause: { _tag: "staff", name: staff },
   });
+  yield* cancelWithPart(payment);
   return null;
 });
 
@@ -147,8 +151,11 @@ const sameThing = Effect.fnUntraced(function* (
   }
   if (every !== null) {
     const deal = attempt.deal ?? payment.deal;
-    return deal && (yield* owePeriod(payment, deal, id, now)) ? planOf(payment, deal) : {};
+    const owed = deal && (yield* owePeriod(payment, deal, id, now));
+    if (owed) return planOf(payment, owed);
   }
+  if (yield* owePart(payment)) return { subscriptionId: payment.subscriptionId };
+  if (every !== null) return {};
   if (accountId !== null && opens)
     yield* runTheirs(
       (yield* Access).end({ accountId, kind: "payment", id: payment.id }, "refunded"),
@@ -170,32 +177,35 @@ const planOf = ({ price, opens, every, times, subscriptionId, renewal }: Payment
   times,
   subscriptionId,
   renewal,
-  deal: { ...deal, waits: false },
+  deal,
 });
 
 /**
- * The period that a membership is in counts as unpaid again. `false` if another one was paid since, or
- * if the membership is over. Then the money is only a bill, and changes nothing about it.
+ * The period that a membership is in counts as unpaid again. It gives what the new payment pays for, or
+ * `null` if another one was paid since, or if the membership is over. Then the money is only a bill.
  */
 const owePeriod = Effect.fnUntraced(function* (
   payment: Payment,
-  { starts, calendar, stops }: Deal,
+  deal: Deal,
   id: string,
   now: number,
 ) {
   const { sql, payments, subscriptions, note } = yield* Books;
   const one = yield* subscriptions.one(payment.subscriptionId);
   const isRunning = one?.state === "active" && one.replacedBy === null;
-  if (!isRunning || one.lastPayment !== payment.id || payment.credit > 0 || stops.length)
-    return false;
+  if (!isRunning || one.lastPayment !== payment.id || payment.credit > 0 || deal.stops.length)
+    return null;
   if ((yield* payments.one(one.nextPayment))?.state === "processing")
     return yield* refuse(said("mistake.processing"));
   yield* closeNextPayment(one);
   const before = yield* payments.find(sql`subscription_id = ${one.id} AND state = 'paid'
     AND mistaken = 0 AND id <> ${payment.id}`);
+  // A pause may have moved it since.
+  const paid = withoutPause(one, { now, timeZone: yield* siteTimeZone });
+  const { paidFrom: starts, paidUntil: until, countedFrom: from, periods } = paid;
   yield* saveSubscription(one.id, {
-    countedFrom: calendar.from,
-    periods: Math.max(0, calendar.periods - 1),
+    countedFrom: from,
+    periods: Math.max(0, periods - 1),
     timesPaid: Math.max(0, one.timesPaid - 1),
     paidFrom: starts,
     paidUntil: starts,
@@ -213,5 +223,5 @@ const owePeriod = Effect.fnUntraced(function* (
     closesAs: "payment_failed",
   });
   yield* note({ payment: payment.id, subscription: one.id }, { _tag: "owed" });
-  return true;
+  return { ...deal, waits: false, starts, until, calendar: { from, periods } };
 });
