@@ -90,6 +90,8 @@ const Field = Schema.Union([
   }),
   kind("image", common),
   kind("file", { ...common, types: optional(Names), maxMb: optional(Schema.Finite) }),
+  /** A page of the site, or any other address. */
+  kind("link", common),
   kind("transcript", { ...common, ...translated, from: optional(Name) }),
   kind("reference", {
     ...common,

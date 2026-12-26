@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
+import { readLinks } from "./links.ts";
 import { pathOf, Seo, seoOf, type PublishedIn } from "./pages.ts";
 import { parseAddresses, storedIn, type SavedRow } from "./rows.ts";
 
@@ -75,17 +76,20 @@ export const present = Effect.fnUntraced(function* (
     );
   const [theirs, given] = [yield* findFor(true), yield* findFor(false)];
 
+  const leadsToIn = yield* readLinks(entries.map(({ stored }) => stored));
+
   return entries.map(({ row, stored, seo }): Row => {
     const fileOf = isTheirs(row) ? theirs : given;
     const language = textOf(row.language);
     const fields = isPrivate ? all : fieldsIn(all, language);
     const heard = [language, languages[0]];
     const locale = localeFor(language || languages[0], languages);
+    const leadsTo = leadsToIn(language);
     const withPrivate = shown.opens?.(textOf(row.id)) ?? shown.withPrivate;
     const decoded = decode(
       fields,
       stored,
-      { withPrivate, whole: shown.whole, languages: heard, fileOf, currency, locale },
+      { withPrivate, whole: shown.whole, languages: heard, fileOf, leadsTo, currency, locale },
       isPrivate,
     );
     const values =
@@ -123,6 +127,7 @@ export const present = Effect.fnUntraced(function* (
       whole: false,
       languages: heard,
       fileOf,
+      leadsTo,
       currency,
       locale,
     });

@@ -519,6 +519,29 @@ it("keeps a table from a word processor in one piece, also with a list in a cell
   ]);
 });
 
+it("links a text and a button to a page of the website", async () => {
+  const id = await addFair();
+  const page = await openStudio();
+  await openPage(page, "Website", "News");
+  await page.locator(`a[href$="${id}"]`).click();
+  await page.getByRole("textbox", { name: "Body" }).click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.getByRole("button", { name: "Link", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("combobox", { name: "Page" }).fill("home");
+  await page.getByRole("option", { name: "Homepage" }).click();
+  await dialog.getByRole("button", { name: "Set the link" }).click();
+  const next = page.getByRole("group", { name: "Read next" });
+  await next.getByRole("combobox", { name: "Page" }).fill("home");
+  await page.getByRole("option", { name: "Homepage" }).click();
+  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+
+  const { languages } = await staff.call("content.open", { collection: "articles", id });
+  const [english] = languages;
+  expect(english?.values["next"]).toBe("pakshi-page:homepage/homepage");
+  expect(JSON.stringify(english?.values["body"])).toContain("pakshi-page:homepage/homepage");
+});
+
 it("leads from the settings to what isn't translated yet", async () => {
   await addJumper("Hat for the summer", 1);
   const page = await openStudio();

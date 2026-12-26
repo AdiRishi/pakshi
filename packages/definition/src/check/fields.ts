@@ -122,6 +122,12 @@ function checkField(
           `${place} is made from "${field.from}", which isn't a file field beside it. Name one in from.`,
         );
       break;
+    case "link":
+      if (made === "form" || made === null)
+        problems.push(
+          `${place} is a link, and only staff know the pages of the site to choose from. Use field.text({ format: "url" }).`,
+        );
+      break;
     case "date":
       if (field.default !== undefined && !isDay(field.default))
         problems.push(

@@ -33,7 +33,7 @@ import { Collections } from "../schema/collections.ts";
 import type { Collection, ShownCollection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { referencesIn } from "../titles/references.ts";
+import { namedBy } from "../titles/references.ts";
 import { clockOf, titleColumn, titleReader, titlesOf } from "../titles/title.ts";
 import { answersIn } from "./answers.ts";
 import { formEmail, type Notice } from "./notice.ts";
@@ -99,7 +99,7 @@ const describe = Effect.fnUntraced(function* (
   const collections = yield* (yield* Collections).forStaff;
   const titles = yield* titlesOf(
     collections,
-    referencesIn(definition.fields, stored),
+    namedBy(definition.fields, stored),
     site.languages[0],
     clock,
   );

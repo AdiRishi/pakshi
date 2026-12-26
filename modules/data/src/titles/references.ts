@@ -1,5 +1,6 @@
 import type { Fields } from "@repo/definition";
-import { fieldsWithin, itemsIn, keyOf, type Stored, textOf } from "@repo/fields";
+import { linkedPage } from "@repo/definition/wire";
+import { fieldsWithin, itemsIn, keyOf, linksWithin, type Stored, textOf } from "@repo/fields";
 
 export interface Reference {
   readonly to: string;
@@ -22,6 +23,15 @@ export const referencesIn = (fields: Fields, stored: Stored): readonly Reference
     if (field.kind === "account") return [{ to: people, id: textOf(value) }];
     return itemsIn(field, value).flatMap((item) => referencesIn(item.fields, item.values));
   });
+
+/** The same with the pages that its links lead to, for whoever shows all of them by their titles. */
+export const namedBy = (fields: Fields, stored: Stored): readonly Reference[] => [
+  ...referencesIn(fields, stored),
+  ...linksWithin(stored).flatMap((link) => {
+    const page = linkedPage(link);
+    return page ? [{ to: page.collection, id: page.id }] : [];
+  }),
+];
 
 /** Whether one of these fields can point at that collection. */
 export const pointsInto = (fields: Fields, to: string): boolean =>

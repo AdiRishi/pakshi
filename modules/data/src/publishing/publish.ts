@@ -11,6 +11,7 @@ import type { Statement } from "effect/sql/Statement";
 import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
 import { published } from "../contract/published.ts";
+import { readTyped } from "../reading/links.ts";
 import { Seo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
@@ -103,6 +104,17 @@ export const mostNew = Effect.fnUntraced(function* (
   return Math.floor((mostStatements - reserved) / forEach);
 });
 
+/** The same draft with links that follow the pages of the site whose addresses somebody typed. */
+const withPages = Effect.fnUntraced(function* <D extends Draft | null>(draft: D) {
+  if (!draft) return draft;
+  const { shared, languages, seo } = draft;
+  const lead = yield* readTyped([shared, ...Object.values(languages)]);
+  const inEach = Object.entries(languages).map(
+    ([language, own]) => [language, lead(own, language)] as const,
+  );
+  return { shared: lead(shared), languages: Object.fromEntries(inEach), seo };
+});
+
 /** Makes sure that all of them are finished. */
 const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: readonly AsItIsNow[]) {
   const entries = yield* readEntries(
@@ -114,10 +126,11 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
     Effect.fnUntraced(function* (input) {
       const entry = entries.get(input.id) ?? (yield* noEntry(collection.name));
       const languages = yield* languagesWith(collection, input.languages);
-      const planned = input.isPlanned ? entry.planned : null;
-      const out = withoutGone(collection, planned ?? entry.draft);
+      const planned = input.isPlanned ? yield* withPages(entry.planned) : null;
+      const written = yield* withPages(entry.draft);
+      const out = withoutGone(collection, planned ?? written);
       // What somebody took out of the draft since the plan can still come back with its words.
-      const draft = planned ? entry.draft : out;
+      const draft = planned ? written : out;
       const values = yield* finished(collection, out, languages);
       const ready: Ready = {
         revision: entry.revision,

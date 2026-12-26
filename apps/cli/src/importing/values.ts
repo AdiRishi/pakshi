@@ -115,6 +115,10 @@ function convertValue(
     case "text":
     case "slug":
       return Predicate.isString(value) ? value : needs("a text");
+    case "link":
+      return Predicate.isString(value)
+        ? value
+        : needs('an address, such as "/visit" or "https://example.com"');
     case "number":
       return Predicate.isNumber(value) ? value : needs("a number");
     case "boolean":
