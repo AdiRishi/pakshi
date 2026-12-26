@@ -103,7 +103,7 @@ const readFiles = Effect.fnUntraced(function* ({ id, name }: Project, commit: st
     doing: `look for what has changed in ${name}`,
     permission,
     method: "GET",
-    path: `${yield* namespacePath}/repos/${id}/tree`,
+    path: at`${yield* namespacePath}/repos/${id}/tree`,
     query: { ref: commit, recursive: "true", limit: String(mostFiles) },
     answer: Tree,
   });
