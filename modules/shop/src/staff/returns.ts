@@ -15,10 +15,12 @@ import {
   type LineRow,
   linesOf,
   type OrderRow,
-  poolOf,
+  poolHere,
+  poolOut,
   type PaidOrder,
   withBuyer,
-  writeTaxes,
+  writeHere,
+  writeOut,
 } from "../orders/rows.ts";
 import { drop } from "../rules/books.ts";
 import { giveBack } from "../stock/change.ts";
@@ -42,12 +44,13 @@ const unitsOf = (things: Things, line: string) =>
 /** What the buyer paid for some things of an order that are still theirs. */
 export const priceThings = Effect.fnUntraced(function* ({
   id,
+  from,
   things,
 }: InputOf<typeof orders, "price_of">) {
   const { currency } = yield* paidOrder(id);
   const lines = (yield* linesOf([id])).get(id) ?? [];
   const minorUnits = lines.reduce((sum, line) => {
-    const pool = poolOf(line);
+    const pool = from === "buyer" ? poolOut(line) : poolHere(line);
     return sum + drop(pool, Math.min(unitsOf(things, line.id), pool.units)).gone.value;
   }, 0);
   return wireMoney(minorUnits, currency);
@@ -103,7 +106,9 @@ const takeIn = Effect.fnUntraced(function* (
     const units = unitsOf(some, line);
     if (!found || units > mostOf(found))
       return yield* staffRefusal("condition", forStaff.said("return.tooMany"));
-    const { left } = drop(poolOf(found), units);
+    const pool = isReturned(taken) ? poolOut(found) : poolHere(found);
+    const { left } = drop(pool, units);
+    const now = isReturned(taken) ? writeOut(left) : writeHere(left);
     const restocked = some.reduce((sum, one) => sum + (one.restock ? one.quantity : 0), 0);
     statements.push(
       // A colleague can take something back at the same moment.
@@ -114,7 +119,7 @@ const takeIn = Effect.fnUntraced(function* (
             OR sent <> ${found.sent} OR stranded <> ${found.stranded})`,
       ),
       sql<object>`UPDATE shop_order_lines SET ${counter} = ${counter} + ${units},
-        unbilled_value = ${left.value}, unbilled_taxes = ${writeTaxes(left.taxes)}
+        ${sql.update(now)}
         WHERE id = ${line}`,
       ...(yield* giveBack([{ variant: found.variant, units: restocked }])),
     );

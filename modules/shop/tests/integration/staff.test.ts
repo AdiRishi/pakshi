@@ -214,7 +214,11 @@ it("cancels an order whose money is still on its way, and gives it back when it 
   const [row] = await shop.rows("SELECT id FROM shop_orders");
   const id = String(row?.["id"]);
   await expect(
-    shop.staff("orders.price_of", { id, things: [{ line: "any", quantity: 1, restock: true }] }),
+    shop.staff("orders.price_of", {
+      id,
+      from: "shelf",
+      things: [{ line: "any", quantity: 1, restock: true }],
+    }),
   ).rejects.toThrow("Nobody has paid");
   await shop.staff("orders.cancel", { id });
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });

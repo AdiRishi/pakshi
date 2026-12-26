@@ -215,7 +215,7 @@ async function walk(seed: number) {
         const things = [{ line: line.id, quantity: 1, restock: true }];
         const once = `back ${story.length}`;
         const isRefunded = next() < 0.5;
-        const amount = await shop.staff("orders.price_of", { id, things });
+        const amount = await shop.staff("orders.price_of", { id, from, things });
         if (isRefunded && amount.$money[0] > 0)
           await shop.staff("orders.take_back_and_refund", { id, once, from, things, amount });
         else await shop.staff("orders.take_back", { id, once, from, things });

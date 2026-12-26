@@ -248,7 +248,7 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
       );
       for (const [from, some] of froms) {
         const restocked = some.map((thing) => ({ ...thing, restock: true }));
-        const amount = await staff.call("orders.price_of", { id, things: restocked });
+        const amount = await staff.call("orders.price_of", { id, from, things: restocked });
         const once = crypto.randomUUID();
         const taken = { id, once, from, things: restocked, amount };
         await staff.call("orders.take_back_and_refund", taken);

@@ -10,9 +10,9 @@ import { forVisitors } from "../texts/index.ts";
 import { carryOut } from "./carry-out.ts";
 import { closeUnpaidAt } from "./close-unpaid.ts";
 import { endHolds } from "./holds.ts";
-import { countParcels, isOut, isStranded, type ParcelRow } from "./parcels.ts";
+import { countParcels, isStranded, type ParcelRow } from "./parcels.ts";
 import { presentOrder } from "./present.ts";
-import { hereOf, itemsIn, type LineRow, type OrderRow, poolOf, writeTaxes } from "./rows.ts";
+import { hereOf, itemsIn, type LineRow, type OrderRow, poolHere, writeHere } from "./rows.ts";
 import { writeOrderTerms } from "./terms.ts";
 
 /*
@@ -156,7 +156,7 @@ export const cancelOrder = Effect.fnUntraced(function* (
     ...(yield* giveBack([...piecesHere(lines), ...fitIn(parcels, lines)])),
     sql`UPDATE shop_parcels SET decided = 'cancelled' WHERE order_id = ${id} AND decided IS NULL
       AND state IN ('back', 'lost')`,
-    ...(yield* dropLines(parcels.some(isOut) ? itemsIn(lines) : lines)),
+    ...(yield* dropLines(lines)),
     sql`UPDATE shop_codes SET used = max(0, used - 1) WHERE code = ${code}`,
     sql`UPDATE shop_orders SET status = 'cancelled', cancelled_at = ${now}, pay_until = NULL,
       updated_at = ${now} WHERE id = ${id}`,
@@ -171,9 +171,9 @@ export const cancelOrder = Effect.fnUntraced(function* (
 const dropLines = Effect.fnUntraced(function* (lines: readonly LineRow[]) {
   const { sql } = yield* Database;
   return lines.map((line) => {
-    const ends = hereOf(line) + line.stranded;
-    const { left } = drop(poolOf(line), ends);
-    return sql<object>`UPDATE shop_order_lines SET cancelled = cancelled + ${ends},
-      unbilled_value = ${left.value}, unbilled_taxes = ${writeTaxes(left.taxes)} WHERE id = ${line.id}`;
+    // A delivery whose parcel has left keeps its price.
+    const here = poolHere(line);
+    return sql<object>`UPDATE shop_order_lines SET ${sql.update(writeHere(drop(here, here.units).left))},
+      cancelled = cancelled + ${line.kind === "item" ? here.units : 0} WHERE id = ${line.id}`;
   });
 });

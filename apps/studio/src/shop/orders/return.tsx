@@ -111,7 +111,7 @@ export function Return({ order, from, onClose }: ReturnProps) {
   const things = thingsIn(values);
   const pays = paysIn(values);
   const price = useQuery({
-    ...ask("orders.price_of", { id, things }),
+    ...ask("orders.price_of", { id, from: from === "buyer" ? from : "shelf", things }),
     enabled: pays && things.length > 0,
     placeholderData: keepPreviousData,
   });

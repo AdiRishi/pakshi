@@ -19,7 +19,7 @@ const rules = {
     WHERE (state = 'packed') = EXISTS (SELECT 1 FROM shop_parcel_lines x WHERE x.parcel_id = p.id)`,
   "a parcel has pieces of another order, or of none": `SELECT x.line_id FROM shop_parcel_lines x
     LEFT JOIN shop_parcels p ON p.id = x.parcel_id LEFT JOIN shop_order_lines l ON l.id = x.line_id
-    WHERE p.order_id IS NOT l.order_id OR p.order_id IS NULL OR l.kind <> 'item'`,
+    WHERE p.order_id IS NOT l.order_id OR p.order_id IS NULL`,
   "two parcels of an order are packed, or have the same number": `SELECT order_id FROM shop_parcels
     GROUP BY order_id HAVING sum(state = 'packed') > 1 OR count(*) > count(DISTINCT number)`,
   "a line doesn't count what its parcels carry": `SELECT id FROM shop_order_lines l
@@ -31,11 +31,21 @@ const rules = {
       SELECT 1 FROM shop_parcel_lines x WHERE x.parcel_id = p.id AND unfit > 0))`,
   "a cancelled order waits for a decision": `SELECT o.id FROM shop_orders o
     JOIN shop_order_lines l ON l.order_id = o.id WHERE status = 'cancelled' AND stranded > 0`,
-  "a line without pieces is worth something, or its tax is more than it is worth": `SELECT l.id
-    FROM shop_order_lines l WHERE (cancelled + returned = quantity
-        AND (unbilled_value > 0 OR EXISTS (SELECT 1 FROM json_each(unbilled_taxes) t WHERE t.value ->> 'amount' > 0)))
-      OR unbilled_value < (SELECT coalesce(sum(t.value ->> 'amount'), 0) FROM json_each(unbilled_taxes) t)
-      OR value <> amount - discount`,
+  "a pool without pieces is worth something, or its tax is more than it is worth": `SELECT l.id
+    FROM shop_order_lines l, json_each(json_array(
+      json_array(quantity - cancelled - sent, unbilled_value, json(unbilled_taxes)),
+      json_array(sent - returned, sent_value, json(sent_taxes)))) pool
+    WHERE (pool.value ->> 0 = 0 AND (pool.value ->> 1 > 0
+        OR EXISTS (SELECT 1 FROM json_each(pool.value -> 2) t WHERE t.value ->> 'amount' > 0)))
+      OR pool.value ->> 1 < (SELECT coalesce(sum(t.value ->> 'amount'), 0)
+        FROM json_each(pool.value -> 2) t)
+      OR l.value <> amount - discount`,
+  "a line is worth more or less than its parcels and what is here": `SELECT l.id
+    FROM shop_order_lines l WHERE cancelled = 0 AND returned = 0
+      AND EXISTS (SELECT 1 FROM shop_orders o WHERE o.id = l.order_id AND o.status = 'placed')
+      AND (unbilled_value + sent_value <> value OR sent_value <> (
+        SELECT coalesce(sum(x.value), 0) FROM shop_parcel_lines x JOIN shop_parcels p
+          ON p.id = x.parcel_id WHERE line_id = l.id AND state NOT IN ('back', 'lost')))`,
   "an order that was cancelled here still costs something": `SELECT o.id FROM shop_orders o
     JOIN shop_order_lines l ON l.order_id = o.id WHERE o.status = 'cancelled'
       AND o.fulfilment_state IN ('unsent', 'packed') AND l.unbilled_value > 0`,
