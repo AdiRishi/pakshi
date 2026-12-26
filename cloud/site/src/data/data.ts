@@ -39,7 +39,7 @@ export async function planBackup(project: Project) {
 export async function exportDatabase(project: Project, bookmark: string) {
   await openWithData(project);
   // A command asks every 15 seconds until Cloudflare has the moment.
-  await limitTo(5, "backup-database", project.id, "minute");
+  await limitTo(5, "backup-database", project.id, "minute", NotNow);
   await limitTo(60, "backup-database", project.id);
   return foundIn(await openPlatform().exportDatabase(project, bookmark)).body;
 }

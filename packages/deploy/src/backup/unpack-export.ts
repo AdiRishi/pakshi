@@ -1,6 +1,7 @@
 import { createReadStream, createWriteStream } from "node:fs";
 import { open, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { crc32, createInflateRaw } from "node:zlib";
 
@@ -121,11 +122,9 @@ export async function unpackExport(zip: string, folder: string) {
       await file.read(header, 0, 30, at);
       const begins = at + 30 + header.readUInt16LE(26) + header.readUInt16LE(28);
       const out = createWriteStream(join(folder, name), { mode: 0o600 });
-      if (packed === 0) {
-        await pipeline([], out);
-        continue;
-      }
-      const bytes = createReadStream(zip, { start: begins, end: begins + packed - 1 });
+      const bytes = packed
+        ? createReadStream(zip, { start: begins, end: begins + packed - 1 })
+        : Readable.from([]);
       const check = checked(name, checksum);
       if (method === 0) await pipeline(bytes, check, out);
       else if (method === 8) await pipeline(bytes, createInflateRaw(), check, out);
