@@ -1,6 +1,6 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { type SiteDefinition, siteFormat } from "@repo/definition";
+import { shopCollections, type SiteDefinition, siteFormat } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { runtimeWorker, startLocalRuntime } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
@@ -8,6 +8,7 @@ import { afterAll, beforeEach, expect, it } from "vitest";
 
 import { openFolder } from "./run-command.ts";
 
+const shop = { path: "/$language/things/$slug", deliverTo: ["MU"], fields: {} };
 const definition: SiteDefinition = {
   format: siteFormat,
   name: "Le Phare",
@@ -79,6 +80,15 @@ const definition: SiteDefinition = {
         helperId: { kind: "account", optional: true },
       },
     },
+    opinions: {
+      made: "records",
+      unique: [["words"]],
+      fields: {
+        words: { kind: "text" },
+        productId: { kind: "reference", to: "shop/products" },
+      },
+    },
+    ...shopCollections(shop, "EUR"),
     swaps: {
       made: "records",
       owned: true,
@@ -99,6 +109,8 @@ const definition: SiteDefinition = {
     fields: { city: { kind: "text" } },
   },
   email: { from: "hello@site.example" },
+  payments: { currencies: { EUR: "stripe" } },
+  shop,
   secrets: [],
   handlers: {
     events: [{ event: "content.published", name: "Send the news" }],
@@ -617,6 +629,22 @@ it("knows people by their addresses, and says how many can't sign in yet", async
     "loans.csv line 6: has the same account and tool as line 5",
   ])
     expect(stderr).toContain(mistake);
+});
+
+it("finds a product by its slug, or by the file that it came from", async () => {
+  const mug = { title: "Blue mug", variants: [{ price: 12 }] };
+  await folder.write("goods/mug-1.json", JSON.stringify({ fields: mug }));
+  expect(await run("shop/products", "goods", "--publish")).toMatchObject({ published: ["mug-1"] });
+  const rows = ["words,productId", "Heavy,blue-mug", "Light,mug-1"];
+  await folder.write("said/opinions.csv", rows.join("\n"));
+  expect(await run("opinions", "said")).toMatchObject({ new: ["Heavy", "Light"] });
+  const { items } = await staff.call("records.list", {
+    collection: "opinions",
+    show: "all",
+    ...listing,
+  });
+  const products = new Set(items.map(({ values }) => JSON.stringify(values["productId"])));
+  expect([items.length, products.size]).toEqual([2, 1]);
 });
 
 it("says once what is wrong in the same way in many rows", async () => {

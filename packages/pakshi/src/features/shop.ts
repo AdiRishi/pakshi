@@ -125,7 +125,7 @@ export interface Order {
   }[];
   readonly createdAt: Date;
 }
-type ProductOf<S extends SiteDefinition> = Simplify<
+export type ProductOf<S extends SiteDefinition> = Simplify<
   ProductBase & OnShopPage<S> & Read<ProductFields<S>, false>
 >;
 /** Which products. */

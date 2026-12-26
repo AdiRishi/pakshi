@@ -14,7 +14,7 @@ export const site = defineSite({
       moderated: { except: ["size"] },
       unique: [["accountId", "productId"]],
       fields: {
-        productId: field.text(),
+        productId: field.reference({ to: "shop/products", whenDeleted: "delete" }),
         stars: field.number({ min: 1, max: 5 }),
         words: field.text(),
         size: field.text({ optional: true }),

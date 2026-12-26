@@ -1,4 +1,4 @@
-import { type FieldDefinition, type Fields } from "@repo/definition";
+import { type FieldDefinition, type Fields, productsCollection } from "@repo/definition";
 import { decimalsOf, isDay, isEmailAddress, isTimeOfDay } from "@repo/definition/values";
 import { type Json } from "@repo/definition/wire";
 import { momentOf } from "@repo/fields";
@@ -43,6 +43,8 @@ export interface NamedReference {
 export interface Conversion {
   /** What the IDs of this site are made with. */
   readonly key: string;
+  /** The IDs of the shop's products by their slugs. */
+  readonly products: ReadonlyMap<string, string>;
   readonly timeZone: string;
   /** Whether a person can be named by their email address. Only records take that. */
   readonly namesPeople: boolean;
@@ -99,13 +101,15 @@ function convertValue(
   path: string,
   conversion: Conversion,
 ): Json | undefined {
-  const { key, timeZone, idOf, report, refer } = conversion;
+  const { key, products, timeZone, idOf, report, refer } = conversion;
   const needs = (what: string) => {
     report(path, `needs ${what}.`);
     return undefined;
   };
   const pointAt = (to: string) => (name: string) => {
-    const id = referredId(key, to, name);
+    // Nobody finds the ID of a product in a spreadsheet, and its slug stands in its address.
+    const product = to === productsCollection ? products.get(name) : undefined;
+    const id = product ?? referredId(key, to, name);
     refer({ to, id, name, path });
     return id;
   };
