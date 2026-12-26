@@ -113,7 +113,7 @@ export const AccountsStaffCalls = calls(
     output: OpenedPerson,
     staff: changing,
   }),
-  /** Also what the person can't change, which are the fields with `readOnly`. */
+  /** Also what the person can't change, which are the fields with `visitor: "read"` or `"hidden"`. */
   call("accounts.change", {
     input: {
       id: Schema.String,

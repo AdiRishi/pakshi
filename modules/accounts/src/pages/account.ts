@@ -1,5 +1,6 @@
+import { labelOf } from "@repo/definition";
 import { write } from "@repo/definition/texts";
-import type { Reason } from "@repo/fields";
+import { textIn as writtenIn, type Reason, type Stored } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
 import {
   button,
@@ -18,7 +19,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { askFor, hasFiles, readAnswers, withLimits } from "../fields/asking.ts";
-import { accountFields, isAsked, type AccountFields } from "../fields/kinds.ts";
+import { accountFields, isAsked, isShown, type AccountFields } from "../fields/kinds.ts";
 import { readAnswered, type Faults } from "../fields/values.ts";
 import { AccountSections } from "../hooks.ts";
 import { saveAccount } from "../people/change.ts";
@@ -68,8 +69,31 @@ const forOwner = (method: "GET" | "POST", path: `/pakshi/${string}`, answer: Ans
 const askedFields = Effect.map(Call, ({ release: { definition } }) => {
   const all = Object.entries(accountFields(definition));
   const asked: AccountFields = Object.fromEntries(all.filter(([, field]) => isAsked(field)));
-  return { fields: withLimits(asked), timeZone: definition.timeZone };
+  const shown: AccountFields = Object.fromEntries(all.filter(([, field]) => isShown(field)));
+  return { fields: withLimits(asked), shown, timeZone: definition.timeZone };
 });
+
+/**
+ * What the person sees of themselves and can't change. A reference and a file have no words here, so
+ * a page of the site shows those.
+ */
+function showOnly(
+  fields: AccountFields,
+  stored: Stored,
+  reading: { timeZone: string; tag: string },
+) {
+  const { timeZone, tag: locale } = reading;
+  const rows = Object.entries(fields).flatMap(([name, field]) => {
+    const text = writtenIn(name, field, stored, { timeZone, locale, nameOf: () => undefined });
+    return text
+      ? [
+          html`<dt>${labelOf(name, field)}</dt>
+            <dd>${text}</dd>`,
+        ]
+      : [];
+  });
+  return rows.length > 0 && html`<dl>${rows}</dl>`;
+}
 
 interface Tried {
   readonly form: FormData | null;
@@ -85,7 +109,7 @@ const showAccount = Effect.fnUntraced(function* (
   const { language } = visit;
   const say = forVisitors.in(language);
   const parts = formParts(language);
-  const { fields, timeZone } = yield* askedFields;
+  const { fields, shown, timeZone } = yield* askedFields;
   const others = yield* (yield* AccountSections).show(id, visit);
   const isWrong = faults.size > 0 || nameError !== undefined;
   const body = html`<p class="lead">${inBold(say("signedInAs", { email }), email)}</p>
@@ -105,6 +129,7 @@ const showAccount = Effect.fnUntraced(function* (
         askFor(fields, { parts, language, timeZone, stored, form, faults }),
         button(say("save")),
       )}
+      ${showOnly(shown, stored, { timeZone, tag: visit.language.tag })}
     </section>
     ${others}
     <section>

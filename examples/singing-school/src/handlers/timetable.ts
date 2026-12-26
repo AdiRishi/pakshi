@@ -35,7 +35,7 @@ export const sendCallLinks = site.workflow("call-links", {
             hours === 1
               ? `${what} starts at ${timeIn(timeZone, starts)}`
               : `${what}: ${momentIn(timeZone, starts)}`,
-          text: `Here is the link for the call:\n\n${callLink}\n\n${hours === 1 ? "Warm up a little. I am putting the coffee on." : "I send it again an hour before, so you don’t have to search for it."}`,
+          text: `${callLink ? `Here is the link for the call:\n\n${callLink}` : "I will send you the link for the call myself."}\n\n${hours === 1 ? "Warm up a little. I am putting the coffee on." : "I send it again an hour before, so you don’t have to search for it."}`,
           once: `link:${hours}:${visitId}`,
         });
       });

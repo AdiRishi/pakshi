@@ -271,7 +271,7 @@ interface FieldRow {
 
 /** The columns that fit a collection's fields. The one that says the same as the title is left out. */
 export function useFieldColumns<Row extends FieldRow>(
-  collection: Pick<Collection, "title" | "columns" | "fields" | "filters" | "waiting">,
+  collection: Pick<Collection, "title" | "columns" | "fields" | "filters" | "todo">,
   titles: Titles,
   most: number,
 ) {

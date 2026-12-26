@@ -5,12 +5,26 @@ import { Collections } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
+/** A collection for a call of Studio, twice, so that whoever uses it says which one. */
+export interface Found {
+  /** As the site wrote it: for every write, for the site's own rules and filters, and for its code. */
+  readonly whole: Collection;
+  /** Without what the site hides from staff: for everything that answers the person. */
+  readonly seen: Collection;
+}
+
 /** Finds a collection for a call. One that the site hides from staff isn't there for them. */
 const find = (belongs: (collection: Collection) => boolean) =>
   Effect.fnUntraced(function* (name: string) {
-    const collection = (yield* (yield* Collections).all).get(name);
-    if (collection && belongs(collection)) return collection;
-    return yield* staffRefusal("not_found", forStaff.said("collectionGone"), { collection: name });
+    const collections = yield* Collections;
+    const whole = (yield* collections.all).get(name);
+    if (!whole || !belongs(whole))
+      return yield* staffRefusal("not_found", forStaff.said("collectionGone"), {
+        collection: name,
+      });
+    const seen = (yield* collections.forStaff).get(name);
+    if (!seen) return yield* Effect.die(new Error(`${name} has no view for staff.`));
+    return { whole, seen } satisfies Found;
   });
 
 export const isForContent = ({ definition }: Collection) => isContent(definition);

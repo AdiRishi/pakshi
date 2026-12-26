@@ -1,4 +1,4 @@
-import type { Fields } from "../fields/fields.ts";
+import type { Fields, May } from "../fields/fields.ts";
 import type { SiteTexts } from "../texts/said.ts";
 import type { SitePaymentProvider } from "../wire/payment-provider.ts";
 import type { Json } from "../wire/wire.ts";
@@ -12,7 +12,8 @@ export interface CapacityRule {
   readonly per?: readonly string[];
   readonly during?: readonly [from: string, until: string];
   readonly counts?: string;
-  readonly when?: Where;
+  /** Which ones take a place. Without it, every one does. */
+  readonly where?: Where;
 }
 
 /** A filter as the site wrote it, with its dates and amounts in wire form. */
@@ -28,11 +29,15 @@ export interface CollectionDefinition {
   readonly unique?: readonly (readonly string[])[];
   readonly indexes?: readonly (readonly string[])[];
   readonly owned?: boolean;
-  /** For one with `owned`: an account stays while it has such a record, or one that is still used. */
-  readonly whenAccountDeleted?: "refuse" | "refuseIfUsed";
-  readonly staff?: "edit" | "read" | "hidden";
-  /** Which records wait for staff to do something. */
-  readonly waiting?: Where;
+  /**
+   * For one with `owned`, what happens when the account is deleted. "delete": the records go.
+   * "keep": they stay without an owner. "refuse": the account stays while it has one.
+   * "refuseIfUsed": the records go, and the account stays only while something still needs one.
+   */
+  readonly whenAccountDeleted?: "delete" | "keep" | "refuse" | "refuseIfUsed";
+  readonly staff?: May;
+  /** Which records staff still have to do something with. */
+  readonly todo?: Where;
   readonly staffQuestions?: boolean;
   /** "staff", or the addresses that hear about each new entry of a form. */
   readonly notify?: "staff" | readonly string[];

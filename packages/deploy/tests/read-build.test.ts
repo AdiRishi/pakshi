@@ -13,7 +13,7 @@ const read = (directory: string) =>
   Effect.runPromise(readBuild(directory).pipe(Effect.provide(NodeServices.layer)));
 
 const definition = {
-  format: 3,
+  format: 4,
   name: "Shop",
   timeZone: "Europe/London",
   languages: ["en"],

@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 187 mistakes.
-- 100 answer with a sentence of Pakshi's in the first line.
+- 195 mistakes.
+- 107 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
-- 79 are TypeScript's own message.
+- 80 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -114,7 +114,7 @@ await paper.data.articles.list({ limit: 10 });
 ```
 
 ```text
-Argument of type '{ limit: number; }' is not assignable to parameter of type 'Filtered<Where<{ title: Field<"text", string, string, false, false, false, false> & InLanguages<true, never>; slug: Field<"slug", string, string, false, true, f…'.
+Argument of type '{ limit: number; }' is not assignable to parameter of type 'Filtered<Where<{ title: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<true, never>; slug: Field<"slug", string, string, false…'.
 ```
 
 ## 12. A reference by its short name
@@ -124,7 +124,7 @@ await paper.data.articles.list({ language: "en", where: { section: "id" } });
 ```
 
 ```text
-Object literal may only specify known properties, but 'section' does not exist in type 'Where<{ title: Field<"text", string, string, false, false, false, false> & InLanguages<true, never>; slug: Field<"slug", string, string, false, true, false, boo…'. Did you mean to write 'sectionId'?
+Object literal may only specify known properties, but 'section' does not exist in type 'Where<{ title: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<true, never>; slug: Field<"slug", string, string, false, true, f…'. Did you mean to write 'sectionId'?
 ```
 
 ## 13. A read inside a batch
@@ -134,7 +134,7 @@ data.lots.get("id");
 ```
 
 ```text
-Property 'get' does not exist on type 'BatchWrites<Collection<"records", { name: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; left: Field<"number", number, n…'.
+Property 'get' does not exist on type 'BatchWrites<Collection<"records", { name: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; left: Field<"number", …'.
 ```
 
 ## 14. An async batch
@@ -144,7 +144,7 @@ await food.batch(async (data) => {
 ```
 
 ```text
-Argument of type '(data: BatchClient<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; …' is not assignable to parameter of type '(data: BatchClient<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; …'.
+Argument of type '(data: BatchClient<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false,…' is not assignable to parameter of type '(data: BatchClient<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false,…'.
 Property '"The changes in a batch can't be async. Read and wait before site.batch, and only write in it."' is missing in type 'Promise<void>' but required in type 'Problem<"The changes in a batch can't be async. Read and wait before site.batch, and only write in it.">'.
 ```
 
@@ -165,7 +165,7 @@ field.text({ optonal: true });
 ```
 
 ```text
-Object literal may only specify known properties, but 'optonal' does not exist in type 'Common<false, false, false> & { default?: undefined; multiline?: boolean | undefined; format?: "email" | "phone" | "url" | undefined; maxLength?: number | undef…'. Did you mean to write 'optional'?
+Object literal may only specify known properties, but 'optonal' does not exist in type 'Common<false, false, "edit", "edit"> & { default?: undefined; multiline?: boolean | undefined; format?: "email" | "phone" | "url" | undefined; maxLength?: numbe…'. Did you mean to write 'optional'?
 ```
 
 ## 17. A typo in a feature
@@ -195,7 +195,7 @@ data: { books: records({ fields: { authorId: field.reference({ to: "authors" }) 
 ```
 
 ```text
-Property '"authorId points at \"authors\", and data has no collection of that name."' is missing in type 'Collection<"records", { authorId: ReferenceField<"authors", false, false, false>; }, [], false, {}, "edit", boolean>' but required in type 'Problem<"authorId points at \"authors\", and data has no collection of that name.">'.
+Property '"authorId points at \"authors\", and data has no collection of that name."' is missing in type 'Collection<"records", { authorId: ReferenceField<"authors", false, false, "edit", "edit">; }, [], false, {}, "edit", boolean, true>' but required in type 'Problem<"authorId points at \"authors\", and data has no collection of that name.">'.
 ```
 
 ## 20. A reference that isn't called ...Id
@@ -205,7 +205,7 @@ books: records({ fields: { author: field.reference({ to: "authors" }) } }),
 ```
 
 ```text
-Property '"Call this field authorId. It holds an ID, and include adds author."' is missing in type 'ReferenceField<"authors", false, false, false>' but required in type 'Problem<"Call this field authorId. It holds an ID, and include adds author.">'.
+Property '"Call this field authorId. It holds an ID, and include adds author."' is missing in type 'ReferenceField<"authors", false, false, "edit", "edit">' but required in type 'Problem<"Call this field authorId. It holds an ID, and include adds author.">'.
 ```
 
 ## 21. A typo in a unique rule
@@ -275,7 +275,7 @@ await wedding.data.wedding.list();
 ```
 
 ```text
-Property 'list' does not exist on type 'SingleClient<Collection<"single", { headline: Field<"text", string, string, false, true, false, false> & InLanguages<false, "Asha & Tom">; story: Field<"richTex…'.
+Property 'list' does not exist on type 'SingleClient<Collection<"single", { headline: Field<"text", string, string, false, true, false, "edit", "edit"> & InLanguages<false, "Asha & Tom">; story: Field…'.
 ```
 
 ## 31. A filter with a value that may be missing
@@ -365,7 +365,7 @@ bookings: records({
 ```
 
 ```text
-Property '"The capacity counts \"seats\", and \"classes\" has no such field."' is missing in type 'Collection<"records", { classId: ReferenceField<"classes", false, false, false>; }, [], false, { readonly max: { readonly classId: "seats"; }; }, "edit", boolea…' but required in type 'Problem<"The capacity counts \"seats\", and \"classes\" has no such field.">'.
+Property '"The capacity counts \"seats\", and \"classes\" has no such field."' is missing in type 'Collection<"records", { classId: ReferenceField<"classes", false, false, "edit", "edit">; }, [], false, { readonly max: { readonly classId: "seats"; }; }, "edit…' but required in type 'Problem<"The capacity counts \"seats\", and \"classes\" has no such field.">'.
 ```
 
 ## 38. A capacity that isn't a number
@@ -375,7 +375,7 @@ bookings: records({
 ```
 
 ```text
-Property '"The capacity counts \"title\" in \"classes\", which isn't a required whole number."' is missing in type 'Collection<"records", { classId: ReferenceField<"classes", false, false, false>; }, [], false, { readonly max: { readonly classId: "title"; }; }, "edit", boolea…' but required in type 'Problem<"The capacity counts \"title\" in \"classes\", which isn't a required whole number.">'.
+Property '"The capacity counts \"title\" in \"classes\", which isn't a required whole number."' is missing in type 'Collection<"records", { classId: ReferenceField<"classes", false, false, "edit", "edit">; }, [], false, { readonly max: { readonly classId: "title"; }; }, "edit…' but required in type 'Problem<"The capacity counts \"title\" in \"classes\", which isn't a required whole number.">'.
 ```
 
 ## 39. A capacity on something that isn't a reference
@@ -451,31 +451,31 @@ Argument of type '"payment.failed"' is not assignable to parameter of type '"pay
 ## 46. A read-only field that nobody can fill in
 
 ```ts
-data: { classes: records({ fields: { left: field.number({ readOnly: true }) } }) },
+data: { classes: records({ fields: { left: field.number({ staff: "read" }) } }) },
 ```
 
 ```text
-Property '"Staff can't fill in left when they add a record. Give it a default, optional: true, or set staff: \"read\"."' is missing in type 'Field<"number", number, number, false, false, false, true> & { readonly whole: true; }' but required in type 'Problem<"Staff can't fill in left when they add a record. Give it a default, optional: true, or set staff: \"read\".">'.
+Property '"Staff can't fill in left when they add a record. Give it a default, optional: true, or set staff: \"read\" on the collection."' is missing in type 'Field<"number", number, number, false, false, false, "read", "edit"> & { readonly whole: true; }' but required in type 'Problem<"Staff can't fill in left when they add a record. Give it a default, optional: true, or set staff: \"read\" on the collection.">'.
 ```
 
 ## 47. A read-only field on content
 
 ```ts
-data: { articles: content({ fields: { views: field.number({ readOnly: true, default: 0 }) } }) },
+data: { articles: content({ fields: { views: field.number({ staff: "read", default: 0 }) } }) },
 ```
 
 ```text
-Property '"Only staff write content, so nobody could fill in views. Keep it in a collection made with records()."' is missing in type 'Field<"number", number, number, false, true, false, true> & { readonly whole: true; }' but required in type 'Problem<"Only staff write content, so nobody could fill in views. Keep it in a collection made with records().">'.
+Property '"Only staff write content, so nobody could fill in views. Keep it in a collection made with records()."' is missing in type 'Field<"number", number, number, false, true, false, "read", "edit"> & { readonly whole: true; }' but required in type 'Problem<"Only staff write content, so nobody could fill in views. Keep it in a collection made with records().">'.
 ```
 
 ## 48. `owned` without accounts
 
 ```ts
-data: { notes: records({ owned: true, fields: { text: field.text() } }) },
+notes: records({ owned: true, whenAccountDeleted: "delete", fields: { text: field.text() } }),
 ```
 
 ```text
-Property '"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { text: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], true, {}, "edit", boolean>' but required in type 'Problem<"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
+Property '"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension."' is missing in type 'Collection<"records", { text: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, [], true, {}, "edit", boolean, …' but required in type 'Problem<"owned needs accounts. Add accounts to the site, or needs: [\"accounts\"] to the extension.">'.
 ```
 
 ## 49. Clearing a required reference
@@ -525,7 +525,7 @@ bookings: records({
 ```
 
 ```text
-Property '"The capacity counts \"places\" in \"classes\", which isn't a required whole number."' is missing in type 'Collection<"records", { classId: ReferenceField<"classes", false, false, false>; }, [], false, { readonly max: { readonly classId: "places"; }; }, "edit", boole…' but required in type 'Problem<"The capacity counts \"places\" in \"classes\", which isn't a required whole number.">'.
+Property '"The capacity counts \"places\" in \"classes\", which isn't a required whole number."' is missing in type 'Collection<"records", { classId: ReferenceField<"classes", false, false, "edit", "edit">; }, [], false, { readonly max: { readonly classId: "places"; }; }, "edi…' but required in type 'Problem<"The capacity counts \"places\" in \"classes\", which isn't a required whole number.">'.
 ```
 
 ## 54. Asking what is left without the day
@@ -605,7 +605,7 @@ data: { stays: records({ fields: { paymentId: field.text({ optional: true }) } }
 ```
 
 ```text
-Property '"Pakshi uses the name paymentId itself. Remove the field, or choose another name."' is missing in type 'Field<"text", string, string, true, false, false, false> & InLanguages<false, never>' but required in type 'Problem<"Pakshi uses the name paymentId itself. Remove the field, or choose another name.">'.
+Property '"Pakshi uses the name paymentId itself. Remove the field, or choose another name."' is missing in type 'Field<"text", string, string, true, false, false, "edit", "edit"> & InLanguages<false, never>' but required in type 'Problem<"Pakshi uses the name paymentId itself. Remove the field, or choose another name.">'.
 ```
 
 ## 63. A refund of nothing
@@ -645,7 +645,7 @@ capacity: { max: 3, per: ["day"], count: "dogs" },
 ```
 
 ```text
-Type '"dogs"' is not assignable to type '"dogs" & Problem<"capacity has no option \"count\". It has name, max, per, during, counts and when.">'.
+Type '"dogs"' is not assignable to type '"dogs" & Problem<"capacity has no option \"count\". It has name, max, per, during, counts and where.">'.
 ```
 
 ## 67. Counting a number that may be empty
@@ -767,7 +767,7 @@ await cookery.data.bookings.mine.list({ where: { accountId: "x" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'accountId' does not exist in type 'Omit<Where<{ classId: ReferenceField<"classes", false, false, false>; }> & { readonly id?: OneOf | undefined; readonly version?: string | undefined; readonly cr…'.
+Object literal may only specify known properties, and 'accountId' does not exist in type 'Omit<Where<{ classId: ReferenceField<"classes", false, false, "edit", "edit">; }> & { readonly id?: OneOf | undefined; readonly version?: string | undefined; re…'.
 ```
 
 ## 79. A private link without asking for it
@@ -797,17 +797,17 @@ defineSite({ ...basics, data: {}, accounts: { join: "anyone", fields: { email: f
 ```
 
 ```text
-Property '"Pakshi already keeps email here. Remove it."' is missing in type 'Field<"text", string, string, false, false, false, false> & InLanguages<false, never>' but required in type 'Problem<"Pakshi already keeps email here. Remove it.">'.
+Property '"Pakshi already keeps email here. Remove it."' is missing in type 'Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>' but required in type 'Problem<"Pakshi already keeps email here. Remove it.">'.
 ```
 
 ## 82. A read-only field in a list, which staff can't fill in
 
 ```ts
-fields: { dishes: field.list({ fields: { sold: field.number({ readOnly: true }) } }) },
+fields: { dishes: field.list({ fields: { sold: field.number({ staff: "read" }) } }) },
 ```
 
 ```text
-Property '"Staff can't fill in sold when they add a record. Give it a default, optional: true, or set staff: \"read\"."' is missing in type 'ListField<{ readonly sold: Field<"number", number, number, false, false, false, true> & { readonly whole: true; }; }, false, false, false>' but required in type 'Problem<"Staff can't fill in sold when they add a record. Give it a default, optional: true, or set staff: \"read\".">'.
+Property '"Staff can't fill in sold when they add a record. Give it a default, optional: true, or set staff: \"read\" on the collection."' is missing in type 'ListField<{ readonly sold: Field<"number", number, number, false, false, false, "read", "edit"> & { readonly whole: true; }; }, false, false, "edit">' but required in type 'Problem<"Staff can't fill in sold when they add a record. Give it a default, optional: true, or set staff: \"read\" on the collection.">'.
 ```
 
 ## 85. A bill without a name
@@ -916,21 +916,21 @@ Argument of type '{ link: string; }' is not assignable to parameter of type 'nev
 ## 95. A read-only list on content
 
 ```ts
-fields: { tags: field.list({ readOnly: true, fields: { name: field.text() } }) },
+fields: { tags: field.list({ staff: "read", fields: { name: field.text() } }) },
 ```
 
 ```text
-Property '"Only staff write content, so nobody could fill in tags. Keep it in a collection made with records()."' is missing in type 'ListField<{ readonly name: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, false, false, true>' but required in type 'Problem<"Only staff write content, so nobody could fill in tags. Keep it in a collection made with records().">'.
+Property '"Only staff write content, so nobody could fill in tags. Keep it in a collection made with records()."' is missing in type 'ListField<{ readonly name: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, false, false, "read">' but required in type 'Problem<"Only staff write content, so nobody could fill in tags. Keep it in a collection made with records().">'.
 ```
 
 ## 96. A read-only field in a block
 
 ```ts
-body: field.blocks({ types: { hero: { views: field.number({ readOnly: true }) } } }),
+body: field.blocks({ types: { hero: { views: field.number({ staff: "read" }) } } }),
 ```
 
 ```text
-Property '"Only staff write content, so nobody could fill in views. Keep it in a collection made with records()."' is missing in type 'BlocksField<FieldsOfBlocks<{ readonly hero: { readonly views: Field<"number", number, number, false, false, false, true> & { readonly whole: true; }; }; }>, fal…' but required in type 'Problem<"Only staff write content, so nobody could fill in views. Keep it in a collection made with records().">'.
+Property '"Only staff write content, so nobody could fill in views. Keep it in a collection made with records()."' is missing in type 'BlocksField<FieldsOfBlocks<{ readonly hero: { readonly views: Field<"number", number, number, false, false, false, "read", "edit"> & { readonly whole: true; }; …' but required in type 'Problem<"Only staff write content, so nobody could fill in views. Keep it in a collection made with records().">'.
 ```
 
 ## 97. A block with a field called `type`
@@ -940,7 +940,7 @@ fields: { body: field.blocks({ types: { banner: { type: field.number() } } }) },
 ```
 
 ```text
-Property '"Pakshi already keeps type here. Remove it."' is missing in type 'BlocksField<FieldsOfBlocks<{ readonly banner: { readonly type: Field<"number", number, number, false, false, false, false> & { readonly whole: true; }; }; }>, f…' but required in type 'Problem<"Pakshi already keeps type here. Remove it.">'.
+Property '"Pakshi already keeps type here. Remove it."' is missing in type 'BlocksField<FieldsOfBlocks<{ readonly banner: { readonly type: Field<"number", number, number, false, false, false, "edit", "edit"> & { readonly whole: true; };…' but required in type 'Problem<"Pakshi already keeps type here. Remove it.">'.
 ```
 
 ## 99. A buyer who may be somebody else
@@ -980,7 +980,7 @@ lessons: records({
 ```
 
 ```text
-Property '"The capacity counts \"places\", and \"teachers\" has no such field."' is missing in type 'Collection<"records", { teacherId: ReferenceField<"teachers", false, false, false>; starts: Field<"datetime", Date, Date, false, false, false, false>; ends: Fie…' but required in type 'Problem<"The capacity counts \"places\", and \"teachers\" has no such field.">'.
+Property '"The capacity counts \"places\", and \"teachers\" has no such field."' is missing in type 'Collection<"records", { teacherId: ReferenceField<"teachers", false, false, "edit", "edit">; starts: Field<"datetime", Date, Date, false, false, false, "edit", …' but required in type 'Problem<"The capacity counts \"places\", and \"teachers\" has no such field.">'.
 ```
 
 ## 103. Access for a box that may be ticked
@@ -1051,7 +1051,7 @@ data: { enquiries: form({ staffQuestions: true, fields: { answers: field.text() 
 ```
 
 ```text
-Property '"Pakshi keeps the answers to staff's questions here. Choose another name."' is missing in type 'Field<"text", string, string, false, false, false, false> & InLanguages<false, never>' but required in type 'Problem<"Pakshi keeps the answers to staff's questions here. Choose another name.">'.
+Property '"Pakshi keeps the answers to staff's questions here. Choose another name."' is missing in type 'Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>' but required in type 'Problem<"Pakshi keeps the answers to staff's questions here. Choose another name.">'.
 ```
 
 ## 110. Asking what is left without the teacher
@@ -1071,7 +1071,7 @@ records({ fields: { day: field.date() }, capacity: [] });
 ```
 
 ```text
-Type '[]' is not assignable to type '((CapacityRule | readonly [CapacityRule, ...CapacityRule[]]) & (readonly [RuleProblems<NoInfer<{ day: Field<"date", string, string, false, false, false, false>;…'.
+Type '[]' is not assignable to type '((CapacityRule | readonly [CapacityRule, ...CapacityRule[]]) & (readonly [RuleProblems<NoInfer<{ day: Field<"date", string, string, false, false, false, "edit",…'.
 Type '[]' is not assignable to type 'readonly [CapacityRule, ...CapacityRule[]] & { readonly name?: string | undefined; readonly max: Problem<"max needs a number, or a reference and a number there, as in { classId: \"places\" }.">…'.
 ```
 
@@ -1212,7 +1212,7 @@ look(RichText({ value: story.body }));
 ```
 
 ```text
-Argument of type '{ value: RichTextValue<BlockValues<FieldsOfBlocks<{ readonly photo: { photo: Field<"image", ImageValue, File | ImageValue, false, false, false, false>; caption:…' is not assignable to parameter of type '{ value: RichTextValue<BlockValues<FieldsOfBlocks<{ readonly photo: { readonly photo: Field<"image", ImageValue, File | ImageValue, false, false, false, false>;…'.
+Argument of type '{ value: RichTextValue<BlockValues<FieldsOfBlocks<{ readonly photo: { photo: Field<"image", ImageValue, File | ImageValue, false, false, false, "edit", "edit">;…' is not assignable to parameter of type '{ value: RichTextValue<BlockValues<FieldsOfBlocks<{ readonly photo: { readonly photo: Field<"image", ImageValue, File | ImageValue, false, false, false, "edit",…'.
 ```
 
 ## 126. One of the parts forgotten
@@ -1232,7 +1232,7 @@ data: { pages: content({ path: "/$slug", fields: { seo: field.text() } }) },
 ```
 
 ```text
-Property '"Pakshi uses the name seo itself. Remove the field, or choose another name."' is missing in type 'Field<"text", string, string, false, false, false, false> & InLanguages<false, never>' but required in type 'Problem<"Pakshi uses the name seo itself. Remove the field, or choose another name.">'.
+Property '"Pakshi uses the name seo itself. Remove the field, or choose another name."' is missing in type 'Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>' but required in type 'Problem<"Pakshi uses the name seo itself. Remove the field, or choose another name.">'.
 ```
 
 ## 128. The time of the last change, by which Studio sorts what staff write
@@ -1242,7 +1242,7 @@ data: { notes: content({ fields: { updatedAt: field.datetime() } }) },
 ```
 
 ```text
-Property '"Pakshi uses the name updatedAt itself. Remove the field, or choose another name."' is missing in type 'Field<"datetime", Date, Date, false, false, false, false>' but required in type 'Problem<"Pakshi uses the name updatedAt itself. Remove the field, or choose another name.">'.
+Property '"Pakshi uses the name updatedAt itself. Remove the field, or choose another name."' is missing in type 'Field<"datetime", Date, Date, false, false, false, "edit", "edit">' but required in type 'Problem<"Pakshi uses the name updatedAt itself. Remove the field, or choose another name.">'.
 ```
 
 ## 129. Searching without the feature
@@ -1318,14 +1318,22 @@ Property 'title' does not exist on type '{ readonly id: string; readonly publish
 ## 136. A capacity for an option that doesn't exist
 
 ```ts
-capacity: { max: 1, during: ["starts", "ends"], when: { format: "Hall" } },
+capacity: { max: 1, during: ["starts", "ends"], where: { format: "Hall" } },
 ```
 
 ```text
-Type '"Hall"' is not assignable to type '"Hall" & (Test<"In the hall" | "Online"> | undefined)'.
+Object literal may only specify known properties, and 'format' does not exist in type 'never'.
 ```
 
 ## 137. A capacity on content with a missing field
+
+```ts
+content({ fields: evening, capacity: { max: 1, during: ["starts", "end"] } });
+```
+
+```text
+Type '1' is not assignable to type '1 & Problem<"This collection has a field with options. Say which ones take a place, as in where: { status: \"booked\" }, so that a cancelled one frees its place. where: \"all\" means every one.">'.
+```
 
 ```ts
 content({ fields: evening, capacity: { max: 1, during: ["starts", "end"] } });
@@ -1342,7 +1350,7 @@ fields: { video: field.file({ private: true }), words: field.transcript({ from: 
 ```
 
 ```text
-Property '"video is private, and this would show every word of it. Add private: true."' is missing in type 'Field<"transcript", TranscriptValue, File | TranscriptValue, false, false, false, false> & { readonly from: "video"; } & InLanguages<false, never>' but required in type 'Problem<"video is private, and this would show every word of it. Add private: true.">'.
+Property '"video is private, and this would show every word of it. Add private: true."' is missing in type 'Field<"transcript", TranscriptValue, File | TranscriptValue, false, false, false, "edit", "edit"> & { readonly from: "video"; } & InLanguages<false, never>' but required in type 'Problem<"video is private, and this would show every word of it. Add private: true.">'.
 ```
 
 ## 139. A transcript of something that isn't there
@@ -1352,7 +1360,7 @@ talks: content({ fields: { video: field.file(), words: field.transcript({ from: 
 ```
 
 ```text
-Property '"There is no field \"film\" beside this one."' is missing in type 'Field<"transcript", TranscriptValue, File | TranscriptValue, false, false, false, false> & { readonly from: "film"; } & InLanguages<false, never>' but required in type 'Problem<"There is no field \"film\" beside this one.">'.
+Property '"There is no field \"film\" beside this one."' is missing in type 'Field<"transcript", TranscriptValue, File | TranscriptValue, false, false, false, "edit", "edit"> & { readonly from: "film"; } & InLanguages<false, never>' but required in type 'Problem<"There is no field \"film\" beside this one.">'.
 ```
 
 ## 140. The whole transcript of every talk in a list
@@ -1372,7 +1380,7 @@ data: { enquiries: form({ fields: { message: field.text() }, notify: "staff" }) 
 ```
 
 ```text
-Property '"notify sends an email. Add email: { from: \"hello@your-domain.example\" } to defineSite."' is missing in type 'Collection<"form", { message: Field<"text", string, string, false, false, false, false> & InLanguages<false, never>; }, [], false, {}, string, boolean> & { read…' but required in type 'Problem<"notify sends an email. Add email: { from: \"hello@your-domain.example\" } to defineSite.">'.
+Property '"notify sends an email. Add email: { from: \"hello@your-domain.example\" } to defineSite."' is missing in type 'Collection<"form", { message: Field<"text", string, string, false, false, false, "edit", "edit"> & InLanguages<false, never>; }, [], false, {}, string, boolean,…' but required in type 'Problem<"notify sends an email. Add email: { from: \"hello@your-domain.example\" } to defineSite.">'.
 ```
 
 ## 142. A private part inside a text
@@ -1382,7 +1390,7 @@ field.richText({ blocks: { clip: { url: field.text({ private: true }) } } });
 ```
 
 ```text
-Type 'Field<"text", string, string, false, false, true, false> & InLanguages<false, never>' is not assignable to type 'Field<"text", string, string, false, false, true, false> & InLanguages<false, never> & Problem<"A block in a text can't have a private field, because the text goes to the page as a whole. Make a private field beside it.">'.
+Type 'Field<"text", string, string, false, false, true, "edit", "edit"> & InLanguages<false, never>' is not assignable to type 'Field<"text", string, string, false, false, true, "edit", "edit"> & InLanguages<false, never> & Problem<"A block in a text can't have a private field, because the text goes to the page as a whole. Make a private field beside it.">'.
 ```
 
 ## 143. More like nothing
@@ -1412,7 +1420,7 @@ Plain({ value: (await paper.data.articles.get("id", { language: "en" }))!.body }
 ```
 
 ```text
-Type 'RichTextValue<BlockValues<FieldsOfBlocks<{ readonly photo: { readonly photo: Field<"image", ImageValue, File | ImageValue, false, false, false, false>; readonly…' is not assignable to type 'RichTextValue<{}>'.
+Type 'RichTextValue<BlockValues<FieldsOfBlocks<{ readonly photo: { readonly photo: Field<"image", ImageValue, File | ImageValue, false, false, false, "edit", "edit">;…' is not assignable to type 'RichTextValue<{}>'.
 ```
 
 ## 146. A name that Pakshi keeps, inside a text
@@ -1422,7 +1430,7 @@ fields: { body: field.richText({ blocks: { part: { id: field.text() } } }) },
 ```
 
 ```text
-Property '"Pakshi already keeps id here. Remove it."' is missing in type 'Field<"richText", RichTextValue<BlockValues<FieldsOfBlocks<{ readonly part: { readonly id: Field<"text", string, string, false, false, false, false> & InLanguag…' but required in type 'Problem<"Pakshi already keeps id here. Remove it.">'.
+Property '"Pakshi already keeps id here. Remove it."' is missing in type 'Field<"richText", RichTextValue<BlockValues<FieldsOfBlocks<{ readonly part: { readonly id: Field<"text", string, string, false, false, false, "edit", "edit"> & …' but required in type 'Problem<"Pakshi already keeps id here. Remove it.">'.
 ```
 
 ## 147. Search in nothing
@@ -1442,7 +1450,7 @@ input: { roomId: field.reference({ to: "rooms" }) },
 ```
 
 ```text
-Property '"roomId points at \"rooms\", and data has no collection of that name."' is missing in type 'ReferenceField<"rooms", false, false, false>' but required in type 'Problem<"roomId points at \"rooms\", and data has no collection of that name.">'.
+Property '"roomId points at \"rooms\", and data has no collection of that name."' is missing in type 'ReferenceField<"rooms", false, false, "edit", "edit">' but required in type 'Problem<"roomId points at \"rooms\", and data has no collection of that name.">'.
 ```
 
 ## 149. A field that shows only when it has a value itself
@@ -1452,7 +1460,7 @@ content({ fields: event, showIf: { venue: { venue: "Hall" } } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'venue' does not exist in type 'Where<Omit<NoInfer<{ kind: Field<"select", "In person" | "Online", "In person" | "Online", false, false, false, false>; venue: Field<"text", string, string, tru…'.
+Object literal may only specify known properties, and 'venue' does not exist in type 'Where<Omit<NoInfer<{ kind: Field<"select", "In person" | "Online", "In person" | "Online", false, false, false, "edit", "edit">; venue: Field<"text", string, st…'.
 ```
 
 ## 150. Hiding a field that every entry must have
@@ -1472,17 +1480,17 @@ field.richText({ blocks: { related: { articleId: field.reference({ to: "articles
 ```
 
 ```text
-Type 'ReferenceField<"articles", false, false, false>' is not assignable to type 'ReferenceField<"articles", false, false, false> & Problem<"include doesn't reach into a text. Make the reference a field beside it.">'.
+Type 'ReferenceField<"articles", false, false, "edit", "edit">' is not assignable to type 'ReferenceField<"articles", false, false, "edit", "edit"> & Problem<"include doesn't reach into a text. Make the reference a field beside it.">'.
 ```
 
 ## 152. A role that nobody can set
 
 ```ts
-fields: { role: field.select({ options: ["member", "coach"], readOnly: true }) },
+fields: { role: field.select({ options: ["member", "coach"], visitor: "hidden" }) },
 ```
 
 ```text
-Property '"A new account has no role yet, and visitors can't set it. Give it a default or optional: true."' is missing in type 'Field<"select", "coach" | "member", "coach" | "member", false, false, false, true>' but required in type 'Problem<"A new account has no role yet, and visitors can't set it. Give it a default or optional: true.">'.
+Property '"A new account has no role yet, and visitors can't set it. Give it a default or optional: true."' is missing in type 'Field<"select", "coach" | "member", "coach" | "member", false, false, false, "edit", "hidden">' but required in type 'Problem<"A new account has no role yet, and visitors can't set it. Give it a default or optional: true.">'.
 ```
 
 ## 153. Search in a single without a page
@@ -1502,7 +1510,7 @@ home: single({ fields: { title: field.text({ translated: true, default: { en: "H
 ```
 
 ```text
-Property '"The default of title has no text for pl. Add it."' is missing in type 'Collection<"single", { title: Field<"text", string, string, false, true, false, false> & InLanguages<true, { readonly en: "Hello"; }>; }, [], false, {}, string,…' but required in type 'Problem<"The default of title has no text for pl. Add it.">'.
+Property '"The default of title has no text for pl. Add it."' is missing in type 'Collection<"single", { title: Field<"text", string, string, false, true, false, "edit", "edit"> & InLanguages<true, { readonly en: "Hello"; }>; }, [], false, {}…' but required in type 'Problem<"The default of title has no text for pl. Add it.">'.
 ```
 
 ## 155. A default for each language, on a field that is the same in all of them
@@ -1562,13 +1570,13 @@ blocks: { clip: { label: "Film", fields: { url: field.text({ private: true }) } 
 ```
 
 ```text
-Type 'Field<"text", string, string, false, false, true, false> & InLanguages<false, never>' is not assignable to type 'Field<"text", string, string, false, false, true, false> & InLanguages<false, never> & Problem<"A block in a text can't have a private field, because the text goes to the page as a whole. Make a private field beside it.">'.
+Type 'Field<"text", string, string, false, false, true, "edit", "edit"> & InLanguages<false, never>' is not assignable to type 'Field<"text", string, string, false, false, true, "edit", "edit"> & InLanguages<false, never> & Problem<"A block in a text can't have a private field, because the text goes to the page as a whole. Make a private field beside it.">'.
 ```
 
-## 161. Staff wait for an option that isn't there
+## 161. Something to do with an option that isn't there
 
 ```ts
-records({ fields: request, waiting: { status: "Needs a yess" } });
+records({ fields: request, todo: { status: "Needs a yess" } });
 ```
 
 ```text
@@ -1578,31 +1586,31 @@ Type '"Needs a yess"' is not assignable to type 'Test<"Needs a yes" | "Yes"> | u
 ## 162. Staff wait for a field that isn't there
 
 ```ts
-records({ fields: request, waiting: { state: "Yes" } });
+records({ fields: request, todo: { state: "Yes" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'state' does not exist in type 'Where<NoInfer<{ status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, false>; }>>'.
+Object literal may only specify known properties, and 'state' does not exist in type 'Where<NoInfer<{ status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "edit">; }>> & {}'.
 ```
 
 ## 163. Something waits for staff where they can't see it
 
 ```ts
-records({ fields: request, waiting: { status: "Needs a yes" }, staff: "hidden" });
+records({ fields: request, todo: { status: "Needs a yes" }, staff: "hidden" });
 ```
 
 ```text
-Type '{ status: "Needs a yes"; }' is not assignable to type 'Where<NoInfer<{ status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, false>; }>> & Problem<"staff: \"hidden\" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.">'.
+Type '{ status: "Needs a yes"; }' is not assignable to type 'Where<NoInfer<{ status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "edit">; }>> & {} & Problem<"staff: \"hidden\" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.">'.
 ```
 
 ## 164. Something waits in a form, where every new entry does
 
 ```ts
-form({ fields: request, waiting: { status: "Needs a yes" } });
+form({ fields: request, todo: { status: "Needs a yes" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'waiting' does not exist in type '{ label?: string | undefined; fields: FieldsOf<"form", { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, false>; }, fa…'.
+Object literal may only specify known properties, and 'todo' does not exist in type '{ label?: string | undefined; fields: FieldsOf<"form", { status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "edit…'.
 ```
 
 ## 165. The cart without a language, on a site with several
@@ -1658,7 +1666,7 @@ whenAccountDeleted: "refuse",
 ```
 
 ```text
-Type 'string' is not assignable to type 'Problem<"These records belong to no account. Add owned: true.">'.
+Type '"refuse"' is not assignable to type '"refuse" & Problem<"These records belong to no account. Add owned: true.">'.
 ```
 
 ## 172. A key of the definition with a letter wrong
@@ -1872,7 +1880,7 @@ school.action("finishedLessons", "undo", { label: "Undo", run: () => {} });
 ```
 
 ```text
-Property 'needs' is missing in type '{ label: string; run: () => void; }' but required in type '{ label: string; when?: (Where<{ courseId: ReferenceField<"courses", false, false, false>; lesson: Field<"text", string, string, false, false, false, false> & I…'.
+Property 'needs' is missing in type '{ label: string; run: () => void; }' but required in type '{ label: string; when?: (Where<{ courseId: ReferenceField<"courses", false, false, "edit", "edit">; lesson: Field<"text", string, string, false, false, false, "…'.
 ```
 
 ## 191. A name that Pakshi doesn't have
@@ -1923,4 +1931,84 @@ needs: "bookkeeper",
 
 ```text
 Type '"bookkeeper"' is not assignable to type '"bookkeeper" & Problem<"\"bookkeeper\" isn't a permission of this site. A permission is \"<collection or part>.<verb>\", as in \"bookings.edit\" or \"payments.read\". \"any staff\" is for everybody in Studio.">'.
+```
+
+## 196. A capacity beside a status, without saying which records take a place
+
+```ts
+capacity: { max: 12, per: ["classId"] },
+```
+
+```text
+Type '12' is not assignable to type '12 & Problem<"This collection has a field with options. Say which ones take a place, as in where: { status: \"booked\" }, so that a cancelled one frees its place. where: \"all\" means every one.">'.
+```
+
+## 197. A filter of a capacity by its old name
+
+```ts
+capacity: { max: 12, per: ["classId"], when: { paid: true } },
+```
+
+```text
+Type '{ paid: true; }' is not assignable to type '{ readonly paid: true; } & Problem<"A filter is called where, here too: where: { status: \"booked\" }.">'.
+```
+
+## 198. Records of an account, and nothing about a deleted account
+
+```ts
+records({ owned: true, fields: { title: field.text() } });
+```
+
+```text
+Type 'true' is not assignable to type 'true & Problem<"Say what happens to these records when their account is deleted. Add whenAccountDeleted: \"delete\", \"keep\" or \"refuse\".">'.
+```
+
+## 199. What a person may do with a field, on a record
+
+```ts
+records({ fields: { note: field.text({ optional: true, visitor: "read" }) } });
+```
+
+```text
+Property '"visitor belongs to a field of accounts. Remove it from note: owned says whose a record is, and staff what staff may do."' is missing in type 'Field<"text", string, string, true, false, false, "edit", "read"> & InLanguages<false, never>' but required in type 'Problem<"visitor belongs to a field of accounts. Remove it from note: owned says whose a record is, and staff what staff may do.">'.
+```
+
+## 200. A value that staff would lose with the list around it
+
+```ts
+lines: field.list({ fields: { cost: field.number({ optional: true, staff: "hidden" }) } }),
+```
+
+```text
+Property '"cost is hidden from staff inside a list or a text, and staff save that as a whole, so its value would be lost. Put the field beside it."' is missing in type 'ListField<{ readonly cost: Field<"number", number, number, true, false, false, "hidden", "edit"> & { readonly whole: true; }; }, false, false, "edit">' but required in type 'Problem<"cost is hidden from staff inside a list or a text, and staff save that as a whole, so its value would be lost. Put the field beside it.">'.
+```
+
+## 201. A field of accounts that staff couldn't change
+
+```ts
+accounts: { join: "invited", fields: { number: field.text({ optional: true, staff: "read" }) } },
+```
+
+```text
+Property '"Staff change what the site keeps about a person. Remove staff from number. To leave a field to some of them, use changeNeeds."' is missing in type 'Field<"text", string, string, true, false, false, "read", "edit"> & InLanguages<false, never>' but required in type 'Problem<"Staff change what the site keeps about a person. Remove staff from number. To leave a field to some of them, use changeNeeds.">'.
+```
+
+## 202. A price of a single, sold before staff have published it
+
+```ts
+amount: (await club.data.fees.get()).year,
+```
+
+```text
+Type 'Amount<"GBP"> | null' is not assignable to type 'Amount<"GBP">'.
+```
+
+## 203. Something to do that names a field which staff can't see
+
+```ts
+todo: { risk: "high" },
+```
+
+```text
+Type '"high"' is not assignable to type '(Test<"high" | "low"> & Problem<"Staff can't see risk, so they couldn't find what waits. Name a field that they see.">) | undefined'.
 ```

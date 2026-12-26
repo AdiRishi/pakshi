@@ -28,6 +28,7 @@ export const site = defineSite({
     }),
     lessons: records({
       owned: true,
+      whenAccountDeleted: "delete",
       fields: { day: field.date() },
       capacity: { max: 1, per: ["day"] },
     }),

@@ -13,7 +13,7 @@ export const openRecord = Effect.fn("records.open")(function* ({
   id,
 }: RecordName) {
   const { sql } = yield* Database;
-  const collection = yield* findForRecords(name);
+  const { seen: collection } = yield* findForRecords(name);
   const rows = yield* sql.unsafe<SavedRow>(
     `SELECT ${yield* recordColumns(collection, true)} FROM ${identifier(collection.table)} e
       WHERE e.id = ? AND e.held_until IS NULL`,

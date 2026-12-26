@@ -92,13 +92,13 @@ const hall = defineSite({
         people: field.number({ min: 1, default: 1 }),
         status: field.select({ options: ["new", "agreed", "done"], default: "new" }),
         photos: field.list({ fields: { image: field.image(), caption: field.text() } }),
-        code: field.text({ readOnly: true, optional: true }),
+        code: field.text({ staff: "read", optional: true }),
       },
       unique: ["code", ["roomId", "day"]],
-      capacity: { max: { roomId: "desks" }, per: ["day"], counts: "people" },
+      capacity: { max: { roomId: "desks" }, per: ["day"], counts: "people", where: "all" },
     }),
     visits: records({
-      fields: { day: field.date(), secret: field.number({ readOnly: true }) },
+      fields: { day: field.date(), secret: field.number({ staff: "read" }) },
       staff: "read",
       capacity: { max: 3, per: ["day"] },
     }),
@@ -228,7 +228,7 @@ const listed = defineSite({
     menus: records({
       fields: {
         dishes: field.list({
-          fields: { name: field.text(), sold: field.number({ readOnly: true, default: 0 }) },
+          fields: { name: field.text(), sold: field.number({ staff: "read", default: 0 }) },
         }),
       },
     }),
@@ -248,6 +248,7 @@ const lessons = defineSite({
     teachers: content({ fields: { name: field.text() } }),
     lessons: records({
       owned: true,
+      whenAccountDeleted: "delete",
       unique: ["accountId"],
       fields: {
         teacherId: field.reference({ to: "teachers" }),
@@ -311,6 +312,7 @@ const gym = defineSite({
     }),
     profiles: records({
       owned: true,
+      whenAccountDeleted: "delete",
       unique: ["accountId"],
       fields: { phone: field.text(), link: field.privateLink({ path: "/p/$token" }) },
     }),
@@ -375,7 +377,7 @@ const koz = defineSite({
         starts: field.datetime(),
         ends: field.datetime(),
       },
-      capacity: { max: 1, during: ["starts", "ends"], when: { format: "In the hall" } },
+      capacity: { max: 1, during: ["starts", "ends"], where: { format: "In the hall" } },
     }),
     talks: content({
       path: "/talks/$slug",
@@ -418,7 +420,7 @@ const wedding = defineSite({
     }),
   },
 });
-is<Same<Awaited<ReturnType<typeof wedding.data.details.get>>["replyUntil"], string>>();
+is<Same<Awaited<ReturnType<typeof wedding.data.details.get>>["replyUntil"], string | null>>();
 look(await wedding.data.details.get());
 is<Same<RecordOf<typeof wedding.data.home>["title"], string>>();
 look(await wedding.data.home.get({ language: "pl" }));
@@ -442,12 +444,13 @@ const reception = defineSite({
       },
       capacity: [
         { name: "barn", max: 120 },
-        { name: "bus", max: 48, when: { byBus: true }, counts: "bags" },
+        { name: "bus", max: 48, where: { byBus: true }, counts: "bags" },
         { name: "tables", max: 10, per: ["tableId"] },
       ],
     }),
     free: records({
       owned: true,
+      whenAccountDeleted: "delete",
       fields: { month: field.text() },
       capacity: { max: 2, per: ["accountId", "month"] },
     }),
@@ -471,7 +474,7 @@ const weekly = defineSite({
         starts: field.time({ default: "09:00" }),
         ends: field.time(),
       },
-      capacity: { max: 1, per: ["weekday"], during: ["starts", "ends"] },
+      capacity: { max: 1, per: ["weekday"], during: ["starts", "ends"], where: "all" },
     }),
   },
 });

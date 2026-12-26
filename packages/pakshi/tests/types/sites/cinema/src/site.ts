@@ -35,7 +35,7 @@ export const site = defineSite({
         seats: field.number({ default: 60 }),
       },
       showIf: { callUrl: { format: "Online" } },
-      capacity: { max: 1, during: ["starts", "ends"], when: { format: "In the hall" } },
+      capacity: { max: 1, during: ["starts", "ends"], where: { format: "In the hall" } },
     }),
     bookings: records({
       fields: {

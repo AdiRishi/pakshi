@@ -12,7 +12,7 @@ const makeSite = () =>
     accounts: { join: "anyone" },
     secrets: ["SMS_KEY"],
     data: {
-      notes: records({ owned: true, fields: { text: field.text() } }),
+      notes: records({ owned: true, whenAccountDeleted: "delete", fields: { text: field.text() } }),
       enquiries: form({ fields: { name: field.text() } }),
     },
   });

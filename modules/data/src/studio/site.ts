@@ -25,7 +25,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
   const { staff, release } = call;
   const { name, timeZone, languages, handlers, accounts, payments, shop } = release.definition;
   const has = (needs: Needs) => mayDo(staff, needs);
-  const all = yield* (yield* Collections).all;
+  const all = yield* (yield* Collections).forStaff;
   const theirs = [...all.values()].filter(
     (collection) =>
       (isForContent(collection) || isForRecords(collection)) &&
@@ -52,7 +52,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
         title: titleOf(all, collection)?.own.name ?? null,
         columns: columnsFor(all, collection),
         filters: filtersFor(collection, seesAmounts(call)),
-        waiting: definition.waiting ?? null,
+        todo: definition.todo ?? null,
         can: canDo(collection, has),
         actions: actionsOn(collection, handlers).flatMap(
           ({ name, label, confirm = null, needs, input }) =>
@@ -110,7 +110,7 @@ function canDo(collection: Collection, has: (needs: Needs) => boolean) {
 }
 
 /**
- * The fields as this person can use them. One that they can't change has `readOnly`, and says in
+ * The fields as this person can use them. One that they can't change has `staff: "read"`, and says in
  * `changeNeeds` what it would take.
  */
 function fieldsFor(
@@ -122,7 +122,7 @@ function fieldsFor(
   const lock = (field: FieldDefinition, needed: Permission): FieldDefinition =>
     field.kind === "slug" || field.kind === "privateLink"
       ? field
-      : { ...field, readOnly: true, changeNeeds: needed };
+      : { ...field, staff: "read", changeNeeds: needed };
   const forThem = (fields: Fields): Fields =>
     Object.fromEntries(
       Object.entries(fields).map(([name, field]): [string, FieldDefinition] => {

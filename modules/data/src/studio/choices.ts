@@ -28,7 +28,7 @@ export const chooseFrom = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const clock = yield* readersClock;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* (yield* Collections).forStaff;
   const language = yield* chooseLanguage(asked);
   const source = titleSource(target, language);
   const there = isContent(target.definition)
@@ -50,7 +50,7 @@ export const chooseFrom = Effect.fnUntraced(function* (
 /** What a reference of this collection can point at, also when staff don't see it otherwise. */
 const choicesFor = Effect.fnUntraced(function* (from: Collection, { to, language, search }: Asked) {
   const { handlers } = (yield* Call).release.definition;
-  const target = (yield* (yield* Collections).all).get(to);
+  const target = (yield* (yield* Collections).forStaff).get(to);
   const inputs = actionsOn(from, handlers).map(({ input }) => input);
   if (!target || ![fieldsOf(from.definition), ...inputs].some((fields) => pointsInto(fields, to)))
     return yield* new Refusal({
@@ -64,6 +64,6 @@ const choicesFor = Effect.fnUntraced(function* (from: Collection, { to, language
 });
 
 export const choicesForContent = (input: Asked) =>
-  Effect.flatMap(findForContent(input.collection), (from) => choicesFor(from, input));
+  Effect.flatMap(findForContent(input.collection), ({ seen }) => choicesFor(seen, input));
 export const choicesForRecords = (input: Asked) =>
-  Effect.flatMap(findForRecords(input.collection), (from) => choicesFor(from, input));
+  Effect.flatMap(findForRecords(input.collection), ({ seen }) => choicesFor(seen, input));

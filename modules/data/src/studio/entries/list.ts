@@ -25,9 +25,9 @@ const scopes = {
 };
 
 export const listEntries = Effect.fn("content.list")(function* (input: StaffInput<"content.list">) {
-  const collection = yield* findForContent(input.collection);
+  const { seen: collection } = yield* findForContent(input.collection);
   const language = yield* chooseLanguage(input.language);
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* (yield* Collections).forStaff;
   const readTitle = titleReader(collections, collection, yield* readersClock);
   const drafts = draftsOf(collection, language);
   const { rows, nextCursor } = yield* readPage({

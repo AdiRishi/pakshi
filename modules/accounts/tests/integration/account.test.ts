@@ -12,12 +12,13 @@ const accountPage = "/pakshi/account";
 const fields = {
   school: { kind: "text" },
   lessons: { kind: "number", min: 0, default: 3 },
-  role: { kind: "select", options: ["pupil", "teacher"], default: "pupil", readOnly: true },
+  role: { kind: "select", options: ["pupil", "teacher"], default: "pupil", visitor: "read" },
+  desk: { kind: "text", default: "Pays late", visitor: "hidden" },
   notes: { kind: "text", optional: true, private: true },
-  photo: { kind: "file", optional: true, readOnly: true },
+  photo: { kind: "file", optional: true, visitor: "hidden" },
 } as const;
 
-it("asks for the required fields before there is an account, and never for a read-only one", async () => {
+it("asks for the required fields before there is an account, and never for one that the person can't change", async () => {
   const site = await openSite({ accounts: { fields } });
   const browser = site.browser();
   const details = await signIn(site, browser, asha, "/courses");
@@ -38,6 +39,9 @@ it("asks for the required fields before there is an account, and never for a rea
   });
 
   const page = await browser.open(accountPage);
+  // They read what they may see and not change, and nothing of what the site hides from them.
+  expect(page.html).toMatch(/<dt>Role<\/dt>\s*<dd>pupil<\/dd>/u);
+  expect(page.html).not.toContain("Pays late");
   const saved = await browser.submit(page, accountPage, {
     name: "Asha",
     "field.notes": "Can't come on Mondays",
@@ -273,8 +277,8 @@ it("checks a release again that visitors never got", async () => {
 });
 
 it("lists all accounts in pages, narrowed by the site's own fields", async () => {
-  const letters = { kind: "boolean", readOnly: true } as const;
-  const partner = { kind: "reference", to: "partners", optional: true, readOnly: true } as const;
+  const letters = { kind: "boolean", visitor: "hidden" } as const;
+  const partner = { kind: "reference", to: "partners", optional: true, visitor: "hidden" } as const;
   const site = await openSite({ accounts: { fields: { ...fields, letters, partner } } });
   const add = (name: string, more: { [field: string]: string | number | boolean }) =>
     site.ask("accounts.add", {

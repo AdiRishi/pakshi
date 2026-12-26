@@ -22,7 +22,7 @@ const site = defineSite({
       capacity: { max: 100 },
     }),
     routes: content({ fields: { title: field.text() } }),
-    letters: records({ owned: true, fields: { text: field.text() } }),
+    letters: records({ owned: true, whenAccountDeleted: "delete", fields: { text: field.text() } }),
     questions: form({ fields: { question: field.text() } }),
   },
 });

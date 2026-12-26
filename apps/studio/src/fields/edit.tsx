@@ -92,7 +92,7 @@ function Edit({ beside, ...props }: EditPropsBeside) {
   const { t } = useTranslation();
   const { titles } = useEditing();
   const { name, field, value } = props;
-  if (field.kind === "privateLink" || ("readOnly" in field && field.readOnly))
+  if (field.kind === "privateLink" || ("staff" in field && field.staff === "read"))
     return (
       <Fixed
         label={nameOf(name, field)}

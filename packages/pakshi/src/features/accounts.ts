@@ -72,7 +72,7 @@ export interface Accounts<S extends SiteDefinition> {
       invite?: boolean;
     },
   ): Promise<AccountOf<S>>;
-  /** Changes the name or your own account fields, also those that are `readOnly` for visitors. */
+  /** Changes the name or your own account fields, also those that the person can't change themselves. */
   update(
     id: string,
     changes: { readonly name?: string } & Changes<AccountFields<S>>,

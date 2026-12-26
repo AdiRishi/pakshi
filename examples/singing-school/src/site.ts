@@ -29,7 +29,7 @@ export const site = defineSite({
       paysIn: field.select({
         options: ["INR", "GBP"],
         optional: true,
-        readOnly: true,
+        visitor: "hidden",
         label: "Pays in",
         help: "Set by the country of their first purchase. Change it when somebody moves.",
       }),
@@ -180,6 +180,7 @@ export const site = defineSite({
     bookings: records({
       label: "Places in classes",
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "read",
       fields: {
         classId: field.reference({ to: "classes" }),
@@ -194,6 +195,7 @@ export const site = defineSite({
     lessons: records({
       label: "Lessons alone",
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "read",
       fields: {
         starts: field.datetime(),
@@ -216,6 +218,7 @@ export const site = defineSite({
     homework: records({
       label: "Homework",
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "read",
       fields: {
         who: field.text({ maxLength: 60, label: "Who sings" }),
@@ -225,7 +228,7 @@ export const site = defineSite({
         answerRecording: field.file({ optional: true, types: recordings, maxMb: 100 }),
         answered: field.boolean(),
       },
-      waiting: { answered: false },
+      todo: { answered: false },
       indexes: [["accountId", "createdAt"], "createdAt"],
     }),
     letters: records({
@@ -233,7 +236,7 @@ export const site = defineSite({
       fields: {
         subject: field.text({ maxLength: 120 }),
         text: field.text({ multiline: true, help: "An empty line starts a new paragraph." }),
-        sentAt: field.datetime({ optional: true, readOnly: true }),
+        sentAt: field.datetime({ optional: true, staff: "read" }),
       },
       indexes: ["createdAt"],
     }),
@@ -243,7 +246,7 @@ export const site = defineSite({
         concertId: field.reference({ to: "concerts" }),
         name: field.text({ maxLength: 80 }),
         email: field.text({ format: "email" }),
-        arrived: field.boolean({ readOnly: true }),
+        arrived: field.boolean({ staff: "read" }),
         link: field.privateLink({ path: "/tickets/$token" }),
       },
       capacity: { max: { concertId: "seats" } },
@@ -260,6 +263,7 @@ export const site = defineSite({
     }),
     letterLinks: records({
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "hidden",
       fields: { link: field.privateLink({ path: "/letters/$token" }) },
       unique: ["accountId"],
@@ -267,6 +271,7 @@ export const site = defineSite({
     progress: records({
       label: "Practice",
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "read",
       fields: {
         courseId: field.reference({ to: "courses", whenDeleted: "delete" }),
@@ -291,6 +296,7 @@ export const site = defineSite({
     freePlaces: records({
       label: "Free classes of members",
       owned: true,
+      whenAccountDeleted: "delete",
       staff: "hidden",
       fields: { month: field.text() },
       capacity: { max: FREE_CLASSES_A_MONTH, per: ["accountId", "month"] },

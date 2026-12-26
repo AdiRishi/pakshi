@@ -9,7 +9,7 @@ import { checkPermissions } from "./check/permissions.ts";
 import { checkSchedule } from "./check/schedule.ts";
 import { checkShop } from "./check/shop.ts";
 import { checkShowIf } from "./check/show-if.ts";
-import { checkWaiting } from "./check/waiting.ts";
+import { checkTodo } from "./check/todo.ts";
 import { isOfShop } from "./site/shop.ts";
 import type { CollectionDefinition, SiteDefinition } from "./site/site.ts";
 
@@ -38,7 +38,7 @@ export function checkDefinition(site: Checked): readonly string[] {
       ...checkPath(name, collection),
       ...checkCapacity(name, collection, site),
       ...checkShowIf(name, collection),
-      ...checkWaiting(name, collection),
+      ...checkTodo(name, collection),
     ]),
     ...checkDeleting(site),
     ...checkFields("accounts", site.accounts?.fields ?? {}, site, null),

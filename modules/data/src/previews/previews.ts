@@ -25,7 +25,7 @@ export const startPreview = Effect.fn("content.preview")(function* (
   input: StaffInput<"content.preview">,
 ) {
   const { sql } = yield* Database;
-  const collection = yield* findForContent(input.collection);
+  const { whole: collection } = yield* findForContent(input.collection);
   yield* needsPage(collection);
   const language = yield* chooseLanguage(input.language);
   const { draft, revision } = yield* findEntry(input);
@@ -52,7 +52,7 @@ export const startPreview = Effect.fn("content.preview")(function* (
 export const findUnfinished = Effect.fn("content.unfinished")(function* (
   input: StaffInput<"content.unfinished">,
 ) {
-  const collection = yield* findForContent(input.collection);
+  const { whole: collection } = yield* findForContent(input.collection);
   const language = yield* chooseLanguage(input.language);
   const { draft } = yield* findEntry(input);
   const reader = yield* staffReader;
@@ -168,5 +168,6 @@ export const collectionsToRead = Effect.gen(function* () {
       rows = ${writeRows([...rows, ...before])} WHERE browser = ${browser}`;
   }
   const seen = new Map(all).set(collection.name, withDraft(collection, browser));
-  return Collections.of({ all: Effect.succeed(seen) });
+  // A preview is for a page of the site, which never asks for what staff see.
+  return Collections.of({ all: Effect.succeed(seen), forStaff: collections.forStaff });
 });

@@ -47,7 +47,7 @@ interface SavedFormProps<Row extends Saved> extends Pick<Editing, "collection" |
 const startingValues = (fields: Fields): Values =>
   Object.fromEntries(
     Object.entries(fields).flatMap(([name, field]) =>
-      "readOnly" in field && field.readOnly ? [] : [[name, startOf(field)] as const],
+      "staff" in field && field.staff === "read" ? [] : [[name, startOf(field)] as const],
     ),
   );
 

@@ -11,7 +11,7 @@ Studio speaks English and French. Each member of staff chooses the language in "
 
 The menu shows the pages that the site has and that the role of a person includes. Studio shortens a long menu by putting the lists that nobody has to answer under "Day to day". "Find" (Ctrl+K, or Command+K on a Mac) finds a page, a person, an order, a payment or an entry from everywhere.
 
-- **Home:** what waits for somebody, such as orders to pack, what failed, and what goes online next. A shop also has its sales here and what runs out, and before its first order the steps until it can sell. A [`single()`](./content.mdx#rules-that-cost-people-time) that the pages need and that nobody has published is here too. For records, [`waiting`](./records.mdx#say-what-waits-for-staff) says which ones need a person.
+- **Home:** what waits for somebody, such as orders to pack, what failed, and what goes online next. A shop also has its sales here and what runs out, and before its first order the steps until it can sell. A [`single()`](./content.mdx#rules-that-cost-people-time) that the pages need and that nobody has published is here too. For records, [`todo`](./records.mdx#say-what-waits-for-staff) says which ones need a person.
 - **Content:** drafts, preview, publishing, scheduling, versions, and the title and picture for search engines
 - **Records:** a table with search, filters for each kind of field and the columns that somebody chooses, one page for each to change it, an export, and deleted ones for 30 days. What the table shows is in its address, so staff can send it to a colleague.
 - **Something on a day:** "Repeat every week" copies a record or an entry of the website to the same day of the next weeks, without the days that somebody leaves out.
@@ -105,7 +105,7 @@ export const site = defineSite({
         classId: field.reference({ to: "classes", label: "Class" }),
         name: field.text(),
         email: field.text({ format: "email" }),
-        came: field.boolean({ readOnly: true }),
+        came: field.boolean({ staff: "read" }),
       },
       capacity: { max: { classId: "places" } },
     }),
@@ -227,7 +227,7 @@ It shows up to 1,000 rows. **Download** gives all of them as a file for Excel, w
 ## Rules that cost people time
 
 - **Write `label` and `help` for people who never see the code.** Without a `label`, Studio makes one out of the name.
-- **Staff can edit records directly,** and no code of yours runs then. Set `readOnly: true` on a field that only a button may change, or `staff: "read"` on the whole collection. The page of such a record then leaves out what is empty.
+- **Staff can edit records directly,** and no code of yours runs then. Set `staff: "read"` on a field that only a button may change, or on the whole collection. The page of such a record then leaves out what is empty.
 - **Work that can fail halfway goes in the right order.** Do first what may be repeated, and save last, so that the button is still there.
 - **`record` has the private fields too.** It is for staff.
 
@@ -240,4 +240,4 @@ It shows up to 1,000 rows. **Download** gives all of them as a file for Excel, w
 | `needs of the button move has "booking.edit", and this site has no such permission` | Use the name of the collection, as in `"bookings.edit"`. |
 | `"orders" is the name of a part of Pakshi` | A collection can't have the name of one of Pakshi's parts, because their permissions would be the same. Choose another one. |
 | `There is no "date" to filter by` | `when` uses the fields of the collection. |
-| `Staff can't fill in came when they add a record` | A `readOnly` field needs a default, `optional: true`, or `staff: "read"` on the collection. |
+| `Staff can't fill in came when they add a record` | A field with `staff: "read"` or `"hidden"` needs a default, `optional: true`, or `staff: "read"` on the collection. |

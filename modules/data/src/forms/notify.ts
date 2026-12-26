@@ -77,7 +77,7 @@ const compose = Effect.fnUntraced(function* (
   const clock = clockOf(reader.locale, site);
   const say = forStaff.in(reader);
   const stored = storedIn(collection, row);
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* (yield* Collections).forStaff;
   const titles = yield* titlesOf(
     collections,
     referencesIn(definition.fields, stored),
@@ -128,7 +128,7 @@ export const notify = Effect.fn("data.notify")(function* ({
   id,
 }: typeof notifyJob.payloadSchema.Type) {
   const { sql } = yield* Database;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* (yield* Collections).forStaff;
   const form = collections.get(name);
   const to = form?.definition.notify;
   if (!form || !to) return;

@@ -121,7 +121,7 @@ interface ContentClient<C, All, L, Needs> extends Reads<C, All, L, Needs> {
 
 interface SingleClient<C, All, L, Needs> {
   readonly [reads]?: { readonly of: C; readonly language: L };
-  /** Before staff first publish it, you get the defaults. It throws if a required field has none, and names the field. Published in one language, it has the fields that aren't translated in every language. */
+  /** Before staff first publish it, a field has its default, and `null` if it has none. So a page shows nothing for what is `null`, or says that it comes soon. Published in one language, it has the fields that aren't translated in every language. */
   get<I extends keyof All = never, P extends boolean = false>(
     ...options: Args<Needs, L, One<I, P>>
   ): Promise<With<C, All, I, P, L>>;

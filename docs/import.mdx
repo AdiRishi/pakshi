@@ -219,7 +219,7 @@ A page of your site always wins. So the old home page can't be in the list, and 
 
 - **Import what is pointed at first,** such as authors before articles. Entries of the same collection can point at each other.
 - **Links inside a text need `https://` or `/` at the start.** A link such as `/2019/05/storm.html` can stay as it is, because the old address works.
-- **`createdAt` of an imported record is the time of the import.** A list of what came in today then shows the whole spreadsheet, and an "Undo" button beside each line would delete the owner's data. If your pages ask when something happened, give it a field such as `arrived: field.date()` and a column in the file. If they ask who added it, use a field that only your code fills in, with `readOnly: true`.
+- **`createdAt` of an imported record is the time of the import.** A list of what came in today then shows the whole spreadsheet, and an "Undo" button beside each line would delete the owner's data. If your pages ask when something happened, give it a field such as `arrived: field.date()` and a column in the file. If they ask who added it, use a field that only your code fills in, with `staff: "read"`.
 - **The site's code doesn't hear of an import.** `content.published` doesn't run, so nobody gets an email about 500 old articles.
 - **Forms can't be imported,** because only visitors send them.
 - **Subtitles, and the site's own blocks inside a formatted text, can't be imported.** Staff add them in Studio.

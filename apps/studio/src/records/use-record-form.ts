@@ -19,7 +19,7 @@ export interface RecordForm extends ValuesForm {
 export const isSetBySite = (field: Fields[string]) =>
   field.kind === "privateLink" ||
   field.kind === "slug" ||
-  ("readOnly" in field && field.readOnly === true);
+  ("staff" in field && field.staff === "read");
 
 /** The fields that somebody can fill in. */
 export const editable = (fields: Fields): Fields =>

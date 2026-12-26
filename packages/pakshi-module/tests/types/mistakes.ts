@@ -27,8 +27,10 @@ defineSite({
 // 83. An extension with owned records that doesn't ask for accounts
 defineExtension({
   id: "x",
-  // @ts-expect-error
-  data: { notes: records({ owned: true, fields: { text: field.text() } }) },
+  data: {
+    // @ts-expect-error
+    notes: records({ owned: true, whenAccountDeleted: "delete", fields: { text: field.text() } }),
+  },
   // @ts-expect-error
   setup: (_own, _options: {}) => ({}),
 });
