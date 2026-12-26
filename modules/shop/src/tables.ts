@@ -47,9 +47,10 @@ export const migrations: Migrations = [
       title TEXT NOT NULL, options TEXT NOT NULL, price INTEGER NOT NULL, added_at INTEGER NOT NULL,
       UNIQUE (owner, variant, note)) STRICT, WITHOUT ROWID`,
 
+    /* "goes_to" and "not_to" have countries, such as "GB", and IDs of zones. */
     `CREATE TABLE shop_deliveries (
-      id TEXT PRIMARY KEY, name TEXT NOT NULL, help TEXT NOT NULL, countries TEXT NOT NULL,
-      collects INTEGER NOT NULL, currency TEXT NOT NULL,
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, help TEXT NOT NULL, goes_to TEXT NOT NULL,
+      not_to TEXT NOT NULL DEFAULT '[]', collects INTEGER NOT NULL, currency TEXT NOT NULL,
       price INTEGER NOT NULL CHECK (price >= 0), free_from INTEGER) STRICT, WITHOUT ROWID`,
     `CREATE TABLE shop_codes (
       code TEXT PRIMARY KEY, currency TEXT NOT NULL, percent INTEGER, amount INTEGER,
@@ -175,8 +176,5 @@ export const migrations: Migrations = [
     `CREATE TABLE shop_zones (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, countries TEXT NOT NULL,
       regions TEXT NOT NULL, postcodes TEXT NOT NULL) STRICT, WITHOUT ROWID`,
-    /* Both have countries and IDs of zones. */
-    `ALTER TABLE shop_deliveries RENAME COLUMN countries TO goes_to`,
-    `ALTER TABLE shop_deliveries ADD COLUMN not_to TEXT NOT NULL DEFAULT '[]'`,
   ],
 ];
