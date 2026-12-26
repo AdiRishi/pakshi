@@ -55,7 +55,7 @@ async function walk(seed: number) {
   const pick = <T>(all: readonly T[]) => all[Math.floor(next() * all.length)];
   const buyers = ["asha", "ben", "cara"].map((name) => browserOf(shop, name));
   const story: string[] = [];
-  /** What staff have counted, with all that came back. */
+  /** What staff have counted, less the losses of orders that the shop has forgotten. */
   let counted = 4;
   let restore: { readonly run: () => Promise<void>; readonly counted: number } | null = null;
   const today = () => new Date(shop.now()).toISOString().slice(0, 10);
@@ -323,7 +323,15 @@ async function walk(seed: number) {
     },
     month: async () => {
       await shop.advance(32 * day);
+      // An unpaid order can have had a parcel already. Its damaged pieces stay lost after cleanup.
+      const losses = await shop.rows(`SELECT o.id, sum(x.unfit) AS quantity FROM shop_orders o
+        JOIN shop_parcels p ON p.order_id = o.id JOIN shop_parcel_lines x ON x.parcel_id = p.id
+        WHERE o.status = 'cancelled' AND o.paid_at IS NULL AND p.decided IS NOT NULL
+        GROUP BY o.id HAVING sum(x.unfit) > 0`);
       await shop.during(tidy());
+      for (const { id, quantity } of losses)
+        if (!(await shop.rows("SELECT 1 FROM shop_orders WHERE id = ?", String(id))).length)
+          counted -= Number(quantity);
     },
   };
 
