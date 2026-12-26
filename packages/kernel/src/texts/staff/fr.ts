@@ -14,14 +14,30 @@ export const fr = translation<typeof en>()({
   "job.forgotten": "Quelque chose a échoué, au sujet d'une personne effacée",
   "job.goesOn": "Pakshi essaie encore.",
   "job.gone": "Ce n'est plus là. Quelqu'un d'autre l'a peut-être relancé.",
+  "job.often": "C'est arrivé {count} fois, la première le {since}.",
   "job.over": "Pakshi a arrêté d'essayer.",
-  "job.site": "Quelque chose que le site fait tout seul n'a pas marché",
   "job.handler": "« {name} » n'a pas marché",
   "job.goneHandler": "Le site n'a plus rien de ce nom, donc rien n'a été fait pour {event}.",
   "job.siteAdvice": "Si cela reste ici, prévenez la personne qui a créé le site.",
   "job.unknown": "Quelque chose que Pakshi fait tout seul n'a pas marché",
   "job.unknownAdvice": "Si cela reste ici, prévenez la personne qui s'occupe du site.",
   "job.refused": "La personne qui a appuyé sur le bouton a reçu un refus : « {why} »",
+  "problems.again":
+    "Quelqu'un peut choisir « Réessayer » dans Studio une fois la cause réglée. Si vous ne la connaissez pas, envoyez cet e-mail à la personne qui a créé le site.",
+  "problems.never":
+    "Pakshi ne peut pas réessayer. Envoyez cet e-mail à la personne qui a créé le site, et choisissez « Ignorer » dans Studio une fois que c'est réglé.",
+  "problems.email": "Quelque chose n'a pas marché",
+  "problems.heading": "Votre aide est nécessaire",
+  "problems.more": { one: "Et un autre.", other: "Et {count} autres." },
+  "problems.open": "Ouvrir Studio",
+  "problems.opening":
+    "Quelque chose n'a pas marché sur {site}, et cela ne s'arrangera pas tout seul.",
+  "problems.site": "Nom du site",
+  "problems.subject": "{site} : quelque chose n'a pas marché",
+  "problems.until":
+    "Tant que personne n'agit, rien ne se passe. Vous recevez un e-mail sur le même problème une fois par jour au plus.",
+  "problems.when":
+    "Quand Pakshi a abandonné quelque chose, ou que quelqu'un doit agir. Une fois par jour au plus pour le même problème.",
   "log.byButton": "{what}, avec le bouton « {button} »",
   "log.goneAccount": "un compte supprimé ({id})",
   "log.gone": "quelque chose qui n'existe plus",

@@ -1,4 +1,4 @@
-import { LeadNeeded, NoProject, type ProjectStatus, Refused } from "@repo/cloud-contract";
+import { LeadNeeded, NoProject, NotNow, type ProjectStatus, Refused } from "@repo/cloud-contract";
 import { refuseProjectName } from "@repo/cloud-contract/project-name";
 import type { Place } from "@repo/definition/hosting";
 import type { BuildManifest } from "@repo/deploy/shared";
@@ -177,6 +177,21 @@ export async function planDeployment(asked: Project, manifest: BuildManifest) {
   await limitTo(5, "plan", asked.id, "minute");
   await limitTo(60, "plan", asked.id);
   return foundIn(await openPlatform().planDeployment(asked, manifest, await runtimeFor(project)));
+}
+
+/**
+ * What Pakshi has given up in the project's live site. `null` if nobody can say at the moment, because
+ * whoever wants to know what is live gets that all the same.
+ */
+export async function findProblems(project: Project) {
+  try {
+    await limitTo(10, "problems", project.id, "minute");
+    const { problems } = foundIn(await openPlatform().findGivenUp(project));
+    return { problems };
+  } catch (error) {
+    if (error instanceof Refused || error instanceof NotNow) return { problems: null };
+    throw error;
+  }
 }
 
 /** For whoever becomes an owner in the project's Studio. The link ends if whoever asked is removed. */
