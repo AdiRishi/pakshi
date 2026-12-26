@@ -44,11 +44,7 @@ export interface ProductBase {
   readonly variants: readonly Variant[];
 }
 export interface CategoryName {
-  /**
-   * Names it in an address, and in `products.list({ category })`. That of a category inside of another
-   * begins with the slug of that one, as in "clothes/knitwear". So the page of a category is a route
-   * that takes slashes, such as `src/routes/category/$.tsx`.
-   */
+  /** Names it in an address, and in `products.list({ category })`. It never has a slash. */
   readonly slug: string;
   readonly title: string;
 }
