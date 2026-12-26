@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "test": "playwright install chromium --only-shell && vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && tsc -p app"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@pakshi/cli": "workspace:*",
     "@pakshi/module": "workspace:*",
     "@playwright/test": "catalog:",
@@ -26,6 +27,7 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "cloudflare-vite-plugin-1": "npm:@cloudflare/vite-plugin@1.72.4",
     "create-pakshi": "workspace:*",
     "effect": "catalog:",
     "miniflare": "catalog:",
