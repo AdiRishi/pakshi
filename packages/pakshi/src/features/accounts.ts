@@ -30,6 +30,16 @@ type AccountFields<S extends SiteDefinition> = S["accounts"] extends {
 export type AccountOf<S extends SiteDefinition> = Simplify<
   Omit<Account, "language"> & AboutOf<S> & Read<AccountFields<S>, false>
 >;
+/** The same as the visitor sees it, for their own pages. What a page returns, they can read. */
+export type OwnAccountOf<S extends SiteDefinition> = Simplify<
+  Omit<Account, "language"> &
+    AboutOf<S> &
+    Omit<Read<AccountFields<S>, false>, KeptAs<"hidden", AccountFields<S>>>
+>;
+/** The names of the fields with this `visitor`. */
+type KeptAs<V extends "read" | "hidden", F extends Fields> = keyof {
+  [K in keyof F as F[K] extends { readonly visitor: V } ? K : never]: true;
+};
 /** Somebody whom a record or access belongs to, with or without an account. */
 export type PersonOf<S extends SiteDefinition> = Simplify<
   Omit<Person, "language"> & AboutOf<S> & Incomplete<AccountFields<S>>
@@ -76,15 +86,19 @@ type AccountWhere<S extends SiteDefinition> = Where<EveryAccount> & Where<Accoun
 export interface Accounts<S extends SiteDefinition> {
   /**
    * The visitor's account, or `null` if they aren't signed in. For what only somebody with an account may
-   * do, write `signedIn: true` on the query or the action.
+   * do, write `signedIn: true` on the query or the action. A field with `visitor: "hidden"` isn't in it.
+   * `site.system.accounts.get({ id })` has it.
    */
-  current(): Promise<AccountOf<S> | null>;
+  current(): Promise<OwnAccountOf<S> | null>;
   /**
    * Changes the visitor's own account, for a form on a page of your own. It takes `name`, `phone`,
    * `language` and the fields that people fill in themselves. A field with `visitor` or `changeNeeds` is
    * refused, and the email address has a page of its own, because the new one needs a code.
    */
-  save(changes: About<S> & Changes<AccountFields<S>>): Promise<AccountOf<S>>;
+  save(
+    changes: About<S> &
+      Omit<Changes<AccountFields<S>>, KeptAs<"read" | "hidden", AccountFields<S>>>,
+  ): Promise<OwnAccountOf<S>>;
   /** For a sign-in page of your own. Name it in `pages: { signIn: "/welcome" }`. */
   readonly signIn: SignIn;
   /** Signs the visitor out, for an action. With `everywhere`, on all their phones and computers. */

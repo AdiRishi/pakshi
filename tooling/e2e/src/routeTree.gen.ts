@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as VisitRouteImport } from './routes/visit'
+import { Route as GuidesSplatRouteImport } from './routes/guides.$'
 import { Route as NewsSlugRouteImport } from './routes/news.$slug'
 
 const IndexRoute = IndexRouteImport.update({
@@ -23,6 +24,11 @@ const VisitRoute = VisitRouteImport.update({
   path: '/visit',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GuidesSplatRoute = GuidesSplatRouteImport.update({
+  id: '/guides/$',
+  path: '/guides/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const NewsSlugRoute = NewsSlugRouteImport.update({
   id: '/news/$slug',
   path: '/news/$slug',
@@ -32,30 +38,34 @@ const NewsSlugRoute = NewsSlugRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/visit': typeof VisitRoute
+  '/guides/$': typeof GuidesSplatRoute
   '/news/$slug': typeof NewsSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/visit': typeof VisitRoute
+  '/guides/$': typeof GuidesSplatRoute
   '/news/$slug': typeof NewsSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/visit': typeof VisitRoute
+  '/guides/$': typeof GuidesSplatRoute
   '/news/$slug': typeof NewsSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/visit' | '/news/$slug'
+  fullPaths: '/' | '/visit' | '/guides/$' | '/news/$slug'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/visit' | '/news/$slug'
-  id: '__root__' | '/' | '/visit' | '/news/$slug'
+  to: '/' | '/visit' | '/guides/$' | '/news/$slug'
+  id: '__root__' | '/' | '/visit' | '/guides/$' | '/news/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   VisitRoute: typeof VisitRoute
+  GuidesSplatRoute: typeof GuidesSplatRoute
   NewsSlugRoute: typeof NewsSlugRoute
 }
 
@@ -75,6 +85,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof VisitRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/guides/$': {
+      id: '/guides/$'
+      path: '/guides/$'
+      fullPath: '/guides/$'
+      preLoaderRoute: typeof GuidesSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/news/$slug': {
       id: '/news/$slug'
       path: '/news/$slug'
@@ -88,6 +105,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   VisitRoute: VisitRoute,
+  GuidesSplatRoute: GuidesSplatRoute,
   NewsSlugRoute: NewsSlugRoute,
 }
 export const routeTree = rootRouteImport

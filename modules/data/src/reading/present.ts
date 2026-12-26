@@ -1,13 +1,14 @@
 import { type Fields, fieldsIn } from "@repo/definition";
 import { localeFor } from "@repo/definition/values";
 import { wireDate } from "@repo/definition/wire";
-import { decode, describeImage, filesIn, findFiles, textOf } from "@repo/fields";
+import { decode, describeImage, filesIn, findFiles, textOf, keyOf } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
+import { readLinks } from "./links.ts";
 import { pathOf, Seo, seoOf, type PublishedIn } from "./pages.ts";
 import { parseAddresses, storedIn, type SavedRow } from "./rows.ts";
 import type { Selected } from "./select.ts";
@@ -81,17 +82,32 @@ export const present = Effect.fnUntraced(function* (
     );
   const [theirs, given] = [yield* findFor(true), yield* findFor(false)];
 
+  const keys = Object.entries(looked).map(([name, field]) => keyOf(name, field));
+  const leadsToIn = yield* readLinks(
+    entries.map(({ stored }) => Object.fromEntries(keys.map((key) => [key, stored[key] ?? null]))),
+  );
+
   return entries.map(({ row, stored, seo }): Row => {
     const fileOf = isTheirs(row) ? theirs : given;
     const language = textOf(row.language);
     const fields = isPrivate ? all : fieldsIn(all, language);
     const heard = [language, languages[0]];
     const locale = localeFor(language || languages[0], languages);
+    const leadsTo = leadsToIn(language);
     const withPrivate = shown.opens?.(textOf(row.id)) ?? shown.withPrivate;
     const decoded = decode(
       fields,
       stored,
-      { withPrivate, whole: shown.whole, languages: heard, fileOf, currency, locale, needs },
+      {
+        withPrivate,
+        whole: shown.whole,
+        languages: heard,
+        fileOf,
+        leadsTo,
+        currency,
+        locale,
+        needs,
+      },
       isPrivate,
     );
     const values =
@@ -131,6 +147,7 @@ export const present = Effect.fnUntraced(function* (
       whole: false,
       languages: heard,
       fileOf,
+      leadsTo,
       currency,
       locale,
     });

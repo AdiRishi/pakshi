@@ -57,7 +57,7 @@ export const words = inLanguages({
       italic: "Italic",
       link: "Link",
       linkTo: "Where does it lead?",
-      linkWrong: "This isn't a web address or an email address.",
+      linkWrong: "Choose a page, or write an address such as https://example.com.",
       setLink: "Set the link",
       unlink: "Remove the link",
       heading: "Heading",
@@ -85,6 +85,13 @@ export const words = inLanguages({
     dropped: (amounts: string) =>
       `${amounts} is still kept here, and the website no longer uses it. It goes when you save.`,
     zone: (zone: string) => `This is the time of your site: ${zone}.`,
+
+    linkKinds: { page: "To a page of the website", address: "To another address" },
+    linkPage: "Page",
+    linkPageHint: "Visitors have the link while the page is online.",
+    findPage: "Search by title",
+    linkAddress: "Address",
+    linkHint: "Such as https://example.com, anna@example.com or tel:+441632960000.",
 
     address: "Web address",
     addressHint: (address: string) => `${address}. Links to an old address keep working.`,
@@ -180,7 +187,7 @@ export const words = inLanguages({
       italic: "Italique",
       link: "Lien",
       linkTo: "Où mène-t-il ?",
-      linkWrong: "Ce n'est ni une adresse web ni une adresse e-mail.",
+      linkWrong: "Choisissez une page, ou écrivez une adresse comme https://example.com.",
       setLink: "Placer le lien",
       unlink: "Retirer le lien",
       heading: "Titre",
@@ -208,6 +215,13 @@ export const words = inLanguages({
     dropped: (amounts) =>
       `${amounts} est encore gardé ici, et le site ne l'utilise plus. Il disparaît à l'enregistrement.`,
     zone: (zone) => `C'est l'heure de votre site : ${zone}.`,
+
+    linkKinds: { page: "Vers une page du site", address: "Vers une autre adresse" },
+    linkPage: "Page",
+    linkPageHint: "Les visiteurs ont le lien tant que la page est en ligne.",
+    findPage: "Rechercher par titre",
+    linkAddress: "Adresse",
+    linkHint: "Comme https://example.com, anna@example.com ou tel:+441632960000.",
 
     address: "Adresse web",
     addressHint: (address) =>

@@ -191,6 +191,11 @@
       }
     },
     {
+      // The field for the code takes the place of the one for the address, which had the focus.
+      "files": ["packages/pakshi/blocks/sign-in.tsx", "examples/*/src/blocks/sign-in.tsx"],
+      "rules": { "jsx-a11y/no-autofocus": "off" }
+    },
+    {
       // The shop still names the rows that it expects.
       "files": ["modules/shop/src/**"],
       "rules": { "pakshi/no-unchecked-rows": "off" }

@@ -24,7 +24,9 @@ async function sizeOf(files: readonly string[]) {
     build: {
       write: false,
       lib: { entry: join(folder, entry), formats: ["es"] },
-      rolldownOptions: { external: /^(?:react|react-dom|@tanstack\/.+|pakshi)(?:\/|$)/u },
+      rolldownOptions: {
+        external: /^(?:(?:react|react-dom|@tanstack\/.+|pakshi)(?:\/|$)|\.\.\/site$)/u,
+      },
     },
   });
   const [bundle] = [built].flat();
