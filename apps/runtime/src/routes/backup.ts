@@ -5,20 +5,11 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
+import { aboutVersion, wantedFiles } from "../backup/night.ts";
 import { Bindings, SiteObject, Versions } from "../bindings.ts";
-import { backupRules, modules } from "../modules.ts";
 
-const about = Effect.map(Versions, ({ own }) => ({
-  version: own,
-  migrations: Object.fromEntries(modules.map(({ id, migrations }) => [id, migrations.length])),
-  rules: backupRules,
-}));
-
-const listFiles = Effect.map(SiteObject, ({ storage }) =>
-  backupRules.files.flatMap((sql) =>
-    Array.from(storage.sql.exec(sql).raw<[string, number]>(), ([key, bytes]) => ({ key, bytes })),
-  ),
-);
+const about = Effect.map(Versions, ({ own }) => aboutVersion(own));
+const listFiles = Effect.map(SiteObject, ({ storage }) => wantedFiles(storage));
 
 const findKnown = Effect.fnUntraced(function* (keys: readonly string[]) {
   const { FILES } = yield* Bindings;

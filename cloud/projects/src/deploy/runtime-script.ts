@@ -53,6 +53,7 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       studioAddress: studio,
       JOBS_A_MINUTE: { type: "plain_text", text: String(jobsAMinute) },
       EMAIL: toEdge(entrypoints.email),
+      BACKUPS: toEdge(entrypoints.backups),
       SITE: toEdge(entrypoints.toSite),
       CANDIDATE: toEdge(entrypoints.toCandidate),
       DEPLOYERS: toEdge(entrypoints.deployers, { folder: folderOf(project) }),

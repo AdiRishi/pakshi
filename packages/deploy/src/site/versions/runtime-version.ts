@@ -1,4 +1,4 @@
-import { fromPakshi, ownBindings, type Place } from "@repo/definition/hosting";
+import { backupClass, fromPakshi, ownBindings, type Place } from "@repo/definition/hosting";
 import type * as Redacted from "effect/Redacted";
 
 import { fingerprint } from "../../build/fingerprint.ts";
@@ -73,6 +73,7 @@ export function runtimeVersion(
         address,
         studioAddress,
         JOBS_A_MINUTE: null,
+        BACKUPS: { type: "workflow", workflow_name: names.backups, class_name: backupClass },
         EMAIL: { type: "send_email" },
         SITE: { type: "service", service: names.site, props: fromPakshi },
         CANDIDATE: null,

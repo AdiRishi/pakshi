@@ -28,7 +28,7 @@ export const siteOf = <Where extends Sites>(
 export const runtimeOf = (
   { INSTALLATION, RUNTIMES }: Pick<Bindings, "INSTALLATION" | "RUNTIMES">,
   project: string,
-  door?: Door,
+  door?: Door | { backup: true },
 ) =>
   RUNTIMES.get(
     scriptNames.runtime(INSTALLATION, project),

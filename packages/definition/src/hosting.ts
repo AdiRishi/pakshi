@@ -63,3 +63,15 @@ export {
   workflowClass,
   workerCompatibility,
 } from "./hosting/workers.ts";
+export {
+  copyNight,
+  type BackupAction,
+  type Night,
+  backupClass,
+  nights,
+  erasedAccounts,
+  snapshotPrefix,
+  quoted,
+  readSchemaSql,
+  fileBatch,
+} from "./hosting/backups.ts";
