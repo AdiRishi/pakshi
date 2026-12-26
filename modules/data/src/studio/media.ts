@@ -1,8 +1,18 @@
 import { labelOf, permissionOn, type Verb } from "@repo/definition";
 import type { Said } from "@repo/definition/texts";
 import { filesIn, misfit } from "@repo/fields";
-import { type Accepts, Files, Shelf, type Sight } from "@repo/files";
-import { Call, Database, mayDo, staffRefusal, type ReadThing } from "@repo/module/runtime";
+import { type Accepts, Files } from "@repo/files";
+import { files, type Sight } from "@repo/files/contract";
+import {
+  ask,
+  Call,
+  Database,
+  mayDo,
+  type Modules,
+  staffRefusal,
+  transaction,
+  type ReadThing,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -56,8 +66,6 @@ const Row = Schema.Struct({
   planned: Schema.NullOr(DraftText),
   /** The languages in which visitors see it. */
   live: Schema.fromJsonString(Schema.Array(Schema.String)),
-  /** All that decides who may change what it shows. */
-  standing: Schema.String,
   isDeleted: Schema.BooleanFromBit,
   isPlanned: Schema.BooleanFromBit,
   isAsked: Schema.BooleanFromBit,
@@ -69,11 +77,6 @@ const readOwner = (owner: string) => {
     /^(.*)\/(draft|planned|online|version)(?:\/[^/]*)?$/u.exec(owner) ?? [];
   return { id, part };
 };
-
-const standingOf = (alias: string) =>
-  `json_array(${["revision", "live", "publish_at", "review", "deleted_at"]
-    .map((column) => `${alias}.${column}`)
-    .join(", ")})`;
 
 /** The entries that need a file. */
 const usesOf = Effect.fnUntraced(function* (file: string, content: readonly string[]) {
@@ -92,7 +95,7 @@ const usesOf = Effect.fnUntraced(function* (file: string, content: readonly stri
     Result: Row,
     execute: () => sql`SELECT e.collection, e.id, e.draft, e.planned,
         (SELECT json_group_array(key) FROM json_each(e.live)) AS live,
-        ${sql.literal(standingOf("e"))} AS standing, e.deleted_at IS NOT NULL AS "isDeleted",
+        e.deleted_at IS NOT NULL AS "isDeleted",
         e.publish_at IS NOT NULL AS "isPlanned",
         coalesce(e.${sql.literal(isAsked)}, 0) AS "isAsked"
       FROM json_each(${`[${needed.map(([key]) => key).join()}]`}) w CROSS JOIN pakshi_entries e
@@ -104,7 +107,6 @@ const usesOf = Effect.fnUntraced(function* (file: string, content: readonly stri
       parts: parts.get(JSON.stringify([row.collection, row.id])) ?? new Set<string>(),
     })),
     isHeld: users.some((user) => !isOfContent(user)),
-    seen: users.map(({ owner }) => owner),
     isInVersions: users.some(({ owner }) => owner.isWeak),
   };
 });
@@ -118,10 +120,7 @@ function stateOf({ isDeleted, isPlanned, parts }: Use) {
 
 export const listMedia = Effect.fn("media.list")(function* (input: StaffInput<"media.list">) {
   yield* check("read");
-  const { languages } = (yield* Call).release.definition;
-  const shelf = yield* Shelf;
-  const found = yield* shelf.list({ ...input, languages, sight: yield* readSight });
-  return { ...found, size: yield* shelf.size };
+  return yield* ask(files, "list", { ...input, sight: yield* readSight });
 });
 
 /** The places that have a file, in the drafts, the plans and on the website, for each entry. */
@@ -188,7 +187,7 @@ function descriptionsIn(collection: ShownCollection, { shared, languages }: Draf
 
 export const openMedium = Effect.fn("media.open")(function* ({ id }: StaffInput<"media.open">) {
   const content = yield* check("read");
-  const { former, ...medium } = yield* (yield* Shelf).find(id, yield* readSight);
+  const { medium, former } = yield* ask(files, "open", { id, sight: yield* readSight });
   const { entries, isHeld, isInVersions } = yield* usesOf(id, content);
   const collections = yield* (yield* Collections).forStaff;
   const names = yield* namesOf(entries);
@@ -236,12 +235,15 @@ function allOf(places: readonly Accepts[]) {
 
 export const addMedia = Effect.fn("media.add")(function* ({ ids }: StaffInput<"media.add">) {
   yield* check("edit");
-  const files = yield* Files;
-  const users = yield* files.usersOf(ids);
-  // A file that somebody sent with a form stays private.
-  if (users.length) return yield* staffRefusal("in_use", forStaff.said("media.notNew"));
-  yield* files.keep(ids.map((id) => ({ id, alt: {} })));
+  yield* transaction(putIn(ids));
   return null;
+});
+const putIn = Effect.fnUntraced(function* (ids: readonly string[]) {
+  const { usersOf, keep } = yield* Files;
+  // A file that somebody sent with a form stays private.
+  if ((yield* usersOf(ids)).length)
+    return yield* staffRefusal("in_use", forStaff.said("media.notNew"));
+  yield* keep(ids.map((id) => ({ id, alt: {} })));
 });
 
 /** What visitors see, or soon could without another look, changes only through somebody who publishes. */
@@ -253,49 +255,38 @@ const mayChange = Effect.fnUntraced(function* (entries: readonly Use[]) {
   });
 });
 
-/**
- * Finds a file for whoever may change it wherever it is used. `tellPages` gives each of the pages
- * another revision, so that whoever has one open looks at it before they publish it.
- */
+/** Finds a file for whoever may change it wherever it is used. */
 const findToChange = Effect.fnUntraced(function* (id: string) {
   const names = yield* check("edit");
-  const medium = yield* (yield* Shelf).find(id, yield* readSight);
-  const { entries, seen } = yield* usesOf(id, names);
+  const { medium, former } = yield* ask(files, "open", { id, sight: yield* readSight });
+  const { entries, isHeld } = yield* usesOf(id, names);
   if (!(yield* mayChange(entries)))
     return yield* staffRefusal("not_allowed", forStaff.said("media.needsPublish"));
-  const { sql, guard } = yield* Database;
-  const tellPages = Effect.fnUntraced(function* (did: "replace" | "change") {
-    const pages = JSON.stringify(entries.map((use) => [use.collection, use.id, use.standing]));
-    const step = yield* stepOf(`${did}_${medium.width > 0 ? "picture" : "file"}`);
-    return [
-      // One of them can go online in this moment, and then it takes somebody who may publish.
-      guard(
-        "media.changed",
-        sql`SELECT 1 FROM json_each(${pages}) p WHERE NOT EXISTS (
-          SELECT 1 FROM pakshi_entries e WHERE e.collection = p.value ->> 0
-            AND e.id = p.value ->> 1 AND ${sql.literal(standingOf("e"))} = p.value ->> 2)`,
-      ),
-      sql<object>`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, last_step = ${step}
-        WHERE (collection, id) IN
-          (SELECT value ->> 0, value ->> 1 FROM json_each(${pages}))`,
-      // The search finds a film by its subtitles, and those go with the film.
-      ...(did === "replace" && medium.width === 0
-        ? yield* (yield* PublishedChanges)(
-            sql`SELECT value ->> 0 AS collection, value ->> 1 AS id FROM json_each(${pages})`,
-          )
-        : []),
-    ];
-  });
-  return { medium, entries, seen, users: names, tellPages };
+  return { medium, former, entries, isHeld };
+});
+/** The same for another file in its place. */
+const findToReplace = Effect.fnUntraced(function* (id: string) {
+  const { isHeld, ...found } = yield* findToChange(id);
+  if (isHeld) return yield* staffRefusal("in_use", forStaff.said("media.held"));
+  return found;
 });
 
-export const changeMedium = Effect.fn("media.change")(function* ({
-  id,
-  ...change
-}: StaffInput<"media.change">) {
-  const { seen, tellPages } = yield* findToChange(id);
-  yield* (yield* Shelf).change(id, change, { seen, also: yield* tellPages("change") });
-  return null;
+/** Gives pages another revision, so that whoever has one open looks at it before they publish it. */
+const tellPages = Effect.fnUntraced(function* (
+  did: "replace" | "change",
+  { width }: { readonly width: number },
+  entries: readonly Use[],
+) {
+  const { sql } = yield* Database;
+  const pages = JSON.stringify(entries.map((use) => [use.collection, use.id]));
+  const names = sql<{ collection: string; id: string }>`
+    SELECT value ->> 0 AS collection, value ->> 1 AS id FROM json_each(${pages})`;
+  const step = yield* stepOf(`${did}_${width > 0 ? "picture" : "file"}`);
+  yield* sql`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, last_step = ${step}
+    WHERE (collection, id) IN (${names})`;
+  // The search finds a film by its subtitles, and those go with the film.
+  if (did === "replace" && width === 0)
+    yield* Effect.all(yield* (yield* PublishedChanges)(names), { discard: true });
 });
 
 /** Refuses a file that one of the pages couldn't have, and names the first of them. */
@@ -317,47 +308,46 @@ const checkFits = Effect.fnUntraced(function* (
   }
 });
 
-export const replaceMedium = Effect.fn("media.replace")(function* ({
-  id,
-  by,
-  alt,
-}: StaffInput<"media.replace">) {
-  const { entries, users, seen, tellPages } = yield* findToChange(id);
+const change = Effect.fnUntraced(function* (input: StaffInput<"media.change">) {
+  const { medium, entries } = yield* findToChange(input.id);
+  yield* ask(files, "change", input);
+  yield* tellPages("change", medium, entries);
+  return null;
+});
+const replace = Effect.fnUntraced(function* (input: StaffInput<"media.replace">) {
+  const { id, by } = input;
+  const { medium, entries } = yield* findToReplace(id);
   const next = (yield* (yield* Files).describe([by], { private: false })).get(by);
   if (next) yield* checkFits(id, next, entries);
-  yield* (yield* Shelf).replace(
-    id,
-    { by, alt },
-    { users, seen, also: yield* tellPages("replace") },
-  );
+  yield* ask(files, "replace", input);
+  yield* tellPages("replace", medium, entries);
   return null;
 });
-
-export const bringBackMedium = Effect.fn("media.bring_back")(function* ({
-  id,
-  former,
-}: StaffInput<"media.bring_back">) {
-  const { medium, entries, users, seen, tellPages } = yield* findToChange(id);
-  const next = medium.former.find((one) => one.id === former);
-  if (next) yield* checkFits(id, next, entries);
-  yield* (yield* Shelf).bringBack(id, former, { users, seen, also: yield* tellPages("replace") });
+const bringBack = Effect.fnUntraced(function* (input: StaffInput<"media.bring_back">) {
+  const { medium, former, entries } = yield* findToReplace(input.id);
+  const next = former.find((one) => one.id === input.former);
+  if (next) yield* checkFits(input.id, next, entries);
+  yield* ask(files, "bring_back", input);
+  yield* tellPages("replace", medium, entries);
   return null;
 });
+// One of the pages could go online between the look and the change, and that takes who may publish.
+export const changeMedium = (input: StaffInput<"media.change">) => transaction(change(input));
+export const replaceMedium = (input: StaffInput<"media.replace">) => transaction(replace(input));
+export const bringBackMedium = (input: StaffInput<"media.bring_back">) =>
+  transaction(bringBack(input));
 
 export const deleteMedia = Effect.fn("media.delete")(function* ({
   ids,
 }: StaffInput<"media.delete">) {
   const names = yield* check("edit");
-  const shelf = yield* Shelf;
-  yield* shelf
-    .remove(ids, yield* readSight)
-    .pipe(
-      Effect.catchTag("Refusal", (refusal) =>
-        refusal.code === "in_use"
-          ? Effect.flatMap(whoNeeds(ids, names), Effect.fail)
-          : Effect.fail(refusal),
-      ),
-    );
+  yield* ask(files, "delete", { ids, sight: yield* readSight }).pipe(
+    Effect.catchTag("Refusal", (refusal) =>
+      refusal.code === "in_use"
+        ? Effect.flatMap(whoNeeds(ids, names), Effect.fail)
+        : Effect.fail(refusal),
+    ),
+  );
   return null;
 });
 
@@ -390,13 +380,12 @@ const readNames = Schema.decodeUnknownOption(
 const everywhere: Sight = { theirs: [], others: [] };
 
 /** A file of the library for the activity log, or several. */
-export const mediumThing: ReadThing<Shelf> = Effect.fnUntraced(function* (input) {
+export const mediumThing: ReadThing<Modules | Database> = Effect.fnUntraced(function* (input) {
   const { id, ids = [] } = Option.getOrUndefined(readNames(input)) ?? {};
   const { languages } = (yield* Call).release.definition;
-  const shelf = yield* Shelf;
   return yield* Effect.forEach(id === undefined ? ids : [id], (one) =>
-    shelf.find(one, everywhere).pipe(
-      Effect.map(({ name, alt, focus }) => ({
+    ask(files, "open", { id: one, sight: everywhere }).pipe(
+      Effect.map(({ medium: { name, alt, focus } }) => ({
         kind: "medium",
         id: one,
         name,

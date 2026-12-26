@@ -3,7 +3,7 @@ import type { accounts } from "@repo/accounts/contract";
 import type { ImportCalls } from "@repo/data/contract/importing";
 import type { DataStaffCalls } from "@repo/data/contract/staff";
 import type { email } from "@repo/email/contract";
-import type { FileStaffCalls } from "@repo/files/contract";
+import type { files } from "@repo/files/contract";
 import type { activity, AttentionCalls, find } from "@repo/kernel/contract";
 import type { CallsOf, OperationsOf, StaffOperationsOf } from "@repo/module/contract";
 import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
@@ -24,7 +24,7 @@ export type StaffCall =
   | StaffOperationsOf<typeof access>
   | CallsOf<typeof PaymentsStaffCalls>
   | StaffOperationsOf<typeof email>
-  | CallsOf<typeof FileStaffCalls>
+  | StaffOperationsOf<typeof files>
   | CallsOf<typeof ShopStaffCalls>
   | StaffOperationsOf<typeof transcripts>
   // Only `pakshi import` can ask these. Studio's own address doesn't answer them.

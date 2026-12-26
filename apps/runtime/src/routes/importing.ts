@@ -1,8 +1,7 @@
 import { ImportCalls } from "@repo/data/contract/importing";
 import { permissionsIn } from "@repo/definition";
 import { DeploymentApi } from "@repo/definition/deployment-api";
-import { FileStaffCalls } from "@repo/files/contract";
-import { receivePart } from "@repo/files/runtime";
+import { filesModule, receivePart } from "@repo/files/runtime";
 import { answering, dispatcherOf, messageReader } from "@repo/module/host";
 import { asStaff, Call, type Refusal, type Staff } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -38,7 +37,7 @@ const asImport = <A, E, R>(files: readonly File[], work: Effect.Effect<A, E, R>)
   );
 
 const readMessage = messageReader(Schema.Struct({ call: Schema.String, input: Schema.Json }));
-const { answer } = dispatcherOf([ImportCalls, FileStaffCalls]);
+const { answer } = dispatcherOf([ImportCalls], filesModule.operations);
 
 const refused = ({ message }: Refusal) =>
   Effect.succeed(HttpServerResponse.jsonUnsafe({ failed: message }, { status: 422 }));
