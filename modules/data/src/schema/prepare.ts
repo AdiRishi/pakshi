@@ -46,14 +46,14 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
     ),
   );
 
+  const current = openCollections(next, (table, key) => known.get(`${table} ${key}`) ?? "nowhere");
   const addIndex = Effect.fnUntraced(function* (table: string) {
     if (tables.has(foldedIn(table))) return;
-    if (tables.has(table)) yield* indexExisting(table);
+    if (tables.has(table)) yield* indexExisting(table, current);
     for (const statement of textIndex(table)) yield* sql.unsafe(statement);
   });
   yield* addIndex("pakshi_entries");
 
-  const current = openCollections(next, (table, key) => known.get(`${table} ${key}`) ?? "nowhere");
   for (const collection of current.values()) yield* checkFilters(collection);
   for (const { table } of tablesOf(current.values())) {
     if (tables.has(table) && !tables.has(foldedIn(table))) {

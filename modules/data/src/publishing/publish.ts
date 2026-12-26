@@ -372,7 +372,12 @@ const showEntry = Effect.fnUntraced(function* (
     ...inOthers.map((one) =>
       run(
         `UPDATE ${table} SET more = json_patch(more, ?), folded = json_patch(folded, ?) WHERE id = ? AND language = ?`,
-        [JSON.stringify(one.values), JSON.stringify(foldedValues(one.values)), id, one.language],
+        [
+          JSON.stringify(one.values),
+          JSON.stringify(foldedValues(one.values, collection.fields.values())),
+          id,
+          one.language,
+        ],
       ),
     ),
     ...(yield* keepPublished(collection, id, out, {

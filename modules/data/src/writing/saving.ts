@@ -27,13 +27,14 @@ const toColumn = (value: Json | undefined): Bound =>
 export function divide(fields: Iterable<StoredField>, values: Stored) {
   const columns: (readonly [key: string, value: Bound])[] = [];
   const more: [string, Json][] = [];
-  for (const { key, place } of fields) {
+  const stored = [...fields];
+  for (const { key, place } of stored) {
     const value = values[key];
     if (value === undefined) continue;
     if (place === "column") columns.push([key, toColumn(value)]);
     else more.push([key, value]);
   }
-  const folded = foldedValues(Object.fromEntries([...columns, ...more]));
+  const folded = foldedValues(Object.fromEntries([...columns, ...more]), stored);
   return {
     columns,
     folded: JSON.stringify(folded),

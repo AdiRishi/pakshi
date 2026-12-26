@@ -1,13 +1,5 @@
 import type { Fields, SiteDefinition } from "@repo/definition";
-import {
-  foldedValues,
-  addressesIn,
-  asRead,
-  holdsMany,
-  namedFiles,
-  type Stored,
-  wordsAsRead,
-} from "@repo/fields";
+import { addressesIn, asRead, holdsMany, namedFiles, type Stored, wordsAsRead } from "@repo/fields";
 import { Database, isOneOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -127,7 +119,7 @@ const rulesFor = Effect.fnUntraced(function* (collection: Moderated, now: number
       ...Object.fromEntries(columns.map((column) => [column, latest[column] ?? null])),
       ...Object.fromEntries(known.columns),
       more: JSON.stringify(more),
-      folded: JSON.stringify(foldedValues(values)),
+      folded: known.folded,
     };
     if (approved && Object.entries(row).every(([column, value]) => approved[column] === value))
       return row;

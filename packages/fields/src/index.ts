@@ -4,6 +4,8 @@ export {
   foldedIn,
   identifier,
   literal,
+  isSearchText,
+  searchableIn,
   searchPhrase,
   textIndex,
 } from "./stored/search.ts";

@@ -1,5 +1,5 @@
 import { foldText, type FieldDefinition, type Where } from "@repo/definition";
-import { holdsMoney, keyOf, partsOfAddress } from "@repo/fields";
+import { holdsMoney, isSearchText, searchableIn, partsOfAddress } from "@repo/fields";
 import {
   Call,
   Database,
@@ -26,20 +26,15 @@ import { askOthers, isOfOthers } from "./of-others.ts";
 const atOnce = 30;
 const mostWords = 8;
 
-const isShort = ({ kind }: FieldDefinition) =>
-  kind === "text" || kind === "slug" || kind === "select";
-
 /**
  * Where the texts of a group or an address are in its stored value. A private one is left out,
  * because whoever searches a list doesn't see that it is what was found.
  */
 function textsInside(field: FieldDefinition, path = "$"): readonly string[] {
   if (field.kind === "address") return partsOfAddress.map((part) => `${path}[0]."${part}"`);
-  if (field.kind !== "group") return [];
-  return Object.entries(field.fields).flatMap(([name, inside]) => {
-    if ("private" in inside && inside.private) return [];
-    const inner = `${path}[0]."${keyOf(name, inside)}"`;
-    return isShort(inside) ? [inner] : textsInside(inside, inner);
+  return searchableIn(field).flatMap(({ key, field: inside }) => {
+    const inner = `${path}[0]."${key}"`;
+    return isSearchText(inside) ? [inner] : textsInside(inside, inner);
   });
 }
 
@@ -53,7 +48,7 @@ export function searchFor(
   const words = (search ?? "").split(/\s+/u).filter(Boolean).slice(0, mostWords);
   const fields = [...collection.fields.values()];
   const own = fields.flatMap(({ name, field }) =>
-    isShort(field)
+    isSearchText(field)
       ? [valueOf(collection, name, "e", true)]
       : textsInside(field).map(
           (path) => `${valueOf(collection, name, "e", true)} ->> ${literal(path)}`,

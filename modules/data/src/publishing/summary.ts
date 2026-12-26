@@ -53,7 +53,9 @@ export const summaryOf = Effect.fnUntraced(function* (collection: Collection, dr
   return {
     summary: JSON.stringify(Object.fromEntries(summary)),
     folded: JSON.stringify(
-      Object.fromEntries(summary.map(([language, values]) => [language, foldedValues(values)])),
+      Object.fromEntries(
+        summary.map(([language, values]) => [language, foldedValues(values, fields)]),
+      ),
     ),
   };
 });

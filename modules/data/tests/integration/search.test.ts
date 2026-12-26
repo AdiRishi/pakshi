@@ -140,3 +140,48 @@ it("looks up a rare title before sorting drafts or published pages by date", asy
   expect(online.items.map(({ name }) => name)).toEqual(["École de Montmartre"]);
   expect(read).toBeLessThan(100);
 });
+
+it("finds a town without reading the records that mention it only in a group's notes", async () => {
+  let read = 0;
+  const schools = collection("records", {
+    name: text,
+    details: {
+      kind: "group",
+      fields: {
+        campus: { kind: "group", fields: { town: text } },
+        staffNote: { kind: "text", private: true },
+        notes: { kind: "richText" },
+      },
+    },
+  });
+  const site = await openSite(siteOf({ schools }), (real) =>
+    watched(real, {
+      after: ({ rowsRead }) => {
+        read += rowsRead;
+      },
+    }),
+  );
+  const plain = "A trip to Montréal";
+  const document = {
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: plain }] }],
+  };
+  await site.write(
+    Array.from({ length: 50 }, (_, i) =>
+      creating("schools", {
+        name: i === 3 ? "North" : "School " + i,
+        details: {
+          campus: { town: i === 3 ? "Montréal" : "Laval" },
+          staffNote: "Québec",
+          notes: { $text: { document, plain } },
+        },
+      }),
+    ),
+  );
+  const find = async (search: string) =>
+    (await site.during(listRecords({ ...listing, search }))).items.map(({ title }) => title);
+  read = 0;
+  expect(await find("montreal")).toEqual(["North"]);
+  expect(await find("quebec")).toEqual([]);
+  expect(read).toBeLessThan(30);
+});
