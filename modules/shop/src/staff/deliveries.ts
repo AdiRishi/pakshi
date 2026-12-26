@@ -1,6 +1,13 @@
 import { moneyText } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
-import { Call, Database, type ReadThing, staffRefusal, transaction } from "@repo/module/runtime";
+import {
+  isOneOf,
+  Call,
+  Database,
+  type ReadThing,
+  staffRefusal,
+  transaction,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { termOf } from "../catalogue/terms.ts";
@@ -91,11 +98,11 @@ const mostTagged = 1000;
 
 export const countTagged = Effect.fnUntraced(function* ({ tags }: StaffInput<"shop.count_tagged">) {
   const { sql } = yield* Database;
-  const languages = JSON.stringify((yield* Call).release.definition.languages);
+  const languages = (yield* Call).release.definition.languages;
   return yield* Effect.forEach(tagsIn(tags.join(",")), (tag) =>
     Effect.map(
       sql<{ products: number }>`SELECT count(*) AS products FROM (SELECT DISTINCT product
-        FROM shop_terms WHERE language IN (SELECT value FROM json_each(${languages}))
+        FROM shop_terms WHERE ${isOneOf(sql, "language", languages)}
           AND term = ${termOf.tag(tag)} LIMIT ${mostTagged})`,
       ([row]) => ({ tag, products: row?.products ?? 0 }),
     ),

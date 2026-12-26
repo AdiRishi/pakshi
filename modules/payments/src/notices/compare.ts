@@ -158,7 +158,7 @@ const compare = Effect.fnUntraced(function* (name: string) {
     yield* followUnknown(name, provider, takenBack);
     // A bank can decide long after the dispute began, when the history no longer has it.
     const changed = yield* attempts.find(sql`provider = ${name} AND (
-      reference IN (SELECT value FROM json_each(${JSON.stringify(takenBack)}))
+      ${isOneOf(sql, "reference", takenBack)}
       OR id IN (SELECT attempt_id FROM payments_refunds
         WHERE kind = 'dispute' AND (cause ->> 'decided' IS NULL
           OR cause ->> 'decided' = 'won' AND created_at > ${now - appealsWithin})))`);

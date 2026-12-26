@@ -1,6 +1,6 @@
 import { wireDate, wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Call, Refusal } from "@repo/module/runtime";
+import { Call, isOneOf, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
@@ -76,11 +76,12 @@ export const listArrived = Effect.fnUntraced(function* ({
   );
   const page = found.slice(0, pageSize);
   const end = found.length > pageSize ? page.at(-1) : undefined;
+  const ids = page.map(({ id }) => id);
   const back = Map.groupBy(
     // Money for a second payment of the same thing went back too, and was never part of this one.
     yield* refunds.find(sql`counts_at IS NOT NULL AND cause ->> 'decided' IS NOT 'won'
       AND attempt_id IN (SELECT paid_by FROM payments
-      WHERE id IN (SELECT value FROM json_each(${JSON.stringify(page.map(({ id }) => id))})))`),
+      WHERE ${isOneOf(sql, "id", ids)})`),
     ({ source }) => source,
   );
   const shown = yield* presentPayments(page);
