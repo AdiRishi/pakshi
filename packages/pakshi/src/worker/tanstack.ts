@@ -77,7 +77,13 @@ const prepare =
       return head && seoHead(head.seo);
     };
     fillHeads(router, headOf, currentWork()?.isOnline ? undefined : sayUnused);
-    const { languages, timeZone } = currentContext().site.definition;
+    const { languages, timeZone, texts: own = {} } = currentContext().site.definition;
+    const texts = Object.fromEntries(
+      Object.entries(own).map(([tag, words]) => [
+        tag,
+        Object.fromEntries(Object.entries(words).filter(([key]) => key.startsWith("browser."))),
+      ]),
+    );
     if (!isApp && languages.length > 1) onlyLanguages(router, languages);
     const { dehydrate } = router.options;
     // After the queries of the page, and before it renders.
@@ -87,7 +93,7 @@ const prepare =
       const head = find(pathOfPage(router.state.matches));
       return {
         ...(await dehydrate?.call(router.options)),
-        pakshi: { isApp, site: { languages, timeZone }, head },
+        pakshi: { isApp, site: { languages, timeZone, texts }, head },
       } satisfies HandedOver;
     };
     return router;

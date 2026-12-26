@@ -1,4 +1,5 @@
-import { languageInAddress } from "@repo/definition/texts";
+import type { SiteDefinition } from "@repo/definition";
+import { chooseLanguage, languageInAddress, offline } from "@repo/definition/texts";
 import { pageHeader } from "@repo/definition/wire";
 
 /**
@@ -30,6 +31,10 @@ export const languagesReadBy = (
   languageInAddress(new URL(new URL(url).origin + page), languages) ??
   headers.get("Accept-Language") ??
   "";
+
+/** What a visitor can still read when the Runtime cannot answer. */
+export const offlineFor = (request: Request, site: Pick<SiteDefinition, "languages" | "texts">) =>
+  offline.in(chooseLanguage(languagesReadBy(request, pageOf(request), site), site));
 
 /** Neither search engines nor other sites get to know an address that opens something private. */
 export function keepPrivate(response: Response) {

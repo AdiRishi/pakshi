@@ -1,8 +1,10 @@
+import type { SiteDefinition } from "@repo/definition";
 import { type Facts, kindsOf, problemOf, writeLine } from "@repo/module/log";
 
 import { currentWork } from "../calling/context.ts";
 import { isRefusal } from "../refusal.ts";
 import { leadsOn } from "./leads-on.ts";
+import { offlineFor } from "./page.ts";
 
 /** One request, one run of a handler or one workflow. */
 export interface Work {
@@ -130,11 +132,13 @@ function catchForgotten() {
 
 /** Answers a request and writes how it went. The address isn't in it, because it can be a private link. */
 export async function tellRequest(
-  { method, url }: Request,
+  request: Request,
+  site: SiteDefinition,
   work: Work,
   answer: () => Promise<Response>,
 ) {
   if (!work.isOnline) return answer();
+  const { method, url } = request;
   // The Runtime asks for a handler at this one.
   const door = new URL(url).pathname === "/pakshi/handle" ? "runtime" : "visitor";
   const began = Date.now();
@@ -143,7 +147,7 @@ export async function tellRequest(
   // If this threw it on, Cloudflare would keep the whole message.
   const response = await answer().catch(<Thrown>(thrown: Thrown) => {
     tellFailure("A request failed", work, { door, method }, thrown);
-    return new Response(`Something went wrong here. It has the ID ${work.request}.`, {
+    return new Response(offlineFor(request, site)("pageFailed", { id: work.request }), {
       status: 500,
     });
   });
