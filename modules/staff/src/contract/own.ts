@@ -29,6 +29,11 @@ export const own = contract("staff", {
         hasAuthenticator: Schema.Boolean,
         /** They develop the site on their own computer, where nothing asks for a code. */
         isDeveloper: Schema.Boolean,
+        /**
+         * They see Studio as somebody with `role` does, because the browser sent it in the header
+         * `Pakshi-Role`. Everything that would change something is refused.
+         */
+        isLooking: Schema.Boolean,
         /** Some of what they may do asks for a code from such an app. */
         needsAuthenticator: Schema.Boolean,
       }),

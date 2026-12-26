@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { api, meQuery } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { useMany } from "../many/provider.tsx";
+import { lookAsOneself } from "./looked-at.ts";
 import { words } from "./words.ts";
 
 /**
@@ -18,7 +19,10 @@ export function SignOut() {
   const { works } = useMany();
   const [asks, setAsks] = useState(() => works.some(({ standing }) => standing.kind === "running"));
   const { mutate: leave, error } = useMutation({
-    mutationFn: () => api.call("staff.sign_out", {}),
+    mutationFn: () => {
+      lookAsOneself();
+      return api.call("staff.sign_out", {});
+    },
     onSuccess: () => {
       // The next person must find nothing of this one, not even in memory.
       client.clear();
