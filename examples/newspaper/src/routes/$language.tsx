@@ -14,7 +14,7 @@ export const Route = createFileRoute("/$language")({
       return { language: edition };
     },
   },
-  loader: ({ params }) => openEdition({ data: params }),
+  loader: ({ params }) => openEdition(params),
   component: Edition,
 });
 
