@@ -3,6 +3,7 @@ import { readLink } from "@repo/definition/values";
 import {
   Call,
   Database,
+  isOneOf,
   type ReadThing,
   rowsOf,
   staffRefusal,
@@ -49,13 +50,13 @@ const readForStaff = Effect.fnUntraced(function* (wanted: readonly EntryName[]) 
       if (collection?.definition.path === undefined) return [];
       const { definition } = collection;
       const drafts = draftsOf(collection, first, "all");
-      const rows = yield* readRows(
-        sql.unsafe(
-          `SELECT e.id, e.deleted_at, ${titleColumn(collections, drafts, "e", first)} AS title
-          FROM ${drafts.source} e WHERE e.id IN (SELECT value FROM json_each(?))`,
-          [JSON.stringify(these.map(({ id }) => id))],
-        ),
-      );
+      const rows = yield* readRows(sql`
+        SELECT e.id, e.deleted_at, ${sql.literal(titleColumn(collections, drafts, "e", first))} AS title
+        FROM ${sql.literal(drafts.source)} e WHERE ${isOneOf(
+          sql,
+          "e.id",
+          these.map(({ id }) => id),
+        )}`);
       const read = titleReader(collections, collection, clock);
       const isSingle = definition.made === "single";
       // Nobody has written anything on it yet, and it is a page of the site all the same.

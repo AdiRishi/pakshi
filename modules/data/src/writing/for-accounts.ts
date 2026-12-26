@@ -1,9 +1,10 @@
 import type { Subject } from "@repo/accounts/contract";
 import { type Fields, labelOf } from "@repo/definition";
-import { keyOf, copyValues } from "@repo/fields";
+import { keyOf, copyValues, textOf } from "@repo/fields";
 import {
   Call,
   Database,
+  isOneOf,
   keepThingsOf,
   rowsOf,
   readCopyRows,
@@ -89,7 +90,7 @@ export const copyRecords = Effect.fnUntraced(function* (who: Subject) {
         who.addresses,
       );
       const records = rows.map((row, index) => ({
-        id: row["id"] ?? null,
+        id: textOf(row.id),
         createdAt: row["created_at"] ?? null,
         updatedAt: row["updated_at"] ?? null,
         deletedAt: row["deleted_at"] ?? null,
@@ -100,7 +101,11 @@ export const copyRecords = Effect.fnUntraced(function* (who: Subject) {
         !approved && collection.definition.made === "form"
           ? yield* readCopyRows(sql`SELECT at, kind, collection, thing_id, text FROM pakshi_notes
             WHERE account_id IS NULL AND kind = 'entry' AND collection = ${collection.name}
-              AND thing_id IN (SELECT value FROM json_each(${JSON.stringify(records.map(({ id }) => id))}))
+              AND ${isOneOf(
+                sql,
+                "thing_id",
+                records.map(({ id }) => id),
+              )}
             ORDER BY number`)
           : [];
       return [
@@ -291,7 +296,7 @@ export const claimRecords = Effect.fnUntraced(function* ({
     const paths = yield* readPaths(sql`SELECT e.rowid AS row, f.fullkey AS path
       FROM ${sql(table)} e, json_tree(e.${sql(column)}) f
       WHERE instr(e.${sql(column)}, ${person}) AND f.atom = ${person}
-        AND f.key IN (SELECT value FROM json_each(${JSON.stringify(keys)}))
+        AND ${isOneOf(sql, "f.key", keys)}
         AND f.path NOT LIKE '%:json"%'`);
     for (const { row, path } of paths)
       changes.push(sql`UPDATE ${sql(table)} SET ${sql(column)} = json_set(${sql(column)}, ${path}, ${account})

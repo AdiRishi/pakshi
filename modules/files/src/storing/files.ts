@@ -113,12 +113,16 @@ const make = Effect.gen(function* () {
 
     use: ({ collection, id: owner, isWeak = false }, ids, addresses = []) => {
       const list = JSON.stringify(ids);
-      const listed = JSON.stringify(addresses.map(publicIdIn));
+      const listed = isOneOf(
+        sql,
+        "public_id",
+        addresses.map(publicIdIn).filter((id) => id !== undefined),
+      );
       const named = addresses.length
         ? sql`SELECT value AS id FROM json_each(${list})
-            UNION SELECT id FROM files WHERE public_id IN (SELECT value FROM json_each(${listed}))
+            UNION SELECT id FROM files WHERE ${listed}
             UNION SELECT file_id FROM files_moved
-              WHERE public_id IN (SELECT value FROM json_each(${listed}))`
+              WHERE ${listed}`
         : sql`SELECT value AS id FROM json_each(${list})`;
       const release = sql`DELETE FROM files_used WHERE collection = ${collection}
         AND owner_id = ${owner} AND file_id NOT IN (${named})`;

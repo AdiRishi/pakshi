@@ -1,5 +1,5 @@
 import type { InputOf } from "@repo/module/contract";
-import { Call, Database, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, isOneOf, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -44,7 +44,7 @@ export const confirm = Effect.fnUntraced(function* (
     Result: Schema.Struct({ token: Schema.String }),
     execute: () => sql`SELECT token FROM staff_sessions WHERE userId = ${id}`,
   });
-  const before = JSON.stringify((yield* read()).map(({ token }) => token));
+  const before = (yield* read()).map(({ token }) => token);
   yield* ask((api, headers) =>
     api.verifyTOTP({
       body: { code: input.code.replaceAll(/\s/gu, "") },
@@ -53,7 +53,7 @@ export const confirm = Effect.fnUntraced(function* (
     }),
   ).pipe(Effect.catchTag("AuthRefused", explainCode));
   // Better Auth has just replaced the session of this browser. Any other only knows the password.
-  yield* sql`DELETE FROM staff_sessions WHERE token IN (SELECT value FROM json_each(${before}))`;
+  yield* sql`DELETE FROM staff_sessions WHERE ${isOneOf(sql, "token", before)}`;
 });
 
 export const disconnect = Effect.fnUntraced(function* (
