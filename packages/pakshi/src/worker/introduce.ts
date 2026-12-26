@@ -1,5 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
-import { releaseHeaderName, releasePath, unknownRelease } from "@repo/definition/hosting";
+import { isUnknownRelease, releaseHeaderName, releasePath } from "@repo/definition/hosting";
 import { sha256 } from "@repo/definition/values";
 import type { CallAnswer } from "@repo/definition/wire";
 import { writeLine } from "@repo/module/log";
@@ -43,7 +43,7 @@ export function introduce(definition: SiteDefinition) {
       request.headers.set(releaseHeaderName, await (name ??= sha256(text)));
       const again = isOwn || isShort(request) ? request.clone() : null;
       const answer = await PAKSHI.fetch(request);
-      if (answer.status !== unknownRelease) return answer;
+      if (!isUnknownRelease(answer)) return answer;
       const told = await PAKSHI.fetch(
         new Request(new URL(releasePath, "https://runtime"), { method: "POST", body: text }),
       );

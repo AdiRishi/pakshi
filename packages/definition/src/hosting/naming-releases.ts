@@ -4,8 +4,14 @@
  */
 export const releaseHeaderName = "Pakshi-Release";
 
-/** The Runtime doesn't know the release that asks. The site sends its definition and asks again. */
-export const unknownRelease = 409;
+/**
+ * The Runtime's answer if it doesn't know the release that asks. The site sends its definition and
+ * asks again. It has a header of its own, because a page can have any status.
+ */
+export const answerUnknownRelease = () =>
+  new Response(null, { status: 409, headers: { [releaseHeaderName]: "unknown" } });
+export const isUnknownRelease = ({ headers }: Response) =>
+  headers.get(releaseHeaderName) === "unknown";
 
 /** Where the site sends its definition. Only its binding gets there. */
 export const releasePath = "/release";

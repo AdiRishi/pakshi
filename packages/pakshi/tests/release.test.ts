@@ -23,7 +23,9 @@ function openNewSite(learns: () => Response) {
         isKnown = answer.ok;
         return answer;
       }
-      if (!isKnown) return new Response(null, { status: 409 });
+      if (!isKnown)
+        return new Response(null, { status: 409, headers: { "Pakshi-Release": "unknown" } });
+      if (pathname === "/pakshi/account/delete") return new Response("Not yet", { status: 409 });
       return pathname === "/call" ? Response.json({ ok: 3 }) : new Response("Thank you");
     },
   };
@@ -49,6 +51,14 @@ it("tells a Runtime what it is, and the first visitor notices nothing", async ()
     "/pakshi/forms/notes text=Hello",
   ]);
   expect(await (await open("/")).text()).toBe("3 notes");
+});
+
+it("shows a page of Pakshi's that refuses something", async () => {
+  const { asked, open } = openNewSite(() => new Response(null, { status: 204 }));
+  await open("/pakshi/sign-in");
+  const answer = await open("/pakshi/account/delete", { method: "POST", body: "sure=yes" });
+  expect([answer.status, await answer.text()]).toEqual([409, "Not yet"]);
+  expect(asked.filter((one) => one.startsWith("/pakshi/account/delete"))).toHaveLength(1);
 });
 
 it("writes into the log why a Runtime can't use it, and shows visitors none of that", async () => {

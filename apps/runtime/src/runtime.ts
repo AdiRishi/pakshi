@@ -1,13 +1,13 @@
 import { accountPages } from "@repo/accounts/runtime";
 import type { SiteDefinition } from "@repo/definition";
 import {
+  answerUnknownRelease,
   deployPath,
   releaseHeaderName,
   releasePath,
   restoredTable,
   restoringTable,
   rewindingTable,
-  unknownRelease,
 } from "@repo/definition/hosting";
 import { closedPath, onlyPreviewPath } from "@repo/definition/wire";
 import { findRelease } from "@repo/kernel";
@@ -273,7 +273,7 @@ export function open(host: ObjectHost<Bound>) {
       if (follower && pathname === releasePath) return introduce(follower, request, work);
       const name = request.headers.get(releaseHeaderName);
       const found = follower && name !== null ? await follower.numberOf(name) : undefined;
-      if (found === null) return new Response(null, { status: unknownRelease });
+      if (found === null) return answerUnknownRelease();
       const onlyReads = door.door === "preview";
       const host = hostFor(work, door.release ?? found, onlyReads);
       if (pathname === "/call") return calls.handler(request, host);

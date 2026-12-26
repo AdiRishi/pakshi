@@ -205,6 +205,7 @@ From then on, only step 4 without its last line is left. **Nothing of Pakshi has
 - **A version that doesn't fit the stored data shows an error page to visitors.** Your tool doesn't try it before, as `pakshi deploy` does. Studio and jobs stay with the version before. `npx pakshi failures` says what doesn't fit. Go back with your tool.
 - **After an update of Pakshi,** run `npx pakshi runtime` again and upload it before the site.
 - **Schedules start with the first visitor or the first look into Studio.** So open the site once after a deployment that changes them.
+- **Set no `placement` for the two Workers.** With it, Cloudflare drops what says that a request comes from Pakshi, and the site's jobs, events and buttons in Studio stop.
 
 | | With what |
 | --- | --- |
@@ -233,7 +234,7 @@ A name in `secrets` of the definition belongs to the site's Worker, and Cloudfla
 
 Put both Workers into one stack. The Runtime names your site by its text and not as a resource, because each of them needs the other:
 
-```ts
+```js
 const name = "marlow-dental";
 const runtime = "./.pakshi/runtime/.cloudflare/output/v1/workers/default";
 const site = "./.cloudflare/output/v1/workers/default";
