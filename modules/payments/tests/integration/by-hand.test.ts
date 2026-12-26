@@ -112,7 +112,11 @@ it("delivers what somebody pays in cash, and writes it down once, on its day", a
   expect(await lookAt(site, id)).toMatchObject({ standing: "paid", byHand: "cash" });
   expect(await site.bank.payments()).toEqual([]);
 
-  const { csv } = await site.staff("money.export", { from: site.now() - day, until: site.now() });
+  const { csv } = await site.staff("money.export", {
+    from: site.now() - day,
+    until: site.now(),
+    by: "sale",
+  });
   expect(csv.trim().split("\r\n")).toHaveLength(2);
   expect(csv).toContain("payment,50.00,GBP,A stay,,asha@home.example,Cash");
 });
@@ -209,7 +213,7 @@ it("asks again for money that never came, with the same bill under a new link", 
   expect(link).toContain((await guest.get(url)).location);
   await guest.payAt(link ?? "");
   expect(await lookAt(site, instead ?? "")).toMatchObject({ standing: "paid" });
-  const { csv } = await site.staff("money.export", { from: 0, until: site.now() + 1 });
+  const { csv } = await site.staff("money.export", { from: 0, until: site.now() + 1, by: "sale" });
   expect(csv).toContain("mistake,-30.00,GBP,Piano lesson");
   expect(await site.staff("money.alerts", {})).toEqual([]);
 });

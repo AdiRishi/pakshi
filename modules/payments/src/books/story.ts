@@ -135,6 +135,8 @@ export const Alert = Schema.TaggedUnion({
     plan: Schema.Boolean,
     email: Schema.NullOr(Text),
   },
+  /** The bookkeeper's file lacks what the bank account got since then. */
+  payouts_unread: { provider: Text, since: Schema.Int },
   /** Only staff know what they took themselves since the backup was made. */
   compare_own_money: { since: Schema.Int },
   /** The provider can't say what was paid since the backup was made. */

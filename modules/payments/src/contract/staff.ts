@@ -559,8 +559,13 @@ export const money = contract("money", {
       waits: true,
     }),
     export: operation({
-      says: "Each payment and each refund of a time as a CSV file, for the bookkeeper. Tests stay out.",
-      input: { from: Time, until: Time },
+      says: "Each payment and each refund of a time as a CSV file, for the bookkeeper, with what the bank account got for it. Tests stay out.",
+      input: {
+        from: Time,
+        until: Time,
+        /** Which day counts. `payout`: when the bank account got it, with a line for the sum of each payout. */
+        by: Schema.Literals(["sale", "payout"]),
+      },
       output: Schema.Struct({ name: Schema.String, csv: Schema.String }),
       who: reading,
       reads: true,
