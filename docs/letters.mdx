@@ -64,10 +64,10 @@ export async function sendSome(letterId: string, cursor: string | null) {
 /** Whether the link is a real one. */
 export const checkLink = createServerFn()
   .validator(z.string())
-  .handler(async ({ data: link }) => (await site.system.data.letterLinks.get({ link })) !== null);
+  .handler(async ({ data: link }) => (await site.data.letterLinks.get({ link })) !== null);
 
 export async function stopLetters(link: string) {
-  const found = await site.system.data.letterLinks.get({ link });
+  const found = await site.data.letterLinks.get({ link });
   if (found) await site.system.accounts.update(found.accountId, { letters: false });
   return found !== null;
 }

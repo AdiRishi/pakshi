@@ -34,7 +34,7 @@ const readingCalls = all.flatMap((one) => {
 
 const png =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
-const bookings = { collection: "bookings", mine: false, language: null };
+const bookings = { collection: "bookings", language: null };
 const issuer = {
   legalName: "Walks Ltd",
   legalForm: "",

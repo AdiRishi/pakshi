@@ -1,7 +1,7 @@
-import { labelOf } from "@repo/definition";
+import { type FieldDefinition, labelOf } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
 import { inEnglish, type Said } from "@repo/definition/texts";
-import { fieldsWithin, holdsMany } from "@repo/fields";
+import { fieldsWithin, holdsMany, keyOf } from "@repo/fields";
 import { Refusal } from "@repo/module/runtime";
 import * as Predicate from "effect/Predicate";
 
@@ -9,8 +9,9 @@ import { overfull, takesNothing } from "../capacity/guards.ts";
 import { capacitiesOf, type Capacity } from "../capacity/rules.ts";
 import { valueOf } from "../conditions/sql.ts";
 import type { SiteCollections } from "../schema/collections.ts";
-import { isContent, type Collection } from "../schema/layout.ts";
-import { identifier, literal } from "../schema/text.ts";
+import { contentsIn, type Objects } from "../schema/contents.ts";
+import { isContent, type Collection, type StoredField } from "../schema/layout.ts";
+import { allOf, identifier, literal } from "../schema/text.ts";
 import { forVisitors } from "../texts/index.ts";
 import { pointsInto } from "../titles/references.ts";
 import { usedInside, type cascade } from "./deleting.ts";
@@ -170,35 +171,82 @@ const capacityRules = (collections: SiteCollections, collection: Collection): St
     ];
   });
 
-function referenceRules(collections: SiteCollections, collection: Collection): Step[] {
-  const { name } = collection;
-  return [...collection.fields.values()].flatMap(({ name: field, field: options }) => {
-    const target = options.kind === "reference" ? collections.get(options.to) : undefined;
-    if (!target) return [];
-    const value = valueOf(collection, field, "me");
-    // A visitor may only name what is their own. It sounds as if the other one didn't exist, so
-    // that nobody learns that it does.
-    const own = target.definition.owned ? " AND (t.mine IS NULL OR o.account_id = t.mine)" : "";
-    const missing = (id: string) =>
-      `NOT EXISTS (SELECT 1 FROM ${pointable(collection, target)} AND o.id = ${id}${own})`;
-    return [
-      {
-        refusal: new Refusal({
-          code: "invalid",
-          fix: `${name}.${field} has an ID that isn't in ${target.name}${isContent(target.definition) ? ", or isn't published" : ""}. Use the id of ${includedName(field, options) ?? "an entry"} as you read it from ${target.name}.`,
-          ...saying(forVisitors.said("choiceGone", { field: labelIn(collection, field) })),
-          collection: name,
-          fields: [field],
-        }),
-        text: holdsMany(options)
-          ? `SELECT 1 FROM ${saved(collection, [field])}, json_each(${value}) one
-              WHERE ${missing("one.value")}`
-          : `SELECT 1 FROM ${saved(collection, [field])}
-              WHERE ${value} IS NOT NULL AND ${missing(value)}`,
-      },
-    ];
-  });
+type ReferenceField = Extract<FieldDefinition, { kind: "reference" }>;
+interface Place {
+  /** The field of the collection that a reference is, or that it is somewhere inside. */
+  readonly field: string;
+  readonly reference: ReferenceField;
+  readonly label: string;
+  /** What the site calls the entry, such as "course" for `courseId`. */
+  readonly entry: string;
+  /** Its value, as SQL. */
+  readonly value: string;
+  readonly from: string;
+  readonly tests: readonly string[];
 }
+
+const entryOf = (name: string, field: FieldDefinition) => includedName(name, field) ?? "an entry";
+
+/** The references of a field, also those in its groups, lists and texts. */
+function referencesOf(collection: Collection, { name: field, key, field: options }: StoredField) {
+  const from = saved(collection, [field]);
+  if (options.kind === "reference") {
+    const value = valueOf(collection, field, "me");
+    const label = labelIn(collection, field);
+    return [
+      { field, reference: options, label, entry: entryOf(field, options), value, from, tests: [] },
+    ];
+  }
+  const inside = (one: FieldDefinition, objects: Objects, under: string): readonly Place[] =>
+    contentsIn(one, objects, under).flatMap(({ fields, objects: inner }) =>
+      Object.entries(fields).flatMap(([name, reference]): readonly Place[] => {
+        const own = keyOf(name, reference);
+        if (reference.kind !== "reference") return inside(reference, inner, own);
+        const value = `(${inner.item} ${holdsMany(reference) ? "->" : "->>"} ${literal(`$."${own}"`)})`;
+        const { source, tests } = inner;
+        return [
+          {
+            field,
+            reference,
+            label: labelOf(name, reference),
+            entry: entryOf(name, reference),
+            value,
+            from: source,
+            tests,
+          },
+        ];
+      }),
+    );
+  return inside(options, { source: from, item: "me.more", tests: [], depth: 0 }, key);
+}
+
+const referenceRules = (collections: SiteCollections, collection: Collection): Step[] =>
+  [...collection.fields.values()]
+    .flatMap((stored) => referencesOf(collection, stored))
+    .flatMap(({ field, reference, label, entry, value, from, tests }) => {
+      const { name } = collection;
+      const target = collections.get(reference.to);
+      if (!target) return [];
+      // A visitor may only name what is their own. It sounds as if the other one didn't exist, so
+      // that nobody learns that it does.
+      const own = target.definition.owned ? " AND (t.mine IS NULL OR o.account_id = t.mine)" : "";
+      const [source, id] = holdsMany(reference)
+        ? [`${from}, json_each(${value}) one`, "one.value"]
+        : [from, value];
+      const missing = `NOT EXISTS (SELECT 1 FROM ${pointable(collection, target)} AND o.id = ${id}${own})`;
+      return [
+        {
+          refusal: new Refusal({
+            code: "invalid",
+            fix: `${name}.${field} has an ID that isn't in ${target.name}${isContent(target.definition) ? ", or isn't published" : ""}. Use the id of ${entry} as you read it from ${target.name}.`,
+            ...saying(forVisitors.said("choiceGone", { field: label })),
+            collection: name,
+            fields: [field],
+          }),
+          text: `SELECT 1 FROM ${source} WHERE ${allOf([...tests, `${id} IS NOT NULL`, missing])}`,
+        },
+      ];
+    });
 
 /** What a reference may point at. Staff can point at an entry that isn't published yet. */
 function pointable(from: Collection, target: Collection) {

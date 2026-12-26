@@ -210,7 +210,6 @@ it("publishes what it imports with its own date, and leads old addresses to it",
     collection: "news",
     by: { id },
     language: "en",
-    mine: false,
     include: ["author"],
     withPrivate: false,
   });
@@ -386,7 +385,6 @@ it("fills in a single in all of its languages, until staff have changed it", asy
       collection: "front",
       by: { id: "front" },
       language,
-      mine: false,
       include: [],
       withPrivate: false,
     });

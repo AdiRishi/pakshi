@@ -44,7 +44,7 @@ import { site } from "./site";
 
 export const listMine = createServerFn().handler(async () => {
   const account = await site.accounts.require();
-  const absences = await site.data.absences.mine.all({
+  const absences = await site.data.absences.all({
     where: { evening: { gte: site.today() } },
     orderBy: { evening: "asc" },
   });
@@ -57,7 +57,7 @@ export const addAbsence = createServerFn({ method: "POST" })
   .validator((form: FormData) => absence.parse(Object.fromEntries(form)))
   .handler(async ({ data }) => {
     try {
-      await site.data.absences.mine.create(data);
+      await site.data.absences.create(data);
     } catch (error) {
       if (refused(error, "duplicate")) return "We know that already.";
       throw error;
@@ -125,11 +125,13 @@ Somebody who opens the sign-in page from an email was on no page of the site. Th
 
 ## Records that belong to an account
 
-`owned: true` gives each record an `accountId`, and gives the collection `mine`.
+`owned: true` gives each record an `accountId`.
 
-- **`site.data.absences.mine` has the same methods, for the visitor's own records only.** Another person's record is `null`, whatever ID is in the address. Someone who isn't signed in goes to the sign-in page.
+- **`site.data.absences` has only the visitor's own records.** Somebody else's is `null`, whatever ID is in the address, and changing it is refused with `not_found`. A new record belongs to the visitor.
+- **Somebody who isn't signed in has none:** a list is empty and a count is 0. Call `site.accounts.require()` first if the page is only for people who are signed in. Saving something sends them to the sign-in page.
 - **`site.system.data.absences` finds everybody's.** Use it in handlers, or after you checked who is asking.
-- `include: { account: true }` adds the owner.
+- `include` and a filter that follows a reference also stop at what the visitor may read. A record of somebody else comes as `null`.
+- `include: { account: true }` adds the owner. A page gets the `id` and the `name`, and `site.system` the whole account.
 - **Visitors can delete their own account** at `/pakshi/account`, and staff can delete one in Studio. So an owned collection must say what happens to its records then, with `whenAccountDeleted`:
 
 | `whenAccountDeleted` | What happens | For |
@@ -153,12 +155,12 @@ const meals = records({
 });
 ```
 
-- `include: { cook: true }` adds `cook` with the `id` and the `name` of the person, and nothing else about them.
+- `include: { cook: true }` adds `cook` with the `id` and the `name` of the person. With `site.system`, it is the whole account.
 - **A write that names an account which isn't there is refused** with `not_found`.
 - **Staff choose the person in Studio** by name, or by email address or phone number if they gave no name. Only staff who may see people read an address or a number there, and only they can choose somebody. So a role that adds such records needs `people.read` too.
 - **The ID stays when the account is deleted.** `cook` then reads as `null`.
 - **Put it beside the lists of a collection, not into one.** Inside a list nothing checks the ID, and `include` doesn't reach it.
-- It gives the person no right to read the record. Check `cookId` against `site.accounts.current()` in your own code.
+- It gives the person no right to read the record. Read it with `site.system`, and check `cookId` against `site.accounts.current()` in your own code.
 
 ## People without an account
 
@@ -203,7 +205,7 @@ const foodBank = defineSite({
 async function listParcels() {
   const { partnerId } = await foodBank.accounts.require();
   if (!partnerId) return [];
-  return await foodBank.data.parcels.all({ where: { partnerId } });
+  return await foodBank.system.data.parcels.all({ where: { partnerId } });
 }
 ```
 
@@ -259,7 +261,7 @@ async function addPupil(email: string, teacher: string) {
 - **An email address has the letters a to z before the `@`,** digits, and signs such as `.`, `+` and `&`. A domain in another script works in its `xn--` form, into which browsers turn it. Pakshi refuses any other address on every page and in Studio, because nobody could sign in with it.
 - **`npm run dev` prints the email with the code** in the terminal. `npx pakshi sign-in asha@example.com --local` prints a link that needs [no code](./deploy.mdx#try-the-site-as-a-visitor). In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.
 - **Ask people to sign in before they fill in a form.** `require()` in the function that saves it sends them to the sign-in page, and when they come back, the form is empty. If `current()` is `null` in the loader, show a link to sign in in place of the form.
-- **Handlers have no visitor.** `current()` is `null` there, and `require()` and `mine` throw. Use the `accountId` that the event or the record brings.
+- **Handlers have no visitor.** `site.accounts` and `site.data` throw there. Use `site.system`, and the `accountId` that the event or the record brings.
 - **For who may open what, use [access](./access.mdx),** not a flag on the account. Access knows when it ends.
 
 For Google, set `signInWith: ["email", "google"]`. Make a web client in Google Cloud with the redirect address `https://<your domain>/pakshi/auth/callback/google`, and store `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` with `npx pakshi secret set`.
@@ -273,8 +275,8 @@ const plain = defineSite({
   languages: ["en"],
   data: { notes: records({ fields: { text: field.text() } }) },
 });
-await plain.data.notes.mine.list({ limit: 10 });
-// Error: Add owned: true to this collection in src/site.ts, so that each record belongs to an account.
+await plain.data.notes.list({ limit: 10 });
+// Error: notes has no owner, so only the business reaches its records.
 ```
 
 | Message | What to do |

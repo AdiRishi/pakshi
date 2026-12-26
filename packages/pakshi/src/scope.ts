@@ -43,7 +43,7 @@ export const withOwnNames = <Values extends ValueObject | null>(
     Object.entries(byCollection).map(([name, value]) => [ownName(scope, name), value]),
   );
 
-export const ownName = ({ extension }: Scope, fullName: string) =>
+export const ownName = ({ extension }: Pick<Scope, "extension">, fullName: string) =>
   extension === null ? fullName : fullName.slice(nameWithOwner("", extension).length);
 
 /** The collections of this owner that hold records, by both of their names. */

@@ -1,6 +1,6 @@
 import type { access } from "@repo/access/contract";
 import type { accounts, LimitCalls } from "@repo/accounts/contract";
-import type { DataCalls } from "@repo/data/contract";
+import type { Change, DataCalls } from "@repo/data/contract";
 import { type CallAnswer, type CallMessage, rememberGuestHeader } from "@repo/definition/wire";
 import type { email } from "@repo/email/contract";
 import type { SiteCalls } from "@repo/kernel/contract";
@@ -11,6 +11,7 @@ import type { ShopCalls } from "@repo/shop/contract";
 
 import { decode, type Decoded } from "../data/decode.ts";
 import { RefusalError } from "../refusal.ts";
+import { ownName } from "../scope.ts";
 import { currentContext, type Context } from "./context.ts";
 import { closedRedirect, previewRedirect, signInRedirect } from "./redirect.ts";
 
@@ -51,7 +52,7 @@ export function callerOf({ extension, actor, signInPath }: Caller): Ask {
     const context = currentContext();
     if (actor === "visitor" && !context.visitor)
       throw new Error(
-        `This runs without a visitor, so site has nobody to act for. Use ${onSystem(call, input)}.`,
+        `This runs without a visitor, so site has nobody to act for. Use ${onSystem(call, input, extension)}.`,
       );
     const answer = await send(
       context,
@@ -79,11 +80,17 @@ export function callerOf({ extension, actor, signInPath }: Caller): Ask {
 }
 
 /** Such as `site.system.data.bookings`, for whoever reaches a call from a handler. */
-function onSystem(call: string, input: Parameters<Ask>[1]) {
+function onSystem(call: string, input: Parameters<Ask>[1], extension: string | null) {
+  const system = extension === null ? "site.system" : "own.system";
   const [module = ""] = call.split(".");
-  return module === "data" && "collection" in input
-    ? `site.system.data.${String(input.collection)}`
-    : `site.system, as in site.system.${module}`;
+  // Only `data.write` has a list of them.
+  const changes = "changes" in input && Array.isArray(input.changes) ? input.changes : [];
+  if (changes.length > 1) return `${system}.batch`;
+  const [change]: readonly Change[] = changes;
+  const collection = "collection" in input ? input.collection : change?.collection;
+  return module === "data" && collection !== undefined
+    ? `${system}.data.${ownName({ extension }, collection)}`
+    : `${system}, as in ${system}.${module}`;
 }
 
 async function send(context: Context, message: CallMessage, files: readonly File[]) {

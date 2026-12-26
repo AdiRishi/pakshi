@@ -38,7 +38,7 @@ export const createRecord = Effect.fnUntraced(function* (input: StaffInput<"reco
   const found = yield* findForRecords(input.collection);
   yield* mayDo(found.whole, "create");
   yield* refuseTheSites(found, input.values);
-  yield* write({ changes: [{ change: "create", mine: false, ...input }] });
+  yield* write({ changes: [{ change: "create", ...input }] });
   return yield* recordAfter(input);
 });
 
@@ -61,7 +61,7 @@ export const changeRecord = Effect.fnUntraced(function* ({
   yield* mayDo(collection, "change");
   yield* refuseTheSites(found, input.values);
   yield* write({
-    changes: [{ change: "update", mine: false, ...input, if: { version } }],
+    changes: [{ change: "update", ...input, if: { version } }],
   }).pipe(orChangedSince(collection.name));
   return yield* recordAfter(input);
 });
@@ -76,7 +76,7 @@ export const deleteRecord = Effect.fnUntraced(function* ({
   yield* mayDo(collection, "delete");
   const seen = version === undefined ? null : { version };
   yield* write({
-    changes: [{ change: "delete", collection: name, mine: false, id, if: seen, forever }],
+    changes: [{ change: "delete", collection: name, id, if: seen, forever }],
   }).pipe(orChangedSince(name));
   return null;
 });

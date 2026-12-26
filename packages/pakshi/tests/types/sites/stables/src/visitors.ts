@@ -41,7 +41,7 @@ export const bookLesson = createServerFn({ method: "POST" })
 export const cancelLesson = createServerFn({ method: "POST" })
   .validator(Link)
   .handler(async ({ data }) => {
-    const lesson = await site.system.data.lessons.get({ link: data.token });
+    const lesson = await site.data.lessons.get({ link: data.token });
     if (!lesson) throw notFound();
     if (lesson.starts.getTime() - site.now().getTime() > 24 * 60 * minute)
       await site.payments.refund({ lessons: lesson.id });
@@ -53,7 +53,7 @@ export const cancelLesson = createServerFn({ method: "POST" })
 export const openHorse = createServerFn()
   .validator(Link)
   .handler(async ({ data }) => {
-    const horse = await site.system.data.horses.get({ link: data.token });
+    const horse = await site.data.horses.get({ link: data.token });
     if (!horse) throw notFound();
     const paid = await site.payments.list({ horses: horse.id });
     const open = await site.payments.bills({ horses: horse.id });

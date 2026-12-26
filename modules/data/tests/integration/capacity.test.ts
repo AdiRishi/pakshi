@@ -143,7 +143,7 @@ it.each([...alone, ...together])(
     const book = async (all: ReturnType<typeof newStays>) => {
       const isIn = await Promise.all(
         all.map(({ id, stay }) =>
-          site.write([creating("stays", { ...stay }, false, id)]).then(() => true, isFull),
+          site.write([creating("stays", { ...stay }, id)]).then(() => true, isFull),
         ),
       );
       return {
@@ -215,7 +215,6 @@ it("lets two people exchange places, and keeps bookings when staff lower the num
     ({
       change: "update",
       collection: "bookings",
-      mine: false,
       id,
       values: { classId },
       if: null,
@@ -364,7 +363,9 @@ it("holds a place while somebody pays, and tells nobody but left", async () => {
     visitor: { session: null, guest: name, preview: null, address: null },
   });
 
-  await inBatch(({ hold }) => hold([booking("one", "a@x.com")], { until: soon(30), by: "a" }));
+  await inBatch(({ hold }) =>
+    hold([booking("one", "a@x.com")], { until: soon(30), by: "a", areTheirs: true }),
+  );
   expect((await site.list("bookings")).items).toEqual([]);
   expect(await site.get("bookings", "one")).toBeNull();
   expect(await site.left("bookings", place)).toBe(1);
@@ -375,7 +376,9 @@ it("holds a place while somebody pays, and tells nobody but left", async () => {
 
   await site.create("bookings", { ...place, email: "b@x.com" });
   await expect(
-    inBatch(({ hold }) => hold([booking("two", "c@x.com")], { until: soon(30), by: "c" })),
+    inBatch(({ hold }) =>
+      hold([booking("two", "c@x.com")], { until: soon(30), by: "c", areTheirs: true }),
+    ),
   ).rejects.toMatchObject({ code: "full", collection: "bookings", fields: ["day"] });
 
   // The money arrives, and the hold becomes the booking.
@@ -394,7 +397,9 @@ it("holds a place while somebody pays, and tells nobody but left", async () => {
   });
 
   await inBatch((records) => records.delete([booking("one", "")]));
-  await inBatch(({ hold }) => hold([booking("three", "c@x.com")], { until: soon(-1), by: "c" }));
+  await inBatch(({ hold }) =>
+    hold([booking("three", "c@x.com")], { until: soon(-1), by: "c", areTheirs: true }),
+  );
   // That one ran out at once, so both the place and the address are free.
   expect(await site.left("bookings", place)).toBe(1);
   await site.create("bookings", { ...place, email: "c@x.com" });
@@ -422,7 +427,7 @@ it("gives buyers the place that they held, also when staff have lowered the numb
       }).pipe(Effect.catchTag("RuleBroken", (broken) => Effect.fail(refusalOf(broken) ?? broken))),
     );
   const until = new Date(Date.now() + 60_000);
-  await inBatch(({ hold }) => hold(buy("held"), { until, by: "a" }));
+  await inBatch(({ hold }) => hold(buy("held"), { until, by: "a", areTheirs: true }));
   await site.update("classes", classId, { places: 1 });
   await expect(inBatch(({ create }) => create(buy("late")))).rejects.toMatchObject({
     code: "full",
@@ -474,7 +479,7 @@ it("makes a held record real, also after its time if nobody took the place", asy
         yield* batch(yield* work(yield* Records));
       }).pipe(Effect.catchTag("RuleBroken", (broken) => Effect.fail(refusalOf(broken) ?? broken))),
     );
-  const over = { until: new Date(Date.now() - 60_000), by: "a" };
+  const over = { until: new Date(Date.now() - 60_000), by: "a", areTheirs: true };
 
   await inBatch(({ hold }) => hold([booking], over));
   const other = (await site.create("bookings", place)).id;

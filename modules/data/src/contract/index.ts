@@ -15,8 +15,6 @@ const Values = Schema.Record(Schema.String, Schema.Json);
 const reading = {
   /** Its name in the definition. */
   collection: Schema.String,
-  /** Only the visitor's own. */
-  mine: Schema.Boolean,
   /** `null` on a site with one language. */
   language: Schema.NullOr(Schema.String),
 };
@@ -33,7 +31,6 @@ const Change = Schema.Union([
   Schema.Struct({
     change: Schema.Literal("create"),
     collection: Schema.String,
-    mine: Schema.Boolean,
     /** The site makes it, so that a batch can point at a record before it is saved. */
     id: Schema.String,
     values: Values,
@@ -41,7 +38,6 @@ const Change = Schema.Union([
   Schema.Struct({
     change: Schema.Literal("update"),
     collection: Schema.String,
-    mine: Schema.Boolean,
     id: Schema.String,
     /** A value, or `{ add: n }` for a number. */
     values: Values,
@@ -50,7 +46,6 @@ const Change = Schema.Union([
   Schema.Struct({
     change: Schema.Literal("upsert"),
     collection: Schema.String,
-    mine: Schema.Boolean,
     id: Schema.String,
     /** The fields of one `unique` rule. */
     key: Values,
@@ -59,7 +54,6 @@ const Change = Schema.Union([
   Schema.Struct({
     change: Schema.Literal("delete"),
     collection: Schema.String,
-    mine: Schema.Boolean,
     id: Schema.String,
     if: Schema.NullOr(Filter),
     /** Keeps nothing of it, and also takes one that was deleted before. */

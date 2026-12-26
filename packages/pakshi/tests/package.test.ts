@@ -18,7 +18,7 @@ export const site = defineSite({
   name: "x", timeZone: "Europe/London", languages: ["en"],
   data: { notes: records({ fields: { text: field.text() } }) },
 });
-export const read = () => site.data.notes.list({ where: { text: "a" }, limit: 5 });
+export const read = () => site.system.data.notes.list({ where: { text: "a" }, limit: 5 });
 const worker = createSiteWorker({ site, handler: { fetch: async () => Response.json(await read()) } });
 const PAKSHI = { fetch: async () => Response.json({ ok: { items: [], nextCursor: null, total: null } }) };
 const answer = await worker.fetch(new Request("https://x.example/"), { PAKSHI });

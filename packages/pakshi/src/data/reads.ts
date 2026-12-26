@@ -147,12 +147,13 @@ export declare const reads: unique symbol;
 export interface Reads<
   D extends Collections,
   N extends keyof D,
+  A,
   All,
   L,
   Needs,
   Cur,
-  Key = KeyOf<D[N]>,
-  Allowed = Filters<D, D[N]>,
+  Key = KeyOf<D[N], A>,
+  Allowed = Filters<D, D[N], A>,
 > extends OtherNames<typeof otherReads> {
   /** For the types only. */
   readonly [reads]?: { readonly of: D[N]; readonly language: L };

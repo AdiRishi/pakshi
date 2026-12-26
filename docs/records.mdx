@@ -72,7 +72,7 @@ export const borrow = createServerFn({ method: "POST" })
 export const openLoan = createServerFn()
   .validator(z.object({ token: z.string() }))
   .handler(async ({ data }) => {
-    const found = await site.system.data.loans.get({ link: data.token }, { include: { tool: true } });
+    const found = await site.data.loans.get({ link: data.token }, { include: { tool: true } });
     if (!found) throw notFound();
     return { id: found.id, tool: found.tool?.name, from: found.from, until: found.until };
   });
@@ -129,7 +129,7 @@ async function sendLink(id: string) {
 }
 ```
 
-`openLoan` above finds the record by the token in the address. To let them cancel, find it the same way and `delete` it.
+`openLoan` above finds the record by the token in the address. That is the one read of these records that `site.data` has, because whoever has the link may do it. To let them cancel, find it the same way, and `delete` it with `site.system`.
 
 [`payment.paid`](./payments.mdx) and `form.submitted` bring private fields without asking.
 
@@ -275,7 +275,7 @@ const seatsAt = (tableId: string) => party.data.guests.left("table", { tableId }
 
 async function addGuest(name: string, byBus: boolean) {
   try {
-    await party.data.guests.create({ name, byBus });
+    await party.system.data.guests.create({ name, byBus });
     return "See you there!";
   } catch (error) {
     if (!refused(error, "full")) throw error;
@@ -354,18 +354,17 @@ const yoga = defineSite({
 });
 
 async function bookForFree(classId: string) {
-  const { id: accountId } = await yoga.accounts.require();
   const month = yoga.today().slice(0, 7);
   await yoga.batch((data) => {
-    const bookingId = data.bookings.create({ accountId, classId });
-    data.freeClasses.create({ accountId, month, bookingId });
+    const bookingId = data.bookings.create({ classId });
+    data.freeClasses.create({ month, bookingId });
   });
 }
 
 async function cancel(bookingId: string) {
-  const booking = await yoga.data.bookings.mine.get({ id: bookingId }, { include: { class: true } });
+  const booking = await yoga.data.bookings.get({ id: bookingId }, { include: { class: true } });
   if (!booking) return;
-  const used = await yoga.data.freeClasses.mine.all({ where: { bookingId } });
+  const used = await yoga.data.freeClasses.all({ where: { bookingId } });
   const aDayBefore = (booking.class?.starts.getTime() ?? 0) - 24 * 60 * 60 * 1000;
   const isInTime = yoga.now().getTime() < aDayBefore;
   await yoga.batch((data) => {
@@ -470,7 +469,7 @@ await site.system.data.reports.create({ day: site.today({ days: 1 }), body: html
 - **`whenDeleted` on a reference** says what happens to a record when what it points at is deleted: `"refuse"`, which is the default, `"delete"` or `"clear"`.
 - **Name the fields that you filter or sort by in `indexes`.** Without one, a large collection gets slow.
 - **A filter with `undefined` in it is an error,** because it would match everything. Leave the line out instead.
-- **`site.system.data.loans.get({ id })` finds everybody's records.** For what belongs to a visitor with an account, use [`owned` and `mine`](./accounts.mdx#records-that-belong-to-an-account).
+- **`site.system.data.loans.get({ id })` finds everybody's records.** For what belongs to a visitor with an account, use [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) and `site.data`. A record without an owner is only there for `site.system`, except for [whoever holds its private link](#give-somebody-without-an-account-a-link).
 
 ## Refusals
 

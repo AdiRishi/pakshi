@@ -43,14 +43,14 @@ export async function askForLetter(email: string, language: Language) {
 }
 
 export async function confirmLetter(token: string) {
-  const reader = await site.system.data.readers.get({ confirm: token });
+  const reader = await site.data.readers.get({ confirm: token });
   if (!reader) return { language: "fr", state: "inconnue" } as const;
   await site.system.data.readers.update(reader.id, { confirmed: true });
   return { language: reader.language, state: "confirmee" } as const;
 }
 
 export async function stopLetter(token: string) {
-  const reader = await site.system.data.readers.get({ stop: token });
+  const reader = await site.data.readers.get({ stop: token });
   if (!reader) return { language: "fr", state: "inconnue" } as const;
   await site.system.data.readers.delete(reader.id);
   return { language: reader.language, state: "arretee" } as const;

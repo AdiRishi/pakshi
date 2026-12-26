@@ -44,7 +44,7 @@ it("sends a visitor who isn't signed in to the sign-in page, and back to where t
   const site = makeSite();
   const refused = { _tag: "Refusal", code: "signed_out", message: "Nobody is signed in." } as const;
   const { visit } = openSite(site, { answer: () => ({ refused }) });
-  const redirect = await visit(() => site.data.notes.mine.list({ limit: 1 })).catch(
+  const redirect = await visit(() => site.data.notes.list({ limit: 1 })).catch(
     (thrown: Response) => thrown,
   );
 

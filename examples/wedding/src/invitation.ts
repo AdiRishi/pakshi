@@ -9,7 +9,7 @@ import { site } from "./site";
 import { type ages, parts, type Language, type Part } from "./wedding";
 
 export async function findHousehold(token: string) {
-  const household = await site.system.data.households.get({ link: token });
+  const household = await site.data.households.get({ link: token });
   if (!household) throw notFound();
   return household;
 }

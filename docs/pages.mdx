@@ -108,7 +108,9 @@ export const Route = createFileRoute("/thanks")({ component: () => <p>Thank you!
 | | `site` | `site.system` |
 | --- | --- | --- |
 | Content | What staff published | The same |
-| [`site.data.<name>.mine`](./accounts.mdx#records-that-belong-to-an-account) | The visitor's own records | Isn't there |
+| Records with [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) | The visitor's own | Everybody's |
+| Other records, and the answers of a form | Aren't there. Whoever has a [private link](./records.mdx#give-somebody-without-an-account-a-link) can read that record. | All of them |
+| `include: { account: true }` and [other people](./accounts.mdx#name-another-person-in-a-record) | Their `id` and `name` | The whole account |
 | `accounts` | `current()` and `require()` | Anybody's account: `get`, `list`, `all`, `add`, `update` |
 | `access` | Whether the visitor may open something | The same for any account, and `give`, `end` and `holders` |
 | `left` on any collection | How many places are free, with those that the visitor holds while they pay | How many are free for somebody else |
@@ -116,6 +118,7 @@ export const Route = createFileRoute("/thanks")({ component: () => <p>Thank you!
 | `email` | Isn't there | `send` |
 
 - **Before a page returns something from `site.system`, check that this visitor may see it.** Pakshi doesn't.
+- **Before you save with `site.system` what a visitor chose, read it with `site.data`.** `site.data`, `site.payments.start` and a form refuse the ID of somebody else's record. `site.system` takes it, because the business may name anybody's.
 - **In `src/handlers` there is no visitor, so only `site.system` works there.** That is also true for a function in another file that a handler calls. `site` throws there with the name to use.
 - `site.now()`, `today`, `at`, `url` and `secrets` are the same for both and stand on `site`.
 

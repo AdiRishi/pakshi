@@ -59,10 +59,7 @@ export async function buyTickets({
 
 /** Whoever has the link may see the ticket. */
 export async function readTicket(token: string) {
-  const ticket = await site.system.data.tickets.get(
-    { link: token },
-    { include: { concert: true } },
-  );
+  const ticket = await site.data.tickets.get({ link: token }, { include: { concert: true } });
   if (!ticket?.concert) throw notFound();
   const { title, tamil, hall, address, starts } = ticket.concert;
   return {
