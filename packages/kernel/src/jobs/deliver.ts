@@ -100,7 +100,7 @@ export const deliver = Effect.fn("deliver")(
         VALUES (${id}, ${name}, ${kept}, ${canRunAgain(shown)}, 'failed', ${attempts},
           ${deadBecause[dead].error}, ${JSON.stringify(deadBecause[dead].says)}, ${request},
           ${yield* Clock.currentTimeMillis}, ${release}, ${savedAt})
-        ON CONFLICT (id) DO UPDATE SET status = excluded.status`;
+        ON CONFLICT (id) DO UPDATE SET status = excluded.status, failed_at = excluded.failed_at`;
       yield* note({ outcome: "given_up" });
       return true;
     }

@@ -4,6 +4,7 @@ export {
   AboutRuntime,
   type BackupRules,
   DeploymentApi,
+  GivenUp,
   LeftBehindSchema,
   LeftWebhook,
   Migrations,

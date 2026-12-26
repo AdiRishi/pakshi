@@ -31,6 +31,7 @@ import { type ClaimedDomain, domainRecords, removeDomain, setDomain } from "./do
 import { lastTime, noteTime } from "./last-time.ts";
 import {
   type DoorPurpose,
+  findGivenUp,
   linkForAccount,
   linkForOwner,
   openDoor,
@@ -163,6 +164,7 @@ export function openCloud(settings: CloudSettings) {
       answer(openDoor(project, purpose, holder)),
     linkForOwner: (project: Project, asked: Parameters<typeof linkForOwner>[1]) =>
       answer(linkForOwner(project, asked)),
+    findGivenUp: (project: Project) => answer(findGivenUp(project)),
     linkForAccount: (project: Project, email: string) => answer(linkForAccount(project, email)),
     removePeople: (project: Project, people: Parameters<typeof removePeople>[1]) =>
       answer(removePeople(project, people)),

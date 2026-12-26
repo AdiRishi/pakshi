@@ -1,12 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Image, RichText } from "pakshi/react";
 
-import type { Language } from "../languages";
 import { openArticle } from "../news";
 
-// SAFETY: The server function checks the language again.
 export const Route = createFileRoute("/$language/news/$slug")({
-  loader: ({ params }) => openArticle({ slug: params.slug, language: params.language as Language }),
+  loader: ({ params }) => openArticle(params),
   component: ArticlePage,
 });
 

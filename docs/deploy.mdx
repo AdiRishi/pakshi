@@ -446,7 +446,7 @@ One deployment is enough. Nothing is copied: Pakshi keeps the values under the f
 
 `npx pakshi rollback` puts the version before the live one online again, and `npx pakshi rollback 12` puts release 12 there. The data stays as it is, and so do the versions of [modules by other authors](./modules.mdx). Undo the change in the code too, or the next deployment brings it back.
 
-`npx pakshi status` shows what is live, and where.
+`npx pakshi status` shows what is live, and where. It also lists the jobs, handlers and workflows that Pakshi has given up, how often each of them failed, and when that was last.
 
 ## Undo a mistake, back up and restore
 
@@ -458,12 +458,25 @@ On Pakshi Cloud, `destroy` takes the site offline at once, and its data goes a w
 
 ## Look for problems
 
-Staff see in Studio what needs them, such as an email or a job that failed. Everything else is in the logs of the two Workers in your Cloudflare account, for seven days. `<name>` is the site, and `<name>-runtime` is Pakshi.
+Staff see on Home in Studio what needs them, such as an email or a job that failed.
+
+**Staff also get an email** when a person has to do something: Pakshi has given up a job, a handler or a workflow, a planned page couldn't go online, or something is wrong with a payment. Pakshi tries a job for almost six hours before it gives up.
+
+- **It goes to those who can do something about it.** That depends on their role, and on whether they get emails.
+- **The same kind comes once a day at most.** All failures of one handler are one kind, and so are all disputes. Another kind goes out within minutes, or an hour after the last email.
+- **A site without `email` sends none.** An email that couldn't go out is only in Studio, because one about it could fail for the same reason.
+
+**To hear at once that the site is down,** let an uptime service open two addresses every few minutes:
+
+- `https://your-site.example/pakshi/release` answers with the status 200 and the number of the release if the site's Worker, Pakshi and the database work. It doesn't run your pages.
+- `https://your-site.example/`, or another page that matters, shows whether your own code works.
+
+Everything else is in the logs of the two Workers in your Cloudflare account, for seven days. `<name>` is the site, and `<name>-runtime` is Pakshi.
 
 `npx pakshi failures` shows the last 20 things that broke, in your code and in Pakshi. If there are more, it says how many, and `--limit 100` shows more of them:
 
 ```txt
-2027-03-04 09:12:40  A handler failed, event:order.paid
+2027-03-04 09:12:40  A handler failed, event:order.paid:Send the ticket
   TypeError, at sendTicket (worker.js:14:3)
   The list of seats is empty.
   The site's own code, ID 8f2c41d09b7e3a15

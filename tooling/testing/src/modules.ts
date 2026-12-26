@@ -12,7 +12,7 @@ import {
   siteModule,
   tick,
 } from "@repo/kernel";
-import { dispatcherOf, migrate, type JobMessage } from "@repo/module/host";
+import { dispatcherOf, type JobMessage, migrate, tellJob } from "@repo/module/host";
 import {
   asStaff,
   Call,
@@ -171,6 +171,8 @@ export async function openModules<Services, E>({
       (one, other) => Number(one["due_at"]) - Number(other["due_at"]),
     )) {
       const { id, name, payload, secret } = readSaved(row);
+      // The Runtime has a module for it, which looks at all others.
+      if (name === tellJob._tag) continue;
       queue.push({
         id,
         name,

@@ -164,6 +164,7 @@ site.on("form.submitted", {
 - **Several handlers can hear one event.** Give each a `name` that says what it does, because staff read it when it fails. Each is tried again alone, so an email that can't go out doesn't stop the others.
 - **A new name makes a new handler.** An event that still waits for the old one goes to nobody, and staff see on Home that there is no such handler any more. So don't rename a handler while it fails. Repair it first.
 - **There is no visitor, so use `site.system`.** It [acts for the business](./pages.mdx#who-acts-the-visitor-or-the-business). `site.data`, `site.payments` and the others throw here, also in a function of another file that your handler calls. Whether somebody may open something, ask with `site.system.access.has` and `{ accountId }`.
+- **There is no page, so a handler reads in the first of your `languages`.** For words to one person, pass theirs: `{ language: account.language ?? "en" }`. If you forget it, nothing says so. [Several languages](./content.mdx#several-languages) has the whole rule.
 - **`site.on` and the others only work in `src/handlers`.** The build stops at a page's file that has one, and anywhere else they throw. Put functions that pages need too into a file outside, and import them.
 - **Use `site.today()` and `site.now()`,** so that [a test](./testing.mdx) can move the time.
 

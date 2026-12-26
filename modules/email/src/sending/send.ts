@@ -126,13 +126,18 @@ const make = Effect.gen(function* () {
       const readers = yield* (
         to === "staff" ? staff.list(needs) : Effect.map(staff.find(to), (reader) => [reader])
       ).pipe(Effect.orDie);
-      const letters = yield* Effect.forEach(readers, (one) => {
+      const told = readers.flatMap((one) => {
+        const facts = factsFor(one);
+        return facts === null ? [] : [{ one, facts }];
+      });
+      if (readers.length && !told.length) return;
+      const letters = yield* Effect.forEach(told, ({ one, facts }) => {
         const theirs = one.language ?? otherwise ?? studioLanguage(definition.languages[0]);
         const reader = readerOf(theirs, definition);
-        const letter = writeEmail(kind, kind.write(factsFor(one), reader), reader);
+        const letter = writeEmail(kind, kind.write(facts, reader), reader);
         return checkEmail({ ...letter, to: one.email, replyTo, look: "pakshi" });
       });
-      yield* save(sending, [kind.id, readers.map(factsFor), to], letters);
+      yield* save(sending, [kind.id, told.map(({ facts }) => facts), to], letters);
     }),
   });
 });

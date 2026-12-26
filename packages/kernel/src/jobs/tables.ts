@@ -25,6 +25,9 @@ export const jobMigrations: Migrations = [
       failed_at INTEGER NOT NULL, is_forgotten INTEGER NOT NULL DEFAULT 0,
       release INTEGER, saved_at INTEGER) STRICT`,
     `CREATE INDEX pakshi_jobs_failed_at ON pakshi_jobs_failed (failed_at)`,
+    // When staff last got an email about each kind of problem.
+    `CREATE TABLE pakshi_problems_told (
+      kind TEXT PRIMARY KEY, at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE TABLE pakshi_schedules (
       name TEXT PRIMARY KEY, cron TEXT NOT NULL,
       next_at INTEGER NOT NULL, last_at INTEGER) STRICT`,
@@ -41,7 +44,8 @@ export const jobsModule: Module = {
       // The site itself was doing these. What was planned for later still has to happen.
       `DELETE FROM pakshi_jobs WHERE due_at <= ${timeOfCopy} OR attempts > 0`,
       // Nobody tries these again, so staff have to look.
-      `UPDATE pakshi_jobs_failed SET status = 'failed' WHERE status = 'retrying'`,
+      `UPDATE pakshi_jobs_failed SET status = 'failed',
+        failed_at = CAST(unixepoch('subsec') * 1000 AS INTEGER) WHERE status = 'retrying'`,
     ],
     withoutKey: ["DELETE FROM pakshi_jobs WHERE secret IS NOT NULL"],
   },

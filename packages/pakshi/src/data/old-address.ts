@@ -2,7 +2,7 @@ import type { ValueObject } from "@repo/module/site";
 import { redirect } from "@tanstack/react-router";
 
 import { currentContext } from "../calling/context.ts";
-import { collectionOf, type Scope } from "../scope.ts";
+import { collectionOf, languageHere, type Scope } from "../scope.ts";
 import type { ReadOptions } from "./client.ts";
 
 const wordsIn = (path: string) => [...path.matchAll(/\$(\w+)/gu)].flatMap(([, word]) => word ?? []);
@@ -45,12 +45,13 @@ export function leaveOldAddress(
   name: string,
   key: ValueObject,
   entry: ValueObject | null,
-  { language = scope.definition.languages[0] }: ReadOptions,
+  options: ReadOptions,
 ) {
   const { path } = collectionOf(scope, name);
   const { origin, page, visitor } = currentContext();
   // Staff who look at a draft stay at the address that they opened.
   if (!entry || path === undefined || !visitor || visitor.preview !== null) return;
+  const { language = languageHere(scope.definition) } = options;
   const words: ValueObject = { ...entry, ...key, language };
   // SAFETY: Only slugs and the language can be in a path, and both are text.
   const asked = path.replaceAll(/\$(\w+)/gu, (_, word: string) => words[word] as string);

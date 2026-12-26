@@ -131,6 +131,7 @@ const longest = "10 minutes";
 /**
  * Runs a job that was taken, and takes it off the list, or puts it back for another attempt. It never
  * fails: staff see what went wrong. If this can't even be written down, the job comes due by itself.
+ * Answers whether Pakshi has given it up.
  */
 export const runTaken = Effect.fn("runTaken")(function* <Services>(
   { id, name, payload, secret, attempts, revision, release, saved_at: savedAt }: Taken,
@@ -170,8 +171,9 @@ export const runTaken = Effect.fn("runTaken")(function* <Services>(
           );
   if (yield* Effect.raceFirst(work, Effect.andThen(goOn, Effect.succeed(false)))) {
     yield* sql`DELETE FROM pakshi_jobs WHERE ${isMine}`;
-    return;
+    return (yield* sql`SELECT 1 FROM pakshi_jobs_failed WHERE id = ${id}`).length > 0;
   }
   const again = (yield* Clock.currentTimeMillis) + retryDelay(attempts);
   yield* sql`UPDATE pakshi_jobs SET is_running = 0, was_cut_off = 0, due_at = ${again} WHERE ${isMine}`;
+  return false;
 });

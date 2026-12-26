@@ -11,6 +11,11 @@ import type { AttentionItem, WaitingItem } from "./item.ts";
 /** Something for the people who can do something about it. */
 export type Noticed = Omit<AttentionItem, "title" | "detail"> & {
   readonly needs: Permission;
+  /**
+   * For a problem, what kind it is, such as "payments.taken_back". Staff hear of each kind once a day at
+   * most. Without it, all problems of the module are one kind.
+   */
+  readonly kind?: string;
   /** A text of Pakshi, or a name that somebody gave. */
   readonly title: Said;
   /** Missing if the title says everything. */
@@ -51,5 +56,7 @@ export interface FailedWork {
   readonly title: Said;
   /** What they can do about it. If the job said why it failed, staff read that instead. */
   readonly advice?: Said;
+  /** Staff only see it in Studio, and get no email about it. */
+  readonly isQuiet?: true;
 }
 export type ExplainJob = (name: string, payload: Json) => FailedWork;

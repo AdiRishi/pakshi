@@ -1,3 +1,4 @@
+import { Email } from "@repo/email";
 import {
   activityModule,
   adopt,
@@ -6,6 +7,7 @@ import {
   findModule,
   jobsModule,
   limitsModule,
+  problemsModule,
   releasesModule,
   siteModule,
   whenLiveOf,
@@ -34,11 +36,15 @@ export const faultOfAdded = fault;
 type Services = ServicesOf<(typeof pakshis | typeof fromSite)[number]>;
 const parts: readonly Module<Services>[] = [...pakshis, ...fromSite];
 
+const problems = problemsModule(parts, (kind, factsFor, once) =>
+  Email.use(({ tellStaff }) => tellStaff(kind, factsFor, { to: "staff", secret: false, once })),
+);
+
 /** Every email that Pakshi sends for a site. */
-export const emails = parts.flatMap(({ emails = [] }) => emails);
+export const emails = [...parts, problems].flatMap(({ emails = [] }) => emails);
 
 /** Everything that Pakshi can do, in the order in which their tables are made. */
-export const modules = [...parts, attentionModule(parts), findModule(parts)];
+export const modules = [...parts, problems, attentionModule(parts), findModule(parts)];
 
 /** What visitors open under `/pakshi/`, and what a build has of it that only staff look at. */
 export const pages = Layer.mergeAll(Layer.empty, ...modules.flatMap(({ pages }) => pages ?? []));
