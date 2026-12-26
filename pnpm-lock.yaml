@@ -853,9 +853,18 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/cloud-contract':
+        specifier: workspace:*
+        version: link:../contract
       '@repo/cloud-projects':
         specifier: workspace:*
         version: link:../projects
+      '@repo/deploy':
+        specifier: workspace:*
+        version: link:../../packages/deploy
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
     devDependencies:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
@@ -869,9 +878,6 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
-      '@repo/deploy':
-        specifier: workspace:*
-        version: link:../../packages/deploy
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing
@@ -881,9 +887,6 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
-      effect:
-        specifier: 4.2.1
-        version: 4.2.1
       typescript:
         specifier: 'catalog:'
         version: 7.1.2

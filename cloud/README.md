@@ -401,8 +401,8 @@ To work on the site, `pnpm --filter @repo/cloud-site dev` needs the same names i
 
 ## Prove a change
 
-1. Deploy a stage of your own with `CLOUD_NAME=pakshi-try-cloud`, `EMAILS_A_DAY=2`, and domains in `arishi.dev`.
-2. Set `BUCKET_KEY_ID` and `BUCKET_KEY_SECRET` to keys for the bucket `pakshi-try-cloud-builds`. Without them, a Worker answers in place of R2's S3 API, and the scenario `uploads` says that it proves nothing about R2. With the keys it proves that a signed address takes one content only, and that the lease of a project and the claim on a domain have one winner.
+1. Deploy a stage of your own with `CLOUD_NAME=pakshitrycloud`, `EMAILS_A_DAY=2`, and domains in `arishi.dev`.
+2. Set `BUCKET_KEY_ID` and `BUCKET_KEY_SECRET` to keys for the bucket `pakshitrycloud-builds`. Without them, a Worker answers in place of R2's S3 API, and the scenario `uploads` says that it proves nothing about R2. With the keys it proves that a signed address takes one content only, and that the lease of a project and the claim on a domain have one winner.
 3. Run `pnpm --filter @repo/cloud-proof prove`. Name a scenario to run only that one: `change`, `data`, `domain`, `edge`, `offline`, `parity`, `preview`, `stop`, `uploads` or `worker`.
 4. Delete the stage with `pnpm --filter @repo/cloud-infra run destroy --stage <name>`.
 

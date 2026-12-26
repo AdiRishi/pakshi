@@ -1,0 +1,131 @@
+import { refuseProjectName } from "@repo/cloud-contract/project-name";
+import { Wanted } from "@repo/cloud-projects";
+import { BuildId, BuildManifest, SecretName } from "@repo/deploy/shared";
+import * as Predicate from "effect/Predicate";
+import * as Schema from "effect/Schema";
+
+/*
+ * Whatever comes into the engine. A value that ends in a path, a host or a key of the bucket can only
+ * have the form that the Cloud site gives it. So nobody who takes the Cloud site over can name what
+ * belongs to somebody else in the account.
+ */
+
+const Id = Schema.String.check(Schema.isUUID());
+const Name = Schema.String.check(Schema.makeFilter((name) => refuseProjectName(name) ?? true));
+const Project = Schema.Struct({ id: Id, name: Name });
+/** A version of the Runtime, as `runtimeBuildOf` names it. */
+const Version = Schema.String.check(Schema.isPattern(/^\d+\.\d+\.\d+[0-9a-z.-]*$/iu));
+const Hash = Schema.String.check(Schema.isPattern(/^[0-9a-f]{64}$/u));
+const Hostname = Schema.String.check(
+  Schema.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]*[a-z0-9]$/u),
+);
+/** A function of the Cloud site. */
+const Callback = Schema.declare(Predicate.isFunction);
+/** What the Cloud site says when the engine asks it what is wanted. */
+const Answer = Schema.NullOr(Wanted);
+const Names = Schema.NullOr(
+  Schema.Struct({
+    build: Schema.optional(BuildId),
+    runtime: Schema.optional(Version),
+    domain: Schema.optional(Schema.NullOr(Hostname)),
+    backup: Schema.optional(Id),
+  }),
+);
+
+/** What each method takes. */
+const door = {
+  converge: [
+    Project,
+    Schema.Struct({
+      wanted: Callback,
+      noteRelease: Schema.optional(Callback),
+      report: Schema.optional(Callback),
+    }),
+  ],
+  findLive: [Project],
+  planDeployment: [Project, BuildManifest, Version],
+  offerBuild: [Project, BuildManifest],
+  uploadFile: [
+    Project,
+    BuildId,
+    Schema.Struct({ hash: Hash, body: Schema.instanceOf(ReadableStream) }),
+  ],
+  putPreview: [Project, BuildId, Schema.Struct({ claim: Callback, note: Callback })],
+  endPreview: [Project, Schema.optional(Callback)],
+  isNameTaken: [Name],
+  setSecret: [
+    Project,
+    Schema.Struct({
+      name: SecretName,
+      value: Schema.String,
+      reader: Schema.Literals(["site", "runtime"]),
+    }),
+  ],
+  listSecrets: [Project, Schema.optional(Schema.NullOr(BuildId))],
+  deleteSecret: [Project, SecretName],
+  domainRecords: [Project, Schema.Struct({ hostname: Hostname, proof: Schema.String })],
+  setDomain: [Project, Schema.Struct({ hostname: Hostname, proof: Schema.String })],
+  removeDomain: [Project, Hostname],
+  openDoor: [Project, Schema.Literals(["backup", "restore"]), Schema.String],
+  linkForOwner: [Project, Schema.Struct({ email: Schema.String, askedBy: Schema.String })],
+  findGivenUp: [Project],
+  linkForAccount: [Project, Schema.String],
+  removePeople: [
+    Project,
+    Schema.Struct({
+      accounts: Schema.Array(Schema.String),
+      emails: Schema.Array(Schema.String),
+    }),
+  ],
+  renewKey: [Project],
+  planBackup: [Project],
+  exportDatabase: [Project, Schema.String],
+  findMoment: [Project, Schema.Date],
+  rewind: [
+    Project,
+    Schema.Struct({
+      id: Id,
+      at: Schema.Date,
+      bookmark: Schema.String,
+      note: Callback,
+      report: Callback,
+    }),
+  ],
+  openSource: [Project],
+  askGit: [Project, Schema.Literals(["save", "read"]), Schema.instanceOf(Request)],
+  reconcile: [Schema.Array(Schema.Struct({ ...Project.fields, wanted: Wanted }))],
+  findFormats: [Version],
+  lastTime: [],
+  noteTime: [Schema.Date],
+  listRuntimes: [],
+} as const;
+
+const checkOf = <A>(schema: Schema.Codec<A, unknown>) =>
+  Schema.decodeUnknownSync(Schema.toType(schema));
+
+type Method = (...args: never[]) => Promise<object | null | void>;
+type Behind = { readonly [Name in keyof typeof door]: Method };
+
+/** The methods in `door`. None of them runs with anything that has another form. */
+export const guard = <Methods extends Behind>(methods: Methods) =>
+  // SAFETY: Each one takes and gives what it did.
+  Object.fromEntries(
+    Object.entries(door).map(([name, takes]) => {
+      const check = checkOf(Schema.Tuple(takes));
+      // SAFETY: `Behind` has all names of `door`.
+      const method: Method = methods[name as keyof Behind];
+      const guarded: Method = async (...args) => {
+        check(args);
+        return method(...args);
+      };
+      return [name, guarded];
+    }),
+  ) as Pick<Methods, keyof Behind>;
+
+const checkWanted = checkOf(Answer);
+const checkNames = checkOf(Names);
+/** The same for what the Cloud site says when the engine asks it what is wanted. */
+export function guardWanted(answer: Wanted | null) {
+  checkNames(answer);
+  return checkWanted(answer);
+}

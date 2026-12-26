@@ -10,18 +10,19 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
-    "@repo/cloud-projects": "workspace:*"
+    "@repo/cloud-contract": "workspace:*",
+    "@repo/cloud-projects": "workspace:*",
+    "@repo/deploy": "workspace:*",
+    "effect": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "catalog:",
     "@effect/platform-node": "catalog:",
     "@pakshi/cli": "workspace:*",
     "@repo/definition": "workspace:*",
-    "@repo/deploy": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
     "@types/node": "catalog:",
-    "effect": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

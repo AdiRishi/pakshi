@@ -17,7 +17,8 @@ export async function uploadFile(
     const body = file.body.pipeThrough(new FixedLengthStream(found.size));
     await builds.put(found.key, body, { sha256: file.hash });
     return { status: "done" };
-  } catch {
+  } catch (error) {
+    console.error("A file wasn't stored", error);
     return { status: "later", reason: "A file didn't arrive whole." };
   }
 }
