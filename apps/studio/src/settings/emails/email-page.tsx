@@ -175,7 +175,7 @@ function EmailForm({ email, shown }: EmailFormProps) {
           />
         )
       }
-      {...(hasRoom && { preview })}
+      preview={hasRoom ? preview : null}
     >
       {isFixed ? (
         <Notice title={text.fixed}>{text.fixedWhy}</Notice>
@@ -198,7 +198,7 @@ function EmailForm({ email, shown }: EmailFormProps) {
           <p className="text-muted-foreground">{text.below}</p>
         </div>
       )}
-      {!hasRoom && <div className="mt-8">{preview}</div>}
+      {!hasRoom && preview}
     </Page>
   );
 }
