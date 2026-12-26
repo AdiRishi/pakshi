@@ -1,6 +1,7 @@
 import { staffTexts } from "@repo/definition/texts";
 
 import { codes } from "./codes.ts";
+import { couriers } from "./couriers.ts";
 import { deliveries } from "./deliveries.ts";
 import { orders } from "./orders.ts";
 import { prices } from "./prices.ts";
@@ -13,6 +14,7 @@ import { ways } from "./ways.ts";
 export const forStaff = staffTexts("shop.staff", {
   en: {
     ...codes.en,
+    ...couriers.en,
     ...deliveries.en,
     ...orders.en,
     ...prices.en,
@@ -24,6 +26,7 @@ export const forStaff = staffTexts("shop.staff", {
   },
   fr: {
     ...codes.fr,
+    ...couriers.fr,
     ...deliveries.fr,
     ...orders.fr,
     ...prices.fr,

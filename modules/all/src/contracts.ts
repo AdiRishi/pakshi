@@ -10,6 +10,7 @@ import type { payments } from "@repo/payments/contract";
 import type { money } from "@repo/payments/contract/staff";
 import type { search } from "@repo/search/contract";
 import type { ShopCalls } from "@repo/shop/contract";
+import type { couriers } from "@repo/shop/contract/couriers";
 import type { orders } from "@repo/shop/contract/orders";
 import type { ShopStaffCalls } from "@repo/shop/contract/staff";
 import type { waysToPay } from "@repo/shop/contract/staff/ways";
@@ -44,6 +45,7 @@ export type StaffCall =
   | StaffOperationsOf<
       | typeof access
       | typeof accounts
+      | typeof couriers
       | typeof groups
       | typeof email
       | typeof files

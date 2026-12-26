@@ -60,13 +60,20 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import type { couriers } from "../src/contract/couriers.ts";
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
 import type { waysToPay } from "../src/contract/staff/ways.ts";
 import type { stock } from "../src/contract/stock.ts";
 import type { taxes } from "../src/contract/taxes.ts";
-import { shopLayer, shopModule, shopPages } from "../src/runtime.ts";
+import {
+  type Couriers,
+  pretendCouriers,
+  shopLayer,
+  shopModule,
+  shopPages,
+} from "../src/runtime.ts";
 
 declare global {
   namespace Cloudflare {
@@ -221,6 +228,7 @@ interface ShopOptions {
   readonly hear?: readonly string[];
   /** What another service hears, which the site's own code doesn't. */
   readonly tells?: readonly string[];
+  readonly courier?: Layer.Layer<Couriers>;
   readonly missingKeys?: readonly string[];
   readonly deliverTo?: readonly string[];
   /** Whether staff have written down their business. */
@@ -233,6 +241,7 @@ interface ShopOptions {
 export async function openShop({
   hear = [],
   tells = [],
+  courier,
   missingKeys = [],
   deliverTo = ["GB", "IE"],
   seller = true,
@@ -243,7 +252,19 @@ export async function openShop({
     ...siteWith(deliverTo, shop.fields, hear),
     webhooks: { feed: { events: tells } },
   };
-  const definition = { ...plain, collections: { ...plain.collections, ...collections } };
+  const definition = {
+    ...plain,
+    ...(courier && {
+      shop: {
+        ...shop,
+        deliverTo,
+        couriers: {
+          post: { title: "Post", secrets: {}, cancels: true, notices: true, follows: true },
+        },
+      },
+    }),
+    collections: { ...plain.collections, ...collections },
+  };
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
   let rowsRead = 0;
   /** On Workers the clock moves with every answer from outside. */
@@ -288,6 +309,7 @@ export async function openShop({
     }),
   );
   const outside = Layer.mergeAll(
+    courier ?? pretendCouriers,
     noFiles,
     pretendPrinter,
     Layer.succeed(Bucket, env.FILES),
@@ -357,7 +379,14 @@ export async function openShop({
 
   const staff = site.asking<
     | CallsOf<typeof ShopStaffCalls>
-    | OperationsOf<typeof money | typeof orders | typeof waysToPay | typeof stock | typeof taxes>
+    | OperationsOf<
+        | typeof money
+        | typeof orders
+        | typeof waysToPay
+        | typeof couriers
+        | typeof stock
+        | typeof taxes
+      >
   >();
   return {
     saveSeller,

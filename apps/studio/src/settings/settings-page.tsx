@@ -7,6 +7,7 @@ import { attentionQuery } from "../home/attention.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
+import { couriersQuery } from "../shop/couriers/data.ts";
 import { isFailing, receiversQuery } from "./apps/data.ts";
 import { words as appWords } from "./apps/words.ts";
 import { toneOfEmails } from "./connections-page.tsx";
@@ -79,15 +80,21 @@ function useFew() {
 
 function useConnections(enabled: boolean): Line {
   const { pages, states, works, nobodyCanPay, sendsNone, hasFailed, emailStates } = useWords(words);
-  const { payments } = useSite();
+  const { payments, shop } = useSite();
   const { data: providers = [] } = useQuery({ ...providersQuery, enabled: enabled && payments });
   const { data: emails } = useQuery({ ...emailStandingQuery, enabled });
   const { data: items = [] } = useQuery({ ...attentionQuery, enabled });
+  const { data: sending } = useQuery({
+    ...couriersQuery,
+    enabled: enabled && Boolean(shop?.hasCouriers),
+  });
   const failed = items.filter(({ section }) => section === "problem").length;
   const noEmails = emails?.from && toneOfEmails(emails) === "bad";
   return {
     detail: [
-      ...providers.map(({ title, state }) => works(title, states[state])),
+      ...[...providers, ...(sending?.couriers ?? [])].map(({ title, state }) =>
+        works(title, states[state]),
+      ),
       ...(emails
         ? [works(pages.emails, emails.from === null ? sendsNone : emailStates[emails.state])]
         : []),
