@@ -184,6 +184,8 @@ export const french: UiTexts = {
     library: "Choisir dans la médiathèque",
     search: "Rechercher dans la médiathèque",
     more: "Afficher plus",
+    focusAt: (label, left, top) =>
+      `${label} : ${left} % depuis la gauche, ${top} % depuis le haut. Déplacez-le avec les flèches.`,
     pick: (count) => (count > 1 ? `Utiliser ${write(count)} fichiers` : "Utiliser ce fichier"),
     chosen: (count, most) => `${write(count)} sur ${write(most)} au plus`,
     remove: (name) => `Retirer ${name}`,

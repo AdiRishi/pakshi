@@ -11,6 +11,7 @@ import { Columns } from "./columns.tsx";
 import { Filters } from "./filters.tsx";
 import { Grid } from "./grid.tsx";
 import { Search } from "./search.tsx";
+import { Tiles, type Tile } from "./tiles.tsx";
 import type { Pages } from "./use-cursor-pages.ts";
 import {
   countSelected,
@@ -39,6 +40,8 @@ interface DataTableProps<Row> extends ViewsProps {
   total?: number | undefined;
   title: TitleColumn<Row>;
   columns: readonly Column<Row>[];
+  /** Shows pictures beside each other in the place of a table, for something that people look for. */
+  tile?: Tile<Row>;
   filters?: readonly Filter[];
   /** What somebody can search for, such as "Search by number, name or email". */
   search?: string;
@@ -78,7 +81,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
   const id = useId();
   const clear = () => {
     select(nothingSelected);
-    document.getElementById(id)?.querySelector<HTMLElement>("thead [role=checkbox]")?.focus();
+    document.getElementById(id)?.querySelector<HTMLElement>("[role=checkbox]")?.focus();
   };
 
   return (
@@ -102,13 +105,15 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
             onView={onView}
           />
         )}
-        <div className="ms-auto @max-2xl:hidden">
-          <Columns
-            all={columns}
-            shown={names}
-            onChange={(next) => onView({ ...view, columns: next })}
-          />
-        </div>
+        {!props.tile && (
+          <div className="ms-auto @max-2xl:hidden">
+            <Columns
+              all={columns}
+              shown={names}
+              onChange={(next) => onView({ ...view, columns: next })}
+            />
+          </div>
+        )}
       </div>
       <Rows
         {...props}
@@ -173,7 +178,11 @@ function Rows<Row extends { readonly id: string }>(props: RowsProps<Row>) {
   if (rows.length) {
     return (
       <div className="relative overflow-x-auto">
-        <Grid {...props} rows={rows} />
+        {props.tile ? (
+          <Tiles {...props} rows={rows} tile={props.tile} />
+        ) : (
+          <Grid {...props} rows={rows} />
+        )}
       </div>
     );
   }

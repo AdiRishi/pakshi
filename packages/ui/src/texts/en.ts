@@ -189,6 +189,8 @@ export const english = {
     library: "Choose from the library",
     search: "Search in the library",
     more: "Show more",
+    focusAt: (label: string, left: number, top: number) =>
+      `${label}: ${left} % from the left, ${top} % from the top. Move it with the arrow keys.`,
     pick: (count: number) => (count > 1 ? `Use ${write(count)} files` : "Use this file"),
     chosen: (count: number, most: number) => `${write(count)} of up to ${write(most)} chosen`,
     remove: (name: string) => `Remove ${name}`,
