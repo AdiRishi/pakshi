@@ -3,7 +3,8 @@ import { basename, join } from "node:path";
 
 export interface Sample {
   readonly code: string;
-  readonly language: "ts" | "tsx";
+  /** A stylesheet counts only as a whole file. */
+  readonly language: "ts" | "tsx" | "css";
   /** The path of the file that it is, or `null` for a few lines out of one. */
   readonly title: string | null;
   /** What the compiler says about it, for a sample that shows a mistake. */
@@ -15,13 +16,13 @@ export interface Page {
   readonly samples: readonly Sample[];
 }
 
-const fence = /^```(tsx?)(?: (.*))?\n([\s\S]*?)^```$/gmu;
+const fence = /^```(tsx?|css(?= title=))(?: (.*))?\n([\s\S]*?)^```$/gmu;
 const comment = /^\s*\/\/ Error: (.+)$/mu;
 
 function readSamples(text: string): Sample[] {
   return Array.from(text.matchAll(fence), ([, language, info = "", code = ""]) => ({
     code,
-    language: language === "tsx" ? "tsx" : "ts",
+    language: language === "tsx" || language === "css" ? language : "ts",
     title: /title="([^"]+)"/u.exec(info)?.[1] ?? null,
     mistake: comment.exec(code)?.[1] ?? null,
   }));
