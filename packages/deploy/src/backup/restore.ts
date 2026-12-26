@@ -210,11 +210,11 @@ export const fillSite = Effect.fn("fillSite")(
     const about = yield* runtime.about;
     yield* checkVersion(about, backup.about);
     const progress = yield* readProgress(ask, backup.about.id);
-    yield* uploadFiles(runtime, backup.at);
     const triggers =
       progress.kind === "whole"
         ? null
         : yield* Effect.scoped(loadDatabase(ask, backup, about.rules.without, progress));
+    yield* uploadFiles(runtime, backup.at);
     if ("accounts" in backup.about.migrations) {
       const ids = yield* erasedSince(backup.about);
       for (let i = 0; i < ids.length; i += 1000)

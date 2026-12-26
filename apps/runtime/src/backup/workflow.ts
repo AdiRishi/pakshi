@@ -7,7 +7,7 @@ interface Bound {
 }
 
 export function sendBackup({ OBJECT }: Bound, night: Night, action: BackupAction) {
-  // Only the Runtime has this binding. Its object class is created by the versioned shell.
+  // SAFETY: The shell gives the bound SiteObject this method in every version.
   const site = OBJECT.getByName(siteObjectName) as DurableObjectStub & {
     backup(night: Night, action: BackupAction): Promise<number>;
   };

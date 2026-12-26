@@ -252,7 +252,8 @@ export const backUp = Effect.fn("backUp")(
           "SELECT type,name FROM sqlite_schema WHERE name GLOB ? AND type IN ('table','trigger') ORDER BY type DESC",
         )
         .all(snapshotPrefix + "*");
-      for (const row of temporary) copy.exec(`DROP ${row["type"]} ${quoted(String(row["name"]))}`);
+      for (const row of temporary)
+        copy.exec(`DROP ${String(row["type"])} ${quoted(String(row["name"]))}`);
       // The signing key lives in Cloudflare's own tables.
       for (const table of ["_cf_KV", "_cf_METADATA", rewindingTable])
         copy.exec(`DROP TABLE IF EXISTS ${table}`);

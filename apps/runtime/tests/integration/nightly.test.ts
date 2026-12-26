@@ -65,7 +65,7 @@ it("keeps seven nights, publishes only after the last file, and clears the warni
   await env.FILES.put(nights + "2026-12-20.json", "previous");
   const night = { day: "2026-12-26", id: "one" };
   const run = () => copyNight((_, action) => sendBackup(env, night, action));
-  await expect(run()).rejects.toThrow();
+  await expect(run()).rejects.toThrow("A file is missing or has the wrong size.");
   expect(await env.FILES.head(nights + "2026-12-26.json")).toBeNull();
   expect(await env.FILES.head(nights + "2026-12-19/incomplete")).toBeNull();
   expect(await env.FILES.head(nights + "2026-12-20.json")).not.toBeNull();

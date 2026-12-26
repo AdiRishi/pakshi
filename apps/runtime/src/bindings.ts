@@ -20,7 +20,7 @@ import type { Host as ObjectHost } from "./shell.ts";
 export interface Bound {
   /** The site's object, which has its database and runs everything that Pakshi does. */
   readonly OBJECT: DurableObjectNamespace;
-  readonly BACKUPS?: { create(): Promise<unknown> };
+  readonly BACKUPS?: { create(): Promise<void | WorkflowInstance> };
   readonly FILES: R2Bucket;
   readonly IMAGES: ImagesBinding;
   /** On Pakshi Cloud, where the files for its keys are. Elsewhere they are in `FILES`. */

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { newDeployerKey } from "@repo/definition/hosting";
+import type { Json } from "@repo/definition/wire";
 import { fakeAccount, noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { expect, it, onTestFinished } from "vitest";
@@ -363,7 +364,7 @@ it("restores the records and file of a chosen night after the live file has gone
     },
     { name: "photos", sql: "CREATE TABLE photos (key TEXT PRIMARY KEY, bytes INTEGER)" },
   ].map((table) => ({ ...table, type: "table" }));
-  const write = (key: string, value: unknown) =>
+  const write = (key: string, value: Json) =>
     shop.account.files.set(root + key, Buffer.from(JSON.stringify(value)));
   write("/first/database.json", {
     version: "nightly",

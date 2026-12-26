@@ -87,9 +87,9 @@ export async function backUpNight(
     }
     case "records":
       return Number(
-        !(await copyPage(storage, id, action.page, (body) =>
-          bucket.put(folder + "records/" + action.page, body),
-        )),
+        !(await copyPage(storage, id, action.page, async (body) => {
+          await bucket.put(folder + "records/" + action.page, body);
+        })),
       );
     case "close":
       discardSnapshot(storage, id);

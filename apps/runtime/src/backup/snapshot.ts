@@ -38,8 +38,8 @@ function watch(sql: SqlStorage, { name, columns, key }: Table, index: number) {
   const saved = (who: string) => key.map((column) => `${column} = ${who}.${column}`).join(" AND ");
   const absent = (who: string) => `NOT EXISTS (SELECT 1 FROM ${shadow} WHERE ${saved(who)})`;
   const before = `INSERT INTO ${shadow} SELECT 1, ${values("OLD", columns)} WHERE ${absent("OLD")};`;
-  const added = `INSERT INTO ${shadow} (_present, ${key}) SELECT 0, ${values("NEW", key)} WHERE ${absent("NEW")};`;
-  sql.exec(`CREATE TABLE ${shadow} (_present, ${columns}, PRIMARY KEY (${key})) WITHOUT ROWID;
+  const added = `INSERT INTO ${shadow} (_present, ${key.join(", ")}) SELECT 0, ${values("NEW", key)} WHERE ${absent("NEW")};`;
+  sql.exec(`CREATE TABLE ${shadow} (_present, ${columns.join(", ")}, PRIMARY KEY (${key.join(", ")})) WITHOUT ROWID;
     CREATE TRIGGER ${shadow}_d AFTER DELETE ON ${original} BEGIN ${before} END;
     CREATE TRIGGER ${shadow}_u AFTER UPDATE ON ${original} BEGIN ${before} ${added} END;
     CREATE TRIGGER ${shadow}_i AFTER INSERT ON ${original} BEGIN ${added} END`);
@@ -110,13 +110,15 @@ const batch = 128;
 function read(sql: SqlStorage, { name, columns, key }: Table, cursor: Cursor) {
   const shadow = snapshotPrefix + cursor.table;
   const unchanged = key.map((column) => `prior.${column} = live.${column}`).join(" AND ");
-  const bounds = cursor.after.length ? `(${key}) > (${key.map(() => "?")}) AND` : "";
+  const bounds = cursor.after.length
+    ? `(${key.join(", ")}) > (${key.map(() => "?").join(", ")}) AND`
+    : "";
   const order = key.map((column) => columns.indexOf(column) + 1);
   return sql
     .exec(
-      `SELECT ${columns} FROM ${quoted(name)} AS live WHERE ${bounds}
+      `SELECT ${columns.join(", ")} FROM ${quoted(name)} AS live WHERE ${bounds}
       NOT EXISTS (SELECT 1 FROM ${shadow} AS prior WHERE ${unchanged})
-    UNION ALL SELECT ${columns} FROM ${shadow} WHERE ${bounds} _present ORDER BY ${order} LIMIT ${cursor.limit}`,
+    UNION ALL SELECT ${columns.join(", ")} FROM ${shadow} WHERE ${bounds} _present ORDER BY ${order.join(", ")} LIMIT ${cursor.limit}`,
       ...cursor.after,
       ...cursor.after,
     )
@@ -129,7 +131,7 @@ export async function copyPage(
   storage: DurableObjectStorage,
   id: string,
   page: number,
-  save: (body: string) => Promise<unknown>,
+  save: (body: string) => Promise<void>,
 ) {
   const snapshot = storage.kv.get<Snapshot>(current);
   if (!snapshot || snapshot.id !== id) throw new Error("The snapshot has ended.");

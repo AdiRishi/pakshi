@@ -1,13 +1,17 @@
 import { Account, AccountId, openToBackUp } from "@repo/deploy";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { openProjectToBackUp } from "./cloud/backup.ts";
 import { onProject } from "./cloud/site.ts";
 
-class WrongCloud extends Schema.TaggedError<WrongCloud>()("WrongCloud", {
-  message: Schema.String,
-}) {}
+class WrongCloud extends Schema.TaggedError<WrongCloud, { readonly brand: unique symbol }>()(
+  "WrongCloud",
+  {
+    message: Schema.String,
+  },
+) {}
 
 /** Consult the source again even for a copy downloaded before someone asked to be erased. */
 export const erasedSince = Effect.fnUntraced(function* ({
@@ -17,7 +21,7 @@ export const erasedSince = Effect.fnUntraced(function* ({
   site: string;
   account: string;
 }) {
-  if (Schema.is(AccountId)(account))
+  if (Option.isSome(Schema.decodeOption(AccountId)(account)))
     return yield* Effect.flatMap(openToBackUp(site), (source) => source.runtime.erased).pipe(
       Effect.provideService(Account, { id: account }),
     );

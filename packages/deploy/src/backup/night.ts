@@ -65,7 +65,9 @@ export const takeNight = Effect.fnUntraced(
     db.exec("PRAGMA foreign_keys = OFF; BEGIN");
     for (const sql of tableStatements(header.schema)) db.exec(sql);
     const statements = header.tables.map(({ name, columns }) =>
-      db.prepare(`INSERT INTO ${quoted(name)} (${columns}) VALUES (${columns.map(() => "?")})`),
+      db.prepare(
+        `INSERT INTO ${quoted(name)} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`,
+      ),
     );
     for (let page = 0; page < marker.pages; page++) {
       const text = yield* get(prefix + "records/" + page, "page");

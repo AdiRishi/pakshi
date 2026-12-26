@@ -29,7 +29,7 @@ export class NightlyBackup extends WorkflowEntrypoint<Bindings, ProjectProps> {
     const night = { day: timestamp.toISOString().slice(0, 10), id: instanceId };
     return copyNight((name, action) =>
       step.do(name, () => {
-        // Every project's Runtime exports this method on its default entrypoint.
+        // SAFETY: Every project's Runtime exports this method on its default entrypoint.
         const runtime = runtimeOf(this.env, project, { backup: true }) as Fetcher & BackupRuntime;
         return runtime.backup(night, action);
       }),
