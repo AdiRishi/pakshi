@@ -86,6 +86,27 @@ export interface Cart {
   /** For what can be bought now, without delivery, which the buyer chooses at checkout. */
   readonly total: Money;
 }
+/** Some pieces of a line. */
+interface PiecesOf {
+  /** The `id` of the line. */
+  readonly line: string;
+  readonly title: string;
+  readonly options: { readonly [name: string]: string };
+  readonly quantity: number;
+}
+interface Parcel {
+  /** Its place among the parcels of the order, from 1. */
+  readonly number: number;
+  readonly things: readonly PiecesOf[];
+  /** Its number at the courier, or `null` if staff typed none. */
+  readonly tracking: string | null;
+  /** Where the buyer can follow it, or `null`. */
+  readonly trackingUrl: string | null;
+  readonly sentAt: Date;
+  readonly state: ParcelState;
+  /** When somebody said that of it, such as the day on which it arrived. `null` for one that was only sent. */
+  readonly reportedAt: Date | null;
+}
 export interface Order {
   readonly id: string;
   /** Short, for people: "1042". */
@@ -130,36 +151,46 @@ export interface Order {
   readonly buyer: { readonly name: string; readonly email: string };
   readonly accountId: string | null;
   /** Those that have left, the first one first. An order can leave in several. */
-  readonly parcels: readonly {
-    /** Its place among the parcels of the order, from 1. */
-    readonly number: number;
-    readonly things: readonly {
-      /** The `id` of the line. */
-      readonly line: string;
-      readonly title: string;
-      readonly options: { readonly [name: string]: string };
-      readonly quantity: number;
-    }[];
-    /** Its number at the courier, or `null` if staff typed none. */
-    readonly tracking: string | null;
-    /** Where the buyer can follow it, or `null`. */
-    readonly trackingUrl: string | null;
-    readonly sentAt: Date;
-    readonly state: ParcelState;
-  }[];
+  readonly parcels: readonly Parcel[];
   readonly createdAt: Date;
 }
 /**
  * An order as its page shows it, to whoever has the address. It has no email address and no account. For
  * those, `site.system.shop.orders.get` takes its `id`.
  */
-export interface OpenedOrder extends Omit<Order, "buyer" | "accountId"> {
+export interface OpenedOrder extends Omit<Order, "buyer" | "accountId" | "parcels"> {
+  /**
+   * What matters now, for the heading of the page. `not_arrived`: a parcel was refused, or is back or
+   * lost, and nothing else is on its way. `again`: that was so, and what was in it is sent once more.
+   * `nothing`: all of the money went back, or nothing is left of the order.
+   */
+  readonly news:
+    | "to_pay"
+    | "paying"
+    | "thanks"
+    | "ready"
+    | "part_sent"
+    | "sent"
+    | "part_arrived"
+    | "arrived"
+    | "not_arrived"
+    | "again"
+    | "collected"
+    | "cancelled"
+    | "nothing";
+  /** What still has to leave the shop. */
+  readonly toCome: readonly PiecesOf[];
+  /** Those that the buyer has or waits for come first, and then those that didn't arrive. */
+  readonly parcels: readonly (Parcel & {
+    /** Whether staff still have to decide what happens, for one that is back or lost. */
+    readonly isUndecided: boolean;
+  })[];
   /** `null` once `leftOut` says so. */
   readonly buyerName: string | null;
   /**
-   * The name, the address and the tracking are there until 30 days after all of the order was sent, or it
-   * was collected or cancelled. Then this isn't `null`, and `signInUrl` is where its buyer signs in to see all of it. That
-   * is `null` on a site without accounts.
+   * The name, the address and the tracking are there until 30 days after the last of the order was sent
+   * or arrived, or it was collected or cancelled. Then this isn't `null`, and `signInUrl` is where its
+   * buyer signs in to see all of it. That is `null` on a site without accounts.
    */
   readonly leftOut: { readonly signInUrl: string | null } | null;
   /**

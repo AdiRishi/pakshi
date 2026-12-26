@@ -41,6 +41,26 @@ const Address = Schema.Struct({
   lines: Schema.Array(Schema.String),
 });
 
+/** Some pieces of a line. */
+const Sent = Schema.Struct({
+  line: Schema.String,
+  title: Schema.String,
+  options: Options,
+  quantity: Schema.Int,
+});
+const Parcel = Schema.Struct({
+  /** Its place among the parcels of the order, from 1. */
+  number: Schema.Int,
+  things: Schema.Array(Sent),
+  /** The number that the courier gave it, or `null`. */
+  tracking: Text,
+  trackingUrl: Text,
+  sentAt: WireDate,
+  state: Schema.Literals(reports),
+  /** When somebody said that of it. `null` for one that was only sent. */
+  reportedAt: Schema.NullOr(WireDate),
+});
+
 export const Order = Schema.Struct({
   id: Schema.String,
   number: Schema.String,
@@ -81,35 +101,47 @@ export const Order = Schema.Struct({
   buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
   accountId: Text,
   /** Those that have left, the first one first. */
-  parcels: Schema.Array(
-    Schema.Struct({
-      /** Its place among the parcels of the order, from 1. */
-      number: Schema.Int,
-      things: Schema.Array(
-        Schema.Struct({
-          line: Schema.String,
-          title: Schema.String,
-          options: Options,
-          quantity: Schema.Int,
-        }),
-      ),
-      /** The number that the courier gave it, or `null`. */
-      tracking: Text,
-      trackingUrl: Text,
-      sentAt: WireDate,
-      state: Schema.Literals(reports),
-    }),
-  ),
+  parcels: Schema.Array(Parcel),
   /** When the buyer placed it, also if the money came later. */
   createdAt: WireDate,
 });
 export type Order = typeof Order.Type;
 
-const { buyer: _, accountId: __, ...ofOrder } = Order.fields;
+const { buyer: _, accountId: __, parcels: ___, ...ofOrder } = Order.fields;
 /** An order as its own page shows it, to whoever has the address. */
 const OpenedOrder = Schema.Struct({
   ...ofOrder,
+  /**
+   * What matters now, for the heading of the page. `not_arrived`: a parcel was refused, or is back or
+   * lost, and nothing else is on its way. `again`: that was so, and what was in it is sent once more.
+   * `nothing`: all of the money went back, or nothing is left of the order.
+   */
+  news: Schema.Literals([
+    "to_pay",
+    "paying",
+    "thanks",
+    "ready",
+    "part_sent",
+    "sent",
+    "part_arrived",
+    "arrived",
+    "not_arrived",
+    "again",
+    "collected",
+    "cancelled",
+    "nothing",
+  ]),
   buyerName: Text,
+  /** What still has to leave the shop. */
+  toCome: Schema.Array(Sent),
+  /** Those that the buyer has or waits for come first, and then those that didn't arrive. */
+  parcels: Schema.Array(
+    Schema.Struct({
+      ...Parcel.fields,
+      /** Whether staff still have to decide what happens, for one that is back or lost. */
+      isUndecided: Schema.Boolean,
+    }),
+  ),
   /**
    * The name, the address and the tracking are only there for a while. Then this says so, and where its
    * buyer signs in to see them. `signInUrl` is `null` on a site without accounts.
