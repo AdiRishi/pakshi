@@ -6,7 +6,7 @@ import { expect, it } from "vitest";
 import type { Row } from "../../src/contract/index.ts";
 import { publish, saveDraft } from "../../src/index.ts";
 import { randomFrom } from "../random.ts";
-import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
+import { type Asker, collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 it("leaves private fields out of every answer until somebody asks", async () => {
   const secret = { kind: "text", private: true, optional: true } as const;
@@ -582,6 +582,44 @@ it("gives and sorts a price in the currency that a page asks for, and refuses a 
   await expect(
     site.create("courses", { name: "Laya", price, paid: { $money: [1, "USD"] } }),
   ).rejects.toMatchObject({ code: "invalid", fields: ["paid"] });
+});
+
+it("shows and sorts prices in the currency of whoever is signed in, where they have one", async () => {
+  const pricedIn = (...currencies: string[]) =>
+    collection("records", { price: { kind: "price", currencies } }, { owned: true });
+  const site = await openSite(
+    siteOf(
+      { lessons: pricedIn("GBP", "INR"), shirts: pricedIn("EUR", "GBP") },
+      {
+        accounts: {
+          join: "anyone",
+          signInWith: ["email"],
+          fields: { paysIn: { kind: "select", options: ["GBP", "INR"], optional: true } },
+        },
+        payments: {
+          currencies: { GBP: "stripe", EUR: "stripe", INR: "razorpay" },
+          currencyFrom: "paysIn",
+        },
+      },
+    ),
+  );
+  const ravi = signedInAs("ravi");
+  const money = (amount: number, currency: string) => ({ $money: [amount, currency] });
+  const create = (name: string, price: Row) => site.create(name, { price }, ravi);
+  // The first is cheaper in pounds, and dearer in rupees.
+  await create("lessons", { GBP: money(100, "GBP"), INR: money(900, "INR") });
+  await create("lessons", { GBP: money(200, "GBP"), INR: money(800, "INR") });
+  await create("shirts", { EUR: money(12, "EUR"), GBP: money(10, "GBP") });
+  const pricesOf = async (name: string, asker?: Asker) => {
+    const asked = { currency: "GBP", orderBy: [["price", "asc"]] } as const;
+    const { items } = await site.list(name, asked, asker);
+    return items.map(({ price }) => price);
+  };
+
+  expect(await pricesOf("lessons", ravi)).toEqual([money(800, "INR"), money(900, "INR")]);
+  expect(await pricesOf("shirts", ravi)).toEqual([money(10, "GBP")]);
+  // The business may look at the records of somebody whose currency is another one.
+  expect(await pricesOf("lessons")).toEqual([money(100, "GBP"), money(200, "GBP")]);
 });
 
 it("reads a price as its field is now, after the site dropped a currency or took a new one", async () => {

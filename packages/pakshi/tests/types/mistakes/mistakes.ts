@@ -1528,3 +1528,19 @@ await bunkhouse.system.data.stays.groupBy({ by: ["dormId"] });
 // 355. A row for each moment instead of each month
 // @ts-expect-error
 await bunkhouse.system.data.stays.count({ by: ["createdAt"] });
+// 356. A currency from a field that accounts don't have
+defineSite({
+  ...basics,
+  data: {},
+  accounts: { join: "anyone", fields: { plan: field.text({ optional: true }) } },
+  // @ts-expect-error
+  payments: { currencies: { GBP: "stripe" }, currencyFrom: "paysIn" },
+});
+// 357. A currency from a field that isn't a choice
+defineSite({
+  ...basics,
+  data: {},
+  accounts: { join: "anyone", fields: { plan: field.text({ optional: true }) } },
+  // @ts-expect-error
+  payments: { currencies: { GBP: "stripe" }, currencyFrom: "plan" },
+});

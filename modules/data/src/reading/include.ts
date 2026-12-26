@@ -17,9 +17,9 @@ import { asksForThemselves, chooseLanguage, readableTo } from "./scope.ts";
 const showAll = Effect.fnUntraced(function* (
   target: Collection,
   rows: readonly SavedRow[],
-  currency: string | undefined,
+  currencies: readonly string[],
 ) {
-  const shown = { withPrivate: false, whole: false, currency };
+  const shown = { withPrivate: false, whole: false, currencies };
   return yield* present(target, rows, { ...shown, ...(yield* rightsTo(target, rows, shown)) });
 });
 
@@ -34,12 +34,12 @@ export const include = Effect.fnUntraced(function* (
   collection: Collection,
   rows: readonly Row[],
   names: readonly string[],
-  asked: { readonly language: string | null; readonly currency: string | undefined },
+  asked: { readonly language: string | null; readonly currencies: readonly string[] },
 ) {
   if (!names.length || !rows.length) return rows;
   const { sql } = yield* Database;
   const language = yield* chooseLanguage(asked.language);
-  const { currency } = asked;
+  const { currencies } = asked;
   const known = [...collection.fields.values()].flatMap(({ name, field }) => {
     const included = includedName(name, field);
     const target = field.kind === "reference" ? collections.get(field.to) : undefined;
@@ -78,7 +78,7 @@ export const include = Effect.fnUntraced(function* (
     );
   });
   const added = yield* Effect.forEach(wanted, ({ name, included, target, many }, index) =>
-    Effect.map(showAll(target, found[index] ?? [], currency), (all) => {
+    Effect.map(showAll(target, found[index] ?? [], currencies), (all) => {
       const byId = new Map(all.map((row) => [row.id, row]));
       return (row: Row): readonly [string, Json] => {
         const there = listOf(row[name]).flatMap((id) => byId.get(id) ?? []);

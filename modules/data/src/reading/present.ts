@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 
 import type { Row } from "../contract/index.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
+import { firstCurrency } from "./currencies.ts";
 import { readLinks } from "./links.ts";
 import { pathOf, Seo, seoOf, type PublishedIn } from "./pages.ts";
 import { parseAddresses, storedIn, type SavedRow } from "./rows.ts";
@@ -27,15 +28,9 @@ export interface Shown {
   readonly whole: boolean;
   /** Which fields somebody asks for. Without it, all of them. */
   readonly needs?: Selected["needs"] | undefined;
-  /** The currency in which to give a price, as `currencyOf` reads it. */
-  readonly currency?: string | undefined;
+  /** The currencies in which to give a price, as `currenciesFor` finds them. Without it, the first one of the site. */
+  readonly currencies?: readonly string[] | undefined;
 }
-
-/** The currency in which the site reads prices: the one that it asks for, or the first that it collects. */
-export const currencyOf = Effect.fnUntraced(function* (asked: string | undefined) {
-  const [first = ""] = Object.keys((yield* Call).release.definition.payments?.currencies ?? {});
-  return asked ?? first;
-});
 
 const withoutLinks = (fields: Fields, values: Row): Row =>
   Object.fromEntries(
@@ -57,7 +52,7 @@ export const present = Effect.fnUntraced(function* (
   const { needs = () => true } = shown;
   const { languages, name: siteName } = (yield* Call).release.definition;
   // The site gets one amount of a price, never all of them as staff edit them.
-  const currency = yield* currencyOf(shown.currency);
+  const currencies = shown.currencies ?? [yield* firstCurrency];
   const all = fieldsOf(definition);
   const isPrivate = !isContent(definition);
   const withSeo = needs("seo");
@@ -104,7 +99,7 @@ export const present = Effect.fnUntraced(function* (
         languages: heard,
         fileOf,
         leadsTo,
-        currency,
+        currencies,
         locale,
         needs,
       },
@@ -148,7 +143,7 @@ export const present = Effect.fnUntraced(function* (
       languages: heard,
       fileOf,
       leadsTo,
-      currency,
+      currencies,
       locale,
     });
     const image = seo.image && fileOf({ id: seo.image[0], private: false });

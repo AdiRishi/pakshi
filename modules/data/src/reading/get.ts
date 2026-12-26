@@ -7,6 +7,7 @@ import { valueOf } from "../conditions/sql.ts";
 import type { DataInput, Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
+import { currenciesFor } from "./currencies.ts";
 import { include } from "./include.ts";
 import { rightsTo } from "./opened.ts";
 import { present } from "./present.ts";
@@ -48,13 +49,14 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
           [...scope.values, ...by.values],
         ),
       );
-  const { withPrivate, language, currency } = input;
+  const { withPrivate, language } = input;
+  const currencies = yield* currenciesFor(input.currency);
   const found = yield* present(collection, rows, {
     withPrivate,
     ...(yield* rightsTo(collection, rows, { withPrivate })),
     whole: true,
     needs,
-    currency,
+    currencies,
   });
   const collections = yield* (yield* Collections).all;
   const written = single
@@ -65,7 +67,7 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
     : found;
   const all = yield* include(collections, collection, written, input.include, {
     language,
-    currency,
+    currencies,
   });
   const [one] = all;
   return one ? pick(one) : null;

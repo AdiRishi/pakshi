@@ -276,6 +276,21 @@ it.each<[string, SiteDefinition, string]>([
     `"London" isn't a time zone. Use a name such as "Asia/Kolkata".`,
   ],
   [
+    "a currency for a person that the site doesn't collect",
+    siteOf(
+      { classes },
+      {
+        accounts: {
+          join: "anyone",
+          signInWith: ["email"],
+          fields: { paysIn: { kind: "select", options: ["GBP", "USD"], optional: true } },
+        },
+        payments: { currencies: { GBP: "stripe" }, currencyFrom: "paysIn" },
+      },
+    ),
+    `accounts.paysIn has the option "USD", and the site doesn't collect it. Each option of payments.currencyFrom has to be in payments.currencies.`,
+  ],
+  [
     "a shop whose products share one page",
     siteOf(
       { classes },

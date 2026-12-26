@@ -5,6 +5,7 @@ import * as Schema from "effect/Schema";
 import type { DataInput } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
+import { currenciesFor } from "./currencies.ts";
 import { readFilter } from "./filter.ts";
 import { include } from "./include.ts";
 import { rightsTo } from "./opened.ts";
@@ -32,7 +33,8 @@ export const conditionsOf = Effect.fnUntraced(function* (
 });
 
 export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) {
-  const { orderBy, withPrivate, language, currency } = input;
+  const { orderBy, withPrivate, language } = input;
+  const currencies = yield* currenciesFor(input.currency);
   const collection = yield* findCollection(input.collection);
   const isForThemselves = yield* asksForThemselves;
   const { needs, pick } = yield* readSelect(collection, input);
@@ -46,19 +48,19 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
     // Nobody knows before the list is read which of its entries a visitor may open.
     withPrivate: withPrivate && !(isForThemselves && isContent(collection.definition)),
     list: [isForThemselves],
-    currency,
+    currencies,
   });
   const shown = yield* present(collection, rows, {
     withPrivate,
     ...(yield* rightsTo(collection, rows, { withPrivate })),
     whole: false,
     needs,
-    currency,
+    currencies,
   });
   const collections = yield* (yield* Collections).all;
   const items = yield* include(collections, collection, shown, input.include, {
     language,
-    currency,
+    currencies,
   });
   return { items: items.map(pick), nextCursor, total };
 });
