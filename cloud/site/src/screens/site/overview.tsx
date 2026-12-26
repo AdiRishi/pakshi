@@ -29,7 +29,7 @@ import {
 } from "../../pages/site";
 import { useWords } from "../../words";
 import { Outside } from "../anchor";
-import { useMe } from "../frame/frame";
+import { LoginCommand, useMe } from "../frame/frame";
 import { places } from "../sites/words";
 import { orSay } from "../use-do";
 import { DeedLines } from "./deeds";
@@ -383,7 +383,7 @@ function Start() {
       <ol className="grid max-w-xl gap-4">
         <li className="grid gap-1.5">
           <p>{text.startLogin}</p>
-          <CopyText text="npx pakshi login" label={text.copyCommand} />
+          <LoginCommand label={text.copyCommand} />
         </li>
         <li className="grid gap-1.5">
           <p>{text.startDeploy(name)}</p>

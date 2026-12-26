@@ -1,6 +1,6 @@
 import { domainsIn } from "../site/join.ts";
 import type { SiteDefinition } from "../site/site.ts";
-import { isEmailAddress } from "../values/written.ts";
+import { isEmailDomain } from "../values/written.ts";
 import { findTwice } from "./find.ts";
 
 const works = (use: () => void) => {
@@ -34,7 +34,7 @@ export function checkLanguages({ languages }: Pick<SiteDefinition, "languages">)
 /** As in an address in lower case, so without the "@". */
 export const checkJoin = ({ accounts }: Pick<SiteDefinition, "accounts">) =>
   (domainsIn(accounts?.join) ?? [])
-    .filter((domain) => domain !== domain.toLowerCase() || !isEmailAddress(`a@${domain}`))
+    .filter((domain) => !isEmailDomain(domain))
     .map(
       (domain) =>
         `"${domain}" in accounts.join isn't a domain. Write what follows the @ in an address, in small letters, such as "school.example".`,

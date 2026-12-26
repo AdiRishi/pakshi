@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { packRuntime } from "@repo/cloud-projects";
+import { packRuntime } from "@repo/cloud-contract/runtime";
 import { readFiles, runtimeBuildOf } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

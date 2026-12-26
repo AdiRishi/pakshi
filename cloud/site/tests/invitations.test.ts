@@ -45,24 +45,28 @@ it("keeps somebody out who comes with another address of their mailbox, or after
     const { signedIn } = await visitor.run(() => openDoor());
     return { id: visitor.accountId ?? "", signedIn };
   };
-  const zoe = await comesIn("zoe@arishi.dev");
+  const zoe = await comesIn("zoe@pakshi-organization.example");
   expect(zoe.signedIn).toBe(true);
   await remove(zoe.id);
-  await expect(local.visitor({ email: "zoe+site@arishi.dev" })).rejects.toThrow("blocked");
+  await expect(local.visitor({ email: "zoe+site@pakshi-organization.example" })).rejects.toThrow(
+    "blocked",
+  );
 
   await ada.run(() =>
     site.system.data.removals.create({
       person: "erased",
       name: null,
-      addresses: [{ email: "yan@arishi.dev" }],
+      addresses: [{ email: "yan@pakshi-organization.example" }],
       accounts: [{ account: "erased" }],
       isEverywhere: false,
       by: "ada@acme.example",
       at: site.now(),
     }),
   );
-  expect(await comesIn("Yan+2@arishi.dev")).toMatchObject({ signedIn: false });
-  await expect(local.visitor({ email: "yan@arishi.dev" })).rejects.toThrow("blocked");
+  expect(await comesIn("Yan+2@pakshi-organization.example")).toMatchObject({ signedIn: false });
+  await expect(local.visitor({ email: "yan@pakshi-organization.example" })).rejects.toThrow(
+    "blocked",
+  );
 });
 
 it("removes an address whose owner has deleted their account", async () => {
@@ -180,7 +184,7 @@ it("gives an address to nobody else while the earlier account can still open a S
   await lead.setStaff("info@example.com", "owner@example.com");
   const works = globalThis.fetch;
   globalThis.fetch = async (input, init) =>
-    new Request(input).url.includes("silent-site.studio")
+    new Request(input).url.includes("silent-site--studio.sites.example")
       ? new Response("no", { status: 500 })
       : works(input, init);
   await remove(max.id);
@@ -293,7 +297,7 @@ it("names what a removal can't end", async () => {
   const works = globalThis.fetch;
   const staying = [{ email: "u@home.example", of: "una@example.com", why: "invited" }];
   globalThis.fetch = async (input, init) =>
-    new Request(input).url.includes("knows-site.studio.example/deploy/staff/remove")
+    new Request(input).url.includes("knows-site--studio.sites.example/deploy/staff/remove")
       ? Response.json({ removed: ["una@example.com"], hasOwner: true, staying })
       : works(input, init);
   await remove(una.id);

@@ -129,7 +129,6 @@ export const fr = translation<typeof en>()({
   "member.noAddress": "Ce n'est pas une adresse e-mail.",
   "name.empty": "Écrivez votre nom.",
   "name.long": "Utilisez 100 caractères au plus.",
-  onlyStudio: "Seules les pages de Studio peuvent demander cela.",
   partGone: "Cette partie du site n'existe plus.",
   "password.long": "Utilisez {most} caractères au plus.",
   "password.noEmail":

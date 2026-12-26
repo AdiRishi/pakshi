@@ -1,3 +1,4 @@
+import { isPreviewName } from "@repo/cloud-edge/names";
 import { expect, it } from "vitest";
 
 import { buildOf, type Engine, foundBy, openWalks } from "./project.ts";
@@ -96,7 +97,7 @@ it("shows a preview that doesn't answer yet, with what is wrong", async () => {
   const { fetch } = walks.account;
   // As in the first minute after another build was there.
   const late = walks.cloudWith((input, init) =>
-    new URL(new Request(input).url).hostname.startsWith("walks--")
+    isPreviewName(new URL(new Request(input).url).hostname.split(".")[0] ?? "")
       ? Promise.resolve(new Response(null, { status: 404 }))
       : fetch(input, init),
   );
