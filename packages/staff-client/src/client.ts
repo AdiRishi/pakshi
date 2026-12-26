@@ -97,6 +97,11 @@ interface Options {
   readonly send?: Fetch;
   /** The one for sentences of the Runtime: "en" or "fr". */
   readonly language?: () => string;
+  /**
+   * The ID of a role, for an owner who wants to see what it sees. The Runtime then answers with the
+   * rights of that role, and refuses everything that would change something.
+   */
+  readonly asRole?: () => string | null;
   /** Hears about each refusal of a call by somebody who has signed in, such as `signed_out`. */
   readonly onRefusal?: (refusal: StaffRefusal) => void;
   /**
@@ -109,13 +114,19 @@ interface Options {
 export function createStaffClient({
   send = (path, init) => fetch(path, init),
   language = () => "en",
+  asRole = () => null,
   onRefusal,
   askForCode,
 }: Options = {}): StaffClient {
   async function ask<Value>(path: string, init: RequestInit) {
     let text: string;
     try {
-      const response = await send(path, { ...init, headers: { "Pakshi-Language": language() } });
+      const role = asRole();
+      const headers = {
+        "Pakshi-Language": language(),
+        ...(role !== null && { "Pakshi-Role": encodeURIComponent(role) }),
+      };
+      const response = await send(path, { ...init, headers });
       text = await response.text();
     } catch (cause) {
       if (init.signal?.aborted) throw cause;

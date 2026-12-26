@@ -12,6 +12,7 @@ import { ManyProvider } from "../many/provider.tsx";
 import { ManyWorks } from "../many/works.tsx";
 import { inStaffWords } from "../shop/labels.ts";
 import { Account } from "./account.tsx";
+import { Looking } from "./looking.tsx";
 import { MeProvider } from "./me.ts";
 import { useIsHere, useMenu } from "./menu.tsx";
 import { NotFound } from "./not-found.tsx";
@@ -84,6 +85,7 @@ function Opened() {
       menu={[{ places }]}
       account={<Account />}
     >
+      <Looking />
       <ManyWorks />
       {isHere ? <Outlet /> : <NotFound />}
     </Frame>

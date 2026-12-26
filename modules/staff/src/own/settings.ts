@@ -21,6 +21,7 @@ export const me = Effect.map(Member, (member) => ({
   language: member.language,
   hasAuthenticator: member.hasAuthenticator,
   isDeveloper: member.isDeveloper,
+  isLooking: member.isLooking,
   needsAuthenticator: needsAuthenticator(member.permissions),
 }));
 

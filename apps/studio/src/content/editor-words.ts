@@ -169,6 +169,7 @@ export const words = inLanguages({
     showLarge: "Show it large",
     showSmall: "Back to writing",
     pageEmpty: "The page shows here as soon as nothing is missing.",
+    pageNotNow: "The draft doesn't show on its page while you see Studio with another role.",
     leavesOut: "The page leaves out what isn't finished.",
     isOlder: "The page shows an earlier draft until nothing is missing.",
 
@@ -358,6 +359,8 @@ export const words = inLanguages({
     showLarge: "Afficher en grand",
     showSmall: "Revenir au texte",
     pageEmpty: "La page s'affiche ici dès qu'il ne manque plus rien.",
+    pageNotNow:
+      "Le brouillon ne s'affiche pas sur sa page tant que vous voyez Studio avec un autre rôle.",
     leavesOut: "La page laisse de côté ce qui n'est pas terminé.",
     isOlder: "La page montre un brouillon plus ancien tant qu'il manque quelque chose.",
 

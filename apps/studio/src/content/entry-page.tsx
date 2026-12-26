@@ -33,6 +33,7 @@ import { Related } from "../records/related.tsx";
 import { datesIn } from "../records/repeat.ts";
 import { Clashes } from "../saving/clashes.tsx";
 import { isSame } from "../saving/merge.ts";
+import { useMe } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useCollection, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { Addresses } from "./addresses.tsx";
@@ -156,6 +157,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const { momentInside } = useFormat();
   const { languages } = useSite();
   const client = useQueryClient();
+  const { isLooking } = useMe();
   const describe = useDescribe();
   const explain = useExplain();
   const languageName = useSiteLanguageName();
@@ -447,7 +449,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
             <Notice
               title={text.waits}
               actions={
-                review.isYours
+                // An owner who looks with another role sees what a colleague with it does.
+                review.isYours && !isLooking
                   ? [
                       {
                         label: text.withdraw,
@@ -511,7 +514,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
                 },
               ]}
             >
-              {text.failedWhy}
+              {explain(error)} {text.failedWhy}
             </Notice>
           )}
           {problems.length > 0 && <Notice tone="bad">{text.unfinished(problems.length)}</Notice>}
