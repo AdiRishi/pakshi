@@ -10,7 +10,7 @@ import { actionsOn } from "../actions/actions.ts";
 import { Draft, type EntryName } from "../publishing/draft.ts";
 import { readState } from "../publishing/state.ts";
 import { valuesIn } from "../publishing/values-in.ts";
-import { storedIn, type SavedRow } from "../reading/rows.ts";
+import { readSaved, storedIn } from "../reading/rows.ts";
 import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf, isContent, type ShownCollection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
@@ -49,10 +49,12 @@ const readRecords = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { definition } = (yield* Call).release;
-  const rows = yield* sql.unsafe<SavedRow>(
-    `SELECT ${yield* recordColumns(collection, true)} FROM ${identifier(collection.table)} e
+  const rows = yield* readSaved(
+    sql.unsafe(
+      `SELECT ${yield* recordColumns(collection, true)} FROM ${identifier(collection.table)} e
       WHERE e.id IN (SELECT value FROM json_each(?)) AND e.held_until IS NULL`,
-    [JSON.stringify(ids)],
+      [JSON.stringify(ids)],
+    ),
   );
   const fields = fieldsOf(collection.definition);
   const all = rows.map((row) => ({ row, stored: storedIn(collection, row) }));
@@ -218,7 +220,7 @@ const readChanges = Schema.decodeUnknownOption(
     ),
   }),
 );
-const readSaved = Schema.decodeUnknownOption(
+const readDone = Schema.decodeUnknownOption(
   Schema.Array(Schema.NullOr(Schema.Struct({ id: Schema.String }))),
 );
 const sentences = {
@@ -231,7 +233,7 @@ const sentences = {
 /** Each record that the code of a button writes, in the order in which it names them. */
 export const recordsThing: ReadThing<ThingServices> = Effect.fnUntraced(function* (input, done) {
   const { changes } = Option.getOrElse(readChanges(input), () => ({ changes: [] }));
-  const saved = Option.getOrElse(readSaved(done), () => []);
+  const saved = Option.getOrElse(readDone(done), () => []);
   // An upsert finds the record by other fields, so its ID is known only from the answer.
   const collections = yield* (yield* Collections).forStaff;
   const names = changes

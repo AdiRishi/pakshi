@@ -138,8 +138,7 @@
       // `defineModule`, and nothing is ever added.
       "files": [
         "modules/{payments,search,shop}/src/**",
-        "modules/data/src/{actions,forms,importing,previews,publishing,reading,sitemap,studio,titles}/**",
-        "modules/data/src/published-changes.ts",
+        "modules/data/src/{publishing,reading,studio/entries}/**",
         "packages/module/src/lists/page.ts"
       ],
       "rules": { "pakshi/no-unchecked-rows": "off" }
