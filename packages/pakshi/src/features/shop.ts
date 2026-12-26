@@ -82,12 +82,18 @@ export interface Order {
   /** Short, for people: "1042". */
   readonly number: string;
   /** `unpaid` while its money is on its way, or if staff wrote down money that never came. */
-  readonly status: "unpaid" | "paid" | "sent" | "collected" | "cancelled";
+  readonly status: "unpaid" | "paid" | "part_sent" | "sent" | "collected" | "cancelled";
   readonly lines: readonly {
+    readonly id: string;
     readonly title: string;
     readonly options: { readonly [name: string]: string };
+    /** As it was ordered. */
     readonly quantity: number;
-    /** How many of them came back. */
+    /** How many the shop left out, or never sent because the order was cancelled. */
+    readonly cancelled: number;
+    /** How many have left in parcels. */
+    readonly sent: number;
+    /** How many of these came back. */
     readonly returned: number;
     readonly note: string | null;
     /** What the buyer paid for all of them, after the discount. */
@@ -100,10 +106,23 @@ export interface Order {
   readonly address: Omit<Address, "name" | "phone"> | null;
   readonly buyer: { readonly name: string; readonly email: string };
   readonly accountId: string | null;
-  /** The number of the parcel at the courier, or `null` if staff typed none. */
-  readonly tracking: string | null;
-  /** Where the buyer can follow it, or `null`. */
-  readonly trackingUrl: string | null;
+  /** Those that have left, the first one first. An order can leave in several. */
+  readonly parcels: readonly {
+    /** Its place among the parcels of the order, from 1. */
+    readonly number: number;
+    readonly things: readonly {
+      /** The `id` of the line. */
+      readonly line: string;
+      readonly title: string;
+      readonly options: { readonly [name: string]: string };
+      readonly quantity: number;
+    }[];
+    /** Its number at the courier, or `null` if staff typed none. */
+    readonly tracking: string | null;
+    /** Where the buyer can follow it, or `null`. */
+    readonly trackingUrl: string | null;
+    readonly sentAt: Date;
+  }[];
   readonly createdAt: Date;
 }
 type ProductOf<S extends SiteDefinition> = Simplify<
@@ -138,6 +157,11 @@ interface Goods<S extends SiteDefinition> {
 export interface WithStatus {
   status?: Order["status"];
 }
+export interface SendOptions {
+  /** `line` is the `id` of a line of the order. */
+  items?: readonly { readonly line: string; readonly quantity: number }[];
+  tracking?: string;
+}
 /** For the business. */
 export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
   readonly orders: {
@@ -152,12 +176,14 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
     all(options?: WithStatus): Everything<Order>;
     /**
-     * Says that a paid order is on its way, as staff do in Studio. The buyer gets an email. `tracking` is
-     * the number of the parcel, or the link to follow it. It is refused as "condition" if the order was
-     * sent, collected or cancelled already, if nobody has paid it, and if the buyer collects it, so that
-     * its `address` is `null`.
+     * Says that a parcel of a paid order is on its way, as staff do in Studio. The buyer gets an email.
+     * `items` is what is in it. Without it, everything goes that still has to be sent and is there.
+     * `tracking` is the number of the parcel, or the link to follow it.
+     *
+     * It is refused as "condition" if nothing is left to send, if nobody has paid the order, and if the
+     * buyer collects it, so that its `address` is `null`.
      */
-    send(which: { readonly id: string }, options?: { tracking?: string }): Promise<void>;
+    send(which: { readonly id: string }, options?: SendOptions): Promise<void>;
     /**
      * Cancels a whole order and gives all of its money back. What wasn't sent can be bought again.
      * Your handlers hear "order.cancelled". A second time changes nothing.
@@ -275,10 +301,9 @@ export function shopClient(scope: Scope) {
         readOrders(options, listingOf(options)),
       all: (options: WithStatus = {}) =>
         everything("orders", (listing) => readOrders(options, listing)),
-      send: async (
-        { id }: { readonly id: string },
-        { tracking }: { readonly tracking?: string } = {},
-      ) => ask("orders.send", { id, tracking: tracking ?? null }),
+      send: async ({ id }: { readonly id: string }, { items, tracking }: SendOptions = {}) => {
+        await ask("orders.send", { id, ...(items && { items }), tracking: tracking ?? null });
+      },
       cancel: async ({ id }: { readonly id: string }) => ask("orders.cancel", { id }),
     },
   };

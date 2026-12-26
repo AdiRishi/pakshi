@@ -38,7 +38,7 @@ export const orderLine = (
     missing: lines.reduce((sum, line) => sum + missingOf(line), 0),
     hasNotes,
     buyer: { name: order.name ?? "", email: order.email ?? "" },
-    things: stillTheirs(lines).map(({ title, options, quantity }) => ({
+    things: stillTheirs(order, lines).map(({ title, options, quantity }) => ({
       title,
       options,
       quantity,

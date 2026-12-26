@@ -63,16 +63,10 @@ export const OrderRow = Schema.Struct({
   payment_id: Text,
   held_until: Time,
   pay_until: Time,
-  told_at: Time,
   updated_at: Schema.Int,
   placed_at: Time,
   paid_at: Time,
   cancelled_at: Time,
-  // Of its parcel.
-  tracking: Text,
-  tracking_url: Text,
-  packed_at: Time,
-  sent_at: Time,
 });
 export type OrderRow = typeof OrderRow.Type;
 
@@ -97,6 +91,8 @@ export const LineRow = Schema.Struct({
   unbilled_taxes: Taxes,
   cancelled: Schema.Int,
   returned: Schema.Int,
+  /** How many have left in parcels, also if they came back since. */
+  sent: Schema.Int,
 });
 export type LineRow = typeof LineRow.Type;
 
@@ -138,6 +134,7 @@ export function statusOf(order: OrderRow): ListedOrder["status"] {
   if (status === "draft") return "started";
   if (status === "cancelled") return "cancelled";
   if (order.paid_at === null) return "unpaid";
+  if (state === "part_sent") return "part_sent";
   if (state === "sent") return "sent";
   if (state === "delivered") return "collected";
   if (!collects) return "to_send";
@@ -146,20 +143,15 @@ export function statusOf(order: OrderRow): ListedOrder["status"] {
 /** The site sees one that is paid and still here as paid, wherever staff are with it. */
 export const siteStatusOf = (order: OrderRow): Order["status"] => {
   const status = statusOf(order);
-  const isSaid =
-    status === "unpaid" || status === "sent" || status === "collected" || status === "cancelled";
-  return isSaid ? status : "paid";
+  const isHere =
+    status === "started" || status === "to_send" || status === "to_collect" || status === "ready";
+  return isHere ? "paid" : status;
 };
 
 /** What follows WHERE, with ORDER BY and LIMIT. */
 export const findOrders = Effect.fnUntraced(function* (where: Statement<object>) {
   const { sql } = yield* Database;
-  const parcel = (column: string) =>
-    sql`(SELECT p.${sql(column)} FROM shop_parcels p WHERE p.order_id = shop_orders.id)`;
-  const rows = yield* sql<object>`SELECT *, ${parcel("tracking")} AS tracking,
-      ${parcel("tracking_url")} AS tracking_url,
-      ${parcel("packed_at")} AS packed_at, ${parcel("sent_at")} AS sent_at
-    FROM shop_orders WHERE ${where}`;
+  const rows = yield* sql<object>`SELECT * FROM shop_orders WHERE ${where}`;
   return yield* Effect.orDie(decodeOrders(rows));
 });
 
@@ -177,8 +169,22 @@ export const linesOf = Effect.fnUntraced(function* (orders: readonly string[]) {
   return Map.groupBy(yield* Effect.orDie(decodeLines(rows)), (line) => line.order_id);
 });
 
-/** What a buyer still has of the things in an order, or waits for. */
-export const stillTheirs = (lines: readonly LineRow[]): readonly LineRow[] =>
+/** How many pieces of a line haven't left, and still can. */
+export const hereOf = ({ quantity, cancelled, sent }: LineRow) => quantity - cancelled - sent;
+/** How many the buyer has, or are on their way to them. */
+export const withBuyer = ({ sent, returned }: LineRow) => sent - returned;
+
+/**
+ * What a buyer still has of the things in an order, or waits for. A cancelled order has what was in it when
+ * it ended.
+ */
+export const stillTheirs = (
+  { status }: Pick<OrderRow, "status">,
+  lines: readonly LineRow[],
+): readonly LineRow[] =>
   itemsIn(lines)
-    .map((line) => ({ ...line, quantity: line.quantity - line.returned }))
+    .map((line) => ({
+      ...line,
+      quantity: line.quantity - line.returned - (status === "cancelled" ? 0 : line.cancelled),
+    }))
     .filter(({ quantity }) => quantity > 0);

@@ -39,7 +39,7 @@ it("waits again for the money of an order that lost a piece before its cash turn
   await payInCash(shop, payment);
   const [line] = (await shop.staff("orders.get", { order: id })).lines;
   const things = [{ line: line?.id ?? "", quantity: 1, restock: true }];
-  await shop.staff("orders.take_back", { id, once: "one", things });
+  await shop.staff("orders.take_back", { id, once: "one", from: "shelf", things });
   await neverCame(shop, payment, "2027-03-13");
   expect(await shop.staff("orders.waiting", {})).toEqual({ toSend: 0, toCollect: 0 });
   await shop.advance(4 * day);
@@ -51,10 +51,10 @@ it("doesn't pack an order that comes back from the post before anybody has paid 
   const { shop, variant, left } = await openWith(9);
   const { buyer, id, payment } = await order(shop, variant, "asha", 2);
   await payInCash(shop, payment);
-  await shop.staff("orders.send", { id, tracking: null });
+  const { parcel } = await shop.staff("orders.send", { id, tracking: null });
   await neverCame(shop, payment, "2027-03-13");
   expect(await buyer.order(id)).toMatchObject({ status: "sent" });
-  await shop.staff("orders.step_back", { id, from: "sent" });
+  await shop.staff("orders.step_back", { id, parcel, from: "sent" });
   expect(await buyer.order(id)).toMatchObject({ status: "unpaid" });
   expect(await left()).toEqual({ stock: 7, held: 0, toSend: 2 });
   await shop.advance(4 * day);

@@ -1,0 +1,128 @@
+import { expect, it } from "vitest";
+
+import { addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
+import { brokenRules } from "../order-rules.ts";
+import { day, openShop, pounds } from "../site.ts";
+
+/** Asha has bought two jumpers and a scarf, of which there are so many. */
+async function sellThree(jumpers = 9) {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, jumpers] } });
+  const scarf = await addProduct(shop, { title: "Scarf", sizes: { "": [3000, 9] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "", 2);
+  await shop.advance(1);
+  await asha.add(scarf.ids[""] ?? "");
+  const id = await asha.buy({ delivery: "post" });
+  const order = () => shop.staff("orders.get", { order: id });
+  const [jumpersOf, scarfOf] = (await order()).lines.map((line) => line.id);
+  const stock = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"] ?? "");
+  return { shop, asha, id, order, jumper, stock, jumpers: jumpersOf ?? "", scarf: scarfOf ?? "" };
+}
+
+it("sends an order in two parcels, and writes to the buyer about each", async () => {
+  const { shop, asha, id, order, jumpers } = await sellThree();
+  const waiting = async () =>
+    (await shop.staff("orders.list", { show: "to_send", search: null, cursor: null })).items;
+  const items = [{ line: jumpers, quantity: 1 }];
+  await shop.staff("orders.send", { id, items, tracking: "AB1" });
+  await shop.settle();
+  expect(await waiting()).toMatchObject([{ number: "1001", status: "part_sent" }]);
+  expect(shop.emails.at(-1)?.text?.replaceAll(/\s+/gu, " ")).toMatch(
+    /Moor jumper S .*AB1 This comes in another parcel: Moor jumper S .*Scarf/u,
+  );
+  expect(await asha.order(id)).toMatchObject({
+    status: "part_sent",
+    lines: [{ quantity: 2, sent: 1 }, { sent: 0 }],
+    parcels: [{ number: 1, tracking: "AB1", things: [{ line: jumpers, quantity: 1 }] }],
+  });
+
+  await shop.staff("orders.send", { id, tracking: "AB2" });
+  await shop.settle();
+  expect(await waiting()).toEqual([]);
+  expect(shop.emails.at(-1)?.text).toContain("AB2");
+  expect(shop.emails.at(-1)?.text).not.toContain("another parcel");
+  expect(await order()).toMatchObject({
+    status: "sent",
+    parcels: [{ number: 1 }, { number: 2, things: [{ quantity: 1 }, { quantity: 1 }] }],
+  });
+});
+
+it("leaves what isn't there for a later parcel", async () => {
+  const { shop, id, order, jumper, scarf } = await sellThree();
+  // Both jumpers are torn, and somebody else has paid for the last ones.
+  await shop.rows("UPDATE shop_variants SET stock = -2 WHERE id = ? ", jumper.ids["S"] ?? "");
+  expect(await shop.staff("orders.slips", { orders: [id] })).toMatchObject([
+    { things: [{ title: "Scarf" }], later: [{ title: "Moor jumper", quantity: 2 }] },
+  ]);
+  await shop.staff("orders.send", { id, tracking: null });
+  expect(await order()).toMatchObject({
+    status: "part_sent",
+    missing: 2,
+    parcels: [{ things: [{ line: scarf, quantity: 1 }] }],
+  });
+  await expect(shop.staff("orders.send", { id, tracking: null })).rejects.toThrow(
+    "Nothing of this order is there",
+  );
+});
+
+it("puts back only what hasn't left when an order in parts is cancelled", async () => {
+  const { shop, asha, id, jumpers, stock } = await sellThree();
+  await shop.staff("orders.send", { id, items: [{ line: jumpers, quantity: 1 }], tracking: null });
+  await shop.staff("orders.cancel", { id });
+  await shop.settle();
+  expect(await stock()).toEqual({ stock: 8, held: 0, toSend: 0 });
+  expect(await asha.order(id)).toMatchObject({
+    status: "cancelled",
+    lines: [{ cancelled: 1, sent: 1 }, { cancelled: 1 }],
+  });
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 5395 }]);
+  // The one that left comes back a week later.
+  const things = [{ line: jumpers, quantity: 1, restock: true }];
+  await shop.advance(7 * day);
+  await shop.staff("orders.take_back", { id, once: "late", from: "buyer", things });
+  expect(await stock()).toMatchObject({ stock: 9 });
+  expect(await brokenRules(shop)).toEqual({});
+});
+
+it("leaves out what can't be sent after a part has left, and calls the order sent then", async () => {
+  const { shop, id, order, jumpers, scarf } = await sellThree();
+  await shop.staff("orders.send", { id, items: [{ line: jumpers, quantity: 2 }], tracking: null });
+  const things = [{ line: scarf, quantity: 1, restock: false }];
+  const wanted = { id, once: "torn", from: "shelf", things, amount: pounds(3000) } as const;
+  await shop.staff("orders.take_back_and_refund", wanted);
+  expect(await order()).toMatchObject({
+    status: "sent",
+    lines: [{ withBuyer: 2 }, { cancelled: 1, toSend: 0 }],
+    returns: [{ neverLeft: true, amount: pounds(3000) }],
+  });
+});
+
+it("puts a piece into one parcel only when two people send it at the same time", async () => {
+  const { shop, id, order, scarf } = await sellThree();
+  const items = [{ line: scarf, quantity: 1 }];
+  const send = () => shop.staff("orders.send", { id, items, tracking: null });
+  const ends = await Promise.allSettled([send(), send()]);
+  expect(ends.map(({ status }) => status).toSorted()).toEqual(["fulfilled", "rejected"]);
+  expect((await order()).parcels).toHaveLength(1);
+  expect(await brokenRules(shop)).toEqual({});
+});
+
+it("takes one of two parcels back, and not once something of it came back", async () => {
+  const { shop, id, order, jumpers, scarf } = await sellThree();
+  const send = async (line: string, quantity: number) =>
+    (await shop.staff("orders.send", { id, items: [{ line, quantity }], tracking: line })).parcel;
+  const first = await send(jumpers, 2);
+  const second = await send(scarf, 1);
+  await shop.staff("orders.step_back", { id, parcel: second, from: "sent" });
+  expect(await order()).toMatchObject({
+    status: "part_sent",
+    parcels: [{ state: "sent" }, { state: "packed", tracking: scarf, things: [] }],
+  });
+  const things = [{ line: jumpers, quantity: 1, restock: true }];
+  await shop.staff("orders.take_back", { id, once: "one", from: "buyer", things });
+  await expect(shop.staff("orders.step_back", { id, parcel: first, from: "sent" })).rejects.toThrow(
+    "came back already",
+  );
+});

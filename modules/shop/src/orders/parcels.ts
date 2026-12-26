@@ -1,0 +1,85 @@
+import { checkRows, Database } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+import type { SqlClient } from "effect/sql/SqlClient";
+import type { Statement } from "effect/sql/Statement";
+
+import { parcelStates } from "../rules/order.ts";
+import type { LineRow } from "./rows.ts";
+
+/*
+ * What leaves of an order leaves in parcels. One that is `packed` hasn't left: it holds a place on the
+ * shelf for the buyer who collects, or what was typed for a parcel that staff took back. What is in it is
+ * whatever is still here, so only one that has left names its pieces.
+ */
+
+const Text = Schema.NullOr(Schema.String);
+const Time = Schema.NullOr(Schema.Int);
+
+const ParcelRow = Schema.Struct({
+  id: Schema.String,
+  order_id: Schema.String,
+  /** Its place among the parcels of the order, from 1. */
+  number: Schema.Int,
+  state: Schema.Literals(parcelStates),
+  tracking: Text,
+  tracking_url: Text,
+  packed_at: Time,
+  /** When it left, or when the buyer came for it. */
+  sent_at: Time,
+  /** When the buyer got an email about it. */
+  told_at: Time,
+  things: Schema.fromJsonString(
+    Schema.Array(Schema.Struct({ line: Schema.String, quantity: Schema.Int })),
+  ),
+});
+export type ParcelRow = typeof ParcelRow.Type;
+const checkParcels = checkRows(ParcelRow);
+
+/** The parcels of some orders by the ID of the order, in the order in which they were made. */
+export const parcelsOf = Effect.fnUntraced(function* (orders: readonly string[]) {
+  const { sql } = yield* Database;
+  const rows =
+    yield* sql<object>`SELECT p.*, (SELECT json_group_array(json_object('line', x.line_id,
+      'quantity', x.units)) FROM shop_parcel_lines x WHERE x.parcel_id = p.id) AS things
+    FROM json_each(${JSON.stringify(orders)}) wanted
+      JOIN shop_parcels p ON p.order_id = wanted.value ORDER BY p.order_id, p.number`;
+  return Map.groupBy(yield* checkParcels(rows), (parcel) => parcel.order_id);
+});
+
+export const parcelById = Effect.fnUntraced(function* (order: string, id: string) {
+  return (yield* parcelsOf([order])).get(order)?.find((parcel) => parcel.id === id) ?? null;
+});
+
+/** One that has left the shop. */
+export const hasLeft = ({ state }: ParcelRow) => state !== "packed";
+
+/** The lines with what is in a parcel of each. */
+export const linesIn = ({ things }: ParcelRow, lines: readonly LineRow[]) =>
+  lines.flatMap((line) => {
+    const quantity = things.find((one) => one.line === line.id)?.quantity ?? 0;
+    return quantity > 0 ? [{ ...line, quantity }] : [];
+  });
+
+/**
+ * Works out again what follows from the parcels: how many pieces of each line have left and how many are
+ * still to be sent, and how far the whole order is. It follows, in the same batch, whatever changes the
+ * order, its parcels or its lines.
+ */
+export const countParcels = (sql: SqlClient, order: string): readonly Statement<object>[] => [
+  sql<object>`UPDATE shop_order_lines SET sent = coalesce((SELECT sum(x.units)
+      FROM shop_parcels p JOIN shop_parcel_lines x ON x.parcel_id = p.id
+      WHERE p.order_id = ${order} AND x.line_id = shop_order_lines.id), 0)
+    WHERE order_id = ${order}`,
+  sql<object>`UPDATE shop_order_lines SET to_send = iif(kind = 'item' AND EXISTS (
+      SELECT 1 FROM shop_orders WHERE id = ${order} AND status = 'placed'),
+      quantity - cancelled - sent, 0) WHERE order_id = ${order}`,
+  sql<object>`UPDATE shop_orders SET fulfilment_state = CASE
+      WHEN NOT EXISTS (SELECT 1 FROM shop_parcels WHERE order_id = ${order} AND state <> 'packed')
+        THEN iif(EXISTS (SELECT 1 FROM shop_parcels WHERE order_id = ${order}), 'packed', 'unsent')
+      WHEN EXISTS (SELECT 1 FROM shop_order_lines WHERE order_id = ${order} AND to_send > 0)
+        THEN 'part_sent'
+      WHEN EXISTS (SELECT 1 FROM shop_parcels WHERE order_id = ${order} AND state = 'sent')
+        THEN 'sent'
+      ELSE 'delivered' END WHERE id = ${order}`,
+];

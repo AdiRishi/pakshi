@@ -62,8 +62,14 @@ export interface TestShop<S extends SiteDefinition> {
       most?: number;
     } & ({ percent: number } | { amount: Money }),
   ): Promise<void>;
-  /** The buyer gets the email that their order was sent. */
-  send(orderId: string, options?: { tracking?: string }): Promise<void>;
+  /**
+   * The buyer gets the email that a parcel was sent. `items` is what is in it, by the ID of the variant.
+   * Without it, everything goes that still has to be sent.
+   */
+  send(
+    orderId: string,
+    options?: { tracking?: string; items?: { readonly [variantId: string]: number } },
+  ): Promise<void>;
   /** Some things of an order come back into the stock, by the ID of their variant. The buyer gets back what they paid for them. */
   takeBack(orderId: string, things: { readonly [variantId: string]: number }): Promise<void>;
   /** Cancels the order and gives everything back. */
@@ -126,6 +132,17 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
       })),
     });
     await settle();
+  };
+
+  /** An order with the lines of these variants. */
+  const linesOf = async (id: string, things: { readonly [variantId: string]: number }) => {
+    const order = await staff.call("orders.get", { order: id });
+    const asked = Object.entries(things).map(([variant, quantity]) => {
+      const line = order.lines.find((one) => one.variant === variant);
+      if (!line) throw new Error(`The order has no variant ${variant}.`);
+      return { line: line.id, quantity };
+    });
+    return { order, things: asked };
   };
 
   return {
@@ -205,22 +222,27 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
         isNew: true,
       });
     },
-    async send(id: string, { tracking }: { tracking?: string } = {}) {
-      await staff.call("orders.send", { id, tracking: tracking ?? null });
+    async send(
+      id: string,
+      { tracking, items }: Parameters<TestShop<SiteDefinition>["send"]>[1] = {},
+    ) {
+      await staff.call("orders.send", {
+        id,
+        ...(items && { items: (await linesOf(id, items)).things }),
+        tracking: tracking ?? null,
+      });
       await settle();
     },
     async takeBack(id: string, things: { readonly [variantId: string]: number }) {
-      const { lines } = await staff.call("orders.get", { order: id });
-      const asked = Object.entries(things).map(([variant, quantity]) => {
-        const line = lines.find((one) => one.variant === variant);
-        if (!line) throw new Error(`The order has no variant ${variant}.`);
-        return { line: line.id, quantity, restock: true };
-      });
-      const amount = await staff.call("orders.price_of", { id, things: asked });
+      const { order, things: asked } = await linesOf(id, things);
+      const restocked = asked.map((thing) => ({ ...thing, restock: true }));
+      const amount = await staff.call("orders.price_of", { id, things: restocked });
       await staff.call("orders.take_back_and_refund", {
         id,
         once: crypto.randomUUID(),
-        things: asked,
+        // What hasn't left can only be left out.
+        from: order.parcels.some(({ state }) => state !== "packed") ? "buyer" : "shelf",
+        things: restocked,
         amount,
       });
       await settle();
