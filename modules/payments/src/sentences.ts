@@ -110,12 +110,13 @@ export const sayAlert = (alert: Alert | null, timeZone: string, sale?: LostSale)
         said("alert.whichOne", { provider }),
       ),
     won_back: ({ amount }) => said("alert.won_back", { amount }),
-    unknown_money: ({ amount, back, provider, email, reference }) =>
+    unknown_money: ({ amount, back, isDisputed, provider, email, reference }) =>
       together(
         sale
           ? said("alert.lost_sale", { ...sale, amount, provider })
           : said("alert.unknown_money", { who: email ?? said("somebody"), amount, provider }),
         back ? said("alert.backAlready", { amount: back }) : null,
+        isDisputed ? said("alert.disputed") : null,
         said(back ? "alert.settleRest" : "alert.settleUnknown", { reference, provider }),
       ),
     refund_failed: ({ amount, reason, triesAgain }) =>
