@@ -52,7 +52,7 @@ Only records change. Everything in Cloudflare has the project's ID or name, so a
 
 **The data of a project.** An import, a backup and a restore go between the command and the project's Runtime. The Cloud site opens a door to it: an address and a key, which works for 15 minutes and only for that purpose. The platform signs the key with a secret of the project, and the Runtime checks only the signature. A row in the database would prove nothing, because an admin writes into it during a restore. So somebody who may import can't make themselves an owner of Studio.
 
-Nobody reaches the database but the project's Runtime. The platform's token can only delete it, with the script. For a backup, the Runtime writes a copy of the whole database into the project's bucket, and the command fetches it there. The copy has the sign-ins of staff, so only admins get a key for that. The key for a restore runs any SQL, so the Cloud site gives it only while the project is being restored. An admin can then write anything into the project's own database, also a trigger that stays there, and the key still works for some minutes after the end. That gives them nothing that they don't have: they can become an owner of Studio, and deploy code that reads and changes all of the data. It never reaches another project.
+Nobody reaches the database but the project's Runtime. The platform's token can delete it, with the script, and ask Cloudflare for a copy of it. A backup takes that copy through the Cloud site, because the command has no token. The copy has the sign-ins of staff, so only admins get one. The key for a restore runs any SQL, so the Cloud site gives it only while the project is being restored. An admin can then write anything into the project's own database, also a trigger that stays there, and the key still works for some minutes after the end. That gives them nothing that they don't have: they can become an owner of Studio, and deploy code that reads and changes all of the data. It never reaches another project.
 
 While `restoring` is set, the project has a Runtime and no site. From the first row of the backup until the last one, that Runtime answers only the restore, and nobody can sign in to Studio. A deployment ends `restoring`. If some of the backup is in the database by then, the Runtime refuses to prepare the release, because the site would go online with half of the data. The restore can still go on afterwards.
 
@@ -191,7 +191,7 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 - `linkForOwner` gives a link with which somebody becomes an owner in the project's Studio. `linkForAccount` gives one with which somebody signs in on the project's site without a code, as `pakshi sign-in` does.
 - `findLive` gives `live`: the `build` with its `format`, the `runtime` and the `release` that visitors get now, or `null` for a site that isn't online. `known` and `goesAt` are what the record should have. Ask it after a refusal, because an earlier run can have switched visitors without anybody writing it down.
 - `openDoor` gives the address of the project's Runtime, and the headers with which it takes orders for one purpose: `import`, `backup` or `restore`.
-- `planBackup` says what a command has to know before it copies a project: the live release and the names of the secrets. The rest of a backup and of a restore goes through the doors, with the same code as in an owner's account.
+- `planBackup` says what a command has to know before it copies a project: the live release and the names of the secrets. `exportDatabase` gives Cloudflare's own copy of the database at one moment, as a ZIP, and answers `later` until Cloudflare has that moment. The files of a backup and all of a restore go through the doors, with the same code as in an owner's account.
 - `findMoment` gives the bookmark of the database's state at a time in the last 30 days, and refuses a time that has none. `rewind` takes the project back there. Right before it begins, it tells `note` the state from before, for whoever wants to undo it. It is `done` once the records fit the site, and `problem` says why they are today's again. With the `id` of a rewind that is over, it changes nothing.
 - `planDeployment` says what a deployment would do.
 - `listRuntimes` gives the versions that `publishRuntime` has stored, and `findFormats` the formats of a build with which one works. `refuseUpgrade` says why a live release can't get it.
@@ -262,6 +262,7 @@ A run that the platform keeps failing at waits longer each time, up to four minu
 | `removeDomain`                                     | 3                                    |
 | `openDoor`, `linkForOwner`, `linkForAccount`       | 3                                    |
 | `planBackup`, `planDeployment`                     | 5                                    |
+| `exportDatabase`                                   | 5 each time that it is asked         |
 | `findMoment`, `rewind`                             | 3                                    |
 | `isNameTaken`, `findLive`                          | 3                                    |
 | `listSecrets`                                      | 2                                    |
@@ -294,6 +295,8 @@ Then make the keys for R2's S3 API in Cloudflare's dashboard, under R2 and "Mana
 If `SITES_DOMAIN` is a zone of its own, customers can bring their own domains. First enable Cloudflare for SaaS there, under SSL/TLS and "Custom Hostnames", which asks for a way to pay. The stack then sets the fallback origin and a route `*/*` to the edge, so nothing else can be in that zone. The API token of the Cloud site needs "SSL and Certificates: Edit" for the zone.
 
 The source of the projects needs nothing in the stack. Its namespace isn't in the stack either, so `destroy` leaves it. Delete it with `DELETE /accounts/<account>/artifacts/namespaces/<CLOUD_NAME>` once its repositories are gone. Cloudflare doesn't make a namespace again by itself if one with its name was deleted: `openSource` then fails with "Namespace is not active". Make it with `POST /accounts/<account>/artifacts/namespaces` and `{ "namespace": "<CLOUD_NAME>" }`.
+
+Two installations in one account can't have a project with the same name. Cloudflare names the place of a project's database after its Runtime's script, and that name can only be there once in an account, also across dispatch namespaces. The first deployment of the second project then fails with "Durable Object namespace name ... already in use". So give each installation an account of its own if their teams choose names.
 
 A new installation starts its clock up to 15 minutes later, because Cloudflare takes that long for a new cron trigger.
 
@@ -330,7 +333,7 @@ To go back, press "Go back to it" on an earlier version.
 
 ## Backups
 
-**The projects.** The platform makes no backups of its own. Cloudflare keeps every state of a project's database for 30 days, and `pakshi rewind` goes back to any moment of them. That is closer to a mistake than a nightly copy, costs nothing, and doesn't stop a site. A backup does stop it for some seconds, because the copy has to be of one moment. It doesn't help with three things:
+**The projects.** The platform makes no backups of its own. Cloudflare keeps every state of a project's database for 30 days, and `pakshi rewind` goes back to any time in them, or up to a few minutes before it. That is closer to a mistake than a nightly copy, and costs nothing. It doesn't help with three things:
 
 - **A database that is deleted.** It goes with the script of the project's Runtime, and so does its history. So a project must stay for some days after somebody deletes it.
 - **Files.** R2 keeps no earlier versions. Pakshi never changes a file, and deletes one only a day after its last record is gone for good.

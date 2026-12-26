@@ -43,16 +43,9 @@ npx pakshi backup ../shop-backup
 
 The folder gets the records as they were at one moment, and every file that they need. Git ignores it, so it never gets into a repository or into the source on Pakshi Cloud. Run it again with the same folder to bring it up to date. It then only downloads files that are new. If the connection breaks, run it again too.
 
-**Visitors and staff wait while the site copies its records.** So the copy is of one moment. The command first says how large the database is and how long that takes.
+Nobody waits for a backup, however large the site is. Cloudflare keeps a copy of the records of its own, and the command downloads that one. It takes about 10 seconds for a site that is quiet. If somebody has just saved something, the command first waits until Cloudflare's copy has it, which takes up to two minutes. It says so while it waits.
 
-| Database | How long |
-| --- | --- |
-| 5 MB | 2 or 3 seconds |
-| 200 MB | Almost a minute |
-
-A page or a booking takes that much longer, and goes on by itself. When it's more than 10 seconds, some visitors give up, so the command asks for the site's name first. An agent gives the name with `--confirm`. Make the backups of a large site at a quiet hour, such as early in the morning.
-
-After that, the site works as usual while the command downloads the records and files.
+If the command stops before it says that the folder has the records, there is no backup yet. `restore` refuses such a folder.
 
 **The folder is a secret.** It has the names, addresses and messages of real people, and it isn't encrypted. Keep it outside of the site's repository, and store it as you store passwords.
 
