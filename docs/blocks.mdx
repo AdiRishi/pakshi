@@ -10,10 +10,25 @@ npx pakshi add
 npx pakshi add header
 ```
 
-The first command lists the blocks. The second one copies the header. Put it into the root route:
+The first command lists the blocks. The second one copies the header. Take a site like this one:
+
+```ts title="src/site.ts"
+import { defineSite } from "pakshi";
+
+export const site = defineSite({
+  name: "The Harbour Choir",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "hello@harbourchoir.example" },
+  accounts: { join: "anyone" },
+  data: {},
+});
+```
+
+Put the header into the root route, above every page:
 
 ```tsx title="src/routes/__root.tsx"
-import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
+import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 
 import { Header } from "../blocks/header";
@@ -24,14 +39,27 @@ const whoIsHere = createServerFn().handler(async () => {
   return account && { name: account.name };
 });
 
-export const Route = createRootRoute({ loader: () => whoIsHere(), component: Page });
+export const Route = createRootRoute({
+  loader: () => whoIsHere(),
+  component: Page,
+  shellComponent: ({ children }) => (
+    <html lang="en">
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        {children}
+        <Scripts />
+      </body>
+    </html>
+  ),
+});
 
 function Page() {
   return (
     <>
       <Header brand="The Harbour Choir" account={Route.useLoaderData()}>
         <Link to="/concerts">Concerts</Link>
-        <Link to="/join">Join us</Link>
       </Header>
       <Outlet />
     </>
@@ -39,7 +67,17 @@ function Page() {
 }
 ```
 
-The document with `<html>` and `<body>` stays in `shellComponent`. On a site without accounts, leave out `account`, the loader and the server function.
+The menu is made of your router's own links, so a misspelt address is a mistake that the compiler finds. This one leads here:
+
+```tsx title="src/routes/concerts.tsx"
+import { createFileRoute } from "@tanstack/react-router";
+
+export const Route = createFileRoute("/concerts")({
+  component: () => <h1>Our concerts</h1>,
+});
+```
+
+On a site without accounts, leave out `account`, the loader and the server function.
 
 ## What the command writes
 

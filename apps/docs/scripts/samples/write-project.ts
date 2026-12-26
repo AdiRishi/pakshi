@@ -6,6 +6,8 @@ import { Generator, getConfig } from "@tanstack/router-generator";
 import type { Page, Sample } from "./read-pages.ts";
 
 const starter = "node_modules/@example/starter";
+/** What `pakshi add` copies. */
+const blocks = "node_modules/pakshi/dist/blocks";
 /** What a new site has, and a guide doesn't repeat. */
 const known = ["tsconfig.json", "vite.config.ts", "src/router.tsx", "src/routes/__root.tsx"];
 
@@ -19,6 +21,12 @@ ${["content", "defineSite", "field", "form", "money", "records", "refused", "sin
   .join("\n")}
 ${hasSite ? "  const site: typeof pagesSite;" : ""}
 }
+`;
+
+/** For a block, which leads to it. */
+const homepage = `
+import { createFileRoute } from "@tanstack/react-router";
+export const Route = createFileRoute("/")({ component: () => null });
 `;
 
 const starts = `
@@ -50,6 +58,11 @@ export async function writeProject(page: Page, folder: string): Promise<Project>
     await writeFile(join(folder, path), text);
   };
   for (const file of known) await cp(join(starter, file), join(folder, file));
+
+  if (page.samples.some(({ code }) => code.includes('"../blocks/'))) {
+    await cp(blocks, join(folder, "src/blocks"), { recursive: true });
+    await write("src/routes/index.tsx", homepage);
+  }
 
   const lines = new Map<string, Sample>();
   for (const sample of page.samples) {
