@@ -1,22 +1,22 @@
-import { Call, Database, staffRefusal } from "@repo/module/runtime";
+import type { InputOf } from "@repo/module/contract";
+import { Call, Database, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import type * as Rpc from "effect/rpc/Rpc";
-import type * as RpcGroup from "effect/rpc/RpcGroup";
+import * as Schema from "effect/Schema";
 
-import type { FileStaffCalls } from "../contract/index.ts";
+import type { files } from "../contract/index.ts";
 import { checkFile, cleanName } from "../storing/checks.ts";
 import { Storage } from "../storing/storage.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { findUpload, noUpload, partsOf } from "./find.ts";
 import { mostFor, mostMb, partBytes, sizeOf } from "./parts.ts";
 
-type StartInput = Rpc.Payload<
-  Rpc.ExtractTag<RpcGroup.Rpcs<typeof FileStaffCalls>, "files.start_upload">
->;
+const readLeft = rowsOf(Schema.Struct({ id: Schema.String }));
 
 /** Starts an upload, or finds the one that the same person left with the same file. */
-export const startUpload = Effect.fn("files.startUpload")(function* (input: StartInput) {
+export const startUpload = Effect.fn("files.startUpload")(function* (
+  input: InputOf<typeof files, "start_upload">,
+) {
   const { sql } = yield* Database;
   const storage = yield* Storage;
   const { bytes, modified, accepts } = input;
@@ -28,10 +28,10 @@ export const startUpload = Effect.fn("files.startUpload")(function* (input: Star
   );
   const name = cleanName(input.name);
   const staff = (yield* Call).staff?.id ?? null;
-  const [left] = yield* sql<{ id: string }>`SELECT id FROM files_uploads
+  const [left] = yield* readLeft(sql`SELECT id FROM files_uploads
     WHERE staff_id = ${staff} AND name = ${name} AND type = ${type} AND bytes = ${bytes}
       AND modified = ${modified} AND is_image = ${Number(image)}
-    ORDER BY started_at DESC LIMIT 1`;
+    ORDER BY started_at DESC LIMIT 1`);
   if (left) {
     const arrived = yield* partsOf(left.id);
     return { id: left.id, partBytes, arrived: arrived.map(({ partNumber }) => partNumber) };

@@ -168,6 +168,22 @@ it("replaces a picture on every page, and gives each former one back that staff 
   });
 });
 
+it("replaces no picture that something beside the website holds", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id: owl } = await upload(olga, "owl.png");
+  await olga.call("media.add", { ids: [owl] });
+  await olga.call("email.set_logo", { file: owl });
+  const { id: by } = await upload(olga, "kite.png");
+  await expect(olga.call("media.replace", { id: owl, by, alt: {} })).rejects.toMatchObject({
+    code: "in_use",
+  });
+  expect(await olga.call("media.open", { id: owl })).toMatchObject({
+    medium: { name: "owl.png" },
+    isHeld: true,
+  });
+});
+
 it("changes nothing that visitors see for somebody who may not publish", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner("Olga");

@@ -31,9 +31,9 @@ export class Storage extends Context.Service<
   {
     readonly put: (id: string, body: Blob) => Effect.Effect<void>;
     readonly read: (id: string, range?: R2Range) => Effect.Effect<R2ObjectBody | null>;
-    /** A smaller WebP of an image. `null` if there can't be one, and then the original must do. */
     /** Where the bytes of a file are in the bucket, for an answer that names them. */
     readonly keyOf: (id: string) => string;
+    /** A smaller WebP of an image. `null` if there can't be one, and then the original must do. */
     readonly findCopy: (
       id: string,
       width: ImageWidth,

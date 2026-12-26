@@ -1,7 +1,7 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { accounts } from "@repo/accounts/contract";
 import type { Email } from "@repo/email";
-import type { Files, Shelf } from "@repo/files";
+import type { Files } from "@repo/files";
 import { call, calls } from "@repo/module/contract";
 import {
   answerTo,
@@ -12,6 +12,7 @@ import {
   type Jobs,
   type Limits,
   type Module,
+  type Modules,
   type Site,
   type Studio,
 } from "@repo/module/runtime";
@@ -62,7 +63,7 @@ const DataJobs = calls(publishJob, notifyJob, tidyJob, forgetJob);
 type Services =
   | Database
   | Files
-  | Shelf
+  | Modules
   | Accounts
   | CurrentAccount
   | Collections

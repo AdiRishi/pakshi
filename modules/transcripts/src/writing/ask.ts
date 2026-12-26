@@ -1,6 +1,6 @@
 import { permissionOn } from "@repo/definition";
 import { write } from "@repo/definition/texts";
-import { Files, NewContents } from "@repo/files";
+import { Files } from "@repo/files";
 import {
   Call,
   Database,
@@ -9,11 +9,9 @@ import {
   type ReadThing,
   staffReader,
   staffRefusal,
-  type WorkersAi,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -76,56 +74,47 @@ export const look = Effect.fn("transcripts.look")(function* ({ recording }: Aske
   return yield* show(recording);
 });
 
-/** Says that a recording is being written down, from where it stopped if it was before. */
-const waitingFor = Effect.fnUntraced(function* ({ recording, round }: Work) {
+/** Has a recording written down, from where it stopped if it was before. */
+const start = Effect.fnUntraced(function* (work: Work) {
+  const { recording, round } = work;
   const { sql } = yield* Database;
+  const jobs = yield* Jobs;
   const expected = (yield* Clock.currentTimeMillis) + tooQuiet;
-  return sql`INSERT INTO transcripts
+  yield* sql`INSERT INTO transcripts
       (file_id, status, at, byte, share, piece_seconds, expected_at, round)
     VALUES (${recording}, 'writing', 0, 0, 0, ${pieceSeconds}, ${expected}, ${round})
     ON CONFLICT (file_id) DO UPDATE SET status = excluded.status, why = NULL,
       expected_at = excluded.expected_at`;
+  yield* jobs.forgetFailure(writeJob, { key: recording });
+  yield* yield* jobs.save(writeJob, work, { key: recording });
 });
 
 /** What was said in the last file goes with it. If somebody had asked for it, it is written again. */
-export const writeAgain = Layer.effect(
-  NewContents,
-  Effect.gen(function* () {
-    const context = yield* Effect.context<Database | Files | Jobs | WorkersAi>();
-    return Effect.fnUntraced(
-      function* ({ id: recording, name, type }) {
-        if (!(yield* readProgress(recording))) return [];
-        const { sql } = yield* Database;
-        const forget = sql<object>`DELETE FROM transcripts WHERE file_id = ${recording}`;
-        if (!/^(?:audio|video)\//u.test(type) || !(yield* listening)) return [forget];
-        const jobs = yield* Jobs;
-        const [user] = yield* (yield* Files).usersOf([recording]);
-        const needs = user ? permissionOn(user.owner.collection, "read") : unseen;
-        const work = { recording, name, needs, round: crypto.randomUUID(), at: 0 };
-        return [
-          forget,
-          yield* waitingFor(work),
-          jobs.forgetFailure(writeJob, { key: recording }),
-          yield* jobs.save(writeJob, work, { key: recording }),
-        ];
-      },
-      Effect.catchTag("SchemaError", Effect.die),
-      Effect.provideContext(context),
-    );
-  }),
-);
+export const writeAgain = Effect.fn("transcripts.writeAgain")(function* ({
+  id: recording,
+  name,
+  type,
+}: {
+  readonly id: string;
+  readonly name: string;
+  readonly type: string;
+}) {
+  if (!(yield* readProgress(recording))) return;
+  const { sql } = yield* Database;
+  yield* sql`DELETE FROM transcripts WHERE file_id = ${recording}`;
+  if (!/^(?:audio|video)\//u.test(type) || !(yield* listening)) return;
+  const [user] = yield* (yield* Files).usersOf([recording]);
+  const needs = user ? permissionOn(user.owner.collection, "read") : unseen;
+  yield* start({ recording, name, needs, round: crypto.randomUUID(), at: 0 });
+});
 
 export const ask = Effect.fn("transcripts.ask")(function* ({ recording }: Asked) {
-  const jobs = yield* Jobs;
   const { name, needs } = yield* findRecording(recording);
   if (!(yield* listening)) return yield* staffRefusal("condition", noEar);
   const before = yield* show(recording);
   if (before.state === "done" || (before.state === "writing" && before.why === null)) return before;
   const { at = 0, round = crypto.randomUUID() } = (yield* readProgress(recording)) ?? {};
-  const work = { recording, name, needs, round, at };
-  yield* yield* waitingFor(work);
-  yield* jobs.forgetFailure(writeJob, { key: recording });
-  yield* yield* jobs.save(writeJob, work, { key: recording });
+  yield* start({ recording, name, needs, round, at });
   return yield* show(recording);
 });
 

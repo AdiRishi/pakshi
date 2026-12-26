@@ -71,19 +71,17 @@ export class Files extends Context.Service<
     readonly forget: (collection: string, ids: readonly string[]) => Statement<object>;
     /**
      * For a batch that takes values away from many owners: they let go of every file that isn't
-     * named any more in the text that they have now.
+     * named any more in the text that they have now. `owners` selects each `owner` with that text as
+     * `names`.
      */
-    readonly forgetUnnamed: (
-      collection: string,
-      owners: Statement<{ readonly owner: string; readonly names: string }>,
-    ) => Statement<object>;
+    readonly forgetUnnamed: (collection: string, owners: Statement<object>) => Statement<object>;
     /**
-     * The same as `forget` for the owners that `ids` selects in this batch, and their files are gone with it,
+     * The same as `forget` for the owners whose `id` is in `ids` in this batch, and their files are gone with it,
      * unless something else uses them. The bucket follows a moment later.
      */
     readonly erase: (
       collection: string,
-      ids: Statement<{ id: string }>,
+      ids: Statement<object>,
     ) => Effect.Effect<readonly Statement<object>[], never, Call>;
     /**
      * Puts files into the library, where they stay until staff delete them. What a picture shows, by
