@@ -12,6 +12,7 @@ import { draftsOf, type WhichDrafts } from "../publishing/summary.ts";
 import type { ShownCollections } from "../schema/collections.ts";
 import {
   columnTypeOf,
+  describingFields,
   isContent,
   type ShownCollection,
   type StoredField,
@@ -33,22 +34,22 @@ interface Title {
  */
 export function titleOf(
   collections: ShownCollections,
-  { name, fields }: ShownCollection,
+  collection: ShownCollection,
   passed: readonly string[] = [],
 ): Title | undefined {
-  const single = [...fields.values()].filter(({ field }) => !holdsMany(field));
+  const single = describingFields(collection).filter(({ field }) => !holdsMany(field));
   const texts = single.filter(({ field }) => field.kind === "text" && !field.multiline);
   const plain = texts.filter(({ field }) => field.kind === "text" && !field.format);
   const required = [...plain, ...texts].find(({ field }) => !isOptional(field));
   if (required) return { own: required };
 
-  const onTheWay = [...passed, name];
+  const onTheWay = [...passed, collection.name];
   for (const own of single) {
     const { field } = own;
     if (field.kind !== "reference" || isOptional(field) || onTheWay.includes(field.to)) continue;
-    const collection = collections.get(field.to);
-    const title = collection && titleOf(collections, collection, onTheWay);
-    if (title) return { own, of: { collection, title } };
+    const to = collections.get(field.to);
+    const title = to && titleOf(collections, to, onTheWay);
+    if (title) return { own, of: { collection: to, title } };
   }
 
   const known = single.find(
