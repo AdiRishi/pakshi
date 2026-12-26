@@ -97,8 +97,8 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
   const converge = () => cloud.converge(project, record);
 
   /** Uploads what is missing, and says what was. */
-  async function upload({ manifest, files }: Build) {
-    const offer = foundBy(await cloud.offerBuild(project, manifest));
+  async function upload({ manifest, files }: Build, needed: readonly string[] = []) {
+    const offer = foundBy(await cloud.offerBuild(project, manifest, needed));
     for (const { hash } of offer.missing)
       account.putObject(`projects/${id}/files/${hash}`, new Uint8Array(files.get(hash) ?? []));
     return { build: offer.build, missing: offer.missing };

@@ -1,5 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, inject, it } from "vitest";
 
+import { readReleases } from "../src/pages/site";
 import { invite, local } from "./cloud";
 
 it("puts a project online, goes back, and says why a build was refused", async () => {
@@ -29,4 +30,29 @@ it("puts a project online, goes back, and says why a build was refused", async (
   expect(await tara.page()).toBe("one");
   expect((await tara.status()).refused).toBeNull();
   await expect(goBack()).rejects.toThrow("can bring back 2");
+});
+
+it("keeps the releases that somebody can go back to, however many previews come", async () => {
+  const noa = await invite("noa");
+  await noa.deploy("one");
+  await noa.deploy("two");
+  const { definition, ...manifest } = JSON.parse(inject("builds")["two"]?.manifest ?? "");
+  for (let preview = 1; preview <= 13; preview += 1) {
+    const payload = {
+      manifest: { ...manifest, definition: { ...definition, name: `Preview ${preview}` } },
+    };
+    await noa.ask((cloud) => cloud.project.offer({ params: noa.params, payload }));
+  }
+
+  const { items } = await noa.visitor.run(() =>
+    readReleases({ name: noa.params.project, cursor: null }),
+  );
+  expect(items.map(({ number, canComeBack }) => [number, canComeBack])).toEqual([
+    [2, false],
+    [1, true],
+  ]);
+  await local.advance("2 minutes");
+  await noa.ask((cloud) => cloud.project.rollBack({ params: noa.params, payload: { release: 1 } }));
+  await local.advance("0 minutes");
+  expect(await noa.page()).toBe("one");
 });

@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import { buildSite } from "../build.ts";
 import { pack, upload } from "../cloud/deploy.ts";
 import type { CloudProject } from "../cloud/site.ts";
+import { saveSource } from "../cloud/source/save.ts";
 import { day } from "../day.ts";
 import type { Answer } from "../output.ts";
 import { withProject } from "../with-site.ts";
@@ -19,15 +20,32 @@ const put = Effect.fnUntraced(function* (project: CloudProject, prebuilt: boolea
     project,
     yield* Effect.flatMap(buildSite({ again: !prebuilt }), pack),
   );
+  yield* report("Saving the source");
+  const { commit, problem: sourceProblem } = yield* saveSource(project, build);
   yield* report("Putting the preview at its address, which can take a minute");
-  const { address, until, problem } = yield* cloud.project.preview({ params, payload: { build } });
+  const { address, until, problem } = yield* cloud.project.preview({
+    params,
+    payload: { build, ...(commit !== null && { commit }) },
+  });
   const answer: Answer = {
     text: [
       `A preview of this folder is at ${address} until ${day(until)} UTC. Visitors still get release ${live.release}.`,
       problem ??
         "Anybody with the link sees the preview, with the live content. Nothing is saved, sent or paid there.",
+      ...(sourceProblem === null
+        ? []
+        : [
+            `Its source isn't saved: ${sourceProblem} If you put this preview online, nobody can get the source of that release.`,
+          ]),
     ].join("\n"),
-    data: { address, until: until.toISOString(), release: live.release, problem },
+    data: {
+      address,
+      until: until.toISOString(),
+      release: live.release,
+      problem,
+      commit,
+      sourceProblem,
+    },
   };
   return answer;
 });

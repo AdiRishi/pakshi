@@ -23,14 +23,17 @@ A project has the same two Workers as a site in its owner's account, with its ow
 | `people`                   | People, teams and roles, and removing somebody everywhere                                                                            |
 | `deeds`                    | Who did what                                                                                                                         |
 | `command`                  | What answers `pakshi`: its calls, logins and deploy keys                                                                             |
-| `operator`                 | Versions of the Runtime, and what the operator does after a restore                                                                  |
-| `handlers`                 | Jobs, workflows, reports and Studio's buttons, which call the others                                                                 |
+| `installation`             | Versions of the Runtime, and what an administrator does after a restore                                                              |
+| `handlers`                 | Jobs and workflows, which call the others                                                                                            |
+| `pages`                    | What each page asks and does, and who may do it                                                                                      |
+| `screens`                  | What each page shows, with its words in English and French beside it                                                                 |
+| `blocks`                   | Pakshi's blocks for signing in and for the account, with the looks of `packages/ui`                                                  |
 
 **A project's record says what is wanted, and Cloudflare is the record of what is there.** `src/projects/wanted.ts` writes a new wish into the record, with the ID of a new run. The workflow `bring-about` calls `converge` until both agree. It holds nothing itself, and it stops once the record names another run. The job `start-dead-runs-again` looks every minute for a project whose run has been silent for five minutes. A run that has to wait comes back after ten seconds three times, and then after four minutes each time. The upgrade of a project, for which nobody waits, comes back after one minute, then two, three, and four.
 
-**A record that is older than Cloudflare changes nothing.** After a restore of the Cloud site from a backup, its records don't know what happened since. So each project's site carries its last release and, if somebody deleted the project, the time when its data goes. The record has the same: `newestRelease` is written before visitors get a release, and `dataGoesAt` goes to Cloudflare with the first run after it. If Cloudflare has a higher release or another time, `converge` answers `outdated`, and the run ends with `trouble` for the operator. A rewind is remembered in the bucket under its ID, so an old record never does it a second time.
+**A record that is older than Cloudflare changes nothing.** After a restore of the Cloud site from a backup, its records don't know what happened since. So each project's site carries its last release and, if somebody deleted the project, the time when its data goes. The record has the same: `newestRelease` is written before visitors get a release, and `dataGoesAt` goes to Cloudflare with the first run after it. If Cloudflare has a higher release or another time, `converge` answers `outdated`, and the run ends with `trouble` for an administrator. A rewind is remembered in the bucket under its ID, so an old record never does it a second time.
 
-The record has two pairs of a build and a version of the Runtime. `wantedBuildId` and `wantedRuntime` are what visitors should get. `liveBuildId` and `liveRuntime` are what Cloudflare had online when it was asked last, and a suspension leaves them as they are. A run ends only when Cloudflare has what is wanted. After a refusal it asks Cloudflare what is online, writes that down, wants it again and goes on, because the site can be offline or a switch can have stopped halfway. Only if that is refused too, or nothing was ever online, does the run end there. If the site is then offline, the record has nothing live any more, and the operator sees the reason as `trouble`.
+The record has two pairs of a build and a version of the Runtime. `wantedBuildId` and `wantedRuntime` are what visitors should get. `liveBuildId` and `liveRuntime` are what Cloudflare had online when it was asked last, and they stay when somebody takes the site offline. A run ends only when Cloudflare has what is wanted. After a refusal it asks Cloudflare what is online, writes that down, wants it again and goes on, because the site can be offline or a switch can have stopped halfway. Only if that is refused too, or nothing was ever online, does the run end there. If the site is then offline, the record has nothing live any more, and an administrator sees the reason as `trouble`.
 
 **Who may do what.** Each call in `cloud/contract` names the role that it needs, and a call that names none is for leads. `openProjectFor` in `src/people/people.ts` checks it for all calls and for the pages, and reads the account and its roles each time.
 
@@ -56,13 +59,13 @@ A change is saved in one batch with `onlyWith`, which holds only while whoever a
 
 Somebody can erase a blocked account in the website's own Studio. If the person then comes back, `arrive` finds the mailbox in `removals` and removes them again. An invitation goes to the address that the administrator typed. It ends the removal if that is the present address of whoever was removed. Otherwise somebody else has the address now, `giveAway` takes it off the removal, and the removed person stays out.
 
-If somebody was the only owner of a Studio, `needsOwner` says so, and a lead makes a link for a new one.
+`needsOwner` says that nobody is an owner of a Studio: after the first deployment, or if somebody was the only one. A lead makes a link, and `src/people/owners.ts` asks the Studio every two minutes whether somebody has opened it.
 
 **Who did what.** `src/deeds` writes a line for each change that matters. For a change of our records, `noteIn` puts the line into the same batch. For something outside, `noted` writes the line first and says "Began to". Once it is done, the line says so, and it goes if nothing happened. After a crash it keeps saying "Began to", because nobody knows more. For a deployment, a rollback, a restore and a rewind, the run says in the same line how it ended, and one that takes its place ends the line before. So a line is never false, and there is no change without one.
 
 **Moving to another team.** `src/projects/transfer.ts` changes the team in the project's record. Whoever leads both teams does it at once. Otherwise the record names the other team and who asked, and a lead there accepts it. That ends with the lead role of whoever asked. Only records change. Everything in Cloudflare has the project's ID or name, so a site that sells moves in the same way as an empty one. The deploy keys and the preview end, and the leads of both teams get an email.
 
-**Previews.** The project's record has one preview: its address, its build and when it ends. `src/projects/previews.ts` writes it while the platform holds the project, so the page always shows what is there. The job `end-old-previews` looks every five minutes for those whose time is over. A suspension and a deletion only set the time to now, because taking the site offline ends the preview as well. A rewind ends it too, because its definition may not fit the earlier records. So does a new version of the Runtime that can't work with its build. A preview takes a release number and never raises `newestRelease`, because visitors don't get it.
+**Previews.** The project's record has one preview: its address, its build and when it ends. `src/projects/previews.ts` writes it while the platform holds the project, so the page always shows what is there. The job `end-old-previews` looks every five minutes for those whose time is over. Taking the site offline and deleting it only set the time to now, because the preview ends with that as well. A rewind ends it too, because its definition may not fit the earlier records. So does a new version of the Runtime that can't work with its build. A preview takes a release number and never raises `newestRelease`, because visitors don't get it.
 
 `dropPreview` and `closePreviews` end it for whoever loses a project: somebody who leaves the team or is removed, a team that gives the project away, and a deploy key that ends. They can't be refused, and the job does later what doesn't work at once.
 
@@ -78,9 +81,9 @@ While `restoring` is set, the project has a Runtime and no site. From the first 
 
 A rewind is a record in `rewinds`, and the project's record names the open one. The run does it before anything else. If it fails after it began, today's records have to come back first. Until they are back, the rewind stays open, and the page doesn't say how it ended.
 
-A project that is deleted or suspended takes no import, backup, restore or rewind. A restore that was open goes on after the project comes back. So does a rewind, but one that had begun is finished first. An upgrade waits, and comes later.
+A project that is deleted or offline takes no import, backup, restore or rewind. A restore that was open goes on after the project comes back. So does a rewind, but one that had begun is finished first. An upgrade waits, and comes later.
 
-**Deleting.** `dataGoesAt` in the project's record takes it offline at once. The job `delete-projects-for-good` starts a run when that time is over, and the record goes after everything in Cloudflare. If webhooks stay at a payment provider, whoever deleted the project gets an email that names them. The platform keeps the name, and the record is in Studio for 30 more days.
+**Deleting.** `dataGoesAt` in the project's record takes it offline at once. The job `delete-projects-for-good` starts a run when that time is over, and the record goes after everything in Cloudflare. If webhooks stay at a payment provider, whoever deleted the project gets an email that names them. The platform keeps the name.
 
 **How `pakshi login` works.** The command keeps a secret and opens a page with its hash. The person lets the computer in there, and gets a code. The secret and the code together give a login. So a link that somebody sends to another person leads to a code that only that person sees. After five wrong codes, both are worthless. The site stores only hashes. A login ends after 30 days without use.
 
@@ -88,9 +91,11 @@ A project that is deleted or suspended takes no import, backup, restore or rewin
 
 `git` never gets a token of Artifacts, because one that can write can also read. It asks the Cloud site, with the login or the deploy key of the command, and the Cloud site passes that on. A push and a clone have addresses of their own, so the role of each is where that of every other call is. A push can only save one commit in `main`: the Cloud site reads the first lines of it, which say in plain text what it changes, and passes on the rest as it comes. The command gets the text of the newest commit, and not its files, so a deploy key can save a source after one that it can't read.
 
-A repository can have 1 GB. Whoever can save can fill it, with 300 requests of `git` an hour. Nothing is saved for that project then, and its site goes on. Only the operator can help: delete the repository, and the next deployment makes a new one without the earlier sources. What never leaves a computer is in `apps/cli/src/cloud/source/stays-here.ts`.
+A repository can have 1 GB. Whoever can save can fill it, with 300 requests of `git` an hour. Nothing is saved for that project then, and its site goes on. Only whoever runs the installation can help: delete the repository in Cloudflare, and the next deployment makes a new one without the earlier sources. What never leaves a computer is in `apps/cli/src/cloud/source/stays-here.ts`.
 
-**What the operator does in Studio.** Buttons on a project suspend it and end that. A project that the platform itself failed at is on Studio's first page, with the reason. So is one whose record and Cloudflare say different things, which a job looks for each night. Only such a project has the buttons that mend it. Nobody can edit records there. How much each project is used isn't there: on 25 December 2026, Cloudflare's GraphQL counts (`workersInvocationsAdaptive`) still had every Worker of a dispatch namespace as `__unknown__`, 95 minutes after it was made.
+**Releases.** `src/projects/releases.ts` writes a line each time visitors get another build, with who put it online and which files are different. These lines have their own numbers, one after the other, and `pakshi rollback 12` means them. The platform's numbers also count previews, secrets and new versions of the Runtime, so nobody sees them.
+
+**What an administrator does.** They open every site as a lead of its team does, and they alone have the pages "Installation" and "Who did what". A site that the platform itself failed at is first in the list, with the reason. So is one whose record and Cloudflare say different things, which a job looks for each night. Only such a site has the buttons that mend it, on its own page. Studio of the Cloud site is for its emails and jobs, and nobody can edit a project there. How much each project is used isn't there: on 25 December 2026, Cloudflare's GraphQL counts (`workersInvocationsAdaptive`) still had every Worker of a dispatch namespace as `__unknown__`, 95 minutes after it was made.
 
 ## The engine
 
@@ -123,7 +128,7 @@ Every method gives one of these, except `publishRuntime`, which gives nothing. A
 | `later`   | Ask for the same again in a minute, and count how often.          |
 | `refused` | Show `reason` to whoever asked. Nothing has changed for visitors. |
 
-One `later` means nothing, but `later` has no end: a project whose Runtime never answers gets it each time. Tell the operator after about ten minutes of it, with the last `reason`.
+One `later` means nothing, but `later` has no end: a project whose Runtime never answers gets it each time. Tell an administrator after about ten minutes of it, with the last `reason`.
 
 Everything that changes a project's scripts or domains holds the project while it works, and any other change gets `later`. So nobody who calls has to put a deployment, a secret and a domain in order. The one that holds it renews a small file in the bucket every 15 seconds. If its process dies, the next one goes on after a minute.
 
@@ -157,7 +162,7 @@ Any run can stop anywhere and start again, so one step of a `site.workflow` can 
 ### Uploads
 
 ```ts
-const offer = await cloud.offerBuild(project, manifest);
+const offer = await cloud.offerBuild(project, manifest, needed);
 ```
 
 1. The CLI makes the manifest and the files with `packBuild(await readBuild(folder))` from `@repo/deploy`.
@@ -165,7 +170,7 @@ const offer = await cloud.offerBuild(project, manifest);
 3. The CLI sends each missing file with `PUT`. The hash and the size are signed into the address. `converge` also checks the hash of each file that it reads, and refuses the build if one is wrong.
 4. The CLI offers the build again. When nothing is missing, `build` can be wanted. The Cloud site then writes the build into its records, and `deploy` takes only what it finds there.
 
-A build has at most 1,000 files, 10 MB in one file, 20 MB of code and 500 MB together. A project keeps the live build, that of its preview and the ten that were offered last, as long as they have less than 2 GB. `offerBuild` deletes the others, and `converge` refuses a build that is gone.
+A build has at most 1,000 files, 10 MB in one file, 20 MB of code and 500 MB together. A project keeps the live build, that of its preview and those in `needed`, which are the last ten releases and what waits to go online. Of all others, such as earlier previews, the last nine stay. Together they have less than 2 GB, and what is first in `needed` stays first. `offerBuild` deletes the others, and `converge` refuses a build that is gone.
 
 ### Previews
 
@@ -331,7 +336,7 @@ Several installations can share an account, and each can have a project with the
 
 ## Put the Cloud site online
 
-It is a site like any other, in its operator's own account. Its secrets have what it needs to reach the projects, which can be in another account.
+It is a site like any other, in the organization's own account. Its secrets have what it needs to reach the projects, which can be in another account.
 
 1. Write the name of the organization, its domains and the address of its emails into `cloud/site/src/organization.ts`, and `cloud/site/pakshi.json` with the account and the name, as [the guide for deploying](../docs/deploy.mdx) says. In the account of the projects, its name can't start with `CLOUD_NAME`, or `reconcile` takes its data for that of a project.
 2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed. It prints a JavaScript object, so write it as JSON on one line. In Cloudflare's dashboard, the token needs these permissions for the account of the projects, each to edit: Workers Scripts, Workers R2 Storage, Workers KV Storage, Vectorize and Artifacts. If customers can bring their own domains, it also needs SSL and Certificates for the zone of `SITES_DOMAIN`. Give it nothing else. It can delete every project, so keep it only in this secret.
@@ -348,14 +353,14 @@ It is a site like any other, in its operator's own account. Its secrets have wha
 
 ## Give the projects a new version of Pakshi
 
-1. Run `publish-runtime` again. A minute later, the version is in Studio under "Versions of the Runtime". No project has it yet.
-2. Press "Try it on a project" for some projects. Each says under "Live version of the Runtime" that it worked, or under "Why it didn't work" why it kept the one before. Until step 3, it keeps the version that it tries.
-3. Press "Give it to all projects". From then on, four projects at a time get it, and each new deployment brings it. That takes about 80 of Cloudflare's requests a minute, of the 240 that all projects share.
+1. Run `publish-runtime` again. A minute later, the version is on the page "Installation", under "Versions of Pakshi". No project has it yet.
+2. Press "Try it on a site…" for some sites. The page of each says under "Version of Pakshi" which one it has. If it didn't work, the site keeps the one before, and the version names it. Until step 3, it keeps the version that it tries.
+3. Press "Give it to all". From then on, four projects at a time get it, and each new deployment brings it. That takes about 80 of Cloudflare's requests a minute, of the 240 that all projects share.
 
-The page of the version says how many projects have it, how many wait, how many can't get it yet, and for which it didn't work.
+The version says how many projects have it, how many wait, how many can't get it yet, and for which it didn't work.
 
 - **A project can't take it.** Its live release was built with a version of `pakshi` that is too old for the Runtime, or something else about the project is in the way. That isn't a failure of the version. The project keeps what it has and says why. If a newer `pakshi` helps, its leads get one email, and not again with each version. The next deployment gives it another chance.
-- **It fails.** The project keeps the version before, and visitors notice nothing. The version is then on Studio's first page, with the last reason. It stops after three failures, and among more than 150 projects after 2 of 100. The other projects keep what they have, also when somebody deploys. Then publish a version that is mended, or press "Give it to all projects" again to go on with the others.
+- **It fails.** The project keeps the version before, and visitors notice nothing. The version is then marked as "Stopped". It stops after three failures, and among more than 150 projects after 2 of 100. The other projects keep what they have, also when somebody deploys. Then publish a version that is mended, or press "Give it to all" again to go on with the others.
 - **It has to wait.** If Cloudflare's own limit or another change is in the way, the project gets the version later.
 
 To go back, press "Go back to it" on an earlier version.
@@ -374,19 +379,19 @@ After a mistake in its records, use `npx pakshi rewind`, and go on with step 3 b
 
 1. Set the secrets of [Put the Cloud site online](#put-the-cloud-site-online) for the new name.
 2. Run `npx pakshi restore <folder>`, and move the domain.
-3. The site finds out by itself that its records are from before. That takes a minute. It then puts "Restores of Pakshi Cloud" on Studio's first page. "Compare with Cloudflare" works before that. Each project whose record says something else than Cloudflare is there too. Nothing happens to those projects until you decide. A customer who deploys one reads that we look at it. Offers to another team end at once, because one can have been taken back or accepted since.
-4. Open "Compare with Cloudflare" under "Reports". It changes nothing, and lists the differences:
+3. The site finds out by itself that its records are from before. That takes a minute. The page "Installation" then begins with "This website was brought back from a backup". "Compare now" works before that. Each project whose record says something else than Cloudflare is there too, under "Sites that need you". Nothing happens to those projects until you decide. A customer who deploys one reads that we look at it. Offers to another team end at once, because one can have been taken back or accepted since.
+4. Press "Compare now" on that page, under "Records and Cloudflare". It changes nothing, and lists the differences:
 
-| It says                        | What happened, and what to do                                                                                                                                                                                                                                                                                                                                   |
-| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| No project has it              | Somebody made the project after the backup, or it is left from one that was deleted. Visitors still get its site, but nobody can manage it. Its people will ask why they don't see it. Then press "Take a project from Cloudflare" on their team, with the name and the ID from the list. It brings the source of the live release along, and ends its preview. |
-| Its record has another preview | Somebody made or ended a preview after the backup. It ends by itself within some minutes, because nobody could end it, and whoever has its link reads the live data. The project's people can make another one.                                                                                                                                                 |
-| Its record says something else | Somebody deployed after the backup, or the project was suspended, deleted or brought back since.                                                                                                                                                                                                                                                                |
-| Missing in Cloudflare          | The project was deleted for good after the backup, or parts of it are gone. "Make Cloudflare as the record says" makes the parts again, without their data. The name of a deleted project is used up, so its people delete the project once more.                                                                                                               |
+| It says                               | What happened, and what to do                                                                                                                                                                                                                                                                           |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Nobody has this site here             | Somebody made the project after the backup, or it is left from one that was deleted. Visitors still get its site, but nobody can manage it. Its people will ask why they don't see it. Then press "Give it to a team…" beside it. It brings the source of the live release along, and ends its preview. |
+| Another preview than the record knows | Somebody made or ended a preview after the backup. It ends by itself within some minutes, because nobody could end it, and whoever has its link reads the live data. The project's people can make another one.                                                                                         |
+| The record says something else        | Somebody deployed after the backup, or the project was taken offline, deleted or brought back since.                                                                                                                                                                                                    |
+| Missing in Cloudflare                 | The project was deleted for good after the backup, or parts of it are gone. "Make it as recorded" on its page makes the parts again, without their data. The name of a deleted project is used up, so its people delete the project once more.                                                          |
 
-5. On the restore, press "Write down what visitors get, for all projects". Each record then says what Cloudflare has, also a suspension or a deletion. It also finds the source of the live release, if that is the last one that was saved. The source of the other releases since the backup is still in the repository, where each commit names its build. Before that, look at the projects that should be something else, and press "Make Cloudflare as the record says" on those. A site that was offline then comes back with the release that its record knows, so its people may have to deploy again.
-6. If you had given another version of the Runtime to all projects since the backup, press "Give it to all projects" on it again. Otherwise the next deployment of a project brings an earlier one back.
-7. On the restore, press "Tell the leads". Every lead and administrator gets an email with the time of the backup.
+5. Press "Write down what visitors get, for all". Each record then says what Cloudflare has, also that a site is offline or deleted. It also finds the source of the live release, if that is the last one that was saved. The source of the other releases since the backup is still in the repository, where each commit names its build. Before that, look at the projects that should be something else, and press "Make it as recorded" on their pages. A site that was offline then comes back with the release that its record knows, so its people may have to deploy again.
+6. If you had given another version of the Runtime to all projects since the backup, press "Give it to all" on it again. Otherwise the next deployment of a project brings an earlier one back.
+7. Press "Tell the leads". Every lead and administrator gets an email with the time of the backup.
 
 They have to look, because these things from before the backup are back, and nobody else can know which of them are wrong:
 

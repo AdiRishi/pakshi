@@ -1,10 +1,22 @@
 import { siteFormat } from "@repo/definition";
 import { expect, it, onTestFinished, vi } from "vitest";
 
+import { giveRuntime, tryRuntime } from "../src/installation/upgrades";
 import { openPlatform } from "../src/platform";
-import { type Invited, invite, local, openRuntime, publish } from "./cloud";
+import { type Invited, invite, local, openInstallation, openRuntime, publish } from "./cloud";
 
-it("gives a new Runtime to a project to try, and to all once the operator says so", async () => {
+const { visitor: ada, by } = await openInstallation();
+/** What an administrator presses. */
+const tryOn = async (id: string, { params }: Invited) => {
+  const actor = await by();
+  await ada.run(() => tryRuntime(actor, id, params.project));
+};
+const give = async (id: string) => {
+  const actor = await by();
+  await ada.run(() => giveRuntime(actor, id));
+};
+
+it("gives a new Runtime to a project to try, and to all once an administrator says so", async () => {
   const [noor, milo] = [await invite("noor"), await invite("milo")];
   await noor.deploy("one");
   await milo.deploy("one");
@@ -17,7 +29,7 @@ it("gives a new Runtime to a project to try, and to all once the operator says s
   expect((await noor.record())?.liveRuntime).toBe(first);
 
   const { id } = await openRuntime(noor, "2.0.0-good");
-  await local.press("runtimes", "try", id, { projectId: noor.projectId });
+  await tryOn(id, noor);
   expect((await noor.record())?.liveRuntime).toBe("2.0.0-good");
   await local.advance("2 minutes");
   expect((await noor.record())?.liveRuntime).toBe("2.0.0-good");
@@ -27,7 +39,7 @@ it("gives a new Runtime to a project to try, and to all once the operator says s
   await noor.deploy("one");
   expect((await noor.record())?.liveRuntime).toBe("2.0.0-good");
 
-  await local.press("runtimes", "release", id);
+  await give(id);
   await local.advance("2 minutes");
   expect((await milo.record())?.liveRuntime).toBe("2.0.0-good");
   expect(await milo.page()).toBe("one");
@@ -57,7 +69,7 @@ it("leaves a project as it was if a Runtime doesn't work, and stops after some f
   });
   await local.advance("2 minutes");
   const { id } = await openRuntime(luca, "3.0.0-bad");
-  await local.press("runtimes", "release", id);
+  await give(id);
   await local.advance("5 minutes");
 
   const records = await Promise.all(people.map(({ record }) => record()));
@@ -85,8 +97,8 @@ it("gives no new Runtime to a project that is offline, and to it once it comes b
   const before = (await greta.record())?.liveRuntime;
   await publish(greta, "4.0.0-good");
   await local.advance("1 minute");
-  await local.press("projects", "suspend", greta.projectId);
-  await local.press("runtimes", "release", (await openRuntime(greta, "4.0.0-good")).id);
+  await greta.takeOffline();
+  await give((await openRuntime(greta, "4.0.0-good")).id);
   await local.advance("3 minutes");
   expect(await greta.record()).toMatchObject({
     run: null,
@@ -95,7 +107,7 @@ it("gives no new Runtime to a project that is offline, and to it once it comes b
   });
   expect(await greta.page()).toBeNull();
 
-  await local.press("projects", "bring-back", greta.projectId);
+  await greta.bringBack();
   await local.advance("3 minutes");
   expect((await greta.record())?.liveRuntime).toBe("4.0.0-good");
   expect(await greta.page()).toBe("one");
@@ -114,10 +126,8 @@ it("skips projects whose release is too old for a version, and tells their leads
     });
     await local.advance("1 minute");
     const { id } = await openRuntime(edith, version);
-    expect(await local.press("runtimes", "try", id, { projectId: edith.projectId })).toContain(
-      "too old",
-    );
-    await local.press("runtimes", "release", id);
+    await expect(tryOn(id, edith)).rejects.toThrow("too old");
+    await give(id);
     await local.advance("3 minutes");
     expect(await openRuntime(edith, version)).toMatchObject({ stopped: false, problem: null });
     expect(await edith.record()).toMatchObject({ liveRuntime: before, skippedRuntime: version });

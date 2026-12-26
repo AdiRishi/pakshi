@@ -38,7 +38,7 @@ it("stores the Runtime that it brings along, once somebody asks which there are"
 });
 
 it("takes the files of a build that was offered, and nothing else", async () => {
-  const offer = await engine.offerBuild(walks, build);
+  const offer = await engine.offerBuild(walks, build, []);
   if (offer.status !== "done") throw new Error(offer.reason);
   expect(offer.missing).toEqual([{ hash, size: code.byteLength }]);
   const upload = (bytes: Uint8Array, of = hash) =>
@@ -48,9 +48,9 @@ it("takes the files of a build that was offered, and nothing else", async () => 
   expect(await upload(other)).toMatchObject({ status: "later" });
   expect(await upload(new Uint8Array(5))).toMatchObject({ status: "later" });
   expect(await upload(code, "0".repeat(64))).toMatchObject({ status: "refused" });
-  expect(await engine.offerBuild(walks, build)).toEqual(offer);
+  expect(await engine.offerBuild(walks, build, [])).toEqual(offer);
   expect(await upload(code)).toEqual({ status: "done" });
-  expect(await engine.offerBuild(walks, build)).toEqual({ ...offer, missing: [] });
+  expect(await engine.offerBuild(walks, build, [])).toEqual({ ...offer, missing: [] });
 });
 
 it("asks whoever wants a deployment what is wanted, although that is another Worker", async () => {
@@ -66,6 +66,6 @@ it("asks whoever wants a deployment what is wanted, although that is another Wor
 
 it("refuses a build that names a Worker to be bound to", async () => {
   const bound = { ...build, services: { OTHER: "somebody-elses-shop" } };
-  expect(await engine.offerBuild(walks, bound)).toMatchObject({ status: "refused" });
+  expect(await engine.offerBuild(walks, bound, [])).toMatchObject({ status: "refused" });
   expect((await env.BUILDS.list()).objects).toEqual([]);
 });

@@ -1,0 +1,262 @@
+import { isAllowed } from "@repo/cloud-contract";
+import { action, field, go, query } from "pakshi";
+
+import { answerOf, orNotFound, orRefuse, refusals } from "../command/answers";
+import { listDeeds } from "../deeds/list";
+import { openProjectFor } from "../people/people";
+import { addressesOf } from "../platform";
+import { stateOf } from "../projects/list";
+import { endPreview, leftBehindByPreview, week } from "../projects/previews";
+import { linkForOwner, readState } from "../projects/projects";
+import { compareLeft, findKept, listReleases } from "../projects/releases";
+import {
+  cancelOffer,
+  findOffer,
+  findOfferFor,
+  takeOver,
+  transferProject,
+} from "../projects/transfer";
+import {
+  bringBack,
+  cancelDeletion,
+  deleteProject,
+  deploy,
+  rewind,
+  rollBack,
+  takeOffline,
+} from "../projects/wanted";
+import { site } from "../site";
+
+const one = { name: field.text() };
+
+export const openSite = query({
+  signedIn: true,
+  input: one,
+  run: async ({ input, account }) => {
+    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    const isLead = isAllowed(project.role, "lead");
+    const [{ notices: _, ...status }, offer, team] = await Promise.all([
+      readState(project),
+      findOffer(project),
+      site.system.data.teams.get({ id: project.teamId }),
+    ]);
+    const deleter =
+      project.deletedBy === null ? null : await site.system.accounts.get({ id: project.deletedBy });
+    // A preview stays for a week, so its end says when somebody made it.
+    const newer =
+      status.live && status.preview && status.live.since.getTime() > +status.preview.until - week
+        ? await site.system.data.releases.get({
+            projectId: project.id,
+            number: status.live.release,
+          })
+        : null;
+    return {
+      ...status,
+      /** What visitors have got since the preview was made. */
+      newerThanPreview: newer && { release: newer.number, by: newer.by },
+      stoppedDomain: project.stoppedDomain,
+      /** Cloudflare gives some visitors the release before for a while. */
+      isSpreading:
+        status.live !== null &&
+        status.live.release > 1 &&
+        site.now().getTime() - status.live.since.getTime() < 60_000,
+      /** The address that every site has, also with a domain of its own. */
+      ownAddress: addressesOf(project.name).address,
+      state: stateOf(project),
+      isLead,
+      isAdministrator: project.role === "administrator",
+      team: { id: project.teamId, name: team?.name ?? "" },
+      needsOwner: project.needsOwner,
+      offeredTo: offer?.to.name ?? null,
+      deletedBy: deleter?.email ?? null,
+      trouble: project.trouble,
+      runtime: project.liveRuntime,
+    };
+  },
+});
+
+export const readReleases = query({
+  signedIn: true,
+  input: { ...one, cursor: field.text({ optional: true }) },
+  run: async ({ input, account }) => {
+    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    const [found, isKept] = await Promise.all([
+      listReleases(project.id, input.cursor),
+      findKept(project),
+    ]);
+    const { items, nextCursor } = (await compareLeft(project, found.items))
+      ? await listReleases(project.id, input.cursor)
+      : found;
+    return {
+      items: items.map(({ id, number, at, by, deployKey, backTo, changed, files, ...release }) => ({
+        id,
+        number,
+        at,
+        by,
+        deployKey,
+        backTo,
+        changed,
+        files: (files ?? []).map(({ path, change }) => ({ path, change })),
+        noStory: release.noStory,
+        canComeBack: !release.isLive && isKept(release.build),
+      })),
+      nextCursor,
+    };
+  },
+});
+
+/** Who did what with it. */
+export const readSiteDeeds = query({
+  signedIn: true,
+  input: { ...one, cursor: field.text({ optional: true }) },
+  run: async ({ input, account }) => {
+    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    return listDeeds({ project: project.id }, input.cursor);
+  },
+});
+
+export const goBack = action({
+  signedIn: true,
+  input: { ...one, release: field.number() },
+  refusals,
+  run: ({ input, account, refuse }) =>
+    orRefuse(refuse, async () => {
+      await rollBack(await openProjectFor(account, input.name, "developer"), input.release);
+    }),
+});
+
+export const stopPreview = action({
+  signedIn: true,
+  input: one,
+  refusals,
+  run: ({ input, account, refuse }) =>
+    orRefuse(refuse, async () =>
+      endPreview(await openProjectFor(account, input.name, "developer")),
+    ),
+});
+
+/** What putting a preview online would leave behind. It is asked right before somebody decides. */
+export const planPreview = query({
+  signedIn: true,
+  input: { ...one, build: field.text() },
+  run: async ({ input, account }) => {
+    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    return answerOf(() => leftBehindByPreview(project, input.build));
+  },
+});
+
+/** Deploys the build that the page showed, whatever the preview has by now. */
+export const publishPreview = action({
+  signedIn: true,
+  input: { ...one, build: field.text() },
+  refusals,
+  run: ({ input: { name, build }, account, refuse }) =>
+    orRefuse(refuse, async () =>
+      deploy(await openProjectFor(account, name, "developer"), { build }),
+    ),
+});
+
+/** A link with which somebody becomes an owner in Studio. Without an address, it is for this person. */
+export const openOwnerLink = action({
+  signedIn: true,
+  input: { ...one, email: field.text({ format: "email", optional: true }) },
+  refusals,
+  run: ({ input: { name, email }, account, refuse }) =>
+    orRefuse(refuse, async () =>
+      linkForOwner(await openProjectFor(account, name, "lead"), email ?? account.email),
+    ),
+});
+
+/** Gives the site to another team at once, or asks its leads. */
+export const moveToTeam = action({
+  signedIn: true,
+  input: { ...one, team: field.text() },
+  refusals,
+  run: ({ input: { name, team }, account, refuse }) =>
+    orRefuse(refuse, async () =>
+      transferProject(await openProjectFor(account, name, "lead"), team),
+    ),
+});
+
+export const keepInTeam = action({
+  signedIn: true,
+  input: one,
+  refusals,
+  run: ({ input, account, refuse }) =>
+    orRefuse(refuse, async () => cancelOffer(await openProjectFor(account, input.name, "lead"))),
+});
+
+/** What a lead reads before their team takes a site over, or `null` for everybody else. */
+export const openOffer = query({
+  signedIn: true,
+  input: one,
+  run: async ({ input: { name }, account }) => {
+    const found = await findOfferFor(account.id, name);
+    if (!found) return null;
+    const { offer, project } = found;
+    const { live, address } = await readState(project);
+    return {
+      by: offer.by.actor.email,
+      team: { id: offer.to.id, name: offer.to.name },
+      isOnline: live !== null,
+      host: new URL(address).host,
+    };
+  },
+});
+
+export const takeSite = action({
+  signedIn: true,
+  input: { ...one, team: field.text() },
+  refusals,
+  run: async ({ input: { name, team }, account, refuse }) => {
+    await orRefuse(refuse, () => takeOver(account.id, name, team));
+    return go(`/sites/${name}`);
+  },
+});
+
+export const takeSiteOffline = action({
+  signedIn: true,
+  input: { ...one, why: field.text({ optional: true, maxLength: 500 }) },
+  refusals,
+  run: ({ input: { name, why }, account, refuse }) =>
+    orRefuse(refuse, async () =>
+      takeOffline(await openProjectFor(account, name, "lead"), why ?? ""),
+    ),
+});
+
+export const putSiteOnline = action({
+  signedIn: true,
+  input: one,
+  refusals,
+  run: ({ input, account, refuse }) =>
+    orRefuse(refuse, async () => bringBack(await openProjectFor(account, input.name, "lead"))),
+});
+
+export const startDeletion = action({
+  signedIn: true,
+  input: one,
+  refusals,
+  run: async ({ input: { name }, account, refuse }) => {
+    await orRefuse(refuse, async () => deleteProject(await openProjectFor(account, name, "lead")));
+    return go(`/sites/${name}`);
+  },
+});
+
+export const undoDeletion = action({
+  signedIn: true,
+  input: one,
+  refusals,
+  run: ({ input, account, refuse }) =>
+    orRefuse(refuse, async () => cancelDeletion(await openProjectFor(account, input.name, "lead"))),
+});
+
+/** Takes all records of the site back to a time of the last 30 days. */
+export const rewindSite = action({
+  signedIn: true,
+  input: { ...one, to: field.datetime() },
+  refusals,
+  run: ({ input: { name, to }, account, refuse }) =>
+    orRefuse(refuse, async () =>
+      rewind(await openProjectFor(account, name, "lead"), { id: crypto.randomUUID(), to }),
+    ),
+});

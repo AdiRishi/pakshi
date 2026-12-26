@@ -45,6 +45,12 @@ export const writeBuild = Effect.fn("writeBuild")(function* (
   return build;
 });
 
+/** The builds that a project has. */
+export const listBuilds = Effect.fn("listBuilds")(function* (project: Project) {
+  const found = yield* listObjects(buildsFolder(project));
+  return { builds: found.map(({ key }) => key.replace(/\.json$/u, "")) };
+});
+
 /** The size of each file that a project has, by its hash. */
 export const listFiles = (project: Project) =>
   Effect.map(
