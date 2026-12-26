@@ -25,6 +25,8 @@ export class Limits extends Context.Service<
      * pass.
      */
     readonly take: (limits: readonly Limit[]) => Effect.Effect<boolean, SqlError>;
+    /** Whether one more would be too many, without counting it. */
+    readonly areUsedUp: (limits: readonly Limit[]) => Effect.Effect<boolean, SqlError>;
     /** Takes one off each count again, where only what fails should count. */
     readonly giveBack: (limits: readonly Limit[]) => Effect.Effect<void, SqlError>;
   }
@@ -57,6 +59,15 @@ export class Limits extends Context.Service<
               const [row] = counted[index] ?? [];
               return row !== undefined && row.count <= most;
             });
+          }),
+          areUsedUp: Effect.fn("Limits.areUsedUp")(function* (limits) {
+            const now = yield* Clock.currentTimeMillis;
+            const keys = yield* keysOf(limits);
+            const most = JSON.stringify(limits.map((limit, place) => [keys[place], limit.most]));
+            const full = yield* sql`SELECT 1 FROM json_each(${most}) AS allowed
+              JOIN pakshi_limits AS taken ON taken.key = allowed.value ->> 0
+              WHERE taken.until > ${now} AND taken.count >= allowed.value ->> 1 LIMIT 1`;
+            return full.length > 0;
           }),
           giveBack: Effect.fn("Limits.giveBack")(function* (limits) {
             yield* sql`UPDATE pakshi_limits SET count = count - 1

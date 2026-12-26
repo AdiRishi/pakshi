@@ -10,7 +10,6 @@ import {
   readerFor,
   staffRefusal,
 } from "@repo/module/runtime";
-import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -25,7 +24,7 @@ import { colleagueEmail } from "../emails.ts";
 import { cleanName } from "../own/name.ts";
 import { invitationLasts, linkIsOver, linkTo } from "../sign-in/links.ts";
 import { findMember } from "../sign-in/new-password.ts";
-import { checkNewPassword } from "../sign-in/password.ts";
+import { checkNewPassword, newHash } from "../sign-in/password.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { nameRole, readRoles } from "./roles.ts";
 import { checkRole, signedInStaff } from "./team.ts";
@@ -126,10 +125,9 @@ export const acceptInvitation = Effect.fnUntraced(function* (
   const { ask, language } = yield* Browser;
   const name = yield* cleanName(input.name);
   yield* checkNewPassword(input.password);
-  // Before the slow hash, so that a link that is over costs nothing.
   yield* openInvitation(input.token);
   const tokenHash = yield* hash(input.token);
-  const password = yield* Effect.promise(() => hashPassword(input.password));
+  const password = yield* newHash;
   const millis = yield* Clock.currentTimeMillis;
   const now = new Date(millis).toISOString();
   const id = crypto.randomUUID();

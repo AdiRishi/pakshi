@@ -10,7 +10,6 @@ import {
   staffRefusal,
   type Limit,
 } from "@repo/module/runtime";
-import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -22,7 +21,7 @@ import type { signIn, team } from "../contract/index.ts";
 import { passwordEmail } from "../emails.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { copiedPasswordLinkLasts, emailedPasswordLinkLasts, linkIsOver, linkTo } from "./links.ts";
-import { checkNewPassword, replacePassword } from "./password.ts";
+import { checkNewPassword, newHash, replacePassword } from "./password.ts";
 import { signInWithPassword } from "./sign-in.ts";
 
 /** Makes a link with which somebody chooses a new password. Earlier links go on working. */
@@ -121,10 +120,7 @@ export const setPassword = Effect.fnUntraced(function* ({
   const { sql, batch, guard } = yield* Database;
   yield* checkNewPassword(password);
   const { tokenHash, id, email } = yield* openLink(token);
-  const statements = yield* replacePassword(
-    id,
-    yield* Effect.promise(() => hashPassword(password)),
-  );
+  const statements = yield* replacePassword(id, yield* newHash);
   yield* batch([
     // First, because the statements delete the link.
     guard(

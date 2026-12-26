@@ -2,6 +2,7 @@ import { StaffRefusal } from "@repo/staff-client";
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
+import { rows } from "../support/database.ts";
 import { openAsOwner, openSite, openStudio, siteOf, studioAddress } from "../support/studio.ts";
 
 it("lets the first owner in with a link from the command line", async () => {
@@ -12,6 +13,26 @@ it("lets the first owner in with a link from the command line", async () => {
   await expect(
     studio.call("staff.invite", { email: "olga@site.example", role: "editor" }),
   ).rejects.toThrow(StaffRefusal);
+});
+
+it("lets nobody in who has the stored hash of a password, and not the password", async () => {
+  await openSite(siteOf({}));
+  await openAsOwner("Olga");
+  const [found] = await rows("SELECT password FROM staff_accounts");
+  const [salt, key] = String(found?.["password"]).split(":");
+  const response = await openStudio().send("/staff/sign-in", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Pakshi-Made-Keys": JSON.stringify([{ salt, key }]),
+    },
+    body: JSON.stringify({
+      call: "sign_in.start",
+      input: { email: "olga@site.example", password: "a guess that is wrong" },
+    }),
+  });
+  expect(response.headers.getSetCookie()).toEqual([]);
+  expect(await response.text()).not.toContain('"answer"');
 });
 
 it("keeps Studio's requests and the site's apart", async () => {

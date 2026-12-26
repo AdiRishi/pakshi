@@ -12,6 +12,7 @@ import {
   type Auth,
   type AuthOptions,
 } from "../sign-in/better-auth.ts";
+import { readMadeKeys } from "../sign-in/made-keys.ts";
 
 /** Better Auth said no, for a reason that the person can do something about. */
 export class AuthRefused extends Schema.TaggedError<AuthRefused, { readonly brand: unique symbol }>(
@@ -41,6 +42,8 @@ export class Browser extends Context.Service<
     readonly address: string | null;
     /** The one that Studio is shown in. */
     readonly language: TextLanguage;
+    /** Of the passwords in this request, in the order in which they were wanted. */
+    readonly madeKeys: AuthOptions["madeKeys"];
     /** Asks Better Auth for this browser, and passes on the cookies that it answers with. */
     readonly ask: <Response>(
       question: (api: Auth["api"], headers: Headers) => Promise<AuthAnswer<Response>>,
@@ -52,8 +55,11 @@ export class Browser extends Context.Service<
   }
 >()("@repo/staff/Browser") {}
 
-const open = (request: Request, options: Omit<AuthOptions, "origin">): Browser["Service"] => {
+type Options = Omit<AuthOptions, "origin" | "madeKeys">;
+
+const open = (request: Request, options: Options): Browser["Service"] => {
   const { origin } = new URL(request.url);
+  const madeKeys = readMadeKeys(request);
   // Opened with the first question, and then somebody waits for it. If a request ended before Better
   // Auth had loaded its parts, every later request would wait for them for ever.
   let auth: Auth | undefined;
@@ -62,12 +68,13 @@ const open = (request: Request, options: Omit<AuthOptions, "origin">): Browser["
   const fullName = (name: string) => `${cookiePrefix(origin)}.${name}`;
   return {
     origin,
+    madeKeys,
     address: request.headers.get("CF-Connecting-IP"),
     language: request.headers.get("Pakshi-Language") === "fr" ? "fr" : "en",
     ask: Effect.fnUntraced(function* (question) {
       const { response, headers } = yield* Effect.tryPromise({
         try: () => {
-          auth ??= openAuth({ ...options, origin });
+          auth ??= openAuth({ ...options, origin, madeKeys });
           return question(auth.api, new Headers({ Cookie: cookies }));
         },
         catch: (error) =>
@@ -97,6 +104,6 @@ export class Browsers extends Context.Service<
   Browsers,
   { readonly open: (request: Request) => Browser["Service"] }
 >()("@repo/staff/Browsers") {
-  static readonly layer = (options: Omit<AuthOptions, "origin">) =>
+  static readonly layer = (options: Options) =>
     Layer.succeed(Browsers, { open: (request) => open(request, options) });
 }

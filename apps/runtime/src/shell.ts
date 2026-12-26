@@ -11,10 +11,13 @@ import {
   deadQueueEnding,
   deployPath,
   siteObjectName,
+  staffCallPath,
+  staffSignInPath,
   versionHeaderName,
 } from "@repo/definition/hosting";
 import { type JobDelivery, type JobOutcome } from "@repo/definition/wire";
 import { withStoredBody } from "@repo/files/runtime";
+import { madeKeysHeader, withMadeKeys } from "@repo/staff/runtime";
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 
 import { againHeader, doorHeader, type Door } from "./door.ts";
@@ -37,8 +40,8 @@ import { studioAssets, studioFile } from "./studio-files.ts";
  * newest version in the script, and an older Runtime runs inside it until a deployment has
  * switched. So nothing here may go away or change its meaning, and a new member has to be
  * optional for a Runtime that doesn't know it. The same holds for the header that says the door,
- * for the addresses `/job` and `/clock` that the Worker asks, for the header that names a stored
- * file, and for the one that says that a question comes a second time.
+ * for the addresses `/job` and `/clock` that the Worker asks, and for the headers that name a stored
+ * file, that say that a question comes a second time, and that ask for the keys of passwords.
  */
 export interface Host<Bound> {
   /** The object's database. */
@@ -115,10 +118,19 @@ const isCall = ({ method, url, headers }: Request, { door }: Door) =>
   new URL(url).pathname === "/call" &&
   headers.get("Content-Type") === "application/json";
 
+/** What staff ask, which can have a password in it. An upload comes as a form, and goes through as it is. */
+const mayHavePassword = ({ method, url, headers }: Request, { door }: Door) =>
+  door === undefined &&
+  method === "POST" &&
+  [staffSignInPath, staffCallPath].includes(new URL(url).pathname) &&
+  !headers.get("Content-Type")?.startsWith("multipart/form-data");
+
 interface Sending {
   /** The text of a call, which can be sent more than once. */
   readonly body?: string;
   readonly isAgain?: boolean;
+  /** What the Worker made of the passwords in it. */
+  readonly madeKeys?: string | null;
 }
 
 export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
@@ -132,11 +144,13 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
    * that somebody may have it.
    */
   class Entrance extends WorkerEntrypoint<Bound, Door> {
-    #send(request: Request, door: Door, { body, isAgain }: Sending = {}) {
+    #send(request: Request, door: Door, { body, isAgain, madeKeys }: Sending = {}) {
       const headers = new Headers(request.headers);
       headers.set(doorHeader, JSON.stringify(door));
       if (isAgain) headers.set(againHeader, "1");
       else headers.delete(againHeader);
+      if (madeKeys) headers.set(madeKeysHeader, madeKeys);
+      else headers.delete(madeKeysHeader);
       const { OBJECT, LOCATION_HINT: locationHint } = this.env;
       return OBJECT.get(OBJECT.idFromName(siteObjectName), {
         ...(locationHint && { locationHint }),
@@ -145,9 +159,14 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
 
     /**
      * Asks the site's object, and asks again if it started again in the middle. That is safe for a
-     * page or a file. A call that comes again is refused by the Runtime if it changes something.
+     * page or a file. A call that comes again is refused by the Runtime if it changes something. What
+     * staff send comes again only with the keys that the object asked for, before it did anything.
      */
     async #ask(request: Request, door: Door) {
+      if (mayHavePassword(request, door)) {
+        const body = await request.text();
+        return withMadeKeys((madeKeys) => this.#send(request, door, { body, madeKeys }));
+      }
       const isLook = request.method === "GET" || request.method === "HEAD";
       if (!isLook && !isCall(request, door)) return this.#send(request, door);
       const sending = isLook ? {} : { body: await request.text() };

@@ -27,6 +27,7 @@ import {
   staffReader,
   staffRefusal,
 } from "@repo/module/runtime";
+import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -39,6 +40,8 @@ import { ownOperations, signInOperations, viewOperations } from "./calls.ts";
 import { doMany } from "./many/many.ts";
 import { hadCode, rememberCode } from "./many/work.ts";
 import { checkCode } from "./sign-in/codes.ts";
+import { askForKeys, type WantedKey } from "./sign-in/made-keys.ts";
+import { keysForMember, keysForSignIn } from "./sign-in/wanted-keys.ts";
 import { Member, readMember, staffOf } from "./team/member.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { Doors } from "./views/doors.ts";
@@ -79,8 +82,19 @@ const refusedAnswer = (refusal: Refusal): Answer => ({
   refused: Schema.encodeSync(Refusal)(refusal),
 });
 
+/** The Worker in front has work to do first, and then the same request comes again. */
+class KeysWanted extends Data.TaggedError("KeysWanted")<{
+  readonly wanted: readonly WantedKey[];
+}> {}
+
+/** Goes on once the Worker in front has made the keys of the passwords in a request. */
+const awaitKeys = Effect.fnUntraced(function* (wanted: readonly WantedKey[]) {
+  if (wanted.length > 0 && !(yield* Browser).madeKeys.length)
+    return yield* new KeysWanted({ wanted });
+});
+
 /** Does something for the browser that sends this request, if one of Studio's pages asked. */
-const forBrowser = <E, R>(work: Effect.Effect<Answer, E | Refusal, R>) =>
+const forBrowser = <E, R>(work: Effect.Effect<Answer, E | Refusal | KeysWanted, R>) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest).pipe(
       Effect.orDie,
@@ -92,8 +106,13 @@ const forBrowser = <E, R>(work: Effect.Effect<Answer, E | Refusal, R>) =>
     }
     const answer = yield* work.pipe(
       Effect.catchIf(Schema.is(Refusal), (refusal) => Effect.succeed(refusedAnswer(refusal))),
+      Effect.catchIf(
+        (error) => error instanceof KeysWanted,
+        (wanted) => Effect.succeed(wanted),
+      ),
       Effect.provideService(Browser, browser),
     );
+    if (answer instanceof KeysWanted) return HttpServerResponse.raw(askForKeys(answer.wanted));
     const reader = yield* readerFor(browser.language);
     const inTheirs = "refused" in answer ? { refused: forReader(answer.refused, reader) } : answer;
     return answerJson(inTheirs, 200, browser.newCookies());
@@ -103,7 +122,11 @@ const forBrowser = <E, R>(work: Effect.Effect<Answer, E | Refusal, R>) =>
 export const answerSignIn = (() => {
   const { answer } = dispatcherOf([], signInOperations);
   return forBrowser(
-    Effect.flatMap(readMessage, ({ message }) => answer(message.call, message.input)),
+    Effect.gen(function* () {
+      const { call, input } = (yield* readMessage).message;
+      yield* awaitKeys(yield* onlyRefusals(keysForSignIn(call, input)));
+      return yield* answer(call, input);
+    }),
   );
 })();
 
@@ -274,6 +297,7 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
       // Before the message is read, so that a stranger can't make the Runtime hold large files.
       const member = yield* signedInMember;
       const { message, files } = yield* readMessage;
+      yield* awaitKeys(yield* keysForMember(member, message.call, message.input));
       return yield* run(message, files).pipe(Effect.provideService(Member, member));
     }),
   );
