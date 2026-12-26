@@ -34,6 +34,9 @@ export const en = {
   stopsOn: 'This takes the place of "{plan}", which stops on {day}.',
   stopsOthers:
     "You already pay for everything in this, with {plans}. If you go on, they stop at the end of what you've paid for.",
+  goesOn:
+    'You go on paying for "{plan}": {amount} {every} until all parts are paid. This opens all of it as well.',
+  goesOnSee: "Look at it, or stop it",
   besideAsk: "You also pay for {plans}. What should happen to it?",
   besideStop: "Stop it on {day}",
   besideKeep: "Keep both",

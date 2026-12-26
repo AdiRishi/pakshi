@@ -41,6 +41,9 @@ export const fr = translation<typeof en>()({
   stopsOn: "Ceci remplace « {plan} », qui s'arrête le {day}.",
   stopsOthers:
     "Vous payez déjà pour tout ce que ceci contient, avec {plans}. Si vous continuez, ils s'arrêtent à la fin de ce que vous avez payé.",
+  goesOn:
+    "Vous continuez à payer « {plan} » : {amount} {every}, jusqu'à la dernière part. Cet achat ouvre déjà tout cela.",
+  goesOnSee: "La voir ou l'arrêter",
   besideAsk: "Vous payez aussi pour {plans}. Que faut-il en faire ?",
   besideStop: "L'arrêter le {day}",
   besideKeep: "Garder les deux",

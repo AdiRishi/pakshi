@@ -1,7 +1,7 @@
 import { Access } from "@repo/access";
 import * as Effect from "effect/Effect";
 
-import { covers, opensOf } from "../rules/opens.ts";
+import { covers, opensOf, type Opens } from "../rules/opens.ts";
 import type { Sale } from "../rules/purchase.ts";
 import { Books } from "./books.ts";
 import type { Subscription } from "./rows.ts";
@@ -46,6 +46,16 @@ export const boughtInParts = Effect.fnUntraced(function* (accountId: string | nu
   if (accountId === null || !opens || !isBought || creates.length) return null;
   const plans = yield* plansInParts({ accountId });
   return plans.find((one) => covers(one.opens, opens)) ?? null;
+});
+
+/** What an account goes on paying in parts, although it gets all of that with something bigger. */
+export const partsWithin = Effect.fnUntraced(function* (
+  accountId: string | null,
+  opens: Opens | null,
+) {
+  if (accountId === null || !opens) return [];
+  const plans = yield* plansInParts({ accountId });
+  return plans.filter((one) => one.opens !== null && covers(opens, one.opens));
 });
 
 /** The payment that has paid for something with a name for a record, whole or as the last of its parts. */

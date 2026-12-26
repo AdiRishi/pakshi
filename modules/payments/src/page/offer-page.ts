@@ -138,7 +138,7 @@ const describeOffer = Effect.fnUntraced(function* (
 ) {
   const { say, money, date } = yield* writingFor(visit);
   const { currency, every, lines } = payment;
-  const { deal, credit, due, after, isAutomatic, isForAnother, stops, asksToStop } = offer;
+  const { deal, credit, due, after, isAutomatic, isForAnother, stops, asksToStop, goesOn } = offer;
   const price = credit > 0 && deal && !deal.waits ? due + credit : due;
   const first = deal?.waits ? say("dueOn", { day: date(deal.starts) }) : say("dueNow");
   return html`<dl class="sums">
@@ -191,5 +191,15 @@ const describeOffer = Effect.fnUntraced(function* (
                 ${stop.now ? say("stopsNow", { plan: stop.title }) : say("stopsOn", { plan: stop.title, day: date(stop.until) })}
               </p>`,
           )
-    }`;
+    }
+    ${yield* Effect.forEach(goesOn, (plan) =>
+      Effect.map(
+        manageUrl(plan),
+        (url) =>
+          html`<p>
+            ${say("goesOn", { plan: plan.title, amount: money(plan.price, plan.currency), every: say(plan.every) })}
+            <a href="${url}" target="_top">${say("goesOnSee")}</a>
+          </p>`,
+      ),
+    )}`;
 });

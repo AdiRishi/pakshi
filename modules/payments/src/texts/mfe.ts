@@ -41,6 +41,9 @@ export const mfe = translation<typeof en>()({
   stopsOn: 'Sa pe ranplas "{plan}", ki pou arete le {day}.',
   stopsOthers:
     "Ou deza pe peye pou tou seki ena ladan, avek {plans}. Si ou kontigne, zot pou arete kan fini letan ki ou finn peye.",
+  goesOn:
+    'Ou pou kontign pey "{plan}": {amount} {every}, ziska tou parti finn peye. Sa osi ouver tou sa.',
+  goesOnSee: "Get li, ouswa aret li",
   besideAsk: "Ou pe pey {plans} osi. Ki bizin fer avek li?",
   besideStop: "Aret li le {day}",
   besideKeep: "Gard toulede",

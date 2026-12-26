@@ -322,6 +322,22 @@ it("tells nobody else more than that something for a record is paid in parts alr
   expect(page.html).not.toContain("/pakshi/subscriptions/");
 });
 
+it("says before they pay for something bigger that the parts go on", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(course);
+  const [plan] = await asha.plans();
+  const opens = { videos: "all", workshops: "all" } as const;
+  const all = await asha.start({ title: "All courses", amount: 30_000, opens });
+  const page = await asha.get(all.url);
+  expect(page.text).toContain('You go on paying for "The course": £50.00 a month');
+  expect(page.html).toContain(plan?.manageUrl);
+  const gold = await asha.start({ title: "Gold", every: "year", amount: 30_000, opens });
+  expect((await asha.get(gold.url)).text).toContain('You go on paying for "The course"');
+  await asha.payAt(all.url);
+  expect(await site.has("asha", "workshops")).toBe(true);
+});
+
 it("shows nobody else the plan of somebody who pays in parts", async () => {
   const site = await openSite();
   const [asha, meera] = [browserOf(site, "asha"), browserOf(site, "meera")];
