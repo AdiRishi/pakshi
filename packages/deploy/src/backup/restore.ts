@@ -215,7 +215,10 @@ export const fillSite = Effect.fn("fillSite")(
         ? null
         : yield* Effect.scoped(loadDatabase(ask, backup, about.rules.without, progress));
     yield* uploadFiles(runtime, backup.at);
-    if ("accounts" in backup.about.migrations) {
+    if (
+      "accounts" in backup.about.migrations &&
+      (yield* ask([{ sql: "SELECT 1 FROM accounts LIMIT 1" }]))[0]?.length
+    ) {
       const ids = yield* erasedSince(backup.about);
       for (let i = 0; i < ids.length; i += 1000)
         yield* ask([

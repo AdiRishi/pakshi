@@ -1,4 +1,4 @@
-import { copyNight, nights } from "@repo/definition/hosting";
+import { copyNight, nights, erasedAccounts } from "@repo/definition/hosting";
 import { runInDurableObject } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { expect, it } from "vitest";
@@ -96,4 +96,10 @@ it("keeps a person erased when their old account is restored and the address is 
   await openSite(definition);
   const replacement = await owner.call("accounts.create", { person, invite: false });
   expect(replacement.id).not.toBe(id);
+});
+
+it("still reports erasures when only the source bucket survives", async () => {
+  const deployer = await openDeployer();
+  await env.FILES.put(erasedAccounts + "removed", "");
+  expect(await (await deployer.get("/deploy/backup/erased")).json()).toEqual(["removed"]);
 });

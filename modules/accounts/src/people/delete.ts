@@ -57,7 +57,10 @@ const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 export const erasedIds = Effect.gen(function* () {
   const { sql } = yield* Database;
   const bucket = yield* Bucket;
-  const ids = new Set((yield* readIds(sql`SELECT id FROM accounts_erased`)).map((row) => row.id));
+  // A lost database can leave only the bucket.
+  const [table] = yield* sql`SELECT 1 FROM sqlite_schema WHERE name='accounts_erased'`;
+  const local = table ? yield* readIds(sql`SELECT id FROM accounts_erased`) : [];
+  const ids = new Set(local.map((row) => row.id));
   let cursor: string | undefined;
   do {
     const page = yield* Effect.promise(() =>
