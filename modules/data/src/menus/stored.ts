@@ -1,8 +1,7 @@
 import type { MenuEntryDefinition, MenuLabel, MenuLinkDefinition } from "@repo/definition";
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { MenuEntry, type MenuLink } from "../contract/staff/menus.ts";
 
@@ -15,15 +14,14 @@ const Kept = Schema.Struct({
   changed_at: Schema.Int,
   changed_by: Schema.NullOr(Schema.String),
 });
+const readRows = rowsOf(Kept);
 
 /** What staff have changed, also in a menu that the site doesn't have any more. */
 export const readKeptMenus = Effect.gen(function* () {
   const { sql } = yield* Database;
-  return yield* SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Kept,
-    execute: () => sql`SELECT name, entries, revision, changed_at, changed_by FROM pakshi_menus`,
-  })().pipe(Effect.catchTag("SchemaError", Effect.die));
+  return yield* readRows(
+    sql`SELECT name, entries, revision, changed_at, changed_by FROM pakshi_menus`,
+  );
 });
 
 /** The menus of this release: as staff left them, or else as the definition has them. */

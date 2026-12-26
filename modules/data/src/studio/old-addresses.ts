@@ -9,6 +9,7 @@ import {
 import {
   Call,
   checkLimit,
+  checkRows,
   Database,
   mayDo,
   readPage,
@@ -59,68 +60,67 @@ const Changed = Schema.Struct({
   slug: Schema.String,
   since: Schema.Int,
 });
+const checkKept = checkRows(Kept);
+const checkChanged = checkRows(Changed);
 
 /** The page of a list, of rows that lead to something. */
-const readRows = Effect.fnUntraced(
-  function* (
-    { search, limit, cursor, total, show }: Asked,
-    theirs: readonly string[],
-    /** All that the site has, for whoever also sees what leads to something else. */
-    names: readonly string[] | null,
-  ) {
-    const page = { limit: yield* checkLimit(limit), cursor, total };
-    const words = search?.trim() ?? "";
-    const list = ["old_addresses", show, words, theirs];
-    const seen = JSON.stringify(theirs);
-    const gone = names && JSON.stringify(names);
-    const has = (column: string) => `(? = '' OR instr(lower(${column}), lower(?)))`;
-    if (show === "changed") {
-      const found = yield* readPage<object>({
-        ...page,
-        list,
-        columns: "a.collection, a.key, a.entry, a.language, a.slug, a.since",
-        from: "pakshi_addresses a",
-        where: {
-          text: `a.collection IN (SELECT value FROM json_each(?)) AND ${has("a.slug")}
+const readRows = Effect.fnUntraced(function* (
+  { search, limit, cursor, total, show }: Asked,
+  theirs: readonly string[],
+  /** All that the site has, for whoever also sees what leads to something else. */
+  names: readonly string[] | null,
+) {
+  const page = { limit: yield* checkLimit(limit), cursor, total };
+  const words = search?.trim() ?? "";
+  const list = ["old_addresses", show, words, theirs];
+  const seen = JSON.stringify(theirs);
+  const gone = names && JSON.stringify(names);
+  const has = (column: string) => `(? = '' OR instr(lower(${column}), lower(?)))`;
+  if (show === "changed") {
+    const found = yield* readPage({
+      ...page,
+      list,
+      columns: "a.collection, a.key, a.entry, a.language, a.slug, a.since",
+      from: "pakshi_addresses a",
+      where: {
+        text: `a.collection IN (SELECT value FROM json_each(?)) AND ${has("a.slug")}
           AND EXISTS (SELECT 1 FROM pakshi_addresses n WHERE n.collection = a.collection
             AND n.entry = a.entry AND n.key = a.key AND n.language = a.language
             AND n.since > a.since)`,
-          values: [seen, words, words],
+        values: [seen, words, words],
+      },
+      order: [
+        { value: "a.since", is: "number", direction: "desc" },
+        {
+          value: "json_array(a.collection, a.key, a.language, a.slug)",
+          is: "text",
+          direction: "asc",
         },
-        order: [
-          { value: "a.since", is: "number", direction: "desc" },
-          {
-            value: "json_array(a.collection, a.key, a.language, a.slug)",
-            is: "text",
-            direction: "asc",
-          },
-        ],
-      });
-      const rows = yield* Schema.decodeUnknownEffect(Schema.Array(Changed))(found.rows);
-      return { ...found, rows: rows.map((row) => ({ kind: "changed" as const, ...row })) };
-    }
-    const found = yield* readPage<object>({
-      ...page,
-      list,
-      columns: "o.path, o.collection, o.entry, o.language, o.goes_to, o.made_at, o.made_by",
-      from: "pakshi_old_paths o",
-      where: {
-        text: `o.is_staffs = ${Number(show === "staff")} AND NOT o.is_given_up
+      ],
+    });
+    const rows = yield* checkChanged(found.rows);
+    return { ...found, rows: rows.map((row) => ({ kind: "changed" as const, ...row })) };
+  }
+  const found = yield* readPage({
+    ...page,
+    list,
+    columns: "o.path, o.collection, o.entry, o.language, o.goes_to, o.made_at, o.made_by",
+    from: "pakshi_old_paths o",
+    where: {
+      text: `o.is_staffs = ${Number(show === "staff")} AND NOT o.is_given_up
         AND (o.collection IS NULL OR o.collection IN (SELECT value FROM json_each(?))
           OR (? IS NOT NULL AND o.collection NOT IN (SELECT value FROM json_each(?))))
         AND (${has("o.path")} OR ${has("coalesce(o.goes_to, '')")})`,
-        values: [seen, gone, gone, words, words, words, words],
-      },
-      order: [
-        { value: "o.made_at", is: "number", direction: "desc" },
-        { value: "o.path", is: "text", direction: "asc" },
-      ],
-    });
-    const rows = yield* Schema.decodeUnknownEffect(Schema.Array(Kept))(found.rows);
-    return { ...found, rows: rows.map((row) => ({ kind: "kept" as const, ...row })) };
-  },
-  Effect.catchTag("SchemaError", Effect.die),
-);
+      values: [seen, gone, gone, words, words, words, words],
+    },
+    order: [
+      { value: "o.made_at", is: "number", direction: "desc" },
+      { value: "o.path", is: "text", direction: "asc" },
+    ],
+  });
+  const rows = yield* checkKept(found.rows);
+  return { ...found, rows: rows.map((row) => ({ kind: "kept" as const, ...row })) };
+});
 
 export const listOldAddresses = Effect.fn("old_addresses.list")(function* (input: Asked) {
   const { names, theirs } = yield* contentFor("read");
