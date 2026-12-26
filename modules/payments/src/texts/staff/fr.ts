@@ -229,7 +229,7 @@ export const fr = translation<typeof en>()({
   "email.starts_laterWhen":
     "Quand quelqu'un achète un abonnement qui commence après celui qu'il a déjà.",
   "email.back": "Remboursement",
-  "email.backWhen": "Quand vous rendez de l'argent.",
+  "email.backWhen": "Quand vous remboursez un paiement.",
   "email.disputed": "La banque a repris l'argent",
   "email.disputedWhen": "Quand la banque d'un acheteur reprend un paiement.",
   "email.late": "Payé trop tard, tout est rendu",

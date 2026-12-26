@@ -115,9 +115,9 @@ it("takes one of two things back with its money, and cancels the rest", async ()
   await dialog.getByRole("button", { name: "One more: Rain coat, M" }).click();
   await expect(dialog.getByRole("button", { name: /^Take back/u })).toBeDisabled();
   answer();
-  await expect(dialog.getByRole("button", { name: /give back £36.00/u })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: /refund £36.00/u })).toBeEnabled();
   await dialog.getByRole("button", { name: "One less: Rain coat, M" }).click();
-  await dialog.getByRole("button", { name: "Take back and give back £18.00" }).click();
+  await dialog.getByRole("button", { name: "Take back and refund £18.00" }).click();
   await expect(
     page.getByText("took this back and asked for £18.00 to go back: Rain coat, S."),
   ).toBeVisible();
