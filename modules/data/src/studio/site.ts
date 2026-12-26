@@ -90,6 +90,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
           }
         : null,
     payments: has("payments.read") && payments !== undefined,
+    invoices: payments?.tax !== undefined,
     shop: shop && currency !== undefined ? { currency, deliverTo: shop.deliverTo } : null,
     menus: has("website.read")
       ? Object.entries(menus).map(([name, { label }]) => ({ name, label }))

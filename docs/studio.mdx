@@ -25,10 +25,10 @@ The menu shows the pages that the site has and that the role of a person include
 - **Answers of a form:** the same table, with one answer beside it. With [`staffQuestions`](./forms.mdx#rules-that-cost-people-time), its settings have the questions.
 - **Recordings and videos:** they play on the page of a record, and from the list if the field has [`types`](./files.mdx#show-them) such as `"audio/mpeg"`. So a teacher hears the homework of a week without opening a page for each.
 - **People:** everybody whom you know, also [somebody who only called](./accounts.mdx#people-without-an-account), adding and inviting people, changing their details, and giving access to something
-- **Payments:** finding what somebody paid, refunds of all or a part, open bills with their link, subscriptions, a file for the bookkeeper, and whether the payment provider works. A record and an account show what was paid for them.
+- **Payments:** finding what somebody paid, refunds of all or a part, open bills with their link, subscriptions, a file for the bookkeeper, and whether the payment provider works. On a site with a tax, also every invoice and credit note, with a download of many at once. A record and an account show what was paid for them.
 - **The shop:** packing and sending orders, returns, products with sizes and colours, counting the stock, delivery prices, discount codes, and what was sold in a week. [What staff do in Studio](./shop.mdx#what-staff-do-in-studio) has the details.
 - **Reports:** those that you write, with a download
-- **Settings:** whether people can pay, the prices of delivery, the emails, the team with its roles, and what the code says about the website. Each line says how it is now. Whoever may change the settings finds this page, and only owners see the team and its roles. Under **Emails** is each email that visitors get, with a preview, words that staff can change in each language, and a logo for all of them. The code for signing in always says the same.
+- **Settings:** whether people can pay, who issues the invoices, the prices of delivery, the emails, the team with its roles, and what the code says about the website. Each line says how it is now. Whoever may change the settings finds this page, and only owners see the team and its roles. Under **Emails** is each email that visitors get, with a preview, words that staff can change in each language, and a logo for all of them. The code for signing in always says the same.
 
 ## Who may do what
 
@@ -76,7 +76,7 @@ export const site = defineSite({
 - **`permissions` adds names of your own** for your buttons and reports. The text is what an owner reads who composes a role.
 - **There are no permissions for single records.** For people who may see only a part, such as volunteers who see only today, use [accounts with a flag and a page of your own](./accounts.mdx#helpers-who-may-see-only-a-part).
 
-Giving money back asks for a code from an authenticator app each time. So does changing a role, inviting an owner, and making a link for a colleague who forgot their password. Staff connect the app under **Your account**. Each code works once. After ten wrong codes Pakshi refuses all codes of this person for 15 minutes, and tells them by email that somebody may have their session.
+Giving money back asks for a code from an authenticator app each time. So does changing a role, inviting an owner, making a link for a colleague who forgot their password, and giving a visitor another email address after they have signed in. Staff connect the app under **Your account**. Each code works once. After ten wrong codes Pakshi refuses all codes of this person for 15 minutes, and tells them by email that somebody may have their session.
 
 ## What staff read
 

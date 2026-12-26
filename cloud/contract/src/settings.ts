@@ -33,6 +33,11 @@ export const secrets = HttpApiGroup.make("secrets")
       params: secretParams,
       error: [Refused, NotNow],
     }).annotate(NeedsRole, "admin"),
+    /** Gives the site another key for what it signs itself. Everybody has to sign in again. */
+    HttpApiEndpoint.post("renewKey", "/key", {
+      params,
+      error: [Refused, NotNow],
+    }).annotate(NeedsRole, "admin"),
   )
   .prefix(projectPath)
   .middleware(OnProject)

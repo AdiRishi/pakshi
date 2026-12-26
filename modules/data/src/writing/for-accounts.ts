@@ -5,7 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Collections } from "../schema/collections.ts";
-import type { Collection } from "../schema/layout.ts";
+import { assignment, type Collection, newToken } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import type { Change } from "./changes.ts";
 import { partsFor } from "./parts-for.ts";
@@ -52,6 +52,29 @@ export const eraseRecords = Effect.fnUntraced(function* ({
     }));
   const deletions = yield* partsFor(collections, changes, now, "account");
   yield* carryOut([...rules, ...left, ...deletions]);
+});
+
+/**
+ * Makes new private links for what belongs to a person, such as the one that stops letters. The old ones
+ * are in emails that somebody else may read now. It is no change of the record, so nothing else moves.
+ */
+export const renewLinks = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
+  const { sql, batch } = yield* Database;
+  const collections = [...(yield* (yield* Collections).all).values()];
+  yield* batch(
+    collections
+      .filter(({ definition }) => definition.owned)
+      .flatMap(({ table, fields }) =>
+        [...fields.values()]
+          .filter(({ field }) => field.kind === "privateLink")
+          .map((link) =>
+            sql.unsafe<object>(
+              `UPDATE ${identifier(table)} SET ${assignment(link, newToken)} WHERE account_id = ?`,
+              [account],
+            ),
+          ),
+      ),
+  );
 });
 
 /**

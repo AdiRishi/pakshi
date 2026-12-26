@@ -24,7 +24,7 @@ export const readStored = Effect.fnUntraced(function* (collection: Collection, t
 });
 
 /**
- * A group changes as a whole, and nobody should lose a private value in it without knowing. It looks
+ * A group and an item of a list change as a whole, and nobody should lose a private value in it without knowing. It looks
  * at the record right before the change, because another one of the same batch can have written it.
  */
 export const refuseLostPrivate = Effect.fnUntraced(function* (
@@ -41,7 +41,7 @@ export const refuseLostPrivate = Effect.fnUntraced(function* (
   const orEmpty = canBeEmpty ? `, or send ${path.split(".").at(-1)}: null to empty it` : "";
   return yield* new Refusal({
     code: "invalid",
-    message: `${collection.name}.${path} is private and has a value, and this write leaves it out. A group changes as a whole.`,
+    message: `${collection.name}.${path} is private and has a value, and this write leaves it out. A group and an item of a list change as a whole.`,
     fix: `Read the record with withPrivate: true and send all of ${group}${orEmpty}.`,
     collection: collection.name,
     fields: [group],

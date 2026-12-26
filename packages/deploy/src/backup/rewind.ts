@@ -27,6 +27,9 @@ interface RuntimeToRewind<E, R> {
   readonly prepare: (definition: SiteDefinition) => Effect.Effect<number, E, R>;
   readonly switchRuntime: (to: string) => Effect.Effect<unknown, E, R>;
   readonly askDatabase: AskDatabase<E, R>;
+  /** `key` names the one that the site signs with. */
+  readonly momentNow: Effect.Effect<{ readonly key: string }, E, R>;
+  readonly renewKey: Effect.Effect<void, E, R>;
   readonly goTo: (bookmark: string) => Effect.Effect<void, E, R>;
 }
 
@@ -59,12 +62,13 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
   },
 ) {
   const today = (yield* open().status).runtimes.live;
-  const { about, prepare, switchRuntime, askDatabase, goTo } = open(today);
+  const { about, prepare, switchRuntime, askDatabase, momentNow, renewKey, goTo } = open(today);
   const { rules } = yield* about;
   const [before] = yield* askDatabase([
     { sql: `SELECT number, definition, prepared_at, live_at FROM pakshi_releases ORDER BY number` },
   ]);
   const releases = yield* readReleases(before);
+  const { key } = yield* momentNow;
 
   const work = Effect.gen(function* () {
     yield* report("Taking the records back to the earlier time");
@@ -91,6 +95,8 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
           () => Effect.void,
         ),
       );
+    // Somebody has renewed the key since, maybe because another person had the old one.
+    if ((yield* momentNow).key !== key) yield* renewKey;
     yield* askDatabase([
       { sql: `DELETE FROM pakshi_releases` },
       ...releases.map((params) => ({

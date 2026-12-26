@@ -1,4 +1,4 @@
-import { Button } from "@repo/ui";
+import { Button, useWidth } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Maximize2, Minimize2, Monitor, Smartphone } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -158,17 +158,4 @@ export function PagePreview({
       </div>
     </section>
   );
-}
-
-/** How wide an element is, whenever that changes. */
-function useWidth() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
-  useEffect(() => {
-    if (!ref.current) return undefined;
-    const observer = new ResizeObserver(([entry]) => setWidth(entry?.contentRect.width ?? 0));
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, []);
-  return { ref, width };
 }

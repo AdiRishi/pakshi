@@ -1,6 +1,8 @@
 import { dayOf } from "@repo/definition/values";
-import { ChecksField, FormDialog, MomentField, useForm, useFormat } from "@repo/ui";
+import { ChecksField, FormDialog, MomentField, Notice, useForm, useFormat } from "@repo/ui";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
+import { api } from "../api.ts";
 import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";
 import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
@@ -14,6 +16,7 @@ interface PublishDialogProps {
   kind: "publish" | "schedule" | "ask_review";
   title: string;
   state: EntryState | null;
+  entry: { collection: string; id: string };
   /** Ticked before somebody chooses. */
   languages: readonly string[];
   /** Whether a question about languages makes sense. */
@@ -31,6 +34,7 @@ export function PublishDialog({
   kind,
   title,
   state,
+  entry,
   languages,
   asksLanguages,
   standingOf,
@@ -70,6 +74,14 @@ export function PublishDialog({
     },
   });
   const at = timeOf(form.values.when);
+  const chosen = form.values.languages;
+  const { data: leftOut = [] } = useQuery({
+    queryFn: () => api.call("content.left_out", { ...entry, languages: chosen }),
+    // The question can come before the last words are saved.
+    queryKey: ["content.left_out", entry, chosen, state?.revision],
+    enabled: state !== null && chosen.length > 0 && !isAsking,
+    placeholderData: keepPreviousData,
+  });
   const says = {
     publish: { title: text.publishTitle, why: text.publishWhy, submit: text.publish },
     schedule: {
@@ -99,6 +111,15 @@ export function PublishDialog({
             ))}
           </ul>
         </div>
+      )}
+      {leftOut.length > 0 && (
+        <Notice tone="waiting" title={text.leftOut}>
+          <ul className="list-disc ps-5">
+            {leftOut.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+          </ul>
+        </Notice>
       )}
       {isLater && <MomentField label={text.when} {...form.field("when")} />}
       {asksLanguages && (

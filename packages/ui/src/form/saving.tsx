@@ -11,8 +11,9 @@ import {
   type ReactNode,
 } from "react";
 
-import type { DoAction, NeedsPerson } from "../actions/action.ts";
+import type { DoAction, NeedsPerson, Question } from "../actions/action.ts";
 import { Button, SubmitButton } from "../actions/button.tsx";
+import { askAndRun } from "../actions/question.tsx";
 import { useUi } from "../app/context.ts";
 import { inBackground } from "../app/in-background.ts";
 import type { FormHandle } from "./use-form.ts";
@@ -44,6 +45,8 @@ export interface SavingOptions {
   isNew?: boolean;
   /** For a page whose changes everybody sees at once. */
   needsPerson?: NeedsPerson;
+  /** Is asked once the forms have no mistakes, for what nobody can take back. */
+  asks?: Question | undefined;
   /**
    * For what is stored while somebody types and counts for others when they press the button. They
    * can leave at any time. "Discard" is there if it says what that does.
@@ -66,6 +69,7 @@ export function Saving({
   done,
   isNew = false,
   needsPerson,
+  asks,
   kept,
   onSaved,
   onHasChanges,
@@ -96,10 +100,10 @@ export function Saving({
     }
   }, [all]);
   const saveAll = useCallback(() => {
+    const waiting = all.filter((form) => isNew || form.hasChanges);
+    if (!waiting.length || isBusy) return;
+    if (waiting.map((form) => form.check()).includes(false)) return;
     const send = async () => {
-      const waiting = all.filter((form) => isNew || form.hasChanges);
-      if (!waiting.length || isBusy) return;
-      if (waiting.map((form) => form.check()).includes(false)) return;
       setIsBusy(true);
       try {
         for (const form of waiting) if (!(await form.send())) return;
@@ -110,8 +114,8 @@ export function Saving({
       goBackToForm();
       onSaved?.();
     };
-    inBackground(send());
-  }, [all, isNew, isBusy, done, texts, onSaved, goBackToForm]);
+    inBackground(asks ? askAndRun(asks, send) : send());
+  }, [all, isNew, isBusy, asks, done, texts, onSaved, goBackToForm]);
 
   // What publishes, sends or moves money needs a press on its button, and not only a key.
   const isSerious = needsPerson !== undefined;

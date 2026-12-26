@@ -1,3 +1,4 @@
+import { wordsKeyOf } from "@repo/definition";
 import { Files } from "@repo/files";
 import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -37,7 +38,8 @@ const textsOf = (which: "IN" | "NOT IN") => {
 };
 
 /** Takes values out of everything that has them beside the table: drafts, versions, addresses, files. */
-export const dropCopies = Effect.fnUntraced(function* (table: string, keys: readonly string[]) {
+export const dropCopies = Effect.fnUntraced(function* (table: string, dropped: readonly string[]) {
+  const keys = dropped.flatMap((key) => [key, wordsKeyOf(key)]);
   const { sql } = yield* Database;
   const files = yield* Files;
   const { name, isContent } = collectionOf(table);

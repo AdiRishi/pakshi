@@ -8,7 +8,6 @@ interface Bindings {
   readonly EDGE: Fetcher;
   readonly BUILDS: R2Bucket;
   readonly TOKEN: string;
-  readonly MASTER_SECRET: string;
   readonly ACCOUNT: string;
   /** `null` if there are none. */
   readonly BUCKET_KEYS: string;
@@ -23,7 +22,7 @@ export class Run extends WorkflowEntrypoint<
     { payload }: Readonly<WorkflowEvent<{ readonly project: Project; readonly wanted: Wish }>>,
     step: WorkflowStep,
   ) {
-    const { EDGE, BUILDS, TOKEN, MASTER_SECRET, ACCOUNT, BUCKET_KEYS, INSTALLATION } = this.env;
+    const { EDGE, BUILDS, TOKEN, ACCOUNT, BUCKET_KEYS, INSTALLATION } = this.env;
     // SAFETY: The proof wrote it.
     const installation = JSON.parse(INSTALLATION) as Installation;
     // SAFETY: The proof wrote it.
@@ -32,7 +31,6 @@ export class Run extends WorkflowEntrypoint<
       installation,
       account: ACCOUNT,
       token: TOKEN,
-      masterSecret: MASTER_SECRET,
       bucketKeys: keys ?? { id: "none", secret: "none" },
       fetch: (input, init) => {
         const request = new Request(input, init);

@@ -161,6 +161,7 @@ export const words = inLanguages({
     nothingIn: (language: string) => `Nothing in ${language} yet`,
     missingIn: (language: string) => `Missing in ${language}`,
     missing: "Still missing",
+    leftOut: "Pages in other languages change too",
 
     page: "The page",
     pressToChange: "Press a text or a picture on the page to change it.",
@@ -351,6 +352,7 @@ export const words = inLanguages({
     nothingIn: (language) => `Encore rien en ${inside(language)}`,
     missingIn: (language) => `Manque en ${inside(language)}`,
     missing: "Il manque encore",
+    leftOut: "Les pages dans d'autres langues changent aussi",
 
     page: "La page",
     pressToChange: "Appuyez sur un texte ou une image de la page pour le modifier.",

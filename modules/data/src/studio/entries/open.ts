@@ -54,7 +54,7 @@ const describeDraft = Effect.fnUntraced(function* (collection: Collection, draft
   const fields = fieldsOf(collection.definition);
   const inEach = known.map((language) => ({
     language,
-    stored: valuesIn(collection, draft, language, known[0]),
+    stored: valuesIn(collection, draft, language, known),
     written: draft.seo[language] ?? {},
   }));
   const fileOf = yield* findFiles(

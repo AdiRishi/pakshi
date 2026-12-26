@@ -19,7 +19,7 @@ const Instance = Schema.Struct({ status: Schema.String, output: Schema.Json });
 
 /** The same function in a Worker, as a step of a workflow, where the Cloud site will have it. */
 export async function runInAWorker(tools: Tools) {
-  const { installation, masterSecret, editions, runtimes, open, say } = tools;
+  const { installation, editions, runtimes, open, say } = tools;
   const project = open("site");
   const build = await project.upload(editions.one);
   // For some minutes, Cloudflare mixes up a workflow with a deleted one of the same name.
@@ -31,7 +31,6 @@ export async function runInAWorker(tools: Tools) {
     { type: "r2_bucket", name: "BUILDS", bucket_name: installation.builds },
     { type: "secret_text", name: "BUCKET_KEYS", text: JSON.stringify(bucketKeys) },
     { type: "secret_text", name: "TOKEN", text: token },
-    { type: "secret_text", name: "MASTER_SECRET", text: masterSecret },
     { type: "plain_text", name: "ACCOUNT", text: account },
     { type: "plain_text", name: "INSTALLATION", text: JSON.stringify(installation) },
   ]);

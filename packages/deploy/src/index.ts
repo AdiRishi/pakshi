@@ -27,7 +27,7 @@ export {
 export { Progress, report } from "./progress.ts";
 export { rewindSite } from "./rewind.ts";
 export { rollBack } from "./rollback.ts";
-export { deleteSecret, listSecrets, setSecret } from "./secrets.ts";
+export { deleteSecret, listSecrets, renewKey, setSecret } from "./secrets.ts";
 export { openDeploymentApi } from "./site/asking/ask-runtime.ts";
 export { backupCalls, databaseCalls } from "./site/asking/runtime-client.ts";
 export { describeLeftWebhooks } from "./site/asking/left-webhooks.ts";

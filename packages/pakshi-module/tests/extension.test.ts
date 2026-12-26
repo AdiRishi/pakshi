@@ -1,4 +1,5 @@
 import { defineExtension } from "@pakshi/module";
+import { fromPakshi } from "@repo/definition/hosting";
 import type { CallMessage, Json } from "@repo/definition/wire";
 import { content, defineSite, field, money, records } from "pakshi";
 import { createSiteWorker } from "pakshi/worker";
@@ -51,7 +52,6 @@ it("keeps an extension's data, sales and events under its own name", async () =>
 
   const calls: CallMessage[] = [];
   const env = {
-    PAKSHI_SECRET: "shared",
     PAKSHI: {
       fetch: async (request: Request) => {
         const call: CallMessage = await request.json();
@@ -68,10 +68,10 @@ it("keeps an extension's data, sales and events under its own name", async () =>
     const response = await worker.fetch(
       new Request(`https://theatre.example/pakshi/${path}`, {
         method: "POST",
-        headers: { Authorization: "Bearer shared" },
         body: JSON.stringify({ ...body, run: "e1" }),
       }),
       env,
+      fromPakshi,
     );
     return response.json();
   };

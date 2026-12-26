@@ -11,8 +11,10 @@ import {
 import { noFiles } from "@repo/files/pretend";
 import { activityModule } from "@repo/kernel";
 import type { Answer } from "@repo/module/host";
+import { Bucket } from "@repo/module/runtime";
 import { codeFrom } from "@repo/testing/authenticator";
 import { openModules } from "@repo/testing/modules";
+import { env } from "cloudflare:workers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -29,6 +31,14 @@ import {
   withMadeKeys,
 } from "../src/runtime.ts";
 import { shopModule } from "./shop.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      FILES: R2Bucket;
+    }
+  }
+}
 
 export const password = "correct horse battery";
 
@@ -150,6 +160,7 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
             losesEmails ? cloudflareDelivery({ send: async () => refuse() }) : simulatedDelivery,
             staffAddressesServiceLayer,
             noFiles,
+            Layer.succeed(Bucket, env.FILES),
           ),
         ),
       ),

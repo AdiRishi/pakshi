@@ -21,7 +21,7 @@ export const site = defineSite({
 export const read = () => site.data.notes.list({ where: { text: "a" } });
 const worker = createSiteWorker({ site, handler: { fetch: async () => Response.json(await read()) } });
 const PAKSHI = { fetch: async () => Response.json({ ok: { items: [], nextCursor: null } }) };
-const answer = await worker.fetch(new Request("https://x.example/"), { PAKSHI, PAKSHI_SECRET: "s" });
+const answer = await worker.fetch(new Request("https://x.example/"), { PAKSHI });
 console.log(await answer.text(), typeof RichText);
 `;
 
@@ -39,7 +39,7 @@ const site = defineSite({
 const show = () => renderToString(createElement(Form, { to: "enquiries", button: "Send", thanks: "Thanks", children: null }));
 const worker = createSiteWorker({ site, handler: { fetch: async () => new Response(show()) } });
 const PAKSHI = { fetch: async () => Response.json({ ok: {} }) };
-const answer = await worker.fetch(new Request("https://x.example/"), { PAKSHI, PAKSHI_SECRET: "s" });
+const answer = await worker.fetch(new Request("https://x.example/"), { PAKSHI });
 console.log(await answer.text());
 `;
 
@@ -53,7 +53,6 @@ it("works outside this workspace, and names nothing that npm doesn't have", asyn
     "@tanstack/react-router",
     "@tanstack/start-storage-context",
     "node:async_hooks",
-    "node:crypto",
     "react",
   ]);
   const declarations = (await readdir(installed)).filter((file) => file.endsWith(".d.ts"));

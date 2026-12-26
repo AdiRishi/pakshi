@@ -1,8 +1,11 @@
 export const en = {
-  "address.proven": "They have signed in with this address, so it can't be changed.",
+  "address.proven":
+    'They have signed in already, so it takes a code to give them another address, with "Change the address".',
   "address.taken": "Somebody here has this address already.",
   "did.accounts.add": "Added {thing}",
   "did.accounts.change": "Changed {thing}",
+  "did.accounts.change_address": "Gave {thing} another email address",
+  "did.accounts.new_address": "{thing} changed their own email address",
   "did.accounts.create": "Added {thing}",
   "did.accounts.delete": "Deleted a person",
   "did.accounts.invite": "Invited {thing} to sign in",
@@ -27,6 +30,15 @@ export const en = {
   "person.noEmail": "Add an email address first. Nobody can sign in without one.",
   "email.code": "Code for signing in",
   "email.codeWhen": "When somebody signs in with their email address.",
+  "email.newAddress": "Code for a new address",
+  "email.newAddressWhen": "When somebody wants another email address for their account.",
+  "email.replaced": "The address was changed",
+  "email.replacedWhen": "When an account has another email address. It goes to the old one.",
+  "email.given": "The new address of an account",
+  "email.givenWhen": "When staff give somebody another email address. It goes to the new one.",
+  "email.replacedByStaff": "The address was changed by staff",
+  "email.replacedByStaffWhen":
+    "When staff give somebody another email address. It goes to the old one.",
   "email.stranger": "No account for this address",
   "email.strangerWhen": "When somebody without an account tries to sign in.",
   "email.invited": "Invitation to the website",
@@ -35,5 +47,6 @@ export const en = {
   "value.site": "Name of the site",
   "value.code": "Code",
   "value.minutes": "Minutes",
+  "value.day": "Day",
   "value.from": "Who invited",
 } as const;

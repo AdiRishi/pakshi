@@ -12,6 +12,6 @@ export interface BackupRules {
   readonly files?: string;
   /** Statements that make an older state right again, such as for work that has been done since. */
   readonly afterwards?: readonly string[];
-  /** Statements for another site, whose PAKSHI_KEY is a new one. It can't open what the old one locked. */
+  /** Statements for another site, whose key is a new one. It can't open what the old one locked. */
   readonly withoutKey?: readonly string[];
 }

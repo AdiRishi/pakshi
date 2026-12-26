@@ -1,3 +1,4 @@
+import type { Place } from "@repo/addresses";
 import { refusalOf } from "@repo/data";
 import type { Reader } from "@repo/definition/texts";
 import { log } from "@repo/module/runtime";
@@ -37,6 +38,8 @@ export interface Confirmation {
   readonly accountId: string | null;
   readonly email: string | null;
   readonly name: string | null;
+  /** For the tax and the invoice. */
+  readonly place: Place | null;
   /** What they answered about the plans beside this one. */
   readonly beside: "stop" | "keep" | null;
   readonly language: Reader;
@@ -74,7 +77,7 @@ export const confirm = Effect.fnUntraced(function* (
 
 const agree = Effect.fnUntraced(function* (
   id: string,
-  { at, seen, accountId, email, name, beside, language }: Confirmation,
+  { at, seen, accountId, email, name, place, beside, language }: Confirmation,
 ) {
   const now = yield* Clock.currentTimeMillis;
   const found = yield* (yield* Books).payments.one(id);
@@ -85,6 +88,7 @@ const agree = Effect.fnUntraced(function* (
     accountId: accountId ?? found.accountId,
     buyerEmail: email ?? found.buyerEmail,
     buyerName: name ?? found.buyerName,
+    buyerPlace: place ?? found.buyerPlace,
   };
   if (at > now || at < now - offerHolds || isNoLongerKept(found, now))
     return { next: "look_again" } as const;
@@ -134,6 +138,7 @@ const prepare = Effect.fnUntraced(function* (
     accountId: payment.accountId,
     buyerEmail: payment.buyerEmail,
     buyerName: payment.buyerName,
+    buyerPlace: payment.buyerPlace,
     language: language.tag,
   };
   if (amount === 0 && !(keepsCard && alone.savesForNothing)) {

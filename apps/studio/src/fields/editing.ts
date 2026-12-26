@@ -17,6 +17,10 @@ export interface Editing {
   readonly titles: Titles;
   /** By the path of the field, such as "sections.2.title". */
   readonly problems: ReadonlyMap<string, Problem>;
+  /** Where the words of this language are still missing, by the same paths. Nobody has to have asked. */
+  readonly missing?: readonly string[];
+  /** What items are called, by their ID, also one that has no words in this language yet. */
+  readonly names?: ReadonlyMap<string, string>;
   /** Grows with each try to finish, so that what is folded can open where a problem is. */
   readonly tries: number;
   readonly readOnly: boolean;

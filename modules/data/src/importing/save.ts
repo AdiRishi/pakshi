@@ -1,4 +1,4 @@
-import type { Refusal } from "@repo/module/runtime";
+import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 
@@ -11,8 +11,9 @@ import {
   type Draft,
 } from "../publishing/draft.ts";
 import { publishTogether } from "../publishing/publish.ts";
+import { shorterIn, valuesIn } from "../publishing/values-in.ts";
 import { findCollection } from "../schema/collections.ts";
-import { isContent, type Collection } from "../schema/layout.ts";
+import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { keepOldPaths } from "./old-paths.ts";
 import { saveRecords } from "./records.ts";
 import { inRun } from "./run-line.ts";
@@ -23,9 +24,20 @@ export const draftOf = Effect.fnUntraced(function* (
   collection: Collection,
   { languages }: ImportedEntry,
 ) {
+  const { languages: known } = (yield* Call).release.definition;
+  const fields = fieldsOf(collection.definition);
+  const [first] = languages;
   let draft: Draft = emptyDraft;
   for (const { language, values, seo } of languages) {
     const { title, description } = seo;
+    const [short] = shorterIn(fields, values, valuesIn(collection, draft, language, known));
+    if (first && short)
+      return yield* new Refusal({
+        code: "invalid",
+        message: `In ${language}, ${short.path} has ${short.given}, and in ${first.language} ${short.known}. All languages share them, so write as many in the same order. Keep one that isn't translated, and leave out its words.`,
+        collection: collection.name,
+        fields: short.path.split(".", 1),
+      });
     draft = yield* writeInto(collection, draft, {
       language,
       values,

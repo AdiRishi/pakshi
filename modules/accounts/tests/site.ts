@@ -12,7 +12,15 @@ import {
 import { filesLayer, filesModule } from "@repo/files/runtime";
 import type { InputOf } from "@repo/module/contract";
 import type { Answer } from "@repo/module/host";
-import { answerTo, ask, Database, type Module, Settings, type Visitor } from "@repo/module/runtime";
+import {
+  answerTo,
+  ask,
+  Bucket,
+  Database,
+  type Module,
+  Settings,
+  type Visitor,
+} from "@repo/module/runtime";
 import { html } from "@repo/pages";
 import { openModules } from "@repo/testing/modules";
 import { env } from "cloudflare:workers";
@@ -143,6 +151,7 @@ export async function openSite({
             ),
             filesLayer({ bucket: env.FILES, secret }),
             Settings.layer({ GOOGLE_CLIENT_ID: "client", GOOGLE_CLIENT_SECRET: "hidden" }),
+            Layer.succeed(Bucket, env.FILES),
           ),
         ),
       ),

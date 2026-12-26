@@ -16,7 +16,7 @@ import { runOnContent, runOnRecord } from "../actions/run.ts";
 import { DataStaffCalls } from "../contract/staff.ts";
 import { openQuestions, saveQuestions } from "../forms/questions.ts";
 import { listMenus, resetMenu, saveMenu } from "../menus/staff.ts";
-import { findUnfinished, startPreview } from "../previews/previews.ts";
+import { findLeftOut, findUnfinished, startPreview } from "../previews/previews.ts";
 import type { Collections } from "../schema/collections.ts";
 import { choicesForContent, choicesForRecords } from "./choices.ts";
 import { listDeleted } from "./entries/deleted.ts";
@@ -101,6 +101,7 @@ export const staffHandlers = DataStaffCalls.toLayer(
       "content.send_back": handle(sendEntryBack),
       "content.preview": handle(startPreview),
       "content.unfinished": handle(findUnfinished),
+      "content.left_out": handle(findLeftOut),
       "content.versions": handle(versionsOfEntry),
       "content.open_version": handle(openVersion),
       "content.restore_version": handle(restoreEntry),

@@ -1,0 +1,33 @@
+{
+  "name": "@repo/invoices",
+  "private": true,
+  "description": "Makes invoices and credit notes with consecutive numbers, for the shop and for payments.",
+  "type": "module",
+  "exports": {
+    "./contract": "./dist/contract/index.js",
+    "./rules": "./dist/rules/index.js",
+    "./runtime": "./dist/runtime.js"
+  },
+  "scripts": {
+    "compile": "rm -rf dist && tsc",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit && tsc -p tests"
+  },
+  "dependencies": {
+    "@cloudflare/workers-types": "catalog:",
+    "@repo/addresses": "workspace:*",
+    "@repo/definition": "workspace:*",
+    "@repo/module": "workspace:*",
+    "@repo/pages": "workspace:*",
+    "effect": "catalog:",
+    "uqr": "catalog:"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "catalog:",
+    "@repo/kernel": "workspace:*",
+    "@repo/testing": "workspace:*",
+    "@repo/typescript-config": "workspace:*",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

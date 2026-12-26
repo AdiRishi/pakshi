@@ -7,8 +7,8 @@ import { changeParts } from "../text/rich-text.ts";
 import { problemsIn } from "./check.ts";
 
 /**
- * The same values without the items, blocks and pictures that aren't finished, so that a page can
- * show the rest. A field of its own that isn't finished stays as it is.
+ * The same values without the items, groups, blocks and pictures that aren't finished, so that a
+ * page can show the rest. A text of its own that isn't finished stays as it is.
  */
 export function withoutUnfinished(fields: Fields, stored: Stored): Stored {
   const cleaned = Object.entries(fields).flatMap(([name, field]) => {
@@ -32,8 +32,11 @@ function withoutParts(field: FieldDefinition, value: StoredValue): StoredValue {
       return (readItems(value) ?? [])
         .map((item) => finishedItem(insideOf(field, item), item))
         .filter((item) => item !== undefined);
-    case "group":
-      return (readItems(value) ?? []).map((group) => withoutUnfinished(field.fields, group));
+    case "group": {
+      const [group] = readItems(value) ?? [];
+      const cleaned = group && finishedItem(field.fields, group);
+      return cleaned ? [cleaned] : null;
+    }
     case "richText": {
       const [document = null, plain = ""] = readText(value) ?? [];
       const cleaned = changeParts(document, ({ type, attrs }) => {

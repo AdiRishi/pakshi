@@ -34,7 +34,10 @@ describe("lines", () => {
       ["Centro", "Rio de Janeiro-RJ", "20040-020"],
     ],
     ["AE", { city: "Marina", region: "DU" }, ["Dubai", "Marina"]],
-    ["MU", { city: "Port Louis", postcode: "11213" }, ["Port Louis 11213"]],
+    ["MU", { city: "Port Louis", region: "PL", postcode: "11213" }, ["Port Louis 11213"]],
+    ["ES", { city: "Getafe", region: "M", postcode: "28901" }, ["28901 Getafe Madrid"]],
+    ["IT", { city: "Como", region: "CO", postcode: "22100" }, ["22100 Como CO"]],
+    ["MZ", { city: "Beira", region: "S", postcode: "2100" }, ["2100 Beira Sofala"]],
     ["IE", { line2: "Flat 4", city: "Dublin", region: "D" }, ["Flat 4", "Dublin", "Co. Dublin"]],
   ])("writes one in %s as the post there does: %j", (country, parts, lines) => {
     expect(addressLines(place(country, { line1: "1 High Street", ...parts }), "en-GB")).toEqual([

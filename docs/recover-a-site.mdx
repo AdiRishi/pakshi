@@ -23,7 +23,10 @@ This takes all records of the site back to that time, in a few seconds. Cloudfla
 - The site keeps its newest version. While the command runs, visitors and staff see that the records are being restored.
 - If the command is stopped in the middle, the site stays closed. Run the same command again. It begins with the records from before the first one, so nothing gets lost.
 - Visitors and staff have to sign in again.
+- **Somebody who has changed their email address since then has the old one again.** Whoever reads that mailbox can sign in as them, so ask people to look at their address if you know of a change.
+- If you renewed the [site's key](./deploy.mdx#secrets) since then, the old one doesn't come back. The site gets another new one, and staff connect their authenticator apps again.
 - Files that were deleted since then don't come back.
+- Invoices that buyers got since then come back by themselves, because no number may be given twice.
 - Something that was planned for a time in between, such as publishing a page, happens again.
 
 The command prints another one that returns to the records from before. Keep it until you are sure, and run it exactly as it stands there. Its `--bookmark` names the state itself, so nothing is missing afterwards. With the time alone, the last minutes before the rewind would be. For a site on Pakshi Cloud, the project's page shows it too.
@@ -46,7 +49,7 @@ The folder gets the records as they were at one moment, and every file that they
 
 Nobody waits for a backup, however large the site is. Cloudflare keeps a copy of the records of its own, and the command downloads that one. It takes about 10 seconds for a site that is quiet. If somebody has just saved something, the command first waits until Cloudflare's copy has it, which takes up to two minutes. It says so while it waits.
 
-If the command stops before it says that the folder has the records, there is no backup yet. `restore` refuses such a folder.
+If the command stops before it says that the folder has the records, there is no backup yet. `restore` refuses such a folder. If somebody could copy the folder while the command was running, or if the computer went off in the middle, run `npx pakshi secret renew`: Cloudflare's copy has the sessions of staff, and the command deletes it when it ends.
 
 **The folder is a secret.** It has the names, addresses and messages of real people, and it isn't encrypted. Keep it outside of the site's repository, and store it as you store passwords.
 
@@ -76,6 +79,8 @@ A backup only goes into a site that has no data yet.
 If it stops, run the same command again, and it goes on. Once some of the data is there, nobody can deploy the site until all of it is. A backup from an older version of Pakshi works too, because the command brings its records up to date.
 
 Visitors and staff sign in again. Staff keep their passwords, but **have to set up their authenticator apps again**. Their codes were locked with a key that only the old site had, and that key is in no backup.
+
+**Invoices wait until staff say which number comes next.** Buyers may have got invoices since the backup, and the new site can't know their numbers. Payments and orders go on meanwhile. In Studio, under Settings, Invoices, staff look at the last number that the backup has, write a higher one if they gave more since, and the invoices that waited go out.
 
 Don't let the old site and the new one both work for real customers. Each of them sends the emails and does the planned work that it knows about.
 

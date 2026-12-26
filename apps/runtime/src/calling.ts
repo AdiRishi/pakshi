@@ -13,9 +13,8 @@ import {
 } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
 
-import { Bindings } from "./bindings.ts";
+import { Bindings, SiteObject } from "./bindings.ts";
 import { atSimulatedTime } from "./simulation/clock.ts";
 
 /** What Cloudflare says about this one event. */
@@ -66,7 +65,7 @@ const readSession = Effect.fnUntraced(function* (visitor: Visitor, onlyReads: bo
   // Nobody is signed in to a preview, whatever cookies somebody sends there.
   if (onlyReads) return { ...visitor, session: null, preview: null };
   if (visitor.session === null) return visitor;
-  const key = Redacted.make((yield* Bindings).PAKSHI_KEY);
+  const key = (yield* SiteObject).key;
   return { ...visitor, session: tokenIn(visitor.session, key) };
 });
 

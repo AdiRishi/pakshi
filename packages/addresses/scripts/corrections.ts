@@ -23,6 +23,10 @@ const all = {
   AS: american,
   CA: american,
   GU: american,
+  // Google has only the codes of the provinces, and people there write the names.
+  ES: ({ regions }) => ({
+    ...(regions?.names && { regions: { ...regions, keys: regions.names, names: undefined } }),
+  }),
   // A townland belongs to the street there, so the second line is free for a flat.
   IE: () => ({ format: "%N\n%A\n%C\n%S\n%Z", area: undefined, street: "townland" }),
   IN: ({ regions }) => ({
@@ -40,6 +44,7 @@ const all = {
     format: "%N\n%A\n%C %Z",
     postcode: ["\\d{3}(?:\\d{2}|[A-Z]{2}\\d{3})|R\\d{4}", "11213"],
   }),
+  MZ: ({ format }) => ({ format: format.replace("%C%S", "%C %S") }),
   PR: american,
   US: american,
   VI: american,

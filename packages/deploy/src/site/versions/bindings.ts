@@ -8,7 +8,6 @@ import { studioBinding } from "./assets-record.ts";
 // What the two Workers of a site are bound to. A site in its owner's account and a project on Pakshi
 // Cloud both get it from here, so that neither can miss something that the other has.
 
-export const sharedSecret = "PAKSHI_SECRET";
 /** The main address of the site, for links in email and for the way back from a payment. */
 export const addressBinding = "SITE_ADDRESS";
 /** The Runtime's own address, for links to Studio in emails to staff. */
@@ -18,15 +17,13 @@ const studioAddressBinding = "STUDIO_ADDRESS";
 const placeBinding = "LOCATION_HINT";
 
 const ownNames: ReadonlySet<string> = new Set(ownBindings);
-/** A secret that Pakshi made, and that nobody has to know. */
-export const isOwnSecret = (name: string) => ownNames.has(name);
 
 export const SecretName = Schema.String.check(
   Schema.isPattern(/^[A-Z][A-Z0-9_]*$/u, {
     message: "Use capital letters, numbers and underscores, such as STRIPE_SECRET_KEY",
   }),
   Schema.makeFilter((name) =>
-    isOwnSecret(name) || name.startsWith("PAKSHI_") ? "Pakshi sets this one itself" : true,
+    ownNames.has(name) || name.startsWith("PAKSHI_") ? "Pakshi sets this one itself" : true,
   ),
 );
 
@@ -63,16 +60,12 @@ export const runtimeBindings = ({
   readonly SITE: HostBinding;
   /** `null` where a version of the site can be opened by its ID before visitors get it. */
   readonly CANDIDATE: HostBinding | null;
+  /** `null` where the files for a command's keys are in the site's own bucket. */
+  readonly DEPLOYERS: HostBinding | null;
   /** `null` where the owner pays for Workers AI. */
   readonly HOURS_HEARD_A_DAY: HostBinding | null;
   /** Names the version of the Worker, so that a command knows when new settings are in use. */
   readonly VERSION: HostBinding;
-  readonly PAKSHI_SECRET: HostBinding;
-  /**
-   * Sessions of staff and visitors, their second step and the addresses of private files depend on
-   * it, so every later version has the same.
-   */
-  readonly PAKSHI_KEY: HostBinding;
 }) =>
   named({
     OBJECT: { type: "durable_object_namespace", class_name: siteObjectClass },
@@ -80,6 +73,7 @@ export const runtimeBindings = ({
     FILES: { type: "r2_bucket", bucket_name: bucket },
     IMAGES: { type: "images" },
     AI: { type: "ai" },
+    BROWSER: { type: "browser" },
     [studioBinding]: { type: "assets" },
     ...(searchIndex !== null && { VECTORS: { type: "vectorize", index_name: searchIndex } }),
     [addressBinding]: { type: "plain_text", text: address },
@@ -110,7 +104,6 @@ export const siteBindings = (
     /** Tells a build that visitors don't get to say so on its pages. */
     readonly PREVIEW?: HostBinding;
     readonly VERSION: HostBinding;
-    readonly PAKSHI_SECRET: HostBinding;
   },
 ) =>
   named({
