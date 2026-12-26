@@ -17,7 +17,7 @@ import { Bindings, SiteObject, Versions } from "../bindings.ts";
 import { calling, Host } from "../calling.ts";
 import { hasTable } from "../has-table.ts";
 import { backupRules, modules, whenLive } from "../modules.ts";
-import { simulationMigrations } from "../simulation/queue.ts";
+import { simulationMigrations } from "../simulation/clock.ts";
 import { openCandidate } from "./candidate.ts";
 import { orRefuse } from "./only-deployer.ts";
 
@@ -110,11 +110,14 @@ const activate = Effect.fnUntraced(function* (release: number) {
   );
   const { sql } = yield* Database;
   yield* sql`DROP TABLE IF EXISTS ${sql(restoredTable)}`;
+  (yield* SiteObject).resting.set(false);
   return { live: release };
 }, orRefuse);
 
 /** What the old key has locked can't be opened with another one, so it goes. */
-const renewKey = Effect.gen(function* () {
+const renewKey = Effect.fnUntraced(function* (duringRewind: boolean) {
+  // If that rewind fails, the old key comes back with the records.
+  if (!duringRewind) yield* refuseHalfRewound;
   if (!(yield* hasTable("pakshi_releases")))
     return yield* new Refusal({
       code: "invalid",
@@ -125,7 +128,7 @@ const renewKey = Effect.gen(function* () {
     for (const statement of backupRules.withoutKey) storage.sql.exec(statement);
     renew();
   });
-}).pipe(orRefuse);
+}, orRefuse);
 
 export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment", (calls) =>
   calls
@@ -142,7 +145,8 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
         orRefuse,
       ),
     )
-    .handle("renewKey", () => renewKey)
+    .handle("rest", () => Effect.map(SiteObject, ({ resting }) => resting.set(true)))
+    .handle("renewKey", ({ payload }) => renewKey(payload.duringRewind))
     .handle("linkForOwner", ({ payload }) =>
       orRefuse(calling({ actor: "business" }, linkForOwner(payload.email))),
     )

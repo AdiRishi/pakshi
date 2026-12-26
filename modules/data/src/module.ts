@@ -4,6 +4,7 @@ import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { call, calls } from "@repo/module/contract";
 import {
+  nightly,
   answerTo,
   choosing,
   inModule,
@@ -126,9 +127,7 @@ export const dataModule: Module<Services> = {
     menu: menuThing,
     old_address: oldAddressThing,
   },
-  schedules: ({ timeZone }) => [
-    { name: "data.tidy", job: tidyJob._tag, payload: {}, cron: "20 3 * * *", timeZone },
-  ],
+  schedules: (site) => [nightly(tidyJob, site)],
 };
 
 /** Only what the site reads shows a preview. Whatever it writes is about what is published. */

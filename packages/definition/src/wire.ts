@@ -54,8 +54,6 @@ export {
   type HandleMessage,
   type HandlerKind,
   type HiddenMoney,
-  type JobDelivery,
-  type JobOutcome,
   type Json,
   type PrivateLink,
   type RichText,

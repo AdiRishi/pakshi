@@ -5,6 +5,7 @@ import { codeFrom } from "@repo/testing/authenticator";
 import { env, exports } from "cloudflare:workers";
 
 import { openDeployer } from "../integration/deployer.ts";
+import { rows } from "./database.ts";
 
 export const studioAddress = "https://studio.example";
 const siteAddress = "https://site.example";
@@ -114,19 +115,24 @@ export async function openAsColleague(
 /** Every list of Studio starts like this. */
 export const listing = { search: null, where: {}, orderBy: [], limit: 25, cursor: null };
 
-/** Asks as the site's own code does. */
-/** Brings one job, as the queue does. */
-export const deliverJob = async (
+/** Lets the site make one attempt of a job, beside what else is due. */
+export async function deliverJob(
   job: { readonly id: string; readonly name: string; readonly payload: Json },
-  attempts = 1,
-) =>
-  exports.default({ props: { door: "platform" } }).fetch(
-    new Request("https://runtime/job", {
-      method: "POST",
-      body: JSON.stringify({ job, attempts, dead: false }),
-    }),
+  attempt = 1,
+) {
+  await rows(
+    `INSERT OR REPLACE INTO pakshi_jobs (id, name, payload, due_at, attempts, revision)
+      VALUES (?, ?, ?, 0, ?, ?)`,
+    job.id,
+    job.name,
+    JSON.stringify(job.payload),
+    attempt - 1,
+    crypto.randomUUID(),
   );
+  await settle();
+}
 
+/** Asks as the site's own code does. */
 export async function askAsSite(
   call: string,
   input: Json,

@@ -13,8 +13,8 @@ interface Gone {
 
 /**
  * Takes away what a job that failed keeps of somebody: an email to them, or their form that the site's
- * code couldn't handle. One that nobody tries any more goes. The queue still has the others for some
- * hours, and staff no longer see what they were about.
+ * code couldn't handle. One that nobody tries any more goes. The others are tried for some hours, and
+ * staff no longer see what they were about.
  */
 export const forgetFailures = Effect.fnUntraced(function* ({ addresses, records }: Gone) {
   const { sql } = yield* Database;

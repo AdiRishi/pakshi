@@ -98,11 +98,18 @@ export function databaseCalls<E, R>(door: RuntimeDoor<E, R>) {
       ),
     /** The moment of now and its time in milliseconds, to come back to or to copy. */
     momentNow: ask("name the state of the database", ({ database }) => database.now()),
-    goTo: (bookmark: string) =>
+    /** `wayBack` is the state of today, unless that is where it goes. */
+    goTo: (bookmark: string, wayBack: Moment | null) =>
       ask("take the database to another moment", ({ database }) =>
-        database.goTo({ payload: { bookmark } }),
+        database.goTo({ payload: { bookmark, wayBack } }),
       ),
   };
+}
+
+/** A state of the database, and when it was. */
+export interface Moment {
+  readonly bookmark: string;
+  readonly at: number;
 }
 
 /** A statement for the site's database, with the values for its question marks. */

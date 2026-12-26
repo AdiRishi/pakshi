@@ -36,7 +36,7 @@ export interface Module<Services = never> {
   readonly migrations: Migrations;
   /** What `defineModule` makes of its contract and the handlers. */
   readonly operations?: readonly RunnableOperation<Services>[];
-  /** What the queue brings, made with `doing`. */
+  /** Its work for later, made with `doing`. */
   readonly work?: readonly Runnable<Services>[];
   /** What it does when another module tells of something, made with `answerTo`. */
   readonly answers?: readonly HookAnswer<Services>[];
@@ -55,7 +55,7 @@ export interface Module<Services = never> {
   readonly calls?: AnyCalls;
   /** The same for staff in Studio. */
   readonly staff?: AnyCalls;
-  /** The same for the queue. */
+  /** The same for its jobs. */
   readonly jobs?: AnyCalls;
   /**
    * Makes the database fit a new definition, while the live release goes on. It may only add. It

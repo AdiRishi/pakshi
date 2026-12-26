@@ -7,6 +7,7 @@ import {
   Jobs,
   type Module,
   type Modules,
+  nightly,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -39,17 +40,9 @@ export const searchModule: Module<Services> = {
   answers: [answerTo(published, "changed", followChanges)],
   whenLive: ({ search }) =>
     search ? Effect.orDie(Jobs.use(({ send }) => send(workJob, {}))) : Effect.void,
-  // For what a job left behind when the queue gave it up. It costs a few small queries if there is
-  // nothing. A site that no longer has a search needs it once a day, until its index is empty.
-  schedules: ({ search }) => [
-    {
-      name: workJob._tag,
-      job: workJob._tag,
-      payload: {},
-      cron: search ? "17 * * * *" : "17 4 * * *",
-      timeZone: "UTC",
-    },
-  ],
+  // For what a job left behind when it was given up. It costs a few small queries if there is nothing.
+  // A site that no longer has a search needs it as well, until its index is empty.
+  schedules: (site) => [nightly(workJob, site)],
 };
 
 const CallsLayer = SearchCalls.toLayer(
