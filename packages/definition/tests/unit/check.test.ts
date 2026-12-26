@@ -313,6 +313,14 @@ it.each<[string, SiteDefinition, string]>([
     'studio.menu has the collection "clubPlaces" twice. Remove one of them.',
   ],
   [
+    "two lists that staff couldn't tell apart",
+    siteOf({
+      notes: records({ url: text }),
+      notesB: { ...records({ url: text }), label: "notes" },
+    }),
+    'notesB and notes are both called "notes", so staff can\'t tell them apart in Studio. Give notesB another label.',
+  ],
+  [
     "a font that isn't a file or a name",
     siteOf({}, { pages: { look: { accent: "#b3261e", font: "inter.woff2;}" } } }),
     `pages.look.font is "inter.woff2;}". Write the path of a font file in public/, as in "/fonts/inter.woff2", or names as in CSS, such as "Georgia, serif".`,
