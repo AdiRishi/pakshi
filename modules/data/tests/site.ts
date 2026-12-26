@@ -7,7 +7,7 @@ import type {
 } from "@repo/definition";
 import { Email } from "@repo/email";
 import { Files } from "@repo/files";
-import { Call, Database, Refusal, type Visitor } from "@repo/module/runtime";
+import { Call, Database, Refusal, type SiteStorage, type Visitor } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -152,9 +152,13 @@ export const signedInAs = (session: string): Asker => ({
   visitor: { session, guest: null, preview: null, address: null },
 });
 
-export async function openSite(first: SiteDefinition) {
+export async function openSite(
+  first: SiteDefinition,
+  storage?: (real: SiteStorage) => SiteStorage,
+) {
   const files = filesInMemory();
   const site = await openModules({
+    ...(storage && { storage }),
     definition: first,
     modules: [dataModule],
     layer: dataLayer.pipe(

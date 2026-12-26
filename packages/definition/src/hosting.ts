@@ -1,9 +1,10 @@
 export {
-  createDeployers,
   deployerKeyMinutes,
   type DeployerPurpose,
-  findDeployer,
-  hashDeployerKey,
+  deployerFileOf,
+  deployerKeyEnd,
+  deployersFolder,
+  isOldDeployerFile,
   isSignedKeyFor,
   newDeployerKey,
   signDeployerKey,
@@ -18,6 +19,5 @@ export {
   studioPath,
 } from "./deployment-api/paths.ts";
 export { restoringTable } from "./hosting/restoring.ts";
-export { exportWaitSeconds } from "./hosting/export-wait.ts";
 export { ownBindings } from "./hosting/own-bindings.ts";
 export { deadQueueEnding, embedding, jobRetries, workerCompatibility } from "./hosting/workers.ts";

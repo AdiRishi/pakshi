@@ -1,5 +1,5 @@
 import { call, calls } from "@repo/module/contract";
-import type { Module } from "@repo/module/runtime";
+import type { Module, SiteStorage } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -39,7 +39,7 @@ export const staffModule: Module = {
 };
 
 export interface StaffOptions {
-  readonly db: D1Database;
+  readonly storage: SiteStorage;
   /** Signs what browsers keep and locks the secrets of authenticator apps. It must never change. */
   readonly secret: Redacted.Redacted;
 }
@@ -48,7 +48,7 @@ export interface StaffOptions {
  * Needs `Email`. `staffAddressesServiceLayer` is apart from it, because the email module needs that
  * one.
  */
-export const staffLayer = ({ db, secret: shared }: StaffOptions) => {
+export const staffLayer = ({ storage, secret: shared }: StaffOptions) => {
   // The files module has the same key. Another text makes another key, so nothing signed there is
   // valid here.
   const secret = `pakshi staff ${Redacted.value(shared)}`;
@@ -56,6 +56,8 @@ export const staffLayer = ({ db, secret: shared }: StaffOptions) => {
     callHandlers,
     StaffJobs.toLayer({ "staff.clean_up": () => Effect.orDie(cleanUp) }),
   ).pipe(
-    Layer.provideMerge(Layer.mergeAll(Browsers.layer({ db, secret }), Signatures.layer(secret))),
+    Layer.provideMerge(
+      Layer.mergeAll(Browsers.layer({ storage, secret }), Signatures.layer(secret)),
+    ),
   );
 };

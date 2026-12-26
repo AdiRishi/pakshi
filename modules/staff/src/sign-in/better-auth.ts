@@ -1,3 +1,4 @@
+import type { SiteStorage } from "@repo/module/runtime";
 import { betterAuth } from "better-auth";
 import { createAuthEndpoint } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
@@ -5,9 +6,10 @@ import { twoFactor } from "better-auth/plugins/two-factor";
 import * as z from "zod";
 
 import { roles } from "../contract/roles.ts";
+import { forBetterAuth } from "./database.ts";
 
 export interface AuthOptions {
-  readonly db: D1Database;
+  readonly storage: SiteStorage;
   readonly secret: string;
   /** The Runtime's own address, as this request used it. */
   readonly origin: string;
@@ -51,9 +53,9 @@ export const cookieAttributes = (origin: string) =>
  * Its own routes aren't served. Only the calls of this module use it, so an update of the library
  * can't open a new way in.
  */
-export const openAuth = ({ db, secret, origin }: AuthOptions) =>
+export const openAuth = ({ storage, secret, origin }: AuthOptions) =>
   betterAuth({
-    database: db,
+    database: forBetterAuth(storage),
     secret,
     baseURL: origin,
     user: {

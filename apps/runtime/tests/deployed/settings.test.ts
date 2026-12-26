@@ -1,9 +1,10 @@
 import type { SiteDefinition } from "@repo/definition";
 import type { CallAnswer, Json } from "@repo/definition/wire";
-import { env, exports } from "cloudflare:workers";
+import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
 import { openDeployer } from "../integration/deployer.ts";
+import { rows } from "../support/database.ts";
 
 const definition: SiteDefinition = {
   format: 1,
@@ -107,11 +108,14 @@ it("says which webhook stays at Stripe when the owner has taken the key back", a
   const prepared = await post("/deploy/prepare", JSON.stringify(definition));
   await post("/deploy/activate", JSON.stringify(await prepared.json()));
   const url = "https://site.example/pakshi/webhooks/stripe";
-  await env.DB.prepare(
+  await rows(
     "INSERT INTO payments_webhooks (provider, account, id, url, secret) VALUES (?, ?, ?, ?, ?)",
-  )
-    .bind("stripe", "acct_1", "we_1", url, "whsec_1")
-    .run();
+    "stripe",
+    "acct_1",
+    "we_1",
+    url,
+    "whsec_1",
+  );
   const answer = await post("/deploy/disconnect", "");
   expect(await answer.json()).toEqual({
     webhooks: [{ provider: "Stripe", account: "acct_1", url }],

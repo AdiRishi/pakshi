@@ -23,8 +23,8 @@ import {
   Studio,
   type Module,
   type Release,
+  type SiteStorage,
 } from "@repo/module/runtime";
-import { env } from "cloudflare:workers";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -33,14 +33,7 @@ import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { atTime } from "./clock.ts";
-
-declare global {
-  namespace Cloudflare {
-    interface Env {
-      DB: D1Database;
-    }
-  }
-}
+import { inObject } from "./site-object.ts";
 
 type Kernel = Database | Events | Jobs | Limits | Site | Studio;
 type Caller = Partial<Omit<Call["Service"], "after" | "release">> & {
@@ -57,8 +50,10 @@ interface AnyCall {
 
 interface Options<Services, E> {
   readonly modules: readonly Module<NoInfer<Services> | Kernel>[];
-  /** The modules, and what stands for the ones that aren't here. */
-  readonly layer: Layer.Layer<Services, E, Kernel>;
+  /** The modules, and what stands for the ones that aren't here. Some need the storage itself. */
+  readonly layer:
+    | Layer.Layer<Services, E, Kernel>
+    | ((storage: SiteStorage) => Layer.Layer<Services, E, Kernel>);
   readonly definition: SiteDefinition;
   /** Where visitors open the site. */
   readonly address?: string;
@@ -71,7 +66,8 @@ interface Options<Services, E> {
   readonly caller?: Omit<Caller, "release">;
   /** A clock that the test moves. */
   readonly clock?: { now: number };
-  readonly db?: D1Database;
+  /** Stands between the modules and the database, to watch it or to cut it off. */
+  readonly storage?: (real: SiteStorage) => SiteStorage;
   /** Runs before the queue takes something. */
   readonly beforeSending?: () => void;
   /** Lets the queue bring each job twice at the same moment, because it can. */
@@ -87,7 +83,10 @@ const SiteJob = Schema.Struct({
 });
 const readSiteJob = Schema.decodeUnknownSync(SiteJob);
 
-/** Starts some modules with a real database, as the Runtime does, and a queue that a test empties. */
+/**
+ * Starts some modules in a site's object with its real database, as the Runtime does, and a queue
+ * that a test empties.
+ */
 export async function openModules<Services, E>({
   modules,
   layer,
@@ -96,7 +95,7 @@ export async function openModules<Services, E>({
   site,
   caller,
   clock,
-  db = env.DB,
+  storage = (real) => real,
   beforeSending,
   twice = false,
   onFailedJob = ({ name }) => {
@@ -127,15 +126,24 @@ export async function openModules<Services, E>({
             }),
       ),
     ),
-    Layer.provideMerge(Database.layer(db)),
   );
-  const context: Context.Context<Services | Kernel> = await Effect.runPromise(
-    Effect.scoped(Layer.build(layer.pipe(Layer.provideMerge(kernel)))),
-  );
+  const context: Context.Context<Services | Kernel> = await inObject((real) => {
+    const used = storage(real);
+    return Effect.runPromise(
+      Effect.scoped(
+        Layer.build(
+          ("pipe" in layer ? layer : layer(used)).pipe(
+            Layer.provideMerge(kernel),
+            Layer.provideMerge(Database.layer(used)),
+          ),
+        ),
+      ),
+    );
+  });
   /** Runs something that belongs to no call. */
   const run = <A, E2>(work: Effect.Effect<A, E2, Services | Kernel>) => {
     const ready = Effect.provideContext(work, context);
-    return Effect.runPromise(clock ? atTime(() => clock.now, ready) : ready);
+    return inObject(() => Effect.runPromise(clock ? atTime(() => clock.now, ready) : ready));
   };
 
   await run(
@@ -223,16 +231,19 @@ export async function openModules<Services, E>({
     while (await work());
   };
 
-  const rows = async (statement: string) => (await env.DB.prepare(statement).all()).results;
+  const rows = (statement: string, ...values: readonly (string | number | null)[]) =>
+    inObject(({ sql }) =>
+      sql.exec<Record<string, string | number | null>>(statement, ...values).toArray(),
+    );
   /** Moves the clock, and does each job when it is due. */
   const advanceTo = async (time: number) => {
     if (!clock) throw new Error("Give openModules a clock that it can move.");
     for (;;) {
       await settle();
-      const saved = env.DB.prepare("SELECT min(due_at) AS at FROM pakshi_jobs_saved");
-      const at = await saved.first<number | null>("at");
-      if (at === null || at > time) break;
-      clock.now = Math.max(clock.now, at);
+      const [saved] = await rows("SELECT min(due_at) AS at FROM pakshi_jobs_saved");
+      const due = saved?.["at"] ?? null;
+      if (due === null || Number(due) > time) break;
+      clock.now = Math.max(clock.now, Number(due));
     }
     clock.now = time;
     await settle();
@@ -280,17 +291,28 @@ export async function openModules<Services, E>({
     /** Answers a browser with the handler of some routes, which has the services of `context`. */
     serve:
       (handler: (request: Request, call: Context.Context<Call>) => Promise<Response>) =>
-      (request: Request, as?: Caller) =>
-        during(
+      async (request: Request, as?: Caller) => {
+        // What a test sends and what it reads are streams of the test's own request, which the
+        // object can't touch. So both cross as bytes.
+        const sent = request.body ? await request.arrayBuffer() : null;
+        return during(
           Effect.gen(function* () {
             const call = Context.make(Call, yield* Call);
             const clock = yield* Clock.Clock;
-            return yield* Effect.promise(() =>
-              handler(request, Context.add(call, Clock.Clock, clock)),
+            const response = yield* Effect.promise(() =>
+              handler(
+                sent ? new Request(request, { method: request.method, body: sent }) : request,
+                Context.add(call, Clock.Clock, clock),
+              ),
             );
+            const answered = response.body
+              ? yield* Effect.promise(() => response.arrayBuffer())
+              : null;
+            return new Response(answered, response);
           }),
           as,
-        ),
+        );
+      },
     rows,
   };
 }

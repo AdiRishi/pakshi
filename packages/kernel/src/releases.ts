@@ -1,4 +1,3 @@
-import { createDeployers } from "@repo/definition/hosting";
 import { StoredDefinition } from "@repo/module/host";
 import {
   type Release,
@@ -29,14 +28,11 @@ export const releaseMigrations: Migrations = [
     `CREATE TABLE pakshi_restores (
       id TEXT PRIMARY KEY, taken_at INTEGER NOT NULL, restored_at INTEGER NOT NULL) STRICT`,
   ],
-  // On Pakshi Cloud nothing else makes it, and the rule for a backup names it.
-  [createDeployers],
 ];
 
 export const releasesModule: Module = {
   id: "releases",
   migrations: releaseMigrations,
-  backup: { without: ["pakshi_deployers"] },
 };
 
 const Stored = Schema.Struct({ number: Schema.Int, definition: StoredDefinition });

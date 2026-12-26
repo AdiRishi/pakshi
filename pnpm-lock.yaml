@@ -356,7 +356,7 @@ overrides:
   '@effect/platform-bun': 4.2.1
   '@effect/platform-node': 4.2.1
   '@effect/platform-node-shared': 4.2.1
-  '@effect/sql-d1': 4.2.1
+  '@effect/sql-sqlite-do': 4.2.1
   '@effect/vitest': 4.2.1
   effect: 4.2.1
   '@mapbox/node-pre-gyp>tar': ^8.0.2
@@ -1888,9 +1888,6 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
-      '@effect/sql-d1':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
@@ -1956,7 +1953,7 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
-      '@effect/sql-d1':
+      '@effect/sql-sqlite-do':
         specifier: 4.2.1
         version: 4.2.1(effect@4.2.1)
       '@repo/definition':
@@ -3158,8 +3155,13 @@ packages:
       effect: 4.2.1
       redis: '>=5.1.0 <7.0.0'
 
-  '@effect/sql-d1@4.2.1':
-    resolution: {integrity: sha512-zZY9r3Maefehz3ZmauZNrczJyXpHO+hp4/lqhKw5nvEZ3DG0aelVuoFV0vCUna2+DfeKCR1LUWKfbcYqYd3bnw==}
+  '@effect/sql-d1@4.2.2':
+    resolution: {integrity: sha512-nRo5pXxwL0GOIvKDbfX8v49ke2hLHSGP5UJESNXx87E4P0ykzSSzHu2n4fiUNJjgqEB7KubkKVfKgcMiL3GuOw==}
+    peerDependencies:
+      effect: 4.2.1
+
+  '@effect/sql-sqlite-do@4.2.1':
+    resolution: {integrity: sha512-ZtD6B4ngY0szcvwuwKVAdvdegIyHJTUMz4YD/N3nVRL4pCPhBcgN8jArNcIZt/ke08RpSEdxUaXPWWP3xi5vOg==}
     peerDependencies:
       effect: 4.2.1
 
@@ -9174,7 +9176,7 @@ snapshots:
       '@distilled.cloud/cloudflare': 1.0.0-rc.23(effect@4.2.1)
       '@distilled.cloud/core': 1.0.0-rc.23(effect@4.2.1)
       '@distilled.cloud/iceberg': 1.0.0-rc.23(effect@4.2.1)
-      '@effect/sql-d1': 4.2.1(effect@4.2.1)
+      '@effect/sql-d1': 4.2.2(effect@4.2.1)
       alchemy: 2.0.0-beta.88(@effect/platform-node@4.2.1(effect@4.2.1)(redis@6.4.0))(@types/react@19.3.4)(effect@4.2.1)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.4)
       effect: 4.2.1
       pathe: 2.0.3
@@ -9906,9 +9908,13 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@effect/sql-d1@4.2.1(effect@4.2.1)':
+  '@effect/sql-d1@4.2.2(effect@4.2.1)':
     dependencies:
       '@cloudflare/workers-types': 5.20261217.1
+      effect: 4.2.1
+
+  '@effect/sql-sqlite-do@4.2.1(effect@4.2.1)':
+    dependencies:
       effect: 4.2.1
 
   '@effect/tsgo-darwin-arm64@0.79.0':

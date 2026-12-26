@@ -3,6 +3,7 @@ import type { Json } from "@repo/definition/wire";
 import { env, exports } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
 
+import { rows } from "../support/database.ts";
 import { openDeployer } from "./deployer.ts";
 
 const asha = "asha@home.example";
@@ -120,13 +121,14 @@ it("carries an account from its first code to its last event", async () => {
     expect((await heard()).at(-1)).toBe("event:account.deleted");
   });
 
-  const { results: tables } = await env.DB.prepare(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '%simulated%'",
-  ).all<{ name: string }>();
+  // The tables of Cloudflare itself and of the word index can't be read like the others.
+  const tables = await rows(
+    `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '%simulated%'
+      AND name NOT LIKE '\\_cf%' ESCAPE '\\' AND name NOT LIKE 'passage_word%'`,
+  );
   const holding = [];
   for (const { name } of tables) {
-    const { results } = await env.DB.prepare(`SELECT * FROM "${name}"`).all();
-    const everything = JSON.stringify(results);
+    const everything = JSON.stringify(await rows(`SELECT * FROM "${name}"`));
     if (everything.includes(account.id) || everything.includes(asha)) holding.push(name);
   }
   expect(holding).toEqual([]);

@@ -125,10 +125,6 @@ const mostStops = 1000;
 interface Fetcher {
   readonly fetch: (request: Request) => Promise<Response>;
 }
-interface Database<Statement> {
-  prepare(sql: string): Statement;
-  batch(statements: readonly Statement[]): Promise<object>;
-}
 /** What the plugin in vite.config.ts prepares for the tests of one file. */
 interface Stage {
   /** The site's pages. */
@@ -139,7 +135,8 @@ interface Stage {
     readonly WORKFLOWS: WorkflowsBinding;
     /** The Runtime at its own address. */
     readonly RUNTIME: Fetcher;
-    readonly DB: Database<object>;
+    /** The Runtime's bucket. */
+    readonly FILES: { readonly put: (name: string, content: string) => Promise<object | null> };
     readonly SITE_ADDRESS: string;
   };
   /** What the Runtime and Cloudflare Workflows call. */
@@ -184,7 +181,7 @@ export async function startTestSite<S extends AnySite>(
   { now: start, secrets: given = {} }: TestOptions<S> = {},
 ): Promise<TestSite<S>> {
   const stage = findStage();
-  const { PAKSHI, RUNTIME, DB, SITE_ADDRESS: address } = stage.bindings;
+  const { PAKSHI, RUNTIME, FILES, SITE_ADDRESS: address } = stage.bindings;
   const { definition } = partsOfSite(site);
   const secrets = new Map([
     ...definition.secrets.map((name) => [name, `test-${name}`] as const),
@@ -204,7 +201,7 @@ export async function startTestSite<S extends AnySite>(
   const runtime = connectToRuntime({
     send: (request) => RUNTIME.fetch(request),
     address: "http://127.0.0.1",
-    write: (statements) => DB.batch(statements.map((statement) => DB.prepare(statement))),
+    leave: (file) => FILES.put(file, ""),
   });
   const { timeZone } = definition;
   if (start) {

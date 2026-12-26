@@ -1,7 +1,6 @@
 import type { Migrations } from "@repo/module/runtime";
 
-/** In the site's database, so that a change and what follows from it are saved together. */
-export const siteMigrations: Migrations = [
+export const migrations: Migrations = [
   [
     /* The entries that the index may have wrong. One that changes again gets a higher number, so
        whoever finishes the change before doesn't cross it off. */
@@ -11,14 +10,7 @@ export const siteMigrations: Migrations = [
     /* What the list was last made for, when it had every entry. */
     `CREATE TABLE pakshi_search_made_for (what TEXT NOT NULL) STRICT`,
   ],
-];
-
-/**
- * The word index has a database of its own. A backup exports the site's database, and D1 can't
- * export one with virtual tables, such as those of FTS5. Nothing here has to be saved, because it
- * can always be made again from the content.
- */
-export const indexMigrations: Migrations = [
+  // The word index. A backup leaves it out, because it can always be made again from the content.
   [
     `CREATE TABLE passages (
       number INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE,
@@ -38,3 +30,6 @@ export const indexMigrations: Migrations = [
     `INSERT INTO this_index VALUES (lower(hex(randomblob(16))))`,
   ],
 ];
+
+/** What a backup leaves out of the word index. Emptying `passage_words` empties what FTS5 keeps. */
+export const indexTables = ["passages", "passage_words", "unlearned"];

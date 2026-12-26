@@ -6,6 +6,7 @@ export { answering, dispatcherOf, type AnyCalls, type Answer } from "./calls/dis
 export { messageReader } from "./calls/message.ts";
 export { migrate, MigrationFailed } from "./database/migrations.ts";
 export { runHandler } from "./events.ts";
+export { withStoredBody } from "./files/stored-body.ts";
 export { JobMessage, type JobQueue, sweepAfter } from "./jobs/jobs.ts";
 export type { Runnable, RunnableOperation } from "./operations/run.ts";
 export { inLanguage } from "./refusal.ts";

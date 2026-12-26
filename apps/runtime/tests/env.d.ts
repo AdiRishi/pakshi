@@ -1,7 +1,7 @@
 declare namespace Cloudflare {
   interface Env {
     readonly SITE: Fetcher;
-    readonly DB: D1Database;
+    readonly OBJECT: DurableObjectNamespace;
     readonly FILES: R2Bucket;
     readonly PAKSHI_KEY: string;
   }

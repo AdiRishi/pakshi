@@ -10,7 +10,6 @@ import {
 } from "@repo/email/runtime";
 import type { Answer } from "@repo/module/host";
 import { openModules } from "@repo/testing/modules";
-import { env } from "cloudflare:workers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -111,18 +110,22 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
       staffModule,
       shopModule,
     ],
-    layer: Layer.mergeAll(
-      shopLayer,
-      staffLayer({ db: env.DB, secret: Redacted.make("a secret that the site and Pakshi share") }),
-    ).pipe(
-      Layer.provideMerge(emailLayer),
-      Layer.provideMerge(
-        Layer.merge(
-          losesEmails ? cloudflareDelivery({ send: async () => refuse() }) : simulatedDelivery,
-          staffAddressesServiceLayer,
+    layer: (storage) =>
+      Layer.mergeAll(
+        shopLayer,
+        staffLayer({
+          storage,
+          secret: Redacted.make("a secret that the site and Pakshi share"),
+        }),
+      ).pipe(
+        Layer.provideMerge(emailLayer),
+        Layer.provideMerge(
+          Layer.merge(
+            losesEmails ? cloudflareDelivery({ send: async () => refuse() }) : simulatedDelivery,
+            staffAddressesServiceLayer,
+          ),
         ),
       ),
-    ),
     ...(losesEmails && { onFailedJob: () => undefined }),
   });
   const web = HttpRouter.toWebHandler(

@@ -1,8 +1,10 @@
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition } from "@repo/definition";
+import { newDeployerKey } from "@repo/definition/hosting";
 import { env, exports } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
 
-import { openDeployer } from "./deployer.ts";
+import { rows } from "../support/database.ts";
+import { openDeployer, withKey } from "./deployer.ts";
 
 const definition = (jobs: SiteDefinition["handlers"]["jobs"]): SiteDefinition => ({
   format: 1,
@@ -28,23 +30,17 @@ it("keeps the live release until the next one is activated", async () => {
   const { get, post } = await openDeployer();
   await post("/deploy/prepare", JSON.stringify(definition([])));
   const live = async () => (await get("/deploy/status")).json();
-  expect(await live()).toMatchObject({ version: "test", live: 1 });
+  expect(await live()).toMatchObject({ version: "local", live: 1 });
   await post("/deploy/activate", JSON.stringify({ release: 2 }));
-  expect(await live()).toMatchObject({ version: "test", live: 2 });
+  expect(await live()).toMatchObject({ version: "local", live: 2 });
 });
 
 it("says that nothing is live only when it knows that", async () => {
   const { get } = await openDeployer();
   expect(await (await get("/deploy/status")).json()).toMatchObject({ live: null });
   await deploy();
-  await env.DB.exec("ALTER TABLE pakshi_releases RENAME COLUMN live_at TO was_live_at");
+  await rows("ALTER TABLE pakshi_releases RENAME COLUMN live_at TO was_live_at");
   expect((await get("/deploy/status")).status).toBe(500);
-});
-
-it("doesn't call a key wrong when it can't look it up", async () => {
-  const { get } = await openDeployer();
-  await env.DB.exec("ALTER TABLE pakshi_deployers RENAME COLUMN ends_at TO ended_at");
-  expect((await get("/deploy/status")).status).toBe(503);
 });
 
 const asSite = (request: Request) =>
@@ -89,8 +85,9 @@ it("takes orders only from somebody who can write into the database, and not for
   expect((await get("/deploy/status")).status).toBe(200);
   expect((await guess()).status).toBe(404);
   expect((await get("/deploy/status", { "Pakshi-Version": "another" })).status).toBe(404);
-  await env.DB.exec("UPDATE pakshi_deployers SET ends_at = unixepoch() - 1");
-  expect((await get("/deploy/status")).status).toBe(404);
+  const old = await newDeployerKey(Date.now() - 16 * 60_000);
+  await env.FILES.put(old.file, "");
+  expect((await withKey(old.key).get("/deploy/status")).status).toBe(404);
 });
 
 it("says which property of a definition is wrong", async () => {
@@ -139,7 +136,8 @@ it("logs why a request failed", async () => {
   await deploy();
   const { post } = await openDeployer();
   const log = vi.spyOn(console, "log");
-  await env.DB.exec("DROP TABLE pakshi_migrations; CREATE VIEW pakshi_migrations AS SELECT 1 AS x");
+  await rows("DROP TABLE pakshi_migrations");
+  await rows("CREATE VIEW pakshi_migrations AS SELECT 1 AS x");
   expect((await post("/deploy/prepare", JSON.stringify(definition([])))).status).toBe(500);
   expect(log.mock.calls.flat().join(" ")).toContain("A request failed");
 });

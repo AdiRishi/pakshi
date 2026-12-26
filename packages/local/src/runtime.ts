@@ -85,9 +85,9 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
     name,
     ...workerCompatibility,
     manifest: oneFile(worker),
+    exports: { SiteObject: { type: "durable-object", storage: "sqlite" } },
     env: {
-      DB: { type: "d1", id: "site" },
-      SEARCH: { type: "d1", id: "search" },
+      OBJECT: { type: "durable-object", worker: name, exportName: "SiteObject" },
       FILES: { type: "r2", name: "files" },
       IMAGES: { type: "images" },
       SITE: {
@@ -145,12 +145,11 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   await miniflare.ready;
   const sitesDoor = await miniflare.getWorker(door);
 
-  const database = await miniflare.getD1Database("DB", name);
+  const bucket = await miniflare.getR2Bucket("FILES", name);
   const client = connectToRuntime({
     send: (request) => fetch(request),
     address: url,
-    write: (statements) =>
-      database.batch(statements.map((statement) => database.prepare(statement))),
+    leave: (file) => bucket.put(file, ""),
   });
 
   return {

@@ -43,7 +43,7 @@ catalog:
   "@effect/platform-bun": 4.2.1
   "@effect/platform-node": 4.2.1
   "@effect/platform-node-shared": 4.2.1
-  "@effect/sql-d1": 4.2.1
+  "@effect/sql-sqlite-do": 4.2.1
   "@effect/tsgo": 0.79.0
   "@effect/vitest": 4.2.1
   "@manypkg/get-packages": 3.1.0
@@ -97,7 +97,7 @@ overrides:
   "@effect/platform-bun": "catalog:"
   "@effect/platform-node": "catalog:"
   "@effect/platform-node-shared": "catalog:"
-  "@effect/sql-d1": "catalog:"
+  "@effect/sql-sqlite-do": "catalog:"
   "@effect/vitest": "catalog:"
   effect: "catalog:"
   # Only the docs builder brings these, and it still asks for versions with known vulnerabilities.

@@ -2,7 +2,7 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 
 import { wordsOf } from "../text/words.ts";
-import { openIndex } from "./search-index.ts";
+import { SearchIndex } from "./search-index.ts";
 
 /** A passage of a published entry, as the index has it. */
 export interface Passage {
@@ -24,7 +24,7 @@ export const passageColumns = "p.id, p.collection, p.entry, p.language, p.field,
 
 /** Those that are still there, by their ID. */
 export const findPassages = Effect.fnUntraced(function* (ids: readonly string[]) {
-  const { passages } = yield* openIndex;
+  const { passages } = yield* SearchIndex;
   const rows = yield* passages.sql.unsafe<Passage>(
     `SELECT ${passageColumns} FROM passages p WHERE p.id IN (SELECT value FROM json_each(?))`,
     [JSON.stringify(ids)],
@@ -37,7 +37,7 @@ const passagesAtOnce = 500;
 
 /** Vectorize hears of it later, so both this and `addPassages` work while Cloudflare's AI fails. */
 export const removePassages = Effect.fnUntraced(function* (ids: readonly string[]) {
-  const { sql, batch } = (yield* openIndex).passages;
+  const { sql, batch } = (yield* SearchIndex).passages;
   for (const some of Arr.chunksOf(ids, passagesAtOnce)) {
     const there = sql`FROM passages WHERE id IN (SELECT value FROM json_each(${JSON.stringify(some)}))`;
     yield* batch([
@@ -50,7 +50,7 @@ export const removePassages = Effect.fnUntraced(function* (ids: readonly string[
 
 /** Another job can have added the same ones in the meantime, and then they stay as they are. */
 export const addPassages = Effect.fnUntraced(function* (added: readonly NewPassage[]) {
-  const { sql, batch } = (yield* openIndex).passages;
+  const { sql, batch } = (yield* SearchIndex).passages;
   for (const some of Arr.chunksOf(added, passagesAtOnce)) {
     const all = JSON.stringify(some);
     const words = some.map(({ id, text, language }) => [id, wordsOf(text, language).join(" ")]);

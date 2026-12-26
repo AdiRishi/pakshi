@@ -32,7 +32,12 @@ export class Storage extends Context.Service<
     readonly put: (id: string, body: Blob) => Effect.Effect<void>;
     readonly read: (id: string, range?: R2Range) => Effect.Effect<R2ObjectBody | null>;
     /** A smaller WebP of an image. `null` if there can't be one, and then the original must do. */
-    readonly readCopy: (id: string, width: ImageWidth) => Effect.Effect<R2ObjectBody | null>;
+    /** Where the bytes of a file are in the bucket, for an answer that names them. */
+    readonly keyOf: (id: string) => string;
+    readonly findCopy: (
+      id: string,
+      width: ImageWidth,
+    ) => Effect.Effect<{ readonly key: string; readonly size: number } | null>;
     /** Opens a file that arrives in parts, and gives the name that R2 has for the upload. */
     readonly startParts: (id: string) => Effect.Effect<string>;
     /** Gives the tag of the part, which `joinParts` needs. */
@@ -98,17 +103,21 @@ function make(bucket: R2Bucket, images: ImagesBinding): Storage["Service"] {
   return {
     put: (id, body) => Effect.asVoid(Effect.promise(() => bucket.put(keyOf(id), body))),
     read: (id, range) => get(keyOf(id), range && { range }),
-    readCopy: Effect.fn("Storage.readCopy")(function* (id, width) {
-      const known = yield* get(copyKeyOf(id, width));
-      if (known) return known;
-      return yield* makeCopy(id, width).pipe(
-        Effect.andThen(get(copyKeyOf(id, width))),
+    keyOf,
+    findCopy: Effect.fn("Storage.findCopy")(function* (id, width) {
+      const key = copyKeyOf(id, width);
+      const head = Effect.promise(() => bucket.head(key));
+      const known = yield* head;
+      if (known) return { key, size: known.size };
+      const made = yield* makeCopy(id, width).pipe(
+        Effect.andThen(head),
         Effect.catch((error) =>
           Effect.logWarning("An image is sent in full size, because its copy failed", error).pipe(
             Effect.as(null),
           ),
         ),
       );
+      return made && { key, size: made.size };
     }),
     startParts: (id) =>
       Effect.promise(async () => (await bucket.createMultipartUpload(keyOf(id))).uploadId),

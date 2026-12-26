@@ -3,11 +3,11 @@ import { workerTests } from "@repo/testing/workers";
 import { defineConfig, mergeConfig } from "vitest/config";
 
 /** The Runtime Worker beside a site, with bindings of its own. */
-const besideASite = (own: { readonly [name: string]: string }) =>
+const besideASite = (own: { readonly [name: string]: string }, main = "./src/worker.ts") =>
   workerTests({
-    main: "./src/worker.ts",
+    main,
     miniflare: {
-      d1Databases: ["DB"],
+      durableObjects: { OBJECT: { className: "SiteObject", useSQLite: true } },
       r2Buckets: ["FILES"],
       images: { binding: "IMAGES" },
       bindings: {
@@ -16,7 +16,6 @@ const besideASite = (own: { readonly [name: string]: string }) =>
         PAKSHI_KEY: "a key for tests that is long enough",
         SITE_ADDRESS: "https://site.example",
         STUDIO_ADDRESS: "https://studio.example",
-        PAKSHI_VERSION: "test",
       },
       serviceBindings: { SITE: "site" },
       workers: [
@@ -24,7 +23,6 @@ const besideASite = (own: { readonly [name: string]: string }) =>
           name: "site",
           modules: true,
           ...workerCompatibility,
-          d1Databases: { SEEN: "seen" },
           scriptPath: "./tests/site.mjs",
         },
       ],
@@ -34,7 +32,18 @@ const besideASite = (own: { readonly [name: string]: string }) =>
 export default defineConfig({
   test: {
     projects: [
-      mergeConfig(besideASite({ SIMULATED: "true" }), { test: { name: "simulated" } }),
+      mergeConfig(besideASite({ SIMULATED: "true" }), {
+        test: { name: "simulated", exclude: ["tests/versions/**"] },
+      }),
+      // A Runtime Worker with two versions of the Runtime, as during a deployment.
+      {
+        ...besideASite({}, "./tests/two-versions.ts"),
+        test: {
+          ...besideASite({}).test,
+          name: "two versions",
+          include: ["tests/versions/**/*.test.ts"],
+        },
+      },
       // One that would talk to the real companies.
       {
         ...besideASite({ STRIPE_ACCOUNT: "acct_1", BIRDPAY_KEY: "right" }),

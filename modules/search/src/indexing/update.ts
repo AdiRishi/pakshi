@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 
 import { cutIntoPassages, type Line } from "../text/passages.ts";
 import { addPassages, type NewPassage, removePassages } from "./passages.ts";
-import { openIndex } from "./search-index.ts";
+import { SearchIndex } from "./search-index.ts";
 
 /**
  * Part of every passage's ID, so that a change makes the whole index again. Raise the number when
@@ -53,7 +53,7 @@ export const update = Effect.fn("search.update")(function* (
   collection: string,
   entries: readonly string[],
 ) {
-  const { sql } = (yield* openIndex).passages;
+  const { sql } = (yield* SearchIndex).passages;
   // Somebody can publish in the meantime, and another job works beside this one. So it looks again
   // until there is nothing to do.
   for (;;) {

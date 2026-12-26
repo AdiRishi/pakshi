@@ -10,6 +10,8 @@
     "./mistakes": "./src/mistakes.ts",
     "./modules": "./src/modules.ts",
     "./node": "./src/node.ts",
+    "./site-object": "./src/site-object.ts",
+    "./watched-storage": "./src/watched-storage.ts",
     "./workers": "./src/workers.ts"
   },
   "scripts": {

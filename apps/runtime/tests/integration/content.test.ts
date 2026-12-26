@@ -1,8 +1,8 @@
 import type { SiteDefinition } from "@repo/definition";
 import { createStaffClient } from "@repo/staff-client";
-import { env } from "cloudflare:workers";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 
+import { rows, watchRowsRead } from "../support/database.ts";
 import {
   advanceTo,
   listing,
@@ -299,15 +299,13 @@ it("reads about what a list shows, and not the whole past of a newspaper", async
   await olga.call("content.publish", { ...back, revision });
   await olga.call("content.unpublish", back);
   const many = "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)";
-  await env.DB.batch([
-    env.DB.prepare(`${many} INSERT INTO pakshi_entries
-        (collection, id, draft, summary, revision, live, created_at, updated_at)
-      SELECT 'articles', 'old' || i, '{}', '{"en":{}}', 'r', '{"en":["a","b"]}', i, i FROM n`),
-    env.DB.prepare(`${many} INSERT INTO content_articles (id, language, published_at)
-      SELECT 'old' || i, 'en', i FROM n`),
-  ]);
+  await rows(`${many} INSERT INTO pakshi_entries
+      (collection, id, draft, summary, revision, live, created_at, updated_at)
+    SELECT 'articles', 'old' || i, '{}', '{"en":{}}', 'r', '{"en":["a","b"]}', i, i FROM n`);
+  await rows(`${many} INSERT INTO content_articles (id, language, published_at)
+    SELECT 'old' || i, 'en', i FROM n`);
 
-  const batches = vi.spyOn(env.DB, "batch");
+  const rowsRead = await watchRowsRead();
   const list = async (show: "draft" | "published" | "changed" | "scheduled") => {
     const { items } = await olga.call("content.list", { ...articles, show });
     return items.map(({ id }) => id);
@@ -316,8 +314,7 @@ it("reads about what a list shows, and not the whole past of a newspaper", async
   expect(await list("changed")).toEqual([]);
   expect(await list("scheduled")).toEqual([]);
   expect((await list("published"))[0]).toBe("old3000");
-  const results = await Promise.all(batches.mock.results.map(({ value }) => value));
-  const read = results.flat().reduce((sum, { meta }) => sum + meta.rows_read, 0);
+  const read = rowsRead();
   expect(read).toBeGreaterThan(0);
   expect(read).toBeLessThan(200);
 });
