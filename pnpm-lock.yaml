@@ -575,6 +575,9 @@ importers:
       '@repo/accounts':
         specifier: workspace:*
         version: link:../../modules/accounts
+      '@repo/addresses':
+        specifier: workspace:*
+        version: link:../../packages/addresses
       '@repo/data':
         specifier: workspace:*
         version: link:../../modules/data
@@ -1810,6 +1813,28 @@ importers:
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  packages/addresses:
+    dependencies:
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../definition
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
       typescript:
         specifier: 'catalog:'
         version: 7.1.2

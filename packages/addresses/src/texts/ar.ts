@@ -1,0 +1,37 @@
+import { translation } from "@repo/definition/texts";
+
+import type { en } from "./en.ts";
+
+export const ar = translation<typeof en>()({
+  line1: "الشارع والرقم",
+  line2: "الشقة أو الطابق أو المبنى",
+  "line2.district": "الحي",
+  "line2.neighborhood": "الحي",
+  "line2.suburb": "الضاحية",
+  "line2.townland": "البلدة الصغيرة",
+  "line2.village_township": "القرية أو البلدة",
+  "city.city": "المدينة أو البلدة",
+  "city.district": "المنطقة",
+  "city.post_town": "المدينة أو البلدة",
+  "city.suburb": "الضاحية",
+  "region.area": "المنطقة",
+  "region.county": "المقاطعة",
+  "region.department": "المحافظة",
+  "region.district": "المنطقة",
+  "region.do_si": "المقاطعة أو المدينة",
+  "region.emirate": "الإمارة",
+  "region.island": "الجزيرة",
+  "region.oblast": "المنطقة",
+  "region.parish": "الأبرشية",
+  "region.prefecture": "المحافظة",
+  "region.province": "المقاطعة",
+  "region.state": "الولاية",
+  "postcode.eircode": "Eircode",
+  "postcode.pin": "رمز PIN",
+  "postcode.postal": "الرمز البريدي",
+  "postcode.zip": "الرمز البريدي (ZIP)",
+  country: "البلد",
+  missing: "يرجى ملء هذا الحقل.",
+  postcodeWrong: "تحقق منه مجددًا. يجب أن يكون مثل {example}.",
+  regionWrong: "اختر من القائمة.",
+});

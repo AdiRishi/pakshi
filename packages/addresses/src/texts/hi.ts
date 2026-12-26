@@ -1,0 +1,37 @@
+import { translation } from "@repo/definition/texts";
+
+import type { en } from "./en.ts";
+
+export const hi = translation<typeof en>()({
+  line1: "सड़क और मकान नंबर",
+  line2: "फ़्लैट, मंज़िल या बिल्डिंग",
+  "line2.district": "ज़िला",
+  "line2.neighborhood": "मोहल्ला",
+  "line2.suburb": "इलाक़ा",
+  "line2.townland": "गाँव या इलाक़ा",
+  "line2.village_township": "गाँव या क़स्बा",
+  "city.city": "शहर या क़स्बा",
+  "city.district": "ज़िला",
+  "city.post_town": "शहर या क़स्बा",
+  "city.suburb": "इलाक़ा या शहर",
+  "region.area": "इलाक़ा",
+  "region.county": "काउंटी",
+  "region.department": "विभाग",
+  "region.district": "ज़िला",
+  "region.do_si": "प्रांत या शहर",
+  "region.emirate": "अमीरात",
+  "region.island": "द्वीप",
+  "region.oblast": "क्षेत्र",
+  "region.parish": "पैरिश",
+  "region.prefecture": "प्रीफ़ेक्चर",
+  "region.province": "प्रांत",
+  "region.state": "राज्य",
+  "postcode.eircode": "Eircode",
+  "postcode.pin": "पिन कोड",
+  "postcode.postal": "पोस्टल कोड",
+  "postcode.zip": "ज़िप कोड",
+  country: "देश",
+  missing: "कृपया इसे भरें।",
+  postcodeWrong: "इसे फिर से देखें। यह {example} जैसा होना चाहिए।",
+  regionWrong: "सूची में से एक चुनें।",
+});

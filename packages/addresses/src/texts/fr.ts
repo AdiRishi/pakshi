@@ -1,0 +1,37 @@
+import { translation } from "@repo/definition/texts";
+
+import type { en } from "./en.ts";
+
+export const fr = translation<typeof en>()({
+  line1: "Rue et numéro",
+  line2: "Appartement, étage ou bâtiment",
+  "line2.district": "District",
+  "line2.neighborhood": "Quartier",
+  "line2.suburb": "Quartier ou banlieue",
+  "line2.townland": "Lieu-dit",
+  "line2.village_township": "Village ou commune",
+  "city.city": "Ville",
+  "city.district": "District",
+  "city.post_town": "Ville",
+  "city.suburb": "Localité",
+  "region.area": "Secteur",
+  "region.county": "Comté",
+  "region.department": "Département",
+  "region.district": "District",
+  "region.do_si": "Province ou ville",
+  "region.emirate": "Émirat",
+  "region.island": "Île",
+  "region.oblast": "Région",
+  "region.parish": "Paroisse",
+  "region.prefecture": "Préfecture",
+  "region.province": "Province",
+  "region.state": "État",
+  "postcode.eircode": "Eircode",
+  "postcode.pin": "Code PIN",
+  "postcode.postal": "Code postal",
+  "postcode.zip": "Code postal (ZIP)",
+  country: "Pays",
+  missing: "Veuillez remplir ce champ.",
+  postcodeWrong: "Vérifiez-le. Il devrait ressembler à {example}.",
+  regionWrong: "Choisissez dans la liste.",
+});

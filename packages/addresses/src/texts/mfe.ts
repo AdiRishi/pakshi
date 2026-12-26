@@ -1,0 +1,37 @@
+import { translation } from "@repo/definition/texts";
+
+import type { en } from "./en.ts";
+
+export const mfe = translation<typeof en>()({
+  line1: "Lari ek nimero",
+  line2: "Lapartman, letaz ouswa batiman",
+  "line2.district": "Distrik",
+  "line2.neighborhood": "Kartie",
+  "line2.suburb": "Kartie",
+  "line2.townland": "Landrwa",
+  "line2.village_township": "Vilaz",
+  "city.city": "Lavil ouswa vilaz",
+  "city.district": "Distrik",
+  "city.post_town": "Lavil ouswa vilaz",
+  "city.suburb": "Landrwa",
+  "region.area": "Rezion",
+  "region.county": "Konte",
+  "region.department": "Departman",
+  "region.district": "Distrik",
+  "region.do_si": "Provins ouswa lavil",
+  "region.emirate": "Emira",
+  "region.island": "Zil",
+  "region.oblast": "Rezion",
+  "region.parish": "Parwas",
+  "region.prefecture": "Prefektir",
+  "region.province": "Provins",
+  "region.state": "Leta",
+  "postcode.eircode": "Eircode",
+  "postcode.pin": "Kod PIN",
+  "postcode.postal": "Kod postal",
+  "postcode.zip": "Kod postal (ZIP)",
+  country: "Pei",
+  missing: "Ranpli sa, silvouple.",
+  postcodeWrong: "Get li ankor enn fwa. Li bizin kouma {example}.",
+  regionWrong: "Swazir enn dan lalis.",
+});
