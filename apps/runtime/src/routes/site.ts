@@ -45,6 +45,7 @@ export const SiteMessage = Schema.Struct({
   run: Schema.NullOr(Schema.String),
   pressedBy: Schema.NullOr(PressedBySchema),
   actor: Schema.Literals(["visitor", "business"]),
+  inQuery: Schema.optionalKey(Schema.Boolean),
 });
 const readMessage = messageReader(SiteMessage);
 
@@ -94,6 +95,13 @@ const refuseInPreview = Effect.fnUntraced(function* (call: string) {
 });
 
 /**
+ * Any link can lead a visitor to a page, and a page asks its queries at once. So none of them does
+ * something in the name of the visitor. The business may, as when it counts who came.
+ */
+const isChangeInQuery = ({ call, actor, inQuery = false }: typeof SiteMessage.Type) =>
+  inQuery && actor === "visitor" && !openInPreview.has(call);
+
+/**
  * The code of a button has the rights of the business. Only what asks for a code each time, such as
  * giving money back, also needs that whoever pressed may do it and has sent one. The dialog for a code
  * comes before the code of a button runs, so here it is too late for that.
@@ -118,7 +126,11 @@ export const siteRoutes = HttpRouter.add(
   "/call",
   Effect.gen(function* () {
     const { message, files } = yield* readMessage;
-    const { call, input, visitor: browser, ...caller } = message;
+    const { call, input, visitor: browser, inQuery: _, ...caller } = message;
+    if (isChangeInQuery(message))
+      return HttpServerResponse.jsonUnsafe({
+        failed: `${call} changes something, and a query only reads, because any link can lead to its page. Do this in an action().`,
+      } satisfies CallAnswer);
     // Without a visitor, every module takes the one who asks for the business.
     const visitor = caller.actor === "visitor" ? browser : null;
     const { headers } = yield* HttpServerRequest.HttpServerRequest;

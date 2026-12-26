@@ -1,5 +1,5 @@
-import { imageWidths } from "@repo/definition/wire";
-import { Call, Database, rowsOf } from "@repo/module/runtime";
+import { imageWidths, signInPage } from "@repo/definition/wire";
+import { Call, Database, type Modules, rowsOf, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -7,6 +7,8 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { files } from "../contract/index.ts";
+import { Files } from "../files.ts";
 import { Storage } from "../storing/storage.ts";
 import { columnsOf, Stored } from "../storing/stored.ts";
 import { Addresses, Proof } from "./addresses.ts";
@@ -24,12 +26,33 @@ const readNext = rowsOf(Schema.Struct({ public_id: Schema.String, name: Schema.S
 const say = (status: number, message: string) =>
   HttpServerResponse.text(message, { status, headers: { "Cache-Control": "no-store" } });
 
+const goTo = (address: string) =>
+  HttpServerResponse.redirect(address, { status: 302, headers: { "Cache-Control": "no-store" } });
+
+/**
+ * Where somebody signs in who follows a link to a private file, such as one in an email. `null` for a
+ * picture or a film inside of a page, and for somebody who is signed in and may not see it.
+ */
+const signInFor = Effect.fnUntraced(function* (
+  file: string,
+  headers: { readonly [name: string]: string | undefined },
+) {
+  const { visitor, release } = yield* Call;
+  const { accounts, pages } = release.definition;
+  const isPage = headers["sec-fetch-dest"] === "document";
+  if (!accounts || !visitor || visitor.session !== null || !isPage) return null;
+  const signIn = pages.signIn ?? signInPage;
+  return `${signIn}?${new URLSearchParams({ returnTo: file }).toString()}`;
+});
+
 /** It needs the `Call` of each request, because a private file opens only for whoever got it. */
 export const fileRoutes = HttpRouter.use(
   Effect.fnUntraced(function* (router) {
     const { sql } = yield* Database;
     const storage = yield* Storage;
     const addresses = yield* Addresses;
+    const { usersOf } = yield* Files;
+    const services = yield* Effect.context<Database | Modules>();
 
     // Emails and pages that a browser kept can still have the address of what somebody replaced.
     const find = (id: string) =>
@@ -53,7 +76,12 @@ export const fileRoutes = HttpRouter.use(
 
     const mayOpen = Effect.fnUntraced(function* (id: string) {
       const proof = yield* Effect.option(HttpServerRequest.schemaSearchParams(Proof));
-      return Option.isSome(proof) && (yield* addresses.allows(id, proof.value, yield* Call));
+      if (Option.isSome(proof) && (yield* addresses.allows(id, proof.value, yield* Call)))
+        return true;
+      if (!(yield* Call).visitor?.session) return false;
+      const owners = (yield* usersOf([id])).map(({ owner }) => owner);
+      const answers = yield* Effect.provideContext(tell(files, "opens", { owners }), services);
+      return answers.includes(true);
     });
 
     const serve = Effect.gen(function* () {
@@ -62,11 +90,14 @@ export const fileRoutes = HttpRouter.use(
       const [file] = yield* find(id);
       if (!file) return yield* leadOn(id, url.split("?")[1]);
       const isPublic = file.public_id === id;
-      if (!isPublic && !(yield* mayOpen(file.id)))
+      if (!isPublic && !(yield* mayOpen(file.id))) {
+        const signIn = yield* signInFor(url, headers);
+        if (signIn !== null) return goTo(signIn);
         return say(
           403,
-          "This address works for one hour, and only in one browser. Open the page with the file again.",
+          "Only somebody who may see this file can open it. Sign in, or open the page with the file again.",
         );
+      }
       const asked = yield* Effect.option(HttpServerRequest.schemaSearchParams(Width));
       if (Option.isNone(asked))
         return say(400, `Use one of these widths: ${imageWidths.join(", ")}.`);

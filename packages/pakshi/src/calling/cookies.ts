@@ -4,7 +4,7 @@ import type { Context, Visitor } from "./context.ts";
 
 /** For the browser of the visitor. */
 export interface NewCookie {
-  readonly kept: "guest" | "waiting" | "done";
+  readonly kept: "guest" | "waiting" | "done" | "session" | "signing-in";
   /** `null` takes it away. */
   readonly value: string | null;
   readonly seconds: number;
@@ -21,8 +21,10 @@ export function visitorOf({ headers, url }: Request): Visitor {
   };
 }
 
-export const readCookie = ({ headers, url }: Request, kept: "last" | "done") =>
-  readVisitorCookie(headers, kept, new URL(url));
+export const readCookie = (
+  { headers, url }: Request,
+  kept: "last" | "done" | "waiting" | "signing-in",
+) => readVisitorCookie(headers, kept, new URL(url));
 
 const oneYear = 365 * 24 * 60 * 60;
 
@@ -45,10 +47,9 @@ export function leaveCookies(
   // The answer to a redirect can't be changed, but its copy can.
   const answer = new Response(response.body, response);
   if (newCookies.length) answer.headers.set("Cache-Control", "no-store");
-  for (const { kept, value, seconds } of all)
-    answer.headers.append(
-      "Set-Cookie",
-      `${visitorCookieName(kept, address)}=${value ?? ""}; Max-Age=${value === null ? 0 : seconds}; Path=/; HttpOnly; SameSite=Lax${secure}`,
-    );
+  const write = ({ kept, value, seconds }: NewCookie) =>
+    `${visitorCookieName(kept, address)}=${value ?? ""}; Max-Age=${value === null ? 0 : seconds}; Path=/; HttpOnly; SameSite=Lax${secure}`;
+  for (const cookie of all)
+    answer.headers.append("Set-Cookie", typeof cookie === "string" ? cookie : write(cookie));
   return answer;
 }

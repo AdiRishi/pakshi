@@ -117,6 +117,8 @@ export interface CallMessage {
   readonly pressedBy: PressedBy | null;
   /** The visitor with `site`, and the business with `site.system`. */
   readonly actor: "visitor" | "business";
+  /** A query asks, which only reads. */
+  readonly inQuery?: boolean;
 }
 
 export type CallAnswer =
