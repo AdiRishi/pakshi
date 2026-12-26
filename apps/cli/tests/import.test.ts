@@ -358,7 +358,7 @@ it("brings a spreadsheet in once, however often it is imported", async () => {
     folder.write("sheets/supplies.csv", `\uFEFF${rows.join("\r\n")}\r\n`);
   await table(
     "name;left;price;abroad;fresh;writerId",
-    '"Beans; ""red""";12;1,50;1,80 EUR, 90 MUR;oui;maria',
+    '"Beans; ""red""";12;1 250,50;1,80 EUR,90 MUR;oui;maria',
     "Rice;3;;;non;",
     "Milk;7;2 EUR;;yes;",
   );
@@ -367,7 +367,7 @@ it("brings a spreadsheet in once, however often it is imported", async () => {
   const known = new Map((await listStock()).map((record) => [record.title, record]));
   expect(known.get('Beans; "red"')?.values).toMatchObject({
     left: 12,
-    price: { $money: [150, "EUR"] },
+    price: { $money: [125_050, "EUR"] },
     abroad: { EUR: { $money: [180, "EUR"] }, MUR: { $money: [9000, "MUR"] } },
     fresh: true,
     writerId: expect.any(String),
@@ -399,7 +399,7 @@ it("names the line of every mistake in a spreadsheet, and saves nothing", async 
   await folder.write(
     "wrong/supplies.csv",
     [
-      "name,left,colour,writerId,abroad",
+      "name,left,colour,writerId,abroad,price",
       "Plums,many,,,",
       "Pears,-1,,,",
       "Figs,2,,nobody,",
@@ -410,6 +410,9 @@ it("names the line of every mistake in a spreadsheet, and saves nothing", async 
       'Kiwis,1,,,"50 EUR, 60 EUR, 90 MUR"',
       'Leeks,1,,,"50 EUR, 90 MUR, free"',
       'Beets,1,,,"1,250 EUR, 90 MUR"',
+      // Three decimals are thousands, and not a price that is a thousand times smaller.
+      'Onions,1,,,"1.250 EUR, 90 MUR"',
+      "Swedes,1,,,,1.250",
       "",
     ].join("\n"),
   );
@@ -420,10 +423,11 @@ it("names the line of every mistake in a spreadsheet, and saves nothing", async 
     "supplies.csv line 3: left can't be below 0",
     'supplies.csv line 4: writerId names "nobody", which isn\'t in authors',
     'supplies.csv line 5: has the same name as line 2: "Plums"',
-    ...[6, 7, 8, 9, 10].map(
+    ...[6, 7, 8, 9, 10, 11].map(
       (line) => `supplies.csv line ${line}: abroad needs an amount for each of EUR and MUR`,
     ),
     "or 25 EUR, 25 MUR in a spreadsheet",
+    "supplies.csv line 12: price needs an amount in EUR",
   ])
     expect(stderr).toContain(mistake);
   expect(await listStock()).toEqual(before);

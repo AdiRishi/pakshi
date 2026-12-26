@@ -150,6 +150,8 @@ The records are there at once, because records have no drafts. So there is no `-
 | `image`, `file` | The name of a file beside the CSV |
 | An empty cell | The field is empty, or has its default |
 
+An amount with more decimals than its currency has is refused, because `1.250` EUR usually means 1250. Write `1250`.
+
 Lists and sections don't fit into a cell, so leave those columns out. Records with `owned: true` can't be imported, because each belongs to an account. A row can't point at another row of the same file.
 
 ## What a file can say
