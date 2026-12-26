@@ -68,6 +68,12 @@ export class Versions extends Context.Service<
     /** The one that visitors get. */
     readonly live: () => string;
     readonly switchTo: (version: string) => void;
+    /** The version of a release, or `null` if it isn't there any more. */
+    readonly versionOf: (release: number) => string | null;
+    /** Gives this one to a release that it has prepared. `known` are all that Pakshi keeps. */
+    readonly prepare: (release: number, known: readonly number[]) => void;
+    /** Makes this one live, together with a release. */
+    readonly activate: (release: number) => void;
   }
 >()("@repo/runtime/Versions") {}
 

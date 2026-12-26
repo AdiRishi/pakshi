@@ -300,7 +300,7 @@ it.each(["throw", "broken page"])(
     expect(await shop.page()).toEqual(online("one", 1));
     await shop.deploy(buildOf("three"));
     // Release 2 was never live, so the release before the third is the first.
-    expect(await shop.rollBack()).toEqual({ release: 1, from: 3 });
+    expect(await shop.rollBack()).toMatchObject({ release: 1, from: 3 });
   },
 );
 
@@ -313,7 +313,7 @@ it("goes back to an earlier release with the secrets of today", async () => {
   await shop.setSecret("CRM_KEY", "second", ["CRM_KEY"]);
   expect(await shop.page()).toMatchObject({ page: "two", secrets: { CRM_KEY: "second" } });
 
-  expect(await shop.rollBack()).toEqual({ release: 1, from: 2 });
+  expect(await shop.rollBack()).toMatchObject({ release: 1, from: 2 });
   expect(await shop.page()).toMatchObject({
     page: "one",
     release: 1,
@@ -324,21 +324,60 @@ it("goes back to an earlier release with the secrets of today", async () => {
   await expect(shop.rollBack(7)).rejects.toThrow("You can go back to 2.");
 });
 
-it("runs the modules that a site added, and goes on with them after a rollback", async () => {
+it("gives each release the modules that it came with, as long as they are there", async () => {
   const shop = openShop();
   await shop.deploy({ ...buildOf("one"), added: "the module follow" });
   expect(shop.addedModules()).toBe("the module follow");
   await shop.deploy({ ...buildOf("two"), added: "the modules follow and count" });
   expect(shop.addedModules()).toBe("the modules follow and count");
-  await shop.rollBack();
+  expect(await shop.rollBack()).toMatchObject({ release: 1, hasOtherModules: false });
   expect(await shop.page()).toMatchObject({ page: "one" });
-  // Newer tables may be there already, and the older site works with them.
-  expect(shop.addedModules()).toBe("the modules follow and count");
+  expect(shop.addedModules()).toBe("the module follow");
 
   // The live site was built with these.
   const broken = { ...buildOf("broken page"), added: "other modules" };
   await expect(shop.deploy(broken)).rejects.toThrow("visitors still get what was live before");
-  expect(shop.addedModules()).toBe("the modules follow and count");
+  expect(shop.addedModules()).toBe("the module follow");
+
+  // Only the version before is kept, so the modules of the second release are gone by now.
+  await shop.deploy({ ...buildOf("four"), added: "the module four" });
+  expect(await shop.rollBack(2)).toMatchObject({ release: 2, hasOtherModules: true });
+  expect(shop.addedModules()).toBe("the module four");
+});
+
+it("finishes what stopped right before the end, before it does anything else", async () => {
+  const account = fakeAccount();
+  const shop = openShop(account);
+  await shop.deploy(buildOf("one"), "old");
+  const cut: typeof account.fetch = async (input, init) => {
+    const { pathname } = new URL(new Request(input, init).url);
+    return pathname === "/deploy/activate"
+      ? new Response("cut", { status: 500 })
+      : account.fetch(input, init);
+  };
+  const stopped = openShop({ ...account, fetch: cut });
+  await expect(stopped.deploy(buildOf("two"), "new")).rejects.toThrow("Visitors already get");
+  expect(await shop.page()).toMatchObject({ page: "two" });
+  expect(shop.liveRuntime()).toBe(shop.runtimeVersion("old"));
+
+  // The next one is refused, and by then visitors have the Runtime of theirs for good.
+  const refused = buildOf("three", { payments: { currencies: { GBP: "strype" } } });
+  await expect(shop.deploy(refused, "newer")).rejects.toThrow("strype");
+  expect(shop.activated()).toBe(2);
+  expect(shop.liveRuntime()).toBe(shop.runtimeVersion("new"));
+});
+
+it("stops before visitors get a site whose Runtime another deployment took away", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"), "old");
+  shop.account.before("/pakshi/release", async () => {
+    const refused = buildOf("theirs", { payments: { currencies: { GBP: "strype" } } });
+    await expect(shop.deploy(refused, "newer")).rejects.toThrow("strype");
+  });
+  await expect(shop.deploy(buildOf("ours"), "new")).rejects.toThrow("Run it again");
+  expect(await shop.page()).toMatchObject({ page: "one" });
+  await shop.deploy(buildOf("ours"), "new");
+  expect(await shop.page()).toMatchObject({ page: "ours" });
 });
 
 it("changes nothing for a release that the Runtime can't work with", async () => {

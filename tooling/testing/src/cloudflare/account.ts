@@ -167,6 +167,7 @@ export const newDatabase = (name: string): FakeDatabase => ({
   key: randomUUID(),
   isResting: false,
   preparedBy: null,
+  versionsOf: new Map(),
 });
 
 export function fakeAccount() {

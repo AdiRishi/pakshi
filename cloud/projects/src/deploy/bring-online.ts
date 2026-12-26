@@ -27,8 +27,8 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
   atFirst: Found,
 ) {
   const deployment = yield* openDeployment(project, want, step, atFirst);
-  const { runtimeSettings, siteSettings, open, payments } = deployment;
-  const live = open();
+  const { runtime, runtimeSettings, siteSettings, open, payments } = deployment;
+  const next = open(runtime.version);
 
   let found = atFirst;
   for (let round = 0; round <= mostRounds; round += 1) {
@@ -39,8 +39,8 @@ export const bringOnline = Effect.fn("bringOnline")(function* (
       site.settings === siteSettings.settings &&
       isUpload(found.runtime, runtimeSettings.label);
     if (!site || !isDeployed) yield* deployRelease(deployment, found);
-    else if ((yield* live.status).live !== site.release)
-      yield* step(`Making release ${site.release} live`, live.activate(site.release));
+    else if ((yield* next.status).live !== site.release)
+      yield* step(`Making release ${site.release} live`, open().activate(site.release));
     else {
       yield* step("Letting its workflows go on", tellOnline(project.name));
       const isEverywhere =

@@ -8,7 +8,6 @@ export { rewindDatabase } from "./backup/rewind.ts";
 export { BuildId, BuildManifest, filesOf } from "./build/manifest.ts";
 export { fingerprint } from "./build/fingerprint.ts";
 export {
-  hasOtherModules,
   partsOfVersion,
   type RuntimeBuild,
   runtimeCompatibility,
@@ -75,10 +74,4 @@ export { describeLeftWebhooks } from "./site/asking/left-webhooks.ts";
 export { Hostname } from "./site/finding/hostname.ts";
 export { findMissingSecrets } from "./site/finding/missing-secrets.ts";
 export { readPairs, writePairs } from "./site/versions/pairs.ts";
-export {
-  openPage,
-  readRelease,
-  releasePath,
-  testRelease,
-  waitEverywhere,
-} from "./site/asking/test-release.ts";
+export { openPage, readRelease, testRelease, waitEverywhere } from "./site/asking/test-release.ts";
