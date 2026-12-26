@@ -558,3 +558,29 @@ it("checks a build again that visitors never got", async () => {
   await site.create("parties", { name: "a" });
   await expect(site.prepareRelease(next)).rejects.toThrow("can't have unique");
 });
+
+it("turns saved addresses into small letters when a text becomes an email, or names two that collide", async () => {
+  const members = (format?: "email") =>
+    siteOf({
+      members: collection(
+        "records",
+        { email: { kind: "text", ...(format && { format }) } },
+        { unique: [["email"]] },
+      ),
+    });
+  const site = await openSite(members());
+  const ann = await site.create("members", { email: "Ann@Example.com" });
+  await site.release(members("email"));
+  expect(await site.get("members", { email: "ANN@example.com" })).toMatchObject({
+    id: ann.id,
+    email: "ann@example.com",
+  });
+
+  // As a plain text these were two members.
+  await site.release(members());
+  await site.create("members", { email: "ANN@example.com" });
+  await expect(site.prepareRelease(members("email"))).rejects.toMatchObject({
+    code: "invalid",
+    message: expect.stringContaining('"ANN@example.com" and "ann@example.com"'),
+  });
+});
