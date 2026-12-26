@@ -1,0 +1,92 @@
+import { CopyButton, Facts, Section, TextLink } from "@repo/ui";
+import { Link } from "@tanstack/react-router";
+
+import { Anchor } from "../../components/anchor.tsx";
+import { useWords } from "../../i18n/words.ts";
+import { InvoiceLinks, useInvoicesOf } from "../../invoices/of-payment.tsx";
+import type { Payment } from "../../money/data.ts";
+import { PaymentMark } from "../../money/marks.tsx";
+import { useMoney } from "../../money/names.ts";
+import { useCan } from "../../shell/me.ts";
+import type { Order } from "../data.ts";
+import { words } from "./words.ts";
+
+/** What people look up: where it goes, whose it is, and how it was paid. */
+export const Beside = ({ order, payment }: { order: Order; payment: Payment | undefined }) => (
+  <>
+    <Destination order={order} />
+    <Buyer order={order} />
+    {payment && <Paid order={order} payment={payment} />}
+  </>
+);
+
+function Destination({ order: { address, delivery, phone } }: { order: Order }) {
+  const text = useWords(words);
+  if (!address) return <Section title={text.collects}>{delivery}</Section>;
+  const lines = address.lines;
+  return (
+    <Section title={text.deliverTo}>
+      <div className="flex items-start justify-between gap-2">
+        <address className="not-italic select-all">
+          {lines.map((line, index) => (
+            <span key={index} className="block wrap-anywhere">
+              {line}
+            </span>
+          ))}
+        </address>
+        <CopyButton text={[...lines, phone].filter(Boolean).join("\n")} label={text.copyAddress} />
+      </div>
+      <p className="text-muted-foreground">{delivery}</p>
+    </Section>
+  );
+}
+
+function Buyer({ order: { buyer, phone, accountId } }: { order: Order }) {
+  const text = useWords(words);
+  const seesPeople = useCan()("people.read");
+  const { name, email } = buyer;
+  return (
+    <Section title={text.buyer}>
+      <div className="grid justify-items-start gap-1">
+        {accountId !== null && seesPeople ? (
+          <TextLink link={<Link to="/people/$id" params={{ id: accountId }} />}>
+            {name || email}
+          </TextLink>
+        ) : (
+          name
+        )}
+        {phone && (
+          <TextLink link={<Anchor href={`tel:${phone}`} />}>
+            <bdi dir="ltr">{phone}</bdi>
+          </TextLink>
+        )}
+        <TextLink link={<Anchor href={`mailto:${email}`} />}>{email}</TextLink>
+        <TextLink link={<Link to="/orders" search={{ list: "all", q: email }} />}>
+          {text.allOf(name || email)}
+        </TextLink>
+      </div>
+    </Section>
+  );
+}
+
+function Paid({ order, payment }: { order: Order; payment: Payment }) {
+  const text = useWords(words);
+  const money = useMoney();
+  const invoices = useInvoicesOf(payment);
+  return (
+    <Section title={text.payment}>
+      <Facts
+        items={[
+          [text.state, <PaymentMark key="state" payment={payment} />],
+          [order.isBack ? text.refunded : text.goesBack, order.refunded && money(order.refunded)],
+          [text.invoices, invoices.length > 0 && <InvoiceLinks invoices={invoices} />],
+        ]}
+      />
+      <p>
+        <TextLink link={<Link to="/payments/$id" params={{ id: payment.id }} />}>
+          {text.seePayment}
+        </TextLink>
+      </p>
+    </Section>
+  );
+}

@@ -6,7 +6,7 @@ import * as Effect from "effect/Effect";
 import { fittingColumn, fittingIn } from "../../actions/actions.ts";
 import { waitingIn } from "../../conditions/waiting.ts";
 import type { SavedRecord } from "../../contract/staff/records.ts";
-import { columnsOf, storedIn, type SavedRow } from "../../reading/rows.ts";
+import { columnsOf, moderationOf, storedIn, type SavedRow } from "../../reading/rows.ts";
 import { Collections } from "../../schema/collections.ts";
 import { fieldsOf, type ShownCollection } from "../../schema/layout.ts";
 import { namedBy } from "../../titles/references.ts";
@@ -70,6 +70,7 @@ export const showRecords = Effect.fnUntraced(function* (
       deletedAt: timeOf(row.deleted_at),
       isWaiting: Boolean(row.is_waiting),
       actions: fittingIn(row.fitting),
+      moderation: collection.approved ? moderationOf(row) : null,
     };
   });
   const references = all.flatMap(({ stored }) => namedBy(fields, stored));

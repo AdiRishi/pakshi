@@ -1,7 +1,7 @@
 import { notFound } from "@tanstack/react-router";
 import { field, query } from "pakshi";
 
-import { currencyOfVisitor, readPrices, readWaitingPayment } from "./buyers";
+import { currencyOfCountry, readPrices, readWaitingPayment } from "./buyers";
 import { nextConcert, readConcert, readTicket } from "./concerts";
 import {
   goOnWith,
@@ -34,7 +34,7 @@ export const openDoor = query(async () => {
 });
 
 const showCourses = async () => {
-  const courses = await listCourses(await currencyOfVisitor());
+  const courses = await listCourses(currencyOfCountry());
   return courses.map((course) => {
     const lessons = lessonsOf(course);
     return {
@@ -52,7 +52,7 @@ const showCourses = async () => {
 
 const listClasses = async () => {
   const [meetings, account, membership] = await Promise.all([
-    currencyOfVisitor().then(listOpenMeetings),
+    listOpenMeetings(currencyOfCountry()),
     site.accounts.current(),
     readMembership(),
   ]);
@@ -119,7 +119,7 @@ export const openClasses = query(async () => {
 export const openLessons = query(async () => {
   const [times, prices, names] = await Promise.all([
     listFreeTimes(),
-    currencyOfVisitor().then(readPrices),
+    readPrices(currencyOfCountry()),
     listNames(),
   ]);
   return {
@@ -147,7 +147,7 @@ const showMembership = async () => {
 
 export const openMembership = query(async () => {
   const [{ recentCourses, month, year }, membership] = await Promise.all([
-    currencyOfVisitor().then(offerMembership),
+    offerMembership(currencyOfCountry()),
     showMembership(),
   ]);
   const show = ({ price, first }: typeof month) => ({

@@ -7,6 +7,7 @@ import type { ShownCollection } from "../../schema/layout.ts";
 import { findForRecords } from "../find.ts";
 import { namedIn } from "../named.ts";
 import { inPieces, narrow } from "../search.ts";
+import { isForReview, wordsRead } from "./moderate.ts";
 import { recordColumns, showRecords } from "./show.ts";
 
 type Asked = Pick<StaffInput<"records.list">, "show" | "search" | "where" | "orderBy">;
@@ -14,10 +15,12 @@ type Listed = Asked &
   Pick<StaffInput<"records.list">, "cursor" | "total"> & { readonly limit: number };
 
 /** One that somebody still pays for isn't a record yet, and one that they didn't pay for never was. */
-const scopes = {
-  all: "e.deleted_at IS NULL AND e.held_until IS NULL",
-  deleted: "e.deleted_at IS NOT NULL AND e.held_until IS NULL",
-};
+const scopeOf = ({ name }: ShownCollection, show: Asked["show"]) =>
+  ({
+    all: "e.deleted_at IS NULL AND e.held_until IS NULL",
+    for_review: `e.deleted_at IS NULL AND e.held_until IS NULL AND ${isForReview(name)}`,
+    deleted: "e.deleted_at IS NOT NULL AND e.held_until IS NULL",
+  })[show];
 
 const findRecords = Effect.fnUntraced(function* (collection: ShownCollection, input: Asked) {
   const { show, search, where, orderBy } = input;
@@ -29,7 +32,7 @@ const findRecords = Effect.fnUntraced(function* (collection: ShownCollection, in
   return {
     withPrivate: true,
     collection: listed,
-    wanted: yield* narrow(listed, languages[0], scopes[show], input),
+    wanted: yield* narrow(listed, languages[0], scopeOf(collection, show), input),
     orderBy,
     newest: show === "deleted" ? "deletedAt" : "createdAt",
     list: [show, search, where],
@@ -59,6 +62,7 @@ export const chooseRecords = Effect.fnUntraced(function* (input: StaffInput<"rec
     version: "e.version",
     addedAt: input.show === "deleted" ? "e.deleted_at" : "e.created_at",
     changedAt: "e.updated_at",
+    ...(collection.approved && { reads: wordsRead(collection.name) }),
     names: yield* namedIn(collection, input),
   };
 });

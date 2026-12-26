@@ -34,7 +34,7 @@ it("puts an email into the words of the staff, and buyers get those", async () =
 
   await order([small]);
   const { items } = await staff.call("orders.list", { show: "to_send", search: "", cursor: null });
-  await staff.call("orders.send", { id: items[0]?.id ?? "", trackingUrl: null });
+  await staff.call("orders.send", { id: items[0]?.id ?? "", tracking: null });
   await settle();
   const sent = (await emails()).find((email) => email.subject.startsWith("We packed"));
   expect(sent?.subject).toMatch(/^We packed \d+ for you$/u);

@@ -26,7 +26,8 @@ export function StepForm({
 }: StepFormProps) {
   const element = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (takesFocus) element.current?.querySelector("input")?.focus();
+    // Whoever reads what stands above it stays there.
+    if (takesFocus) element.current?.querySelector("input")?.focus({ preventScroll: true });
   }, [takesFocus]);
 
   async function send(complete: FormHandle) {

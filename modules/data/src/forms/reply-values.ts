@@ -1,7 +1,7 @@
-import { type FieldDefinition, labelOf } from "@repo/definition";
+import { type FieldDefinition, labelOf, sentByVisitors } from "@repo/definition";
 import { textIn, type Stored } from "@repo/fields";
 
-import type { Collection } from "../schema/layout.ts";
+import { type Collection, describingFields } from "../schema/layout.ts";
 import type { clockOf } from "../titles/title.ts";
 
 /**
@@ -17,15 +17,15 @@ const addressesIn = (text: string) =>
 const isPrivate = (field: FieldDefinition) => "private" in field && field.private === true;
 
 /** Where the reply goes: the visitor's address, if the form asks for one that emails may have. */
-export const addressField = ({ fields }: Collection) =>
-  [...fields.values()].find(
+export const addressField = (form: Collection) =>
+  describingFields(form).find(
     ({ field }) => field.kind === "text" && field.format === "email" && !isPrivate(field),
   );
 
 /** What a reply can repeat, with its label: what is short, and no private answer. */
 export const valuesFor = ({ definition }: Collection): Readonly<Record<string, string>> =>
   Object.fromEntries(
-    Object.entries(definition.fields).flatMap(([name, field]) => {
+    Object.entries(sentByVisitors(definition.fields)).flatMap(([name, field]) => {
       const isShort =
         (field.kind === "text" && !field.multiline && !field.format) ||
         (field.kind === "select" && !field.many) ||

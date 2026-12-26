@@ -1,6 +1,9 @@
-import { Call, Database } from "@repo/module/runtime";
+import { nameOfThing } from "@repo/definition/values";
+import { Call, Database, type ReadThing } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import { offeredBy } from "../catalogue/product.ts";
 import { heldByOthers } from "../catalogue/stock.ts";
@@ -122,3 +125,30 @@ export const listStockChanges = Effect.fnUntraced(function* ({
       to_stock AS "to", at, by FROM shop_stock_changes WHERE variant = ${variant}
     ORDER BY at DESC LIMIT 50`;
 });
+
+const readChanges = Schema.decodeUnknownOption(
+  Schema.Struct({
+    changes: Schema.Array(Schema.Struct({ product: Schema.String, variant: Schema.String })),
+  }),
+);
+
+/** The stock of what somebody counted. */
+export const stockThing: ReadThing<Exclude<Effect.Services<ReturnType<typeof showStock>>, Call>> =
+  Effect.fnUntraced(function* (input) {
+    const { changes } = Option.getOrElse(readChanges(input), () => ({ changes: [] }));
+    const wanted = new Set(changes.map(({ variant }) => variant));
+    const products = [...new Set(changes.map(({ product }) => product))];
+    const found = (yield* showStock({ products })).filter(({ variant }) => wanted.has(variant));
+    const [first, ...others] = found;
+    if (!first) return null;
+    const name = nameOfThing(first);
+    return {
+      kind: "stock",
+      id: others.length ? null : first.variant,
+      name: others.length ? forStaff.said("log.andOthers", { thing: name }) : name,
+      needs: "stock.edit",
+      fields: Object.fromEntries(
+        found.map((row) => [row.variant, { label: nameOfThing(row), value: row.stock }]),
+      ),
+    };
+  });

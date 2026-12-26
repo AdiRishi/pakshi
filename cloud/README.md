@@ -324,7 +324,7 @@ Two installations in one account can't have a project with the same name. Cloudf
 
 It is a site like any other, in the organization's own account. Its secrets have what it needs to reach the projects, which can be in another account.
 
-1. Write the name of the organization, its domains and the address of its emails into `cloud/site/src/organization.ts`, and `cloud/site/pakshi.json` with the account and the name, as [the guide for deploying](../docs/deploy.mdx) says. In the account of the projects, its name can't start with `CLOUD_NAME`, or `reconcile` takes its data for that of a project.
+1. Write the name of the organization, its domains and the address of its emails into `cloud/site/src/organization.ts`, and `cloud/site/pakshi.json` with `account`, the ID of the Cloudflare account, and `name`, the name of the site there. In the account of the projects, its name can't start with `CLOUD_NAME`, or `reconcile` takes its data for that of a project.
 2. Set these secrets with `npx pakshi secret set <name>`. The first is what the stack printed. It prints a JavaScript object, so write it as JSON on one line. In Cloudflare's dashboard, the token needs these permissions for the account of the projects, each to edit: Workers Scripts, Workers R2 Storage, Workers KV Storage, Vectorize and Artifacts. If customers can bring their own domains, it also needs SSL and Certificates for the zone of `SITES_DOMAIN`. Give it nothing else. It can delete every project, so keep it only in this secret.
 
 | Secret                                   | Value                                              |

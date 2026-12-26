@@ -58,23 +58,56 @@ export function columnsOf(
     ),
     more,
   ];
+  // Whose it is decides who may open it, also if nobody is told.
+  if (collection.latest) columns.push(`${alias}.account_id`, `${alias}.payment_id`);
+  if (collection.approved)
+    columns.push(
+      `(SELECT json_object('state', m.state, 'note', m.note, 'since', m.since,
+        'version', m.version) FROM pakshi_moderated m
+        WHERE m.collection = ${literal(collection.name)} AND m.id = ${alias}.id) AS moderation`,
+      `EXISTS (SELECT 1 FROM ${identifier(collection.approved.table)} a
+        WHERE a.id = ${alias}.id) AS is_online`,
+    );
   if (isContent(definition) && withAddresses)
     columns.push(`${addressesOf(collection, alias)} AS languages`);
   return columns.join(", ");
 }
 
+const readModeration = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      state: Schema.Literals(["waiting", "sent_back"]),
+      note: Schema.NullOr(Schema.String),
+      since: Schema.Int,
+      version: Schema.String,
+    }),
+  ),
+);
+/** How the latest version of a record stands. What nothing is kept about is as staff approved it. */
+export const moderationOf = ({ moderation, is_online: isOnline }: SavedRow) => ({
+  ...(moderation == null
+    ? { state: "approved" as const, note: null, since: null, version: null }
+    : readModeration(moderation)),
+  isOnline: isOnline === 1,
+});
+
 /** Only what the site may see. A record that somebody still pays for isn't there yet. */
 export const visible = ({ definition }: Collection, alias: string) =>
   isContent(definition) ? "1" : `${alias}.deleted_at IS NULL AND ${alias}.held_until IS NULL`;
 
-/** The values of a row by their key, without those that are hidden. */
-export function storedIn(collection: Collection, row: SavedRow): Stored {
+/** All values of a row by their key, also those that this release doesn't know or hides. */
+export function valuesIn(collection: Collection, row: SavedRow): Stored {
   const values = [...collection.fields.values()].flatMap(({ key, place, field }) => {
     const value = row[key] ?? null;
     if (place !== "column") return [];
     return [[key, value !== null && holdsMany(field) ? parseList(value) : value] as const];
   });
-  const stored: Stored = { ...parseMore(row.more ?? "{}"), ...Object.fromEntries(values) };
+  return { ...parseMore(row.more ?? "{}"), ...Object.fromEntries(values) };
+}
+
+/** The values of a row by their key, without those that are hidden. */
+export function storedIn(collection: Collection, row: SavedRow): Stored {
+  const stored = valuesIn(collection, row);
   const slugs = [...collection.fields.values()].flatMap(({ key, field }) =>
     field.kind === "slug" && stored[key] == null ? [[key, row.id ?? ""] as const] : [],
   );

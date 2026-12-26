@@ -46,11 +46,14 @@ export function Access({ accountId, name, hasAccount }: AccessProps) {
       ? text.until(momentInside(until))
       : text.untilDay(dayText(dayOf(until - 1, clock.timeZone), clock.locale));
   const partOf = (collection: string) =>
-    accounts?.opens.find((one) => one.collection === collection)?.label ?? "";
-  const whatIs = ({ collection, opens }: Grant) =>
-    opens === everything
-      ? text.everythingIn(partOf(collection))
-      : text.oneIn(titleOf(titles, collection, opens), partOf(collection));
+    accounts?.opens.find((one) => one.collection === collection)?.label;
+  const whatIs = ({ collection, opens }: Grant) => {
+    const part = partOf(collection);
+    if (part === undefined) return text.unseen;
+    return opens === everything
+      ? text.everythingIn(part)
+      : text.oneIn(titleOf(titles, collection, opens), part);
+  };
   const linkTo = ({ collection, opens }: Grant) => {
     const known = collections.find((one) => one.name === collection);
     return known && opens !== everything ? <Link {...linkToRecord(known, opens)} /> : undefined;
@@ -101,7 +104,9 @@ export function Access({ accountId, name, hasAccount }: AccessProps) {
                       </p>
                       <p className="text-muted-foreground">{`${text.because[because]}, ${lasts}`}</p>
                     </div>
-                    {canEdit && because === "gift" && <Button {...end(grant, what)} />}
+                    {canEdit && because === "gift" && partOf(collection) !== undefined && (
+                      <Button {...end(grant, what)} />
+                    )}
                   </li>
                 );
               })}
