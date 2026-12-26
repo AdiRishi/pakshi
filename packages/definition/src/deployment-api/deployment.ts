@@ -96,7 +96,12 @@ const deployment = HttpApiGroup.make("deployment")
      */
     HttpApiEndpoint.post("removeStaff", "/staff/remove", {
       payload: Schema.Struct({ emails: Schema.Array(Schema.String) }),
-      success: Schema.Struct({ removed: Schema.Array(Schema.String), hasOwner: Schema.Boolean }),
+      success: Schema.Struct({
+        removed: Schema.Array(Schema.String),
+        hasOwner: Schema.Boolean,
+        /** Whom one of them has invited in Studio, and who is still there. */
+        invited: Schema.Array(Schema.Struct({ email: Schema.String, by: Schema.String })),
+      }),
     }),
     /** A link with which somebody signs in on the site, before its emails can bring a code. */
     HttpApiEndpoint.post("linkForAccount", "/sign-in", {

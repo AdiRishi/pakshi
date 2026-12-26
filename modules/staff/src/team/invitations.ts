@@ -101,11 +101,18 @@ export const cancelInvitation = Effect.fnUntraced(function* ({
 
 const findInvitation = SqlSchema.findOneOption({
   Request: Schema.Struct({ tokenHash: Schema.String, now: Schema.Int }),
-  Result: Schema.Struct({ email: Schema.String, role: Schema.String }),
+  Result: Schema.Struct({
+    email: Schema.String,
+    role: Schema.String,
+    /** The address of whoever sent it, if anybody did. */
+    sender: Schema.NullOr(Schema.String),
+  }),
   execute: ({ tokenHash, now }) =>
     Effect.flatMap(
       Database,
-      ({ sql }) => sql`SELECT email, role FROM staff_invitations
+      ({ sql }) => sql`SELECT email, role,
+          COALESCE(asked_by, (SELECT u.email FROM staff_users u WHERE u.id = invited_by)) AS sender
+        FROM staff_invitations
         WHERE token_hash = ${tokenHash} AND expires_at > ${now}`,
     ),
 });
@@ -138,13 +145,13 @@ export const acceptInvitation = Effect.fnUntraced(function* (
   const now = new Date(yield* Clock.currentTimeMillis).toISOString();
   const id = crypto.randomUUID();
   const join = Effect.gen(function* () {
-    const { email, role } = yield* openInvitation(input.token);
+    const { email, role, sender } = yield* openInvitation(input.token);
     // The link came to this address, or an owner gave it to the person by hand.
     yield* sql`INSERT INTO staff_users
         (id, name, email, emailVerified, createdAt, updatedAt, role, getsEmails, language,
-          twoFactorEnabled)
+          twoFactorEnabled, broughtBy)
       VALUES (${id}, ${name}, ${email}, 1, ${now}, ${now}, ${role}, ${input.getsEmails ? 1 : 0},
-        ${language}, 0)`;
+        ${language}, 0, ${sender})`;
     yield* sql`INSERT INTO staff_accounts
         (id, accountId, providerId, userId, password, createdAt, updatedAt)
       VALUES (${crypto.randomUUID()}, ${id}, 'credential', ${id}, ${password}, ${now}, ${now})`;

@@ -132,7 +132,7 @@ const renewKey = Effect.fnUntraced(function* (duringRewind: boolean) {
 
 /** Before the first release is prepared, there are no tables and no staff. */
 const removeStaff = Effect.fnUntraced(function* (emails: readonly string[]) {
-  if (!(yield* hasTable("staff_users"))) return { removed: [], hasOwner: true };
+  if (!(yield* hasTable("staff_users"))) return { removed: [], hasOwner: true, invited: [] };
   return yield* calling({ actor: "business" }, removeAddresses(emails));
 });
 

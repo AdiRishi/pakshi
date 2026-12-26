@@ -9,7 +9,7 @@ export const migrations: Migrations = [
       emailVerified INTEGER NOT NULL, image TEXT, createdAt DATE NOT NULL, updatedAt DATE NOT NULL,
       role TEXT NOT NULL,
       getsEmails INTEGER NOT NULL, language TEXT CHECK (language IN ('en', 'fr')),
-      twoFactorEnabled INTEGER)`,
+      twoFactorEnabled INTEGER, broughtBy TEXT)`,
     `CREATE TABLE staff_sessions (
       id TEXT NOT NULL PRIMARY KEY, expiresAt DATE NOT NULL, token TEXT NOT NULL UNIQUE,
       createdAt DATE NOT NULL, updatedAt DATE NOT NULL, ipAddress TEXT, userAgent TEXT,

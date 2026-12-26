@@ -225,9 +225,18 @@ it("leaves no way in to people who are removed from outside, also when the last 
   ];
   const colleagues = await linkFor("new@birds.example", "ann@birds.example");
 
-  expect(await removeOutside([" Jon@Birds.example", "nobody@birds.example"])).toEqual({
+  // He has also made himself an account with another address.
+  const own = await jon.browser.get<{ url: string }>("staff.invite", {
+    email: "j@home.example",
+    role: "manager",
+  });
+  const second = openBrowser();
+  await second.accept(own.url, "J");
+
+  expect(await removeOutside([" Jon+site@Birds.example", "nobody@birds.example"])).toEqual({
     removed: [jon.email],
     hasOwner: true,
+    invited: [{ email: "j@home.example", by: jon.email }],
   });
   expect(await jon.browser.call("staff.me")).toEqual(refused("signed_out"));
   for (const link of links) {
