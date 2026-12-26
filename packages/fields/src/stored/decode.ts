@@ -21,16 +21,23 @@ const readLines = Schema.Array(
 export const readTranscript = orNothing(Schema.Tuple([Schema.String, readLines, Schema.String]));
 export const readItems = orNothing(Schema.Array(Schema.JsonObject));
 
-export type FoundFile = StoredFile & Pick<StoredImage, "width" | "height">;
+export type FoundFile = StoredFile & Pick<StoredImage, "width" | "height" | "focus">;
 
 export interface FileUse {
   readonly id: string;
   readonly private: boolean;
+  /** What a picture shows, as somebody described it here. */
+  readonly alt?: string;
 }
 
 /** The value of a field, or what stands in for it in an entry that was saved without it. */
 export const storedOr = (name: string, field: FieldDefinition, stored: Stored): Json =>
   stored[keyOf(name, field)] ?? (isOptional(field) ? null : (fallbackOf(field) ?? null));
+
+const pictureUse = (value: Json, isPrivate: boolean): readonly FileUse[] => {
+  const [id, alt] = readImage(value) ?? [];
+  return id === undefined ? [] : [{ id, private: isPrivate, ...(alt !== undefined && { alt }) }];
+};
 
 /** The files that these values name. */
 export function filesIn(fields: Fields, stored: Stored, isPrivate = false): readonly FileUse[] {
@@ -44,14 +51,13 @@ export function filesIn(fields: Fields, stored: Stored, isPrivate = false): read
       case "file":
         return [{ id: textOf(value), private: hidden }];
       case "image":
-        return [{ id: readImage(value)?.[0] ?? "", private: hidden }];
+        return pictureUse(value, hidden);
       case "transcript":
         return [{ id: readTranscript(value)?.[0] ?? "", private: hidden }];
       case "richText":
         return [
           ...partsIn(documentIn(value)).flatMap((part) => {
-            const id = part.type === "image" && readImage(part.attrs.image)?.[0];
-            return id ? [{ id, private: hidden }] : [];
+            return part.type === "image" ? pictureUse(part.attrs.image, hidden) : [];
           }),
           ...inItems(),
         ];
@@ -103,8 +109,8 @@ export function itemsIn(field: FieldDefinition, value: Json): readonly Inside[] 
 }
 
 /** A picture in wire form. */
-export const describeImage = ({ id, url, width, height }: FoundFile, alt: string): Json => ({
-  $image: { id, url, alt, width, height },
+export const describeImage = ({ id, url, width, height, focus }: FoundFile, alt: string): Json => ({
+  $image: { id, url, alt, width, height, focus: { ...focus } },
 });
 
 interface Decoding {

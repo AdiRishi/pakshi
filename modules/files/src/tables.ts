@@ -3,17 +3,31 @@ import type { Migrations } from "@repo/module/runtime";
 export const migrations: Migrations = [
   [
     /* Only the public address contains public_id, so knowing the id of a private file opens nothing.
-       Only images have a size, and the others have zeros. */
+       Only images have a size, and the others have zeros. "object" is the name in the bucket, which is
+       another one after a file was replaced. What is in the library stays until staff delete it, and
+       "alt" has a description of it for each language. */
     `CREATE TABLE files (
       id TEXT PRIMARY KEY, public_id TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL, type TEXT NOT NULL, bytes INTEGER NOT NULL,
-      width INTEGER NOT NULL, height INTEGER NOT NULL, unused_since INTEGER) STRICT`,
+      width INTEGER NOT NULL, height INTEGER NOT NULL, unused_since INTEGER,
+      object TEXT NOT NULL UNIQUE, added_at INTEGER NOT NULL,
+      in_library INTEGER NOT NULL DEFAULT 0, alt TEXT NOT NULL DEFAULT '{}',
+      focus_x REAL NOT NULL DEFAULT 0.5, focus_y REAL NOT NULL DEFAULT 0.5) STRICT`,
+    `CREATE INDEX files_library ON files (added_at, id) WHERE in_library`,
+    /* What a file was before somebody replaced it. Its public address still opens it for a while. */
+    `CREATE TABLE files_former (
+      object TEXT PRIMARY KEY, file_id TEXT NOT NULL REFERENCES files (id),
+      public_id TEXT NOT NULL UNIQUE, name TEXT NOT NULL, type TEXT NOT NULL, bytes INTEGER NOT NULL,
+      width INTEGER NOT NULL, height INTEGER NOT NULL, focus_x REAL NOT NULL, focus_y REAL NOT NULL,
+      replaced_at INTEGER NOT NULL) STRICT`,
+    `CREATE INDEX files_former_of ON files_former (file_id, replaced_at)`,
+    /* A weak use keeps a file from the nightly clean-up, and doesn't stop staff from deleting it. */
     `CREATE TABLE files_used (
       file_id TEXT NOT NULL REFERENCES files (id),
-      collection TEXT NOT NULL, owner_id TEXT NOT NULL,
+      collection TEXT NOT NULL, owner_id TEXT NOT NULL, is_weak INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (file_id, collection, owner_id)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX files_used_by ON files_used (collection, owner_id)`,
-    /* Gone from the database, and not yet from the bucket. */
+    /* The names in the bucket of what is gone from the database, and not yet from there. */
     `CREATE TABLE files_deleted (id TEXT PRIMARY KEY) STRICT`,
     /* An upload of a member of staff that arrives in parts. Its ID becomes that of the file. */
     `CREATE TABLE files_uploads (

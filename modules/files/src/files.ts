@@ -19,6 +19,8 @@ export interface FileOwner {
   readonly collection: string;
   /** Its ID, or that of a part of it, such as `<ID of the record>/<field>`. */
   readonly id: string;
+  /** It wants the file to be there, and staff may still delete it, such as an earlier version. */
+  readonly isWeak?: boolean;
 }
 
 /** Photos and documents that staff and visitors upload. */
@@ -67,6 +69,16 @@ export class Files extends Context.Service<
       collection: string,
       ids: Statement<{ id: string }>,
     ) => Effect.Effect<readonly Statement<object>[], never, Call>;
+    /**
+     * Puts files into the library, where they stay until staff delete them. What a picture shows, by
+     * language, is kept where nobody has described it there yet.
+     */
+    readonly keep: (
+      files: readonly {
+        readonly id: string;
+        readonly alt: { readonly [language: string]: string };
+      }[],
+    ) => Statement<object>;
     /** What uses these files now. */
     readonly usersOf: (
       ids: readonly string[],
@@ -80,7 +92,7 @@ export class Files extends Context.Service<
       ids: readonly string[],
       options: { readonly private: boolean },
     ) => Effect.Effect<
-      ReadonlyMap<string, StoredFile & Pick<StoredImage, "width" | "height">>,
+      ReadonlyMap<string, StoredFile & Pick<StoredImage, "width" | "height" | "focus">>,
       SqlError,
       Call
     >;

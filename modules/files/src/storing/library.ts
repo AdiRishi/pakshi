@@ -11,17 +11,24 @@ import { cleanPicture, readPicture } from "../pictures/image.ts";
 import { Addresses } from "../serving/addresses.ts";
 import { checkFile, cleanName, megabyte, mostImageMb } from "./checks.ts";
 import { cleanUpJob } from "./clean-up.ts";
+import { forgetFiles, isUnused } from "./forget.ts";
 import { Storage } from "./storage.ts";
 
 export const Stored = Schema.Struct({
   id: Schema.String,
+  object: Schema.String,
   public_id: Schema.String,
   name: Schema.String,
   type: Schema.String,
   bytes: Schema.Int,
   width: Schema.Int,
   height: Schema.Int,
+  focus_x: Schema.Finite,
+  focus_y: Schema.Finite,
 });
+/** The columns of that, which a former file has too. */
+export const storedColumns =
+  "object, public_id, name, type, bytes, width, height, focus_x, focus_y";
 
 /** The subtitles of a day-long film are smaller than this. */
 const mostTextBytes = 5 * megabyte;
@@ -42,7 +49,7 @@ const make = Effect.gen(function* () {
   const readStored = SqlSchema.findAll({
     Request: Schema.fromJsonString(Schema.Array(Schema.String)),
     Result: Stored,
-    execute: (ids) => sql`SELECT id, public_id, name, type, bytes, width, height FROM files
+    execute: (ids) => sql`SELECT id, ${sql.literal(storedColumns)} FROM files
       WHERE id IN (SELECT value FROM json_each(${ids}))`,
   });
 
@@ -60,6 +67,7 @@ const make = Effect.gen(function* () {
       }
       const id = crypto.randomUUID();
       const { type, width, height } = found;
+      const now = yield* Clock.currentTimeMillis;
       // First, so that the clean-up finds the file if this stops halfway.
       yield* sql`INSERT INTO files ${sql.insert({
         id,
@@ -69,30 +77,39 @@ const make = Effect.gen(function* () {
         bytes: body.size,
         width,
         height,
-        unused_since: yield* Clock.currentTimeMillis,
+        object: id,
+        added_at: now,
+        unused_since: now,
       })}`.pipe(Effect.orDie);
       yield* storage.put(id, body);
       return id;
     }),
 
     readBytes: Effect.fn("Files.readBytes")(function* (id) {
-      const [found] = yield* sql`SELECT id FROM files WHERE id = ${id} AND bytes < ${mostTextBytes}
+      const [found] = yield* sql<{
+        object: string;
+      }>`SELECT object FROM files WHERE id = ${id} AND bytes < ${mostTextBytes}
         AND NOT EXISTS (SELECT 1 FROM files_used WHERE file_id = files.id)`.pipe(Effect.orDie);
-      const object = found && (yield* storage.read(id));
+      const object = found && (yield* storage.read(found.object));
       return object ? yield* Effect.promise(() => object.arrayBuffer()) : undefined;
     }),
 
-    readPart: (id, part) => Effect.map(storage.read(id, part), (object) => object?.body),
+    readPart: Effect.fnUntraced(function* (id, part) {
+      const [found] = yield* sql<{
+        object: string;
+      }>`SELECT object FROM files WHERE id = ${id}`.pipe(Effect.orDie);
+      return found && (yield* storage.read(found.object, part))?.body;
+    }),
 
-    use: ({ collection, id: owner }, ids) => {
+    use: ({ collection, id: owner, isWeak = false }, ids) => {
       const list = JSON.stringify(ids);
       const release = sql`DELETE FROM files_used WHERE collection = ${collection}
         AND owner_id = ${owner} AND file_id NOT IN (SELECT value FROM json_each(${list}))`;
       if (!ids.length) return [release];
       return [
         release,
-        sql`INSERT INTO files_used (file_id, collection, owner_id)
-          SELECT value, ${collection}, ${owner} FROM json_each(${list}) WHERE true
+        sql`INSERT INTO files_used (file_id, collection, owner_id, is_weak)
+          SELECT value, ${collection}, ${owner}, ${Number(isWeak)} FROM json_each(${list}) WHERE true
           ON CONFLICT DO NOTHING`,
       ];
     },
@@ -113,21 +130,40 @@ const make = Effect.gen(function* () {
     erase: Effect.fnUntraced(function* (collection, ids) {
       const theirs = usedBy(collection, ids);
       return [
-        sql`INSERT INTO files_deleted SELECT DISTINCT file_id FROM files_used WHERE ${theirs}
-          ON CONFLICT DO NOTHING`,
+        // For the clean-up, they have had their day.
+        sql`UPDATE files SET unused_since = 0 WHERE NOT in_library
+          AND id IN (SELECT file_id FROM files_used WHERE ${theirs})`,
         sql`DELETE FROM files_used WHERE ${theirs}`,
-        sql`DELETE FROM files_deleted WHERE id IN (SELECT file_id FROM files_used)`,
-        sql`DELETE FROM files WHERE id IN (SELECT id FROM files_deleted)`,
+        ...forgetFiles(sql, sql`unused_since = 0 AND ${isUnused(sql)}`),
+        sql`UPDATE files SET unused_since = NULL WHERE unused_since = 0`,
         yield* jobs.save(cleanUpJob, {}, { key: "soon" }),
       ];
     }),
 
+    // Subtitles belong to their recording, and nobody looks for them by themselves.
+    keep: (files) => {
+      const list = JSON.stringify(files);
+      return sql`UPDATE files SET in_library = 1, unused_since = NULL,
+        alt = (SELECT json_patch(v.value -> 'alt', files.alt) FROM json_each(${list}) v
+          WHERE v.value ->> 'id' = files.id)
+        WHERE type <> 'text/vtt' AND id IN (SELECT value ->> 'id' FROM json_each(${list}))`;
+    },
+
     usersOf: (ids) =>
       Effect.map(
-        sql<{ file: string; collection: string; id: string }>`SELECT file_id AS file, collection,
-          owner_id AS id FROM files_used
+        sql<{
+          file: string;
+          collection: string;
+          id: string;
+          is_weak: number;
+        }>`SELECT file_id AS file,
+          collection, owner_id AS id, is_weak FROM files_used
           WHERE file_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
-        (rows) => rows.map(({ file, collection, id }) => ({ file, owner: { collection, id } })),
+        (rows) =>
+          rows.map(({ file, collection, id, is_weak }) => ({
+            file,
+            owner: { collection, id, isWeak: is_weak === 1 },
+          })),
       ),
 
     describe: Effect.fn("Files.describe")(function* (ids, options) {
@@ -135,11 +171,20 @@ const make = Effect.gen(function* () {
       if (!ids.length) return new Map();
       const rows = yield* readStored(ids).pipe(Effect.catchTag("SchemaError", Effect.die));
       const described = yield* Effect.forEach(rows, (row) => {
-        const { id, name, type, bytes, width, height } = row;
+        const { id, name, type, bytes, width, height, focus_x: x, focus_y: y } = row;
         const url = options.private
           ? addresses.makePrivate(row, call)
           : Effect.succeed(addresses.makePublic(row));
-        return Effect.map(url, (url) => ({ id, url, name, type, bytes, width, height }));
+        return Effect.map(url, (url) => ({
+          id,
+          url,
+          name,
+          type,
+          bytes,
+          width,
+          height,
+          focus: { x, y },
+        }));
       });
       return new Map(described.map((file) => [file.id, file]));
     }),
