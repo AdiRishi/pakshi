@@ -79,7 +79,11 @@ export interface Look {
   dark?: { background: `#${string}`; accent?: `#${string}`; text?: `#${string}` };
 }
 
-type StudioItem = StudioPage | { readonly collection: string } | { readonly report: string };
+type StudioItem =
+  | StudioPage
+  | { readonly collection: string }
+  | { readonly report: string }
+  | { readonly page: string };
 
 export interface SiteDefinition {
   /** Answer before the Worker reads a visitor's cookies, or return undefined to continue. */
@@ -163,6 +167,7 @@ export interface SiteDefinition {
     /**
      * Its menu, in your order, as in
      * `["people", { collection: "lessons" }, { group: "Website", items: [{ collection: "news" }, "media"] }]`.
+     * A file src/studio/door.tsx adds { page: "door" }. A module adds { page: "clinic-visits/today" }.
      * Home stands first, and Settings last. What isn't in it is still found with Find.
      */
     menu?: readonly (

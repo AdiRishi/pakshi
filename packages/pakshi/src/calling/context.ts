@@ -27,6 +27,8 @@ export interface Context {
   readonly workflows: WorkflowsBinding | undefined;
   /** Somebody looks at a draft, or at a build that visitors don't get, so nothing may change. */
   readonly onlyLooks: boolean;
+  /** Which deployment is answering, when Cloudflare gives it a version. */
+  readonly version?: string;
   /**
    * The site's own address, such as `https://saanjh.example`. `null` in an app whose own handler runs
    * without a request, if `pakshi.json` has no address.

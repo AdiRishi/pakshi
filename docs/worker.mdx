@@ -1,0 +1,59 @@
+---
+title: "Use Pakshi in a Worker without Vite"
+description: "Let a Wrangler app serve a list of published articles at its own API address."
+---
+
+```json title="wrangler.json"
+{
+  "name": "harbour",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "services": [{ "binding": "PAKSHI", "service": "harbour-runtime", "props": { "door": "site" } }],
+  "build": { "command": "npx pakshi generate" }
+}
+```
+
+```ts title="src/site.ts"
+import { content, defineSite, field } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour News",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    articles: content({
+      fields: { title: field.text(), slug: field.slug({ from: "title" }) },
+    }),
+  },
+});
+```
+
+```ts title="src/worker.ts"
+import { withPakshi } from "./pakshi.gen";
+import { site } from "./site";
+
+export default withPakshi({
+  async fetch(request: Request) {
+    if (new URL(request.url).pathname === "/api/articles") {
+      const articles = await site.data.articles.all({ select: { title: true, slug: true } });
+      return Response.json(articles);
+    }
+    return new Response("Harbour News");
+  },
+});
+```
+
+```sh
+npx pakshi generate
+npx pakshi check
+npx pakshi dev
+```
+
+Start with [the installation commands](./existing-app.mdx). Keep your Worker's name and use the matching Runtime name printed by `npx pakshi add`. Merge the binding, flag and build command into the existing configuration. Keep other build steps before `npx pakshi generate`.
+
+Use the app's own router. In Hono, put the read inside `app.get("/api/articles", ...)` and export `withPakshi({ fetch: app.fetch })` as the default. Keep `site` on the server. For this example, visit `/api/articles` before and after publishing a story in Studio. Expect an empty array first and then its title and slug. For a detail page, read `site.data.articles.get({ slug })` in its route and return 404 for a missing article.
+
+`npx pakshi dev` runs Wrangler, the local Runtime and Studio. To choose a port use `npx pakshi dev -- --port 8790`. Running Wrangler alone leaves out the local Runtime. Use the addresses in the terminal.
+
+In `src/handlers`, import `site` directly from `src/site.ts` in each file that registers [events or jobs](./events-and-jobs.mdx). Pakshi leaves unrelated app files out. Run `generate` when the set of handlers changes. Commit the generated file. Follow [the app launch steps](./existing-app.mdx) to put both Workers online.

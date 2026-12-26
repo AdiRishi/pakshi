@@ -290,7 +290,7 @@ export async function runBeside(options: Options) {
       if (response.status === 404 && options.notJoined !== null) throw new Error(options.notJoined);
       if (!response.ok) return null;
       const definition: SiteDefinition = JSON.parse(text);
-      const { code, sources } = await buildAddedModules(options.root, definition.modules);
+      const { code, sources } = await buildAddedModules(options.root, definition);
       const hasNewRuntime = code !== development.added;
       if (hasNewRuntime) development = await startAt(options, development.address, code);
       if (text !== development.definition) await makeLive(definition, text);

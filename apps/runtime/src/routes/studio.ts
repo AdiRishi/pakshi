@@ -4,7 +4,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { Bindings, Versions } from "../bindings.ts";
-import { studioFile } from "../studio-files.ts";
+import { studioFile, studioFrame } from "../studio-files.ts";
 
 const toStudio = HttpServerResponse.redirect("/studio/", { status: 302 });
 
@@ -17,7 +17,9 @@ const serveStudio = Effect.gen(function* () {
   const request = yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest);
   const { ASSETS, SITE_ADDRESS: siteAddress } = yield* Bindings;
   // The router ignores a slash at the end, and the files need it.
-  if (new URL(request.url).pathname === "/studio") return toStudio;
+  const { pathname } = new URL(request.url);
+  if (pathname === "/studio") return toStudio;
+  if (pathname === "/studio/page-frame") return HttpServerResponse.raw(studioFrame());
   const path = `/studio/v/${(yield* Versions).own}/`;
   return HttpServerResponse.raw(
     yield* Effect.promise(() => studioFile(ASSETS, { request, path, siteAddress })),

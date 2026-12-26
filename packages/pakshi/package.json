@@ -19,6 +19,7 @@
     "./couriers": "./dist/couriers.js",
     "./extension": "./dist/extension.js",
     "./react": "./dist/react.js",
+    "./studio": "./dist/studio.js",
     "./testing": "./dist/testing.js",
     "./vite": "./dist/vite.js",
     "./worker": "./dist/worker.js"
@@ -29,7 +30,7 @@
     "linkDirectory": false
   },
   "scripts": {
-    "compile": "build-package marked parse5 && node scripts/write-blocks.ts",
+    "compile": "build-package marked parse5 && node scripts/write-blocks.ts && node scripts/write-docs.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p blocks && tsc -p tests && tsc -p scripts && node tests/types/check.ts"
   },
@@ -49,6 +50,7 @@
     "@repo/staff-client": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "@repo/ui": "workspace:*",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
     "@types/node": "catalog:",

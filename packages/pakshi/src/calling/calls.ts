@@ -7,6 +7,7 @@ import type { SiteCall as ModulesCall } from "@repo/modules/contracts";
 import { decode, type Decoded } from "../data/decode.ts";
 import { RefusalError } from "../refusal.ts";
 import { ownName } from "../scope.ts";
+import { publicRead } from "../worker/public-reads.ts";
 import { currentContext, type Context, isInCheck, isInQuery } from "./context.ts";
 import { closedRedirect, previewRedirect, signInRedirect } from "./redirect.ts";
 
@@ -91,6 +92,8 @@ async function send(context: Context, message: CallMessage, files: readonly File
     method: "POST",
     ...bodyOf(message, files),
   });
+  const read = await publicRead(context, message, request).catch(() => undefined);
+  if (read?.answer) return read.answer;
   const response = await context.askRuntime(request).catch((cause: unknown) => {
     const why = cause instanceof Error ? cause.message : String(cause);
     throw new RuntimeUnreachable(`Pakshi gave no answer to ${message.call}. ${why}`, { cause });
@@ -101,7 +104,9 @@ async function send(context: Context, message: CallMessage, files: readonly File
     );
   if (response.headers.get(rememberGuestHeader) === "1") context.guestIsUsed = true;
   // SAFETY: The Runtime answers every call that it accepts in this form.
-  return (await response.json()) as CallAnswer;
+  const answer = (await response.json()) as CallAnswer;
+  if (read) await read.keep(response.headers, answer).catch(() => undefined);
+  return answer;
 }
 
 function bodyOf(message: CallMessage, files: readonly File[]) {

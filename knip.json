@@ -8,7 +8,7 @@
     "cloud/edge": { "entry": ["src/{worker,between}.ts", "tests/runtimes.js"] },
     "cloud/engine": { "entry": ["src/worker.ts", "scripts/*.ts"] },
     "cloud/site": { "entry": ["src/handlers/*.ts"] },
-    "examples/*": { "entry": ["src/handlers/*.ts", "tools/*.ts"] },
+    "examples/*": { "entry": ["src/handlers/*.ts", "src/studio/*.tsx", "tools/*.ts"] },
     "tooling/e2e": {
       "entry": [
         "scripts/*.ts",
