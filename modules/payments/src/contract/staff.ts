@@ -1,7 +1,7 @@
 import { OpensItems } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { WireMoney } from "@repo/definition/schema";
-import { contract, operation } from "@repo/module/contract";
+import { contract, listing, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { ways } from "../rules/by-hand.ts";
@@ -10,13 +10,29 @@ import { Subscription } from "./index.ts";
 const Text = Schema.NullOr(Schema.String);
 /** Milliseconds since 1970. */
 const Time = Schema.Int;
-const Cursor = Schema.NullOr(Schema.String);
 const RecordName = Schema.Struct({ collection: Schema.String, id: Schema.String });
 const Buyer = Schema.Struct({ name: Text, email: Text });
 /** It was paid with test keys, so no real money moved. */
 const isTest = Schema.Boolean;
 /** What access opens in each collection: IDs, or "all". */
 const Opens = Schema.NullOr(OpensItems);
+
+export const standings = [
+  /** A bill that waits for the buyer. */
+  "open",
+  /** Somebody began to buy it, and didn't pay yet. */
+  "started",
+  /** It is charged when an older plan ends. */
+  "later",
+  "processing",
+  "paid",
+  /** Nothing of it is left. */
+  "refunded",
+  /** Staff had written it down, and the money never came. */
+  "mistaken",
+  "failed",
+  "cancelled",
+] as const;
 
 const PaymentLine = Schema.Struct({
   id: Schema.String,
@@ -25,22 +41,7 @@ const PaymentLine = Schema.Struct({
   /** What goes back, and whether all of that has arrived. */
   refunded: Schema.NullOr(WireMoney),
   isBack: Schema.Boolean,
-  standing: Schema.Literals([
-    /** A bill that waits for the buyer. */
-    "open",
-    /** Somebody began to buy it, and didn't pay yet. */
-    "started",
-    /** It is charged when an older plan ends. */
-    "later",
-    "processing",
-    "paid",
-    /** Nothing of it is left. */
-    "refunded",
-    /** Staff had written it down, and the money never came. */
-    "mistaken",
-    "failed",
-    "cancelled",
-  ]),
+  standing: Schema.Literals(standings),
   buyer: Buyer,
   /** When it was paid, or else when it began. */
   at: Time,
@@ -97,11 +98,35 @@ const Alerts = Schema.Array(
 );
 export type Alerts = typeof Alerts.Type;
 
-const search = {
-  /** Part of a name, an email or a title, or a whole ID. Empty for all. */
-  search: Schema.String,
-  cursor: Cursor,
+/** What both lists take. The search finds a part of a name, an email or a title, or a whole ID. */
+const asked = {
+  ...listing,
+  /** Without it, the latest are first. An amount is compared as a number, whatever its currency. */
+  orderBy: Schema.optionalKey(
+    Schema.Array(
+      Schema.Tuple([Schema.Literals(["at", "amount"]), Schema.Literals(["asc", "desc"])]),
+    ),
+  ),
 };
+const Where = Schema.optionalKey(Schema.Record(Schema.String, Schema.Json));
+
+export const PaymentsAsked = Schema.Struct({
+  ...asked,
+  show: Schema.Literals(["all", "bills", "failed", "refunded"]),
+  /**
+   * By `at`, `standing`, `way`, which is "online" or the way of money that staff took, and by the
+   * amount in a currency, as in `{ amountGBP: { gte: { $money: [1000, "GBP"] } } }`.
+   */
+  where: Where,
+});
+export const MembershipsAsked = Schema.Struct({
+  ...asked,
+  show: Schema.Literals(["running", "failing", "stopped", "over"]),
+  /** By `every`, `paidUntil` and the price in a currency, such as `amountGBP`. */
+  where: Where,
+});
+export type ListAsked = Omit<typeof PaymentsAsked.Type, "show">;
+
 const reading = { staff: { can: "payments.read" } } as const;
 const recording = { staff: { can: "payments.record" } } as const;
 const refunding = { staff: { can: "payments.refund" } } as const;
@@ -111,8 +136,8 @@ export const money = contract("money", {
   operations: {
     payments: operation({
       says: "Payments, the latest first. The search finds an amount too, such as 12.50.",
-      input: { ...search, show: Schema.Literals(["all", "bills", "failed", "refunded"]) },
-      output: Schema.Struct({ items: Schema.Array(PaymentLine), nextCursor: Cursor }),
+      input: PaymentsAsked.fields,
+      output: Schema.Struct(pageOf(PaymentLine)),
       who: reading,
       reads: true,
     }),
@@ -158,8 +183,8 @@ export const money = contract("money", {
     }),
     memberships: operation({
       says: "Memberships and other subscriptions, the latest first.",
-      input: { ...search, show: Schema.Literals(["running", "failing", "stopped", "over"]) },
-      output: Schema.Struct({ items: Schema.Array(MembershipLine), nextCursor: Cursor }),
+      input: MembershipsAsked.fields,
+      output: Schema.Struct(pageOf(MembershipLine)),
       who: reading,
       reads: true,
     }),
@@ -238,6 +263,7 @@ export const money = contract("money", {
       },
       output: Schema.Void,
       who: recording,
+      many: { list: "money.payments", takes: "payment", saysWhy: true },
       thing: "payment",
       waits: true,
     }),
@@ -397,6 +423,7 @@ export const money = contract("money", {
       input: { membership: Schema.String, now: Schema.Boolean },
       output: Schema.Void,
       who: recording,
+      many: { list: "money.memberships", takes: "membership", saysWhy: true },
       thing: "subscription",
     }),
 

@@ -101,7 +101,7 @@ export interface PageAsked extends HowMuch {
 const checkCounted = checkRows(
   Schema.Struct({
     total: Schema.NullOr(Schema.Int),
-    /** What tells them apart, of as many as somebody can choose at once. */
+    /** What tells them apart, if somebody can choose all of them at once. */
     keys: Schema.fromJsonString(Schema.Array(Schema.String)),
   }),
 );
@@ -160,13 +160,18 @@ export const readPage = ({
       );
     });
     const counted = total
-      ? `SELECT count(*) AS total, json_group_array(key) FILTER (WHERE number <= ${mostChosen}) AS keys
-          FROM (SELECT ${rowKey(order)} AS key, row_number() OVER () AS number
-            FROM ${from} WHERE ${where.text})`
+      ? // Few enough to choose are counted by their keys, and only a longer list is read once more.
+        `WITH some AS MATERIALIZED (
+            SELECT ${rowKey(order)} AS key FROM ${from} WHERE ${where.text} LIMIT ${mostChosen + 1})
+          SELECT iif(count(*) > ${mostChosen}, (SELECT count(*) FROM ${from} WHERE ${where.text}),
+            count(*)) AS total, json_group_array(key) AS keys FROM some`
       : onlyCounts
         ? `SELECT count(*) AS total, '[]' AS keys FROM ${from} WHERE ${where.text}`
         : "SELECT NULL AS total, '[]' AS keys";
-    const counting = sql.unsafe<object>(counted, total || onlyCounts ? where.values : []);
+    const counting = sql.unsafe<object>(counted, [
+      ...(total || onlyCounts ? where.values : []),
+      ...(total ? where.values : []),
+    ]);
     // Together, so that the number and the rows are of the same moment.
     const [counts, ...found] = yield* batch([counting, ...reading]).pipe(
       Effect.catchTag("RuleBroken", Effect.die),
