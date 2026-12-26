@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import { addDeliveries, addProduct, aWhile, browserOf, day, stockOf } from "../buyer.ts";
+import { brokenRules } from "../order-rules.ts";
 import { minute, openShop } from "../site.ts";
 
 const post = { delivery: "post" };
@@ -74,6 +75,21 @@ it("never sells more than there is, however many buyers pay at the same moment",
   });
 });
 
+it("refuses a second count based on the same shelf number", async () => {
+  const shop = await openShop();
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const [seen] = await shop.staff("stock.of", { products: [jumper.id] });
+  const { product, variant, onShelf: from, revision } = seen!;
+  const changes = [{ product, variant, from, revision, to: 8 }];
+  await shop.staff("stock.count", { once: "mira", changes });
+  await expect(shop.staff("stock.count", { once: "priya", changes })).rejects.toMatchObject({
+    code: "condition",
+  });
+  expect(await shop.staff("stock.of", { products: [jumper.id] })).toMatchObject([
+    { onShelf: 8, free: 8 },
+  ]);
+});
+
 it("lets staff correct the stock while somebody pays, and serves whoever came first", async () => {
   const shop = await openShop();
   await addDeliveries(shop);
@@ -89,33 +105,41 @@ it("lets staff correct the stock while somebody pays, and serves whoever came fi
   // Mira counts one on the shelf, where the list says two.
   const correction = {
     once: "mira-counts",
-    changes: [{ product: jumper.id, variant: size, from: 2, to: 1 }],
+    changes: [{ product: jumper.id, variant: size, revision: 1, from: 2, to: 1 }],
   };
-  await shop.staff("shop.change_stock", correction);
-  await shop.staff("shop.change_stock", correction);
+  await shop.staff("stock.count", correction);
+  await shop.staff("stock.count", correction);
   expect((await ben.get(checkout)).text).toContain("Nothing is left to order");
   await shop.pay(bank ?? "");
   await asha.comeBack(first);
   expect((await stockOf(shop, jumper.id))(size)).toEqual({ stock: 0, held: 1, toSend: 1 });
 
-  // She has the old number on her screen when five more arrive.
+  // She has the old number on her screen when Asha's leaves.
+  const { items } = await shop.staff("orders.list", {
+    show: "to_send",
+    search: null,
+    cursor: null,
+  });
+  await shop.staff("orders.send", { id: items[0]?.id ?? "", tracking: null });
   await expect(
-    shop.staff("shop.change_stock", {
+    shop.staff("stock.count", {
       once: "wrong",
-      changes: [{ product: jumper.id, variant: size, from: 1, to: 0 }],
+      changes: [{ product: jumper.id, variant: size, revision: 2, from: 1, to: 0 }],
     }),
   ).rejects.toMatchObject({ code: "condition" });
-  await shop.staff("shop.change_stock", {
-    once: "a-parcel",
-    changes: [{ product: jumper.id, variant: size, from: 1, to: 6 }],
-  });
+  const parcel = { once: "a-parcel", note: "From Harris", things: [{ variant: size, units: 5 }] };
+  await shop.staff("stock.receive", parcel);
+  await shop.staff("stock.receive", parcel);
   expect((await stockOf(shop, jumper.id))(size)).toMatchObject({ stock: 5 });
   expect((await ben.pressPay(checkout, await ben.get(checkout), post)).bank).not.toBeNull();
-  expect(await shop.staff("shop.stock_changes", { variant: size })).toContainEqual({
-    from: 1,
-    to: 6,
-    at: expect.any(Number),
-    by: "Mira",
+  expect(await shop.staff("stock.history", { variant: size, cursor: null })).toMatchObject({
+    items: [
+      { reason: "received", units: 5, free: 5, by: "Mira", note: "From Harris" },
+      { reason: "ordered", units: -1, free: 0, order: { number: "1001" } },
+      { reason: "counted", units: -1, free: 1 },
+      { reason: "counted", units: 2, free: 2 },
+    ],
+    nextCursor: null,
   });
 });
 
@@ -127,8 +151,59 @@ it("says that something is sold out if staff counted it away while the buyer had
   const asha = browserOf(shop, "asha");
   await asha.add(variant);
   await asha.checkout();
-  const changes = [{ product: jumper.id, variant, from: 1, to: 0 }];
-  await shop.staff("shop.change_stock", { once: "count", changes });
+  const changes = [{ product: jumper.id, variant, revision: 1, from: 1, to: 0 }];
+  await shop.staff("stock.count", { once: "count", changes });
   const page = await asha.get(await asha.checkout());
   expect(page.text).toContain("Nothing is left to order");
+});
+
+it("lets the latest order wait if something breaks that is sold already", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 2] } });
+  const variant = jumper.ids["S"] ?? "";
+  for (const name of ["asha", "ben"]) {
+    const buyer = browserOf(shop, name);
+    await buyer.add(variant);
+    await buyer.buy(post);
+  }
+  const breaks = (once: string, units: number) =>
+    shop.staff("stock.take_out", { once, reason: "damaged", things: [{ variant, units }] });
+  await breaks("wet box", 1);
+  expect((await stockOf(shop, jumper.id))(variant)).toEqual({ stock: -1, held: 0, toSend: 2 });
+  const { items } = await shop.staff("orders.list", {
+    show: "to_send",
+    search: null,
+    cursor: null,
+  });
+  expect(items.map(({ number, missing }) => [number, missing])).toEqual([
+    ["1001", 0],
+    ["1002", 1],
+  ]);
+  // One is left on the shelf.
+  await expect(breaks("another", 2)).rejects.toMatchObject({ code: "condition" });
+  // The first call worked, so another number under its name is a mistake.
+  await expect(breaks("wet box", 2)).rejects.toMatchObject({ code: "condition" });
+});
+
+it("counts again what never ran out, without what is promised to orders", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, null] } });
+  const variant = jumper.ids["S"] ?? "";
+  const asha = browserOf(shop, "asha");
+  await asha.add(variant, 3);
+  await asha.buy(post);
+  const count = (once: string, revision: number, from: number | null, to: number | null) =>
+    shop.staff("stock.count", {
+      once,
+      changes: [{ product: jumper.id, variant, revision, from, to }],
+    });
+  await count("ten", 1, null, 10);
+  expect((await stockOf(shop, jumper.id))(variant)).toEqual({ stock: 7, held: 0, toSend: 3 });
+  expect(await brokenRules(shop)).toEqual({});
+  // A colleague still sees that it never runs out.
+  await expect(count("late", 1, null, 4)).rejects.toMatchObject({ code: "condition" });
+  await count("endless", 2, 10, null);
+  expect((await stockOf(shop, jumper.id))(variant)).toMatchObject({ stock: null });
 });

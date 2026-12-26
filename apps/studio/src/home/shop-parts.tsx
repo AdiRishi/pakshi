@@ -25,8 +25,7 @@ import { daysFrom } from "../reports/times.ts";
 import { deliveriesQuery } from "../settings/delivery/data.ts";
 import { useMayOpen } from "../shell/menu.tsx";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
-import { lowStockQuery } from "../shop/data.ts";
-import { readLimit } from "../shop/stock/limit.ts";
+import { followsSales } from "../shop/data.ts";
 import { words } from "./words.ts";
 
 /** How the shop is doing, with only what this person may see. */
@@ -35,7 +34,7 @@ export function ShopParts() {
   return (
     <>
       {mayOpen("/shop/sales") && <Sales />}
-      {mayOpen("/shop/stock") && <RunningOut />}
+      {mayOpen("/inventory") && <RunningOut />}
       {mayOpen("/shop/sales") && <BestSellers />}
     </>
   );
@@ -140,24 +139,27 @@ function BestSellers() {
 function RunningOut() {
   const text = useWords(words);
   const { number } = useFormat();
-  const query = useInfiniteQuery(lowStockQuery(readLimit()));
-  const rows = (query.data ?? []).slice(0, 5).map((stock): LinkRow => ({
+  const query = useQuery({
+    ...ask("stock.list", { show: "low", search: null, cursor: null, limit: 5 }),
+    ...followsSales,
+  });
+  const rows = (query.data?.items ?? []).map((stock): LinkRow => ({
     id: stock.variant,
     label: nameOfThing(stock),
     end: !stock.isCounted ? (
       <Mark tone="waiting">{text.notCounted}</Mark>
-    ) : stock.stock > 0 ? (
-      text.left(number(stock.stock))
+    ) : (stock.free ?? 0) > 0 ? (
+      text.left(number(stock.free ?? 0))
     ) : (
       <Mark tone="bad">{text.soldOut}</Mark>
     ),
-    link: <Link to="/shop/stock" search={{ q: stock.title }} />,
+    link: <Link to="/inventory" search={{ list: "all", q: nameOfThing(stock) }} />,
   }));
   if (!rows.length && !query.isLoadingError) return null;
   return (
     <Section
       title={text.runningOut}
-      action={{ label: text.allStock, link: <Link to="/shop/stock" /> }}
+      action={{ label: text.allStock, link: <Link to="/inventory" /> }}
     >
       {query.isLoadingError ? (
         <Failed

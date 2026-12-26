@@ -93,7 +93,7 @@ export const words = inLanguages({
     uncounted: "Not counted",
     endless: "Never runs out",
     someSoldOut: "Something is sold out",
-    atMost: (count: number) => `At most ${count} left of something`,
+    runningOut: "Something is running out",
     notCounted: "Not counted yet",
   },
   fr: {
@@ -121,9 +121,9 @@ export const words = inLanguages({
       "Le stock ne fait pas partie du brouillon. Vous pouvez l'enregistrer avant que l'article soit en vente.",
     soldOut: "Épuisé",
     uncounted: "Pas compté",
-    endless: "Jamais épuisé",
+    endless: "Toujours disponible",
     someSoldOut: "Une variante est épuisée",
-    atMost: (count) => `Au plus ${count} en stock d'une variante`,
+    runningOut: "Une variante est bientôt épuisée",
     notCounted: "Pas encore compté",
   },
 });

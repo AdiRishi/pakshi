@@ -1,54 +1,71 @@
-import { refuseIf } from "@repo/data";
-import { Database, staffRefusal } from "@repo/module/runtime";
+import { Call, Database } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { forStaff } from "../texts/staff/index.ts";
+import type { StockReason } from "./reasons.ts";
 
 /*
- * Only this file changes how many there are. Everything here gives statements for the transaction of
- * whoever calls it. Something that nobody counts has no number, and stays so.
+ * Only this file changes how many there are, and it writes down why. Everything here gives statements for
+ * the transaction of whoever calls it. The number is what buyers can still have: a placed order has taken
+ * its things already, and they wait on the shelf. Something that never runs out has none, and stays so.
  */
 
 /** So many of a variant. A line that isn't a thing, such as the delivery, has none. */
-interface Pieces {
+export interface Pieces {
   readonly variant: string | null;
   readonly units: number;
 }
 
-const add = Effect.fnUntraced(function* (pieces: readonly Pieces[], sign: 1 | -1) {
-  const { sql } = yield* Database;
-  return pieces.map(
-    ({ variant, units }) => sql<object>`UPDATE shop_variants SET stock = stock + ${sign * units}
-      WHERE id = ${variant}`,
-  );
-});
+interface Because {
+  readonly reason: StockReason;
+  readonly order?: string;
+  readonly note?: string | null | undefined;
+  /** Names what somebody did, so that the same again changes nothing. */
+  readonly once?: string;
+}
 
-/** Takes them for an order, also more than there are: then buyers have paid for some that are missing. */
-export const takeStock = (pieces: readonly Pieces[]) => add(pieces, -1);
-
-/** They can be sold again. */
-export const giveBack = (pieces: readonly Pieces[]) => add(pieces, 1);
-
-const bought = staffRefusal("condition", forStaff.said("stock.bought"));
-
-/** Somebody saw `from` and says that it is `to`. Empty is something that never runs out. */
-export const correctStock = Effect.fnUntraced(function* (
-  variant: string,
-  from: number | null,
-  to: number | null,
+/** Adds to what there is, or takes off below zero. */
+export const moveStock = Effect.fnUntraced(function* (
+  pieces: readonly Pieces[],
+  { reason, order, note, once }: Because,
 ) {
   const { sql } = yield* Database;
-  if (from === null || to === null)
-    return [sql<object>`UPDATE shop_variants SET stock = ${to}, counted = 1 WHERE id = ${variant}`];
-  const refuse = yield* refuseIf;
+  const { staff } = yield* Call;
+  const list = JSON.stringify(
+    pieces.flatMap(({ variant, units }) => (variant === null ? [] : [[variant, units]])),
+  );
+  const moved = sql`(SELECT value ->> 0 AS variant, sum(value ->> 1) AS units
+    FROM json_each(${list}) GROUP BY 1)`;
+  const unlimited = sql`v.stock IS NULL AND ${reason} <> 'endless'`;
   return [
-    refuse(
-      bought,
-      sql`SELECT 1 FROM shop_variants WHERE id = ${variant} AND ${to - from} < 0
-        AND stock + ${to - from} < 0`,
-    ),
-    // It is empty if a colleague stopped counting these, and stays so.
-    sql<object>`UPDATE shop_variants SET stock = stock + ${to - from}, counted = 1
-      WHERE id = ${variant}`,
+    sql<object>`UPDATE shop_variants SET stock = stock + m.units FROM ${moved} m
+      WHERE id = m.variant`,
+    sql<object>`INSERT INTO shop_stock_moves
+        (variant, units, unlimited_units, free, reason, order_id, note, once, at, by)
+      SELECT v.id, iif(${unlimited}, 0, m.units), iif(${unlimited}, m.units, NULL),
+        v.stock, ${reason}, ${order ?? null}, ${note?.trim() || null},
+        ${once ?? null}, ${yield* Clock.currentTimeMillis}, ${staff?.name ?? null}
+      FROM ${moved} m JOIN shop_variants v ON v.id = m.variant`,
   ];
 });
+
+interface ForOrder<Reason extends StockReason> {
+  readonly reason: Reason;
+  readonly order: string;
+}
+const some = (pieces: readonly Pieces[]) => pieces.filter(({ units }) => units !== 0);
+
+/**
+ * Takes them for an order, also more than there are: then buyers have paid for some that are missing.
+ */
+export const takeStock = (pieces: readonly Pieces[], because: ForOrder<"ordered" | "parcel">) =>
+  moveStock(
+    some(pieces).map(({ variant, units }) => ({ variant, units: -units })),
+    because,
+  );
+
+/** They can be sold again. */
+export const giveBack = (
+  pieces: readonly Pieces[],
+  because: ForOrder<"cancelled" | "returned" | "parcel">,
+) => moveStock(some(pieces), because);

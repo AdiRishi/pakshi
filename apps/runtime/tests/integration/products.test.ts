@@ -86,10 +86,11 @@ it("finds products by what is left of one of their sizes, for whoever counts the
     const changes = left.map((to, at) => ({
       product: id,
       variant: variants[at]?.id ?? "",
+      revision: 0,
       from: 0,
       to,
     }));
-    if (changes.length) await olga.call("shop.change_stock", { once: id, changes });
+    if (changes.length) await olga.call("stock.count", { once: id, changes });
   };
   await add("jumper", { S: 1800, M: 2100 }, [0, 9]);
   await add("scarf", { one: 900 }, [2]);
@@ -97,7 +98,7 @@ it("finds products by what is left of one of their sizes, for whoever counts the
   await add("draft", { one: 500 });
 
   const asked = { ...listing, collection, language: "en", show: "all" } as const;
-  const find = async (wanted: "sold_out" | "uncounted" | { atMost: number }) => {
+  const find = async (wanted: "sold_out" | "low" | "uncounted") => {
     const { items } = await olga.call("content.list", {
       ...asked,
       where: { "shop.stock": wanted },
@@ -105,7 +106,7 @@ it("finds products by what is left of one of their sizes, for whoever counts the
     return items.map(({ id }) => id).toSorted();
   };
   expect(await find("sold_out")).toEqual(["jumper"]);
-  expect(await find({ atMost: 2 })).toEqual(["jumper", "scarf"]);
+  expect(await find("low")).toEqual(["jumper", "scarf"]);
   expect(await find("uncounted")).toEqual(["mug"]);
 
   const pounds = (amount: number) => ({ $money: [amount, "GBP"] });

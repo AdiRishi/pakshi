@@ -57,7 +57,11 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email> 
   calls: ShopCalls,
   staff: ShopStaffCalls,
   ...orders,
-  operations: [...(orders.operations ?? []), ...(taxes.operations ?? [])],
+  operations: [
+    ...(orders.operations ?? []),
+    ...(stock.operations ?? []),
+    ...(taxes.operations ?? []),
+  ],
   things: {
     ...orders.things,
     ...products.things,
@@ -137,7 +141,6 @@ export const shopLayer = Layer.mergeAll(
   CallsLayer,
   JobsLayer,
   products.layer,
-  stock.layer,
   codes.layer,
   deliveries.layer,
   sales.layer,

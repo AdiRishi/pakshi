@@ -1,0 +1,37 @@
+import { nameOfThing } from "@repo/definition/values";
+import type { Call, ReadThing } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+
+import { forStaff } from "../texts/staff/index.ts";
+import { presentStanding, standingOf } from "./standing.ts";
+
+const Variants = Schema.Array(Schema.Struct({ variant: Schema.String }));
+const readAsked = Schema.decodeUnknownOption(
+  Schema.Union([Schema.Struct({ changes: Variants }), Schema.Struct({ things: Variants })]),
+);
+
+const read = Effect.fnUntraced(function* (variants: readonly string[]) {
+  return yield* presentStanding([...(yield* standingOf(variants)).values()]);
+});
+
+/** What is on the shelf of what somebody counted, received or took out. */
+export const stockThing: ReadThing<Exclude<Effect.Services<ReturnType<typeof read>>, Call>> =
+  Effect.fnUntraced(function* (input) {
+    const asked = Option.getOrElse(readAsked(input), () => ({ things: [] }));
+    const all = "changes" in asked ? asked.changes : asked.things;
+    const found = (yield* read(all.map(({ variant }) => variant))).items;
+    const [first, ...others] = found;
+    if (!first) return null;
+    const name = nameOfThing(first);
+    return {
+      kind: "stock",
+      id: others.length ? null : first.variant,
+      name: others.length ? forStaff.said("log.andOthers", { thing: name }) : name,
+      needs: "stock.edit",
+      fields: Object.fromEntries(
+        found.map((row) => [row.variant, { label: nameOfThing(row), value: row.onShelf }]),
+      ),
+    };
+  });

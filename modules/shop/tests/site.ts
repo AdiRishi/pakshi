@@ -60,6 +60,7 @@ import * as Predicate from "effect/Predicate";
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
+import type { stock } from "../src/contract/stock.ts";
 import type { taxes } from "../src/contract/taxes.ts";
 import { shopLayer, shopModule, shopPages } from "../src/runtime.ts";
 
@@ -335,7 +336,8 @@ export async function openShop({
     },
     advance: (time: number) => site.advanceTo(clock.now + time),
     staff: site.asking<
-      CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money | typeof orders | typeof taxes>
+      | CallsOf<typeof ShopStaffCalls>
+      | OperationsOf<typeof money | typeof orders | typeof stock | typeof taxes>
     >(),
     call: site.asking<CallsOf<typeof ShopCalls> | OperationsOf<typeof payments>>(),
     data: site.asking<OperationsOf<typeof data>>(),

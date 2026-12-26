@@ -30,6 +30,10 @@ export function Search({ hint, value, onChange }: SearchProps) {
       placeholder={hint}
       value={text}
       onValueChange={(next) => setDraft({ text: next, of: value })}
+      // A list can stand in a form, which Enter would send.
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.preventDefault();
+      }}
       className="w-full @2xl:w-72"
     />
   );
