@@ -18,7 +18,7 @@ export type RunWorkflow = (call: {
   readonly step: Step;
 }) => Promise<void>;
 
-type Lists = { -readonly [Kind in keyof Handlers]: Handlers[Kind][number][] };
+type Lists = { -readonly [Kind in keyof Handlers]-?: NonNullable<Handlers[Kind]>[number][] };
 
 /** Another version of the site can have it, while two of them share the visitors. */
 export class UnknownHandler extends Error {}
@@ -26,7 +26,14 @@ export class UnknownHandler extends Error {}
 /** Everything that the Runtime can ask the site's code to do, for the site and its extensions. */
 export class HandlerRegistry {
   /** For the definition, which has the names and never the code. */
-  readonly listed: Lists = { events: [], jobs: [], actions: [], reports: [], workflows: [] };
+  readonly listed: Lists = {
+    events: [],
+    jobs: [],
+    actions: [],
+    reports: [],
+    tiles: [],
+    workflows: [],
+  };
   /** What Cloudflare Workflows runs, by the names in `listed`. */
   readonly workflows = new Map<string, RunWorkflow>();
   readonly #runs = new Map<string, Run>();

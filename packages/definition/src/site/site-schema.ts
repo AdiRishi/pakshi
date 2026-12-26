@@ -140,6 +140,8 @@ export const Handlers = Schema.Struct({
       columns: FieldsSchema,
     }),
   ),
+  /** Numbers on the first page of Studio. */
+  tiles: optional(Schema.Array(Schema.Struct({ name: Name, label: Schema.String, needs: Needs }))),
   workflows: Schema.Array(Schema.Struct({ name: Name, input: FieldsSchema })),
 });
 
