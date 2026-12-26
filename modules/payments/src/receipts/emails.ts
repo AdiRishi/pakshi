@@ -58,6 +58,7 @@ interface Renewal {
 export const paidEmail = defineEmail({
   id: "payments.paid",
   title: forStaff.said("email.paid"),
+  when: forStaff.said("email.paidWhen"),
   says: forVisitors,
   texts: { subject: "mail.receipt", heading: "mail.receiptHeading", opening: "mail.paid" },
   labels: { ...labels, ...amountLabel, day: forStaff.said("value.paidOn") },
@@ -130,6 +131,7 @@ const renews = (
 export const freeEmail = defineEmail({
   id: "payments.free",
   title: forStaff.said("email.free"),
+  when: forStaff.said("email.freeWhen"),
   says: forVisitors,
   texts: { subject: "mail.receipt", heading: "mail.freeHeading", opening: "mail.nothing" },
   labels,
@@ -160,6 +162,7 @@ export const freeEmail = defineEmail({
 export const startsLaterEmail = defineEmail({
   id: "payments.starts_later",
   title: forStaff.said("email.starts_later"),
+  when: forStaff.said("email.starts_laterWhen"),
   says: forVisitors,
   texts: { subject: "mail.starts", heading: "mail.startsHeading", opening: "mail.startsWhy" },
   labels: { ...labels, ...amountLabel, day: forStaff.said("value.startsOn") },
@@ -200,6 +203,7 @@ const moneyBack = (label: "mail.goesBack" | "mail.takenBack") =>
 export const backEmail = defineEmail({
   id: "payments.back",
   title: forStaff.said("email.back"),
+  when: forStaff.said("email.backWhen"),
   says: forVisitors,
   texts: { subject: "mail.back", heading: "mail.backHeading", opening: "mail.backWhy" },
   ...moneyBack("mail.goesBack"),
@@ -208,6 +212,7 @@ export const backEmail = defineEmail({
 export const disputedEmail = defineEmail({
   id: "payments.disputed",
   title: forStaff.said("email.disputed"),
+  when: forStaff.said("email.disputedWhen"),
   says: forVisitors,
   texts: {
     subject: "mail.disputed",
@@ -221,6 +226,7 @@ export const disputedEmail = defineEmail({
 export const lateEmail = defineEmail({
   id: "payments.late",
   title: forStaff.said("email.late"),
+  when: forStaff.said("email.lateWhen"),
   says: forVisitors,
   texts: { subject: "mail.back", heading: "mail.backHeading", opening: "mail.late" },
   ...moneyBack("mail.goesBack"),
@@ -229,6 +235,7 @@ export const lateEmail = defineEmail({
 export const failedEmail = defineEmail({
   id: "payments.failed",
   title: forStaff.said("email.failed"),
+  when: forStaff.said("email.failedWhen"),
   says: forVisitors,
   texts: {
     subject: "mail.failed",
@@ -273,6 +280,7 @@ export const failedEmail = defineEmail({
 export const toPayEmail = defineEmail({
   id: "payments.to_pay",
   title: forStaff.said("email.to_pay"),
+  when: forStaff.said("email.to_payWhen"),
   says: forVisitors,
   texts: {
     subject: "mail.toPay",
@@ -307,6 +315,7 @@ export const toPayEmail = defineEmail({
 export const stoppedEmail = defineEmail({
   id: "payments.stopped",
   title: forStaff.said("email.stopped"),
+  when: forStaff.said("email.stoppedWhen"),
   says: forVisitors,
   texts: { subject: "mail.stopped", heading: "mail.stoppedHeading", opening: "mail.stoppedWhy" },
   labels: { ...labels, day: forStaff.said("value.endsOn") },
@@ -324,6 +333,7 @@ export const stoppedEmail = defineEmail({
 export const overEmail = defineEmail({
   id: "payments.over",
   title: forStaff.said("email.over"),
+  when: forStaff.said("email.overWhen"),
   says: forVisitors,
   texts: { subject: "mail.over", heading: "mail.overHeading", opening: "mail.overWhy" },
   labels,

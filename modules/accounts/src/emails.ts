@@ -13,6 +13,7 @@ const siteLabel = forStaff.said("value.site");
 export const codeEmail = defineEmail({
   id: "accounts.code",
   title: forStaff.said("email.code"),
+  when: forStaff.said("email.codeWhen"),
   canChange: [],
   says: forVisitors,
   texts: { subject: "mail.code", heading: "mail.codeHeading", opening: "mail.codeText" },
@@ -35,6 +36,7 @@ export const codeEmail = defineEmail({
 export const strangerEmail = defineEmail({
   id: "accounts.stranger",
   title: forStaff.said("email.stranger"),
+  when: forStaff.said("email.strangerWhen"),
   says: forVisitors,
   texts: {
     subject: "mail.stranger",
@@ -63,6 +65,7 @@ interface Invitation {
 export const invitationEmail = defineEmail({
   id: "accounts.invited",
   title: forStaff.said("email.invited"),
+  when: forStaff.said("email.invitedWhen"),
   says: forVisitors,
   texts: {
     subject: "mail.invited",

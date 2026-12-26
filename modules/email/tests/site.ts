@@ -1,6 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
 import { readerOf, visitorTexts } from "@repo/definition/texts";
-import type { Json } from "@repo/definition/wire";
 import { noFiles } from "@repo/files/pretend";
 import { attentionLayer, attentionModule } from "@repo/kernel";
 import type { AttentionCalls } from "@repo/kernel/contract";
@@ -31,6 +30,7 @@ const definition: SiteDefinition = {
   collections: {},
   pages: {},
   email: { from: "hello@school.example" },
+  accounts: { join: "anyone", signInWith: ["email"], fields: {} },
   secrets: [],
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
 };
@@ -77,8 +77,9 @@ const en = {
 const words = visitorTexts("test", { en, fr: en, hi: en, mfe: en, ar: en });
 
 const parcel = defineEmail({
-  id: "test.parcel",
+  id: "accounts.parcel",
   title: "A parcel",
+  when: "When a parcel leaves.",
   says: words,
   texts: { subject: "sent", heading: "heading", opening: "text", button: "track" },
   labels: { number: "Number" },
@@ -90,8 +91,9 @@ const parcel = defineEmail({
   example: Effect.succeed({ number: "1282" }),
 });
 const code = defineEmail({
-  id: "test.code",
+  id: "accounts.code",
   title: "A code",
+  when: "When somebody signs in.",
   canChange: [],
   says: words,
   texts: { subject: "code", heading: "code", opening: "code" },
@@ -159,7 +161,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
         ),
       ),
     /** What Studio asks for. */
-    ask: (name: string, input: Json) => ask(name, input, { staff: editor }),
+    ask,
     asStaff: asking<EmailOperation>(),
     /** What Studio's first page shows an editor. */
     problems: () => askAttention("attention.list", {}, { staff: editor }),

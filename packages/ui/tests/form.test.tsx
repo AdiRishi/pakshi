@@ -401,3 +401,18 @@ test("a dialog leaves the focus in the page when the button that opened it is go
   expect(screen.getByText("On")).toBeTruthy();
   expect(document.activeElement).toBe(screen.getByRole("main"));
 });
+
+test("a value goes in where somebody left the cursor, and they can write on behind it", async () => {
+  function Greeting() {
+    const [text, setText] = useState("Hello , welcome");
+    const pieces = [{ label: "Name", text: "{name}" }];
+    return <TextField label="Greeting" value={text} onChange={setText} pieces={pieces} />;
+  }
+  show(<Greeting />);
+  const field = screen.getByLabelText<HTMLInputElement>("Greeting");
+  field.setSelectionRange(6, 6);
+  await press("Name");
+  expect(field.value).toBe("Hello {name}, welcome");
+  expect(document.activeElement).toBe(field);
+  expect(field.selectionStart).toBe("Hello {name}".length);
+});

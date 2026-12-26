@@ -47,6 +47,7 @@ export { FieldRow, Fields, Form, GroupField } from "./form/form.tsx";
 export { FormDialog } from "./form/form-dialog.tsx";
 export { MoneyField, NumberField } from "./form/number-field.tsx";
 export { PhoneField } from "./form/phone-field.tsx";
+export type { Piece } from "./form/pieces.tsx";
 export {
   PickField,
   PickSeveralField,

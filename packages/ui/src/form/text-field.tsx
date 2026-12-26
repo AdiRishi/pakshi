@@ -9,6 +9,7 @@ import type { HTMLInputAutoCompleteAttribute } from "react";
 
 import { useUi } from "../app/context.ts";
 import { Field, frameOf, type FieldProps } from "./field.tsx";
+import { type Piece, Pieces, usePutIn } from "./pieces.tsx";
 import { Unreadable } from "./unreadable.tsx";
 import { useHasLeft } from "./use-has-left.ts";
 
@@ -23,6 +24,8 @@ interface TextFieldProps extends FieldProps<string> {
   isReadOnly?: boolean;
   /** Keeps the form from being sent, and says why once somebody has left the field. */
   unreadable?: string | undefined;
+  /** What they can put in at the cursor. */
+  pieces?: readonly Piece[];
 }
 
 /** Says that a text is too long. The browser would cut off the end of a pasted one in silence. */
@@ -40,12 +43,15 @@ export const TextField = ({
   autoComplete = "off",
   isReadOnly = false,
   unreadable,
+  pieces = [],
   ...field
 }: TextFieldProps) => {
   const { hasLeft, onBlur } = useHasLeft();
+  const { control, putIn } = usePutIn<HTMLInputElement>(field);
   return (
     <Field {...frameOf(field)}>
       <Input
+        ref={control}
         onBlur={onBlur}
         type={type}
         value={field.value}
@@ -64,6 +70,7 @@ export const TextField = ({
       {unreadable !== undefined && (
         <Unreadable isShown={hasLeft && field.value !== ""}>{unreadable}</Unreadable>
       )}
+      {pieces.length > 0 && <Pieces about={field.label} pieces={pieces} onPick={putIn} />}
     </Field>
   );
 };
@@ -73,41 +80,48 @@ interface LongTextFieldProps extends FieldProps<string> {
   /** Shows how much room is left. */
   maxLength?: number;
   lang?: string | undefined;
+  pieces?: readonly Piece[];
 }
 
 /** A text of several lines, which grows with what somebody writes. */
-export const LongTextField = ({
+export function LongTextField({
   rows = 3,
   maxLength,
   lang,
+  pieces = [],
   hint,
   ...field
-}: LongTextFieldProps) => (
-  <Field
-    {...frameOf(field)}
-    hint={
-      maxLength === undefined ? (
-        hint
-      ) : (
-        <span className="flex justify-between gap-4">
-          <span>{hint}</span>
-          <span className="tabular-nums">{`${field.value.length} / ${maxLength}`}</span>
-        </span>
-      )
-    }
-  >
-    <Textarea
-      autoResize
-      rows={rows}
-      value={field.value}
-      onValueChange={(value) => field.onChange(value)}
-      aria-required={field.isRequired}
-      lang={lang}
-      dir="auto"
-    />
-    <TooLong text={field.value} maxLength={maxLength} />
-  </Field>
-);
+}: LongTextFieldProps) {
+  const { control, putIn } = usePutIn<HTMLTextAreaElement>(field);
+  return (
+    <Field
+      {...frameOf(field)}
+      hint={
+        maxLength === undefined ? (
+          hint
+        ) : (
+          <span className="flex justify-between gap-4">
+            <span>{hint}</span>
+            <span className="tabular-nums">{`${field.value.length} / ${maxLength}`}</span>
+          </span>
+        )
+      }
+    >
+      <Textarea
+        ref={control}
+        lang={lang}
+        autoResize
+        rows={rows}
+        value={field.value}
+        onValueChange={(value) => field.onChange(value)}
+        aria-required={field.isRequired}
+        dir="auto"
+      />
+      <TooLong text={field.value} maxLength={maxLength} />
+      {pieces.length > 0 && <Pieces about={field.label} pieces={pieces} onPick={putIn} />}
+    </Field>
+  );
+}
 
 interface PasswordFieldProps extends FieldProps<string> {
   autoComplete: "current-password" | "new-password";

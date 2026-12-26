@@ -88,6 +88,7 @@ export const fr = translation<typeof en>()({
   "notify.opening": "Quelqu'un a rempli ce formulaire sur votre site.",
   "notify.open": "Ouvrir dans Studio",
   "notify.email": "Quelqu'un a rempli un formulaire",
+  "notify.when": "Quand quelqu'un remplit un formulaire sur votre site.",
   "notify.values.title": "Formulaire et nom",
   "notify.values.form": "Formulaire",
   "notify.inStudio": "dans Studio",

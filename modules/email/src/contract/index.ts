@@ -3,14 +3,19 @@ import * as Schema from "effect/Schema";
 
 const settings = { staff: { can: "settings.edit" } } as const;
 
-/** One email in one language of the site. */
-const which = { id: Schema.String, language: Schema.String };
+/** One email, in the language of whoever looks. */
+const about = {
+  id: Schema.String,
+  title: Schema.String,
+  /** When it goes out, as a sentence. */
+  when: Schema.String,
+};
 
 const Place = Schema.Literals(["subject", "heading", "opening", "note", "button"]);
 const optional = Schema.optionalKey(Schema.String);
 /**
- * What staff say in each place. Pakshi says what isn't here. A value stands in it as `{number}`, by a
- * name from `values` of `show`.
+ * What staff say in each place. A value stands in it as `{number}`, by a name from `values` of
+ * `open`.
  */
 const Texts = Schema.Struct({
   subject: optional,
@@ -19,6 +24,23 @@ const Texts = Schema.Struct({
   note: optional,
   button: optional,
 });
+
+const Change = Schema.optionalKey(
+  Schema.Struct({
+    /** The words of the staff that stood there, or `null` for Pakshi's. */
+    from: Schema.NullOr(Schema.String),
+    /** An empty text, and the same words as Pakshi's, follow Pakshi. */
+    to: Schema.String,
+  }),
+);
+
+/** An email in one language of the site. */
+const draft = {
+  id: Schema.String,
+  language: Schema.String,
+  /** To look at words that aren't saved yet. Without it, it has those that are. */
+  texts: Schema.optionalKey(Texts),
+};
 
 export const email = contract("email", {
   operations: {
@@ -45,60 +67,83 @@ export const email = contract("email", {
       input: {},
       output: Schema.Array(
         Schema.Struct({
-          id: Schema.String,
-          title: Schema.String,
-          /** Where staff can put words of their own. */
-          places: Schema.Array(Place),
-          /** The languages in which they did. */
+          ...about,
+          /** The languages in which staff say something themselves. */
           changed: Schema.Array(Schema.String),
         }),
       ),
       who: settings,
       reads: true,
     }),
-    show: operation({
-      says: "One email as its reader gets it, with the sentences that staff can change.",
-      input: {
-        ...which,
-        /** To look at words that aren't saved yet. Without it, those that are. */
-        texts: Schema.optionalKey(Texts),
-      },
+    open: operation({
+      says: "One email with its sentences in every language of the site, for somebody who changes them.",
+      input: { id: Schema.String },
       output: Schema.Struct({
-        subject: Schema.String,
-        /** A whole page. Show it in a frame of its own, without scripts. */
-        html: Schema.String,
-        /** The version without a design. */
-        text: Schema.String,
-        /** What staff say now. */
-        texts: Texts,
-        /** Where they said something with a value that this email has no more. Pakshi speaks there. */
-        outdated: Schema.Array(Place),
-        /** What Pakshi says there. It has no note. */
-        pakshis: Texts,
+        ...about,
+        /** Where staff can put words of their own. None for an email with a code. */
+        places: Schema.Array(Place),
+        /** What can stand in a text, as `{number}`. */
         values: Schema.Array(
           Schema.Struct({
-            /** As it stands in a text, such as "number". */
+            /** Such as "number". */
             name: Schema.String,
             /** As staff know it, such as "Number of the order". */
             label: Schema.String,
-            /** What it is in this email. */
-            example: Schema.String,
+          }),
+        ),
+        languages: Schema.Array(
+          Schema.Struct({
+            language: Schema.String,
+            /** What staff say. A place that isn't here follows Pakshi. */
+            texts: Texts,
+            /** Where they said something with a value that this email has no more. Pakshi speaks there. */
+            outdated: Schema.Array(Place),
+            /** What Pakshi says there. It has no note. */
+            pakshis: Texts,
           }),
         ),
       }),
       who: settings,
       reads: true,
     }),
+    preview: operation({
+      says: "One email as its reader gets it.",
+      input: draft,
+      output: Schema.Struct({
+        subject: Schema.String,
+        /** A whole page. Show it in a frame of its own, without scripts. */
+        html: Schema.String,
+        /** The version without a design. */
+        text: Schema.String,
+        /** Whether it is the last one that somebody got, or made up. */
+        isReal: Schema.Boolean,
+      }),
+      who: settings,
+      reads: true,
+    }),
     change: operation({
-      says: "Saves the words of the staff in one email. A place that is left out follows Pakshi.",
-      input: { ...which, texts: Texts },
+      says: "Saves the words of the staff in one email. It refuses with `condition` if one of these places has changed since.",
+      input: {
+        id: Schema.String,
+        /** By language. A place that isn't here stays as it is. */
+        texts: Schema.Record(
+          Schema.String,
+          Schema.Struct({
+            subject: Change,
+            heading: Change,
+            opening: Change,
+            note: Change,
+            button: Change,
+          }),
+        ),
+      },
       output: Schema.Void,
       who: settings,
       thing: "email",
     }),
     send_to_myself: operation({
-      says: "Sends whoever asks what `show` shows for the same input.",
-      input: { ...which, texts: Schema.optionalKey(Texts) },
+      says: "Sends whoever asks what `preview` shows for the same input.",
+      input: draft,
       output: Schema.Void,
       who: settings,
       waits: true,
