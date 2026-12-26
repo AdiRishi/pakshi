@@ -60,6 +60,10 @@ export const en = {
   "mail.sentText": "Hello {name}, we have sent your order {number}.",
   "mail.ready": "Your order {number} is ready",
   "mail.readyText": "Hello {name}, your order {number} is ready. You can come for it.",
+  "mail.link": "The new link to your order {number}",
+  "mail.linkHeading": "The new link to your order",
+  "mail.linkText":
+    "Hello {name}, here is the new link to your order {number}. The link in our earlier emails doesn't work any more.",
   "mail.unpaid": "Your order {number} is cancelled",
   "mail.unpaidHeading": "Your order is cancelled",
   "mail.unpaidText":
