@@ -9,6 +9,7 @@ import {
   NumberField,
   SelectField,
   TextField,
+  toast,
   useCursorPages,
   useForm,
   useFormat,
@@ -29,6 +30,7 @@ import { usePageNames } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
 import { followsSales, type Stock } from "../data.ts";
 import { useColumn } from "../orders/use-column.ts";
+import { readCount } from "./counting.ts";
 import { StockHistory } from "./history.tsx";
 import { words } from "./words.ts";
 import {
@@ -185,13 +187,18 @@ export function StockPage() {
     work === "count" ? (numbers[variant]?.isEndless ?? onShelf === null) : onShelf === null;
   const column = useColumn((from, lines) => {
     const below = rows.filter((row) => !isEndless(row)).slice(from);
-    const pasted = lines.map((line) => line.trim());
-    if (pasted.length > below.length || !pasted.every((line) => /^\d{1,7}$/u.test(line))) return;
-    write(
-      below
-        .slice(0, pasted.length)
-        .map((row, index) => [row, { units: Number(pasted[index]), isEndless: false }] as const),
-    );
+    const pasted: [Row, Pick<Typed, "units" | "isEndless">][] = [];
+    for (const [index, line] of lines.entries()) {
+      const row = below[index];
+      const units = readCount(line);
+      if (!row || units === undefined) {
+        const message = row ? text.badLine(number(index + 1)) : text.noRow(number(index + 1));
+        toast.error(message);
+        return;
+      }
+      pasted.push([row, { units, isEndless: false }]);
+    }
+    write(pasted);
   }, answeredSearch);
 
   const freeOf = ({ isCounted, free, held }: Row) => {

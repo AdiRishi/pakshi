@@ -18,6 +18,9 @@ export const words = inLanguages({
     promised: "Promised to orders",
     free: "Free",
     freeOnes: "free",
+    badLine: (line: string) =>
+      `Check line ${line}. Enter a whole number with up to 7 digits. Nothing was pasted.`,
+    noRow: (line: string) => `There is no row for line ${line}. Nothing was pasted.`,
     work: "What are you writing down?",
     works: {
       count: "What I count",
@@ -94,6 +97,9 @@ export const words = inLanguages({
     promised: "Promis à des commandes",
     free: "Disponible",
     freeOnes: "disponibles",
+    badLine: (line) =>
+      `Vérifiez la ligne ${line}. Saisissez un nombre entier de 7 chiffres au maximum. Rien n'a été collé.`,
+    noRow: (line) => `Il n'y a pas de rangée pour la ligne ${line}. Rien n'a été collé.`,
     work: "Que notez-vous ?",
     works: {
       count: "Ce que je compte",
