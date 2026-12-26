@@ -94,7 +94,7 @@ const refuseHalfRewound = Effect.gen(function* () {
     return yield* new Refusal({
       code: "invalid",
       message: "The records of this site are from an earlier time, and the rewind hasn't finished.",
-      fix: "Run the command that the rewind printed, or `npx pakshi rewind` again.",
+      fix: "Run the same `npx pakshi rewind` again, and it goes on.",
     });
 });
 

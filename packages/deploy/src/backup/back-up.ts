@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
+import { rewindingTable } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -18,7 +19,7 @@ import {
 import { lookAtLiveSite } from "../site/finding/look.ts";
 import { isOwnSecret, siteObjectClass } from "../site/versions/bindings.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
-import { BackupFailed, type KnownError } from "./errors.ts";
+import { BackupFailed, type KnownError, NotWhole } from "./errors.ts";
 import { type Backup, type BackupFolder, claimFolder, finishBackup, openFolder } from "./folder.ts";
 import { quoted } from "./tables.ts";
 import { unpackExport } from "./unpack-export.ts";
@@ -101,6 +102,16 @@ const pause = "5 seconds";
 /** Cloudflare's copy had a moment after one to two minutes when it was measured. */
 const mostExports = 24;
 
+/** The moment of now, if a copy of it would be a backup. */
+const wholeMoment = Effect.fnUntraced(function* <E, R>({
+  runtime,
+}: {
+  readonly runtime: Pick<DatabaseCalls<E, R>, "momentNow">;
+}) {
+  const { unfinished, ...moment } = yield* runtime.momentNow;
+  return unfinished ? yield* new NotWhole({ unfinished }) : moment;
+});
+
 /**
  * Brings the database into `path` as it was at one moment, and returns the time of that moment.
  * Cloudflare copies it, so no visitor and no member of staff waits.
@@ -114,7 +125,7 @@ const takeExport = Effect.fnUntraced(function* <
   const fs = yield* FileSystem.FileSystem;
   const folder = `${path}.export`;
   const zip = `${folder}.zip`;
-  const { bookmark, at } = yield* site.runtime.momentNow;
+  const { bookmark, at } = yield* wholeMoment(site);
   for (let tries = 1; !(yield* site.exportTo(zip, bookmark)); tries += 1) {
     if (tries === mostExports)
       return yield* new BackupFailed({
@@ -197,6 +208,8 @@ export const backUp = Effect.fn("backUp")(
     const { version, migrations, rules } = yield* site.runtime.about;
     const at = yield* openFolder(folder);
     yield* claimFolder(at, site.from);
+    // Before the files, which can take long.
+    yield* wholeMoment(site);
 
     // Before the rows, because a file can be deleted soon after they are copied.
     yield* report("Downloading files");
@@ -211,7 +224,9 @@ export const backUp = Effect.fn("backUp")(
       // What is deleted here must not stay in the file.
       copy.exec("PRAGMA secure_delete = ON");
       // Cloudflare's own tables: what the object keeps beside its database, such as its live Runtime.
-      for (const table of ["_cf_KV", "_cf_METADATA"]) copy.exec(`DROP TABLE IF EXISTS ${table}`);
+      // And the mark of a rewind that stopped before it took anything back.
+      for (const table of ["_cf_KV", "_cf_METADATA", rewindingTable])
+        copy.exec(`DROP TABLE IF EXISTS ${table}`);
       for (const table of rules.without) copy.exec(`DELETE FROM ${quoted(table)}`);
       for (const sql of [...rules.afterwards, ...rules.withoutKey])
         copy.exec(sql.replaceAll("$moment", String(takenAt)));

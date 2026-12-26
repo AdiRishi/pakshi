@@ -1,10 +1,13 @@
 import { DeploymentApi } from "@repo/definition/deployment-api";
+import { restoringTable, rewindingTable } from "@repo/definition/hosting";
+import { Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import { SiteObject } from "../bindings.ts";
+import { hasTable } from "../has-table.ts";
 
 type Value = string | number | null;
 
@@ -16,6 +19,15 @@ const ask = Effect.fnUntraced(function* (
     batch.map(({ sql, params = [] }) => [...storage.sql.exec(sql, ...params).raw<Value[]>()]),
   );
 });
+
+/** What hasn't finished yet, if the records aren't whole or don't fit the site because of it. */
+const findUnfinished = Effect.gen(function* () {
+  if (yield* hasTable(restoringTable)) return "restore";
+  if (!(yield* hasTable(rewindingTable))) return null;
+  const { sql } = yield* Database;
+  const earlier = yield* sql`SELECT 1 FROM ${sql(rewindingTable)}`;
+  return earlier.length > 0 ? "rewind" : null;
+}).pipe(Effect.orDie);
 
 const gone = HttpServerResponse.text("The database has no history of that time.", { status: 410 });
 
@@ -41,7 +53,12 @@ export const databaseCalls = HttpApiBuilder.group(DeploymentApi, "database", (ca
       Effect.gen(function* () {
         const { storage } = yield* SiteObject;
         const at = yield* Clock.currentTimeMillis;
-        return { bookmark: yield* Effect.promise(() => storage.getCurrentBookmark()), at };
+        const unfinished = yield* findUnfinished;
+        return {
+          bookmark: yield* Effect.promise(() => storage.getCurrentBookmark()),
+          at,
+          unfinished,
+        };
       }),
     )
     .handle("momentAt", ({ query }) => momentAt(query.at))

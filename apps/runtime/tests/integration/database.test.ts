@@ -1,7 +1,9 @@
 import { restoringTable, rewindingTable } from "@repo/definition/hosting";
+import { closedPath } from "@repo/definition/wire";
 import { exports } from "cloudflare:workers";
 import { expect, it } from "vitest";
 
+import { askAsSite, openStudio as createStudio } from "../support/studio.ts";
 import { openDeployer } from "./deployer.ts";
 
 type Deployer = Awaited<ReturnType<typeof openDeployer>>;
@@ -18,6 +20,15 @@ it.each([
 
   await ask(deployer, `CREATE TABLE ${table} (id TEXT)`);
   expect((await openStudio()).status).toBe(503);
+  const site = exports.default({ props: { door: "site" } });
+  const call = await askAsSite("data.list", {}, null);
+  expect(await call.json()).toMatchObject({ refused: { code: "closed" } });
+  const page = await site.fetch(new Request(`https://site.example${closedPath}`));
+  expect([page.status, await page.text()]).toEqual([
+    503,
+    expect.stringContaining("being restored"),
+  ]);
+  await expect(createStudio().call("staff.me", {})).rejects.toThrow("being restored");
   const clock = new Request("https://runtime/clock", { method: "POST" });
   expect((await exports.default({ props: { door: "platform" } }).fetch(clock)).status).toBe(503);
   expect((await deployer.get("/deploy/backup")).status).toBe(200);

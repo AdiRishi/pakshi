@@ -12,8 +12,9 @@ export const restoringTable = "pakshi_restoring";
 export const restoredTable = "pakshi_restored";
 
 /**
- * Is there while a rewind brings earlier records up to date with the site. Until it is gone, only a
- * deployer gets an answer. The clock would do again what was done since then, and people who were
+ * Is there during a rewind. It is empty while the records are still today's, and has the bookmark of
+ * today's in `way_back` while they are earlier ones. Until it is gone, only a deployer gets an
+ * answer. The clock would do again what was done since then, and people who were
  * removed since then could sign in.
  */
 export const rewindingTable = "pakshi_rewinding";

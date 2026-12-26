@@ -153,6 +153,9 @@ it.each([false, true])("goes on with a restore that stopped anywhere (%s)", asyn
   }
 });
 
+const isClosed = (sql: DatabaseSync) =>
+  sql.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'pakshi_rewinding'").get() !== undefined;
+
 /** A shop that had a second release and more visitors since `at`. */
 async function openRewindableShop(definition: Parameters<typeof buildOf>[1]) {
   const shop = await openBusyShop(5);
@@ -214,21 +217,50 @@ it("says how to bring today's records back if it can't do that itself", async ()
   );
 });
 
-it("brings back every release after a rewind that stopped halfway", async () => {
+const releasesIn = (sql: DatabaseSync) =>
+  sql
+    .prepare("SELECT number FROM pakshi_releases")
+    .all()
+    .map(({ number }) => number);
+
+it.each([false, true])("goes on with a rewind that stopped anywhere (%s)", async (applied) => {
+  for (let place = 1, died = true; died; place += 1) {
+    const shop = await openRewindableShop({});
+    const today = contentOf(shop.sql);
+    died = await shop.dieAt(place, applied, { rewindTo: shop.at });
+    const isOver = contentOf(shop.sql) === shop.before && releasesIn(shop.sql).length === 2;
+    const undo = await shop.rewind(shop.at);
+    expect(contentOf(shop.sql), `stopped at ${place}`).toBe(shop.before);
+    expect(releasesIn(shop.sql), `stopped at ${place}`).toEqual([1, 2]);
+    // A second one after the end begins with the earlier records. The first has printed its way back.
+    if (isOver) continue;
+    const [, time = "", state = ""] = /rewind (\S+) --bookmark (\d+)/u.exec(undo) ?? [];
+    await shop.rewind(new Date(time), state);
+    expect(contentOf(shop.sql), `stopped at ${place}`).toBe(today);
+  }
+});
+
+it("makes no backup of a site whose rewind stopped after the step back", async () => {
+  const shop = await openRewindableShop({});
+  shop.account.meanwhile(() => {
+    if (contentOf(shop.sql) === shop.before && isClosed(shop.sql)) throw new Error("It is gone.");
+  });
+  await expect(shop.rewind(shop.at)).rejects.toThrow("stays closed");
+  shop.account.meanwhile(null);
+  await expect(shop.backUp(await openFolder())).rejects.toThrow("npx pakshi rewind");
+});
+
+it("makes a whole backup of a site whose rewind stopped before it", async () => {
   const shop = await openRewindableShop({});
   const today = contentOf(shop.sql);
-  shop.account.meanwhile(() => {
-    if (contentOf(shop.sql) === shop.before) throw new Error("The connection is gone.");
-  });
-  const stopped = await shop.rewind(shop.at).catch(String);
-  const [, time = "", state = ""] = /rewind (\S+) --bookmark (\d+)/u.exec(stopped) ?? [];
-  shop.account.meanwhile(null);
-  await shop.rewind(new Date(time), state);
-  expect(contentOf(shop.sql)).toBe(today);
-  expect(shop.sql.prepare("SELECT number FROM pakshi_releases").all()).toEqual([
-    { number: 1 },
-    { number: 2 },
-  ]);
+  let place = 1;
+  while (!isClosed(shop.sql)) await shop.dieAt((place += 1), true, { rewindTo: shop.at });
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  expect(contentOf(readCopy(folder))).toBe(today);
+  const second = openShop(fakeAccount(), "second");
+  await second.restore(folder, buildOf("copy"));
+  expect(await second.page()).toMatchObject({ page: "copy" });
 });
 
 it("puts no site online with half of a backup", async () => {
