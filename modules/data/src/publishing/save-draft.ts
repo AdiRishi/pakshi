@@ -24,7 +24,7 @@ interface ToSave extends EntryName, Writing {
 
 /** Whoever writes on after this long can't undo what they wrote before. */
 const oneSitting = 60 * 60_000;
-/** Two people who write at once would else keep a draft for each change. */
+/** Two colleagues who write at once would else keep a draft for each change. */
 const oneTurn = 5 * 60_000;
 
 /**
@@ -39,8 +39,11 @@ const keepBefore = Effect.fnUntraced(function* (
   const { staff } = yield* Call;
   const now = yield* Clock.currentTimeMillis;
   const isTheirs = byId === (staff?.id ?? null);
-  if (isTheirs && at > now - oneSitting) return [];
-  const since = isTheirs ? now : now - oneTurn;
+  // Code writes over its own text as often as it likes. Kept, those would push out what staff wrote.
+  if (isTheirs && (staff === null || at > now - oneSitting)) return [];
+  // What a colleague wrote is always kept before the site's code writes over it, and the other way round.
+  const areColleagues = !isTheirs && staff !== null && byId !== null;
+  const since = areColleagues ? now - oneTurn : now;
   const [kept] = yield* sql`SELECT 1 FROM pakshi_versions
     WHERE collection = ${collection.name} AND entry = ${id}
       AND (replaced_at > ${since} OR draft = ${writeDraft(draft)})`;
@@ -61,6 +64,8 @@ export const saveDraft = Effect.fn("data.saveDraft")(function* (input: ToSave) {
   const entry = revision === null ? undefined : { ...(yield* findEntry(input)), revision };
   const before = entry?.draft ?? emptyDraft;
   const draft = yield* writeInto(collection, before, input);
+  // Code that brings the same again every night leaves no trace.
+  if (entry && writeDraft(draft) === writeDraft(before)) return { revision: entry.revision };
   yield* refuseKeptFiles(collection, id, before, draft);
   const kept = entry ? yield* keepBefore(collection, entry) : [];
   return yield* storeDrafts(collection, [{ id, draft, before: entry }], kept);
