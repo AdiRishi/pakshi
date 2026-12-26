@@ -13,7 +13,7 @@ const changeFor = (
   { id, languages: [row] }: ImportedEntry,
   isThere: boolean,
 ): Change => {
-  const target = { collection: name, mine: false, id, values: row?.values ?? {} };
+  const target = { collection: name, id, values: row?.values ?? {} };
   return isThere ? { ...target, change: "update", if: null } : { ...target, change: "create" };
 };
 

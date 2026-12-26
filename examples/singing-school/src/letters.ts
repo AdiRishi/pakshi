@@ -25,11 +25,11 @@ export async function sendSome(letterId: string, cursor: string | null) {
 }
 
 export const isLetterLink = async (token: string) =>
-  (await site.system.data.letterLinks.get({ link: token })) !== null;
+  (await site.data.letterLinks.get({ link: token })) !== null;
 
 /** The private link in each letter is enough. Nobody has to sign in. `false` if there is no such link. */
 export async function chooseLetters(token: string, wantsLetters: boolean) {
-  const link = await site.system.data.letterLinks.get({ link: token });
+  const link = await site.data.letterLinks.get({ link: token });
   if (link) await site.system.accounts.update(link.accountId, { wantsLetters });
   return link !== null;
 }

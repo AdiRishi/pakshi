@@ -34,7 +34,7 @@ async function doWhat(request: Request) {
   const { pathname } = new URL(request.url);
   switch (pathname) {
     case "/": {
-      const bookings = await site.data.bookings.all();
+      const bookings = await site.system.data.bookings.all();
       return bookings.map(({ name, photo }) => `${name} ${photo?.url ?? "without a photo"}`).join();
     }
     case "/me":
@@ -45,7 +45,7 @@ async function doWhat(request: Request) {
     case "/book": {
       const photo = (await request.formData()).get("photo");
       const booking = { name: "Asha", ...(photo instanceof File && { photo }) };
-      await site.data.bookings.create(booking);
+      await site.system.data.bookings.create(booking);
       break;
     }
     case "/email":

@@ -18,7 +18,7 @@ async function ask(call: string, input: Json, file?: File) {
       extension: null,
       run: null,
       pressedBy: null,
-      actor: "visitor",
+      actor: "business",
     }),
   );
   if (file) body.set("0", file);
@@ -43,7 +43,7 @@ it("leaves a cookie only in a browser that got something of its own", async () =
   expect(await left()).toEqual({ answer: { ok: 2 }, isRemembered: false });
 
   const book = (values: Json, file?: File) => {
-    const change = { change: "create", collection: "bookings", mine: false };
+    const change = { change: "create", collection: "bookings" };
     return ask("data.write", { changes: [{ ...change, id: crypto.randomUUID(), values }] }, file);
   };
   expect(await book(place)).toMatchObject({ isRemembered: false });
@@ -69,10 +69,10 @@ it("does nothing a second time that changes something", async () => {
         extension: null,
         run: null,
         pressedBy: null,
-        actor: "visitor",
+        actor: "business",
       }),
     });
-  const booking = { change: "create", collection: "bookings", mine: false, id: "a" };
+  const booking = { change: "create", collection: "bookings", id: "a" };
   const book = await askAgain("data.write", {
     changes: [{ ...booking, values: { name: "Asha" } }],
   });

@@ -108,7 +108,9 @@ export const Route = createFileRoute("/thanks")({ component: () => <p>Thank you!
 | | `site` | `site.system` |
 | --- | --- | --- |
 | Content | What staff published | The same |
-| [`site.data.<name>.mine`](./accounts.mdx#records-that-belong-to-an-account) | The visitor's own records | Isn't there |
+| Records with [`owned: true`](./accounts.mdx#records-that-belong-to-an-account) | The visitor's own | Everybody's |
+| Other records, and the answers of a form | Aren't there. Whoever has a [private link](./records.mdx#give-somebody-without-an-account-a-link) can read that record. | All of them |
+| `include: { account: true }` and [other people](./accounts.mdx#name-another-person-in-a-record) | Their `id` and `name` | The whole account |
 | `accounts` | `current()` and `require()` | Anybody's account: `get`, `list`, `all`, `add`, `update` |
 | `access` | Whether the visitor may open something | The same for any account, and `give`, `end` and `holders` |
 | `left` on any collection | How many places are free, with those that the visitor holds while they pay | How many are free for somebody else |

@@ -1,4 +1,5 @@
 import type {
+  Actor,
   Problem,
   TurnedOff,
   Say,
@@ -32,14 +33,14 @@ type NotAsync<R> = R extends PromiseLike<unknown> ? Problem<Say<"asyncBatch">> :
 declare const definition: unique symbol;
 
 /** What `site` and `site.system` both have, with the same names. */
-interface Parts<S extends SiteDefinition> {
-  /** Each collection from `data`. */
-  readonly data: DataClient<S["data"], PersonOf<S>, Language<S>, Several<S>>;
+interface Parts<S extends SiteDefinition, A extends Actor> {
+  /** Each collection from `data`. In a page, what staff published and the visitor's own records. */
+  readonly data: DataClient<S["data"], A, PersonOf<S>, Language<S>, Several<S>>;
   /**
    * Saves several changes together, or none of them. Read what you need before it, and use `if` to
    * stop when something changed since. Refusals: those of the writes in it.
    */
-  batch<R>(changes: (data: BatchClient<S["data"]>) => NotAsync<R>): Promise<R>;
+  batch<R>(changes: (data: BatchClient<S["data"], A>) => NotAsync<R>): Promise<R>;
   readonly payments: S["payments"] extends object ? Payments<S> : TurnedOff<Say<"payments">>;
   readonly shop: S["shop"] extends object ? Shop<S> : TurnedOff<Say<"shop">>;
   readonly search: S["search"] extends object ? Search<S> : TurnedOff<Say<"search">>;
@@ -47,13 +48,13 @@ interface Parts<S extends SiteDefinition> {
 }
 
 /** `site.system`: the business itself. */
-export interface System<S extends SiteDefinition> extends Parts<S> {
+export interface System<S extends SiteDefinition> extends Parts<S, "business"> {
   readonly accounts: S["accounts"] extends object ? AccountsSystem<S> : TurnedOff<Say<"accounts">>;
   readonly access: S["accounts"] extends object ? AccessSystem<S> : TurnedOff<Say<"access">>;
   readonly email: S["email"] extends object ? Email : TurnedOff<Say<"email">>;
 }
 
-export interface Site<S extends SiteDefinition> extends Parts<S> {
+export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
   /** Only for the compiler: what a site was made from, for `pakshi/testing`. */
   readonly [definition]?: S;
   readonly accounts: S["accounts"] extends object ? Accounts<S> : TurnedOff<Say<"accounts">>;

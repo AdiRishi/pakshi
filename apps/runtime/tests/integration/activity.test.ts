@@ -271,7 +271,7 @@ it("forgets an email to somebody without an account with their record, or an acc
     accountId,
   };
   await olga.call("records.create", { ...evening, values });
-  const erased = { ...evening, change: "delete", mine: false, if: null, forever: true };
+  const erased = { ...evening, change: "delete", if: null, forever: true };
   await askAsSite("data.write", { changes: [erased] }, null);
   const person = { email: "mira@home.example", name: "Mira" };
   const { id } = await olga.call("accounts.create", { person, invite: false });
@@ -315,7 +315,7 @@ it("takes what failed work keeps of somebody together with their record", async 
     inDatabase((sql) => sql.exec("SELECT id, payload FROM pakshi_jobs_failed").toArray());
   expect(await failed()).toHaveLength(2);
 
-  const erased = { ...evening, change: "delete", mine: false, if: null, forever: true };
+  const erased = { ...evening, change: "delete", if: null, forever: true };
   await askAsSite("data.write", { changes: [erased] }, null);
   // The queue still has the form, and brings it once more.
   await deliverJob({ id: "form", name: "site.run", payload }, 2);

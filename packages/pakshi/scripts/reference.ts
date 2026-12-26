@@ -64,7 +64,7 @@ const sections: readonly Section[] = [
         SingleClient: "Read a `single()`",
         Writes: "Change records and forms",
         Condition: "Options of `update` and `delete`",
-        RecordsClient: "Limits and owners",
+        RecordsClient: "How much is left",
         BatchWrites: "In `site.batch`",
       },
     },

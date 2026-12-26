@@ -48,8 +48,8 @@ afterAll(() => local.stop());
 it("starts on the day that a test chooses, and lets people sign in there", async () => {
   expect(site.today()).toBe("2031-04-20");
   const asha = await local.visitor({ email: "asha@example.com" });
-  await asha.run(() => site.data.readers.mine.create({ paper: "Saturday" }));
-  const [first] = await asha.run(() => site.data.readers.mine.all());
+  await asha.run(() => site.data.readers.create({ paper: "Saturday" }));
+  const [first] = await asha.run(() => site.data.readers.all());
   expect(first?.createdAt.toISOString()).toMatch(/^2031-04-19T20:0/u);
 });
 

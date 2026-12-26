@@ -78,6 +78,10 @@ export const definition: SiteDefinition = {
     }),
     lockers: records({ number: { kind: "number" } }, { unique: [["number"]] }),
     horses: records({ name: text }, { owned: true, whenAccountDeleted: "delete" }),
+    rides: records({
+      horseId: { kind: "reference", to: "horses", optional: true },
+      paper: { kind: "file", private: true, optional: true },
+    }),
   },
   pages: {},
   secrets: [],

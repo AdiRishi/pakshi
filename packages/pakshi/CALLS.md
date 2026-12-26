@@ -7,9 +7,9 @@ These rules hold for every call:
 - Dates, money, pictures, files, private links and formatted text have their wire form, such as `{ "$date": "..." }`.
 - Every property of an input is always there. What the site's code left out is `null`.
 - A collection has the name it has in the definition. For an extension that is `pakshi-seats/tickets`, in inputs and in answers. The SDK removes the first part before the extension's code sees it.
-- A call that needs an account refuses with the code `signed_out` when nobody is signed in. The SDK then sends the visitor to the sign-in page and back. `site.data.x.mine` and `payments.start` rely on it.
+- A call that needs an account refuses with the code `signed_out` when nobody is signed in. The SDK then sends the visitor to the sign-in page and back. Writes of `site.data` and `payments.start` rely on it. A read of `site.data` doesn't refuse: whoever isn't signed in has no records.
 - `payments.start` refuses with `cannot_pay` when the owner hasn't given the keys of the payment provider yet. It saves nothing then.
-- `visitor` is `null` in a handler. The SDK stops calls that need a visitor there, with advice.
+- `visitor` is `null` in a handler. With the actor "visitor", the SDK stops such a call with advice, and the Runtime refuses it. With the actor "business" it can be there: the answer goes to that browser in the end, which matters for a preview and the address of a private file.
 
 ## Calls from the site
 
@@ -17,8 +17,9 @@ Each module describes its calls in `src/contract`, and `Ask` in `src/calling/cal
 
 - `data.get` for a `single()` has the collection's name as `id`. Answer the defaults before staff first publish it, and in a language in which they haven't, what all languages share with the defaults of the rest. Answer `null` only if a required field has no default, and the SDK names that field.
 - `data.write` with an `upsert` has a new `id` for the case that there is no record yet.
-- `mine` with `include: ["account"]` names the owner of a record.
-- `actor` says for whom the site asks: the visitor with `site`, the business with `site.system`. An operation that isn't for visitors is then refused. The calls of modules that have no `contract()` yet don't look at it.
+- For the actor "visitor", `data` has published content and the visitor's own records. `include` and a filter through a reference stop there too. Any other records are refused, except for `data.get` by a private link, and `data.left`. For the actor "business", `data` has everything.
+- `include: ["account"]` names the owner of a record: with the ID and the name for a visitor, and whole for the business.
+- `actor` says for whom the site asks: the visitor with `site`, the business with `site.system`. An operation that isn't for visitors is then refused. `data`, whose calls have no `contract()` yet, looks at it for each collection.
 - `access.has` answers `false` for a visitor who isn't signed in.
 - `events.emit` starts the handler `event:<event>`. The first part of the event's name is the extension's key in `defineSite`, not its `id`.
 - In a handler, `run` in the message says which emails are repeats.

@@ -174,8 +174,12 @@ async function cancel(
   return "Cancelled. What you paid with is on its way back to you.";
 }
 
-export const cancelPlace = async (id: string) =>
-  cancel(await site.data.bookings.mine.get({ id }), () => site.data.bookings.mine.delete(id));
+export async function cancelPlace(id: string) {
+  await site.accounts.require();
+  return cancel(await site.data.bookings.get({ id }), () => site.data.bookings.delete(id));
+}
 
-export const cancelLesson = async (id: string) =>
-  cancel(await site.data.lessons.mine.get({ id }), () => site.data.lessons.mine.delete(id));
+export async function cancelLesson(id: string) {
+  await site.accounts.require();
+  return cancel(await site.data.lessons.get({ id }), () => site.data.lessons.delete(id));
+}

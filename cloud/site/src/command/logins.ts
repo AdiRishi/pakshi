@@ -30,7 +30,7 @@ export async function allowComputer(asked: {
 }) {
   const code = newCode();
   try {
-    await site.data.loginRequests.mine.create({
+    await site.data.loginRequests.create({
       ...asked,
       code: hashOf(code),
       until: new Date(site.now().getTime() + 10 * minute),
@@ -112,14 +112,15 @@ export async function openLogin(token: string) {
 export const endLogin = (id: string) => site.system.data.logins.delete(id, { forever: true });
 
 export async function listComputers() {
-  const logins = await site.data.logins.mine.all({ orderBy: { usedAt: "desc" } });
+  await site.accounts.require();
+  const logins = await site.data.logins.all({ orderBy: { usedAt: "desc" } });
   return logins.filter(({ usedAt }) => !isOver(usedAt));
 }
 
 /** The visitor ends the login of one of their own computers. */
 export async function disconnect(id: string) {
   try {
-    await site.data.logins.mine.delete(id, { forever: true });
+    await site.data.logins.delete(id, { forever: true });
   } catch (error) {
     // It has ended in another way.
     if (!refused(error, "not_found")) throw error;

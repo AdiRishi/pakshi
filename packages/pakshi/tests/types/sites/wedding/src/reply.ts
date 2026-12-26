@@ -6,7 +6,7 @@ import { site } from "./site";
 
 async function findHousehold(token: string) {
   await site.rateLimit("open-invitation", { times: 60, per: "hour" });
-  const household = await site.system.data.households.get({ invitation: token });
+  const household = await site.data.households.get({ invitation: token });
   if (!household) throw notFound();
   const { replyBy } = await site.data.wedding.get();
   return { household, replyBy, open: !replyBy || site.today() <= replyBy };
