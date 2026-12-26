@@ -137,6 +137,8 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
       onlyLooks,
       done,
       lastAccount: readCookie(request, "last"),
+      signingIn: readCookie(request, "signing-in"),
+      waiting: readCookie(request, "waiting"),
       // The page says it once.
       newCookies: done === null ? [] : [{ kept: "done", value: null, seconds: 0 }],
     };

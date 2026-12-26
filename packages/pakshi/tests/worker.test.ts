@@ -330,3 +330,58 @@ it("reads a form as the visitor meant it", async () => {
     },
   });
 });
+
+it("signs a visitor in on a page of the site, whose browser keeps what the Runtime sets", async () => {
+  const site = makeSite();
+  const session = "__Host-pakshi-session=token; Path=/; HttpOnly; Secure; SameSite=Lax";
+  const { calls, visit } = openSite(site, {
+    answer: ({ call }) =>
+      call === "accounts.check_code"
+        ? { to: "https://saanjh.example/notes?new", cookies: [session] }
+        : null,
+  });
+  const check = action({
+    input: { code: field.text(), returnTo: field.text() },
+    run: ({ input }) => site.accounts.signIn.check(input),
+  });
+  const signedIn = await visit(
+    () => check({ code: "1234 5678", returnTo: "/notes?new" }),
+    "__Host-pakshi-signing-in=asha",
+  );
+  expect(signedIn.result).toEqual({ ok: true, value: undefined, go: "/notes?new" });
+  expect(signedIn.response.headers.getSetCookie()).toEqual([session]);
+  expect(signedIn.response.headers.get("Cache-Control")).toBe("no-store");
+  expect(calls.at(-1)?.input).toMatchObject({
+    signingIn: "asha",
+    code: "1234 5678",
+    returnTo: "/notes?new",
+    browser: { origin: "https://saanjh.example" },
+  });
+
+  const signedOut = await visit(() => site.accounts.signOut(), "__Host-pakshi-session=token");
+  expect(signedOut.response.headers.getSetCookie()).toContainEqual(
+    expect.stringMatching(/^__Host-pakshi-session=; Max-Age=0; Path=\/; HttpOnly;/u),
+  );
+});
+
+it("leads somebody who is signed in away from the sign-in page", async () => {
+  const site = makeSite();
+  const { visit } = openSite(site, {
+    answer: () => ({
+      isSignedIn: true,
+      returnTo: "/notes",
+      sentTo: null,
+      problem: null,
+      waits: null,
+      ways: ["email"],
+      join: "anyone",
+      cookies: [],
+    }),
+  });
+  const redirect = await visit(() => site.accounts.signIn.open()).catch(
+    (thrown: Response) => thrown,
+  );
+  expect(redirect instanceof Response && redirect.headers.get("Location")).toBe(
+    "https://saanjh.example/notes",
+  );
+});

@@ -2639,7 +2639,7 @@ await food.accounts.get({ email: "asha@example.com" });
 ```
 
 ```text
-Object literal may only specify known properties, and 'email' does not exist in type 'Problem<"In a page, site.accounts knows only the visitor: current(). Use site.system.accounts for anybody else.">'.
+Object literal may only specify known properties, and 'email' does not exist in type 'Problem<"In a page, site.accounts knows only the visitor: current() and save(). Use site.system.accounts for anybody else.">'.
 ```
 
 ## 257. `mine`, which a page doesn't need

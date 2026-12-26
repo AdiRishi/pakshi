@@ -127,6 +127,36 @@ After signing in, people go back to the page where they followed the link. To se
 
 Somebody who opens the sign-in page from an email was on no page of the site. They start on `/`, or on the page that you name with `pages: { afterSignIn: "/desk" }`. Name one if people sign in to work on the site, because `/` is often the page for strangers.
 
+## Forms of your own for the account
+
+These three belong to the visitor who asks, so call them in a query or an action:
+
+- **`site.accounts.save({ phone, voice })`** changes their own account. It takes `name`, `phone`, `language` and the fields that people fill in themselves. A field with `visitor` or `changeNeeds` is refused. So is the email address, because a new one needs a code. People change that at `/pakshi/account`.
+- **`site.accounts.signOut()`** signs them out. With `{ everywhere: true }`, it does so on all their phones and computers.
+- **`site.accounts.signIn`** has the steps of a sign-in page: `open`, `send`, `check`, `google` and `startOver`. Every one of them checks `returnTo` and counts codes and guesses, so your code needn't.
+
+```ts title="src/account.ts"
+import { action, field, go } from "pakshi";
+
+import { site } from "./site";
+
+export const saveDetails = action({
+  signedIn: true,
+  input: {
+    phone: field.text({ format: "phone", optional: true }),
+    voice: field.select({ options: ["Soprano", "Alto", "Tenor", "Bass"] }),
+  },
+  run: async ({ input }) => {
+    await site.accounts.save(input);
+  },
+});
+
+export const signOut = action(async () => {
+  await site.accounts.signOut();
+  return go("/");
+});
+```
+
 ## Records that belong to an account
 
 `owned: true` gives each record an `accountId`.

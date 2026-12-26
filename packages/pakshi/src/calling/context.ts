@@ -49,8 +49,11 @@ export interface Context {
   readonly done: string | null;
   /** What the server calls the account that this browser had last, or `null` if it had none. */
   readonly lastAccount: string | null;
-  /** What the answer leaves in the browser. */
-  readonly newCookies: NewCookie[];
+  /** The cookies that only the Runtime reads: how far a sign-in is, and what goes on after it. */
+  readonly signingIn: string | null;
+  readonly waiting: string | null;
+  /** What the answer leaves in the browser. A text is a whole `Set-Cookie` header of the Runtime. */
+  readonly newCookies: (NewCookie | string)[];
   /** Names one event or job, and stays the same when it runs again. `null` for a visitor. */
   readonly run: string | null;
   /** What the member of staff may do whose button started this. `null` if there is none. */
@@ -77,6 +80,8 @@ export const contextOf = (surroundings: Surroundings): Context => ({
   posted: null,
   done: null,
   lastAccount: null,
+  signingIn: null,
+  waiting: null,
   newCookies: [],
   run: null,
   pressedBy: null,

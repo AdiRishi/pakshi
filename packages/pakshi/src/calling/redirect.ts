@@ -21,6 +21,10 @@ export function signInRedirect({ origin, page }: Context, signInPath: string) {
   return lead(href.href);
 }
 
+/** Goes on from the sign-in page, for somebody who is signed in already. */
+export const signedInRedirect = ({ origin }: Context, returnTo: string) =>
+  lead(new URL(returnTo, origin).href);
+
 /** Goes to the page that says why nothing happened, whatever the site's code would make of an error. */
 export const previewRedirect = ({ origin }: Context) => lead(new URL(onlyPreviewPath, origin).href);
 
