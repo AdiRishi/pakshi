@@ -56,6 +56,16 @@ const alarm = async () =>
   (await runInDurableObject(object(), (_, { storage }) => storage.getAlarm())) ?? 0;
 const visit = () => exports.default.fetch(new Request("https://runtime/studio/"));
 
+it("has one minute of the night for everything that only has to happen some day", async () => {
+  await goLive(siteOf({ accounts: { join: "anyone", signInWith: ["email"], fields: {} } }));
+  await settled();
+  const planned = await rows("SELECT DISTINCT next_at FROM pakshi_schedules");
+  expect(planned).toHaveLength(1);
+  // So the object of a site that nobody visits sleeps until then.
+  await visit();
+  expect(await alarm()).toBe(planned[0]?.["next_at"]);
+});
+
 it("comes back for a job whose object ended during it, whoever visits first", async () => {
   await goLive(often);
   await settled();
@@ -91,10 +101,10 @@ it("serves visitors while its note can't be read, and does no jobs until it can"
   await settled();
   await env.FILES.put("pakshi/rewind.json", "not a note");
   const before = (await seen()).length;
-  await runInDurableObject(object(), (_, state) => {
-    state.storage.kv.put("pakshi/session", "another");
-    state.abort("It ends.");
-  }).catch(() => undefined);
+  await runInDurableObject(object(), (_, { storage }) =>
+    storage.kv.put("pakshi/session", "another"),
+  );
+  await runInDurableObject(object(), (_, state) => state.abort("It ends.")).catch(() => undefined);
   await makeDue(Date.now());
   const site = exports.default({ props: { door: "site", release: 1 } });
   const open = async () =>

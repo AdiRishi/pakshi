@@ -1,4 +1,5 @@
 import {
+  nightly,
   Database,
   defineModule,
   doing,
@@ -132,13 +133,5 @@ export const invoicesModule = defineModule(invoices, {
   attention: findOwed,
   explainJob,
   backup: { files: filesInSql, without: ["invoices_downloads"] },
-  schedules: () => [
-    {
-      name: tidyJob._tag,
-      job: tidyJob._tag,
-      payload: {},
-      cron: "23 * * * *",
-      timeZone: "UTC",
-    },
-  ],
+  schedules: (site) => [nightly(tidyJob, site)],
 });

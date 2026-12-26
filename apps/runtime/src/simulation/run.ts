@@ -21,9 +21,9 @@ const runWhole = Effect.fnUntraced(function* (job: Taken) {
 const drain = Effect.gen(function* () {
   const one = { places: 1, left: 1 };
   for (;;) {
-    const [next] = yield* takeJobs({ secret: one, pakshi: one, site: one, both: one });
-    if (!next) return;
-    yield* runWhole(next);
+    const taken = yield* takeJobs({ secret: one, pakshi: one, site: one, both: one });
+    if (!taken.length) return;
+    for (const job of taken) yield* runWhole(job);
   }
 });
 

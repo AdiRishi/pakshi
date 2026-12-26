@@ -1,6 +1,11 @@
 import { accountPages } from "@repo/accounts/runtime";
 import type { SiteDefinition } from "@repo/definition";
-import { deployPath, restoringTable, rewindingTable } from "@repo/definition/hosting";
+import {
+  deployPath,
+  restoredTable,
+  restoringTable,
+  rewindingTable,
+} from "@repo/definition/hosting";
 import { closedPath, onlyPreviewPath } from "@repo/definition/wire";
 import { findRelease } from "@repo/kernel";
 import { answerAndLog, logRoutes, type Work } from "@repo/module/host";
@@ -187,6 +192,11 @@ export function open(host: ObjectHost<Bound>) {
       .toArray().length > 0;
   // Half of a site's data looks like all of it. Only a deployer begins and ends this.
   let isClosed = isBeingFilled();
+  /** The jobs of a backup wait until its site is there. */
+  const isRestored = () =>
+    storage.sql.exec("SELECT 1 FROM sqlite_schema WHERE name = ?", restoredTable).toArray().length >
+    0;
+  let waitsForSite = isRestored();
 
   const jobs = openWork({
     storage,
@@ -194,7 +204,12 @@ export function open(host: ObjectHost<Bound>) {
     wakeAt: host.wakeAt,
     run: (one) => run(one, hostFor(null)),
     // Without tables there is nothing to do. A test and a developer's computer move the time themselves.
-    isOpen: () => !isClosed && !host.resting.get() && bound.SIMULATED === undefined && hasTables(),
+    isOpen: () =>
+      !isClosed &&
+      !waitsForSite &&
+      !host.resting.get() &&
+      bound.SIMULATED === undefined &&
+      hasTables(),
     mostAMinute: Number(bound.JOBS_A_MINUTE ?? Infinity),
   });
 
@@ -206,6 +221,7 @@ export function open(host: ObjectHost<Bound>) {
         return await own.handler(request, ours);
       } finally {
         isClosed = isBeingFilled();
+        waitsForSite = isRestored();
       }
     if (isClosed) return answerWhileClosed(request, door, await findDefinition());
     if (door.door === "site" || door.door === "preview") {

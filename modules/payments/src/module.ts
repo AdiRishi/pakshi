@@ -8,6 +8,7 @@ import type { Email } from "@repo/email";
 import { invoices } from "@repo/invoices/contract";
 import { calls } from "@repo/module/contract";
 import {
+  nightly,
   answerTo,
   type Call,
   Database,
@@ -109,7 +110,14 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
   id: "payments",
   migrations,
   // Pakshi makes these secrets again when a release goes live.
-  backup: { without: ["payments_webhooks"] },
+  backup: {
+    without: ["payments_webhooks"],
+    afterwards: [
+      // Money can have arrived since, and the night can be far away.
+      `INSERT INTO pakshi_jobs (id, name, payload, due_at, revision)
+        VALUES ('${compareJob._tag}:soon', '${compareJob._tag}', '{}', $moment, 'afterwards')`,
+    ],
+  },
   calls: PaymentsCalls,
   staff: PaymentsStaffCalls,
   things: { payment: paymentThing, subscription: subscriptionThing },
@@ -145,19 +153,7 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
     title: forStaff.said("job.unfinished"),
     advice: forStaff.said("job.advice"),
   }),
-  schedules: ({ payments }) =>
-    payments
-      ? [
-          { name: "payments.sweep", job: sweepJob._tag, minute: 17 },
-          { name: "payments.compare", job: compareJob._tag, minute: 37 },
-        ].map(({ name, job, minute }) => ({
-          name,
-          job,
-          payload: {},
-          cron: `${minute} * * * *`,
-          timeZone: "UTC",
-        }))
-      : [],
+  schedules: (site) => (site.payments ? [nightly(sweepJob, site), nightly(compareJob, site)] : []),
 });
 
 /** What this module uses of others. */

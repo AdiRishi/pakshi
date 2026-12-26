@@ -1,4 +1,4 @@
-import { defineModule, doing } from "@repo/module/runtime";
+import { nightly, defineModule, doing } from "@repo/module/runtime";
 import * as Layer from "effect/Layer";
 import type * as Redacted from "effect/Redacted";
 
@@ -41,15 +41,7 @@ export const filesModule = defineModule(files, {
   jobs: [doing(cleanUpJob, () => cleanUp)],
   pages: fileRoutes,
   pagesInPreview: fileRoutes,
-  schedules: () => [
-    {
-      name: cleanUpJob._tag,
-      job: cleanUpJob._tag,
-      payload: {},
-      cron: "17 * * * *",
-      timeZone: "UTC",
-    },
-  ],
+  schedules: (site) => [nightly(cleanUpJob, site)],
 });
 
 export interface FilesOptions {

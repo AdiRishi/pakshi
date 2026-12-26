@@ -146,6 +146,7 @@ it("loses no job and leaves none behind, whatever happens and wherever the objec
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-01T00:00:00Z") });
   const kitchen = await openKitchen();
   const { life } = kitchen;
+  const wrong = [];
   for (let seed = 1; seed <= 150; seed += 1) {
     const next = random(seed);
     const story: string[] = [`seed ${seed}`];
@@ -162,7 +163,7 @@ it("loses no job and leaves none behind, whatever happens and wherever the objec
       story.push("ends");
     };
     /** Does something that the end of the object can interrupt after any write. */
-    const maybe = async (work: () => Promise<unknown>) => {
+    const maybe = async (work: () => Promise<void>) => {
       if (next() < 0.15) life.writes = Math.floor(next() * 4);
       await work().catch(() => undefined);
       if (life.writes < Infinity) end();
@@ -199,13 +200,14 @@ it("loses no job and leaves none behind, whatever happens and wherever the objec
       await kitchen.work();
       later(1800);
     }
-    const about = story.join(", ");
-    for (const dish of [...wanted, ...newest.values()])
-      expect(kitchen.cooked, about).toContain(dish);
-    if (!isRough) expect(new Set(kitchen.cooked).size, about).toBe(kitchen.cooked.length);
-    expect(await kitchen.waiting(), about).toEqual([]);
-    expect(await kitchen.rows("SELECT * FROM pakshi_jobs_failed"), about).toEqual([]);
+    const lost = [...wanted, ...newest.values()].filter((dish) => !kitchen.cooked.includes(dish));
+    const again = isRough ? 0 : kitchen.cooked.length - new Set(kitchen.cooked).size;
+    const left = await kitchen.waiting();
+    const seen = await kitchen.rows("SELECT * FROM pakshi_jobs_failed");
+    if (lost.length || again || left.length || seen.length)
+      wrong.push({ story: story.join(", "), lost, again, left, seen });
   }
+  expect(wrong).toEqual([]);
 }, 60_000);
 
 it("keeps a job that is saved again while it runs", async () => {

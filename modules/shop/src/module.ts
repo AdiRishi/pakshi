@@ -6,6 +6,7 @@ import type { Email } from "@repo/email";
 import type { Files } from "@repo/files";
 import { calls } from "@repo/module/contract";
 import {
+  nightly,
   answerTo,
   inModule,
   Refusal,
@@ -114,9 +115,7 @@ export const shopModule: Module<PaymentsServices | Published | Collections | Fil
           title: forStaff.said("job.follow"),
         },
   // Also without a shop, because an earlier release may have left carts behind.
-  schedules: ({ timeZone }) => [
-    { name: tidyJob._tag, job: tidyJob._tag, payload: {}, cron: "40 3 * * *", timeZone },
-  ],
+  schedules: (site) => [nightly(tidyJob, site)],
 };
 
 type Services =
