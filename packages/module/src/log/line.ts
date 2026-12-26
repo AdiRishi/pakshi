@@ -81,7 +81,7 @@ const factsIn = (facts: Facts) =>
 type Level = "info" | "warn" | "error";
 
 /**
- * Writes one line of JSON, which Cloudflare makes searchable by each name. Only the site's own Worker
+ * Writes one line. It is an object and no text, so that Cloudflare makes it searchable by each name. Only the site's own Worker
  * gives a `message`, for an error that the site's own code threw.
  */
 export function writeLine(
@@ -89,14 +89,12 @@ export function writeLine(
   { what, request, error, at, ...facts }: Line,
   message?: string,
 ) {
-  console[level](
-    JSON.stringify({
-      level,
-      what,
-      request: request !== null && isPlain(request) ? request : null,
-      ...factsIn(facts),
-      ...(error !== undefined && { error, at }),
-      ...(message !== undefined && { message }),
-    }),
-  );
+  console[level]({
+    level,
+    what,
+    request: request !== null && isPlain(request) ? request : null,
+    ...factsIn(facts),
+    ...(error !== undefined && { error, at }),
+    ...(message !== undefined && { message }),
+  });
 }

@@ -6,7 +6,7 @@ import { openSite } from "./support/site-worker.ts";
 
 // TanStack writes to the same console, and the site's Worker stands between.
 const written: string[] = [];
-const keep = (...all: readonly unknown[]) => void written.push(all.map(String).join(" "));
+const keep = (...all: readonly unknown[]) => void written.push(JSON.stringify(all[0]));
 Object.assign(console, { error: keep, info: keep });
 beforeEach(() => void written.splice(0));
 const lines = () => written.map((line): { [name: string]: Json } => JSON.parse(line));

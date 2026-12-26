@@ -1,0 +1,83 @@
+import { expect, it } from "vitest";
+
+import { buildOf, openShop } from "./shop.ts";
+
+/** The clock of these tests begins here, and goes on a little with each wait. */
+const now = Date.UTC(2027, 0, 1);
+const minute = 60_000;
+const request = { what: "Request", request: "8f2c41", level: "info", status: 200, ms: 19 };
+
+it("shows what broke on both Workers, and everything about one of them", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"));
+  const { logs } = shop.account;
+  const call = {
+    level: "error",
+    what: "A call failed",
+    request: "8f2c41",
+    operation: "records.open",
+    release: 3,
+    error: "SqlError < ConstraintError",
+    at: ["records.open (worker.js:118:2204)", "deeper"],
+  };
+  const handler = {
+    level: "error",
+    what: "A handler failed",
+    request: "77aa",
+    handler: "job:tidy",
+    module: "shop",
+    doing: "accounts.erased",
+    error: "TypeError",
+    at: ["run (book.ts:14:3)"],
+    message: "The list of rooms is empty.",
+  };
+  logs.push(
+    { at: now - 3 * 24 * 60 * minute, worker: "shop", source: handler },
+    { at: now - 5 * minute, worker: "shop-runtime", source: call },
+    { at: now - 5 * minute + 1, worker: "shop-runtime", source: request },
+    { at: now - minute, worker: "another", source: call },
+  );
+
+  expect(await shop.failures()).toEqual([
+    {
+      at: now - 5 * minute,
+      by: "pakshi",
+      isFailure: true,
+      what: "A call failed",
+      request: "8f2c41",
+      operation: "records.open",
+      module: null,
+      kind: "SqlError < ConstraintError",
+      place: "records.open (worker.js:118:2204)",
+      message: null,
+      ended: null,
+    },
+    {
+      at: now - 3 * 24 * 60 * minute,
+      by: "site",
+      isFailure: true,
+      what: "A handler failed",
+      request: "77aa",
+      operation: "job:tidy",
+      module: "shop, accounts.erased",
+      kind: "TypeError",
+      place: "run (book.ts:14:3)",
+      message: "The list of rooms is empty.",
+      ended: null,
+    },
+  ]);
+  expect(await shop.requestLines("8f2c41")).toMatchObject([
+    { what: "A call failed", isFailure: true },
+    { what: "Request", isFailure: false, ended: "200 in 19 ms" },
+  ]);
+  expect(await shop.requestLines("none")).toEqual([]);
+});
+
+it("names the permission that the sign-in needs to read the log", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"));
+  shop.account.access.mayReadLogs = false;
+  await expect(shop.failures()).rejects.toThrow(
+    /"Workers Observability: Read".*dash\.cloudflare\.com\/profile\/api-tokens/u,
+  );
+});

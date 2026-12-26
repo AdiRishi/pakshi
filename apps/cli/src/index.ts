@@ -92,6 +92,20 @@ const status = Command.make(
   ),
 ).pipe(Command.withDescription("Show what is live, and where"));
 
+const failures = Command.make(
+  "failures",
+  {
+    id: Argument.String("id").pipe(
+      Argument.optional,
+      Argument.map(Option.getOrNull),
+      Argument.withDescription(
+        "The ID that Studio shows with an error, for all that the log has about it",
+      ),
+    ),
+  },
+  answerWith(() => import("./commands/failures.ts").then(({ failures }) => failures)),
+).pipe(Command.withDescription("Show what broke on the live site in the last seven days, and why"));
+
 const login = Command.make(
   "login",
   {
@@ -317,6 +331,7 @@ Command.make("pakshi").pipe(
     rollback,
     pull,
     status,
+    failures,
     owner,
     signIn,
     secret,

@@ -14,7 +14,7 @@ function readLog() {
   const lines: string[] = [];
   for (const level of ["log", "info", "warn", "error", "debug"] as const)
     vi.spyOn(console, level).mockImplementation(
-      (...all) => void lines.push(all.map(String).join(" ")),
+      (...all) => void lines.push(JSON.stringify(all[0])),
     );
   return { lines, read: () => lines.map((line) => JSON.parse(line)) };
 }

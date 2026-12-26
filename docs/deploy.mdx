@@ -183,7 +183,7 @@ This is for visitors. For Studio, use `pakshi owner`.
 - **R2 turned on.** The owner opens **R2** once in the Cloudflare dashboard and accepts its terms.
 - **The Workers Paid plan,** if the site sends email to visitors, also for sign-in codes.
 - **The domain of `email.from`** set up in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Until then no email arrives, so nobody can sign in with a code. `pakshi deploy` says when it is missing and where to add it, and puts the site online all the same.
-- **An API token,** if you use one, with these permissions for the account: Workers Scripts, Workers R2 Storage and Queues to edit, and Account Settings to read. A domain also needs Zone to read, and so does the check of `email.from`, with Email Sending to read. A site with `search` needs Vectorize to edit.
+- **An API token,** if you use one, with these permissions for the account: Workers Scripts, Workers R2 Storage and Queues to edit, and Account Settings to read. A domain also needs Zone to read, and so does the check of `email.from`, with Email Sending to read. A site with `search` needs Vectorize to edit. `npx pakshi failures` needs Workers Observability to read.
 
 ## Secrets
 
@@ -308,35 +308,30 @@ On Pakshi Cloud, `destroy` takes the site offline at once, and its data goes a w
 
 ## Look for problems
 
-Staff see in Studio what needs them, such as an email or a job that failed. Everything else is in the logs of the two Workers in the Cloudflare dashboard, for a week. `<name>` is the site, and `<name>-runtime` is Pakshi.
+Staff see in Studio what needs them, such as an email or a job that failed. Everything else is in the logs of the two Workers in your Cloudflare account, for seven days. `<name>` is the site, and `<name>-runtime` is Pakshi.
 
-When something breaks in Studio, the message has an ID. Search for it in the logs of `<name>-runtime`, and you find the line that says why:
+`npx pakshi failures` shows the last 20 things that broke, in your code and in Pakshi:
 
-```json
-{
-  "level": "error",
-  "what": "A call failed",
-  "request": "8f2c41d09b7e3a15",
-  "operation": "records.open",
-  "route": "/staff/call",
-  "release": 12,
-  "door": "studio",
-  "error": "SqlError < ConstraintError",
-  "at": ["records.open (worker.js:118:2204)"]
-}
+```txt
+2027-03-04 09:12:40  A handler failed, event:order.paid
+  TypeError, at sendTicket (worker.js:14:3)
+  The list of seats is empty.
+  The site's own code, ID 8f2c41d09b7e3a15
 ```
 
-Every request and every job also has a line of its own, with how long it took in `ms`, and with `code` if Pakshi refused something. The lines of one visit to your site have the same ID in both Workers.
+When something breaks in Studio, its message has such an ID. `npx pakshi failures <id>` shows everything that the logs have about it, in both Workers. A coding agent adds `--json`. A new line takes up to a minute to arrive. An API token needs the permission Workers Observability to read for this. The command doesn't work for a project on Pakshi Cloud yet.
 
-To watch them as they come, for yourself or for a coding agent, run:
-
-```sh
-npx wrangler tail <name>-runtime --format json
-```
+To watch the lines as they come, run `npx wrangler tail <name>-runtime --format json`. Every request and every job has one, with how long it took in `ms`, and with `code` if Pakshi refused something.
 
 **An error that your own code throws has its `message` in the line,** in a page, a server function, a handler or a workflow. So don't put what a visitor wrote into the message of an error: everybody who may open your Cloudflare account can read the logs. What your code writes with `console.log` is there as you write it.
 
 Any other error only has its kind and its place, because its message can have a value in it: those of Pakshi, of a database, of `JSON.parse` and of a schema such as Zod. No line has the value of a field, an address, words that somebody searched for or a link. On your own computer, `npm run dev` shows the whole error.
+
+### See why something is slow
+
+Cloudflare can also keep a trace of each request, with how long each query and each request to another company took. It is off. Turn it on in the Cloudflare dashboard for a day, and off again: open the Worker, then **Settings** and **Observability**, and turn on traces.
+
+**A trace has the path of each request in it,** also that of a [private link](./records.mdx), which anybody who has it can open. It has the town and the browser of the visitor too. Cloudflare adds these by itself, and keeps them for seven days.
 
 ## Take a new version of Pakshi
 
