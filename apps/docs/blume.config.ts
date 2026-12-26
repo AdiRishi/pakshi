@@ -48,6 +48,7 @@ export default defineConfig({
         label: "Services",
         items: ["/email", "/events-and-jobs", "/webhooks-in", "/webhooks-out", "/modules"],
       },
+      { label: "Organization hosting", items: ["/host", "/teams"] },
       {
         label: "Launch and support",
         items: ["/testing", "/deploy", "/backups", "/move", "/visits", "/faults", "/errors"],

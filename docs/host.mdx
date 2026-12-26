@@ -1,0 +1,47 @@
+---
+title: "Host Pakshi for an organization"
+description: "Install Pakshi Cloud in your organization's Cloudflare account so its teams can deploy sites without the account token."
+---
+
+```sh
+node --version
+npx @pakshi/cli host --help
+```
+
+Use Node 26 and an empty folder. Until release, use a registry with the Pakshi packages. The command in an empty folder is `npx @pakshi/cli host`. The shorter `npx pakshi host` works in a project with `@pakshi/cli` installed.
+
+## Prepare the account
+
+Choose a dedicated active zone in one account, such as `acme-sites.com`. Pakshi routes customer domains through its edge Worker and sets a wildcard for sites. Keep other services off this zone. Have a workers.dev subdomain and enable Workers Paid, Workers for Platforms, R2, Email Service and Cloudflare for SaaS. Check charges with the account owner.
+
+If you use a subdomain of another zone, arrange wildcard certificate coverage below it. That setup can't connect customer domains.
+
+Choose an installation name. The default is `pakshi`. For another name, append `--name acme` to every hosting command. Use 1 to 17 lowercase letters or digits. Keep the name and the account ID for upgrades.
+
+## Install
+
+```sh
+npx @pakshi/cli host
+```
+
+1. Follow the link the command prints to create an account token. Check the permissions against the terminal. Scope the zone permissions to the dedicated domain. Allow edits to Workers Scripts, Workers KV Storage, Workers R2 Storage, Vectorize, Artifacts and Email Sending. Allow Workers Observability reads. For the zone, allow reads of Zone and edits to DNS, Workers Routes and SSL and Certificates.
+2. Enter the token at the hidden prompt or supply `CLOUDFLARE_API_TOKEN` through a secret manager. Set `CLOUDFLARE_ACCOUNT_ID` to select the intended account. Check the printed ID before confirming anything. Only the engine keeps this token on Cloudflare.
+3. Enter the hosting domain without `https://`, the organization's name, the email domains allowed to sign in and the first administrator's email. Separate email domains with commas. Check the address and administrator, then type the installation name to confirm.
+4. Open the private file the command prints. Follow its single-use link and delete the file. Check **People** and **Installation** at `https://pakshi.acme-sites.com` with your own domain. [Create the teams and first site](./teams.mdx).
+
+The command sets up the directory, build storage, dispatch namespaces, engine, edge and management website. It connects routes and DNS and enables email from `mail.acme-sites.com`. If setup stops, repeat the same command with the same account and name. A certificate can take time. You may need to confirm the first administrator again.
+
+## Upgrade
+
+```sh
+npx @pakshi/cli@latest host
+```
+
+Use the same account, name and token. A completed installation can update without another prompt. The command updates the engine, edge and management website. Existing sites keep their Runtime until you roll out a version.
+
+Under **Installation**, choose **Try it on a site**. Verify that site's live version, pages and Studio before selecting **Give it to all**. Pakshi updates four sites at a time. Check the counts and any refusals. A site that needs a newer SDK may need a new deployment. To return to an earlier version, use **Go back to it** on that version.
+
+## Recover access or change the token
+
+- For a lost administrator login, run `npx @pakshi/cli host admin ada@acme.com` with the verified address. Confirm the installation name. This grants administrator rights even outside the allowed domains. Other administrators keep access. Open and delete the private file as above.
+- For a token change, supply the replacement to `npx @pakshi/cli host token`. Confirm the name. After the command succeeds, deploy a site with a new search index to check the token can create it. Then revoke the old token and update the secret manager.

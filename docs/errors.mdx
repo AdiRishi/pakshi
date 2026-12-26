@@ -88,3 +88,12 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 | `Pakshi couldn't verify the original site`                              | Check access to the original account or installation. [Recheck erasures](./move.mdx) before proceeding.        |
 | `isn't a time in the past`                                              | Use an earlier timestamp with an explicit time zone.                                                           |
 | `There is no team called`                                               | Check the team name and the installation before [offering the project](./move.mdx).                            |
+
+## Hosting an organization
+
+| Message or symptom                     | What to do                                                                                |
+| -------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `The token has no active zone`         | Check the account ID, token scope and [dedicated zone](./host.mdx).                       |
+| `is already in use`                    | Verify the installation name and domain. Leave unrelated Workers and DNS records alone.   |
+| `Cloudflare is still connecting`       | Allow time for the certificate. Repeat [host](./host.mdx) with the same account and name. |
+| `You have no site on Pakshi Cloud yet` | Check the login address. Have a lead [add you to the team or create a site](./teams.mdx). |
