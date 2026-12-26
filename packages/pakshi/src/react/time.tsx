@@ -1,8 +1,7 @@
 import { readerOf } from "@repo/definition/texts";
-import { useRouterState } from "@tanstack/react-router";
 import { type ComponentProps, useSyncExternalStore } from "react";
 
-import { placeOfPage } from "#form-page";
+import { usePlace } from "./use-place.ts";
 
 export interface TimeProps extends Omit<ComponentProps<"time">, "dateTime" | "children"> {
   /** A moment, a day such as "2027-02-14", or a time of day such as "18:30". */
@@ -35,21 +34,6 @@ function momentOf(value: Date | string) {
   return { moment: new Date(value), only: undefined };
 }
 
-/**
- * The address of the page that is there. While somebody goes to another one, that is still this one,
- * and `location` names the next.
- */
-const useShownPage = () =>
-  useRouterState({
-    select({ matches }) {
-      const { pathname = "/", search } = matches.at(-1) ?? {};
-      const words = Object.entries({ ...search }).flatMap(([name, word]) =>
-        typeof word === "string" ? [[name, word]] : [],
-      );
-      return `${pathname}?${new URLSearchParams(words).toString()}`;
-    },
-  });
-
 const never = () => () => {};
 
 /**
@@ -63,7 +47,7 @@ const never = () => () => {};
  * ```
  */
 export function Time({ value, show = "both", options, zone = "business", ...others }: TimeProps) {
-  const { language, timeZone } = placeOfPage(useShownPage());
+  const { language, timeZone } = usePlace();
   const theirs = useSyncExternalStore(
     never,
     () => Intl.DateTimeFormat().resolvedOptions().timeZone,
