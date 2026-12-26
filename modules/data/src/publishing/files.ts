@@ -6,6 +6,7 @@ import type { Statement } from "effect/sql/Statement";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { Draft, EntryName } from "./draft.ts";
+import { partsOf } from "./values-in.ts";
 
 interface Place {
   readonly id: string;
@@ -16,16 +17,13 @@ interface Place {
 }
 
 /** Each place of a draft that has a file, as the site's definition is now. */
-export const placesOf = (
-  { definition }: Collection,
-  { shared, languages, seo }: Draft,
-): readonly Place[] => [
-  ...[shared, ...Object.values(languages)].flatMap((values) =>
+export const placesOf = ({ definition }: Collection, draft: Draft): readonly Place[] => [
+  ...partsOf(draft).flatMap(([, values]) =>
     Object.entries(fieldsOf(definition)).flatMap(([field, one]) =>
       filesIn({ [field]: one }, values).map((use) => ({ ...use, field })),
     ),
   ),
-  ...Object.values(seo).flatMap(({ image }) =>
+  ...Object.values(draft.seo).flatMap(({ image }) =>
     image ? [{ id: image[0], private: false, accepts: { image: true } }] : [],
   ),
 ];
@@ -103,7 +101,7 @@ export const ownerOf = {
  */
 export const keepInLibrary = Effect.fnUntraced(function* (
   collection: Collection,
-  { shared, languages, seo }: Draft,
+  draft: Draft,
   first?: string,
 ): Effect.fn.Return<readonly Statement<object>[], never, Files> {
   const fields = fieldsOf(collection.definition);
@@ -113,10 +111,10 @@ export const keepInLibrary = Effect.fnUntraced(function* (
     found.set(id, all);
     if (first !== undefined && language !== undefined && alt.trim()) all[language] ??= alt.trim();
   };
-  for (const [language, values] of [[first, shared] as const, ...Object.entries(languages)])
+  for (const [language, values] of partsOf(draft))
     for (const { id, private: isPrivate, alt } of filesIn(fields, values))
-      if (id && !isPrivate) add(id, language, alt);
-  for (const [language, { image }] of Object.entries(seo))
+      if (id && !isPrivate) add(id, language || first, alt);
+  for (const [language, { image }] of Object.entries(draft.seo))
     if (image) add(image[0], language, image[1]);
   if (!found.size) return [];
   return [(yield* Files).keep([...found].map(([id, alt]) => ({ id, alt })))];

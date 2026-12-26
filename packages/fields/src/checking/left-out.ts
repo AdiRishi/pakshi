@@ -2,7 +2,7 @@ import type { FieldDefinition, Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import * as Predicate from "effect/Predicate";
 
-import { itemsIn, storedOr } from "../stored/decode.ts";
+import { insideOf, itemsIn, storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
 import { isNothing, isOptional } from "../stored/scalars.ts";
 import type { Stored, Values } from "../stored/values.ts";
@@ -22,10 +22,20 @@ function isLost(name: string, field: FieldDefinition, had: Stored) {
   return !isNothing(value) && JSON.stringify(value) !== JSON.stringify(storedOr(name, field, {}));
 }
 
+/** The items of a list that somebody sent, or a group as the only one, each with its place. */
+function givenIn(field: FieldDefinition, value: Json | undefined) {
+  if (field.kind === "group") return isObject(value) ? [{ place: "", given: value }] : [];
+  if ((field.kind !== "list" && field.kind !== "blocks") || !Array.isArray(value)) return [];
+  return value.flatMap((given: Json, index) =>
+    // One without an ID is new, so nothing is lost with it.
+    isObject(given) && given["id"] !== undefined ? [{ place: `.${index + 1}`, given }] : [],
+  );
+}
+
 /**
- * The private fields that a write of their whole group leaves out, such as "door.code". A read leaves
- * them out too, so whoever sends back what they read doesn't know that they are there. With `before`,
- * it is only those that would lose a value.
+ * The private fields that a write of their whole group or list leaves out, such as "door.code". A
+ * read leaves them out too, so whoever sends back what they read doesn't know that they are there.
+ * With `before`, it is only those that would lose a value. An item that isn't sent any more is deleted.
  */
 export function privateLeftOut(
   fields: Fields,
@@ -34,15 +44,19 @@ export function privateLeftOut(
   prefix = "",
 ): readonly LeftOut[] {
   return Object.entries(fields).flatMap(([name, field]) => {
-    const group = given[name];
-    if (field.kind !== "group" || !isObject(group)) return [];
-    const path = `${prefix}${name}.`;
-    const had = before && (itemsIn(field, before[keyOf(name, field)] ?? null)[0]?.values ?? {});
-    const missing = Object.entries(field.fields).flatMap(([inside, one]) => {
-      const isPrivate = "private" in one && one.private === true;
-      if (!isPrivate || inside in group || (had && !isLost(inside, one, had))) return [];
-      return [{ path: path + inside, canBeEmpty: isOptional(one) }];
+    if (field.kind !== "group" && field.kind !== "list" && field.kind !== "blocks") return [];
+    const known = before && itemsIn(field, before[keyOf(name, field)] ?? null);
+    return givenIn(field, given[name]).flatMap(({ place, given: item }) => {
+      const path = `${prefix}${name}${place}.`;
+      const old = known?.find(({ id }) => field.kind === "group" || id === item["id"]);
+      if (known && !old) return [];
+      const inside = insideOf(field, item);
+      const missing = Object.entries(inside).flatMap(([part, one]) => {
+        const isPrivate = "private" in one && one.private === true;
+        if (!isPrivate || part in item || (old && !isLost(part, one, old.values))) return [];
+        return [{ path: path + part, canBeEmpty: isOptional(one) }];
+      });
+      return [...missing, ...privateLeftOut(inside, item, old?.values, path)];
     });
-    return [...missing, ...privateLeftOut(field.fields, group, had, path)];
   });
 }

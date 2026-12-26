@@ -19,7 +19,7 @@ interface VersionsProps {
   complete: (values: Values) => Values;
   /** Otherwise they only look. */
   canChange: boolean;
-  onPutBack: (values: Values) => void;
+  onPutBack: (keys: readonly string[], from: Values) => void;
   /** Makes the whole draft what it was. */
   onRestore: (number: number) => Promise<void>;
   onClose: () => void;
@@ -92,12 +92,11 @@ function Version({
       {(version) => {
         const old = flatten(fields, version);
         const before = complete(old);
-        const changed = changedKeys(before, now);
+        const changed = changedKeys(fields, before, now);
         const own = version.languages
           .map(({ language }) => language)
           .filter((language) => changed.some((key) => partsOf(key).language === language));
-        const pick = (keys: readonly string[]) =>
-          onPutBack(Object.fromEntries(keys.map((key) => [key, old[key] ?? null])));
+        const pick = (keys: readonly string[]) => onPutBack(keys, old);
         if (!changed.length) return <p className="py-3">{text.isTheSame}</p>;
         return (
           <div className="grid gap-3 py-3">

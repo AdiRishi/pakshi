@@ -11,7 +11,7 @@ import { include } from "./include.ts";
 import { present } from "./present.ts";
 import { columnsOf, parseMore, type SavedRow } from "./rows.ts";
 import { chooseLanguage, scopeOf, type Condition } from "./scope.ts";
-import { unknownIn } from "./singles.ts";
+import { unfinishedGroups, unknownIn, withoutWords } from "./singles.ts";
 
 /** Finds one by its ID or by something that no two share. `null` if there is none. */
 export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
@@ -22,18 +22,30 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
     "id" in input.by
       ? { text: "e.id = ?", values: [input.by.id] }
       : yield* keyCondition(collection, input.by.key, input);
-  const rows =
+  const single =
     collection.definition.made === "single"
-      ? [yield* readSingle(collection, input.language)]
-      : yield* sql.unsafe<SavedRow>(
-          `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
+      ? yield* readSingle(collection, input.language)
+      : undefined;
+  const rows = single
+    ? [single.row]
+    : yield* sql.unsafe<SavedRow>(
+        `SELECT ${columnsOf(collection, "e", true)} FROM ${collection.source} e
             WHERE ${scope.text} AND ${by.text} LIMIT 1`,
-          [...scope.values, ...by.values],
-        );
+        [...scope.values, ...by.values],
+      );
   const { withPrivate, language, currency } = input;
   const found = yield* present(collection, rows, { withPrivate, whole: true, currency });
   const collections = yield* (yield* Collections).all;
-  const all = yield* include(collections, collection, found, input.include, { language, currency });
+  const written = single
+    ? found.map((row): Row => ({
+        ...row,
+        ...Object.fromEntries(single.gaps.map((name) => [name, null])),
+      }))
+    : found;
+  const all = yield* include(collections, collection, written, input.include, {
+    language,
+    currency,
+  });
   return all[0] ?? null;
 });
 
@@ -108,7 +120,8 @@ export const keyCondition = Effect.fnUntraced(function* (
 /**
  * The only entry of a single, which exists in every language. Where staff haven't published it, a
  * translated field has its default, and the others have what is published in another language. What
- * has neither is `null` until then, also a field that staff must fill in.
+ * has neither is `null` until then, also a field that staff must fill in. `gaps` names the groups in
+ * which something is missing.
  */
 const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: string | null) {
   const { sql } = yield* Database;
@@ -119,11 +132,12 @@ const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: s
       WHERE e.id = ? ORDER BY e.language = ? DESC LIMIT 1`,
     [name, language],
   );
-  if (row?.language === language) return row;
+  if (row?.language === language) return { row, gaps: [] };
 
   const keys = new Set(unknownIn(collection, row !== undefined).map(({ key }) => key));
-  const more = Object.entries(parseMore(row?.more ?? "{}")).filter(([key]) => !keys.has(key));
-  return {
+  const elsewhere = Object.entries(parseMore(row?.more ?? "{}")).filter(([key]) => !keys.has(key));
+  const more = withoutWords(collection, Object.fromEntries(elsewhere), language);
+  const unwritten: SavedRow = {
     published_at: yield* Clock.currentTimeMillis,
     languages: JSON.stringify([[language]]),
     ...row,
@@ -131,6 +145,7 @@ const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: s
     id: name,
     language,
     seo: "{}",
-    more: JSON.stringify(Object.fromEntries(more)),
-  } satisfies SavedRow;
+    more: JSON.stringify(more),
+  };
+  return { row: unwritten, gaps: unfinishedGroups(collection, more) };
 });
