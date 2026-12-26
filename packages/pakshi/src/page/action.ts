@@ -1,5 +1,5 @@
 import type { Fields } from "@repo/definition";
-import type { ValueObject } from "@repo/module/site";
+import type { Value, ValueObject } from "@repo/module/site";
 import { isNotFound, isRedirect, type NotFoundError } from "@tanstack/react-router";
 
 import { currentContext, type Context } from "../calling/context.ts";
@@ -10,6 +10,7 @@ import { tellFailure } from "../worker/log.ts";
 import { about, fieldsOfInput, type Served, type Returned, type Run } from "./call.ts";
 import { addressIn } from "./go.ts";
 import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
+import { isObject } from "./loosen.ts";
 import { parts, unpack } from "./pack.ts";
 import { readForm } from "./read-form.ts";
 import { readInput } from "./read-input.ts";
@@ -54,20 +55,29 @@ const mostBytesThatWait = 10 * 1024 * 1024;
  */
 function canWait({ visitor }: Context, fields: Fields, values: ValueObject) {
   if (visitor?.session) return false;
-  const given = Object.entries(values).filter(([, value]) => value !== null);
-  const isPrivate = ([name]: (typeof given)[number]) => {
-    const field = fields[name];
-    return field !== undefined && "private" in field && field.private === true;
-  };
-  const bytes = given.map(([, value]) => (value instanceof File ? value.size : 0));
-  return !given.some(isPrivate) && bytes.reduce((sum, one) => sum + one, 0) <= mostBytesThatWait;
+  const bytes = Object.values(values).map((value) => (value instanceof File ? value.size : 0));
+  return (
+    !hasPrivate(fields, values) && bytes.reduce((sum, one) => sum + one, 0) <= mostBytesThatWait
+  );
 }
+
+/** Whether somebody filled in a private field, also inside of a group or a list. */
+const hasPrivate = (fields: Fields, values: ValueObject): boolean =>
+  Object.entries(fields).some(([name, field]) => {
+    const value = values[name];
+    if (value === null || value === undefined) return false;
+    if ("private" in field && field.private) return true;
+    if (field.kind !== "group" && field.kind !== "list") return false;
+    const items: readonly Value[] = Array.isArray(value) ? value : [value];
+    return items.some((item) => isObject(item) && hasPrivate(field.fields, item));
+  });
 
 /**
  * What a page does. Export it from a file in `src` that has only queries and actions, and give it to
  * `useAction` or `<ActionForm>`. It runs on the server. Write what should happen. A refusal on the
  * way, such as a full class, stops it and comes back to the page as the answer. What `run` saved
- * before that stays: check first, and put writes that belong together into one `site.batch`.
+ * before that stays: check first, and put writes that belong together into one `site.batch`. Anybody
+ * can call it with any input, also without your page, so for `src/handlers` write a plain function.
  *
  * ```ts
  * export const book = action({
@@ -117,11 +127,13 @@ export function action(written: Written | Run) {
       }
       // SAFETY: The input was read by the fields that the type of `run` comes from.
       const value = await run({ input: values, account, refuse } as never);
-      if (isNotFound(value)) refuse("not_found");
+      if (isNotFound(value)) throw value;
       if (isRedirect(value)) throw value;
       const goTo = addressIn(value, context.origin);
       return { answer: { ok: true, value: goTo === null ? value : undefined, go: goTo } };
     } catch (error) {
+      if (isNotFound(error))
+        return notDone(refusedBySite(context, new Stopped("not_found"), refusals));
       if (error instanceof Stopped) return notDone(refusedBySite(context, error, refusals));
       if (isRefusal(error)) return notDone(refusedByPakshi(context, error, Object.keys(fields)));
       if (isRedirect(error) && !isPakshisRedirect(error))
@@ -129,6 +141,15 @@ export function action(written: Written | Run) {
       throw error;
     }
   }
+
+  /** Nobody outside of the server reads what broke. The visitor gets the number of its line in the log. */
+  const performSafely = (context: Context, given: ValueObject) =>
+    perform(context, given).catch(async <Thrown>(error: Thrown) => {
+      if (isRedirect(error)) throw error;
+      const facts = known.name === undefined ? {} : { handler: `action:${known.name}` };
+      tellFailure("An action failed", context.work, facts, error);
+      return { answer: await failed(context) };
+    });
 
   const known: Served = {
     kind: "action",
@@ -141,17 +162,17 @@ export function action(written: Written | Run) {
             ? unpack(packed, data)
             : readForm(data, fields)
           : (data ?? {});
-      const sent = await perform(context, given).catch(async <Thrown>(error: Thrown) => {
-        if (isRedirect(error)) throw error;
-        const facts = known.name === undefined ? {} : { handler: `action:${known.name}` };
-        tellFailure("An action failed", context.work, facts, error);
-        return { answer: await failed(context) };
-      });
+      const sent: Sent = await performSafely(context, given);
       const { answer } = sent;
       return answer.ok && answer.value instanceof File ? sendFile(answer.value) : sent;
     },
   };
-  const act = async (given: ValueObject = {}) => (await perform(currentContext(), given)).answer;
+  const act = async (given: ValueObject = {}) => {
+    const context = currentContext();
+    // A test and a developer read the error itself.
+    const sent = await (context.work.isOnline ? performSafely : perform)(context, given);
+    return sent.answer;
+  };
   // SAFETY: The first signature says what a page passes and gets, and the input is checked above.
   return Object.assign(act, { [about]: known }) as never;
 }

@@ -23,5 +23,7 @@ export function addressIn(answer: Returned, origin: string): string | null {
   const url = URL.parse(answer.to, origin);
   if (!url || !["http:", "https:"].includes(url.protocol))
     throw new Error("go() takes a page of the site or an address that begins with https://.");
-  return url.origin === origin ? url.pathname + url.search + url.hash : url.href;
+  const path = url.pathname + url.search + url.hash;
+  // A path that begins with two slashes would lead to another website.
+  return url.origin === origin && !path.startsWith("//") ? path : url.href;
 }

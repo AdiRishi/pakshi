@@ -1,68 +1,82 @@
-import type { FieldDefinition, Fields } from "@repo/definition";
-import { fitsFormat, isDay, isTimeOfDay } from "@repo/definition/values";
-import type { Value, ValueObject } from "@repo/module/site";
+import {
+  type FieldDefinition,
+  type Fields,
+  isBlankText,
+  isMinorUnits,
+  readFileType,
+  readPlain,
+  usualMostMb,
+  wrongInNumber,
+  wrongInText,
+} from "@repo/definition";
+import { type Currency, fromMinor, type Value, type ValueObject } from "@repo/module/site";
 
 import { isObject } from "./loosen.ts";
-
-const isText = (value: Value): value is string => typeof value === "string";
-const isNumber = (value: Value): value is number => Number.isFinite(value);
-
-const between = (
-  number: number,
-  { min = -Infinity, max = Infinity }: { min?: number; max?: number },
-) => number >= min && number <= max;
-
-const megabyte = 1024 * 1024;
-/** Cloudflare Images reads no larger one. */
-const mostImageMb = 20;
-const fitsIn = ({ size }: File, most: number) => size > 0 && size <= most * megabyte;
 
 /** What a field holds that was left out, or `undefined` if somebody has to fill it in. */
 function leftOut(field: FieldDefinition): Value {
   if (field.kind === "boolean") return field.default ?? false;
   if ("optional" in field && field.optional) return field.kind === "list" ? [] : null;
-  const canStart = field.kind === "number" || field.kind === "date" || field.kind === "time";
-  if (canStart) return field.default;
-  if (field.kind === "text" && isText(field.default)) return field.default;
-  return field.kind === "select" ? field.default : undefined;
+  switch (field.kind) {
+    case "number":
+    case "date":
+    case "time":
+    case "select":
+      return field.default;
+    case "text":
+      return typeof field.default === "string" ? field.default : undefined;
+    default:
+      return undefined;
+  }
 }
 
-/** The value if it is certainly right. `undefined` means that only the Runtime can say. */
+/**
+ * The value if it is certainly right, by the same rules as the Runtime's. `undefined` means that only the
+ * Runtime can say.
+ */
 function checkOne(field: FieldDefinition, value: Value): Value {
   if (value === null) return "optional" in field && field.optional ? null : undefined;
   switch (field.kind) {
     case "text": {
-      if (!isText(value) || !value.trim() || value.length > (field.maxLength ?? Infinity))
-        return undefined;
-      if (field.format && !fitsFormat[field.format](value)) return undefined;
-      return field.format === "email" ? value.toLowerCase() : value;
+      const text = typeof value === "string" ? readPlain(field, value) : undefined;
+      if (typeof text !== "string" || isBlankText(text)) return undefined;
+      return wrongInText(field, text).length ? undefined : text;
     }
     case "number": {
-      const isRight =
-        isNumber(value) &&
-        Number(value.toFixed(field.decimals ?? 0)) === value &&
-        between(value, field);
-      return isRight ? value : undefined;
+      const number = typeof value === "number" ? readPlain(field, value) : undefined;
+      if (typeof number !== "number" || wrongInNumber(field, number).length) return undefined;
+      // A number below zero that was rounded.
+      return number === 0 ? 0 : number;
     }
     case "boolean":
-      return value === true || value === false ? value : undefined;
+      return typeof value === "boolean" ? value : undefined;
     case "date":
-      return isText(value) && isDay(value) ? value : undefined;
     case "time":
-      return isText(value) && isTimeOfDay(value) ? value : undefined;
+      return typeof value === "string" ? readPlain(field, value) : undefined;
     case "datetime":
       return value instanceof Date && !Number.isNaN(value.getTime()) ? value : undefined;
     case "select":
-      return !field.many && isText(value) && field.options.includes(value) ? value : undefined;
+      return !field.many && typeof value === "string" && field.options.includes(value)
+        ? value
+        : undefined;
     case "reference":
-      return !field.many && isText(value) && value ? value : undefined;
-    case "money":
-      return isObject(value) && value["currency"] === field.currency ? value : undefined;
+      return !field.many && typeof value === "string" && !isBlankText(value) ? value : undefined;
+    case "money": {
+      if (!isObject(value) || value["currency"] !== field.currency) return undefined;
+      const { minorUnits } = value;
+      // A new amount, so that nothing else of what came is left in it.
+      return typeof minorUnits === "number" && isMinorUnits(minorUnits)
+        ? // SAFETY: The definition of the site only takes these currencies.
+          fromMinor(minorUnits, field.currency as Currency)
+        : undefined;
+    }
     case "image":
-      return value instanceof File && fitsIn(value, mostImageMb) ? value : undefined;
     case "file": {
-      if (!(value instanceof File) || !fitsIn(value, field.maxMb ?? Infinity)) return undefined;
-      return !field.types || field.types.includes(value.type) ? value : undefined;
+      if (!(value instanceof File)) return undefined;
+      const { maxMb = usualMostMb, ...accepts } =
+        field.kind === "file" ? field : { maxMb: usualMostMb };
+      const read = readFileType(value, accepts, maxMb);
+      return "type" in read ? value : undefined;
     }
     default:
       return undefined;
@@ -77,7 +91,7 @@ function checkOne(field: FieldDefinition, value: Value): Value {
 export function checkSimple(fields: Fields, values: ValueObject): ValueObject | undefined {
   const known = Object.keys(values).every((name) => Object.hasOwn(fields, name));
   const checked = Object.entries(fields).map(([name, field]): [string, Value] => {
-    const value = values[name];
+    const value = Object.hasOwn(values, name) ? values[name] : undefined;
     return [name, value === undefined ? leftOut(field) : checkOne(field, value)];
   });
   const isRight = known && checked.every(([, value]) => value !== undefined);

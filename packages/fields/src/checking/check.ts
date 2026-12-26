@@ -1,5 +1,10 @@
-import type { FieldDefinition, Fields } from "@repo/definition";
-import { fitsFormat } from "@repo/definition/values";
+import {
+  type FieldDefinition,
+  type Fields,
+  isBlankText,
+  wrongInNumber,
+  wrongInText,
+} from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import * as Predicate from "effect/Predicate";
 
@@ -16,7 +21,7 @@ import type { Reason } from "./reasons.ts";
 /** Whether nobody has written anything. Spaces are nothing, and so is a text of empty paragraphs. */
 function isBlank(field: FieldDefinition, value: Json) {
   if (value === null) return true;
-  if (field.kind !== "richText") return Predicate.isString(value) && !value.trim();
+  if (field.kind !== "richText") return Predicate.isString(value) && isBlankText(value);
   const [document = null, plain = ""] = readText(value) ?? [];
   return !plain.trim() && !partsIn(document).length;
 }
@@ -64,21 +69,12 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
     report: (reason: Reason) => void,
   ) => {
     switch (field.kind) {
-      case "text": {
-        const text = textOf(value);
-        const { maxLength = Infinity, format } = field;
-        if (text.length > maxLength) report({ is: "too long", most: maxLength, has: text.length });
-        if (format && text && !fitsFormat[format](text)) report({ is: "badly written", format });
+      case "text":
+        for (const reason of wrongInText(field, textOf(value))) report(reason);
         return;
-      }
-      case "number": {
-        const { min = -Infinity, max = Infinity, decimals = 0 } = field;
-        const number = Number(value);
-        if (Number(number.toFixed(decimals)) !== number) report({ is: "too precise", decimals });
-        if (number < min) report({ is: "too small", least: min });
-        if (number > max) report({ is: "too large", most: max });
+      case "number":
+        for (const reason of wrongInNumber(field, Number(value))) report(reason);
         return;
-      }
       case "select": {
         const chosen = Array.isArray(value) ? value : [value];
         checkCount(field, chosen, report);

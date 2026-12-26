@@ -1,4 +1,4 @@
-import type { FieldDefinition, Fields } from "@repo/definition";
+import { type FieldDefinition, type Fields, isMinorUnits } from "@repo/definition";
 import { decimalsOf, readDecimal } from "@repo/definition/values";
 import { fromMinor, type Currency, type Value, type ValueObject } from "@repo/module/site";
 
@@ -20,8 +20,10 @@ function momentOf(text: string, timeZone: string) {
 }
 
 const isText = (value: Value): value is string => typeof value === "string";
+/** Also one without a prototype, as the router's own `params` are. */
 export const isObject = (value: Value): value is ValueObject =>
-  value instanceof Object &&
+  typeof value === "object" &&
+  value !== null &&
   !(Array.isArray(value) || value instanceof Date || value instanceof File);
 
 function loosenOne(field: FieldDefinition, value: Value, timeZone: string): Value {
@@ -53,9 +55,11 @@ function loosenOne(field: FieldDefinition, value: Value, timeZone: string): Valu
       );
     case "money": {
       if (!text) return null;
-      const amount = readDecimal(text, decimalsOf(field.currency));
-      // SAFETY: The definition of the site only takes these currencies.
-      return amount ? fromMinor(amount.units, field.currency as Currency) : text;
+      const units = readDecimal(text, decimalsOf(field.currency))?.units;
+      return units !== undefined && isMinorUnits(units)
+        ? // SAFETY: The definition of the site only takes these currencies.
+          fromMinor(units, field.currency as Currency)
+        : text;
     }
     case "datetime":
       return text ? momentOf(text, timeZone) : null;

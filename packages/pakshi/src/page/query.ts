@@ -1,11 +1,12 @@
 import type { ValueObject } from "@repo/module/site";
 import { isNotFound, isRedirect, notFound, type NotFoundError } from "@tanstack/react-router";
 
-import { currentContext } from "../calling/context.ts";
+import { type Context, currentContext } from "../calling/context.ts";
 import { signInRedirect } from "../calling/redirect.ts";
 import { signInPath } from "../features/accounts.ts";
 import { isRefusal } from "../refusal.ts";
 import { about, fieldsOfInput, type Served, type Returned, type Run } from "./call.ts";
+import { hideFailure } from "./hide-failure.ts";
 import type { FieldsOf, Passed, WrittenInput } from "./input.ts";
 import { readInput } from "./read-input.ts";
 import { sendFile } from "./send-file.ts";
@@ -22,7 +23,8 @@ interface Written {
  * What a page reads. Export it from a file in `src` that has only queries and actions, and call it in
  * a loader. It runs on the server. What it returns goes to the browser, so return what the page shows.
  * Pakshi checks the input before `run`. `return notFound()`, from the router, shows the page for what
- * isn't there. A `File` that it returns is saved by the browser: a CSV, a PDF.
+ * isn't there. A `File` that it returns is saved by the browser: a CSV, a PDF. Anybody can call it with
+ * any input, also without your page, so for `src/handlers` write a plain function.
  *
  * ```ts
  * export const oneClass = query({
@@ -42,8 +44,7 @@ export function query(written: Written | Run) {
   const { input, signedIn = false, run } = written instanceof Function ? { run: written } : written;
   const fields = fieldsOfInput(input);
 
-  async function read(given: ValueObject = {}) {
-    const context = currentContext();
+  async function ask(context: Context, given: ValueObject) {
     const values = await readInput(context, fields, given).catch(<Thrown>(error: Thrown) => {
       if (!isRefusal(error)) throw error;
       // What a page reads by comes out of its address, and there is no page for this one.
@@ -58,6 +59,13 @@ export function query(written: Written | Run) {
     if (isNotFound(answer) || isRedirect(answer)) throw answer;
     return answer;
   }
+  const read = async (given: ValueObject = {}) => {
+    const context = currentContext();
+    return ask(context, given).catch(async <Thrown>(error: Thrown) => {
+      if (isNotFound(error) || isRedirect(error) || !context.work.isOnline) throw error;
+      throw await hideFailure(context, known.name, error);
+    });
+  };
   const known: Served = {
     kind: "query",
     // A query has no files, so TanStack Start sends its input as it is.

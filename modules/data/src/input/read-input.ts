@@ -1,4 +1,4 @@
-import type { Fields } from "@repo/definition";
+import { type Fields, usualMostMb } from "@repo/definition";
 import { acceptsOf, inside, problemAt, refuseProblems } from "@repo/fields";
 import { checkFile } from "@repo/files";
 import * as Effect from "effect/Effect";
@@ -21,7 +21,7 @@ export const readInput = Effect.fn("data.read_input")(function* ({
     const isOptional = "optional" in field && field.optional;
     if (!file) return Effect.succeed(isOptional ? [] : [problemAt(place, { is: "required" })]);
     const accepts = acceptsOf(field);
-    return checkFile(file, accepts, accepts.maxMb ?? Infinity).pipe(
+    return checkFile(file, accepts, accepts.maxMb ?? usualMostMb).pipe(
       Effect.as([]),
       Effect.catchTag("Refusal", ({ message, says = message, fix }) =>
         Effect.succeed([problemAt(place, { is: "refused file", why: says, fix })]),

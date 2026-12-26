@@ -1,4 +1,6 @@
-import { content, defineSite, field, form, query, records } from "pakshi";
+import type { Json } from "@repo/definition/wire";
+import { action, content, defineSite, field, form, query, records } from "pakshi";
+import { serve } from "pakshi/worker";
 import { expect, it, vi } from "vitest";
 
 import { openSite } from "./support/site-worker.ts";
@@ -240,4 +242,30 @@ it("asks the Runtime once for a page with one query, and not at all before someb
   const signIn = await visit(() => mine()).catch((thrown: Response) => thrown);
   expect(signIn instanceof Response && signIn.headers.get("Location")).toContain("/pakshi/sign-in");
   expect(calls).toHaveLength(1);
+});
+
+it("lets nothing private wait in the browser while somebody signs in", async () => {
+  const site = makeSite();
+  const code = field.text({ private: true, optional: true });
+  const open = action({
+    signedIn: true,
+    input: { name: field.text(), door: field.group({ optional: true, fields: { code } }) },
+    run: () => null,
+  });
+  const { visit } = openSite(site, {
+    answer({ call, input }) {
+      if (call !== "data.read_input") return { message: "Please sign in first.", fields: {} };
+      // SAFETY: It is what the site asks with this call.
+      const { values } = input as { readonly values: { readonly [name: string]: Json } };
+      return { door: null, ...values };
+    },
+  });
+  const signInFor = async (input: Parameters<typeof serve>[1], cookie = "") => {
+    // SAFETY: `serve` answers an action in this form.
+    const { result } = await visit(() => serve(open as never, input), cookie);
+    return result instanceof Object && "signInAt" in result ? result.signInAt : null;
+  };
+  expect(await signInFor({ name: "Ana" })).toBe("/pakshi/sign-in");
+  expect(await signInFor({ name: "Ana", door: { code: null } })).toBe("/pakshi/sign-in");
+  expect(await signInFor({ name: "Ana", door: { code: "1234" } })).toBeNull();
 });

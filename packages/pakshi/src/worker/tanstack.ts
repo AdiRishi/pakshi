@@ -76,7 +76,7 @@ export const findFunction =
   <Found>(find: FindFunction<Found>): FindFunction<Found> =>
   async (id, access) => {
     const notFound = () => new Response("Not found", { status: 404 });
-    if (id in Object.prototype) throw notFound();
+    if (!id || id in Object.prototype) throw notFound();
     try {
       return await find(id, access);
     } catch (thrown) {

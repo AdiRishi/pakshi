@@ -42,6 +42,7 @@ export async function openBuiltSite({ output, assets }: Awaited<ReturnType<typeo
   });
   const miniflare = new Miniflare({
     cf: false,
+    handleStructuredLogs: () => undefined,
     workers: [
       {
         config: {
@@ -67,6 +68,8 @@ export async function openBuiltSite({ output, assets }: Awaited<ReturnType<typeo
           ...workerCompatibility,
           manifest: await builtWorker(output),
           env: {
+            // Only a deployed Worker has one, and it hides what broke.
+            VERSION: { type: "json", value: { id: "v1" } },
             PAKSHI: {
               type: "fetcher",
               handler: async (request) => {

@@ -11,7 +11,7 @@ import { checkPagesWithoutScripts } from "./check-pages.ts";
 import { describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
 import { readLook } from "./look.ts";
-import { pageFunctions } from "./page-functions.ts";
+import { noPageFunctionsInWorkers, pageFunctions } from "./page-functions.ts";
 import { readSecrets } from "./secrets.ts";
 
 const entry = "virtual:pakshi/worker";
@@ -160,9 +160,19 @@ export function pakshi(): PluginOption {
   const joinSite: Plugin = {
     name: "pakshi",
     enforce: "pre",
-    config(_, { command }) {
+    config({ worker }, { command }) {
       isBuild = command === "build";
-      return { server: { watch: { ignored: ["**/.pakshi/**"] } } };
+      return {
+        server: { watch: { ignored: ["**/.pakshi/**"] } },
+        // Vite builds the code of a web worker with these plugins alone.
+        worker: {
+          plugins: () => [
+            noPageFunctionsInWorkers(),
+            guardBrowser(),
+            ...(worker?.plugins?.() ?? []),
+          ],
+        },
+      };
     },
     configResolved(config) {
       root = config.root;

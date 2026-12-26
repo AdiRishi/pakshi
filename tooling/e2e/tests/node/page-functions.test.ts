@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { glob, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -9,7 +10,7 @@ import { buildSite, openBuiltSite } from "./built-site";
 const route = (path: string, code: string) => `
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { list, makeWish, mine, wish, wishes } from "../wishes";
+import { list, makeWish, mine, vote, wish, wishes } from "../wishes";
 export const Route = createFileRoute("${path}")({ ${code} });
 `;
 const files = {
@@ -50,6 +51,12 @@ export const list = query({
   input: { year: field.number() },
   run: ({ input }) => new File([\`a wish in \${input.year}\`], "wishes é.csv", { type: "text/csv" }),
 });
+export const broken = query(() => {
+  throw new Error("The bank said " + words);
+});
+export const vote = action({ limit: { times: 2, per: "hour" }, run: () => "Counted" });
+/** No page uses this one, only code of the server. */
+export const forNobody = query(() => words);
 export const mine = query({ signedIn: true, run: ({ account }) => account.email });
 export const makeWish = action({
   input: { text: field.text({ maxLength: 20 }), photo: field.file({ optional: true, maxMb: 1 }) },
@@ -86,6 +93,12 @@ function Home() {
       <button>Send</button>
       <button type="button" onClick={() => void list({ year: 2027 })}>Save the list</button>
       <button type="button" onClick={async () => say(await mine())}>Who am I?</button>
+      <button
+        type="button"
+        onClick={async () => { const answer = await vote(); say(answer.ok ? answer.value + said : answer.code); }}
+      >
+        Vote
+      </button>
       <output>{said}</output>
     </form>
   );
@@ -99,6 +112,11 @@ function Home() {
     "/wish/$text",
     "loader: ({ params }) => wish(params), component: () => <p>One wish</p>",
   ),
+  "src/routes/broken.tsx": `
+import { createFileRoute } from "@tanstack/react-router";
+import { broken } from "../wishes";
+export const Route = createFileRoute("/broken")({ loader: () => broken(), component: () => null });
+`,
   "src/routes/mine.tsx": route("/mine", "loader: () => mine(), component: () => null"),
 };
 
@@ -111,7 +129,24 @@ it("gives a page its queries and actions, and none of the code beside them", asy
   for (const hidden of ["only-on-the-server", "Not with this word.", "AsyncLocalStorage"])
     expect(scripts.join("\n")).not.toContain(hidden);
 
+  const idOf = (name: string) =>
+    createHash("sha256")
+      .update(`src/wishes.ts--${name}__page_createServerFn_handler`)
+      .digest("hex");
+
   const { address } = await openBuiltSite(site);
+  const ask = (name: string) =>
+    fetch(`${address}/_serverFn/${idOf(name)}`, { headers: { "Sec-Fetch-Site": "same-origin" } });
+  expect((await ask("wishes")).status).toBe(200);
+  // No page uses it, so nobody can call it, however they found its address.
+  expect((await ask("forNobody")).status).toBe(404);
+  const failed = [await fetch(`${address}/broken`), await ask("broken")];
+  for (const answer of failed) {
+    const text = await answer.text();
+    expect(text).toContain("The number for the log is");
+    expect(text).not.toContain("The bank said");
+  }
+
   const browser = await chromium.launch();
   onTestFinished(() => browser.close());
   const page = await browser.newPage();
@@ -142,6 +177,15 @@ it("gives a page its queries and actions, and none of the code beside them", asy
   // The answer comes when the page shows what it changed.
   expect(await page.locator("li").allTextContents()).toEqual(["A wheel"]);
 
+  // The browser stays the same one for the limit, although nobody has signed in.
+  const vote = page.getByRole("button", { name: "Vote" });
+  await vote.click();
+  await expect(said).toHaveText(/^Counted/u);
+  await vote.click();
+  await expect(said).toHaveText(/^CountedCounted/u);
+  await vote.click();
+  await expect(said).toHaveText("too_many");
+
   const saving = page.waitForEvent("download");
   await page.getByRole("button", { name: "Save the list" }).click();
   const saved = await saving;
@@ -161,35 +205,82 @@ it("gives a page its queries and actions, and none of the code beside them", asy
   expect(page.url()).toBe(`${address}/pakshi/sign-in?returnTo=%2Fmine`);
 }, 60_000);
 
-it("stops a build where a page would miss something, and says what to write", async () => {
-  const build = (path: string, code: string) =>
-    buildSite({ ...files, [path]: code }).then(
-      () => "built",
-      (error: { stderr?: string }) => error.stderr ?? "",
-    );
-  const [shared, inPage, wrapped] = await Promise.all([
-    build(
-      "src/routes/thanks.tsx",
-      files["src/routes/thanks.tsx"]
-        .replace("{ list,", "{ addOne, list,")
-        .replace("Thank you", "{String(addOne)}"),
-    ),
-    build(
-      "src/routes/thanks.tsx",
-      `
+/** A page that uses the file of queries in this way. */
+const pageWith = (code: string, component = "() => null") => ({
+  "src/routes/thanks.tsx": `
 import { createFileRoute } from "@tanstack/react-router";
-import { query } from "pakshi";
-export const now = query(() => 1);
-export const Route = createFileRoute("/thanks")({ loader: () => now(), component: () => null });
+${code}
+export const Route = createFileRoute("/thanks")({ component: ${component} });
 `,
+});
+const startsWorker = pageWith(
+  "",
+  `() => <button onClick={() => { new Worker(new URL("../sums.ts", import.meta.url), { type: "module" }); }}>Go</button>`,
+);
+const wishesTs = files["src/wishes.ts"];
+const moveIt = 'also needs "addOne" from it. Move "addOne" to another file, such as src/shared.ts';
+const writeIt = "Write: export const name = query(...)";
+it.each([
+  [
+    "a function beside the queries",
+    pageWith(`import { addOne } from "../wishes";`, "() => String(addOne)"),
+    moveIt,
+  ],
+  [
+    "all of the file",
+    pageWith(`import * as all from "../wishes";`, "() => String(all.addOne)"),
+    moveIt,
+  ],
+  [
+    "the file later",
+    pageWith("", `() => { void import("../wishes").then(({ addOne }) => addOne()); return null; }`),
+    moveIt,
+  ],
+  [
+    "a query in the file of a page",
+    pageWith(
+      `import { query } from "pakshi";\nexport const now = query(() => 1);`,
+      "() => String(now)",
     ),
-    build("src/wishes.ts", `${files["src/wishes.ts"]}\nconst later = [query(() => 1)];`),
-  ]);
-  expect(shared).toContain(
-    'a page also needs "addOne" from it. Move "addOne" to another file, such as src/shared.ts',
-  );
-  expect(inPage).toContain(
-    'a page also needs "Route" from it. Move "now" to a file of its own, such as src/queries.ts',
-  );
-  expect(wrapped).toContain("Write: export const name = query(...)");
-}, 60_000);
+    'also needs "Route" from it. Move "now" to a file of its own, such as src/queries.ts',
+  ],
+  [
+    "a query without a name",
+    { "src/wishes.ts": `${wishesTs}\nconst later = [query(() => 1)];` },
+    writeIt,
+  ],
+  [
+    "a query in a web worker",
+    {
+      ...startsWorker,
+      "src/sums.ts": `import { wishes } from "./wishes";\nonmessage = async () => postMessage(await wishes());`,
+    },
+    "A web worker takes src/wishes.ts to the browser",
+  ],
+  [
+    "the site in a web worker",
+    {
+      ...startsWorker,
+      "src/sums.ts": `import { site } from "./site";\npostMessage(site.today());`,
+    },
+    'uses "./site", which only works on the server',
+  ],
+])("stops the build for %s, and says what to write", async (_, changed, sentence) => {
+  const build = buildSite({ ...files, ...changed });
+  await expect(build).rejects.toMatchObject({ stderr: expect.stringContaining(sentence) });
+});
+
+it("builds what only looks like a mistake", async () => {
+  const more = `
+import { query as read } from "pakshi";
+const same = <T>(value: T) => value;
+const upper = (query: (text: string) => string) => query("a");
+export const query = read(() => same(upper((text) => text)));
+`;
+  const build = buildSite({
+    ...files,
+    "src/more.ts": more,
+    ...pageWith(`import { query } from "../more";`, "() => String(query)"),
+  });
+  await expect(build).resolves.toBeDefined();
+});

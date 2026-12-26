@@ -31,6 +31,7 @@ const all = {
   colours: field.select({ options: ["red", "blue"], many: true, optional: true }),
   gift: field.money({ currency: "GBP", optional: true }),
   home: field.address({ optional: true }),
+  picture: field.image({ optional: true }),
   photo: field.file({ optional: true, maxMb: 1, types: ["image/jpeg"] }),
 };
 /** Gives back what `run` gets. */
@@ -45,6 +46,7 @@ export const mark = action({
     if (input.mark === "closed") return refuse("closed");
     if (input.mark === "gone") return refuse("not_found");
     if (input.mark === "shelf") return notFound();
+    if (input.mark === "attic") throw notFound();
     if (input.mark === "pay") return go("https://pay.example/1");
     if (input.mark === "glaze")
       await site.data.pots.create({ mark: "glaze", glaze: "too long a name" });
@@ -133,6 +135,28 @@ it("says all that is wrong at once, beside each input", async () => {
   expect(Object.keys(answer.ok ? {} : answer.fields).toSorted()).toEqual(
     ["day", "email", "home.city", "home.postcode", "name", "people", "photo", "weight"].toSorted(),
   );
+  // Whoever writes a request by hand can send anything.
+  const gift = (minorUnits: number | bigint | string | null) =>
+    // SAFETY: The types refuse it, and a request has none.
+    guest.run(() =>
+      look({ name: "Ana", gift: { minorUnits, currency: "GBP", text: "free" } as never }),
+    );
+  for (const wrong of [-500, 0.5, 1n, "12abc", null])
+    expect(await gift(wrong)).toMatchObject({ code: "invalid" });
+  for (const wrong of ["-5", "9".repeat(20)])
+    // SAFETY: As above.
+    expect(await guest.run(() => look({ name: "Ana", gift: wrong as never }))).toMatchObject({
+      fields: { gift: expect.any(String) },
+    });
+  const right = await gift(500);
+  expect(right.ok && right.value.gift?.text).toBe("£5.00");
+  const picture = new File([new Uint8Array(21 * 1024 * 1024)], "a.png", { type: "image/png" });
+  expect(await guest.run(() => look({ name: "Ana", picture }))).toMatchObject({
+    fields: { picture: expect.any(String) },
+  });
+  // SAFETY: As above.
+  expect(await guest.run(() => look(null as never))).toMatchObject({ code: "invalid" });
+
   await expect(guest.run(() => read({ code: "" }))).rejects.toMatchObject({ isNotFound: true });
 });
 
@@ -157,6 +181,7 @@ it("does nothing for somebody who has to sign in, and answers in words of the vi
   expect(await answer(inFrench, "closed")).toMatchObject({ message: "Le four est éteint." });
   expect(await answer(inFrench, "gone")).toMatchObject({ message: "Cela n'existe plus." });
   expect(await answer(ana, "shelf")).toMatchObject({ code: "not_found" });
+  expect(await answer(ana, "attic")).toMatchObject({ code: "not_found" });
   expect(await answer(ana, "pay")).toMatchObject({ ok: true, go: "https://pay.example/1" });
   // The visitor didn't fill this one in, so the sentence has to name it.
   expect(await answer(ana, "glaze")).toMatchObject({

@@ -5,12 +5,15 @@ import type { Context } from "../calling/context.ts";
 import { encodeFields } from "../data/encode.ts";
 import { isRefusal, RefusalError } from "../refusal.ts";
 import { checkSimple } from "./check-simple.ts";
-import { loosen } from "./loosen.ts";
+import { isObject, loosen } from "./loosen.ts";
 
 /** Anybody can send anything here, also something that its field has no form for. */
 function encode(fields: Fields, values: ValueObject) {
   try {
-    return encodeFields(fields, values, { name: "input", files: [] });
+    const encoded = encodeFields(fields, values, { name: "input", files: [] });
+    // What JSON has no form for, such as a BigInt, throws here and not on its way to the Runtime.
+    JSON.stringify(encoded);
+    return encoded;
   } catch (error) {
     if (isRefusal(error)) throw error;
     throw new RefusalError({
@@ -27,10 +30,11 @@ function encode(fields: Fields, values: ValueObject) {
 export async function readInput(
   { site }: Pick<Context, "site">,
   fields: Fields,
-  given: ValueObject,
+  sent: ValueObject | null | undefined,
 ): Promise<ValueObject> {
+  const given = isObject(sent) ? sent : {};
   const known = Object.keys(fields).flatMap((name) =>
-    given[name] === undefined ? [] : [[name, given[name]] as const],
+    Object.hasOwn(given, name) && given[name] !== undefined ? [[name, given[name]] as const] : [],
   );
   const values = loosen(fields, Object.fromEntries(known), site.definition.timeZone);
   const checked = checkSimple(fields, values);
