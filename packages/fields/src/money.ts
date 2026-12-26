@@ -5,7 +5,7 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { keyOf } from "./stored/keys.ts";
-import type { Stored } from "./stored/values.ts";
+import type { Stored, StoredValue } from "./stored/values.ts";
 
 const readAmounts = Schema.decodeUnknownOption(
   Schema.Array(Schema.Tuple([Schema.String, Schema.Int])),
@@ -132,6 +132,6 @@ export const withoutDropped = (fields: Fields, stored: Stored): Stored =>
     }),
   );
 
-/** How a price is kept: pairs, and not an object, as `Stored` asks. */
-export const storedPrice = (amounts: readonly WireMoney[]): Json =>
+/** How a price is kept: pairs, as `Stored` asks. */
+export const storedPrice = (amounts: readonly WireMoney[]): StoredValue =>
   amounts.map(({ $money: [minor, currency] }) => [currency, minor]);

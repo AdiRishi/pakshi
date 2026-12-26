@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 import { amountsOf, holdsMoney } from "../money.ts";
 import { storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
-import type { Stored } from "../stored/values.ts";
+import { Stored } from "../stored/values.ts";
 import { asText } from "./as-text.ts";
 
 type Reading = Parameters<typeof asText>[2];
@@ -19,7 +19,7 @@ interface Place {
   readonly of: string;
 }
 
-const readRows = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
+const readRows = Schema.decodeUnknownOption(Schema.Array(Stored));
 const rowsOf = (value: Stored[string]) => Option.getOrElse(readRows(value), () => []);
 
 /**

@@ -6,6 +6,8 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
+import type { StoredValue } from "./values.ts";
+
 /** A value that fits in a column. */
 export type Scalar = string | number;
 
@@ -116,11 +118,13 @@ export function describeValue(field: FieldDefinition): string {
 }
 
 /** What an entry has that was saved without this field, or before the field was there. */
-export function fallbackOf(field: FieldDefinition): Json | undefined {
+export function fallbackOf(field: FieldDefinition): StoredValue | undefined {
   switch (field.kind) {
     case "boolean":
       return Number(field.default ?? false);
+    // Whoever reads one language has asked `fieldIn` for its text.
     case "text":
+      return field.default instanceof Object ? Object.values(field.default)[0] : field.default;
     case "number":
     case "date":
     case "time":

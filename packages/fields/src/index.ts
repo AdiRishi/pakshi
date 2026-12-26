@@ -38,7 +38,7 @@ export {
 export { findFiles } from "./stored/find-files.ts";
 export { plainText } from "./text/rich-text.ts";
 export { withoutUnfinished } from "./checking/unfinished.ts";
-export type { Stored, Values } from "./stored/values.ts";
+export { Stored, storedInside, type StoredValue, type Values } from "./stored/values.ts";
 export { clockTimeOf, momentOf } from "./text/clock-time.ts";
 export { keyOf, nameFromSql, nameInSql } from "./stored/keys.ts";
 export { forPeople, saidTo } from "./checking/for-people.ts";

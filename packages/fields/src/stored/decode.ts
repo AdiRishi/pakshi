@@ -9,7 +9,7 @@ import { changeLinks, changeParts, linkedFile, linkedFiles, partsIn } from "../t
 import { acceptsOf, anImage, anyFile } from "./accepts.ts";
 import { keyOf } from "./keys.ts";
 import { fallbackOf, fromScalar, isOptional, textOf } from "./scalars.ts";
-import type { Stored, Values } from "./values.ts";
+import { Stored, storedInside, type StoredValue, type Values } from "./values.ts";
 
 const orNothing = <A>(schema: Schema.Codec<A, unknown>) => {
   const decode = Schema.decodeUnknownOption(schema);
@@ -21,7 +21,7 @@ const readLines = Schema.Array(
   Schema.Struct({ at: Schema.Finite, end: Schema.Finite, text: Schema.String }),
 );
 export const readTranscript = orNothing(Schema.Tuple([Schema.String, readLines, Schema.String]));
-export const readItems = orNothing(Schema.Array(Schema.JsonObject));
+export const readItems = orNothing(Schema.Array(Stored));
 
 export type FoundFile = Omit<DescribedFile, "isInLibrary">;
 
@@ -35,7 +35,7 @@ export interface FileUse {
 }
 
 /** The value of a field, or what stands in for it in an entry that was saved without it. */
-export const storedOr = (name: string, field: FieldDefinition, stored: Stored): Json =>
+export const storedOr = (name: string, field: FieldDefinition, stored: Stored): StoredValue =>
   stored[keyOf(name, field)] ?? (isOptional(field) ? null : (fallbackOf(field) ?? null));
 
 const pictureUse = (value: Json, isPrivate: boolean): readonly FileUse[] => {
@@ -79,7 +79,7 @@ const documentIn = (value: Json) => readText(value)?.[0] ?? null;
 
 export const insideOf = (
   field: Extract<FieldDefinition, { kind: "list" | "blocks" }>,
-  item: Stored,
+  item: Values,
 ): Fields => (field.kind === "list" ? field.fields : (field.types[textOf(item.type)] ?? {}));
 
 interface Inside {
@@ -106,7 +106,7 @@ export function itemsIn(field: FieldDefinition, value: Json): readonly Inside[] 
               {
                 id: part.attrs.id,
                 fields: field.blocks?.[part.attrs.block] ?? {},
-                values: part.attrs.values,
+                values: storedInside(part.attrs.values),
               },
             ]
           : [],
@@ -211,7 +211,10 @@ export function decode(
     changeParts(changeLinks(value, addressOf), ({ type, attrs }) =>
       type === "image"
         ? { image: decodeImage(attrs.image, hidden) }
-        : { ...attrs, values: decodeInside(blocks[attrs.block] ?? {}, attrs.values, hidden) },
+        : {
+            ...attrs,
+            values: decodeInside(blocks[attrs.block] ?? {}, storedInside(attrs.values), hidden),
+          },
     );
 
   const decodeValue = (field: FieldDefinition, value: Json, hidden: boolean): Json => {

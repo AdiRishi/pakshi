@@ -17,11 +17,11 @@ import { amountsOf } from "../money.ts";
 import { storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
 import { textOf } from "../stored/scalars.ts";
-import type { Stored } from "../stored/values.ts";
+import { Stored } from "../stored/values.ts";
 import { forVisitors } from "../texts/index.ts";
 import { clockTimeOf } from "./clock-time.ts";
 
-const readRows = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
+const readRows = Schema.decodeUnknownOption(Schema.Array(Stored));
 const readList = Schema.decodeUnknownOption(Schema.Array(Schema.Json));
 
 interface Reading {

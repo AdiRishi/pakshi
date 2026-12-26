@@ -1,9 +1,8 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
-import type { Json } from "@repo/definition/wire";
 
 import { insideOf, readItems, readText } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
-import type { Stored } from "../stored/values.ts";
+import { type Stored, storedInside, type StoredValue } from "../stored/values.ts";
 import { changeParts } from "../text/rich-text.ts";
 import { problemsIn } from "./check.ts";
 
@@ -26,18 +25,18 @@ function finishedItem(fields: Fields, item: Stored) {
   return problemsIn(fields, cleaned).length ? undefined : cleaned;
 }
 
-function withoutParts(field: FieldDefinition, value: Json): Json {
+function withoutParts(field: FieldDefinition, value: StoredValue): StoredValue {
   switch (field.kind) {
     case "list":
     case "blocks":
-      return (readItems(value) ?? []).flatMap(
-        (item) => finishedItem(insideOf(field, item), item) ?? [],
-      );
+      return (readItems(value) ?? [])
+        .map((item) => finishedItem(insideOf(field, item), item))
+        .filter((item) => item !== undefined);
     case "richText": {
       const [document = null, plain = ""] = readText(value) ?? [];
       const cleaned = changeParts(document, ({ type, attrs }) => {
         if (type === "image") return attrs.image === null ? undefined : attrs;
-        const values = finishedItem(field.blocks?.[attrs.block] ?? {}, attrs.values);
+        const values = finishedItem(field.blocks?.[attrs.block] ?? {}, storedInside(attrs.values));
         return values && { ...attrs, values };
       });
       return [cleaned, plain];

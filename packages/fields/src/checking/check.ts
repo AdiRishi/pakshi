@@ -6,7 +6,7 @@ import { amountsOf } from "../money.ts";
 import { readItems, readText, storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
 import { isOptional, textOf } from "../stored/scalars.ts";
-import type { Stored } from "../stored/values.ts";
+import { type Stored, storedInside } from "../stored/values.ts";
 import { partsIn } from "../text/rich-text.ts";
 import { inside, itemOf, partOf, problemAt, type Place, type Problem } from "./problems.ts";
 import type { Reason } from "./reasons.ts";
@@ -114,7 +114,7 @@ export function problemsIn(fields: Fields, stored: Stored): Problem[] {
         for (const [index, part] of partsIn(readText(value)?.[0] ?? null).entries()) {
           const here = partOf(place, index, field, part);
           if (part.type === "block")
-            visit(field.blocks?.[part.attrs.block] ?? {}, part.attrs.values, here);
+            visit(field.blocks?.[part.attrs.block] ?? {}, storedInside(part.attrs.values), here);
           else if (part.attrs.image === null) problems.push(problemAt(here, { is: "no picture" }));
         }
         return;

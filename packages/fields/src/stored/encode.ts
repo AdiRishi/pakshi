@@ -30,7 +30,7 @@ import { decodeSubtitles, readSubtitles, toWebVtt, writeSubtitles } from "../tex
 import { acceptsOf, anImage, anyFile, misfit } from "./accepts.ts";
 import { keyOf } from "./keys.ts";
 import { toAmount, toScalar } from "./scalars.ts";
-import type { Stored, Values } from "./values.ts";
+import type { Stored, StoredValue, Values } from "./values.ts";
 
 const readList = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
 const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
@@ -124,7 +124,7 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     values: Values,
     place: Place,
   ): Effect.fn.Return<Stored, Refusal, Files | Call> {
-    const stored: [string, Json][] = [];
+    const stored: [string, StoredValue][] = [];
     for (const [name, value] of Object.entries(values)) {
       const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
       const here = inside(place, name, field ?? {});
@@ -159,7 +159,7 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     field: FieldDefinition,
     value: Json,
     place: Place,
-  ): Effect.fn.Return<Json | undefined, Refusal, Files | Call> {
+  ): Effect.fn.Return<readonly Json[] | undefined, Refusal, Files | Call> {
     const items = Option.getOrUndefined(readList(value));
     if (!items) return undefined;
     const encoded: Json[] = [];
@@ -213,7 +213,7 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
     field: FieldDefinition,
     value: Json,
     place: Place,
-  ): Effect.fn.Return<Json | undefined, Refusal, Files | Call> {
+  ): Effect.fn.Return<StoredValue | undefined, Refusal, Files | Call> {
     const upload = Option.getOrUndefined(readUpload(value));
     switch (field.kind) {
       case "list":

@@ -1,7 +1,7 @@
 import type { Fields } from "@repo/definition";
 import { WireText } from "@repo/definition/schema";
 import type { Json } from "@repo/definition/wire";
-import { type Stored, textOf } from "@repo/fields";
+import { textOf, type Values } from "@repo/fields";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -37,7 +37,7 @@ const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 /** The texts and pictures of an entry as visitors see it, in the order of its fields. */
 function* partsOf(
   fields: Fields,
-  values: Stored,
+  values: Values,
 ): Generator<{ short: string } | { long: string } | { image: Json }> {
   for (const [name, field] of Object.entries(fields)) {
     const value = values[name] ?? null;

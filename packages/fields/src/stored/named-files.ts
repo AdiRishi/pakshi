@@ -1,13 +1,9 @@
 import type { Json } from "@repo/definition/wire";
 import { publicIdIn } from "@repo/files";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 
 import { changeLinks, changeParts, linkedFile, linkedFiles, partsIn } from "../text/rich-text.ts";
 import { textOf } from "./scalars.ts";
-import type { Stored } from "./values.ts";
-
-const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
+import { type Stored, storedInside, type StoredValue } from "./values.ts";
 
 /** What a key such as `photo:image` says that its value is. */
 const kindIn = (key: string) => key.split(":")[1] ?? "";
@@ -34,14 +30,16 @@ export function namedFiles(stored: Stored): readonly string[] {
       case "richText":
         return [
           ...partsIn(documentOf(value)).flatMap((part) =>
-            part.type === "image" ? [firstOf(part.attrs.image)] : namedFiles(part.attrs.values),
+            part.type === "image"
+              ? [firstOf(part.attrs.image)]
+              : namedFiles(storedInside(part.attrs.values)),
           ),
           ...linkedFiles(documentOf(value)),
         ];
       case "list":
       case "blocks":
         return (Array.isArray(value) ? value : []).flatMap((item: Json) =>
-          namedFiles(Option.getOrElse(readObject(item), () => ({}))),
+          namedFiles(storedInside(item)),
         );
       default:
         return [];
@@ -58,12 +56,12 @@ export function addressesIn(stored: Stored): readonly string[] {
         return publicIdIn(textOf(value)) === undefined ? [] : [textOf(value)];
       case "richText":
         return partsIn(documentOf(value)).flatMap((part) =>
-          part.type === "block" ? addressesIn(part.attrs.values) : [],
+          part.type === "block" ? addressesIn(storedInside(part.attrs.values)) : [],
         );
       case "list":
       case "blocks":
         return (Array.isArray(value) ? value : []).flatMap((item: Json) =>
-          addressesIn(Option.getOrElse(readObject(item), () => ({}))),
+          addressesIn(storedInside(item)),
         );
       default:
         return [];
@@ -73,7 +71,7 @@ export function addressesIn(stored: Stored): readonly string[] {
 
 /** The same values without these files. A text loses their pictures, and a field is empty. */
 export function withoutFiles(stored: Stored, gone: ReadonlySet<string>): Stored {
-  const clean = (key: string, value: Json): Json => {
+  const clean = (key: string, value: StoredValue): StoredValue => {
     if (value === null) return null;
     switch (kindIn(key)) {
       case "image":
@@ -87,7 +85,7 @@ export function withoutFiles(stored: Stored, gone: ReadonlySet<string>): Stored 
             ? gone.has(firstOf(attrs.image))
               ? undefined
               : attrs
-            : { ...attrs, values: withoutFiles(attrs.values, gone) },
+            : { ...attrs, values: withoutFiles(storedInside(attrs.values), gone) },
         );
         const unlinked = changeLinks(cleaned, (link) =>
           gone.has(linkedFile(link)?.id ?? "") ? undefined : link,
@@ -97,10 +95,7 @@ export function withoutFiles(stored: Stored, gone: ReadonlySet<string>): Stored 
       case "list":
       case "blocks":
         return (Array.isArray(value) ? value : []).map((item: Json) =>
-          withoutFiles(
-            Option.getOrElse(readObject(item), () => ({})),
-            gone,
-          ),
+          withoutFiles(storedInside(item), gone),
         );
       default:
         return value;
