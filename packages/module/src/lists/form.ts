@@ -19,4 +19,6 @@ export const pageOf = <Item extends Schema.Top>(item: Item) => ({
   nextCursor: Schema.NullOr(Schema.String),
   /** How many there are on all pages, if somebody asked for it. */
   total: Schema.NullOr(Schema.Int),
+  /** When they were counted, for a `Selection` of all of them. */
+  readAt: Schema.NullOr(Schema.Int),
 });

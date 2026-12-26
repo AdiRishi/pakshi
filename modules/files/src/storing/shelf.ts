@@ -154,6 +154,7 @@ export class Shelf extends Context.Service<
         readonly items: readonly Medium[];
         readonly nextCursor: string | null;
         readonly total: number | null;
+        readonly readAt: number | null;
       },
       Refusal | SqlError
     >;

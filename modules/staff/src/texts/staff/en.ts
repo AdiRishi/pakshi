@@ -82,7 +82,7 @@ export const en = {
   "mail.ownerNew": "With this link, {email} becomes an owner of {site} in Studio.",
   "mail.ownerPassword": "With this link, {email} chooses a new password for Studio.",
   "mail.password": "Choose a new password for {site}",
-  "many.broken": "Something went wrong with this one. Open it to see how it is now.",
+  "many.halfway": "This stopped halfway. Open it to see how it is now.",
   "many.fewer": {
     one: "There is one less in this list since you opened it. Look at the list again before you go on. Nothing was done.",
     other:
@@ -94,7 +94,8 @@ export const en = {
       "There are {count} more in this list since you opened it. Look at them before you go on. Nothing was done.",
   },
   "many.notThere": "It isn't in this list any more. Somebody else has changed it since.",
-  "many.over": "This was more than a day ago. Choose in the list again.",
+  "many.over":
+    "Studio can't go on with this. It was more than a day ago, or somebody else is signed in now.",
   "many.tooMany":
     "At most {most} can be chosen at once. Use a filter to choose fewer. Nothing was done.",
   "member.already": "This person is on the team already.",
@@ -145,10 +146,10 @@ export const en = {
   signInFirst: "You were signed out. Sign in and try again.",
   tooManyAttempts: "There were too many attempts. Wait {minutes} minutes and try again.",
   "view.broken":
-    "This view asks for something that the list doesn't have any more. Change the view, or delete it.",
-  "view.gone": "This view is gone. A colleague has probably deleted it.",
-  "view.long": "This view has too many filters to be saved.",
-  "view.name": "Give the view a name of at most {most} characters.",
-  "view.notTheirs": "This view names something that your role doesn't show.",
-  "view.taken": "This list has a view with this name already. Choose another one.",
+    "This list asks for something that isn't there any more. Delete it, and save a new one.",
+  "view.gone": "This saved list is gone. A colleague has probably deleted it.",
+  "view.long": "This list has too many filters to be saved.",
+  "view.name": "Give the list a name of at most {most} characters.",
+  "view.notTheirs": "This list names something that your role doesn't show.",
+  "view.taken": "There is a saved list with this name already. Choose another one.",
 } as const;

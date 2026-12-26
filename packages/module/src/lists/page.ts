@@ -1,4 +1,5 @@
 import type { Json } from "@repo/definition/wire";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Database } from "../database/database.ts";
@@ -97,5 +98,7 @@ export const readPage = <Row extends object>({
             order.map((_, index) => last[`key${index}`] ?? null),
           )
         : null;
-    return { rows, nextCursor, total: counted?.total ?? null };
+    // Afterwards, so that nothing on this page is newer than that.
+    const readAt = total ? yield* Clock.currentTimeMillis : null;
+    return { rows, nextCursor, total: counted?.total ?? null, readAt };
   });

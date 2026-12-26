@@ -10,7 +10,7 @@ const nobody = (what: string) => {
 
 /** For the tests of a module that never opens the library. */
 export const noShelf = Layer.succeed(Shelf, {
-  list: () => Effect.succeed({ items: [], nextCursor: null, total: null }),
+  list: () => Effect.succeed({ items: [], nextCursor: null, total: null, readAt: null }),
   size: Effect.succeed({ files: 0, bytes: 0 }),
   find: () => nobody("Nobody opens a file"),
   change: () => nobody("Nobody changes a file"),

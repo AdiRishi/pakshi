@@ -92,7 +92,10 @@ const matching = Effect.fnUntraced(function* (search: string | null) {
 export const listAccounts = Effect.fn("accounts.list")(function* (
   asked: Asked & { readonly search: string | null },
 ) {
-  const { rows, nextCursor, total } = yield* readAccounts(yield* matching(asked.search), asked);
+  const { rows, nextCursor, total, readAt } = yield* readAccounts(
+    yield* matching(asked.search),
+    asked,
+  );
   const fields = accountFields((yield* Call).release.definition);
   return {
     items: rows.map((row) => ({
@@ -104,6 +107,7 @@ export const listAccounts = Effect.fn("accounts.list")(function* (
     })),
     nextCursor,
     total,
+    readAt,
   };
 });
 
@@ -113,7 +117,7 @@ export const chooseAccounts = Effect.fnUntraced(function* ({
 }: {
   readonly search: string | null;
 }) {
-  return { ...rowsOf(yield* matching(search)), id: "id", names: [] };
+  return { ...rowsOf(yield* matching(search)), id: "id", addedAt: "created_at", names: [] };
 });
 
 /** SQL for a phone number without what people write between the digits. */

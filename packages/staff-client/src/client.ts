@@ -166,7 +166,8 @@ export function createStaffClient({
       answer = await goOn(null);
     }
     onProgress?.(answer.done);
-    return { done: answer.done, refused: answer.refused };
+    const { left: _, ...result } = answer;
+    return result;
   }
 
   return {
