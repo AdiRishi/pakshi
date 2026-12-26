@@ -1,6 +1,15 @@
 import { FieldGroup, FieldLegend, FieldSet } from "@ui-sdk/react/field";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
+import { TheirChange, type FieldProps } from "./field.tsx";
 import { useSaving } from "./saving.tsx";
 import { findUnreadable } from "./unreadable.tsx";
 import type { FormHandle } from "./use-form.ts";
@@ -96,3 +105,46 @@ export const FieldRow = ({ children }: { children: ReactNode }) => (
     {children}
   </div>
 );
+
+interface GroupFieldProps extends Pick<
+  FieldProps<never>,
+  "label" | "hint" | "error" | "isRequired" | "onTakeTheirs"
+> {
+  children: ReactNode;
+}
+
+/** A field that consists of several controls, such as a list of links. */
+export function GroupField({
+  label,
+  hint,
+  error,
+  isRequired = false,
+  onTakeTheirs,
+  children,
+}: GroupFieldProps) {
+  const id = useId();
+  return (
+    <fieldset
+      aria-labelledby={id}
+      // The focus goes here if this is the first field that needs attention.
+      {...(error !== undefined && {
+        "aria-invalid": true,
+        "aria-errormessage": `${id}-error`,
+        tabIndex: -1,
+      })}
+      className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5"
+    >
+      <p id={id} data-slot="field-label" data-needed={isRequired || undefined}>
+        {label}
+      </p>
+      {children}
+      {hint !== undefined && <p className="text-muted-foreground text-xs">{hint}</p>}
+      {error !== undefined && (
+        <p id={`${id}-error`} className="text-destructive text-xs">
+          {error}
+        </p>
+      )}
+      <TheirChange onTakeTheirs={onTakeTheirs} />
+    </fieldset>
+  );
+}
