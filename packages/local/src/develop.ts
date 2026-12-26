@@ -116,20 +116,24 @@ export async function develop(server: ViteDevServer, { isApp, ...options }: Opti
   const { httpServer } = server;
 
   const listen = server.listen.bind(server);
-  /** Vite prints the addresses after this, so by then they have to answer. */
-  server.listen = async (...args) => {
-    await listen(...args);
+  server.listen = async (requestedPort, isRestart = false) => {
+    // Suppress Vite's automatic browser launch until the site has its Runtime.
+    await listen(requestedPort, true);
     if (!httpServer) return server;
     // SAFETY: Vite listens on a port, and only a socket file gives a string here.
     const { port } = httpServer.address() as AddressInfo;
-    await pakshi.moveTo(`http://localhost:${port}`);
-    loaded = useDefinition();
-    await waitForChanges();
-    if (isApp) {
-      await pakshi.checkVisits();
-      pakshi.sayWhereStudioIs();
+    if (await pakshi.moveTo(`http://localhost:${port}`)) {
+      await reconnectSite(server, isRestart);
+    } else {
+      loaded = useDefinition(isRestart);
+      await waitForChanges();
+      if (isApp) {
+        await pakshi.checkVisits();
+        pakshi.sayWhereStudioIs();
+      }
+      httpServer.once("close", pakshi.keepClock());
     }
-    httpServer.once("close", pakshi.keepClock());
+    if (!isRestart && server.config.server.open) server.openBrowser();
     return server;
   };
 
@@ -140,6 +144,13 @@ export async function develop(server: ViteDevServer, { isApp, ...options }: Opti
   };
 
   return { siteChanged, waitForSite, stop: pakshi.stop };
+}
+
+async function reconnectSite(server: ViteDevServer, isRestart: boolean) {
+  // During a restart Vite queues the next one and returns the promise waiting for this listener.
+  const restart = server.restart();
+  if (isRestart) restart.catch((error: Error) => server.config.logger.error(error.message));
+  else await restart;
 }
 
 function watchDefinition(
@@ -162,15 +173,14 @@ function watchDefinition(
     if (sourcesOfModules.has(file)) changed();
   });
 
-  return async function useDefinition() {
+  return async function useDefinition(isRestart = false) {
     const reason = await pakshi.attempt(async () => {
       const read = await pakshi.readDefinition();
       // Vite shows the error itself while the site can't start.
       if (!read) return;
       server.watcher.add([...read.sources]);
       sourcesOfModules = new Set(read.sources);
-      // The site's Worker holds on to the Runtime that it found first.
-      if (read.hasNewRuntime) return server.restart();
+      if (read.hasNewRuntime) return reconnectSite(server, isRestart);
       if (refusal !== undefined) client.hot.send({ type: "full-reload" });
       refusal = undefined;
     });

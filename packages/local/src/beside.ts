@@ -195,7 +195,8 @@ async function beforeSelling(runtime: LocalRuntime, terminal: Terminal) {
  */
 export async function runBeside(options: Options) {
   const { terminal } = options;
-  let development = await startAt(options, options.address);
+  // Vite keeps the port it actually bound across restarts, even if the configured port was busy.
+  let development = await (byRoot.get(options.root) ?? startAt(options, options.address));
 
   /** Lets a command in another process reach the Runtime, such as `pakshi import --local`. */
   async function writeKey(current: Development) {
@@ -284,10 +285,11 @@ export async function runBeside(options: Options) {
   return {
     attempt,
 
-    /** The Runtime starts again if this is another address. */
     async moveTo(address: string) {
-      development = await startAt(options, address);
+      const moved = development.address !== address;
+      if (moved) development = await startAt(options, address);
       await writeKey(development);
+      return moved;
     },
 
     /**
