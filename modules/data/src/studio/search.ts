@@ -7,6 +7,7 @@ import { readWhere } from "../conditions/tests.ts";
 import type { Condition } from "../reading/scope.ts";
 import { Collections, type SiteCollections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { titleColumn, titleOf } from "../titles/title.ts";
 
 /** D1 takes 32 arguments for a function, and one is the line between the texts. */
@@ -58,14 +59,7 @@ const checkAmounts = Effect.fnUntraced(function* (
   const names = [...Object.keys(where), ...orderBy.map(([name]) => name)];
   const amount = names.find((name) => fields[name]?.kind === "money");
   if (amount !== undefined)
-    return yield* staffRefusal(
-      "not_allowed",
-      {
-        en: "Your role doesn't show amounts, so a list can't use them.",
-        fr: "Votre rôle ne montre pas les montants, donc une liste ne peut pas s'en servir.",
-      },
-      { fields: [amount] },
-    );
+    return yield* staffRefusal("not_allowed", forStaff.said("noAmounts"), { fields: [amount] });
 });
 
 /** Joins what a list always leaves out with what somebody looks for. */

@@ -6,6 +6,7 @@ import type { Statement } from "effect/sql/Statement";
 
 import { refuseIf } from "../refusals.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
+import { forStaff } from "../texts/staff/index.ts";
 
 /**
  * An address that an entry gets when it is published. One for all languages takes the slug in each
@@ -141,10 +142,7 @@ export const takeAddresses = Effect.fnUntraced(function* (
           code: "duplicate",
           message: `Another entry of ${name} has the address "${slug}", or had it before.`,
           fix: `Choose another ${field}.`,
-          words: {
-            en: `Another page has the address "${slug}", or had it before. Choose another one.`,
-            fr: `Une autre page a l'adresse « ${slug} », ou l'a eue avant. Choisissez-en une autre.`,
-          },
+          says: forStaff.said("address.taken", { slug }),
           collection: name,
           fields: [field],
         }),

@@ -1,5 +1,5 @@
 import { ProviderUnclear } from "@repo/payments/provider";
-import { ask, forStaff, understand } from "@repo/payments/provider-tools";
+import { ask, hideSecrets, understand } from "@repo/payments/provider-tools";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Option from "effect/Option";
@@ -70,7 +70,7 @@ export function mipsApi(settings: MipsSettings) {
     );
     const refusal = ok ? refusalIn(text) : "no";
     if (refusal === null) return yield* understand("mIPS", schema, text);
-    const message = `mIPS says: ${forStaff(refusal)}`;
+    const message = `mIPS says: ${hideSecrets(refusal)}`;
     if (/authenti/iu.test(refusal))
       return yield* new ProviderUnclear({ message, keyRefused: true });
     return yield* new MipsDeclined({ message });

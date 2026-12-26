@@ -1,5 +1,5 @@
 import { refusalOf } from "@repo/data";
-import type { Language } from "@repo/pages";
+import type { Reader } from "@repo/definition/texts";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -38,7 +38,7 @@ export interface Confirmation {
   readonly name: string | null;
   /** What they answered about the plans beside this one. */
   readonly beside: "stop" | "keep" | null;
-  readonly language: Language;
+  readonly language: Reader;
 }
 
 export type Confirmed =
@@ -106,7 +106,7 @@ const prepare = Effect.fnUntraced(function* (
   payment: Payment,
   offer: Offer,
   deal: Deal | null,
-  language: Language,
+  language: Reader,
 ) {
   const { sql, save, payments, subscriptions, attempts } = yield* Books;
   const now = yield* Clock.currentTimeMillis;

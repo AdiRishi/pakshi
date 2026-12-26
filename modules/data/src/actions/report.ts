@@ -8,6 +8,7 @@ import type { StaffInput } from "../contract/staff.ts";
 import { Collections } from "../schema/collections.ts";
 import { columnsOf, sheetName, wordsIn } from "../studio/sheets/columns.ts";
 import { toCsv } from "../studio/sheets/csv.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { referencesIn } from "../titles/references.ts";
 import { titlesOf } from "../titles/title.ts";
 import { showFields } from "./fill-in.ts";
@@ -20,11 +21,7 @@ const askForRows = Effect.fnUntraced(function* (name: string, most = Infinity) {
   const { staff, release } = yield* Call;
   const { handlers } = release.definition;
   const report = handlers.reports.find((one) => one.name === name);
-  if (!report || !staff)
-    return yield* staffRefusal("not_found", {
-      en: "This report isn't there any more.",
-      fr: "Ce rapport n'existe plus.",
-    });
+  if (!report || !staff) return yield* staffRefusal("not_found", forStaff.said("report.gone"));
   yield* checkRights(staff, report.needs);
   const { extension, name: ownName } = ownerOf(name);
   const all = yield* (yield* Site)

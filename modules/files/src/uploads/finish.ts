@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import { Files } from "../files.ts";
 import { cleanPicture, readPicture } from "../pictures/image.ts";
 import { Storage } from "../storing/storage.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { findUpload, forgetUpload, noUpload, partsOf, type Upload } from "./find.ts";
 import { countOf } from "./parts.ts";
 
@@ -20,10 +21,7 @@ export const finishUpload = Effect.fn("files.finishUpload")(function* ({
   if (upload) {
     const parts = yield* partsOf(id);
     if (parts.length < countOf(upload.bytes))
-      return yield* staffRefusal("condition", {
-        en: "Some parts of this file are still missing. Choose it again to send the rest.",
-        fr: "Il manque encore des parties de ce fichier. Choisissez-le à nouveau pour envoyer le reste.",
-      });
+      return yield* staffRefusal("condition", forStaff.said("upload.unfinished"));
     const { name, type, bytes } = upload;
     // First, so that the clean-up finds the file if this stops halfway.
     yield* sql`INSERT INTO files ${sql.insert({

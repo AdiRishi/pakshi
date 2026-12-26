@@ -3,6 +3,7 @@ import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 
 import { staffRefusal } from "../refusal.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { Call } from "./call.ts";
 import { asksForCode } from "./codes.ts";
 import { neededFor, permissionsOf, type StaffNeeds } from "./contract.ts";
@@ -19,11 +20,7 @@ export const mayDo = (rights: Pick<StaffRights, "permissions"> | null, needs: Ne
 
 /** Refuses what a member of staff may not do. */
 export const checkRights = Effect.fnUntraced(function* (rights: StaffRights, needs: Needs) {
-  if (!mayDo(rights, needs))
-    return yield* staffRefusal("not_allowed", {
-      en: "Your role doesn't include this. An owner of the site can change it.",
-      fr: "Votre rôle ne le permet pas. Un propriétaire du site peut le changer.",
-    });
+  if (!mayDo(rights, needs)) return yield* staffRefusal("not_allowed", forStaff.said("role"));
   if (permissionsOf(needs).some(asksForCode)) yield* checkSecondStep(rights);
 });
 
@@ -53,18 +50,8 @@ export const checkSecondStep = Effect.fnUntraced(function* ({
 }: StaffRights) {
   if (passedSecondStep) return;
   return yield* hasAuthenticator
-    ? staffRefusal(
-        "second_step",
-        {
-          en: "Enter the code that your authenticator app shows now.",
-          fr: "Entrez le code que votre application d'authentification affiche.",
-        },
-        { fields: ["code"] },
-      )
-    : staffRefusal("second_step", {
-        en: "Connect an authenticator app in your account first.",
-        fr: "Reliez d'abord une application d'authentification dans votre compte.",
-      });
+    ? staffRefusal("second_step", forStaff.said("code"), { fields: ["code"] })
+    : staffRefusal("second_step", forStaff.said("connectApp"));
 });
 
 /** Whether amounts are for them. A site that takes no payments has only prices that everybody reads. */
@@ -73,11 +60,4 @@ export const seesAmounts = ({ staff, release }: Pick<Call["Service"], "staff" | 
 
 /** For a field that says in `changeNeeds` what somebody needs to change it. */
 export const fieldIsLocked = (name: string, label: string) =>
-  staffRefusal(
-    "not_allowed",
-    {
-      en: `Your role can't change "${label}". An owner of the site can.`,
-      fr: `Votre rôle ne permet pas de changer « ${label} ». Un propriétaire du site le peut.`,
-    },
-    { fields: [name] },
-  );
+  staffRefusal("not_allowed", forStaff.said("field", { label }), { fields: [name] });

@@ -1,5 +1,5 @@
 import { ProviderRefused, ProviderUnclear } from "@repo/payments/provider";
-import { ask, forStaff, understand } from "@repo/payments/provider-tools";
+import { ask, hideSecrets, understand } from "@repo/payments/provider-tools";
 import * as Effect from "effect/Effect";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import type { Input } from "effect/http/UrlParams";
@@ -41,7 +41,7 @@ export function razorpayApi(keyId: Redacted.Redacted, keySecret: Redacted.Redact
     );
     if (ok) return yield* understand("Razorpay", schema, text);
     const { error } = yield* understand("Razorpay", ErrorAnswer, text);
-    const message = `Razorpay says: ${forStaff(error.description ?? error.code)}`;
+    const message = `Razorpay says: ${hideSecrets(error.description ?? error.code)}`;
     // The others mean that Razorpay or a bank had trouble, and not that the request is wrong:
     // https://razorpay.com/docs/api/error-handling#what-to-do-for-each-error-class
     if (error.code !== "BAD_REQUEST_ERROR") return yield* unclear({ message });

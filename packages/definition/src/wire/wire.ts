@@ -1,4 +1,5 @@
 import type { StaffRights } from "../site/permissions.ts";
+import type { Said } from "../texts/said.ts";
 
 /**
  * How values cross between the site and the Runtime. Both sides speak JSON, and what JSON can't say
@@ -114,8 +115,8 @@ export interface WireRefusal {
   readonly _tag: "Refusal";
   readonly code: string;
   readonly message: string;
-  /** For staff. Without them, `message` is for everybody. */
-  readonly words?: { readonly en: string; readonly fr: string };
+  /** For people, in the language of whoever reads it. Without it, `message` is for everybody. */
+  readonly says?: Said;
   readonly fix?: string;
   readonly collection?: string;
   /** The `name` of the rule in `capacity` that is full. */

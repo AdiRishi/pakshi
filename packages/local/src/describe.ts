@@ -2,8 +2,12 @@ import { randomBytes } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
+import type { SiteDefinition } from "@repo/definition";
 import { workerCompatibility } from "@repo/definition/hosting";
+import { checkTexts, untranslatedTexts } from "@repo/definition/texts";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
+
+import { textsOfRuntime } from "./bundled-runtime.ts";
 
 const secret = randomBytes(32).toString("hex");
 
@@ -12,9 +16,9 @@ const bundleOf = (output: string) => join(output, "workers/default/bundle");
 
 /**
  * Starts a site that was just built, asks it for its definition, and writes that beside the build. So
- * a site that can't start fails here, and not when it is deployed.
+ * a site that can't start fails here, and not when it is deployed. `warn` hears what stops nothing.
  */
-export async function describeBuild(output: string) {
+export async function describeBuild(output: string, warn: (line: string) => void) {
   const bundle = bundleOf(output);
   const files = await readdir(bundle, { recursive: true, withFileTypes: true });
   const modules = Object.fromEntries(
@@ -58,6 +62,11 @@ export async function describeBuild(output: string) {
     });
     const answer = await response.text();
     if (!response.ok) throw new Error(`The site was built, but it can't start. ${answer}`);
+    const definition: SiteDefinition = JSON.parse(answer);
+    const texts = await textsOfRuntime();
+    const mistakes = checkTexts(definition, texts);
+    if (mistakes.length) throw new Error(mistakes.join("\n"));
+    untranslatedTexts(definition, texts).forEach(warn);
     await writeFile(join(output, "definition.json"), `${answer}\n`);
   } finally {
     await miniflare.dispose();

@@ -5,6 +5,7 @@ import { Books } from "../books/books.ts";
 import { nameOfOnce } from "../books/names.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
 import { Providers, providerTitle } from "../providers.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import type { ReadFacts } from "./facts.ts";
 import { compareTakenBack } from "./taken-back.ts";
 
@@ -37,10 +38,7 @@ export const askFirst = Effect.fnUntraced(function* (facts: ReadFacts) {
               code: "condition",
               message: `A backup was put back, and Pakshi doesn't know yet what ${title} gave back since. ${message}`,
               fix: "Try again in a few minutes.",
-              words: {
-                en: `A backup was put back, and Pakshi is still asking ${title} what went back since. Try again in a few minutes.`,
-                fr: `Une sauvegarde a été remise en place, et Pakshi demande encore à ${title} ce qui a été remboursé depuis. Réessayez dans quelques minutes.`,
-              },
+              says: forStaff.said("refund.askingFirst", { provider: title }),
             }),
           ),
         ),

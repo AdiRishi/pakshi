@@ -8,6 +8,7 @@ import { deliverJob, EmailJobs, emailJobs, ShownEmail } from "./delivery/jobs.ts
 import { Email } from "./email.ts";
 import { emailServiceLayer } from "./sending/send.ts";
 import { migrations } from "./tables.ts";
+import { forStaff } from "./texts/staff/index.ts";
 
 const readEmail = Schema.decodeUnknownSync(ShownEmail);
 
@@ -16,21 +17,12 @@ const explainJob: ExplainJob = (_, payload) => {
   if (subject !== undefined)
     return {
       needs: "people.edit",
-      title: {
-        en: `${to} didn't get the email "${subject}"`,
-        fr: `${to} n'a pas reçu l'e-mail « ${subject} »`,
-      },
+      title: forStaff.said("job.one", { to, subject }),
     };
   return {
     needs: "people.edit",
-    title: {
-      en: `${to} didn't get an email with a code or a link that is only for them`,
-      fr: `${to} n'a pas reçu d'e-mail contenant un code ou un lien personnel`,
-    },
-    advice: {
-      en: "They can ask for a new one.",
-      fr: "Cette personne peut en demander un autre.",
-    },
+    title: forStaff.said("job.secret", { to }),
+    advice: forStaff.said("job.secretAdvice"),
   };
 };
 
@@ -41,10 +33,7 @@ export const emailModule: Module = {
   jobs: EmailJobs,
   explainJob,
   explainMany: {
-    [deliverJob._tag]: (count) => ({
-      en: `${count} emails weren't sent`,
-      fr: `${count} e-mails n'ont pas été envoyés`,
-    }),
+    [deliverJob._tag]: (count) => forStaff.said("job.many", { count }),
   },
 };
 

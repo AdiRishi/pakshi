@@ -1,5 +1,5 @@
 import { Email } from "@repo/email";
-import { Call, Database } from "@repo/module/runtime";
+import { Call, Database, forEachStudioLanguage } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
@@ -7,7 +7,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import { ownerRole } from "../contract/role.ts";
 import { copiedPasswordLinkLasts } from "../sign-in/links.ts";
 import { addPasswordLink, findMember } from "../sign-in/new-password.ts";
-import { ownerLinkEmail } from "./invitation-email.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { addInvitation, cleanAddress } from "./invitations.ts";
 
 /** Whoever can deploy can get into Studio like this, so those who are its owners hear about it. */
@@ -21,7 +21,12 @@ const tellOwners = Effect.fnUntraced(function* (email: string, isMember: boolean
     Result: Schema.Struct({ email: Schema.String }),
     execute: () => sql`SELECT email FROM staff_users WHERE role = ${ownerRole}`,
   });
-  const texts = ownerLinkEmail(definition.name, email, isMember);
+  const { name: site } = definition;
+  const texts = yield* forEachStudioLanguage((reader) => {
+    const say = forStaff.in(reader);
+    const what = say(isMember ? "mail.ownerPassword" : "mail.ownerNew", { email, site });
+    return { subject: say("mail.owner", { site }), text: say("mail.ownerText", { what }) };
+  });
   yield* Effect.forEach(
     yield* readOwners(),
     (owner) => sendToStaff({ to: owner.email, secret: false, texts }),

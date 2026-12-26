@@ -4,10 +4,11 @@ import type { AddressInfo } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { SiteDefinition } from "@repo/definition";
+import { untranslatedTexts } from "@repo/definition/texts";
 import type { OutgoingEmail } from "@repo/definition/wire";
 import type { Connect, EnvironmentModuleNode, HotPayload, ViteDevServer } from "vite";
 
-import { studioFiles } from "./bundled-runtime.ts";
+import { studioFiles, textsOfRuntime } from "./bundled-runtime.ts";
 import { localKeyFile } from "./key-file.ts";
 import { startLocalRuntime, type LocalRuntime } from "./runtime.ts";
 import { secretsFile } from "./secrets.ts";
@@ -121,6 +122,7 @@ export async function develop(server: ViteDevServer, options: Options) {
     const definition: SiteDefinition = JSON.parse(text);
     if (text !== development.definition) await makeLive(definition, text);
     sayWhichAreMissing(definition.secrets);
+    sayWhatIsUntranslated(untranslatedTexts(definition, await textsOfRuntime()).join("\n"));
     if (refusal !== undefined) client.hot.send({ type: "full-reload" });
     refusal = undefined;
   }
@@ -147,6 +149,12 @@ export async function develop(server: ViteDevServer, options: Options) {
         { timestamp: true },
       );
     missingBefore = lines;
+  }
+
+  let untranslatedBefore = "";
+  function sayWhatIsUntranslated(lines: string) {
+    if (lines && lines !== untranslatedBefore) logger.warn(lines, { timestamp: true });
+    untranslatedBefore = lines;
   }
 
   /** Says in the terminal why something failed, and returns that. */

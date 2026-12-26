@@ -5,7 +5,8 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { describePermission, say } from "./roles.ts";
+import { forStaff } from "../texts/staff/index.ts";
+import { describePermission } from "./roles.ts";
 
 /**
  * Takes out of the stored roles what this release doesn't have. If a later one has a collection of the
@@ -40,18 +41,16 @@ export const findLostPermissions: FindAttention<Database> = Effect.gen(function*
       WHERE lost IS NOT NULL AND can IS NOT NULL ORDER BY label LIMIT 10`,
   });
   return (yield* Effect.orDie(read())).map(({ label, lost }): Noticed => {
-    const names = (language: "en" | "fr") =>
-      new Intl.ListFormat(language).format(
-        lost.map((one) => `"${say(describePermission(definition, one), language)}"`),
-      );
+    const rights = {
+      all: lost.map((one) =>
+        forStaff.said("quoted", { name: describePermission(definition, one) }),
+      ),
+    };
     return {
       needs: "staff.edit",
       section: "problem",
-      title: { en: `The role ${label} can do less`, fr: `Le rôle ${label} permet moins` },
-      detail: {
-        en: `The website no longer has this, so it isn't in the role any more: ${names("en")}. Look at the role and save it.`,
-        fr: `Le site n'a plus ceci, donc le rôle ne l'a plus non plus : ${names("fr")}. Vérifiez le rôle et enregistrez-le.`,
-      },
+      title: forStaff.said("role.lost", { label }),
+      detail: forStaff.said("role.lostWhy", { rights }),
       count: null,
       at: null,
       by: null,

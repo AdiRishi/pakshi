@@ -6,14 +6,11 @@ import { countAttempt } from "../browser/attempts.ts";
 import { Browser, type AuthRefused } from "../browser/browser.ts";
 import { readKnownBrowser, rememberBrowser } from "../browser/known-browser.ts";
 import type { signIn } from "../contract/index.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { useOnce, usedAlready, verify } from "./codes.ts";
 
 /** The same for an address that nobody has, which Better Auth also takes as long to refuse. */
-const wrongPassword = () =>
-  staffRefusal("invalid", {
-    en: "The email address or the password isn't right.",
-    fr: "L'adresse e-mail ou le mot de passe n'est pas correct.",
-  });
+const wrongPassword = () => staffRefusal("invalid", forStaff.said("signIn.wrong"));
 
 /** Better Auth makes a new session each time, so nobody can choose the session of another person. */
 export const signInWithPassword = Effect.fnUntraced(function* (email: string, password: string) {
@@ -53,24 +50,11 @@ export const explainCode = ({ code }: AuthRefused) => {
   switch (code) {
     case "INVALID_TWO_FACTOR_COOKIE":
     case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
-      return staffRefusal("signed_out", {
-        en: "Start again with your email address and your password.",
-        fr: "Recommencez avec votre adresse e-mail et votre mot de passe.",
-      });
+      return staffRefusal("signed_out", forStaff.said("signIn.again"));
     case "ACCOUNT_TEMPORARILY_LOCKED":
-      return staffRefusal("too_many", {
-        en: "There were too many wrong codes. Wait 15 minutes, or choose a new password.",
-        fr: "Il y a eu trop de codes faux. Attendez 15 minutes, ou choisissez un nouveau mot de passe.",
-      });
+      return staffRefusal("too_many", forStaff.said("signIn.tooManyCodes"));
     default:
-      return staffRefusal(
-        "invalid",
-        {
-          en: "This code isn't right. Use the newest one that the app shows.",
-          fr: "Ce code n'est pas correct. Utilisez le dernier que l'application affiche.",
-        },
-        { fields: ["code"] },
-      );
+      return staffRefusal("invalid", forStaff.said("code.wrong"), { fields: ["code"] });
   }
 };
 

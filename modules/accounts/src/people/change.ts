@@ -14,6 +14,7 @@ import * as Schema from "effect/Schema";
 
 import { accountFields, type AccountFields } from "../fields/kinds.ts";
 import { StoredFields } from "../fields/values.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { nameField, splitName, useFiles } from "./create.ts";
 import { describeRow, findById, noAccount, versionOf, type AccountRow } from "./rows.ts";
 
@@ -96,10 +97,7 @@ export const updateAccount = Effect.fnUntraced(function* (
     id,
     Effect.fnUntraced(function* (before) {
       if (version !== undefined && version !== (yield* versionOf(before)))
-        return yield* staffRefusal("condition", {
-          en: "This account has changed in the meantime. Open it again to see how.",
-          fr: "Ce compte a changé entre-temps. Ouvrez-le à nouveau pour voir.",
-        });
+        return yield* staffRefusal("condition", forStaff.said("person.changed"));
       const sums = yield* readGiven(fields, addTo(fields, before.fields, added));
       yield* refuseProblems("accounts", sums.problems);
       const given = splitName(stored);

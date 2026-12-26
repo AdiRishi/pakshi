@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
 
+import { forStaff } from "../texts/staff/index.ts";
 import { cutMp3, readFrame } from "./mp3.ts";
 import { cutMp4 } from "./mp4.ts";
 import { aDay, type Piece, type Place, type Uncut } from "./piece.ts";
@@ -13,10 +14,7 @@ const mostWhole = 5 * 1024 * 1024;
 const leastBytesASecond = 2_000;
 
 const anotherKind: Uncut = {
-  uncut: {
-    en: "This isn't an MP4, an M4A, an MP3 or a WAV.",
-    fr: "Ce n'est ni un MP4, ni un M4A, ni un MP3, ni un WAV.",
-  },
+  uncut: forStaff.said("sound.kind"),
 };
 
 const cutKnown = Effect.fnUntraced(function* (recording: Recording, from: Place, most: number) {

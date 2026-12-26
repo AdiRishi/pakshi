@@ -9,7 +9,7 @@ import { afterAll, beforeEach, expect, it } from "vitest";
 import { openFolder } from "./run-command.ts";
 
 const definition: SiteDefinition = {
-  format: 2,
+  format: 3,
   name: "Le Phare",
   timeZone: "Indian/Mauritius",
   languages: ["en", "fr"],

@@ -1,13 +1,12 @@
 import { addressLines, describeThing } from "@repo/definition/values";
 import { Email } from "@repo/email";
 import { call } from "@repo/module/contract";
-import { Call } from "@repo/module/runtime";
+import { Call, readerFor } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { inLanguage, listDeliveries } from "../checkout/deliveries.ts";
-import { checkoutWords } from "../checkout/words.ts";
-import { writingIn } from "../site.ts";
+import { forVisitors } from "../texts/index.ts";
 import { linesOf, orderById, stillTheirs, type OrderRow } from "./rows.ts";
 
 const About = Schema.Literals(["sent", "ready"]);
@@ -41,23 +40,25 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
 }) {
   const order = yield* orderById(id);
   if (!order || order.email === null) return;
-  const { tag, texts } = yield* writingIn(order.language);
-  const say = checkoutWords[texts];
+  const reader = yield* readerFor(order.language);
+  const say = forVisitors.in(reader);
   const number = String(order.number);
   const name = order.name ?? "";
   const things = stillTheirs((yield* linesOf([id])).get(id) ?? []);
   const paragraphs = [
-    about === "sent" ? say.sentWhy(name, number) : say.readyWhy(name, number),
+    say(`mail.${about}Text`, { name, number }),
     things.map(describeThing).join("\n"),
     order.address &&
-      [say.sentTo, name, ...addressLines(order.address, tag)].filter(Boolean).join("\n"),
-    order.tracking_url && say.track(order.tracking_url),
+      [say("mail.to"), name, ...addressLines(order.address, reader.locale)]
+        .filter(Boolean)
+        .join("\n"),
+    order.tracking_url && say("mail.track", { link: order.tracking_url }),
     about === "ready" && (yield* describePlace(order)),
   ];
   const { send } = yield* Email;
   yield* send({
     to: order.email,
-    subject: about === "sent" ? say.sent(number) : say.ready(number),
+    subject: say(`mail.${about}`, { number }),
     text: paragraphs.filter(Boolean).join("\n\n"),
     once: `shop:about:${mail}`,
     secret: false,

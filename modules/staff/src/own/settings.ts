@@ -9,6 +9,7 @@ import { Browser } from "../browser/browser.ts";
 import type { own } from "../contract/index.ts";
 import { checkNewPassword, replacePassword } from "../sign-in/password.ts";
 import { Member } from "../team/member.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { cleanName } from "./name.ts";
 
 export const me = Effect.map(Member, (member) => ({
@@ -56,11 +57,7 @@ export const checkOwnPassword = Effect.fnUntraced(function* (password: string, f
     response: await api.verifyPassword({ body: { password }, headers }),
   })).pipe(
     Effect.catchTag("AuthRefused", () =>
-      staffRefusal(
-        "invalid",
-        { en: "This isn't your password.", fr: "Ce n'est pas votre mot de passe." },
-        { fields: [field] },
-      ),
+      staffRefusal("invalid", forStaff.said("password.notYours"), { fields: [field] }),
     ),
   );
   yield* attempt.forgive;

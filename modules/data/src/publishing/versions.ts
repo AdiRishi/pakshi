@@ -9,15 +9,16 @@ import type { Statement } from "effect/sql/Statement";
 
 import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { clockOf, titleOfValues } from "../titles/title.ts";
 import {
   Draft,
+  type EntryName,
   filesOfDraft,
   findContent,
   findEntry,
   storeDrafts,
   writeDraft,
-  type EntryName,
 } from "./draft.ts";
 import { valuesIn } from "./values-in.ts";
 
@@ -101,11 +102,9 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
   });
   const [version] = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
   if (!version)
-    return yield* staffRefusal(
-      "not_found",
-      { en: "This version isn't there any more.", fr: "Cette version n'est plus là." },
-      { collection: input.collection },
-    );
+    return yield* staffRefusal("not_found", forStaff.said("version.gone"), {
+      collection: input.collection,
+    });
   // It has every price as it was then.
   const { languages } = (yield* Call).release.definition;
   for (const language of languages)

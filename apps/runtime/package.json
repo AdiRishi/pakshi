@@ -7,9 +7,9 @@
     ".": "./dist/worker.js"
   },
   "scripts": {
-    "compile": "tsdown",
+    "compile": "tsdown && node scripts/write-texts.ts",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc -p tests"
+    "typecheck": "tsc --noEmit && tsc -p tests && tsc -p scripts"
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",

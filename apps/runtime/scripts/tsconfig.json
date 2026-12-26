@@ -1,0 +1,3 @@
+{
+  "extends": "../../../packages/pakshi/scripts/tsconfig.json"
+}

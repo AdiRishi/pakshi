@@ -1,6 +1,8 @@
 import { Call, Database, type FindAttention, type Noticed } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import { forStaff } from "../texts/staff/index.ts";
+
 /** Nobody counts further than this at a glance. */
 const most = 100;
 
@@ -22,11 +24,8 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
           {
             needs: "stock.edit",
             section: "waiting",
-            title: { en: "Stock to count", fr: "Stock à compter" },
-            detail: {
-              en: "Nobody can buy these until you say how many there are.",
-              fr: "Personne ne peut les acheter avant que vous indiquiez leur nombre.",
-            },
+            title: forStaff.said("home.count"),
+            detail: forStaff.said("home.countWhy"),
             count: uncounted.count,
             at: null,
             by: null,
@@ -39,7 +38,7 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
           {
             needs: "orders.fulfil",
             section: "waiting",
-            title: { en: "Orders to pack", fr: "Commandes à préparer" },
+            title: forStaff.said("home.pack"),
             count: waiting.count,
             at: waiting.oldest,
             by: null,
@@ -52,11 +51,8 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
           {
             needs: "settings.edit",
             section: "problem",
-            title: { en: "Nobody can buy yet", fr: "Personne ne peut encore acheter" },
-            detail: {
-              en: "The shop has products, and no price for the delivery.",
-              fr: "La boutique a des articles, mais aucun prix de livraison.",
-            },
+            title: forStaff.said("home.noDelivery"),
+            detail: forStaff.said("home.noDeliveryWhy"),
             count: null,
             at: null,
             by: null,

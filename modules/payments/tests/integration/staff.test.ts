@@ -60,7 +60,7 @@ it("refuses the second of two colleagues who refund at the same time", async () 
   await mira(700, true, "of-mira");
   await expect(olga(5000, true, "of-olga")).rejects.toMatchObject({
     code: "condition",
-    words: { en: expect.stringContaining("Look at the amounts again") },
+    message: expect.stringContaining("Look at the amounts again"),
   });
   await site.settleDown();
   expect(await wentBack(site)).toEqual([700]);

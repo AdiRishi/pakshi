@@ -4,10 +4,11 @@
   "description": "The built Runtime Worker with Studio's files, for whoever deploys them or runs them on a computer.",
   "type": "module",
   "exports": {
+    "./texts.json": "./dist/texts.json",
     "./worker.js": "./dist/worker.js"
   },
   "scripts": {
-    "compile": "rm -rf dist && mkdir dist && cp node_modules/@repo/runtime/dist/worker.js dist/ && cp -r node_modules/@repo/studio/dist dist/studio-files"
+    "compile": "rm -rf dist && mkdir dist && cp node_modules/@repo/runtime/dist/worker.js node_modules/@repo/runtime/dist/texts.json dist/ && cp -r node_modules/@repo/studio/dist dist/studio-files"
   },
   "devDependencies": {
     "@repo/runtime": "workspace:*",

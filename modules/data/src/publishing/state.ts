@@ -1,4 +1,5 @@
-import { Call, Database, staffRefusal, Site } from "@repo/module/runtime";
+import { write } from "@repo/definition/texts";
+import { Call, Database, staffReader, staffRefusal, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -8,6 +9,7 @@ import { pathOf } from "../reading/pages.ts";
 import { slugsInPath, type SavedRow } from "../reading/rows.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { findContent, PublishProblem, type EntryName } from "./draft.ts";
 
 const Languages = Schema.fromJsonString(Schema.Array(Schema.String));
@@ -47,7 +49,7 @@ export function stateColumns(collection: Collection, alias: string) {
 /** Turns a row with those columns into what staff see. */
 export const stateIn = Effect.fnUntraced(function* (collection: Collection, row: SavedRow) {
   const { address } = yield* Site;
-  const { release, staff } = yield* Call;
+  const { release } = yield* Call;
   const { languages } = release.definition;
   const { live, changed, rewritten, publish_at, publish_languages, ...rest } = readRow(row);
   const published = languages.flatMap((language) => {
@@ -68,7 +70,7 @@ export const stateIn = Effect.fnUntraced(function* (collection: Collection, row:
     ),
     scheduled:
       publish_at === null ? null : { at: publish_at, languages: publish_languages ?? languages },
-    problem: rest.publish_problem?.[staff?.language ?? "en"] ?? null,
+    problem: rest.publish_problem && write(rest.publish_problem, yield* staffReader),
     updatedAt: rest.updated_at,
     updatedBy: rest.updated_by,
   };
@@ -90,11 +92,5 @@ export const readState = Effect.fnUntraced(function* (collection: Collection, id
 export const stateAfter = Effect.fnUntraced(function* ({ collection: name, id }: EntryName) {
   const state = yield* readState(yield* findContent(name), id);
   // A colleague can have deleted it in the same second.
-  return (
-    state ??
-    (yield* staffRefusal("not_found", {
-      en: "Somebody has just deleted this.",
-      fr: "Quelqu'un vient de le supprimer.",
-    }))
-  );
+  return state ?? (yield* staffRefusal("not_found", forStaff.said("deleted.justNow")));
 });

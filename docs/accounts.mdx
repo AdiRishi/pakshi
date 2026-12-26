@@ -171,7 +171,7 @@ Staff in Studio see [everything that their role opens](./studio.mdx#who-may-do-w
 
 ## Only people who were invited
 
-With `join: "invited"`, only people who have an account can sign in. Staff add them in Studio under **People**, where they fill in the account fields and can send an invitation by email. The invitation has a link to the sign-in page, and leads on to [`pages.afterSignIn`](#the-pages-that-pakshi-serves). It is in English or French, whichever the site has first in `languages`. `account.created` runs for these people too, so don't send a second welcome from there.
+With `join: "invited"`, only people who have an account can sign in. Staff add them in Studio under **People**, where they fill in the account fields and can send an invitation by email. The invitation has a link to the sign-in page, and leads on to [`pages.afterSignIn`](#the-pages-that-pakshi-serves). It is in the first of the `languages`. `account.created` runs for these people too, so don't send a second welcome from there.
 
 Your code can add people too, and send them the same invitation:
 

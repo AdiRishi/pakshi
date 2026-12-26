@@ -8,6 +8,7 @@ import type { StaffInput } from "../contract/staff.ts";
 import { Question } from "../contract/staff/records.ts";
 import { orRefuse, refuseIf } from "../refusals.ts";
 import { findForRecords, mayDo } from "../studio/find.ts";
+import { forStaff } from "../texts/staff/index.ts";
 
 const Questions = Schema.fromJsonString(Schema.Array(Question));
 const writeQuestions = Schema.encodeSync(Questions);
@@ -61,14 +62,7 @@ export const saveQuestions = Effect.fnUntraced(function* ({
   const text = writeQuestions(questions);
   yield* batch([
     refuse(
-      staffRefusal(
-        "condition",
-        {
-          en: "Somebody else has changed the questions in the meantime. Open them again.",
-          fr: "Quelqu'un d'autre a modifié les questions entre-temps. Ouvrez-les à nouveau.",
-        },
-        { collection: name },
-      ),
+      staffRefusal("condition", forStaff.said("questions.changed"), { collection: name }),
       `SELECT 1 WHERE ? IS NOT (SELECT revision FROM pakshi_questions WHERE form = ?)`,
       [revision, name],
     ),

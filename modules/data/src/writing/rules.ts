@@ -1,7 +1,8 @@
 import { labelOf } from "@repo/definition";
 import { includedName } from "@repo/definition/check";
+import { inEnglish, type Said } from "@repo/definition/texts";
 import { holdsMany } from "@repo/fields";
-import { Refusal, type Words } from "@repo/module/runtime";
+import { Refusal } from "@repo/module/runtime";
 import * as Predicate from "effect/Predicate";
 
 import { overfull, takesNothing } from "../capacity/guards.ts";
@@ -10,6 +11,7 @@ import { valueOf } from "../conditions/sql.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
+import { forVisitors } from "../texts/index.ts";
 import { fieldsInside, pointsInto } from "../titles/references.ts";
 import { usedInside, type cascade } from "./deleting.ts";
 import { targeted, type Step } from "./steps.ts";
@@ -28,8 +30,7 @@ const labelsIn = (collection: Collection, fields: readonly string[]) =>
   fields.map((name) => labelIn(collection, name)).join(" + ");
 const called = ({ name, definition }: Collection) => labelOf(name, definition);
 
-/** Staff read them in their language, and so does a site that shows them the message. */
-const inWords = (words: Words) => ({ message: words.en, words });
+const saying = (says: Said) => ({ message: inEnglish(says), says });
 
 /** What must be true of the records that a batch saved. `added` are the numbers changed by `add`. */
 export const savingRules = (
@@ -48,22 +49,30 @@ function rangeRules(collection: Collection, added: ReadonlySet<string>): Step[] 
   return [...fields.values()].flatMap(({ name: field, field: options }) => {
     if (options.kind !== "number" || !added.has(field)) return [];
     const value = valueOf(collection, field, "me");
+    const label = labelIn(collection, field);
     const { min, max } = options;
     const limits = [
       ...(min === undefined
         ? []
-        : [{ test: `${value} < ${min}`, what: { en: `below ${min}`, fr: `sous ${min}` } }]),
+        : [
+            {
+              test: `${value} < ${min}`,
+              says: forVisitors.said("range.below", { field: label, limit: min }),
+            },
+          ]),
       ...(max === undefined
         ? []
-        : [{ test: `${value} > ${max}`, what: { en: `above ${max}`, fr: `au-dessus de ${max}` } }]),
+        : [
+            {
+              test: `${value} > ${max}`,
+              says: forVisitors.said("range.above", { field: label, limit: max }),
+            },
+          ]),
     ];
-    return limits.map(({ test, what }) => ({
+    return limits.map(({ test, says }) => ({
       refusal: new Refusal({
         code: "out_of_range",
-        ...inWords({
-          en: `"${labelIn(collection, field)}" can't go ${what.en}.`,
-          fr: `« ${labelIn(collection, field)} » ne peut pas passer ${what.fr}.`,
-        }),
+        ...saying(says),
         fix: `Add less, or change the limit of ${name}.${field}.`,
         collection: name,
         fields: [field],
@@ -86,10 +95,7 @@ function uniqueRules(collection: Collection): Step[] {
     return {
       refusal: new Refusal({
         code: "duplicate",
-        ...inWords({
-          en: `There is one with the same "${labelsIn(collection, rule)}" already, or somebody is paying for it.`,
-          fr: `Il y en a déjà un avec le même « ${labelsIn(collection, rule)} », ou quelqu'un est en train de le payer.`,
-        }),
+        ...saying(forVisitors.said("duplicate", { fields: labelsIn(collection, rule) })),
         fix: `Change the record in ${name} that is there with upsert, or use another ${names(rule)}.`,
         collection: name,
         fields: rule,
@@ -101,21 +107,17 @@ function uniqueRules(collection: Collection): Step[] {
   });
 }
 
-function noPlace(collection: Collection, { place, rule }: Capacity): Words {
+function noPlace(collection: Collection, { place, rule }: Capacity) {
   const name = called(collection);
+  if (place.length) {
+    const values = { collection: name, field: labelsIn(collection, place) };
+    return forVisitors.said(rule.during ? "full.choiceThen" : "full.choice", values);
+  }
+  if (rule.name === undefined)
+    return forVisitors.said(rule.during ? "full.anyThen" : "full.any", { collection: name });
   // Without a place, only its name tells one rule from another.
-  const [en, fr] = place.length
-    ? [
-        ` for this "${labelsIn(collection, place)}"`,
-        ` pour ce choix de « ${labelsIn(collection, place)} »`,
-      ]
-    : rule.name === undefined
-      ? ["", ""]
-      : [` for "${labelOf(rule.name, {})}"`, ` pour « ${labelOf(rule.name, {})} »`];
-  return {
-    en: `There isn't enough room in ${name}${en}${rule.during ? " at this time" : ""}.`,
-    fr: `Il n'y a pas assez de place dans ${name}${fr}${rule.during ? " à ce moment-là" : ""}.`,
-  };
+  const values = { collection: name, rule: labelOf(rule.name, {}) };
+  return forVisitors.said(rule.during ? "full.ruleThen" : "full.rule", values);
 }
 
 const capacityRules = (collections: SiteCollections, collection: Collection): Step[] =>
@@ -136,16 +138,13 @@ const capacityRules = (collections: SiteCollections, collection: Collection): St
             {
               refusal: new Refusal({
                 code: "invalid",
-                ...inWords(
+                ...saying(
                   during.length
-                    ? {
-                        en: `"${labelIn(collection, during[1])}" must be after "${labelIn(collection, during[0])}".`,
-                        fr: `« ${labelIn(collection, during[1])} » doit venir après « ${labelIn(collection, during[0])} ».`,
-                      }
-                    : {
-                        en: `"${labelIn(collection, counts ?? "")}" must be 1 or more.`,
-                        fr: `« ${labelIn(collection, counts ?? "")} » doit être 1 ou plus.`,
-                      },
+                    ? forVisitors.said("mustBeAfter", {
+                        later: labelIn(collection, during[1]),
+                        earlier: labelIn(collection, during[0]),
+                      })
+                    : forVisitors.said("atLeastOne", { field: labelIn(collection, counts ?? "") }),
                 ),
                 fix: `Every record in ${name} takes a place, so ${[
                   ...(during.length ? [`${during[1]} must be after ${during[0]}`] : []),
@@ -160,7 +159,7 @@ const capacityRules = (collections: SiteCollections, collection: Collection): St
       {
         refusal: new Refusal({
           code: "full",
-          ...inWords(noPlace(collection, capacity)),
+          ...saying(noPlace(collection, capacity)),
           fix: `Ask left first, and offer what is free. The limit${rule === undefined ? "" : ` "${rule}"`} is ${most}${fields.length ? `, for each ${names(fields)}` : ""}.`,
           collection: name,
           ...(rule !== undefined && { rule }),
@@ -187,10 +186,7 @@ function referenceRules(collections: SiteCollections, collection: Collection): S
         refusal: new Refusal({
           code: "invalid",
           fix: `${name}.${field} has an ID that isn't in ${target.name}${isContent(target.definition) ? ", or isn't published" : ""}. Use the id of ${includedName(field, options) ?? "an entry"} as you read it from ${target.name}.`,
-          ...inWords({
-            en: `"${labelIn(collection, field)}" is something that isn't there any more, or isn't published. Choose again.`,
-            fr: `« ${labelIn(collection, field)} » n'est plus là, ou n'est pas publié. Choisissez à nouveau.`,
-          }),
+          ...saying(forVisitors.said("choiceGone", { field: labelIn(collection, field) })),
           collection: name,
           fields: [field],
         }),
@@ -225,10 +221,7 @@ export const accountRules = (owned: readonly Collection[], accountId: string): r
       refusal: new Refusal({
         code: "in_use",
         fix: `Delete the account's records in ${collection.name} first, or remove whenAccountDeleted there.`,
-        ...inWords({
-          en: `This account can't be deleted while it has something in "${called(collection)}".`,
-          fr: `Ce compte ne peut pas être supprimé tant qu'il a quelque chose dans « ${called(collection)} ».`,
-        }),
+        ...saying(forVisitors.said("account.has", { collection: called(collection) })),
         collection: collection.name,
       }),
       text: `SELECT 1 FROM ${identifier(collection.table)} e WHERE ${text}`,
@@ -247,16 +240,10 @@ export function deletingRules(
     return new Refusal({
       code: "in_use",
       fix: `${from}.${field} points at what you delete from ${to}. Delete those of ${from} first, or set whenDeleted on ${from}.${field}.`,
-      ...inWords(
+      ...saying(
         goes === "account"
-          ? {
-              en: `This account can't be deleted while "${called(source)}" still needs something of it.`,
-              fr: `Ce compte ne peut pas être supprimé tant que « ${called(source)} » en a encore besoin.`,
-            }
-          : {
-              en: `${called(source)} still needs this. Delete it there first.`,
-              fr: `${called(source)} en a encore besoin. Supprimez-le d'abord là-bas.`,
-            },
+          ? forVisitors.said("account.needed", { collection: called(source) })
+          : forVisitors.said("stillNeeded", { collection: called(source) }),
       ),
       collection: from,
       fields: [field],

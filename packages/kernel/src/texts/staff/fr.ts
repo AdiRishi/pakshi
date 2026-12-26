@@ -1,0 +1,15 @@
+import { translation } from "@repo/definition/texts";
+
+import type { en } from "./en.ts";
+
+export const fr = translation<typeof en>()({
+  "job.cutOff": "Cela durait trop longtemps et a été arrêté à chaque fois.",
+  "job.goesOn": "Pakshi essaie encore.",
+  "job.gone": "Ce n'est plus là. Quelqu'un d'autre l'a peut-être relancé.",
+  "job.over": "Pakshi a arrêté d'essayer.",
+  "job.site": "Quelque chose que le site fait tout seul n'a pas marché",
+  "job.siteAdvice": "Si cela reste ici, prévenez la personne qui a créé le site.",
+  "job.unknown": "Quelque chose que Pakshi fait tout seul n'a pas marché",
+  "job.unknownAdvice": "Si cela reste ici, prévenez la personne qui s'occupe du site.",
+  "job.refused": "La personne qui a appuyé sur le bouton a reçu un refus : « {why} »",
+});

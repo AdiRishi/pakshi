@@ -1,3 +1,4 @@
+import type { Said } from "@repo/definition/texts";
 import type { Json } from "@repo/definition/wire";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
@@ -10,7 +11,6 @@ import type { Statement } from "effect/sql/Statement";
 
 import { Call } from "../calls/call.ts";
 import { Database, type RuleBroken } from "../database/database.ts";
-import type { Words } from "../words.ts";
 
 /** A job on its way. It can arrive twice, so every job must allow that. */
 export interface JobMessage {
@@ -76,7 +76,7 @@ export class Jobs extends Context.Service<
       timing?: Timing,
     ) => Effect.Effect<Statement<object>, never, Call>;
     /**
-     * Lets staff see work that failed somewhere else, with the reason in words if there is one. The
+     * Lets staff see work that failed somewhere else, with the reason for people if there is one. The
      * job runs once they start it again.
      */
     readonly giveUp: <Payload>(
@@ -85,7 +85,7 @@ export class Jobs extends Context.Service<
       reason: {
         readonly key: string;
         readonly error: string;
-        readonly words: Words | null;
+        readonly says: Said | null;
         readonly canRunAgain: boolean;
       },
     ) => Effect.Effect<void, SqlError>;
@@ -198,15 +198,15 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload, due_at = excluded.due_at,
           revision = excluded.revision`;
     }),
-    giveUp: Effect.fnUntraced(function* (job, payload, { key, error, words, canRunAgain }) {
+    giveUp: Effect.fnUntraced(function* (job, payload, { key, error, says, canRunAgain }) {
       const value = JSON.stringify(yield* encode(job, payload));
       yield* sql`INSERT INTO pakshi_jobs_failed
-        (id, name, payload, can_run_again, status, attempts, error, words, failed_at)
+        (id, name, payload, can_run_again, status, attempts, error, says, failed_at)
         VALUES (${idOf(job, key)}, ${job._tag}, ${value}, ${canRunAgain ? 1 : 0}, 'failed', 1,
-          ${error}, ${words && JSON.stringify(words)}, ${yield* Clock.currentTimeMillis})
+          ${error}, ${says && JSON.stringify(says)}, ${yield* Clock.currentTimeMillis})
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload,
           can_run_again = excluded.can_run_again, status = excluded.status,
-          error = excluded.error, words = excluded.words, failed_at = excluded.failed_at`;
+          error = excluded.error, says = excluded.says, failed_at = excluded.failed_at`;
     }),
     forgetFailure: (job, { key }) =>
       sql`DELETE FROM pakshi_jobs_failed WHERE id = ${idOf(job, key)}`,

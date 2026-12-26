@@ -1,0 +1,37 @@
+import { translation } from "@repo/definition/texts";
+
+import type { en } from "./en.ts";
+
+export const ar = translation<typeof en>()({
+  "account.has": "لا يمكن حذف هذا الحساب ما دام له شيء في «{collection}».",
+  "account.needed": "لا يمكن حذف هذا الحساب ما دام «{collection}» يحتاج إلى شيء منه.",
+  atLeastOne: "يجب أن يكون «{field}» 1 أو أكثر.",
+  choiceGone: "ما اخترته في «{field}» لم يعد موجودًا أو لم يُنشر. اختر من جديد.",
+  duplicate: "يوجد سجلّ آخر بالقيمة نفسها في «{fields}»، أو أن شخصًا آخر يدفع مقابله الآن.",
+  mustBeAfter: "يجب أن يأتي «{later}» بعد «{earlier}».",
+  stillNeeded: "ما زال {collection} يحتاج إلى هذا. احذفه من هناك أولًا.",
+  "range.below": "لا يمكن أن يقلّ «{field}» عن {limit}.",
+  "range.above": "لا يمكن أن يتجاوز «{field}» {limit}.",
+  "full.any": "لا يوجد مكان كافٍ في {collection}.",
+  "full.anyThen": "لا يوجد مكان كافٍ في {collection} في هذا الوقت.",
+  "full.choice": "لا يوجد مكان كافٍ في {collection} لهذا الاختيار من «{field}».",
+  "full.choiceThen": "لا يوجد مكان كافٍ في {collection} لهذا الاختيار من «{field}» في هذا الوقت.",
+  "full.rule": "لا يوجد مكان كافٍ في {collection} لـ «{rule}».",
+  "full.ruleThen": "لا يوجد مكان كافٍ في {collection} لـ «{rule}» في هذا الوقت.",
+  "preview.only": "هذه معاينة فقط",
+  "preview.onlyWhy": "ما حاولته لا يعمل هنا. في المعاينة لا يُحفظ شيء ولا يُرسل ولا يُدفع.",
+  back: "رجوع",
+  "preview.over": "انتهت هذه المعاينة",
+  "preview.overWhy": "يعمل رابطها مرة واحدة وفي متصفح واحد. افتح المعاينة من Studio من جديد.",
+  "form.title": "لم يُرسل هذا",
+  "form.check": "صحّح هذا ثم أرسله من جديد.",
+  "form.elsewhere": "أُرسل هذا النموذج من موقع آخر.",
+  "form.trap": "اترك الخانة المخفية فارغة ثم أرسله من جديد.",
+  "form.tooFast": "كان ذلك سريعًا جدًا. أرسله من جديد من فضلك.",
+  "form.tooOften": "أُرسل هذا مرات كثيرة من شبكتك. حاول لاحقًا.",
+  "form.tooLarge": "هذه الملفات كبيرة جدًا. اختر ملفات أصغر.",
+  "form.unreadable": "تعذّرت قراءة هذا. ارجع ثم أرسله من جديد.",
+  "form.preview": "هذه معاينة، لذلك لم يُرسل شيء.",
+  "form.gone": "لم يعد هذا النموذج موجودًا.",
+  "form.another": "اختر غيره.",
+});

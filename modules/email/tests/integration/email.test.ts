@@ -154,7 +154,7 @@ it("tells staff once why many emails failed, and sends all of them again togethe
   expect(problems).toContainEqual(
     expect.objectContaining({
       title: "3 emails weren't sent",
-      detail: expect.stringContaining("may not send emails from its address yet"),
+      detail: expect.stringContaining("send from hello@school.example yet"),
     }),
   );
   expect(problems).toContainEqual(
@@ -203,10 +203,10 @@ it("writes a page with links from plain paragraphs, and trusts no text", async (
     subject: "Booked by <b>Ravi</b>",
     text: "Dear <script>alert(1)</script>,\n\nsee https://school.example/b?a=1&c=2.\nBye\n\n-- \nTom & Asha's school",
   });
-  expect(email?.html).toContain("Tom &amp; Asha's school");
+  expect(email?.html).toContain("Tom &amp; Asha&#39;s school");
   expect(email?.html).toContain("Dear &lt;script&gt;alert(1)&lt;/script&gt;,</p>");
   expect(email?.html).toContain(
-    'see <a href="https://school.example/b?a=1&amp;c=2">https://school.example/b?a=1&amp;c=2</a>.<br>Bye</p>',
+    'see <a href="https://school.example/b?a=1&amp;c=2">https://school.example/b?a=1&amp;c=2</a>.<br />Bye</p>',
   );
 });
 

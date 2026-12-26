@@ -6,6 +6,7 @@ import type { Condition } from "../reading/scope.ts";
 import { refuseIf } from "../refusals.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import type { Target } from "./changes.ts";
 
 export type Bound = string | number | null;
@@ -61,7 +62,7 @@ export function mustExist(
     refusal: new Refusal({
       code: "not_found",
       message: `${name} has no record with this ID.`,
-      words: { en: "This isn't there any more.", fr: "Ce n'est plus là." },
+      says: forStaff.said("gone"),
       collection: name,
     }),
     text: `SELECT 1 WHERE NOT EXISTS (${there})`,

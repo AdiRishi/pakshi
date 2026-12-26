@@ -118,7 +118,8 @@ export function checkouts(api: MipsApi, currencies: readonly string[]) {
           order: orderFor(reference, amount),
           iframe_behavior: {
             custom_redirection_url: returnUrl,
-            language: language.startsWith("fr") ? "FR" : "EN",
+            // It has only these two, and somebody who reads Kreol reads French.
+            language: /^(?:fr|mfe)\b/u.test(language) ? "FR" : "EN",
           },
           request_mode: "simple",
           touchpoint: "web",

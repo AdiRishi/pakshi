@@ -9,6 +9,7 @@ import {
   networkOf,
   staffRefusal,
   type Limit,
+  forEachStudioLanguage,
 } from "@repo/module/runtime";
 import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
@@ -19,8 +20,8 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { Browser } from "../browser/browser.ts";
 import type { signIn, team } from "../contract/index.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { copiedPasswordLinkLasts, emailedPasswordLinkLasts, linkIsOver, linkTo } from "./links.ts";
-import { passwordEmail } from "./password-email.ts";
 import { checkNewPassword, replacePassword } from "./password.ts";
 import { signInWithPassword } from "./sign-in.ts";
 
@@ -58,7 +59,11 @@ const sendPasswordLink = Effect.fnUntraced(function* (email: string) {
   const { url, expiresAt } = yield* addPasswordLink(member.id, emailedPasswordLinkLasts);
   yield* (yield* Email).sendToStaff({
     to: email,
-    texts: passwordEmail(definition.name, url),
+    texts: yield* forEachStudioLanguage((reader) => {
+      const say = forStaff.in(reader);
+      const about = { site: definition.name, link: url };
+      return { subject: say("mail.password", about), text: say("mail.passwordText", about) };
+    }),
     otherwise: language,
     secret: { until: expiresAt },
   });
@@ -73,17 +78,11 @@ export const forgotPassword = Effect.fnUntraced(function* (
 ) {
   const call = yield* Call;
   if (!call.release.definition.email)
-    return yield* staffRefusal("invalid", {
-      en: "This site doesn't send emails. Ask an owner of the site for a link to choose a new password.",
-      fr: "Ce site n'envoie pas d'e-mails. Demandez à un propriétaire du site un lien pour choisir un nouveau mot de passe.",
-    });
+    return yield* staffRefusal("invalid", forStaff.said("password.noEmail"));
   const { address } = yield* Browser;
   const network = ["staff", "password links", networkOf(address)];
   if (!(yield* mayAsk({ name: network, most: 20, minutes: 60 })))
-    return yield* staffRefusal("too_many", {
-      en: "There were too many requests. Wait an hour and try again.",
-      fr: "Il y a eu trop de demandes. Attendez une heure, puis réessayez.",
-    });
+    return yield* staffRefusal("too_many", forStaff.said("password.tooMany"));
   const services = yield* Effect.context<Effect.Services<ReturnType<typeof sendPasswordLink>>>();
   call.after(
     sendPasswordLink(input.email.trim().toLowerCase()).pipe(
@@ -149,21 +148,11 @@ export const linkForColleague = Effect.fnUntraced(function* ({
   const { release, staff } = yield* Call;
   const { sql } = yield* Database;
   if (release.definition.email)
-    return yield* staffRefusal("invalid", {
-      en: "This site sends emails. Your colleague can ask for a new password on the sign-in page.",
-      fr: "Ce site envoie des e-mails. Votre collègue peut demander un nouveau mot de passe sur la page de connexion.",
-    });
+    return yield* staffRefusal("invalid", forStaff.said("password.theyCanAsk"));
   // Else somebody who finds a computer that is still signed in could take the account for good.
   if (staff?.id === id)
-    return yield* staffRefusal("invalid", {
-      en: "Change your own password in your settings.",
-      fr: "Changez votre propre mot de passe dans vos réglages.",
-    });
+    return yield* staffRefusal("invalid", forStaff.said("password.ownInSettings"));
   const [found] = yield* sql`SELECT id FROM staff_users WHERE id = ${id}`;
-  if (!found)
-    return yield* staffRefusal("not_found", {
-      en: "This person isn't on the team any more.",
-      fr: "Cette personne ne fait plus partie de l'équipe.",
-    });
+  if (!found) return yield* staffRefusal("not_found", forStaff.said("member.gone"));
   return yield* addPasswordLink(id, copiedPasswordLinkLasts);
 });

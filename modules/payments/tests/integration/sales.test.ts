@@ -297,16 +297,21 @@ it("reads notices from the provider, and nothing from anybody else", async () =>
   expect(site.events).toHaveLength(1);
 });
 
-it("speaks French to somebody who reads it", async () => {
-  const site = await openSite();
+it.each([
+  ["fr", "Payer 25,00", "à partir du 10 avril 2027"],
+  ["mfe", "Pey 25,00", "apartir 10 avril 2027"],
+])("writes the page in the visitor's language, as in %s", async (language, pays, from) => {
+  const languages = ["en-GB", "fr", "mfe"] as const;
+  const site = await openSite({ definition: { ...definition, languages } });
   const guest = browserOf(site, null, "guest-1");
-  const { url } = await guest.start({ ...place, email, amount: 2500 });
+  const { url } = await guest.start({ title: "Club", every: "month", email, amount: 2500 });
   const response = await site.fetchPage(
-    new Request(url, { headers: { "Accept-Language": "fr" } }),
+    new Request(url, { headers: { "Accept-Language": language } }),
     { visitor: guest.visitor },
   );
-  expect(await response.text()).toContain("Payer 25,00");
-  expect(definition.languages).toContain("fr");
+  const page = await response.text();
+  expect(page).toContain(pays);
+  expect(page).toContain(from);
 });
 
 it("never lets a buyer's own hold stand in their way", async () => {

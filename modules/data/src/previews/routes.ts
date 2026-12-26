@@ -3,19 +3,9 @@ import { goOn, html, pageRoutes, show, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import type { Collections } from "../schema/collections.ts";
+import { forVisitors } from "../texts/index.ts";
 import { onlyPreview } from "./only-preview.ts";
 import { endPreview, openPreview, previewLasts } from "./previews.ts";
-
-const words = {
-  en: {
-    title: "This preview is over",
-    why: "Its link works once, in one browser. Open the preview from Studio again.",
-  },
-  fr: {
-    title: "Cet aperçu est terminé",
-    why: "Son lien fonctionne une fois, dans un seul navigateur. Rouvrez l'aperçu depuis Studio.",
-  },
-};
 
 /** Studio's editor shows the page in a frame, and a browser refuses the first of these there. */
 const keep = (value: string | null) => {
@@ -27,9 +17,9 @@ const open = Effect.fnUntraced(function* (visit: Visit) {
   const link = visit.url.pathname.split("/").at(-1) ?? "";
   const opened = yield* openPreview(link);
   if (opened) return yield* goOn(visit, opened.path, keep(opened.browser));
-  const { title, why } = words[visit.language.texts];
-  const body = html`<p class="lead">${why}</p>`;
-  return yield* show(visit, { title, status: 410, body });
+  const say = forVisitors.in(visit.language);
+  const body = html`<p class="lead">${say("preview.overWhy")}</p>`;
+  return yield* show(visit, { title: say("preview.over"), status: 410, body });
 });
 
 const end = Effect.fnUntraced(function* (visit: Visit) {

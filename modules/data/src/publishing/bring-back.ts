@@ -2,6 +2,7 @@ import { Database, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { forStaff } from "../texts/staff/index.ts";
 import { findContent, type EntryName } from "./draft.ts";
 
 /** Makes a deleted entry a draft again. Its addresses are still its own. */
@@ -14,12 +15,5 @@ export const bringBackEntry = Effect.fn("data.bringBackEntry")(function* (entry:
       updated_at = ${now}
     WHERE collection = ${name} AND id = ${entry.id} AND deleted_at IS NOT NULL RETURNING id`;
   if (!found)
-    return yield* staffRefusal(
-      "not_found",
-      {
-        en: "This was deleted more than 30 days ago, or it is back already.",
-        fr: "La suppression date de plus de 30 jours, ou c'est déjà rétabli.",
-      },
-      { collection: name },
-    );
+    return yield* staffRefusal("not_found", forStaff.said("deleted.over"), { collection: name });
 });

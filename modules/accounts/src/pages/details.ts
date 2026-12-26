@@ -20,9 +20,9 @@ import { saveAccount } from "../people/change.ts";
 import { findByEmail } from "../people/rows.ts";
 import { findAttempt } from "../sign-in/attempt.ts";
 import { continueAs, missingFields } from "../sign-in/proof.ts";
+import { forVisitors } from "../texts/index.ts";
 import { detailsPath, startAgain } from "./code.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-import { texts } from "./texts.ts";
 
 /** Whoever proved an address in this browser, and what the site still wants to know about them. */
 const findUnfinished = Effect.fnUntraced(function* (visit: Visit) {
@@ -51,18 +51,18 @@ const showDetails = (
   { attempt, fields, timeZone }: Unfinished,
   { form, faults }: Tried,
 ) => {
-  const language = visit.language.texts;
-  const say = texts[language];
+  const { language } = visit;
+  const say = forVisitors.in(language);
   const stored: Stored = {};
   const asking = { parts: formParts(language), language, timeZone, stored, form, faults };
-  const body = html`<p class="lead">${say.detailsLead}</p>
+  const body = html`<p class="lead">${say("detailsLead")}</p>
     ${formTo(
       { to: detailsPath, hasFiles: hasFiles(fields) },
       hidden("returnTo", attempt.return_to),
       askFor(fields, asking),
-      button(say.finish),
+      button(say("finish")),
     )}`;
-  return show(visit, { title: say.detailsTitle, status: faults.size ? 422 : 200, body });
+  return show(visit, { title: say("detailsTitle"), status: faults.size ? 422 : 200, body });
 };
 
 export const detailsRoutes = [

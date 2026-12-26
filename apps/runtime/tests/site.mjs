@@ -5,11 +5,8 @@ const seen = [];
 const full = {
   _tag: "Refusal",
   code: "full",
-  message: "There's no place left in Bookings.",
-  words: {
-    en: "There's no place left in Bookings.",
-    fr: "Il n'y a plus de place dans Réservations.",
-  },
+  message: "There isn't enough room in Bookings.",
+  says: { key: "data.full.any", values: { collection: "Bookings" } },
 };
 const answers = {
   "action:bookings.confirm": ({ record, input, staff }) =>

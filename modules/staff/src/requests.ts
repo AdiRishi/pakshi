@@ -4,7 +4,6 @@ import { neededFor, permissionsOf } from "@repo/module/contract";
 import {
   answering,
   dispatcherOf,
-  inLanguage,
   messageReader,
   type RunnableOperation,
   staffNeedsOf,
@@ -15,7 +14,9 @@ import {
   asStaff,
   Call,
   checkNeeds,
+  forReader,
   onlyRefusals,
+  readerFor,
   Refusal,
   seesAmounts,
   staffRefusal,
@@ -30,6 +31,7 @@ import { Browser, Browsers } from "./browser/browser.ts";
 import { ownOperations, signInOperations } from "./calls.ts";
 import { checkCode } from "./sign-in/codes.ts";
 import { Member, readMember, staffOf } from "./team/member.ts";
+import { forStaff } from "./texts/staff/index.ts";
 
 const Message = Schema.Struct({
   call: Schema.String,
@@ -71,18 +73,15 @@ const forBrowser = <E, R>(work: Effect.Effect<Answer, E | Refusal, R>) =>
     );
     const browser = (yield* Browsers).open(request);
     if (!isFromStudio(request)) {
-      const strange = staffRefusal("not_allowed", {
-        en: "Only Studio's own pages can ask this.",
-        fr: "Seules les pages de Studio peuvent demander cela.",
-      });
+      const strange = staffRefusal("not_allowed", forStaff.said("onlyStudio"));
       return answerJson(refusedAnswer(strange), 403, []);
     }
     const answer = yield* work.pipe(
       Effect.catchIf(Schema.is(Refusal), (refusal) => Effect.succeed(refusedAnswer(refusal))),
       Effect.provideService(Browser, browser),
     );
-    const inTheirs =
-      "refused" in answer ? { refused: inLanguage(answer.refused, browser.language) } : answer;
+    const reader = yield* readerFor(browser.language);
+    const inTheirs = "refused" in answer ? { refused: forReader(answer.refused, reader) } : answer;
     return answerJson(inTheirs, 200, browser.newCookies());
   });
 
@@ -96,13 +95,7 @@ export const answerSignIn = (() => {
 
 const signedInMember = Effect.gen(function* () {
   const member = yield* readMember;
-  return (
-    member ??
-    (yield* staffRefusal("signed_out", {
-      en: "You were signed out. Sign in and try again.",
-      fr: "Votre session a pris fin. Connectez-vous et réessayez.",
-    }))
-  );
+  return member ?? (yield* staffRefusal("signed_out", forStaff.said("signInFirst")));
 });
 
 /** Answers a request of Studio that isn't a call, such as one part of an upload. Everybody may. */
@@ -127,10 +120,7 @@ const checkCollection = Effect.fnUntraced(function* (needs: Needs) {
   const { definition } = (yield* Call).release;
   const known = permissionsIn(definition);
   if (permissionsOf(needs).every((one) => known.has(one))) return;
-  return yield* staffRefusal("not_found", {
-    en: "This part of the site isn't there any more.",
-    fr: "Cette partie du site n'existe plus.",
-  });
+  return yield* staffRefusal("not_found", forStaff.said("partGone"));
 });
 
 /** Runs one of these calls for the member of staff who is signed in, if they may do that. */
@@ -138,12 +128,12 @@ export const answerStaff = <Services = never>(
   groups: readonly AnyCalls[],
   operations: readonly RunnableOperation<Services>[],
 ) => {
-  const forStaff = [...operations, ...ownOperations].flatMap((one) =>
+  const openToStaff = [...operations, ...ownOperations].flatMap((one) =>
     one.about.who.staff ? [{ ...one, needed: one.about.who.staff }] : [],
   );
-  const { answer } = dispatcherOf<Services | OwnServices>(groups, forStaff);
+  const { answer } = dispatcherOf<Services | OwnServices>(groups, openToStaff);
   const needs = new Map([
-    ...forStaff.map(({ name, needed }) => [name, needed] as const),
+    ...openToStaff.map(({ name, needed }) => [name, needed] as const),
     ...groups.flatMap(({ requests }) =>
       [...requests].map(([tag, call]) => {
         const needed = staffNeedsOf(call);

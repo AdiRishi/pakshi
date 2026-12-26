@@ -1,6 +1,7 @@
+import { write } from "@repo/definition/texts";
 import { newSecret } from "@repo/definition/values";
-import { plainWords } from "@repo/fields";
-import { Call, Database, hash, Site } from "@repo/module/runtime";
+import { saidTo } from "@repo/fields";
+import { Call, Database, hash, staffReader, Site } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -54,11 +55,11 @@ export const findUnfinished = Effect.fn("content.unfinished")(function* (
   const collection = yield* findForContent(input.collection);
   const language = yield* chooseLanguage(input.language);
   const { draft } = yield* findEntry(input);
-  const reader = (yield* Call).staff?.language ?? "en";
+  const reader = yield* staffReader;
   const missing = yield* finished(collection, draft, [language]).pipe(
     Effect.as<readonly string[]>([]),
     Effect.catchTag("Refusal", (refusal) =>
-      Effect.succeed(plainWords(refusal)[reader].split("\n")),
+      Effect.succeed(write(saidTo(refusal), reader).split("\n")),
     ),
   );
   const isShown = !missing.length || (yield* showable(collection, draft)).has(language);

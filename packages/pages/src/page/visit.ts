@@ -1,14 +1,13 @@
+import { chooseLanguage, type Reader } from "@repo/definition/texts";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
-
-import { chooseLanguage, type Language } from "../language.ts";
 
 /** What every page wants to know about the request for it. */
 export interface Visit {
   readonly url: URL;
   readonly headers: Headers;
-  readonly language: Language;
+  readonly language: Reader;
   /** Whether it is shown inside a page of the site, as `<SignIn />` does. */
   readonly framed: boolean;
 }
@@ -22,7 +21,7 @@ export const readVisit = Effect.gen(function* () {
   const visit: Visit = {
     url: new URL(url),
     headers,
-    language: chooseLanguage(headers.get("Accept-Language") ?? "", release.definition.languages),
+    language: chooseLanguage(headers.get("Accept-Language") ?? "", release.definition),
     framed: headers.get("Sec-Fetch-Dest") === "iframe",
   };
   return { visit, request };

@@ -1,14 +1,16 @@
-import { staffRefusal, type Words } from "@repo/module/runtime";
+import type { Said } from "@repo/definition/texts";
+import { staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Accepts } from "../files.ts";
+import { forVisitors } from "../texts/index.ts";
 
 /** Cloudflare Images reads no larger image, and one is in memory while its details are removed. */
 export const mostImageMb = 20;
 export const megabyte = 1024 * 1024;
 
-const refused = (words: Words, fix?: string) =>
-  staffRefusal("invalid", words, fix === undefined ? {} : { fix });
+const refused = (says: Said, fix?: string) =>
+  staffRefusal("invalid", says, fix === undefined ? {} : { fix });
 
 /** Some systems allow names that a download can't have, such as one with a line break. */
 export function cleanName(name: string) {
@@ -32,20 +34,16 @@ export const checkFile = Effect.fnUntraced(function* (
   { image, types }: Accepts,
   mostMb: number,
 ) {
-  if (!size) return yield* refused({ en: "This file is empty.", fr: "Ce fichier est vide." });
+  if (!size) return yield* refused(forVisitors.said("file.empty"));
   if (size > mostMb * megabyte)
     return yield* refused(
-      {
-        en: `This file is larger than ${mostMb} MB.`,
-        fr: `Ce fichier dépasse ${mostMb} Mo.`,
-      },
+      forVisitors.said("file.tooLarge", { size: mostMb }),
       image ? undefined : "Allow larger files with maxMb in the field.",
     );
   const claimed = cleanType(type);
   if (types && !types.includes(claimed))
-    return yield* refused({
-      en: `This file is ${claimed}. Use ${types.join(" or ")}.`,
-      fr: `Ce fichier est de type ${claimed}. Utilisez ${types.join(" ou ")}.`,
-    });
+    return yield* refused(
+      forVisitors.said("file.kind", { kind: claimed, allowed: { oneOf: types } }),
+    );
   return claimed;
 });

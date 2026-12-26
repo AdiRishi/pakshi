@@ -17,6 +17,7 @@ import { startRefund, stateOf } from "../refunding/refund.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { totalOf } from "../rules/money.ts";
 import { planReturn } from "../rules/returns.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { openAlerts } from "./alerts.ts";
 import { staffName } from "./lines.ts";
 import { missing } from "./payments.ts";
@@ -108,10 +109,7 @@ const openRefund = Effect.fnUntraced(function* (id: string) {
   const refund = yield* (yield* Books).refunds.one(id);
   if (!refund) return yield* missing();
   if (refund.state === "done")
-    return yield* staffRefusal("condition", {
-      en: "This money went back already.",
-      fr: "Cet argent est déjà remboursé.",
-    });
+    return yield* staffRefusal("condition", forStaff.said("refund.done"));
   return refund;
 });
 
@@ -172,10 +170,7 @@ export const refundWasMarked = ({ about }: StaffInput<"money.refund_was_marked">
       const { sql, save, changedIf, refunds, note } = yield* Books;
       const [found] = yield* openAlerts(1, sql`a.about = ${about}`);
       if (found?.alert?._tag !== "which_refund")
-        return yield* staffRefusal("condition", {
-          en: "Somebody has answered this already.",
-          fr: "Quelqu'un a déjà répondu.",
-        });
+        return yield* staffRefusal("condition", forStaff.said("refund.answered"));
       const { amount, provider, ...ids } = found.alert;
       const taken = yield* refunds.one(ids.taken);
       const marked = yield* refunds.one(ids.marked.refund);
