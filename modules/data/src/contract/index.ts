@@ -105,7 +105,11 @@ export const DataCalls = calls(
   }),
   /** Saves all of them or none, and returns the saved records, with `null` for a deleted one. */
   call("data.write", {
-    input: { changes: Schema.Array(Change) },
+    input: {
+      changes: Schema.Array(Change),
+      /** The answer has the private fields too, such as the private link of a new record. */
+      withPrivate: Schema.optionalKey(Schema.Boolean),
+    },
     output: Schema.Array(Schema.NullOr(Row)),
     thing: "records",
   }),
@@ -201,6 +205,12 @@ export const DataCalls = calls(
   call("forms.questions", {
     input: { forms: Schema.Array(Schema.String) },
     output: Schema.Record(Schema.String, Schema.Array(Question)),
+    reads: true,
+  }),
+  /** What staff say to whoever has sent this form, or `null` for the words of the site. */
+  call("forms.thanks", {
+    input: { form: Schema.String, language: Schema.String },
+    output: Schema.NullOr(Schema.String),
     reads: true,
   }),
 );

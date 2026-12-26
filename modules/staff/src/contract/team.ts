@@ -1,5 +1,5 @@
 import { PermissionSchema } from "@repo/definition/schema";
-import { contract, operation } from "@repo/module/contract";
+import { contract, hook, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { RoleName } from "./role.ts";
@@ -130,6 +130,13 @@ export const team = contract("staff", {
       output: Schema.Void,
       who: owners,
       thing: "role",
+    }),
+  },
+  hooks: {
+    left: hook({
+      says: "Somebody isn't on the team any more. Take their address out of what you send to staff.",
+      input: { email: Schema.String },
+      output: Schema.Void,
     }),
   },
 });

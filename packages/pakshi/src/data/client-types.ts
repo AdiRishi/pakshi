@@ -43,7 +43,7 @@ interface ContentClient<
   readonly delete: Wrong<Say<"deleteContent">>;
 }
 
-interface SingleClient<C, All, L, Needs, Cur> {
+interface SingleClient<C, A, All, L, Needs, Cur> {
   readonly [reads]?: { readonly of: C; readonly language: L };
   /**
    * Before staff first publish it, a field has its default, and `null` if it has none. So a page
@@ -51,8 +51,17 @@ interface SingleClient<C, All, L, Needs, Cur> {
    * the fields that aren't translated in every language.
    */
   get<I extends keyof All = never, P extends boolean = false>(
-    ...options: Args<Needs, L, One<I, P, Cur>>
-  ): Promise<With<C, All, I, P, L>>;
+    ...options: Args<
+      Needs,
+      L,
+      One<I, P, Cur> &
+        (A extends "visitor"
+          ? {
+              withPrivate?: Problem<"Nobody gets access to a single(), so a page never has its private fields. Read them with site.system.data.">;
+            }
+          : unknown)
+    >
+  ): Promise<With<C, A, All, I, P, L>>;
 }
 
 export type Condition<C, W> = {
@@ -85,25 +94,34 @@ type NewOf<F extends Fields, O, A> = Simplify<
       : unknown)
 >;
 
+type AlsoPrivate<P> = {
+  /** Adds the fields marked `private` to the answer, such as the private link of a new record. */
+  withPrivate?: P;
+};
+
 /** Each of these returns the saved record. If nothing was saved, it throws a `Refusal`, so you can't miss it. */
 interface Writes<C, F extends Fields, O, A, L> extends OtherNames<typeof otherWrites> {
   /** Refusals: "invalid", "out_of_range", "duplicate", "full". */
-  create(values: NewOf<F, O, A>, options?: GivenId): Promise<ReadOne<C, false, L>>;
+  create<P extends boolean = false>(
+    values: NewOf<F, O, A>,
+    options?: GivenId & AlsoPrivate<P>,
+  ): Promise<ReadOne<C, P, L>>;
   /** Fields that you leave out stay as they are. Refusals: those of `create`, "not_found" and "condition". */
-  update<const W extends WhereOf<C>>(
+  update<const W extends WhereOf<C>, P extends boolean = false>(
     id: string,
     changes: Changes<F>,
-    options?: Condition<C, W>,
-  ): Promise<ReadOne<C, false, L>>;
+    options?: Condition<C, W> & AlsoPrivate<P>,
+  ): Promise<ReadOne<C, P, L>>;
   /**
    * Changes the record that has this key, or creates it. In a page it never touches anyone else's: that
    * is "duplicate". Safe to repeat. Refusals: "invalid", "out_of_range", "duplicate" on
    * another rule or if someone is paying for this one, "full".
    */
-  upsert<const K extends UpsertKey<C, A>>(
+  upsert<const K extends UpsertKey<C, A>, P extends boolean = false>(
     key: K & ExactKey<K, UpsertKey<C, A>>,
     values: Omit<NewOf<F, O, A>, keyof K>,
-  ): Promise<ReadOne<C, false, L>>;
+    options?: AlsoPrivate<P>,
+  ): Promise<ReadOne<C, P, L>>;
   /**
    * Frees its place. Staff still find it in Studio for 30 days, unless you say `forever: true`. It
    * gives no money back: `site.payments.refund({ bookings: id })` does both. Open bills for it
@@ -208,7 +226,7 @@ type ClientOf<
 > = M extends "content"
   ? ContentClient<D, N, A, All, L, Needs, PricedIn<D>>
   : M extends "single"
-    ? SingleClient<D[N], All, L, Needs extends true ? Differs<D[N]> : false, PricedIn<D>>
+    ? SingleClient<D[N], A, All, L, Needs extends true ? Differs<D[N]> : false, PricedIn<D>>
     : A extends "business"
       ? RecordsClient<D, N, F, O, A, All, L, PricedIn<D>>
       : VisitorsClient<D, N, M, F, O, All, L>;

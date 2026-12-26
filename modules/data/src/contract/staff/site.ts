@@ -1,4 +1,4 @@
-import { FieldsSchema, PermissionSchema } from "@repo/definition/schema";
+import { FieldsSchema, PermissionSchema, RecordsViewSchema } from "@repo/definition/schema";
 import { call } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
@@ -34,6 +34,8 @@ const Collection = Schema.Struct({
   filters: Schema.Array(Schema.String),
   /** The records that wait for staff, as the site describes them. `null` if it doesn't. */
   todo: Schema.NullOr(Filter),
+  /** How staff can look at the records besides a table. The first one opens. */
+  views: Schema.Array(RecordsViewSchema),
   /** What this person may do with it. */
   can: Schema.Struct({
     create: Schema.Boolean,

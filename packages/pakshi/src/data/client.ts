@@ -18,6 +18,7 @@ export interface FindOptions extends ReadOptions {
   readonly orderBy?: { readonly [field: string]: "asc" | "desc" | undefined };
 }
 export type ListOptions = FindOptions & PageOptions;
+type AlsoPrivate = Pick<ReadOptions, "withPrivate">;
 
 /** What reading is called elsewhere. */
 export const otherReads = {
@@ -138,23 +139,30 @@ function leftOf(scope: Scope, name: string) {
 }
 
 /** Saves changes together, and returns the records as they are now. */
-const save = (scope: Scope, changes: readonly Change[], files: readonly File[]) =>
-  scope.ask("data.write", { changes }, files);
+const save = (
+  scope: Scope,
+  changes: readonly Change[],
+  files: readonly File[],
+  { withPrivate = false }: AlsoPrivate = {},
+) => scope.ask("data.write", { changes, withPrivate }, files);
 
 function writesOf(scope: Scope, name: string) {
   const changes = changesOf(scope, name);
-  async function saveOne(prepare: (files: File[]) => Change): Promise<Value> {
+  async function saveOne(
+    prepare: (files: File[]) => Change,
+    options?: AlsoPrivate,
+  ): Promise<Value> {
     const files: File[] = [];
-    const [saved] = await save(scope, [prepare(files)], files);
+    const [saved] = await save(scope, [prepare(files)], files, options);
     return saved;
   }
   return {
-    create: (values: ValueObject, options?: GivenId) =>
-      saveOne((files) => changes.create(values, options, files)),
-    update: (id: string, values: ValueObject, options?: Condition) =>
-      saveOne((files) => changes.update(id, values, options, files)),
-    upsert: (key: ValueObject, values: ValueObject) =>
-      saveOne((files) => changes.upsert(key, values, files)),
+    create: (values: ValueObject, options?: GivenId & AlsoPrivate) =>
+      saveOne((files) => changes.create(values, options, files), options),
+    update: (id: string, values: ValueObject, options?: Condition & AlsoPrivate) =>
+      saveOne((files) => changes.update(id, values, options, files), options),
+    upsert: (key: ValueObject, values: ValueObject, options?: AlsoPrivate) =>
+      saveOne((files) => changes.upsert(key, values, files), options),
     async delete(id: string, options?: Parameters<typeof changes.delete>[1]) {
       await saveOne(() => changes.delete(id, options));
     },
