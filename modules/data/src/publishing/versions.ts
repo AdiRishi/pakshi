@@ -30,6 +30,7 @@ const Version = Schema.Struct({
   made_at: Schema.Int,
   made_by: Schema.NullOr(Schema.String),
   published_at: Schema.NullOr(Schema.Int),
+  was_planned: Schema.BooleanFromBit,
 });
 
 const most = 50;
@@ -42,7 +43,16 @@ export const keepVersion = Effect.fnUntraced(function* (
   collection: Collection,
   id: string,
   draft: Draft,
-  { at, publishedIn }: { readonly at: number; readonly publishedIn: readonly string[] | null },
+  {
+    at,
+    publishedIn,
+    plannedBy,
+  }: {
+    readonly at: number;
+    readonly publishedIn: readonly string[] | null;
+    /** For one that goes online by itself now. */
+    readonly plannedBy?: string | null | undefined;
+  },
 ): Effect.fn.Return<readonly Statement<object>[], never, Database | Files | Call | Collections> {
   const { sql } = yield* Database;
   const files = yield* Files;
@@ -57,10 +67,12 @@ export const keepVersion = Effect.fnUntraced(function* (
   const version = crypto.randomUUID();
   return [
     sql`INSERT INTO pakshi_versions
-      (id, collection, entry, number, title, draft, languages, made_at, made_by, published_at)
+      (id, collection, entry, number, title, draft, languages, made_at, made_by, published_at,
+        was_planned)
       SELECT ${version}, ${name}, ${id}, coalesce(max(number), 0) + 1, ${title}, ${writeDraft(draft)},
-        ${JSON.stringify(publishedIn ?? [])}, ${at}, ${staff?.name ?? null},
-        ${publishedIn === null ? null : at}
+        ${JSON.stringify(publishedIn ?? [])}, ${at},
+        ${plannedBy ?? staff?.name ?? null}, ${publishedIn === null ? null : at},
+        ${Number(plannedBy !== undefined)}
       FROM pakshi_versions WHERE collection = ${name} AND entry = ${id}`,
     ...files.use({ collection: name, id: `${id}/version/${version}` }, filesOfDraft(draft)),
   ];
@@ -73,7 +85,7 @@ export const listVersions = Effect.fn("data.listVersions")(function* (name: Entr
   return yield* SqlSchema.findAll({
     Request: Schema.Void,
     Result: Version,
-    execute: () => sql`SELECT number, title, languages, made_at, made_by, published_at
+    execute: () => sql`SELECT number, title, languages, made_at, made_by, published_at, was_planned
       FROM pakshi_versions WHERE collection = ${name.collection} AND entry = ${name.id}
       ORDER BY number DESC LIMIT ${most}`,
   })().pipe(Effect.catchTag("SchemaError", Effect.die));
@@ -107,7 +119,8 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
 ) {
   const { sql } = yield* Database;
   const collection = yield* findContent(input.collection);
-  const { live, draft } = yield* findEntry(input);
+  const entry = yield* findEntry(input);
+  const { draft } = entry;
   const version = yield* findVersion(input);
   // It has every price as it was then.
   const { languages } = (yield* Call).release.definition;
@@ -128,7 +141,7 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
   const { id, revision } = input;
   return yield* storeDrafts(
     collection,
-    [{ id, draft: version, before: { revision, draft, live } }],
+    [{ id, draft: version, before: { ...entry, revision } }],
     keep,
   );
 });

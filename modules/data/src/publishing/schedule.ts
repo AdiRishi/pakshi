@@ -1,13 +1,22 @@
 import { saidTo } from "@repo/fields";
+import { Files } from "@repo/files";
 import { call } from "@repo/module/contract";
-import { Database, Jobs, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, Jobs, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { orRefuse } from "../refusals.ts";
+import { withoutPlan } from "../schema/tables.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
+import {
+  filesOfDraft,
+  findContent,
+  findEntry,
+  planOwner,
+  unchanged,
+  type EntryName,
+} from "./draft.ts";
 import { finished } from "./finished.ts";
 import { publish, type ToPublish } from "./publish.ts";
 
@@ -18,8 +27,9 @@ export const publishJob = call("data.publish", {
 });
 
 /**
- * Publishes the entry at a time, as its draft is then. It has to be finished now, so that nobody
- * finds out at that moment that something is missing.
+ * Publishes the draft of now at a time. What somebody changes until then isn't in it, because whoever
+ * plans it has read this one. It has to be finished now, so that nobody finds out at that moment that
+ * something is missing.
  */
 export const schedule = Effect.fn("data.schedule")(function* (
   input: ToPublish & { readonly at: Date },
@@ -40,21 +50,27 @@ export const schedule = Effect.fn("data.schedule")(function* (
     { collection: name, id, at },
     { key: `${name}/${id}`, at: input.at },
   );
+  const { staff } = yield* Call;
   yield* batch([
     isUnchanged({ collection: name, id }, revision),
     sql`UPDATE pakshi_entries SET publish_at = ${at}, publish_problem = NULL, review = NULL,
-      publish_languages = ${JSON.stringify(languages)}
+      publish_languages = ${JSON.stringify(languages)}, planned = draft,
+      planned_by = ${staff?.name ?? null}, plan_is_old = 0
       WHERE collection = ${name} AND id = ${id}`,
+    ...(yield* Files).use(planOwner({ collection: name, id }), filesOfDraft(entry.draft)),
     job,
   ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
 });
 
 /** Leaves it a draft after all. The job finds that nothing is planned any more. */
 export const unschedule = Effect.fn("data.unschedule")(function* (name: EntryName) {
-  const { sql } = yield* Database;
+  const { sql, batch } = yield* Database;
   yield* findEntry(name);
-  yield* sql`UPDATE pakshi_entries SET publish_at = NULL, publish_languages = NULL
-    WHERE collection = ${name.collection} AND id = ${name.id}`;
+  yield* batch([
+    sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)}
+      WHERE collection = ${name.collection} AND id = ${name.id}`,
+    ...(yield* Files).use(planOwner(name), []),
+  ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
 });
 
 /** What stops it now would stop it again, so it stays a draft, and staff see the reason. */
@@ -63,20 +79,24 @@ export const publishDue = Effect.fnUntraced(function* ({
   id,
   at,
 }: typeof publishJob.payloadSchema.Type) {
-  const { sql } = yield* Database;
+  const { sql, batch } = yield* Database;
+  const files = yield* Files;
   const name = { collection, id };
   const entry = yield* findEntry(name).pipe(Effect.catchTag("Refusal", () => Effect.undefined));
   // It was deleted, published or planned for another time. This job can also arrive twice.
   if (entry?.publish_at !== at) return;
   const { revision, publish_languages: languages } = entry;
-  yield* publish({ ...name, revision, languages: languages ?? [] }).pipe(
+  yield* publish({ ...name, revision, languages: languages ?? [], isPlanned: true }).pipe(
     Effect.catchTag("Refusal", (refusal) =>
       refusal.code === "condition"
         ? // Somebody saved the draft at this very moment. The queue brings the job again.
           Effect.die(refusal)
-        : sql`UPDATE pakshi_entries SET publish_at = NULL, publish_languages = NULL,
-            publish_problem = ${JSON.stringify(saidTo(refusal))}
-            WHERE collection = ${collection} AND id = ${id} AND publish_at = ${at}`,
+        : batch([
+            sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},
+              publish_problem = ${JSON.stringify(saidTo(refusal))}
+              WHERE collection = ${collection} AND id = ${id} AND publish_at = ${at}`,
+            ...files.use(planOwner(name), []),
+          ]).pipe(Effect.catchTag("RuleBroken", Effect.die)),
     ),
   );
 });

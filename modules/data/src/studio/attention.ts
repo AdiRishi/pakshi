@@ -127,6 +127,7 @@ interface Changed {
   readonly publish_at: number | null;
   readonly publish_languages: string | null;
   readonly publish_problem: string | null;
+  readonly planned_by: string | null;
   readonly review: string | null;
   readonly updated_at: number;
   readonly updated_by: string | null;
@@ -142,7 +143,7 @@ const entries = Effect.gen(function* () {
     [...collections.values()].filter(isForContent).map(({ name }) => name),
   );
   const columns = sql.literal(
-    "collection, id, publish_at, publish_languages, publish_problem, review, updated_at, updated_by",
+    "collection, id, publish_at, publish_languages, publish_problem, planned_by, review, updated_at, updated_by",
   );
   // The plus keeps SQLite from reading a whole collection. It then follows the index of the order.
   const theirs = sql`deleted_at IS NULL AND +collection IN (SELECT value FROM json_each(${known}))`;
@@ -183,6 +184,17 @@ const entries = Effect.gen(function* () {
       if (!review) return [];
       const { kind, at, by } = review;
       const isAsking = kind === "asked";
+      if (isAsking && by.id === staff?.id)
+        return [
+          {
+            ...about(entry),
+            needs: permissionOn(entry.collection, "edit"),
+            section: "asked",
+            detail: forStaff.said("review.waits"),
+            at,
+            by: null,
+          },
+        ];
       return [
         {
           ...about(entry),
@@ -213,7 +225,7 @@ const entries = Effect.gen(function* () {
         }),
       }),
       at: entry.publish_at,
-      by: entry.updated_by,
+      by: entry.planned_by,
     })),
     ...changed.map((entry): Noticed => ({
       ...about(entry),

@@ -1,4 +1,5 @@
-import { Call, Database, staffRefusal } from "@repo/module/runtime";
+import { permissionOn } from "@repo/definition";
+import { Call, Database, mayDo, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -61,12 +62,21 @@ export const askForReview = Effect.fn("data.askForReview")(function* (input: ToP
 const nobodyAsks = ({ collection }: EntryName) =>
   staffRefusal("condition", forStaff.said("review.over"), { collection });
 
+/** For whoever asked, and for those who could answer. */
 export const withdrawReview = Effect.fn("data.withdrawReview")(function* (entry: EntryName) {
   const { sql } = yield* Database;
+  const { staff } = yield* Call;
+  const isOpen = sql`collection = ${entry.collection} AND id = ${entry.id}
+    AND ${sql.literal(isAsked)}`;
+  const mayAnswer = Number(mayDo(staff, permissionOn(entry.collection, "publish")));
   const [found] = yield* sql`UPDATE pakshi_entries SET review = NULL
-    WHERE collection = ${entry.collection} AND id = ${entry.id} AND ${sql.literal(isAsked)}
+    WHERE ${isOpen} AND (${mayAnswer} OR review ->> '$.by.id' = ${staff?.id ?? null})
     RETURNING id`;
-  if (!found) return yield* nobodyAsks(entry);
+  if (found) return;
+  const [others] = yield* sql`SELECT id FROM pakshi_entries WHERE ${isOpen}`;
+  return yield* others
+    ? staffRefusal("not_allowed", forStaff.said("review.others"), { collection: entry.collection })
+    : nobodyAsks(entry);
 });
 
 const longest = 1000;

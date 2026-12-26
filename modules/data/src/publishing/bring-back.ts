@@ -11,7 +11,7 @@ export const bringBackEntry = Effect.fn("data.bringBackEntry")(function* (entry:
   const { name } = yield* findContent(entry.collection);
   const now = yield* Clock.currentTimeMillis;
   const [found] = yield* sql`UPDATE pakshi_entries SET deleted_at = NULL, live = '{}',
-      changed = '[]', rewritten = '[]', publish_languages = NULL, revision = ${crypto.randomUUID()},
+      changed = '[]', rewritten = '[]', revision = ${crypto.randomUUID()},
       updated_at = ${now}
     WHERE collection = ${name} AND id = ${entry.id} AND deleted_at IS NOT NULL RETURNING id`;
   if (!found)

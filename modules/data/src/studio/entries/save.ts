@@ -99,12 +99,15 @@ export const freeAddressOfEntry = Effect.fnUntraced(function* (
 export const versionsOfEntry = Effect.fnUntraced(function* (input: EntryName) {
   yield* findForContent(input.collection);
   const versions = yield* listVersions(input);
-  return versions.map(({ number, title, languages, made_at, made_by, published_at }) => ({
-    number,
-    title,
-    languages,
-    at: made_at,
-    by: made_by,
-    isPublished: published_at !== null,
-  }));
+  return versions.map(
+    ({ number, title, languages, made_at, made_by, published_at, was_planned }) => ({
+      number,
+      title,
+      languages,
+      at: made_at,
+      by: made_by,
+      isPublished: published_at !== null,
+      wasPlanned: was_planned,
+    }),
+  );
 });

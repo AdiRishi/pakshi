@@ -22,6 +22,8 @@ const readRow = Schema.decodeUnknownSync(
     publish_at: Schema.NullOr(Schema.Int),
     publish_languages: Schema.NullOr(Languages),
     publish_problem: Schema.NullOr(PublishProblem),
+    planned_by: Schema.NullOr(Schema.String),
+    plan_is_old: Schema.BooleanFromBit,
     review: Schema.NullOr(Schema.fromJsonString(Review)),
     updated_at: Schema.Int,
     updated_by: Schema.NullOr(Schema.String),
@@ -42,6 +44,8 @@ export function stateColumns(collection: Collection, alias: string) {
     "publish_at",
     "publish_languages",
     "publish_problem",
+    "planned_by",
+    "plan_is_old",
     "review",
   ];
   return `${[...own, "updated_at", "updated_by"].map((column) => `${alias}.${column}`).join(", ")},
@@ -52,7 +56,7 @@ export function stateColumns(collection: Collection, alias: string) {
 /** Turns a row with those columns into what staff see. */
 export const stateIn = Effect.fnUntraced(function* (collection: Collection, row: SavedRow) {
   const { address } = yield* Site;
-  const { release } = yield* Call;
+  const { staff, release } = yield* Call;
   const { languages } = release.definition;
   const { live, changed, rewritten, publish_at, publish_languages, ...rest } = readRow(row);
   const published = languages.flatMap((language) => {
@@ -72,8 +76,22 @@ export const stateIn = Effect.fnUntraced(function* (collection: Collection, row:
       rewritten.includes(language) ? [language] : [],
     ),
     scheduled:
-      publish_at === null ? null : { at: publish_at, languages: publish_languages ?? languages },
-    review: rest.review && { ...rest.review, by: rest.review.by.name },
+      publish_at === null
+        ? null
+        : {
+            at: publish_at,
+            languages: publish_languages ?? languages,
+            by: rest.planned_by,
+            isOld: rest.plan_is_old,
+          },
+    review:
+      rest.review?.kind === "asked"
+        ? {
+            ...rest.review,
+            by: rest.review.by.name,
+            isYours: rest.review.by.id === staff?.id,
+          }
+        : rest.review && { ...rest.review, by: rest.review.by.name },
     problem: rest.publish_problem && write(rest.publish_problem, yield* staffReader),
     updatedAt: rest.updated_at,
     updatedBy: rest.updated_by,

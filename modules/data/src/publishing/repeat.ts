@@ -172,6 +172,7 @@ export const repeat = Effect.fn("data.repeat")(function* (input: StaffInput<"con
       languages: online,
       revision,
       entry: { draft, live: {} },
+      out: draft,
       values,
       isNew: true,
     })),

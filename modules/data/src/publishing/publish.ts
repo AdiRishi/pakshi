@@ -1,6 +1,6 @@
 import { isTranslated } from "@repo/definition";
 import type { Stored } from "@repo/fields";
-import type { Files } from "@repo/files";
+import { Files } from "@repo/files";
 import { Call, Database, type Events, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -14,6 +14,7 @@ import { PublishedChanges } from "../published-changes.ts";
 import { Seo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
+import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { savingRules } from "../writing/rules.ts";
@@ -28,6 +29,8 @@ import {
   orSavedBefore,
   readEntries,
   unchanged,
+  planOwner,
+  type Draft,
   type Entry,
   type EntryName,
 } from "./draft.ts";
@@ -46,13 +49,17 @@ export interface ToPublish extends EntryName {
    * hear about it, because it is no news.
    */
   readonly imported?: { readonly publishedAt: number | null };
+  /** Its time has come, so what somebody planned goes out and not the draft of today. */
+  readonly isPlanned?: boolean;
 }
 
 export const writeSeo = Schema.encodeSync(Schema.fromJsonString(Seo));
 
 /** An entry that has everything that it needs to be published. */
 export interface Ready extends ToPublish {
-  readonly entry: Pick<Entry, "draft" | "live">;
+  readonly entry: Pick<Entry, "draft" | "live"> & Partial<Pick<Entry, "planned" | "planned_by">>;
+  /** What visitors get. */
+  readonly out: Draft;
   readonly values: ReadonlyMap<string, Stored>;
   /** The same batch makes the entry. */
   readonly isNew?: boolean;
@@ -76,8 +83,9 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
     Effect.fnUntraced(function* (input) {
       const entry = entries.get(input.id) ?? (yield* noEntry(collection.name));
       const languages = yield* languagesWith(collection, input.languages);
-      const values = yield* finished(collection, entry.draft, languages);
-      const ready: Ready = { revision: entry.revision, ...input, languages, entry, values };
+      const out = (input.isPlanned && entry.planned) || entry.draft;
+      const values = yield* finished(collection, out, languages);
+      const ready: Ready = { revision: entry.revision, ...input, languages, entry, out, values };
       return ready;
     }),
     { concurrency: queriesAtOnce },
@@ -203,7 +211,7 @@ const publishValues = Effect.fnUntraced(function* (
 /** What changes for one entry. */
 const showEntry = Effect.fnUntraced(function* (
   collection: Collection,
-  { id, imported, isNew = false, entry, values: finishedValues }: Ready,
+  { id, imported, isPlanned = false, isNew = false, entry, out, values: finishedValues }: Ready,
   addresses: readonly Address[],
   now: number,
 ): Effect.fn.Return<
@@ -212,9 +220,9 @@ const showEntry = Effect.fnUntraced(function* (
   Call | Collections | Database | Events | Files
 > {
   const { sql } = yield* Database;
+  const files = yield* Files;
   const { name } = collection;
   const table = identifier(collection.table);
-  const { draft } = entry;
   const run = (text: string, bound: readonly (string | number | null)[] = []) =>
     sql.unsafe<object>(text, bound);
 
@@ -225,11 +233,14 @@ const showEntry = Effect.fnUntraced(function* (
     ]),
   );
   const languages = [...values.keys()];
-  const { live, changed, rewritten } = yield* compareWithLive(draft, entry, languages);
+  const { live, changed, rewritten } = yield* compareWithLive(entry.draft, entry, {
+    draft: out,
+    languages,
+  });
 
   const rows = [...values].map(([language, stored]) => {
     const { columns, more } = divide(collection.fields.values(), stored);
-    const seo = writeSeo(draft.seo[language] ?? {});
+    const seo = writeSeo(out.seo[language] ?? {});
     return { language, columns, more: more ?? "{}", seo };
   });
   const shown = rows.map(({ language, columns, more, seo }) => {
@@ -255,11 +266,17 @@ const showEntry = Effect.fnUntraced(function* (
     ...(isNew ? [] : shareValues(collection, values)).map(({ text, bound }) =>
       run(text, [...bound, id, JSON.stringify(languages)]),
     ),
-    ...(yield* keepVersion(collection, id, draft, { at: now, publishedIn: languages })),
-    sql`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, publish_at = NULL,
-      publish_languages = NULL, publish_problem = NULL, review = NULL, live = ${live}, changed = ${changed},
-      rewritten = ${rewritten}
+    ...(yield* keepVersion(collection, id, out, {
+      at: now,
+      publishedIn: languages,
+      ...(isPlanned && { plannedBy: entry.planned_by ?? null }),
+    })),
+    // Somebody can have asked for a review of what they changed after the plan.
+    sql`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, ${sql.literal(withoutPlan)},
+      publish_problem = NULL, review = ${isPlanned ? sql.literal("review") : null}, live = ${live},
+      changed = ${changed}, rewritten = ${rewritten}
       WHERE collection = ${name} AND id = ${id}`,
+    ...(entry.planned ? files.use(planOwner({ collection: name, id }), []) : []),
     ...(imported ? [] : yield* tellSite(collection, id, rows, { now, isNew })),
   ];
 });

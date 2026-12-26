@@ -38,7 +38,16 @@ export const EntryState = Schema.Struct({
    * what all languages share, and that goes out with any of them.
    */
   rewritten: Schema.Array(Schema.String),
-  scheduled: Schema.NullOr(Schema.Struct({ at: Time, languages: Schema.Array(Schema.String) })),
+  scheduled: Schema.NullOr(
+    Schema.Struct({
+      at: Time,
+      languages: Schema.Array(Schema.String),
+      /** Who planned it. */
+      by: Schema.NullOr(Schema.String),
+      /** Whether the draft has changed since. Those changes don't go online then. */
+      isOld: Schema.Boolean,
+    }),
+  ),
   /**
    * `asked`: somebody who may not publish it asks for that. `sent_back`: whoever may has said why
    * not yet. It ends when the entry goes online or is planned.
@@ -49,6 +58,8 @@ export const EntryState = Schema.Struct({
         kind: Schema.Literal("asked"),
         /** The name of a colleague. */
         by: Schema.String,
+        /** Whether this person asked, and can take it back. */
+        isYours: Schema.Boolean,
         at: Time,
         languages: Schema.Array(Schema.String),
       }),
@@ -189,8 +200,8 @@ export const contentCalls = [
     thing: "entry",
   }),
   /**
-   * Publishes the draft as it is at that time. It must be finished now. Scheduling again replaces
-   * the time.
+   * Publishes the draft of now at that time, without what somebody changes until then. It must be
+   * finished now. Scheduling again replaces the time and the text.
    */
   call("content.schedule", {
     input: { ...entry, languages: Schema.Array(Schema.String), at: Time, revision },
@@ -214,6 +225,7 @@ export const contentCalls = [
     staff: editing,
     thing: "entry",
   }),
+  /** Only for whoever asked, and for those who may publish. */
   call("content.withdraw_review", {
     input: entry,
     output: EntryState,
@@ -268,6 +280,8 @@ export const contentCalls = [
         by: Schema.NullOr(Schema.String),
         /** `false` for a draft that visitors never saw. */
         isPublished: Schema.Boolean,
+        /** Whether it went online by itself. `by` is then who planned it. */
+        wasPlanned: Schema.Boolean,
       }),
     ),
     staff: reading,

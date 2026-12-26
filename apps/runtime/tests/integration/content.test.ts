@@ -116,6 +116,10 @@ it("lets a writer ask for a review, and tells them why it came back", async () =
     by: "Ravi",
   });
   expect(await waitingFor(ravi)).toEqual([]);
+  const asked = await ravi.call("attention.list", {});
+  expect(asked.filter(({ section }) => section === "asked")).toMatchObject([
+    { title: "Storm", detail: "It waits for somebody who may publish it." },
+  ]);
   const { items } = await olga.call("content.list", { ...articles, show: "review" });
   expect(items).toMatchObject([{ id: "storm", review: { kind: "asked", languages: ["en"] } }]);
 
@@ -135,6 +139,28 @@ it("lets a writer ask for a review, and tells them why it came back", async () =
   const online = await olga.call("content.publish", { ...entry, languages: ["en"], revision });
   expect(online).toMatchObject({ review: null, published: [{ language: "en" }] });
   expect(await waitingFor(ravi)).toEqual([]);
+});
+
+it("lets only whoever asked for a review, or may publish, take that back", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const ravi = await openAsColleague(olga, "Ravi", "writer");
+  const wendy = await openAsColleague(olga, "Wendy", "writer");
+  const entry = { collection: "articles", id: "storm" };
+  const { revision } = await write(ravi, "Storm", entry.id);
+  const ask = () => ravi.call("content.ask_review", { ...entry, languages: ["en"], revision });
+
+  await ask();
+  await expect(wendy.call("content.withdraw_review", entry)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  expect((await wendy.call("content.open", entry)).state?.review).toMatchObject({
+    by: "Ravi",
+    isYours: false,
+  });
+  expect(await ravi.call("content.withdraw_review", entry)).toMatchObject({ review: null });
+  await ask();
+  expect(await olga.call("content.withdraw_review", entry)).toMatchObject({ review: null });
 });
 
 it("lays what went online beside what somebody has written since", async () => {
@@ -292,7 +318,13 @@ it("tells staff what goes live next, and why something didn't", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner("Olga");
   const entry = { collection: "articles", id: "storm" };
-  const { revision } = await write(olga, "Storm", "storm");
+  const { revision } = await olga.call("content.save_draft", {
+    ...entry,
+    language: "en",
+    values: { title: "Storm", slug: "weather" },
+    seo: null,
+    revision: null,
+  });
   const at = Date.now() + 3_600_000;
   await olga.call("content.schedule", { ...entry, languages: ["en"], at, revision });
   const next = await olga.call("attention.list", {});
@@ -300,28 +332,62 @@ it("tells staff what goes live next, and why something didn't", async () => {
     { title: "Storm", at, by: "Olga", opens: { place: "entry", ...entry } },
   ]);
 
-  // She takes the title away again before it's time.
-  const { state } = await olga.call("content.open", entry);
-  await olga.call("content.save_draft", {
-    ...entry,
-    language: "en",
-    values: { title: null },
-    seo: null,
-    revision: state?.revision ?? "",
-  });
+  // Another article gets the same address before it's time.
+  const other = { collection: "articles", id: "weather" };
+  const weather = await write(olga, "Weather", other.id);
+  await olga.call("content.publish", { ...other, languages: ["en"], revision: weather.revision });
   await advanceTo(at + 60_000);
   const after = await olga.call("attention.list", {});
   expect(after.filter(({ section }) => section === "next")).toEqual([]);
   expect(after.filter(({ section }) => section === "problem")).toMatchObject([
-    { detail: "This couldn't go online. Title (English): Please fill this in." },
+    {
+      detail:
+        'This couldn\'t go online. "Weather" has the address "weather", or had it before. Choose another one, or free it there.',
+    },
   ]);
   // The same colleague with Studio in French. Nobody knew that when the job failed.
   const french = createStaffClient({ send: olga.send, language: () => "fr" });
   expect(await french.call("attention.list", {})).toContainEqual(
     expect.objectContaining({
-      detail: "La mise en ligne n'a pas marché. Title (anglais) : Remplissez ce champ.",
+      detail: expect.stringMatching(/^La mise en ligne n'a pas marché\. « Weather » a l'adresse/u),
     }),
   );
+});
+
+it("puts online what somebody planned, and not what a writer changed since", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const wes = await openAsColleague(olga, "Wes", "writer");
+  const entry = { collection: "articles", id: "storm" };
+  const { revision } = await write(olga, "Storm on Friday", entry.id);
+  const at = Date.now() + 3_600_000;
+  const plan = { ...entry, languages: ["en"], at };
+  const planned = await olga.call("content.schedule", { ...plan, revision });
+  expect(planned.scheduled).toMatchObject({ by: "Olga", isOld: false });
+
+  const change = async (title: string, before: string) =>
+    wes.call("content.save_draft", {
+      ...entry,
+      language: "en",
+      values: { title },
+      seo: null,
+      revision: before,
+    });
+  const changed = await change("The school is closed for good", planned.revision);
+  expect(changed.scheduled).toMatchObject({ at, isOld: true });
+  await wes.call("content.ask_review", { ...entry, languages: ["en"], revision: changed.revision });
+  await advanceTo(at + 60_000);
+
+  const { state, languages } = await olga.call("content.open", entry);
+  expect(state).toMatchObject({
+    scheduled: null,
+    published: [{ language: "en" }],
+    changed: ["en"],
+    review: { kind: "asked", by: "Wes" },
+  });
+  expect(languages[0]?.values).toMatchObject({ title: "The school is closed for good" });
+  const [version] = await olga.call("content.versions", entry);
+  expect(version).toMatchObject({ title: "Storm on Friday", by: "Olga", wasPlanned: true });
 });
 
 it("says which singles a site still needs, in each of its languages", async () => {
