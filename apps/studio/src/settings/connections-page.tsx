@@ -19,6 +19,7 @@ import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite } from "../shell/site.ts";
 import { useBackToSettings } from "./back.tsx";
 import { emailsQuery, emailStandingQuery } from "./emails/data.ts";
+import { LettersConnection } from "./letters/connection.tsx";
 import { words } from "./words.ts";
 
 type Provider = Answer<"money.providers">[number];
@@ -33,6 +34,7 @@ export function ConnectionsPage() {
       <div className="grid max-w-2xl gap-10">
         {payments && <Payments />}
         <Emails />
+        <LettersConnection />
         <Section title={text.failed} description={text.failedWhy}>
           <Loaded from={attention}>
             {(items) =>

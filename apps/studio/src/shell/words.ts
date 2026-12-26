@@ -14,6 +14,7 @@ export const words = inLanguages({
       menus: "Menus",
       oldAddresses: "Old addresses",
       people: "People",
+      letters: "Letters",
       payments: "Payments",
       settings: "Settings",
     },
@@ -36,6 +37,7 @@ export const words = inLanguages({
     begin: "Begin",
     beginnings: {
       person: "New person",
+      letter: "New letter",
       newIn: (list: string) => `New in ${list}`,
       product: "New product",
       category: "New category",
@@ -65,6 +67,7 @@ export const words = inLanguages({
       menus: "Menus",
       oldAddresses: "Anciennes adresses",
       people: "Personnes",
+      letters: "Lettres",
       payments: "Paiements",
       settings: "Réglages",
     },
@@ -87,6 +90,7 @@ export const words = inLanguages({
     begin: "Commencer",
     beginnings: {
       person: "Nouvelle personne",
+      letter: "Nouvelle lettre",
       newIn: (list) => `Nouveau dans ${list}`,
       product: "Nouvel article",
       category: "Nouvelle catégorie",

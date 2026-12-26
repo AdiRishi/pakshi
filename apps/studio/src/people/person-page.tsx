@@ -22,6 +22,7 @@ import { Anchor } from "../components/anchor.tsx";
 import { Show } from "../fields/show.tsx";
 import { isBlank } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
+import { LettersOf } from "../letters/of-person.tsx";
 import { wayOf } from "../lists/way.ts";
 import { MoneyAbout } from "../money/about.tsx";
 import { Notes } from "../notes/notes.tsx";
@@ -222,6 +223,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
           ))}
         <Notes about={{ kind: "person", collection: null, id }} />
         <GroupsOf person={person} />
+        {email && <LettersOf person={{ id, name }} />}
         {canEdit && (
           <Section title={text.details}>
             <Form form={form}>

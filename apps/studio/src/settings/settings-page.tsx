@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 
 import { attentionQuery } from "../home/attention.ts";
 import { useWords } from "../i18n/words.ts";
+import { setupQuery } from "../letters/data.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { toneOfEmails } from "./connections-page.tsx";
@@ -13,6 +14,8 @@ import { usePriceText } from "./delivery/use-price-text.ts";
 import { emailStandingQuery } from "./emails/data.ts";
 import { issuersQuery } from "./invoices/data.ts";
 import { useMissing } from "./languages-page.tsx";
+import { tonesOfLetters } from "./letters/connection.tsx";
+import { words as letterWords } from "./letters/words.ts";
 import { useSettingsPages } from "./pages.ts";
 import { taxPlacesQuery } from "./tax/data.ts";
 import { useRateText } from "./tax/rate-text.ts";
@@ -39,6 +42,7 @@ export function SettingsPage() {
     delivery: useDelivery(has("delivery")),
     tax: useTax(has("tax")),
     emails: team.emails,
+    letters: useLetters(has("letters")),
     team: team.people,
     roles: useRoles(has("roles")),
     website: useWebsite(),
@@ -169,6 +173,20 @@ function useTeam(enabled: boolean): Record<"people" | "emails", Line> {
     emails: reached.length
       ? { detail: getEmails(few(reached), reached.length) }
       : { end: <Mark tone="waiting">{nobodyGets}</Mark> },
+  };
+}
+
+function useLetters(enabled: boolean): Line {
+  const text = useWords(letterWords);
+  const { data } = useQuery({ ...setupQuery, enabled });
+  if (!data) return {};
+  const { service, address } = data;
+  return {
+    detail: address.split("\n").join(", "),
+    end:
+      service.state === "ready" ? undefined : (
+        <Mark tone={tonesOfLetters[service.state]}>{text.states[service.state]}</Mark>
+      ),
   };
 }
 
