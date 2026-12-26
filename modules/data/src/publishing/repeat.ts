@@ -58,7 +58,7 @@ export const describeRepeat = Effect.fnUntraced(function* (entry: EntryName) {
   const { online, revision, draft, copied } = yield* findOriginal(collection, entry);
   const { languages } = (yield* Call).release.definition;
   const allOf = (one: Draft) =>
-    languages.map((language) => valuesIn(collection, one, language, languages[0]));
+    languages.map((language) => valuesIn(collection, one, language, languages));
   return {
     revision,
     online,
@@ -68,7 +68,7 @@ export const describeRepeat = Effect.fnUntraced(function* (entry: EntryName) {
     leavesOut: canonical(allOf(draft)) !== canonical(allOf(copied)),
     dates: decode(
       datesIn(fieldsOf(collection.definition)),
-      valuesIn(collection, copied, languages[0], languages[0]),
+      valuesIn(collection, copied, languages[0], languages),
       { withPrivate: false, whole: false, fileOf: () => undefined },
     ),
   };
@@ -110,7 +110,7 @@ export const repeat = Effect.fn("data.repeat")(function* (input: StaffInput<"con
     ),
   );
   const startKey = keys.get(input.start) ?? "";
-  const start = valuesIn(collection, copied, known[0], known[0])[startKey] ?? null;
+  const start = valuesIn(collection, copied, known[0], known)[startKey] ?? null;
   if (start === null)
     return yield* new Refusal({
       code: "invalid",

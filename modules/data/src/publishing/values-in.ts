@@ -1,36 +1,123 @@
-import { fieldIn, isTranslated } from "@repo/definition";
-import { keyOf, type Stored, storedOr, type StoredValue, withoutDropped } from "@repo/fields";
+import {
+  divideWords,
+  fieldIn,
+  type Fields,
+  hasOwnWords,
+  type InLanguages,
+  isTranslated,
+  keyOfWords,
+  type SiteDefinition,
+  valueIn,
+  withLeftOut,
+  wordsKeyOf,
+  wordsOfThose,
+} from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
+import {
+  itemsIn,
+  keyOf,
+  type Stored,
+  storedOr,
+  type StoredValue,
+  withoutDropped,
+} from "@repo/fields";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
+import type { Row } from "../contract/index.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
 import type { Draft } from "./draft.ts";
 
+/** Values while they are put together. */
+interface Making {
+  [key: string]: StoredValue;
+}
+type Languages = SiteDefinition["languages"];
+
+const inLanguage = (
+  { shared, languages: written }: Draft,
+  language: string,
+  languages: Languages,
+): InLanguages<StoredValue> => ({
+  shared,
+  own: written[language] ?? {},
+  all: languages.map((one) => written[one] ?? {}),
+  isFirst: language === languages[0],
+});
+
 /**
  * The values of an entry in one language. A field that became translated has its old value in the
- * first language, and one that no longer is keeps the text of the first language.
+ * first language, and one that no longer is keeps the text of the first language that has one.
  */
 export function valuesIn(
   { definition }: Collection,
-  { shared, languages }: Draft,
+  draft: Draft,
   language: string,
-  first: string,
+  languages: Languages,
 ): Stored {
-  const values = Object.entries(fieldsOf(definition)).map(
-    ([name, field]): [string, StoredValue] => {
-      const key = keyOf(name, field);
-      const own = languages[isTranslated(field) ? language : first] ?? {};
-      // A value that staff cleared is there, as `null`. Only one that nobody wrote isn't.
-      const known = isTranslated(field)
-        ? key in own || language !== first
-          ? own
-          : shared
-        : key in shared
-          ? shared
-          : own;
-      return [key, known[key] ?? storedOr(name, fieldIn(field, language), {})];
-    },
-  );
+  const kept = inLanguage(draft, language, languages);
+  const values = Object.entries(fieldsOf(definition)).map(([name, field]) => {
+    const key = keyOf(name, field);
+    // A value that staff cleared is there, as `null`. Only one that nobody wrote isn't.
+    return [key, valueIn(field, key, kept, keyOf) ?? storedOr(name, fieldIn(field, language), {})];
+  });
   return Object.fromEntries(values);
 }
+
+/**
+ * What each part of a draft holds under the keys of its fields, with the language that wrote it: the
+ * words of a language in a shared list are items like any other.
+ */
+export const partsOf = ({ shared, languages }: Draft): readonly (readonly [string, Stored])[] => [
+  ["", shared],
+  ...Object.entries(languages).map(([language, values]) => {
+    const own = Object.entries(values).map(([key, value]) => [keyOfWords(key) ?? key, value]);
+    return [language, Object.fromEntries(own)] as const;
+  }),
+];
+
+/** A draft without the words of items that are gone. */
+export function withoutGone({ definition }: Collection, draft: Draft): Draft {
+  const parted = Object.entries(fieldsOf(definition)).filter(([, field]) => hasOwnWords(field));
+  if (!parted.length) return draft;
+  const languages = Object.entries(draft.languages).map(([language, values]) => {
+    const kept: Making = { ...values };
+    for (const [name, field] of parted) {
+      const key = keyOf(name, field);
+      const [shared, own] = [draft.shared[key], kept[wordsKeyOf(key)]];
+      if (shared === undefined || own === undefined) continue;
+      const left = wordsOfThose(field, shared, own, keyOf);
+      if (left.length) kept[wordsKeyOf(key)] = left;
+      else delete kept[wordsKeyOf(key)];
+    }
+    return [language, kept];
+  });
+  return { ...draft, languages: Object.fromEntries(languages) };
+}
+
+const readRows = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
+
+/**
+ * The same values with an ID for each item that has none, of the one that stands in its place. A test
+ * and an import write the sections of a page once for each language, in the same order.
+ */
+export const withKnownIds = (fields: Fields, given: Row, was: Stored): Row =>
+  Object.fromEntries(
+    Object.entries(given).map(([name, value]) => {
+      const field = Object.hasOwn(fields, name) ? fields[name] : undefined;
+      const rows = Option.getOrUndefined(readRows(value));
+      if (!field || !rows || !hasOwnWords(field)) return [name, value];
+      const known = itemsIn(field, was[keyOf(name, field)] ?? null);
+      return [
+        name,
+        rows.map((row, index) => {
+          const item = known.find(({ id }) => id === row["id"]) ?? known[index];
+          if (!item || (item.values["type"] ?? null) !== (row["type"] ?? null)) return row;
+          return { id: item.id, ...withKnownIds(item.fields, row, item.values) };
+        }),
+      ];
+    }),
+  );
 
 /**
  * Adds what staff changed in one language. A value has one place: when its field gets languages or
@@ -38,34 +125,64 @@ export function valuesIn(
  */
 export function withChanges(
   { definition }: Collection,
-  { shared, languages, seo }: Draft,
+  draft: Draft,
   changed: Stored,
-  { language, first }: { readonly language: string; readonly first: string },
+  { language, languages }: { readonly language: string; readonly languages: Languages },
 ): Draft {
-  const translated = new Set(
-    Object.entries(fieldsOf(definition)).flatMap(([name, field]) =>
-      isTranslated(field) ? [keyOf(name, field)] : [],
-    ),
+  const shared: Making = {
+    ...withoutDropped(fieldsOf(definition), draft.shared),
+  };
+  const written = new Map(
+    [...new Set([...languages, ...Object.keys(draft.languages)])].map((one) => [
+      one,
+      { ...draft.languages[one] },
+    ]),
   );
-  const pick = (stored: Stored, keep: (key: string) => boolean): Stored =>
-    Object.fromEntries(Object.entries(stored).filter(([key]) => keep(key)));
-  const isShared = (key: string) => key in changed && !translated.has(key);
-  const isMoved = (key: string) => key in changed && translated.has(key) && language === first;
-  const others = Object.entries(languages).map(([one, stored]) => [
-    one,
-    pick(stored, (key) => !isShared(key)),
-  ]);
-  const own = languages[language] ?? {};
-  const kept = withoutDropped(fieldsOf(definition), shared);
+  const own = written.get(language) ?? {};
+  written.set(language, own);
+
+  for (const [name, field] of Object.entries(fieldsOf(definition))) {
+    const key = keyOf(name, field);
+    const value = changed[key];
+    if (value === undefined) continue;
+    const wordsKey = wordsKeyOf(key);
+    const readIn = (one: string) => valueIn(field, key, inLanguage(draft, one, languages), keyOf);
+    const others = [...written].filter(([one]) => one !== language);
+
+    if (isTranslated(field)) {
+      // Each language gets a list of its own out of the one that they shared.
+      if ([...written.values()].some((one) => wordsKey in one)) {
+        for (const [one, values] of others) {
+          const read = readIn(one);
+          if (read !== undefined) values[key] = read;
+        }
+        for (const values of written.values()) delete values[wordsKey];
+        delete shared[key];
+      }
+      own[key] = value;
+      if (language === languages[0]) delete shared[key];
+      continue;
+    }
+
+    // The words of an item that somebody takes out stay until the entry is published.
+    const partsIn = (values: Stored, one: StoredValue) =>
+      divideWords(field, one, keyOf, values[wordsKey]);
+    const keepWords = (
+      values: Record<string, StoredValue>,
+      words: StoredValue & readonly Json[],
+    ) => {
+      delete values[key];
+      delete values[wordsKey];
+      if (words.length) values[wordsKey] = words;
+    };
+    for (const [one, values] of others) keepWords(values, partsIn(values, readIn(one) ?? null).own);
+    const parts = partsIn(own, withLeftOut(field, value, readIn(language), keyOf));
+    shared[key] = parts.shared;
+    keepWords(own, parts.own);
+  }
   return {
-    shared: { ...pick(kept, (key) => !isMoved(key)), ...pick(changed, isShared) },
-    languages: {
-      ...Object.fromEntries(others),
-      [language]: {
-        ...pick(own, (key) => !isShared(key)),
-        ...pick(changed, (key) => translated.has(key)),
-      },
-    },
-    seo,
+    shared,
+    languages: Object.fromEntries([...written].filter(([, values]) => Object.keys(values).length)),
+    seo: draft.seo,
   };
 }

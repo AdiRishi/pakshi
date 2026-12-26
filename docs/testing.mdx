@@ -191,6 +191,8 @@ const { id } = await press.publish(
 await press.publish("stories", { title: "Orage", body: "Il a plu." }, { id, language: "fr" });
 ```
 
+To publish sections or a list in a second language, write all its items again in the same order, with the words of that language. Each then takes the words for the item in its place. If the order is different, give each item its `id`.
+
 ## Rules that cost people time
 
 - **Test functions, not server functions with `redirect`.** Keep the rule in a plain function, as `startCourse` above. The server function calls it and redirects. Put the two into different files, because a page takes the file with the server function to the browser.

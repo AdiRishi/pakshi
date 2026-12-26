@@ -1,4 +1,4 @@
-import { isTranslated } from "@repo/definition";
+import { differsByLanguage, isTranslated } from "@repo/definition";
 import type { Stored } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, type Events, Refusal } from "@repo/module/runtime";
@@ -30,16 +30,19 @@ import {
   orSavedBefore,
   readEntries,
   unchanged,
+  writeDraft,
   type Draft,
   type Entry,
   type EntryName,
 } from "./draft.ts";
+import { changesElsewhere } from "./elsewhere.ts";
 import { addressesOfDraft, filesOfDraft, keepInLibrary, ownerOf } from "./files.ts";
 import { finished } from "./finished.ts";
 import { inTheWay } from "./in-the-way.ts";
 import { onlyIn, readOnline } from "./online.ts";
 import { stepOf } from "./step.ts";
 import { tellSite } from "./tell-site.ts";
+import { withoutGone } from "./values-in.ts";
 import { keepVersion } from "./versions.ts";
 import { whoHasIt } from "./who-has-it.ts";
 
@@ -109,9 +112,18 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
     Effect.fnUntraced(function* (input) {
       const entry = entries.get(input.id) ?? (yield* noEntry(collection.name));
       const languages = yield* languagesWith(collection, input.languages);
-      const out = (input.isPlanned && entry.planned) || entry.draft;
+      // Nobody can bring back an item once what visitors see is without it.
+      const draft = withoutGone(collection, entry.draft);
+      const out = input.isPlanned && entry.planned ? withoutGone(collection, entry.planned) : draft;
       const values = yield* finished(collection, out, languages);
-      const ready: Ready = { revision: entry.revision, ...input, languages, entry, out, values };
+      const ready: Ready = {
+        revision: entry.revision,
+        ...input,
+        languages,
+        entry: { ...entry, draft },
+        out,
+        values,
+      };
       return ready;
     }),
     { concurrency: queriesAtOnce },
@@ -242,7 +254,7 @@ const showEntry = Effect.fnUntraced(function* (
   now: number,
 ): Effect.fn.Return<
   readonly Statement<object>[],
-  SqlError,
+  SqlError | Refusal,
   Call | Collections | Database | Events | Files
 > {
   const { sql } = yield* Database;
@@ -272,6 +284,13 @@ const showEntry = Effect.fnUntraced(function* (
     ? { ...(yield* readOnline({ collection: name, id }, others)), shared: {} }
     : emptyDraft;
 
+  const inOthers = isNew
+    ? []
+    : yield* changesElsewhere(collection, { collection: name, id, draft: out, values });
+  const lacking = JSON.stringify(
+    inOthers.flatMap(({ language, left }) => (left.length ? [language] : [])),
+  );
+
   const rows = [...values].map(([language, stored]) => {
     const { columns, more } = divide(collection.fields.values(), stored);
     const seo = writeSeo(out.seo[language] ?? {});
@@ -300,6 +319,13 @@ const showEntry = Effect.fnUntraced(function* (
     ...(isNew ? [] : shareValues(collection, values)).map(({ text, bound }) =>
       run(text, [...bound, id, JSON.stringify(languages)]),
     ),
+    ...inOthers.map((one) =>
+      run(`UPDATE ${table} SET more = json_patch(more, ?) WHERE id = ? AND language = ?`, [
+        JSON.stringify(one.values),
+        id,
+        one.language,
+      ]),
+    ),
     ...(yield* keepVersion(collection, id, out, {
       at: now,
       publishedIn: languages,
@@ -307,8 +333,8 @@ const showEntry = Effect.fnUntraced(function* (
     })),
     // Somebody can have asked for a review of what they changed after the plan.
     sql`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, ${sql.literal(withoutPlan)},
-      publish_problem = NULL, review = ${isPlanned ? sql.literal("review") : null}, live = ${live},
-      changed = ${changed}, rewritten = ${rewritten},
+      draft = ${writeDraft(entry.draft)}, publish_problem = NULL, review = ${isPlanned ? sql.literal("review") : null}, live = ${live},
+      changed = ${changed}, rewritten = ${rewritten}, lacking = ${lacking},
       last_step = ${yield* stepOf(isPlanned ? "due" : "publish")}
       WHERE collection = ${name} AND id = ${id}`,
     ...(entry.planned ? files.use(ownerOf.plan({ collection: name, id }), []) : []),
@@ -325,7 +351,7 @@ const showEntry = Effect.fnUntraced(function* (
 /** Brings what all languages share to those that aren't published again now. */
 function shareValues(collection: Collection, values: ReadonlyMap<string, Stored>) {
   const [stored] = values.values();
-  const shared = [...collection.fields.values()].filter(({ field }) => !isTranslated(field));
+  const shared = [...collection.fields.values()].filter(({ field }) => !differsByLanguage(field));
   const { columns, more } = divide(shared, stored ?? {});
   const set = [
     ...columns.map(([key]) => `${identifier(key)} = ?`),

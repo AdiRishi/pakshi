@@ -28,7 +28,15 @@ const definition: SiteDefinition = {
     authors: { made: "content", fields: { name: { kind: "text" } } },
     front: {
       made: "single",
-      fields: { headline: { kind: "text", translated: true }, opens: { kind: "time" } },
+      fields: {
+        headline: { kind: "text", translated: true },
+        opens: { kind: "time" },
+        facts: {
+          kind: "list",
+          fields: { year: { kind: "number" }, what: { kind: "text", translated: true } },
+          optional: true,
+        },
+      },
     },
     supplies: {
       made: "records",
@@ -355,8 +363,8 @@ it("can run again: it corrects its own entries, and leaves those that staff have
 
 it("fills in a single in all of its languages, until staff have changed it", async () => {
   const front = {
-    fields: { headline: "Welcome", opens: "09:00" },
-    translations: { fr: { fields: { headline: "Bienvenue" } } },
+    fields: { headline: "Welcome", opens: "09:00", facts: [{ year: 1904, what: "Founded" }] },
+    translations: { fr: { fields: { headline: "Bienvenue", facts: [{ what: "Fondé" }] } } },
   };
   await writeEntry("front/texts", front);
   expect(await run("front", "front", "--publish")).toMatchObject({ published: ["texts"] });
@@ -369,7 +377,12 @@ it("fills in a single in all of its languages, until staff have changed it", asy
       include: [],
       withPrivate: false,
     });
-  expect(await read("fr")).toMatchObject({ headline: "Bienvenue", opens: "09:00" });
+  expect(await read("en")).toMatchObject({ facts: [{ year: 1904, what: "Founded" }] });
+  expect(await read("fr")).toMatchObject({
+    headline: "Bienvenue",
+    opens: "09:00",
+    facts: [{ year: 1904, what: "Fondé" }],
+  });
   expect(await run("front", "front", "--publish")).toMatchObject({ same: ["texts"] });
 
   const { state } = await staff.call("content.open", { collection: "front", id: "front" });

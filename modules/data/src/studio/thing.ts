@@ -1,4 +1,4 @@
-import { labelOf, permissionOn } from "@repo/definition";
+import { differsByLanguage, labelOf, permissionOn } from "@repo/definition";
 import { loggedFields } from "@repo/fields";
 import { Call, Database, isOneOf, type ReadThing, rowsOf, type Thing } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -97,16 +97,12 @@ const readContent = Effect.fnUntraced(function* (collection: ShownCollection, id
   const all = fieldsOf(collection.definition);
   const inEach = languages.map((language) => ({
     language,
-    values: valuesIn(collection, draft, language, first),
+    values: valuesIn(collection, draft, language, languages),
     // What all languages share is written down once.
     fields:
       language === first
         ? all
-        : Object.fromEntries(
-            Object.entries(all).filter(
-              ([, field]) => "translated" in field && field.translated === true,
-            ),
-          ),
+        : Object.fromEntries(Object.entries(all).filter(([, field]) => differsByLanguage(field))),
   }));
   const words = yield* wordsIn(
     all,

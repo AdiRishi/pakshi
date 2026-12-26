@@ -281,6 +281,23 @@ const bilingual = defineSite({
         photo: field.image(),
       },
     }),
+    pages: content({
+      path: "/$language/$slug",
+      fields: {
+        title: field.text({ translated: true }),
+        slug: field.slug({ from: "title", translated: true }),
+        sections: field.blocks({
+          types: {
+            hall: {
+              heading: field.text({ translated: true }),
+              photo: field.image(),
+              seats: field.number(),
+            },
+            film: { address: field.text({ format: "url" }) },
+          },
+        }),
+      },
+    }),
   },
 });
 
@@ -309,6 +326,15 @@ async function listForEveryone(language: Language) {
 A route is then called `src/routes/$language.news.$slug.tsx`. Check `params.language` with `z.enum(languages)` in the server function. `article.languages` says in which languages an entry is published, and `seoHead` tells search engines.
 
 A `single()` that is published in one language has its untranslated fields in every language. Its translated fields have their defaults in a language that isn't published yet. The `default` of a translated text can be one text, or one for each language. A `single()` in which nothing is translated is published in all languages at once. If it has a `path`, staff can still write a title and a description for search engines in each language.
+
+### Lists and sections in several languages
+
+Mark the words inside a list, sections or a group with `translated: true`, as `heading` above. The languages then share the sections, their order, the photos and the numbers, and each has its own headings. When staff add or move a section in one language, it is added or moved in all of them.
+
+- **A page never shows a section whose words nobody has written.** Staff add a hall in French and publish French. The English page doesn't have the hall until its English heading is there and somebody publishes English. Studio says so before they publish, marks the section, and finds the page under what is missing in English. Your code has nothing to check.
+- **A section that is online in a language stays there with its words** while somebody works in another language. If its photo changes, it changes in both.
+- **A film needs no words,** so it is on the page of every language at once.
+- **For a list that is different in each language,** set `translated: true` on the `field.list` or `field.blocks` itself. Formatted text is the same: set it on the `field.richText`, not on a field in one of its blocks.
 
 ### Show the original where there is no translation
 

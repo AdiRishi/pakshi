@@ -127,6 +127,12 @@ export const en = {
   paidFor: "Somebody still pays for it.",
   "publish.stopped": "This couldn't go online. {why}",
   "publish.languages": "In {languages}.",
+  "elsewhere.missing":
+    "“{item}” isn't on the page in {languages} yet. Its words there are missing: {fields}.",
+  "elsewhere.waits":
+    "“{item}” isn't on the page in {languages} yet. Publish that language too, and it is.",
+  "elsewhere.empty":
+    "“{field}” would have nothing to show in {languages}. Publish that language too.",
   "repeat.stopped": "Nothing was added, because {day} isn't free.",
   rowsAtMost: "A file can have {most} rows. Narrow the list with a filter, for example by date.",
   "notify.title": "{form}: {name}",

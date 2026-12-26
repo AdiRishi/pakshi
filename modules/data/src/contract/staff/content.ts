@@ -43,6 +43,8 @@ export const EntryState = Schema.Struct({
    * what all languages share, and that goes out with any of them.
    */
   rewritten: Schema.Array(Schema.String),
+  /** The published languages that leave an item out, because its words aren't published there yet. */
+  lacking: Schema.Array(Schema.String),
   scheduled: Schema.NullOr(
     Schema.Struct({
       at: Time,
@@ -305,7 +307,19 @@ export const contentCalls = [
       isShown: Schema.Boolean,
       /** One sentence for each thing, such as "Text, Fact box, Lines: Please fill this in." */
       missing: Schema.Array(Schema.String),
+      /** Where they are, such as "sections.2.title". */
+      paths: Schema.Array(Schema.String),
     }),
+    staff: reading,
+    reads: true,
+  }),
+  /**
+   * What the pages in other languages would leave out if somebody publishes the draft in these: a
+   * sentence for each item whose words aren't published there.
+   */
+  call("content.left_out", {
+    input: { ...entry, languages: Schema.Array(Schema.String) },
+    output: Schema.Array(Schema.String),
     staff: reading,
     reads: true,
   }),

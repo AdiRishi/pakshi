@@ -144,7 +144,7 @@ const namesOf = Effect.fnUntraced(function* (uses: readonly Use[]) {
   const seen = uses.map((use) => {
     const collection = collections.get(use.collection);
     return collection && mayDo(staff, permissionOn(use.collection, "read"))
-      ? { collection, values: valuesIn(collection, use.draft, first, first) }
+      ? { collection, values: valuesIn(collection, use.draft, first, release.definition.languages) }
       : undefined;
   });
   const titles = yield* titlesOfValues(

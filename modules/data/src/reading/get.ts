@@ -11,7 +11,7 @@ import { include } from "./include.ts";
 import { present } from "./present.ts";
 import { columnsOf, parseMore, type SavedRow } from "./rows.ts";
 import { chooseLanguage, scopeOf, type Condition } from "./scope.ts";
-import { unknownIn } from "./singles.ts";
+import { unknownIn, withoutWords } from "./singles.ts";
 
 /** Finds one by its ID or by something that no two share. `null` if there is none. */
 export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
@@ -122,7 +122,8 @@ const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: s
   if (row?.language === language) return row;
 
   const keys = new Set(unknownIn(collection, row !== undefined).map(({ key }) => key));
-  const more = Object.entries(parseMore(row?.more ?? "{}")).filter(([key]) => !keys.has(key));
+  const elsewhere = Object.entries(parseMore(row?.more ?? "{}")).filter(([key]) => !keys.has(key));
+  const more = withoutWords(collection, Object.fromEntries(elsewhere), language);
   return {
     published_at: yield* Clock.currentTimeMillis,
     languages: JSON.stringify([[language]]),
@@ -131,6 +132,6 @@ const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: s
     id: name,
     language,
     seo: "{}",
-    more: JSON.stringify(Object.fromEntries(more)),
+    more: JSON.stringify(more),
   } satisfies SavedRow;
 });

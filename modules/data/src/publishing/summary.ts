@@ -28,7 +28,7 @@ export const summaryOf = Effect.fnUntraced(function* (collection: Collection, dr
   const { languages } = (yield* Call).release.definition;
   const short = [...collection.fields.values()].filter(({ field }) => fitsInList(field));
   const summary = languages.map((language) => {
-    const values = valuesIn(collection, draft, language, languages[0]);
+    const values = valuesIn(collection, draft, language, languages);
     const own = short.flatMap(({ key }): [string, Json][] => {
       const value = values[key] ?? null;
       return value === null ? [] : [[key, value]];
@@ -68,7 +68,7 @@ export function draftsOf<One extends Collection>(
   const { name, table, fields } = collection;
   return {
     ...collection,
-    source: `(SELECT n.rowid AS row, n.id, ${literal(language)} AS language, n.revision, n.changed, n.rewritten, n.publish_at, n.publish_languages,
+    source: `(SELECT n.rowid AS row, n.id, ${literal(language)} AS language, n.revision, n.changed, n.rewritten, n.lacking, n.publish_at, n.publish_languages,
         n.publish_problem, n.planned_by, n.plan_is_old, n.last_step, n.review, n.live, n.created_at, n.updated_at, n.updated_by, n.deleted_at,
         (SELECT min(l.published_at) FROM ${identifier(table)} l WHERE l.id = n.id) AS published_at,
         coalesce(n.summary -> ${literal(`$."${language}"`)}, '{}') AS more, n.summary AS anywhere
