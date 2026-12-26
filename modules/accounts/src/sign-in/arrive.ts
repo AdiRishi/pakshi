@@ -1,10 +1,12 @@
 import { markOf } from "@repo/definition/wire";
+import { Call } from "@repo/module/runtime";
 import type { NewCookie } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import { endSession } from "../sessions/sessions.ts";
 import type { OfBrowser } from "./browser.ts";
 import { enter } from "./enter.ts";
+import { rememberPlaces } from "./places.ts";
 
 /**
  * Lets somebody in who has a session, once the site knows about them what it needs. `cookies` are what
@@ -20,7 +22,15 @@ export const goFurther = Effect.fnUntraced(function* (
   // The next one at this computer may be somebody else, and then nothing goes on by itself.
   const value = yield* Effect.promise(() => markOf(accountId));
   const last: NewCookie = { kept: "last", value, seconds: 400 * 86_400 };
-  return { next, cookies: [...before, last] } as const;
+  const { visitor, rememberGuest } = yield* Call;
+  // A page of the site has its own way to give the browser this ID.
+  rememberGuest();
+  const guest = visitor?.guest ?? crypto.randomUUID();
+  yield* rememberPlaces(accountId, guest);
+  const own: readonly NewCookie[] = visitor?.guest
+    ? []
+    : [{ kept: "guest", value: guest, seconds: 365 * 86_400 }];
+  return { next, cookies: [...before, last, ...own] } as const;
 });
 
 /** The same for somebody for whom Better Auth has just made a session. */

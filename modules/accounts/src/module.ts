@@ -56,6 +56,8 @@ import {
   ownPasskeys,
   sendCodeTo,
 } from "./sign-in/by-visitor.ts";
+import { lateCodeJob, sendLateCode } from "./sign-in/code.ts";
+import { findManyCodes } from "./sign-in/many-codes.ts";
 import { removePasskey } from "./sign-in/passkeys.ts";
 import { migrations } from "./tables.ts";
 import { tidy } from "./tidy.ts";
@@ -125,11 +127,16 @@ export const accountsModule = defineModule(accounts, {
   },
   backup: {
     // Otherwise a restore brings back the passkey of a lost phone that somebody had deleted.
-    without: ["accounts_sessions", "accounts_codes", "accounts_passkeys"],
+    without: ["accounts_sessions", "accounts_codes", "accounts_passkeys", "accounts_places"],
     withoutKey: ["DELETE FROM accounts_codes"],
   },
   things: { account: accountThing, sent_email: emailThing },
-  jobs: [doing(tidyJob, () => tidy), doing(dropUnusedJob, () => dropUnused)],
+  jobs: [
+    doing(tidyJob, () => tidy),
+    doing(dropUnusedJob, () => dropUnused),
+    doing(lateCodeJob, sendLateCode),
+  ],
+  attention: findManyCodes,
   prepare: prepareAccounts,
   leavesBehind,
   emails: [

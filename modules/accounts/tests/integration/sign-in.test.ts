@@ -433,7 +433,66 @@ it("doesn't let anybody fill a mailbox, or keep its owner out from one place", a
   expect(done.url.pathname).toBe("/courses");
 
   for (let place = 1; place <= 8; place++) await askFrom(`198.51.100.${place}`, 5);
-  expect(await site.emails()).toHaveLength(30);
+  // Thirty that nobody has typed, and the one that the owner has.
+  expect(await site.emails()).toHaveLength(31);
+});
+
+it("says the same to everybody when strangers ask for too many codes, and sends one only to accounts", async () => {
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-04T07:00:00Z") });
+  const site = await openSite();
+  await signIn(site, site.browser(), asha);
+  const askFor = async (email: string, address: string) => {
+    const browser = site.browser(address);
+    return browser.submit(await browser.open(signInPage), signInPage, { email });
+  };
+  for (let one = 0; one < 300; one++)
+    await askFor(`stranger${one}@far.example`, `198.51.${Math.floor(one / 50)}.1`);
+  const before = (await site.emails()).length;
+
+  const seen = async (email: string, address: string) => {
+    const { status, html } = await askFor(email, address);
+    return [status, html.replaceAll(email, "(address)").replaceAll(/nonce="[^"]+"/gu, "")];
+  };
+  const known = await seen(asha, "192.0.2.1");
+  expect(await seen("newcomer@home.example", "192.0.2.2")).toEqual(known);
+  expect(known.join()).toContain("only send one if this address has an account here already");
+  expect(known.join()).toContain("ask again in 60 minutes");
+  expect((await site.emails()).slice(before).map(({ to }) => to)).toEqual([asha]);
+
+  vi.setSystemTime(new Date("2027-01-04T08:01:00Z"));
+  await askFor("newcomer@home.example", "192.0.2.2");
+  expect((await site.emails()).at(-1)?.to).toBe("newcomer@home.example");
+});
+
+it("lets a whole school in on its first morning, because a code that is used doesn't count", async () => {
+  const site = await openSite();
+  const page = await site.browser().open(signInPage);
+  for (let pupil = 0; pupil < 120; pupil++) {
+    const browser = site.browser("203.0.113.9");
+    const email = `pupil${pupil}@school.example`;
+    const code = await browser.submit(page, signInPage, { email });
+    await browser.submit(code, codePage, { code: await site.codeFor(email) });
+    expect(visitorOf(browser).session).not.toBeNull();
+  }
+});
+
+it("still lets somebody in at home after strangers have used up the codes of their address", async () => {
+  const site = await openSite();
+  const home = "203.0.113.7";
+  await signIn(site, site.browser(home), asha);
+  const ask = async (address: string) => {
+    const browser = site.browser(address);
+    return browser.submit(await browser.open(signInPage), signInPage, { email: asha });
+  };
+  for (let place = 1; place <= 6; place++)
+    for (let time = 0; time < 5; time++) await ask(`198.51.100.${place}`);
+  const before = (await site.emails()).length;
+  expect((await ask("192.0.2.1")).html).toContain("only send another one if you have signed in");
+  expect(await site.emails()).toHaveLength(before);
+
+  const owner = site.browser(home);
+  await signIn(site, owner, asha);
+  expect(visitorOf(owner).session).not.toBeNull();
 });
 
 it("signs in with Google, in the browser that went there, and as the person who ordered before", async () => {

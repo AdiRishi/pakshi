@@ -49,6 +49,18 @@ export const fr = translation<typeof en>()({
     one: "Nous avons envoyé un e-mail à {email}. Son code est valable {count} minute.",
     other: "Nous avons envoyé un e-mail à {email}. Son code est valable {count} minutes.",
   },
+  onlyAccounts:
+    "Tant de codes sont demandés en ce moment que nous n'en envoyons un que si cette adresse a déjà un compte ici.",
+  onlyFromHere:
+    "Trop de codes ont été demandés pour cette adresse aujourd'hui. Nous n'en envoyons un autre que si vous vous êtes déjà connecté avec ce navigateur ou sur ce réseau.",
+  elseMinutes: {
+    one: "Si aucun e-mail n'arrive, redemandez un code dans {count} minute.",
+    other: "Si aucun e-mail n'arrive, redemandez un code dans {count} minutes.",
+  },
+  elseHours: {
+    one: "Si aucun e-mail n'arrive, redemandez un code dans {count} heure.",
+    other: "Si aucun e-mail n'arrive, redemandez un code dans {count} heures.",
+  },
   code: "Code",
   codeHelp:
     "Les 8 chiffres de l'e-mail le plus récent. Ne les donnez à personne. Si vous ne le trouvez pas, regardez dans vos courriers indésirables.",

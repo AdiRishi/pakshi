@@ -1,4 +1,4 @@
-import { write } from "@repo/definition/texts";
+import { type Said, write } from "@repo/definition/texts";
 import { signInPage } from "@repo/definition/wire";
 import {
   button,
@@ -47,10 +47,22 @@ export const codeInput = (visit: Visit, isWrong: boolean) => {
 };
 
 /** Asks for the code that went to an address. */
-export const showCodeForm = (visit: Visit, email: string, returnTo: string, isWrong = false) => {
+export const showCodeForm = (
+  visit: Visit,
+  email: string,
+  returnTo: string,
+  {
+    isWrong = false,
+    notForAll = null,
+  }: { readonly isWrong?: boolean; readonly notForAll?: Said | null } = {},
+) => {
   const say = forVisitors.in(visit.language);
   const body = html`<p class="lead">
-      ${inBold(say("codeLead", { email, count: codeMinutes }), email)}
+      ${
+        notForAll
+          ? write(notForAll, visit.language)
+          : inBold(say("codeLead", { email, count: codeMinutes }), email)
+      }
     </p>
     ${formTo(
       { to: codePath },
@@ -112,7 +124,7 @@ export const codeRoutes = [
             href,
           );
         case "wrong":
-          return yield* showCodeForm(visit, email, href, true);
+          return yield* showCodeForm(visit, email, href, { isWrong: true });
         case "too_many": {
           const problem = write(tooOften("tooManyWrong", used.minutes), visit.language);
           return yield* showSignIn(visit, href, { status: 429, email, problem });

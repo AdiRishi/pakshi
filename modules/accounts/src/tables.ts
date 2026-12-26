@@ -67,4 +67,13 @@ export const migrations: Migrations = [
       backed_up INTEGER NOT NULL, transports TEXT, created_at TEXT NOT NULL, aaguid TEXT) STRICT`,
     `CREATE INDEX accounts_passkeys_of ON accounts_passkeys (account_id)`,
   ],
+  [
+    /* Marks of the browsers and networks from which somebody has signed in. Whoever comes from one of
+       them still gets a code after strangers have asked for too many. */
+    `CREATE TABLE accounts_places (
+      account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+      place TEXT NOT NULL, last_at INTEGER NOT NULL,
+      PRIMARY KEY (account_id, place)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX accounts_places_last_at ON accounts_places (last_at)`,
+  ],
 ];

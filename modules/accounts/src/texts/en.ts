@@ -42,6 +42,18 @@ export const en = {
     one: "We sent an email to {email}. The code in it works for {count} minute.",
     other: "We sent an email to {email}. The code in it works for {count} minutes.",
   },
+  onlyAccounts:
+    "So many codes are being asked for at the moment that we only send one if this address has an account here already.",
+  onlyFromHere:
+    "Too many codes were asked for this address today. We only send another one if you have signed in before in this browser or in this network.",
+  elseMinutes: {
+    one: "If no email comes, ask again in {count} minute.",
+    other: "If no email comes, ask again in {count} minutes.",
+  },
+  elseHours: {
+    one: "If no email comes, ask again in {count} hour.",
+    other: "If no email comes, ask again in {count} hours.",
+  },
   code: "Code",
   codeHelp:
     "The 8 digits from the newest email. Never give them to anybody. If you can't find it, look in your spam folder.",

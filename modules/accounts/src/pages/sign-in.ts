@@ -115,7 +115,7 @@ export const sendAndAsk = Effect.fnUntraced(function* (
     Effect.flatMap((sent) => {
       switch (sent.is) {
         case "sent":
-          return showCodeForm(visit, sent.email, returnTo);
+          return showCodeForm(visit, sent.email, returnTo, { notForAll: sent.notForAll });
         case "no_address":
           return again({ status: 422, emailError: forVisitors.in(visit.language)("emailWrong") });
         case "too_many":
