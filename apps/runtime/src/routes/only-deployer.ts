@@ -1,14 +1,13 @@
 import { AlsoFor, OnlyDeployer, OrderRefused } from "@repo/definition/deployment-api";
 import {
   type DeployerPurpose,
-  findDeployer,
-  hashDeployerKey,
+  deployerFileOf,
   isSignedKeyFor,
   versionHeaderName,
 } from "@repo/definition/hosting";
 import { describeIssue } from "@repo/definition/schema";
 import { MigrationFailed } from "@repo/module/host";
-import { Database, Refusal } from "@repo/module/runtime";
+import { Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -17,27 +16,28 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 
-import { bindings } from "../bindings.ts";
-import { hasTable } from "../has-table.ts";
+import { Bindings, Versions } from "../bindings.ts";
 
+/** A command has left a file for its key in the site's bucket, where only the owner's account writes. */
 const isKnown = Effect.fnUntraced(function* (key: string) {
-  if (!(yield* hasTable("pakshi_deployers"))) return false;
-  const { sql } = yield* Database;
-  const hash = yield* Effect.promise(() => hashDeployerKey(key));
-  return (yield* sql.unsafe(findDeployer, [hash])).length > 0;
+  const now = yield* Clock.currentTimeMillis;
+  const { FILES } = yield* Bindings;
+  const file = yield* Effect.promise(() => deployerFileOf(key, now));
+  if (file === null) return false;
+  return (yield* Effect.tryPromise(() => FILES.head(file))) !== null;
 });
 
 const isSigned = Effect.fnUntraced(function* (key: string, purposes: readonly DeployerPurpose[]) {
   const now = yield* Clock.currentTimeMillis;
-  return yield* Effect.promise(() =>
-    isSignedKeyFor(key, purposes, { secret: bindings.PAKSHI_KEY, now }),
-  );
+  const { PAKSHI_KEY: secret } = yield* Bindings;
+  return yield* Effect.promise(() => isSignedKeyFor(key, purposes, { secret, now }));
 });
 
 const isDeployer = Effect.fnUntraced(function* (purposes: readonly DeployerPurpose[]) {
   const { headers } = yield* HttpServerRequest.HttpServerRequest;
+  const bindings = yield* Bindings;
   const wanted = headers[versionHeaderName.toLowerCase()];
-  if (wanted !== undefined && wanted !== bindings.VERSION?.id) return false;
+  if (wanted !== undefined && wanted !== (yield* Versions).own) return false;
   const key = /^Bearer (.+)$/u.exec(headers["authorization"] ?? "")?.[1];
   if (key === undefined) return false;
   // Only Pakshi Cloud binds a candidate.
@@ -48,18 +48,18 @@ const isDeployer = Effect.fnUntraced(function* (purposes: readonly DeployerPurpo
 export const onlyDeployer = Layer.effect(
   OnlyDeployer,
   Effect.gen(function* () {
-    const database = yield* Database;
+    const services = yield* Effect.context<Bindings | Versions>();
     return OnlyDeployer.of(
       Effect.fnUntraced(function* (call, { endpoint }) {
         const purposes = ["everything", ...Context.get(endpoint.annotations, AlsoFor)] as const;
         const isAllowed = yield* isDeployer(purposes).pipe(
-          Effect.provideService(Database, database),
+          Effect.provideContext(services),
           Effect.tapError((error) => Effect.logError("Nobody knows whose key this is", error)),
           Effect.orElseSucceed(() => null),
         );
         // A command asks again after this. It isn't the key's fault.
         if (isAllowed === null)
-          return HttpServerResponse.text("The database didn't answer.", { status: 503 });
+          return HttpServerResponse.text("The bucket didn't answer.", { status: 503 });
         if (!isAllowed) return HttpServerResponse.text("Not found", { status: 404 });
         return yield* Effect.mapError(call, (error) =>
           HttpApiSchemaError.is(error) && error.kind === "Payload"

@@ -1,6 +1,12 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import type { SiteDefinition } from "@repo/definition";
-import { accountId, fakeAccount, runtimeCode, type FakeAccount } from "@repo/testing/cloudflare";
+import {
+  accountId,
+  fakeAccount,
+  liveRuntimeOf,
+  runtimeCode,
+  type FakeAccount,
+} from "@repo/testing/cloudflare";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -139,7 +145,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
 
   const runtimeOf = (runtime: string) =>
     runtimeBuildOf("1.0.0", runtimeCode(runtime), [
-      { name: "studio/index.html", bytes: Buffer.from(`Studio of ${runtime}`) },
+      { name: "studio/v/local/index.html", bytes: Buffer.from(`Studio of ${runtime}`) },
       { name: `studio/assets/${runtime}.js`, bytes: Buffer.from(runtime) },
     ]);
   const deployment = (build: SiteBuild, runtime = "first") =>
@@ -161,8 +167,8 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
     return deploy(command, "new").pipe(Effect.asVoid, Effect.orDie);
   };
 
-  const siteDatabase = () =>
-    [...account.databases.values()].find(({ name }) => name === "shop-data");
+  /** The database of the site's object, which the Runtime Worker has. */
+  const siteDatabase = () => account.databases.get(`${name}-runtime`);
 
   return {
     account,
@@ -170,6 +176,14 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
     restore: (folder: string, build: SiteBuild) => run(restoreFrom(folder, build)),
     rewind: (at: Date) => run(rewindSite(name, at)),
     plan: (build: SiteBuild) => run(deployment(build)),
+    /** The name that a version of the Runtime has in the site's object. */
+    runtimeVersion: (runtime: string) => runtimeOf(runtime).version,
+    /** The version of the Runtime that the site's object gives to visitors. */
+    liveRuntime() {
+      const version = account.liveVersion(`${name}-runtime`);
+      const database = siteDatabase();
+      return version && database && liveRuntimeOf(version, database);
+    },
     /** Asks the live Runtime with the headers that a command gets for it. */
     askRuntime: async (path: string) => {
       const { url, headers } = await run(

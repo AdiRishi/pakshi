@@ -35,7 +35,16 @@ const deployment = HttpApiGroup.make("deployment")
         accepts: Schema.Struct({ oldest: Schema.Int, newest: Schema.Int }),
         /** `null` before the first release is live. */
         live: Schema.NullOr(Schema.Int),
+        /** Cloudflare's ID of the version of the Runtime Worker that the object runs. `null` on a computer. */
+        worker: Schema.NullOr(Schema.String),
+        /** The versions of the Runtime that the site's object has, and the one that visitors get. */
+        runtimes: Schema.Struct({ live: Schema.String, all: Schema.Array(Schema.String) }),
       }),
+    }),
+    /** Gives visitors this version of the Runtime, or another one that the object has. */
+    HttpApiEndpoint.post("switchRuntime", "/runtime", {
+      payload: Schema.Struct({ to: Schema.String }),
+      success: Schema.Struct({ live: Schema.String }),
     }),
     /** Which saved values of the live release a definition doesn't use. It changes nothing. */
     HttpApiEndpoint.post("leftBehind", "/left-behind", {
@@ -110,6 +119,10 @@ const backup = HttpApiGroup.make("backup")
     HttpApiEndpoint.get("about", "/backup", {
       success: AboutRuntime,
     }).annotate(AlsoFor, ["backup", "restore"]),
+    /** The files that the site's records name now, each with its size. */
+    HttpApiEndpoint.get("listFiles", "/backup/files", {
+      success: Schema.Array(Schema.Struct({ key: Schema.String, bytes: Schema.Int })),
+    }).annotate(AlsoFor, ["backup"]),
     /** Says which of these files the bucket has. */
     HttpApiEndpoint.post("knownFiles", "/files/known", {
       payload: Texts,
@@ -122,6 +135,52 @@ const backup = HttpApiGroup.make("backup")
       ...file,
       success: Schema.Struct({ key: Schema.String }),
     }).annotate(AlsoFor, ["restore"]),
+  )
+  .prefix(deployPath)
+  .middleware(OnlyDeployer);
+
+const Value = Schema.NullOr(Schema.Union([Schema.String, Schema.Finite]));
+
+/** A moment that the database can go back to. Cloudflare keeps them for 30 days. */
+const Moment = Schema.Struct({ bookmark: Schema.String });
+
+/**
+ * The site's database, which only its object can open. A command that fills it or takes it back
+ * asks here. A key for a backup can't, because it may only read.
+ */
+const database = HttpApiGroup.make("database")
+  .add(
+    /** Runs all statements as one transaction, and gives the rows of each as lists of values. */
+    HttpApiEndpoint.post("ask", "/database", {
+      payload: Schema.Struct({
+        batch: Schema.Array(
+          Schema.Struct({ sql: Schema.String, params: Schema.optionalKey(Schema.Array(Value)) }),
+        ),
+      }),
+      success: Schema.Array(Schema.Array(Schema.Array(Value))),
+    }).annotate(AlsoFor, ["restore"]),
+    /**
+     * Writes the whole database into the bucket as SQL, one row on each line. The site waits
+     * meanwhile, so the copy is of one moment. `readFile` brings it, and `dropCopy` deletes it.
+     */
+    HttpApiEndpoint.post("copy", "/database/copy", {
+      success: Schema.Struct({ key: Schema.String, takenAt: Schema.Int }),
+    }).annotate(AlsoFor, ["backup"]),
+    HttpApiEndpoint.post("dropCopy", "/database/copy/drop", {
+      payload: Schema.Struct({ key: Schema.String }),
+    }).annotate(AlsoFor, ["backup"]),
+    HttpApiEndpoint.get("size", "/database/size", {
+      success: Schema.Struct({ bytes: Schema.Int }),
+    }).annotate(AlsoFor, ["backup"]),
+    /** The moment of now, to come back to. */
+    HttpApiEndpoint.get("now", "/database/now", { success: Moment }),
+    /** The moment of a time. It answers 410 for a time that the database has no history of. */
+    HttpApiEndpoint.get("momentAt", "/database/moment", {
+      query: { at: Schema.FiniteFromString },
+      success: Moment,
+    }),
+    /** Takes the whole database to a moment. The object starts again with it. */
+    HttpApiEndpoint.post("goTo", "/database/go", { payload: Moment }),
   )
   .prefix(deployPath)
   .middleware(OnlyDeployer);
@@ -142,5 +201,5 @@ const importing = HttpApiGroup.make("importing")
 
 /** Everything that a command or Pakshi Cloud asks a Runtime. */
 export const DeploymentApi = HttpApi.make("deployment")
-  .add(deployment, backup, importing)
+  .add(deployment, backup, database, importing)
   .annotate(HttpApi.PayloadParseOptions, strictly);

@@ -5,47 +5,47 @@ import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 
 import type { AssetWithBytes } from "./build/files.ts";
+import { runtimeVersionOf, studioPageOf } from "./build/runtime-build.ts";
 import { ownAssets, uploadAssets } from "./cloudflare/assets.ts";
 import { consumeQueue, createQueue } from "./cloudflare/queues.ts";
-import { createBucket, createDatabase } from "./cloudflare/storage.ts";
+import { createBucket } from "./cloudflare/storage.ts";
 import { createVectors } from "./cloudflare/vectors.ts";
-import { type NewBinding, readVersion, setSchedule } from "./cloudflare/workers.ts";
+import { type NewBinding, readVersion, setSchedule, uploadVersion } from "./cloudflare/workers.ts";
 import { createWorkflow } from "./cloudflare/workflows.ts";
 import { everyMinute, isPaired, type Plan } from "./plan.ts";
 import { Progress } from "./progress.ts";
-import { openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
+import { type OpenRuntime, openRuntime, type RuntimeClient } from "./site/asking/runtime-client.ts";
 import { SecretsMissing } from "./site/errors.ts";
 import { type ClaimedWorker, claimWorkers } from "./site/finding/claim.ts";
-import { filesToKeep, readAssetsRecord, writeAssetsRecord } from "./site/versions/assets-record.ts";
-import { addressBinding, siteBindings } from "./site/versions/bindings.ts";
-import { writeLabel } from "./site/versions/label.ts";
 import {
-  checkStillLive,
-  replaceLive,
-  testBesideLive,
-  uploadOverLive,
-} from "./site/versions/replace-live.ts";
+  filesOfRuntime,
+  filesToKeep,
+  readAssetsRecord,
+  writeAssetsRecord,
+} from "./site/versions/assets-record.ts";
+import { addressBinding, siteBindings, siteObjectClass } from "./site/versions/bindings.ts";
+import { writeLabel } from "./site/versions/label.ts";
+import { checkStillLive, replaceLive, uploadOverLive } from "./site/versions/replace-live.ts";
 import { readText, runtimeFingerprint, runtimeVersion } from "./site/versions/runtime-version.ts";
 import { switchTo } from "./site/versions/switch.ts";
 
 /**
- * Gives the database of the search. A new Runtime also needs it for a release without a search,
- * because an earlier one is still live, or can come back.
+ * Gives the index of the search. A new Runtime also needs it for a release without a search, because
+ * an earlier one is still live, or can come back.
  */
 const createSearch = Effect.fnUntraced(function* ({ build, found, uploadRuntime }: Plan) {
-  const { names, searchDatabase } = found;
-  if (!build.definition.search && !(uploadRuntime && searchDatabase !== null)) return null;
-  const database = searchDatabase ?? (yield* createDatabase(names.searchDatabase));
+  const { names, runtime } = found;
+  const had = runtime?.live?.bindings?.some(({ name }) => name === "VECTORS") ?? false;
+  if (!build.definition.search && !(uploadRuntime && had)) return null;
   yield* createVectors(names.searchIndex, names.mark);
-  return database;
+  return names.searchIndex;
 });
 
 const createStorage = (plan: Plan) => {
-  const { names, database, bucket, jobs, deadJobs } = plan.found;
+  const { names, bucket, jobs, deadJobs } = plan.found;
   return Effect.all(
     {
-      database: database === null ? createDatabase(names.database) : Effect.succeed(database),
-      search: createSearch(plan),
+      searchIndex: createSearch(plan),
       bucket: bucket === null ? createBucket(names.bucket) : Effect.void,
       jobs: jobs ? Effect.succeed(jobs) : createQueue(names.jobs),
       deadJobs: deadJobs ? Effect.succeed(deadJobs) : createQueue(names.deadJobs),
@@ -56,10 +56,7 @@ const createStorage = (plan: Plan) => {
 type Storage = Effect.Success<ReturnType<typeof createStorage>>;
 
 /** Puts data into the database and the bucket, before the Runtime makes them fit the release. */
-export type Fill<E, R> = (to: {
-  readonly database: string;
-  readonly client: RuntimeClient;
-}) => Effect.Effect<void, E, R>;
+export type Fill<E, R> = (runtime: RuntimeClient) => Effect.Effect<void, E, R>;
 
 /** What the site and a new Runtime share. A new secret for both, unless they have the same one. */
 interface Pair {
@@ -92,59 +89,98 @@ const uploadFiles = Effect.fn("uploadFiles")(function* (
   );
 });
 
+const hasSiteObject = ({ live }: ClaimedWorker) =>
+  live.bindings?.some(({ class_name }) => class_name === siteObjectClass) ?? false;
+
 /**
- * Prepares the release. A new Runtime does that before it gets any work, so that a definition that
- * it refuses changes nothing, and so that its tables are there when it takes over.
+ * Uploads a script for the Runtime Worker that has the new version beside the one that visitors
+ * get. The site's object goes on with that one, because the row that names it stays. A Runtime that
+ * can't say which one it is keeps none, and then the new version takes over with the upload.
+ */
+const uploadRuntime = Effect.fn("uploadRuntime")(function* (
+  { runtime: code, found }: Plan,
+  workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
+  { searchIndex }: Storage,
+  pair: Pair,
+  open: OpenRuntime,
+) {
+  const { site, runtime } = workers;
+  const isFirst = !hasSiteObject(runtime);
+  const liveCode = isFirst
+    ? null
+    : yield* readVersion(runtime.name, runtime.live.id, { withCode: true });
+  const inCharge = liveCode
+    ? yield* open().status.pipe(
+        Effect.map(({ runtimes }) => runtimes.live),
+        Effect.timeout("20 seconds"),
+        Effect.orElseSucceed(() => null),
+      )
+    : null;
+  const kept =
+    inCharge === null || inCharge === code.version
+      ? null
+      : (liveCode?.modules?.find((module) => runtimeVersionOf(module) === inCharge) ?? null);
+  const studio = yield* uploadAssets(
+    ownAssets(runtime.name),
+    code.studio.map((file) => ({ ...file, read: Effect.succeed(file.bytes) })),
+    kept && liveCode && inCharge !== null
+      ? filesOfRuntime(readAssetsRecord(liveCode), studioPageOf(inCharge), code.studio)
+      : [],
+  );
+  const version = yield* checkStillLive(runtime).pipe(
+    Effect.andThen(
+      uploadVersion(
+        runtime.name,
+        runtimeVersion(found.names, code, {
+          live: runtime.live,
+          kept,
+          searchIndex,
+          address: readText(runtime.live, addressBinding) ?? site.url,
+          studioAddress: runtime.url,
+          secret: pair.secret,
+          label: {
+            build: runtimeFingerprint(code),
+            secrets: runtime.label?.secrets ?? 0,
+            pair: pair.id,
+          },
+          studio,
+        }),
+        // Cloudflare makes the class of the site's object with the version that goes live.
+        { live: isFirst },
+      ),
+    ),
+  );
+  if (!isFirst) yield* replaceLive(runtime, version);
+  yield* open(code.version).runs(version);
+});
+
+/**
+ * Prepares the release with the new version of the Runtime, on the site's own data, while visitors
+ * get the version before. A definition that it refuses changes nothing. Then one row in the site's
+ * object makes it the version for everybody. It can stop anywhere: what was uploaded is found
+ * again, and the row says which version is in charge.
  */
 const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
   plan: Plan,
   workers: { readonly site: ClaimedWorker; readonly runtime: ClaimedWorker },
-  { database, search }: Storage,
+  storage: Storage,
   pair: Pair,
   fill: Fill<E, R>,
 ) {
-  const { build, runtime: code, found, uploadRuntime } = plan;
-  const { site, runtime } = workers;
+  const { build, runtime: code, found } = plan;
   const report = yield* Progress;
-  const open = yield* openRuntime(runtime, database);
-  if (!uploadRuntime) {
-    yield* report("Preparing the database");
-    yield* checkStillLive(runtime);
-    const client = open(runtime.live);
-    yield* fill({ database, client });
-    return { client, release: yield* client.prepare(build.definition) };
+  const open = yield* openRuntime(workers.runtime, found.names.bucket);
+  if (plan.uploadRuntime) {
+    yield* report("Uploading Pakshi's Runtime");
+    yield* uploadRuntime(plan, workers, storage, pair, open);
   }
-  yield* report("Uploading Pakshi's Runtime");
-  const studio = yield* uploadFiles(runtime, code.studio);
-  const version = yield* uploadOverLive(
-    runtime,
-    runtimeVersion(found.names, code, {
-      live: runtime.live,
-      database,
-      search,
-      address: readText(runtime.live, addressBinding) ?? site.url,
-      studioAddress: runtime.url,
-      secret: pair.secret,
-      label: {
-        build: runtimeFingerprint(code),
-        secrets: runtime.label?.secrets ?? 0,
-        pair: pair.id,
-      },
-      studio,
-    }),
-  );
   yield* report("Preparing the database");
-  const release = yield* testBesideLive(
-    runtime,
-    version,
-    Effect.gen(function* () {
-      const client = open(version, { live: false });
-      yield* fill({ database, client });
-      return yield* client.prepare(build.definition);
-    }),
-  );
-  yield* replaceLive(runtime, version);
-  const client = open(version);
+  const next = open(code.version);
+  yield* fill(next);
+  const release = yield* next.prepare(build.definition);
+  const { runtimes } = yield* next.status;
+  if (runtimes.live !== code.version) yield* next.switchRuntime(code.version);
+  const client = open();
   yield* client.status;
   return { client, release };
 });
@@ -192,9 +228,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
     yield* connectRuntime(plan, storage);
     yield* connectWorkflows(plan);
     if (unchanged.activate)
-      yield* (yield* openRuntime(runtime, storage.database))(runtime.live).activate(
-        unchanged.release,
-      );
+      yield* (yield* openRuntime(runtime, names.bucket))().activate(unchanged.release);
     return { release: unchanged.release, address, changed: false, isEverywhere: true };
   }
 

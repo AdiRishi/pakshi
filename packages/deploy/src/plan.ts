@@ -48,23 +48,17 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const { name, build } = deployment;
   const found = yield* lookAtSite(name);
   yield* checkOwner(found);
-  const { names, site, runtime, database, bucket, jobs, deadJobs, searchDatabase, workflows } =
-    found;
+  const { names, site, runtime, bucket, jobs, deadJobs, workflows } = found;
   const { search } = build.definition;
   // Only looked up for a site with a search, because the others need no permission for it.
   const hasSearchIndex = search !== undefined && (yield* hasVectors(names.searchIndex, names.mark));
 
   const bound = (name: string) => runtime?.live?.bindings?.find((binding) => binding.name === name);
-  const isSearchBound =
-    searchDatabase !== null &&
-    bound("SEARCH")?.id === searchDatabase &&
-    hasSearchIndex &&
-    bound("VECTORS")?.index_name === names.searchIndex;
+  const isSearchBound = hasSearchIndex && bound("VECTORS")?.index_name === names.searchIndex;
   const uploadRuntime =
     !isPaired(found) ||
     runtime?.label?.build !== runtimeFingerprint(deployment.runtime) ||
-    database === null ||
-    bound("DB")?.id !== database ||
+    bound("OBJECT") === undefined ||
     (search !== undefined && !isSearchBound);
 
   // The live release runs with the new Runtime until visitors get the next one.
@@ -75,11 +69,10 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const release = site?.label?.release;
   // A new Runtime can need new tables, and it only makes them for a new release.
   const same = !uploadRuntime && site?.label?.build === build.fingerprint;
-  const client =
-    runtime?.live && database !== null
-      ? (yield* openRuntime(runtime, database))(runtime.live)
-      : null;
+  const client = runtime?.label && bucket !== null ? (yield* openRuntime(runtime, bucket))() : null;
   const status = same && client ? yield* client.status : null;
+  // A deployment that stopped before the switch left the version before in charge.
+  const isInCharge = status?.runtimes.live === deployment.runtime.version;
 
   const createWorkflow = build.definition.handlers.workflows.length > 0 && !workflows;
   const plan: Plan = {
@@ -88,11 +81,9 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
     missing: [
       ...(site?.live ? [] : [`the Worker ${names.site}`]),
       ...(runtime?.live ? [] : [`the Worker ${names.runtime}`]),
-      ...(database === null ? [`the database ${names.database}`] : []),
       ...(bucket === null ? [`the bucket ${names.bucket}`] : []),
       ...(jobs ? [] : [`the queue ${names.jobs}`]),
       ...(deadJobs ? [] : [`the queue ${names.deadJobs}`]),
-      ...(search && searchDatabase === null ? [`the database ${names.searchDatabase}`] : []),
       ...(search && !hasSearchIndex ? [`the search index ${names.searchIndex}`] : []),
       ...(createWorkflow ? [`the workflow ${names.workflows}`] : []),
     ],
@@ -101,14 +92,16 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
     setSchedule: !runtime || !(yield* readSchedule(names.runtime)).includes(everyMinute),
     createWorkflow,
     unchanged:
-      status && release !== undefined ? { release, activate: status.live !== release } : null,
+      status && isInCharge && release !== undefined
+        ? { release, activate: status.live !== release }
+        : null,
     secrets: findMissingSecrets(build.definition, {
       site: namesIn(site),
       runtime: namesIn(runtime),
     }),
     // Before the first release is live, the Runtime is only a placeholder.
     leftBehind:
-      client && site?.label && !status
+      client && site?.label && !isInCharge
         ? yield* client.leftBehind(build.definition)
         : { values: [], keptUntil: 0 },
   };

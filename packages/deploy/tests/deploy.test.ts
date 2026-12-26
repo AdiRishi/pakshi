@@ -1,5 +1,3 @@
-import { DatabaseSync } from "node:sqlite";
-
 import { bindingOf, fakeAccount } from "@repo/testing/cloudflare";
 import { expect, it } from "vitest";
 
@@ -16,7 +14,7 @@ const online = (page: string, release: number) => ({ page, release, secrets: {},
 it("puts a site online, and says before what it will do", async () => {
   const shop = openShop();
   const plan = await shop.plan(buildOf("one"));
-  expect(plan.missing).toHaveLength(6);
+  expect(plan.missing).toHaveLength(5);
   expect(shop.account.workers.size).toBe(0);
 
   expect(await shop.deploy(buildOf("one"))).toEqual({
@@ -76,7 +74,7 @@ it("keeps the search for the releases before, when a new one has none", async ()
   // Visitors get the first release until this one has passed its test, which it never does.
   await expect(shop.deploy(buildOf("broken page"), "second")).rejects.toThrow("can't show");
   expect(await shop.page()).toEqual(online("one", 1));
-  expect(bound()).toEqual(expect.arrayContaining(["SEARCH", "AI", "VECTORS"]));
+  expect(bound()).toEqual(expect.arrayContaining(["AI", "VECTORS"]));
 });
 
 it("gives Studio to the Runtime, which answers every request for it", async () => {
@@ -91,9 +89,15 @@ it("gives Studio to the Runtime, which answers every request for it", async () =
   };
   for (const [index, runtime] of ["first", "second", "third"].entries())
     await shop.deploy(buildOf(`page-${index}`), runtime);
+  const pageOf = (runtime: string) => `/studio/v/${shop.runtimeVersion(runtime)}/index.html`;
   const expected = {
-    // A page of Studio that is open during a deployment still loads its other scripts.
-    files: ["/studio/assets/second.js", "/studio/assets/third.js", "/studio/index.html"],
+    // The version before stays in the site's object, with its page and what that page asks for.
+    files: [
+      "/studio/assets/second.js",
+      "/studio/assets/third.js",
+      pageOf("second"),
+      pageOf("third"),
+    ].toSorted(),
     first: true,
     // Emails to staff link there, and no request says what it is.
     address: "https://shop-runtime.try.workers.dev",
@@ -175,15 +179,17 @@ async function stopEverywhere(first: boolean, applied: boolean) {
     const page = await shop.page();
     expect(page, `stopped at request ${at}`).toMatchObject({ page: "new", trusted: true });
     expect(page?.release).toBe(shop.activated());
-    expect(shop.preparedBy()).toBe(shop.settingOfRuntime("PAKSHI_VERSION"));
+    // The new version of the Runtime made the tables, and the site's object gives it to everybody.
+    expect(shop.preparedBy()).toBe(shop.runtimeVersion("new"));
+    expect(shop.liveRuntime()).toBe(shop.runtimeVersion("new"));
     const { workers, databases, buckets, queues, indexes } = shop.account;
-    expect([workers.size, databases.size, buckets.size]).toEqual([2, 2, 1]);
+    expect([workers.size, databases.size, buckets.size]).toEqual([2, 1, 1]);
     expect([...indexes]).toEqual([
       ["shop-search-1", { mark: "pakshi:shop", filters: new Set(["collection", "entry"]) }],
     ]);
     const bindings = shop.account.liveVersion("shop-runtime")?.bindings ?? [];
     expect(bindings.map(({ name }) => name)).toEqual(
-      expect.arrayContaining(["SEARCH", "AI", "VECTORS"]),
+      expect.arrayContaining(["OBJECT", "AI", "VECTORS"]),
     );
     expect([...queues.values()].map(({ consumer }) => consumer)).toEqual([
       "shop-runtime",
@@ -235,13 +241,16 @@ it("changes nothing for a definition that the Runtime refuses", async () => {
   const shop = openShop();
   await shop.deploy(buildOf("one"), "old");
   const selling = buildOf("two", { payments: { currencies: { GBP: "strype" } } });
-  const runtime = shop.account.liveVersion("shop-runtime");
   await expect(shop.deploy(selling, "new")).rejects.toThrow("strype");
   expect(await shop.page()).toEqual(online("one", 1));
-  expect(shop.account.liveVersion("shop-runtime")).toBe(runtime);
+  // The site's object has the new version of the Runtime now, and visitors still get the old one.
+  expect(await (await shop.askRuntime("/deploy/status")).json()).toMatchObject({
+    version: shop.runtimeVersion("old"),
+    runtimes: { all: [shop.runtimeVersion("old"), shop.runtimeVersion("new")] },
+  });
   expect(shop.activated()).toBe(1);
 
-  // The newest version of the Runtime isn't the live one now, and a secret still goes to that.
+  // A secret goes to the Runtime Worker as it is, with both versions.
   await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");
   await shop.deploy(buildOf("two"), "new");
   expect(await shop.page()).toMatchObject({ page: "two", secrets: {} });
@@ -347,21 +356,13 @@ it("tells the Runtime the main address, and another one when that is gone", asyn
 it("only takes and deletes what is Pakshi's", async () => {
   const account = fakeAccount();
   const shop = openShop(account);
-  const theirs = {
-    name: "shop-data",
-    sql: new DatabaseSync(":memory:"),
-    past: [],
-    releases: [],
-    live: null,
-    preparedBy: null,
-  };
-  account.databases.set("theirs", theirs);
-  await expect(shop.deploy(buildOf("one"))).rejects.toThrow("a database called shop-data");
+  account.buckets.add("shop-files");
+  await expect(shop.deploy(buildOf("one"))).rejects.toThrow("a bucket called shop-files");
   await expect(shop.destroy()).rejects.toThrow("Nothing was deleted");
-  expect([...account.databases.values()]).toEqual([theirs]);
+  expect([...account.buckets]).toEqual(["shop-files"]);
   expect(account.workers.size).toBe(0);
 
-  account.databases.set("theirs", { ...theirs, name: "shop-data-2" });
+  account.buckets.delete("shop-files");
   account.buckets.add("shop");
   const worker = { tags: [], versions: [], deployments: [], unsettled: 0, cron: [] };
   account.workers.set("shop-admin", { ...worker, name: "shop-admin" });
@@ -370,7 +371,8 @@ it("only takes and deletes what is Pakshi's", async () => {
   await shop.destroy();
   expect([...account.indexes.keys()]).toEqual(["shop-search-old"]);
   expect([...account.workers.keys()]).toEqual(["shop-admin"]);
-  expect([...account.databases.keys()]).toEqual(["theirs"]);
+  // The site's database went with the Worker that had its object.
+  expect(account.databases.size).toBe(0);
   expect([...account.buckets]).toEqual(["shop"]);
   expect(account.queues.size).toBe(0);
 });

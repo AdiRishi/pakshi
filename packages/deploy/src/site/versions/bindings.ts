@@ -36,24 +36,22 @@ const named = (bindings: {
 }): readonly NewBinding[] =>
   Object.entries(bindings).flatMap(([name, binding]) => (binding ? [{ ...binding, name }] : []));
 
+/** The class of the site's object, as the Runtime's code exports it. */
+export const siteObjectClass = "SiteObject";
+
 export const runtimeBindings = ({
-  database,
   bucket,
-  search,
+  searchIndex,
   address,
   studioAddress,
-  version,
   ...host
 }: {
-  readonly database: string;
   readonly bucket: string;
   /** `null` for a site that never had a search. */
-  readonly search: { readonly database: string; readonly index: string } | null;
+  readonly searchIndex: string | null;
   readonly address: string;
   /** Where staff open Studio. */
   readonly studioAddress: string;
-  /** Pakshi's version, with a hash of the Runtime's files. */
-  readonly version: string;
   readonly JOBS: HostBinding;
   readonly EMAIL: HostBinding;
   readonly SITE: HostBinding;
@@ -61,7 +59,7 @@ export const runtimeBindings = ({
   readonly CANDIDATE: HostBinding | null;
   /** `null` where the owner pays for Workers AI. */
   readonly HOURS_HEARD_A_DAY: HostBinding | null;
-  /** Names this version when a deployment asks who answers. */
+  /** Names the version of the Worker, so that a command knows when new settings are in use. */
   readonly VERSION: HostBinding;
   readonly PAKSHI_SECRET: HostBinding;
   /**
@@ -71,18 +69,14 @@ export const runtimeBindings = ({
   readonly PAKSHI_KEY: HostBinding;
 }) =>
   named({
-    DB: { type: "d1", id: database },
+    OBJECT: { type: "durable_object_namespace", class_name: siteObjectClass },
     FILES: { type: "r2_bucket", bucket_name: bucket },
     IMAGES: { type: "images" },
     AI: { type: "ai" },
     [studioBinding]: { type: "assets" },
-    ...(search && {
-      SEARCH: { type: "d1", id: search.database },
-      VECTORS: { type: "vectorize", index_name: search.index },
-    }),
+    ...(searchIndex !== null && { VECTORS: { type: "vectorize", index_name: searchIndex } }),
     [addressBinding]: { type: "plain_text", text: address },
     [studioAddressBinding]: { type: "plain_text", text: studioAddress },
-    PAKSHI_VERSION: { type: "plain_text", text: version },
     ...host,
   });
 

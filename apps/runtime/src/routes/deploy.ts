@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 
-import { bindings } from "../bindings.ts";
+import { Bindings, Versions } from "../bindings.ts";
 import { calling, Host } from "../calling.ts";
 import { hasTable } from "../has-table.ts";
 import { modules, whenLive } from "../modules.ts";
@@ -32,14 +32,29 @@ const liveRelease = Effect.gen(function* () {
   return yield* findRelease("live").pipe(Effect.catchTag("Refusal", () => Effect.succeed(null)));
 });
 
-const status = liveRelease.pipe(
-  Effect.map((live) => ({
-    version: bindings.PAKSHI_VERSION,
+const status = Effect.gen(function* () {
+  const live = yield* liveRelease;
+  const versions = yield* Versions;
+  return {
+    version: versions.own,
+    worker: (yield* Bindings).VERSION?.id ?? null,
     accepts: acceptedFormats,
     live: live && live.number,
-  })),
-  orRefuse,
-);
+    runtimes: { live: versions.live(), all: versions.all },
+  };
+}).pipe(orRefuse);
+
+const switchRuntime = Effect.fnUntraced(function* (to: string) {
+  const versions = yield* Versions;
+  if (!versions.all.includes(to))
+    return yield* new Refusal({
+      code: "not_found",
+      message: `This site's Runtime Worker has no version ${to}.`,
+      fix: "Deploy the site again.",
+    });
+  versions.switchTo(to);
+  return { live: to };
+}, orRefuse);
 
 /** Half of a site's data looks like all of it, so nothing goes online with that. */
 const refuseHalfRestored = Effect.gen(function* () {
@@ -57,7 +72,7 @@ const prepare = Effect.fnUntraced(function* (definition: SiteDefinition) {
     id: "simulation",
     migrations: [...simulationMigrations, ...simulatedEmailMigrations, ...pretendMigrations],
   };
-  const all = bindings.SIMULATED ? [...modules, simulation] : modules;
+  const all = (yield* Bindings).SIMULATED ? [...modules, simulation] : modules;
   yield* migrate(all.map(({ id, migrations }) => ({ module: id, migrations })));
   yield* prepareModules(definition);
   return { release: yield* addRelease(definition) };
@@ -93,6 +108,7 @@ const ownerLink = Effect.fnUntraced(function* (
 export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment", (calls) =>
   calls
     .handle("status", () => status)
+    .handle("switchRuntime", ({ payload }) => switchRuntime(payload.to))
     .handle("leftBehind", ({ payload }) => leftBehind(payload))
     .handle("prepare", ({ payload }) => prepare(payload))
     .handle("activate", ({ payload }) => activate(payload.release))
@@ -108,5 +124,9 @@ export const deploymentCalls = HttpApiBuilder.group(DeploymentApi, "deployment",
     .handle("linkForAccount", ({ payload }) =>
       orRefuse(calling({ actor: "business" }, linkForAccount(payload.email))),
     )
-    .handle("openCandidate", ({ query }) => Effect.promise(() => openCandidate(query.path))),
+    .handle("openCandidate", ({ query }) =>
+      Effect.flatMap(Bindings, (bindings) =>
+        Effect.promise(() => openCandidate(bindings, query.path)),
+      ),
+    ),
 );

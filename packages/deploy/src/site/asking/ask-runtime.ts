@@ -1,6 +1,13 @@
 import { type SiteDefinition } from "@repo/definition";
 import { DeploymentApi, OrderRefused } from "@repo/definition/deployment-api";
-import { deployerKeyMinutes, newDeployerKey, versionHeaderName } from "@repo/definition/hosting";
+import {
+  deployerKeyMinutes,
+  deployersFolder,
+  isOldDeployerFile,
+  newDeployerKey,
+  versionHeaderName,
+} from "@repo/definition/hosting";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpApiClient from "effect/http-api/HttpApiClient";
 import type * as HttpBody from "effect/http/HttpBody";
@@ -10,27 +17,35 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Redacted from "effect/Redacted";
 import type * as Schema from "effect/Schema";
 
-import { askDatabase } from "../../cloudflare/database.ts";
+import { deleteFile, leaveFile, listFileKeys } from "../../cloudflare/storage.ts";
 import { DefinitionRefused, RuntimeFailed } from "../errors.ts";
 import { keepAsking, NotYet } from "./keep-asking.ts";
 
-const makeKey = Effect.fnUntraced(function* (database: string) {
-  const { key, statements } = yield* Effect.promise(newDeployerKey);
-  yield* askDatabase(
-    database,
-    statements.map((sql) => ({ sql })),
+const makeKey = Effect.fnUntraced(function* (bucket: string) {
+  const now = yield* Clock.currentTimeMillis;
+  const { key, file } = yield* Effect.promise(() => newDeployerKey(now));
+  yield* leaveFile(bucket, file);
+  const old = (yield* listFileKeys(bucket, deployersFolder)).filter((name) =>
+    isOldDeployerFile(name, now),
   );
+  yield* Effect.forEach(old, (name) => deleteFile(bucket, name), { discard: true });
   return Redacted.make(key);
 });
 
-/** A key for the deployment API of a site's Runtime. The command writes it into the site's database. */
-export const openKey = (database: string) =>
-  Effect.cachedWithTTL(makeKey(database), `${deployerKeyMinutes} minutes`);
+/**
+ * A key for the deployment API of a site's Runtime. The command leaves a file for it in the site's
+ * bucket, which proves that it may write there.
+ */
+export const openKey = (bucket: string) =>
+  Effect.cachedWithTTL(makeKey(bucket), `${deployerKeyMinutes} minutes`);
 
-/** The headers with which one version of a Runtime takes orders. Any other version says 404. */
-export const orderHeaders = (key: Redacted.Redacted, version: string) => ({
+/**
+ * The headers with which a Runtime takes orders. `version` names the one of the object's versions
+ * that has to answer, also if visitors don't get it yet. Without it, the live one answers.
+ */
+export const orderHeaders = (key: Redacted.Redacted, version?: string) => ({
   Authorization: `Bearer ${Redacted.value(key)}`,
-  [versionHeaderName]: version,
+  ...(version !== undefined && { [versionHeaderName]: version }),
 });
 
 export interface RuntimeDoor<E, R> {
@@ -106,7 +121,7 @@ export function runtimeAsker<E, R>({ who, url, headers }: RuntimeDoor<E, R>) {
         );
       }),
     );
-  return { ask };
+  return { ask, who };
 }
 export type RuntimeAsker<E, R> = ReturnType<typeof runtimeAsker<E, R>>;
 
@@ -118,16 +133,25 @@ export const aboutRuntime = <E, R>({ ask }: RuntimeAsker<E, R>) =>
 const patienceWithProviders = "40 seconds";
 
 /** What a deployment asks a Runtime for. */
-export const deploymentCalls = <E, R>({ ask }: RuntimeAsker<E, R>) => {
+export const deploymentCalls = <E, R>({ ask, who }: RuntimeAsker<E, R>) => {
   const status = ask("say what is live", ({ deployment }) => deployment.status(), {
     timeout: "10 seconds",
   });
+  /** Waits until the site's object runs a version of the Runtime Worker, with its settings. */
+  const runs = ({ id }: { readonly id: string }) =>
+    keepAsking(
+      who,
+      Effect.flatMap(status, ({ worker }) =>
+        worker === id ? Effect.void : Effect.fail(new NotYet({ last: "the version before" })),
+      ),
+    );
   const activate = (release: number) =>
     ask("make the release live", ({ deployment }) =>
       Effect.asVoid(deployment.activate({ payload: { release } })),
     );
   return {
     status,
+    runs,
     /** Makes the database fit the definition, while the live release goes on. */
     prepare: (definition: SiteDefinition) =>
       ask("prepare the database", ({ deployment }) =>
@@ -147,6 +171,11 @@ export const deploymentCalls = <E, R>({ ask }: RuntimeAsker<E, R>) => {
         Effect.orElseSucceed(() => null),
       ),
     activate,
+    /** Gives visitors another version of the Runtime that the site's object has. */
+    switchRuntime: (to: string) =>
+      ask("switch to another version of the Runtime", ({ deployment }) =>
+        Effect.asVoid(deployment.switchRuntime({ payload: { to } })),
+      ),
     /** Tells payment providers what changed, such as the address, without a deployment. */
     activateAgain: Effect.flatMap(status, ({ live }) =>
       live === null ? Effect.void : activate(live),

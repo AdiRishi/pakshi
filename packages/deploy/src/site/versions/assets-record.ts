@@ -42,6 +42,21 @@ export const readAssetsRecord = ({ modules }: Version) => {
 /** Vite puts a hash of the content in these names, so an old one can't show anything wrong. */
 const isImmutable = ({ path }: Pick<Asset, "path">) => /^\/(?:studio\/)?assets\//u.test(path);
 
+/**
+ * The files of a version of the Runtime that stays in the script: its page, and what that page asks
+ * for. The record of a Runtime Worker has the newest version's files as `own`, and those of the
+ * version that it kept as `earlier`.
+ */
+export const filesOfRuntime = (
+  { own, earlier }: { readonly own: readonly Asset[]; readonly earlier: readonly Asset[] },
+  page: string,
+  next: readonly Pick<Asset, "path">[],
+) => {
+  const replaced = new Set(next.map(({ path }) => path));
+  const files = own.some(({ path }) => path === page) ? own : earlier;
+  return files.filter(({ path }) => !replaced.has(path));
+};
+
 /** The files that a page from before can still ask for later. */
 export const filesToKeep = <File extends Pick<Asset, "path">>(
   before: readonly File[],
