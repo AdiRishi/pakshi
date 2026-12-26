@@ -227,7 +227,10 @@ type Renews<S extends SiteDefinition> = FirstPrice<S> & {
   );
 /** Money for a record that exists. */
 type ForRecord<S extends SiteDefinition> = {
-  /** The record, as in `{ stays: stay.id }`. Refunding it gives this back too. */
+  /**
+   * The record, as in `{ stays: stay.id }`. Refunding it gives this back too. In a page, only its
+   * owner can name one with `owned: true`. Anybody can pay at the `url`.
+   */
   for: OneRecord<S>;
   creates?: Problem<"for is a record that exists. Start another payment to create one.">;
   until?: never;
@@ -251,7 +254,8 @@ type ForRecord<S extends SiteDefinition> = {
        * `url` and takes the new amount. After that, `url` is `returnTo`. The `url` works in an email for
        * as long as the record is there. If the buyer's email changes, it is a new one and the old one
        * closes. Leaving
-       * the email out changes nothing.
+       * the email out changes nothing. If somebody else starts it again in a page, it stays with whoever
+       * it was for.
        */
       once: string;
       every?: never;

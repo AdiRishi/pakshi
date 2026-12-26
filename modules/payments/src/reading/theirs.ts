@@ -25,6 +25,21 @@ export const owns = Effect.fnUntraced(function* (record: RecordName) {
   return accountId !== null && found?.isOwned === true && found.accountId === accountId;
 });
 
+/**
+ * Whether whoever asks may give a payment back, which cancels the records that it made. One of them can
+ * belong to somebody else by now, and then only the business may.
+ */
+export const mayGiveBack = Effect.fnUntraced(function* (payment: Payment) {
+  if (!(yield* mayAsk)(payment)) return false;
+  if ((yield* Call).visitor === null) return true;
+  const accountId = (yield* currentPerson)?.id ?? null;
+  const records = yield* Records;
+  const made = yield* Effect.forEach(payment.creates, records.find);
+  return made.every(
+    (one) => !one?.isOwned || one.accountId === null || one.accountId === accountId,
+  );
+});
+
 /** Whether whoever asks may cancel a record: it is theirs, or belongs to nobody and they bought it. */
 export const mayCancel = Effect.fnUntraced(function* (record: RecordName) {
   if (yield* owns(record)) return true;

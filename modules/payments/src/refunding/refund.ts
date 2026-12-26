@@ -10,7 +10,7 @@ import type { Cause, Payment } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
 import type { payments } from "../contract/index.ts";
 import { doAt, settleJob } from "../jobs.ts";
-import { mayAsk, mayCancel } from "../reading/theirs.ts";
+import { mayCancel, mayGiveBack } from "../reading/theirs.ts";
 import { endNow } from "../renewing/over.ts";
 import { closeNextPayment, stopRenewing } from "../renewing/stop.ts";
 import { totalOf } from "../rules/money.ts";
@@ -81,7 +81,7 @@ export const refund = Effect.fn("payments.refund")(function* (
   if (record && !(yield* mayCancel(nameOf(record)))) return yield* noRecord(nameOf(record));
   if (payment !== null) {
     const found = yield* (yield* Books).payments.one(payment);
-    if (!found || !(yield* mayAsk)(found)) return yield* noPayment;
+    if (!found || !(yield* mayGiveBack(found))) return yield* noPayment;
   }
   yield* startRefund({
     target: record ? { record: nameOf(record) } : { payment: payment ?? "" },

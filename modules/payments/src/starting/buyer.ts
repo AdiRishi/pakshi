@@ -35,6 +35,11 @@ export const needsAccount = Effect.fnUntraced(function* (
   );
 });
 
+const signInFirst = new Refusal({
+  code: "signed_out",
+  message: "They must sign in to buy this.",
+});
+
 const cannotSignIn = Effect.fnUntraced(function* (collection: string) {
   const { name: site } = (yield* Call).release.definition;
   return yield* new Refusal({
@@ -46,17 +51,22 @@ const cannotSignIn = Effect.fnUntraced(function* (collection: string) {
   });
 });
 
-/** Only the owner of a record can subscribe for it. Nobody else learns that it exists. */
+/**
+ * In a page, only its owner can name a record that has one, and nobody else learns that it exists.
+ * Anybody can pay for it at the address of its bill, which the business has started.
+ */
 const checkRecord = Effect.fnUntraced(function* (
   sale: Pick<Sale, "for" | "every">,
   accountId: string | null,
 ) {
   if (!sale.for) return accountId;
+  const { visitor, release } = yield* Call;
+  const isOwned = release.definition.collections[sale.for.collection]?.owned === true;
+  // Whoever isn't signed in may be the owner, and only signing in says so.
+  if (visitor && isOwned && accountId === null) return yield* signInFirst;
   const records = yield* Records;
   const found = yield* records.find(sale.for);
-  const { visitor } = yield* Call;
-  const isTheirs =
-    sale.every === null || !found?.isOwned || visitor === null || found.accountId === accountId;
+  const isTheirs = !found?.isOwned || visitor === null || found.accountId === accountId;
   if (!found || found.isDeleted || !isTheirs)
     return yield* new Refusal({
       code: "not_found",
@@ -94,8 +104,7 @@ export const readBuyer = Effect.fnUntraced(function* (
 ) {
   const { visitor, rememberGuest } = yield* Call;
   const person = visitor ? yield* currentPerson : null;
-  if (visitor && !person && (yield* needsAccount(sale)))
-    return yield* new Refusal({ code: "signed_out", message: "They must sign in to buy this." });
+  if (visitor && !person && (yield* needsAccount(sale))) return yield* signInFirst;
   const accountId = yield* checkRecord(sale, person?.id ?? null);
   // Their browser finds the payment again, and nobody else's does.
   if (visitor && !person) rememberGuest();

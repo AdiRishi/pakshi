@@ -227,6 +227,27 @@ async function askForTheRest(bookingId: string) {
 
 `once` is the name of the bill within the record. For bills that can come again, such as repairs, give each its own name, such as the date or `crypto.randomUUID()`. `payments.list({ bookings: id })` shows what was paid for a record, and `payments.bills({ bookings: id })` what is still open. In `payment.paid`, `payment.for` and `payment.once` say which bill it was.
 
+**Anybody can pay at the `url`,** such as a grandmother who pays the rest for a child. So send her the `url`, or give the child a button that copies it. The bill stays with whoever it was for. Starting it again, as somebody else, gives the same `url` and changes nothing about the buyer.
+
+In a page, `site.payments.start` takes a record with `owned: true` only from its owner. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and then start the bill as the business, as `askForTheRest` does:
+
+```ts
+/** For the button on the page that the link opens. */
+async function payTheRest(token: string) {
+  const found = await site.data.bookings.get({ link: token });
+  if (!found) return null;
+  const { url } = await site.system.payments.start({
+    title: "The rest for your class",
+    amount: money(30, "GBP"),
+    for: { bookings: found.id },
+    once: "rest",
+    buyer: { email: found.email },
+    returnTo: "/paid",
+  });
+  return url;
+}
+```
+
 ## Cash, bank transfers and other bills
 
 Staff do these in Studio under Payments, and you write no code for them:

@@ -4,7 +4,7 @@ import { Database, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import { browserOf, createRecord, listOf } from "../people.ts";
+import { browserOf, business, createRecord, listOf } from "../people.ts";
 import { day, openSite } from "../site.ts";
 
 const move = (guest: string, account: string) =>
@@ -21,6 +21,55 @@ it("gives to an account what the same browser bought before", async () => {
   expect(await browserOf(site, "asha").payment(id)).toMatchObject({ status: "paid" });
   // Whoever uses the browser after she signed out sees nothing of hers.
   expect(await guest.payment(id)).toBeNull();
+});
+
+it("leaves a bill with whoever it is for, also if somebody else starts it again", async () => {
+  const site = await openSite();
+  const stay = await createRecord(site, "stays", { name: "Loft" });
+  const rest = { title: "The rest", for: { stays: stay }, once: "rest" } as const;
+  const [anna, other] = [browserOf(site, null, "guest-1"), browserOf(site, null, "guest-2")];
+  const eve = browserOf(site, "eve");
+  const bill = await anna.start({ ...rest, email: "anna@home.example" });
+  const isAnnas = async () => {
+    expect(await anna.payment(bill.id)).toMatchObject({ buyer: { email: "anna@home.example" } });
+    for (const who of [eve, other]) expect(await who.payment(bill.id)).toBeNull();
+  };
+
+  for (const who of [eve, other])
+    for (const email of [undefined, "eve@home.example"]) {
+      expect(await who.start({ ...rest, ...(email && { email }) })).toEqual(bill);
+      await isAnnas();
+    }
+  // A new price from the site's code still counts.
+  await eve.start({ ...rest, amount: 1500 });
+  expect(await anna.payment(bill.id)).toMatchObject({ amount: { $money: [1500, "GBP"] } });
+
+  // Eve pays it at the address, and it stays Anna's.
+  await eve.payAt(bill.url);
+  await isAnnas();
+  await expect(eve.refund(bill.id)).rejects.toMatchObject({ code: "not_found" });
+  await anna.refund(bill.id);
+
+  // The business wrote to Ben, and he is the one who asks for it again.
+  const sauna = { ...rest, title: "Sauna", once: "sauna" };
+  const sent = await business(site).start({ ...sauna, email: "ben@home.example" });
+  const ben = browserOf(site, "ben");
+  expect(await eve.start(sauna)).toEqual(sent);
+  expect(await ben.start(sauna)).toEqual(sent);
+  expect(await ben.payment(sent.id)).toMatchObject({ accountId: "ben" });
+});
+
+it("gives nothing back for a record that belongs to somebody else by now", async () => {
+  const site = await openSite();
+  const ann = browserOf(site, "ann");
+  const id = await ann.buy({ title: "A horse", creates: { horses: [{ name: "Star" }] } });
+  const [horse] = await listOf(site, "horses");
+  await site.rows("UPDATE records_horses SET account_id = 'ben'");
+  await expect(ann.refund(id)).rejects.toMatchObject({ code: "not_found" });
+  expect(await listOf(site, "horses")).toMatchObject([{ id: horse?.id, accountId: "ben" }]);
+  await site.rows("UPDATE records_horses SET account_id = 'ann'");
+  await ann.refund(id);
+  expect(await listOf(site, "horses")).toEqual([]);
 });
 
 it("sells nothing that names what belongs to somebody else", async () => {
@@ -45,14 +94,6 @@ it("sells nothing that names what belongs to somebody else", async () => {
 it("lets a visitor see and give back only what is theirs", async () => {
   const site = await openSite();
   const as = ({ visitor }: ReturnType<typeof browserOf>) => ({ visitor });
-  const refund = (what: { payment: string } | { record: Record<string, string> }) => ({
-    payment: null,
-    record: null,
-    amount: null,
-    keep: null,
-    once: null,
-    ...what,
-  });
   const theirs = { code: "not_found" };
   const anna = browserOf(site, null, "guest-1");
   const eve = browserOf(site, "eve", "guest-2");
@@ -65,20 +106,20 @@ it("lets a visitor see and give back only what is theirs", async () => {
   const record = { bookings: booking?.id ?? "" };
 
   expect(await site.call("payments.list", { record }, as(eve))).toEqual([]);
-  for (const what of [{ payment: paid }, { record }])
-    await expect(site.call("payments.refund", refund(what), as(eve))).rejects.toMatchObject(theirs);
+  for (const what of [paid, record]) await expect(eve.refund(what)).rejects.toMatchObject(theirs);
   // Somebody who only pays a bill for a record of the business can't cancel it.
   const stay = await createRecord(site, "stays", { name: "Loft" });
   const bill = { title: "The rest", for: { stays: stay }, once: "rest" } as const;
   await eve.buy({ ...bill, email: "eve@home.example" });
-  await expect(
-    site.call("payments.refund", refund({ record: { stays: stay } }), as(eve)),
-  ).rejects.toMatchObject(theirs);
+  await expect(eve.refund({ stays: stay })).rejects.toMatchObject(theirs);
 
   const horse = await createRecord(site, "horses", { name: "Moor", accountId: "asha" });
   const asha = browserOf(site, "asha");
   const shoes = { title: "New shoes", for: { horses: horse }, once: "shoes" } as const;
-  const { url } = await anna.start({ ...shoes, email: "anna@home.example" });
+  // Nobody else can name her horse in a page, so the business makes the bill that Anna pays.
+  await expect(eve.start(shoes)).rejects.toMatchObject(theirs);
+  await expect(anna.start(shoes)).rejects.toMatchObject({ code: "signed_out" });
+  const { url } = await business(site).start({ ...shoes, email: "anna@home.example" });
   const bills = (who: typeof asha) =>
     site.call("payments.bills", { record: { horses: horse } }, as(who));
   expect(await bills(asha)).toMatchObject([{ title: "New shoes" }]);
@@ -93,7 +134,7 @@ it("lets a visitor see and give back only what is theirs", async () => {
   await site.during(move("guest-1", "anna"));
   const signedIn = browserOf(site, "anna");
   expect(await site.call("payments.list", { record }, as(signedIn))).toMatchObject([{ id: paid }]);
-  await site.call("payments.refund", refund({ record }), as(signedIn));
+  await signedIn.refund(record);
   await site.settleDown();
   expect(await listOf(site, "bookings")).toEqual([]);
   expect(await signedIn.payment(paid)).toMatchObject({ status: "refunded" });
