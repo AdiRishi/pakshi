@@ -29,6 +29,10 @@ interface ChangeProps<Kind extends FieldDefinition["kind"] = FieldDefinition["ki
   titles: Titles;
   /** What stands above the older one, such as "Online". */
   beforeName: string;
+  /** What items are called, by their ID, where a part of them can't say it. */
+  names?: ReadonlyMap<string, string> | undefined;
+  /** Whether these are only the words of a language, in items that all languages share. */
+  isOnlyWords?: boolean;
 }
 
 /** What is different between two values of a field. It never shows two that look the same. */
@@ -195,20 +199,36 @@ function blocksOf({ before, now }: Change) {
     : undefined;
 }
 
-function ItemChanges({ field, before, now, titles, beforeName }: ChangeProps<"list" | "blocks">) {
+function ItemChanges({
+  field,
+  before,
+  now,
+  names,
+  isOnlyWords = false,
+  ...props
+}: ChangeProps<"list" | "blocks">) {
+  const { titles } = props;
   const text = useWords(words);
   const describe = useDescribe();
-  const changes = itemChanges(readItems(before), readItems(now));
+  // The items themselves stand at what all languages share. Here, a new one only has new words.
+  const changes = itemChanges(readItems(before), readItems(now)).map((change) =>
+    isOnlyWords && change.now
+      ? { ...change, kind: "changed" as const, before: change.before ?? { id: change.now.id } }
+      : change,
+  );
   if (!changes.length) return <p>{text.looksSame}</p>;
   const typeOf = (item: Item) => readText(item.type) ?? "";
   const fieldsOf = (item: Item): Fields =>
     field.kind === "list" ? field.fields : (field.types[typeOf(item)] ?? {});
-  const nameOf = (item: Item) =>
-    (field.kind === "blocks" && blockLabelOf(field, typeOf(item))) ||
-    Object.entries(fieldsOf(item))
-      .map(([name, one]) => describe(one, item[name], titles))
-      .find(Boolean) ||
-    text.untitled;
+  const nameOf = (item: Item) => {
+    const said = names?.get(item.id);
+    if (field.kind === "blocks")
+      return [blockLabelOf(field, typeOf(item)), said].filter(Boolean).join(", ");
+    const own = Object.entries(fieldsOf(item)).map(([name, one]) =>
+      describe(one, item[name], titles),
+    );
+    return said ?? (own.find(Boolean) || text.untitled);
+  };
   const titleOf = ({ kind, before: old, now: own, places }: ItemChange) => {
     const item = own ?? old;
     return text.itemIs[kind](item ? nameOf(item) : "", ...places);
@@ -230,8 +250,8 @@ function ItemChanges({ field, before, now, titles, beforeName }: ChangeProps<"li
                   fields={fieldsOf(own)}
                   before={old}
                   now={own}
-                  titles={titles}
-                  beforeName={beforeName}
+                  {...props}
+                  {...{ names, isOnlyWords }}
                 />
               )
             ) : (
@@ -254,6 +274,8 @@ interface InsideProps {
   now: Values;
   titles: Titles;
   beforeName: string;
+  names?: ChangeProps["names"];
+  isOnlyWords?: boolean;
 }
 
 /** What is different in the fields of one item, of a block, or of the texts for search engines. */

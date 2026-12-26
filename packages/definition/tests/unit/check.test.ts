@@ -198,14 +198,20 @@ it.each<[string, SiteDefinition, string]>([
     `The default of term.ends is "2027-02-30", which isn't a day. Write it as in "2027-02-14".`,
   ],
   [
-    "a translated text inside a list",
+    "a translated text inside a list of which each language has its own",
     siteOf({
       front: {
         made: "single",
-        fields: { rows: { kind: "list", fields: { title: { ...text, translated: true } } } },
+        fields: {
+          rows: {
+            kind: "list",
+            translated: true,
+            fields: { title: { ...text, translated: true } },
+          },
+        },
       },
     }),
-    "front.rows.title is translated inside a list, and a list is the same in every language. Remove translated, or use a translated field.richText with blocks instead of the list.",
+    "front.rows.title is translated inside front.rows, and only the whole of that can be. Remove translated here, and set it on front.rows.",
   ],
   [
     "a slug that nobody would make in a block of a text",

@@ -137,6 +137,13 @@ export const fr = translation<typeof en>()({
   paidFor: "Quelqu'un le paie encore.",
   "publish.stopped": "La mise en ligne n'a pas marché. {why}",
   "publish.languages": "En {languages}.",
+  "elsewhere.missing":
+    "« {item} » n'est pas encore sur la page en {languages}. Il y manque : {fields}.",
+  "elsewhere.waits":
+    "« {item} » n'est pas encore sur la page en {languages}. Publiez aussi cette langue pour l'y mettre.",
+  "elsewhere.gone": "« {item} » disparaît aussi de la page en {languages}.",
+  "elsewhere.empty":
+    "« {field} » n'aurait pas assez à montrer en {languages}. Publiez aussi cette langue.",
   "repeat.stopped": "Rien n'a été ajouté, car le {day} n'est pas libre.",
   rowsAtMost:
     "Un fichier peut avoir {most} lignes. Réduisez la liste avec un filtre, par exemple par date.",

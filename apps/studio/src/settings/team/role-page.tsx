@@ -14,10 +14,12 @@ import {
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
+import { Eye } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
+import { lookAsRole } from "../../shell/looked-at.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite } from "../../shell/site.ts";
@@ -105,6 +107,14 @@ function RoleForm({ all: { roles, permissions }, role, from = [] }: RoleFormProp
       facts={role && (who.length ? text.haveIt(who) : text.nobodyHasIt)}
       {...(role &&
         !isOwner && {
+          actions: [
+            {
+              label: form.hasChanges ? text.saveToLook : text.look,
+              icon: <Eye aria-hidden />,
+              isDisabled: form.hasChanges,
+              onAction: () => lookAsRole(id),
+            },
+          ],
           more: [
             [
               {

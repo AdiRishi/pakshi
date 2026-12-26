@@ -20,6 +20,7 @@ const readRow = Schema.decodeUnknownSync(
     revision: Schema.String,
     changed: Languages,
     rewritten: Languages,
+    lacking: Languages,
     publish_at: Schema.NullOr(Schema.Int),
     publish_languages: Schema.NullOr(Languages),
     publish_problem: Schema.NullOr(PublishProblem),
@@ -43,6 +44,7 @@ export function stateColumns(collection: Collection, alias: string) {
     "revision",
     "changed",
     "rewritten",
+    "lacking",
     "publish_at",
     "publish_languages",
     "publish_problem",
@@ -61,7 +63,8 @@ export const stateIn = Effect.fnUntraced(function* (collection: Collection, row:
   const { address } = yield* Site;
   const { staff, release } = yield* Call;
   const { languages } = release.definition;
-  const { live, changed, rewritten, publish_at, publish_languages, ...rest } = readRow(row);
+  const { live, changed, rewritten, lacking, publish_at, publish_languages, ...rest } =
+    readRow(row);
   const published = languages.flatMap((language) => {
     const found = live.find(([one]) => one === language);
     if (!found) return [];
@@ -78,6 +81,7 @@ export const stateIn = Effect.fnUntraced(function* (collection: Collection, row:
     rewritten: published.flatMap(({ language }) =>
       rewritten.includes(language) ? [language] : [],
     ),
+    lacking: published.flatMap(({ language }) => (lacking.includes(language) ? [language] : [])),
     scheduled:
       publish_at === null
         ? null

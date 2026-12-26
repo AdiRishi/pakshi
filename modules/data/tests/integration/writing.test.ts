@@ -619,3 +619,32 @@ it("sees a private value that the same batch has written, or emptied", async () 
     details: { town: "York", phone: null },
   });
 });
+
+it("keeps the private value of an item whose list somebody sends back as they read it", async () => {
+  const doors: Fields[string] = {
+    kind: "list",
+    fields: { name: text, code: { kind: "text", private: true, optional: true } },
+  };
+  const site = await openSite(siteOf({ shops: collection("records", { doors }) }));
+  const { id } = await site.create("shops", {
+    doors: [
+      { id: "front", name: "Front", code: "1234" },
+      { id: "back", name: "Back" },
+    ],
+  });
+  const write = (sent: Row[]) => site.update("shops", id, { doors: sent });
+  await expect(
+    write([
+      { id: "back", name: "Yard" },
+      { id: "front", name: "Street" },
+    ]),
+  ).rejects.toMatchObject({
+    fields: ["doors"],
+    message: expect.stringMatching(/^shops\.doors\.2\.code is private/u),
+  });
+  // A new door takes the place of the one with the code, which goes with all that it had.
+  await write([{ name: "Side" }, { id: "back", name: "Yard" }]);
+  expect(await site.get("shops", id, { withPrivate: true })).toMatchObject({
+    doors: [{ name: "Side" }, { id: "back", name: "Yard" }],
+  });
+});

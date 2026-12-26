@@ -1,10 +1,7 @@
 import type { CollectionDefinition } from "../site/site.ts";
 import type { WireText } from "../wire/wire.ts";
 import type { FieldDefinition, Fields } from "./fields.ts";
-
-/** Whether each language has its own value. The others have one for all languages. */
-export const isTranslated = (field: FieldDefinition) =>
-  "translated" in field && field.translated === true;
+import { differsByLanguage } from "./own-words.ts";
 
 /**
  * Whether what staff write is the same in every language, so that it is online in all of them or in
@@ -15,7 +12,7 @@ export const isSameEverywhere = ({
   fields,
   path,
 }: Pick<CollectionDefinition, "made" | "fields"> & { readonly path?: string | null }) =>
-  (made === "single" || !path) && !Object.values(fields).some(isTranslated);
+  (made === "single" || !path) && !Object.values(fields).some(differsByLanguage);
 
 /** Whether the default of a formatted text is the same in every language. */
 export const hasOneText = (
@@ -41,10 +38,20 @@ export function fieldIn(field: FieldDefinition, language: string): FieldDefiniti
     const own = inEach[language];
     return own ? { ...rest, default: own } : rest;
   }
+  if (field.kind === "list" || field.kind === "group")
+    return { ...field, fields: fieldsIn(field.fields, language) };
+  if (field.kind === "blocks") {
+    const types = Object.entries(field.types).map(([type, fields]) => [
+      type,
+      fieldsIn(fields, language),
+    ]);
+    return { ...field, types: Object.fromEntries(types) };
+  }
   return field;
 }
 
-export const fieldsIn = (fields: Fields, language: string): Fields =>
-  Object.fromEntries(
+export function fieldsIn(fields: Fields, language: string): Fields {
+  return Object.fromEntries(
     Object.entries(fields).map(([name, field]) => [name, fieldIn(field, language)]),
   );
+}
