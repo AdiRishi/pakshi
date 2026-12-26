@@ -286,13 +286,18 @@ it("takes back what it can of many, and names the orders that a colleague has ch
   expect((await list("to_send")).map(({ id }) => id)).toContain(last?.id);
 });
 
+async function openAllInventory(page: Page) {
+  await openPage(page, "Products", "Inventory");
+  await expect(page.getByRole("heading", { name: "Inventory", level: 1 })).toBeVisible();
+  await page.getByRole("radio", { name: "All", exact: true }).click();
+}
+
 it("moves a scanner to the first size of the product it found", async () => {
   await addJumper("Alpine jumper", 5);
   await addJumper("Bristol jumper", 8);
   await settle();
   const page = await openStudio(phone);
-  await openPage(page, "Products", "Inventory");
-  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await openAllInventory(page);
   await expect(page.getByRole("textbox", { name: /Alpine jumper, S/u })).toBeVisible();
   const search = page.getByRole("searchbox", { name: /^Search by name/u });
   await search.fill("Bristol");
@@ -306,8 +311,7 @@ it("counts the stock with the keyboard while somebody buys", async () => {
   const page = await openStudio();
   await page.clock.install();
   await page.reload();
-  await openPage(page, "Products", "Inventory");
-  await page.getByRole("radio", { name: "All", exact: true }).click();
+  await openAllInventory(page);
   const input = (size: string) =>
     page.getByRole("textbox", { name: `On the shelf: Summer shirt, ${size}` });
   await input("S").fill("10");

@@ -1,13 +1,11 @@
-import { useRouter } from "@tanstack/react-router";
+import { trimPathRight, useMatch, useRouter } from "@tanstack/react-router";
 
-/**
- * Lets a list change its address, unless somebody has opened something meanwhile. A search asks a
- * moment after the last letter, and would bring them back to the list.
- */
 export function useWhileHere() {
   const router = useRouter();
-  return (go: () => Promise<void>) => {
-    if (router.latestLocation.pathname !== router.state.resolvedLocation?.pathname) return;
-    go().catch(reportError);
+  const path = useMatch({ strict: false, select: (match) => trimPathRight(match.pathname) });
+  return (go: () => Promise<void> | void) => {
+    // A pending search must not take someone back after they leave the list.
+    if (trimPathRight(router.latestLocation.pathname) !== path) return;
+    go()?.catch(reportError);
   };
 }
