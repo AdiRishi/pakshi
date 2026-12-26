@@ -24,7 +24,7 @@ This provider has run against Stripe's test mode. `pnpm --filter @repo/stripe te
 
 1. Make one small card payment and refund it. Check that the notice arrives, that the page has the right language, and that the bank statement names the shop.
 2. Let a plan renew without the buyer. Do it again with a card that wants approval, up to the link in the email.
-3. Deploy with a restricted key. Does it make the webhook endpoint, and does the next deployment keep the secret?
+3. Deploy with a restricted key. Is the payout of the next day in the bookkeeper's file, with its fee? Does it make the webhook endpoint, and does the next deployment keep the secret?
 4. Use test keys first and then live keys on one database. The test payments must stay marked as tests, and nothing may be charged for them.
 5. Charge a price in a currency with three decimals that doesn't end in 0, such as 1.234 KWD. Stripe may refuse it. The page about currencies that we read on 25 December 2026 doesn't say.
 6. Put back a real backup of a site with a subscription, and let the renewal fall due. The buyer must be charged once.

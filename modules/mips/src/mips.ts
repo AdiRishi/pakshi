@@ -42,6 +42,7 @@ export function make(keys: MipsSettings): PaymentProvider {
     // mIPS tells nobody about refunds and disputes.
     takenBack: () => Effect.succeed([]),
     history: null,
+    payouts: null,
     readNotice: ({ body }) => readNotice(api, keys, body),
     asksToReadNotices: true,
     thanks: "success",

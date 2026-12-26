@@ -237,7 +237,7 @@ export const words = inLanguages({
     file: "For the bookkeeper…",
     fileTitle: "A file for the bookkeeper",
     fileWhy:
-      "Every payment and every refund, for Excel or an accounting program. Tests aren't in it.",
+      "Every payment and every refund, for Excel or an accounting program. With Stripe and Razorpay, it also has the fees and what arrived in the bank. Tests aren't in it.",
     howLong: "How long?",
     month: "A month",
     quarter: "A quarter",
@@ -245,6 +245,11 @@ export const words = inLanguages({
     otherDaysHint: "Such as a tax year.",
     whichDays: "From when to when?",
     whichPeriod: "Which one?",
+    whichDay: "Which day counts?",
+    bySale: "The day of the sale",
+    bySaleHint: "For the books and the tax.",
+    byPayout: "The day when it was paid out to you",
+    byPayoutHint: "To check the bank statement. Each payout is whole and has its sum.",
     download: "Download",
   },
   fr: {
@@ -472,7 +477,7 @@ export const words = inLanguages({
     file: "Pour la comptabilité…",
     fileTitle: "Un fichier pour la comptabilité",
     fileWhy:
-      "Tous les paiements et tous les remboursements, pour Excel ou un logiciel de comptabilité. Les essais n'y sont pas.",
+      "Tous les paiements et tous les remboursements, pour Excel ou un logiciel de comptabilité. Avec Stripe et Razorpay, il contient aussi les frais et ce qui est arrivé à la banque. Les essais n'y sont pas.",
     howLong: "Quelle durée ?",
     month: "Un mois",
     quarter: "Un trimestre",
@@ -480,6 +485,11 @@ export const words = inLanguages({
     otherDaysHint: "Par exemple une année fiscale.",
     whichDays: "De quand à quand ?",
     whichPeriod: "Lequel ?",
+    whichDay: "Quel jour compte ?",
+    bySale: "Le jour de la vente",
+    bySaleHint: "Pour les comptes et la taxe.",
+    byPayout: "Le jour où l'argent vous a été viré",
+    byPayoutHint: "Pour vérifier le relevé bancaire. Chaque virement est complet, avec son total.",
     download: "Télécharger",
   },
 });
