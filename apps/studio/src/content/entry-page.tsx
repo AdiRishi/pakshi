@@ -584,8 +584,16 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
             <div className="text-muted-foreground">
               <p>{asksLanguage ? text.missingIn(languageName(language)) : text.missing}</p>
               <ul className="list-disc ps-5">
-                {unfinished.missing.map((line) => (
-                  <li key={line}>{line}</li>
+                {unfinished.missing.map((line, index) => (
+                  <li key={line}>
+                    <button
+                      type="button"
+                      className="hover:text-ink text-start underline underline-offset-4"
+                      onClick={() => reach(unfinished.paths[index])}
+                    >
+                      {line}
+                    </button>
+                  </li>
                 ))}
               </ul>
             </div>

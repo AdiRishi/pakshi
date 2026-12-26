@@ -1,17 +1,23 @@
 import {
   divideWords,
+  type FieldDefinition,
   type Fields,
   hasOwnWords,
+  idsWithin,
   isTranslated,
+  onlyItems,
+  onlyWords,
   valueIn,
+  wordsById,
   wordsKeyOf,
+  wordsPutBack,
 } from "@repo/definition";
 import { type Json } from "@repo/definition/wire";
 import { StaffRefusal } from "@repo/staff-client";
 
 import type { api, Answer, Question } from "../api.ts";
 import { applyChange, type Change } from "../fields/change.ts";
-import { type Item, readItems, type Values } from "../fields/values.ts";
+import type { Values } from "../fields/values.ts";
 import { joinItems } from "../saving/join-items.ts";
 import { clashesOf, isSame, unsaved } from "../saving/merge.ts";
 
@@ -127,6 +133,8 @@ export class Draft {
   #saving: Promise<boolean> | undefined;
   /** Sent without an answer. The Runtime may have saved it, so it can come back from there. */
   #inDoubt: Values[] = [];
+  /** This person kept theirs, and what comes back with that is only known to the Runtime. */
+  #hasKeptMine = false;
 
   constructor(options: Options, opened: Opened | null) {
     this.#options = options;
@@ -189,14 +197,15 @@ export class Draft {
     const all = { ...saved, ...edits };
     this.change(key, from[key] ?? null);
     if (language !== shared || !field || !hasOwnWords(field)) return;
-    const missing = readItems(from[key]).filter(({ id }) => !itemIn(all[key], id));
     for (const other of Object.keys(from)) {
       if (other === key || partsOf(other).name !== name) continue;
-      const words = readItems(from[other]).filter(({ id }) =>
-        missing.some((item) => item.id === id),
+      const words = wordsPutBack(
+        field,
+        { shared: all[key], own: all[other] },
+        { shared: from[key], own: from[other] },
+        byName,
       );
-      const kept = readItems(all[other]).filter(({ id }) => !words.some((one) => one.id === id));
-      if (words.length) this.change(other, [...kept, ...words]);
+      if (!isSame(words, all[other])) this.change(other, words);
     }
   };
 
@@ -236,6 +245,10 @@ export class Draft {
         this.#inDoubt.push(input.edits);
         const question = { collection, id, revision, ...input.question };
         this.#accept(input.edits, await client.call("content.save_draft", question));
+      }
+      if (this.#hasKeptMine) {
+        this.#take(await client.call("content.open", { collection, id }), true);
+        this.#hasKeptMine = false;
       }
       this.#set({ isSaving: false });
       return true;
@@ -364,22 +377,47 @@ export class Draft {
     return Object.fromEntries(
       keys.flatMap((key) => {
         const { language, name } = partsOf(key);
-        const kind = fields[name]?.kind;
-        if (kind !== "list" && kind !== "blocks") return [];
-        // Whether an item stays is a question of what all languages share. Its words wait for that.
-        const items = `${shared}/${name}`;
-        const [own, other] = [readItems({ ...saved, ...edits }[items]), readItems(theirs[items])];
-        const isGone = ({ id }: Item) =>
-          language !== shared && !(itemIn(own, id) && itemIn(other, id));
-        const left = (value: Json | undefined) => readItems(value).filter((one) => !isGone(one));
+        const field = fields[name];
+        if (field && hasOwnWords(field) && language !== shared)
+          return this.#joinWords(field, name, key, theirs);
+        if (field?.kind !== "list" && field?.kind !== "blocks") return [];
         const joined = joinItems({
-          before: left(saved[key]),
-          mine: left(edits[key]),
-          theirs: left(theirs[key]),
+          before: saved[key] ?? null,
+          mine: edits[key] ?? null,
+          theirs: theirs[key] ?? null,
         });
-        return joined ? [[key, [...joined, ...readItems(edits[key]).filter(isGone)]]] : [];
+        return joined ? [[key, joined]] : [];
       }),
     );
+  }
+
+  /**
+   * The words of one language that both wrote. Whether an item stays is a question of what all
+   * languages share, so the words of one that either took out wait for that.
+   */
+  #joinWords(
+    field: FieldDefinition,
+    name: string,
+    key: string,
+    theirs: Values,
+  ): readonly [string, Json][] {
+    const { saved, edits } = this.#now;
+    const items = `${shared}/${name}`;
+    const own = { ...saved, ...edits }[items] ?? null;
+    const [mine, other] = [own, theirs[items]].map((all) => new Set(idsWithin(field, all, byName)));
+    const gone = new Set(
+      idsWithin(field, saved[items], byName).filter((id) => !mine?.has(id) || !other?.has(id)),
+    );
+    const isThere = (id: string) => !gone.has(id);
+    const joined = joinItems({
+      before: onlyWords(saved[key], isThere),
+      mine: onlyWords(edits[key], isThere),
+      theirs: onlyWords(theirs[key], isThere),
+    });
+    if (!joined) return [];
+    const inBoth = onlyItems(field, own, isThere, byName);
+    const now = { shared: inBoth, own: joined };
+    return [[key, wordsPutBack(field, now, { shared: own, own: edits[key] }, byName)]];
   }
 
   /**
@@ -393,18 +431,20 @@ export class Draft {
       Object.entries(this.#options.fields).flatMap(([name, field]): [string, Json][] => {
         if (!hasOwnWords(field)) return [];
         const key = `${shared}/${name}`;
-        const has = (all: Values, id: string) => readItems(all[key]).some((one) => one.id === id);
-        const isWritten = (all: Values, id: string) =>
-          Object.keys(saved).some(
-            (one) =>
-              partsOf(one).name === name &&
-              one !== key &&
-              !isSame(itemIn(all[one], id), itemIn(saved[one], id)),
-          );
-        const isLost = readItems(saved[key]).some(
-          ({ id }) =>
-            (!has(theirs, id) && has(now, id) && isWritten(now, id)) ||
-            (has(theirs, id) && !has(now, id) && isWritten(theirs, id)),
+        const [mine, other] = [now, theirs].map(
+          (all) => new Set(idsWithin(field, all[key], byName)),
+        );
+        const inEach = Object.keys(saved).filter(
+          (one) => partsOf(one).name === name && one !== key,
+        );
+        const wordsIn = (all: Values) => inEach.map((one) => wordsById(all[one]));
+        const [before, own, others] = [saved, now, theirs].map(wordsIn);
+        const isWritten = (all: typeof before, id: string) =>
+          all?.some((words, at) => !isSame(words.get(id) ?? null, before?.[at]?.get(id) ?? null));
+        const isLost = idsWithin(field, saved[key], byName).some(
+          (id) =>
+            (!other?.has(id) && mine?.has(id) && isWritten(own, id)) ||
+            (other?.has(id) && !mine?.has(id) && isWritten(others, id)),
         );
         return isLost ? [[key, now[key] ?? null]] : [];
       }),
@@ -425,6 +465,7 @@ export class Draft {
   readonly choose = (key: string, whose: "mine" | "theirs") => {
     const { clash, edits } = this.#now;
     if (!clash) return;
+    if (whose === "mine") this.#hasKeptMine = true;
     const keys = clash.keys.filter((one) => one !== key);
     const { [key]: _, ...rest } = edits;
     this.#set({
@@ -436,9 +477,6 @@ export class Draft {
 
   readonly stop = () => clearTimeout(this.#timer);
 }
-
-const itemIn = (value: Json | undefined, id: string) =>
-  readItems(value).find((one) => one.id === id) ?? null;
 
 const withoutStart = (edits: Values, start: Values): Values =>
   Object.fromEntries(Object.entries(edits).filter(([key, value]) => !isSame(value, start[key])));

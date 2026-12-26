@@ -8,7 +8,7 @@ import { useWords } from "../i18n/words.ts";
 import { applyChange } from "./change.ts";
 import { useDescribe } from "./describe.ts";
 import { FieldList, useOwn, type EditProps } from "./edit.tsx";
-import { problemsBelow, useEditing } from "./editing.ts";
+import { type Editing, problemsBelow, useEditing } from "./editing.ts";
 import {
   readImage,
   readItems,
@@ -32,7 +32,8 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
   const own = useOwn(props);
   const items = readItems(value);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const [seen, setSeen] = useState({ tries: 0, reached });
+  // A list inside an item is only drawn once that opens, and then it has to open its own item too.
+  const [seen, setSeen] = useState<Pick<Editing, "tries" | "reached">>({ tries: 0 });
   if (tries !== seen.tries || reached !== seen.reached) {
     setSeen({ tries, reached });
     // What has a mistake in it, and what somebody wants to get to.

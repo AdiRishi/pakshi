@@ -3,10 +3,10 @@ import {
   type Fields,
   hasOwnWords,
   isTranslated,
-  keyOfWords,
   labelOf,
   wordsKeyOf,
   wordsOfThose,
+  writtenWords,
 } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 
@@ -62,24 +62,15 @@ export function wordsAt(fields: Fields, key: string) {
   return language !== shared && field && hasOwnWords(field) ? field : undefined;
 }
 
-/** The items in which somebody has written, each with only that. The Runtime names every text. */
-const written = (items: readonly Item[]): readonly Item[] =>
-  items.flatMap(({ id, type, ...words }) => {
-    const said = Object.entries(words).flatMap(([name, value]): [string, Json][] => {
-      if (keyOfWords(name) === undefined) return isBlank(value) ? [] : [[name, value]];
-      const inside = written(readItems(value));
-      return inside.length ? [[name, inside]] : [];
-    });
-    if (!said.length) return [];
-    return [{ id, ...(type !== undefined && { type }), ...Object.fromEntries(said) }];
-  });
-
 /** What stands under a key, without the words of items that `now` doesn't have. */
 export function seenAt(fields: Fields, values: Values, key: string, now: Values): Json | undefined {
   const field = wordsAt(fields, key);
   if (!field) return values[key];
   const items = now[`${shared}/${partsOf(key).name}`] ?? null;
-  return written(readItems(wordsOfThose(field, items, values[key] ?? [], (name) => name)));
+  return writtenWords(
+    wordsOfThose(field, items, values[key] ?? [], (name) => name),
+    isBlank,
+  );
 }
 
 /**
