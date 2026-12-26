@@ -31,7 +31,7 @@ function AskCancel({ order, onClose }: CancelProps) {
   const whoGivesBack = useWhoGivesBack();
   const call = useOrderCall();
   const { id, buyer, paidAt, payment, lines } = order;
-  const isHere = lines.some(({ toSend }) => toSend > 0);
+  const isHere = lines.some(({ toSend, stranded }) => toSend + stranded > 0);
   const isWithBuyer = lines.some(({ withBuyer }) => withBuyer > 0);
   const prepared = useQuery({
     ...ask("money.prepare_refund", { payment: payment ?? "", left: null }),

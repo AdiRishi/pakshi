@@ -33,6 +33,8 @@ interface StepProps {
   order: Order;
   /** Hears what somebody has chosen for the next parcel, for its slip. */
   onChoose: (items: Items) => void;
+  /** Hears whether the field has something that nobody has saved. */
+  onType: (isTyping: boolean) => void;
   /** Gives the order that waits next, to go on with. */
   findNext: () => Promise<string | undefined>;
 }
@@ -79,7 +81,7 @@ function useGoOn({ order: { id, number }, findNext }: StepProps) {
 }
 
 function Send(props: StepProps) {
-  const { order, onChoose } = props;
+  const { order, onChoose, onType } = props;
   const text = useWords(words);
   const call = useOrderCall();
   const goOn = useGoOn(props);
@@ -147,6 +149,10 @@ function Send(props: StepProps) {
             hint={`${text.trackingHint} ${text.sendWhy(buyer.name)}`}
             isScanned
             {...form.field("tracking")}
+            onChange={(typed) => {
+              form.change("tracking", typed);
+              onType(typed.trim() !== "");
+            }}
           />
           {isPart ? (
             <Counts

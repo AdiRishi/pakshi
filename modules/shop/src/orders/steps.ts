@@ -10,7 +10,7 @@ import { forVisitors } from "../texts/index.ts";
 import { carryOut } from "./carry-out.ts";
 import { closeUnpaidAt } from "./close-unpaid.ts";
 import { endHolds } from "./holds.ts";
-import { countParcels, hasLeft, type ParcelRow } from "./parcels.ts";
+import { countParcels, isOut, isStranded, type ParcelRow } from "./parcels.ts";
 import { presentOrder } from "./present.ts";
 import { hereOf, itemsIn, type LineRow, type OrderRow, poolOf, writeTaxes } from "./rows.ts";
 import { writeOrderTerms } from "./terms.ts";
@@ -125,7 +125,20 @@ export const awaitMoney = Effect.fnUntraced(function* ({ id }: OrderRow, until: 
   ]);
 });
 
-/** What has left comes back by itself, and staff say so when it does. The rest is in the stock again. */
+/** What came back in parcels that wait for a decision, and can still be sold. */
+const fitIn = (parcels: readonly ParcelRow[], lines: readonly LineRow[]) =>
+  parcels
+    .filter((parcel) => isStranded(parcel) && parcel.decided === null)
+    .flatMap(({ things }) => things)
+    .map(({ line, quantity, unfit }) => ({
+      variant: lines.find(({ id }) => id === line)?.variant ?? null,
+      units: quantity - unfit,
+    }));
+
+/**
+ * What is on its way comes back by itself, and staff say so when it does. The rest is in the stock again,
+ * also what came back with a parcel before.
+ */
 export const cancelOrder = Effect.fnUntraced(function* (
   { order, lines, parcels }: Described,
   wasPaid: boolean,
@@ -135,10 +148,15 @@ export const cancelOrder = Effect.fnUntraced(function* (
   const { id, code } = order;
   const now = yield* Clock.currentTimeMillis;
   const cancelled = { ...order, status: "cancelled" } as const;
-  const ended = lines.map((line) => ({ ...line, cancelled: line.cancelled + hereOf(line) }));
+  const ended = lines.map((line) => ({
+    ...line,
+    cancelled: line.cancelled + hereOf(line) + line.stranded,
+  }));
   yield* carryOut([
-    ...(yield* giveBack(piecesHere(lines))),
-    ...(yield* dropLines(parcels.some(hasLeft) ? itemsIn(lines) : lines)),
+    ...(yield* giveBack([...piecesHere(lines), ...fitIn(parcels, lines)])),
+    sql`UPDATE shop_parcels SET decided = 'cancelled' WHERE order_id = ${id} AND decided IS NULL
+      AND state IN ('back', 'lost')`,
+    ...(yield* dropLines(parcels.some(isOut) ? itemsIn(lines) : lines)),
     sql`UPDATE shop_codes SET used = max(0, used - 1) WHERE code = ${code}`,
     sql`UPDATE shop_orders SET status = 'cancelled', cancelled_at = ${now}, pay_until = NULL,
       updated_at = ${now} WHERE id = ${id}`,
@@ -149,13 +167,13 @@ export const cancelOrder = Effect.fnUntraced(function* (
   ]);
 });
 
-/** What is still here of these lines never leaves, so it is worth nothing any more. */
+/** What is still here of these lines, or came back with a parcel, is worth nothing any more. */
 const dropLines = Effect.fnUntraced(function* (lines: readonly LineRow[]) {
   const { sql } = yield* Database;
   return lines.map((line) => {
-    const here = hereOf(line);
-    const { left } = drop(poolOf(line), here);
-    return sql<object>`UPDATE shop_order_lines SET cancelled = cancelled + ${here},
+    const ends = hereOf(line) + line.stranded;
+    const { left } = drop(poolOf(line), ends);
+    return sql<object>`UPDATE shop_order_lines SET cancelled = cancelled + ${ends},
       unbilled_value = ${left.value}, unbilled_taxes = ${writeTaxes(left.taxes)} WHERE id = ${line.id}`;
   });
 });
