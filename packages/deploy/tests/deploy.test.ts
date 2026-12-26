@@ -355,6 +355,21 @@ it("changes nothing for a release that the Runtime can't work with", async () =>
 
 const unpaired = { build: "one", release: 1, secrets: 0, pair: "other" };
 
+it("stops before a site with records in D1 would go online empty", async () => {
+  const shop = openShop();
+  await shop.deploy(buildOf("one"));
+  const runtime = shop.account.liveVersion("shop-runtime");
+  if (!runtime) throw new Error("The site has no Runtime.");
+  // As Pakshi left it before the database moved into an object.
+  const bindings = runtime.bindings.filter(({ name }) => name !== "OBJECT");
+  Object.assign(runtime, { bindings: [...bindings, { type: "d1", name: "DB", id: "records" }] });
+  await expect(shop.deploy(buildOf("two"), "new")).rejects.toThrow("don't come along");
+  expect(await shop.page()).toMatchObject({ page: "one", release: 1 });
+  await shop.destroy();
+  await shop.deploy(buildOf("two"), "new");
+  expect(await shop.page()).toMatchObject({ page: "two", release: 1 });
+});
+
 it("never changes the key that sessions and signed addresses depend on", async () => {
   const shop = openShop();
   await shop.deploy(buildOf("one"), "old");

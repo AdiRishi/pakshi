@@ -8,7 +8,12 @@ import { hasVectors } from "./cloudflare/vectors.ts";
 import { readSchedule } from "./cloudflare/workers.ts";
 import { checkSender } from "./sender.ts";
 import { openRuntime } from "./site/asking/runtime-client.ts";
-import { describeNoPayments, LiveReleaseRefused, SecretsMissing } from "./site/errors.ts";
+import {
+  describeNoPayments,
+  LiveReleaseRefused,
+  OldDatabase,
+  SecretsMissing,
+} from "./site/errors.ts";
 import { checkOwner, type FoundSite, type FoundWorker, lookAtSite } from "./site/finding/look.ts";
 import { findMissingSecrets, type MissingSecrets } from "./site/finding/missing-secrets.ts";
 import { hasSiteObject, readPlace } from "./site/versions/bindings.ts";
@@ -64,6 +69,8 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   const bound = (name: string) => runtime?.live?.bindings?.find((binding) => binding.name === name);
   const isSearchBound = hasSearchIndex && bound("VECTORS")?.index_name === names.searchIndex;
   const isNew = !runtime?.live || !hasSiteObject(runtime.live);
+  // Without a label, a first deployment stopped before the Runtime was there.
+  if (isNew && runtime?.label) return yield* new OldDatabase({ site: name });
   const uploadRuntime =
     !isPaired(found) ||
     runtime?.label?.build !== runtimeFingerprint(deployment.runtime) ||

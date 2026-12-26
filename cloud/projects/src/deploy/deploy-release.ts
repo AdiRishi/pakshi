@@ -1,7 +1,7 @@
 import { CloudflareError, createBucket, createVectors, findBucket } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
-import { type NewScript, type Script, uploadScript } from "../account/scripts.ts";
+import { hasObjects, type NewScript, type Script, uploadScript } from "../account/scripts.ts";
 import { findRuntime } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
 import { Refused } from "../outcome.ts";
@@ -37,6 +37,11 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   found: Found,
 ) {
   const { project, runtime, runtimeSettings, open, step } = deployment;
+  const script = (yield* scriptsOf(project)).runtime;
+  if (found.runtime && !(yield* hasObjects(script)))
+    return yield* new Refused({
+      reason: `${project.name} still has a database from an earlier version of Pakshi Cloud. Its records don't come along by themselves, so nothing was changed. To start fresh, delete the project and make another one.`,
+    });
   yield* claimStorage(deployment);
   const inCharge = found.runtime
     ? yield* open().status.pipe(
@@ -51,7 +56,6 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   );
   const kept = (yield* Effect.forEach(names, findRuntime)).flatMap((stored) => stored ?? []);
   const upload = yield* readyToUpload(runtime, runtimeSettings, kept, found.runtime);
-  const script = (yield* scriptsOf(project)).runtime;
   yield* step("Uploading Pakshi's Runtime", upload(script));
   // Some of Cloudflare's servers go on with the script from before for a few seconds.
   yield* open(runtime.version)

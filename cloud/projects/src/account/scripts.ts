@@ -77,6 +77,11 @@ const find = Effect.fnUntraced(function* (script: Script) {
   return found.script;
 });
 
+/** Whether a script has its objects. One from before the databases moved into them has none. */
+export const hasObjects = Effect.fn("hasObjects")(function* (script: Script) {
+  return (yield* find(script))?.migration_tag === withObjects;
+});
+
 /** The tags of a script, or `null` if there is none. */
 export const findTags = Effect.fn("findTags")(function* (script: Script) {
   const found = yield* find(script);

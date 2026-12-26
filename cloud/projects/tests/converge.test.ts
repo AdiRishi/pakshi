@@ -159,6 +159,21 @@ it.each([
   expect(walks.activated()).toBe(1);
 });
 
+it("gives no empty database to a project whose records are in D1", async () => {
+  const walks = await openWalks();
+  await walks.deploy(buildOf("one"));
+  const [key, runtime] =
+    [...walks.account.scripts].find(([name]) => name.endsWith("runtimes/walks")) ?? [];
+  if (!key || !runtime) throw new Error("The project has no Runtime.");
+  // As it was before the databases moved into objects.
+  walks.account.scripts.set(key, { ...runtime, migrationTag: null, classes: [] });
+  expect(await walks.deploy(buildOf("two"), "second")).toMatchObject({
+    status: "refused",
+    reason: expect.stringContaining("don't come along"),
+  });
+  expect(await walks.page()).toMatchObject({ page: "one", release: 1 });
+});
+
 it("asks for a secret before it changes anything, and keeps it from then on", async () => {
   const walks = await openWalks();
   const build = (page: string) => buildOf(page, { secrets: ["CRM_KEY"] });

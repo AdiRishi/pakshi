@@ -26,6 +26,15 @@ export class SiteChanged extends Schema.TaggedError<SiteChanged, { readonly bran
   }
 }
 
+/** Its Runtime is from before the database moved into the site's object. */
+export class OldDatabase extends Schema.TaggedError<OldDatabase, { readonly brand: unique symbol }>(
+  "@repo/deploy/OldDatabase",
+)("OldDatabase", { site: Schema.String }) {
+  override get message() {
+    return `This site still has a database from an earlier version of Pakshi, \`${this.site}-data\` in D1. Its records don't come along by themselves, so nothing was changed. To start fresh, delete the site and its files with \`npx pakshi destroy\`, and deploy again. The old database stays in your Cloudflare account until you delete it there.`;
+  }
+}
+
 /** The Runtime can't work with the site's definition. */
 export class DefinitionRefused extends Schema.TaggedError<
   DefinitionRefused,
