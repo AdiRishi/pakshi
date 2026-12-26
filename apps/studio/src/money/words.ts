@@ -45,7 +45,9 @@ export const words = inLanguages({
     way: "Paid by",
     online: "Online",
     renews: "Renews",
+    perWeek: "Every week",
     perMonth: "Every month",
+    perQuarter: "Every three months",
     perYear: "Every year",
     paidUntil: "Paid until",
     state: "Status",
@@ -159,6 +161,12 @@ export const words = inLanguages({
         why: "Pakshi asks the payment provider once more. If the money went back already, it isn't sent twice.",
         saved: "Pakshi tries it again now",
       },
+      giveBack: {
+        action: "Give the money back",
+        title: "Give this money back?",
+        why: "Nobody can pay this any more afterwards. If it is for a membership, that one stops renewing.",
+        saved: "The money goes back",
+      },
       wasMarked: {
         action: "Send the other one",
         title: "Send the other one now?",
@@ -175,8 +183,7 @@ export const words = inLanguages({
 
     memberships: "Memberships",
     membershipsNone: "Nobody has a membership",
-    membershipsNoneWhy:
-      "When somebody buys something that renews every month or year, it shows up here.",
+    membershipsNoneWhy: "When somebody buys something that renews, it shows up here.",
     searchMemberships: "Search by name, email or title",
     membershipLists: {
       running: "Running",
@@ -255,7 +262,9 @@ export const words = inLanguages({
     way: "Payé par",
     online: "En ligne",
     renews: "Renouvellement",
+    perWeek: "Chaque semaine",
     perMonth: "Chaque mois",
+    perQuarter: "Tous les trois mois",
     perYear: "Chaque année",
     paidUntil: "Payé jusqu'au",
     state: "État",
@@ -368,6 +377,12 @@ export const words = inLanguages({
         why: "Pakshi demande encore une fois au prestataire de paiement. Si l'argent est déjà remboursé, il n'est pas envoyé deux fois.",
         saved: "Pakshi réessaie maintenant",
       },
+      giveBack: {
+        action: "Rembourser",
+        title: "Rembourser cet argent ?",
+        why: "Ensuite, plus personne ne pourra payer ceci. Si c'est pour un abonnement, il ne se renouvellera plus.",
+        saved: "L'argent est en route vers l'acheteur",
+      },
       wasMarked: {
         action: "Envoyer l'autre",
         title: "Envoyer l'autre maintenant ?",
@@ -384,8 +399,7 @@ export const words = inLanguages({
 
     memberships: "Abonnements",
     membershipsNone: "Personne n'a d'abonnement",
-    membershipsNoneWhy:
-      "Les achats qui se renouvellent chaque mois ou chaque année s'affichent ici.",
+    membershipsNoneWhy: "Les achats qui se renouvellent s'affichent ici.",
     searchMemberships: "Rechercher par nom, e-mail ou titre",
     membershipLists: {
       running: "En cours",
