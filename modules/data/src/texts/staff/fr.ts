@@ -22,6 +22,8 @@ export const fr = translation<typeof en>()({
   "button.doesNotFit": "« {button} » ne convient plus ici.",
   "button.gone": "Ce bouton n'existe plus.",
   "button.publishFirst": "Il faut d'abord le publier dans cette langue.",
+  "check.noAnswer":
+    "Le contrôle du site web ne répond pas, donc rien n'a été enregistré. Réessayez dans un instant. Si cela continue, prévenez la personne qui s'occupe du site web.",
   collectionGone: "Cette partie du site n'existe plus.",
   "deleted.justNow": "Quelqu'un vient de le supprimer.",
   "deleted.over": "La suppression date de plus de 30 jours, ou c'est déjà rétabli.",

@@ -34,6 +34,7 @@ import { questionsOf } from "./forms/questions.ts";
 import { reply, replyJob } from "./forms/reply.ts";
 import { formRoutes } from "./forms/routes.ts";
 import { forgetAddress, formThing, thanksFor } from "./forms/settings.ts";
+import { checkSender } from "./forms/spam.ts";
 import { readInput } from "./input/read-input.ts";
 import { sayWhy } from "./input/say-why.ts";
 import { getMenu } from "./menus/get.ts";
@@ -112,7 +113,10 @@ const siteModules = [
   }),
   defineModule(menus, { migrations: [], handlers: { get: reading(getMenu) } }),
   defineModule(events, { migrations: [], handlers: { emit } }),
-  defineModule(forms, { migrations: [], handlers: { questions: questionsOf, thanks: thanksFor } }),
+  defineModule(forms, {
+    migrations: [],
+    handlers: { check_sender: checkSender, questions: questionsOf, thanks: thanksFor },
+  }),
 ];
 
 /** Content, singles, records and forms: everything in `data` of a site. */
@@ -121,7 +125,7 @@ export const dataModule: Module<Services> = {
   migrations: dataMigrations,
   backup: { without: ["pakshi_previews"] },
   operations: [...siteModules, ...staffModules, recordsModule, publishedModule].flatMap(
-    (one) => one.operations,
+    (one): NonNullable<Module<Services>["operations"]> => one.operations,
   ),
   work: [
     doing(publishJob, publishDue),

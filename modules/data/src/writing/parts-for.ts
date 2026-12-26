@@ -1,6 +1,6 @@
 import type { Stored } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Database, forgetNames } from "@repo/module/runtime";
+import { Call, Database, forgetNames } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
@@ -25,6 +25,7 @@ import { refuseLostPrivate } from "./lost-private.ts";
 import { afterLosing, afterSaving, isModerated } from "./moderation.ts";
 import { finish, refuseNeeded } from "./needed.ts";
 import { type Part, toPart } from "./parts.ts";
+import { followPeople } from "./people.ts";
 import { deletingRules, savingRules } from "./rules.ts";
 import { bringBackRecord, createRecord, keepRecord, updateRecord, upsertRecord } from "./saving.ts";
 import { held, targeted, type Step } from "./steps.ts";
@@ -65,22 +66,26 @@ export const partsFor = Effect.fnUntraced(function* (
       : []),
     ...stepsOf(change, now, left).map(run),
   ]);
+  const stopping =
+    stoppable.length === deletions.length
+      ? followed
+      : cascade(
+          collections,
+          stoppable.map(({ collection }) => collection.name),
+          now,
+          left,
+        );
+  const people = followPeople((yield* Call).release.definition, {
+    names: followed.names,
+    stoppable: stopping.names,
+    now,
+  });
   const after: readonly Step[] = [
     ...collectionsOf(changes.filter(isSaving)).flatMap((collection) =>
       savingRules(collections, collection, addedTo(collection, changes)),
     ),
-    ...deletingRules(
-      collections,
-      stoppable.length === deletions.length
-        ? followed
-        : cascade(
-            collections,
-            stoppable.map(({ collection }) => collection.name),
-            now,
-            left,
-          ),
-      goes,
-    ),
+    ...deletingRules(collections, stopping, goes),
+    ...people.rules,
   ];
   const erase = Effect.gen(function* () {
     if (!deletions.some(({ forever }) => forever)) return [];
@@ -110,7 +115,7 @@ export const partsFor = Effect.fnUntraced(function* (
     ),
     ...before.map(run),
     ...making,
-    ...followed.steps.map(run),
+    ...[...followed.steps, ...people.steps].map(run),
     ...[...followed.changed].map((collection) => ({ look: afterLosing(collection, now) })),
     ...(since.length ? [{ look: refuseNeeded(collections, Math.min(...since)) }] : []),
     ...after.map(run),

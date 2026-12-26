@@ -24,7 +24,9 @@ import { accounts } from "../contract/index.ts";
 import {
   aboutFields,
   accountFields,
+  allOf,
   isAsked,
+  personFields,
   splitAbout,
   type AccountFields,
 } from "../fields/kinds.ts";
@@ -70,13 +72,14 @@ type Change = Partial<
  * An account has a value for each required field, and a person without one can lack some. `asksLater`
  * leaves out what the site asks somebody when they first sign in.
  */
-const checkRequired = Effect.fnUntraced(function* ({ fields }: PersonRow, asksLater: boolean) {
-  const own = accountFields((yield* Call).release.definition);
+const checkRequired = Effect.fnUntraced(function* (person: PersonRow, asksLater: boolean) {
+  const wanted: AccountFields = personFields((yield* Call).release.definition);
+  const stored = allOf(person);
   yield* refuseProblems(
     "accounts",
-    Object.entries(own).flatMap(([name, field]) =>
+    Object.entries(wanted).flatMap(([name, field]) =>
       needsValue(field) &&
-      isNothing(storedOr(name, field, fields)) &&
+      isNothing(storedOr(name, field, stored)) &&
       !(asksLater && isAsked(field))
         ? [problemAt(inside([], name, field), { is: "required" })]
         : [],

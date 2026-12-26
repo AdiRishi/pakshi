@@ -17,14 +17,14 @@ afterAll(async () => {
   await rm(folder, { recursive: true });
 });
 
-const create = (name: string) =>
-  spawnSync(process.execPath, [join(packed.installed, "index.js"), name, "--no-install"], {
+const create = (...args: readonly string[]) =>
+  spawnSync(process.execPath, [join(packed.installed, "index.js"), ...args, "--no-install"], {
     cwd: folder,
     encoding: "utf8",
   });
 
 it("makes a site of its own, with versions that npm has and a .gitignore", async () => {
-  const { status, stdout } = create("My Club");
+  const { status, stdout } = create("My Club", "--yes");
   expect(status).toBe(0);
   expect(stdout).toContain('cd "My Club"');
 

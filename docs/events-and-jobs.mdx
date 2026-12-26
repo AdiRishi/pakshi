@@ -145,6 +145,8 @@ site.job("weekly-count", {
 
 `cron` has minute, hour, day of the month, month and weekday, in the time zone of the site. `"0 8 * * 1"` is eight on Monday morning.
 
+To try it before Monday, run `npx pakshi run-job weekly-count` while `npm run dev` runs. It says why the job failed, and the terminal of `npm run dev` shows the emails. In a [test](./testing.mdx), `local.advance("7 days")` runs it.
+
 For a reminder before a date, run a job every day, look for what is due, and use `once` for the email. [Email](./email.mdx) has a complete example. Don't start a timer for each person: a date that changes would leave the old timer behind.
 
 ### An hour before

@@ -70,6 +70,7 @@ export function baseDefinition(
       accounts: {
         join: accounts.join,
         signInWith: accounts.signInWith ?? ["email"],
+        ...(accounts.required && { required: accounts.required }),
         fields: fieldDefinitions(accounts.fields),
       },
     }),

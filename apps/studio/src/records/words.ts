@@ -46,6 +46,8 @@ export const words = inLanguages({
     noAnswersWhy: "When somebody fills in this form on your website, it shows up here.",
 
     saved: "Saved",
+    change: "Change",
+    save: "Save",
     changedMeanwhile: "A colleague changed the same thing meanwhile. Choose, and save again.",
     bySite: "Set by the website",
     delete: "Delete",
@@ -206,6 +208,8 @@ export const words = inLanguages({
     noAnswersWhy: "Quand quelqu'un remplit ce formulaire sur votre site, sa réponse s'affiche ici.",
 
     saved: "Enregistré",
+    change: "Modifier",
+    save: "Enregistrer",
     changedMeanwhile:
       "Un collègue a modifié la même chose entre-temps. Choisissez, puis enregistrez à nouveau.",
     bySite: "Rempli par le site",

@@ -31,7 +31,8 @@ export const pointersOf = (collections: SiteCollections): readonly Pointer[] =>
     ),
   );
 
-const deletedOf = (name: string) =>
+/** What the batch takes away, as a query for its IDs. */
+export const deletedOf = (name: string) =>
   `(SELECT id FROM pakshi_touched WHERE collection = ${literal(name)} AND change = 'deleted')`;
 /** What the batch takes out for good. */
 export const erasedOf = (name: string) =>

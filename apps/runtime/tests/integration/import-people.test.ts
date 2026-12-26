@@ -20,6 +20,7 @@ const shop = siteOf({
   accounts: {
     join: "anyone",
     signInWith: ["email"],
+    required: ["name", "phone"],
     fields: { voice: { kind: "text" }, city: { kind: "text", optional: true } },
   },
   collections: {
@@ -123,7 +124,11 @@ it("brings people in with what is theirs, and tells nobody before they sign in",
   });
   await visit("/sign-in/code", { ...about, code });
   // The file didn't say what the site needs to know.
-  await visit("/sign-in/details", { returnTo: "/", "field.voice": "Alto" });
+  await visit("/sign-in/details", {
+    returnTo: "/",
+    "field.voice": "Alto",
+    "field.phone": "+442079460958",
+  });
   await settle();
   const session = jar.get("__Host-pakshi-session") ?? "";
   const mine = {
@@ -137,7 +142,11 @@ it("brings people in with what is theirs, and tells nobody before they sign in",
     limit: 10,
     cursor: null,
   };
-  expect(await read("accounts.current", {}, session)).toMatchObject({ ...person, voice: "Alto" });
+  expect(await read("accounts.current", {}, session)).toMatchObject({
+    ...person,
+    voice: "Alto",
+    phone: "+442079460958",
+  });
   expect(await read("data.list", mine, session)).toMatchObject({
     items: [{ id: "beans", moderation: { state: "approved", isOnline: true } }],
   });
@@ -148,7 +157,12 @@ it("brings people in with what is theirs, and tells nobody before they sign in",
 });
 
 const club = siteOf({
-  accounts: { join: "invited", signInWith: ["email"], fields: { city: { kind: "text" } } },
+  accounts: {
+    join: "invited",
+    required: ["name"],
+    signInWith: ["email"],
+    fields: { city: { kind: "text" } },
+  },
   collections: {
     loans: {
       made: "records",
@@ -240,7 +254,10 @@ it("finds somebody by a row or an address from before, and never makes them twic
   expect(await people()).toEqual(["asha@new.example"]);
 
   // Somebody else has that address by now. What was hers stays hers.
-  await olga.call("accounts.create", { person: { email: old, city: "Leeds" }, invite: false });
+  await olga.call("accounts.create", {
+    person: { email: old, name: "Ben", city: "Leeds" },
+    invite: false,
+  });
   await save("loans", ["1", old, { tool: "Small drill" }]);
   expect(await owners("loans")).toEqual(hers);
 

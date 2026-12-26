@@ -15,6 +15,8 @@ export const en = {
   "button.doesNotFit": '"{button}" doesn\'t fit this one any more.',
   "button.gone": "This button isn't there any more.",
   "button.publishFirst": "This needs to be published in this language first.",
+  "check.noAnswer":
+    "The website's own check doesn't answer, so nothing was saved. Try again in a moment. If it stays like this, tell whoever looks after the website.",
   collectionGone: "This part of the site isn't there any more.",
   "deleted.justNow": "Somebody has just deleted this.",
   "deleted.over": "This was deleted more than 30 days ago, or it is back already.",

@@ -9,7 +9,7 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import { calling } from "../calling.ts";
 import { atSimulatedTime, moveClockTo } from "../simulation/clock.ts";
-import { advanceTo, readNextDue, settle, stepTo } from "../simulation/run.ts";
+import { advanceTo, readNextDue, runJobNow, settle, stepTo } from "../simulation/run.ts";
 import { orRefuse } from "./only-deployer.ts";
 
 export const simulationCalls = HttpApiBuilder.group(SimulationApi, "simulation", (calls) =>
@@ -32,6 +32,12 @@ export const simulationCalls = HttpApiBuilder.group(SimulationApi, "simulation",
     .handle("declineRenewals", () => orRefuse(declineRenewals))
     .handle("next", () => orRefuse(readNextDue))
     .handle("settle", () => orRefuse(settle))
+    .handle("runJob", ({ payload }) =>
+      runJobNow(payload.name).pipe(
+        Effect.map((failed) => ({ failed })),
+        orRefuse,
+      ),
+    )
     .handle("start", ({ payload }) => orRefuse(moveClockTo(payload.to)))
     .handle("step", ({ payload }) => orRefuse(stepTo(payload.to)))
     .handle("advance", ({ payload }) => orRefuse(advanceTo(payload.to))),

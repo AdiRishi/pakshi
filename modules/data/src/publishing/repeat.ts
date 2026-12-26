@@ -6,6 +6,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
+import { checkContent } from "../checks/content.ts";
 import type { StaffInput } from "../contract/staff.ts";
 import { mostCopies } from "../contract/staff/content.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
@@ -155,6 +156,7 @@ export const repeat = Effect.fn("data.repeat")(function* (input: StaffInput<"con
       isNew: true,
     }));
   });
+  for (const one of ready) yield* checkContent(collection, one);
   return yield* publishReady(collection, ready, [isUnchanged, ...parts]).pipe(
     Effect.catchTag("SlugTaken", ({ refusal }) => Effect.fail(refusal)),
     Effect.catchTag("Refusal", (refusal) =>

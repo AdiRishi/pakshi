@@ -175,6 +175,8 @@ export const Handlers = Schema.Struct({
       columns: FieldsSchema,
     }),
   ),
+  /** The collections for which the site has a rule that can refuse what somebody saves. */
+  checks: optional(Names),
   /** Numbers on the first page of Studio. */
   tiles: optional(Schema.Array(Schema.Struct({ name: Name, label: Schema.String, needs: Needs }))),
   workflows: Schema.Array(Schema.Struct({ name: Name, input: FieldsSchema })),
@@ -246,6 +248,8 @@ export const SiteDefinitionSchema = Schema.Struct({
     Schema.Struct({
       join: JoinSchema,
       signInWith: Schema.Array(Schema.Literals(["email", "google"])),
+      /** What everybody has to give of the details that Pakshi keeps for each person. */
+      required: optional(Schema.Array(Schema.Literals(["name", "phone"]))),
       fields: FieldsSchema,
     }),
   ),
