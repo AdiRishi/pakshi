@@ -30,7 +30,11 @@ const shopAs = ({ isModerated, hasMore }: Release) =>
       {
         words: text,
         code: optional,
-        photos: { kind: "list", optional: true, fields: { name: text } },
+        photos: {
+          kind: "list",
+          optional: true,
+          fields: { name: text, ...(hasMore && { file: { kind: "file", optional: true } }) },
+        },
         thingId: { kind: "reference", to: "things", optional: true, whenDeleted: "clear" },
         shopId: { kind: "reference", to: "things", optional: true, whenDeleted: "delete" },
         size: optional,
@@ -68,18 +72,41 @@ const only = (values: Values, names: readonly string[]): Values =>
     names.map((name) => [name, values[name] ?? (lists.includes(name) ? [] : null)] as const),
   );
 
+const readPhotos = Schema.decodeUnknownSync(
+  Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      name: Schema.String,
+      file: Schema.optionalKey(Schema.NullOr(Schema.Json)),
+    }),
+  ),
+);
+/** The photos as a release shows them. It leaves out an empty file, and one that it doesn't know. */
+const photosAs = ({ hasMore }: Release, { photos = [] }: Values) =>
+  readPhotos(photos ?? []).map(({ id, name, file = null }) => ({
+    id,
+    name,
+    ...(hasMore && file !== null && { file: byId(file) }),
+  }));
+/** What a release shows of a record. */
+const shownBy = (release: Release, values: Values, names: readonly string[]) =>
+  Object.fromEntries(
+    Object.entries({ ...only(values, names), photos: photosAs(release, values) }).map(
+      ([name, value]) => [name, name === "photos" ? value : byId(value)] as const,
+    ),
+  );
+
 /** A file by its ID alone, because its address is another one for everybody. */
 const readFile = Schema.decodeUnknownOption(
   Schema.Struct({ $stored: Schema.Struct({ id: Schema.String }) }),
 );
 const byId = (value: Json) => Option.getOrElse(readFile(value), () => value);
 /** Pakshi gives an ID to each item of a list, and to a file. */
-const given = (saved: Values, set: Values): Values =>
-  Object.fromEntries(
-    [...lists, "photo"].flatMap((name) =>
-      name in set ? [[name, byId(saved[name] ?? null)] as const] : [],
-    ),
-  );
+const given = (release: Release, saved: Values, set: Values) => ({
+  ...("photos" in set && { photos: photosAs(release, saved) }),
+  ...("album" in set && { album: saved["album"] ?? null }),
+  ...("photo" in set && { photo: byId(saved["photo"] ?? null) }),
+});
 
 /** What should be true of a record, without any table. */
 interface Expected {
@@ -106,7 +133,7 @@ class Rules {
   /** An empty field says nothing, so a release that adds one doesn't change what waits. */
   words = ({ latest }: Pick<Expected, "latest">) =>
     JSON.stringify(
-      Object.entries(only(latest, waitingIn(this.release))).filter(
+      Object.entries(shownBy(this.release, latest, waitingIn(this.release))).filter(
         ([, value]) => value !== null && !(Array.isArray(value) && value.length === 0),
       ),
     );
@@ -126,9 +153,14 @@ class Rules {
     if (this.isOnline(one)) one.mark = null;
   }
   approve(one: Expected) {
+    const before = readPhotos(one.online?.["photos"] ?? []);
     one.online = {
       ...one.online,
       ...only(one.latest, [...waitingIn(this.release), ...atOnce]),
+      photos: photosAs(this.release, one.latest).map((photo) => ({
+        ...(!this.release.hasMore && before.find(({ id }) => id === photo.id)),
+        ...photo,
+      })),
     };
     one.mark = null;
   }
@@ -195,7 +227,7 @@ const deeds = [
   ["erase", 1],
   ["thing", 2],
   ["lose", 1],
-  ["release", 2],
+  ["release", 4],
   ["roll back", 1],
   ["long", 1],
 ] as const;
@@ -235,10 +267,17 @@ async function walk(seed: number, steps: number) {
     done.push(`${does} ${id?.slice(0, 4) ?? ""} ${JSON.stringify(rules.release)}`);
     const isTaken = (code: Json, by?: string) =>
       code !== null && live.some(([other, { latest }]) => other !== by && latest["code"] === code);
-    const some = () => ({
+    const some = (photos: Json = []) => ({
       words: pick(["a", "b", "c"]),
       ...(chance(0.3) && { code: pick(["x", "y", "z", null]) }),
-      ...(chance(0.3) && { photos: pick([[], [{ name: "one" }], [{ name: "two" }]]) }),
+      ...(chance(0.6) && {
+        photos: [...readPhotos(photos), ...pick([[], [{ name: "one" }], [{ name: "two" }]])]
+          .slice(-2)
+          .map((photo) => ({
+            ...photo,
+            ...(release.hasMore && chance(0.7) && { file: pick([{ $file: 0 }, null]) }),
+          })),
+      }),
       ...(chance(0.4) && { thingId: pick([null, ...rules.things]) }),
       ...(chance(0.2) && { shopId: pick([null, ...rules.things]) }),
       ...(chance(0.3) && { size: pick(["S", "M"]) }),
@@ -254,7 +293,7 @@ async function walk(seed: number, steps: number) {
       });
       if ("code" in set && isTaken(set["code"] ?? null, record)) return refused(saving);
       const [saved] = await saving;
-      Object.assign(known.latest, set, given(saved ?? {}, set));
+      Object.assign(known.latest, set, given(release, saved ?? {}, set));
       rules.saved(known);
       return undefined;
     };
@@ -266,7 +305,7 @@ async function walk(seed: number, steps: number) {
       if (isTaken(values["code"] ?? null)) await refused(saving);
       else {
         const { id: record, ...saved } = await saving;
-        const latest = { ...values, ...given(saved, values) };
+        const latest = { ...values, ...given(release, saved, values) };
         const made = { owner, latest, online: null, mark: null, isGone: false };
         rules.records.set(record, made);
         rules.saved(made);
@@ -282,7 +321,7 @@ async function walk(seed: number, steps: number) {
       await site.during(eraseRecords({ account: owner }));
       for (const [, known] of live) if (known.owner === owner) rules.remove(known);
     } else if (does === "release") {
-      const next = { isModerated: chance(0.6), hasMore: chance(0.5) };
+      const next = { isModerated: chance(0.7), hasMore: chance(0.5) };
       const number = await site.prepareRelease(shopAs(next));
       await site.activate(number);
       stored.push({ number, release: next });
@@ -315,10 +354,11 @@ async function walk(seed: number, steps: number) {
         rules.saved(known);
       }
     } else if (id !== undefined && one) {
-      if (does === "change") await change(one, id, some());
+      if (does === "change")
+        await change(one, id, some(shownBy(release, one.latest, ["photos"])["photos"]));
       if (does === "counter") await change(one, id, { likes: below(9) });
       if (does === "again" && release.isModerated && one.online)
-        await change(one, id, only(one.online, waitingIn(release)), false);
+        await change(one, id, shownBy(release, one.online, waitingIn(release)), false);
       if (does === "delete") {
         await site.delete("reviews", id);
         rules.remove(one);
@@ -339,10 +379,7 @@ async function walk(seed: number, steps: number) {
 
     const names = [...waitingIn(rules.release), ...atOnce];
     const why = `seed ${seed}\n${done.slice(-12).join("\n")}`;
-    const shown = (values: Values) =>
-      Object.fromEntries(
-        Object.entries(only(values, names)).map(([name, value]) => [name, byId(value)]),
-      );
+    const shown = (values: Values) => shownBy(rules.release, values, names);
     const read = async (options: { latest?: true }, asker?: ReturnType<typeof signedInAs>) =>
       (await site.list("reviews", options, asker)).items;
     const { isModerated } = rules.release;

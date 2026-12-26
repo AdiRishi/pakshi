@@ -35,9 +35,6 @@ export const isContent = ({ made }: Pick<CollectionDefinition, "made">) =>
 export const tableOf = (name: string, definition: Pick<CollectionDefinition, "made">) =>
   `${isContent(definition) ? "content" : "records"}_${nameInSql(name)}`;
 
-/** The table with what everybody reads, of a collection whose records staff approve. */
-export const approvedTableOf = (name: string) => `approved_${nameInSql(name)}`;
-
 /** The way back, also for a collection that no release has any more. */
 export function collectionOf(table: string) {
   const [kind = ""] = table.split("_", 1);
@@ -163,7 +160,7 @@ export function openCollection(
   if (!definition.moderated) return collection;
   // Rules about the records hold for the latest versions, and staff have nothing to do with these.
   const { capacity: _capacity, todo: _todo, ...shown } = definition;
-  const theirs = approvedTableOf(name);
+  const theirs = `approved_${nameInSql(name)}`;
   return {
     ...collection,
     approved: { ...collection, definition: shown, table: theirs, source: identifier(theirs) },

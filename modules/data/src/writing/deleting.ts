@@ -11,7 +11,7 @@ import {
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier, literal } from "../schema/text.ts";
 import type { ChangeOf } from "./changes.ts";
-import { isModerated, letWait, type Moderated, readAgain, withdraw } from "./moderation.ts";
+import { isModerated, type Moderated, withdraw, withdrawApproved } from "./moderation.ts";
 import { everSaved, held, mustExist, targeted, type Step } from "./steps.ts";
 
 /** A field that points at entries of a collection, and what happens to its entry when they go. */
@@ -164,14 +164,12 @@ function clear(pointer: Pointer, now: number): Step {
 }
 
 /** Without what it points at, nobody reads the approved version any more, and the latest one waits. */
-function lose({ latest, ...pointer }: Pointer & { readonly latest: Moderated }, now: number) {
-  const table = identifier(pointer.from.table);
-  const ids = `(SELECT e.id FROM ${table} e WHERE ${pointing(pointer)})`;
-  return [
-    letWait(latest, `m.id IN ${ids}`, now),
-    { text: `DELETE FROM ${table} WHERE id IN ${ids}` },
-  ] satisfies readonly Step[];
-}
+const lose = ({ latest, ...pointer }: Pointer & { readonly latest: Moderated }, now: number) =>
+  withdrawApproved(
+    latest,
+    `(SELECT e.id FROM ${identifier(pointer.from.table)} e WHERE ${pointing(pointer)})`,
+    now,
+  );
 
 /**
  * Follows `whenDeleted` from the entries that a batch deletes. The definition's own check makes
@@ -220,13 +218,6 @@ export function cascade(
         .flatMap((pointer) =>
           pointer.whenDeleted === "clear" ? [clear(pointer, now)] : lose(pointer, now),
         ),
-      ...new Set(
-        pointers.flatMap(({ from, to, whenDeleted }) =>
-          whenDeleted === "clear" && to === name && isModerated(from) ? [from] : [],
-        ),
-      )
-        .values()
-        .flatMap((one) => readAgain(one)),
     ];
   });
   const refusing = pointers.filter(
@@ -240,6 +231,8 @@ export function cascade(
       text: `SELECT 1 FROM ${identifier(pointer.from.table)} e WHERE ${pointing(pointer)}`,
     })),
     names: order,
+    /** The collections in which something may say less now. `afterLosing` looks at them. */
+    changed: new Set(approved.flatMap(({ to, latest }) => (order.includes(to) ? [latest] : []))),
   };
 }
 

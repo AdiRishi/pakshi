@@ -95,14 +95,19 @@ export const moderationOf = ({ moderation, is_online: isOnline }: SavedRow) => (
 export const visible = ({ definition }: Collection, alias: string) =>
   isContent(definition) ? "1" : `${alias}.deleted_at IS NULL AND ${alias}.held_until IS NULL`;
 
-/** The values of a row by their key, without those that are hidden. */
-export function storedIn(collection: Collection, row: SavedRow): Stored {
+/** All values of a row by their key, also those that this release doesn't know or hides. */
+export function valuesIn(collection: Collection, row: SavedRow): Stored {
   const values = [...collection.fields.values()].flatMap(({ key, place, field }) => {
     const value = row[key] ?? null;
     if (place !== "column") return [];
     return [[key, value !== null && holdsMany(field) ? parseList(value) : value] as const];
   });
-  const stored: Stored = { ...parseMore(row.more ?? "{}"), ...Object.fromEntries(values) };
+  return { ...parseMore(row.more ?? "{}"), ...Object.fromEntries(values) };
+}
+
+/** The values of a row by their key, without those that are hidden. */
+export function storedIn(collection: Collection, row: SavedRow): Stored {
+  const stored = valuesIn(collection, row);
   const slugs = [...collection.fields.values()].flatMap(({ key, field }) =>
     field.kind === "slug" && stored[key] == null ? [[key, row.id ?? ""] as const] : [],
   );

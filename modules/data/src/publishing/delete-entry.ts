@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 
 import { Collections, leftApproved } from "../schema/collections.ts";
 import { cascade } from "../writing/deleting.ts";
+import { afterLosing } from "../writing/moderation.ts";
 import { finish } from "../writing/needed.ts";
 import { saveAll, toPart } from "../writing/parts.ts";
 import { deletingRules } from "../writing/rules.ts";
@@ -25,16 +26,14 @@ export const deleteEntry = Effect.fn("data.deleteEntry")(function* (
       collection: name,
     });
   yield* findEntry(input);
-  const followed = cascade(
-    collections,
-    [name],
-    yield* Clock.currentTimeMillis,
-    yield* leftApproved(collections),
-  );
+  const now = yield* Clock.currentTimeMillis;
+  const followed = cascade(collections, [name], now, yield* leftApproved(collections));
   yield* saveAll([
     isUnchanged(input, input.revision),
     sql`INSERT INTO pakshi_touched (collection, id, change) VALUES (${name}, ${input.id}, 'deleted')`,
-    ...[...followed.steps, ...deletingRules(collections, followed, "record")].map(run),
+    ...followed.steps.map(run),
+    ...[...followed.changed].map((collection) => ({ look: afterLosing(collection, now) })),
+    ...deletingRules(collections, followed, "record").map(run),
     { look: finish(collections) },
   ]);
 });

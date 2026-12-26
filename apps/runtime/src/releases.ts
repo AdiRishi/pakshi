@@ -3,7 +3,7 @@ import { restoredTable, restoringTable, rewindingTable } from "@repo/definition/
 import { simulatedEmailMigrations } from "@repo/email/runtime";
 import { activateRelease, addRelease, findRelease } from "@repo/kernel";
 import { migrate } from "@repo/module/host";
-import { Database, log, Refusal } from "@repo/module/runtime";
+import { Database, log, Refusal, transaction } from "@repo/module/runtime";
 import { pretendMigrations } from "@repo/payments/pretend";
 import * as Effect from "effect/Effect";
 
@@ -95,7 +95,7 @@ export const goLive = Effect.fnUntraced(function* (release: number) {
   const switched = Effect.flatMap(whenLive.save(before?.definition), (jobs) =>
     activateRelease(release, jobs),
   );
-  yield* calling({ actor: "business" }, switched).pipe(
+  yield* calling({ actor: "business" }, transaction(switched)).pipe(
     Effect.updateService(Host, (host) => ({ ...host, release })),
   );
   const { sql } = yield* Database;

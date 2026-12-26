@@ -141,8 +141,11 @@ export const dataModule: Module<Services> = {
   pages: Layer.mergeAll(formRoutes, previewRoutes, sitemapRoutes),
   pagesInPreview: Layer.mergeAll(formRoutes, onlyPreviewRoute),
   prepare,
-  goesLive: (site, before) =>
-    Effect.map(Effect.all([foldEmails, approveWhatWasThere(site, before)]), (all) => all.flat()),
+  goesLive: Effect.fnUntraced(function* (site, before) {
+    yield* foldEmails;
+    yield* approveWhatWasThere(site, before);
+    return [];
+  }),
   leavesBehind,
   remarks: menuRemarks,
   finds: findCollections,

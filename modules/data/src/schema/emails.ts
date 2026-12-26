@@ -94,7 +94,7 @@ export const refuseSharedEmails = Effect.fnUntraced(function* (collections: Site
 export const foldEmails = Effect.gen(function* () {
   const { sql } = yield* Database;
   const collections = yield* Effect.orDie((yield* Collections).all);
-  return emailsIn(collections).flatMap(({ collection, stored }) =>
+  const statements = emailsIn(collections).flatMap(({ collection, stored }) =>
     tablesOf([collection]).map(({ table }) => {
       const value = storedValue(stored, identifier(table));
       return sql.unsafe<object>(
@@ -103,4 +103,5 @@ export const foldEmails = Effect.gen(function* () {
       );
     }),
   );
+  yield* Effect.orDie(Effect.all(statements, { discard: true }));
 });

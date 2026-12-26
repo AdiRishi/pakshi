@@ -3,11 +3,7 @@ import { Files } from "@repo/files";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import type { Collection, StoredField } from "../schema/layout.ts";
-
-/** Whether a value of this field can name a file, also by an address in a text. */
-export const namesFiles = ({ key, field }: Pick<StoredField, "key" | "field">) =>
-  canNameFiles(key) || (field.kind === "text" && field.format === "url");
+import type { Collection } from "../schema/layout.ts";
 
 /**
  * Says which files a record uses, so that nobody deletes them. Each value is an owner of its own,

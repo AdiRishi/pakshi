@@ -22,7 +22,7 @@ import {
   releaseHold,
 } from "./deleting.ts";
 import { refuseLostPrivate } from "./lost-private.ts";
-import { afterSaving, isModerated } from "./moderation.ts";
+import { afterLosing, afterSaving, isModerated } from "./moderation.ts";
 import { finish, refuseNeeded } from "./needed.ts";
 import { type Part, toPart } from "./parts.ts";
 import { deletingRules, savingRules } from "./rules.ts";
@@ -111,11 +111,12 @@ export const partsFor = Effect.fnUntraced(function* (
     ...before.map(run),
     ...making,
     ...followed.steps.map(run),
+    ...[...followed.changed].map((collection) => ({ look: afterLosing(collection, now) })),
     ...(since.length ? [{ look: refuseNeeded(collections, Math.min(...since)) }] : []),
     ...after.map(run),
     ...collectionsOf(changes.filter(isSaving))
       .filter(isModerated)
-      .flatMap((collection) => afterSaving(collection, now).map(run)),
+      .map((collection) => ({ look: afterSaving(collection, now) })),
     ...(yield* erase),
     { look: finish(collections) },
   ];

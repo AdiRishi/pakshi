@@ -74,7 +74,7 @@ const providers = Layer.effect(
 const others = Layer.mergeAll(
   Layer.mock(CurrentAccount, { id: Effect.succeed(null) }),
   Layer.mock(Accounts, { describe: () => Effect.succeed(new Map()) }),
-  Layer.mock(Files, { use: () => [], useAsPart: () => [] }),
+  Layer.mock(Files, { use: () => [] }),
   pretendEmail(() => undefined),
 );
 

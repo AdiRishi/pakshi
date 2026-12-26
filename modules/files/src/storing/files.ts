@@ -120,21 +120,6 @@ const make = Effect.gen(function* () {
       ];
     },
 
-    useAsPart: (collection, ids, { part, keys }) => {
-      if (!keys.length) return [];
-      const listed = JSON.stringify(keys);
-      const theirs = sql`${`/${part}/`} || k.value`;
-      return [
-        sql`DELETE FROM files_used WHERE collection = ${collection} AND owner_id IN (
-          SELECT o.id || ${theirs} FROM (${ids}) o CROSS JOIN json_each(${listed}) k)`,
-        sql`INSERT INTO files_used (file_id, collection, owner_id)
-          SELECT u.file_id, u.collection, o.id || ${theirs}
-          FROM (${ids}) o CROSS JOIN json_each(${listed}) k CROSS JOIN files_used u
-            ON u.collection = ${collection} AND u.owner_id = o.id || '/' || k.value
-          WHERE true ON CONFLICT DO NOTHING`,
-      ];
-    },
-
     forget: (collection, ids) =>
       sql`DELETE FROM files_used WHERE ${usedBy(
         collection,

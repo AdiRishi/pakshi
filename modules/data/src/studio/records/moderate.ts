@@ -43,15 +43,12 @@ const asSeen = Effect.fnUntraced(function* (
 export const approveRecord = Effect.fn("records.approve")(function* (
   input: StaffInput<"records.approve">,
 ) {
-  const { batch } = yield* Database;
   const collection = yield* findModerated(input.collection);
   yield* transaction(
     Effect.gen(function* () {
       // A colleague was faster, or its owner went back to the approved words.
       if ((yield* asSeen(collection, input)) === null) return;
-      yield* Effect.orDie(
-        batch(yield* approve(collection, { text: "m.id = ?", values: [input.id] })),
-      );
+      yield* approve(collection, [input.id]);
     }),
   );
   return yield* recordAfter(input);

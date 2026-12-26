@@ -89,7 +89,6 @@ function filesInMemory() {
           collections.set(owner.id, owner.collection);
           return [sql<object>`SELECT 1`];
         },
-        useAsPart: () => [],
         forget: (_, ids) => {
           for (const owner of uses.keys())
             if (ids.includes(owner.split("/")[0] ?? "")) uses.delete(owner);
