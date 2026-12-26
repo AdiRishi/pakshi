@@ -7,6 +7,7 @@ const reasons = [
   "A definition says what each role may do.",
   "A site has its texts in several languages.",
   "Each collection says who may see its values, and how long it keeps them.",
+  "A site knows the Runtime by its binding and has no secret for it, and a sale has a tax code and the place of the buyer.",
 ];
 
 /**
@@ -24,7 +25,7 @@ export interface FormatRange {
  * What the Runtime of this version works with. If a site of the version before can't go on, `oldest`
  * is the newest one.
  */
-export const acceptedFormats: FormatRange = { oldest: 4, newest: siteFormat };
+export const acceptedFormats: FormatRange = { oldest: 5, newest: siteFormat };
 
 /** Why a Runtime can't run a release with this format, and what to do. `null` if it can. */
 export function refuseFormat(format: number, { oldest, newest }: FormatRange) {
