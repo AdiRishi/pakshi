@@ -325,7 +325,8 @@ async function check() {
     await online(home);
     await make(copy);
     const restored = await command(["restore", backup, "--confirm", site]);
-    assert.equal(restored.sourceProblem, null);
+    assert.equal(restored.address, `https://${copy}.${domain}`);
+    assert.deepEqual(restored.missing, []);
     await online(`https://${copy}.${domain}`);
     await page.goto(`https://${copy}.${domain}`);
     await refused(page, website + "/people");
