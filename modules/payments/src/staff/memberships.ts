@@ -28,7 +28,8 @@ export const searchMemberships = Effect.fnUntraced(function* ({
     running: sql`state IN ('active', 'waiting')`,
     failing: sql`failed_at IS NOT NULL AND state = 'active' AND renews = 1
       AND replaced_by IS NULL`,
-    stopped: sql`state = 'active' AND (renews = 0 OR replaced_by IS NOT NULL)`,
+    stopped: sql`state = 'active' AND (times IS NULL OR times_paid < times)
+      AND (renews = 0 OR replaced_by IS NOT NULL)`,
     over: sql`state IN ('ended', 'replaced')`,
   };
   const typed = search.trim();

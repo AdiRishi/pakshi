@@ -26,6 +26,7 @@ import { periodOf } from "../renewing/calendar.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { isExpected } from "../rules/attempts.ts";
 import { covers, opensOf } from "../rules/opens.ts";
+import { isPaidUp } from "../rules/renewals.ts";
 import { NotAsAgreed } from "./not-as-agreed.ts";
 import { freePlaces } from "./places.ts";
 import { asPaidBy, buyerIn, isForAnother } from "./whose.ts";
@@ -166,9 +167,12 @@ const renew = Effect.fnUntraced(function* (
     periods: deal.calendar.periods,
     paidFrom: deal.starts,
     paidUntil: deal.until,
+    timesPaid: one.timesPaid + 1,
   };
+  const isLast = isPaidUp({ ...one, ...paid });
   yield* saveSubscription(one.id, {
     ...paid,
+    ...(isLast && { renews: false }),
     lastPayment: payment.id,
     nextPayment: null,
     failedAt: null,

@@ -116,7 +116,8 @@ const forgetCards = Effect.gen(function* () {
     const unused = yield* readMethods(sql`SELECT method, method AS card FROM payments_cards c
       WHERE provider = ${name} AND account = ${provider.account}
         AND NOT EXISTS (SELECT 1 FROM payments_subscriptions s
-          WHERE s.method = c.method AND s.state IN ('active', 'waiting'))
+          WHERE s.method = c.method AND s.state IN ('active', 'waiting')
+            AND (s.times IS NULL OR s.times_paid < s.times))
       LIMIT ${atOnce}`);
     for (const { method, card } of unused) {
       yield* provider.forget(card);

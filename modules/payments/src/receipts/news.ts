@@ -198,6 +198,7 @@ const sendEmail = Effect.fnUntraced(
           every: one.every,
           on: on(one.paidUntil),
           isAutomatic: yield* willCharge(one),
+          parts: one.times === null ? null : { paid: one.timesPaid, of: one.times },
         };
         const { amount, paidAt, createdAt, lines, credit } = payment;
         if (amount === 0) {

@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 
 import type { Subscription } from "../books/rows.ts";
 import { chargesAlone, Providers, providerNameFor } from "../providers.ts";
-import { graceDays, nextStep } from "../rules/renewals.ts";
+import { graceDays, isPaidUp, nextStep } from "../rules/renewals.ts";
 
 const day = 86_400_000;
 
@@ -33,17 +33,22 @@ export const stepOf = (one: Subscription, takesHours: number | null) =>
 /** Later than anybody decides. `null` would mean that they own it for good. */
 const undecided = Date.UTC(9999, 0);
 
+type Paid = Pick<Subscription, "paidUntil" | "renews" | "paused" | "times" | "timesPaid">;
+
 /**
  * How long access lasts: what is paid, and a week more while a card that failed is tried again. While
- * staff have to decide, it stays open.
+ * staff have to decide, it stays open, and once the last part of a price is paid, for good.
  */
-export const periodOf = (one: Pick<Subscription, "paidUntil" | "renews" | "paused">): Period => ({
-  until: new Date(one.paidUntil),
-  closesAt: new Date(
-    one.renews ? (one.paused ? undecided : one.paidUntil + graceDays * day) : one.paidUntil,
-  ),
-  closesAs: one.renews ? "payment_failed" : "not_renewed",
-});
+export const periodOf = (one: Paid): Period =>
+  isPaidUp(one)
+    ? { until: null }
+    : {
+        until: new Date(one.paidUntil),
+        closesAt: new Date(
+          one.renews ? (one.paused ? undecided : one.paidUntil + graceDays * day) : one.paidUntil,
+        ),
+        closesAs: one.renews ? "payment_failed" : "not_renewed",
+      };
 /**
  * The clock ends this access when the next plan takes its place, and it can be late. So it stays open
  * for longer, and nobody loses access between two plans.

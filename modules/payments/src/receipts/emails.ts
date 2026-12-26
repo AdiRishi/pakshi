@@ -74,6 +74,8 @@ interface Renewal {
   readonly every: Every;
   readonly on: Day;
   readonly isAutomatic: boolean;
+  /** For a price in parts. After the last one nothing more is charged. */
+  readonly parts: { readonly paid: number; readonly of: number } | null;
 }
 
 export const paidEmail = defineEmail({
@@ -139,19 +141,23 @@ export const paidEmail = defineEmail({
     credit: null,
     tax,
     document: invoice,
-    renewal: { amount, every: "month" as const, on: nextMonth, isAutomatic: true },
+    renewal: { amount, every: "month" as const, on: nextMonth, isAutomatic: true, parts: null },
     manage: link,
     about: [],
   })),
 });
 
 const renews = (
-  { amount, every, on, isAutomatic }: Renewal,
+  { amount, every, on, isAutomatic, parts }: Renewal,
   say: ReturnType<typeof forVisitors.in>,
-) =>
-  isAutomatic
+) => {
+  const part = parts && { paid: String(parts.paid), times: String(parts.of) };
+  if (parts && parts.paid >= parts.of) return say("mail.lastPart", { times: String(parts.of) });
+  const next = isAutomatic
     ? say("mail.renews", { amount, every: forVisitors.said(every), day: on })
     : say("mail.renewsByLink", { amount, day: on });
+  return part ? `${say("mail.part", part)} ${next}` : next;
+};
 
 export const freeEmail = defineEmail({
   id: "payments.free",
@@ -179,7 +185,7 @@ export const freeEmail = defineEmail({
   },
   example: Effect.map(example, ({ title, amount, nextMonth, link }) => ({
     title,
-    renewal: { amount, every: "month" as const, on: nextMonth, isAutomatic: true },
+    renewal: { amount, every: "month" as const, on: nextMonth, isAutomatic: true, parts: null },
     manage: link,
   })),
 });

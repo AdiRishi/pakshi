@@ -231,5 +231,9 @@ export const migrations: Migrations = [
        teach it more, so it has the nearer one of the two for an older Runtime. */
     `ALTER TABLE payments ADD COLUMN span TEXT`,
     `ALTER TABLE payments_subscriptions ADD COLUMN span TEXT`,
+    /* A price in parts. After `times` payments it is all paid. */
+    `ALTER TABLE payments ADD COLUMN times INTEGER`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN times INTEGER`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN times_paid INTEGER NOT NULL DEFAULT 0`,
   ],
 ];

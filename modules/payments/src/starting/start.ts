@@ -85,6 +85,7 @@ export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: Goo
     opens: null,
     until: null,
     every: null,
+    times: null,
     for: null,
     once: null,
   };
@@ -120,6 +121,7 @@ export const startBill = ({ bill, title, amount, buyer, language }: Bill) =>
       opens: null,
       until: null,
       every: null,
+      times: null,
       for: null,
       once: null,
     },
@@ -192,6 +194,7 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
       amount: sale.amount.minorUnits,
       currency: sale.amount.currency,
       every: sale.every,
+      times: sale.times,
       first: sale.first,
       buyer,
       creates: sale.creates.length > 0,
@@ -354,13 +357,14 @@ const checkCurrency = Effect.fnUntraced(function* (sale: Sale) {
 
 const hasSameTerms = (
   payment: Payment,
-  { title, amount, first, lines, opens, until, every }: Sale,
+  { title, amount, first, lines, opens, until, every, times }: Sale,
 ) =>
   payment.title === title &&
   payment.price === amount.minorUnits &&
   payment.firstPrice === first &&
   payment.currency === amount.currency &&
   payment.every === every &&
+  payment.times === times &&
   payment.opensUntil === until &&
   Equal.equals(payment.lines, lines) &&
   Equal.equals(payment.opens, opens);
@@ -389,6 +393,7 @@ const nextTerms = (
   lines: sale.lines,
   opens: sale.opens,
   opensUntil: sale.until,
+  times: sale.times,
   deal: null,
   buyerName: buyer.name ?? known.buyerName,
   buyerEmail: (buyer.emailIsGiven ? null : known.buyerEmail) ?? buyer.email,
@@ -425,6 +430,7 @@ const newPayment = (
   opens: sale.opens,
   opensUntil: sale.until,
   every: sale.every,
+  times: sale.times,
   forCollection: sale.for?.collection ?? null,
   forId: sale.for?.id ?? null,
   once: sale.once,

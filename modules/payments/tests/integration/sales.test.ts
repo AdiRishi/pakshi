@@ -173,6 +173,7 @@ it("has one address for a bill, for as long as its record is there", async () =>
       cameFrom: "/",
       buyer: { name: null, email: to ?? null, place: null },
       taxCode: null,
+      times: null,
       metadata: {},
       creates: null,
       opens: null,

@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 
 import { totalOf } from "../rules/money.ts";
 import { next, endOf } from "../rules/periods.ts";
-import { hasBegun } from "../rules/renewals.ts";
+import { hasBegun, isPaidUp } from "../rules/renewals.ts";
 import {
   isSameBuyer,
   type Buyer,
@@ -28,6 +28,7 @@ export const newPlanOf = (payment: Payment, every: NewPlan["every"]): NewPlan =>
   first: payment.firstPrice,
   currency: payment.currency,
   every,
+  times: payment.times,
   creates: payment.creates.length > 0,
   buyer: buyerOf(payment),
 });
@@ -74,7 +75,8 @@ export const runningPlansOf = Effect.fnUntraced(function* (
   };
 
   const plans = [...all.values()].flatMap((one): RunningPlan[] => {
-    if (one.state !== "active") return [];
+    // What is all paid is theirs, so it is no plan that another one could take over from.
+    if (one.state !== "active" || isPaidUp(one)) return [];
     const renewal = one.replacedBy === null ? one : all.get(one.replacedBy);
     // It runs out beside a plan that has started already, and nobody pays for it again.
     const terms = renewal?.state === "waiting" || renewal === one ? renewal : null;
@@ -122,5 +124,6 @@ const termsOf = (one: Subscription) => ({
   amount: one.price,
   currency: one.currency,
   every: one.every,
+  times: one.times,
   buyer: buyerOf(one),
 });

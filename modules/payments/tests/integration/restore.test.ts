@@ -275,6 +275,7 @@ it("finds the money of a bill that somebody had tried to pay many times before",
     amount: money(3000),
     buyer: { name: null, email: "asha@home.example" },
     sends: false,
+    language: null,
     once: "bill",
   });
   const asha = browserOf(site, null, "guest-1");
@@ -300,6 +301,7 @@ it("lets nobody try more often than a restored database could find again", async
     amount: money(3000),
     buyer: { name: null, email: "asha@home.example" },
     sends: false,
+    language: null,
     once: "bill",
   });
   for (let time = 0; time < 12; time += 1) {

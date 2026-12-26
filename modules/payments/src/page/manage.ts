@@ -7,6 +7,7 @@ import type { Subscription } from "../books/rows.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
 import { cancelRenewal, renewAfterAll } from "../renewing/cancel.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
+import { isPaidUp } from "../rules/renewals.ts";
 import { settle } from "../settling/settle.ts";
 import { payUrl } from "../starting/addresses.ts";
 import { canChangeCard, changeCard } from "./card.ts";
@@ -42,6 +43,8 @@ export const showSubscription = Effect.fnUntraced(function* (visit: Visit) {
 const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
   const { say, money, date } = yield* writingFor(visit);
   const { price, currency, paidUntil, state, failedAt, method } = one;
+  if (isPaidUp(one))
+    return html`<p class="lead">${say("allPaid", { times: String(one.times) })}</p>`;
   // Once another plan takes its place, this one only runs out.
   const renews = one.renews && one.replacedBy === null;
   const amount = money(price, currency);
@@ -57,6 +60,7 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
       ${say("price", { amount, every: say(one.every) })}
       ${state === "waiting" ? say("starts", { day: date(one.startsAt) }) : say("lasts", { day: date(paidUntil) })}
     </p>
+    ${one.times !== null && html`<p>${say("partsPaid", { paid: String(one.timesPaid), times: String(one.times) })}</p>`}
     ${failedAt !== null && trouble(say("failed"))}
     ${
       due?.state === "open" &&
