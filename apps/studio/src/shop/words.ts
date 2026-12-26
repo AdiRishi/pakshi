@@ -24,6 +24,23 @@ export const words = inLanguages({
         help: "Only for goods with another rate than the rest, such as books.",
       },
     },
+    category: {
+      title: { label: "Name" },
+      parentId: {
+        label: "Inside of",
+        help: "A category also has the products of those that are inside of it.",
+      },
+      image: { label: "Picture" },
+      description: { label: "Description" },
+      position: {
+        label: "Place in the menu",
+        help: "Such as 1 for the first. Those without a number come after it, by their names.",
+      },
+      firstIds: {
+        label: "Products that stand first",
+        help: "In this order. The others of this category follow, the newest first.",
+      },
+    },
     taxAndDelivery: "Tax and delivery",
     sameForAll: "What you write here counts for all sizes and colours.",
     differs: "Not the same for all of them now",
@@ -48,6 +65,23 @@ export const words = inLanguages({
       taxClass: {
         label: "Type de marchandise pour la taxe",
         help: "Seulement si le taux n'est pas celui des autres articles, comme pour les livres.",
+      },
+    },
+    category: {
+      title: { label: "Nom" },
+      parentId: {
+        label: "Dans la catégorie",
+        help: "Une catégorie a aussi les articles de celles qu'elle contient.",
+      },
+      image: { label: "Photo" },
+      description: { label: "Description" },
+      position: {
+        label: "Place dans le menu",
+        help: "Par exemple 1 pour la première. Celles sans numéro suivent, par leur nom.",
+      },
+      firstIds: {
+        label: "Articles en premier",
+        help: "Dans cet ordre. Les autres de cette catégorie suivent, les plus récents d'abord.",
       },
     },
     taxAndDelivery: "Taxe et livraison",

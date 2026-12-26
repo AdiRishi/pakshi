@@ -11,7 +11,7 @@ export const shopCurrency = (payments: SiteDefinition["payments"]) =>
   Object.keys(payments?.currencies ?? {})[0];
 
 const title: FieldDefinition = { kind: "text", translated: true, maxLength: 200 };
-const slug: FieldDefinition = { kind: "slug", from: "title", translated: true };
+const slug = { kind: "slug", from: "title", translated: true } as const satisfies FieldDefinition;
 
 /** What the shop copies of each variant when its product is published, for tax and delivery. */
 export const variantFacts = {
@@ -96,7 +96,34 @@ export const shopCollections = (
   [categoriesCollection]: {
     made: "content",
     label: names.categories ?? "Categories",
-    fields: { title, slug },
+    fields: {
+      title,
+      parentId: {
+        kind: "reference",
+        to: categoriesCollection,
+        optional: true,
+        label: "Inside of",
+        help: "A category also has the products of those that are inside of it.",
+      },
+      image: { kind: "image", optional: true, label: "Picture" },
+      description: { kind: "text", translated: true, multiline: true, optional: true },
+      position: {
+        kind: "number",
+        optional: true,
+        label: "Place in the menu",
+        help: "Such as 1 for the first. Those without a number come after it, by their names.",
+      },
+      firstIds: {
+        kind: "reference",
+        to: productsCollection,
+        many: true,
+        optional: true,
+        whenDeleted: "clear",
+        label: "Products that stand first",
+        help: "In this order. The others of this category follow, the newest first.",
+      },
+      slug: { ...slug, under: "parentId" },
+    },
   },
 });
 

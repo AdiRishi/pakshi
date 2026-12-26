@@ -1,7 +1,6 @@
 import { publish, saveDraft } from "@repo/data";
 import { categoriesCollection } from "@repo/definition";
 import type { Visitor } from "@repo/module/runtime";
-import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
 import type { Product } from "../../src/contract/index.ts";
@@ -9,24 +8,32 @@ import { addProduct } from "../buyer.ts";
 import { openShop, pounds, type Shop } from "../site.ts";
 
 const visitor: Visitor = { session: null, guest: null, preview: null, address: null };
-const addCategory = (shop: Shop, id: string, title: string, inFrench = title) =>
-  shop.during(
-    Effect.gen(function* () {
-      const entry = { collection: categoriesCollection, id };
-      let revision: string | null = null;
-      for (const [language, name] of [
-        ["en-GB", title],
-        ["fr", inFrench],
-      ] as const)
-        ({ revision } = yield* saveDraft({
-          ...entry,
-          language,
-          values: { title: name },
-          revision,
-        }));
-      yield* publish({ ...entry, languages: ["en-GB", "fr"], revision: revision ?? "" });
-    }),
-  );
+interface NewCategory {
+  readonly inFrench?: string;
+  readonly parentId?: string | null;
+  readonly position?: number;
+  readonly firstIds?: readonly string[];
+}
+/** Publishes a category, or changes the one with this ID. */
+async function saveCategory(
+  shop: Shop,
+  id: string,
+  title: string,
+  { inFrench = title, ...more }: NewCategory = {},
+) {
+  const entry = { collection: categoriesCollection, id };
+  const [known] = await shop.rows("SELECT revision FROM pakshi_entries WHERE id = ?", id);
+  let revision = known ? String(known["revision"]) : null;
+  for (const [language, name] of [
+    ["en-GB", title],
+    ["fr", inFrench],
+  ] as const)
+    ({ revision } = await shop.during(
+      saveDraft({ ...entry, language, values: { title: name, ...more }, revision }),
+    ));
+  await shop.during(publish({ ...entry, languages: ["en-GB", "fr"], revision: revision ?? "" }));
+  await shop.settle();
+}
 /** The first page of all products, for a test that changes a part of it. */
 const firstPage = {
   category: null,
@@ -90,7 +97,7 @@ it("copies what tax and delivery need of a variant whenever its product is publi
 
 it("gives a product with its choices, its page and the site's own fields", async () => {
   const shop = await openShop();
-  await addCategory(shop, "knits", "Knitwear");
+  await saveCategory(shop, "knits", "Knitwear");
   const { id, ids } = await addProduct(shop, {
     sizes: { S: [1800, 1], M: [1500, 0] },
     more: { categoryIds: ["knits"], maker: "Olga" },
@@ -121,8 +128,8 @@ it("reads a few products for a page, also if all of them have the word", async (
   const shop = await openShop();
   await addProduct(shop, { sizes: { S: [1800, 1] } });
   // Two thousand more, as the job would write them.
-  await shop.rows(`INSERT INTO shop_terms (language, term, published_at, product)
-    SELECT language, term, published_at - n.value, 'p' || n.value FROM shop_terms, (
+  await shop.rows(`INSERT INTO shop_terms (language, term, place, product)
+    SELECT language, term, place - n.value, 'p' || n.value FROM shop_terms, (
       WITH RECURSIVE n(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM n WHERE value < 2000)
       SELECT value FROM n) n`);
   const read = (search: string) =>
@@ -160,19 +167,62 @@ it("refuses to publish a variant that belongs to another product", async () => {
 
 it("lists the categories for a menu, in the language of the page", async () => {
   const shop = await openShop();
-  await addCategory(shop, "knits", "Knitwear", "Tricots");
-  await addCategory(shop, "cloth", "Cloth", "Étoffes");
+  await saveCategory(shop, "knits", "Knitwear", { inFrench: "Tricots" });
+  await saveCategory(shop, "cloth", "Cloth", { inFrench: "Étoffes" });
   const menu = (language: string | null) => shop.call("shop.categories", { language }, { visitor });
-  expect(await menu("en-GB")).toEqual([
-    { slug: "cloth", title: "Cloth" },
-    { slug: "knitwear", title: "Knitwear" },
+  expect(await menu("en-GB")).toMatchObject([
+    { slug: "cloth", title: "Cloth", parent: null },
+    { slug: "knitwear", title: "Knitwear", parent: null },
   ]);
   expect((await menu("fr")).map(({ slug }) => slug)).toEqual(["etoffes", "tricots"]);
 });
 
+it("puts categories inside of each other, with the products that staff want first", async () => {
+  const shop = await openShop();
+  const sizes = { "": [1000, 1] } as const;
+  const add = async (title: string, ...categoryIds: string[]) => {
+    await shop.advance(1000);
+    return (await addProduct(shop, { title, sizes, more: { categoryIds } })).id;
+  };
+  await saveCategory(shop, "clothes", "Clothes", { position: 2 });
+  await saveCategory(shop, "home", "Home", { position: 1 });
+  await saveCategory(shop, "knits", "Knits", { parentId: "clothes" });
+  await add("Old scarf", "knits");
+  const mug = await add("Mug", "home");
+  await add("Shirt", "clothes");
+  await add("New scarf", "knits");
+
+  const menu = async () =>
+    (await shop.call("shop.categories", { language: "en-GB" }, { visitor })).map(
+      ({ slug, parent }) => [slug, parent],
+    );
+  expect(await menu()).toEqual([
+    ["home", null],
+    ["clothes", null],
+    ["clothes/knits", "clothes"],
+  ]);
+  const clothes = ["New scarf", "Shirt", "Old scarf"];
+  expect(await listOf(shop, { category: "clothes" }, 1)).toEqual(clothes);
+  expect(await listOf(shop, { category: "clothes/knits" })).toEqual(["New scarf", "Old scarf"]);
+
+  await saveCategory(shop, "knits", "Knits", { parentId: "home", firstIds: [mug] });
+  expect(await menu()).toEqual([
+    ["home", null],
+    ["home/knits", "home"],
+    ["clothes", null],
+  ]);
+  expect(await listOf(shop, { category: "clothes" })).toEqual(["Shirt"]);
+  expect(await listOf(shop, { category: "home/knits" }, 1)).toEqual([
+    "Mug",
+    "New scarf",
+    "Old scarf",
+  ]);
+  expect(await listOf(shop, { category: "home" })).toEqual(["New scarf", "Mug", "Old scarf"]);
+});
+
 it("finds products by category and by the words that people type", async () => {
   const shop = await openShop();
-  await addCategory(shop, "knits", "Knitwear");
+  await saveCategory(shop, "knits", "Knitwear");
   const knits = { categoryIds: ["knits"] };
   const sizes = { "": [1000, 1] } as const;
   await addProduct(shop, { title: "Écharpe en laine", sizes, more: knits });

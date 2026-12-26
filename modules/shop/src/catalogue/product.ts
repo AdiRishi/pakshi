@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 
 import type { Product } from "../contract/index.ts";
 import { shopOfSite } from "../site.ts";
-import { presentCategory } from "./categories.ts";
+import { presentCategoryName } from "./categories.ts";
 import { fits, freeStock } from "./stock.ts";
 
 const Text = Schema.NullOr(Schema.String);
@@ -85,7 +85,7 @@ export const presentProducts = Effect.fnUntraced(function* (
         title,
         description: description ?? noText,
         images: (images ?? []).flatMap(({ image }) => image ?? []),
-        categories: yield* Effect.forEach(theirs, presentCategory),
+        categories: yield* Effect.forEach(theirs, presentCategoryName),
         from: wireMoney(Math.min(...variants.map(({ price }) => price.$money[0])), currency),
         options: choicesOf(variants),
         variants: variants.map((variant) => ({
