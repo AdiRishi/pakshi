@@ -19,16 +19,6 @@ const known = new Set([
   "error.type",
 ]);
 
-/** The error without its message and its stack. */
-function withoutValues(exit: Exit.Exit<unknown, unknown>) {
-  if (Exit.isSuccess(exit)) return Exit.void;
-  const { code, error = "Refusal" } = describe(exit.cause);
-  const told = new Error(code === undefined ? error : `Refused: ${code}`);
-  told.name = error;
-  delete told.stack;
-  return Exit.die(told);
-}
-
 /** Lets only what is known pass from the spans of a tracer, so that no value gets into a trace. */
 export const guarded = (tracer: Tracer.Tracer) =>
   Tracer.make({
@@ -43,7 +33,16 @@ export const guarded = (tracer: Tracer.Tracer) =>
             Predicate.isNumber(value) || (Predicate.isString(value) && isPlain(value));
           if (known.has(key) && isShort) attribute(key, value);
         },
-        end: (at: bigint, exit: Exit.Exit<unknown, unknown>) => end(at, withoutValues(exit)),
+        end: (at: bigint, exit: Exit.Exit<unknown, unknown>) => {
+          if (Exit.isFailure(exit)) {
+            const { error } = describe(exit.cause);
+            // A refusal has none, because Cloudflare would count it as an error.
+            if (error !== undefined) attribute("error.type", error);
+          }
+          // Cloudflare writes the error of a span into the log, also if the site has no traces. A
+          // refusal would look like a failure there, and a failure would be there twice.
+          end(at, Exit.void);
+        },
         event: () => {},
       });
     },

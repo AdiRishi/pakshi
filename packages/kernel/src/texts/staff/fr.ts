@@ -6,6 +6,7 @@ export const fr = translation<typeof en>()({
   "did.jobs.dismiss": "A retiré de la liste : {thing}",
   "did.jobs.run_again": "A relancé : {thing}",
   "job.cutOff": "Cela durait trop longtemps et a été arrêté à chaque fois.",
+  "job.forgotten": "Quelque chose a échoué, au sujet d'une personne effacée",
   "job.goesOn": "Pakshi essaie encore.",
   "job.gone": "Ce n'est plus là. Quelqu'un d'autre l'a peut-être relancé.",
   "job.over": "Pakshi a arrêté d'essayer.",

@@ -334,15 +334,17 @@ Pakshi can't see what fails after an answer has begun, except in a page. If a st
 
 Any other error only has its kind and its place, because its message can have a value in it: those of Pakshi, of a database, of `JSON.parse`, of `Intl` and of a schema such as Zod, and also one of yours that has such an error as its `cause`. On your own computer, `npm run dev` shows the whole error.
 
-Pakshi writes no value of a field, no address, no words that somebody searched for and no link. The name of a step comes from your code, so it is there, with `#` in place of each number.
+Pakshi writes no value of a field, no words that somebody searched for and no link. The name of a step comes from your code, so it is there, with `#` in place of each number.
 
 A job has the same ID each time that Pakshi tries it again, and so has a workflow. Studio shows it where it says that they failed.
+
+**Cloudflare adds the path of the request to each line,** such as `/families/okafor`, without anything after a `?`. It writes `REDACTED` in place of a key or an ID that stands alone between two slashes, so nobody can open a [private link](./records.mdx) from the log. It leaves names and email addresses as they are, and also a key with a word before it, as in `/letters/for-<key>`. So don't put any of those into the path of a page.
 
 ### See why something is slow
 
 Cloudflare can also keep a trace of each request, with how long each query and each request to another company took. It is off. Turn it on in the Cloudflare dashboard for a day, and off again: open the Worker, then **Settings** and **Observability**, and turn on traces.
 
-**A trace has the path of each request in it,** also that of a [private link](./records.mdx), which anybody who has it can open. It has the town and the browser of the visitor too. Cloudflare adds these by itself, and keeps them for seven days.
+**A trace has the path of each request in it,** as the lines of the log do. It has the town and the browser of the visitor too. Cloudflare adds these by itself, and keeps them for seven days.
 
 ## Take a new version of Pakshi
 
