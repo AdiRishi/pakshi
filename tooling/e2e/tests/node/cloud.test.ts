@@ -249,7 +249,13 @@ it("takes somebody from an invitation to a site online, lets them look after it,
 
   await page.getByRole("button", { name: "Add a domain" }).click();
   await page.getByLabel("Domain", { exact: true }).fill("www.walks.example");
+  // The button works, and then the connection is lost. The page stays, and shows the domain by itself.
+  await page.route(/_serverFn/u, (route) =>
+    route.request().method() === "GET" ? route.abort() : route.continue(),
+  );
   await page.getByRole("dialog").getByRole("button", { name: "Add a domain" }).click();
+  await expect(page.getByText("This page couldn't be refreshed")).toBeVisible();
+  await page.unroute(/_serverFn/u);
   await expect(page.getByText("_pakshi.www.walks.example").first()).toBeVisible();
   expect((await pakshi("domain", "list")).answer).toContain(
     "https://www.walks.example (doesn't show the site yet)",

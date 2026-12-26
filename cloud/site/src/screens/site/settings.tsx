@@ -20,8 +20,8 @@ import {
   useFormat,
 } from "@repo/ui";
 import { getRouteApi } from "@tanstack/react-router";
-import { useAction, useQuery } from "pakshi/react";
-import { type ReactNode, useState } from "react";
+import { useAction } from "pakshi/react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import {
   connectSiteDomain,
@@ -248,9 +248,21 @@ interface Wanted {
 }
 
 function Secrets({ canChange }: { readonly canChange: boolean }) {
-  const { name } = useSite();
+  const { name, refused } = useSite();
   const text = useWords(words);
-  const { data } = useQuery(readSecrets, { name });
+  const [data, setData] = useState<Awaited<ReturnType<typeof readSecrets>>>();
+  const [changes, setChanges] = useState(0);
+  // Cloudflare is asked for them, and only so often. `useQuery` would ask with each refresh of the page.
+  useEffect(() => {
+    let isOver = false;
+    readSecrets({ name }).then(
+      (found) => !isOver && setData(found),
+      () => !isOver && setData({ problem: text.secretsNotRead }),
+    );
+    return () => {
+      isOver = true;
+    };
+  }, [name, refused?.build, changes, text]);
   const deleting = useAction(forgetSecret);
   const [wanted, setWanted] = useState<Wanted | null>(null);
   const isFound = data && !("problem" in data);
@@ -315,6 +327,7 @@ function Secrets({ canChange }: { readonly canChange: boolean }) {
                             about: secret.name,
                             onAction: async () => {
                               await orSay(deleting.run)({ name, secret: secret.name });
+                              setChanges((count) => count + 1);
                             },
                             asks: {
                               kind: "delete",
@@ -332,7 +345,16 @@ function Secrets({ canChange }: { readonly canChange: boolean }) {
           ) : (
             <p className="text-muted-foreground">{text.noSecrets}</p>
           ))}
-        {wanted && <SetSecret key={wanted.name} wanted={wanted} onClose={() => setWanted(null)} />}
+        {wanted && (
+          <SetSecret
+            key={wanted.name}
+            wanted={wanted}
+            onClose={() => {
+              setWanted(null);
+              setChanges((count) => count + 1);
+            }}
+          />
+        )}
       </Section>
     </div>
   );

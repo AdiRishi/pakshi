@@ -8,7 +8,7 @@ import { addressesOf } from "../platform";
 import { stateOf } from "../projects/list";
 import { endPreview, leftBehindByPreview, week } from "../projects/previews";
 import { linkForOwner, readState } from "../projects/projects";
-import { compareLeft, findKept, listReleases } from "../projects/releases";
+import { compareLeft, findKept, isLeft, listReleases } from "../projects/releases";
 import {
   cancelOffer,
   findOffer,
@@ -84,9 +84,7 @@ export const readReleases = query({
       listReleases(project.id, input.cursor),
       findKept(project),
     ]);
-    const { items, nextCursor } = (await compareLeft(project, found.items))
-      ? await listReleases(project.id, input.cursor)
-      : found;
+    const { items, nextCursor } = found;
     return {
       items: items.map(({ id, number, at, by, deployKey, backTo, changed, files, ...release }) => ({
         id,
@@ -101,7 +99,19 @@ export const readReleases = query({
         canComeBack: !release.isLive && isKept(release.build),
       })),
       nextCursor,
+      isCompared: !items.some(isLeft),
     };
+  },
+});
+
+/** Compares the files of those that nobody has compared yet. The page shows it with its next refresh. */
+export const compareReleases = query({
+  signedIn: true,
+  input: { ...one, cursor: field.text({ optional: true }) },
+  run: async ({ input, account }) => {
+    const project = await orNotFound(openProjectFor(account, input.name, "developer"));
+    const { items } = await listReleases(project.id, input.cursor);
+    await compareLeft(project, items);
   },
 });
 

@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 
 import { ProductCalls } from "../contract/staff/products.ts";
 import { copiedProductThing, copyProduct } from "../staff/copy.ts";
+import { showPrices } from "../staff/price-list.ts";
 import type { Services } from "./services.ts";
 
 /** What staff do with products beside their texts. */
@@ -11,6 +12,7 @@ export const products = {
   layer: ProductCalls.toLayer(
     Effect.map(inModule<Services>(), (handle) => ({
       "shop.copy_product": handle(copyProduct),
+      "shop.price_list": handle(showPrices),
     })),
   ),
 };

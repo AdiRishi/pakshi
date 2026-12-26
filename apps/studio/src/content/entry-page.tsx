@@ -377,7 +377,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
           ),
         },
       })}
-      state={<EntryMark state={state} />}
+      state={<EntryMark state={state} collection={name} />}
       facts={
         <output>
           {isSaving

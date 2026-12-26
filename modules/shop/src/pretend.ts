@@ -1,8 +1,8 @@
 import { Database, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { goToPay } from "./checkout/pay.ts";
-import { quoteFor } from "./checkout/quote.ts";
+import { askForMoney } from "./checkout/pay.ts";
+import { deliveryOf, quoteFor } from "./checkout/quote.ts";
 import { findOrders } from "./orders/rows.ts";
 import { shopOfSite } from "./site.ts";
 
@@ -25,13 +25,13 @@ export const checkOutAsBuyer = Effect.fnUntraced(function* (address: string) {
     WHERE order_id = ${order.id}`;
   const [country = ""] = (yield* shopOfSite).deliverTo;
   const quote = yield* quoteFor(cart?.owner ?? "", order, country);
-  const [delivery] = quote.deliveries;
+  const delivery = deliveryOf(quote, "");
   if (!quote.things.length) return yield* missing("Everything in the cart is sold out.");
   if (!delivery)
     return yield* missing(
       `Nothing delivers to ${country}, so nobody can check out. Use test.shop.addDelivery first.`,
     );
-  return yield* goToPay(order, quote, {
+  const payment = yield* askForMoney(order, quote, {
     email: order.email ?? "buyer@home.example",
     name: order.name ?? "Asha Verma",
     phone: null,
@@ -47,4 +47,5 @@ export const checkOutAsBuyer = Effect.fnUntraced(function* (address: string) {
         },
     delivery,
   });
+  return payment && payment.url;
 });

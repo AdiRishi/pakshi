@@ -14,14 +14,13 @@ it("sells the last one once, and says so to the other buyer before they pay", as
   await shop.advance(1000);
   await ben.add(jumper.ids["M"] ?? "");
 
-  const paying = await asha.goToPay(post);
+  const { bank } = await asha.goToPay(post);
   expect(await ben.cart()).toMatchObject({ lines: [{ problem: "This is sold out." }, {}] });
   const page = await ben.get(await ben.checkout());
   expect(page.text).toContain("Moor jumper is sold out, so it isn't in your order.");
-  expect(page.text).toContain("Before delivery £18.00");
+  expect(page.text).toContain("Total £21.95");
 
   // Asha leaves the page of the bank open for longer than Pakshi keeps the jumper.
-  const { bank } = await asha.agree(paying);
   await shop.advance(aWhile);
   const id = await ben.buy(post);
   expect(await ben.order(id)).toMatchObject({ lines: [{ options: { Size: "S" } }, {}] });
@@ -46,8 +45,7 @@ it("gives an order to everybody who has paid, also if staff find out that nothin
   const jumper = await addProduct(shop, { sizes: { S: [1800, 1] } });
   const asha = browserOf(shop, "asha");
   await asha.add(jumper.ids["S"] ?? "");
-  const paying = await asha.goToPay(post);
-  const { bank } = await asha.agree(paying);
+  const { url: paying, bank } = await asha.goToPay(post);
   await shop.pay(bank ?? "", { days: 3 });
   expect((await asha.comeBack(paying)).text).toContain("Your payment is on its way");
   expect((await asha.cart()).count).toBe(0);
@@ -83,9 +81,10 @@ it("lets staff correct the stock while somebody pays, and serves whoever came fi
   const size = jumper.ids["S"] ?? "";
   const [asha, ben] = [browserOf(shop, "asha"), browserOf(shop, "ben")];
   for (const buyer of [asha, ben]) await buyer.add(size);
-  const first = await asha.goToPay(post);
+  const { url: first, bank } = await asha.goToPay(post);
   await shop.advance(1000);
-  const second = await ben.goToPay(post);
+  await ben.goToPay(post);
+  const checkout = await ben.checkout();
 
   // Mira counts one on the shelf, where the list says two.
   const correction = {
@@ -94,8 +93,7 @@ it("lets staff correct the stock while somebody pays, and serves whoever came fi
   };
   await shop.staff("shop.change_stock", correction);
   await shop.staff("shop.change_stock", correction);
-  expect((await ben.agree(second)).next.text).toContain("This is no longer available");
-  const { bank } = await asha.agree(first);
+  expect((await ben.get(checkout)).text).toContain("Nothing is left to order");
   await shop.pay(bank ?? "");
   await asha.comeBack(first);
   expect((await stockOf(shop, jumper.id))(size)).toEqual({ stock: 0, held: 1, toSend: 1 });
@@ -112,7 +110,7 @@ it("lets staff correct the stock while somebody pays, and serves whoever came fi
     changes: [{ product: jumper.id, variant: size, from: 1, to: 6 }],
   });
   expect((await stockOf(shop, jumper.id))(size)).toMatchObject({ stock: 5 });
-  expect((await ben.agree(second)).bank).not.toBeNull();
+  expect((await ben.pressPay(checkout, await ben.get(checkout), post)).bank).not.toBeNull();
   expect(await shop.staff("shop.stock_changes", { variant: size })).toContainEqual({
     from: 1,
     to: 6,

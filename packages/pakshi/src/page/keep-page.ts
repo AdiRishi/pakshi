@@ -62,15 +62,53 @@ export function keepPage(router: AnyRouter) {
   router.subscribe("onBeforeLoad", keepAll);
 }
 
-/** Reads everything on the page again, and says whether all of it came. */
-export async function refreshPage(router: AnyRouter) {
+/** Hears whether the page shows what is from before, because it couldn't be read again. */
+const listeners = new Set<(isOld: boolean) => void>();
+export function onAge(listener: (isOld: boolean) => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+async function readPage(router: AnyRouter) {
   const own = { hasFailed: false };
+  const { href } = router.latestLocation;
   refreshing = own;
   try {
     await router.invalidate({ sync: true });
   } finally {
     if (refreshing === own) refreshing = null;
   }
+  // A loader has led somewhere else, such as to the sign-in, and nobody sees this page any more.
+  if (router.latestLocation.href !== href) return true;
   const isRead = await readAgain();
   return isRead && !own.hasFailed;
+}
+
+/**
+ * Reads everything on the page again, and says whether all of it came. If not, the page stays as it is
+ * and `onAge` hears of it.
+ */
+export async function refreshPage(router: AnyRouter) {
+  const isFresh = await readPage(router);
+  for (const listener of listeners) listener(!isFresh);
+  return isFresh;
+}
+
+/** In milliseconds, after an action whose answer came and whose page didn't. */
+const pauses = [2_000, 4_000, 8_000, 16_000, 32_000];
+
+/**
+ * The same after an action. A lost request doesn't mean that the action failed, so the page stays, and
+ * tries by itself to show what is there now.
+ */
+export async function refreshAfterAction(router: AnyRouter) {
+  if (await refreshPage(router)) return;
+  const { href } = router.latestLocation;
+  const goOn = async () => {
+    for (const pause of pauses) {
+      await new Promise((resolve) => setTimeout(resolve, pause));
+      if (router.latestLocation.href !== href || (await refreshPage(router))) return;
+    }
+  };
+  goOn().catch(console.error);
 }
