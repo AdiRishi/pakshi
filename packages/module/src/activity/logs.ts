@@ -23,7 +23,9 @@ const askedAt = <Services>(
   { operations = [], staff, calls }: Module<Services>,
 ) => [
   ...operations.flatMap(({ name, about }) =>
-    door === "staff" && !about.who.staff ? [] : [[name, about.logging] as const],
+    (door === "staff" ? !about.who.staff : about.who.modules)
+      ? []
+      : [[name, about.logging] as const],
   ),
   ...[...((door === "staff" ? staff : calls)?.requests ?? [])].map(
     ([name, call]) => [name, loggingOf(call)] as const,

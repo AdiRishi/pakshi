@@ -49,7 +49,9 @@ const groups = modules.flatMap(({ calls }) => calls ?? []);
 const operations = modules.flatMap((one) => one.operations ?? []);
 const { answer } = dispatcherOf(groups, operations);
 const { around } = activityAt("site", modules);
-const known = new Map(operations.map(({ name, about }) => [name, about]));
+const known = new Map(
+  operations.flatMap(({ name, about }) => (about.who.modules ? [] : [[name, about] as const])),
+);
 const calls = new Map(groups.flatMap(({ requests }) => [...requests]));
 const reads = new Set([
   ...[...calls].flatMap(([name, call]) => (isReading(call) ? [name] : [])),

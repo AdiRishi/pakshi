@@ -1,17 +1,15 @@
-import { createHmac, hkdfSync, timingSafeEqual } from "node:crypto";
-
-import type { Call } from "@repo/module/runtime";
+import { type Call, deriveKey, isSignedBy, sign } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
+import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 /** What the end of a private address says. */
 export const Proof = Schema.Struct({
   until: Schema.FiniteFromString.check(Schema.isInt()),
-  proof: Schema.Uint8ArrayFromBase64Url,
+  proof: Schema.String,
 });
 
 /** The addresses of files, and who may open a private one. */
@@ -48,12 +46,8 @@ const holdersOf = ({ visitor, staff }: Call["Service"]) => [
 ];
 
 const make = (secret: Redacted.Redacted) => {
-  // The secret has other uses, and a key of its own keeps a proof from being valid there.
-  const key = new Uint8Array(hkdfSync("sha256", Redacted.value(secret), "", "pakshi files", 32));
-  const sign = (id: string, until: number, holder: string) =>
-    createHmac("sha256", key)
-      .update(JSON.stringify([id, until, holder]))
-      .digest();
+  const key = deriveKey(secret, "files");
+  const claim = (id: string, until: number, holder: string) => JSON.stringify([id, until, holder]);
 
   return Addresses.of({
     makePublic: ({ public_id, name }) => pathOf(public_id, name),
@@ -62,14 +56,11 @@ const make = (secret: Redacted.Redacted) => {
       if (holder === undefined) return pathOf(id, name);
       if (holder.startsWith("guest:")) call.rememberGuest();
       const until = (yield* Clock.currentTimeMillis) + worksFor;
-      return `${pathOf(id, name)}?until=${until}&proof=${sign(id, until, holder).toString("base64url")}`;
+      return `${pathOf(id, name)}?until=${until}&proof=${sign(key, claim(id, until, holder))}`;
     }),
     allows: Effect.fnUntraced(function* (id, { until, proof }, call) {
       if ((yield* Clock.currentTimeMillis) >= until) return false;
-      return holdersOf(call).some((holder) => {
-        const right = sign(id, until, holder);
-        return right.byteLength === proof.byteLength && timingSafeEqual(right, proof);
-      });
+      return holdersOf(call).some((holder) => isSignedBy(key, proof, claim(id, until, holder)));
     }),
   });
 };

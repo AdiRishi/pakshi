@@ -1,4 +1,4 @@
-import { hmac, newSecret, sha256 } from "../values/secrets.ts";
+import { hmac, isSigned, newSecret, sha256 } from "../values/secrets.ts";
 
 /**
  * Who may give orders to a Runtime, for 15 minutes. In an owner's account, that is whoever can write
@@ -39,12 +39,12 @@ export async function deployerFileOf(key: string, now: number) {
 export const isOldDeployerFile = (file: string, now: number) =>
   Number(file.slice(deployersFolder.length).split(".")[0]) * 1000 <= now;
 
-const signatureOf = (secret: string, content: string) => hmac(secret, `deployer ${content}`);
+const signedText = (content: string) => `deployer ${content}`;
 
 /** A key that `isSignedKeyFor` accepts with the same secret. `now` is in milliseconds. */
 export async function signDeployerKey(secret: string, purpose: DeployerPurpose, now: number) {
   const content = `${purpose}.${Math.floor(now / 1000) + secondsValid}`;
-  return `${content}.${await signatureOf(secret, content)}`;
+  return `${content}.${await hmac(secret, signedText(content))}`;
 }
 
 /** Whether the platform has signed a key for one of these purposes, and it is still valid. */
@@ -55,9 +55,7 @@ export async function isSignedKeyFor(
 ) {
   const [purpose = "", endsAt = "", signature = ""] = key.split(".");
   if (!purposes.some((one) => one === purpose) || Number(endsAt) * 1000 <= now) return false;
-  // Two hashes of it are compared, so that the time it takes says nothing about the right one.
-  const right = await signatureOf(secret, `${purpose}.${endsAt}`);
-  return (await sha256(signature)) === (await sha256(right));
+  return isSigned(secret, signature, signedText(`${purpose}.${endsAt}`));
 }
 
 /** After this many minutes a command that still runs makes another key. */

@@ -13,6 +13,7 @@ import type { ShownEmail } from "./emails/kind.ts";
 import type { Finds } from "./finding/finder.ts";
 import type { Schedule } from "./jobs/schedule.ts";
 import type { Choose } from "./lists/choosing.ts";
+import type { HookAnswer } from "./operations/hook.ts";
 import type { Runnable, RunnableOperation } from "./operations/run.ts";
 import type { Refusal } from "./refusal.ts";
 
@@ -28,6 +29,8 @@ export interface Module<Services = never> {
   readonly operations?: readonly RunnableOperation<Services>[];
   /** What the queue brings, made with `doing`. */
   readonly work?: readonly Runnable<Services>[];
+  /** What it does when another module tells of something, made with `answerTo`. */
+  readonly answers?: readonly HookAnswer<Services>[];
   /**
    * The name of its texts for staff, if it isn't `<id>.staff`. For each operation that leaves a line in
    * the activity log they have a sentence, `did.<operation>`.

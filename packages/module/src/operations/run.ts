@@ -14,8 +14,11 @@ export interface Runnable<Services> {
   readonly name: string;
   readonly run: (input: Json) => Effect.Effect<Json, Refusal, Services | Call>;
 }
+/** The same for another module, whose values don't become JSON on the way. */
+type RunValues<Services> = (input: never) => Effect.Effect<unknown, Refusal, Services | Call>;
 export interface RunnableOperation<Services> extends Runnable<Services> {
   readonly about: AboutOperation;
+  readonly runValues: RunValues<Services>;
 }
 
 /** Checks what somebody sent, does it, and writes the answer as JSON. */

@@ -1,8 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { hash } from "../hash.ts";
 import { Refusal } from "../refusal.ts";
+import { hash } from "../secrets.ts";
 
 export interface Order {
   /** The value to sort by, as SQL. */

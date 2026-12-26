@@ -83,7 +83,8 @@ An object is one program in one place, and it does one thing at a time. So long 
 
 ### Which one may use which
 
-- In the Runtime, dependencies go one way: `packages/definition` <- `packages/module` <- `packages/kernel` and `modules/*` <- `apps/runtime`. Tags in `turbo.json` check it, and a lint rule keeps modules off the kernel. A module may use another one. If two need each other, one of them says what it needs and `apps/runtime` provides it, as with `hooks.ts` in `modules/accounts`.
+- In the Runtime, dependencies go one way: `packages/definition` <- `packages/module` <- `packages/kernel` and `modules/*` <- `apps/runtime`. Tags in `turbo.json` check it, and a lint rule keeps modules off the kernel. A module may use another one.
+- A module asks another one with `ask(contract, "name", input)`, and it tells of something with a hook in its contract, which others answer in `answers` of `defineModule`. Both run in the transaction of whoever begins. An operation with `who: { modules: true }` is for other modules only. `asking.test.ts` and `hooks.test.ts` in `tooling/testing` are whole examples. The modules that haven't moved yet still use services, which `apps/runtime` provides.
 - A module imports `@repo/module/runtime` for services, `/contract` for its calls and `/site` for fields and collections. `/host` is for whoever runs modules.
 - `packages/pakshi` and `packages/staff-client` know the calls of the modules only by their types, so neither a site nor Studio loads the Runtime's code.
 - `packages/deploy` depends only on `packages/definition`, and `cloud/*` uses it too.

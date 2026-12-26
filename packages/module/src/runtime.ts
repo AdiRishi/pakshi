@@ -14,6 +14,7 @@ export { asStaff, Call, type Release, type Staff, type Visitor } from "./calls/c
 export { forEachStudioLanguage, readerFor, staffReader, studioLanguage } from "./calls/reader.ts";
 export {
   checkNeeds,
+  checkPerson,
   checkRights,
   checkSecondStep,
   amountIsUnseen,
@@ -27,6 +28,7 @@ export { asksForCode, needsAuthenticator } from "./calls/codes.ts";
 export { onlyRefusals } from "./calls/failure.ts";
 export { inModule } from "./calls/in-module.ts";
 export { Database, letOthersIn, RuleBroken, type SiteStorage } from "./database/database.ts";
+export { isOneOf, rowsOf } from "./database/rows.ts";
 export type { Migrations } from "./database/migrations.ts";
 export {
   defineEmail,
@@ -39,7 +41,6 @@ export {
 export { Events, type EventPayload } from "./events.ts";
 export { storedBody } from "./files/stored-body.ts";
 export type { Finder, Finds, Found } from "./finding/finder.ts";
-export { hash } from "./hash.ts";
 export { Jobs, QueueFailed } from "./jobs/jobs.ts";
 export type { Schedule } from "./jobs/schedule.ts";
 export { Limits, networkOf, type Limit } from "./limits/limits.ts";
@@ -48,9 +49,13 @@ export type { Order } from "./lists/cursor.ts";
 export { checkLimit, readPage } from "./lists/page.ts";
 export type { Module } from "./module.ts";
 export { defineModule } from "./operations/define-module.ts";
+export { answerTo } from "./operations/hook.ts";
+export { ModuleFailed } from "./operations/in-one-go.ts";
 export { doing } from "./operations/job.ts";
+export { ask, Modules, tell } from "./operations/modules.ts";
 export { forReader, Refusal, staffRefusal, type Problem } from "./refusal.ts";
 export { forgetOldReleases, releasesThatWereLive, storedDefinitions } from "./releases.ts";
+export { deriveKey, hash, isSignedBy, sign } from "./secrets.ts";
 export { SettingMissing, Settings } from "./settings.ts";
 export { Site, SiteFailed } from "./site-code.ts";
 export { Studio } from "./studio.ts";

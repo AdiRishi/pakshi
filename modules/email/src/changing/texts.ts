@@ -3,20 +3,18 @@ import {
   Database,
   type EmailPlace,
   emailPlaces,
+  rowsOf,
   type ShownEmail,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { OwnTexts } from "../writing/write.ts";
 
-const Changed = Schema.Struct({
-  email: Schema.String,
-  language: Schema.String,
-  place: Schema.Literals(emailPlaces),
-  text: Schema.String,
-});
+const readTexts = rowsOf(
+  Schema.Struct({ place: Schema.Literals(emailPlaces), text: Schema.String }),
+);
+const readLanguages = rowsOf(Schema.Struct({ email: Schema.String, language: Schema.String }));
 
 /** "en" of "en-GB". Whoever reads that one gets what is said in English. */
 const mainOf = (tag: string) => new Intl.Locale(tag).language;
@@ -38,14 +36,12 @@ export const readOwnTexts = Effect.fnUntraced(function* (
   language: string,
 ) {
   const { sql } = yield* Database;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Changed,
-    execute: () => sql`SELECT * FROM email_texts WHERE email = ${id}
-      AND language IN (${language}, ${mainOf(language)}) ORDER BY language = ${language}`,
-  });
+  const rows = yield* Effect.orDie(
+    readTexts(sql`SELECT place, text FROM email_texts WHERE email = ${id}
+      AND language IN (${language}, ${mainOf(language)}) ORDER BY language = ${language}`),
+  );
   const texts: { [Place in EmailPlace]?: string } = {};
-  for (const { place, text } of yield* Effect.orDie(read())) texts[place] = text;
+  for (const { place, text } of rows) texts[place] = text;
   const outdated = emailPlaces.filter(
     (place) => strayBraces(texts[place] ?? "", labels) !== undefined,
   );
@@ -57,8 +53,9 @@ export const readOwnTexts = Effect.fnUntraced(function* (
 export const readChanged = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { languages } = (yield* Call).release.definition;
-  const rows = yield* sql<{ email: string; language: string }>`SELECT DISTINCT email, language
-    FROM email_texts`.pipe(Effect.orDie);
+  const rows = yield* Effect.orDie(
+    readLanguages(sql`SELECT DISTINCT email, language FROM email_texts`),
+  );
   const byEmail = Map.groupBy(rows, ({ email }) => email);
   return (email: string) =>
     languages.filter((tag) =>

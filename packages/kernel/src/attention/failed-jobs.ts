@@ -9,6 +9,8 @@ import {
   type Noticed,
   type ReadThing,
   staffRefusal,
+  isOneOf,
+  rowsOf,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -19,6 +21,7 @@ import { forStaff } from "../texts/staff/index.ts";
 
 const job = { name: Schema.String, payload: Schema.fromJsonString(Schema.Json) };
 const Failed = Schema.Struct({ ...job, id: Schema.String });
+const readFailed = rowsOf(Failed);
 /** One job, or all that failed for one reason. The payload is that of the last one. */
 const Listed = Schema.Struct({
   ...job,
@@ -100,14 +103,9 @@ const givenUp = Effect.fnUntraced(function* <Services>(
 ) {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
-  const read = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Failed,
-    execute: () => sql`SELECT id, name, payload FROM pakshi_jobs_failed
-        WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)})) AND status = 'failed'
-          AND ${toRun ? sql`can_run_again = 1` : sql`1`}`,
-  });
-  const jobs = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
+  const jobs = yield* readFailed(sql`SELECT id, name, payload FROM pakshi_jobs_failed
+    WHERE ${isOneOf(sql, "id", ids)} AND status = 'failed'
+      AND ${toRun ? sql`can_run_again = 1` : sql`1`}`);
   const theirs = jobs.filter((job) => mayDo(staff, explain(modules, job).needs));
   if (theirs.length) return theirs.map(({ id }) => id);
   return yield* staffRefusal("not_found", forStaff.said("job.gone"));
@@ -138,13 +136,9 @@ export const jobThing = <Services>(modules: readonly Module<Services>[]): ReadTh
   Effect.fnUntraced(function* (input) {
     const { sql } = yield* Database;
     const { ids } = Option.getOrElse(readIds(input), () => ({ ids: [] }));
-    const read = SqlSchema.findAll({
-      Request: Schema.Void,
-      Result: Failed,
-      execute: () => sql`SELECT id, name, payload FROM pakshi_jobs_failed
-        WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
-    });
-    const jobs = new Map((yield* read()).map((one) => [one.id, one]));
+    const failed = yield* readFailed(sql`SELECT id, name, payload FROM pakshi_jobs_failed
+      WHERE ${isOneOf(sql, "id", ids)}`);
+    const jobs = new Map(failed.map((one) => [one.id, one]));
     return ids.map((id) => {
       const found = jobs.get(id);
       if (!found) return null;
