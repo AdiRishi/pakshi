@@ -25,6 +25,7 @@ import { Page } from "../../shell/page.tsx";
 import { useSite, useSiteLanguageName, type Site } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
 import { deliveriesQuery, type Delivery, type Zone, zonesQuery } from "./data.ts";
+import { NotForField } from "./not-for-field.tsx";
 import { PlacesField } from "./places-field.tsx";
 import { StepsField } from "./steps-field.tsx";
 import { firstStep, type PricedBy, priceOf, type Step, stepsOf } from "./steps.ts";
@@ -237,9 +238,7 @@ function DeliveryForm({ shop, zones, delivery }: DeliveryFormProps) {
               {...form.field("notTo")}
             />
           )}
-          {!collects && (
-            <TextField label={text.notFor} hint={text.notForHint} {...form.field("notFor")} />
-          )}
+          {!collects && <NotForField field={form.field("notFor")} />}
           <RadioField
             label={text.pricedBy}
             choices={(["order", "weight", "value"] as const).map((value) => ({
