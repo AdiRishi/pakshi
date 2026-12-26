@@ -3,7 +3,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-/** The bucket with all builds, whichever way this program reaches it. */
+/** The bucket with all builds. */
 export class Bucket extends Context.Service<
   Bucket,
   {

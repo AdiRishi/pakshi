@@ -1,4 +1,5 @@
-import { describeLeftWebhooks, type LeftWebhooks } from "@repo/cloud-projects";
+import type { LeftWebhooks } from "@repo/cloud-projects";
+import { describeLeftWebhooks } from "@repo/cloud-projects/rules";
 
 import { endDeed } from "../deeds/note";
 import { listLeads } from "../people/members";

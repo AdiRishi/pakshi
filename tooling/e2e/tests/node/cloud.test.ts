@@ -25,6 +25,14 @@ async function startCloudSite() {
   const site = await copySite("cloud/site", "cloud/site");
   const secrets = Object.entries(cloud.secrets).map(([name, value]) => `${name}='${value}'\n`);
   await writeFile(join(site, ".dev.vars"), secrets.join(""));
+  // On disk, because Vite looks there for the packages of a site before it starts.
+  const platform = join(site, "src/platform.ts");
+  const engine = `
+import { standIn } from "@repo/cloud-engine/testing";
+import { env as bindings } from "cloudflare:workers";
+Object.assign(bindings, { ENGINE: standIn(${JSON.stringify(cloud.engine)}) });
+`;
+  await writeFile(platform, engine + (await readFile(platform, "utf8")));
   const config = `
 import config from "./vite.config.ts";
 

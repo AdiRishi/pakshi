@@ -1,13 +1,10 @@
-import type { KVNamespace } from "@cloudflare/workers-types";
 import type { Limits } from "@repo/cloud-contract/limits";
 import { directory } from "@repo/cloud-edge/names";
-import { Account, at, Cloudflare, type CloudflareFailure } from "@repo/deploy/shared";
+import type { CloudflareError } from "@repo/deploy/shared";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Schema from "effect/Schema";
 
-import { Platform } from "../platform.ts";
 import { askBinding } from "./bucket-binding.ts";
 
 // What the edge reads. It can take a minute until a change is there, so nobody decides by it whether
@@ -16,63 +13,29 @@ import { askBinding } from "./bucket-binding.ts";
 export class Directory extends Context.Service<
   Directory,
   {
-    readonly write: (key: string, value: string) => Effect.Effect<void, CloudflareFailure>;
-    readonly remove: (key: string) => Effect.Effect<void, CloudflareFailure>;
+    readonly write: (key: string, value: string) => Effect.Effect<void, CloudflareError>;
+    readonly remove: (key: string) => Effect.Effect<void, CloudflareError>;
     /** The rest of each key that starts with `prefix`. */
-    readonly list: (prefix: string) => Effect.Effect<readonly string[], CloudflareFailure>;
+    readonly list: (prefix: string) => Effect.Effect<readonly string[], CloudflareError>;
   }
 >()("@repo/cloud-projects/Directory") {}
 
-const permission = "Workers KV Storage: Edit";
+/** What the engine uses of the edge's `KVNamespace`. */
+export interface DirectoryNamespace {
+  readonly put: (key: string, value: string) => Promise<void>;
+  readonly delete: (key: string) => Promise<void>;
+  readonly list: (options: {
+    readonly prefix: string;
+    readonly cursor?: string;
+  }) => Promise<
+    { readonly keys: readonly { readonly name: string }[] } & (
+      | { readonly list_complete: true }
+      | { readonly list_complete: false; readonly cursor: string }
+    )
+  >;
+}
 
-/** Reaches it from anywhere, through Cloudflare's API. */
-export const directoryOverApiLayer = Layer.effect(
-  Directory,
-  Effect.gen(function* () {
-    const { id } = yield* Account;
-    const { directory: namespace } = yield* Platform;
-    const api = yield* Cloudflare;
-    const path = at`/accounts/${id}/storage/kv/namespaces/${namespace}`;
-    return {
-      write: (key, value) =>
-        Effect.asVoid(
-          api.call({
-            doing: `write down ${key}`,
-            permission,
-            method: "PUT",
-            path: at`${path}/bulk`,
-            body: [{ key, value }],
-            answer: Schema.Unknown,
-          }),
-        ),
-      remove: (key) =>
-        Effect.asVoid(
-          api.call({
-            doing: `forget ${key}`,
-            permission,
-            method: "DELETE",
-            path: at`${path}/values/${key}`,
-            answer: Schema.Unknown,
-          }),
-        ),
-      list: (prefix) =>
-        Effect.map(
-          api.list({
-            doing: `list what starts with ${prefix}`,
-            permission,
-            method: "GET",
-            path: at`${path}/keys`,
-            query: { prefix },
-            answer: Schema.Array(Schema.Struct({ name: Schema.String })),
-          }),
-          (keys) => keys.map(({ name }) => name.slice(prefix.length)),
-        ),
-    };
-  }),
-);
-
-/** Reaches it through the binding of a Worker. */
-export const directoryBindingLayer = (namespace: KVNamespace) =>
+export const directoryBindingLayer = (namespace: DirectoryNamespace) =>
   Layer.succeed(Directory, {
     write: (key, value) => askBinding(`write down ${key}`, () => namespace.put(key, value)),
     remove: (key) => askBinding(`forget ${key}`, () => namespace.delete(key)),

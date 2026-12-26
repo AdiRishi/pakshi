@@ -146,12 +146,7 @@ it("notices a restore, and helps with what came after the backup", async () => {
 
 /** What the edge reads. Only this file writes it, because all test files share one directory. */
 const readAtEdge = async () => {
-  const { secrets } = inject("cloud");
-  const { directory } = JSON.parse(secrets.INSTALLATION);
-  const keys = `accounts/${secrets.CLOUDFLARE_ACCOUNT}/storage/kv/namespaces/${directory}`;
-  const answer = await fetch(`https://api.cloudflare.com/client/v4/${keys}/values/limits`, {
-    headers: { Authorization: `Bearer ${secrets.CLOUDFLARE_TOKEN}` },
-  });
+  const answer = await fetch(new URL("/limits", inject("cloud").address));
   return answer.json();
 };
 

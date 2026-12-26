@@ -13,21 +13,6 @@ it("asks for the files that it doesn't have in the right size", async () => {
   expect((await walks.upload(buildOf("one"))).missing.map(({ hash }) => hash)).toEqual([script]);
 });
 
-it("signs an address for one content only", async () => {
-  const walks = await openWalks();
-  const { missing } = await walks.upload(buildOf("one"));
-  const offer = missing.find(({ hash }) => hash === sha256("one"));
-  const { origin, pathname, searchParams } = new URL(offer?.url ?? "");
-  expect(origin + pathname).toBe(
-    `https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/try-builds/projects/walks-id/files/${sha256("one")}`,
-  );
-  // R2 refuses other bytes only if both of these are signed.
-  expect(searchParams.get("X-Amz-SignedHeaders")).toBe("content-length;host;x-amz-checksum-sha256");
-  expect(offer?.headers).toEqual({
-    "x-amz-checksum-sha256": "dpLDrTVAu4A8Ags67mbNiIcSMjTqDG5xQ8Ct1z/0Me0=",
-  });
-});
-
 it("refuses a build that the platform can't run", async () => {
   const walks = await openWalks();
   const { upload } = walks;

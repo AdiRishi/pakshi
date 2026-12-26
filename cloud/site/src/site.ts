@@ -28,18 +28,9 @@ export const site = defineSite({
   secrets: [
     // The address of the first administrator. Another one makes that person an administrator too.
     "ADMINISTRATOR",
-    // What the stack of cloud/infra printed, as JSON.
-    "INSTALLATION",
-    // The account of the projects.
-    "CLOUDFLARE_ACCOUNT",
-    // It can delete every project, so it belongs nowhere else. It edits Workers Scripts, Workers R2
-    // Storage, Workers KV Storage, Vectorize and Artifacts in the account of the projects, and reads
-    // Workers Observability there. For the domains of customers, it also edits SSL and Certificates in
-    // the zone of SITES_DOMAIN.
-    "CLOUDFLARE_TOKEN",
-    // An R2 API token with "Object Read & Write", only for the bucket `<CLOUD_NAME>-builds`.
-    "BUILDS_KEY_ID",
-    "BUILDS_KEY_SECRET",
+    // Not secret. They are those of cloud/infra, and different in each installation.
+    "SITES_DOMAIN",
+    "STUDIO_DOMAIN",
   ],
   data: {
     teams: records({

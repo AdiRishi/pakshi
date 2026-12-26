@@ -1,11 +1,18 @@
 import { randomUUID } from "node:crypto";
 
-import { openCloud, type Installation, type Project, type Wish } from "@repo/cloud-projects";
+import {
+  type Installation,
+  openEngine,
+  type OwnRuntime,
+  type Project,
+  type Wish,
+} from "@repo/cloud-projects";
+import { bindingsOver } from "@repo/cloud-projects/testing/bindings";
 import { newDeployerKey } from "@repo/definition/hosting";
 import { backupCalls, databaseCalls, type packBuild } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
-import { account, bucketKeys, token } from "./account.ts";
+import { account, token } from "./account.ts";
 import { onComputer } from "./on-computer.ts";
 
 export type Packed = ReturnType<typeof packBuild>;
@@ -13,19 +20,23 @@ export type Packed = ReturnType<typeof packBuild>;
 export interface Place {
   readonly installation: Installation;
   readonly passOn: typeof fetch;
+  /** What the engine brings along. The proof stores two versions before it begins. */
+  readonly runtime: OwnRuntime;
 }
 
 /** One project, as the later Cloud site will know it: its record, and what may be asked of it. */
-export function openProject({ installation, passOn }: Place, name: string) {
+export function openProject({ installation, passOn, runtime }: Place, name: string) {
   const project: Project = { id: randomUUID(), name };
   let wanted: Wish = { state: "offline", goesAt: null };
   let known = 0;
   let calls = 0;
-  const cloud = openCloud({
+  const bindings = bindingsOver(passOn);
+  const cloud = openEngine({
     installation,
     account,
     token,
-    bucketKeys: bucketKeys ?? { id: "none", secret: "none" },
+    ...bindings,
+    runtime,
     fetch: (input, init) => {
       if (new Request(input, init).url.startsWith("https://api.cloudflare.com/")) calls += 1;
       return passOn(input, init);
@@ -93,10 +104,11 @@ export function openProject({ installation, passOn }: Place, name: string) {
         if (offer.status !== "done") throw new Error(offer.reason);
         if (!offer.missing.length) return offer.build;
         await Promise.all(
-          offer.missing.map(async ({ hash, url, headers }) => {
-            const body = new Blob([new Uint8Array(files.get(hash) ?? [])]);
-            const answer = await passOn(url, { method: "PUT", headers, body });
-            if (!answer.ok) throw new Error(`An upload gave ${answer.status}.`);
+          offer.missing.map(async ({ hash }) => {
+            const found = await cloud.findUpload(project, offer.build, hash);
+            if (found.status !== "done") throw new Error(found.reason);
+            const bytes = files.get(hash) ?? new Uint8Array();
+            await bindings.builds.put(found.key, bytes, { sha256: hash });
           }),
         );
       }
@@ -110,6 +122,8 @@ export function openProject({ installation, passOn }: Place, name: string) {
       return { ...(await count(() => converge(report))), steps };
     },
     passOn,
+    bindings,
+    runtime,
     open: (path = "/", init?: RequestInit) => passOn(at(path), init),
     openStudio: (path: string, init?: RequestInit) =>
       passOn(`https://${name}.${installation.studioDomain}${path}`, init),

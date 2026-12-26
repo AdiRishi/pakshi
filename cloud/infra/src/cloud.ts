@@ -34,8 +34,8 @@ const settings = Config.all({
   /**
    * Lets the engine change what the projects have, and can delete all of them. In Cloudflare's
    * dashboard, it needs these permissions for the account, each to edit: Workers Scripts, Workers R2
-   * Storage, Vectorize and Artifacts. For the domains of customers, it also needs SSL and Certificates
-   * for the zone of `SITES_DOMAIN`. Give it nothing else, and keep it nowhere else.
+   * Storage, Vectorize and Artifacts. Reading site logs needs "Workers Observability: Read".
+   * For customer domains, it also needs "SSL and Certificates: Edit" in the zone of `SITES_DOMAIN`.
    */
   token: Config.Redacted("ENGINE_TOKEN"),
   /** Projects send from `<name>@<domain>`. Cloudflare Email Service has to know it. */

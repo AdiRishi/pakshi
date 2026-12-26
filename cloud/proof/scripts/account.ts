@@ -22,14 +22,6 @@ function readToken() {
 }
 export const token = readToken();
 
-/**
- * Keys for R2's S3 API, which only the owner can make: in the dashboard under R2, "Manage API
- * tokens", with "Object Read & Write" for the bucket `pakshitrycloud-builds` alone.
- */
-const { BUCKET_KEY_ID, BUCKET_KEY_SECRET } = process.env;
-export const bucketKeys =
-  BUCKET_KEY_ID && BUCKET_KEY_SECRET ? { id: BUCKET_KEY_ID, secret: BUCKET_KEY_SECRET } : null;
-
 /** `fetch` sends the type of a blob along. */
 export const json = (text: string) => new Blob([text], { type: "application/json" });
 

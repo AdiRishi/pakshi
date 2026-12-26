@@ -6,7 +6,6 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite dev",
-    "publish-runtime": "node scripts/publish-runtime.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
@@ -27,8 +26,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@effect/platform-node": "catalog:",
-    "@pakshi/cli": "workspace:*",
+    "@repo/cloud-engine": "workspace:*",
     "@tailwindcss/vite": "catalog:",
     "@types/node": "catalog:",
     "@types/react": "catalog:",
