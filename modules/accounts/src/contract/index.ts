@@ -33,6 +33,9 @@ export const Person = Schema.StructWithRest(
 );
 export type Person = typeof Person.Type;
 
+/** What staff sort people into, such as "Wholesale". */
+const Group = Schema.Struct({ ...id, name: Schema.String });
+
 const ListedPerson = Schema.Struct({
   ...about,
   email: Schema.NullOr(Schema.String),
@@ -42,6 +45,7 @@ const ListedPerson = Schema.Struct({
   blockedAt: Schema.NullOr(Schema.Int),
   /** Milliseconds since 1970. */
   createdAt: Schema.Int,
+  groups: Schema.Array(Group),
   /** The site's own fields that a list can be narrowed by. */
   values: Values,
 });
@@ -67,7 +71,11 @@ const OpenedPerson = Schema.Struct({
 export const PeopleAsked = Schema.Struct({
   /** Finds words in names and email addresses, and three digits or more of a phone number. */
   ...listing,
-  /** The site's own fields, `language`, `hasAccount` and `createdAt`, as in `{ hasAccount: true }`. */
+  /**
+   * The site's own fields, `language`, `hasAccount` and `createdAt`, as in `{ hasAccount: true }`.
+   * `in.group` is the ID of a group, or `{ in: [...] }` for any of several. What the hook `sets` names is `true`, as in
+   * `{ "in.buyers": true }`. No field has a full stop in its name.
+   */
   where: Schema.optionalKey(Values),
   /** By "name" or "createdAt". Without it, whoever came last is first. */
   orderBy: Schema.optionalKey(
@@ -393,6 +401,20 @@ export const accounts = contract("accounts", {
       ),
       reads: true,
     }),
+    sets: hook({
+      says: "Staff narrow the list of people. Name the sets of people that you know, such as those who have bought.",
+      input: {},
+      output: Schema.Array(
+        Schema.Struct({
+          /** What `where` calls it after `in.`, such as `buyers`. */
+          name: Schema.String,
+          needs: PermissionSchema,
+          /** SQL that selects the IDs of the people. */
+          ids: Schema.String,
+        }),
+      ),
+      reads: true,
+    }),
     section: hook({
       says: "Somebody looks at their account page. Show what they have here, each part as a `<section>` with a heading.",
       input: {
@@ -402,6 +424,63 @@ export const accounts = contract("accounts", {
       },
       output: Schema.Array(Schema.instanceOf(Html)),
       reads: true,
+    }),
+  },
+});
+
+/** What staff sort people into, such as "Wholesale". A person can be in several. */
+export const groups = contract("groups", {
+  operations: {
+    list: operation({
+      says: "All groups, with how many people are in each.",
+      input: {},
+      output: Schema.Array(Schema.Struct({ ...Group.fields, people: Schema.Int })),
+      who: reading,
+      reads: true,
+    }),
+    of: operation({
+      says: "The groups that a person is in.",
+      input: id,
+      output: Schema.Array(Group),
+      who: { modules: true },
+      reads: true,
+    }),
+    create: operation({
+      says: "Makes a group. Its name is refused as a `duplicate` if there is one.",
+      input: { name: Schema.String },
+      output: Schema.Struct(id),
+      who: changing,
+      thing: "group",
+    }),
+    rename: operation({
+      says: "Gives a group another name.",
+      input: { ...id, name: Schema.String },
+      output: Schema.Void,
+      who: changing,
+      thing: "group",
+    }),
+    delete: operation({
+      says: "Deletes a group. The people in it stay.",
+      input: id,
+      output: Schema.Void,
+      who: changing,
+      thing: "group",
+    }),
+    join: operation({
+      says: "Puts a person into a group.",
+      input: { ...id, group: Schema.String },
+      output: Schema.Void,
+      who: changing,
+      many: { list: "accounts.list" },
+      thing: "member",
+    }),
+    leave: operation({
+      says: "Takes a person out of a group.",
+      input: { ...id, group: Schema.String },
+      output: Schema.Void,
+      who: changing,
+      many: { list: "accounts.list" },
+      thing: "member",
     }),
   },
 });

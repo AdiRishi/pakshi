@@ -10,21 +10,26 @@ import {
   type Chosen,
   Database,
   type HowMuch,
+  mayDo,
   type Order,
   readPage,
   Refusal,
   seesAmounts,
   staffRefusal,
+  tell,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
-import type { Statement } from "effect/sql/Statement";
+import type { Fragment, Statement } from "effect/sql/Statement";
 
-import type { accounts } from "../contract/index.ts";
+import { accounts } from "../contract/index.ts";
 import { accountFields, type AccountFields } from "../fields/kinds.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { phoneKeys } from "./called.ts";
 import { changedAt, comparable, createdAt, filterAccounts } from "./filter.ts";
+import { groupsOfPeople } from "./groups.ts";
 import { findSameMailbox } from "./mailbox.ts";
 import { isAccount } from "./may-sign-in.ts";
 import {
@@ -154,10 +159,51 @@ const checkAmounts = Effect.fnUntraced(function* (where: Where) {
     });
 });
 
+const readOneOf = Schema.decodeUnknownOption(
+  Schema.Union([Schema.String, Schema.Struct({ in: Schema.Array(Schema.String) })]),
+);
+/** One group, or any of several. */
+const groupsIn = (asked: Where[string] | undefined): readonly string[] =>
+  Option.match(readOneOf(asked), {
+    onNone: () => [],
+    onSome: (one) => (Predicate.isString(one) ? [one] : one.in),
+  });
+
+/** Takes out of `where` what no field of a person says: a group, and what another module knows. */
+const splitSets = Effect.fnUntraced(function* (where: Where) {
+  const { sql } = yield* Database;
+  const { "in.group": group, ...others } = where;
+  const known = (yield* tell(accounts, "sets", {})).flat();
+  const sets = known.filter(({ name }) => others[`in.${name}`] === true);
+  const inSet = (ids: Fragment) => sql`accounts.id IN (${ids})`;
+  return {
+    sets,
+    fields: Object.fromEntries(
+      Object.entries(others).filter(([name]) => !sets.some((set) => `in.${set.name}` === name)),
+    ),
+    isInAll: sql.and([
+      sql`1`,
+      ...(group === undefined
+        ? []
+        : [
+            inSet(sql`SELECT account_id FROM accounts_in_groups
+              WHERE group_id IN (SELECT value FROM json_each(${JSON.stringify(groupsIn(group))}))`),
+          ]),
+      ...sets.map(({ ids }) => inSet(sql.literal(ids))),
+    ]),
+  };
+});
+
 const wantedByStaff = Effect.fnUntraced(function* ({ search, where = {} }: Wanted) {
   const { sql } = yield* Database;
-  yield* checkAmounts(where);
-  return sql`${yield* matching(search)} AND (${yield* filterAccounts(where, "staff")})`;
+  const { sets, fields, isInAll } = yield* splitSets(where);
+  const { staff } = yield* Call;
+  // Whoever doesn't see the orders could else find out who has one.
+  if (sets.some(({ needs }) => !mayDo(staff, needs)))
+    return yield* staffRefusal("not_allowed", forStaff.said("person.noSet"));
+  yield* checkAmounts(fields);
+  return sql`${yield* matching(search)} AND ${isInAll}
+    AND (${yield* filterAccounts(fields, "staff")})`;
 });
 
 /** Everybody, for Studio. */
@@ -170,7 +216,9 @@ export const listAccounts = Effect.fn("accounts.list")(function* (asked: Input<"
     orderBy,
   );
   const fields = accountFields((yield* Call).release.definition);
-  return { items: rows.map((row) => showListed(fields, row)), nextCursor, total, seen };
+  const groupsOf = yield* groupsOfPeople(rows.map(({ id }) => id));
+  const items = rows.map((row) => ({ ...showListed(fields, row), groups: groupsOf(row.id) }));
+  return { items, nextCursor, total, seen };
 });
 
 const showListed = (
@@ -198,12 +246,16 @@ const showListed = (
  * may only see people gets no saved list that names one of these.
  */
 const namedIn = Effect.fnUntraced(function* (where: Where) {
-  const fields = accountFields((yield* Call).release.definition);
-  return Object.keys(where).flatMap((name): readonly Permission[] => {
-    const field = fields[name];
-    if (field?.kind === "reference") return [permissionOn(field.to, "read")];
-    return field && holdsMoney(field) ? ["payments.read"] : [];
-  });
+  const own = accountFields((yield* Call).release.definition);
+  const { sets, fields } = yield* splitSets(where);
+  return [
+    ...sets.map(({ needs }) => needs),
+    ...Object.keys(fields).flatMap((name): readonly Permission[] => {
+      const field = own[name];
+      if (field?.kind === "reference") return [permissionOn(field.to, "read")];
+      return field && holdsMoney(field) ? ["payments.read"] : [];
+    }),
+  ];
 });
 
 /** All of them, for whoever chooses many. */
@@ -230,6 +282,7 @@ export const showPerson = Effect.fnUntraced(function* (row: PersonRow) {
   const fileOf = yield* findFiles(filesIn(fields, row.fields, true));
   return {
     ...showListed(fields, row),
+    groups: (yield* groupsOfPeople([row.id]))(row.id),
     joinedAt: row.joined_at,
     invitedAt: row.invited_at,
     hasSignedIn: hasSignedIn(row),

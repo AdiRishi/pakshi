@@ -69,4 +69,13 @@ export const migrations: Migrations = [
   ],
   /* An import asks for each row who had its address before. */
   ["CREATE INDEX accounts_former_by_address ON accounts_former_addresses (address)"],
+  [
+    /* Staff make them, such as "Wholesale". */
+    `CREATE TABLE accounts_groups (id TEXT PRIMARY KEY, name TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE accounts_in_groups (
+      group_id TEXT NOT NULL REFERENCES accounts_groups (id) ON DELETE CASCADE,
+      account_id TEXT NOT NULL REFERENCES accounts (id) ON DELETE CASCADE,
+      PRIMARY KEY (group_id, account_id)) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX accounts_in_groups_of ON accounts_in_groups (account_id)`,
+  ],
 ];
