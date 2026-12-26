@@ -29,6 +29,8 @@ export const fr = translation<typeof en>()({
   none: "Nous ne livrons pas pour le moment dans ce pays : {country}. Choisissez un autre pays, ou écrivez-nous.",
   noneHere:
     "Nous ne livrons pas pour le moment à cette adresse. Essayez une autre adresse, ou écrivez-nous.",
+  tooMuch:
+    "Nous ne pouvons pas vous livrer une commande de cette taille. Retirez quelque chose de votre panier, ou écrivez-nous.",
   placeFirst: "Indiquez votre adresse pour voir comment votre commande peut vous parvenir.",
   showDeliveries: "Afficher les livraisons",
   pay: "Payer {amount}",

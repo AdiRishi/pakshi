@@ -24,6 +24,8 @@ export const en = {
   addressOnly: "Only if we deliver it.",
   none: "We don't deliver to {country} at the moment. Choose another country, or write to us.",
   noneHere: "We don't deliver to this address at the moment. Try another one, or write to us.",
+  tooMuch:
+    "We can't deliver an order of this size to you. Take something out of your cart, or write to us.",
   placeFirst: "Write your address to see how your order can reach you.",
   showDeliveries: "Show the deliveries",
   pay: "Pay {amount}",

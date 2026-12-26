@@ -44,7 +44,7 @@ it("says what is left until the shop can sell, and sets a price for the delivery
   await page.getByRole("link", { name: "Say how orders reach your buyers" }).click();
   await page.getByRole("link", { name: "New way of delivery" }).click();
   await page.getByLabel("Name (English)").fill("Tracked 48");
-  await page.getByLabel("Price").fill("4.50");
+  await page.getByRole("textbox", { name: "Price" }).fill("4.50");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByRole("listitem").filter({ hasText: "Tracked 48" })).toContainText("£4.50");
   await openPage(page, "Home");
