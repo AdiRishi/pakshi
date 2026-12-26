@@ -121,28 +121,46 @@ export const pages: typeof english = {
     done: "Fait : {{action}}",
   },
   people: {
-    none: "Personne n'a encore de compte",
+    none: "Il n'y a encore personne ici",
     noneHelp:
       "Les personnes qui s'inscrivent sur votre site s'affichent ici. Vous pouvez aussi en ajouter vous-même.",
     noneHelpInvited:
       "Seules les personnes que vous ajoutez ici peuvent se connecter sur votre site.",
     add: "Ajouter quelqu'un",
     tellThem: "Prévenir la personne par e-mail",
-    tellThemHelp: "Elle reçoit un lien vers la page où elle se connecte.",
+    tellThemHelp:
+      "Elle reçoit un lien vers la page où elle se connecte, à l'adresse e-mail ci-dessus.",
     invite: "Envoyer une invitation",
     inviteTitle: "Inviter {{name}} ?",
     inviteHelp: "{{email}} reçoit un lien vers la page de connexion de votre site.",
+    inviteHelpNew:
+      "{{email}} reçoit un compte, et un lien vers la page de connexion de votre site.",
     send: "Envoyer",
     email: "E-mail",
-    emailFixed: "Cette adresse sert à se connecter. Elle ne peut pas être modifiée.",
-    since: "Inscription",
-    sinceWhen: "Inscription : {{when}}",
+    emailFixed:
+      "Cette personne s'est déjà connectée avec cette adresse, qui ne peut donc pas être modifiée.",
+    phone: "Téléphone",
+    language: "Langue",
+    account: "Compte",
+    canSignIn: "Peut se connecter",
+    noAccount: "Pas de compte",
+    canJoin:
+      "Cette personne n'a pas encore de compte. Elle en aura un en se connectant avec cette adresse.",
+    canInvite:
+      "Cette personne n'a pas de compte. Envoyez une invitation pour qu'elle puisse se connecter.",
+    joined: "Première connexion : {{when}}.",
+    neverSignedIn: "Cette personne ne s'est pas encore connectée.",
+    cantSignIn:
+      "Cette personne n'a pas de compte, et ne peut pas se connecter sans adresse e-mail.",
+    since: "Ajout",
+    sinceWhen: "Ajout : {{when}}.",
     details: "Détails",
-    delete: "Supprimer le compte",
-    deleteTitle: "Supprimer le compte de {{name}} ?",
+    delete: "Supprimer",
+    deleteTitle: "Supprimer la fiche de {{name}} ?",
     deleteHelp:
       "Cette personne est déconnectée et perd ses accès. Ce qui lui appartient est supprimé aussi. Le compte ne peut pas être rétabli.",
-    deleted: "Le compte de {{name}} est supprimé",
+    deleteHelpNoAccount: "Ce qui lui appartient est supprimé aussi. Personne ne peut le rétablir.",
+    deleted: "La fiche de {{name}} est supprimée",
   },
   access: {
     title: "Ses accès",

@@ -5,11 +5,11 @@ import {
   type Migrations,
   type Module,
   Refusal,
+  rowsOf,
 } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
 export const releaseMigrations: Migrations = [
@@ -35,33 +35,37 @@ export const releasesModule: Module = {
   migrations: releaseMigrations,
 };
 
-const Stored = Schema.Struct({ number: Schema.Int, definition: StoredDefinition });
+const readNames = rowsOf(Schema.Struct({ number: Schema.Int, prepared_at: Schema.Int }));
+const readStored = rowsOf(Schema.Struct({ number: Schema.Int, definition: StoredDefinition }));
+
+/**
+ * Says which release this is, without reading its definition. After a restore, another one can have
+ * the same number, and it was prepared at another time.
+ */
+export const nameRelease = Effect.fnUntraced(function* (number: number | "live") {
+  const { sql } = yield* Database;
+  const [found] = yield* readNames(
+    number === "live"
+      ? sql`SELECT number, prepared_at FROM pakshi_releases
+          WHERE live_at IS NOT NULL ORDER BY live_at DESC, number DESC LIMIT 1`
+      : sql`SELECT number, prepared_at FROM pakshi_releases WHERE number = ${number}`,
+  );
+  if (found) return found;
+  return yield* new Refusal({
+    code: "not_found",
+    message:
+      number === "live" ? "This site has no live release yet." : `There is no release ${number}.`,
+  });
+});
 
 /** The release with this number, or the live one. */
-export const findRelease = Effect.fn("findRelease")(function* (number: number | "live") {
+export const findRelease = Effect.fn("findRelease")(function* (asked: number | "live") {
   const { sql } = yield* Database;
-  const read = SqlSchema.findOne({
-    Request: Schema.Void,
-    Result: Stored,
-    execute: () =>
-      number === "live"
-        ? sql`SELECT number, definition FROM pakshi_releases
-            WHERE live_at IS NOT NULL ORDER BY live_at DESC, number DESC LIMIT 1`
-        : sql`SELECT number, definition FROM pakshi_releases WHERE number = ${number}`,
-  });
-  return yield* read().pipe(
-    Effect.catchTag("NoSuchElementError", () =>
-      Effect.fail(
-        new Refusal({
-          code: "not_found",
-          message:
-            number === "live"
-              ? "This site has no live release yet."
-              : `There is no release ${number}.`,
-        }),
-      ),
-    ),
+  const { number } = yield* nameRelease(asked);
+  const [release] = yield* readStored(
+    sql`SELECT number, definition FROM pakshi_releases WHERE number = ${number}`,
   );
+  return release ?? (yield* Effect.die(new Error(`Release ${number} went away.`)));
 });
 
 /** Stores a definition as the next release. It answers from now on, but isn't live yet. */
@@ -69,12 +73,11 @@ export const addRelease = Effect.fn("addRelease")(function* (definition: Release
   const { sql } = yield* Database;
   const text = yield* Schema.encodeEffect(StoredDefinition)(definition).pipe(Effect.orDie);
   const now = yield* Clock.currentTimeMillis;
-  const [added] = yield* sql<{ number: number }>`INSERT INTO pakshi_releases
+  const [added] = yield* readNames(sql`INSERT INTO pakshi_releases
     (number, definition, prepared_at)
-    SELECT coalesce(max(number), 0) + 1, ${text}, ${now} FROM pakshi_releases RETURNING number`;
-  if (!added)
-    return yield* Effect.die(new Error("The database didn't return the number of the release."));
-  return added.number;
+    SELECT coalesce(max(number), 0) + 1, ${text}, ${now} FROM pakshi_releases
+    RETURNING number, prepared_at`);
+  return added?.number ?? (yield* Effect.die(new Error("The new release has no number.")));
 });
 
 /**

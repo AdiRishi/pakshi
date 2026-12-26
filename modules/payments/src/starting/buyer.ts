@@ -1,9 +1,11 @@
+import { Accounts } from "@repo/accounts";
 import { Records } from "@repo/data";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Purchaser, Sale } from "../rules/purchase.ts";
 import type { RecordName } from "../rules/taking-over.ts";
+import { forVisitors } from "../texts/index.ts";
 import { currentPerson, personOf } from "./people.ts";
 
 /** Who buys, as far as anybody knows before they pay. */
@@ -29,6 +31,17 @@ export const needsAccount = Effect.fnUntraced(function* (
   );
 });
 
+const cannotSignIn = Effect.fnUntraced(function* (collection: string) {
+  const { name: site } = (yield* Call).release.definition;
+  return yield* new Refusal({
+    code: "cannot_pay",
+    message: `The owner of this record can't sign in, so nobody could pay for it again and again.`,
+    fix: "Add their email address in Studio under People. If only invited people can sign in, invite them too.",
+    says: forVisitors.said("ownerCannotSignIn", { site }),
+    collection,
+  });
+});
+
 /** Only the owner of a record can subscribe for it. Nobody else learns that it exists. */
 const checkRecord = Effect.fnUntraced(function* (
   sale: Pick<Sale, "for" | "every">,
@@ -46,8 +59,12 @@ const checkRecord = Effect.fnUntraced(function* (
       message: `${sale.for.collection} has no record with this ID.`,
       collection: sale.for.collection,
     });
+  if (sale.every === null || !found.isOwned) return accountId;
   // A handler has no visitor, so the owner signs in on the payment page.
-  return sale.every !== null && found.isOwned ? found.accountId : accountId;
+  const owner = found.accountId;
+  if (visitor === null && owner !== null && !(yield* (yield* Accounts).canSignIn(owner)))
+    return yield* cannotSignIn(sale.for.collection);
+  return owner;
 });
 
 export const readBuyer = Effect.fnUntraced(function* (

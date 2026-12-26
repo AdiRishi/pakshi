@@ -3,8 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const ar = translation<typeof en>()({
-  "account.has": "لا يمكن حذف هذا الحساب ما دام له شيء في «{collection}».",
-  "account.needed": "لا يمكن حذف هذا الحساب ما دام «{collection}» يحتاج إلى شيء منه.",
+  "account.has": "ما زال هناك شيء في «{collection}»، لذلك لا يمكن الحذف بعد.",
+  "account.needed": "«{collection}» ما زال يحتاج إلى شيء هنا، لذلك لا يمكن الحذف بعد.",
   atLeastOne: "يجب أن يكون «{field}» 1 أو أكثر.",
   choiceGone: "ما اخترته في «{field}» لم يعد موجودًا أو لم يُنشر. اختر من جديد.",
   duplicate: "يوجد سجلّ آخر بالقيمة نفسها في «{fields}»، أو أن شخصًا آخر يدفع مقابله الآن.",

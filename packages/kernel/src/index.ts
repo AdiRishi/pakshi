@@ -11,6 +11,7 @@ export {
   activateRelease,
   addRelease,
   findRelease,
+  nameRelease,
   releaseMigrations,
   releasesModule,
 } from "./releases.ts";

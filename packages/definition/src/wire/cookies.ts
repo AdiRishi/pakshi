@@ -20,3 +20,6 @@ export function readVisitorCookie(headers: Headers, cookie: VisitorCookie, addre
   const cookies = (headers.get("Cookie") ?? "").split(";").map((one) => one.trim());
   return cookies.find((one) => one.startsWith(start))?.slice(start.length) || null;
 }
+
+/** With this in its answer, the Runtime asks the site to leave the guest's cookie in the browser. */
+export const rememberGuestHeader = "Pakshi-Remember-Guest";

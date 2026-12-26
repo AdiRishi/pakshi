@@ -2,7 +2,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { Database } from "../database/database.ts";
+import { transaction } from "../database/database.ts";
 import type { Refusal } from "../refusal.ts";
 
 /** What some work belongs to, for the words of a failure. */
@@ -43,7 +43,7 @@ export const blaming = <A, E, R>(part: Part, work: Effect.Effect<A, E, R>) =>
 
 /** Saves all that some work writes, or nothing of it, and nobody reads or writes in between. */
 export const inOneGo = <A, R>(part: Part, work: Effect.Effect<A, Refusal, R>) =>
-  Effect.flatMap(Database, ({ transaction }) => transaction(work)).pipe(
+  transaction(work).pipe(
     Effect.catchDefect((cause) =>
       Effect.die(
         Cause.isAsyncFiberError(cause)

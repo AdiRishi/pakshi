@@ -7,6 +7,7 @@ export {
   type CallsOf,
   type Input,
   type Output,
+  type RefusalSchema,
   type StaffNeeds,
   type Tag,
 } from "./calls/contract.ts";
@@ -28,5 +29,5 @@ export { listing, pageOf } from "./lists/form.ts";
 export type { ManyAsked, ManyDone, Selection } from "./lists/selection.ts";
 export { hook } from "./operations/hook.ts";
 export { job } from "./operations/job.ts";
-export { decodeInput } from "./calls/dispatch.ts";
+export { decodeInput } from "./calls/input.ts";
 export { Problem, Refusal } from "./refusal.ts";

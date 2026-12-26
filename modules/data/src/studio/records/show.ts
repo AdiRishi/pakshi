@@ -1,9 +1,7 @@
 import { Accounts } from "@repo/accounts";
 import { decode, filesIn, findFiles } from "@repo/fields";
-import { Call } from "@repo/module/runtime";
+import { Call, mayDo, rightsBehind } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
-import * as Option from "effect/Option";
-import * as Schema from "effect/Schema";
 
 import { fittingColumn, fittingIn } from "../../actions/actions.ts";
 import { waitingIn } from "../../conditions/waiting.ts";
@@ -30,7 +28,6 @@ export const recordColumns = Effect.fnUntraced(function* (
     ${waitingIn(asWritten, "e") ?? "0"} AS is_waiting`;
 });
 
-const readName = Schema.decodeUnknownOption(Schema.String);
 const timeOf = (value: string | number | null | undefined) =>
   value == null ? null : Number(value);
 
@@ -47,7 +44,8 @@ export const showRecords = Effect.fnUntraced(function* (
   const all = rows.map((row) => ({ row, stored: storedIn(collection, row) }));
   const fileOf = yield* findFiles(all.flatMap(({ stored }) => filesIn(fields, stored, true)));
   const owners = [...new Set(rows.flatMap(({ account_id: id }) => (id == null ? [] : String(id))))];
-  const accounts = owners.length ? yield* (yield* Accounts).describe(owners) : new Map();
+  const accounts = yield* (yield* Accounts).describe(owners);
+  const seesPeople = mayDo(yield* rightsBehind, "people.read");
 
   const records = all.map(({ row, stored }): typeof SavedRecord.Type => {
     const account = row.account_id == null ? null : String(row.account_id);
@@ -64,8 +62,9 @@ export const showRecords = Effect.fnUntraced(function* (
           ? null
           : {
               id: account,
-              name: Option.getOrNull(readName(known?.name)),
-              email: Option.getOrNull(readName(known?.email)),
+              name: known?.name ?? null,
+              email: (seesPeople && known?.email) || null,
+              phone: (seesPeople && known?.phone) || null,
             },
       paymentId: row.payment_id == null ? null : String(row.payment_id),
       deletedAt: timeOf(row.deleted_at),

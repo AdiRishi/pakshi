@@ -1,7 +1,14 @@
 import type { Json } from "@repo/definition/wire";
 import type { Selection } from "@repo/module/contract";
 import { type Many, doneOnce, inOrder, type ManyDone, mostChosen } from "@repo/module/host";
-import { type Chosen, Database, isOneOf, rowsOf, staffRefusal } from "@repo/module/runtime";
+import {
+  type Chosen,
+  Database,
+  isOneOf,
+  rowsOf,
+  staffRefusal,
+  transaction,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -58,17 +65,9 @@ const isOther = (before: number, now: number) =>
  * Writes down what somebody chose, with the version that each has now. If another request with the
  * same ID was faster, that one has done it.
  */
-export const beginWork = (beginning: Beginning) =>
-  Effect.catchTag(inOneGo(write(beginning)), "RuleBroken", (broken) =>
-    broken.kind === "unique" ? Effect.void : Effect.die(broken),
-  );
-
-const inOneGo = <A, E, R>(work: Effect.Effect<A, E, R>) =>
-  Effect.flatMap(Database, ({ transaction }) => transaction(work));
-
-const write = Effect.fnUntraced(function* (beginning: Beginning) {
+export const beginWork = Effect.fnUntraced(function* (beginning: Beginning) {
   const { id, staffId, operation, input, selection, chosen } = beginning;
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const { from, where, order, version = "NULL", addedAt, changedAt = "0" } = chosen;
   const found = sql.unsafe<object>(
     `SELECT ${chosen.id} AS id, ${version} AS version, ${addedAt} AS added_at,
@@ -76,41 +75,36 @@ const write = Effect.fnUntraced(function* (beginning: Beginning) {
     where.values,
   );
   const now = yield* Clock.currentTimeMillis;
-  const begin = sql`INSERT INTO staff_work (id, staff_id, operation, input, began_at)
-    VALUES (${id}, ${staffId}, ${operation}, ${JSON.stringify(input)}, ${now})`;
+  const [begun] = yield* sql`INSERT INTO staff_work (id, staff_id, operation, input, began_at)
+    VALUES (${id}, ${staffId}, ${operation}, ${JSON.stringify(input)}, ${now})
+    ON CONFLICT DO NOTHING RETURNING id`;
+  if (!begun) return;
 
   if ("ids" in selection) {
     const ids = [...new Set(selection.ids)];
     if (ids.length > mostChosen) return yield* tooMany();
     const theirs = JSON.stringify(ids);
-    yield* batch([
-      begin,
-      sql`INSERT INTO staff_work_items (work_id, thing_id, version, is_listed)
-        SELECT ${id}, one.value, listed.version, listed.id IS NOT NULL
-        FROM json_each(${theirs}) one LEFT JOIN (${found}
-          AND ${sql.literal(chosen.id)} IN (SELECT value FROM json_each(${theirs}))) listed
-          ON listed.id = one.value
-        ORDER BY one.key`,
-    ]);
+    yield* sql`INSERT INTO staff_work_items (work_id, thing_id, version, is_listed)
+      SELECT ${id}, one.value, listed.version, listed.id IS NOT NULL
+      FROM json_each(${theirs}) one LEFT JOIN (${found}
+        AND ${sql.literal(chosen.id)} IN (SELECT value FROM json_each(${theirs}))) listed
+        ON listed.id = one.value
+      ORDER BY one.key`;
     return;
   }
 
   if ("doneBy" in selection) {
-    yield* batch([
-      begin,
-      sql`INSERT INTO staff_work_items (work_id, thing_id, version, is_listed)
-        SELECT ${id}, i.thing_id, listed.version, listed.id IS NOT NULL
-        FROM staff_work w JOIN staff_work_items i ON i.work_id = w.id AND i.state = 'done'
-          LEFT JOIN (${found}) listed ON listed.id = i.thing_id
-        WHERE w.id = ${selection.doneBy} AND w.staff_id = ${staffId} ORDER BY i.number`,
-    ]);
+    yield* sql`INSERT INTO staff_work_items (work_id, thing_id, version, is_listed)
+      SELECT ${id}, i.thing_id, listed.version, listed.id IS NOT NULL
+      FROM staff_work w JOIN staff_work_items i ON i.work_id = w.id AND i.state = 'done'
+        LEFT JOIN (${found}) listed ON listed.id = i.thing_id
+      WHERE w.id = ${selection.doneBy} AND w.staff_id = ${staffId} ORDER BY i.number`;
     return;
   }
 
   const { total, readAt, except } = selection;
   // Whoever leaves out something that the list doesn't have leaves out nothing.
   const isLeftOut = isOneOf(sql, "id", except);
-  yield* batch([begin]);
   const isNew = sql`added_at > ${readAt}`;
   const [counted] = yield* readCounts(sql`SELECT count(*) FILTER (WHERE NOT ${isNew}) AS now,
     count(*) FILTER (WHERE ${isNew}) AS added,
@@ -124,7 +118,7 @@ const write = Effect.fnUntraced(function* (beginning: Beginning) {
     FROM (${found} ORDER BY ${sql.literal(inOrder(order))})
     WHERE NOT ${isNew} AND NOT ${isLeftOut}`;
   if (added) yield* sql`UPDATE staff_work SET added = ${added} WHERE id = ${id}`;
-});
+}, transaction);
 
 const readCounts = rowsOf(
   Schema.Struct({ now: Schema.Int, added: Schema.Int, left_out: Schema.Int }),

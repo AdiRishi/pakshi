@@ -5,8 +5,8 @@ import * as Predicate from "effect/Predicate";
 import type * as Schema from "effect/Schema";
 
 import type { Call } from "../calls/call.ts";
-import { decodeInput } from "../calls/dispatch.ts";
 import { type Failure, onlyRefusals } from "../calls/failure.ts";
+import { decodeInput } from "../calls/input.ts";
 import type { Refusal } from "../refusal.ts";
 import type { PageAsked } from "./page.ts";
 

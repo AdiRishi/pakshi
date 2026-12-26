@@ -1,4 +1,5 @@
 import { write } from "@repo/definition/texts";
+import { signInPage } from "@repo/definition/wire";
 import { isAddress } from "@repo/email";
 import { Call, Database } from "@repo/module/runtime";
 import {
@@ -28,8 +29,6 @@ import { mayEmail } from "../sign-in/limits.ts";
 import { forVisitors } from "../texts/index.ts";
 import { accountRoute, type PageServices } from "./route.ts";
 
-export const signInPath = "/pakshi/sign-in";
-
 /** What a form sent under a name. A file under it counts as nothing. */
 export const textIn = (form: FormData, name: string) => {
   const value = form.get(name);
@@ -38,7 +37,7 @@ export const textIn = (form: FormData, name: string) => {
 
 /** The sign-in page, for somebody who comes back to `returnTo`. */
 export const signInAddress = (returnTo: string) =>
-  `${signInPath}?${new URLSearchParams({ returnTo }).toString()}`;
+  `${signInPage}?${new URLSearchParams({ returnTo }).toString()}`;
 
 /**
  * Where somebody goes once they are in: to the page that they came from, or to the one that the site
@@ -80,7 +79,7 @@ export const showSignIn = Effect.fnUntraced(function* (
   ${
     hasEmail &&
     formTo(
-      { to: signInPath },
+      { to: signInPage },
       hidden("returnTo", returnTo),
       parts.input({
         name: "email",
@@ -137,7 +136,7 @@ export const sendCode = Effect.fnUntraced(function* (
   const { batch } = yield* Database;
   yield* Effect.orDie(batch([save]));
   return yield* emailCode(email, attempt, visit.language).pipe(
-    Effect.andThen(goOn(visit, `${signInPath}/code`, [cookie])),
+    Effect.andThen(goOn(visit, `${signInPage}/code`, [cookie])),
     Effect.catchTag("Refusal", ({ message, says = message }) =>
       showSignIn(visit, returnTo, {
         status: 503,
@@ -151,7 +150,7 @@ export const sendCode = Effect.fnUntraced(function* (
 export const signInRoutes = [
   accountRoute<PageServices>(
     "GET",
-    signInPath,
+    signInPage,
     Effect.fnUntraced(function* (visit) {
       const { href } = yield* addressAfter(
         visit,
@@ -164,7 +163,7 @@ export const signInRoutes = [
   ),
   accountRoute<PageServices>(
     "POST",
-    signInPath,
+    signInPage,
     Effect.fnUntraced(function* (visit, form) {
       const { href } = yield* addressAfter(visit, textIn(form, "returnTo"));
       const { signInWith } = yield* Effect.orDie(accountSettings);

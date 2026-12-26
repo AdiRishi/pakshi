@@ -3,6 +3,7 @@ export {
   readVisitorCookie,
   visitorCookieName,
   type VisitorCookie,
+  rememberGuestHeader,
 } from "./wire/cookies.ts";
 export type { EmailPart, EmailRefused, EmailRow, EmailText, OutgoingEmail } from "./wire/email.ts";
 export type {
@@ -27,7 +28,7 @@ export type {
   TakenBack,
 } from "./wire/payment-provider.ts";
 export { formAnchor, formInputs } from "./wire/form-inputs.ts";
-export { onlyPreviewPath } from "./wire/pages.ts";
+export { onlyPreviewPath, signInPage } from "./wire/pages.ts";
 export { isSafeLink } from "./wire/links.ts";
 export { imageWidths, type ImageWidth } from "./wire/image-widths.ts";
 export {

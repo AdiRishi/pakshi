@@ -1,12 +1,12 @@
 import type { CollectionDefinition, SiteDefinition } from "../site/site.ts";
+import { findTwice } from "./find.ts";
 
 export function checkCapacity(
   name: string,
   { capacity = [], fields }: CollectionDefinition,
   { collections }: Pick<SiteDefinition, "collections">,
 ) {
-  const names = capacity.flatMap((rule) => rule.name ?? []);
-  const twice = names.find((one, index) => names.indexOf(one) !== index);
+  const twice = findTwice(capacity.flatMap((rule) => rule.name ?? []));
   const problems =
     twice === undefined
       ? []

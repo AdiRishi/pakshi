@@ -3,9 +3,9 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const hi = translation<typeof en>()({
-  "account.has": 'यह अकाउंट तब तक डिलीट नहीं किया जा सकता जब तक "{collection}" में इसका कुछ है।',
+  "account.has": '"{collection}" में अभी कुछ बाकी है, इसलिए इसे अभी डिलीट नहीं किया जा सकता।',
   "account.needed":
-    'यह अकाउंट तब तक डिलीट नहीं किया जा सकता जब तक "{collection}" को इसकी किसी चीज़ की ज़रूरत है।',
+    '"{collection}" को यहाँ की किसी चीज़ की अब भी ज़रूरत है, इसलिए इसे अभी डिलीट नहीं किया जा सकता।',
   atLeastOne: '"{field}" कम से कम 1 होना चाहिए।',
   choiceGone: '"{field}" में चुनी गई चीज़ अब नहीं है, या पब्लिश नहीं की गई है। फिर से चुनें।',
   duplicate: 'इसी "{fields}" के साथ एक रिकॉर्ड पहले से मौजूद है, या कोई अभी इसका पेमेंट कर रहा है।',

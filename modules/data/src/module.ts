@@ -1,13 +1,16 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
+import { accounts } from "@repo/accounts/contract";
 import type { Email } from "@repo/email";
 import type { Files, Shelf } from "@repo/files";
 import { call, calls } from "@repo/module/contract";
 import {
+  answerTo,
   choosing,
   inModule,
   type Database,
   type Events,
   type Jobs,
+  type Limits,
   type Module,
   type Site,
   type Studio,
@@ -25,9 +28,11 @@ import { emit } from "./emit.ts";
 import { formEmail } from "./forms/notice.ts";
 import { notify, notifyJob } from "./forms/notify.ts";
 import { questionsOf } from "./forms/questions.ts";
+import { formRoutes } from "./forms/routes.ts";
 import { importHandlers } from "./importing/handlers.ts";
 import { findMoved } from "./importing/old-paths.ts";
 import { collectionsToRead, currentPreview } from "./previews/previews.ts";
+import { onlyPreviewRoute, previewRoutes } from "./previews/routes.ts";
 import { publishDue, publishJob } from "./publishing/schedule.ts";
 import { get } from "./reading/get.ts";
 import { count, list } from "./reading/list.ts";
@@ -38,6 +43,7 @@ import { foldEmails } from "./schema/emails.ts";
 import { leavesBehind } from "./schema/left-behind.ts";
 import { prepare } from "./schema/prepare.ts";
 import { dataMigrations } from "./schema/tables.ts";
+import { sitemapRoutes } from "./sitemap/routes.ts";
 import { dataAttention, explainDataJob, findWaiting } from "./studio/attention.ts";
 import { chooseDeleted } from "./studio/entries/deleted.ts";
 import { chooseEntries } from "./studio/entries/list.ts";
@@ -47,45 +53,12 @@ import { mediumThing } from "./studio/media.ts";
 import { chooseRecords } from "./studio/records/list.ts";
 import { collectionThing, entryThing, reportThing, recordsThing } from "./studio/thing.ts";
 import { tidy } from "./tidy.ts";
+import { eraseRecords, recordsOpened } from "./writing/for-accounts.ts";
 import { Records } from "./writing/records.ts";
 import { write } from "./writing/write.ts";
 
 const tidyJob = call("data.tidy", { input: {}, output: Schema.Void });
 const DataJobs = calls(publishJob, notifyJob, tidyJob, forgetJob);
-
-/** Content, singles, records and forms: everything in `data` of a site. */
-export const dataModule: Module<Accounts | Database | Collections | Files | Shelf | Site | Studio> =
-  {
-    id: "data",
-    migrations: dataMigrations,
-    backup: { without: ["pakshi_previews"] },
-    calls: DataCalls,
-    staff: DataStaffCalls,
-    jobs: DataJobs,
-    prepare,
-    goesLive: () => foldEmails,
-    leavesBehind,
-    finds: findCollections,
-    chooses: {
-      "records.list": choosing(RecordsAsked, chooseRecords),
-      "content.list": choosing(EntriesAsked, chooseEntries),
-      "content.list_deleted": choosing(DeletedAsked, chooseDeleted),
-    },
-    waits: findWaiting,
-    attention: dataAttention,
-    emails: [formEmail],
-    explainJob: explainDataJob,
-    things: {
-      entry: entryThing,
-      collection: collectionThing,
-      report: reportThing,
-      records: recordsThing,
-      medium: mediumThing,
-    },
-    schedules: ({ timeZone }) => [
-      { name: "data.tidy", job: tidyJob._tag, payload: {}, cron: "20 3 * * *", timeZone },
-    ],
-  };
 
 type Services =
   | Database
@@ -96,9 +69,46 @@ type Services =
   | Collections
   | Events
   | Jobs
+  | Limits
   | Email
   | Site
   | Studio;
+
+/** Content, singles, records and forms: everything in `data` of a site. */
+export const dataModule: Module<Services> = {
+  id: "data",
+  migrations: dataMigrations,
+  backup: { without: ["pakshi_previews"] },
+  calls: DataCalls,
+  staff: DataStaffCalls,
+  jobs: DataJobs,
+  answers: [answerTo(accounts, "erased", eraseRecords), answerTo(accounts, "opens", recordsOpened)],
+  pages: Layer.mergeAll(formRoutes, previewRoutes, sitemapRoutes),
+  pagesInPreview: Layer.mergeAll(formRoutes, onlyPreviewRoute),
+  prepare,
+  goesLive: () => foldEmails,
+  leavesBehind,
+  finds: findCollections,
+  chooses: {
+    "records.list": choosing(RecordsAsked, chooseRecords),
+    "content.list": choosing(EntriesAsked, chooseEntries),
+    "content.list_deleted": choosing(DeletedAsked, chooseDeleted),
+  },
+  waits: findWaiting,
+  attention: dataAttention,
+  emails: [formEmail],
+  explainJob: explainDataJob,
+  things: {
+    entry: entryThing,
+    collection: collectionThing,
+    report: reportThing,
+    records: recordsThing,
+    medium: mediumThing,
+  },
+  schedules: ({ timeZone }) => [
+    { name: "data.tidy", job: tidyJob._tag, payload: {}, cron: "20 3 * * *", timeZone },
+  ],
+};
 
 /** Only what the site reads shows a preview. Whatever it writes is about what is published. */
 const reading =

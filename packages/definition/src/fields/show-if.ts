@@ -4,8 +4,8 @@ import type { FieldDefinition, Fields } from "./fields.ts";
 
 type Scalar = string | number;
 
-const isText = (value: Json | undefined): value is string => Object(value) instanceof String;
-const isNumber = (value: Json | undefined): value is number => Object(value) instanceof Number;
+const isText = (value: Json | undefined) => typeof value === "string";
+const isNumber = (value: Json | undefined) => typeof value === "number";
 const isList = (value: Json | undefined): value is readonly Json[] => Array.isArray(value);
 const isObject = (value: Json | undefined): value is { readonly [key: string]: Json } =>
   value === Object(value) && !isList(value);

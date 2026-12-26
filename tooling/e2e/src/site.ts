@@ -10,7 +10,6 @@ export const site = defineSite({
     join: "anyone",
     signInWith: ["email"],
     fields: {
-      phone: field.text({ format: "phone", optional: true }),
       clubId: field.reference({
         to: "clubs",
         label: "Runs the club",

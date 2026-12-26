@@ -34,14 +34,14 @@ it("says what a release leaves behind, and deletes it with its files after 30 da
   expect(await leftBehind()).toMatchObject({ values: [] });
 
   const scan = { kind: "file", optional } as const;
-  const phone = { kind: "text", optional } as const;
+  const mobile = { kind: "text", optional } as const;
   await openSite(
-    siteWith({ scan }, { join: "anyone", signInWith: ["email"], fields: { phone, scan } }),
+    siteWith({ scan }, { join: "anyone", signInWith: ["email"], fields: { mobile, scan } }),
   );
   const file = { $file: 0 };
-  const person = { email: "asha@home.example", phone: "123 456", scan: file };
+  const person = { email: "asha@home.example", mobile: "123 456", scan: file };
   expect(await askWithFile("accounts.add", { person, invite: null }, "passport")).toMatchObject({
-    ok: { phone: "123 456" },
+    ok: { mobile: "123 456" },
   });
   const visit = { name: "Asha", scan: file };
   const change = { change: "create", collection: "visits", mine: false, id: "a", values: visit };
@@ -62,7 +62,7 @@ it("says what a release leaves behind, and deletes it with its files after 30 da
     values: [
       { place: "pages.scan", entries: 1, isInside: false },
       { place: "visits.scan", entries: 1, isInside: false },
-      { place: "accounts.phone", entries: 1, isInside: false },
+      { place: "accounts.mobile", entries: 1, isInside: false },
       { place: "accounts.scan", entries: 1, isInside: false },
     ],
   });
