@@ -10,9 +10,11 @@ import { readText } from "./site/versions/runtime-version.ts";
 export const readStatus = Effect.fn("readStatus")(function* (name: string) {
   const { site, runtime, bucket, release } = yield* lookAtLiveSite(name);
   const open = yield* openRuntime(runtime, bucket);
-  const [{ version, live }, domains] = yield* Effect.all([open().status, listDomains(name)], {
-    concurrency: "unbounded",
-  });
+  const client = open();
+  const [{ version, live }, problems, domains] = yield* Effect.all(
+    [client.status, client.problems, listDomains(name)],
+    { concurrency: "unbounded" },
+  );
   return {
     name,
     main: readText(runtime.live, addressBinding) ?? site.url,
@@ -25,5 +27,7 @@ export const readStatus = Effect.fn("readStatus")(function* (name: string) {
     runtime: version,
     /** A deployment stopped after visitors got the release, and before the Runtime knew. */
     unfinished: live !== release,
+    /** What Pakshi has given up, or `null` if nobody could say. */
+    problems,
   };
 });

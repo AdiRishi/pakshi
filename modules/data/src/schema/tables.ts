@@ -22,7 +22,7 @@ export const dataMigrations: Migrations = [
        the words of an item are missing there. "planned" is the draft as it was when somebody planned to
        publish it, and "plan_is_old" says that the draft has changed since. "last_step" is
        who last published it, planned that or took it offline. At "offline_at" it goes offline by
-       itself. */
+       itself. At "stopped_at" it should have been published, and "publish_problem" stopped that. */
     `CREATE TABLE pakshi_entries (
       collection TEXT NOT NULL, id TEXT NOT NULL,
       draft TEXT NOT NULL, revision TEXT NOT NULL,
@@ -31,14 +31,15 @@ export const dataMigrations: Migrations = [
       lacking TEXT NOT NULL DEFAULT '[]',
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, updated_by TEXT,
       updated_by_id TEXT, dated_at INTEGER,
-      publish_at INTEGER, publish_languages TEXT, publish_problem TEXT, review TEXT,
+      publish_at INTEGER, publish_languages TEXT, publish_problem TEXT, stopped_at INTEGER,
+      review TEXT,
       planned TEXT, planned_by TEXT, plan_is_old INTEGER NOT NULL DEFAULT 0, last_step TEXT,
       deleted_at INTEGER, offline_at INTEGER, offline_by TEXT,
       PRIMARY KEY (collection, id)) STRICT`,
     `CREATE INDEX pakshi_entries_newest ON pakshi_entries (collection, updated_at, id)
       WHERE deleted_at IS NULL`,
     `CREATE INDEX pakshi_entries_updated ON pakshi_entries (updated_at) WHERE deleted_at IS NULL`,
-    `CREATE INDEX pakshi_entries_stopped ON pakshi_entries (updated_at)
+    `CREATE INDEX pakshi_entries_stopped ON pakshi_entries (stopped_at)
       WHERE publish_problem IS NOT NULL`,
     `CREATE INDEX pakshi_entries_review ON pakshi_entries (updated_at) WHERE review IS NOT NULL`,
     `CREATE INDEX pakshi_entries_due ON pakshi_entries (publish_at) WHERE publish_at IS NOT NULL`,
