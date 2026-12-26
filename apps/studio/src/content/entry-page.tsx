@@ -170,7 +170,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const [isSending, setIsSending] = useState(false);
 
   const editing = useDraft({ collection, id, opened, isNew });
-  const { draft, saved, edits, state, error, clash, news, isSaving } = editing;
+  const { draft, saved, edits, state, error, clash, news, step, isSaving } = editing;
   const isLost = state !== null && (isDeleted || isGone(error));
   const runStep = useSteps(draft, entry);
   const now = { ...saved, ...edits };
@@ -238,7 +238,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
       if (problem instanceof NotSaved) return false;
       if (problem instanceof StaffRefusal && problem.code === "condition") {
         // The page has what a colleague did now, and says what to look at.
-        if (!draft.read().news) toast.error(explain(problem));
+        const { news: changes, step: taken } = draft.read();
+        if (!changes && !taken) toast.error(explain(problem));
         return false;
       }
       if (!(problem instanceof StaffRefusal) || !problem.problems.length) throw problem;
@@ -471,6 +472,18 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
               actions={can.delete ? [{ label: text.bringItBack, onAction: bringBack }] : []}
             >
               {can.delete ? text.isDeletedWhy : text.isDeletedCopy}
+            </Notice>
+          )}
+          {step && !isLost && (
+            <Notice
+              title={
+                step.did === "due"
+                  ? text.wentOnlineAsPlanned
+                  : text.steps[step.did](step.by ?? text.somebody)
+              }
+              actions={[{ label: text.gotIt, onAction: draft.dismissStep }]}
+            >
+              {null}
             </Notice>
           )}
           {news && !isLost && (

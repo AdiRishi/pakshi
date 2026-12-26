@@ -76,6 +76,17 @@ export const EntryState = Schema.Struct({
       }),
     ]),
   ),
+  /** Who last changed where it stands, for somebody who had it open meanwhile. */
+  lastStep: Schema.NullOr(
+    Schema.Struct({
+      /** `due` for a plan whose time came. */
+      did: Schema.Literals(["publish", "due", "unpublish", "schedule", "unschedule"]),
+      /** The name of a colleague, or `null` if nobody pressed a button. */
+      by: Schema.NullOr(Schema.String),
+      isYours: Schema.Boolean,
+      at: Time,
+    }),
+  ),
   /** Why Pakshi couldn't publish it when its time came. It stays until somebody publishes it. */
   problem: Schema.NullOr(Schema.String),
   updatedAt: Time,

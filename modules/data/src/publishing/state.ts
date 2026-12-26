@@ -12,6 +12,7 @@ import { identifier, literal } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { findContent, PublishProblem, type EntryName } from "./draft.ts";
 import { Review } from "./review.ts";
+import { LastStep } from "./step.ts";
 
 const Languages = Schema.fromJsonString(Schema.Array(Schema.String));
 const readRow = Schema.decodeUnknownSync(
@@ -24,6 +25,7 @@ const readRow = Schema.decodeUnknownSync(
     publish_problem: Schema.NullOr(PublishProblem),
     planned_by: Schema.NullOr(Schema.String),
     plan_is_old: Schema.BooleanFromBit,
+    last_step: Schema.NullOr(Schema.fromJsonString(LastStep)),
     review: Schema.NullOr(Schema.fromJsonString(Review)),
     updated_at: Schema.Int,
     updated_by: Schema.NullOr(Schema.String),
@@ -46,6 +48,7 @@ export function stateColumns(collection: Collection, alias: string) {
     "publish_problem",
     "planned_by",
     "plan_is_old",
+    "last_step",
     "review",
   ];
   return `${[...own, "updated_at", "updated_by"].map((column) => `${alias}.${column}`).join(", ")},
@@ -92,6 +95,11 @@ export const stateIn = Effect.fnUntraced(function* (collection: Collection, row:
             isYours: rest.review.by.id === staff?.id,
           }
         : rest.review && { ...rest.review, by: rest.review.by.name },
+    lastStep: rest.last_step && {
+      ...rest.last_step,
+      by: rest.last_step.by?.name ?? null,
+      isYours: staff !== null && rest.last_step.by?.id === staff.id,
+    },
     problem: rest.publish_problem && write(rest.publish_problem, yield* staffReader),
     updatedAt: rest.updated_at,
     updatedBy: rest.updated_by,

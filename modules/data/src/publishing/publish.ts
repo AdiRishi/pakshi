@@ -38,6 +38,7 @@ import { filesOfDraft, keepInLibrary, ownerOf } from "./files.ts";
 import { finished } from "./finished.ts";
 import { inTheWay } from "./in-the-way.ts";
 import { onlyIn, readOnline } from "./online.ts";
+import { stepOf } from "./step.ts";
 import { tellSite } from "./tell-site.ts";
 import { keepVersion } from "./versions.ts";
 import { whoHasIt } from "./who-has-it.ts";
@@ -307,7 +308,8 @@ const showEntry = Effect.fnUntraced(function* (
     // Somebody can have asked for a review of what they changed after the plan.
     sql`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, ${sql.literal(withoutPlan)},
       publish_problem = NULL, review = ${isPlanned ? sql.literal("review") : null}, live = ${live},
-      changed = ${changed}, rewritten = ${rewritten}
+      changed = ${changed}, rewritten = ${rewritten},
+      last_step = ${yield* stepOf(isPlanned ? "due" : "publish")}
       WHERE collection = ${name} AND id = ${id}`,
     ...(entry.planned ? files.use(ownerOf.plan({ collection: name, id }), []) : []),
     ...files.use(ownerOf.online({ collection: name, id }), [

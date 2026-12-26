@@ -9,6 +9,7 @@ import { identifier } from "../schema/text.ts";
 import { findContent, findEntry, languagesWith, type EntryName, unchanged } from "./draft.ts";
 import { filesOfDraft, ownerOf } from "./files.ts";
 import { readOnline } from "./online.ts";
+import { stepOf } from "./step.ts";
 
 /**
  * Takes an entry off the site in some languages. Its draft stays, and so do its addresses. Nobody
@@ -46,7 +47,7 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
         live = (SELECT json_group_object(key, json(value)) FROM json_each(live) WHERE key ${others}),
         changed = (SELECT json_group_array(value) FROM json_each(changed) WHERE value ${others}),
         rewritten = (SELECT json_group_array(value) FROM json_each(rewritten) WHERE value ${others}),
-        ${plan}
+        ${plan}, last_step = ${yield* stepOf("unpublish")}
       WHERE collection = ${collection.name} AND id = ${input.id}`,
     ...(planned.length ? [] : files.use(ownerOf.plan(input), [])),
     ...files.use(

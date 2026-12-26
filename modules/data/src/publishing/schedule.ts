@@ -13,6 +13,7 @@ import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
 import { filesOfDraft, ownerOf } from "./files.ts";
 import { finished } from "./finished.ts";
 import { publish, type ToPublish } from "./publish.ts";
+import { stepOf } from "./step.ts";
 
 /** Publishes an entry whose time has come. */
 export const publishJob = call("data.publish", {
@@ -49,7 +50,8 @@ export const schedule = Effect.fn("data.schedule")(function* (
     isUnchanged({ collection: name, id }, revision),
     sql`UPDATE pakshi_entries SET publish_at = ${at}, publish_problem = NULL, review = NULL,
       publish_languages = ${JSON.stringify(languages)}, planned = draft,
-      planned_by = ${staff?.name ?? null}, plan_is_old = 0
+      planned_by = ${staff?.name ?? null}, plan_is_old = 0,
+      last_step = ${yield* stepOf("schedule")}
       WHERE collection = ${name} AND id = ${id}`,
     ...(yield* Files).use(ownerOf.plan({ collection: name, id }), filesOfDraft(entry.draft)),
     job,
@@ -61,7 +63,8 @@ export const unschedule = Effect.fn("data.unschedule")(function* (name: EntryNam
   const { sql, batch } = yield* Database;
   yield* findEntry(name);
   yield* batch([
-    sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)}
+    sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},
+      last_step = ${yield* stepOf("unschedule")}
       WHERE collection = ${name.collection} AND id = ${name.id}`,
     ...(yield* Files).use(ownerOf.plan(name), []),
   ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
