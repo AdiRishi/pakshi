@@ -214,12 +214,12 @@ export function StockPage() {
     if (!isCounted) return <Mark tone="waiting">{text.uncounted}</Mark>;
     if (free === null) return text.endless;
     if (free + sells < 0) return <Mark tone="bad">{text.missing(number(-free - sells))}</Mark>;
-    if (free <= 0 && (available ?? 0) > 0) return number(0);
-    if (free <= 0) return <Mark tone="bad">{text.soldOut}</Mark>;
+    if ((available ?? 0) <= 0) return <Mark tone="bad">{text.soldOut}</Mark>;
+    const left = number(Math.max(0, free));
     return (
       <>
-        {isLow && <Mark tone="waiting">{text.low}</Mark>}{" "}
-        {held > 0 ? text.held(number(free), number(held)) : number(free)}
+        {isLow && free > 0 && <Mark tone="waiting">{text.low}</Mark>}{" "}
+        {held > 0 ? text.held(left, number(held)) : left}
         {/* A phone has no heading above it. */}
         <span className="@2xl:hidden"> {text.freeOnes}</span>
       </>
