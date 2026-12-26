@@ -1,9 +1,6 @@
-import { Database, Refusal } from "@repo/module/runtime";
-import * as Effect from "effect/Effect";
-import type { Statement } from "effect/sql/Statement";
+import { Refusal } from "@repo/module/runtime";
 
 import type { Condition } from "../reading/scope.ts";
-import { refuseIf } from "../refusals.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -18,13 +15,6 @@ export interface Step {
   /** With this, it is a query that must find nothing, and the batch is refused if it does. */
   readonly refusal?: Refusal;
 }
-
-export const toStatement = Effect.map(
-  Effect.all([Database, refuseIf]),
-  ([{ sql }, refuse]) =>
-    ({ text, values = [], refusal }: Step): Statement<object> =>
-      refusal ? refuse(refusal, text, values) : sql.unsafe<object>(text, values),
-);
 
 /** The records that a target means, as rows of `e`, also deleted ones. Held ones are nobody's yet. */
 export function everSaved({ where, account }: Target): Condition {

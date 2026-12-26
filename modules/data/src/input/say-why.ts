@@ -16,6 +16,8 @@ const byCode = {
   too_many: "refused.tooMany",
   sign_in: "refused.signIn",
   cannot_pay: "refused.cannotPay",
+  check_again: "refused.checkAgain",
+  waited_too_long: "refused.tooLate",
 } as const;
 const isKnown = (code: string): code is keyof typeof byCode => Object.hasOwn(byCode, code);
 

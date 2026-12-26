@@ -3,7 +3,7 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const ar = translation<typeof en>()({
-  amount: "اكتب مبلغًا بعملة {currency}.",
+  amount: "اكتب مبلغًا بعملة {currency} من دون أي علامة بين الآلاف، مثل 1250.",
   amountEach: "اكتب مبلغًا لكل عملة.",
   at: "{place}: {why}",
   atIn: "{place} ({language}): {why}",

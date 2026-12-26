@@ -687,7 +687,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.url);
 // 124. Search data of an entry without a page
 // @ts-expect-error
 look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.seo);
-import { RichText } from "pakshi/react";
+import { ActionForm, Form, RichText, useAction, useQuery } from "pakshi/react";
 const story = (await paper.data.articles.get({ id: "id" }, { language: "en" }))!;
 // 125. Text with parts, without saying how they look
 // @ts-expect-error
@@ -1459,6 +1459,17 @@ await cookery.data.home.get({ withPrivate: true });
 // 266. A field with the name that says whether private fields are there
 // @ts-expect-error
 records({ fields: { opened: field.date() } });
+// 340. A board of a field that has no options
+const lessons = {
+  topic: field.text(),
+  level: field.select({ options: ["First", "Second"] }),
+  startsAt: field.datetime(),
+};
+// @ts-expect-error
+records({ fields: lessons, views: [{ board: "topic" }] });
+// 341. A calendar of a field that isn't there
+// @ts-expect-error
+records({ fields: lessons, views: ["table", { calendar: ["startsAt", "endsAt"] }] });
 // 261. Somebody else's payments in a page
 // @ts-expect-error
 await Array.fromAsync(school.payments.all({ accountId: "x" }));
@@ -1471,3 +1482,18 @@ await store.system.shop.checkout({ returnTo: "/" });
 // 267. A bill in a page for a record that nobody owns
 // @ts-expect-error
 await bunkhouse.payments.start({ ...tidy, for: { stays: "id" }, once: "rest" });
+// 314. A query in place of an action
+// @ts-expect-error
+useAction(readOne);
+// 315. An action in place of a query
+// @ts-expect-error
+useQuery(action(() => {}));
+// 316. An input that the action doesn't take
+// @ts-expect-error
+look(ActionForm({ action: sendOne, children: (form) => form.errors.glase }));
+// 317. A field of a form that isn't there
+// @ts-expect-error
+look(ActionForm({ action: sendOne, children: (form) => form.field("glase").id }));
+// 318. A form that isn't in data
+// @ts-expect-error
+look(Form({ to: "enquiry", button: null, thanks: null, children: null }));

@@ -32,7 +32,7 @@ export const maxColumns = 90;
 export const isContent = ({ made }: Pick<CollectionDefinition, "made">) =>
   made === "content" || made === "single";
 
-export const tableOf = (name: string, definition: Pick<CollectionDefinition, "made">) =>
+const tableOf = (name: string, definition: Pick<CollectionDefinition, "made">) =>
   `${isContent(definition) ? "content" : "records"}_${nameInSql(name)}`;
 
 /** The way back, also for a collection that no release has any more. */

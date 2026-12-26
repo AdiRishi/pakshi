@@ -2,7 +2,15 @@ import { isPlainLocalhost, readVisitorCookie, visitorCookieName } from "@repo/de
 
 import type { Context, Visitor } from "./context.ts";
 
-/** A browser that Pakshi doesn't know gets a new ID, which it only keeps if `rememberGuest` runs. */
+/** For the browser of the visitor. */
+export interface NewCookie {
+  readonly kept: "guest" | "waiting" | "done";
+  /** `null` takes it away. */
+  readonly value: string | null;
+  readonly seconds: number;
+}
+
+/** A browser that Pakshi doesn't know gets a new ID, which it only keeps if `leaveCookies` gives it one. */
 export function visitorOf({ headers, url }: Request): Visitor {
   const address = new URL(url);
   return {
@@ -13,21 +21,34 @@ export function visitorOf({ headers, url }: Request): Visitor {
   };
 }
 
+export const readCookie = ({ headers, url }: Request, kept: "last" | "done") =>
+  readVisitorCookie(headers, kept, new URL(url));
+
 const oneYear = 365 * 24 * 60 * 60;
 
 /**
- * Gives the browser its ID once the Runtime has kept something under it, such as a cart. A visitor
- * who only reads gets no cookie.
+ * Gives the browser the new cookies. It gets its ID once the Runtime has kept something under that, such
+ * as a cart. A visitor who only reads gets none.
  */
-export function rememberGuest({ visitor, origin, guestIsUsed }: Context, response: Response) {
-  if (!visitor?.guest || !guestIsUsed) return response;
+export function leaveCookies(
+  { visitor, origin, guestIsUsed, newCookies }: Context,
+  response: Response,
+) {
+  const guest: readonly NewCookie[] =
+    visitor?.guest && guestIsUsed
+      ? [{ kept: "guest", value: visitor.guest, seconds: oneYear }]
+      : [];
+  const all = [...guest, ...newCookies];
+  if (!all.length) return response;
   const address = new URL(origin);
   const secure = isPlainLocalhost(address) ? "" : "; Secure";
   // The answer to a redirect can't be changed, but its copy can.
   const answer = new Response(response.body, response);
-  answer.headers.append(
-    "Set-Cookie",
-    `${visitorCookieName("guest", address)}=${visitor.guest}; Max-Age=${oneYear}; Path=/; HttpOnly; SameSite=Lax${secure}`,
-  );
+  if (newCookies.length) answer.headers.set("Cache-Control", "no-store");
+  for (const { kept, value, seconds } of all)
+    answer.headers.append(
+      "Set-Cookie",
+      `${visitorCookieName(kept, address)}=${value ?? ""}; Max-Age=${value === null ? 0 : seconds}; Path=/; HttpOnly; SameSite=Lax${secure}`,
+    );
   return answer;
 }

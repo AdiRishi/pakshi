@@ -2,10 +2,12 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { CallMessage } from "@repo/definition/wire";
 
+import type { PostedForm } from "../page/typed.ts";
 import type { Scope } from "../scope.ts";
 import type { Work } from "../worker/log.ts";
-import type { QuestionsByForm } from "../worker/questions.ts";
+import type { QuestionsByForm, Thanks } from "../worker/questions.ts";
 import type { WorkflowsBinding } from "./cloudflare-workflows.ts";
+import type { NewCookie } from "./cookies.ts";
 
 export type Visitor = NonNullable<CallMessage["visitor"]>;
 
@@ -35,10 +37,20 @@ export interface Context {
   readonly visitor: Visitor | null;
   /** What staff ask in the forms of the site. */
   readonly questions: QuestionsByForm;
+  /** What staff say to a visitor who has just sent a form without JavaScript. */
+  readonly thanks: Thanks | null;
   /** Whether the Runtime kept something under the ID of a visitor who isn't signed in. */
   guestIsUsed: boolean;
   /** Whether `<NoScripts />` is on the page, so the browser gets no JavaScript. */
   hasNoScripts: boolean;
+  /** The form that a browser without JavaScript has just sent to this page. */
+  posted: PostedForm | null;
+  /** Which form it sent before it came here, if that worked. The page says so once. */
+  readonly done: string | null;
+  /** What the server calls the account that this browser had last, or `null` if it had none. */
+  readonly lastAccount: string | null;
+  /** What the answer leaves in the browser. */
+  readonly newCookies: NewCookie[];
   /** Names one event or job, and stays the same when it runs again. `null` for a visitor. */
   readonly run: string | null;
   /** What the member of staff may do whose button started this. `null` if there is none. */
@@ -59,8 +71,13 @@ export const contextOf = (surroundings: Surroundings): Context => ({
   reads: "",
   visitor: null,
   questions: {},
+  thanks: null,
   guestIsUsed: false,
   hasNoScripts: false,
+  posted: null,
+  done: null,
+  lastAccount: null,
+  newCookies: [],
   run: null,
   pressedBy: null,
 });

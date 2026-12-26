@@ -13,16 +13,17 @@ import type { ValueObject } from "@repo/module/site";
 import { callerOf } from "./calling/calls.ts";
 import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./calling/cloudflare-workflows.ts";
 import { contextOf, runIn, type Context } from "./calling/context.ts";
-import { rememberGuest, visitorOf } from "./calling/cookies.ts";
+import { leaveCookies, readCookie, visitorOf } from "./calling/cookies.ts";
 import { decode } from "./data/decode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
 import { wayBack } from "./react/way-back.ts";
 import { beginWork, catchPageErrors, tellFailure, tellRequest, type Work } from "./worker/log.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
-import { languagesReadBy, pageOf } from "./worker/page.ts";
+import { isPage, languagesReadBy, pageOf } from "./worker/page.ts";
+import { answerPostedForm, isPostedForm, pageOfForm } from "./worker/posted-form.ts";
 import { asPreview } from "./worker/preview.ts";
-import { questionsFor } from "./worker/questions.ts";
+import { questionsFor, thanksOn } from "./worker/questions.ts";
 import { leadToOwnPages } from "./worker/redirects.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
 
@@ -122,14 +123,27 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
         : await runIn({ ...context, visitor: visiting }, () => ask("data.preview", {}));
     const visitor = { ...visiting, preview: draft && visiting.preview };
     const onlyLooks = context.onlyLooks || draft !== null;
-    const questions = await runIn({ ...context, visitor }, () =>
-      questionsFor(request, definition, ask),
+    const isPosted = isPostedForm(request);
+    const asked = isPosted ? pageOfForm(request) : request;
+    const [questions, thanks] = await runIn({ ...context, visitor }, () =>
+      Promise.all([questionsFor(asked, definition, ask), thanksOn(asked, definition, ask)]),
     );
-    const visit = { ...context, visitor, questions, onlyLooks };
-    const answered = await runIn(visit, () => handler.fetch(request));
+    const done = isPage(request) ? readCookie(request, "done") : null;
+    const visit: Context = {
+      ...context,
+      visitor,
+      questions,
+      thanks,
+      onlyLooks,
+      done,
+      lastAccount: readCookie(request, "last"),
+      // The page says it once.
+      newCookies: done === null ? [] : [{ kept: "done", value: null, seconds: 0 }],
+    };
+    const toSite = (one: Request) => runIn(visit, () => handler.fetch(one));
+    const answered = await (isPosted ? answerPostedForm(request, visit, toSite) : toSite(request));
     const response = await leadToOwnPages(request, answered);
-    const isThere = async (page: URL) =>
-      (await runIn(visit, () => handler.fetch(new Request(page, request)))).status !== 404;
+    const isThere = async (page: URL) => (await toSite(new Request(page, request))).status !== 404;
     const isRead = request.method === "GET" || request.method === "HEAD";
     if (madeByPakshi.has(pathname) && !hasOwn(response)) return env.PAKSHI.fetch(request);
     const sameWithoutSlash = isRead ? slashRedirect(request, response) : null;
@@ -144,7 +158,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
     if (sameWithoutSlash) return movedTo(sameWithoutSlash);
     const finished = visit.hasNoScripts ? withoutScripts(response) : response;
     const shown = onlyLooks ? asPreview(finished, draft) : finished;
-    return nameVersion(request, env, rememberGuest(visit, shown));
+    return nameVersion(request, env, leaveCookies(visit, shown));
   }
 
   return {

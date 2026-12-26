@@ -6,9 +6,9 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { orRefuse } from "../refusals.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { saveAll } from "../writing/parts.ts";
 import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
 import { changesElsewhere } from "./elsewhere.ts";
 import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
@@ -30,7 +30,7 @@ export const publishJob = call("data.publish", {
 export const schedule = Effect.fn("data.schedule")(function* (
   input: ToPublish & { readonly at: Date },
 ) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const isUnchanged = yield* unchanged;
   const collection = yield* findContent(input.collection);
   const entry = yield* findEntry(input);
@@ -48,7 +48,7 @@ export const schedule = Effect.fn("data.schedule")(function* (
     { key: `${name}/${id}`, at: input.at },
   );
   const { staff } = yield* Call;
-  yield* batch([
+  yield* saveAll([
     isUnchanged({ collection: name, id }, revision),
     sql`UPDATE pakshi_entries SET publish_at = ${at}, publish_problem = NULL, review = NULL,
       publish_languages = ${JSON.stringify(languages)}, planned = draft,
@@ -61,19 +61,19 @@ export const schedule = Effect.fn("data.schedule")(function* (
       addressesOfDraft(entry.draft),
     ),
     job,
-  ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
+  ]);
 });
 
 /** Leaves it a draft after all. The job finds that nothing is planned any more. */
 export const unschedule = Effect.fn("data.unschedule")(function* (name: EntryName) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   yield* findEntry(name);
-  yield* batch([
+  yield* saveAll([
     sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},
       last_step = ${yield* stepOf("unschedule")}, revision = ${crypto.randomUUID()}
       WHERE collection = ${name.collection} AND id = ${name.id}`,
     ...(yield* Files).use(ownerOf.plan(name), []),
-  ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
+  ]);
 });
 
 /** What stops it now would stop it again, so it stays a draft, and staff see the reason. */

@@ -13,13 +13,14 @@ import {
   transaction,
   type ReadThing,
   rowsOf,
+  tell,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
+import { published } from "../contract/published.ts";
 import type { StaffInput } from "../contract/staff.ts";
-import { PublishedChanges } from "../published-changes.ts";
 import { Draft } from "../publishing/draft.ts";
 import { placesOf } from "../publishing/files.ts";
 import { readAllOnline } from "../publishing/online.ts";
@@ -269,14 +270,14 @@ const tellPages = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const pages = JSON.stringify(entries.map((use) => [use.collection, use.id]));
-  const names = sql<object>`
-    SELECT value ->> 0 AS collection, value ->> 1 AS id FROM json_each(${pages})`;
   const step = yield* stepOf(`${did}_${width > 0 ? "picture" : "file"}`);
   yield* sql`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, last_step = ${step}
-    WHERE (collection, id) IN (${names})`;
+    WHERE (collection, id) IN (SELECT value ->> 0, value ->> 1 FROM json_each(${pages}))`;
   // The search finds a film by its subtitles, and those go with the film.
   if (did === "replace" && width === 0)
-    yield* Effect.all(yield* (yield* PublishedChanges)(names), { discard: true });
+    yield* tell(published, "changed", {
+      entries: entries.map(({ collection, id }) => ({ collection, id })),
+    });
 });
 
 /** Refuses a file that one of the pages couldn't have, and names the first of them. */

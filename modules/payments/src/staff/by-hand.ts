@@ -1,16 +1,15 @@
 import { placeForm } from "@repo/addresses/world";
-import { Records } from "@repo/data";
+import { records } from "@repo/data/contract";
 import type { Said } from "@repo/definition/texts";
 import { dayOf, isDay, isEmailAddress } from "@repo/definition/values";
 import type { InputOf } from "@repo/module/contract";
-import { Call, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
+import { ask, Call, staffReader, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { newAttempt, type Payment, recordFor } from "../books/rows.ts";
-import { runTheirs } from "../books/theirs.ts";
 import type { money } from "../contract/staff.ts";
 import { offerFor } from "../page/offer.ts";
 import { lastPlace, missingOf, readTyped } from "../page/place.ts";
@@ -263,7 +262,7 @@ export const takeBillBack = Effect.fnUntraced(function* ({
   yield* transaction(
     Effect.gen(function* () {
       yield* closeUnpaid(id);
-      if (cancels && record) yield* runTheirs((yield* Records).delete([record]));
+      if (cancels && record) yield* ask(records, "remove", { records: [record] });
     }),
   );
 });

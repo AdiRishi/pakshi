@@ -12,7 +12,6 @@ import type { payments } from "@repo/payments/contract";
 import type { money } from "@repo/payments/contract/staff";
 import {
   aboutWith,
-  afterDeletingLayer,
   findSiteProvider,
   noticeRoute,
   openSiteProvider,
@@ -120,7 +119,7 @@ export async function openTheatre() {
     modules: [dataModule, accessModule, invoicesModule, paymentsModule(findSiteProvider)],
     layer: accessServiceLayer.pipe(
       Layer.provideMerge(dataLayer),
-      Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, providers, Books.layer)),
+      Layer.provideMerge(Layer.mergeAll(providers, Books.layer)),
       Layer.provideMerge(Layer.mergeAll(others, pretendPrinter, Layer.succeed(Bucket, env.FILES))),
     ),
     caller: {

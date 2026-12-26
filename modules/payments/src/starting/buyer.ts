@@ -1,9 +1,9 @@
 import { Accounts } from "@repo/accounts";
 import { type Place, readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
-import { Records } from "@repo/data";
+import { records } from "@repo/data/contract";
 import { readerOf } from "@repo/definition/texts";
-import { Call, Refusal } from "@repo/module/runtime";
+import { ask, Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { Purchaser, Sale } from "../rules/purchase.ts";
@@ -74,8 +74,7 @@ const checkRecord = Effect.fnUntraced(function* (
   if (visitor && !isOwned) return yield* onlyBusiness(sale.for.collection);
   // Whoever isn't signed in may be the owner, and only signing in says so.
   if (visitor && accountId === null) return yield* signInFirst;
-  const records = yield* Records;
-  const found = yield* records.find(sale.for);
+  const found = yield* ask(records, "find", sale.for);
   const isTheirs = !found?.isOwned || visitor === null || found.accountId === accountId;
   if (!found || found.isDeleted || !isTheirs)
     return yield* new Refusal({

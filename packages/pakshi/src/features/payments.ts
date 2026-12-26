@@ -14,6 +14,8 @@ import { currentContext } from "../calling/context.ts";
 import type { NewRecords, OneNewRecord, RecordNames } from "../data/client-types.ts";
 import { encodeRecord } from "../data/encode.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
+import { leadTo } from "../page/go.ts";
+import type { Go } from "../page/types.ts";
 import { collectionOf, withFullNames, withOwnNames, type Scope } from "../scope.ts";
 import type { NonEmpty, Opens, WrittenOpens } from "./access.ts";
 
@@ -44,6 +46,11 @@ export interface Payment<
   readonly subscription: Subscription<Opened, For, C> | null;
   /** True from the second payment of a subscription on. */
   readonly renewal: boolean;
+}
+/** A payment that waits for its buyer. Return it from an action, and they go there. */
+export interface Started extends Go {
+  readonly id: string;
+  readonly url: string;
 }
 /** An agreement to pay again every month or year. */
 export interface Subscription<
@@ -281,9 +288,7 @@ export interface Payments<S extends SiteDefinition, A extends Actor> {
    * a zero amount with `every`, "cannot_pay" while the live site has no keys of the payment provider,
    * and from `creates` "duplicate" and "full".
    */
-  start(
-    payment: Sale<S> & (SellsNew<S> | Renews<S> | ForRecord<S, A>),
-  ): Promise<{ readonly id: string; readonly url: string }>;
+  start(payment: Sale<S> & (SellsNew<S> | Renews<S> | ForRecord<S, A>)): Promise<Started>;
   /**
    * `site` finds what the visitor bought, and `site.system` any. What they paid for somebody else is
    * there without its `buyer`, for a page that thanks them.
@@ -418,7 +423,7 @@ export function paymentsClient(scope: Scope) {
   }
 
   return {
-    async start(sale: WrittenSale): Promise<{ readonly id: string; readonly url: string }> {
+    async start(sale: WrittenSale): Promise<Started> {
       const files: File[] = [];
       const { title, amount, returnTo, buyer = {}, metadata = {}, creates, opens, until } = sale;
       const input = {
@@ -441,7 +446,7 @@ export function paymentsClient(scope: Scope) {
         for: sale.for ? withFullNames(scope, sale.for) : null,
         once: sale.once ?? null,
       };
-      return ask("payments.start", input, files);
+      return leadTo(await ask("payments.start", input, files));
     },
     async get(id: string) {
       const payment = await ask("payments.get", { id });
