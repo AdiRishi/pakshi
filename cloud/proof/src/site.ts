@@ -1,6 +1,6 @@
 import { content, defineSite, field, records } from "pakshi";
 
-/** Uses each part of the edge once: a clock, a queue, an email and a workflow. */
+/** Uses each part of the edge once: a schedule, an email and a workflow. */
 export const site = defineSite({
   name: "Proof",
   timeZone: "Europe/London",

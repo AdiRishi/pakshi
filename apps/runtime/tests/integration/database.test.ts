@@ -28,14 +28,13 @@ it.each([
   const site = exports.default({ props: { door: "site" } });
   const call = await askAsSite("data.list", {}, null);
   expect(await call.json()).toMatchObject({ refused: { code: "closed" } });
-  const page = await site.fetch(new Request(`https://site.example${closedPath}`));
+  const headers = { "Accept-Language": "fr" };
+  const page = await site.fetch(new Request(`https://site.example${closedPath}`, { headers }));
   expect([page.status, await page.text()]).toEqual([
     503,
-    expect.stringContaining("being restored"),
+    expect.stringContaining("en cours de restauration"),
   ]);
   await expect(createStudio().call("staff.me", {})).rejects.toThrow("being restored");
-  const clock = new Request("https://runtime/clock", { method: "POST" });
-  expect((await exports.default({ props: { door: "platform" } }).fetch(clock)).status).toBe(503);
   expect((await deployer.get("/deploy/backup")).status).toBe(200);
 
   await ask(deployer, `DROP TABLE ${table}`);

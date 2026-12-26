@@ -98,7 +98,7 @@ it("lets the code of the build ask only for what changes nothing", async () => {
     refused,
   );
   expect(await walks.call("preview", "a call of a later Pakshi", {})).toMatchObject(refused);
-  for (const path of ["/job", "/clock", "/deploy/prepare", "/staff/call", "/simulation/settle"])
+  for (const path of ["/deploy/prepare", "/staff/call", "/simulation/settle"])
     expect((await walks.askRuntime(path, { method: "POST", redirect: "manual" })).status).toBe(303);
   expect(await walks.readAll()).toEqual(before);
 });

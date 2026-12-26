@@ -4,6 +4,7 @@ export {
   chooseLanguage,
   inEnglish,
   languageOfPage,
+  ours,
   pickLanguage,
   readerOf,
 } from "./texts/choose.ts";

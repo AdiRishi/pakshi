@@ -32,14 +32,14 @@ export const writeJob = job("transcripts.write_piece", {
 });
 export type Work = typeof writeJob.payloadSchema.Type;
 
-/** Pakshi Cloud stops a job after 30 seconds, and then nobody would know why. */
+/** A piece takes some seconds. */
 const patience = 25_000;
 const aMinute = 60_000;
 const anHour = 60 * aMinute;
 
 /** Without news for so long, nobody is working on a piece. */
 export const tooQuiet = 15 * aMinute;
-/** The queue waits for almost three hours before its last try. */
+/** A job waits for almost three hours before its last try. */
 const longestRetry = 3 * anHour;
 
 /** Each piece can have 8 MB, and all that a Worker does at the same time shares 128 MB. */
@@ -116,7 +116,7 @@ const writeNext = Effect.fnUntraced(function* (work: Work) {
   const { save } = yield* Jobs;
   const started = yield* Clock.currentTimeMillis;
   const progress = yield* readProgress(recording);
-  // The queue can bring a job twice, and this piece is written already.
+  // A job can run twice, and this piece is written already.
   if (!progress || progress.status === "done" || progress.at !== at || progress.round !== round)
     return;
 

@@ -9,10 +9,10 @@ import { readLogo } from "../changing/logo.ts";
 import type { Attachment } from "../email.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { composeEmail } from "../writing/compose.ts";
-import { Delivery, type DeliveryFailed, type DeliveryRefused } from "./delivery.ts";
+import { Delivery, DeliveryFailed, type DeliveryRefused } from "./delivery.ts";
 
 export const deliverJob = job("email.deliver", {
-  /** Names this email to one person, also when the queue brings it twice. */
+  /** Names this email to one person, also when the job runs twice. */
   id: Schema.String,
   to: Schema.String,
   replyTo: Schema.NullOr(Schema.String),
@@ -33,7 +33,7 @@ export const ShownEmail = Schema.Struct({
   subject: Schema.optionalKey(Schema.String),
 });
 
-/** Longer than the queue or a colleague can bring an email back. */
+/** Longer than a job or a colleague can bring an email back. */
 export const remember = 31 * 86_400_000;
 
 /** If this failed the job, everybody would get the email again. */
@@ -117,8 +117,13 @@ export const deliver = Effect.fn("email.deliver")(
     const attachments = (yield* Effect.forEach(attached, readAttachment)).flat();
     const sending = { id, from, to, replyTo, unsubscribe, ...composed, attachments };
     yield* (yield* Delivery).deliver(sending).pipe(
+      Effect.timeoutOrElse({
+        duration: until === null ? "1 minute" : "5 seconds",
+        orElse: () =>
+          Effect.fail(new DeliveryFailed({ message: "The email service didn't answer in time." })),
+      }),
       Effect.tapError((error) => markTrouble(error, from.address)),
-      // The queue doesn't bring back a job that ends with a refusal.
+      // A job that ends with a refusal isn't tried again.
       Effect.catchTag("DeliveryRefused", ({ message, says }) =>
         Effect.fail(new Refusal({ code: "invalid", message, says })),
       ),
