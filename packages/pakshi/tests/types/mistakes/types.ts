@@ -412,7 +412,9 @@ for (const found of await koz.search.find("shoes")) {
   else is<Same<typeof found.passage.text, string>>();
 }
 is<Same<NonNullable<Awaited<ReturnType<typeof koz.shop.products.get>>>["url"], string>>();
-look((await koz.data.talks.get({ id: "id" }, { withPrivate: true }))!.words.lines);
+look((await koz.system.data.talks.get({ id: "id" }, { withPrivate: true }))!.words.lines);
+const talk = (await koz.data.talks.get({ id: "id" }, { withPrivate: true }))!;
+if (talk.opened) look(talk.words.lines);
 look((await koz.data.links.get({ id: "id" }))!.url);
 is<Same<RecordOf<typeof koz.system.data.suppliers>["url"], string>>();
 

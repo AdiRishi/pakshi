@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 259 mistakes.
-- 150 answer with a sentence of Pakshi's in the first line.
+- 261 mistakes.
+- 151 answer with a sentence of Pakshi's in the first line.
 - 10 have the sentence in a later line.
-- 99 are TypeScript's own message.
+- 100 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -2661,4 +2661,24 @@ await clinic.data.enquiries.list({ limit: 5 });
 
 ```text
 Property 'list' does not exist on type 'Unavailable<"The answers of a form belong to the business. Visitors send them with <Form>. Read them with site.system.data.">'.
+```
+
+## 259. A private field without looking whether the visitor may open it
+
+```ts
+look(kept.modules[0]!.lessons[0]!.video);
+```
+
+```text
+Property 'video' does not exist on type '{ readonly id: string; readonly title: string; } | { readonly id: string; readonly title: string; readonly video: string; readonly pdf: FileValue | null; }'.
+```
+
+## 260. Private fields of a single, for the visitor
+
+```ts
+await cookery.data.home.get({ withPrivate: true });
+```
+
+```text
+Type 'true' is not assignable to type 'true & Problem<"Nobody gets access to a single(), so a page never has its private fields. Read them with site.system.data.">'.
 ```

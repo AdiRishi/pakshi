@@ -1434,3 +1434,10 @@ await cookery.data.bookings.mine.list({ limit: 5 });
 // 258. The answers of a form, for the visitor
 // @ts-expect-error
 await clinic.data.enquiries.list({ limit: 5 });
+// 259. A private field without looking whether the visitor may open it
+const kept = (await school.data.courses.get({ slug: "raga" }, { withPrivate: true }))!;
+// @ts-expect-error
+look(kept.modules[0]!.lessons[0]!.video);
+// 260. Private fields of a single, for the visitor
+// @ts-expect-error
+await cookery.data.home.get({ withPrivate: true });

@@ -115,7 +115,7 @@ const thisYear = await site.system.data.loans.count({ where: { from: { gte: "202
 
 ## Give somebody without an account a link
 
-`field.privateLink` makes an address that nobody can guess. Whoever has it may open the page, so reads leave it out, also what `create` returns. Read it once more with `withPrivate: true` to send it:
+`field.privateLink` makes an address that nobody can guess. Whoever has it may open the page, so reads leave it out, also what `create` returns. Pass `withPrivate: true` to a read or to `create` to send it:
 
 ```ts
 async function sendLink(id: string) {
