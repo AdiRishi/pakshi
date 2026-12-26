@@ -114,6 +114,12 @@ export interface SiteDefinition {
   payments?: {
     /** Who collects each currency, as in `{ INR: "razorpay", GBP: "stripe" }`. Another company needs a provider from `definePaymentProvider` in `@pakshi/module` or a package that uses it. */
     currencies: { readonly [C in Currency]?: "stripe" | "razorpay" | "mips" | PaymentProvider };
+    /**
+     * The field of `accounts` that says in which of them somebody gets prices, as in "paysIn". It is a
+     * `field.select` whose options are currencies. Whoever is signed in and has one there gets every
+     * price of a page in it, whatever `currency` the read asks for.
+     */
+    currencyFrom?: string;
     /** Prices include it, and every payment gets an invoice. Staff write the legal name and the tax number in Studio, so neither stands here. */
     tax?: { name: string; percent: number };
   };

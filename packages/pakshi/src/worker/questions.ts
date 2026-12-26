@@ -11,11 +11,8 @@ export interface QuestionsByForm {
   readonly [form: string]: readonly Question[];
 }
 
-/**
- * Looks up what staff ask in the site's forms, before the page renders. A form that waited for them
- * would arrive after the rest of the page, and a browser without JavaScript never shows that.
- */
-export function questionsFor(
+/** What staff ask in the site's forms. */
+function questionsFor(
   { method, headers }: Request,
   { collections }: SiteDefinition,
   ask: Ask,
@@ -32,7 +29,7 @@ export interface Thanks {
 }
 
 /** Looks it up for a browser without JavaScript, which comes back to the page with `?sent=<form>`. */
-export async function thanksOn(
+async function thanksOn(
   request: Request,
   definition: SiteDefinition,
   ask: Ask,
@@ -42,4 +39,28 @@ export async function thanksOn(
   if (definition.collections[form]?.made !== "form" || !isForPeople(request)) return null;
   const language = languageHere(definition);
   return { form, text: await ask("forms.thanks", { form, language }) };
+}
+
+/** What staff write for the forms of a page. */
+export interface WordsOfStaff {
+  readonly questions: QuestionsByForm;
+  readonly thanks: Thanks | null;
+}
+
+/**
+ * Looks it up beside the queries of the page. A form that waited for it would arrive after the rest of
+ * the page, and a browser without JavaScript never shows that.
+ */
+export function askForWords(
+  request: Request,
+  definition: SiteDefinition,
+  ask: Ask,
+): Promise<WordsOfStaff> {
+  const asked = Promise.all([
+    questionsFor(request, definition, ask),
+    thanksOn(request, definition, ask),
+  ]).then(([questions, thanks]) => ({ questions, thanks }));
+  // Where no page renders, such as after a redirect, nobody waits for it.
+  asked.catch(() => undefined);
+  return asked;
 }

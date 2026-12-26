@@ -204,6 +204,7 @@ export async function openSite({ definition: site = definition, bankIs, seller }
           () => signedOut,
         ),
         query: Effect.map(id, (name) => sql<object>`SELECT ${name}`),
+        chosenIn: () => Effect.succeed(null),
       }).pipe(
         Context.add(Accounts, {
           describe,
