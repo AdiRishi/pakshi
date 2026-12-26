@@ -1,6 +1,6 @@
 import { orRefuse } from "@repo/data";
-import { Database, Events, readerFor } from "@repo/module/runtime";
-import type { payments } from "@repo/payments/contract";
+import { ask, Database, Events, readerFor, transaction } from "@repo/module/runtime";
+import { type OrderPayment, orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
@@ -9,21 +9,16 @@ import { refuseUsedUp } from "../cart/code.ts";
 import { keepStock, sellStock, thingsOf } from "../catalogue/stock.ts";
 import { placeOf, whereItGoes, whereToCollect } from "./emails.ts";
 import { presentOrder } from "./present.ts";
-import { linesOf, orderById } from "./rows.ts";
+import { isPlaced, linesOf, orderById } from "./rows.ts";
 import { countToSend } from "./to-send.ts";
 
-type Hooks = NonNullable<(typeof payments)["hooks"]>;
-/** What payments tell of an order, inside the transaction that changes its payment. */
+type Hooks = NonNullable<(typeof orderMoney)["hooks"]>;
 type Told<Name extends keyof Hooks> = Hooks[Name]["input"]["Type"];
+
+type Described = Effect.Success<ReturnType<typeof describe>>;
 
 const carryOut = Effect.fnUntraced(function* (statements: readonly Statement<object>[]) {
   yield* (yield* Database).batch(statements).pipe(Effect.catchTag("RuleBroken", orRefuse));
-});
-
-/** The order, as long as it is paid with this payment. */
-const thisOrder = Effect.fnUntraced(function* ({ order, payment }: Told<"expected">) {
-  const { sql } = yield* Database;
-  return sql`id = ${order} AND payment_id = ${payment}`;
 });
 
 const describe = Effect.fnUntraced(function* (id: string) {
@@ -52,29 +47,33 @@ const emptyCart = Effect.fnUntraced(function* (order: string) {
   ];
 });
 
-export const keepOrder = Effect.fnUntraced(function* (told: Told<"kept">) {
+/** Keeps the things while somebody can pay for them, or refuses if others have them. */
+const keepOrder = Effect.fnUntraced(function* (id: string, { until }: OrderPayment) {
   const { sql } = yield* Database;
-  const { order, until } = told;
   yield* carryOut([
-    ...(yield* keepStock(order, yield* thingsOf(order), until)),
-    sql`UPDATE shop_orders SET pays_until = ${until} WHERE ${yield* thisOrder(told)}`,
+    ...(until === null ? [] : yield* keepStock(id, yield* thingsOf(id), until)),
+    sql`UPDATE shop_orders SET state = 'open', pays_until = ${until} WHERE id = ${id}`,
   ]);
 });
 
-export const expectMoney = Effect.fnUntraced(function* (told: Told<"expected">) {
+/** The bank takes its time, and nobody can stop the money. So the order waits without its things too. */
+const expectMoney = Effect.fnUntraced(function* (id: string, payment: OrderPayment) {
   const { sql } = yield* Database;
+  yield* transaction(keepOrder(id, payment)).pipe(Effect.catchTag("Refusal", () => Effect.void));
   yield* carryOut([
-    ...(yield* emptyCart(told.order)),
-    sql`UPDATE shop_orders SET state = 'processing'
-      WHERE ${yield* thisOrder(told)} AND state = 'open'`,
+    ...(yield* emptyCart(id)),
+    sql`UPDATE shop_orders SET state = 'processing' WHERE id = ${id}`,
   ]);
 });
 
-export const orderIsPaid = Effect.fnUntraced(function* (told: Told<"paid">) {
+const orderIsPaid = Effect.fnUntraced(function* (
+  { order, lines }: Described,
+  payment: OrderPayment,
+) {
   const { sql } = yield* Database;
   const { save } = yield* Events;
-  const { order: id, paidAt } = told;
-  const { order, lines } = yield* describe(id);
+  const { id } = order;
+  const paidAt = payment.paidAt ?? (yield* Clock.currentTimeMillis);
   yield* carryOut([
     // The time that all of this was kept for can be over, and then somebody else may have it.
     yield* refuseUsedUp(id, order.code),
@@ -82,7 +81,7 @@ export const orderIsPaid = Effect.fnUntraced(function* (told: Told<"paid">) {
     ...(yield* sellStock(id)),
     sql`UPDATE shop_codes SET used = used + 1 WHERE code = ${order.code}`,
     ...(yield* emptyCart(id)),
-    sql`UPDATE shop_orders SET state = 'paid', paid_at = ${paidAt} WHERE ${yield* thisOrder(told)}`,
+    sql`UPDATE shop_orders SET state = 'paid', paid_at = ${paidAt} WHERE id = ${id}`,
     countToSend(sql, id),
     ...(yield* save("order.paid", {
       order: presentOrder({ ...order, paid_at: paidAt }, lines, "paid"),
@@ -90,55 +89,73 @@ export const orderIsPaid = Effect.fnUntraced(function* (told: Told<"paid">) {
   ]);
 });
 
-export const releaseOrder = Effect.fnUntraced(function* (told: Told<"released">) {
+const releaseOrder = Effect.fnUntraced(function* (id: string) {
   const { sql } = yield* Database;
-  const it = yield* thisOrder(told);
   yield* carryOut([
-    sql`DELETE FROM shop_held WHERE order_id IN (SELECT id FROM shop_orders WHERE ${it})`,
-    sql`UPDATE shop_orders SET state = 'closed' WHERE ${it} AND state IN ('open', 'processing')`,
+    sql`DELETE FROM shop_held WHERE order_id = ${id}`,
+    sql`UPDATE shop_orders SET state = 'closed' WHERE id = ${id}`,
   ]);
 });
 
-export const orderIsCancelled = Effect.fnUntraced(function* (told: Told<"cancelled">) {
+const cancelOrder = Effect.fnUntraced(function* ({ order, lines }: Described) {
   const { sql } = yield* Database;
   const { save } = yield* Events;
-  const { order: id } = told;
-  const { order, lines } = yield* describe(id);
-  if (order.state === "cancelled") return;
-  const it = yield* thisOrder(told);
+  const { id } = order;
   yield* carryOut([
     // What was sent comes back by itself, and staff say so when it does.
     sql`UPDATE shop_variants AS v SET stock = stock + (SELECT sum(l.quantity - l.returned)
         FROM shop_order_lines l WHERE l.order_id = ${id} AND l.variant = v.id)
       WHERE id IN (SELECT variant FROM shop_order_lines WHERE order_id = ${id})
-        AND EXISTS (SELECT 1 FROM shop_orders WHERE ${it} AND state = 'paid')`,
+        AND EXISTS (SELECT 1 FROM shop_orders WHERE id = ${id} AND state = 'paid')`,
     sql`UPDATE shop_codes SET used = max(0, used - 1) WHERE code = ${order.code}`,
     sql`UPDATE shop_orders SET state = 'cancelled',
-      cancelled_at = ${yield* Clock.currentTimeMillis} WHERE ${it}`,
+      cancelled_at = ${yield* Clock.currentTimeMillis} WHERE id = ${id}`,
     countToSend(sql, id),
     ...(yield* save("order.cancelled", { order: presentOrder(order, lines, "cancelled") })),
   ]);
 });
 
 /** The money never came. An order that nobody has sent waits for it again, and keeps its things. */
-export const orderIsOwed = Effect.fnUntraced(function* (told: Told<"owed">) {
+const waitAgain = Effect.fnUntraced(function* ({ order }: Described, payment: OrderPayment) {
   const { sql } = yield* Database;
-  const { order: id, payment, instead, until } = told;
-  const { order, lines } = yield* describe(id);
-  if (order.state !== "paid" || order.payment_id !== payment) return false;
-  if (lines.some(({ returned }) => returned > 0)) return false;
+  const { id } = order;
   yield* carryOut([
     sql`UPDATE shop_variants AS v SET stock = stock + (SELECT sum(l.quantity)
         FROM shop_order_lines l WHERE l.order_id = ${id} AND l.variant = v.id)
       WHERE id IN (SELECT variant FROM shop_order_lines WHERE order_id = ${id})`,
     sql`UPDATE shop_codes SET used = max(0, used - 1) WHERE code = ${order.code}`,
-    sql`UPDATE shop_orders SET state = 'open', payment_id = ${instead}, paid_at = NULL,
-      ready_at = NULL, pays_until = ${until}, updated_at = ${yield* Clock.currentTimeMillis}
-      WHERE id = ${id}`,
-    countToSend(sql, id),
-    ...(yield* keepStock(id, yield* thingsOf(id), until)),
+    sql`UPDATE shop_orders SET paid_at = NULL, ready_at = NULL,
+      updated_at = ${yield* Clock.currentTimeMillis} WHERE id = ${id}`,
   ]);
-  return true;
+  yield* keepOrder(id, payment);
+  yield* carryOut([countToSend(sql, id)]);
+});
+
+/** Money of the buyer that is still there. An order for nothing has a payment of nothing. */
+const isThere = ({ state, amount, refunded, isCancelled, isMistaken }: OrderPayment) =>
+  state === "paid" && !isCancelled && !isMistaken && (amount === 0 || refunded < amount);
+
+/** The order follows its money, inside the transaction that changes it. */
+export const followMoney = Effect.fnUntraced(function* ({ order: id }: Told<"changed">) {
+  const { sql } = yield* Database;
+  const payments = yield* ask(orderMoney, "of", { order: id });
+  const paid = payments.find(isThere);
+  const onItsWay = payments.find(({ state }) => state === "processing");
+  const open = payments.find(({ state }) => state === "open");
+  const now = paid ?? onItsWay ?? open;
+  if (now) yield* sql`UPDATE shop_orders SET payment_id = ${now.id} WHERE id = ${id}`;
+
+  const found = yield* describe(id);
+  const { order, lines } = found;
+  if (order.state === "open" || order.state === "processing") {
+    if (paid) return yield* orderIsPaid(found, paid);
+    if (onItsWay) return yield* expectMoney(id, onItsWay);
+    return yield* open ? keepOrder(id, open) : releaseOrder(id);
+  }
+  if (!isPlaced(order) || order.state === "cancelled" || paid || onItsWay) return;
+  const isWhole = order.state === "paid" && lines.every(({ returned }) => returned === 0);
+  if (open) return yield* isWhole ? waitAgain(found, open) : Effect.void;
+  if (payments.some(({ isCancelled }) => isCancelled)) yield* cancelOrder(found);
 });
 
 /** Where the things go, or where the buyer collects them. */

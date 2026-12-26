@@ -18,7 +18,7 @@ import * as Schema from "effect/Schema";
 import { Books } from "../books/books.ts";
 import { RecordName as RecordNameSchema, type Payment, type Subscription } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
-import { payments as contract } from "../contract/index.ts";
+import { orderMoney } from "../contract/index.ts";
 import { documentJob, doAt } from "../jobs.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
@@ -214,7 +214,7 @@ const sendEmail = Effect.fnUntraced(
         const about =
           payment.goods === null
             ? []
-            : yield* tellShop(contract, "receipt", {
+            : yield* tellShop(orderMoney, "receipt", {
                 order: payment.goods,
                 language: reader.tag,
               }).pipe(

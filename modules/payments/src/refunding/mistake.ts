@@ -1,7 +1,7 @@
 import { Access } from "@repo/access";
 import type { Said } from "@repo/definition/texts";
 import { newSecret } from "@repo/definition/values";
-import { staffRefusal, tell } from "@repo/module/runtime";
+import { staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -9,7 +9,6 @@ import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { type Attempt, type Deal, type Payment, recordFor } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
-import { payments as contract } from "../contract/index.ts";
 import { announce } from "../receipts/announce.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { cancelWithPart, owePart } from "../renewing/parts.ts";
@@ -17,6 +16,7 @@ import { saveSubscription } from "../renewing/saving.ts";
 import { closeNextPayment } from "../renewing/stop.ts";
 import { totalOf } from "../rules/money.ts";
 import { withoutPause } from "../rules/renewals.ts";
+import { tellOrder } from "../settling/order-changed.ts";
 import { siteTimeZone } from "../site.ts";
 import type { readDue } from "../starting/due.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -137,6 +137,7 @@ const oweAgain = Effect.fnUntraced(function* (
   yield* sql`UPDATE payments_created SET payment_id = ${id} WHERE payment_id = ${payment.id}`;
   yield* payments.update(payment.id, { instead: id, cancelledAt: now });
   yield* note({ payment: id }, { _tag: "asked_again", staff });
+  yield* tellOrder(payment.goods);
   return id;
 });
 
@@ -151,11 +152,7 @@ const sameThing = Effect.fnUntraced(function* (
   now: number,
 ) {
   const { goods, accountId, opens, opensUntil, every } = payment;
-  if (goods !== null) {
-    const order = { order: goods, payment: payment.id, instead: id, until: ends };
-    const waits = (yield* tell(contract, "owed", order)).some(Boolean);
-    return { dueOn, remindAt, ...(waits && { goods, heldUntil: ends }) };
-  }
+  if (goods !== null) return { dueOn, remindAt, goods, heldUntil: ends };
   if (every !== null) {
     const deal = attempt.deal ?? payment.deal;
     const owed = deal && (yield* owePeriod(payment, deal, id, now));

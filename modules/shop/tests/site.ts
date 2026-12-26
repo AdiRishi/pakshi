@@ -235,6 +235,8 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       (await during(tell(accounts, "opens", { account, proven }))).flat(),
     changeAddress: (account: string, before: string, now: string) =>
       during(tell(accounts, "readdressed", { account, before, now, proven: before })),
+    /** Somebody deletes their account. */
+    erase: (account: string) => during(tell(accounts, "erased", { account })),
     rows,
     /** Publishes a product as staff do, or changes one. A variant without an ID is new. */
     async publishProduct(

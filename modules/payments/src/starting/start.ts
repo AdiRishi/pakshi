@@ -47,13 +47,14 @@ export const start = Effect.fn("payments.start")(function* (
   return yield* startSale(input, yield* readSale(input), null);
 });
 
-/** An order of the shop, which is sold once. */
+/** A payment for an order of the shop. */
 export interface GoodsSale {
-  /** The ID of the order. The hooks bring it back when something happens to the payment. */
+  /** The ID of the order. */
   readonly goods: string;
+  /** Names the payment among those of the order, such as "deposit". `null` if one pays for all of it. */
+  readonly once: string | null;
   readonly title: string;
-  readonly currency: string;
-  /** At least one. They add up to what the buyer pays, and none is below zero. */
+  readonly amount: Sale["amount"];
   readonly lines: Sale["lines"];
   readonly buyer: { readonly name: string | null; readonly email: string };
   /** Of the order. The page for paying it and its emails have the same. */
@@ -66,15 +67,12 @@ export interface GoodsSale {
 }
 
 /**
- * Opens the payment for goods, or changes the one that is open. What `save` gives is saved with it,
- * so the goods and their price always belong together. Selling them again leads to `returnTo`.
+ * Opens a payment for an order, or changes the one that is open under this name. What `save` gives is
+ * saved with it, so the order and its price always belong together. Once it is paid, it leads to
+ * `returnTo`.
  */
 export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: GoodsSale) {
-  const { goods, title, currency, lines, buyer, language, returnTo, cameFrom } = sold;
-  const amount = {
-    minorUnits: lines.reduce((sum, { minorUnits }) => sum + minorUnits, 0),
-    currency,
-  };
+  const { goods, once, title, amount, lines, buyer, language, returnTo, cameFrom } = sold;
   const sale: Sale = {
     title,
     taxCode: null,
@@ -89,7 +87,7 @@ export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: Goo
     every: null,
     times: null,
     for: null,
-    once: null,
+    once,
   };
   return yield* startSale(
     { buyer: { ...buyer, place: null }, language, returnTo, cameFrom, metadata: {} },

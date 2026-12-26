@@ -1,7 +1,7 @@
 import { Access } from "@repo/access";
 import { accounts } from "@repo/accounts/contract";
 import { records } from "@repo/data/contract";
-import { ask, tell, transaction } from "@repo/module/runtime";
+import { ask, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -18,7 +18,6 @@ import {
   type UnusableReason,
 } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
-import { payments as contract } from "../contract/index.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
 import type { SavedMethod } from "../provider/index.ts";
 import { announce } from "../receipts/announce.ts";
@@ -33,6 +32,7 @@ import { covers, opensOf } from "../rules/opens.ts";
 import { isPaidUp } from "../rules/renewals.ts";
 import { saleOf } from "../starting/sale.ts";
 import { NotAsAgreed } from "./not-as-agreed.ts";
+import { askOrder } from "./order-changed.ts";
 import { freePlaces } from "./places.ts";
 import { asPaidBy, buyerIn, isForAnother } from "./whose.ts";
 
@@ -88,8 +88,6 @@ export const deliver = Effect.fnUntraced(function* (
   if (arrived) yield* attemptIsPaid(arrived);
   if (amount > 0) yield* holdings.add(payment.id, payment.id, amount);
   const subscriptionId = yield* deliverPlanOrAccess(payment, arrived, deal, forAnother);
-  if (payment.goods !== null)
-    yield* tell(contract, "paid", { order: payment.goods, payment: payment.id, paidAt });
   if (payment.creates.length) yield* ask(records, "keep", { records: payment.creates, hold: null });
   for (const { collection, id } of payment.creates)
     yield* sql`INSERT INTO payments_created (payment_id, collection, record_id)
@@ -118,6 +116,7 @@ export const deliver = Effect.fnUntraced(function* (
     heldUntil: null,
     subscriptionId,
   });
+  yield* askOrder(payment.goods);
   yield* note(about, { _tag: arrived ? "arrived" : "nothing_to_pay" });
   yield* announce("paid", [payment.id], about);
 }, transaction);
@@ -246,7 +245,8 @@ export const refundAtOnce = Effect.fnUntraced(function* (
   const now = yield* Clock.currentTimeMillis;
   const about = { payment: payment.id, subscription: payment.subscriptionId };
   yield* attemptIsPaid(arrived);
-  if (isExpected(payment, attempt)) {
+  const wasExpected = isExpected(payment, attempt);
+  if (wasExpected)
     yield* payments.update(payment.id, {
       ...buyerIn(asPaidBy(payment, attempt.payer)),
       state: "paid",
@@ -256,8 +256,6 @@ export const refundAtOnce = Effect.fnUntraced(function* (
       paidBy: attempt.id,
       heldUntil: null,
     });
-    yield* freePlaces(payment);
-  }
   if (amount > 0) {
     const id = yield* nameFor("refund", attempt.id, "all");
     yield* refunds.insert(
@@ -281,5 +279,6 @@ export const refundAtOnce = Effect.fnUntraced(function* (
       to: attempt.payer?.email ?? null,
     });
   }
+  if (wasExpected) yield* freePlaces(payment);
   yield* note(about, { _tag: "unusable", because });
 });
