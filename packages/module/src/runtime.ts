@@ -45,7 +45,6 @@ export {
   type ShownEmail,
 } from "./emails/kind.ts";
 export { Events, type EventPayload } from "./events.ts";
-export { storedBody } from "./files/stored-body.ts";
 export type { Finder, Finds, Found } from "./finding/finder.ts";
 export { Jobs, QueueFailed } from "./jobs/jobs.ts";
 export type { Schedule } from "./jobs/schedule.ts";

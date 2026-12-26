@@ -1,5 +1,6 @@
-import { Database, Refusal } from "@repo/module/runtime";
+import { Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { valueOf } from "../conditions/sql.ts";
 import { Collections, type SiteCollections } from "./collections.ts";
@@ -27,6 +28,8 @@ const emailsIn = (collections: SiteCollections) =>
         ),
   );
 
+const readTwice = rowsOf(Schema.Struct({ first: Schema.String, second: Schema.String }));
+
 /**
  * Two records that would then have one address under a `unique` rule stop the release, with both,
  * because only a person can say which of them stays.
@@ -41,10 +44,12 @@ export const refuseSharedEmails = Effect.fnUntraced(function* (collections: Site
       const beside = rule
         .filter((field) => field !== stored.name)
         .map((field) => valueOf(collection, field, "e"));
-      const [twice] = yield* sql.unsafe<{ first: string; second: string }>(
-        `SELECT min(${value}) AS first, max(${value}) AS second FROM ${identifier(table)} e
+      const [twice] = yield* readTwice(
+        sql.unsafe(
+          `SELECT min(${value}) AS first, max(${value}) AS second FROM ${identifier(table)} e
           WHERE e.deleted_at IS NULL AND ${allOf([value, ...beside].map((one) => `${one} IS NOT NULL`))}
           GROUP BY ${[`lower(${value})`, ...beside].join(", ")} HAVING count(*) > 1 LIMIT 1`,
+        ),
       );
       if (twice)
         return yield* new Refusal({

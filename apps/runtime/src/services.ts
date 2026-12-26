@@ -73,7 +73,7 @@ const kernelOf = (bound: Bound, storage: SiteStorage) =>
  * The site's object builds it once, when it starts.
  */
 export const servicesOf = (bound: Bound, storage: SiteStorage) => {
-  const { AI, FILES, IMAGES, SIMULATED, VECTORS } = bound;
+  const { AI, FILES, SIMULATED, VECTORS } = bound;
   const key = Redacted.make(bound.PAKSHI_KEY);
   return Layer.mergeAll(
     SiteLayer,
@@ -99,7 +99,7 @@ export const servicesOf = (bound: Bound, storage: SiteStorage) => {
     ),
     Layer.provideMerge(signedInLayer),
     Layer.provideMerge(
-      Layer.mergeAll(emailServiceLayer, filesLayer({ bucket: FILES, images: IMAGES, secret: key })),
+      Layer.mergeAll(emailServiceLayer, filesLayer({ bucket: FILES, secret: key })),
     ),
     Layer.provideMerge(Layer.mergeAll(delivery(bound), staffAddressesServiceLayer)),
     Layer.provideMerge(kernelOf(bound, storage)),

@@ -1,11 +1,11 @@
 import { linkForAccount } from "@repo/accounts/runtime";
 import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import { DeploymentApi } from "@repo/definition/deployment-api";
-import { restoringTable } from "@repo/definition/hosting";
+import { restoredTable, restoringTable, rewindingTable } from "@repo/definition/hosting";
 import { simulatedEmailMigrations } from "@repo/email/runtime";
 import { activateRelease, addRelease, findRelease } from "@repo/kernel";
 import { keepReleases, migrate } from "@repo/module/host";
-import { Refusal } from "@repo/module/runtime";
+import { Database, Refusal } from "@repo/module/runtime";
 import { pretendMigrations } from "@repo/payments/pretend";
 import { disconnectProviders } from "@repo/payments/runtime";
 import { linkForOwner } from "@repo/staff/runtime";
@@ -88,11 +88,24 @@ const leftBehind = Effect.fnUntraced(function* (next: SiteDefinition) {
   return { values: found.flat(), keptUntil };
 }, orRefuse);
 
+/** Only the rewind itself knows what has to go and what has to happen before visitors come back. */
+const refuseHalfRewound = Effect.gen(function* () {
+  if (yield* hasTable(rewindingTable))
+    return yield* new Refusal({
+      code: "invalid",
+      message: "The records of this site are from an earlier time, and the rewind hasn't finished.",
+      fix: "Run the same `npx pakshi rewind` again, and it goes on.",
+    });
+});
+
 const activate = Effect.fnUntraced(function* (release: number) {
+  yield* refuseHalfRewound;
   const makeLive = Effect.flatMap(whenLive.save, (jobs) => activateRelease(release, jobs));
   yield* calling({ actor: "business" }, makeLive).pipe(
     Effect.updateService(Host, (host) => ({ ...host, release })),
   );
+  const { sql } = yield* Database;
+  yield* sql`DROP TABLE IF EXISTS ${sql(restoredTable)}`;
   return { live: release };
 }, orRefuse);
 

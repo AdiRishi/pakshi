@@ -2,6 +2,7 @@ import { Accounts, nameOf } from "@repo/accounts";
 import { labelOf } from "@repo/definition";
 import { asText, type Stored } from "@repo/fields";
 import { letOthersIn, mayDo, rightsBehind, staffRefusal } from "@repo/module/runtime";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 
 import type { StaffInput } from "../../contract/staff.ts";
@@ -11,12 +12,14 @@ import { fieldsOf } from "../../schema/layout.ts";
 import { forStaff } from "../../texts/staff/index.ts";
 import { findForRecords } from "../find.ts";
 import { columnsOf, sheetName, wordsIn } from "../sheets/columns.ts";
-import { toCsv, type Cell } from "../sheets/csv.ts";
+import { type Cell, linesOf, startOfCsv } from "../sheets/csv.ts";
 import { readRecords } from "./list.ts";
 
 /** They are all in memory at once. */
 const mostRows = 10_000;
 const atOnce = 1000;
+/** Writing them as text takes longer than reading them. */
+const writtenAtOnce = 200;
 
 interface Column {
   readonly heading: string;
@@ -30,7 +33,7 @@ export const exportRecords = Effect.fn("records.export")(function* (
   const { seen: collection } = yield* findForRecords(input.collection);
   const { definition } = collection;
 
-  const rows: SavedRow[] = [];
+  const all: { readonly row: SavedRow; readonly stored: Stored }[] = [];
   let cursor: string | null = null;
   do {
     const page: Effect.Success<ReturnType<typeof readRecords>> = yield* readRecords(collection, {
@@ -38,9 +41,9 @@ export const exportRecords = Effect.fn("records.export")(function* (
       limit: atOnce,
       cursor,
     });
-    rows.push(...page.rows);
+    all.push(...page.rows.map((row) => ({ row, stored: storedIn(collection, row) })));
     cursor = page.nextCursor;
-    if (rows.length > mostRows)
+    if (all.length > mostRows)
       return yield* staffRefusal("too_many", forStaff.said("rowsAtMost", { most: mostRows }), {
         collection: collection.name,
       });
@@ -48,12 +51,11 @@ export const exportRecords = Effect.fn("records.export")(function* (
   } while (cursor !== null);
 
   const fields = fieldsOf(definition);
-  const all = rows.map((row) => ({ row, stored: storedIn(collection, row) }));
   const words = yield* wordsIn(
     fields,
     all.map(({ stored }) => stored),
   );
-  const owners = rows.flatMap(({ account_id: id }) => (id == null ? [] : String(id)));
+  const owners = all.flatMap(({ row: { account_id: id } }) => (id == null ? [] : String(id)));
   const accounts = yield* (yield* Accounts).describe([...new Set(owners)]);
   const seesPeople = mayDo(yield* rightsBehind, "people.read");
   const time = (at: SavedRow[string] | undefined) =>
@@ -82,13 +84,12 @@ export const exportRecords = Effect.fn("records.export")(function* (
     ...(definition.staffQuestions ? answerColumns(all.map(({ stored }) => stored)) : []),
   ];
 
-  return {
-    name: yield* sheetName(labelOf(collection.name, definition)),
-    csv: toCsv([
-      columns.map(({ heading }) => heading),
-      ...all.map(({ row, stored }) => columns.map(({ cell }) => cell(row, stored))),
-    ]),
-  };
+  let csv = startOfCsv + linesOf([columns.map(({ heading }) => heading)]);
+  for (const some of Arr.chunksOf(all, writtenAtOnce)) {
+    csv += linesOf(some.map(({ row, stored }) => columns.map(({ cell }) => cell(row, stored))));
+    yield* letOthersIn;
+  }
+  return { name: yield* sheetName(labelOf(collection.name, definition)), csv };
 });
 
 /** One column for each question that anybody was ever asked. */

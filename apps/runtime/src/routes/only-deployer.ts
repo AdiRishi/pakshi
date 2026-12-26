@@ -3,6 +3,8 @@ import {
   type DeployerPurpose,
   deployerFileOf,
   isSignedKeyFor,
+  restoredTable,
+  restoringTable,
   versionHeaderName,
 } from "@repo/definition/hosting";
 import { describeIssue } from "@repo/definition/schema";
@@ -16,7 +18,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 
-import { Bindings, Versions } from "../bindings.ts";
+import { Bindings, SiteObject, Versions } from "../bindings.ts";
 
 /** A command has left a file for its key in the site's bucket, where only the owner's account writes. */
 const isKnown = Effect.fnUntraced(function* (key: string) {
@@ -44,11 +46,29 @@ const isDeployer = Effect.fnUntraced(function* (purposes: readonly DeployerPurpo
   return yield* bindings.CANDIDATE ? isSigned(key, purposes) : isKnown(key);
 });
 
+/**
+ * A key for a restore works for some minutes, and it can write anything into a site. So it ends
+ * with the restore: once the site has tables, it only opens one that is being restored.
+ */
+const refuseAfterRestore = Effect.gen(function* () {
+  const { headers } = yield* HttpServerRequest.HttpServerRequest;
+  if (!headers["authorization"]?.startsWith("Bearer restore.")) return;
+  const { storage } = yield* SiteObject;
+  const names = ["pakshi_releases", restoringTable, restoredTable];
+  const found = storage.sql
+    .exec("SELECT name FROM sqlite_schema WHERE name IN (?, ?, ?)", ...names)
+    .toArray();
+  if (found.length === 0 || found.some(({ name }) => name !== "pakshi_releases")) return;
+  return yield* new OrderRefused({
+    refused: "No restore into this site is under way, so this key can't open it.",
+  });
+});
+
 /** Opens a call for a deployer's key, and says what is wrong with what somebody sent. */
 export const onlyDeployer = Layer.effect(
   OnlyDeployer,
   Effect.gen(function* () {
-    const services = yield* Effect.context<Bindings | Versions>();
+    const services = yield* Effect.context<Bindings | Versions | SiteObject>();
     return OnlyDeployer.of(
       Effect.fnUntraced(function* (call, { endpoint }) {
         const purposes = ["everything", ...Context.get(endpoint.annotations, AlsoFor)] as const;
@@ -61,6 +81,7 @@ export const onlyDeployer = Layer.effect(
         if (isAllowed === null)
           return HttpServerResponse.text("The bucket didn't answer.", { status: 503 });
         if (!isAllowed) return HttpServerResponse.text("Not found", { status: 404 });
+        yield* Effect.provideContext(refuseAfterRestore, services);
         return yield* Effect.mapError(call, (error) =>
           HttpApiSchemaError.is(error) && error.kind === "Payload"
             ? new OrderRefused({ refused: describeIssue(error.cause.issue) })

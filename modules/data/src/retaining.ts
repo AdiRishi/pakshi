@@ -3,19 +3,20 @@ import type { Said } from "@repo/definition/texts";
 import { dayOf, firstDayKept } from "@repo/definition/values";
 import { momentOf } from "@repo/fields";
 import { call } from "@repo/module/contract";
-import { Call, Database, Jobs } from "@repo/module/runtime";
+import { Call, Database, isOneOf, Jobs, rowsOf, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { refusalOf, wasPaidFor } from "./refusals.ts";
+import { wasPaidFor } from "./refusals.ts";
 import { Collections } from "./schema/collections.ts";
 import type { Collection } from "./schema/layout.ts";
 import { identifier, literal } from "./schema/text.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { NeededUntil, stillGoing } from "./writing/after-deleting.ts";
 import type { Change } from "./writing/changes.ts";
-import { statementsFor } from "./writing/statements.ts";
+import { partsFor } from "./writing/parts-for.ts";
+import { carryOut } from "./writing/parts.ts";
 
 const atOnce = 100;
 /**
@@ -40,7 +41,10 @@ export const forgetJob = call("data.forget", {
 const paidFor = forStaff.said("paidFor");
 const Why = Schema.fromJsonString(SaidSchema);
 const writeWhy = Schema.encodeSync(Why);
-const readWhy = Schema.decodeUnknownOption(Why);
+const readKept = rowsOf(Schema.Struct({ collection: Schema.String, count: Schema.Int, why: Why }));
+const readOld = rowsOf(
+  Schema.Struct({ id: Schema.String, created_at: Schema.Int, needed_until: Schema.Int }),
+);
 
 /**
  * The moment before which a record is too old for this collection: the start of the first day that
@@ -61,8 +65,7 @@ export const forgetPastRetain = Effect.gen(function* () {
   const keeping = collections
     .filter(({ definition }) => definition.retain !== undefined)
     .map(({ name }) => name);
-  yield* sql`DELETE FROM pakshi_kept_longer WHERE collection NOT IN
-    (SELECT value FROM json_each(${JSON.stringify(keeping)}))`;
+  yield* sql`DELETE FROM pakshi_kept_longer WHERE NOT (${isOneOf(sql, "collection", keeping)})`;
   yield* Effect.forEach(keeping, (collection) =>
     send(forgetJob, { collection, after: null, stayed: 0, why: null }),
   );
@@ -75,7 +78,7 @@ export const forgetPastRetain = Effect.gen(function* () {
  * stayed, and why the first one did. While somebody pays for a record its time doesn't count.
  */
 export const forgetSome = Effect.fnUntraced(function* (input: typeof forgetJob.payloadSchema.Type) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const collections = yield* (yield* Collections).all;
   const collection = collections.get(input.collection);
   if (!collection) return;
@@ -100,12 +103,9 @@ export const forgetSome = Effect.fnUntraced(function* (input: typeof forgetJob.p
       forever: true,
       unlessNeededSince: since,
     };
-    return yield* batch(yield* statementsFor(collections, [change], now)).pipe(
+    return yield* transaction(Effect.flatMap(partsFor(collections, [change], now), carryOut)).pipe(
       Effect.as(null),
-      Effect.catchTag("RuleBroken", (broken) => {
-        const refusal = refusalOf(broken);
-        return refusal ? Effect.succeed(refusal) : Effect.die(broken);
-      }),
+      Effect.catchTag("Refusal", Effect.succeed),
     );
   });
 
@@ -117,11 +117,13 @@ export const forgetSome = Effect.fnUntraced(function* (input: typeof forgetJob.p
   };
   const neededUntil = (yield* NeededUntil)(literal(name), "e.id");
   for (let seen = 0; seen < inOneRun; seen += atOnce) {
-    const old = yield* sql.unsafe<{ id: string; created_at: number; needed_until: number }>(
-      `SELECT e.id, e.created_at, ${neededUntil} AS needed_until FROM ${identifier(table)} e
+    const old = yield* readOld(
+      sql.unsafe(
+        `SELECT e.id, e.created_at, ${neededUntil} AS needed_until FROM ${identifier(table)} e
         WHERE e.created_at < ?1 AND (e.created_at, e.id) > (?2, ?3)
         ORDER BY e.created_at, e.id LIMIT ${atOnce}`,
-      [since, madeAt, last],
+        [since, madeAt, last],
+      ),
     );
     for (const { needed_until } of old) if (needed_until === stillGoing) stay(paidFor);
     const ids = old.flatMap(({ id, needed_until }) => (needed_until < since ? [id] : []));
@@ -148,10 +150,6 @@ export const forgetSome = Effect.fnUntraced(function* (input: typeof forgetJob.p
 /** The collections that keep some records longer than they said, with how many and why. */
 export const keptLonger = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const rows = yield* sql<{ collection: string; count: number; why: string }>`
-    SELECT collection, count, why FROM pakshi_kept_longer ORDER BY collection`;
-  return rows.flatMap(({ collection, count, why }) => {
-    const read = readWhy(why);
-    return read._tag === "Some" ? [{ collection, count, why: read.value }] : [];
-  });
+  return yield* readKept(sql`SELECT collection, count, why FROM pakshi_kept_longer
+    ORDER BY collection`);
 });

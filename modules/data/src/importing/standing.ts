@@ -1,8 +1,19 @@
-import { Database, Refusal } from "@repo/module/runtime";
+import { Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { isContent, type Collection } from "../schema/layout.ts";
 import { identifier } from "../schema/text.ts";
+
+const readStanding = rowsOf(
+  Schema.Struct({
+    id: Schema.String,
+    source: Schema.String,
+    is_same: Schema.BooleanFromBit,
+    is_published: Schema.BooleanFromBit,
+    was_published: Schema.BooleanFromBit,
+  }),
+);
 
 /** SQL that says where an entry `i` that an import made stands now. */
 function standingOf({ table, definition }: Collection) {
@@ -38,25 +49,21 @@ export const listImported = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const { name, definition } = collection;
   const { isSame, isPublished, wasPublished } = standingOf(collection);
-  const rows = yield* sql.unsafe<{
-    readonly id: string;
-    readonly source: string;
-    readonly is_same: number;
-    readonly is_published: number;
-    readonly was_published: number;
-  }>(
-    `SELECT i.entry AS id, i.source, ${isSame} AS is_same,
+  const rows = yield* readStanding(
+    sql.unsafe(
+      `SELECT i.entry AS id, i.source, ${isSame} AS is_same,
       ${isPublished} AS is_published, ${wasPublished} AS was_published
     FROM (SELECT collection, entry, source, saved_at FROM pakshi_imported
       ${definition.made === "single" ? "UNION ALL SELECT collection, id, '', NULL FROM pakshi_entries WHERE collection = ?1 AND id NOT IN (SELECT entry FROM pakshi_imported WHERE collection = ?1)" : ""}) i
     WHERE i.collection = ?1 ${only ? "AND i.entry IN (SELECT value FROM json_each(?2))" : ""}`,
-    only ? [name, JSON.stringify(only)] : [name],
+      only ? [name, JSON.stringify(only)] : [name],
+    ),
   );
   return rows.map(({ id, source, is_same, is_published, was_published }) => ({
     id,
     source,
-    isPublished: is_published === 1,
-    isStaffs: is_same === 0 || (was_published === 1 && is_published === 0),
+    isPublished: is_published,
+    isStaffs: !is_same || (was_published && !is_published),
   }));
 });
 

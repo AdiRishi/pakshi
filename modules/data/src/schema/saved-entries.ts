@@ -1,7 +1,7 @@
 import type { FieldDefinition, SiteDefinition } from "@repo/definition";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import { adviceForMissing, isNothingInSql, keyOf, needsValue } from "@repo/fields";
-import { Database, Refusal, releasesThatWereLive } from "@repo/module/runtime";
+import { Database, Refusal, releasesThatWereLive, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -19,6 +19,9 @@ interface Obstacle {
 
 const encodeSite = Schema.encodeEffect(Schema.fromJsonString(SiteDefinitionSchema));
 
+const readNames = rowsOf(Schema.Struct({ name: Schema.String }));
+const readCount = rowsOf(Schema.Struct({ entries: Schema.Int }));
+
 /**
  * Refuses a definition that promises something about saved entries that isn't true. A collection
  * that a release had word for word while visitors saw it keeps its values: going back to it is how
@@ -28,13 +31,13 @@ export const refuseBrokenPromises = Effect.fnUntraced(function* (
   site: SiteDefinition,
   collections: SiteCollections,
 ) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const text = yield* Effect.orDie(encodeSite(site));
-  const known = yield* sql<{ name: string }>`
+  const known = yield* readNames(sql`
     SELECT mine.key AS name FROM json_each(${text}, '$.collections') mine WHERE EXISTS (
       SELECT 1 FROM ${sql.literal(releasesThatWereLive)} earlier,
         json_each(earlier.definition, '$.collections') theirs
-      WHERE theirs.key = mine.key AND theirs.value = mine.value)`;
+      WHERE theirs.key = mine.key AND theirs.value = mine.value)`);
   const settled = new Set(known.map(({ name }) => name));
   const obstacles = [...collections.values()].flatMap((collection) => [
     ...missingLanguage(collection, site),
@@ -42,14 +45,16 @@ export const refuseBrokenPromises = Effect.fnUntraced(function* (
       ? []
       : [...missingValues(collection), ...sharedValues(collection)]),
   ]);
-  const counts = yield* batch(
-    obstacles.map(({ count }) => sql.unsafe<{ entries: number }>(`SELECT ${count} AS entries`)),
+  const problems = yield* Effect.forEach(
+    obstacles,
+    Effect.fnUntraced(function* ({ count, explain }) {
+      const [counted] = yield* readCount(sql.unsafe(`SELECT ${count} AS entries`));
+      const entries = counted?.entries ?? 0;
+      return entries ? [explain(entries === 1 ? "1 entry" : `${entries} entries`)] : [];
+    }),
   );
-  const problems = obstacles.flatMap(({ explain }, index) => {
-    const entries = counts[index]?.[0]?.entries ?? 0;
-    return entries ? [explain(entries === 1 ? "1 entry" : `${entries} entries`)] : [];
-  });
-  if (problems.length) return yield* new Refusal({ code: "invalid", message: problems.join("\n") });
+  const message = problems.flat().join("\n");
+  if (message) return yield* new Refusal({ code: "invalid", message });
 });
 
 const savedIn = ({ table, definition }: Collection) =>

@@ -5,11 +5,15 @@ import { twoFactor } from "better-auth/plugins/two-factor";
 // The declaration of `openAuth` names types of zod.
 import type {} from "zod";
 
+import { isMadeFor, readMadeKeys } from "./made-keys.ts";
+
 export interface AuthOptions {
   readonly storage: SiteStorage;
   readonly secret: string;
   /** The Runtime's own address, as this request used it. */
   readonly origin: string;
+  /** The Worker in front has made them of the passwords in this request. */
+  readonly madeKeys: NonNullable<ReturnType<typeof readMadeKeys>>;
 }
 
 const day = 86_400;
@@ -35,7 +39,7 @@ export const cookieAttributes = (origin: string) =>
  * Its own routes aren't served. Only the calls of this module use it, so an update of the library
  * can't open a new way in.
  */
-export const openAuth = ({ storage, secret, origin }: AuthOptions) =>
+export const openAuth = ({ storage, secret, origin, madeKeys }: AuthOptions) =>
   betterAuth({
     database: forBetterAuth(storage),
     secret,
@@ -60,7 +64,16 @@ export const openAuth = ({ storage, secret, origin }: AuthOptions) =>
     account: { modelName: "staff_accounts" },
     verification: { modelName: "staff_verifications" },
     // Accounts are only made by accepting an invitation.
-    emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12 },
+    emailAndPassword: {
+      enabled: true,
+      disableSignUp: true,
+      minPasswordLength: 12,
+      password: {
+        // Better Auth only asks for one of these so that an unknown address takes as long.
+        hash: async () => "",
+        verify: async ({ hash }) => madeKeys.some(isMadeFor(hash)),
+      },
+    },
     plugins: [
       twoFactor({ twoFactorTable: "staff_authenticators" }),
       { id: "pakshi-staff", endpoints: { openSession } },

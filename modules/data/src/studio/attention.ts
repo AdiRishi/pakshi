@@ -1,23 +1,32 @@
 import { type Fields, labelOf, permissionOn, type Where } from "@repo/definition";
-import type { Said } from "@repo/definition/texts";
-import { Call, Database, type ExplainJob, type Noticed, type Waiting } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  type ExplainJob,
+  type Noticed,
+  rowsOf,
+  type Waiting,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import type { Statement } from "effect/sql/Statement";
 
 import { PublishProblem } from "../publishing/draft.ts";
 import { isAsked, Review } from "../publishing/review.ts";
 import { missingIn } from "../reading/singles.ts";
 import { keptLonger } from "../retaining.ts";
 import { Collections } from "../schema/collections.ts";
-import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { titlesOf } from "../titles/title.ts";
 import { isForContent, isForRecords } from "./find.ts";
 import { countWaiting } from "./records/count-waiting.ts";
 
 const most = 10;
+
+const readLanguage = rowsOf(Schema.Struct({ language: Schema.String }));
+const readArrived = rowsOf(Schema.Struct({ id: Schema.String, at: Schema.Int }));
 
 /** The records that the site says staff have to look at. */
 export const findWaiting = Effect.map(countWaiting(), (all) =>
@@ -42,7 +51,7 @@ function optionIn(fields: Fields, where: Where) {
 
 /** The singles that pages can't read yet, because nobody has published what they need. */
 const needed = Effect.gen(function* () {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const { languages } = (yield* Call).release.definition;
   const collections = yield* (yield* Collections).all;
   const singles = [...collections.values()].filter(
@@ -51,21 +60,15 @@ const needed = Effect.gen(function* () {
       collection.definition.made === "single" &&
       missingIn(collection, [], languages[0]),
   );
-  if (!singles.length) return [];
-  const found = yield* batch(
-    singles.map(({ name, table }) =>
-      sql.unsafe<{ language: string }>(`SELECT language FROM ${identifier(table)} WHERE id = ?`, [
-        name,
-      ]),
-    ),
-  ).pipe(Effect.catchTag("RuleBroken", Effect.die));
-  return singles.flatMap((collection, index): Noticed[] => {
-    const { name, definition } = collection;
-    const published = (found[index] ?? []).map(({ language }) => language);
-    const missing = languages.filter((language) => missingIn(collection, published, language));
-    if (!missing.length) return [];
-    return [
-      {
+  const all = yield* Effect.forEach(
+    singles,
+    Effect.fnUntraced(function* (collection) {
+      const { name, table, definition } = collection;
+      const rows = yield* readLanguage(sql`SELECT language FROM ${sql(table)} WHERE id = ${name}`);
+      const published = rows.map(({ language }) => language);
+      const missing = languages.filter((language) => missingIn(collection, published, language));
+      if (!missing.length) return [];
+      const one: Noticed = {
         needs: permissionOn(name, "publish"),
         section: "waiting",
         title: labelOf(name, definition),
@@ -76,31 +79,29 @@ const needed = Effect.gen(function* () {
         at: null,
         by: null,
         opens: { place: "entry", collection: name, id: name },
-      },
-    ];
-  });
+      };
+      return [one];
+    }),
+  );
+  return all.flat();
 });
 
 /** What visitors sent last, with the name of the form. */
 const arrived = Effect.gen(function* () {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const { languages } = (yield* Call).release.definition;
   const collections = yield* (yield* Collections).forStaff;
   const forms = [...collections.values()].filter(
     (collection) => isForRecords(collection) && collection.definition.made === "form",
   );
-  if (!forms.length) return [];
-  const found = yield* batch(
-    forms.map(({ table }) =>
-      sql.unsafe<{ id: string; created_at: number }>(
-        `SELECT id, created_at FROM ${identifier(table)}
-          WHERE deleted_at IS NULL AND held_until IS NULL ORDER BY created_at DESC LIMIT ${most}`,
-      ),
+  const found = yield* Effect.forEach(forms, ({ name, table, definition }) =>
+    Effect.map(
+      readArrived(sql`SELECT id, created_at AS at FROM ${sql(table)}
+        WHERE deleted_at IS NULL AND held_until IS NULL ORDER BY created_at DESC LIMIT ${most}`),
+      (rows) => rows.map((row) => ({ name, definition, ...row })),
     ),
-  ).pipe(Effect.catchTag("RuleBroken", Effect.die));
-  const newest = forms.flatMap(({ name, definition }, index) =>
-    (found[index] ?? []).map(({ id, created_at: at }) => ({ name, definition, id, at })),
   );
+  const newest = found.flat();
   const references = newest.map(({ name, id }) => ({ to: name, id }));
   const titles = yield* titlesOf(collections, references, languages[0]);
   return newest.map(({ name, definition, id, at }): Noticed => {
@@ -118,21 +119,23 @@ const arrived = Effect.gen(function* () {
   });
 });
 
-interface Changed {
-  readonly collection: string;
-  readonly id: string;
-  readonly publish_at: number | null;
-  readonly publish_languages: string | null;
-  readonly publish_problem: string | null;
-  readonly planned_by: string | null;
-  readonly review: string | null;
-  readonly updated_at: number;
-  readonly updated_by: string | null;
-}
+const Changed = Schema.Struct({
+  collection: Schema.String,
+  id: Schema.String,
+  publish_at: Schema.NullOr(Schema.Int),
+  publish_languages: Schema.NullOr(Schema.fromJsonString(Schema.Array(Schema.String))),
+  publish_problem: Schema.NullOr(PublishProblem),
+  planned_by: Schema.NullOr(Schema.String),
+  review: Schema.NullOr(Schema.fromJsonString(Review)),
+  updated_at: Schema.Int,
+  updated_by: Schema.NullOr(Schema.String),
+});
+type Changed = typeof Changed.Type;
+const readChanged = rowsOf(Changed);
 
 /** What waits for a review, what goes live next, what couldn't, and what colleagues worked on. */
 const entries = Effect.gen(function* () {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const { staff, release } = yield* Call;
   const { languages } = release.definition;
   const collections = yield* (yield* Collections).forStaff;
@@ -144,19 +147,17 @@ const entries = Effect.gen(function* () {
   );
   // The plus keeps SQLite from reading a whole collection. It then follows the index of the order.
   const theirs = sql`deleted_at IS NULL AND +collection IN (SELECT value FROM json_each(${known}))`;
-  const [reviews, stopped, planned, changed] = yield* batch([
-    // What came back is for whoever asked.
-    sql<Changed>`SELECT ${columns} FROM pakshi_entries
-      WHERE review IS NOT NULL AND ${theirs}
-        AND (${sql.literal(isAsked)} OR review ->> 'to' = ${staff?.id ?? null})
-      ORDER BY updated_at DESC LIMIT ${most}`,
-    sql<Changed>`SELECT ${columns} FROM pakshi_entries
-      WHERE publish_problem IS NOT NULL AND ${theirs} ORDER BY updated_at DESC LIMIT ${most}`,
-    sql<Changed>`SELECT ${columns} FROM pakshi_entries
-      WHERE publish_at IS NOT NULL AND ${theirs} ORDER BY publish_at LIMIT ${most}`,
-    sql<Changed>`SELECT ${columns} FROM pakshi_entries
-      WHERE ${theirs} ORDER BY updated_at DESC LIMIT ${most}`,
-  ]).pipe(Effect.catchTag("RuleBroken", Effect.die));
+  const read = (rest: Statement<object>) =>
+    readChanged(sql`SELECT ${columns} FROM pakshi_entries WHERE ${theirs} AND ${rest}`);
+  // What came back is for whoever asked.
+  const reviews = yield* read(sql`review IS NOT NULL
+    AND (${sql.literal(isAsked)} OR review ->> 'to' = ${staff?.id ?? null})
+    ORDER BY updated_at DESC LIMIT ${most}`);
+  const stopped = yield* read(
+    sql`publish_problem IS NOT NULL ORDER BY updated_at DESC LIMIT ${most}`,
+  );
+  const planned = yield* read(sql`publish_at IS NOT NULL ORDER BY publish_at LIMIT ${most}`);
+  const changed = yield* read(sql`1 ORDER BY updated_at DESC LIMIT ${most}`);
 
   const references = [...reviews, ...stopped, ...planned, ...changed].map(({ collection, id }) => ({
     to: collection,
@@ -177,7 +178,7 @@ const entries = Effect.gen(function* () {
   };
   return [
     ...reviews.flatMap((entry): Noticed[] => {
-      const review = Option.getOrUndefined(readReview(entry.review));
+      const { review } = entry;
       if (!review) return [];
       const { kind, at, by } = review;
       const isAsking = kind === "asked";
@@ -209,7 +210,7 @@ const entries = Effect.gen(function* () {
       ...about(entry),
       needs: permissionOn(entry.collection, "publish"),
       section: "problem",
-      detail: whyStopped(entry),
+      detail: forStaff.said("publish.stopped", { why: entry.publish_problem ?? "" }),
       at: entry.updated_at,
       by: null,
     })),
@@ -218,7 +219,7 @@ const entries = Effect.gen(function* () {
       section: "next",
       ...(languages.length > 1 && {
         detail: forStaff.said("publish.languages", {
-          languages: { languages: languagesIn(entry) },
+          languages: { languages: entry.publish_languages ?? [] },
         }),
       }),
       at: entry.publish_at,
@@ -232,19 +233,6 @@ const entries = Effect.gen(function* () {
     })),
   ];
 });
-
-const readLanguages = Schema.decodeUnknownOption(
-  Schema.fromJsonString(Schema.Array(Schema.String)),
-);
-const languagesIn = ({ publish_languages }: Changed) =>
-  Option.getOrElse(readLanguages(publish_languages), () => []);
-
-const readReview = Schema.decodeUnknownOption(Schema.fromJsonString(Review));
-const readProblem = Schema.decodeUnknownOption(PublishProblem);
-const whyStopped = ({ publish_problem }: Changed) =>
-  forStaff.said("publish.stopped", {
-    why: Option.getOrElse(readProblem(publish_problem), (): Said => ""),
-  });
 
 /** The collections that still have records which they promised to forget by now. */
 const overdue = Effect.gen(function* () {
