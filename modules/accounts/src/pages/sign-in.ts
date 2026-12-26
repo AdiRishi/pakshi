@@ -118,7 +118,11 @@ export const tooOften = (
   minutes: number,
 ) => {
   const say = forVisitors.in(language);
-  return `${say(what)} ${minutes > 60 ? say("tomorrow") : say("wait", { count: minutes })}`;
+  const wait =
+    minutes > 60
+      ? say("waitHours", { count: Math.ceil(minutes / 60) })
+      : say("wait", { count: minutes });
+  return `${say(what)} ${wait}`;
 };
 
 /** Sends a code to an address and asks for it. */

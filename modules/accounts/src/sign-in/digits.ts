@@ -1,7 +1,7 @@
 import { plainDigits } from "@repo/definition/values";
 
 export const codeDigits = 8;
-/** How long a code works at least. */
+/** How long a code works, unless there is a newer one before that. */
 export const codeMinutes = 10;
 
 /** Somebody may type it with the digits of their own script. */

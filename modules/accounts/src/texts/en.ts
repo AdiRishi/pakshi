@@ -19,7 +19,10 @@ export const en = {
     one: "Wait {count} minute and try again.",
     other: "Wait {count} minutes and try again.",
   },
-  tomorrow: "Try again tomorrow.",
+  waitHours: {
+    one: "Wait {count} hour and try again.",
+    other: "Wait {count} hours and try again.",
+  },
   notInvited:
     "{email} has no account here. Only people who were invited can sign in, with the address that the invitation was for.",
   codeTitle: "Enter your code",

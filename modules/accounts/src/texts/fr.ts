@@ -25,7 +25,10 @@ export const fr = translation<typeof en>()({
     one: "Attendez {count} minute et réessayez.",
     other: "Attendez {count} minutes et réessayez.",
   },
-  tomorrow: "Réessayez demain.",
+  waitHours: {
+    one: "Attendez {count} heure et réessayez.",
+    other: "Attendez {count} heures et réessayez.",
+  },
   notInvited:
     "{email} n'a pas de compte ici. La connexion est réservée aux personnes invitées, avec l'adresse de l'invitation.",
   codeTitle: "Entrez votre code",

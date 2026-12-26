@@ -1,8 +1,8 @@
-const inName = "[a-z0-9!#$%&'*+/=?^_`{|}~-]+";
-const inDomain = "(?!-)[a-z0-9-]+(?<!-)";
+const inName = "[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+";
+const inDomain = "(?!-)[A-Za-z0-9-]+(?<!-)";
 const emailAddress = new RegExp(
-  String.raw`^${inName}(?:\.${inName})*@(?:${inDomain}\.)+(?:[a-z]{2,}|xn--[a-z0-9-]+(?<!-))$`,
-  "iu",
+  String.raw`^${inName}(?:\.${inName})*@(?:${inDomain}\.)+(?:[A-Za-z]{2,}|[Xx][Nn]--[A-Za-z0-9-]+(?<!-))$`,
+  "u",
 );
 
 /**

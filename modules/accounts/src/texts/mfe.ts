@@ -23,7 +23,10 @@ export const mfe = translation<typeof en>()({
     one: "Atann {count} minit ek sey ankor.",
     other: "Atann {count} minit ek sey ankor.",
   },
-  tomorrow: "Sey ankor demin.",
+  waitHours: {
+    one: "Atann {count} er-tan ek sey ankor.",
+    other: "Atann {count} er-tan ek sey ankor.",
+  },
   notInvited:
     "{email} pena kont isi. Zis dimounn ki finn invite kapav konekte, avek ladres kot invitasion-la finn ale.",
   codeTitle: "Met ou kod",

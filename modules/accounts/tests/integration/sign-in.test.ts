@@ -46,10 +46,10 @@ it("signs somebody in with a code, and brings them and their cart back", async (
   await signIn(site, other, "tom&asha@home.xn--p1ai");
   expect(visitorOf(other).session).not.toBeNull();
   const third = site.browser();
-  const refused = await third.submit(await third.open(signInPage), signInPage, {
-    email: "josé@home.example",
-  });
-  expect(refused.html).toContain("Write an email address");
+  for (const email of ["josé@home.example", "aſha@home.example"]) {
+    const refused = await third.submit(await third.open(signInPage), signInPage, { email });
+    expect(refused.html).toContain("Write an email address");
+  }
 
   const page = await browser.open("/pakshi/account");
   expect(page.html).toContain("Tom &amp; &lt;Asha&gt;");
@@ -197,7 +197,7 @@ it("lets the owner in after a stranger has guessed all day from one place", asyn
     said.push(await guess());
   }
   expect(said[0]).toContain("Wait 15 minutes");
-  expect(said.at(-1)).toContain("Try again tomorrow.");
+  expect(said.at(-1)).toContain("Wait 23 hours");
 
   const owner = site.browser();
   await signIn(site, owner, asha);
