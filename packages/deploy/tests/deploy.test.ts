@@ -29,6 +29,15 @@ it("puts a site online, and says before what it will do", async () => {
   expect(await shop.deploy(buildOf("one"))).toMatchObject({ release: 1, changed: false });
 });
 
+it("deploys a new CLI version even when it contains the same Runtime code", async () => {
+  const first = openShop();
+  await first.deploy(buildOf("one"));
+  const next = openShop(first.account, "shop", "1.0.1");
+  await next.deploy(buildOf("two"));
+  expect(await next.page()).toEqual(online("two", 2));
+  expect(next.liveRuntime()).toMatch(/^1\.0\.1-/u);
+});
+
 it("says before a deployment which saved values it leaves behind", async () => {
   const shop = openShop();
   const courses = { made: "content", fields: { title: { kind: "text" } } } as const;

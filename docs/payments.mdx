@@ -66,6 +66,8 @@ site.action("bookings", "refund", {
 });
 ```
 
+For physical goods use [the shop](./shop.mdx). Its checkout reserves stock and adds delivery.
+
 Give `book` to `<ActionForm action={book} values={{ courseId }}>` with a submit button. Return the payment from the action so the browser goes to pay. The visitor supplies an ID. Pakshi reads the published price and keeps it through checkout. With several price fields add `field: "fee"` inside `price`. For a single use `price: { fees: true }`. Show `course.fee.text`. For a fixed amount import `money` and use `amount: money(96, "GBP")` for £96. Never trust an amount sent by the browser.
 
 - `creates` checks capacity and uniqueness together. It holds the place for about half an hour. The record appears when payment succeeds. Use `opens: { courses: course.id }` for [private material](./access.mdx). Both an owned record and access require sign-in.

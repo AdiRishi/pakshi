@@ -15,7 +15,7 @@ import { carryOut, type Part } from "./parts.ts";
 import { readNew } from "./read-values.ts";
 
 const save = Effect.fnUntraced(function* (changes: readonly Change[], more: readonly Part[] = []) {
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const parts = yield* partsFor(collections, changes, yield* Clock.currentTimeMillis);
   yield* carryOut([...parts, ...more]);
 });

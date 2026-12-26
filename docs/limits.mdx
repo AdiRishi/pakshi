@@ -5,7 +5,7 @@ description: "Check the owner's brief against these limits before you plan the s
 
 | If the owner asks for this                                  | Offer this instead                                                                                                                                                                                                                                                                           |
 | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sign in by phone, password or text message                  | Use [email codes or Google](./accounts.mdx). Add a passkey after sign-in. For someone without email, [take the booking by phone](./phone-bookings.mdx). A separate login won't identify the owner of a Pakshi record.                                                                        |
+| Sign in by phone, password or text message                  | Use [email codes or Google](./accounts.mdx). Add a passkey after sign-in. For someone without email, [take the booking by phone](./phone-bookings.mdx). For an existing app, [connect its own login](./app-users.mdx).                                                                       |
 | One login for a household                                   | Give each person an account with [one family membership](./families.mdx).                                                                                                                                                                                                                    |
 | Studio in a language other than English or French           | Translate the labels and help. For staff who can't read the menus, [build a page in their language](./staff-language.mdx).                                                                                                                                                                   |
 | A helper who can see only one team's rows in Studio         | Studio permissions cover whole collections. Give helpers visitor accounts and [check their assignment on each request](./roles.mdx).                                                                                                                                                         |
@@ -17,3 +17,41 @@ description: "Check the owner's brief against these limits before you plan the s
 | Proof that every payment provider works with a live account | Stripe has had tests with test cards. Ask the owner to [verify the connection](./payments.mdx) before launch. Razorpay and mIPS still need tests with real accounts.                                                                                                                         |
 | A count of distinct people                                  | Show [visits and page views](./visits.mdx). Pakshi doesn't identify returning readers.                                                                                                                                                                                                       |
 | Hosting on another platform                                 | Check whether the owner can [launch on Cloudflare](./deploy.mdx) under their own domain.                                                                                                                                                                                                     |
+
+## An existing app
+
+| If the owner asks for this                        | Offer this instead                                                                                                          |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Run Pakshi inside a Pages site or on another host | Move the app to [Cloudflare Workers](./existing-app.mdx), or keep it where it is and build [a separate site](./agents.mdx). |
+| Add Pakshi to a Worker class                      | Export [an object with handlers](./worker.mdx). Keep named exports for Durable Objects.                                     |
+| Use the app's login for Studio                    | Connect [visitor sessions](./app-users.mdx) and give staff separate [Studio access](./roles.mdx).                           |
+
+## A shop
+
+| If the owner asks for this                             | Offer this instead                                                                                                                                                |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Buyer requests for returns and exchanges               | Take requests through [a form](./forms.mdx). Staff check the order, record what came back and issue a refund in Studio. Place a separate order for a replacement. |
+| Tax invoices and credit notes for shop orders          | Give buyers [the order and receipt](./checkout.mdx). Use the order export and the business's accounting system for invoices, credit notes and tax reports.        |
+| Scheduled promotions, bundles or wholesale price lists | Use [discount codes](./cart.mdx) or have staff [edit prices](./shop.mdx) when the sale begins and ends.                                                           |
+| Gift cards with a balance                              | Use a gift card service for stored value. For a one-time offer, use a [discount code](./cart.mdx) with a single use.                                              |
+| One shop with several currencies or markets            | Agree on [one currency](./shop.mdx) and set regional delivery rates. For separate catalogues and currencies, run separate shops.                                  |
+| Orders entered by staff                                | Have staff send the [product link](./shop.mdx) for the buyer to order. For a phone sale taken elsewhere, [record the stock change](./orders.mdx).                 |
+| Stock at several locations                             | Keep locations in the warehouse system. Give the website [one count](./products.mdx) for the units it can sell.                                                   |
+| Live courier rates at checkout                         | Set [delivery rates](./checkout.mdx) by zone, value or weight. Compare [courier offers](./orders.mdx) when packing.                                               |
+| Upload and download the product sheet in Studio        | Keep the original sheet and [import it by command](./products.mdx). Staff can paste a column of prices in Studio.                                                 |
+
+## Backups and moves
+
+| If the owner asks for this                               | Offer this instead                                                                                                                                              |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Recover one deleted entry without touching other records | [Restore a private copy into a new site](./move.mdx) with the owner's approval and recreate the entry after checking erasures. A rewind affects the whole site. |
+| Recover an entire site after losing its bucket           | Keep [a downloaded backup](./backups.mdx), the source and the secret values separately. The nightly copies use that bucket.                                     |
+| Transfer between different accounts or installations     | [Restore in the destination](./move.mdx). A team transfer works within one installation.                                                                        |
+
+## Hosting an organization
+
+| If the owner asks for this                           | Offer this instead                                                                                                   |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| Install Pakshi Cloud without Workers for Platforms   | [Deploy one site](./deploy.mdx) in the owner's account, or use [an existing installation](./teams.mdx).              |
+| Connect customer domains to a subdomain installation | Use project addresses there, or [install on a dedicated zone](./host.mdx).                                           |
+| Let editors deploy without access to site data       | Give them [Studio roles](./roles.mdx) and reserve [deployment access](./teams.mdx) for people trusted with the data. |

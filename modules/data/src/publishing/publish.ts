@@ -221,7 +221,7 @@ const publishValues = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const run = yield* toPart;
   const isUnchanged = yield* unchanged;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const now = yield* Clock.currentTimeMillis;
   const { name } = collection;
   const ids = JSON.stringify(ready.map(({ id }) => id));

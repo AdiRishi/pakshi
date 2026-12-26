@@ -1,4 +1,4 @@
-import { dayOf } from "@repo/definition/values";
+import { day, dayOf } from "@repo/definition/values";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -25,8 +25,6 @@ import {
 import { address, answer, secret } from "./api.ts";
 import * as Bank from "./bank.ts";
 
-const day = 86_400_000;
-const lateMillis = 86_400_000;
 const Refusal = Schema.fromJsonString(Schema.Struct({ message: Schema.String }));
 const reasonIn = (text: string) =>
   Option.getOrNull(Option.map(Schema.decodeOption(Refusal)(text), ({ message }) => message));
@@ -155,7 +153,7 @@ export function pretendProvider({
       if (!standing)
         return { state: "failed", reason: { because: "nobody_paid", said: null } } as const;
       if (standing.state !== "open" || closes) return standing;
-      const lateUntil = new Date(checkout.expiresAt.getTime() + lateMillis);
+      const lateUntil = new Date(checkout.expiresAt.getTime() + day);
       return { state: "abandoned", lateUntil } as const;
     }),
     charge: Effect.fn("Pretend.charge")(function* ({ id, amount, method }) {

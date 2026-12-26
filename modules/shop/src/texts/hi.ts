@@ -18,6 +18,7 @@ export const hi = translation<typeof en>()({
   order: "ऑर्डर {number}",
   withCode: "{thing} ({code} के साथ)",
   discount: "छूट {code}",
+  rounding: "पूर्णांकन",
   forDelivery: "डिलीवरी",
   total: "कुल रक़म",
   email: "ईमेल पता",

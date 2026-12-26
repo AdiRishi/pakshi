@@ -16,7 +16,7 @@ type FinderServices =
 export const findCollections = Effect.gen(function* () {
   const { staff, release } = yield* Call;
   const { languages } = release.definition;
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const seesPeople = mayDo(staff, "people.read");
   const finderOf = (collection: Collection): Finder<FinderServices> => {
     const { name, definition } = collection;

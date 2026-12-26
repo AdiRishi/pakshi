@@ -1,3 +1,4 @@
+import * as Schema from "effect/Schema";
 import { expect, it } from "vitest";
 
 import { openFolder } from "./run-command.ts";
@@ -37,4 +38,27 @@ it("refuses to bind a site on Pakshi Cloud to another Worker, before it builds a
     code: 1,
     stderr: expect.stringContaining("can't be bound to other Workers"),
   });
+});
+
+it("asks where to sign in before it shares the name of this computer", async () => {
+  const { pakshi } = await openFolder();
+  const { code, stdout, stderr } = await pakshi("login");
+  expect({ code, stdout }).toEqual({ code: 1, stdout: "" });
+  expect(stderr).toContain("PAKSHI_CLOUD");
+});
+
+it("asks for a scoped account token before hosting outside a project", async () => {
+  const { pakshi } = await openFolder();
+  const { code, stderr } = await pakshi("host", "--name", "club");
+  expect(code).toBe(1);
+  expect(stderr).toContain("CLOUDFLARE_API_TOKEN");
+  const link = new URL(stderr.match(/https:\/\/dash\.cloudflare\.com\/\?\S+/u)?.[0] ?? "");
+  expect(link.searchParams.get("name")).toBe("club");
+  expect(link.searchParams.get("to")).toBe("/:account/api-tokens");
+  const permissions = Schema.decodeSync(Schema.fromJsonString(Schema.Json))(
+    link.searchParams.get("permissionGroupKeys") ?? "[]",
+  );
+  expect(permissions).toContainEqual({ key: "workers_scripts", type: "edit" });
+  expect(permissions).toContainEqual({ key: "workers_observability", type: "read" });
+  expect(permissions).not.toContainEqual(expect.objectContaining({ key: "api_tokens" }));
 });

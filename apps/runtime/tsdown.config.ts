@@ -1,23 +1,28 @@
 import { defineConfig } from "tsdown";
 
-/**
- * One file that is the whole Runtime. `@pakshi/cli` ships it, and every site runs the same one. Only the
- * modules that a site added are in a file of their own, beside it.
- */
-export default defineConfig({
-  entry: { worker: "src/worker.ts" },
-  platform: "neutral",
-  target: "esnext",
-  fixedExtension: false,
-  clean: true,
-  dts: false,
-  minify: true,
-  // Libraries keep versions of their own for Workers, such as one that hashes passwords natively. The
-  // older ones name their file without conditions, and a neutral platform looks for none by itself.
-  inputOptions: {
-    resolve: { conditionNames: ["workerd", "import", "default"], mainFields: ["module", "main"] },
-  },
-  copy: "src/added-modules.js",
-  outputOptions: { codeSplitting: false },
-  deps: { alwaysBundle: [/./u], neverBundle: [/^cloudflare:/u, /^node:/u, "./added-modules.js"] },
-});
+/** The local Worker can simulate payments and email. A deployment only gets the online Worker. */
+export default defineConfig(
+  ["worker", "local-worker"].map((name) => ({
+    entry: { [name]: "src/worker.ts" },
+    define: { LOCAL_BUILD: String(name === "local-worker") },
+    treeshake: {
+      moduleSideEffects: [
+        { test: /\/(?:routes\/simulation|simulation\/index)\.ts$/u, sideEffects: false },
+      ],
+    },
+    platform: "neutral",
+    target: "esnext",
+    fixedExtension: false,
+    clean: false,
+    dts: false,
+    minify: true,
+    // Libraries keep versions of their own for Workers, such as one that hashes passwords natively. The
+    // older ones name their file without conditions, and a neutral platform looks for none by itself.
+    inputOptions: {
+      resolve: { conditionNames: ["workerd", "import", "default"], mainFields: ["module", "main"] },
+    },
+    ...(name === "worker" && { copy: "src/added-modules.js" }),
+    outputOptions: { codeSplitting: false },
+    deps: { alwaysBundle: [/./u], neverBundle: [/^cloudflare:/u, /^node:/u, "./added-modules.js"] },
+  })),
+);

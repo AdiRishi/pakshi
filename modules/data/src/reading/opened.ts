@@ -74,7 +74,7 @@ export const opensFile = Effect.fnUntraced(function* ({
   const accountId = yield* (yield* CurrentAccount).id;
   if (accountId === null) return false;
   const { sql } = yield* Database;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   for (const [name, some] of Map.groupBy(owners, (owner) => owner.collection)) {
     const collection = collections.get(name);
     if (!collection) continue;

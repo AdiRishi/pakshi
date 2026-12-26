@@ -15,11 +15,15 @@ export const soldOut = new Refusal({
 /** The rule that stops a batch when something changed after it was read. */
 export const changed = "shop.changed";
 
+const generated = new Set(["shop_orders.id", "shop_orders.secret", "shop_orders.link"]);
+
 /** Works something out and saves it again if somebody was faster. */
 export const again = <A, E, R>(work: Effect.Effect<A, E, R>) =>
   Effect.retry(work, {
     times: 8,
     while: (error) =>
       Schema.is(RuleBroken)(error) &&
-      (error.rule === changed || error.kind === "unique" || refusalOf(error)?.code === "full"),
+      (error.rule === changed ||
+        (error.kind === "unique" && generated.has(error.rule)) ||
+        refusalOf(error)?.code === "full"),
   });

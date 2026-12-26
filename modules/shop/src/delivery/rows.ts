@@ -1,6 +1,7 @@
 import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
 
 import { pricedBy, Step } from "../rules/delivery-price.ts";
 
@@ -15,9 +16,7 @@ const ZoneRow = Schema.Struct({
   postcodes: Names,
 });
 const readZones = rowsOf(ZoneRow);
-
-const Steps = Schema.fromJsonString(Schema.Array(Step));
-export const writeSteps = Schema.encodeSync(Steps);
+export const writeZone = Schema.encodeSync(ZoneRow.mapFields(Struct.omit(["id"])));
 
 const DeliveryRow = Schema.Struct({
   id: Schema.String,
@@ -28,13 +27,14 @@ const DeliveryRow = Schema.Struct({
   collects: Schema.BooleanFromBit,
   currency: Schema.String,
   priced_by: Schema.Literals(pricedBy),
-  steps: Steps,
+  steps: Schema.fromJsonString(Schema.Array(Step)),
   grams_without: Schema.Int,
   free_from: Schema.NullOr(Schema.Int),
   not_for: Names,
 });
 export type DeliveryRow = typeof DeliveryRow.Type;
 const readDeliveries = rowsOf(DeliveryRow);
+export const writeDelivery = Schema.encodeSync(DeliveryRow.mapFields(Struct.omit(["id"])));
 
 /** The places that staff named, by their names. */
 export const listZones = Effect.gen(function* () {

@@ -1,6 +1,7 @@
 {
   "extends": "@repo/typescript-config/tests.json",
   "compilerOptions": {
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
     "types": ["node", "@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"]
   },
   "include": ["**/*.ts", "../vitest.config.ts"]

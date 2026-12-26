@@ -41,7 +41,7 @@ export const findPages = Effect.fn("pages.find")(function* ({
   page = 0,
 }: StaffInput<"pages.find">) {
   const { theirs } = yield* contentFor("read");
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const words = (search ?? "").split(/\s+/u).filter(Boolean);
   const has = (text: string, word: string) => foldText(text).includes(foldText(word));
   const wanted = theirs.flatMap((name) => {
@@ -101,7 +101,7 @@ const findIn = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Database;
   const { languages } = (yield* Call).release.definition;
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const read = titleReader(collections, collection, yield* readersClock);
   const inEach = yield* Effect.forEach(languages, (language) => {
     const drafts = draftsOf(collection, language);

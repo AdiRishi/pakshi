@@ -21,13 +21,12 @@ import {
   type StoredValue,
   textOf,
 } from "@repo/fields";
-import { Call, Database, Refusal, rowsOf } from "@repo/module/runtime";
+import { Call, Database, isOneOf, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { fieldsOf, type Collection } from "../schema/layout.ts";
-import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import type { WordsElsewhere } from "./changed.ts";
 import type { Draft, EntryName } from "./draft.ts";
@@ -168,14 +167,10 @@ export const changesElsewhere = Effect.fnUntraced(function* (
   if (!parted.length || !inOther) return [];
   const { sql } = yield* Database;
   const { languages } = (yield* Call).release.definition;
-  const rows = yield* readPages(
-    sql.unsafe(
-      `SELECT language, more FROM ${identifier(collection.table)}
-      WHERE id = ? AND language IN (SELECT value FROM json_each(?))`,
-      // A language that the site has dropped stays as it was. Nobody can write in it any more.
-      [id, JSON.stringify(languages.filter((language) => !values.has(language)))],
-    ),
-  );
+  // A language that the site has dropped stays as it was. Nobody can write in it any more.
+  const others = languages.filter((language) => !values.has(language));
+  const rows = yield* readPages(sql`SELECT language, more FROM ${sql(collection.table)}
+    WHERE id = ${id} AND ${isOneOf(sql, "language", others)}`);
   return yield* Effect.forEach(
     rows,
     Effect.fnUntraced(function* ({ language, more: live }) {
@@ -298,13 +293,8 @@ export const leftOutNow = Effect.fnUntraced(function* (
   const { sql } = yield* Database;
   const parted = partedIn(collection);
   if (!parted.length) return new Map<string, ReadonlySet<string>>();
-  const rows = yield* readPages(
-    sql.unsafe(
-      `SELECT language, more FROM ${identifier(collection.table)}
-      WHERE id = ? AND language IN (SELECT value FROM json_each(?))`,
-      [id, JSON.stringify(languages)],
-    ),
-  );
+  const rows = yield* readPages(sql`SELECT language, more FROM ${sql(collection.table)}
+    WHERE id = ${id} AND ${isOneOf(sql, "language", languages)}`);
   const idsIn = (values: Stored) =>
     parted.flatMap(([name, field]) => idsWithin(field, values[keyOf(name, field)], keyOf));
   const all = idsIn(shared);

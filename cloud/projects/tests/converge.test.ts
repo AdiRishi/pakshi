@@ -97,7 +97,7 @@ it("lets somebody else give orders to the live Runtime", async () => {
   expect(await open("backup")).toMatchObject({ status: "refused" });
   await walks.deploy(buildOf("one"));
   const { url, headers } = foundBy(await open("backup"));
-  expect(url).toBe("https://walks.studio.example");
+  expect(url).toBe("https://walks--studio.sites.example");
   expect((await walks.askRuntime("/deploy/backup", { headers })).status).toBe(200);
   expect((await walks.askRuntime("/deploy/backup")).status).toBe(404);
 });

@@ -50,15 +50,15 @@ export const moneyAbout = Effect.fnUntraced(function* ({ about }: InputOf<typeof
   const running = yield* subscriptions.find(
     sql`${found.memberships} AND state IN ('active', 'waiting')`,
   );
-  const { items, nextCursor } = yield* payments.page(
+  const latest = yield* payments.latest(
     sql`${found.payments} AND state IN ('processing', 'paid')`,
-    most,
+    most + 1,
   );
   return {
     paid: paid.map(({ currency, minorUnits }) => wireMoney(minorUnits, currency)),
     open: yield* paymentLines(open),
     memberships: running.map(membershipLine),
-    payments: yield* paymentLines(items),
-    hasMore: nextCursor !== null,
+    payments: yield* paymentLines(latest.slice(0, most)),
+    hasMore: latest.length > most,
   };
 });

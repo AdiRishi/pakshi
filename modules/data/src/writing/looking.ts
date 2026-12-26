@@ -33,7 +33,7 @@ export const find = Effect.fnUntraced(function* ({ collection: name, id }: Recor
 /** Follows `whenDeleted: "delete"` as whatever deletes them will. */
 export const goingWith = Effect.fnUntraced(function* (records: readonly RecordName[]) {
   const { sql } = yield* Database;
-  const pointers = pointersOf(yield* (yield* Collections).all).filter(
+  const pointers = pointersOf(yield* Collections.all).filter(
     ({ whenDeleted }) => whenDeleted === "delete",
   );
   const known = new Map(records.map((record) => [`${record.collection} ${record.id}`, record]));
@@ -59,7 +59,7 @@ export const goingWith = Effect.fnUntraced(function* (records: readonly RecordNa
 /** A collection that the site no longer has is left out. */
 export const describe = Effect.fnUntraced(function* (records: readonly RecordName[]) {
   const { sql } = yield* Database;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const names = [...new Set(records.map(({ collection }) => collection))];
   const all = yield* Effect.forEach(names, (name) => {
     const collection = collections.get(name);

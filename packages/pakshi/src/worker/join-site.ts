@@ -2,7 +2,6 @@ import type { SiteLook } from "@repo/definition";
 import {
   isTruePath,
   localProofHeader,
-  requestHeaderName,
   studioOriginPath,
   type SiteCaller,
 } from "@repo/definition/hosting";
@@ -61,9 +60,11 @@ interface Opened {
   readonly studio: string | null;
 }
 
+const isForRuntime = (path: string) => path === "/pakshi/handle" || path === "/pakshi/definition";
+
 /** What the site's Worker does for Pakshi, whoever answers for the pages. */
 export function joinSite({ site, texts, look, serverFunctions, studio }: SiteParts) {
-  const { definition, registry, sitemap } = partsOfSite(site, texts, look, studio);
+  const { definition, registry, sitemap, beforeRequest } = partsOfSite(site, texts, look, studio);
   const release = introduce(definition);
   const own = { extension: null, signInPath: signInPath(definition) };
   const ask = callerOf({ ...own, actor: "visitor" });
@@ -80,10 +81,7 @@ export function joinSite({ site, texts, look, serverFunctions, studio }: SitePar
     contextOf({
       work,
       site: { ask, definition },
-      askRuntime: (call) => {
-        call.headers.set(requestHeaderName, work.request);
-        return release.ask(env, call, work, { isOwn: true, readUser });
-      },
+      askRuntime: (call) => release.ask(env, call, work, readUser),
       findSecret: (name) => findText(env, name),
       workflows: env.WORKFLOWS,
       onlyLooks: env.PREVIEW !== undefined,
@@ -147,6 +145,11 @@ export function joinSite({ site, texts, look, serverFunctions, studio }: SitePar
   return {
     definition,
     sitemap,
+    /** The Runtime authenticates its binding separately, including on a developer's computer. */
+    beforeRequest(request: Request, pathname: string) {
+      if (isForRuntime(pathname)) return;
+      return beforeRequest?.(request);
+    },
     ask,
     openWithoutAsking,
     contextIn,
@@ -171,8 +174,7 @@ export function joinSite({ site, texts, look, serverFunctions, studio }: SitePar
         return runIn(contextFor(request, env, work), () =>
           receive(registry.webhooks, webhook, request, { scope: business, work }),
         );
-      if (pathname !== "/pakshi/handle" && pathname !== "/pakshi/definition")
-        return release.ask(env, new Request(request), work, { readUser });
+      if (!isForRuntime(pathname)) return release.ask(env, new Request(request), work, readUser);
       const isTrue = await isFromRuntime(request, env, work, caller);
       if (!isTrue)
         return new Response("Not found", {
@@ -243,7 +245,9 @@ async function isFromRuntime(
 }
 
 async function studioOrigin({ askRuntime }: Context) {
-  const response = await askRuntime(new Request(new URL(studioOriginPath, "https://runtime")));
+  const response = await askRuntime(
+    () => new Request(new URL(studioOriginPath, "https://runtime")),
+  );
   return response.ok ? (URL.parse(await response.text())?.origin ?? null) : null;
 }
 

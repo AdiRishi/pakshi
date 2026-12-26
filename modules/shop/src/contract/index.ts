@@ -293,7 +293,14 @@ const OpenedCheckout = Schema.Struct({
       total: WireMoney,
       /** Send back that of the delivery whose total the buyer has read. */
       seen: Schema.String,
-      cash: Schema.NullOr(Schema.Struct({ fee: WireMoney, total: WireMoney, seen: Schema.String })),
+      cash: Schema.NullOr(
+        Schema.Struct({
+          fee: WireMoney,
+          rounding: WireMoney,
+          total: WireMoney,
+          seen: Schema.String,
+        }),
+      ),
     }),
   ),
   /** The one that is chosen. `null` if there is none. */

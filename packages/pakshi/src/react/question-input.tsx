@@ -1,3 +1,5 @@
+import { isOptional } from "@repo/definition";
+
 import type { Question } from "./questions.ts";
 
 /** One question from staff. Its name in what is sent is `answers.<id>`. */
@@ -32,7 +34,7 @@ interface QuestionProps {
 
 function Control({ id, field }: Question) {
   const name = `answers.${id}`;
-  const required = !("optional" in field && field.optional);
+  const required = !isOptional(field);
   switch (field.kind) {
     case "text":
       return field.multiline ? (

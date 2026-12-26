@@ -119,19 +119,6 @@ function convertValue(
     report(path, `needs ${what}.`);
     return undefined;
   };
-  const pointAt = (to: string) => (name: string) => {
-    // Nobody finds the ID of a product in a spreadsheet, and its slug stands in its address.
-    const product = to === productsCollection ? products.get(name) : undefined;
-    const id = product ?? referredId(key, to, name);
-    refer({ to, id, name, path });
-    return id;
-  };
-  const items = (convertItem: (item: Json, path: string) => Json | undefined) => {
-    const list = Option.getOrUndefined(readList(value));
-    if (!list) return needs("a list");
-    return list.flatMap((item, index) => convertItem(item, `${path}.${index + 1}`) ?? []);
-  };
-
   switch (field.kind) {
     case "text":
     case "slug":
@@ -159,40 +146,9 @@ function convertValue(
         : { $date: new Date(time).toISOString() };
     }
     case "money":
-      return (
-        readAmount(field.currency, value) ??
-        needs(`an amount in ${field.currency} such as 25 or "96.00"`)
-      );
-    case "amount": {
-      const written = Object.entries(Option.getOrUndefined(readObject(value)) ?? {});
-      const [one] = written;
-      const isKnown = one && written.length === 1 && field.currencies.includes(one[0]);
-      return (
-        (isKnown ? readAmount(...one) : undefined) ??
-        needs(
-          `an amount under one of ${field.currencies.join(" and ")}, such as { "${field.currencies[0] ?? ""}": 25 }, or 25 ${field.currencies[0] ?? ""} in a spreadsheet`,
-        )
-      );
-    }
-    case "price": {
-      const written = Option.getOrUndefined(readObject(value)) ?? {};
-      const amounts = field.currencies.flatMap((currency) => {
-        const amount = readAmount(currency, written[currency] ?? null);
-        return amount ? [[currency, amount] as const] : [];
-      });
-      const isWhole =
-        amounts.length === field.currencies.length &&
-        Object.keys(written).length === amounts.length;
-      return isWhole
-        ? Object.fromEntries(amounts)
-        : needs(
-            `an amount for each of ${field.currencies.join(" and ")}, such as { ${field.currencies
-              .map((currency) => `"${currency}": 25`)
-              .join(", ")} }, or ${field.currencies
-              .map((currency) => `25 ${currency}`)
-              .join(", ")} in a spreadsheet`,
-          );
-    }
+    case "amount":
+    case "price":
+      return convertMoney(field, value, needs);
     case "select": {
       const chosen = Option.getOrUndefined(readNames(field.many ? value : [value]));
       if (!chosen) return needs(field.many ? "a list of options" : "one of the options");
@@ -206,7 +162,14 @@ function convertValue(
             ? `a list of names of files in ${field.to}`
             : `the name of a file in ${field.to}`,
         );
-      const ids = names.map(pointAt(field.to));
+      const { to } = field;
+      const ids = names.map((name) => {
+        // In a spreadsheet a product is known by its slug.
+        const product = to === productsCollection ? products.get(name) : undefined;
+        const id = product ?? referredId(key, to, name);
+        refer({ to, id, name, path });
+        return id;
+      });
       return field.many ? ids : ids[0];
     }
     case "image":
@@ -250,15 +213,18 @@ function convertValue(
     case "json":
       return { $json: value };
     case "list":
-      return items((item, place) => {
-        const values = Option.getOrUndefined(readObject(item));
-        if (values) return convertFields(field.fields, values, conversion, `${place}.`);
-        report(place, `needs an object with ${Object.keys(field.fields).join(", ")}.`);
-        return undefined;
-      });
-    case "blocks":
-      return items((item, place) => {
-        const { type, ...values } = Option.getOrElse(readObject(item), (): Values => ({}));
+    case "blocks": {
+      const items = Option.getOrUndefined(readList(value));
+      if (!items) return needs("a list");
+      return items.flatMap((item, index) => {
+        const place = `${path}.${index + 1}`;
+        const object = Option.getOrUndefined(readObject(item));
+        if (field.kind === "list") {
+          if (object) return convertFields(field.fields, object, conversion, `${place}.`);
+          report(place, `needs an object with ${Object.keys(field.fields).join(", ")}.`);
+          return [];
+        }
+        const { type, ...values } = object ?? {};
         const known =
           Predicate.isString(type) && Object.hasOwn(field.types, type)
             ? field.types[type]
@@ -266,8 +232,9 @@ function convertValue(
         if (known && type !== undefined)
           return { ...convertFields(known, values, conversion, `${place}.`), type };
         report(place, `needs a "type": ${Object.keys(field.types).join(", ")}.`);
-        return undefined;
+        return [];
       });
+    }
     case "account":
       if (!conversion.namesPeople) {
         report(path, "names a person, whom staff choose in Studio. Leave it out.");
@@ -283,4 +250,43 @@ function convertValue(
       report(path, "is made by Pakshi. Leave it out.");
       return undefined;
   }
+}
+
+function convertMoney(
+  field: Extract<FieldDefinition, { kind: "money" | "amount" | "price" }>,
+  value: Json,
+  needs: (what: string) => undefined,
+) {
+  if (field.kind === "money")
+    return (
+      readAmount(field.currency, value) ??
+      needs(`an amount in ${field.currency} such as 25 or "96.00"`)
+    );
+  const { currencies } = field;
+  const written = Option.getOrUndefined(readObject(value)) ?? {};
+  const entries = Object.entries(written);
+  if (field.kind === "amount") {
+    const [one] = entries;
+    const isKnown = one && entries.length === 1 && currencies.includes(one[0]);
+    return (
+      (isKnown ? readAmount(...one) : undefined) ??
+      needs(
+        `an amount under one of ${currencies.join(" and ")}, such as { "${currencies[0] ?? ""}": 25 }, or 25 ${currencies[0] ?? ""} in a spreadsheet`,
+      )
+    );
+  }
+  const amounts = currencies.flatMap((currency) => {
+    const amount = readAmount(currency, written[currency] ?? null);
+    return amount ? [[currency, amount] as const] : [];
+  });
+  const isWhole = amounts.length === currencies.length && entries.length === amounts.length;
+  return isWhole
+    ? Object.fromEntries(amounts)
+    : needs(
+        `an amount for each of ${currencies.join(" and ")}, such as { ${currencies
+          .map((currency) => `"${currency}": 25`)
+          .join(", ")} }, or ${currencies
+          .map((currency) => `25 ${currency}`)
+          .join(", ")} in a spreadsheet`,
+      );
 }

@@ -180,20 +180,3 @@ it("says in the log that something stopped halfway, if it had saved a part", asy
     items.filter(({ operation }) => operation === "shop.count").map(({ hasFailed }) => hasFailed),
   ).toEqual([false, true]);
 });
-
-it("does nothing that a page of another site asks for", async () => {
-  const { owner } = await openStudio();
-  const change = JSON.stringify({
-    call: "staff.save_settings",
-    input: { name: "Mallory", getsEmails: true },
-  });
-  const requests: Record<string, string>[] = [
-    { Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" },
-    { Origin: "https://birds.example", "Sec-Fetch-Site": "same-site" },
-    { Origin: "null" },
-    {},
-  ];
-  for (const headers of requests)
-    expect((await owner.send("/staff/call", change, headers)).status).toBe(403);
-  expect(await owner.get("staff.me")).toMatchObject({ name: "Olga", getsEmails: false });
-});

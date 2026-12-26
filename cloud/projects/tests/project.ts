@@ -180,7 +180,7 @@ export async function openWalks(account: FakeCloud = fakeCloud(), id = "walks-id
     page: async () => readPage(account.visit(name)),
     /** Asks the project's Runtime at its own address. */
     askRuntime: (path: string, init?: RequestInit) =>
-      account.fetch(`https://${name}.studio.example${path}`, init),
+      account.fetch(`https://${name}--studio.sites.example${path}`, init),
     /** What the live Runtime is bound to under a name. */
     boundTo: (name: string) =>
       account.scripts

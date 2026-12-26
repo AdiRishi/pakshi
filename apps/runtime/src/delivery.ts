@@ -1,4 +1,4 @@
-import { cloudflareDelivery, Delivery, siteDelivery, simulatedDelivery } from "@repo/email/runtime";
+import { cloudflareDelivery, Delivery, siteDelivery } from "@repo/email/runtime";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -12,7 +12,7 @@ const notConnected = Layer.succeed(Delivery, {
 });
 
 /** Through the provider that the site brings, or else through Cloudflare. */
-const byRelease = (EMAIL: Bound["EMAIL"]) =>
+export const delivery = ({ EMAIL }: Bound) =>
   Layer.effect(
     Delivery,
     Effect.gen(function* () {
@@ -30,6 +30,3 @@ const byRelease = (EMAIL: Bound["EMAIL"]) =>
       });
     }),
   );
-
-export const delivery = ({ EMAIL, SIMULATED }: Bound) =>
-  SIMULATED ? simulatedDelivery : byRelease(EMAIL);

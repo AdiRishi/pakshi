@@ -1,5 +1,14 @@
 import { foldText, labelOf, permissionOn } from "@repo/definition";
-import { Call, Database, mayDo, Refusal, rowsOf, staffRefusal, tell } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  isOneOf,
+  mayDo,
+  Refusal,
+  rowsOf,
+  staffRefusal,
+  tell,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -27,7 +36,7 @@ export const checkAbove = Effect.fnUntraced(function* (
   if (wrong.why === "itself")
     return yield* staffRefusal("invalid", forStaff.said("address.itself"), about);
   const [first] = (yield* Call).release.definition.languages;
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const [above] = yield* titlesOf(collections, [{ to: name, id: wrong.above }], first);
   return yield* staffRefusal(
     "invalid",
@@ -119,7 +128,7 @@ export const settle = Effect.fnUntraced(function* (
   if (!other) return;
   const { staff, release } = yield* Call;
   const [first] = release.definition.languages;
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const definition = collections.get(other.collection)?.definition;
   const [found] = mayDo(staff, permissionOn(other.collection, "read"))
     ? yield* titlesOf(collections, [{ to: other.collection, id: other.id }], first)
@@ -210,7 +219,7 @@ export const readTree = Effect.fnUntraced(function* (collection: Collection, id:
       (SELECT entry FROM pakshi_addresses WHERE collection = ${collection.name} AND key = ${key}
         AND language = ${first?.language ?? ""} AND slug = ${above ?? ""}) AS above
     FROM pakshi_entries WHERE collection = ${collection.name} AND deleted_at IS NULL
-      AND id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`);
+      AND ${isOneOf(sql, "id", ids)}`);
   return there ?? null;
 });
 const readPlace = rowsOf(Schema.Struct({ below: Schema.Int, above: Schema.NullOr(Schema.String) }));

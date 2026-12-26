@@ -4,9 +4,13 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { workerCompatibility } from "@repo/definition/hosting";
+import { builtWorker } from "@repo/local";
+import { Miniflare } from "miniflare";
+import { afterAll, beforeAll, expect, it, onTestFinished } from "vitest";
 import zod from "zod/package.json" with { type: "json" };
 
+import { openBuiltSite } from "./built-site";
 import { siteEnv as env, startDev } from "./dev-server";
 
 const run = promisify(execFile);
@@ -15,6 +19,7 @@ const packages = {
   "@pakshi/module": "packages/pakshi-module",
   "@pakshi/cli": "apps/cli",
 };
+const canary = "secret-that-must-stay-on-this-computer";
 const workspace = resolve(import.meta.dirname, "../../../..");
 
 const siteCode = `
@@ -66,8 +71,13 @@ beforeAll(async () => {
   await mkdir(cache, { recursive: true });
   folder = await mkdtemp(join(cache, "pakshi-installed-"));
   site = join(folder, "my-club");
-  const pack = (source: string) =>
-    run("pnpm", ["pack", "--pack-destination", folder], { cwd: join(workspace, source) });
+  const pack = async (source: string) => {
+    const { stdout, stderr } = await run("pnpm", ["pack", "--pack-destination", folder], {
+      cwd: join(workspace, source),
+      env: { ...env, CLOUDFLARE_API_TOKEN: canary },
+    });
+    expect(stdout + stderr).not.toContain(canary);
+  };
   await Promise.all([...Object.values(packages), "apps/create-pakshi"].map(pack));
   const archives = await readdir(folder);
   const archiveOf = (name: string) => {
@@ -125,3 +135,141 @@ it("shows emails and missing secrets during development, and takes an import", a
   expect(old.status).toBe(301);
   expect(old.headers.get("Location")).toBe(`${address}/news/storm`);
 }, 60_000);
+
+it.each([
+  {
+    prefix: "acme",
+    name: "Acme",
+    domains: ["acme.example", "acme.co.uk"],
+    email: "hello@mail.acme.example",
+    look: { accent: "#365012", background: "#fefefe", text: "#202020" },
+  },
+  {
+    prefix: "arts",
+    name: 'L\'Art "Bleu" `${Paris}`',
+    domains: ["arts.example"],
+    email: "mail@post.arts.example",
+    look: { accent: "#125678", background: "#ffffff", text: "#111111" },
+  },
+])(
+  "starts the hosted Workers for $prefix from the installed command",
+  async (organization) => {
+    const cli = join(site, "node_modules/@pakshi/cli");
+    const { prefix, name, domains, email, look } = organization;
+    const settings = {
+      prefix,
+      account: "0123456789abcdef0123456789abcdef",
+      directory: "0123456789abcdef0123456789abcdef",
+      sitesDomain: `${prefix}-sites.example`,
+      domainsZone: null,
+    };
+    const { prepareHosted } = await import(`${cli}/hosted.js`);
+    const prepared: { site: string; engine: string; edge: string } = await prepareHosted(
+      join(folder, prefix),
+      { ...organization, administrator: canary },
+      { ...settings, token: canary },
+    );
+    const entries = await readdir(join(folder, prefix), {
+      recursive: true,
+      withFileTypes: true,
+    });
+    for (const file of entries.filter((entry) => entry.isFile())) {
+      const path = join(file.parentPath, file.name);
+      expect((await readFile(path)).includes(canary)).toBe(false);
+    }
+    const output = prepared.site;
+    const { definition, address, runtime } = await openBuiltSite({
+      output,
+      assets: join(output, "workers/default/assets"),
+      worker: await readFile(join(cli, "local-worker.js"), "utf8"),
+      secrets: {
+        ADMINISTRATOR: `ada@${prefix}.example`,
+        SITES_DOMAIN: settings.sitesDomain,
+      },
+    });
+    expect(definition).toEqual(JSON.parse(await readFile(join(output, "definition.json"), "utf8")));
+    expect(definition).toMatchObject({
+      name: `Pakshi at ${name}`,
+      accounts: { join: { domains } },
+      email: { from: `Pakshi at ${name} <${email}>` },
+      pages: { look },
+    });
+    const page = await fetch(`${address}/sign-in`, { headers: { Origin: address } });
+    expect(await page.text()).toContain(
+      `The sites of ${name.replaceAll("'", "&#x27;").replaceAll('"', "&quot;")}`,
+    );
+    await runtime.settle();
+    expect(await runtime.emails()).toContainEqual(
+      expect.objectContaining({
+        from: { name: `Pakshi at ${name}`, address: email },
+        html: expect.stringContaining(look.background),
+      }),
+    );
+
+    const build = ".cloudflare/output/v1";
+    const cf = join(workspace, "apps/cli/node_modules/cf/bin/cf");
+    for (const cwd of [prepared.engine, prepared.edge])
+      await run(process.execPath, [cf, "deploy", "--prebuilt", "--dry-run"], {
+        cwd,
+        env: { ...env, CLOUDFLARE_ACCOUNT_ID: settings.account },
+      });
+    const engine = join(prepared.engine, build);
+    const workers = new Miniflare({
+      cf: false,
+      workers: [
+        {
+          config: {
+            name: "engine",
+            ...workerCompatibility,
+            manifest: await builtWorker(engine),
+            assets: {
+              directory: join(engine, "workers/default/assets"),
+              hasUserWorker: true,
+              runWorkerFirst: true,
+            },
+            env: {
+              ASSETS: { type: "assets" },
+              BUILDS: { type: "r2", name: "builds" },
+              ACCOUNT: { type: "text", value: settings.account },
+              TOKEN: { type: "text", value: "local" },
+              INSTALLATION: { type: "json", value: { prefix } },
+            },
+          },
+        },
+        {
+          config: {
+            name: "edge",
+            ...workerCompatibility,
+            manifest: await builtWorker(join(prepared.edge, build)),
+            env: { SITES_DOMAIN: { type: "text", value: settings.sitesDomain } },
+          },
+        },
+        {
+          config: {
+            name: "caller",
+            ...workerCompatibility,
+            manifest: {
+              mainModule: "index.js",
+              modules: {
+                "index.js": {
+                  type: "esm",
+                  contents:
+                    "export default { async fetch(_, env) { return Response.json(await env.ENGINE.listRuntimes()); } }",
+                },
+              },
+            },
+            env: { ENGINE: { type: "worker", worker: "engine" } },
+          },
+        },
+      ],
+    });
+    onTestFinished(() => workers.dispose());
+    const caller = await workers.getWorker("caller");
+    const versions = await caller.fetch("https://local/");
+    expect(await versions.json()).toMatchObject([{ version: expect.stringMatching(/^\d+\./u) }]);
+    const edge = await workers.getWorker("edge");
+    const absent = await edge.fetch(`https://admin.${settings.sitesDomain}/`);
+    expect(absent.status).toBe(404);
+  },
+  60_000,
+);

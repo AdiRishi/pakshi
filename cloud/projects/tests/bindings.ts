@@ -1,4 +1,5 @@
-import { type EngineSettings, type OwnRuntime, packRuntime } from "@repo/cloud-projects";
+import { packRuntime } from "@repo/cloud-contract/runtime";
+import { type EngineSettings, type OwnRuntime } from "@repo/cloud-projects";
 import type { RuntimeBuild } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";

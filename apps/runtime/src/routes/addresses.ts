@@ -32,7 +32,7 @@ const path = "/pakshi/addresses/:country";
 export const addressRoute = HttpRouter.add("GET", path, answer(null));
 
 /** The same for Studio, in its own languages. */
-export const studioAddressRoute = HttpRouter.add(
+export const studioAddressRoute = HttpRouter.route(
   "GET",
   path,
   calling({ actor: "visitor" }, answer(["en", "fr"])).pipe(Effect.orDie),

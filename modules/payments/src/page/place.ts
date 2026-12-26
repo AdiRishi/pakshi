@@ -63,11 +63,11 @@ const nowhere = { line1: "", line2: "", city: "", region: "", postcode: "" };
 export const lastPlace = Effect.fnUntraced(function* ({ accountId }: Pick<Payment, "accountId">) {
   if (accountId === null) return null;
   const { sql, payments } = yield* Books;
-  const { items } = yield* payments.page(
+  const [last] = yield* payments.latest(
     sql`account_id = ${accountId} AND buyer_place IS NOT NULL`,
     1,
   );
-  return items[0]?.buyerPlace ?? null;
+  return last?.buyerPlace ?? null;
 });
 
 /** The form before the buyer has written anything. */

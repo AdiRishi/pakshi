@@ -1,4 +1,5 @@
 import { nothingToPreview } from "@repo/cloud-contract/preview";
+import { addressAt } from "@repo/cloud-contract/project-name";
 import { entrypoints, newPreviewName, scriptNames } from "@repo/cloud-edge/names";
 import {
   type BuildManifest,
@@ -17,7 +18,7 @@ import { readRuntime } from "../builds/runtimes.ts";
 import { folderOf, readBuild } from "../builds/store.ts";
 import { holding } from "../lease.ts";
 import { ProjectRefused } from "../outcome.ts";
-import { addressAt, Platform, type Project } from "../platform.ts";
+import { Platform, type Project } from "../platform.ts";
 import { checkBuild } from "./check-build.ts";
 import { orCantStart } from "./deploy-release.ts";
 import type { SiteLabel } from "./labels.ts";

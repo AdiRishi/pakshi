@@ -1,4 +1,4 @@
-import { Database, rowsOf } from "@repo/module/runtime";
+import { Database, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -46,8 +46,11 @@ export const learn = Effect.fn("search.learn")(function* () {
   // this is one large write.
   if (there.length) yield* meaning.save(there);
   if (gone.length) yield* meaning.remove(gone.map(({ id }) => id));
-  const done = yield* sql`DELETE FROM unlearned WHERE number IN
-    (SELECT value FROM json_each(${JSON.stringify(unlearned.map(({ number }) => number))}))
+  const done = yield* sql`DELETE FROM unlearned WHERE ${isOneOf(
+    sql,
+    "number",
+    unlearned.map(({ number }) => number),
+  )}
     RETURNING number`;
   // Another job was faster with some of them, and goes on.
   return unlearned.length === savedAtOnce && done.length === unlearned.length;

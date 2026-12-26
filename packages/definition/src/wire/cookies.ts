@@ -14,12 +14,36 @@ export type VisitorCookie =
   | "signing-in"
   | "language";
 
-/** Browsers only accept the `__Host-` prefix and `Secure` with HTTPS, which localhost doesn't have. */
+/** In local development the site uses localhost and Studio uses 127.0.0.1. */
 export const isPlainLocalhost = ({ protocol, hostname }: URL) =>
-  protocol === "http:" && hostname === "localhost";
+  protocol === "http:" && (hostname === "localhost" || hostname === "127.0.0.1");
 
 export const visitorCookieName = (cookie: VisitorCookie, address: URL) =>
   `${isPlainLocalhost(address) ? "" : "__Host-"}pakshi-${cookie}`;
+
+export interface NewCookie {
+  readonly kept: VisitorCookie;
+  /** Letters, digits and hyphens. Nothing removes the cookie. */
+  readonly value: string | null;
+  /** `null` until the browser is closed. */
+  readonly seconds: number | null;
+  /**
+   * For a page that another site shows in a frame. The browser keeps it for that site alone, so
+   * visits to this one don't have it.
+   */
+  readonly inFrame?: boolean;
+}
+
+/** Writes a `Set-Cookie` header that no script can read. */
+export const writeCookie = ({ kept, value, seconds, inFrame = false }: NewCookie, address: URL) =>
+  [
+    `${visitorCookieName(kept, address)}=${value ?? ""}`,
+    ...(value === null ? ["Max-Age=0"] : seconds === null ? [] : [`Max-Age=${seconds}`]),
+    "Path=/",
+    "HttpOnly",
+    ...(inFrame ? ["SameSite=None", "Partitioned"] : ["SameSite=Lax"]),
+    ...(isPlainLocalhost(address) && !inFrame ? [] : ["Secure"]),
+  ].join("; ");
 
 /**
  * Reads one of them. The site and the Runtime both use it, because a name that one of them accepts

@@ -1,6 +1,6 @@
 import type { Where } from "../site/site.ts";
 import type { Json } from "../wire/wire.ts";
-import type { FieldDefinition, Fields } from "./fields.ts";
+import { isOptional, type FieldDefinition, type Fields } from "./fields.ts";
 import { foldText } from "./fold-text.ts";
 
 type Scalar = string | number;
@@ -59,7 +59,7 @@ const fits = (where: Where, read: (name: string) => Json | undefined) =>
 /** What a field has while nobody has given it a value. */
 export function startOf(field: FieldDefinition): Json {
   if ("default" in field && field.default !== undefined) return field.default;
-  if ("optional" in field && field.optional) return null;
+  if (isOptional(field)) return null;
   if (field.kind === "boolean") return false;
   if (field.kind === "group")
     return Object.fromEntries(
@@ -86,8 +86,7 @@ export function hiddenFields(
   const valueOf = (name: string): Json => {
     const field = fields[name];
     if (!field || !isShown(name)) return null;
-    const isOptional = "optional" in field && field.optional === true;
-    return read(name) ?? (isOptional ? null : startOf(field));
+    return read(name) ?? (isOptional(field) ? null : startOf(field));
   };
   return new Set(Object.keys(fields).filter((name) => !isShown(name)));
 }

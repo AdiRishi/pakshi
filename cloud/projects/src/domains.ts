@@ -21,8 +21,8 @@ const checkHostname = Effect.fnUntraced(function* (hostname: string) {
   yield* Schema.decodeEffect(Hostname)(hostname).pipe(
     Effect.mapError(({ message }) => new ProjectRefused({ reason: `${message}.` })),
   );
-  const { sitesDomain, studioDomain } = yield* Platform;
-  if ([sitesDomain, studioDomain].some((own) => `.${hostname}`.endsWith(`.${own}`)))
+  const { sitesDomain } = yield* Platform;
+  if (`.${hostname}`.endsWith(`.${sitesDomain}`))
     return yield* new ProjectRefused({
       reason: `${hostname} belongs to Pakshi Cloud. Use your own.`,
     });

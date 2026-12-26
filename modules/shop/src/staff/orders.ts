@@ -2,7 +2,7 @@ import { readerOf } from "@repo/definition/texts";
 import { moneyText } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Database, staffReader } from "@repo/module/runtime";
+import { Database, isOneOf, staffReader } from "@repo/module/runtime";
 import { refundsOf } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
@@ -142,14 +142,13 @@ export const showSlips = Effect.fn("orders.slips")(function* ({
   only,
 }: InputOf<typeof contract, "slips">) {
   const { sql } = yield* Database;
-  const wanted = sql`SELECT value FROM json_each(${JSON.stringify(orders)})`;
-  const found = (yield* findOrders(sql`id IN (${wanted})`)).filter(isReleased);
+  const found = (yield* findOrders(isOneOf(sql, "id", orders))).filter(isReleased);
   const ids = found.map(({ id }) => id);
   const lines = yield* linesOf(ids);
   const missing = yield* missingOf(ids);
   const booked = new Map(
     (yield* findBookings(
-      sql`b.order_id IN (${wanted}) AND b.parcel IS NULL AND b.state = 'booked'`,
+      sql`${isOneOf(sql, "b.order_id", orders)} AND b.parcel IS NULL AND b.state = 'booked'`,
     )).map(({ order_id, items }) => [order_id, items]),
   );
   const printed: [string, number][] = [];

@@ -5,16 +5,11 @@ import { writeMoneyIn } from "@repo/module/site";
 
 import { callerOf } from "./calling/calls.ts";
 import { secretsOf } from "./calling/secrets.ts";
-import { clientOf, type Scopes } from "./client.ts";
+import { clientOf } from "./client.ts";
 import { modulePages } from "./definition/added-module.ts";
 import { baseDefinition } from "./definition/base-definition.ts";
 import { partsOfCourier } from "./definition/courier.ts";
-import {
-  checkEventNames,
-  checkExtensions,
-  partsOf,
-  type ExtensionParts,
-} from "./definition/extension-parts.ts";
+import { checkEventNames, checkExtensions, partsOf } from "./definition/extension-parts.ts";
 import type { Check, Missing, Whole, Written } from "./definition/mistakes.ts";
 import { ownProviders } from "./definition/payment-provider.ts";
 import type { SiteDefinition } from "./definition/site-definition.ts";
@@ -24,13 +19,25 @@ import { addWebhooks } from "./handlers/outgoing.ts";
 import { addCompany, addProvider } from "./handlers/providers.ts";
 import { HandlerRegistry } from "./handlers/registry.ts";
 import type { Scope } from "./scope.ts";
-import type { Site } from "./site.ts";
+import type { Site, System } from "./site.ts";
+
+/** A site's definition narrows method arguments and decides which features are available. */
+export type ClientParts<T> = {
+  [K in keyof T & string]: T[K] extends (...args: never[]) => infer R
+    ? (...args: never[]) => R
+    : T[K] extends object
+      ? object
+      : T[K];
+};
+type BuiltSite = ClientParts<Site<SiteDefinition>> & {
+  system: ClientParts<System<SiteDefinition>>;
+};
 
 /** Describes the whole site, and returns the client that all your server code uses. Export it from `src/site.ts`. */
 export function defineSite<const S extends Written>(
   definition: Check<S> & Missing<S>,
 ): Site<Whole<S>>;
-export function defineSite(written: Written) {
+export function defineSite(written: Written): BuiltSite {
   const site = whole(written);
   const extensions = Object.entries(site.extensions ?? {}).map(
     ([key, extension]) => [key, partsOf(extension)] as const,
@@ -74,15 +81,21 @@ export function defineSite(written: Written) {
   const client = Object.assign(own, {
     secrets: secretsOf(site.secrets ?? []),
     extensions: Object.fromEntries(
-      extensions.map(([key, extension]) => [
-        key,
-        extension.setup(ownClient(key, extension, scopesOf(extension.id), registry)),
-      ]),
+      extensions.map(([key, extension]) => {
+        const { id, data, events } = extension;
+        const emit = eventsOf(events, { key, id });
+        const scoped = clientOf(scopesOf(id), Object.keys(data), registry, emit);
+        return [key, extension.setup(scoped)] as const;
+      }),
     ),
   });
-  defined.set(client, { definition, registry, sitemap: site.sitemap ?? [] });
-  // SAFETY: `Site` describes this client, narrowed to what this definition has.
-  return client as never;
+  defined.set(client, {
+    definition,
+    registry,
+    sitemap: site.sitemap ?? [],
+    beforeRequest: site.beforeRequest,
+  });
+  return client;
 }
 
 /** The types ask for these four, and code that isn't type-checked gets the same sentence. */
@@ -92,18 +105,10 @@ function whole({ name, timeZone, languages, data, ...rest }: Written): SiteDefin
   return { ...rest, name, timeZone, languages, data };
 }
 
-const ownClient = (
-  key: string,
-  { id, data, events }: ExtensionParts,
-  scopes: Scopes,
-  registry: HandlerRegistry,
-) =>
-  // SAFETY: `defineExtension` typed this client from the same `data`, `needs` and `events`.
-  clientOf(scopes, Object.keys(data), registry, eventsOf(events, { key, id })) as never;
-
 const defined = new WeakMap<object, Defined>();
 interface Defined {
   readonly sitemap: readonly string[];
+  readonly beforeRequest: SiteDefinition["beforeRequest"];
   readonly definition: Scope["definition"];
   readonly registry: HandlerRegistry;
 }
@@ -140,7 +145,7 @@ export function partsOfSite(
   );
   const isChanged = Object.keys(texts).length > 0;
   return {
-    sitemap: parts.sitemap,
+    ...parts,
     definition: {
       ...definition,
       handlers: {
@@ -157,6 +162,5 @@ export function partsOfSite(
       ...(isChanged && { texts }),
       ...(Object.keys(look).length > 0 && { look }),
     },
-    registry,
   };
 }

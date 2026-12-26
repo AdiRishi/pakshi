@@ -34,6 +34,15 @@ export const showPage = <One, Total extends boolean>({
   // SAFETY: The Runtime counts them exactly when `total` is true.
   ({ items, nextCursor, ...(total !== null && { total }) }) as Page<One, Total>;
 
+export async function* followPages<One>(read: (cursor: string | null) => Promise<Page<One>>) {
+  let cursor: string | null = null;
+  do {
+    const page: Page<One> = await read(cursor);
+    yield* page.items;
+    cursor = page.nextCursor;
+  } while (cursor !== null);
+}
+
 /** The most that `await` brings. More than that hardly fits on a page or into memory. */
 const mostAwaited = 1000;
 const atOnce = 250;
@@ -45,18 +54,7 @@ export function everything<One>(
 ): Everything<One> {
   // Nothing is read before somebody awaits it, and a function may return it without that.
   const read = forThisRequest(readPage);
-  async function* loop() {
-    let cursor: string | null = null;
-    do {
-      const page: Page<One, boolean> = await read({
-        limit: atOnce,
-        cursor,
-        isAll: true,
-      });
-      yield* page.items;
-      cursor = page.nextCursor;
-    } while (cursor !== null);
-  }
+  const loop = () => followPages((cursor) => read({ limit: atOnce, cursor, isAll: true }));
   async function collect() {
     const all: One[] = [];
     for await (const one of loop()) {

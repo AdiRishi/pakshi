@@ -34,7 +34,6 @@ export default workerTests({
         directory: "directory-id",
         builds: "try-builds",
         sitesDomain: "sites.example",
-        studioDomain: "studio.example",
         domainsZone: null,
       },
     },

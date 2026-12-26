@@ -4,15 +4,9 @@ import {
   fieldIn,
   hasOwnWords,
   isTranslated,
-} from "@repo/definition";
-import {
   isOptional,
-  keyOf,
-  needsValue,
-  problemsIn,
-  type Stored,
-  withoutUnfinished,
-} from "@repo/fields";
+} from "@repo/definition";
+import { keyOf, needsValue, problemsIn, type Stored, withoutUnfinished } from "@repo/fields";
 
 import { showIfOf } from "../conditions/tests.ts";
 import type { Collection } from "../schema/layout.ts";

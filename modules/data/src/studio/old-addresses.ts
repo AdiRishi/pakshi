@@ -130,7 +130,7 @@ export const listOldAddresses = Effect.fn("old_addresses.list")(function* (input
   const { staff, release } = yield* Call;
   const { languages } = release.definition;
   const mayPublishAll = mayDo(staff, "website.publish");
-  const all = yield* (yield* Collections).all;
+  const all = yield* Collections.all;
   const withPages = theirs.filter((name) => all.get(name)?.definition.path !== undefined);
   const { rows, nextCursor, total, seen } = yield* readRows(
     input,
@@ -142,7 +142,7 @@ export const listOldAddresses = Effect.fn("old_addresses.list")(function* (input
   );
   const pageAt = yield* readPages(entries);
   const titles = yield* titlesOf(
-    yield* (yield* Collections).forStaff,
+    yield* Collections.forStaff,
     entries.map(({ collection, id }) => ({ to: collection, id })),
     languages[0],
   );
@@ -350,7 +350,7 @@ export const oldAddressThing: ReadThing<Database | Collections> = Effect.fnUntra
     const [found] =
       collection !== null && entry !== null
         ? yield* titlesOf(
-            yield* (yield* Collections).forStaff,
+            yield* Collections.forStaff,
             [{ to: collection, id: entry }],
             release.definition.languages[0],
           )

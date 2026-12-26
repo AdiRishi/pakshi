@@ -7,7 +7,7 @@ import { expectedOn, forVisitors, type SayToBuyers } from "../texts/index.ts";
 import { type Field, fieldsOf, type Mistakes, type Typed } from "./answers.ts";
 import { tellDifference } from "./differences.ts";
 import { followCountry, ofCountry, showFields } from "./follow-country.ts";
-import { followDelivery, ofCash, ofDelivery } from "./follow-delivery.ts";
+import { followDelivery, ofDelivery } from "./follow-delivery.ts";
 import { nameOfCountry, sayNone, whyNone } from "./no-delivery.ts";
 import { deliveryOf, payByOf, type Quote } from "./quote.ts";
 
@@ -27,51 +27,44 @@ export interface Shown {
   readonly trouble: string | null;
 }
 
+const row = (title: string | Html, amount: string, id?: string) =>
+  html`<div${attributes({ id, hidden: !amount })}>
+    <dt>${title}</dt>
+    <dd>${amount}</dd>
+  </div>`;
+
 /** What is in the order and what it costs. */
 const sums = (
-  { things, code, discount }: Quote,
-  chosen: { readonly price: string; readonly total: string } | undefined,
-  /** For paying at the door, which nobody pays online. */
-  cash: { readonly fee: string; readonly isPaid: boolean } | null,
+  { things, code, discount, deliveries }: Quote,
+  chosen: ReturnType<typeof writeWay> | undefined,
+  payBy: "online" | "cash",
   say: SayToBuyers,
   money: (minorUnits: number) => string,
-) =>
-  html`<dl class="sums">
-    ${things.map(
-      (thing) =>
-        html`<div>
-          <dt>
-            ${describeThing(thing)}${thing.comesOn && html`<br /><strong>${expectedOn(thing.comesOn, say)}</strong>`}
-          </dt>
-          <dd>${money(thing.price * thing.quantity)}</dd>
-        </div>`,
+) => {
+  const cash = payBy === "cash" ? chosen?.atDoor : null;
+  return html`<dl class="sums">
+    ${things.map((thing) =>
+      row(
+        html`${describeThing(thing)}${thing.comesOn && html`<br /><strong>${expectedOn(thing.comesOn, say)}</strong>`}`,
+        money(thing.price * thing.quantity),
+      ),
     )}
-    ${
-      code.takes &&
-      html`<div>
-        <dt>${say("discount", { code: code.name })}</dt>
-        <dd>${money(-discount)}</dd>
-      </div>`
-    }
+    ${code.takes && row(say("discount", { code: code.name }), money(-discount))}
     ${
       chosen &&
       html`<div>
           <dt>${say("forDelivery")}</dt>
           <dd id="${ofDelivery.price}">${chosen.price}</dd>
         </div>
-        ${
-          cash &&
-          html`<div${attributes({ id: ofCash.fee, hidden: !cash.isPaid })}>
-            <dt>${say("cash")}</dt>
-            <dd>${cash.fee}</dd>
-          </div>`
-        }
+        ${deliveries.some(({ cash }) => cash?.fee) && row(say("cash"), cash?.fee ?? "", ofDelivery.fee)}
+        ${deliveries.some(({ cash }) => cash?.odd) && row(say("rounding"), cash?.rounding ?? "", ofDelivery.rounding)}
         <div class="total">
           <dt>${say("total")}</dt>
-          <dd id="${ofDelivery.total}" aria-live="polite">${chosen.total}</dd>
+          <dd id="${ofDelivery.total}" aria-live="polite">${cash?.total ?? chosen.total}</dd>
         </div>`
     }
   </dl>`;
+};
 
 type Way = Quote["deliveries"][number];
 
@@ -83,6 +76,8 @@ const writeWay = (way: Way, say: SayToBuyers, money: (minorUnits: number) => str
   const atDoor = cash && {
     seen: cash.seen,
     total: money(cash.total),
+    fee: cash.fee ? money(cash.fee) : null,
+    rounding: cash.odd ? money(-cash.odd) : null,
     button: say("orderFor", { amount: money(cash.total) }),
   };
   return {
@@ -120,6 +115,8 @@ const deliveries = (
             "data-button": button,
             "data-cash-seen": atDoor && atDoor.seen,
             "data-cash-total": atDoor && atDoor.total,
+            "data-fee": atDoor && atDoor.fee,
+            "data-rounding": atDoor && atDoor.rounding,
             "data-cash-button": atDoor && atDoor.button,
           })} />
           <span
@@ -153,7 +150,7 @@ const howToPay = (
     offered.fee > 0
       ? html`${say("cash")}, <strong>+${money(offered.fee)}</strong>`
       : html`${say("cash")}`;
-  return html`<fieldset${attributes({ class: "field", id: ofCash.choice, hidden: !chosen.cash })}>
+  return html`<fieldset${attributes({ class: "field", id: ofDelivery.choice, hidden: !chosen.cash })}>
     <legend>${say("howToPay")}</legend>
     ${quote.online && option("online", say("payNow"), say("payNowHelp"))}
     ${option("cash", title, say("cashHelp"))}
@@ -171,9 +168,7 @@ export function checkoutForm(shown: Shown) {
   const chosen = deliveryOf(quote, typed.delivery);
   const payBy = chosen ? payByOf(quote, chosen, typed.payBy) : "online";
   const written = chosen && writeWay(chosen, say, money);
-  const ofChosen =
-    written && (payBy === "cash" && written.atDoor ? { ...written, ...written.atDoor } : written);
-  const fee = quote.deliveries.find(({ cash }) => cash && cash.fee > 0)?.cash?.fee;
+  const ofChosen = payBy === "cash" ? written?.atDoor : written;
   const { input, select } = parts;
   const ofPlace = (part: PlacePart) => {
     const about = {
@@ -230,7 +225,7 @@ export function checkoutForm(shown: Shown) {
         ${quote.differences.map((difference) => notice(tellDifference(difference, say, quote.currency)))}
         ${codeProblem !== null && notice(codeProblem)}
         <h2>${say("yourOrder")}</h2>
-        ${sums(quote, ofChosen, fee === undefined ? null : { fee: money(fee), isPaid: payBy === "cash" }, say, money)}
+        ${sums(quote, written, payBy, say, money)}
       </div>
       ${form(
         { to: path },

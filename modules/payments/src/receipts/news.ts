@@ -1,4 +1,5 @@
 import { type RecordName, records } from "@repo/data/contract";
+import { day } from "@repo/definition/values";
 import { nameWithOwner, wireMoney } from "@repo/definition/wire";
 import { Email } from "@repo/email";
 import {
@@ -49,8 +50,6 @@ import {
   stoppedEmail,
   toPayEmail,
 } from "./emails.ts";
-
-const day = 86_400_000;
 
 const News = Schema.Struct({
   id: Schema.String,

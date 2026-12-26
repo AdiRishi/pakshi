@@ -14,4 +14,4 @@ Read the operation and the first failure that explains the rest. For a normal re
 
 Reproduce the problem with `npm run dev`. Use a local visitor and the same language, input and time zone. Inspect the terminal for the message. Turn the smallest reproduction into [a test](./testing.mdx) and run `npm run check`.
 
-If the owner approves reverting the release, `npx pakshi rollback` selects the previous one. Add a release number to choose another. A rollback leaves data as it is. Check that the earlier code can still read it. Verify the affected page and Studio, then tell the owner what happened and which actions still need attention.
+If the owner approves reverting the release, `npx pakshi rollback` selects the previous one. Add a release number to choose another. A rollback leaves data as it is. For lost records, [check backups and rewind](./backups.mdx). Check that the earlier code can still read it. Verify the affected page and Studio, then tell the owner what happened and which actions still need attention.

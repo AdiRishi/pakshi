@@ -23,7 +23,7 @@ export const conditionsOf = Effect.fnUntraced(function* (
 ) {
   const scope = yield* scopeOf(collection);
   const reader = {
-    collections: yield* (yield* Collections).all,
+    collections: yield* Collections.all,
     asked: input,
   };
   const filter = yield* readFilter(collection, input.where, reader);
@@ -59,7 +59,7 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
     needs,
     currencies,
   });
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const asked = { ...input, currencies };
   const all = yield* include(collections, collection, shown, input.include, asked);
   const items = yield* withoutOwners(collection, all);

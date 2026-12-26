@@ -4,6 +4,7 @@ import {
   isBlankText,
   wrongInNumber,
   wrongInText,
+  isOptional,
 } from "@repo/definition";
 import { isSafeLink, type Json } from "@repo/definition/wire";
 import * as Predicate from "effect/Predicate";
@@ -12,7 +13,7 @@ import { readAddress, wrongPartsOf } from "../address.ts";
 import { amountsOf } from "../money.ts";
 import { readItems, readText, storedOr } from "../stored/decode.ts";
 import { keyOf } from "../stored/keys.ts";
-import { isOptional, textOf } from "../stored/scalars.ts";
+import { textOf } from "../stored/scalars.ts";
 import { type Stored, storedInside, type StoredValue } from "../stored/values.ts";
 import { linkedFile, partsIn } from "../text/rich-text.ts";
 import { inside, itemOf, partOf, problemAt, type Place, type Problem } from "./problems.ts";

@@ -1,4 +1,5 @@
 import { wireDate, wireMoney } from "@repo/definition/wire";
+import { isOneOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
@@ -64,11 +65,7 @@ export const buyerOfRow = ({
 const readPlans = Effect.fnUntraced(function* (payments: readonly Payment[]) {
   const { sql, subscriptions } = yield* Books;
   const ids = new Set(payments.flatMap(({ subscriptionId }) => subscriptionId ?? []));
-  const found = ids.size
-    ? yield* subscriptions.find(
-        sql`id IN (SELECT value FROM json_each(${JSON.stringify([...ids])}))`,
-      )
-    : [];
+  const found = ids.size ? yield* subscriptions.find(isOneOf(sql, "id", [...ids])) : [];
   const shown = yield* Effect.forEach(found, presentSubscription).pipe(
     Effect.provideServiceEffect(Providers, eachProviderOnce),
   );

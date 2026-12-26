@@ -1,11 +1,18 @@
 import { moneyText } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
-import { Call, Database, type ReadThing, staffRefusal, transaction } from "@repo/module/runtime";
+import {
+  isOneOf,
+  Call,
+  Database,
+  type ReadThing,
+  staffRefusal,
+  transaction,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { termOf } from "../catalogue/terms.ts";
 import type { StaffInput } from "../contract/staff.ts";
-import { type DeliveryRow, listDeliveries, listZones, writeSteps } from "../delivery/rows.ts";
+import { type DeliveryRow, listDeliveries, listZones, writeDelivery } from "../delivery/rows.ts";
 import { goUp } from "../rules/delivery-price.ts";
 import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
@@ -69,19 +76,19 @@ export const saveDelivery = Effect.fnUntraced(function* (input: StaffInput<"shop
     : input.goesTo.length > 0;
   if (!isKnown || !goes)
     return yield* staffRefusal("invalid", forStaff.said("delivery.place"), { fields: ["goesTo"] });
-  const row = {
-    name: JSON.stringify(input.name),
-    help: JSON.stringify(input.help),
-    goes_to: JSON.stringify(input.goesTo),
-    not_to: JSON.stringify(input.notTo),
-    collects: Number(input.collects),
+  const row = writeDelivery({
+    name: input.name,
+    help: input.help,
+    goes_to: input.goesTo,
+    not_to: input.notTo,
+    collects: input.collects,
     currency,
     priced_by: input.price.by,
-    steps: writeSteps(yield* stepsOf(input.price)),
+    steps: yield* stepsOf(input.price),
     grams_without: input.price.by === "weight" ? input.price.gramsWithout : 0,
     free_from: yield* maybeMinor(input.freeFrom),
-    not_for: JSON.stringify(tagsIn(input.notFor.join(","))),
-  };
+    not_for: tagsIn(input.notFor.join(",")),
+  });
   yield* sql`INSERT INTO shop_deliveries ${sql.insert({ id: input.id, ...row })}
     ON CONFLICT (id) DO UPDATE SET ${sql.update(row)}`;
   return null;
@@ -91,11 +98,11 @@ const mostTagged = 1000;
 
 export const countTagged = Effect.fnUntraced(function* ({ tags }: StaffInput<"shop.count_tagged">) {
   const { sql } = yield* Database;
-  const languages = JSON.stringify((yield* Call).release.definition.languages);
+  const languages = (yield* Call).release.definition.languages;
   return yield* Effect.forEach(tagsIn(tags.join(",")), (tag) =>
     Effect.map(
       sql<{ products: number }>`SELECT count(*) AS products FROM (SELECT DISTINCT product
-        FROM shop_terms WHERE language IN (SELECT value FROM json_each(${languages}))
+        FROM shop_terms WHERE ${isOneOf(sql, "language", languages)}
           AND term = ${termOf.tag(tag)} LIMIT ${mostTagged})`,
       ([row]) => ({ tag, products: row?.products ?? 0 }),
     ),

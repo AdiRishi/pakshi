@@ -1,3 +1,4 @@
+import { day, hour } from "@repo/definition/values";
 import { Call, isOneOf, rowsOf, transaction, log } from "@repo/module/runtime";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -31,18 +32,17 @@ import { saleOf } from "../starting/sale.ts";
 import { readPayouts } from "./payouts.ts";
 import { connectProvider } from "./webhooks.ts";
 
-const hour = 3_600_000;
 /** Something that began before the last comparison can have been paid after it. */
-const overlap = 24 * hour;
+const overlap = day;
 /**
  * Money that Pakshi didn't know is settled like a new payment, with up to eighty statements. A run
  * settles this many, so that it ends soon, and the next one goes on with the rest.
  */
 const mostAtOnce = 10;
 /** A bank can change its mind about a dispute that the owner has won. */
-const appealsWithin = 120 * 24 * hour;
+const appealsWithin = 120 * day;
 /** The buyer's bank sends a refund back within some weeks, for example if the card is closed. */
-const returnedWithin = 45 * 24 * hour;
+const returnedWithin = 45 * day;
 
 type Paid = History["paid"][number];
 
@@ -158,7 +158,7 @@ const compare = Effect.fnUntraced(function* (name: string) {
     yield* followUnknown(name, provider, takenBack);
     // A bank can decide long after the dispute began, when the history no longer has it.
     const changed = yield* attempts.find(sql`provider = ${name} AND (
-      reference IN (SELECT value FROM json_each(${JSON.stringify(takenBack)}))
+      ${isOneOf(sql, "reference", takenBack)}
       OR id IN (SELECT attempt_id FROM payments_refunds
         WHERE kind = 'dispute' AND (cause ->> 'decided' IS NULL
           OR cause ->> 'decided' = 'won' AND created_at > ${now - appealsWithin})))`);

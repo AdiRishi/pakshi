@@ -15,7 +15,7 @@ Use the last two commands only for a deployed site. For a request ID see [find a
 
 An action returns `ok: false`, a `code`, a visitor-facing `message` and `fields` by input name. Render those messages beside the form. A direct data call throws. Import `refused` from `pakshi`, check `refused(error, "duplicate", "full")` in a catch, and rethrow everything you don't handle. Read `error.fix` for the developer's next step. `collection` identifies a failing write in a batch. `rule` identifies a named capacity rule.
 
-| Code           | What to do                                                                                                  |
+| Code           | Action                                                                                                      |
 | -------------- | ----------------------------------------------------------------------------------------------------------- |
 | `invalid`      | Check field names, types, required values and `fields`. A time skipped by a clock change is invalid.        |
 | `duplicate`    | Find the existing record by its unique key. Check for a payment holding the same place.                     |
@@ -35,7 +35,7 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 
 ## During development
 
-| Message or symptom                                         | What to do                                                                                                  |
+| Message                                                    | Action                                                                                                      |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `has no owner`                                             | Use [owned records](./records.mdx) for personal data. Authorize the caller before a business read.          |
 | `The answers of a form belong to the business`             | Use [Form](./forms.mdx) for visitors. Read answers only in authorized business code.                        |
@@ -51,3 +51,51 @@ For a custom permission check, declare your own code in `refusals`, such as `for
 | A new route fails type checking                            | Regenerate the route tree with `npm run dev`. For a detail page hidden by a list, see [pages](./pages.mdx). |
 | `This folder has no Pakshi site`                           | Run the command where the site's `package.json` lists `pakshi`.                                             |
 | `The log has nothing with the ID`                          | Check the target, time and complete request number.                                                         |
+
+## In a shop
+
+| Message                                 | Action                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------- |
+| `This site has no shop`                 | Set `payments.currencies` and `shop.deliverTo` in [the definition](./shop.mdx). |
+| `Nobody can order yet`                  | Set up [delivery or collection](./checkout.mdx) in Studio.                      |
+| `No rate yet`                           | Check the destination's standard [tax rate](./checkout.mdx) with the owner.     |
+| `Nobody knows what these columns are`   | Correct the skipped headings in [products.csv](./products.mdx).                 |
+| Published but sold out                  | Check [counts, reservations and overdue deliveries](./products.mdx).            |
+| `No product has a variant with this ID` | Add by [variant ID](./shop.mdx). Change quantities by line ID.                  |
+| `full` or a smaller cart total          | Show [cart problems](./cart.mdx) and check stock holds.                         |
+| `This checkout isn't open any more`     | Restart [checkout](./checkout.mdx) from the cart. Preserve the query string.    |
+| `We can't find this order`              | Keep the emailed [order link](./checkout.mdx) intact, including `?order=`.      |
+| `condition` when placing an order       | Refresh the quote. Resubmit `seen` after the buyer agrees.                      |
+| `Shippo needs a live key`               | Check `SHIPPO_TOKEN` for [live postage](./orders.mdx).                          |
+
+## In an existing app
+
+| Message                                 | Action                                                                                    |
+| --------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `Install Pakshi in the app first`       | Install both packages beside the Worker configuration and [run add](./existing-app.mdx).  |
+| `The binding PAKSHI lacks its props`    | Copy the service binding with `door: "site"` from `npx pakshi check`.                     |
+| `The app doesn't answer for Pakshi yet` | Check [withPakshi](./worker.mdx) in the Worker entry file.                                |
+| Sign-in serves the app homepage         | Send `/pakshi/*` to [the Worker](./existing-app.mdx) before static assets.                |
+| `Pass visitor to withPakshi`            | [Read the app's session](./app-users.mdx), or set `accounts.join` to use Pakshi accounts. |
+| `withPakshi could not read visitor`     | Check the session reader. Pakshi sees a guest.                                            |
+
+## Backups and moves
+
+| Message                                                                 | Action                                                                    |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `There is no complete backup`                                           | Choose a recent UTC date or [download a fresh copy](./backups.mdx).       |
+| `The backup isn't complete`                                             | Fix the problem and retry in the same folder.                             |
+| `This site already has a database` or `a restore never overwrites data` | Choose [a new destination](./move.mdx) or review [rewind](./backups.mdx). |
+| `The backup is from a newer version`                                    | Update `@pakshi/cli` or have the operator upgrade the hosted Runtime.     |
+| `Pakshi couldn't verify the original site`                              | Restore source access and [recheck erasures](./move.mdx).                 |
+| `isn't a time in the past`                                              | Specify a past time including its zone.                                   |
+| `There is no team called`                                               | Check the [receiving team](./move.mdx) and installation.                  |
+
+## Hosting an organization
+
+| Message                                | Action                                                              |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| `The token has no active zone`         | Check the account ID, token scope and [dedicated zone](./host.mdx). |
+| `is already in use`                    | Check the installation name and domain for conflicts.               |
+| `Cloudflare is still connecting`       | Wait for the certificate and repeat [host](./host.mdx).             |
+| `You have no site on Pakshi Cloud yet` | Ask a lead for [project access](./teams.mdx).                       |
