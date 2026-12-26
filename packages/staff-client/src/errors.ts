@@ -1,6 +1,4 @@
-import type { Refusal } from "@repo/module/contract";
-
-type Refused = typeof Refusal.Encoded;
+import type { WireRefusal } from "@repo/definition/wire";
 
 /** The person can do something about it. The message is written for them. */
 export class StaffRefusal extends Error {
@@ -9,16 +7,16 @@ export class StaffRefusal extends Error {
    * `signed_out`: show the sign-in page. `not_allowed`: their role doesn't have it. `second_step`:
    * they need an authenticator app, or a code from it if `fields` has "code".
    */
-  readonly code: Refused["code"];
+  readonly code: WireRefusal["code"];
   /** The inputs that are wrong. */
   readonly fields: readonly string[];
   /** One for each mistake in what they filled in, to show beside the input. */
-  readonly problems: NonNullable<Refused["problems"]>;
+  readonly problems: NonNullable<WireRefusal["problems"]>;
 
   /** What it is about, such as the records that keep a person from being deleted. */
   readonly collection: string | undefined;
 
-  constructor({ code, message, fields = [], problems = [], collection }: Refused) {
+  constructor({ code, message, fields = [], problems = [], collection }: WireRefusal) {
     super(message);
     this.code = code;
     this.fields = fields;
