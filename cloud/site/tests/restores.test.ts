@@ -2,7 +2,7 @@ import { commitMessageOf } from "@repo/cloud-contract";
 import { expect, inject, it, onTestFinished, vi } from "vitest";
 
 import { limitAll, limitOne } from "../src/installation/limits";
-import { findDifferences, writeDownAll } from "../src/installation/reconcile";
+import { findDifferences, markDifferences, writeDownAll } from "../src/installation/reconcile";
 import { tellLeads } from "../src/installation/restores";
 import { addFromCloudflare } from "../src/installation/write-down";
 import { openProjectFor } from "../src/people/people";
@@ -177,6 +177,17 @@ it("tells the edge how many emails each site may send, and again after a restore
   await ada.run(() => site.system.data.projects.update(lena.projectId, { emailsADay: 3000 }));
   await restoreEverything(lena);
   expect(await readAtEdge()).toEqual(before);
+});
+
+it("republishes saved email limits on the next comparison even without a restore", async () => {
+  const nora = await invite("nora");
+  await nora.visitor.run(async () => {
+    await site.system.data.projects.update(nora.projectId, { emailsADay: 7 });
+    await markDifferences();
+  });
+  expect(await readAtEdge()).toMatchObject({
+    sites: expect.arrayContaining([{ name: "nora-site", emailsADay: 7 }]),
+  });
 });
 
 it("notices that its records are from some minutes ago", async () => {

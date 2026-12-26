@@ -32,7 +32,7 @@ export const words = inLanguages({
 
     sending: "Emails of the sites",
     sendingWhy: (notices: string, letters: string) =>
-      `Each site may send ${notices} receipts and other notices in a day, and ${letters} letters. What is above that waits until there is room. Codes for signing in have a number of their own.`,
+      `Each site may send ${notices} receipts and other notices in a day, and ${letters} letters. What is above that waits until there is room. Sign-in codes don't count toward these limits and still go out when you reach them.`,
     changeSending: "Change the number",
     notices: "Receipts and other notices in a day",
     noticesHint: "A site may send twice as many letters. It can take a minute until this counts.",
@@ -143,7 +143,7 @@ export const words = inLanguages({
 
     sending: "E-mails des sites",
     sendingWhy: (notices, letters) =>
-      `Chaque site peut envoyer ${notices} reçus et autres avis par jour, et ${letters} lettres. Le reste attend qu'il y ait de nouveau de la place. Les codes de connexion ont leur propre nombre.`,
+      `Chaque site peut envoyer ${notices} reçus et autres avis par jour, et ${letters} lettres. Le reste attend qu'il y ait de nouveau de la place. Les codes de connexion ne comptent pas dans ces limites et continuent d'être envoyés une fois ces limites atteintes.`,
     changeSending: "Changer le nombre",
     notices: "Reçus et autres avis par jour",
     noticesHint:
