@@ -20,6 +20,8 @@ export const words = inLanguages({
     gross: "Total",
     search: "Number or buyer",
     thisTaxYear: "This tax year",
+    late: "Sent later",
+    lateWhy: "The receipt went out without it, so the buyer got it in an email of its own.",
     none: "No invoices yet",
     noneWhy: "Each payment gets one by itself, and the buyer finds it in the receipt.",
     downloadZip: "Download as ZIP",
@@ -66,6 +68,8 @@ export const words = inLanguages({
     gross: "Total",
     search: "Numéro ou acheteur",
     thisTaxYear: "Cette année fiscale",
+    late: "Envoyée plus tard",
+    lateWhy: "Le reçu est parti sans elle, donc l'acheteur l'a reçue dans un e-mail à part.",
     none: "Aucune facture pour le moment",
     noneWhy:
       "Chaque paiement en reçoit une automatiquement, et l'acheteur la trouve dans son reçu.",

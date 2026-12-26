@@ -11,6 +11,7 @@ import {
   NumberField,
   SelectField,
   TextField,
+  TimeZoneField,
   toast,
   useForm,
   useUi,
@@ -44,9 +45,11 @@ interface Values extends Omit<Issuer, "id" | "next" | "otherNumbers" | "keepsFor
 
 const nowhere = { line1: "", line2: "", city: "", region: "", postcode: "", country: "" };
 
-const valuesOf = (issuer: Issuer | undefined): Values => ({
+const valuesOf = (issuer: Issuer | undefined, timeZone: string): Values => ({
   place: issuer?.place ?? nowhere,
   legalName: issuer?.legalName ?? "",
+  legalForm: issuer?.legalForm ?? "",
+  timeZone: issuer?.timeZone ?? timeZone,
   taxNumberName: issuer?.taxNumberName ?? "",
   taxNumber: issuer?.taxNumber ?? "",
   otherNumbers: Object.fromEntries(
@@ -112,12 +115,19 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
         String(queryKey[0]).startsWith("invoices.") || queryKey[0] === "attention.list",
     });
 
+  const { texts } = useUi();
+  const { timeZone } = useSite();
   const form = useForm<Values>({
-    saved: valuesOf(issuer),
-    required: ["legalName", "invoiceFormat", "creditFormat", "width", "keepsFor"],
-    check: ({ collects }) => {
-      const places = collects.map(({ place }) => place);
+    saved: valuesOf(issuer, timeZone),
+    required: ["legalName", "invoiceFormat", "creditFormat", "width", "keepsFor", "timeZone"],
+    check: ({ place, taxNumber, otherNumbers, collects }) => {
+      const asks = client.getQueryData(countryQuery(place.country).queryKey);
+      const places = collects.map((one) => one.place);
       return {
+        taxNumber: asks?.taxNumber.isNeeded && !taxNumber ? texts.form.missing : undefined,
+        otherNumbers: asks?.otherNumbers.some((one) => one.isNeeded && !otherNumbers[one.name])
+          ? texts.form.missing
+          : undefined,
         collects: new Set(places).size < places.length ? text.placeTwice : undefined,
       };
     },
@@ -195,9 +205,19 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
       }
       saving={{
         done: text.saved,
-        ...(waiting > 0 && {
-          needsPerson: { kind: "publish", consequence: text.issuesNow(waiting) },
-        }),
+        ...(!issuer &&
+          example && {
+            asks: {
+              kind: "publish",
+              question: text.firstTitle(example.invoice),
+              consequence: text.firstWhy(waiting),
+              confirm: text.firstConfirm,
+            },
+          }),
+        ...(issuer &&
+          waiting > 0 && {
+            needsPerson: { kind: "publish", consequence: text.issuesNow(waiting) },
+          }),
         onSaved: () => {
           if (others > 0)
             navigate({ to: "/settings/invoices", ignoreBlocker: true }).catch(reportError);
@@ -219,6 +239,9 @@ export function IssuerPage({ issuer, others, waiting, back }: IssuerPageProps) {
             isRequired
           />
           {law && <Names form={form} law={law} />}
+          {law?.hasSeveralCurrencies && (
+            <p className="text-muted-foreground">{text.otherCurrency}</p>
+          )}
         </Fields>
         {law && (
           <>
@@ -258,31 +281,36 @@ interface PartProps {
 function Names({ form, law }: PartProps) {
   const text = useWords(words);
   const { values } = form;
-  const { example } = law.taxNumber;
+  const { example, isNeeded } = law.taxNumber;
   const others = form.field("otherNumbers");
-  const examples = new Map(law.otherNumbers.map(({ name, example: such }) => [name, such]));
+  const asked = new Map(law.otherNumbers.map((one) => [one.name, one]));
   return (
     <>
-      <TextField
-        label={text.legalName}
-        hint={text.legalNameHint}
-        isRequired
-        {...form.field("legalName")}
-      />
+      <TextField label={text.legalName} hint={text.legalNameHint} {...form.field("legalName")} />
+      {(law.legalForm !== null || values.legalForm !== "") && (
+        <TextField
+          label={text.legalForm}
+          hint={text.legalFormHint(law.legalForm ?? "")}
+          {...form.field("legalForm")}
+        />
+      )}
       <FieldRow>
         {example === null && <TextField label={text.numberName} {...form.field("taxNumberName")} />}
         <TextField
           label={example === null ? text.taxNumber : values.taxNumberName}
-          hint={text.taxNumberHint(example)}
+          hint={text.taxNumberHint(example, isNeeded)}
           {...form.field("taxNumber")}
+          isRequired={isNeeded}
         />
       </FieldRow>
       {Object.entries(others.value).map(([name, number]) => (
         <TextField
           key={name}
           label={name}
-          hint={examples.has(name) ? text.otherHint(examples.get(name) ?? "") : undefined}
+          hint={asked.has(name) ? text.otherHint(asked.get(name)?.example ?? "") : undefined}
+          isRequired={asked.get(name)?.isNeeded ?? false}
           value={number}
+          error={asked.get(name)?.isNeeded && !number ? others.error : undefined}
           onChange={(next) => others.onChange({ ...others.value, [name]: next })}
         />
       ))}
@@ -314,36 +342,28 @@ function Numbers({ form, law, issuer, example }: NumbersProps) {
     .filter(Boolean)
     .join(" ");
   // Another beginning makes other numbers, and nobody has any of those yet.
-  const goesOn = (kind: "invoice" | "credit_note", format: "invoiceFormat" | "creditFormat") =>
-    issuer?.next[kind].hasBegun === true && issuer[format] === form.values[format];
-  const invoiceGoesOn = goesOn("invoice", "invoiceFormat");
-  const creditGoesOn = goesOn("credit_note", "creditFormat");
+  const lowest = (kind: "invoice" | "credit_note", format: "invoiceFormat" | "creditFormat") => {
+    const next = issuer?.next[kind];
+    return next?.hasBegun && issuer?.[format] === form.values[format] ? next.count : 1;
+  };
+  const [invoices, credits] = [
+    lowest("invoice", "invoiceFormat"),
+    lowest("credit_note", "creditFormat"),
+  ];
   return (
     <Fields title={text.numbers} description={text.numbersWhy}>
       <FieldRow>
-        <TextField
-          label={text.invoiceFormat}
-          hint={hint}
-          isRequired
-          {...form.field("invoiceFormat")}
-        />
+        <TextField label={text.invoiceFormat} hint={hint} {...form.field("invoiceFormat")} />
         <NumberField
           label={text.nextInvoice}
-          hint={invoiceGoesOn ? text.hasBegun : text.nextHint}
-          min={1}
-          isDisabled={invoiceGoesOn}
+          hint={invoices > 1 ? text.onlyHigher : text.nextHint}
+          min={invoices}
           {...form.field("nextInvoice")}
         />
       </FieldRow>
       <FieldRow>
-        <TextField label={text.creditFormat} isRequired {...form.field("creditFormat")} />
-        <NumberField
-          label={text.nextCredit}
-          {...(creditGoesOn && { hint: text.hasBegun })}
-          min={1}
-          isDisabled={creditGoesOn}
-          {...form.field("nextCredit")}
-        />
+        <TextField label={text.creditFormat} {...form.field("creditFormat")} />
+        <NumberField label={text.nextCredit} min={credits} {...form.field("nextCredit")} />
       </FieldRow>
       <FieldRow>
         <NumberField
@@ -351,7 +371,6 @@ function Numbers({ form, law, issuer, example }: NumbersProps) {
           hint={text.widthHint}
           min={1}
           max={10}
-          isRequired
           {...form.field("width")}
         />
         <SelectField
@@ -362,6 +381,7 @@ function Numbers({ form, law, issuer, example }: NumbersProps) {
           onChange={(month) => month && year.onChange(Number(month))}
         />
       </FieldRow>
+      <TimeZoneField label={text.timeZone} hint={text.timeZoneHint} {...form.field("timeZone")} />
       {example && <output>{text.willBe(example.invoice, example.credit_note)}</output>}
     </Fields>
   );
@@ -370,13 +390,12 @@ function Numbers({ form, law, issuer, example }: NumbersProps) {
 function Keeping({ form, law, hasOthers }: PartProps & { hasOthers: boolean }) {
   const text = useWords(words);
   return (
-    <Fields title={text.keeping}>
+    <Fields title={text.keeping} description={text.keepingWhy}>
       <NumberField
         label={text.keepsFor}
         hint={law.isKnown ? text.keepsHint(law.keepsFor) : text.keepsUnknown}
         unit={text.years}
         min={law.isKnown ? law.keepsFor : 1}
-        isRequired
         {...form.field("keepsFor")}
       />
       {hasOthers && (

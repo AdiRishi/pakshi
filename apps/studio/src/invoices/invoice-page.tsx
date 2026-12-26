@@ -151,6 +151,7 @@ function Details({ invoice }: { invoice: Invoice }) {
           [text.place, place],
           [text.corrects, corrects.map((one) => one.number).join(", ")],
           [text.registered, registration?.number],
+          [text.late, invoice.isLate ? text.lateWhy : null],
           [text.net, amount(net)],
           ...taxes.map(
             (tax) => [`${tax.name} ${count(tax.rate / 10_000)}%`, amount(tax.amount)] as const,

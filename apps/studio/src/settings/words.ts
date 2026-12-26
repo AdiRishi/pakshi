@@ -17,6 +17,7 @@ export const words = inLanguages({
     nobodyCanPay: "Nobody can pay",
     nobodyCanOrder: "Nobody can order",
     nobodyIssues: "Nobody issues them yet",
+    whichNumber: "Which number comes next?",
     howMany: (people: number, invited: number) =>
       [`${people} ${people === 1 ? "person" : "people"}`, invited && `${invited} invited`]
         .filter(Boolean)
@@ -86,6 +87,7 @@ export const words = inLanguages({
     nobodyCanPay: "Personne ne peut payer",
     nobodyCanOrder: "Personne ne peut commander",
     nobodyIssues: "Personne ne les émet encore",
+    whichNumber: "Quel numéro vient ensuite ?",
     howMany: (people, invited) =>
       [
         `${people} ${people === 1 ? "personne" : "personnes"}`,

@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import { useWords } from "../../i18n/words.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { useBackToSettings } from "../back.tsx";
+import { ConfirmNumbers } from "./confirm-numbers.tsx";
 import { issuersQuery } from "./data.ts";
 import { IssuerPage } from "./issuer-page.tsx";
 import { words } from "./words.ts";
@@ -20,6 +21,8 @@ export function InvoiceSettings() {
     refetchInterval: ({ state: { data } }) => (data?.waiting && data.issuers.length ? 1500 : false),
   });
   const [only, ...others] = query.data?.issuers ?? [];
+  if (query.data?.toConfirm.length)
+    return <ConfirmNumbers issuers={query.data.toConfirm} back={back} />;
   if (query.data && !others.length)
     return (
       <IssuerPage

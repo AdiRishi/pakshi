@@ -25,18 +25,26 @@ export const words = inLanguages({
     addressHint: "As it is registered. The country decides what an invoice has to say.",
     legalName: "Legal name",
     legalNameHint: "As the business is registered, such as “Millstreet Kitchen Ltd”.",
+    legalForm: "Legal form and capital",
+    legalFormHint: (example: string) =>
+      `One line, such as ${example}. Leave it empty if you aren't a company.`,
     taxNumber: "Tax number",
-    taxNumberHint: (example: string | null) =>
-      example === null
-        ? "Leave it empty if the business has none."
-        : `Such as ${example}. Leave it empty if the business has none.`,
+    taxNumberHint: (example: string | null, isNeeded: boolean) =>
+      [
+        example === null ? "" : `Such as ${example}.`,
+        isNeeded
+          ? "Nobody without one may charge this tax."
+          : "Leave it empty if the business has none.",
+      ]
+        .filter(Boolean)
+        .join(" "),
     numberName: "What people call that number",
     otherHint: (example: string) => `The law there wants it on each invoice. Such as ${example}.`,
     footer: "Text at the end",
     footerHint: "Such as how long people can send something back.",
 
     numbers: "Numbers",
-    numbersWhy: "They go up by one, and none is left out.",
+    numbersWhy: "They go up by one. If you leave some out, the activity log says who did.",
     invoiceFormat: "Invoices begin with",
     creditFormat: "Credit notes begin with",
     formatHint: "{year} becomes the tax year.",
@@ -44,14 +52,17 @@ export const words = inLanguages({
     nextInvoice: "Next invoice",
     nextCredit: "Next credit note",
     nextHint: "Go on with the next number of the program that you used before.",
-    hasBegun: "Pakshi has given some of these, so they go on by themselves.",
+    onlyHigher: "You can only go higher, because buyers have the ones before.",
     willBe: (invoice: string, credit: string) =>
       `The next invoice is ${invoice}, and the next credit note ${credit}.`,
     width: "Digits",
     widthHint: "With 4 of them, the first is 0001.",
     yearStarts: "The tax year begins in",
+    timeZone: "Time zone",
+    timeZoneHint: "It decides which day stands on an invoice, and when a new tax year begins.",
 
     keeping: "Keeping",
+    keepingWhy: "A change counts for new documents. Those that exist keep their time.",
     keepsFor: "Keep each document for",
     years: "years",
     keepsHint: (count: number) =>
@@ -82,6 +93,27 @@ export const words = inLanguages({
     see: "See an invoice",
     chooseCountry: "Choose the country, and an example shows here.",
     saved: "Saved",
+    firstTitle: (number: string) => `The first invoice gets ${number}`,
+    firstWhy: (waiting: number) =>
+      [
+        "After that you can only go higher.",
+        waiting === 1 ? "The invoice that waits is issued now, and then it can't change." : "",
+        waiting > 1
+          ? `The ${waiting} invoices that wait are issued now, and then they can't change.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    firstConfirm: "Begin with it",
+
+    confirmTitle: "Which number comes next?",
+    confirmWhy:
+      "The site was put back from a backup. Pakshi knows the numbers up to that backup, and not those that buyers got since. Look at your last invoice, and write the number after it. Until then, invoices wait.",
+    known: (number: string) => `Up to the backup, the next one was ${number}.`,
+    confirmDone: "Invoices go on",
+    confirmButton: "Go on from here",
+    otherCurrency:
+      "A document in another currency doesn't show the tax in the currency of this country. Some countries ask for that.",
     remove: "Remove…",
     removeTitle: (name: string) => `Remove ${name}?`,
     removeWhy: "It issues no more invoices. Those that exist stay, and so do their numbers.",
@@ -113,18 +145,26 @@ export const words = inLanguages({
     addressHint: "Comme elle est enregistrée. Le pays décide de ce qu'une facture doit dire.",
     legalName: "Nom légal",
     legalNameHint: "Le nom enregistré de l'entreprise, comme « Millstreet Kitchen Ltd ».",
+    legalForm: "Forme juridique et capital",
+    legalFormHint: (example) =>
+      `Une ligne, comme ${example}. Laissez vide si vous n'êtes pas une société.`,
     taxNumber: "Numéro fiscal",
-    taxNumberHint: (example) =>
-      example === null
-        ? "Laissez vide si l'entreprise n'en a pas."
-        : `Comme ${example}. Laissez vide si l'entreprise n'en a pas.`,
+    taxNumberHint: (example, isNeeded) =>
+      [
+        example === null ? "" : `Comme ${example}.`,
+        isNeeded
+          ? "Personne ne peut facturer cette taxe sans en avoir un."
+          : "Laissez vide si l'entreprise n'en a pas.",
+      ]
+        .filter(Boolean)
+        .join(" "),
     numberName: "Comment on appelle ce numéro",
     otherHint: (example) => `La loi de ce pays le veut sur chaque facture. Comme ${example}.`,
     footer: "Texte à la fin",
     footerHint: "Par exemple combien de temps on peut renvoyer quelque chose.",
 
     numbers: "Numéros",
-    numbersWhy: "Ils augmentent de un, et aucun ne manque.",
+    numbersWhy: "Ils augmentent de un. Si vous en sautez, le journal d'activité dit qui l'a fait.",
     invoiceFormat: "Les factures commencent par",
     creditFormat: "Les avoirs commencent par",
     formatHint: "{year} devient l'année fiscale.",
@@ -132,14 +172,19 @@ export const words = inLanguages({
     nextInvoice: "Prochaine facture",
     nextCredit: "Prochain avoir",
     nextHint: "Continuez avec le prochain numéro du programme que vous utilisiez avant.",
-    hasBegun: "Pakshi en a déjà donné, donc ils continuent d'eux-mêmes.",
+    onlyHigher: "Vous ne pouvez aller que plus haut, car des acheteurs ont ceux d'avant.",
     willBe: (invoice, credit) =>
       `La prochaine facture est ${invoice}, et le prochain avoir ${credit}.`,
     width: "Chiffres",
     widthHint: "Avec 4 chiffres, le premier est 0001.",
     yearStarts: "L'année fiscale commence en",
+    timeZone: "Fuseau horaire",
+    timeZoneHint:
+      "Il décide du jour écrit sur une facture, et du début d'une nouvelle année fiscale.",
 
     keeping: "Conservation",
+    keepingWhy:
+      "Un changement compte pour les nouveaux documents. Ceux qui existent gardent leur durée.",
     keepsFor: "Conserver chaque document pendant",
     years: "ans",
     keepsHint: (count) =>
@@ -170,6 +215,29 @@ export const words = inLanguages({
     see: "Voir une facture",
     chooseCountry: "Choisissez le pays, et un exemple s'affiche ici.",
     saved: "Enregistré",
+    firstTitle: (number) => `La première facture reçoit ${number}`,
+    firstWhy: (waiting) =>
+      [
+        "Ensuite, vous ne pouvez aller que plus haut.",
+        waiting === 1
+          ? "La facture qui attend est émise maintenant, et ne change plus ensuite."
+          : "",
+        waiting > 1
+          ? `Les ${waiting} factures qui attendent sont émises maintenant, et ne changent plus ensuite.`
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" "),
+    firstConfirm: "Commencer ainsi",
+
+    confirmTitle: "Quel numéro vient ensuite ?",
+    confirmWhy:
+      "Le site a été remis en place à partir d'une sauvegarde. Pakshi connaît les numéros jusqu'à cette sauvegarde, et pas ceux que les acheteurs ont reçus depuis. Regardez votre dernière facture, et écrivez le numéro qui la suit. D'ici là, les factures attendent.",
+    known: (number) => `Jusqu'à la sauvegarde, le prochain était ${number}.`,
+    confirmDone: "Les factures continuent",
+    confirmButton: "Continuer à partir d'ici",
+    otherCurrency:
+      "Un document dans une autre devise n'indique pas la taxe dans la devise de ce pays. Certains pays le demandent.",
     remove: "Retirer…",
     removeTitle: (name) => `Retirer ${name} ?`,
     removeWhy:

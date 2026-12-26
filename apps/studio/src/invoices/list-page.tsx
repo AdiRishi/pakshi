@@ -1,6 +1,7 @@
 import type { Clock } from "@repo/definition/values";
 import {
   DataTable,
+  Mark,
   Page,
   useCursorPages,
   useFormat,
@@ -90,6 +91,13 @@ export function InvoicesPage() {
       label: text.kind,
       onPhone: "hidden",
       cell: ({ kind }) => (kind === "invoice" ? text.invoice : text.creditNote),
+    },
+    {
+      name: "late",
+      label: text.late,
+      isExtra: true,
+      onPhone: "hidden",
+      cell: ({ isLate }) => isLate && <Mark tone="neutral">{text.late}</Mark>,
     },
     {
       name: "issuer",

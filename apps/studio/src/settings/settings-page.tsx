@@ -71,12 +71,16 @@ function usePayments(enabled: boolean): Line {
 }
 
 function useInvoices(enabled: boolean): Line {
-  const { nobodyIssues } = useWords(words);
+  const { nobodyIssues, whichNumber } = useWords(words);
   const few = useFew();
   const { data } = useQuery({ ...issuersQuery, enabled });
   return {
     detail: data && few(data.issuers.map(({ legalName }) => legalName)),
-    end: data?.issuers.length === 0 ? <Mark tone="waiting">{nobodyIssues}</Mark> : undefined,
+    end: data?.toConfirm.length ? (
+      <Mark tone="waiting">{whichNumber}</Mark>
+    ) : data?.issuers.length === 0 ? (
+      <Mark tone="waiting">{nobodyIssues}</Mark>
+    ) : undefined,
   };
 }
 
