@@ -86,10 +86,7 @@ const kernelOf = ({ bound, storage, key, begin }: Options) =>
 export const servicesOf = (options: Options) => {
   const { bound, storage, key } = options;
   const { AI, FILES, SIMULATED, VECTORS } = bound;
-  return Layer.mergeAll(
-    staffLayer({ storage, secret: key }),
-    shopLayer,
-  ).pipe(
+  return Layer.mergeAll(staffLayer({ storage, secret: key }), shopLayer).pipe(
     Layer.provideMerge(Layer.mergeAll(accessServiceLayer, Collections.layer)),
     Layer.provideMerge(Layer.mergeAll(Books.layer, providers(Boolean(SIMULATED)))),
     Layer.provideMerge(

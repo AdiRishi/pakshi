@@ -621,6 +621,9 @@ importers:
       '@repo/module':
         specifier: workspace:*
         version: link:../../packages/module
+      '@repo/modules':
+        specifier: workspace:*
+        version: link:../../modules/all
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
@@ -642,9 +645,6 @@ importers:
       '@repo/stripe':
         specifier: workspace:*
         version: link:../../modules/stripe
-      '@repo/transcripts':
-        specifier: workspace:*
-        version: link:../../modules/transcripts
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -1401,6 +1401,55 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
+  modules/all:
+    dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      '@repo/access':
+        specifier: workspace:*
+        version: link:../access
+      '@repo/accounts':
+        specifier: workspace:*
+        version: link:../accounts
+      '@repo/data':
+        specifier: workspace:*
+        version: link:../data
+      '@repo/email':
+        specifier: workspace:*
+        version: link:../email
+      '@repo/files':
+        specifier: workspace:*
+        version: link:../files
+      '@repo/invoices':
+        specifier: workspace:*
+        version: link:../invoices
+      '@repo/module':
+        specifier: workspace:*
+        version: link:../../packages/module
+      '@repo/payments':
+        specifier: workspace:*
+        version: link:../payments
+      '@repo/search':
+        specifier: workspace:*
+        version: link:../search
+      '@repo/shop':
+        specifier: workspace:*
+        version: link:../shop
+      '@repo/staff':
+        specifier: workspace:*
+        version: link:../staff
+      '@repo/transcripts':
+        specifier: workspace:*
+        version: link:../transcripts
+    devDependencies:
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
 
   modules/data:
     dependencies:
@@ -2195,21 +2244,12 @@ importers:
       '@pakshi/cli':
         specifier: workspace:*
         version: link:../../apps/cli
-      '@repo/access':
-        specifier: workspace:*
-        version: link:../../modules/access
-      '@repo/accounts':
-        specifier: workspace:*
-        version: link:../../modules/accounts
       '@repo/data':
         specifier: workspace:*
         version: link:../../modules/data
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
-      '@repo/email':
-        specifier: workspace:*
-        version: link:../../modules/email
       '@repo/formatted-text':
         specifier: workspace:*
         version: link:../formatted-text
@@ -2222,18 +2262,12 @@ importers:
       '@repo/module':
         specifier: workspace:*
         version: link:../module
+      '@repo/modules':
+        specifier: workspace:*
+        version: link:../../modules/all
       '@repo/packaging':
         specifier: workspace:*
         version: link:../../tooling/packaging
-      '@repo/payments':
-        specifier: workspace:*
-        version: link:../../modules/payments
-      '@repo/search':
-        specifier: workspace:*
-        version: link:../../modules/search
-      '@repo/shop':
-        specifier: workspace:*
-        version: link:../../modules/shop
       '@repo/staff-client':
         specifier: workspace:*
         version: link:../staff-client
@@ -2382,45 +2416,27 @@ importers:
 
   packages/staff-client:
     dependencies:
-      '@repo/access':
-        specifier: workspace:*
-        version: link:../../modules/access
-      '@repo/accounts':
-        specifier: workspace:*
-        version: link:../../modules/accounts
       '@repo/data':
         specifier: workspace:*
         version: link:../../modules/data
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
-      '@repo/email':
-        specifier: workspace:*
-        version: link:../../modules/email
       '@repo/files':
         specifier: workspace:*
         version: link:../../modules/files
-      '@repo/invoices':
-        specifier: workspace:*
-        version: link:../../modules/invoices
       '@repo/kernel':
         specifier: workspace:*
         version: link:../kernel
       '@repo/module':
         specifier: workspace:*
         version: link:../module
-      '@repo/payments':
+      '@repo/modules':
         specifier: workspace:*
-        version: link:../../modules/payments
-      '@repo/shop':
-        specifier: workspace:*
-        version: link:../../modules/shop
+        version: link:../../modules/all
       '@repo/staff':
         specifier: workspace:*
         version: link:../../modules/staff
-      '@repo/transcripts':
-        specifier: workspace:*
-        version: link:../../modules/transcripts
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*

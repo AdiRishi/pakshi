@@ -11,19 +11,13 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@repo/access": "workspace:*",
-    "@repo/accounts": "workspace:*",
     "@repo/data": "workspace:*",
     "@repo/definition": "workspace:*",
-    "@repo/email": "workspace:*",
     "@repo/files": "workspace:*",
-    "@repo/invoices": "workspace:*",
     "@repo/kernel": "workspace:*",
     "@repo/module": "workspace:*",
-    "@repo/payments": "workspace:*",
-    "@repo/shop": "workspace:*",
-    "@repo/staff": "workspace:*",
-    "@repo/transcripts": "workspace:*"
+    "@repo/modules": "workspace:*",
+    "@repo/staff": "workspace:*"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
