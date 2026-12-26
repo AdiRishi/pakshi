@@ -16,6 +16,7 @@ import { receivers } from "./contract.ts";
 import { received } from "./incoming.ts";
 import {
   attention,
+  dismiss,
   list,
   listMessages,
   receiverThing,
@@ -46,11 +47,13 @@ export const webhooksModule: Module<Database | Jobs | Site | Studio> = {
         try: tryOne,
         messages: listMessages,
         send_again: sendAgain,
+        dismiss,
       },
     }).operations,
   ],
   work: [doing(sendJob, send), doing(tidyJob, () => tidy)],
-  schedules: (site) => (site.webhooks ? [nightly(tidyJob, site)] : []),
+  // Also for a release without them, because the messages of the one before are still there.
+  schedules: (site) => [nightly(tidyJob, site)],
   attention,
   things: { receiver: receiverThing },
 };

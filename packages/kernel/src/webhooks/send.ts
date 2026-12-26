@@ -6,6 +6,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Random from "effect/Random";
 import * as Schema from "effect/Schema";
+import type { Statement } from "effect/sql/Statement";
 
 import type { webhooks } from "../calls/from-site.ts";
 
@@ -40,6 +41,11 @@ export const sendOwn = Effect.fnUntraced(function* ({
       message: `There is no webhook "${webhook}" in this site.`,
       fix: "Add it to webhooks in defineSite.",
     });
+  // A handler that failed runs again, and the service must be able to tell that it knows this one.
+  const id = run === null ? crypto.randomUUID() : yield* hash(run, webhook, JSON.stringify(body));
+  const saving = yield* saveOutgoing({ id, webhook, event: null, data: body });
+  // `once` isn't used up while nothing can be sent.
+  if (!saving.length) return;
   const { sql } = yield* Database;
   if (once !== null) {
     const key = yield* hash(webhook, once);
@@ -47,11 +53,7 @@ export const sendOwn = Effect.fnUntraced(function* ({
       ON CONFLICT DO NOTHING RETURNING key`;
     if (!first.length) return;
   }
-  // A handler that failed runs again, and the service must be able to tell that it knows this one.
-  const id = run === null ? crypto.randomUUID() : yield* hash(run, webhook, JSON.stringify(body));
-  yield* Effect.all(yield* saveOutgoing({ id, webhook, event: null, data: body }), {
-    discard: true,
-  });
+  yield* Effect.all(saving, { discard: true });
 });
 
 const readWaiting = rowsOf(
@@ -68,6 +70,8 @@ const Outcome = Schema.Struct({
   /** `null` if nobody answered. */
   status: Schema.NullOr(Schema.Int),
   answer: Schema.String,
+  /** Why nobody answered, or `null`. */
+  problem: Schema.NullOr(Schema.String),
   /** How many seconds the service wants to be left alone. */
   after: Schema.NullOr(Schema.Int),
 });
@@ -80,7 +84,7 @@ export const send = Effect.fnUntraced(function* ({ id }: typeof sendJob.payloadS
     yield* readWaiting(sql`SELECT m.webhook, m.event, m.data, m.tries, m.made_at, r.address
     FROM pakshi_outgoing m JOIN pakshi_receivers r ON r.name = m.webhook
     WHERE m.id = ${id} AND m.state = 'waiting' AND m.data IS NOT NULL AND r.address IS NOT NULL`);
-  // It was sent, forgotten or taken off the list meanwhile.
+  // It arrived or was dropped meanwhile.
   if (!message) return;
   const { webhook, event, data, made_at: at, address } = message;
   const asked = (yield* Site).run(handlerName("provider", `webhooks.${webhook}`), {
@@ -90,34 +94,42 @@ export const send = Effect.fnUntraced(function* ({ id }: typeof sendJob.payloadS
     data,
     address,
   });
-  const { status, answer, after } = yield* asked.pipe(
+  const { status, answer, problem, after } = yield* asked.pipe(
     Effect.flatMap(readOutcome),
     Effect.catchTags({
       // Such as a secret that nobody has given a value yet. It is tried like a service that is down.
-      SiteFailed: ({ message: why }) => Effect.succeed({ status: null, answer: why, after: null }),
+      SiteFailed: ({ message: why }) =>
+        Effect.succeed({ status: null, answer: "", problem: why, after: null }),
       SchemaError: Effect.die,
     }),
   );
   const now = yield* Clock.currentTimeMillis;
   const tries = message.tries + 1;
-  const tried = sql`tries = ${tries}, tried_at = ${now}, status = ${status}, answer = ${answer}`;
+  /** Not if it was dropped meanwhile. What the service said then may be about somebody who is erased. */
+  const keep = (change: Statement<object>) =>
+    sql`UPDATE pakshi_outgoing SET tries = ${tries}, tried_at = ${now}, status = ${status},
+      problem = ${problem}, ${change} WHERE id = ${id} AND state = 'waiting' RETURNING id`;
   if (status !== null && status >= 200 && status < 300) {
-    yield* sql`UPDATE pakshi_outgoing SET ${tried}, state = 'taken', data = NULL WHERE id = ${id}`;
+    yield* keep(sql`state = 'taken', data = NULL, answer = NULL`);
     return;
   }
   const pause = pauses[tries - 1];
   if (status !== gone && pause !== undefined) {
+    if (!(yield* keep(sql`answer = ${answer}`)).length) return;
     // Many that failed together don't all come back in the same moment.
     const wait = pause * (1 + (yield* Random.next) / 10);
     const next = Math.max(wait, Math.min((after ?? 0) * 1000, longestPause));
-    yield* sql`UPDATE pakshi_outgoing SET ${tried} WHERE id = ${id}`;
-    yield* yield* (yield* Jobs).save(sendJob, { id }, { key: id, at: new Date(now + next) });
+    yield* yield* (yield* Jobs).save(
+      sendJob,
+      { id, webhook },
+      { key: id, at: new Date(now + next) },
+    );
     return;
   }
-  yield* sql`UPDATE pakshi_outgoing SET ${tried}, state = 'failed' WHERE id = ${id}`;
+  yield* keep(sql`state = 'failed', answer = NULL`);
   if (status === gone) {
     yield* sql`UPDATE pakshi_receivers SET is_off = 1 WHERE name = ${webhook}`;
-    yield* sql`UPDATE pakshi_outgoing SET state = 'failed', tried_at = ${now}
+    yield* sql`UPDATE pakshi_outgoing SET state = 'failed', answer = NULL, tried_at = ${now}
       WHERE webhook = ${webhook} AND state = 'waiting'`;
   }
   yield* tellSoon;

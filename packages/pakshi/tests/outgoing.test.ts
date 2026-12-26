@@ -37,7 +37,7 @@ function openWith(answer: () => Promise<Response>) {
 
 it("signs a message as Standard Webhooks says, and follows it nowhere", async () => {
   const { asked, send } = openWith(async () => new Response(null, { status: 204 }));
-  expect(await send()).toEqual({ ok: { status: 204, answer: "", after: null } });
+  expect(await send()).toEqual({ ok: { status: 204, answer: "", problem: null, after: null } });
   const [request] = asked;
   const body = (await request?.text()) ?? "";
   expect(JSON.parse(body)).toMatchObject({
@@ -56,9 +56,11 @@ it("says what a service answered, how long it wants to be left alone, and why th
   const busy = openWith(
     async () => new Response("x".repeat(5000), { status: 503, headers: { "Retry-After": "120" } }),
   );
-  expect(await busy.send()).toEqual({ ok: { status: 503, answer: "x".repeat(300), after: 120 } });
+  expect(await busy.send()).toEqual({
+    ok: { status: 503, answer: "x".repeat(300), problem: null, after: 120 },
+  });
   const gone = openWith(() => Promise.reject(new Error("The connection was lost.")));
   expect(await gone.send()).toEqual({
-    ok: { status: null, answer: "The connection was lost.", after: null },
+    ok: { status: null, answer: "", problem: "The connection was lost.", after: null },
   });
 });

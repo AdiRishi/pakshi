@@ -6,6 +6,7 @@ import {
   Database,
   type FindAttention,
   Jobs,
+  mayDo,
   type Noticed,
   type ReadThing,
   rowsOf,
@@ -26,6 +27,7 @@ const readReceivers = rowsOf(
     is_off: Schema.BooleanFromBit,
     waiting: Schema.Int,
     failed: Schema.Int,
+    can_send_again: Schema.Int,
     last_taken: Schema.NullOr(Schema.Int),
     last_failed: Schema.NullOr(Schema.Int),
     status: Schema.NullOr(Schema.Int),
@@ -37,11 +39,12 @@ const findReceivers = Effect.gen(function* () {
   const { sql } = yield* Database;
   const { webhooks = {} } = (yield* Call).release.definition;
   const names = JSON.stringify(Object.keys(webhooks));
-  // Beside a single `max`, SQLite takes the other columns from the row that has it.
   const rows =
     yield* readReceivers(sql`SELECT n.value AS name, r.address, coalesce(r.is_off, 0) AS is_off,
       (SELECT count(*) FROM pakshi_outgoing WHERE webhook = n.value AND state = 'waiting') AS waiting,
       (SELECT count(*) FROM pakshi_outgoing WHERE webhook = n.value AND state = 'failed') AS failed,
+      (SELECT count(data) FROM pakshi_outgoing WHERE webhook = n.value AND state = 'failed')
+        AS can_send_again,
       (SELECT max(tried_at) FROM pakshi_outgoing WHERE webhook = n.value AND state = 'taken')
         AS last_taken,
       (SELECT max(tried_at) FROM pakshi_outgoing WHERE webhook = n.value AND state = 'failed')
@@ -52,20 +55,23 @@ const findReceivers = Effect.gen(function* () {
   return rows.map((row) => ({ ...row, events: webhooks[row.name]?.events ?? [] }));
 });
 
-export const list = () =>
-  Effect.map(findReceivers, (all) =>
-    all.map(
-      ({ name, address, is_off: isOff, events, waiting, failed, last_taken: lastTakenAt }) => ({
-        name,
-        address,
-        isOff,
-        events,
-        waiting,
-        failed,
-        lastTakenAt,
-      }),
-    ),
-  );
+const isOwner = Effect.map(Call, ({ staff }) => mayDo(staff, "staff.edit"));
+
+export const list = Effect.fnUntraced(function* () {
+  const seesAll = yield* isOwner;
+  return (yield* findReceivers).map((one) => ({
+    name: one.name,
+    address: seesAll ? one.address : null,
+    hasAddress: one.address !== null,
+    isOff: one.is_off,
+    events: one.events,
+    waiting: one.waiting,
+    failed: one.failed,
+    canSendAgain: one.can_send_again,
+    lastFailedAt: one.last_failed,
+    lastTakenAt: one.last_taken,
+  }));
+});
 
 const refuseUnknown = Effect.fnUntraced(function* (name: string) {
   if ((yield* Call).release.definition.webhooks?.[name]) return;
@@ -81,9 +87,9 @@ export const setAddress = Effect.fnUntraced(function* ({
   const at = address === null || !address.trim() ? null : yield* readAddress(address);
   yield* sql`INSERT INTO pakshi_receivers (name, address) VALUES (${name}, ${at})
     ON CONFLICT (name) DO UPDATE SET address = excluded.address, is_off = 0`;
-  // Nobody tries these any more, and they may be about people.
+  // An owner doesn't want them to arrive, and they may be about people.
   if (at === null)
-    yield* sql`UPDATE pakshi_outgoing SET state = 'failed', data = NULL
+    yield* sql`UPDATE pakshi_outgoing SET state = 'dropped', data = NULL, answer = NULL
       WHERE webhook = ${name} AND state = 'waiting'`;
 });
 
@@ -96,9 +102,8 @@ export const tryOne = Effect.fnUntraced(function* ({ name }: InputOf<typeof rece
     timestamp: new Date(yield* Clock.currentTimeMillis).toISOString(),
     data: {},
   };
-  yield* Effect.all(yield* saveOutgoing({ id, webhook: name, event: null, data }), {
-    discard: true,
-  });
+  const saving = yield* saveOutgoing({ id, webhook: name, event: null, data });
+  yield* Effect.all(saving, { discard: true });
 });
 
 const atOnce = 50;
@@ -106,13 +111,13 @@ const readMessages = rowsOf(
   Schema.Struct({
     id: Schema.String,
     event: Schema.NullOr(Schema.String),
-    state: Schema.Literals(["waiting", "taken", "failed"]),
+    state: Schema.Literals(["waiting", "taken", "failed", "dropped"]),
     tries: Schema.Int,
     madeAt: Schema.Int,
     triedAt: Schema.NullOr(Schema.Int),
     status: Schema.NullOr(Schema.Int),
     answer: Schema.NullOr(Schema.String),
-    canSendAgain: Schema.BooleanFromBit,
+    problem: Schema.NullOr(Schema.String),
   }),
 );
 export const listMessages = Effect.fnUntraced(function* ({
@@ -123,7 +128,7 @@ export const listMessages = Effect.fnUntraced(function* ({
   const [madeAt = "", id = ""] = cursor?.split(" ") ?? [];
   const isLater = cursor === null ? sql`1` : sql`(made_at, id) < (${Number(madeAt)}, ${id})`;
   const items = yield* readMessages(sql`SELECT id, event, state, tries, made_at AS "madeAt",
-      tried_at AS "triedAt", status, answer, (state = 'failed' AND data IS NOT NULL) AS "canSendAgain"
+      tried_at AS "triedAt", status, ${(yield* isOwner) ? sql`answer` : sql`NULL AS answer`}, problem
     FROM pakshi_outgoing WHERE webhook = ${name} AND ${isLater}
     ORDER BY made_at DESC, id DESC LIMIT ${atOnce}`);
   const last = items.length === atOnce ? items.at(-1) : undefined;
@@ -138,7 +143,16 @@ export const sendAgain = Effect.fnUntraced(function* ({
   const again = yield* readIds(sql`UPDATE pakshi_outgoing SET state = 'waiting', tries = 0
     WHERE webhook = ${name} AND state = 'failed' AND data IS NOT NULL RETURNING id`);
   const jobs = yield* Jobs;
-  for (const { id } of again) yield* yield* jobs.save(sendJob, { id }, { key: id });
+  for (const { id } of again) yield* yield* jobs.save(sendJob, { id, webhook: name }, { key: id });
+});
+
+export const dismiss = Effect.fnUntraced(function* ({
+  name,
+  until,
+}: InputOf<typeof receivers, "dismiss">) {
+  const { sql } = yield* Database;
+  yield* sql`UPDATE pakshi_outgoing SET state = 'dropped', data = NULL
+    WHERE webhook = ${name} AND state = 'failed' AND tried_at <= ${until}`;
 });
 
 const readName = Schema.decodeUnknownEffect(Schema.Struct({ name: Schema.String }));
@@ -148,63 +162,56 @@ export const receiverThing: ReadThing<Database> = Effect.fnUntraced(function* (i
   return { kind: "receiver", id: name, name, needs: "settings.edit", fields: {} };
 });
 
-/** One line for each service, however many messages it didn't take. */
+/** Where a service is only an owner can say. Whatever else went wrong is one line for each service. */
 export const attention: FindAttention<never> = Effect.gen(function* () {
-  return (yield* findReceivers).flatMap(
-    ({
-      name,
-      address,
-      is_off: isOff,
-      failed,
-      last_taken: taken,
-      last_failed: at,
-      status,
-    }): Noticed[] => {
-      const about = {
-        needs: "settings.edit",
-        count: null,
-        by: null,
-        opens: { place: "receivers" },
-      } as const;
-      if (address === null)
-        return [
-          {
-            ...about,
-            section: "waiting",
-            title: forStaff.said("receivers.missing", { name }),
-            detail: forStaff.said("receivers.missingWhy"),
-            at: null,
-          },
-        ];
-      if (at === null || (taken !== null && taken > at && !isOff)) return [];
-      return [
-        {
-          ...about,
-          section: "problem",
-          kind: `webhooks.${name}`,
-          title: forStaff.said("receivers.failed", { name }),
-          detail: [
-            forStaff.said("receivers.failedMany", { count: failed }),
-            status === null
-              ? forStaff.said("receivers.noAnswer")
-              : forStaff.said("receivers.lastAnswer", { status }),
-            isOff ? forStaff.said("receivers.off") : forStaff.said("receivers.next"),
-          ],
-          at,
-        },
-      ];
-    },
-  );
+  return (yield* findReceivers).flatMap((one): Noticed[] => {
+    const { name, failed, status } = one;
+    const about = { count: null, by: null, opens: { place: "receivers" } } as const;
+    const missing: Noticed = {
+      ...about,
+      needs: "staff.edit",
+      section: "waiting",
+      title: forStaff.said("receivers.missing", { name }),
+      detail: forStaff.said("receivers.missingWhy"),
+      at: null,
+    };
+    const problem: Noticed = {
+      ...about,
+      needs: "settings.edit",
+      section: "problem",
+      kind: `webhooks.${name}`,
+      title: forStaff.said("receivers.failed", { name }),
+      detail: [
+        ...(failed
+          ? [
+              forStaff.said("receivers.failedMany", { count: failed }),
+              status === null
+                ? forStaff.said("receivers.noAnswer")
+                : forStaff.said("receivers.lastAnswer", { status }),
+            ]
+          : []),
+        forStaff.said(one.is_off ? "receivers.off" : "receivers.next"),
+      ],
+      at: one.last_failed,
+    };
+    return [...(one.address === null ? [missing] : []), ...(failed || one.is_off ? [problem] : [])];
+  });
 });
 
 const aMonth = 30 * 24 * 3_600_000;
-/** Once a night. */
+/**
+ * Once a night. One that failed stays until staff say that it's fine, unless the site has given up the
+ * service, because then nobody sees it.
+ */
 export const tidy = Effect.gen(function* () {
   const { sql } = yield* Database;
+  const { webhooks = {} } = (yield* Call).release.definition;
+  const names = JSON.stringify(Object.keys(webhooks));
   const now = yield* Clock.currentTimeMillis;
   yield* sql`UPDATE pakshi_outgoing SET data = NULL
     WHERE state = 'failed' AND data IS NOT NULL AND tried_at < ${now - aMonth}`;
-  yield* sql`DELETE FROM pakshi_outgoing WHERE state <> 'waiting' AND made_at < ${now - 3 * aMonth}`;
+  yield* sql`DELETE FROM pakshi_outgoing WHERE made_at < ${now - 3 * aMonth} AND (state IN ('taken', 'dropped')
+    OR state = 'failed' AND webhook NOT IN (SELECT value FROM json_each(${names})))`;
 });
 
 /** On a developer's computer nobody asks for an address, and nothing is sent there. */

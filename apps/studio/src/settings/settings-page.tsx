@@ -129,7 +129,7 @@ function useApps(enabled: boolean): Line {
   const few = useFew();
   const { data } = useQuery({ ...receiversQuery, enabled });
   const broken = data?.find(isFailing);
-  const missing = data?.find(({ address }) => address === null);
+  const missing = data?.find(({ hasAddress }) => !hasAddress);
   return {
     detail: data && few(data.map(({ name }) => name)),
     end: broken ? (

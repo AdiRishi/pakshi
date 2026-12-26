@@ -74,7 +74,7 @@ async function send(
   const text = JSON.stringify(body);
   if (!currentContext().work.isOnline) {
     registry.tellUnsent({ to: name, body: JSON.parse(text) });
-    return { status: 200, answer: "", after: null };
+    return { status: 200, answer: "", problem: null, after: null };
   }
   try {
     // One signature for each secret, so that a receiver can change to the new one when it likes.
@@ -98,10 +98,12 @@ async function send(
     return {
       status: response.status,
       answer: await beginningOf(response),
+      problem: null,
       after: secondsUntil(response.headers.get("Retry-After")),
     };
   } catch (error) {
-    return { status: null, answer: error instanceof Error ? error.message : "", after: null };
+    const problem = error instanceof Error ? error.message : String(error);
+    return { status: null, answer: "", problem, after: null };
   }
 }
 

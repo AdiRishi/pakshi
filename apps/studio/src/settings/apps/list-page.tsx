@@ -34,9 +34,9 @@ export function AppsPage() {
   );
 }
 
-function StateOf({ receiver: { address, isOff, failed } }: { receiver: Receiver }) {
+function StateOf({ receiver: { hasAddress, isOff, failed } }: { receiver: Receiver }) {
   const text = useWords(words);
-  if (address === null) return <Mark tone="waiting">{text.noAddress}</Mark>;
+  if (!hasAddress) return <Mark tone="waiting">{text.noAddress}</Mark>;
   if (isOff) return <Mark tone="bad">{text.off}</Mark>;
   if (failed) return <Mark tone="bad">{text.hasFailed(failed)}</Mark>;
   return <Mark tone="good">{text.works}</Mark>;

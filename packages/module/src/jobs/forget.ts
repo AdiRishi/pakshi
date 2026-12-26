@@ -13,8 +13,9 @@ interface Gone {
 
 /**
  * Takes away what a job that failed keeps of somebody: an email to them, or their form that the site's
- * code couldn't handle. The same for a message that another service hasn't taken. One that nobody tries any more goes. The others are tried for some hours, and
- * staff no longer see what they were about.
+ * code couldn't handle. One that nobody tries any more goes. The others are tried for some hours, and
+ * staff no longer see what they were about. A message about them that another service hasn't taken
+ * loses what was in it, and isn't sent any more.
  */
 export const forgetFailures = Effect.fnUntraced(function* ({ addresses, records }: Gone) {
   const { sql } = yield* Database;
@@ -34,9 +35,9 @@ export const forgetFailures = Effect.fnUntraced(function* ({ addresses, records 
     sql<object>`DELETE FROM pakshi_jobs_failed WHERE status = 'failed' AND ${isGone}`,
     sql<object>`UPDATE pakshi_jobs_failed SET payload = '{}', error = '', says = NULL,
       can_run_again = 0, is_forgotten = 1 WHERE ${isGone}`,
-    // What a service hasn't taken yet doesn't go there any more.
-    sql<object>`UPDATE pakshi_outgoing SET data = NULL,
-      state = iif(state = 'waiting', 'failed', state)
+    sql<object>`UPDATE pakshi_outgoing SET data = NULL, state = 'dropped'
       WHERE data IS NOT NULL AND ${isAbout(sql`pakshi_outgoing.data`)}`,
+    // A service can name them in its answer to a message that says nothing of them.
+    sql<object>`UPDATE pakshi_outgoing SET answer = NULL WHERE answer IS NOT NULL`,
   ];
 });

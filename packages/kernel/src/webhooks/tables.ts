@@ -13,12 +13,14 @@ export const webhookMigrations: Migrations = [
     `CREATE TABLE pakshi_receivers (
       name TEXT PRIMARY KEY, address TEXT, is_off INTEGER NOT NULL DEFAULT 0) STRICT, WITHOUT ROWID`,
     /* What they get. The data goes once the service has it, and 30 days after nobody tries any more.
-       The rest stays for the list that staff see. "answer" is the last one. */
+       The rest stays for the list that staff see. One that "failed" is lost until staff send it again
+       or say that it's fine. Nobody wants a "dropped" one to arrive. A service can repeat the data in
+       its "answer", so that stays only while the message waits. "problem" is why there was none. */
     `CREATE TABLE pakshi_outgoing (
       id TEXT PRIMARY KEY, webhook TEXT NOT NULL, event TEXT, data TEXT,
-      state TEXT NOT NULL CHECK (state IN ('waiting', 'taken', 'failed')),
+      state TEXT NOT NULL CHECK (state IN ('waiting', 'taken', 'failed', 'dropped')),
       tries INTEGER NOT NULL DEFAULT 0, made_at INTEGER NOT NULL, tried_at INTEGER,
-      status INTEGER, answer TEXT) STRICT`,
+      status INTEGER, answer TEXT, problem TEXT) STRICT`,
     `CREATE INDEX pakshi_outgoing_of ON pakshi_outgoing (webhook, made_at)`,
     `CREATE INDEX pakshi_outgoing_tried ON pakshi_outgoing (webhook, state, tried_at)`,
     /* What the site's code sends a single time, by a hash, because its name can have a person in it. */

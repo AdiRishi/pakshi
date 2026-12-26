@@ -27,11 +27,15 @@ const answers = {
   "provider:payments.birdpay": ({ question, secrets }) =>
     secrets.BIRDPAY_KEY === "right" && question.about.body === "genuine" ? null : { forged: true },
   // The address says what the service does.
-  "provider:webhooks.crm": ({ address }) => ({
-    status: Number(new URL(address).searchParams.get("status") ?? 200),
-    answer: "",
-    after: null,
-  }),
+  "provider:webhooks.crm": ({ address }) => {
+    const { searchParams } = new URL(address);
+    return {
+      status: Number(searchParams.get("status") ?? 200),
+      answer: searchParams.get("answer") ?? "",
+      problem: null,
+      after: null,
+    };
+  },
   "report:busy": () =>
     Array.from({ length: 1001 }, (_, index) => ({ day: "2027-03-01", people: index })),
 };

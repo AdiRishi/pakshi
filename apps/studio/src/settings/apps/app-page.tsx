@@ -11,6 +11,7 @@ import {
   useForm,
   useFormat,
   openView,
+  type Action,
   type Column,
   type Tone,
 } from "@repo/ui";
@@ -21,6 +22,7 @@ import { useState } from "react";
 
 import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
+import { useCan } from "../../shell/me.ts";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import {
@@ -49,20 +51,14 @@ export function AppPage() {
 function OneApp({ receiver }: { receiver: Receiver }) {
   const text = useWords(words);
   const client = useQueryClient();
-  const { name, address, isOff } = receiver;
-  const form = useForm<{ address: string }>({
-    saved: { address: address ?? "" },
-    save: async (values) => {
-      await api.call("receivers.set_address", { name, address: values.address.trim() || null });
-      await refreshReceivers(client);
-    },
-  });
+  const { name, hasAddress, isOff } = receiver;
+  const isOwner = useCan()("staff.edit");
   return (
     <Page
       title={name}
       back={{ label: text.title, link: <Link to="/settings/apps" /> }}
       saving={{ done: text.done }}
-      {...(address !== null &&
+      {...(hasAddress &&
         !isOff && {
           actions: [
             {
@@ -80,9 +76,12 @@ function OneApp({ receiver }: { receiver: Receiver }) {
       <div className="grid gap-10">
         <div className="grid max-w-lg gap-5">
           {isOff && <Notice tone="bad">{text.offWhy(name)}</Notice>}
-          <Form form={form}>
-            <TextField label={text.address} hint={text.addressHint} {...form.field("address")} />
-          </Form>
+          {isOwner ? (
+            <Address receiver={receiver} />
+          ) : (
+            <p className="text-muted-foreground text-pretty">{text.ownersOnly}</p>
+          )}
+          <Lost receiver={receiver} />
         </div>
         <Messages receiver={receiver} />
       </div>
@@ -90,12 +89,75 @@ function OneApp({ receiver }: { receiver: Receiver }) {
   );
 }
 
-const tones: Record<Message["state"], Tone> = { waiting: "waiting", taken: "good", failed: "bad" };
+function Address({ receiver: { name, address } }: { receiver: Receiver }) {
+  const text = useWords(words);
+  const client = useQueryClient();
+  const form = useForm<{ address: string }>({
+    saved: { address: address ?? "" },
+    save: async (values) => {
+      await api.call("receivers.set_address", { name, address: values.address.trim() || null });
+      await refreshReceivers(client);
+    },
+  });
+  return (
+    <Form form={form}>
+      <TextField label={text.address} hint={text.addressHint} {...form.field("address")} />
+    </Form>
+  );
+}
 
-function Messages({ receiver: { name, failed, address, isOff } }: { receiver: Receiver }) {
+/** The messages that stay on Home until somebody decides about them. */
+function Lost({ receiver }: { receiver: Receiver }) {
+  const text = useWords(words);
+  const client = useQueryClient();
+  const { name, failed, canSendAgain, lastFailedAt, hasAddress, isOff } = receiver;
+  if (!failed || lastFailedAt === null) return null;
+  const again: Action = {
+    label: text.again,
+    asks: {
+      kind: "send",
+      question: text.againTitle(canSendAgain, name),
+      consequence: text.againWhy,
+      confirm: text.again,
+    },
+    onAction: async () => {
+      await api.call("receivers.send_again", { name });
+      toast.success(text.isAgain);
+      await refreshReceivers(client);
+    },
+  };
+  const fine: Action = {
+    label: text.fine,
+    asks: {
+      kind: "stop",
+      question: text.fineTitle(failed, name),
+      consequence: text.fineWhy,
+      confirm: text.fine,
+    },
+    onAction: async () => {
+      await api.call("receivers.dismiss", { name, until: lastFailedAt });
+      toast.success(text.isFine);
+      await refreshReceivers(client);
+    },
+  };
+  const canGo = canSendAgain > 0 && hasAddress && !isOff;
+  return (
+    <Notice tone="bad" title={text.hasFailed(failed)} actions={canGo ? [again, fine] : [fine]}>
+      {text.lostWhy}
+    </Notice>
+  );
+}
+
+const tones: Record<Message["state"], Tone> = {
+  waiting: "waiting",
+  taken: "good",
+  failed: "bad",
+  dropped: "neutral",
+};
+
+function Messages({ receiver: { name } }: { receiver: Receiver }) {
   const text = useWords(words);
   const { momentInside, number } = useFormat();
-  const client = useQueryClient();
   const all = { id: "all", name: text.messages, view: {} };
   const [view, setView] = useState(openView(all));
   const { cursor, pages } = useCursorPages(view);
@@ -106,7 +168,6 @@ function Messages({ receiver: { name, failed, address, isOff } }: { receiver: Re
     refetchInterval: 5000,
   });
   const { data } = query;
-  const canSendAgain = failed > 0 && address !== null && !isOff;
   const columns: Column<Message>[] = [
     { name: "when", label: text.when, cell: ({ madeAt }) => momentInside(madeAt) },
     {
@@ -126,33 +187,13 @@ function Messages({ receiver: { name, failed, address, isOff } }: { receiver: Re
       name: "answer",
       label: text.answer,
       isText: true,
-      cell: ({ status, answer, triedAt }) =>
-        triedAt !== null && [status ?? text.noAnswer, answer].filter(Boolean).join(" "),
+      cell: ({ status, answer, problem, triedAt }) =>
+        triedAt !== null &&
+        [status ?? text.noAnswer, answer ?? "", problem ?? ""].filter(Boolean).join(" "),
     },
   ];
   return (
-    <Section
-      title={text.messages}
-      description={text.messagesWhy}
-      action={
-        canSendAgain
-          ? {
-              label: text.again,
-              asks: {
-                kind: "send",
-                question: text.againTitle(failed, name),
-                consequence: text.againWhy,
-                confirm: text.again,
-              },
-              onAction: async () => {
-                await api.call("receivers.send_again", { name });
-                toast.success(text.isAgain);
-                await refreshReceivers(client);
-              },
-            }
-          : undefined
-      }
-    >
+    <Section title={text.messages} description={text.messagesWhy}>
       <DataTable
         label={text.messages}
         rows={data?.items}

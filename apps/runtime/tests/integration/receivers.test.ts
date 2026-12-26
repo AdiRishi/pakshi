@@ -17,21 +17,23 @@ const hour = 3_600_000;
 const day = 24 * hour;
 const name = "crm";
 const at = (status: number) => `https://crm.example.com/hooks?key=secret&status=${status}`;
-const send = (body: { readonly [name: string]: string }) =>
-  askAsSite("webhooks.send", { webhook: name, body, once: null }, null);
+const send = (body: { readonly [name: string]: string }, once: string | null = null) =>
+  askAsSite("webhooks.send", { webhook: name, body, once }, null);
 const tries = async () =>
   (await handlersSeen()).filter((handler) => handler === "provider:webhooks.crm").length;
 
+const school = {
+  timeZone: "UTC",
+  roles: {
+    desk: { label: "Front desk", can: ["people.read"] },
+    technician: { label: "Technician", can: ["settings.edit"] },
+  },
+  accounts: { join: "anyone", signInWith: ["email"], fields: {} },
+  secrets: ["CRM_KEY"],
+} as const;
+
 async function openSchool() {
-  await openSite(
-    siteOf({
-      timeZone: "UTC",
-      roles: { desk: { label: "Front desk", can: ["people.read"] } },
-      accounts: { join: "anyone", signInWith: ["email"], fields: {} },
-      secrets: ["CRM_KEY"],
-      webhooks: { [name]: { events: ["account.created"] } },
-    }),
-  );
+  await openSite(siteOf({ ...school, webhooks: { [name]: { events: ["account.created"] } } }));
   return openAsOwner("Olga");
 }
 
@@ -55,7 +57,12 @@ it("tries a service that is down for three days, tells staff once, and sends aga
   expect(told).toMatchObject([{ to: "olga@site.example" }]);
   expect(told[0]?.text).toContain("didn't arrive. The last answer was 500.");
 
+  // A later one that arrives doesn't make up for those that are lost.
   await olga.call("receivers.set_address", { name, address: at(200) });
+  await send({ hello: "Mira" });
+  await settle();
+  expect(await olga.call("attention.list", {})).toContainEqual(expect.objectContaining(problem));
+
   await olga.call("receivers.send_again", { name });
   await settle();
   expect(await read()).toMatchObject({ waiting: 0, failed: 0 });
@@ -63,10 +70,49 @@ it("tries a service that is down for three days, tells staff once, and sends aga
     expect.objectContaining(problem),
   );
   // Only what happened stays, and not what was in it.
-  expect(await rows("SELECT data, state FROM pakshi_outgoing")).toEqual([
-    { data: null, state: "taken" },
-    { data: null, state: "taken" },
+  expect(await rows("SELECT DISTINCT data, answer, state FROM pakshi_outgoing")).toEqual([
+    { data: null, answer: null, state: "taken" },
   ]);
+});
+
+it("keeps a lost message on Home until somebody says that it's fine, and then forgets it", async () => {
+  const olga = await openSchool();
+  const problems = async () =>
+    (await olga.call("attention.list", {})).filter(({ section }) => section === "problem");
+  await olga.call("receivers.set_address", { name, address: at(410) });
+  await send({ hello: "Asha" });
+  await settle();
+  await olga.call("receivers.set_address", { name, address: at(200) });
+  // Nobody stays signed in for a hundred days, so the message is that old instead.
+  const old = 100 * day;
+  await rows(`UPDATE pakshi_outgoing SET made_at = made_at - ${old}, tried_at = tried_at - ${old}`);
+  await advanceTo(Date.now() + 2 * day);
+  expect(await problems()).toHaveLength(1);
+  const [crm] = await olga.call("receivers.list", {});
+  expect(crm).toMatchObject({ failed: 1, canSendAgain: 0 });
+  await olga.call("receivers.dismiss", { name, until: crm?.lastFailedAt ?? 0 });
+  expect(await problems()).toEqual([]);
+});
+
+it("forgets what was in the messages, also once the site has no webhooks any more", async () => {
+  const olga = await openSchool();
+  await olga.call("receivers.set_address", { name, address: at(500) });
+  await send({ phone: "+230 5555" });
+  await settle();
+  const start = Date.now();
+  await openSite(siteOf(school));
+  await advanceTo(start + 40 * day);
+  expect(JSON.stringify(await rows("SELECT * FROM pakshi_outgoing"))).not.toContain("5555");
+  await advanceTo(start + 100 * day);
+  expect(await rows("SELECT * FROM pakshi_outgoing")).toEqual([]);
+});
+
+it("counts `once` only for a message that it has somewhere to send", async () => {
+  const olga = await openSchool();
+  await send({ order: "1" }, "order 1");
+  await olga.call("receivers.set_address", { name, address: at(200) });
+  for (let time = 0; time < 2; time += 1) await send({ order: "1" }, "order 1");
+  expect(await rows("SELECT id FROM pakshi_outgoing")).toHaveLength(1);
 });
 
 it("stops at once for a service that wants no more, until somebody writes its address again", async () => {
@@ -88,19 +134,22 @@ it("stops at once for a service that wants no more, until somebody writes its ad
 
 it("forgets what waits for a service about a person who is erased", async () => {
   const olga = await openSchool();
-  await olga.call("receivers.set_address", { name, address: at(500) });
+  const answer = encodeURIComponent("asha@home.example is on the list already");
+  await olga.call("receivers.set_address", { name, address: `${at(500)}&answer=${answer}` });
   const person = { email: "asha@home.example", name: "Asha" };
   const added = await askAsSite("accounts.add", { person, invite: null }, null);
   const { ok } = await added.json<{ ok: { id: string } }>();
   await settle();
+  const list = async () => JSON.stringify(await rows("SELECT * FROM pakshi_outgoing"));
+  expect(await list()).toContain("on the list already");
   await olga.call("accounts.delete", { id: ok.id });
-  expect(JSON.stringify(await rows("SELECT * FROM pakshi_outgoing"))).not.toContain("asha@");
+  expect(await list()).not.toContain("asha@");
   expect(await olga.call("receivers.messages", { name, cursor: null })).toMatchObject({
-    items: [{ event: "account.created", state: "failed", canSendAgain: false }],
+    items: [{ event: "account.created", state: "dropped", status: 500, answer: null }],
   });
 });
 
-it("takes only the public address of another service, and only from whoever may change settings", async () => {
+it("takes only the public address of another service, and only from an owner", async () => {
   const olga = await openSchool();
   const set = (address: string) => olga.call("receivers.set_address", { name, address });
   for (const address of [
@@ -117,6 +166,11 @@ it("takes only the public address of another service, and only from whoever may 
   const edda = await openAsColleague(olga, "Edda", "desk");
   await expect(edda.call("receivers.list", {})).rejects.toMatchObject({ code: "not_allowed" });
   await set(at(200));
+  const tom = await openAsColleague(olga, "Tom", "technician");
+  await expect(
+    tom.call("receivers.set_address", { name, address: "https://tom.example.com/" }),
+  ).rejects.toMatchObject({ code: "not_allowed" });
+  expect(await tom.call("receivers.list", {})).toMatchObject([{ address: null, hasAddress: true }]);
   const { items } = await olga.call("activity.list", { search: null, cursor: null });
   expect(items).toContainEqual(expect.objectContaining({ says: "Changed where crm is" }));
   expect(JSON.stringify(items)).not.toContain("key=secret");

@@ -80,6 +80,7 @@ export class Events extends Context.Service<
               return yield* saveOutgoing({ id, webhook, event, data: payload }).pipe(
                 Effect.provideService(Database, database),
                 Effect.provideService(Jobs, jobs),
+                Effect.orDie,
               );
             }),
           );

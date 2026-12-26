@@ -50,13 +50,14 @@ export const fr = translation<typeof en>()({
   "did.receivers.set_address": "A changé l'adresse de {thing}",
   "did.receivers.try": "A envoyé un essai à {thing}",
   "did.receivers.send_again": "A renvoyé ce que {thing} n'avait pas accepté",
+  "did.receivers.dismiss": "A dit que ce n'est pas grave si {thing} n'a pas reçu des messages",
   "receivers.address": "Écrivez une adresse qui commence par https://, sans mot de passe.",
   "receivers.name": "Écrivez le nom du service, comme dans https://api.example.com/hooks.",
   "receivers.own": "C'est une adresse de votre propre site. Écrivez celle de l'autre service.",
   "receivers.gone": "Le site n'envoie plus rien à ce service.",
   "receivers.missing": "{name} n'a pas encore d'adresse",
   "receivers.missingWhy":
-    "Le site a quelque chose à dire à ce service. Tant que personne n'écrit son adresse, il ne reçoit rien.",
+    "Le site a quelque chose à dire à ce service. Tant qu'un propriétaire n'écrit pas son adresse, il ne reçoit rien.",
   "receivers.failed": "{name} n'accepte pas ce que le site envoie",
   "receivers.failedMany": {
     one: "Un message n'est pas arrivé.",
@@ -65,9 +66,9 @@ export const fr = translation<typeof en>()({
   "receivers.noAnswer": "Personne n'a répondu.",
   "receivers.lastAnswer": "La dernière réponse était {status}.",
   "receivers.next":
-    "Demandez à la personne qui s'occupe du service. Renvoyez ensuite les messages dans les réglages.",
+    "Demandez à la personne qui s'occupe du service. Renvoyez ensuite les messages dans les réglages, ou dites-y que ce n'est pas grave.",
   "receivers.off":
-    "Il a dit qu'il ne voulait plus rien, donc Pakshi n'y envoie plus rien. Écrivez de nouveau son adresse pour continuer.",
+    "Il a dit qu'il ne voulait plus rien, donc Pakshi n'y envoie plus rien. Un propriétaire peut enregistrer de nouveau son adresse pour continuer, ou l'enlever.",
   "log.byButton": "{what}, avec le bouton « {button} »",
   "log.goneAccount": "un compte supprimé ({id})",
   "log.gone": "quelque chose qui n'existe plus",
