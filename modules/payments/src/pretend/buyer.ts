@@ -58,12 +58,15 @@ const agree = Effect.fnUntraced(function* (payment: Payment, outcome: Outcome) {
   const { next, ...way } = yield* confirm(payment, {
     at,
     seen: textOf(shown.offer),
-    accountId: payment.accountId,
-    email,
-    name: null,
-    place: null,
+    payer: {
+      accountId: payment.accountId,
+      guest: payment.guest,
+      email,
+      name: null,
+      place: null,
+      language: (yield* languageOf(payment, readerOf("en", {}))).tag,
+    },
     beside: "keep",
-    language: yield* languageOf(payment, readerOf("en", {})),
   });
   if (next === "gone") return yield* missing("Somebody else has the place, so nobody can pay.");
   if (next !== "provider" || !("entrance" in way)) return;

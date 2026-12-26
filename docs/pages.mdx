@@ -114,11 +114,12 @@ export const Route = createFileRoute("/thanks")({ component: () => <p>Thank you!
 | `accounts` | `current()` and `require()` | Anybody's account: `get`, `list`, `all`, `add`, `update` |
 | `access` | Whether the visitor may open something | The same for any account, and `give`, `end` and `holders` |
 | `left` on any collection | How many places are free, with those that the visitor holds while they pay | How many are free for somebody else |
-| `payments`, `shop.orders` | `get` and `all` find what the visitor paid or ordered | Everybody's |
+| `payments`, `shop.orders` | What the visitor paid or ordered. `refund` gives only that back. | Everybody's |
+| `shop.cart` and `shop.checkout` | The visitor's | Aren't there |
 | `email` | Isn't there | `send` |
 
 - **Before a page returns something from `site.system`, check that this visitor may see it.** Pakshi doesn't.
-- **Before you save with `site.system` what a visitor chose, read it with `site.data`.** `site.data`, `site.payments.start` and a form refuse the ID of somebody else's record. `site.system` takes it, because the business may name anybody's.
+- **Before you save with `site.system` what a visitor chose, read it with `site.data`.** `site.data`, `site.payments.start` and a form refuse the ID of a record that belongs to somebody else. `site.system` takes it, because the business may name anybody's.
 - **In `src/handlers` there is no visitor, so only `site.system` works there.** That is also true for a function in another file that a handler calls. `site` throws there with the name to use.
 - `site.now()`, `today`, `at`, `url` and `secrets` are the same for both and stand on `site`.
 

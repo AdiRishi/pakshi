@@ -148,7 +148,9 @@ const sections: readonly Section[] = [
     guide: "shop",
     from: {
       "src/features/shop.ts": {
-        Shop: "Methods",
+        Shop: "`site.shop`, for the visitor",
+        Goods: "What `site.system.shop` has too",
+        ShopSystem: "`site.system.shop`, for the business",
         ProductBase: "A product",
         Variant: "A variant",
         Category: "A category",

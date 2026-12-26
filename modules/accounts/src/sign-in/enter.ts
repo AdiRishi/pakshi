@@ -43,7 +43,7 @@ export const enter = Effect.fnUntraced(function* (accountId: string, language: s
       const account = yield* asAccount(person);
       yield* letIn(account, language);
       const { email } = account;
-      if (guest !== null) yield* tell(accounts, "moved", { guest, account: accountId, email });
+      yield* tell(accounts, "moved", { guest, account: accountId, email });
       return needsDetails ? "details" : "signed_in";
     }),
   );
