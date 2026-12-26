@@ -1,7 +1,16 @@
 import { expect, type Page } from "@playwright/test";
 import { it } from "vitest";
 
-import { addJumper, emails, openPage, openStudio, order, settle, staff } from "./school";
+import {
+  addJumper,
+  emails,
+  messagesOn,
+  openPage,
+  openStudio,
+  order,
+  settle,
+  staff,
+} from "./school";
 
 const phone = { width: 390, height: 844 };
 const numberOf = async (page: Page) =>
@@ -148,7 +157,7 @@ it("sells a new product in two sizes and two colours", async () => {
     .getByRole("dialog", { name: /^Publish/u })
     .getByRole("button", { name: "Publish" })
     .click();
-  await expect(page.getByText("It's online")).toBeVisible();
+  await expect(messagesOn(page).getByText("It's online")).toBeVisible();
 
   const id = page.url().split("/").at(-1) ?? "";
   const { languages } = await staff.call("content.open", { collection: "shop/products", id });
