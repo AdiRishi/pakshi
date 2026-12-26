@@ -24,11 +24,18 @@ const site = defineSite({
   name: "A theatre",
   timeZone: "Europe/London",
   languages: ["en-GB"],
+  email: { from: "tickets@theatre.example" },
   data: {},
   extensions: { seats: seats({}) },
 });
 const sold: { row: number; vip: boolean; eventId: string }[] = [];
-site.on("seats.sold", (event) => void sold.push(event));
+site.on("seats.sold", { name: "Note the seat", run: (event) => void sold.push(event) });
+for (const subject of ["Your ticket", "Your receipt"])
+  site.on("seats.sold", {
+    name: subject,
+    run: ({ eventId }) =>
+      site.system.email.send({ to: "asha@home.example", subject, text: "Hello", once: eventId }),
+  });
 const local = await startTestSite(site);
 afterAll(() => local.stop());
 
@@ -43,4 +50,11 @@ it("tells the site what an extension did, and the same event again when its hand
   const visitor = await local.visitor();
   await expect(visitor.run(() => site.extensions.seats.sell(0))).rejects.toThrow("sold.row");
   expect(sold).toHaveLength(2);
+});
+
+it("sends the email of each handler, although both name it after the event", async () => {
+  const visitor = await local.visitor();
+  await visitor.run(() => site.extensions.seats.sell(7));
+  const subjects = (await local.emails()).map(({ subject }) => subject);
+  expect(subjects.slice(-2).toSorted()).toEqual(["Your receipt", "Your ticket"]);
 });

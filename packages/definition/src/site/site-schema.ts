@@ -6,6 +6,7 @@ import type { SiteTexts } from "../texts/said.ts";
 import type { SitePaymentProvider } from "../wire/payment-provider.ts";
 import type { Json } from "../wire/wire.ts";
 import { acceptedFormats, refuseFormat } from "./format.ts";
+import type { Join } from "./join.ts";
 import type { SiteLook } from "./look.ts";
 
 const optional = Schema.optionalKey;
@@ -35,6 +36,11 @@ export const RecordsViewSchema = Schema.Union([
   Schema.Struct({ board: Name }),
   /** The field with the day or the time, or one for the beginning and one for the end. */
   Schema.Struct({ calendar: Schema.Union([Name, Schema.Tuple([Name, Name])]) }),
+]);
+
+export const JoinSchema: Schema.Codec<Join> = Schema.Union([
+  Schema.Literals(["anyone", "invited"]),
+  Schema.Struct({ domains: Schema.NonEmptyArray(Name) }),
 ]);
 
 export const Collection = Schema.Struct({
@@ -109,8 +115,8 @@ const Needs = Schema.Union([
  * extension's own handlers are in the same lists, with its id and a slash before the name.
  */
 export const Handlers = Schema.Struct({
-  /** Such as "payment.paid". */
-  events: Names,
+  /** Such as "payment.paid". Several can hear one event, and each has a name for staff. */
+  events: Schema.Array(Schema.Struct({ event: Name, name: Name })),
   jobs: Schema.Array(Schema.Struct({ name: Name, cron: Name })),
   actions: Schema.Array(
     Schema.Struct({
@@ -201,7 +207,7 @@ export const SiteDefinitionSchema = Schema.Struct({
   ),
   accounts: optional(
     Schema.Struct({
-      join: Schema.Literals(["anyone", "invited"]),
+      join: JoinSchema,
       signInWith: Schema.Array(Schema.Literals(["email", "google"])),
       fields: FieldsSchema,
     }),

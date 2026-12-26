@@ -75,7 +75,15 @@ interface OwnAlertProps {
 }
 
 function OwnAlert({ alert, payment }: OwnAlertProps) {
-  const { about, words: says, refund, canTryAgain, wantsDecision, asksWhichRefund } = alert;
+  const {
+    about,
+    words: says,
+    refund,
+    canTryAgain,
+    isUncounted,
+    wantsDecision,
+    asksWhichRefund,
+  } = alert;
   const text = useWords(words);
   const solve = useSolve();
   const canRefund = useCan()("payments.refund");
@@ -97,6 +105,7 @@ function OwnAlert({ alert, payment }: OwnAlertProps) {
       return canRefund ? [settle("isDone"), ...(canTryAgain ? [settle("again")] : [])] : [];
     if (asksWhichRefund)
       return canRefund ? [settle("wasMarked", text.wasMarked), ...solve(about, text.wasOther)] : [];
+    if (isUncounted) return canRefund ? [settle("giveBack")] : [];
     if (!decides) return solve(about);
     const begin = (begins: "cancel" | "keep") => () => setOpen({ kind: "refund", begins });
     return [
@@ -117,7 +126,13 @@ function OwnAlert({ alert, payment }: OwnAlertProps) {
       )}
       {open?.kind === "settle" && (
         <SecondStep onClose={close}>
-          <Settle way={open.way} about={about} refund={refund ?? ""} onClose={close} />
+          <Settle
+            way={open.way}
+            about={about}
+            payment={alert.payment ?? ""}
+            refund={refund ?? ""}
+            onClose={close}
+          />
         </SecondStep>
       )}
     </>
@@ -147,15 +162,16 @@ function useSolve() {
 interface SettleProps {
   way: Settling;
   about: string;
+  payment: string;
   refund: string;
   onClose: () => void;
 }
 
 /**
- * For money that should go back and didn't, or of which nobody knows which of two refunds it was: two
+ * For money that should go back and didn't, that arrived and couldn't be written down, or of which nobody knows which of two refunds it was: two
  * have the amount that the provider gave back, and one was marked as given back.
  */
-function Settle({ way, about, refund, onClose }: SettleProps) {
+function Settle({ way, about, payment, refund, onClose }: SettleProps) {
   const text = useWords(words);
   const client = useQueryClient();
   const { title, why, action, saved } = text.settle[way];
@@ -163,6 +179,7 @@ function Settle({ way, about, refund, onClose }: SettleProps) {
     saved: {},
     save: async () => {
       if (way === "wasMarked") await api.call("money.refund_was_marked", { about });
+      else if (way === "giveBack") await api.call("money.give_back", { payment });
       else
         await api.call(way === "isDone" ? "money.refund_is_done" : "money.refund_again", {
           refund,

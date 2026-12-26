@@ -6,6 +6,7 @@ import type { Plugin } from "vite";
 import type {} from "vitest/config";
 
 import { runtimeWorker } from "./bundled-runtime.ts";
+import { handlerFiles, handlerFilesGlob } from "./handler-files.ts";
 import { pageFunctions } from "./page-functions.ts";
 import { nothingLeaves, simulatedTexts } from "./runtime.ts";
 
@@ -16,7 +17,7 @@ import { env } from "cloudflare:workers";
 import { createServerEntry } from "@tanstack/react-start/server-entry";
 import handler from "virtual:tanstack-start-server-entry";
 
-import.meta.glob("/src/handlers/**/*.{ts,tsx}", { eager: true });
+import.meta.glob("${handlerFilesGlob}", { eager: true });
 const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "default" });
 globalThis[Symbol.for("pakshi/testing")] = { handler, texts, createServerEntry, bindings: env };
 `;
@@ -30,6 +31,7 @@ const storage = { r2Buckets: { FILES: "files" } };
 export function testPlugins(): Plugin[] {
   let testWorker = "";
   return [
+    handlerFiles(),
     ...pageFunctions(),
     {
       name: "pakshi:test",

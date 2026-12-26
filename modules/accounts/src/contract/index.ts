@@ -1,4 +1,4 @@
-import { PermissionSchema, SaidSchema } from "@repo/definition/schema";
+import { JoinSchema, PermissionSchema, SaidSchema } from "@repo/definition/schema";
 import {
   contract,
   hook,
@@ -38,6 +38,8 @@ const ListedPerson = Schema.Struct({
   email: Schema.NullOr(Schema.String),
   /** Without one they can't sign in, such as somebody who only ordered. */
   hasAccount: Schema.Boolean,
+  /** Since when they can't sign in, because staff or the site's code said so. */
+  blockedAt: Schema.NullOr(Schema.Int),
   /** Milliseconds since 1970. */
   createdAt: Schema.Int,
   /** The site's own fields that a list can be narrowed by. */
@@ -55,6 +57,10 @@ const OpenedPerson = Schema.Struct({
   version: Schema.String,
   /** The site's own fields, also the private ones. */
   values: Values,
+  /** Others with an address of the same mailbox. A block doesn't take these. */
+  sameMailbox: Schema.Array(
+    Schema.Struct({ id: Schema.String, name: Schema.NullOr(Schema.String), email: Schema.String }),
+  ),
 });
 
 /** What the list for staff takes. */
@@ -142,7 +148,7 @@ export const accounts = contract("accounts", {
         /** A form that somebody sent in this browser before, and the link that deletes it. */
         waits: Schema.NullOr(Schema.Struct({ says: Schema.String, deleteAt: Schema.String })),
         ways: Schema.Array(Schema.Literals(["email", "google"])),
-        join: Schema.Literals(["anyone", "invited"]),
+        join: JoinSchema,
         ...cookies,
       }),
       ...byVisitor,
@@ -177,6 +183,31 @@ export const accounts = contract("accounts", {
     sign_out: operation({
       says: "Ends the session of the visitor, or all that they have.",
       input: { everywhere: Schema.Boolean },
+      output: Schema.Void,
+      ...byVisitor,
+    }),
+    list_passkeys: operation({
+      says: "The passkeys of the visitor, the oldest first.",
+      input: {},
+      output: Schema.Array(
+        Schema.Struct({
+          ...id,
+          /** The address of the site where it was made, such as "www.saanjh.example". It works only there. */
+          host: Schema.String,
+          /** Such as "Chrome", if the browser said so. */
+          browser: Schema.NullOr(Schema.String),
+          /** Such as "Android". */
+          system: Schema.NullOr(Schema.String),
+          /** Milliseconds since 1970. */
+          createdAt: Schema.Int,
+        }),
+      ),
+      ...byVisitor,
+      reads: true,
+    }),
+    remove_passkey: operation({
+      says: "Deletes a passkey of the visitor, for example of a phone that they have lost.",
+      input: id,
       output: Schema.Void,
       ...byVisitor,
     }),
@@ -219,6 +250,8 @@ export const accounts = contract("accounts", {
             text: Schema.optionalKey(Schema.String),
           }),
         ),
+        /** For an address of a mailbox that somebody who is blocked reads too. */
+        isSomebodyElse: Schema.optionalKey(Schema.Boolean),
       },
       output: Account,
       waits: true,
@@ -287,6 +320,23 @@ export const accounts = contract("accounts", {
       who: changing,
       many,
       waits: true,
+      thing: "account",
+    }),
+    block: operation({
+      says: "Keeps a person out, also on a site that is open to their address. It signs them out everywhere, and everything that is theirs stays.",
+      input: { ...id, ...versionSeen },
+      output: Schema.Struct({
+        /** Their address, and those that they had before. */
+        addresses: Schema.Array(Schema.String),
+      }),
+      who: { ...changing, business: true },
+      thing: "account",
+    }),
+    unblock: operation({
+      says: "Lets somebody sign in again who was blocked.",
+      input: { ...id, ...versionSeen },
+      output: Schema.Void,
+      who: { ...changing, business: true },
       thing: "account",
     }),
     delete: operation({

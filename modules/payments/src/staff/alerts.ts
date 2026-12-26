@@ -96,6 +96,7 @@ export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object
     words: write(sayAlert(alert, timeZone, sale), theirs),
     refund: alert && "refund" in alert ? alert.refund : null,
     canTryAgain: alert?._tag !== "refund_by_hand" || alert.provider !== takenByHand,
+    isUncounted: alert?._tag === "uncounted",
     wantsDecision: alert?._tag === "taken_back" || alert?._tag === "won_back",
     asksWhichRefund: alert?._tag === "which_refund",
   })) satisfies Alerts;

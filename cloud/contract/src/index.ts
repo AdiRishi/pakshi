@@ -1,4 +1,5 @@
 export {
+  type Actor,
   CurrentCaller,
   CurrentPerson,
   CurrentProject,
@@ -7,20 +8,21 @@ export {
   OnlyPeople,
   OnProject,
   type Person,
+  type Right,
   WithLogin,
 } from "./access.ts";
 export { CloudApi, type Notice, type ProjectStatus } from "./api.ts";
 export { type CloudSite, openCloudSite } from "./client.ts";
 export {
-  AdminNeeded,
   CommandTooOld,
   DeployKeyRefused,
+  LeadNeeded,
   LoginNeeded,
   NoProject,
   NotNow,
   Refused,
 } from "./errors.ts";
 export { connectAddress, hashOf } from "./login.ts";
-export { isAllowed, NeedsRole, type PersonRole, type Role } from "./roles.ts";
+export { isAllowed, NeedsRole, type Role, type TeamRole } from "./roles.ts";
 export type { ProjectDomain } from "./settings.ts";
 export { type GitUse, sourceAddress, commitMessageOf, textOfCommit } from "./source.ts";

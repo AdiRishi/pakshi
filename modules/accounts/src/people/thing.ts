@@ -40,6 +40,10 @@ export const thingOf = Effect.fnUntraced(function* (row: PersonRow) {
       "pakshi.email": { label: forStaff.said("log.email"), value: row.email },
       "pakshi.phone": { label: forStaff.said("log.phone"), value: row.phone },
       "pakshi.language": { label: forStaff.said("log.language"), value: row.language },
+      "pakshi.isBlocked": {
+        label: forStaff.said("log.isBlocked"),
+        value: row.blocked_at !== null,
+      },
       ...loggedFields(accountFields(definition), row.fields, {
         timeZone: definition.timeZone,
         // This module knows no titles of what a field points at.

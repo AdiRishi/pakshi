@@ -37,6 +37,7 @@ import {
   accountPages,
   accountsModule,
   Auth,
+  countPasskeyOwners,
   linkForAccount,
   tokenIn,
   signedInLayer,
@@ -67,7 +68,10 @@ const definitionWith = (
   accounts: { join: "anyone", signInWith: ["email"], fields: {}, ...accounts },
   secrets: [],
   handlers: {
-    events: ["account.created", "account.joined", "account.deleted"],
+    events: ["account.created", "account.joined", "account.deleted"].map((event) => ({
+      event,
+      name: "Hear it",
+    })),
     jobs: [],
     actions: [],
     reports: [],
@@ -229,6 +233,8 @@ export async function openSite({
         Effect.flatMap(CurrentAccount, ({ id }) => id),
         { visitor: known(visitor) },
       ),
+    /** What the command says before the site gets another address. */
+    passkeyOwners: () => during(countPasskeyOwners),
     rows: site.rows,
   };
 }

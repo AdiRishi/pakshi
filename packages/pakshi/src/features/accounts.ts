@@ -20,7 +20,13 @@ import { everything, listingOf, type PageOptions, showPage } from "../data/pages
 import type { Everything, Page, Paged } from "../data/reads.ts";
 import type { Language, SiteDefinition } from "../definition/site-definition.ts";
 import type { Scope } from "../scope.ts";
-import { type SignIn, signInClient, signOutWith } from "./sign-in.ts";
+import {
+  type Passkeys,
+  passkeysClient,
+  type SignIn,
+  signInClient,
+  signOutWith,
+} from "./sign-in.ts";
 
 type AccountFields<S extends SiteDefinition> = S["accounts"] extends {
   fields: infer F extends Fields;
@@ -101,6 +107,8 @@ export interface Accounts<S extends SiteDefinition> {
   ): Promise<OwnAccountOf<S>>;
   /** For a sign-in page of your own. Name it in `pages: { signIn: "/welcome" }`. */
   readonly signIn: SignIn;
+  /** Where the visitor can sign in without a code. `useNewPasskey` of `pakshi/react` adds one. */
+  readonly passkeys: Passkeys;
   /** Signs the visitor out, for an action. With `everywhere`, on all their phones and computers. */
   signOut(options?: { readonly everywhere?: boolean }): Promise<void>;
   readonly get: Wrong<Say<"anybodysAccount">>;
@@ -144,10 +152,25 @@ export interface AccountsSystem<S extends SiteDefinition> {
        * `text` of your own stand in place of the usual ones. The button and how to sign in stay.
        */
       invite?: boolean | Invitation;
+      /**
+       * Also adds somebody whose mailbox a blocked person reads too, such as a child with
+       * `family+asha@`. Without it, `add` refuses them with `not_allowed`. Only pass it if a person
+       * decided that it is somebody else.
+       */
+      isSomebodyElse?: boolean;
     },
   ): Promise<AccountOf<S>>;
   /** Changes everything but the address, also what the person can't change themselves. */
   update(id: string, changes: About<S> & Changes<AccountFields<S>>): Promise<AccountOf<S>>;
+  /**
+   * Keeps somebody out, also if the site is open to their address, and signs them out everywhere.
+   * What is theirs stays. `get` and `list` don't give them any more, and `add` refuses them. Nobody
+   * can make a new account in the same mailbox either, such as with `ann+2@`. Accounts that are there
+   * already go on. It answers with every address that they have had, for lists of your own.
+   */
+  block(id: string): Promise<{ readonly addresses: readonly string[] }>;
+  /** Lets them sign in again. */
+  unblock(id: string): Promise<void>;
 }
 
 /** Words for one invitation, in the language of whoever gets it. */
@@ -185,6 +208,7 @@ export function accountsClient(scope: Scope) {
       return ask("accounts.save", { changes: values }, files);
     },
     signIn: signInClient(scope),
+    passkeys: passkeysClient(scope),
     signOut: signOutWith(scope),
     get: anybody,
     list: anybody,
@@ -215,15 +239,20 @@ export function accountsSystem({ ask, definition }: Scope) {
       everything("accounts", (listing) => read(options, listing)),
     async add(
       person: ValueObject,
-      { invite = false }: { readonly invite?: boolean | Invitation } = {},
+      {
+        invite = false,
+        isSomebodyElse = false,
+      }: { readonly invite?: boolean | Invitation; readonly isSomebodyElse?: boolean } = {},
     ): Promise<FoundAccount> {
       const { values, files } = encode(person);
       const invitation = invite === true ? {} : invite || null;
-      return ask("accounts.add", { person: values, invite: invitation }, files);
+      return ask("accounts.add", { person: values, invite: invitation, isSomebodyElse }, files);
     },
     async update(id: string, changes: ValueObject): Promise<FoundAccount> {
       const { values, files } = encode(changes);
       return ask("accounts.update", { id, changes: values }, files);
     },
+    block: async (id: string) => ask("accounts.block", { id }),
+    unblock: async (id: string) => ask("accounts.unblock", { id }),
   };
 }

@@ -253,3 +253,36 @@ it("reads who a notice is about", async () => {
   });
   expect(await about({ order: { entity: { id: "order_1", notes: [] } } })).toBeNull();
 });
+
+it("says what each day's settlement had, with the number on the bank statement", async () => {
+  const company = new PretendRazorpay();
+  const settled_at = Date.parse("2026-12-22T09:00:00Z") / 1000;
+  // From the example of https://razorpay.com/docs/api/settlements/fetch-recon
+  const line = {
+    currency: "INR",
+    description: null,
+    payment_id: null,
+    debit: 0,
+    credit: 0,
+    fee: 0,
+    settlement_id: "setl_DGlQ1Rj8os78Ec",
+    settlement_utr: "1568176960vxp0rj",
+    settled_at,
+  };
+  company.settlements.set("2026-12-22", [
+    { ...line, entity_id: "pay_1", type: "payment", credit: 97_100, fee: 2900 },
+    { ...line, entity_id: "rfnd_1", type: "refund", debit: 42_500, payment_id: "pay_1" },
+    { ...line, entity_id: "adj_1", type: "adjustment", credit: 1012, description: "test reason" },
+  ]);
+  const { payouts } = provider;
+  expect(payouts).not.toBeNull();
+  if (!payouts) return;
+  const since = new Date("2026-12-20T10:00:00Z");
+  const { settled } = await new Connection(company).run(payouts({ since, beyond: since }));
+  const payout = { id: "1568176960vxp0rj", at: new Date(settled_at * 1000) };
+  expect(settled).toMatchObject([
+    { kind: "payment", payment: "pay_1", amount: { minorUnits: 100_000 }, fee: 2900, payout },
+    { kind: "back", payment: "pay_1", refund: "rfnd_1", amount: { minorUnits: -42_500 }, payout },
+    { kind: "other", title: "test reason", amount: { minorUnits: 1012 }, payout },
+  ]);
+});

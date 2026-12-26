@@ -110,6 +110,17 @@ export const invoices = contract("invoices", {
       output: Schema.NullOr(Named),
       who: byModules,
     }),
+    correct: operation({
+      says: "Takes back the last invoice about a thing with a credit note, and issues a new one for another buyer or place. No money moves.",
+      input: {
+        /** Of all with this name, only the first is done. Start it with the name of your module. */
+        once: Schema.String,
+        ...source,
+        buyer: Buyer,
+      },
+      output: Schema.Struct({ credit_note: Named, invoice: Named }),
+      who: byModules,
+    }),
     about: operation({
       says: "The invoices and credit notes about one thing, the oldest first.",
       input: source,
@@ -312,6 +323,8 @@ export const invoices = contract("invoices", {
         isRegistering: Schema.Boolean,
         /** The receipt went out without it, so the buyer got it in an email of its own. */
         isLate: Schema.Boolean,
+        /** Another invoice took its place, because it was wrong. */
+        isReplaced: Schema.Boolean,
         /** The others about the same thing, such as its credit notes. */
         related: Schema.Array(Listed),
       }),

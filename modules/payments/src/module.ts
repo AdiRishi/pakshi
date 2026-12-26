@@ -29,7 +29,7 @@ import * as Schema from "effect/Schema";
 import { closeBooks, moveBooks, readdressBooks, showBooks, whatTheyPaid } from "./accounts.ts";
 import { Books } from "./books/books.ts";
 import { migrations } from "./books/tables.ts";
-import { payments } from "./contract/index.ts";
+import { orderMoney, payments } from "./contract/index.ts";
 import { MembershipsAsked, money, PaymentsAsked } from "./contract/staff.ts";
 import {
   compareJob,
@@ -59,6 +59,7 @@ import {
   listPayments,
   listSubscriptions,
 } from "./reading/calls.ts";
+import { paymentsOfOrder } from "./reading/for-order.ts";
 import { sendIfLate, sendLateDocument } from "./receipts/documents.ts";
 import { paymentEmails } from "./receipts/emails.ts";
 import { issueAgain, sendNews } from "./receipts/news.ts";
@@ -77,10 +78,13 @@ import {
   recordWasAMistake,
   takeBillBack,
 } from "./staff/by-hand.ts";
+import { correctInvoice, prepareCorrection } from "./staff/correct-invoice.ts";
 import { exportPayments } from "./staff/export.ts";
 import { findPayments } from "./staff/finds.ts";
 import {
   chooseMemberships,
+  endPause,
+  pauseMembership,
   searchMemberships,
   showMembership,
   stopMembership,
@@ -91,6 +95,7 @@ import {
   prepareRefund,
   refundAgain,
   refundByStaff,
+  giveBackUncounted,
   refundIsDone,
   refundWasMarked,
 } from "./staff/refund.ts";
@@ -180,16 +185,24 @@ const forStudio = defineModule(money, {
     was_a_mistake: recordWasAMistake,
     prepare_refund: prepareRefund,
     refund: refundByStaff,
+    give_back: giveBackUncounted,
     refund_is_done: refundIsDone,
     refund_again: refundAgain,
     refund_was_marked: refundWasMarked,
+    prepare_correction: prepareCorrection,
+    correct_invoice: correctInvoice,
     stop: stopMembership,
+    pause: pauseMembership,
+    go_on: endPause,
     alerts: listAlerts,
     solved: markSolved,
     providers: () => listProviders,
     export: exportPayments,
   },
 });
+
+/** What the shop asks about the money of its orders. */
+const forOrders = defineModule(orderMoney, { migrations: [], handlers: { of: paymentsOfOrder } });
 
 /** `find` describes the providers, because they are other modules. */
 export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => {
@@ -264,5 +277,9 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
       site.payments ? [nightly(sweepJob, site), nightly(compareJob, site)] : [],
   });
   const { operations, chooses } = forStudio;
-  return { ...own, operations: [...own.operations, ...operations], ...(chooses && { chooses }) };
+  return {
+    ...own,
+    operations: [...own.operations, ...operations, ...forOrders.operations],
+    ...(chooses && { chooses }),
+  };
 };

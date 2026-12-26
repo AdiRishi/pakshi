@@ -1,5 +1,5 @@
 import { readerOf } from "@repo/definition/texts";
-import { isEmailAddress } from "@repo/definition/values";
+import { inboxOf, isEmailAddress } from "@repo/definition/values";
 import { Email, withAddresses } from "@repo/email";
 import { keyOf, textOf } from "@repo/fields";
 import { job } from "@repo/module/contract";
@@ -38,15 +38,6 @@ export const replyLater = Effect.fnUntraced(function* (
 
 /** Whoever writes somebody else's address into a form must not fill their inbox. */
 const mostADay = 3;
-
-/** One inbox has many addresses: with something after a plus, and at Google with dots anywhere. */
-function inboxOf(address: string) {
-  const [local = "", domain = ""] = address.toLowerCase().split("@");
-  const [name = ""] = local.split("+");
-  return domain === "gmail.com" || domain === "googlemail.com"
-    ? `${name.replaceAll(".", "")}@gmail.com`
-    : `${name}@${domain}`;
-}
 
 export const reply = Effect.fn("data.reply")(function* ({
   collection: name,

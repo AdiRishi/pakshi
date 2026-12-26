@@ -24,11 +24,13 @@ export interface Sale {
   /** When access that was bought once ends. */
   readonly until: number | null;
   readonly every: Every | null;
-  /** What the first month or year costs, if that is another amount. */
+  /** The number of payments that make up the whole price. `null` if it goes on until somebody stops it. */
+  readonly times: number | null;
+  /** What the first period costs, if that is another amount. */
   readonly first: number | null;
   /** The record that it pays for, which is there already. */
   readonly for: RecordName | null;
-  /** The name of a bill for that record. */
+  /** The name of a bill for that record, or of a payment among those of an order. */
   readonly once: string | null;
 }
 
@@ -53,12 +55,13 @@ export const isTheirs = (
 /**
  * Names a purchase, so that starting it again finds the payment that is still open. `null` if nobody
  * can say who buys. A record has one open subscription, and one open bill for each name, whoever
- * pays. So does an order of the shop. For a gift the title and the amount are part of the thing.
+ * pays. An order of the shop has one open payment for each name. For a gift the title and the amount are part of the thing.
  */
 export function purchaseName(sale: Sale, purchaser: Purchaser | null, extension: string | null) {
   const { title, amount, goods, bill, creates, opens, until, every } = sale;
   if (bill !== null) return JSON.stringify([extension, { bill }]);
-  if (goods !== null) return JSON.stringify([extension, { goods }]);
+  if (goods !== null)
+    return JSON.stringify([extension, { goods, ...(sale.once !== null && { once: sale.once }) }]);
   if (sale.for) {
     const { collection, id } = sale.for;
     return JSON.stringify([
@@ -86,8 +89,8 @@ export function nothingToPay(sale: Sale, owns: Opens): "free" | "owned" | null {
 
 /**
  * Whether an older payment for the same purchase answers a new start, so that nobody pays twice. A
- * bill has one name for good, unless all of its money went back. An order of the shop is sold
- * once, and a bill of staff is paid once. Anybody can give a gift again.
+ * bill has one name for good, unless all of its money went back. Each payment for an order
+ * of the shop is made once, and so is a bill of staff. Anybody can give a gift again.
  */
 export function answersAgain(
   payment: {

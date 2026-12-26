@@ -22,12 +22,13 @@ This takes all records of the site back to that time, in a few seconds. Cloudfla
 - **Everything saved after that moment disappears**, also bookings, payments and messages. If only a few records are wrong, correct those in Studio instead.
 - The site keeps its newest version. While the command runs, visitors and staff see that the records are being restored.
 - If the command is stopped in the middle, the site stays closed, so nobody saves anything in the earlier records. Run the same command again. It begins with the records from before the first one.
-- Visitors and staff have to sign in again.
+- Visitors and staff have to sign in again. Passkeys are gone, so that none comes back that somebody has deleted. People sign in with a code by email and add a new one.
 - **Somebody who has changed their email address since then has the old one again.** Whoever reads that mailbox can sign in as them, so ask people to look at their address if you know of a change.
 - If you renewed the [site's key](./deploy.mdx#secrets) since then, the old one doesn't come back. The site gets another new one, and staff connect their authenticator apps again.
 - Files that were deleted since then don't come back.
 - Invoices that buyers got since then come back by themselves, because no number may be given twice.
 - Pakshi asks the payment company what was paid since then, and finds most of it again. Studio shows staff the sales that it can't bring back, with the buyer and the invoice if there is one. **Nobody but your staff knows of cash and bank transfers since then,** so they write those down again.
+- **A membership that staff paused since then isn't paused any more,** and its card is charged on the old day. Nobody but your staff knows of those pauses, so they enter them again.
 - Something that was planned for a time in between, such as publishing a page, happens again.
 
 The command prints another one that returns to the records from before. Keep it until you are sure, and run it exactly as it stands there. Its `--bookmark` names the state itself, so nothing is missing afterwards. With the time alone, the last minutes before the rewind would be. For a site on Pakshi Cloud, the project's page shows it too.
@@ -58,7 +59,7 @@ These are not in it:
 
 - The code of the site. Keep that in Git.
 - The values of the secrets, such as the key of your payment provider. `npx pakshi backup` lists their names.
-- Sign-ins, and work that the site was doing at that moment.
+- Sign-ins, the passkeys of visitors, who add new ones after a code by email, and work that the site was doing at that moment.
 - Runs of a [workflow](./events-and-jobs.mdx#do-something-over-several-days) that are still waiting. Cloudflare keeps them and gives out no copy.
 
 `database.sqlite` in the folder is an ordinary SQLite file, so you can open it to look something up.

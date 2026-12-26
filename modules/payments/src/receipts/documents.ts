@@ -93,6 +93,8 @@ const issue = Effect.fnUntraced(function* (
 });
 
 const invoiceName = (payment: string) => `${source}:${payment}`;
+/** Staff corrected an invoice, and named that themselves. */
+export const correctionName = (once: string) => `${source}:correction:${once}`;
 const creditNoteName = (news: string) => `${source}:${news}`;
 
 /**
@@ -149,7 +151,8 @@ export const sendIfLate = Effect.fnUntraced(function* ({
   document,
 }: JustIssued) {
   const nothing = { registers: false, sends: false };
-  if (from !== source) return nothing;
+  // The two of a correction come together, in an email of their own.
+  if (from !== source || once.startsWith(correctionName(""))) return nothing;
   const { sql, payments } = yield* Books;
   const [news] = yield* readTold(
     document.kind === "invoice"
@@ -163,6 +166,14 @@ export const sendIfLate = Effect.fnUntraced(function* ({
   if ((news && news.told_at === null) || payment?.buyerEmail == null) return nothing;
   yield* doAt(lateDocumentJob, once);
   return { registers: false, sends: true };
+});
+
+/** The credit note and the new invoice of a correction. */
+export const findCorrection = Effect.fnUntraced(function* (once: string) {
+  const [credit, invoice] = yield* Effect.forEach(["credit_note", "invoice"], (kind) =>
+    ask(invoices, "attach", { once: `${correctionName(once)}:${kind}` }),
+  );
+  return credit && invoice ? { credit, invoice } : null;
 });
 
 /** Sends the buyer a document that came after its receipt. */

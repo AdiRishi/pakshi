@@ -3,6 +3,7 @@ import { randomBytes, randomInt } from "node:crypto";
 import { hashOf, LoginNeeded, Refused } from "@repo/cloud-contract";
 import { refused } from "pakshi";
 
+import { noteIn } from "../deeds/note";
 import { site } from "../site";
 import { isNewUse } from "./uses";
 
@@ -53,12 +54,10 @@ export async function finishLogin({
   readonly secret: string;
   readonly code: string;
 }) {
-  const asked = await site.system.data.loginRequests.get(
-    { request: hashOf(secret) },
-    { include: { account: true } },
-  );
-  const { id: accountId, email } = asked?.account ?? {};
-  if (!asked || !accountId || !email || asked.until < site.now()) throw over();
+  const asked = await site.system.data.loginRequests.get({ request: hashOf(secret) });
+  const account = asked && (await site.system.accounts.get({ id: asked.accountId }));
+  if (!account || asked.until < site.now()) throw over();
+  const { id: accountId, email } = account;
   try {
     // Before the look at the code, so that several guesses at once all count.
     await site.system.data.loginRequests.update(asked.id, { tries: { add: 1 } });
@@ -82,6 +81,8 @@ export async function finishLogin({
         computer,
         usedAt: site.now(),
       });
+      const actor = { accountId, email, deployKey: null };
+      noteIn(data, actor, { what: "computer.connected", about: computer });
     });
   } catch (error) {
     if (refused(error, "not_found")) throw over();
@@ -89,8 +90,8 @@ export async function finishLogin({
   }
   await site.system.email.send({
     to: email,
-    subject: `${computer} can now deploy your projects`,
-    text: `Somebody signed in to Pakshi Cloud with the \`pakshi\` command on ${computer}. It can do there what you can: deploy your projects, and where you are an admin also change their secrets and domains and delete them.\n\nIf that wasn't you, disconnect it here: ${site.url("/account")}`,
+    subject: `${computer} can now deploy your websites`,
+    text: `Somebody signed in with the \`pakshi\` command on ${computer}. It can do there what you can: deploy the websites of your teams, and where you are a lead also change their domains and delete them.\n\nIf that wasn't you, disconnect it here: ${site.url("/account")}`,
   });
   return { token, email };
 }
@@ -98,15 +99,13 @@ export async function finishLogin({
 const isOver = (usedAt: Date) => usedAt.getTime() < site.now().getTime() - LOGIN_DAYS * day;
 
 export async function openLogin(token: string) {
-  const login = await site.system.data.logins.get(
-    { hash: hashOf(token) },
-    { include: { account: true } },
-  );
-  if (!login?.account?.email || isOver(login.usedAt)) throw new LoginNeeded();
+  const login = await site.system.data.logins.get({ hash: hashOf(token) });
+  // The account that comes with a login says nothing about whether it may still sign in.
+  const account = login && (await site.system.accounts.get({ id: login.accountId }));
+  if (!account || isOver(login.usedAt)) throw new LoginNeeded();
   if (isNewUse(login.usedAt))
     await site.system.data.logins.update(login.id, { usedAt: site.now() });
-  const { id, email } = login.account;
-  return { login: login.id, account: { id, email } };
+  return { login: login.id, account: { id: account.id, email: account.email } };
 }
 
 export const endLogin = (id: string) => site.system.data.logins.delete(id, { forever: true });

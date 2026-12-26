@@ -28,16 +28,16 @@ export const secrets = HttpApiGroup.make("secrets")
       /** What a deployment that was refused still needs. With the last one, it goes on. */
       success: Schema.Struct({ missing: Schema.Array(Schema.String) }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "admin"),
+    }).annotate(NeedsRole, "developer"),
     HttpApiEndpoint.delete("delete", "/secrets/:name", {
       params: secretParams,
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "admin"),
+    }).annotate(NeedsRole, "developer"),
     /** Gives the site another key for what it signs itself. Everybody has to sign in again. */
     HttpApiEndpoint.post("renewKey", "/key", {
       params,
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "admin"),
+    }).annotate(NeedsRole, "lead"),
   )
   .prefix(projectPath)
   .middleware(OnProject)
@@ -86,13 +86,13 @@ export const domains = HttpApiGroup.make("domains")
       payload: Schema.Struct({ main: Schema.Boolean }),
       success: ProjectDomain,
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "admin"),
+    }).annotate(NeedsRole, "lead"),
     HttpApiEndpoint.delete("remove", "/domains/:hostname", {
       params: domainParams,
       /** The main address from now on. */
       success: Schema.Struct({ main: Schema.String }),
       error: [Refused, NotNow],
-    }).annotate(NeedsRole, "admin"),
+    }).annotate(NeedsRole, "lead"),
   )
   .prefix(projectPath)
   .middleware(OnProject)
@@ -100,14 +100,23 @@ export const domains = HttpApiGroup.make("domains")
 
 export const transfer = HttpApiGroup.make("transfer")
   .add(
-    /** One person can take the project over until then, at this address. It replaces an earlier offer. */
-    HttpApiEndpoint.put("offer", "/transfer", {
+    /**
+     * Moves the project to another team, or asks its leads if this person doesn't lead it. It replaces
+     * an earlier question.
+     */
+    HttpApiEndpoint.put("start", "/team", {
       params,
-      payload: Schema.Struct({ email: Schema.String }),
-      success: Schema.Struct({ email: Schema.String, url: Schema.String, until: Schema.Date }),
+      payload: Schema.Struct({ team: Schema.String }),
+      success: Schema.Struct({
+        team: Schema.String,
+        /** `false` until a lead of the other team accepts it. */
+        hasMoved: Schema.Boolean,
+        /** Where they do that. */
+        url: Schema.String,
+      }),
       error: Refused,
-    }).annotate(NeedsRole, "admin"),
-    HttpApiEndpoint.delete("cancel", "/transfer", { params }).annotate(NeedsRole, "admin"),
+    }).annotate(NeedsRole, "lead"),
+    HttpApiEndpoint.delete("cancel", "/team", { params }).annotate(NeedsRole, "lead"),
   )
   .prefix(projectPath)
   .middleware(OnProject)
@@ -115,12 +124,12 @@ export const transfer = HttpApiGroup.make("transfer")
 
 export const deletion = HttpApiGroup.make("deletion")
   .add(
-    /** Takes the project offline now. Its data goes at `dataGoesAt`, unless an admin brings it back. */
+    /** Takes the project offline now. Its data goes at `dataGoesAt`, unless a lead brings it back. */
     HttpApiEndpoint.delete("start", "/", {
       params,
       success: Schema.Struct({ dataGoesAt: Schema.Date }),
       error: Refused,
-    }).annotate(NeedsRole, "admin"),
+    }).annotate(NeedsRole, "lead"),
   )
   .prefix(projectPath)
   .middleware(OnProject)

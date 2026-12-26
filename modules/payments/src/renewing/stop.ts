@@ -23,6 +23,21 @@ export const closeNextPayment = Effect.fnUntraced(function* ({
 });
 
 /**
+ * The bills for parts of its price. Nobody has to pay them once all others are paid, or once it is over.
+ * `paidWith` is the payment that has just come, which can be one of them.
+ */
+export const closeOwedParts = Effect.fnUntraced(function* (
+  plan: string,
+  paidWith: string | null = null,
+) {
+  const { sql, payments } = yield* Books;
+  const bills = yield* payments.find(sql`subscription_id = ${plan} AND id IS NOT ${paidWith}
+    AND state IN ('open', 'processing') AND bill IS NOT NULL`);
+  for (const { id, every } of bills)
+    if (every === null) yield* closeNextPayment({ nextPayment: id });
+});
+
+/**
  * Closes the payment for the next period, unless its money is on its way and `counts`. `true` if that
  * money still counts.
  */

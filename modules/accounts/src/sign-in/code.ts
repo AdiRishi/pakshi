@@ -6,7 +6,8 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { codeEmail, strangerEmail } from "../emails.ts";
-import { accountSettings, cleanEmail, findAccountByEmail } from "../people/rows.ts";
+import { canCome, canSignIn } from "../people/may-sign-in.ts";
+import { cleanEmail, findPersonByEmail } from "../people/rows.ts";
 import { forVisitors } from "../texts/index.ts";
 import { Auth } from "./auth.ts";
 import type { OfBrowser } from "./browser.ts";
@@ -14,9 +15,9 @@ import { codeLasts, issueCode } from "./issue-code.ts";
 import { guessing, takeEmail } from "./limits.ts";
 
 /** Whether somebody with this address can sign in here at all, once they have proven it. */
-const mayComeIn = Effect.fnUntraced(function* (email: string) {
-  const { join } = yield* accountSettings;
-  return join === "anyone" || (yield* findAccountByEmail(email)) !== null;
+export const mayComeIn = Effect.fnUntraced(function* (email: string) {
+  const person = yield* findPersonByEmail(email);
+  return person ? yield* canSignIn(person) : yield* canCome(email);
 });
 
 /** A code for an address, and until when it works. `null` if nobody can sign in with it. */
@@ -55,7 +56,10 @@ export const sendCode = Effect.fnUntraced(function* (browser: OfBrowser, written
 });
 
 /** Says what somebody did too often, and when they can go on. */
-export const tooOften = (what: "tooMany" | "tooManyWrong", minutes: number): Said => [
+export const tooOften = (
+  what: "tooMany" | "tooManyWrong" | "passkeyTooOften",
+  minutes: number,
+): Said => [
   forVisitors.said(what),
   minutes > 60
     ? forVisitors.said("waitHours", { count: Math.ceil(minutes / 60) })

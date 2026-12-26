@@ -131,10 +131,11 @@ Somebody who opens the sign-in page from an email was on no page of the site. Th
 
 ## Forms of your own for the account
 
-These three belong to the visitor who asks. All of them but `signIn.open` change something, so call them in an action:
+These belong to the visitor who asks. All of them but `signIn.open` and `passkeys.list` change something, so call them in an action:
 
 - **`site.accounts.save({ phone, voice })`** changes their own account. It takes `name`, `phone`, `language` and the fields that people fill in themselves. A field with `visitor` or `changeNeeds` is refused. So is the email address, because a new one needs a code. People change that at `/pakshi/account`. A field that is only `private` belongs to the person, so they can change it.
 - **`site.accounts.signOut()`** signs them out. With `{ everywhere: true }`, it does so on all their phones and computers.
+- **`site.accounts.passkeys`** has `list()` and `remove(id)`, for a page of your own about the account. A browser adds and uses them with `useNewPasskey` and `usePasskey` from `pakshi/react`.
 - **`site.accounts.signIn`** has the steps of a sign-in page, which the block [`sign-in`](./blocks.mdx#signing-in-and-the-account) uses: `open`, `send`, `check`, `google` and `startOver`. Every one of them checks `returnTo` and counts codes and guesses, so your code needn't.
 
 ```ts title="src/account.ts"
@@ -361,15 +362,65 @@ async function addPupil(email: string, teacher: string) {
 
 `add` also works on a site where anyone can join, for example for somebody who calls.
 
+## Only the people of a school or a company
+
+With domains in `join`, everybody whose address is there can sign in, and whoever was invited:
+
+```ts
+import { defineSite } from "pakshi";
+
+export const site = defineSite({
+  name: "Hill School",
+  timeZone: "Asia/Kolkata",
+  languages: ["en-IN"],
+  email: { from: "desk@hillschool.example" },
+  data: {},
+  accounts: { join: { domains: ["hillschool.example"] } },
+});
+```
+
+- **Pakshi asks at each sign-in and on each page.** Take a domain out and deploy, and its people are signed out. Whoever came with an address elsewhere, because staff or your code added them, can still sign in.
+- **Only the exact domain counts.** `mail.hillschool.example` is another one, so name it as well if people have addresses there.
+- **With Google, the text of an address isn't enough.** Google has to say at each sign-in that the account belongs to the organization at this domain. If it doesn't, the person gets a code by email.
+- **People can't change their address to one that couldn't sign in.** Staff can, and then it counts as an invitation.
+
+## Keep somebody out
+
+Somebody who has left the school would come back as a new person if you deleted their account, because the site is open to their address. **Block** on their page in Studio signs them out everywhere and keeps them out until staff let them in again. What belongs to them stays, and a subscription goes on. Your code can do the same:
+
+```ts
+async function leaveSchool(id: string) {
+  await site.system.accounts.block(id);
+}
+```
+
+A block is about one account. As long as it holds, nobody can make a new account in the same mailbox either. So `ann+2@school.example` doesn't get in after `ann@school.example`, and at Gmail the same letters with other dots don't either.
+
+- **Accounts in that mailbox that are there already go on.** A mother and her child can share one. The page of a person in Studio names the others, so staff can block those too.
+- **For somebody else in the same mailbox,** staff add them in Studio. In your code, `add` refuses them with `not_allowed`, unless you pass `isSomebodyElse: true`. Only do that if a person has decided it, and not with what a visitor typed.
+- **Whoever deletes their own account in such a mailbox** needs staff to come back, because theirs would be a new one.
+- **An alias of the same mailbox gets in,** because only your email provider knows it.
+- **A block ends with the account.** If staff delete a blocked person, their address can come back.
+
+`block` answers with every address that the person has had.
+
+`site.system.accounts.get` and `list` don't give a blocked person, and `add` refuses them with `not_allowed`. `site.system.accounts.unblock(id)` lets them in again.
+
 ## Rules that cost people time
 
 - **The sign-in page asks for every required account field** that the person may edit. Ask for little, because each question loses people.
-- **`visitor` says what the person may do with a field themselves:** `"edit"`, which is the default, `"read"` or `"hidden"`. Use `"read"` for what a visitor must not decide, such as their membership number. They see it on their account page, if it is a text, a number, an amount, a date, a time or a choice. Use `"hidden"` for what they shouldn't be shown at all, such as a note of the desk. The account that `signedIn: true` gives to `run` doesn't have it, and neither does `site.accounts.current()`. Your code reads it with `site.system.accounts.get({ id: account.id })`. Staff change both in Studio, and your code with `site.system.accounts.update(id, changes)`. Such a field needs a default or `optional: true` if anyone can join.
+- **`visitor` says what the person may do with a field themselves:** `"edit"`, which is the default, `"read"` or `"hidden"`. Use `"read"` for what a visitor must not decide, such as their membership number. They see it on their account page, if it is a text, a number, an amount, a date, a time or a choice. Use `"hidden"` for what they shouldn't be shown at all, such as a note of the desk. The account that `signedIn: true` gives to `run` doesn't have it, and neither does `site.accounts.current()`. Your code reads it with `site.system.accounts.get({ id: account.id })`. Staff change both in Studio, and your code with `site.system.accounts.update(id, changes)`. Such a field needs a default or `optional: true`, unless `join` is `"invited"`.
 - **Use `changeNeeds: "staff.edit"` for a field that opens doors on your pages,** such as a role or `leader` above. The visitor can't change it, and in Studio only owners can. With `visitor: "read"` alone, everybody with [`people.edit`](./studio.mdx#who-may-do-what) can change it, and could then give themselves the role. Another permission, such as `"payments.refund"`, leaves it to whoever has that. The rule holds for your buttons too: `site.system.accounts.update` refuses it if whoever pressed may not change the field. The field needs a default or `optional: true`.
 - **Only the person can change an email address that they have signed in with,** because whoever reads that inbox can sign in. They do it at `/pakshi/account`, if people sign in with a code by email. The new address counts once they have typed a code that went there. All their other sessions end then, they sign in with Google again, and the old address gets an email about it. Emails about their orders, payments and subscriptions go to the new one, also about what they bought with the old address without signing in. The links in earlier emails stop working: those to a subscription or an open bill, and each `field.privateLink` in a record that belongs to them. A private link in a record without an owner, such as a ticket that only has an email address, goes on working, because Pakshi can't know whose it is.
 - **Staff can give somebody another address too,** for example when a mailbox is lost. They need a role that shows everything that the account opens, and a code from their authenticator app. Both addresses get an email, and the history of the person says who did it.
 - **Keep the ID of an account, and not its address.** Your code hears nothing when an address changes. If you copy addresses to another service, such as one for newsletters, compare them now and then with `site.system.accounts.all()`.
 - **Don't make a field for the phone number or the language.** Every person has both already, and Studio finds people by a part of their number. Neither can be required.
+- **A passkey signs somebody in without a code,** with the fingerprint, the face or the PIN of their phone or computer. The blocks [`sign-in` and `account`](./blocks.mdx#signing-in-and-the-account) have the buttons for it. Pakshi's own pages have none.
+  - The code by email always works too, so nobody is locked out without their phone.
+  - Whoever adds one has to have signed in within the last ten minutes, and gets an email about it.
+  - A passkey belongs to the address where it was made. After a move to another domain, and in a preview, people use a code, and then add a new one. The account page shows all of them, and says where an old one works.
+  - An account has at most 20. Deleting one doesn't sign that phone out, so somebody who has lost a phone also signs out everywhere.
+  - When an account gets another email address, its passkeys are deleted, as its sessions are.
 - **There are no passwords.** A code by email has eight digits and works once, for ten minutes, in any browser. Somebody can ask for it on a computer and type it on a phone. If they ask again within these ten minutes, they get the same code, and it works for ten more. So no code works for longer than 20 minutes. After five wrong codes they wait 15 minutes, and after ten they wait until a day after the first of them. The page says how long. This counts for each network, so a stranger who guesses from one place doesn't keep the owner of the address out. Somebody who comes back within 90 days is still signed in.
 - **An email address has the letters a to z before the `@`,** digits, and signs such as `.`, `+` and `&`. A domain in another script works in its `xn--` form, into which browsers turn it. Pakshi refuses any other address on every page and in Studio, because nobody could sign in with it.
 - **`npm run dev` prints the email with the code** in the terminal. `npx pakshi sign-in asha@example.com --local` prints a link that needs [no code](./deploy.mdx#try-the-site-as-a-visitor). In a [test](./testing.mdx), `local.visitor({ email })` is signed in already.

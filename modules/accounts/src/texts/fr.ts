@@ -23,6 +23,14 @@ export const fr = translation<typeof en>()({
   google: "Continuer avec Google",
   googleFailed:
     "La connexion avec Google n'a pas fonctionné. Réessayez, ou recevez un code par e-mail.",
+  passkeyFailed:
+    "La connexion avec une clé d'accès n'a pas fonctionné. Réessayez, ou demandez un code par e-mail.",
+  passkeyNotAdded: "La clé d'accès n'a pas pu être ajoutée. Réessayez.",
+  passkeyAgainWhy:
+    "Votre connexion date un peu. Pour être sûr que c'est vous, reconnectez-vous, puis vous pourrez ajouter une clé d'accès.",
+  passkeyTooOften: "Vous avez essayé trop souvent d'ajouter une clé d'accès aujourd'hui.",
+  passkeyTooMany: "Vous avez déjà 20 clés d'accès. Supprimez-en une dont vous n'avez plus besoin.",
+  passkeyThere: "Ce téléphone ou cet ordinateur a déjà une clé d'accès pour votre compte.",
   tooMany: "Trop de codes ont été demandés. Cherchez le dernier e-mail envoyé.",
   over: "Le délai est passé, ou le code a déjà servi. Recommencez.",
   tooManyWrong: "Il y a eu trop de codes erronés.",
@@ -35,7 +43,7 @@ export const fr = translation<typeof en>()({
     other: "Attendez {count} heures et réessayez.",
   },
   notInvited:
-    "{email} n'a pas de compte ici. La connexion est réservée aux personnes invitées, avec l'adresse de l'invitation.",
+    "{email} ne permet pas de se connecter ici. Prenez l'adresse que nous vous connaissons, ou demandez-nous une invitation.",
   codeTitle: "Entrez votre code",
   codeLead: {
     one: "Nous avons envoyé un e-mail à {email}. Son code est valable {count} minute.",
@@ -72,6 +80,7 @@ export const fr = translation<typeof en>()({
   newAddressNo: "Garder mon adresse",
   newAddressTaken:
     "Quelqu'un d'autre a cette adresse ici. Prenez-en une autre, ou déconnectez-vous et connectez-vous avec elle.",
+  newAddressClosed: "On ne peut pas se connecter ici avec cette adresse. Prenez-en une autre.",
   newAddressKnown:
     "Nous connaissons déjà quelqu'un d'autre avec cette adresse. Prenez-en une autre, ou écrivez-nous.",
   newAddressAgainWhy:
@@ -110,6 +119,12 @@ export const fr = translation<typeof en>()({
   },
   "mail.newAddressCare":
     "Ne le donnez à personne. Si vous n'avez pas demandé à {site} d'utiliser cette adresse, ignorez cet e-mail.",
+  "mail.passkey": "Votre compte chez {site} a une nouvelle clé d'accès",
+  "mail.passkeyHeading": "Vous avez une nouvelle clé d'accès",
+  "mail.passkeyText":
+    "Vous pouvez maintenant vous connecter à {site} avec l'empreinte, le visage ou le code PIN du téléphone ou de l'ordinateur où vous l'avez ajoutée. Le code par e-mail fonctionne toujours.",
+  "mail.passkeyCare":
+    "Si ce n'était pas vous, connectez-vous, supprimez la clé d'accès dans votre compte et déconnectez-vous partout.",
   "mail.replaced": "Votre adresse e-mail chez {site} a changé",
   "mail.replacedHeading": "Votre adresse a changé",
   "mail.replacedText":
@@ -123,7 +138,7 @@ export const fr = translation<typeof en>()({
   "mail.givenText": "{site} l'a changée pour vous. Connectez-vous désormais avec cette adresse.",
   "mail.strangerHeading": "Il n'y a pas de compte pour cette adresse",
   "mail.strangerText":
-    "Quelqu'un, peut-être vous, a essayé de se connecter à {site} avec cette adresse. Seules les personnes invitées ont un compte. Si vous avez reçu une invitation, connectez-vous avec l'adresse qui l'a reçue.",
+    "Quelqu'un, peut-être vous, a essayé de se connecter à {site} avec cette adresse. Tout le monde ne peut pas y avoir un compte. Prenez l'adresse que {site} vous connaît, par exemple celle qui a reçu une invitation, ou demandez-en une.",
   "mail.strangerCare": "Si ce n'était pas vous, vous pouvez ignorer cet e-mail.",
   "mail.invitedHeading": "Bienvenue chez {site}",
   "mail.invitedText": "{from} vous a créé un compte. Connectez-vous quand vous voulez.",

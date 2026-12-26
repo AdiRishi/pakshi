@@ -183,7 +183,7 @@ it("comes back to the site's own page when Google doesn't sign somebody in", asy
   const stranger = await comeAs("eve@gmail.com");
   expect(stranger.back.url.href).toBe("https://school.example/welcome?returnTo=%2Fcourses");
   expect(await stranger.page.open()).toMatchObject({
-    problem: expect.stringContaining("eve@gmail.com has no account here"),
+    problem: expect.stringContaining("eve@gmail.com can't sign in here"),
   });
 
   // Google checked this address once, so its owner proves it again.

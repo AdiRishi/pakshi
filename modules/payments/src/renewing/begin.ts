@@ -10,13 +10,14 @@ import { buyerOf, newPlanOf, runningPlansOf } from "../books/running-plans.ts";
 import type { SavedMethod } from "../provider/index.ts";
 import { giveBack } from "../refunding/give-back.ts";
 import { take, totalOf } from "../rules/money.ts";
+import { wantsWarning } from "../rules/renewals.ts";
 import { decide } from "../rules/taking-over.ts";
 import { NotAsAgreed } from "../settling/not-as-agreed.ts";
 import { siteTimeZone } from "../site.ts";
 import { needsAccount } from "../starting/buyer.ts";
 import { saleOf } from "../starting/sale.ts";
 import { changeAccess, endAccess, giveAccess } from "./access.ts";
-import { periodOf, periodUntilReplaced, periodWhileCharging } from "./calendar.ts";
+import { noticeOf, periodOf, periodUntilReplaced, periodWhileCharging } from "./calendar.ts";
 import { saveNewSubscription, saveSubscription } from "./saving.ts";
 import { closeNextPayment, closeUnpaid, stopRenewing } from "./stop.ts";
 
@@ -105,6 +106,7 @@ export const beginPlan = Effect.fnUntraced(function* (
   );
 
   const { waits } = deal;
+  const paid = deal.due + deal.stops.reduce((sum, { credit }) => sum + credit, 0);
   const subscription: Subscription = {
     id: yield* nameFor("subscription", payment.id),
     extension: payment.extension,
@@ -114,6 +116,9 @@ export const beginPlan = Effect.fnUntraced(function* (
     price: payment.price,
     currency: payment.currency,
     every: payment.every,
+    times: payment.times,
+    // A free first time is no part of the price.
+    timesPaid: waits || paid === 0 ? 0 : 1,
     opens: payment.opens,
     recordCollection: record?.collection ?? null,
     recordId: record?.id ?? null,
@@ -142,8 +147,17 @@ export const beginPlan = Effect.fnUntraced(function* (
     failedAt: null,
     failures: 0,
     reminders: 0,
+    warns: wantsWarning(
+      { every: payment.every, paid, price: payment.price, waits },
+      {
+        until: waits ? deal.starts : deal.until,
+        now,
+        notice: noticeOf({ every: payment.every, buyerPlace: payment.buyerPlace }),
+      },
+    ),
     needsBuyer: false,
     paused: false,
+    pausedUntil: null,
     owedSince: null,
     replacedBy: null,
     changing: null,
@@ -170,6 +184,12 @@ export const beginPlan = Effect.fnUntraced(function* (
     // Money that is on its way counts only if the deal gives the time that it pays for to the old plan.
     const isOnItsWay = yield* closeUnpaid(old, !stopsNow && at > old.paidUntil);
     yield* saveSubscription(old.id, {
+      // Its pause is over with that, as `runningPlansOf` has worked it out.
+      pausedUntil: null,
+      countedFrom: old.countedFrom,
+      periods: old.periods,
+      paidFrom: old.paidFrom,
+      paidUntil: old.paidUntil,
       replacedBy: subscription.id,
       changing: null,
       ...(stopsNow && { state: "replaced", endedAt: now }),

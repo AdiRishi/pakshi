@@ -30,6 +30,10 @@ const Outside = Schema.fromJsonString(
     ),
     /** What Cloudflare finds out about all customers' hostnames. */
     hostnames: Schema.optionalKey(Schema.String),
+    /** Who works in the Studio of the project with this name from now on. */
+    staff: Schema.optionalKey(
+      Schema.Struct({ project: Schema.String, emails: Schema.Array(Schema.String) }),
+    ),
     /** What stays at payment companies when any project goes. */
     webhooks: Schema.optionalKey(
       Schema.Array(
@@ -60,11 +64,15 @@ export async function serveFakeCloud() {
       records = [],
       hostnames,
       webhooks,
+      staff,
       history,
     } = await Schema.decodePromise(Outside)(await text(request));
     for (const { name, value } of records) account.texts.set(name, value);
     if (hostnames) for (const found of account.hostnames.values()) found.status = hostnames;
     if (webhooks) for (const database of account.databases.values()) database.webhooks = webhooks;
+    if (staff)
+      for (const [key, database] of account.databases)
+        if (key.endsWith(`/${staff.project}`)) database.staff = staff.emails;
     if (history)
       for (const database of account.databases.values()) {
         const { sql, past, releases } = database;
@@ -87,6 +95,7 @@ export async function serveFakeCloud() {
     runtime: runtime.version,
     /** The secrets of the Cloud site. */
     secrets: {
+      ADMINISTRATOR: "ada@acme.example",
       INSTALLATION: JSON.stringify(installation),
       CLOUDFLARE_ACCOUNT: keys.account,
       CLOUDFLARE_TOKEN: keys.token,

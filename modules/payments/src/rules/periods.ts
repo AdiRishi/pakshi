@@ -1,4 +1,15 @@
-export type Every = "month" | "year";
+/** From the shortest to the longest. */
+export const periods = ["week", "month", "quarter", "year"] as const;
+export type Every = (typeof periods)[number];
+
+const lasts = {
+  week: (count) => ({ weeks: count }),
+  month: (count) => ({ months: count }),
+  quarter: (count) => ({ months: 3 * count }),
+  year: (count) => ({ years: count }),
+} satisfies { readonly [Name in Every]: (count: number) => Temporal.DurationLike };
+
+export const isLonger = (one: Every, other: Every) => periods.indexOf(one) > periods.indexOf(other);
 
 /** Times are milliseconds since 1970, as in the database. */
 export interface Calendar {
@@ -9,9 +20,9 @@ export interface Calendar {
 }
 
 /** The end of the last of these periods, at the same time of day on the site's clocks. */
-export function endOf({ from, periods }: Calendar, every: Every, timeZone: string) {
+export function endOf({ from, periods: count }: Calendar, every: Every, timeZone: string) {
   const start = Temporal.Instant.fromEpochMilliseconds(from).toZonedDateTimeISO(timeZone);
-  return start.add(every === "month" ? { months: periods } : { years: periods }).epochMilliseconds;
+  return start.add(lasts[every](count)).epochMilliseconds;
 }
 
 /** How long the last of these periods is when all of it is paid. */

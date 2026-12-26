@@ -15,7 +15,7 @@ it("asks for the secrets that a site needs, and goes online without payment keys
 
   await zoe.deploy("shop");
   expect((await zoe.status()).refused?.reason).toContain("WEATHER_KEY");
-  const project = { id: zoe.projectId, name: "zoe-site", organizationId: zoe.organizationId };
+  const project = await zoe.opened();
   const { missing } = await zoe.visitor.run(() => listSecrets(project));
   expect(missing[0]).toEqual({ name: "WEATHER_KEY", reader: "site", company: null });
 

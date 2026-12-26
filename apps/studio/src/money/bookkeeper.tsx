@@ -8,7 +8,7 @@ import {
   type Days,
 } from "@repo/ui";
 
-import { api } from "../api.ts";
+import { api, type Question } from "../api.ts";
 import { addDays, fromLocalInput } from "../format/clock.ts";
 import { useWords } from "../i18n/words.ts";
 import { useClock } from "../shell/site.ts";
@@ -28,17 +28,18 @@ export function ChoosePeriod({ onClose }: { onClose: () => void }) {
     each: keyof typeof lengths | "days" | null;
     period: string | null;
     days: Days | null;
+    by: Question<"money.export">["by"] | null;
   }>({
-    saved: { each: "month", period: lastOne, days: null },
-    required: ({ each }) => ["each", each === "days" ? "days" : "period"],
-    save: async ({ each, period, days }) => {
+    saved: { each: "month", period: lastOne, days: null, by: "sale" },
+    required: ({ each }) => ["by", "each", each === "days" ? "days" : "period"],
+    save: async ({ each, period, days, by }) => {
       const chosen =
         each === "days"
           ? days && { from: midnight(days[0]), until: midnight(addDays(days[1], 1)) }
           : each && periodsOf(lengths[each], clock)[Number(period)];
-      if (chosen?.from === undefined || chosen.until === undefined) return;
+      if (chosen?.from === undefined || chosen.until === undefined || !by) return;
       const { from, until } = chosen;
-      const file = await api.call("money.export", { from, until });
+      const file = await api.call("money.export", { from, until, by });
       download({ name: file.name, type: "text/csv", content: file.csv });
       onClose();
     },
@@ -55,6 +56,14 @@ export function ChoosePeriod({ onClose }: { onClose: () => void }) {
       description={text.fileWhy}
       submit={text.download}
     >
+      <RadioField
+        label={text.whichDay}
+        choices={[
+          { value: "sale", label: text.bySale, hint: text.bySaleHint },
+          { value: "payout", label: text.byPayout, hint: text.byPayoutHint },
+        ]}
+        {...form.field("by")}
+      />
       <RadioField
         label={text.howLong}
         choices={[

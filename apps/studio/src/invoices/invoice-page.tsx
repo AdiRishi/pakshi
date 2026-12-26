@@ -13,7 +13,7 @@ import {
 } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link } from "@tanstack/react-router";
-import { Download, ExternalLink, Eye } from "lucide-react";
+import { Download, ExternalLink, Eye, FilePen } from "lucide-react";
 import { useState } from "react";
 
 import { Anchor } from "../components/anchor.tsx";
@@ -21,6 +21,7 @@ import { usePreviewRoom } from "../components/use-width.ts";
 import { useWords } from "../i18n/words.ts";
 import { wayOf } from "../lists/way.ts";
 import { NotFound } from "../shell/not-found.tsx";
+import { CorrectInvoice } from "./correct.tsx";
 import { invoiceQuery, type Invoice } from "./data.ts";
 import { Paper } from "./paper.tsx";
 import { wayName } from "./way.ts";
@@ -55,8 +56,10 @@ function OneInvoice({ invoice }: { invoice: Invoice }) {
   const back = useBack();
   const hasRoom = usePreviewRoom();
   const [isLooking, setIsLooking] = useState(false);
+  const [isCorrecting, setIsCorrecting] = useState(false);
   const { id, number, url, document, html, isRegistering } = invoice;
   const isInvoice = document.kind === "invoice";
+  const canCorrect = isInvoice && !invoice.isReplaced && invoice.source === "payments";
 
   const ids = wayOf(wayName)?.ids ?? [];
   const at = ids.indexOf(id);
@@ -71,7 +74,13 @@ function OneInvoice({ invoice }: { invoice: Invoice }) {
       back={back}
       state={
         <Mark tone={isRegistering ? "waiting" : "neutral"}>
-          {isRegistering ? text.registering : isInvoice ? text.invoice : text.creditNote}
+          {isRegistering
+            ? text.registering
+            : invoice.isReplaced
+              ? text.replaced
+              : isInvoice
+                ? text.invoice
+                : text.creditNote}
         </Mark>
       }
       facts={text.issuedOn(day(document.issuedOn), document.buyer.name)}
@@ -101,6 +110,15 @@ function OneInvoice({ invoice }: { invoice: Invoice }) {
                   onAction: () => setIsLooking(true),
                 },
               ]),
+          ...(canCorrect
+            ? [
+                {
+                  label: text.correct,
+                  icon: <FilePen aria-hidden />,
+                  onAction: () => setIsCorrecting(true),
+                },
+              ]
+            : []),
           ...(isRegistering
             ? []
             : [
@@ -122,6 +140,9 @@ function OneInvoice({ invoice }: { invoice: Invoice }) {
       <Details invoice={invoice} />
       <Lines invoice={invoice} />
       <Belongs invoice={invoice} />
+      {isCorrecting && (
+        <CorrectInvoice payment={invoice.sourceId} onClose={() => setIsCorrecting(false)} />
+      )}
       <Dialog isOpen={isLooking} onOpenChange={setIsLooking} title={number} isWide>
         <Paper html={html} title={text.paper} />
       </Dialog>
@@ -139,7 +160,7 @@ function Details({ invoice }: { invoice: Invoice }) {
   const { day, number: count } = useFormat();
   const amount = useAmount(invoice);
   const { document, registration, place } = invoice;
-  const { seller, buyer, issuedOn, suppliedOn, net, taxes, gross, corrects } = document;
+  const { seller, buyer, issuedOn, suppliedOn, net, taxes, gross, corrects, replacedBy } = document;
   return (
     <Section title={text.details}>
       <Facts
@@ -150,6 +171,7 @@ function Details({ invoice }: { invoice: Invoice }) {
           [text.supplied, suppliedOn === issuedOn ? null : day(suppliedOn)],
           [text.place, place],
           [text.corrects, corrects.map((one) => one.number).join(", ")],
+          [text.replacedBy, replacedBy],
           [text.registered, registration?.number],
           [text.late, invoice.isLate ? text.lateWhy : null],
           [text.net, amount(net)],

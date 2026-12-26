@@ -8,6 +8,7 @@ export const ar = translation<typeof en>()({
   cantPrint:
     "لا يمكن إنشاء ملف PDF الآن. يمكنك طباعة هذه الصفحة أو حفظها بصيغة PDF من نافذة الطباعة.",
   code: "HSN/SAC {code}",
+  replacedBy: "حلّت محله",
   corrects: "يصحّح",
   correctsWhich: "{number} بتاريخ {day}",
   discount: "الخصم",

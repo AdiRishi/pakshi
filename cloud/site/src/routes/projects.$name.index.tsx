@@ -2,9 +2,10 @@ import { createFileRoute, getRouteApi, Link, useRouter } from "@tanstack/react-r
 import { useAction } from "pakshi/react";
 import { useEffect } from "react";
 
-import { Action, Command, Notices, Problem, Quiet, State, whyNot } from "../components";
+import { Action, Code, Command, Notices, Problem, Quiet, State, whyNot } from "../components";
 import { publishPreview, stopPreview } from "../pages";
 import { undoDeletion } from "../projects/settings-pages";
+import { becomeOwner } from "../projects/transfer-pages";
 
 export const Route = createFileRoute("/projects/$name/")({ component: Status });
 
@@ -34,13 +35,15 @@ function useFreshStatus(isWorking: boolean) {
 function Status() {
   const {
     name,
-    isAdmin,
+    isLead,
     address,
     studio,
     suspended,
     dataGoesAt,
     deletedBy,
     offer,
+    otherTeams,
+    needsOwner,
     live,
     working,
     refused,
@@ -73,12 +76,20 @@ function Status() {
           <State tone="new">Not online yet</State>
         )}
       </p>
-      {dataGoesAt && isAdmin && <BringBack name={name} />}
+      {dataGoesAt && isLead && <BringBack name={name} />}
+
+      {needsOwner && (
+        <p className="mt-6 max-w-xl">
+          Nobody is an owner in its Studio any more. A lead of the team can become one below, or
+          make a link for somebody else with <Code>npx pakshi owner</Code>.
+        </p>
+      )}
 
       {live && !isOffline && (
         <dl className="mt-6 grid gap-x-8 gap-y-3 sm:grid-cols-[auto_1fr]">
           <Address label="Website" url={address} />
           <Address label="Studio" url={studio} />
+          {isLead && <BecomeOwner name={name} />}
         </dl>
       )}
 
@@ -108,9 +119,8 @@ function Status() {
 
       {offer && (
         <p className="mt-8">
-          <strong className="break-all">{offer.to}</strong> can take this project over until{" "}
-          {offer.until}.{" "}
-          <Link to="/projects/$name/hand-over" params={{ name }} className="link">
+          The team <strong className="break-words">{offer.to}</strong> can take this project over.{" "}
+          <Link to="/projects/$name/transfer" params={{ name }} className="link">
             See the offer
           </Link>
         </p>
@@ -177,11 +187,11 @@ function Status() {
           </div>
         </section>
       )}
-      {isAdmin && !dataGoesAt && (
+      {isLead && !dataGoesAt && (
         <p className="border-line mt-14 flex flex-wrap gap-x-6 gap-y-2 border-t pt-4">
-          {!suspended && (
-            <Link to="/projects/$name/hand-over" params={{ name }} className="link">
-              Hand over this project
+          {!suspended && otherTeams.length > 0 && (
+            <Link to="/projects/$name/transfer" params={{ name }} className="link">
+              Move it to another team
             </Link>
           )}
           <Link to="/projects/$name/delete" params={{ name }} className="link text-danger">
@@ -190,6 +200,18 @@ function Status() {
         </p>
       )}
     </>
+  );
+}
+
+function BecomeOwner({ name }: { readonly name: string }) {
+  const { run, pending, refused } = useAction(becomeOwner);
+  return (
+    <dd className="-mt-3 sm:col-start-2">
+      <Quiet disabled={pending} onClick={() => run({ name })}>
+        Become an owner in Studio
+      </Quiet>
+      <Problem>{whyNot(refused)}</Problem>
+    </dd>
   );
 }
 

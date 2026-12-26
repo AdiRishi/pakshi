@@ -23,21 +23,18 @@ import { unusable } from "../sentences.ts";
 import { deliver } from "../settling/arrive.ts";
 import { asPaidBy, isSamePerson } from "../settling/whose.ts";
 import { siteTimeZone } from "../site.ts";
+import { readDue } from "../starting/due.ts";
 import { closePages } from "../starting/hold.ts";
 import { startBill } from "../starting/start.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { staffName } from "./lines.ts";
-import { missing } from "./payments.ts";
+import { paymentOf } from "./payments.ts";
 
 /** An older day than this is a slip of the finger. */
 const oldest = 366 * 86_400_000;
 
 const { said } = forStaff;
 const refuse = (says: Said) => staffRefusal("condition", says);
-
-const paymentOf = Effect.fnUntraced(function* (id: string) {
-  return (yield* (yield* Books).payments.one(id)) ?? (yield* missing());
-});
 
 /**
  * A payment with whoever brought staff the money. If one person has agreed on the page and nobody else,
@@ -200,11 +197,13 @@ export const recordWasAMistake = Effect.fnUntraced(function* ({
   left,
   reason,
   outcome,
+  due: day,
 }: InputOf<typeof money, "was_a_mistake">) {
   const payment = yield* paymentOf(id);
   if (!(yield* recordOf(payment))) return yield* refuse(said("mistake.notByHand"));
   if (payment.mistaken) return yield* sameOutcome(payment, outcome);
   yield* askFirst(yield* readFacts({ payment }));
+  const due = yield* readDue(day);
   const staff = yield* staffName;
   const call = yield* Call;
   return yield* transaction(
@@ -215,7 +214,7 @@ export const recordWasAMistake = Effect.fnUntraced(function* ({
       if (latest.mistaken) return yield* sameOutcome(latest, outcome);
       const facts = yield* readFacts({ payment: latest });
       yield* checkLeft(leftOf(facts, id), left, latest.currency);
-      const mistake = { payment: latest, attempt, staff, reason, outcome };
+      const mistake = { payment: latest, attempt, staff, reason, outcome, due };
       return { instead: yield* undoRecord(mistake) };
     }),
   ).pipe(Effect.provideService(Call, { ...call, extension: payment.extension }));
@@ -224,6 +223,7 @@ export const recordWasAMistake = Effect.fnUntraced(function* ({
 export const askForMoney = Effect.fnUntraced(function* ({
   amount,
   language,
+  due: day,
   sends,
   once,
   ...asked
@@ -237,6 +237,7 @@ export const askForMoney = Effect.fnUntraced(function* ({
   if (sends && buyer.email === null) return yield* wrong("email", said("ask.email"));
   if (buyer.email !== null && !isEmailAddress(buyer.email))
     return yield* wrong("email", said("ask.wrongEmail"));
+  const { dueOn, remindAt } = yield* readDue(day);
   const { languages } = (yield* Call).release.definition;
   const started = yield* startBill({
     bill: once,
@@ -245,7 +246,13 @@ export const askForMoney = Effect.fnUntraced(function* ({
     buyer,
     language: languages.find((one) => one === language) ?? languages[0],
   });
-  if (sends) yield* transaction(announce("asked", [started.id], { payment: started.id }));
+  yield* transaction(
+    Effect.gen(function* () {
+      const { payments } = yield* Books;
+      yield* payments.update(started.id, { dueOn, remindAt: sends ? remindAt : null });
+      if (sends) yield* announce("asked", [started.id], { payment: started.id });
+    }),
+  );
   return started;
 });
 
