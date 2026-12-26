@@ -317,7 +317,7 @@ it("takes what failed work keeps of somebody together with their record", async 
 
   const erased = { ...evening, change: "delete", mine: false, if: null, forever: true };
   await askAsSite("data.write", { changes: [erased] }, null);
-  // The queue still has the form, and brings it once more.
+  // The job of the form is still there, and is tried once more.
   await deliverJob({ id: "form", name: "site.run", payload }, 2);
   expect(await failed()).toEqual([{ id: "form", payload: "{}" }]);
   expect(await olga.call("attention.list", {})).toContainEqual(
