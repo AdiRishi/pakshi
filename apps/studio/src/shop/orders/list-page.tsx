@@ -1,12 +1,13 @@
-import { DataTable, useFormat, type Column, type Selected } from "@repo/ui";
-import { useQuery } from "@tanstack/react-query";
+import { DataTable, toast, useFormat, useUi, type Column, type Selected } from "@repo/ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { Printer, Send } from "lucide-react";
+import { PackageCheck, Printer, Send } from "lucide-react";
 
 import { api, ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
-import { usePeriods } from "../../lists/filters.ts";
+import { searchPeople, usePeriods } from "../../lists/filters.ts";
 import { LostFilters } from "../../lists/lost-filters.tsx";
+import { refreshShopAndMoney } from "../../money/data.ts";
 import { useMoney } from "../../money/names.ts";
 import { useMoneyList } from "../../money/use-list.ts";
 import { NoteMark } from "../../notes/notes.tsx";
@@ -22,6 +23,7 @@ import { OrderMark } from "./order-mark.tsx";
 import { toParcel } from "./parcels.ts";
 import { useSlips } from "./slips.tsx";
 import { OrderTabs } from "./tabs.tsx";
+import { inTurns } from "./turns.ts";
 import { nameOf } from "./use-queue.ts";
 import { words } from "./words.ts";
 
@@ -33,6 +35,8 @@ const statuses = [
   "started",
   "unpaid",
   "sent",
+  "not_delivered",
+  "delivered",
   "collected",
   "cancelled",
 ] as const;
@@ -58,7 +62,7 @@ export function OrdersPage() {
 }
 
 interface OrdersProps {
-  waiting: { readonly toSend: number; readonly toCollect: number };
+  waiting: { readonly toSend: number; readonly toCollect: number; readonly toDecide: number };
   opens: "to_send" | "to_collect" | "all";
 }
 
@@ -68,7 +72,9 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens }: 
   const navigate = useNavigate();
   const search = useSearch();
   const { shop } = useSite();
-  const seesMoney = useCan()("payments.read");
+  const can = useCan();
+  const seesMoney = can("payments.read");
+  const seesPeople = can("people.read");
   const list = <const Show extends keyof typeof text.lists>(show: Show, count = 0) => ({
     id: show,
     show,
@@ -78,11 +84,14 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens }: 
     ...(count > 0 && { count }),
   });
   // Many shops send everything, and nobody ever collects there.
+  // Mostly every parcel arrives.
+  const decides = waiting.toDecide > 0 || search.list === "to_decide";
   const collects = waiting.toCollect > 0 || search.list === "to_collect";
   const money = useMoneyList({
     operation: "orders.list",
     lists: [
       list("to_send", waiting.toSend),
+      ...(decides ? [list("to_decide", waiting.toDecide)] : []),
       ...(collects ? [list("to_collect", waiting.toCollect)] : []),
       list("unpaid"),
       list("sent"),
@@ -100,8 +109,15 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens }: 
         kind: "choice",
         choices: statuses.map((value) => ({ value, label: text.status[value] })),
       },
+      ...(seesPeople
+        ? [{ name: "person", label: text.buyer, kind: "pick", search: searchPeople } as const]
+        : []),
     ],
-    fields: { at: { kind: "datetime" }, status: { kind: "select", options: statuses } },
+    fields: {
+      at: { kind: "datetime" },
+      status: { kind: "select", options: statuses },
+      person: { kind: "reference", to: "accounts" },
+    },
     columns,
     read: (input, options) => api.call("orders.list", input, options),
     search,
@@ -119,6 +135,8 @@ function Orders(props: OrdersProps) {
   const navigate = useNavigate();
   const can = useCan();
   const slips = useSlips();
+  const client = useQueryClient();
+  const { explain } = useUi();
   const titleOf = ({ number, buyer }: ListedOrder) =>
     [number, buyer.name || buyer.email].filter(Boolean).join(" ");
   const columns: readonly Column<ListedOrder>[] = [
@@ -169,6 +187,23 @@ function Orders(props: OrdersProps) {
   ];
   const { table, known, search, show, now } = useOrders(columns, props);
 
+  /** From the courier's list. Every parcel of them that is out has arrived. */
+  const markDelivered = async (chosen: readonly ListedOrder[]) => {
+    const wanted = chosen.filter(({ status }) => status === "sent");
+    const failed = await inTurns(wanted, async ({ id }) => {
+      const { parcels } = await api.call("orders.get", { order: id });
+      for (const { number: parcel, state } of parcels)
+        if (state === "sent" || state === "refused")
+          await api.call("orders.report", { id, parcel, state: "delivered" });
+    });
+    await refreshShopAndMoney(client);
+    const count = wanted.length - failed.size;
+    if (count > 0) toast.success(text.areDelivered(count, write(count)));
+    const others = chosen.length - wanted.length;
+    if (others > 0) toast.warning(text.areOthers(others, write(others)));
+    for (const [order, why] of failed) toast.error(`${nameOf(order)}: ${explain(why)}`);
+  };
+
   const bulkActions = (selected: Selected) => {
     const choice = { ...selected, ...now };
     const print = {
@@ -189,7 +224,13 @@ function Orders(props: OrdersProps) {
         await navigate({ to: "/orders/send", state: { parcels } });
       },
     };
-    return show === "to_send" ? [print, send] : [print];
+    const delivered = {
+      label: text.markDelivered(write(selected.count)),
+      icon: <PackageCheck aria-hidden />,
+      onAction: async () => markDelivered(await readChosen(choice)),
+    };
+    if (show === "to_send") return [print, send];
+    return show === "sent" ? [print, delivered] : [print];
   };
   return (
     <Page title={names.orders} tabs={<OrderTabs />}>

@@ -4,13 +4,13 @@ import { expect, it } from "vitest";
 import { tidy } from "../../src/tidy.ts";
 import { addCode, addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
 import { brokenRules, changedIn, keptTooMuch, shopTables, unheard } from "../order-rules.ts";
-import { day, openShop } from "../site.ts";
+import { day, openShop, pounds, type Shop } from "../site.ts";
 
 /*
  * Buyers, banks and staff do things in any order, backups are put back, and time passes. After each step
  * the tables keep the rules of an order (`order-rules.ts`), no piece is lost or kept for two buyers, the
  * site has heard of what was paid and cancelled, what is refused has changed nothing, and nobody's cart
- * changes without them.
+ * changes without them. Nobody pays another amount than the page said.
  */
 
 const steps = 70;
@@ -23,9 +23,31 @@ const numbersFrom = (seed: number) => {
   };
 };
 
+/** The price goes up with the weight, which nobody has said for the jumper. */
+const changePost = (shop: Shop, price: number, country: string) =>
+  shop.staff("shop.save_delivery", {
+    id: "post",
+    name: { "en-GB": "Royal Mail" },
+    help: {},
+    goesTo: [country],
+    notTo: [],
+    collects: false,
+    price: {
+      by: "weight",
+      steps: [
+        { upTo: 700, price: pounds(price) },
+        { upTo: null, price: pounds(price * 2) },
+      ],
+      gramsWithout: 300,
+    },
+    freeFrom: null,
+    notFor: [],
+  });
+
 async function walk(seed: number) {
   const shop = await openShop();
   await addDeliveries(shop);
+  await changePost(shop, 400, "GB");
   await addCode(shop, { code: "THIRD", takes: { percent: 33 }, most: 3 });
   const jumper = await addProduct(shop, { sizes: { S: [1000, 4] } });
   const variant = jumper.ids["S"] ?? "";
@@ -65,8 +87,24 @@ async function walk(seed: number) {
     return shop.staff("money.was_a_mistake", wrong);
   };
 
+  /** Amounts that a bank asked for although the page had said another one. */
+  const misread: string[] = [];
   /** Buyers change their own cart in these. */
   const ofBuyers = {
+    /** Staff change what the post costs, or where it goes, while the page of a buyer is open. */
+    payWhatTheyRead: async () => {
+      const buyer = pick(buyers);
+      if (!buyer) return;
+      if ((await buyer.cart()).count === 0) await buyer.add(variant);
+      const url = await buyer.checkout();
+      const page = await buyer.get(url);
+      const [, read = ""] = /Pay £([\d.]+)/u.exec(page.text) ?? [];
+      await changePost(shop, 100 * Math.ceil(next() * 4), pick(["GB", "GB", "GB", "IE"]) ?? "GB");
+      const { bank } = await buyer.pressPay(url, page, { delivery: "post" });
+      const [asked] = await shop.rows("SELECT amount FROM payments_attempts WHERE id = ?", bank);
+      const amount = Number(asked?.["amount"]) / 100;
+      if (asked && amount !== Number(read)) misread.push(`${read} read, ${amount} asked`);
+    },
     add: async () => {
       await pick(buyers)?.add(variant, 1 + Math.floor(next() * 2));
     },
@@ -182,6 +220,72 @@ async function walk(seed: number) {
           await shop.staff("orders.take_back_and_refund", { id, once, from, things, amount });
         else await shop.staff("orders.take_back", { id, once, from, things });
       }),
+    report: () =>
+      withOrder("collects = 0", async (id) => {
+        const { parcels } = await shop.staff("orders.get", { order: id });
+        const parcel = pick(parcels.filter(({ state }) => state !== "packed"));
+        const state = pick(["sent", "refused", "delivered", "back", "back", "lost"] as const);
+        if (!parcel || state === undefined) return;
+        const [first] = parcel.things;
+        const isTorn = state === "back" && first !== undefined && next() < 0.5;
+        // Code doesn't say what is torn, and what it says can be older than the last report.
+        const isCode = next() < 0.4;
+        await shop.staff("orders.report", {
+          id,
+          parcel: parcel.number,
+          state,
+          ...(isTorn && !isCode && { unfit: [{ line: first.line, quantity: 1 }] }),
+          ...(!isTorn && !isCode && state === "back" && { unfit: [] }),
+          ...(isCode && { at: shop.now() - Math.floor(next() * 3) * 60 * 60_000 }),
+        });
+      }),
+    /** Two parcels with the same thing are lost, and somebody cancels the first one twice. */
+    cancelTwice: () =>
+      withOrder("collects = 0 AND paid_at IS NOT NULL", async (id) => {
+        const { lines, parcels } = await shop.staff("orders.get", { order: id });
+        const line = lines.find(({ toSend }) => toSend >= 2);
+        if (!line) return;
+        const first = Math.max(0, ...parcels.map(({ number }) => number)) + 1;
+        for (const parcel of [first, first + 1]) {
+          const items = [{ line: line.id, quantity: 1 }];
+          await shop.staff("orders.send", { id, items, tracking: null });
+          await shop.staff("orders.report", { id, parcel, state: "lost" });
+        }
+        const cancel = (once: string) =>
+          shop.staff("orders.cancel_parcel", { id, once, parcel: first });
+        await cancel(`twice ${story.length}`);
+        await expect(cancel(`twice ${story.length} again`)).rejects.toThrow(/changed this order/u);
+      }),
+    /** A parcel doesn't arrive, and staff decide what happens with its things. */
+    roundTrip: () =>
+      withOrder("collects = 0 AND paid_at IS NOT NULL", async (id) => {
+        const read = () => shop.staff("orders.get", { order: id });
+        if (!(await read()).parcels.some(({ state }) => state === "sent"))
+          await shop.staff("orders.send", { id, tracking: null });
+        const [sent] = (await read()).parcels.filter(({ state }) => state === "sent");
+        if (!sent) return;
+        const { number: parcel, things } = sent;
+        const unfit = next() < 0.5 ? things.map(({ line }) => ({ line, quantity: 1 })) : [];
+        if (next() < 0.7) await shop.staff("orders.report", { id, parcel, state: "back", unfit });
+        else await shop.staff("orders.report", { id, parcel, state: "lost" });
+        await shop.advance(1);
+
+        const once = `trip ${story.length}`;
+        const amount = { $money: [500, "GBP"] } as const;
+        const decide = pick([
+          () => shop.staff("orders.send_again", { id, parcel }),
+          () => shop.staff("orders.cancel_parcel", { id, once, parcel }),
+          () => shop.staff("orders.cancel_parcel_and_refund", { id, once, parcel, amount }),
+          () => shop.staff("orders.cancel", { id }),
+          async () => null,
+        ]);
+        await decide?.();
+        // One that was lost turns up, or a piece was looked at again.
+        if (next() < 0.3) await shop.staff("orders.report", { id, parcel, state: "back" });
+        if (next() < 0.3)
+          await shop.staff("orders.report", { id, parcel, state: "back", unfit: [] });
+        if (next() < 0.3) await shop.staff("orders.report", { id, parcel, state: "delivered" });
+      }),
     dispute: async () => {
       const paid = pick(await shop.paymentsAtBank());
       if (paid) await shop.dispute(paid.reference, 300);
@@ -215,7 +319,11 @@ async function walk(seed: number) {
     const [out] = await shop.rows(`SELECT coalesce(sum(l.quantity - l.cancelled - l.returned), 0)
       AS quantity FROM shop_orders o JOIN shop_order_lines l ON l.order_id = o.id
       WHERE l.kind = 'item' AND o.status <> 'draft'`);
-    const pieces = Number(out?.["quantity"]) + ((await stock())?.stock ?? 0);
+    // Once staff have decided, what is torn or lost is neither in the stock nor anybody's.
+    const [gone] = await shop.rows(`SELECT coalesce(sum(unfit), 0) AS quantity
+      FROM shop_parcel_lines x JOIN shop_parcels p ON p.id = x.parcel_id WHERE decided IS NOT NULL`);
+    const pieces =
+      Number(out?.["quantity"]) + Number(gone?.["quantity"]) + ((await stock())?.stock ?? 0);
     const broken = await brokenRules(shop);
     return {
       story: [...story],
@@ -233,7 +341,7 @@ async function walk(seed: number) {
     );
     // Late money and mistakes need some of these after each other.
     const often = all.filter(([one]) =>
-      /^(?:pay|cash|mistake|send|collected|hour|parcel)/u.test(one),
+      /^(?:pay|cash|mistake|send|collected|hour|parcel|report|round|cancelTwice)/u.test(one),
     );
     const [name, work] = pick([...all, ...often, ...often]) ?? ["nothing", async () => {}];
     story.push(name);
@@ -246,7 +354,18 @@ async function walk(seed: number) {
       // Something can be sold out or cancelled by then, and staff and buyers hear that.
       if (!(error instanceof Refusal) && !String(error).includes("Nobody can pay")) throw error;
       if (
-        ["send", "sendPart", "ready", "collected", "stepBack", "comesBack", "count"].includes(name)
+        [
+          "send",
+          "sendPart",
+          "ready",
+          "collected",
+          "stepBack",
+          "comesBack",
+          "count",
+          "report",
+
+          "decide",
+        ].includes(name)
       )
         changed = await changedIn(shop, tables);
     }
@@ -257,11 +376,12 @@ async function walk(seed: number) {
     const mayChange =
       isOfBuyers || ["month", "cash", "payLate", "backup", "hour", "day"].includes(name);
     const isKeptTwice = isOfBuyers && (await keptTooMuch(shop)) > tooMuch;
-    expect({ ...after, isKeptTwice, changed }).toEqual({
+    expect({ ...after, isKeptTwice, changed, misread }).toEqual({
       story,
       changed: [],
       pieces: counted,
       broken: {},
+      misread: [],
       unheard: [],
       isKeptTwice: false,
       carts: mayChange ? after.carts : before,

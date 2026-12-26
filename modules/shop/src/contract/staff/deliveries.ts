@@ -5,6 +5,30 @@ import * as Schema from "effect/Schema";
 /** A text by language, such as `{ "en-GB": "Royal Mail", fr: "Par la poste" }`. */
 const Translated = Schema.Record(Schema.String, Schema.String);
 
+/** What a delivery costs. Each step is a price up to and with a limit. An order above all of them can't have it. */
+const Price = Schema.Union([
+  Schema.Struct({ by: Schema.Literal("order"), price: WireMoney }),
+  Schema.Struct({
+    by: Schema.Literal("weight"),
+    steps: Schema.Array(
+      Schema.Struct({
+        /** In grams. `null` in the last one if it is for everything that is heavier. */
+        upTo: Schema.NullOr(Schema.Int),
+        price: WireMoney,
+      }),
+    ).check(Schema.isMinLength(1)),
+    /** What a thing counts as whose product says no weight. */
+    gramsWithout: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  }),
+  Schema.Struct({
+    /** What the things cost, after a discount. */
+    by: Schema.Literal("value"),
+    steps: Schema.Array(Schema.Struct({ upTo: Schema.NullOr(WireMoney), price: WireMoney })).check(
+      Schema.isMinLength(1),
+    ),
+  }),
+]);
+
 const Delivery = Schema.Struct({
   /** `crypto.randomUUID()` for a new one. */
   id: Schema.NonEmptyString,
@@ -21,9 +45,11 @@ const Delivery = Schema.Struct({
   notTo: Schema.Array(Schema.String),
   /** The buyer comes for it, so it needs no address and goes nowhere. */
   collects: Schema.Boolean,
-  price: WireMoney,
+  price: Price,
   /** Free if the things cost this much, after a discount. */
   freeFrom: Schema.NullOr(WireMoney),
+  /** Tags of the products that it doesn't take, such as "fuel". An order with one of them needs another way. */
+  notFor: Schema.Array(Schema.String),
 });
 
 const Zone = Schema.Struct({
@@ -43,7 +69,7 @@ const Zone = Schema.Struct({
 
 /** How orders reach their buyers, and what that costs. */
 export const DeliveryCalls = calls(
-  /** All ways of delivery, the cheapest first. */
+  /** All ways of delivery. The one that begins with the lowest price is first. */
   call("shop.deliveries", {
     input: {},
     output: Schema.Array(Delivery),

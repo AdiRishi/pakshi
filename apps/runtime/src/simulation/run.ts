@@ -1,4 +1,5 @@
 import { takeJobs, type Taken } from "@repo/kernel";
+import { never } from "@repo/module/host";
 import { Database, Refusal, rowsOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -86,7 +87,7 @@ export const readNextDue = atSimulatedTime(
       execute: () => sql`SELECT min(at) AS at FROM (
         SELECT CASE WHEN name LIKE 'site.%' THEN next_at ELSE max(next_at, ${now + day}) END AS at
           FROM pakshi_schedules
-        UNION ALL SELECT due_at FROM pakshi_jobs)`,
+        UNION ALL SELECT due_at FROM pakshi_jobs WHERE due_at < ${never})`,
     })();
   }),
 );

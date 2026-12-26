@@ -91,12 +91,8 @@ export const shop = {
     saveHelp: "Buyers see it at once.",
     saved_one: "One number is saved",
     saved_other: "{{count}} numbers are saved",
-    productHelp: "This isn't part of the draft. Buyers see a new number at once.",
   },
   product: {
-    price: "Price",
-    was: "Before the sale",
-    sku: "Your own code",
     needsPrice: "This has no price yet. Somebody who may change prices has to write it.",
     columns: "What to fill in",
     all: "All",

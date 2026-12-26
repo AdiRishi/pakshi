@@ -48,6 +48,8 @@ export interface TestShop<S extends SiteDefinition> {
     /** Free if the things cost this much. */
     freeFrom?: Money;
     countries?: readonly string[];
+    /** Tags of products that it doesn't take, such as "fuel". */
+    notFor?: readonly string[];
     /** The buyer comes for it. */
     collects?: boolean;
   }): Promise<void>;
@@ -191,6 +193,7 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
       name,
       price,
       freeFrom,
+      notFor = [],
       collects = false,
       countries = collects ? [] : (definition.shop?.deliverTo ?? []),
     }: Parameters<TestShop<SiteDefinition>["addDelivery"]>[0]) {
@@ -201,8 +204,9 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
         goesTo: countries,
         notTo: [],
         collects,
-        price: wire(price),
+        price: { by: "order", price: wire(price) },
         freeFrom: freeFrom ? wire(freeFrom) : null,
+        notFor,
       });
     },
     async addCode({

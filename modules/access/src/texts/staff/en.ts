@@ -10,5 +10,7 @@ export const en = {
   paidFor: "They paid for this, so it stays open.",
   "did.access.end": "Ended access for {thing}",
   "did.access.give": "Gave access to {thing}",
+  "did.access.share": "Gave access to everybody of {thing}",
+  "did.access.unshare": "Ended access for everybody of {thing}",
   "log.everything": "Everything in {label}",
 } as const;

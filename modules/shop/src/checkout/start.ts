@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import { cartOwner, currentBuyer } from "../cart/owner.ts";
 import { readCart } from "../cart/read.ts";
 import type { ShopInput } from "../contract/index.ts";
+import { orderUrl } from "../order-page/url.ts";
 import { holdThings } from "../orders/holds.ts";
 import { orderById, type OrderRow } from "../orders/rows.ts";
 import { again, changed } from "../refusals.ts";
@@ -33,7 +34,7 @@ export const startCheckout = Effect.fn("shop.checkout")(function* (
 /** Keeps what there is of the cart, for the order that is open already or for a new one. */
 const open = Effect.fnUntraced(function* (
   owner: string,
-  { language: asked, returnTo, cameFrom }: ShopInput<"shop.checkout">,
+  { language: asked, cameFrom }: ShopInput<"shop.checkout">,
 ) {
   const { sql, batch, guard } = yield* Database;
   const { currency } = yield* shopOfSite;
@@ -52,14 +53,20 @@ const open = Effect.fnUntraced(function* (
   const order =
     known?.status === "draft"
       ? known
-      : { id: crypto.randomUUID(), secret: newSecret(20), held_until: null };
+      : {
+          id: crypto.randomUUID(),
+          secret: newSecret(20),
+          link: newSecret(20),
+          held_until: null,
+        };
   const items = cart.lines.flatMap(({ variant, given }) =>
     given > 0 ? [{ variant, quantity: given }] : [],
   );
+  const page = yield* orderUrl({ link: order.link, language });
   const visit = {
     language,
     follows_browser: Number(asked === null),
-    return_to: returnTo,
+    return_to: page.pathname + page.search,
     came_from: cameFrom,
     updated_at: now,
   };

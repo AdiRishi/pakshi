@@ -29,7 +29,10 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
   const { url, bank } = await asha.pressPay(checkout, page, post);
   await shop.pay(bank ?? "");
   const back = await asha.comeBack(url);
-  const id = /^\/order\?order=([0-9a-f-]{36})$/u.exec(back.location ?? "")?.[1] ?? "";
+  const id = await asha.orderAt(back);
+  expect((await browserOf(shop, "another").get(back.location ?? "")).text).toMatch(
+    /Thank you, Asha Verma.*S × 2 \(with SPRING10\) £32.40.*Delivery £3.95 Total £54.80.*Leeds/u,
+  );
 
   const order = await asha.order(id);
   expect(order).toMatchObject({
@@ -37,7 +40,7 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
     status: "paid",
     total: pounds(5480),
     delivery: pounds(395),
-    buyer: { name: "Asha Verma", email: "asha@home.example" },
+    buyerName: "Asha Verma",
     address: {
       postcode: "LS1 1AA",
       country: "GB",
@@ -49,14 +52,14 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
       { options: { Size: "M" }, quantity: 1, note: null },
     ],
   });
-  expect(await browserOf(shop, "guest-2").order(id)).toBeNull();
+  expect(await asha.order("of-nobody")).toBeNull();
   expect((await asha.cart()).count).toBe(0);
   const stock = await stockOf(shop, jumper.id);
   expect(stock(jumper.ids["S"])).toEqual({ stock: 3, held: 0, toSend: 2 });
 
   await asha.comeBack(url);
-  expect(shop.events).toEqual([
-    { name: "order.paid", event: { order, eventId: expect.any(String) } },
+  expect(shop.events).toMatchObject([
+    { name: "order.paid", event: { order: { id, number: "1001", url: order?.url } } },
   ]);
   expect(shop.emails).toMatchObject([
     { to: "asha@home.example", subject: "Your receipt: Order 1001" },
@@ -111,7 +114,7 @@ it.each([
   expect((await asha.get(payment)).html).toContain(checkout.html.match(/<html[^>]*>/u)?.[0]);
   await shop.pay(bank ?? "");
   const back = await asha.comeBack(payment);
-  const id = new URL(back.location ?? "", "https://loom.example").searchParams.get("order") ?? "";
+  const id = await asha.orderAt(back);
   await shop.staff("orders.send", { id, tracking: null });
   await shop.settle();
   expect(shop.emails.map(({ subject }) => subject)).toEqual(says.subjects);
@@ -163,7 +166,7 @@ it("keeps the order as it was paid if the buyer pays it while they change it in 
   const next = await asha.fill(url, second, post);
   expect(next.location).toContain("/pakshi/pay/");
   const back = await asha.comeBack(next.location ?? "");
-  const id = new URL(back.location ?? "", "https://loom.example").searchParams.get("order") ?? "";
+  const id = await asha.orderAt(back);
   expect(await asha.order(id)).toMatchObject({ status: "paid", total: pounds(2195) });
   expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toEqual({
     stock: 4,

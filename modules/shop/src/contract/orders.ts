@@ -10,7 +10,7 @@ import {
 } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-import { parcelStates } from "../rules/order.ts";
+import { parcelStates, reports } from "../rules/order.ts";
 import { Options, Order } from "./index.ts";
 
 const Text = Schema.NullOr(Schema.String);
@@ -35,6 +35,9 @@ export const orderStatuses = [
   /** A part of it has left, and the rest is still to be sent. */
   "part_sent",
   "sent",
+  /** Nothing is left to send, and a parcel is back or lost. Somebody has to decide what happens. */
+  "not_delivered",
+  "delivered",
   "collected",
   "cancelled",
 ] as const;
@@ -66,6 +69,14 @@ const Listed = Schema.Struct({
 });
 export type ListedOrder = typeof Listed.Type;
 
+/** What the list of people says of somebody who has bought. */
+export const OrdersOfPerson = Schema.Struct({
+  person: Schema.String,
+  orders: Schema.Int,
+  /** When they placed the last one. */
+  last: Time,
+});
+
 /** Some of the things of one line of an order. */
 const Things = Schema.Array(
   Schema.Struct({
@@ -84,10 +95,11 @@ const Piece = Schema.Struct({ line: Schema.String, quantity: Count });
 export const OrdersAsked = Schema.Struct({
   ...sortedListing,
   /**
-   * The first two are queues, with whoever has waited longest first. `where` goes by `at`, `status`
-   * and `country`.
+   * The first two are queues, with whoever has waited longest first. `to_decide` has parcels that are back
+   * or lost, or that arrived after staff had decided about them. `where` goes by `at`, `status`,
+   * `country` and `person`, which is an ID.
    */
-  show: Schema.Literals(["to_send", "to_collect", "unpaid", "sent", "all"]),
+  show: Schema.Literals(["to_send", "to_collect", "to_decide", "unpaid", "sent", "all"]),
 });
 
 const reading = { staff: { can: "orders.read" } } as const;
@@ -110,9 +122,16 @@ export const orders = contract("orders", {
       reads: true,
     }),
     waiting: operation({
-      says: "How many orders wait to be sent and to be collected. 100 means that many or more.",
+      says: "How many orders wait to be sent, to be collected and for a decision about a parcel. 100 means that many or more.",
       input: {},
-      output: Schema.Struct({ toSend: Schema.Int, toCollect: Schema.Int }),
+      output: Schema.Struct({ toSend: Schema.Int, toCollect: Schema.Int, toDecide: Schema.Int }),
+      who: reading,
+      reads: true,
+    }),
+    of_people: operation({
+      says: "How many orders each of these people has placed. Whoever has none is left out.",
+      input: { people: Schema.Array(Schema.String).check(Schema.isMaxLength(100)) },
+      output: Schema.Array(OrdersOfPerson),
       who: reading,
       reads: true,
     }),
@@ -126,6 +145,8 @@ export const orders = contract("orders", {
         phone: Text,
         address: Order.fields.address,
         accountId: Text,
+        /** Whose it is, also of a guest. `null` before it is placed, and once they are erased. */
+        personId: Text,
         lines: Schema.Array(
           Schema.Struct({
             id: Schema.String,
@@ -143,6 +164,8 @@ export const orders = contract("orders", {
             toSend: Schema.Int,
             /** Of these, how many aren't there. */
             missing: Schema.Int,
+            /** How many are in parcels that are back or lost, until somebody decides. */
+            stranded: Schema.Int,
             /** How many the buyer has, or are on their way. */
             withBuyer: Schema.Int,
             /** How many came back. */
@@ -173,7 +196,21 @@ export const orders = contract("orders", {
             number: Schema.Int,
             state: Schema.Literals(parcelStates),
             /** What is in it, once it has left. */
-            things: Schema.Array(Schema.Struct({ line: Schema.String, quantity: Schema.Int })),
+            things: Schema.Array(
+              Schema.Struct({
+                line: Schema.String,
+                quantity: Schema.Int,
+                /** Of one that is back or lost, how many nobody can sell any more. */
+                unfit: Schema.Int,
+              }),
+            ),
+            reportedAt: Schema.NullOr(Time),
+            /** Whether somebody still has to say what of one that is back can be sold. */
+            isUnseen: Schema.Boolean,
+            /** When it arrived although staff had decided about it, until they have read that. */
+            arrivedAt: Schema.NullOr(Time),
+            /** What staff decided about one that is back or lost, or `null` as long as it waits. */
+            decided: Schema.NullOr(Schema.Literals(["again", "cancelled"])),
             tracking: Text,
             trackingUrl: Text,
             packedAt: Schema.NullOr(Time),
@@ -202,6 +239,8 @@ export const orders = contract("orders", {
             by: Text,
             /** Staff left it out before it was sent. */
             neverLeft: Schema.Boolean,
+            /** The number of the parcel that didn't arrive, if it was about one. */
+            parcel: Schema.NullOr(Schema.Int),
             things: Things,
             /** What went back for it, or `null`. */
             amount: Schema.NullOr(StaffMoney),
@@ -307,6 +346,54 @@ export const orders = contract("orders", {
       who: sending,
       ...ofOrder,
     }),
+    report: operation({
+      says: "Says what became of a parcel that was sent, as the courier tells it. A later report corrects the one before. Nothing is cancelled and no money moves: once a parcel is back or lost, staff decide about its things.",
+      input: {
+        id: Schema.String,
+        /** Its `number`. `null` if the order has only one that has left and that nobody decided about. */
+        parcel: Schema.NullOr(Schema.Int),
+        state: Schema.Literals(reports),
+        /** When it happened, if that wasn't now. A report that is older than the last one changes nothing. */
+        at: Schema.optionalKey(Time),
+        /**
+         * Of one that is back, what nobody can sell any more. Without it, somebody in the shop has to look
+         * into the parcel first, and nothing of it goes on sale.
+         */
+        unfit: Schema.optionalKey(Schema.Array(Piece)),
+      },
+      output: Schema.Void,
+      who: { ...sending, business: true },
+      ...ofOrder,
+    }),
+    arrival_seen: operation({
+      says: "Somebody has read that a parcel arrived after staff had decided about it, so Home doesn't say it any more.",
+      input: { id: Schema.String, parcel: Schema.Int },
+      output: Schema.Void,
+      who: sending,
+      ...ofOrder,
+    }),
+    send_again: operation({
+      says: "What was in a parcel that is back or lost waits to be sent again. What can't be sold any more is taken from the stock anew.",
+      input: { id: Schema.String, parcel: Schema.Int },
+      output: Schema.Void,
+      who: sending,
+      ...ofOrder,
+    }),
+    cancel_parcel: operation({
+      says: "What was in a parcel that is back or lost isn't sent again, and no money goes back. What can be sold goes back into the stock.",
+      input: { id: Schema.String, once, parcel: Schema.Int },
+      output: Schema.Void,
+      who: editing,
+      ...ofOrder,
+    }),
+    cancel_parcel_and_refund: operation({
+      says: "The same, and this much money goes back. `invalid` if it is more than is left of the payment.",
+      input: { id: Schema.String, once, parcel: Schema.Int, amount: WireMoney },
+      output: Schema.Void,
+      who: refunding,
+      waits: true,
+      ...ofOrder,
+    }),
     change_buyer: operation({
       says: "Corrects who gets an order that waits, and where. The country stays, because the delivery is paid for it. Emails about the money go to the new address too.",
       input: {
@@ -316,6 +403,13 @@ export const orders = contract("orders", {
         phone: Text,
         address: Schema.NullOr(PlaceSchema),
       },
+      output: Schema.Void,
+      who: editing,
+      ...ofOrder,
+    }),
+    new_link: operation({
+      says: "Ends the link with which a buyer opens their order, for one that somebody else has, and emails the buyer a new one.",
+      input: { id: Schema.String },
       output: Schema.Void,
       who: editing,
       ...ofOrder,

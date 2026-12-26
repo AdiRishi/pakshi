@@ -17,10 +17,11 @@ import { inEnglish } from "@repo/definition/texts";
 import { type Json, type WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
-import type { CallsOf, OperationsOf } from "@repo/module/contract";
+import { type CallsOf, contract, type OperationsOf } from "@repo/module/contract";
 import {
   Call,
   Database,
+  defineModule,
   type Module,
   type SiteStorage,
   type Staff,
@@ -54,7 +55,7 @@ import * as Predicate from "effect/Predicate";
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
-import { checkoutRoutes, shopLayer, shopModule } from "../src/runtime.ts";
+import { shopLayer, shopModule, shopPages } from "../src/runtime.ts";
 
 export const minute = 60_000;
 export const day = 24 * 60 * minute;
@@ -107,6 +108,18 @@ const slow = (bank: PretendBank): PretendBank => ({
     bank.mood,
   ),
 });
+
+/** A person has the name in their address here, also somebody who never signed in. */
+const knownPeople = defineModule(
+  contract("accounts", { operations: { find_or_add: accounts.operations.find_or_add } }),
+  {
+    migrations: [],
+    handlers: {
+      find_or_add: ({ email }) =>
+        Effect.succeed({ id: email?.toLowerCase().split("@")[0] ?? "nobody" }),
+    },
+  },
+);
 
 /** Looks after the whole shop. */
 export const mira: Staff = {
@@ -195,6 +208,7 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
       { id: "pretend", migrations: pretendMigrations },
       dataModule,
       accessModule,
+      knownPeople,
       paymentsModule(find),
       shopModule,
       ...(also ? [also] : []),
@@ -218,7 +232,7 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
   };
 
   const pages = HttpRouter.toWebHandler(
-    Layer.mergeAll(checkoutRoutes, paymentRoutes).pipe(
+    Layer.mergeAll(shopPages, paymentRoutes).pipe(
       Layer.provideMerge(Layer.succeedContext(site.context)),
     ),
     { disableLogger: true },
@@ -291,7 +305,8 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
     changeAddress: (account: string, before: string, now: string) =>
       during(tell(accounts, "readdressed", { account, before, now, proven: before })),
     /** Somebody deletes their account. */
-    erase: (account: string) => during(tell(accounts, "erased", { account, addresses: [] })),
+    erase: (account: string) =>
+      during(tell(accounts, "erased", { account, addresses: [`${account}@home.example`] })),
     rows,
     /** Publishes a product as staff do, or changes one. A variant without an ID is new. */
     async publishProduct(

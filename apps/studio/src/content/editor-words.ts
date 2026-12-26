@@ -423,3 +423,5 @@ export const words = inLanguages({
     letGo: "Libérer",
   },
 });
+
+export type EditorWords = (typeof words)["en"];
