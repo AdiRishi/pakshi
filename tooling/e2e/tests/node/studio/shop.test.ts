@@ -6,6 +6,7 @@ import {
   advanceTo,
   emails,
   messagesOn,
+  openCheckout,
   openPage,
   openStudio,
   order,
@@ -165,6 +166,43 @@ it("decides about a parcel that came back with a torn piece", async () => {
   await expect(page.getByRole("textbox", { name: "Tracking number" })).toBeVisible();
   // Another one goes to the buyer for the torn one.
   expect(await stockOf(product)).toEqual({ S: 2, M: 3 });
+});
+
+it("sells with cash on delivery, from the switch in Settings to what the courier asks for", async () => {
+  const { small } = await addJumper("Cash scarf", 4);
+  const page = await openStudio();
+  await openPage(page, "Settings");
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: /^Ways to pay/u })
+    .click();
+  await page.getByRole("switch", { name: "Offer cash on delivery" }).click();
+  await page.getByLabel("Fee").fill("2");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(messagesOn(page).getByText("Saved")).toBeVisible();
+
+  const buyer = await openCheckout([small]);
+  await buyer.getByLabel("Email address").fill("cara@home.example");
+  await buyer.getByLabel("Name", { exact: true }).fill("Cara Rao");
+  await buyer.getByLabel("Street and number").fill("1 Mill Street");
+  await buyer.getByLabel("Town").fill("Leeds");
+  await buyer.getByLabel("Postcode").fill("LS1 1AA");
+  await expect(buyer.getByRole("button", { name: "Pay £21.95" })).toBeVisible();
+  await buyer.getByRole("radio", { name: /Cash on delivery/u }).check();
+  await buyer.getByRole("button", { name: "Order for £23.95" }).click();
+  await expect(buyer.getByRole("heading", { level: 1 })).toHaveText("Thank you, Cara Rao");
+  await expect(buyer.getByText("To pay at the door: £23.95")).toBeVisible();
+
+  const { page: packing, id, name } = await openOrder("Cash scarf");
+  await expect(packing.getByText("The courier asks for £23.95 at the door.")).toBeVisible();
+  await packing.getByRole("textbox", { name: "Tracking number" }).fill("CASH1");
+  await packing.getByRole("button", { name: "Send", exact: true }).click();
+  await expect(packing.getByText(`${name} is sent`)).toBeVisible();
+  await staff.call("orders.report", { id, parcel: null, state: "delivered" });
+  expect(await staff.call("orders.get", { order: id })).toMatchObject({
+    status: "delivered",
+    due: { $money: [0, "GBP"] },
+  });
 });
 
 it("sends many orders with one scan after the other, and takes all of them back", async () => {
