@@ -2,15 +2,16 @@ import { moneyText } from "@repo/definition/values";
 import { Button as BaseButton } from "@ui-sdk/react/button";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { ListFilter, X } from "lucide-react";
+import { useState } from "react";
 
 import { useUi, type UiSettings } from "../app/context.ts";
 import { ChecksField, SelectField, type Choice } from "../form/choice-field.tsx";
-import { DateRangeField } from "../form/date-field.tsx";
+import { DateField } from "../form/date-field.tsx";
 import { FieldRow } from "../form/form.tsx";
 import { isSame } from "../form/is-same.ts";
 import { MoneyField, NumberField } from "../form/number-field.tsx";
 import { PickField, PickSeveralField } from "../form/pick-field.tsx";
-import type { Filter, FilterValue, ListView, Sort } from "./view.ts";
+import type { Filter, FilterValue, ListView, OpenDays, Sort } from "./view.ts";
 
 interface FilterFieldProps {
   filter: Filter;
@@ -81,11 +82,11 @@ function FilterField({ filter, value, onChange }: FilterFieldProps) {
   }
   if (filter.kind === "days") {
     return (
-      <DateRangeField
+      <DaysFilter
         label={label}
-        presets={filter.presets}
+        presets={filter.presets ?? []}
         value={value && "days" in value ? value.days : null}
-        onChange={(days) => onChange(days ? { days } : undefined)}
+        onChange={(days) => onChange(days && { days })}
       />
     );
   }
@@ -115,6 +116,58 @@ function FilterField({ filter, value, onChange }: FilterFieldProps) {
   );
 }
 
+interface DaysFilterProps {
+  label: string;
+  presets: readonly { readonly label: string; readonly days: OpenDays }[];
+  value: OpenDays | null;
+  onChange: (days: OpenDays | undefined) => void;
+}
+
+const otherDays = "other";
+
+/** The days that people ask for often, and any others from one day or until another. */
+function DaysFilter({ label, presets, value, onChange }: DaysFilterProps) {
+  const { texts } = useUi();
+  const [isOther, setIsOther] = useState(false);
+  const preset = presets.findIndex(({ days }) => isSame(days, value));
+  const isOpen = isOther || (value !== null && preset < 0);
+  const [first, last] = value ?? [null, null];
+  const change = (next: OpenDays) => onChange(next[0] || next[1] ? next : undefined);
+  return (
+    <>
+      <SelectField
+        label={label}
+        none={texts.table.all}
+        choices={[
+          ...presets.map((one, at) => ({ value: String(at), label: one.label })),
+          { value: otherDays, label: texts.table.otherDays },
+        ]}
+        value={isOpen ? otherDays : value === null ? null : String(preset)}
+        onChange={(next) => {
+          setIsOther(next === otherDays);
+          if (next !== otherDays) onChange(next === null ? undefined : presets[Number(next)]?.days);
+        }}
+      />
+      {isOpen && (
+        <FieldRow>
+          <DateField
+            label={texts.table.from(label)}
+            value={first}
+            {...(last !== null && { max: last })}
+            onChange={(day) => change([day, last])}
+          />
+          <DateField
+            label={texts.table.to(label)}
+            value={last}
+            {...(first !== null && { min: first })}
+            onChange={(day) => change([first, day])}
+          />
+        </FieldRow>
+      )}
+    </>
+  );
+}
+
 /** What a filter lets through, such as "Express, Standard" or "From ₹500". */
 function describe(filter: Filter, value: FilterValue, { language, texts }: UiSettings) {
   const either = new Intl.ListFormat(language, { type: "disjunction" });
@@ -130,13 +183,11 @@ function describe(filter: Filter, value: FilterValue, { language, texts }: UiSet
     return either.format(labels);
   }
   if ("days" in value) {
-    const [first, last] = value.days.map((day) => new Date(`${day}T00:00:00Z`));
-    return first && last
-      ? new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" }).formatRange(
-          first,
-          last,
-        )
-      : "";
+    const format = new Intl.DateTimeFormat(language, { dateStyle: "medium", timeZone: "UTC" });
+    const [first, last] = value.days.map((day) => day && new Date(`${day}T00:00:00Z`));
+    if (first && last) return format.formatRange(first, last);
+    if (first) return texts.table.atLeast(format.format(first));
+    return last ? texts.table.atMost(format.format(last)) : "";
   }
   const write = (number: number) =>
     filter.kind === "amount"

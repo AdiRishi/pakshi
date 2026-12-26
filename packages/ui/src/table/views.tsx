@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button } from "../actions/button.tsx";
 import { ActionMenu } from "../actions/menu.tsx";
 import { useUi } from "../app/context.ts";
+import { SelectField } from "../form/choice-field.tsx";
 import { FormDialog } from "../form/form-dialog.tsx";
 import { TextField } from "../form/text-field.tsx";
 import { useForm } from "../form/use-form.ts";
@@ -41,6 +42,11 @@ export function Views({
   const open = views.find(({ id }) => id === view.id);
   const isChanged = isViewChanged(view, open);
   const next = views.find(({ id }) => id !== view.id);
+  // Views that belong together have one place, which is that of the open one.
+  const shown = views.filter(({ id, group }) => {
+    const all = group ? views.filter((one) => one.group?.name === group.name) : [];
+    return !group || id === (all.find((one) => one.id === view.id) ?? all[0])?.id;
+  });
   return (
     <div className="border-border flex items-end gap-2 border-b print:hidden">
       <SegmentedControl
@@ -52,9 +58,9 @@ export function Views({
         }}
         className="ui-views"
       >
-        {views.map(({ id, name, count }) => (
+        {shown.map(({ id, name, count, group }) => (
           <SegmentedControlItem key={id} value={id} data-line>
-            {name}
+            {group?.name ?? name}
             {/* An agent finds a view by its name alone, so the number isn't in the text. */}
             {count !== undefined && <span data-count={count.toLocaleString(language)} />}
           </SegmentedControlItem>
@@ -112,5 +118,29 @@ export function Views({
         <TextField label={texts.table.viewName} maxLength={60} {...form.field("name")} />
       </FormDialog>
     </div>
+  );
+}
+
+/** Which one of the views that belong together. It stands below the row with all of them. */
+export function GroupChoice({
+  views,
+  view,
+  onView,
+}: Pick<ViewsProps, "views" | "view" | "onView">) {
+  const { texts } = useUi();
+  const group = views.find(({ id }) => id === view.id)?.group;
+  if (!group) return null;
+  const all = views.flatMap((one) => (one.group?.name === group.name ? [one] : []));
+  return (
+    <SelectField
+      label={texts.table.choiceOf(group.name)}
+      isLabelHidden
+      choices={all.map((one) => ({ value: one.id, label: one.group?.choice ?? one.name }))}
+      value={view.id}
+      onChange={(id) => {
+        const next = all.find((one) => one.id === id);
+        if (next) onView(openView(next));
+      }}
+    />
   );
 }

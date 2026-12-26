@@ -114,6 +114,8 @@ export const english = {
     deleteViewConfirm: "Delete it",
     filter: "Filter",
     all: "All",
+    otherDays: "Other days…",
+    choiceOf: (list: string) => `${list}: which one`,
     removeFilter: (filter: string) => `Remove the filter ${filter}`,
     from: (label: string) => `${label} from`,
     to: (label: string) => `${label} up to`,

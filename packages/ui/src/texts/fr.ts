@@ -109,6 +109,8 @@ export const french: UiTexts = {
     deleteViewConfirm: "La supprimer",
     filter: "Filtrer",
     all: "Tout",
+    otherDays: "D'autres jours…",
+    choiceOf: (list) => `${list} : lequel`,
     removeFilter: (filter) => `Retirer le filtre ${filter}`,
     from: (label) => `${label} à partir de`,
     to: (label) => `${label} jusqu'à`,
