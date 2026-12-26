@@ -536,7 +536,7 @@ for (const { slug } of await koz.shop.categories())
   await koz.shop.products.list({ category: slug });
 
 // A price is written with an amount for each currency, read as one amount, and sorts by it.
-const classes = defineSite({
+const priced = defineSite({
   name: "x",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
@@ -551,7 +551,8 @@ const classes = defineSite({
       },
     }),
   },
-}).data.courses;
+});
+const classes = priced.data.courses;
 const course = await classes.create({
   name: "Raga",
   price: { INR: money(4999, "INR"), GBP: money(49, "GBP") },
@@ -583,3 +584,14 @@ if (some.price.currency === "GBP") look(money.subtract(some.price, money(1, "GBP
 const sumOf = <C extends "INR" | "GBP">(first: Money<C>, second: Money<C>) =>
   money.add(first, second);
 look(sumOf);
+
+// A price that staff fill in for a button has every amount, and goes into a record like that.
+priced.action("courses", "reprice", {
+  label: "Change the price",
+  needs: "courses.edit",
+  input: { price: field.price({ currencies: ["INR", "GBP"] }) },
+  run: async ({ record, input: { price } }) => {
+    await classes.update(record.id, { price });
+    return `It costs ${price.GBP.text} now.`;
+  },
+});

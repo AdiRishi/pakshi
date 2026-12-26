@@ -49,5 +49,5 @@ export const like = Effect.fnUntraced(function* (
   const vector = yield* readMeaning(text, "passage");
   const byMeaning = yield* matchMeaning(vector, language, asked.limit + inReserve, others);
   const byWords = byMeaning.length ? [] : yield* matchWords(text, language, leastShare, others);
-  return yield* show(rankAll([rank(byMeaning, byWords)]), asked.limit);
+  return yield* show(rankAll([rank(byMeaning, byWords)]), asked);
 });

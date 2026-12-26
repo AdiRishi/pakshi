@@ -172,7 +172,9 @@ type OtherProblem<M extends Made, F, K extends keyof F, Staff> =
   | (F[K] extends { kind: "account" }
       ? K extends `${string}Id`
         ? never
-        : `Call this field ${K & string}Id. It holds the ID of an account, and include adds ${K & string}.`
+        : K extends `${infer One}Ids`
+          ? `field.account() names one person. Call it ${One}Id, and for several people make a collection with a record for each.`
+          : `Call this field ${K & string}Id. It holds the ID of an account, and include adds ${K & string}.`
       : never)
   | FromWrong<F, K>
   | ForAccounts<K, F[K]>

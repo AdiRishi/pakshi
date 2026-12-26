@@ -44,15 +44,19 @@ export type PricedIn<D extends Collections> = {
     : never;
 }[keyof D];
 
-export type One<I extends PropertyKey, P, Cur> = {
-  /** Brings what a reference points at. It is `null` if that isn't published. */
-  include?: { readonly [K in I]?: true };
-  /** Adds the fields marked `private`. Check that this visitor may see them first. */
-  withPrivate?: P;
+/** For whatever reads entries. */
+export interface InCurrency<Cur> {
   /** The currency of a `field.price`. The default is the first one that the site collects. A price without an amount in it comes in the first currency of its field that it has one in. */
   currency?: [Cur] extends [never]
     ? Problem<"No collection of this site has a field.price, so a read has no currency to choose.">
     : Cur;
+}
+
+export type One<I extends PropertyKey, P, Cur> = InCurrency<Cur> & {
+  /** Brings what a reference points at. It is `null` if that isn't published. */
+  include?: { readonly [K in I]?: true };
+  /** Adds the fields marked `private`. Check that this visitor may see them first. */
+  withPrivate?: P;
   /** @deprecated */ populate?: Problem<"Use include, as in include: { course: true }.">;
   /** @deprecated */ with?: Problem<"Use include, as in include: { course: true }.">;
   /** @deprecated */ depth?: Problem<"Use include, as in include: { course: true }.">;
