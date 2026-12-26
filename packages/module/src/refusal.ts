@@ -10,6 +10,7 @@ export const Problem: Schema.Codec<WireProblem> = Schema.Struct({
   label: Schema.String,
   message: Schema.String,
   says: Schema.optionalKey(SaidSchema),
+  wrong: Schema.optionalKey(Schema.String),
 });
 export type Problem = WireProblem;
 
@@ -44,9 +45,9 @@ export const forReader = (
   ...rest,
   message: write(says ?? message, reader),
   ...(problems && {
-    problems: problems.map(({ says: own, ...problem }) => ({
-      ...problem,
-      message: write(own ?? problem.message, reader),
-    })),
+    problems: problems.map((problem) => {
+      const { says: own, wrong: _, ...shown } = problem;
+      return { ...shown, message: write(own ?? problem.message, reader) };
+    }),
   }),
 });
