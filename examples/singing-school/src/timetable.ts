@@ -1,6 +1,6 @@
 import { money, refused } from "pakshi";
 
-import { readPrices, settleCurrency, sell, type Pays } from "./buyers";
+import { type Buyer, readPrices, settleCurrency, type Pays } from "./buyers";
 import { isMemberAt, readMembership, type Membership } from "./membership";
 import { site } from "./site";
 import { hoursAfter, momentIn, monthOf, weekdayOf } from "./when";
@@ -97,13 +97,14 @@ interface Visit {
   timeZone: string;
 }
 
-export async function bookPlace({ classId, ...visit }: Visit & { classId: string }) {
-  const paysIn = await settleCurrency();
+/** A place in a class, paid or free. `null` if nobody can book this meeting any more. */
+export async function bookPlace(buyer: Buyer, { classId, ...visit }: Visit & { classId: string }) {
+  const paysIn = await settleCurrency(buyer);
   const { starts, who, timeZone } = visit;
   const meeting = (await listOpenMeetings(paysIn)).find(
     ({ weekly, starts: at }) => weekly.id === classId && +at === +starts,
   );
-  if (!meeting) return { problem: "This class isn’t open any more. Choose another day." };
+  if (!meeting) return null;
 
   const { weekly } = meeting;
   const sale = {
@@ -111,48 +112,33 @@ export async function bookPlace({ classId, ...visit }: Visit & { classId: string
     returnTo: "/you",
   } as const;
   const booking = { classId, ...visit };
-  return sell(
-    async () => {
-      if (isMemberAt(await readMembership(), starts)) {
-        try {
-          return await site.payments.start({
-            ...sale,
-            amount: money.zero(paysIn),
-            creates: { bookings: booking, freePlaces: { month: monthOf(starts) } },
-          });
-        } catch (error) {
-          const bothUsed = refused(error, "full") && error.collection === "freePlaces";
-          if (!bothUsed) throw error;
-        }
-      }
-      return site.payments.start({
+  if (isMemberAt(await readMembership(), starts)) {
+    try {
+      return await site.payments.start({
         ...sale,
-        amount: weekly.price,
-        creates: { bookings: booking },
+        amount: money.zero(paysIn),
+        creates: { bookings: booking, freePlaces: { month: monthOf(starts) } },
       });
-    },
-    {
-      full: "The last place has just gone. Choose another day.",
-      duplicate: `${who} has a place in this class already.`,
-    },
-  );
+    } catch (error) {
+      const bothUsed = refused(error, "full") && error.collection === "freePlaces";
+      if (!bothUsed) throw error;
+    }
+  }
+  return site.payments.start({ ...sale, amount: weekly.price, creates: { bookings: booking } });
 }
 
-export async function bookLesson(visit: Visit) {
-  const paysIn = await settleCurrency();
+/** A lesson alone. `null` if somebody else has this time. */
+export async function bookLesson(buyer: Buyer, visit: Visit) {
+  const paysIn = await settleCurrency(buyer);
   const time = (await listFreeTimes()).find(({ starts }) => +starts === +visit.starts);
-  if (!time) return { problem: "Somebody has just taken this time. Choose another one." };
+  if (!time) return null;
   const { lesson } = await readPrices(paysIn);
-  return sell(
-    () =>
-      site.payments.start({
-        title: `A lesson alone for ${visit.who}, ${momentIn(visit.timeZone, visit.starts)}`,
-        amount: lesson,
-        creates: { lessons: { ...visit, ends: time.ends } },
-        returnTo: "/you",
-      }),
-    { full: "Somebody has just taken this time. Choose another one." },
-  );
+  return site.payments.start({
+    title: `A lesson alone for ${visit.who}, ${momentIn(visit.timeZone, visit.starts)}`,
+    amount: lesson,
+    creates: { lessons: { ...visit, ends: time.ends } },
+    returnTo: "/you",
+  });
 }
 
 export const canStillCancel = (starts: Date) => hoursAfter(site.now(), HOURS_TO_CANCEL) <= starts;
@@ -174,12 +160,8 @@ async function cancel(
   return "Cancelled. What you paid with is on its way back to you.";
 }
 
-export async function cancelPlace(id: string) {
-  await site.accounts.require();
-  return cancel(await site.data.bookings.get({ id }), () => site.data.bookings.delete(id));
-}
+export const cancelPlace = async (id: string) =>
+  cancel(await site.data.bookings.get({ id }), () => site.data.bookings.delete(id));
 
-export async function cancelLesson(id: string) {
-  await site.accounts.require();
-  return cancel(await site.data.lessons.get({ id }), () => site.data.lessons.delete(id));
-}
+export const cancelLesson = async (id: string) =>
+  cancel(await site.data.lessons.get({ id }), () => site.data.lessons.delete(id));

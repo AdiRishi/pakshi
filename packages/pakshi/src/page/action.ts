@@ -68,8 +68,8 @@ export interface Sent {
   };
 }
 
-const refuse = (code: string, fields?: { readonly [name: string]: string }) => {
-  throw new Stopped(code, fields);
+const refuse: Refuse<{ readonly [code: string]: string }> = (code, why) => {
+  throw new Stopped(code, why);
 };
 
 /** All files of one call that wait in the browser while somebody signs in. */
@@ -143,7 +143,12 @@ export function action(written: Written | Run) {
 
   async function perform(context: Context, given: ValueObject): Promise<Sent> {
     if (context.onlyLooks) throw previewRedirect(context);
-    const notDone = async (stopped: Promise<NotDone>) => ({ answer: await stopped });
+    // Until `run` begins, nothing has changed that the page could show.
+    let keepsPage = true;
+    const notDone = async (stopped: Promise<NotDone>) => ({
+      answer: await stopped,
+      ...(keepsPage && { keepsPage }),
+    });
     try {
       const values = await readInput(context, fields, given);
       const account = signedIn ? await whoIsHere(context) : undefined;
@@ -165,6 +170,7 @@ export function action(written: Written | Run) {
         if (name === undefined) throw new Error("limit needs pakshi() among the plugins of Vite.");
         await context.site.ask("limits.take", { name: `${file} ${name}`, for: null, ...limit });
       }
+      keepsPage = !refresh;
       // SAFETY: The input was read by the fields that the type of `run` comes from.
       const value = await run({ input: values, account, refuse } as never);
       if (isNotFound(value)) throw value;
@@ -172,7 +178,7 @@ export function action(written: Written | Run) {
       const goTo = addressIn(value, context.origin);
       if (goTo === null) checkAnswer(value);
       const answer = { ok: true, value: goTo === null ? value : undefined, go: goTo } as const;
-      return { answer, ...(!refresh && { keepsPage: true }) };
+      return { answer, ...(keepsPage && { keepsPage }) };
     } catch (error) {
       if (isNotFound(error))
         return notDone(refusedBySite(context, new Stopped("not_found"), refusals));

@@ -1,13 +1,11 @@
 import { startTestSite } from "pakshi/testing";
 import { afterAll, expect } from "vitest";
-import type { z } from "zod";
 
-import { familySchema } from "../src/family";
+import { send } from "../src/functions/partners";
 import { weekdays } from "../src/rules";
-import { sendFamily } from "../src/server/referrals";
 import { site } from "../src/site";
 
-type Typed = Partial<z.input<typeof familySchema>>;
+type Typed = Partial<Parameters<typeof send>[0]>;
 
 /** A Monday. Every test starts at its midnight. */
 const today = "2027-01-04";
@@ -25,25 +23,23 @@ export async function startFoodBank() {
   const school = await addPartner("Hill School");
   const practice = await addPartner("Quay Practice");
 
+  const colleagueOf = (partnerId: string, email: string) => local.visitor({ email, partnerId });
+  const asha = await colleagueOf(school, "asha@example.com");
+
   let lastPhone = 7700900100;
-  const send = (values: Typed = {}, partnerId = school) => {
-    const family = familySchema.parse({
-      name: "Sam Pascoe",
-      phone: `0${++lastPhone}`,
-      address: "2 Fore Street",
-      postcode: "pl189ab",
-      adults: "2",
-      ages: "3 and 7",
-      cannotEat: [],
-      noCooker: false,
-      noFridge: false,
-      note: "",
-      delivery: false,
-      day: today,
-      ...values,
-    });
-    return run(() => sendFamily(partnerId, "Asha", family));
-  };
+  const sendFamily = (values: Typed = {}, by = asha) =>
+    by.run(() =>
+      send({
+        name: "Sam Pascoe",
+        phone: `0${++lastPhone}`,
+        address: "2 Fore Street",
+        postcode: "pl189ab",
+        adults: 2,
+        ages: "3 and 7",
+        day: today,
+        ...values,
+      }),
+    );
   const newest = () =>
     run(async () => {
       const { items } = await site.system.data.referrals.list({
@@ -57,13 +53,17 @@ export async function startFoodBank() {
   return {
     local,
     run,
+    /** Works in the warehouse. */
+    ravi: await local.visitor({ email: "ravi@example.com", name: "Ravi", warehouse: true }),
+    /** Works at Hill School, and `ben` at Quay Practice. */
+    asha,
+    ben: await colleagueOf(practice, "ben@example.com"),
     school,
-    practice,
-    send,
+    sendFamily,
     newest,
     /** Sends a family, for today unless `values` name a day, and returns its referral. */
     refer: async (values: Typed = {}) => {
-      expect(await send(values)).toBeUndefined();
+      expect(await sendFamily(values)).toMatchObject({ ok: true });
       return newest();
     },
     addFood: (

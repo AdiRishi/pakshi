@@ -1,10 +1,9 @@
 import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { useAction } from "pakshi/react";
 import { useEffect, type ReactNode } from "react";
 
 import { showDay } from "../calendar";
 import { Problem } from "../components/fields";
-import { useTask } from "../components/use-task";
 import { markOutcome, openToday } from "../functions/work";
 import { collects } from "../rules";
 
@@ -86,8 +85,7 @@ function Parcels({
 }
 
 function Ready({ parcel: { id, name } }: { parcel: Parcel }) {
-  const mark = useServerFn(markOutcome);
-  const { run, busy, problem } = useTask();
+  const { run: mark, pending, refused } = useAction(markOutcome);
   return (
     <div className="border-tin rounded-md border-2 p-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -100,22 +98,22 @@ function Ready({ parcel: { id, name } }: { parcel: Parcel }) {
         </Link>
         <span className="flex gap-2">
           <button
-            disabled={busy}
+            disabled={pending}
             className="quiet"
-            onClick={() => run(() => mark({ data: { id, status: "Didn't come" } }))}
+            onClick={() => mark({ id, status: "Didn't come" })}
           >
             Didn’t come
           </button>
           <button
-            disabled={busy}
+            disabled={pending}
             className="action"
-            onClick={() => run(() => mark({ data: { id, status: "Handed over" } }))}
+            onClick={() => mark({ id, status: "Handed over" })}
           >
             Handed over
           </button>
         </span>
       </div>
-      <Problem>{problem}</Problem>
+      <Problem>{refused?.message}</Problem>
     </div>
   );
 }

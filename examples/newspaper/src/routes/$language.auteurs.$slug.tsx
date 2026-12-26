@@ -9,7 +9,7 @@ import { openAuthor } from "../pages";
 export const Route = createFileRoute("/$language/auteurs/$slug")({
   validateSearch: afterCursor,
   loaderDeps: ({ search }) => search,
-  loader: ({ params, deps }) => openAuthor({ data: { ...params, ...deps } }),
+  loader: ({ params, deps }) => openAuthor({ ...params, ...deps }),
   head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: AuthorPage,
 });

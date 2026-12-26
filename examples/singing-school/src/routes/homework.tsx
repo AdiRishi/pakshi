@@ -1,7 +1,6 @@
-import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import type { FileValue } from "pakshi";
-import { useActionState, useState } from "react";
+import { ActionForm } from "pakshi/react";
 
 import { send } from "../actions";
 import { Problem, WhoComes } from "../components/forms";
@@ -78,43 +77,22 @@ const Listen = ({ file: { url, type } }: { file: FileValue }) =>
 /* oxlint-enable jsx-a11y/media-has-caption */
 
 function NewHomework({ names }: { names: string[] }) {
-  const router = useRouter();
-  const sendIt = useServerFn(send);
-  const [recorded, setRecorded] = useState<File>();
-  const [problem, start, sending] = useActionState(async (_: string | null, form: FormData) => {
-    if (recorded) form.set("recording", recorded);
-    const stopped = await sendIt({ data: form });
-    if (!stopped) {
-      setRecorded(undefined);
-      await router.invalidate();
-    }
-    return stopped;
-  }, null);
   return (
-    <form action={start} className="bg-wall grid gap-5 self-start rounded-lg p-5">
-      <WhoComes names={names} label="Who is singing?" />
-      <Recorder recorded={recorded !== undefined} onRecorded={setRecorded} />
-      {!recorded && (
-        <label className="block">
-          <span className="font-semibold">Or choose a recording that you have</span>
-          <input
-            name="recording"
-            type="file"
-            accept="audio/*,video/mp4,video/quicktime"
-            required
-            className="file:button-quiet mt-1 block w-full file:mr-3"
-          />
-          <span className="text-leaf">Up to 20 MB, about ten minutes of sound.</span>
-        </label>
+    <ActionForm action={send} className="bg-wall grid gap-5 self-start rounded-lg p-5">
+      {(form) => (
+        <>
+          <WhoComes {...form.field("who")} names={names} label="Who is singing?" />
+          <Recorder {...form.field("recording")} accept="audio/*,video/mp4,video/quicktime" />
+          <label className="block">
+            <span className="font-semibold">Anything I should listen for?</span>
+            <textarea {...form.field("note")} rows={3} />
+          </label>
+          <button className="button" disabled={form.pending}>
+            {form.pending ? "Sending" : "Send it to Asha"}
+          </button>
+          <Problem>{form.refused?.message ?? form.errors.recording}</Problem>
+        </>
       )}
-      <label className="block">
-        <span className="font-semibold">Anything I should listen for?</span>
-        <textarea name="note" rows={3} maxLength={1000} />
-      </label>
-      <button className="button" disabled={sending}>
-        {sending ? "Sending" : "Send it to Asha"}
-      </button>
-      <Problem>{problem}</Problem>
-    </form>
+    </ActionForm>
   );
 }

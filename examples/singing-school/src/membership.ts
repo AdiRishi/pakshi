@@ -1,6 +1,6 @@
 import { money, type Money } from "pakshi";
 
-import { readPrices, settleCurrency, type Pays } from "./buyers";
+import { type Buyer, readPrices, settleCurrency, type Pays } from "./buyers";
 import { site } from "./site";
 import { hoursAfter } from "./when";
 
@@ -49,8 +49,8 @@ export async function offerMembership(paysIn: Pays) {
 }
 
 /** Joins, and also changes between the month and the year. */
-export async function startMembership(every: "month" | "year") {
-  const { price, first } = (await offerMembership(await settleCurrency()))[every];
+export async function startMembership(buyer: Buyer, every: "month" | "year") {
+  const { price, first } = (await offerMembership(await settleCurrency(buyer)))[every];
   return site.payments.start({
     title: every === "month" ? "Membership by the month" : "Membership by the year",
     amount: price,

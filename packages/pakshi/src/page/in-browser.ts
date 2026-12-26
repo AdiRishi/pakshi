@@ -88,7 +88,8 @@ export function action(serverFunction: ServerFunction, findRouter: FindRouter) {
     }
     // SAFETY: `serve` answers an action in no other form.
     const { answer, signIn, keepsPage } = sent as Sent;
-    if (answer.ok && !(keepsPage && answer.go === null)) await refresh(answer.go);
+    const goTo = answer.ok ? answer.go : null;
+    if (goTo !== null || !keepsPage) await refresh(goTo);
     if (signIn) {
       const { at, waits, goesOnFor: forWhom } = signIn;
       const waiting = form && { form: form.known, inputs: form.inputs, forWhom };
