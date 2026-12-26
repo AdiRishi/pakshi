@@ -34,8 +34,11 @@ it("changes an address with a code that went to the new one, and closes every ol
   expect(signingIn.status).toBe(422);
   expect((await browser.submit(asked, codePage, { code: "1" })).status).toBe(422);
 
+  const copied = visitorOf(browser);
   const done = await browser.submit(asked, codePage, { code });
   expect(done.html).toContain(next);
+  expect(await site.currentId(copied)).toBeNull();
+  expect(await site.currentId(visitorOf(browser))).toBe(id);
   expect(await site.currentId(visitorOf(old))).toBeNull();
   expect(await site.rows("SELECT * FROM accounts_logins")).toEqual([]);
   const [told] = (await site.emails()).filter(({ to }) => to === asha).slice(-1);
@@ -45,6 +48,25 @@ it("changes an address with a code that went to the new one, and closes every ol
   const phone = site.browser();
   await signIn(site, phone, next);
   expect(await site.currentId(visitorOf(phone))).toBe(id);
+  expect(await site.rows("SELECT operation, account_id, changes FROM pakshi_activity")).toEqual([
+    {
+      operation: "accounts.new_address",
+      account_id: id,
+      changes: expect.stringMatching(/asha@home\.example.*asha@work\.example/u),
+    },
+  ]);
+});
+
+it("takes the address from a sign-in that the same person never finished", async () => {
+  const site = await openSite({ accounts: { fields: { school: { kind: "text" } } } });
+  await signIn(site, site.browser(), next);
+  const browser = site.browser();
+  const details = await signIn(site, browser, asha);
+  await browser.submit(details, "/pakshi/sign-in/details", { "field.school": "Hill Road" });
+  const asked = await askFor(browser, next);
+  const done = await browser.submit(asked, codePage, { code: await site.codeFor(next) });
+  expect(done.html).toContain(next);
+  expect(await site.rows("SELECT email FROM accounts")).toEqual([{ email: next }]);
 });
 
 it("changes nothing without a recent sign-in, or to the address of somebody else", async () => {

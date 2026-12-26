@@ -30,6 +30,25 @@ const readInput = Schema.decodeUnknownOption(
 );
 const readDone = Schema.decodeUnknownOption(WithId);
 
+/** A person with everything that staff can read of them, to compare before and after. */
+export const thingOf = Effect.fnUntraced(function* (row: PersonRow) {
+  const { definition } = (yield* Call).release;
+  return {
+    ...personThing(row),
+    fields: {
+      "pakshi.name": { label: forStaff.said("log.name"), value: row.name },
+      "pakshi.email": { label: forStaff.said("log.email"), value: row.email },
+      "pakshi.phone": { label: forStaff.said("log.phone"), value: row.phone },
+      "pakshi.language": { label: forStaff.said("log.language"), value: row.language },
+      ...loggedFields(accountFields(definition), row.fields, {
+        timeZone: definition.timeZone,
+        // This module knows no titles of what a field points at.
+        nameOf: (id) => id,
+      }),
+    },
+  } satisfies Thing;
+});
+
 export const accountThing: ReadThing<Effect.Services<ReturnType<typeof findPerson>>> =
   Effect.fnUntraced(function* (input, done) {
     // Somebody new may have no address, and gets an ID only with the answer.
@@ -37,19 +56,5 @@ export const accountThing: ReadThing<Effect.Services<ReturnType<typeof findPerso
     if (!asked) return null;
     const row = yield* "id" in asked ? findPerson(asked.id) : findPersonByEmail(asked.person.email);
     if (!row) return null;
-    const { definition } = (yield* Call).release;
-    return {
-      ...personThing(row),
-      fields: {
-        "pakshi.name": { label: forStaff.said("log.name"), value: row.name },
-        "pakshi.email": { label: forStaff.said("log.email"), value: row.email },
-        "pakshi.phone": { label: forStaff.said("log.phone"), value: row.phone },
-        "pakshi.language": { label: forStaff.said("log.language"), value: row.language },
-        ...loggedFields(accountFields(definition), row.fields, {
-          timeZone: definition.timeZone,
-          // This module knows no titles of what a field points at.
-          nameOf: (id) => id,
-        }),
-      },
-    };
+    return yield* thingOf(row);
   });

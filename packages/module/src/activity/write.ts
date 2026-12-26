@@ -88,6 +88,8 @@ interface Deed {
   /** The whole name of the sentence about it. Its places are {thing} and {button}. */
   readonly did: string;
   readonly thing: Thing | null;
+  /** How it was before, if the line is written once it is done. */
+  readonly before?: Thing | null;
   /** For a line that several requests write together. */
   readonly id?: string;
   /** What somebody does to many at once has a line for each, and this is the same for all. */
@@ -105,6 +107,7 @@ export const lineFor = Effect.fnUntraced(function* ({
   operation,
   did,
   thing,
+  before = null,
   id = crypto.randomUUID(),
   together,
 }: Deed) {
@@ -126,7 +129,7 @@ export const lineFor = Effect.fnUntraced(function* ({
     needs: writeNeeds(thing),
     account_id: thing?.accountId ?? null,
     note: thing?.note ?? null,
-    changes: "[]",
+    changes: writeChanges(compare(before, thing)),
     has_failed: 0,
     together: together ?? null,
   })} ON CONFLICT (id) DO NOTHING`;

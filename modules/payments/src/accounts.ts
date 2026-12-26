@@ -1,6 +1,7 @@
 import { Database, readerFor } from "@repo/module/runtime";
 import { html } from "@repo/pages";
 import * as Effect from "effect/Effect";
+import type { Fragment } from "effect/sql/Statement";
 
 import { Books } from "./books/books.ts";
 import { together } from "./books/change.ts";
@@ -37,16 +38,40 @@ interface Readdressed {
   readonly account: string;
   readonly before: string;
   readonly now: string;
+  readonly wasProven: boolean;
 }
-/** What comes about a payment or a subscription goes to the new address, also about an old one. */
-export const readdressBooks = Effect.fnUntraced(function* ({ account, before, now }: Readdressed) {
+/**
+ * What comes about a payment or a subscription goes to the new address, also about an old one. The links
+ * in earlier emails open nothing any more, because whoever reads the old mailbox could stop a
+ * subscription with one, or learn the new address from the page of the bank.
+ */
+export const readdressBooks = Effect.fnUntraced(function* ({
+  account,
+  before,
+  now,
+  wasProven,
+}: Readdressed) {
   const { sql, batch } = yield* Database;
-  yield* batch(
-    ["payments", "payments_subscriptions"].map(
-      (table) => sql`UPDATE ${sql(table)} SET buyer_email = ${now}, version = version + 1
-        WHERE account_id = ${account} AND lower(buyer_email) = ${before.toLowerCase()}`,
+  const theirs = (bought: Fragment) => sql`lower(buyer_email) = ${before.toLowerCase()}
+    AND (account_id = ${account} OR (account_id IS NULL AND ${Number(wasProven)} AND ${bought}))`;
+  // Somebody can still be paying for the rest in another browser, which only knows them as a guest.
+  const isBought = sql`(state <> 'open' OR renewal = 1 OR for_id IS NOT NULL)`;
+  const newSecret = sql`secret = lower(hex(randomblob(20)))`;
+  yield* batch([
+    ...(
+      [
+        ["payments", isBought],
+        ["payments_subscriptions", sql`TRUE`],
+      ] as const
+    ).map(
+      ([table, bought]) => sql`UPDATE ${sql(table)} SET buyer_email = ${now},
+        version = version + 1, guest = iif(account_id IS NULL, NULL, guest),
+        account_id = ${account} WHERE ${theirs(bought)}`,
     ),
-  );
+    sql`UPDATE payments_subscriptions SET ${newSecret} WHERE account_id = ${account}`,
+    // Nobody can do anything with the link of one that is paid or closed.
+    sql`UPDATE payments SET ${newSecret} WHERE account_id = ${account} AND state = 'open'`,
+  ]);
 });
 
 /** Their subscriptions are over, and nobody can pay what is open. The books stay as they are. */

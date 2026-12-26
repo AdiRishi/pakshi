@@ -64,6 +64,8 @@ export const mfe = translation<typeof en>()({
   newAddressNo: "Gard mo ladres",
   newAddressTaken:
     "Enn lot dimounn ena sa ladres-la isi. Servi enn lot, ouswa dekonekte ek konekte avek li.",
+  newAddressKnown:
+    "Nou deza konn enn lot dimounn avek sa ladres-la. Servi enn lot, ouswa demann nou.",
   newAddressAgainWhy:
     "Ou finn konekte depi enn moman. Pou nou sir ki se ou, konekte ankor enn fwa, apre ou kapav sanz ou ladres.",
   signingOut: "Dekoneksion",
@@ -105,6 +107,9 @@ export const mfe = translation<typeof en>()({
   "mail.replacedText":
     "Depi aster nou ekrir lor enn lot ladres, ek sa ladres-la nepli ouver ou kont.",
   "mail.replacedCare": "Si pa ti ou, dir {site} toutswit.",
+  "mail.given": "Ou kont kot {site} ena sa ladres-la aster",
+  "mail.givenHeading": "Ou kont ena sa ladres-la aster",
+  "mail.givenText": "{site} finn sanz li pou ou. Depi aster, konekte avek sa ladres-la.",
   "mail.strangerHeading": "Pena kont pou sa ladres-la",
   "mail.strangerText":
     "Kikenn, kitfwa ou, finn sey konekte lor {site} avek sa ladres-la. Zis dimounn ki finn invite ena enn kont. Si ou finn gagn enn invitasion, konekte avek ladres kot li finn arive.",

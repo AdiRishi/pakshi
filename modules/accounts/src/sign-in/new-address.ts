@@ -1,11 +1,12 @@
 import { Email } from "@repo/email";
-import { Call, Database, readerFor } from "@repo/module/runtime";
+import { Call, Database, lineFor, readerFor } from "@repo/module/runtime";
 import type { Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
-import { newAddressEmail, replacedAddressEmail } from "../emails.ts";
-import { savePerson } from "../people/change.ts";
-import { findPersonByEmail, type SignedInRow } from "../people/rows.ts";
+import { newAddressEmail } from "../emails.ts";
+import { readdress } from "../people/readdress.ts";
+import type { SignedInRow } from "../people/rows.ts";
+import { thingOf } from "../people/thing.ts";
 import { Auth } from "./auth.ts";
 import { issueCode } from "./issue-code.ts";
 import { guessing } from "./limits.ts";
@@ -32,50 +33,49 @@ export const emailNewAddress = Effect.fnUntraced(function* (
   );
 });
 
-/**
- * Gives an account another address, once somebody has typed the code that went there. From then on,
- * whoever reads the old mailbox can't get in: their sessions end, and so does the way through Google.
- */
+/** Gives an account another address, once somebody has typed the code that went there. */
 export const changeAddress = Effect.fnUntraced(function* (
   visit: Visit,
   account: SignedInRow,
   address: string,
   code: string,
 ) {
-  const { release, visitor } = yield* Call;
+  const { visitor } = yield* Call;
   const guess = guessing(`change ${account.id}`, visitor?.address ?? null);
   const minutes = yield* guess.take;
   if (minutes !== null) return { is: "too_many", minutes } as const;
   const what = codeFor(account, address);
-  const { answer } = yield* (yield* Auth).ask(visit, (api) =>
-    api.getVerificationOTP({ query: what }),
-  );
+  const { ask } = yield* Auth;
+  const { answer } = yield* ask(visit, (api) => api.getVerificationOTP({ query: what }));
   if (answer.otp === null || answer.otp !== code) return { is: "wrong" } as const;
   yield* guess.wasRight;
 
-  const { sql, batch, transaction } = yield* Database;
-  return yield* transaction(
+  const { sql, transaction } = yield* Database;
+  const changed = yield* transaction(
     Effect.gen(function* () {
+      // In another window, they can have changed it a moment ago, which has ended this session.
+      const here = yield* sql`SELECT 1 FROM accounts_sessions WHERE token = ${account.token}`;
+      if (!here.length) return { is: "over" } as const;
       const used = yield* sql`DELETE FROM accounts_codes WHERE ${codeOf(sql, what)} RETURNING id`;
       if (!used.length) return { is: "wrong" } as const;
-      const owner = yield* findPersonByEmail(address);
-      if (owner && owner.id !== account.id) return { is: "taken" } as const;
-      yield* savePerson(account.id, () => Effect.succeed({ email: address }));
-      yield* batch([
-        sql`DELETE FROM accounts_logins WHERE account_id = ${account.id}`,
-        sql`DELETE FROM accounts_sessions
-          WHERE account_id = ${account.id} AND token <> ${account.token}`,
-        sql`DELETE FROM accounts_codes
-          WHERE ${codeOf(sql, { type: "sign-in", email: account.email })}`,
-      ]);
       const reader =
         account.language === null ? visit.language : yield* readerFor(account.language);
-      yield* (yield* Email).tell(
-        replacedAddressEmail,
-        { site: release.definition.name },
-        { to: account.email, reader, secret: false },
-      );
+      const done = yield* readdress(account.id, { address, isProven: true, reader });
+      if (done.is === "taken") return done;
+      const { statement } = yield* lineFor({
+        operation: "accounts.new_address",
+        did: "accounts.staff.did.accounts.new_address",
+        before: yield* thingOf(done.before),
+        thing: yield* thingOf(done.after),
+      });
+      yield* statement;
       return { is: "right" } as const;
     }),
   );
+  if (changed.is !== "right") return changed;
+  // A copy of the old cookie would still be signed in, if this browser kept its session.
+  const opened = yield* ask(visit, (api) =>
+    api.openSession({ body: { userId: account.id }, returnHeaders: true }),
+  );
+  return { is: "right", cookies: opened.answer.headers.getSetCookie() } as const;
 });

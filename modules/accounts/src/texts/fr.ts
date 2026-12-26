@@ -67,6 +67,8 @@ export const fr = translation<typeof en>()({
   newAddressNo: "Garder mon adresse",
   newAddressTaken:
     "Quelqu'un d'autre a cette adresse ici. Prenez-en une autre, ou déconnectez-vous et connectez-vous avec elle.",
+  newAddressKnown:
+    "Nous connaissons déjà quelqu'un d'autre avec cette adresse. Prenez-en une autre, ou écrivez-nous.",
   newAddressAgainWhy:
     "Votre connexion date un peu. Pour être sûr que c'est vous, reconnectez-vous, puis vous pourrez changer d'adresse.",
   signingOut: "Déconnexion",
@@ -108,6 +110,9 @@ export const fr = translation<typeof en>()({
   "mail.replacedText":
     "Nous écrivons désormais à une autre adresse, et celle-ci n'ouvre plus votre compte.",
   "mail.replacedCare": "Si ce n'était pas vous, prévenez {site} tout de suite.",
+  "mail.given": "Votre compte chez {site} a maintenant cette adresse",
+  "mail.givenHeading": "Votre compte a maintenant cette adresse",
+  "mail.givenText": "{site} l'a changée pour vous. Connectez-vous désormais avec cette adresse.",
   "mail.strangerHeading": "Il n'y a pas de compte pour cette adresse",
   "mail.strangerText":
     "Quelqu'un, peut-être vous, a essayé de se connecter à {site} avec cette adresse. Seules les personnes invitées ont un compte. Si vous avez reçu une invitation, connectez-vous avec l'adresse qui l'a reçue.",

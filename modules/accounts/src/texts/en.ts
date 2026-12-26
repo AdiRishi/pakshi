@@ -61,6 +61,8 @@ export const en = {
   newAddressNo: "Keep my address",
   newAddressTaken:
     "Somebody else has this address here. Use another one, or sign out and sign in with it.",
+  newAddressKnown:
+    "We know somebody else by this address already. Use another one, or ask us about it.",
   newAddressAgainWhy:
     "You signed in a while ago. To be sure that it's you, sign in once more, and then you can change your address.",
   signingOut: "Signing out",
@@ -102,6 +104,9 @@ export const en = {
   "mail.replacedText":
     "We write to another address from now on, and this one no longer opens your account.",
   "mail.replacedCare": "If that wasn't you, tell {site} at once.",
+  "mail.given": "Your account at {site} has this address now",
+  "mail.givenHeading": "Your account has this address now",
+  "mail.givenText": "{site} has changed it for you. Sign in with this address from now on.",
   "mail.strangerHeading": "There is no account for this address",
   "mail.strangerText":
     "Somebody, perhaps you, tried to sign in to {site} with it. Only people who were invited have an account. If you were, sign in with the address that the invitation was for.",

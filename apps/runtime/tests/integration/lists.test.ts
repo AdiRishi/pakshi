@@ -1,6 +1,5 @@
 import type { SiteDefinition } from "@repo/definition";
 import { createStaffClient, StaffCallFailed } from "@repo/staff-client";
-import { codeFrom } from "@repo/testing/authenticator";
 import { expect, it } from "vitest";
 
 import {
@@ -11,6 +10,7 @@ import {
   openSite,
   siteOf,
   type Studio,
+  withApp,
 } from "../support/studio.ts";
 
 const site: SiteDefinition = siteOf({
@@ -276,27 +276,6 @@ const refunds: SiteDefinition = {
   },
 };
 const giveBack = { collection: "rooms", action: "give-back", language: "en", input: {} };
-
-/** Each code counts once, and Studio also takes the ones before and after. So no test has to wait. */
-const inTurn = [0, 1, -1];
-
-/** Studio in a browser whose member of staff has the app on their phone. `asked` counts the codes. */
-async function withApp(studio: Studio) {
-  const { address } = await studio.call("staff.connect_authenticator", {
-    password: "correct horse battery",
-  });
-  await studio.call("staff.confirm_authenticator", { code: await codeFrom(address) });
-  const asked: number[] = [];
-  const client = createStaffClient({
-    send: studio.send,
-    askForCode: async () => {
-      const later = inTurn[asked.length % inTurn.length];
-      asked.push((await handlersSeen()).length);
-      return codeFrom(address, later);
-    },
-  });
-  return { ...client, asked };
-}
 
 /** Stops a piece of work once its first 20 are done. */
 function closeAfterFirst() {

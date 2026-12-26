@@ -155,6 +155,13 @@ export const accounts = contract("accounts", {
       waits: true,
       thing: "account",
     }),
+    change_address: operation({
+      says: "Gives a person another email address, also after they have signed in with the old one. It ends their sessions, and both addresses get an email.",
+      input: { ...id, version: Schema.String, email: Schema.String },
+      output: OpenedPerson,
+      who: changing,
+      thing: "account",
+    }),
     invite: operation({
       says: "Sends the email from `create`, also a second time, and gives them an account if they had none.",
       input: id,
@@ -196,8 +203,17 @@ export const accounts = contract("accounts", {
       output: Schema.Void,
     }),
     readdressed: hook({
-      says: "Somebody has another email address from now on. Write to it, wherever you kept the old one for this account.",
-      input: { account: Schema.String, before: Schema.String, now: Schema.String },
+      says: "Somebody has another email address from now on. Write to it, wherever you kept the old one for them, and make new secrets for the links that you have sent there.",
+      input: {
+        account: Schema.String,
+        before: Schema.String,
+        now: Schema.String,
+        /**
+         * Whether they have signed in with the old one. Then what somebody bought with it, without
+         * signing in, is theirs too. Otherwise it can be a typing mistake, and belong to anybody.
+         */
+        wasProven: Schema.Boolean,
+      },
       output: Schema.Void,
     }),
     opens: hook({

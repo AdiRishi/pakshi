@@ -4,10 +4,12 @@ import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
   "address.proven":
-    "Cette personne s'est connectée avec cette adresse. Elle seule peut la changer, sur la page de son compte.",
+    "Cette personne s'est connectée avec cette adresse. Donnez-lui-en une autre avec « Changer l'adresse ».",
   "address.taken": "Quelqu'un ici a déjà cette adresse.",
   "did.accounts.add": "A ajouté {thing}",
   "did.accounts.change": "A modifié {thing}",
+  "did.accounts.change_address": "A donné une autre adresse e-mail à {thing}",
+  "did.accounts.new_address": "{thing} a changé sa propre adresse e-mail",
   "did.accounts.create": "A ajouté {thing}",
   "did.accounts.delete": "A supprimé la fiche d'une personne",
   "did.accounts.invite": "A invité {thing} à se connecter",
@@ -36,6 +38,9 @@ export const fr = translation<typeof en>()({
   "email.newAddressWhen": "Quand quelqu'un veut une autre adresse e-mail pour son compte.",
   "email.replaced": "L'adresse a changé",
   "email.replacedWhen": "Quand un compte a une autre adresse e-mail. Il part à l'ancienne.",
+  "email.given": "La nouvelle adresse d'un compte",
+  "email.givenWhen":
+    "Quand l'équipe donne une autre adresse e-mail à quelqu'un. Il part à la nouvelle.",
   "email.stranger": "Pas de compte pour cette adresse",
   "email.strangerWhen": "Quand quelqu'un sans compte essaie de se connecter.",
   "email.invited": "Invitation au site",

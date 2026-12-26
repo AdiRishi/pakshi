@@ -1,7 +1,17 @@
 import type { Json } from "@repo/definition/wire";
 import { expect, it } from "vitest";
 
-import { askAsSite, openAsColleague, openAsOwner, openSite, siteOf } from "../support/studio.ts";
+import { rows } from "../support/database.ts";
+import {
+  askAsSite,
+  openAsColleague,
+  openAsOwner,
+  openSite,
+  readEmails,
+  settle,
+  siteOf,
+  withApp,
+} from "../support/studio.ts";
 
 const text = { kind: "text" } as const;
 const studio = siteOf({
@@ -28,7 +38,12 @@ const studio = siteOf({
     courses: { made: "content", fields: { title: { kind: "text" } } },
     lessons: { made: "records", owned: true, fields: { topic: { kind: "text" } } },
     // As in the guide for letters: the site needs it, and Studio shows it to nobody.
-    letters: { made: "records", owned: true, staff: "hidden", fields: { topic: text } },
+    letters: {
+      made: "records",
+      owned: true,
+      staff: "hidden",
+      fields: { topic: text, stop: { kind: "privateLink", path: "/letters/$token" } },
+    },
     fees: { made: "records", owned: true, fields: { due: { kind: "money", currency: "GBP" } } },
   },
 });
@@ -264,4 +279,46 @@ it("lets only the staff that a field names change it, also through a button of t
   expect(await change(hana, { level: 4, role: "Member" })).toMatchObject({ values: { level: 4 } });
   expect(await change(olga, { role: "Leader" })).toMatchObject({ values: { role: "Leader" } });
   expect(await change(hana, { level: 5 })).toMatchObject({ values: { role: "Leader" } });
+});
+
+it("gives somebody who lost their mailbox another address, with a code and a line about it", async () => {
+  await openSite(studio);
+  const olga = await openAsOwner("Olga");
+  const before = "asha@home.example";
+  const id = await addPerson({ email: before, name: "Asha Rao", level: 3 });
+  const letter = { change: "create", collection: "letters", mine: false, id: "a" };
+  const values = { topic: "Spring", accountId: id };
+  await askAsSite("data.write", { changes: [{ ...letter, values }] }, null);
+  await rows(`UPDATE accounts SET email_proven = 1, joined_at = 1`);
+  const linkNow = async () => (await rows("SELECT * FROM records_letters"))[0];
+  const link = await linkNow();
+  const { version } = await olga.call("accounts.open", { id });
+  const change = { id, version, email: "Asha@Work.example" };
+  await expect(olga.call("accounts.change_address", change)).rejects.toMatchObject({
+    code: "second_step",
+  });
+  // Hal's role doesn't show the letters that this account opens.
+  const hal = await withApp(await openAsColleague(olga, "Hal", "helper"));
+  await expect(hal.call("accounts.change_address", change)).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+
+  const withPhone = await withApp(olga);
+  expect(await withPhone.call("accounts.change_address", change)).toMatchObject({
+    email: "asha@work.example",
+    isEmailProven: false,
+  });
+  expect(await linkNow()).not.toEqual(link);
+  await settle();
+  expect((await readEmails()).map(({ to }) => to)).toEqual(
+    expect.arrayContaining([before, "asha@work.example"]),
+  );
+  const { items } = await olga.call("activity.list", { search: null, limit: 10, cursor: null });
+  expect(items).toContainEqual(
+    expect.objectContaining({
+      operation: "accounts.change_address",
+      by: expect.objectContaining({ name: "Olga" }),
+      changes: [expect.objectContaining({ before, after: "asha@work.example" })],
+    }),
+  );
 });

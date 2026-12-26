@@ -75,7 +75,12 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
       if (isNew || isTheirsNow) yield* checkOpens(before);
       if (isNew) yield* checkRequired(next);
       if (isTheirsNow && before.email !== null)
-        yield* tell(accounts, "readdressed", { account: id, before: before.email, now: email });
+        yield* tell(accounts, "readdressed", {
+          account: id,
+          before: before.email,
+          now: email,
+          wasProven: before.email_proven,
+        });
       yield* batch([
         sql`UPDATE accounts SET email = ${email}, name = ${name}, phone = ${phone},
           language = ${language}, fields = ${yield* encodeFields(fields)},

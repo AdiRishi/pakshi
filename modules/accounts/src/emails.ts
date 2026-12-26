@@ -97,6 +97,29 @@ export const replacedAddressEmail = defineEmail({
   example: Effect.map(nameOfSite, (site) => ({ site })),
 });
 
+/** For the address that staff have given somebody. */
+export const givenAddressEmail = defineEmail({
+  id: "accounts.address_given",
+  title: forStaff.said("email.given"),
+  when: forStaff.said("email.givenWhen"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.given",
+    heading: "mail.givenHeading",
+    opening: "mail.givenText",
+    button: "mail.signIn",
+  },
+  labels: { site: siteLabel },
+  write: ({ site, link }: { readonly site: string; readonly link: string }, reader) => ({
+    values: { site },
+    url: link,
+    parts: [{ small: forVisitors.in(reader)("mail.invitedCare") }],
+  }),
+  example: Effect.gen(function* () {
+    return { site: yield* nameOfSite, link: (yield* Site).address };
+  }),
+});
+
 interface Invitation {
   readonly site: string;
   /** Who invites, or the name of the site. */

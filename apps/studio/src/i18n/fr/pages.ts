@@ -138,7 +138,13 @@ export const pages: typeof english = {
     send: "Envoyer",
     email: "E-mail",
     emailFixed:
-      "Cette personne s'est déjà connectée avec cette adresse, qui ne peut donc pas être modifiée.",
+      "Cette personne s'est connectée avec cette adresse. « Changer l'adresse » est dans le menu en haut.",
+    address: "Changer l'adresse",
+    addressTitle: "Une autre adresse pour {{name}}",
+    addressHelp:
+      "Assurez-vous que la demande vient bien de cette personne. Qui lit la nouvelle boîte peut se connecter à sa place. Elle est déconnectée partout, et {{email}} reçoit un e-mail à ce sujet.",
+    newAddress: "Nouvelle adresse e-mail",
+    addressChanged: "L'adresse est changée",
     phone: "Téléphone",
     language: "Langue",
     account: "Compte",

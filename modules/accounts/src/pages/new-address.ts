@@ -77,15 +77,24 @@ const askForCode = (visit: Visit, email: string, isWrong = false) => {
       codeInput(visit, isWrong),
       button(say("newAddressYes")),
     )}
-    ${back(visit)}`;
+    <div class="others">
+      ${formTo({ to: newAddressPath }, hidden("email", email), button(say("another"), "plain"))}
+      <a href="${accountPath}">${say("newAddressNo")}</a>
+    </div>`;
   return show(visit, { title: say("codeTitle"), status: isWrong ? 422 : 200, body });
 };
+
+/** A site where people come only with Google may send no emails. */
+const canChange = Effect.map(Effect.orDie(accountSettings), ({ signInWith }) =>
+  signInWith.includes("email"),
+);
 
 export const newAddressRoutes = [
   forOwner(
     "GET",
     newAddressPath,
     Effect.fnUntraced(function* (visit, account) {
+      if (!(yield* canChange)) return yield* goOn(visit, accountPath);
       if (yield* isRecent(account)) return yield* askForAddress(visit);
       const say = forVisitors.in(visit.language);
       const body = html`<p class="lead">${say("newAddressAgainWhy")}</p>
@@ -98,10 +107,9 @@ export const newAddressRoutes = [
     "POST",
     newAddressPath,
     Effect.fnUntraced(function* (visit, account, form) {
+      if (!(yield* canChange)) return yield* goOn(visit, accountPath);
       if (!(yield* isRecent(account))) return yield* signInAgain(visit, newAddressPath);
       const say = forVisitors.in(visit.language);
-      const { signInWith } = yield* Effect.orDie(accountSettings);
-      if (!signInWith.includes("email")) return yield* goOn(visit, accountPath);
       const written = textIn(form, "email");
       const email = cleanEmail(written);
       if (!isEmailAddress(email))
@@ -140,14 +148,16 @@ export const newAddressRoutes = [
       const changed = yield* Effect.orDie(changeAddress(visit, account, email, code));
       switch (changed.is) {
         case "right":
-          return yield* goOn(visit, `${accountPath}?saved`);
+          return yield* goOn(visit, `${accountPath}?saved`, changed.cookies);
+        case "over":
+          return yield* goOn(visit, accountPath);
         case "wrong":
           return yield* askForCode(visit, email, true);
         case "taken":
           return yield* askForAddress(visit, {
             status: 409,
             value: email,
-            error: say("newAddressTaken"),
+            error: say(changed.hasAccount ? "newAddressTaken" : "newAddressKnown"),
           });
         case "too_many": {
           const problem = tooOften(visit, "tooManyWrong", changed.minutes);

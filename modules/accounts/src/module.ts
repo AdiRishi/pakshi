@@ -10,6 +10,7 @@ import { accounts } from "./contract/index.ts";
 import { accountsServiceLayer } from "./directory.ts";
 import {
   codeEmail,
+  givenAddressEmail,
   invitationEmail,
   newAddressEmail,
   replacedAddressEmail,
@@ -27,7 +28,7 @@ import type { PageServices } from "./pages/route.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { signOutRoutes } from "./pages/sign-out.ts";
 import { addAccount, updateAccount } from "./people/by-site.ts";
-import { changePerson, createPerson, invitePerson } from "./people/by-staff.ts";
+import { changeAddress, changePerson, createPerson, invitePerson } from "./people/by-staff.ts";
 import { deleteAccount } from "./people/delete.ts";
 import { findOrAdd } from "./people/find-or-add.ts";
 import { findPeople } from "./people/finds.ts";
@@ -80,6 +81,7 @@ export const accountsModule = defineModule(accounts, {
     open: forStudio(openPerson),
     create: forStudio(createPerson),
     change: forStudio(changePerson),
+    change_address: forStudio(changeAddress),
     invite: forStudio(invitePerson),
     delete: forStudio(({ id }) => deleteAccount(id)),
     find_or_add: findOrAdd,
@@ -93,7 +95,14 @@ export const accountsModule = defineModule(accounts, {
   jobs: [doing(tidyJob, () => tidy), doing(dropUnusedJob, () => dropUnused)],
   prepare: prepareAccounts,
   leavesBehind,
-  emails: [codeEmail, strangerEmail, invitationEmail, newAddressEmail, replacedAddressEmail],
+  emails: [
+    codeEmail,
+    strangerEmail,
+    invitationEmail,
+    newAddressEmail,
+    replacedAddressEmail,
+    givenAddressEmail,
+  ],
   schedules: ({ accounts: hasAccounts, timeZone }) => [
     ...(hasAccounts
       ? [

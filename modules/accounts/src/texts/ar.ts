@@ -74,6 +74,7 @@ export const ar = translation<typeof en>()({
   newAddressYes: "تغيير العنوان",
   newAddressNo: "الإبقاء على عنواني",
   newAddressTaken: "هذا العنوان لشخص آخر هنا. استخدم عنوانًا آخر، أو سجّل الخروج ثم ادخل به.",
+  newAddressKnown: "نعرف شخصًا آخر بهذا العنوان. استخدم عنوانًا آخر، أو اسألنا عنه.",
   newAddressAgainWhy:
     "مضى وقت على تسجيل دخولك. للتأكد من أنك أنت، سجّل الدخول مرة أخرى، ثم يمكنك تغيير عنوانك.",
   signingOut: "الخروج",
@@ -117,6 +118,9 @@ export const ar = translation<typeof en>()({
   "mail.replacedHeading": "تغيّر عنوانك",
   "mail.replacedText": "سنكتب من الآن إلى عنوان آخر، ولم يعد هذا العنوان يفتح حسابك.",
   "mail.replacedCare": "إن لم تكن أنت من فعل ذلك فأخبر {site} فورًا.",
+  "mail.given": "أصبح هذا العنوان لحسابك لدى {site}",
+  "mail.givenHeading": "أصبح هذا العنوان لحسابك",
+  "mail.givenText": "غيّره {site} من أجلك. سجّل الدخول بهذا العنوان من الآن.",
   "mail.strangerHeading": "لا يوجد حساب لهذا العنوان",
   "mail.strangerText":
     "حاول شخص ما، ربما أنت، تسجيل الدخول بهذا العنوان إلى {site}. الحسابات لمن تلقّى دعوة فقط. إن وصلتك دعوة فسجّل الدخول بالعنوان الذي أُرسلت إليه الدعوة.",

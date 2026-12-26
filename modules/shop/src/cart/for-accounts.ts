@@ -45,20 +45,24 @@ interface Readdressed {
   readonly account: string;
   readonly before: string;
   readonly now: string;
+  readonly wasProven: boolean;
 }
 /** Emails about an order go to the new address, and staff find the order by it. */
 export const readdressOrders = Effect.fnUntraced(function* ({
   account,
   before: old,
   now,
+  wasProven,
 }: Readdressed) {
   const { sql, batch } = yield* Database;
   const before = old.toLowerCase();
-  const theirs = sql`account_id = ${account} AND lower(email) = ${before}`;
+  // Somebody can still be at the checkout with one in another browser, which only knows a guest.
+  const theirs = sql`lower(email) = ${before} AND (account_id = ${account}
+    OR (account_id IS NULL AND ${Number(wasProven)} AND state <> 'open'))`;
   yield* batch([
     sql`UPDATE OR REPLACE shop_order_terms SET term = ${now.toLowerCase()}
       WHERE term = ${before} AND order_id IN (SELECT id FROM shop_orders WHERE ${theirs})`,
-    sql`UPDATE shop_orders SET email = ${now} WHERE ${theirs}`,
+    sql`UPDATE shop_orders SET email = ${now}, account_id = ${account} WHERE ${theirs}`,
   ]);
 });
 

@@ -227,7 +227,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     signIn: (guest: string, id: string) =>
       during(tell(accounts, "moved", { guest, account: id, email: `${id}@home.example` })),
     changeAddress: (account: string, before: string, now: string) =>
-      during(tell(accounts, "readdressed", { account, before, now })),
+      during(tell(accounts, "readdressed", { account, before, now, wasProven: true })),
     rows,
     /** Publishes a product as staff do, or changes one. A variant without an ID is new. */
     async publishProduct(
