@@ -293,6 +293,25 @@ it("owes a month of a membership again, and ends it a week later", async () => {
   expect(site.failures).toEqual([]);
 });
 
+it("doesn't count a part of a price that was never paid", async () => {
+  const site = await openSite();
+  const buyer = browserOf(site, "asha");
+  const { id } = await buyer.start({ ...courses, every: "month", times: 2 });
+  await pay(site, id);
+  await site.advance(28 * day);
+  const { items } = await site.staff("money.payments", { search: "", show: "bills", cursor: null });
+  const last = items[0]?.id ?? "";
+  await pay(site, last);
+  expect(await buyer.plans()).toMatchObject([{ renewal: "paid", parts: { paid: 2, of: 2 } }]);
+
+  const { instead } = await mistake(site, last);
+  expect(await buyer.plans()).toMatchObject([{ parts: { paid: 1, of: 2 } }]);
+  await pay(site, instead ?? "");
+  expect(await buyer.plans()).toMatchObject([{ renewal: "paid", parts: { paid: 2, of: 2 } }]);
+  expect(await site.has("asha", "videos")).toBe(true);
+  expect(site.failures).toEqual([]);
+});
+
 it("lets staff say that it was the wrong person after they gave half back", async () => {
   const site = await openSchool();
   const { id } = await askAsha(site);

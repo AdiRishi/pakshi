@@ -11,7 +11,7 @@ import type { Payment, Subscription } from "../books/rows.ts";
 import { Note } from "../books/story.ts";
 import { type MembershipLine, type PaymentLine, standings } from "../contract/staff.ts";
 import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
-import { graceDays } from "../rules/renewals.ts";
+import { graceDays, isPaidUp } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
 
@@ -99,15 +99,11 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
   );
 });
 
-function stateOf({
-  state,
-  renews,
-  failedAt,
-  replacedBy,
-  paused,
-}: Subscription): MembershipLine["state"] {
+function stateOf(one: Subscription): MembershipLine["state"] {
+  const { state, renews, failedAt, replacedBy, paused } = one;
   if (state === "ended" || state === "replaced") return "over";
   if (state === "waiting") return "waiting";
+  if (isPaidUp(one)) return "paid_up";
   if (!renews || replacedBy !== null) return "stopped";
   if (paused) return "paused";
   return failedAt === null ? "active" : "failing";
@@ -121,6 +117,7 @@ export function membershipLine(one: Subscription): MembershipLine {
     paused: one.paidUntil,
     failing: Math.max(one.paidUntil, one.owedSince ?? 0) + graceDays * day,
     stopped: one.paidUntil,
+    paid_up: one.paidFrom,
     over: one.endedAt ?? one.paidUntil,
   };
   return {
@@ -128,6 +125,7 @@ export function membershipLine(one: Subscription): MembershipLine {
     title: one.title,
     amount: wireMoney(one.price, one.currency),
     every: one.every,
+    parts: one.times === null ? null : { paid: one.timesPaid, of: one.times },
     state,
     buyer: { name: one.buyerName, email: one.buyerEmail },
     at: at[state],

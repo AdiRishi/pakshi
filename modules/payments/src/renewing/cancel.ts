@@ -7,6 +7,7 @@ import type { Subscription } from "../books/rows.ts";
 import type { Note } from "../books/story.ts";
 import { announce } from "../receipts/announce.ts";
 import { isOnItsWay } from "../rules/attempts.ts";
+import { isPaidUp } from "../rules/renewals.ts";
 import { changeAccess } from "./access.ts";
 import { periodOf, periodWhileCharging } from "./calendar.ts";
 import { nextPaymentOf } from "./next-payment.ts";
@@ -56,7 +57,7 @@ const countNextMoney = Effect.fnUntraced(function* (one: Subscription) {
 export const renewAfterAll = Effect.fnUntraced(function* (id: string) {
   const { subscriptions, note } = yield* Books;
   const one = yield* subscriptions.one(id);
-  if (!one || one.renews || one.replacedBy !== null) return;
+  if (!one || one.renews || one.replacedBy !== null || isPaidUp(one)) return;
   const now = yield* Clock.currentTimeMillis;
   if (one.paidUntil <= now) return;
   if (one.state !== "active" && one.state !== "waiting") return;

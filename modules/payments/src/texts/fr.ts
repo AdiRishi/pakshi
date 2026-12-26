@@ -187,4 +187,11 @@ export const fr = translation<typeof en>()({
     "Nous vous rendons {amount} pour « {title} ». Vous n'aviez pas payé en ligne, l'argent vient donc de nous et non d'une banque.",
   tooOften:
     "Vous avez ouvert la page de paiement de nombreuses fois sans payer, elle reste donc fermée quelques jours. Rien n'a été débité. Écrivez-nous si vous voulez payer maintenant.",
+  inParts:
+    "Cela fait {times} paiements en tout. Après le dernier, plus rien n'est débité et l'achat est à vous.",
+  partsPaid: "{paid} paiements sur {times} sont faits.",
+  allPaid: "Les {times} paiements sont faits. Plus rien n'est débité et l'achat est à vous.",
+  "mail.part": "C'était le paiement {paid} sur {times}.",
+  "mail.lastPart":
+    "C'était le dernier de {times} paiements. Plus rien n'est débité et l'achat est à vous.",
 });

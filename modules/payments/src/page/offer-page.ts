@@ -157,6 +157,7 @@ const describeOffer = Effect.fnUntraced(function* (
           every: say(every),
           day: date(after.at),
         })}
+        ${payment.times !== null && say("inParts", { times: String(payment.times) })}
       </p>`
     }
     ${

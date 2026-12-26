@@ -72,9 +72,12 @@ export interface Subscription<
   readonly paidUntil: Date;
   /**
    * "automatic", or "by_link" when the bank wants the buyer's approval each time, so Pakshi emails
-   * them. "off" means that it was cancelled and stops at `paidUntil`.
+   * them. "off" means that it was cancelled and stops at `paidUntil`. "paid" means that the last part of
+   * a price is paid, so nothing more is charged and it stays for good.
    */
-  readonly renewal: "automatic" | "by_link" | "off";
+  readonly renewal: "automatic" | "by_link" | "off" | "paid";
+  /** For a price in parts, how many payments are made, as in `{ paid: 2, of: 3 }`. Otherwise `null`. */
+  readonly parts: { readonly paid: number; readonly of: number } | null;
   readonly lastPaymentFailed: boolean;
   /** Where the buyer cancels or changes the card, without signing in. Until `paidUntil` they can also change their mind there. Pakshi's receipts have it too. For emails to that buyer only. */
   readonly manageUrl: string;
@@ -189,6 +192,7 @@ type SellsNew<S extends SiteDefinition> = {
   for?: never;
   once?: Problem<"once names a bill: pass for, with the record that it is for.">;
   first?: Problem<"first is the price of the first period: pass every.">;
+  times?: Problem<'times is the number of payments: pass every, as in every: "month".'>;
 } & (
   | {
       /** What the buyer may open once it is paid. They must be signed in. An empty list is refused. */
@@ -206,6 +210,12 @@ interface FirstPrice<S extends SiteDefinition> {
    * it again, so look first whether somebody had it, as in `site.payments.all()`.
    */
   first?: Money<CurrencyOf<S>>;
+  /**
+   * The number of payments that make up the whole price, as in `times: 3` with `every: "month"`. `amount`
+   * is one of them. After the last one nothing more is charged, and what they bought is theirs for
+   * good: `opens` stays open, and a record from `creates` stays.
+   */
+  times?: number;
 }
 /**
  * A payment that comes back every week, month, quarter or year. A new one takes over from the one that pays for the
@@ -275,6 +285,7 @@ type ForRecord<S extends SiteDefinition, A extends Actor> = {
       once: string;
       every?: never;
       first?: Problem<"first is the price of the first period: pass every, not once.">;
+      times?: Problem<"times is the number of payments: pass every, not once.">;
       opens?: Problem<"A bill opens nothing. Sell the access by itself, or use site.system.access.give when it is paid.">;
     }
 );
@@ -372,6 +383,7 @@ export interface WrittenSale {
   readonly opens?: WrittenOpens;
   readonly until?: Date;
   readonly every?: Every;
+  readonly times?: number;
   readonly first?: Money;
   readonly for?: WrittenRecord;
   readonly once?: string;
@@ -444,6 +456,7 @@ export function paymentsClient(scope: Scope) {
         opens: opens ? withFullNames(scope, opens) : null,
         until: until ? wireDate(until) : null,
         every: sale.every ?? null,
+        times: sale.times ?? null,
         first: sale.first ? wireMoney(sale.first.minorUnits, sale.first.currency) : null,
         for: sale.for ? withFullNames(scope, sale.for) : null,
         once: sale.once ?? null,

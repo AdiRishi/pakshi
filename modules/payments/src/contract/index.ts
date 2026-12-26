@@ -25,7 +25,10 @@ export const Subscription = Schema.Struct({
   for: Schema.NullOr(OneRecord),
   every: Every,
   paidUntil: WireDate,
-  renewal: Schema.Literals(["automatic", "by_link", "off"]),
+  /** `paid`: the last part of the price is paid, and nothing more is charged. */
+  renewal: Schema.Literals(["automatic", "by_link", "off", "paid"]),
+  /** For a price in parts: how many payments are made, and how many there are. */
+  parts: Schema.NullOr(Schema.Struct({ paid: Schema.Int, of: Schema.Int })),
   lastPaymentFailed: Schema.Boolean,
   manageUrl: Schema.String,
 });
@@ -83,6 +86,8 @@ export const payments = contract("payments", {
         opens: Schema.NullOr(Opens),
         until: Schema.NullOr(WireDate),
         every: Schema.NullOr(Every),
+        /** After so many payments it is all paid. */
+        times: Schema.NullOr(Schema.Int),
         /** Another price for the first period. */
         first: Schema.NullOr(WireMoney),
         for: Schema.NullOr(OneRecord),

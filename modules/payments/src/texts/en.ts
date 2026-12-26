@@ -177,4 +177,11 @@ export const en = {
     "We're giving you back {amount} for \"{title}\". You didn't pay it online, so you get it from us and not from a bank or a card company.",
   tooOften:
     "You have opened the payment page many times without paying, so it stays closed for some days. You haven't been charged. Please write to us if you want to pay now.",
+  inParts:
+    "That is {times} payments in all. After the last one nothing more is charged, and it's yours.",
+  partsPaid: "{paid} of {times} payments are made.",
+  allPaid: "All {times} payments are made. Nothing more is charged, and it's yours.",
+  "mail.part": "This was payment {paid} of {times}.",
+  "mail.lastPart":
+    "This was the last of {times} payments. Nothing more is charged, and it's yours.",
 } as const;

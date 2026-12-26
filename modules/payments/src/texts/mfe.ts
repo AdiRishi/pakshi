@@ -185,4 +185,9 @@ export const mfe = translation<typeof en>()({
     'Nou pe rann ou {amount} pou "{title}". Ou pa ti peye lor internet, alor ou pou gagn larzan-la ar nou, pa ar enn labank.',
   tooOften:
     "Ou finn ouver paz peyman boukou fwa san peye, alor li res ferme pou detrwa zour. Nou pa finn pran nanye. Ekrir nou si ou anvi peye aster.",
+  inParts: "Sa fer {times} peyman antou. Apre dernie-la nou pa pran nanye ankor, ek li pou ou.",
+  partsPaid: "{paid} lor {times} peyman finn fer.",
+  allPaid: "Tou {times} peyman finn fer. Nou pa pran nanye ankor, ek li pou ou.",
+  "mail.part": "Sa ti peyman {paid} lor {times}.",
+  "mail.lastPart": "Sa ti dernie lor {times} peyman. Nou pa pran nanye ankor, ek li pou ou.",
 });

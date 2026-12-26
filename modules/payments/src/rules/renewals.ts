@@ -26,6 +26,9 @@ export interface RenewalState {
   readonly owedSince: number | null;
   /** Another plan pays for the same thing from now on, so this one only runs out. */
   readonly isReplaced: boolean;
+  /** `null` if it renews until somebody stops it. */
+  readonly times: number | null;
+  readonly timesPaid: number;
   /** When a plan starts that waits for older ones to end. `null` once it has started. */
   readonly startsAt: number | null;
 }
@@ -36,6 +39,10 @@ export interface RenewalStep {
   readonly what: "charge" | "remind" | "end" | "start";
 }
 
+/** Whether nobody has to pay for it any more, because the last part of its price is paid. */
+export const isPaidUp = ({ times, timesPaid }: Pick<RenewalState, "times" | "timesPaid">) =>
+  times !== null && timesPaid >= times;
+
 /**
  * What happens next to a plan if nobody does anything. A time in the past means now. `null` if it
  * waits for staff: then it goes on, unless the buyer has stopped it.
@@ -43,6 +50,7 @@ export interface RenewalStep {
 export function nextStep(state: RenewalState): RenewalStep | null {
   const { paidUntil, isReplaced, startsAt, isPaused, renews } = state;
   if (isReplaced) return { at: paidUntil, what: "end" };
+  if (isPaidUp(state)) return null;
   const step = isPaused && renews ? null : nextPayment(state);
   if (startsAt === null || (step !== null && step.at < startsAt)) return step;
   return { at: startsAt, what: "start" };

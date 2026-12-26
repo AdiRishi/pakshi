@@ -57,11 +57,12 @@ const MembershipLine = Schema.Struct({
   title: Schema.String,
   amount: WireMoney,
   every: Subscription.fields.every,
+  parts: Subscription.fields.parts,
   /**
-   * `stopped` lasts until the end of what is paid. `failing` has a payment that failed. `paused` goes
+   * `paid_up` has paid the last part of its price, and is theirs. `stopped` lasts until the end of what is paid. `failing` has a payment that failed. `paused` goes
    * on until staff have decided about money that was taken back.
    */
-  state: Schema.Literals(["waiting", "active", "failing", "paused", "stopped", "over"]),
+  state: Schema.Literals(["waiting", "active", "failing", "paused", "stopped", "paid_up", "over"]),
   buyer: Buyer,
   /** When it starts, renews or ends next, or when it ended. */
   at: Time,

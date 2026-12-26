@@ -138,6 +138,8 @@ export const Payment = Schema.Struct({
   opens: Schema.NullOr(json(OpensItems)),
   opensUntil: Maybe,
   every: Schema.NullOr(Every),
+  /** After so many payments it is all paid, and what was bought is theirs. */
+  times: Maybe,
   forCollection: Text,
   forId: Text,
   once: Text,
@@ -185,6 +187,10 @@ export const Subscription = Schema.Struct({
   price: Schema.Int,
   currency: Schema.String,
   every: Every,
+  /** After so many payments nothing more is charged, and it is theirs. */
+  times: Maybe,
+  /** How many of them are made. */
+  timesPaid: Schema.Int,
   opens: Schema.NullOr(json(OpensItems)),
   recordCollection: Text,
   recordId: Text,

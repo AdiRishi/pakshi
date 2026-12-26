@@ -20,6 +20,8 @@ const state = (change: Partial<RenewalState> = {}): RenewalState => ({
   owedSince: null,
   isReplaced: false,
   startsAt: null,
+  times: null,
+  timesPaid: 0,
   ...change,
 });
 

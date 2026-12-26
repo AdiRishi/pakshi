@@ -114,6 +114,8 @@ export const beginPlan = Effect.fnUntraced(function* (
     price: payment.price,
     currency: payment.currency,
     every: payment.every,
+    times: payment.times,
+    timesPaid: waits ? 0 : 1,
     opens: payment.opens,
     recordCollection: record?.collection ?? null,
     recordId: record?.id ?? null,

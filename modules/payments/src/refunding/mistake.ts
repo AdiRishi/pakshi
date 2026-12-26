@@ -115,6 +115,7 @@ const oweAgain = Effect.fnUntraced(function* ({ payment, attempt, staff }: Mista
     opens: null,
     opensUntil: null,
     every: null,
+    times: null,
     state: "open",
     cancelledAt: null,
     subscriptionId: null,
@@ -162,10 +163,11 @@ const sameThing = Effect.fnUntraced(function* (
   };
 });
 
-const planOf = ({ price, opens, every, subscriptionId, renewal }: Payment, deal: Deal) => ({
+const planOf = ({ price, opens, every, times, subscriptionId, renewal }: Payment, deal: Deal) => ({
   price,
   opens,
   every,
+  times,
   subscriptionId,
   renewal,
   deal: { ...deal, waits: false },
@@ -194,6 +196,7 @@ const owePeriod = Effect.fnUntraced(function* (
   yield* saveSubscription(one.id, {
     countedFrom: calendar.from,
     periods: Math.max(0, calendar.periods - 1),
+    timesPaid: Math.max(0, one.timesPaid - 1),
     paidFrom: starts,
     paidUntil: starts,
     lastPayment: before.at(-1)?.id ?? null,

@@ -22,6 +22,8 @@ export interface Plan {
   readonly amount: number;
   readonly currency: string;
   readonly every: Every;
+  /** After so many payments it is theirs. */
+  readonly times: number | null;
   readonly buyer: Buyer;
 }
 export interface NewPlan extends Plan {
@@ -131,6 +133,7 @@ const isSamePlan = (plan: NewPlan, old: RunningPlan) =>
   plan.amount === old.amount &&
   plan.currency === old.currency &&
   plan.every === old.every &&
+  plan.times === old.times &&
   old.renews &&
   !old.lastPaymentFailed;
 

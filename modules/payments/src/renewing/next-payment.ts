@@ -53,6 +53,7 @@ export const nextPaymentOf = Effect.fnUntraced(function* (one: Subscription) {
     opens: one.opens,
     opensUntil: null,
     every: one.every,
+    times: one.times,
     forCollection: record?.collection ?? null,
     forId: record?.id ?? null,
     once: null,
