@@ -818,7 +818,7 @@ await bunkhouse.system.payments.start({ ...tidy, for: { stays: "id" } });
 
 ```text
 Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { stays: string; }; }' is not assignable to parameter of type 'Sale<{ name: "Cwm Glas Bunkhouse"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "stay@cwmglas.example"; }; data: { readonly…'.
-Property 'every' is missing in type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { stays: string; }; }' but required in type '{ every: "month" | "year"; opens?: TurnedOff<"Access belongs to accounts. Add accounts: { join: \"anyone\" } to defineSite in src/site.ts."> | undefined; once?:…'.
+Property 'every' is missing in type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { stays: string; }; }' but required in type '{ every: Every; opens?: TurnedOff<"Access belongs to accounts. Add accounts: { join: \"anyone\" } to defineSite in src/site.ts."> | undefined; once?: Problem<"A…'.
 ```
 
 ## 86. A subscription with a name

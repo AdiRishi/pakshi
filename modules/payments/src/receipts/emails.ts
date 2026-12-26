@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 
 import type { Line } from "../books/rows.ts";
 import type { Amount } from "../provider/index.ts";
+import type { Every } from "../rules/periods.ts";
 import { forVisitors } from "../texts/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
@@ -70,7 +71,7 @@ const example = Effect.gen(function* () {
 /** Whether the next payment is charged by itself, and when. */
 interface Renewal {
   readonly amount: Amount;
-  readonly every: "month" | "year";
+  readonly every: Every;
   readonly on: Day;
   readonly isAutomatic: boolean;
 }

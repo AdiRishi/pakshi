@@ -52,7 +52,9 @@ export interface Started extends Go {
   readonly id: string;
   readonly url: string;
 }
-/** An agreement to pay again every month or year. */
+/** How often something comes back. A quarter is three months. */
+export type Every = "week" | "month" | "quarter" | "year";
+/** An agreement to pay again and again. */
 export interface Subscription<
   Opened = { readonly [collection: string]: string | readonly string[] },
   For = { readonly [collection: string]: string | undefined },
@@ -65,7 +67,7 @@ export interface Subscription<
   readonly opens: Opened | null;
   /** The record that it pays for, as in `{ lockers: "..." }`, whether it created it or not. */
   readonly for: For | null;
-  readonly every: "month" | "year";
+  readonly every: Every;
   /** The end of what is paid for. Access lasts until then, and 7 days more after a failed payment. */
   readonly paidUntil: Date;
   /**
@@ -186,7 +188,7 @@ type SellsNew<S extends SiteDefinition> = {
   every?: never;
   for?: never;
   once?: Problem<"once names a bill: pass for, with the record that it is for.">;
-  first?: Problem<"first is the price of the first month or year: pass every.">;
+  first?: Problem<"first is the price of the first period: pass every.">;
 } & (
   | {
       /** What the buyer may open once it is paid. They must be signed in. An empty list is refused. */
@@ -198,7 +200,7 @@ type SellsNew<S extends SiteDefinition> = {
 );
 interface FirstPrice<S extends SiteDefinition> {
   /**
-   * What the first month or year costs instead of `amount`: less as an introduction, more with a fee
+   * What the first period costs instead of `amount`: less as an introduction, more with a fee
    * for joining, or zero for a free trial. It isn't for somebody whose new plan takes over from one
    * that still runs, also if they stopped that one. They pay `amount`. Whoever comes back later gets
    * it again, so look first whether somebody had it, as in `site.payments.all()`.
@@ -206,10 +208,10 @@ interface FirstPrice<S extends SiteDefinition> {
   first?: Money<CurrencyOf<S>>;
 }
 /**
- * A payment that comes back every month or year. A new one takes over from the one that pays for the
+ * A payment that comes back every week, month, quarter or year. A new one takes over from the one that pays for the
  * same record. It takes over from one without a record if it opens all that the old one does, or, when
  * it has no record itself, if the old one opens all that it does. So a bigger or a smaller plan is one
- * call. If the new one opens more, or goes from month to year, it starts now, and Pakshi takes the
+ * call. If the new one opens more, or goes to a longer period, such as from month to year, it starts now, and Pakshi takes the
  * unused time of the old one off its price. Everything else starts when what they paid for ends, also
  * a new price for the same thing.
  */
@@ -219,15 +221,15 @@ type Renews<S extends SiteDefinition> = FirstPrice<S> & {
   once?: Problem<"once names a bill: pass for, with the record that it is for.">;
 } & (
     | {
-        every: "month" | "year";
+        every: Every;
         /** One record, such as a locker or a place in a club. Pakshi deletes it when no subscription pays for it any more. */
         creates?: OneNewRecord<S["data"]>;
         /** What the buyer may open while they pay. They must be signed in. */
         opens?: OpensFor<S>;
       }
     | {
-        /** A gift or a fee that sells nothing, once or every month. */
-        every?: "month" | "year";
+        /** A gift or a fee that sells nothing, once or again and again. */
+        every?: Every;
         creates?: never;
         opens?: never;
       }
@@ -250,12 +252,12 @@ type ForRecord<S extends SiteDefinition, A extends Actor> = {
 } & (
   | (FirstPrice<S> & {
       /**
-       * A monthly or yearly payment for it. The record stays when the subscription is over, unless a
+       * A payment for it that comes back. The record stays when the subscription is over, unless a
        * subscription created it. If the record has `owned: true`, only its owner can pay, signed in.
        * Somebody who pays two fees has two records. Until the buyer agrees, starting it again keeps the
        * `url` and takes the new terms, as with a bill.
        */
-      every: "month" | "year";
+      every: Every;
       /** What the buyer may open while they pay. They must be signed in. */
       opens?: OpensFor<S>;
       once?: Problem<"A subscription has no name: a new one for the same record takes over from the old one.">;
@@ -272,7 +274,7 @@ type ForRecord<S extends SiteDefinition, A extends Actor> = {
        */
       once: string;
       every?: never;
-      first?: Problem<"first is the price of the first month or year: pass every, not once.">;
+      first?: Problem<"first is the price of the first period: pass every, not once.">;
       opens?: Problem<"A bill opens nothing. Sell the access by itself, or use site.system.access.give when it is paid.">;
     }
 );
@@ -369,7 +371,7 @@ export interface WrittenSale {
   };
   readonly opens?: WrittenOpens;
   readonly until?: Date;
-  readonly every?: "month" | "year";
+  readonly every?: Every;
   readonly first?: Money;
   readonly for?: WrittenRecord;
   readonly once?: string;

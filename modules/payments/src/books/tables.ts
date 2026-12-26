@@ -226,4 +226,10 @@ export const migrations: Migrations = [
     `CREATE INDEX payments_attempts_of_account ON payments_attempts (payer ->> 'accountId')
       WHERE payer ->> 'accountId' IS NOT NULL`,
   ],
+  [
+    /* How often it comes back. The column `every` knows only months and years, and a migration can't
+       teach it more, so it has the nearer one of the two for an older Runtime. */
+    `ALTER TABLE payments ADD COLUMN span TEXT`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN span TEXT`,
+  ],
 ];

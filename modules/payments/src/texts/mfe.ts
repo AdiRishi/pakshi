@@ -3,7 +3,9 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const mfe = translation<typeof en>()({
+  week: "par semenn",
   month: "par mwa",
+  quarter: "sak trwa mwa",
   year: "par an",
   named: '"{name}"',
   dueNow: "Pou peye aster",
