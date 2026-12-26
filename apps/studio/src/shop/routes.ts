@@ -7,7 +7,7 @@ import { readView } from "../listing/view.ts";
 import type { MenuItem } from "../shell/menu.tsx";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
-import { useOrderCounts } from "./data.ts";
+import { useWaiting } from "../shell/waiting.ts";
 
 const root = createRoute({
   getParentRoute: () => shellRoute,
@@ -29,8 +29,7 @@ const root = createRoute({
                 label: t("menu.orders"),
                 icon: PackageCheck,
                 link: { to: "/shop/orders" },
-                // The number is for whoever can do something about it.
-                ...(can("orders.fulfil") && { useWaiting: () => useOrderCounts()?.paid ?? 0 }),
+                useWaiting: () => useWaiting("orders") ?? 0,
               } as const,
             ]
           : []),

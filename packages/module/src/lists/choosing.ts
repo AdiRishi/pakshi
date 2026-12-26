@@ -1,0 +1,38 @@
+import type { Permission } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
+import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
+import type * as Schema from "effect/Schema";
+
+import type { Call } from "../calls/call.ts";
+import { decodeInput } from "../calls/dispatch.ts";
+import { type Failure, onlyRefusals } from "../calls/failure.ts";
+import type { Refusal } from "../refusal.ts";
+import type { PageAsked } from "./page.ts";
+
+/** Everything that a list finds for one question, as SQL. The list reads its pages from the same. */
+export interface Chosen extends Pick<PageAsked, "from" | "where" | "order"> {
+  /** The ID of each, as SQL. */
+  readonly id: string;
+  /** What changes whenever somebody changes it, as SQL. */
+  readonly version?: string;
+  /** What somebody has to be allowed to read to know the question, because it names some of it. */
+  readonly names: readonly Permission[];
+}
+
+/** Refuses a question that the list can't answer, or not for whoever asks. */
+export type Choose<Services> = (asked: Json) => Effect.Effect<Chosen, Refusal, Services | Call>;
+
+/** Lets staff choose in a list, and keep a view of it. `input` is what the list takes. */
+export const choosing = <Input, Services>(
+  input: Schema.Codec<Input, unknown>,
+  choose: (input: Input) => Effect.Effect<Chosen, Failure, Services | Call>,
+): Choose<Services> => {
+  const decode = decodeInput(input);
+  // A selection leaves out what is only about one page.
+  return (asked) =>
+    decode(Predicate.isObject(asked) ? { ...asked, cursor: null } : asked).pipe(
+      Effect.flatMap(choose),
+      onlyRefusals,
+    );
+};

@@ -1,4 +1,4 @@
-import { contract, operation } from "@repo/module/contract";
+import { contract, listing, operation, pageOf } from "@repo/module/contract";
 import { LoggedValue } from "@repo/module/host";
 import * as Schema from "effect/Schema";
 
@@ -10,25 +10,25 @@ const Text = Schema.NullOr(Schema.String);
 export const activity = contract("activity", {
   operations: {
     list: operation({
-      says: "What staff changed, sent and downloaded, the newest first and 50 at a time.",
+      says: "What staff changed, sent and downloaded, the newest first.",
       input: {
+        /** `search` finds words in the name of a thing or of a person. */
+        ...listing,
         /** Of one member of staff. */
-        staff: Text,
-        /** Such as ["order", "payment"]. Empty for all. */
-        kinds: Schema.Array(Schema.String),
+        staff: Schema.optionalKey(Schema.String),
+        /** Such as ["order", "payment"]. */
+        kinds: Schema.optionalKey(Schema.NonEmptyArray(Schema.String)),
         /** What happened to one thing. */
-        thing: Schema.NullOr(
+        thing: Schema.optionalKey(
           Schema.Struct({ kind: Schema.String, collection: Text, id: Schema.String }),
         ),
-        /** Words in the name of a thing or of a person. Empty for all. */
-        search: Schema.String,
-        from: Schema.NullOr(Time),
-        until: Schema.NullOr(Time),
-        /** `null` for the first page, and then `nextCursor` of the page before. */
-        cursor: Text,
+        /** Each thing of what somebody did to many at once: `together.id` of its line. */
+        together: Schema.optionalKey(Schema.String),
+        from: Schema.optionalKey(Time),
+        until: Schema.optionalKey(Time),
       },
       output: Schema.Struct({
-        items: Schema.Array(
+        ...pageOf(
           Schema.Struct({
             id: Schema.String,
             at: Time,
@@ -54,6 +54,8 @@ export const activity = contract("activity", {
             ),
             /** It stopped halfway. What it had saved by then is still there. */
             hasFailed: Schema.Boolean,
+            /** It was done to so many at once, and this line is about one of them. */
+            together: Schema.NullOr(Schema.Struct({ id: Schema.String, count: Schema.Int })),
             /** Empty if this person may not see the thing. After an erase only the labels are left. */
             changes: Schema.Array(
               Schema.Struct({
@@ -68,7 +70,6 @@ export const activity = contract("activity", {
             ),
           }),
         ),
-        nextCursor: Text,
       }),
       who: { staff: { can: "activity.read" } },
       reads: true,

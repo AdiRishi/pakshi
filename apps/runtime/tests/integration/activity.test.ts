@@ -35,9 +35,8 @@ const site: SiteDefinition = siteOf({
   },
 });
 
-const everything = { staff: null, kinds: [], thing: null, search: "", from: null, until: null };
 const linesFor = async (studio: Studio, wanted: Partial<InputOf<typeof activity, "list">> = {}) =>
-  (await studio.call("activity.list", { ...everything, cursor: null, ...wanted })).items;
+  (await studio.call("activity.list", { search: null, cursor: null, ...wanted })).items;
 
 const pounds = (amount: number) => ({ $money: [amount * 100, "GBP"] });
 const booking = { collection: "bookings", id: "asha" };
@@ -133,7 +132,7 @@ it("keeps one line for a text that Studio saves while somebody types", async () 
 it("shows names and amounts only to those who may see them elsewhere", async () => {
   const { olga, version } = await openDesk();
   await olga.call("records.change", { ...booking, version, values: { price: pounds(25) } });
-  const wanted = { kinds: ["entry"] };
+  const wanted = { kinds: ["entry"] } as const;
   const [seen] = await linesFor(await openAsColleague(olga, "Dora", "desk"), wanted);
   expect(seen).toMatchObject({
     thing: { name: "Asha" },

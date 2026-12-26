@@ -58,6 +58,8 @@ export interface StaffRights {
 export interface PressedBy extends StaffRights {
   readonly id: string;
   readonly name: string;
+  /** Names this press, so that all it does can be shown together. */
+  readonly press: string;
   /** What the button says. `null` if it wasn't a button, such as for a report. */
   readonly button: string | null;
 }

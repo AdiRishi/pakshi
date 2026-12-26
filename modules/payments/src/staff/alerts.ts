@@ -1,5 +1,14 @@
 import { write } from "@repo/definition/texts";
-import { Database, type FindAttention, staffReader } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  type FindAttention,
+  type FindWaiting,
+  mayDo,
+  mostCounted,
+  staffReader,
+  type Waiting,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -68,6 +77,25 @@ export const refundsOf = Effect.fnUntraced(function* (payment: string) {
       .filter(({ refund, asksWhichRefund }) => refund !== null || asksWhichRefund)
       .map(({ words }) => words),
   };
+});
+
+/** How many alerts nobody has solved. */
+export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
+  if (!mayDo((yield* Call).staff, "payments.record")) return [];
+  const { sql } = yield* Database;
+  const [alerts] = yield* sql<Pick<Waiting, "count" | "oldest" | "newest">>`
+    SELECT count(*) AS count, NULL AS oldest, max(at) AS newest FROM (SELECT at FROM payments_attention
+      WHERE solved_at IS NULL ORDER BY at DESC LIMIT ${mostCounted})`;
+  if (!alerts?.count) return [];
+  return [
+    {
+      ...alerts,
+      needs: "payments.record",
+      title: forStaff.said("home.alerts"),
+      opens: { place: "payments" },
+      isNamed: true,
+    },
+  ];
 });
 
 /** For Studio's first page. */

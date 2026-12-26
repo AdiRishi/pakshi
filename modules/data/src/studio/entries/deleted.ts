@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 
 import type { StaffInput } from "../../contract/staff.ts";
 import { draftsOf } from "../../publishing/summary.ts";
-import { readPage } from "../../reading/page.ts";
+import { readPageOf } from "../../reading/page.ts";
 import { chooseLanguage } from "../../reading/scope.ts";
 import { Collections } from "../../schema/collections.ts";
 import { readersClock, titleColumn, titleReader } from "../../titles/title.ts";
@@ -17,7 +17,7 @@ export const listDeleted = Effect.fn("content.list_deleted")(function* ({
   const collections = yield* (yield* Collections).forStaff;
   const language = yield* chooseLanguage(asked);
   const drafts = draftsOf(collection, language, "deleted");
-  const { rows, nextCursor } = yield* readPage({
+  const { rows, nextCursor, total } = yield* readPageOf({
     withPrivate: true,
     collection: drafts,
     columns: `e.id, e.deleted_at, ${titleColumn(collections, drafts, "e", language)} AS title`,
@@ -34,5 +34,5 @@ export const listDeleted = Effect.fn("content.list_deleted")(function* ({
     title: readTitle(title),
     deletedAt: Number(deleted_at),
   }));
-  return { items, nextCursor };
+  return { items, nextCursor, total };
 });

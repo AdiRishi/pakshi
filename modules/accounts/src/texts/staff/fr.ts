@@ -12,6 +12,7 @@ export const fr = translation<typeof en>()({
   "did.accounts.update": "A modifié {thing}",
   "field.locked":
     "Votre rôle ne permet pas de changer « {label} ». Un propriétaire du site le peut.",
+  "find.people": "Personnes",
   "log.name": "Nom",
   "person.changed": "Ce compte a changé entre-temps. Ouvrez-le à nouveau pour voir.",
   "person.gone": "Ce compte n'existe plus.",

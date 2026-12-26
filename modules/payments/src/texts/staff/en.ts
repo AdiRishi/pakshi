@@ -9,6 +9,8 @@ export const en = {
   "did.payments.cancel": "Stopped {thing}",
   "did.payments.refund": "Gave money back for {thing}",
   "did.payments.start": "Asked for a payment, {thing}",
+  "find.payments": "Payments",
+  "home.alerts": "Payments to look at",
   "log.failed": "Didn't go back",
   "log.isOver": "Over",
   "log.onItsWay": "On its way back",

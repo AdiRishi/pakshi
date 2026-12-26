@@ -1,6 +1,6 @@
 import { Account } from "@repo/accounts/contract";
 import { WireDate } from "@repo/definition/schema";
-import { contract, operation } from "@repo/module/contract";
+import { contract, listing, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 /** Each collection with an ID, several, or "all" for everything in it, now and later. */
@@ -51,11 +51,13 @@ export const access = contract("access", {
     }),
     holders: operation({
       says: "Everyone who may open something in a collection now, with the reasons, page by page.",
-      input: { collection: Schema.String, cursor: Schema.NullOr(Schema.String) },
-      output: Schema.Struct({
-        items: Schema.Array(Holder),
-        nextCursor: Schema.NullOr(Schema.String),
-      }),
+      input: {
+        collection: Schema.String,
+        limit: listing.limit,
+        cursor: listing.cursor,
+        total: listing.total,
+      },
+      output: Schema.Struct(pageOf(Holder)),
       reads: true,
     }),
     list: operation({
@@ -70,6 +72,7 @@ export const access = contract("access", {
       input: { accountId: Schema.String, opens: Opens, until: Schema.NullOr(WireDate) },
       output: Schema.Void,
       who: { staff: { can: "people.edit" } },
+      many: { list: "accounts.list", takes: "accountId" },
       thing: "access",
     }),
     end: operation({
@@ -77,6 +80,7 @@ export const access = contract("access", {
       input: { accountId: Schema.String, opens: Opens },
       output: Schema.Void,
       who: { staff: { can: "people.edit" } },
+      many: { list: "accounts.list", takes: "accountId" },
       thing: "access",
     }),
   },

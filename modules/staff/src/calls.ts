@@ -1,16 +1,18 @@
 import { Call, defineModule } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { own, signIn } from "./contract/index.ts";
+import { own, signIn, views } from "./contract/index.ts";
 import { confirm, connect, disconnect, renewRecoveryCodes } from "./own/authenticator.ts";
 import { changePassword, chooseLanguage, me, saveSettings, signOut } from "./own/settings.ts";
 import { forgotPassword, readPasswordLink, setPassword } from "./sign-in/new-password.ts";
 import { finish, start } from "./sign-in/sign-in.ts";
 import { acceptInvitation, readInvitation } from "./team/invitations.ts";
+import { deleteView, listViews, saveView } from "./views/views.ts";
 
 /*
- * These need the browser that asks, which only the two doors in `requests.ts` have. So they aren't
- * in the module that the Runtime lists, where the site's code could ask for them too.
+ * These need the browser that asks, or what the door knows, and only the two doors in `requests.ts`
+ * have that. So they aren't in the module that the Runtime lists, where the site's code could ask for
+ * them too.
  */
 
 export const signInOperations = defineModule(signIn, {
@@ -40,4 +42,9 @@ export const ownOperations = defineModule(own, {
     disconnect_authenticator: disconnect,
     renew_recovery_codes: renewRecoveryCodes,
   },
+}).operations;
+
+export const viewOperations = defineModule(views, {
+  migrations: [],
+  handlers: { views: listViews, save_view: saveView, delete_view: deleteView },
 }).operations;

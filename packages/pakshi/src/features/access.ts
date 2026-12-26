@@ -75,6 +75,7 @@ export function accessSystem(scope: Scope) {
       do {
         const page: Answer<"access.holders"> = await ask("access.holders", {
           collection: collectionOf(scope, collection).fullName,
+          limit: 100,
           cursor,
         });
         yield* page.items;

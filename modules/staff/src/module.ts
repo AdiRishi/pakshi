@@ -11,6 +11,7 @@ import { linkForColleague } from "./sign-in/new-password.ts";
 import { Signatures } from "./signatures.ts";
 import { migrations } from "./tables.ts";
 import { deleteRole, listRoles, saveRole } from "./team/change-roles.ts";
+import { findColleagues } from "./team/finds.ts";
 import { cancelInvitation, invite } from "./team/invitations.ts";
 import { findLostPermissions, forgetPermissions } from "./team/lost.ts";
 import { changeRole, list, remove } from "./team/team.ts";
@@ -28,6 +29,8 @@ export const staffModule = defineModule(team, {
       "staff_password_links",
       "staff_code_attempts",
       "staff_used_codes",
+      "staff_work",
+      "staff_work_items",
     ],
     // The key locks the secrets of authenticator apps. Staff keep their passwords.
     withoutKey: [
@@ -36,6 +39,7 @@ export const staffModule = defineModule(team, {
     ],
   },
   goesLive: forgetPermissions,
+  finds: findColleagues,
   attention: findLostPermissions,
   emails: [colleagueEmail, passwordEmail, guessedEmail, ownerEmail],
   handlers: {

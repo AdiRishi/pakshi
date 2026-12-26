@@ -12,9 +12,10 @@ import { PlayingNow, usePlaying } from "../lists/playing.tsx";
 import { keepWay } from "../lists/way.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, type Collection } from "../shell/site.ts";
+import { useWaiting } from "../shell/waiting.ts";
 import { AnswerPanel } from "./answer-panel.tsx";
 import { useColumns, type Row } from "./columns.tsx";
-import { recordsQuery, useWaitingCount } from "./data.ts";
+import { recordsQuery } from "./data.ts";
 import { useFilters, useLists } from "./filters.ts";
 import { words } from "./words.ts";
 
@@ -30,7 +31,7 @@ export function RecordsPage() {
 
 /** The list that opens first: what waits, or all of them if nothing does. */
 function useFirstList({ name, todo }: Collection) {
-  const count = useWaitingCount(name);
+  const count = useWaiting("collection", name);
   const isKnown = !todo || count !== undefined;
   // It stays while somebody works through what waits, also when that was the last one.
   const [first, setFirst] = useState<string>();

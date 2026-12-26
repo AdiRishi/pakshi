@@ -117,16 +117,10 @@ it("gives money back through a button only for staff who may do it in Studio", a
   await expect(press(helper, "cancel")).rejects.toThrow(cannot);
   await expect(press(await openAs("manager"), "cancel")).rejects.toThrow(cannot);
   // Whatever the code of the button did before that is done, so both stand in the log.
-  const pressed = {
-    staff: null,
-    kinds: ["entry"],
-    thing: null,
-    search: "",
-    from: null,
-    until: null,
-  };
   const line = { says: 'Pressed "Cancel and give the money back" on Asha', hasFailed: true };
-  expect((await owner.call("activity.list", { ...pressed, cursor: null })).items).toMatchObject([
+  expect(
+    (await owner.call("activity.list", { kinds: ["entry"], search: null, cursor: null })).items,
+  ).toMatchObject([
     { ...line, by: { name: "manager" } },
     { ...line, by: { name: "helper" } },
   ]);
@@ -154,10 +148,8 @@ it("gives money back through a button only for staff who may do it in Studio", a
   expect(refund?.says).toBe('Gave money back for Evensong, with the button "Give the money back"');
 });
 
-const linesAbout = async (kind: string) => {
-  const wanted = { staff: null, kinds: [kind], thing: null, search: "", from: null, until: null };
-  return (await owner.call("activity.list", { ...wanted, cursor: null })).items;
-};
+const linesAbout = async (kind: string) =>
+  (await owner.call("activity.list", { kinds: [kind], search: null, cursor: null })).items;
 
 it("writes down what the code of a button changes, also in a workflow that it starts", async () => {
   const { bookingId: id } = await sellBooking();
@@ -167,7 +159,9 @@ it("writes down what the code of a button changes, also in a workflow that it st
   await local.advance("1 minutes");
   const by = { name: "helper" };
   const change = (before: string, after: string) => [{ label: "Name", before, after }];
-  expect((await linesAbout("entry")).filter(({ thing }) => thing?.id === id)).toMatchObject([
+  const thing = { kind: "entry", collection: "bookings", id };
+  const lines = await owner.call("activity.list", { thing, search: null, cursor: null });
+  expect(lines.items).toMatchObject([
     {
       by,
       says: 'Changed Asha, confirmed, with the button "Confirm"',
@@ -179,5 +173,10 @@ it("writes down what the code of a button changes, also in a workflow that it st
       changes: change("Asha", "Asha, seen"),
     },
     { by, says: 'Pressed "Confirm" on Asha, seen' },
+  ]);
+  // Among everything else, all that one press changed is one line.
+  expect((await linesAbout("entry")).slice(0, 2)).toMatchObject([
+    { together: { count: 2 } },
+    { says: 'Pressed "Confirm" on Asha, seen', together: null },
   ]);
 });
