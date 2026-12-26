@@ -2,6 +2,7 @@ import { chooseLanguage } from "@repo/definition/texts";
 import { signInPage } from "@repo/definition/wire";
 import { Email } from "@repo/email";
 import { Call, Database, Site } from "@repo/module/runtime";
+import { inLanguage } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -17,10 +18,11 @@ export interface Inviting {
   readonly text?: string | undefined;
 }
 
-/** The page where people sign in, which can be one of the site. */
-export const signInLink = Effect.gen(function* () {
+/** The page where people sign in, which can be one of the site, in the language of whoever gets the link. */
+export const signInLink = Effect.fnUntraced(function* ({ language }: Pick<AccountRow, "language">) {
   const { pages } = (yield* Call).release.definition;
-  return new URL(pages.signIn ?? signInPage, (yield* Site).address).href;
+  const page = new URL(pages.signIn ?? signInPage, (yield* Site).address);
+  return language === null ? page.href : (yield* inLanguage(page, language)).href;
 });
 
 const textOf = (text: string | undefined) => text?.trim() || undefined;
@@ -39,7 +41,7 @@ export const emailInvitation = Effect.fnUntraced(function* (
       site,
       from: textOf(from) ?? site,
       to,
-      link: yield* signInLink,
+      link: yield* signInLink({ language }),
       withCode: signInWith.includes("email"),
       instead: { subject: textOf(subject), opening: textOf(text) },
     },
