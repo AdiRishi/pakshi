@@ -1,5 +1,5 @@
 import { nothingToPreview } from "@repo/cloud-contract/preview";
-import { entrypoints, newPreviewName } from "@repo/cloud-edge/names";
+import { entrypoints, newPreviewName, scriptNames } from "@repo/cloud-edge/names";
 import {
   type BuildManifest,
   openPage,
@@ -38,6 +38,11 @@ const fileOf = (project: Project) => jsonObject(placeOf(project), Placed);
 /** `null` if the project has none. */
 export const findPreview = (project: Project) => fileOf(project).read;
 
+const scriptOf = (name: string) =>
+  Effect.map(Platform, ({ prefix, previews }) => ({
+    namespace: previews,
+    name: scriptNames.site(prefix, name),
+  }));
 /** Where people find a preview. */
 export const addressOf = (name: string) =>
   Effect.map(Platform, ({ sitesDomain }) => `https://${name}.${sitesDomain}`);
@@ -110,8 +115,7 @@ const place = Effect.fnUntraced(function* (project: Project, build: string, reco
   const name = before?.name ?? newPreviewName(project.name);
   // Before the script, because nobody would find one that isn't written down.
   if (!before) yield* fileOf(project).write({ name, build });
-  const { previews } = yield* Platform;
-  const script = { namespace: previews, name };
+  const script = yield* scriptOf(name);
   const { script: content, rules } = yield* siteScript(project, manifest, settings, label);
   const proof = yield* uploadFiles(project, script, manifest, null);
   yield* orCantStart(
@@ -172,8 +176,7 @@ export const removePreview = Effect.fnUntraced(function* (
   project: Project,
   { name }: Pick<typeof Placed.Type, "name">,
 ) {
-  const { previews } = yield* Platform;
-  yield* deleteScript({ namespace: previews, name });
+  yield* deleteScript(yield* scriptOf(name));
   yield* deleteObject(placeOf(project));
 });
 

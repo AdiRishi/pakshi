@@ -136,6 +136,7 @@ export const cloud = Effect.gen(function* () {
       ...(ofCustomers?.routes ?? []),
     ],
     env: {
+      INSTALLATION: prefix,
       SITES: sites,
       RUNTIMES: runtimes,
       SITE_CANDIDATES: siteCandidates,

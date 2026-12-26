@@ -1,3 +1,4 @@
+import { nameInScript } from "@repo/cloud-edge/names";
 import { Account, Cloudflare, listVectors } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -5,7 +6,7 @@ import * as SchemaTransformation from "effect/SchemaTransformation";
 
 import { listOnline, listDomains } from "./account/directory.ts";
 import { listHostnames } from "./account/hostnames.ts";
-import { listScripts } from "./account/scripts.ts";
+import { listScripts as listTagged } from "./account/scripts.ts";
 import { listFolderOwners } from "./builds/store.ts";
 import { listClaims } from "./claims.ts";
 import { readOwner, readSiteLabel, readSiteMark } from "./deploy/labels.ts";
@@ -95,6 +96,13 @@ function isAsWanted(wanted: Wanted, { live, known, goesAt }: Seen) {
       return live === null && goesAt === wanted.goesAt;
   }
 }
+
+/** The scripts of a namespace, each with the name of its project or its preview. */
+const listScripts = Effect.fnUntraced(function* (namespace: string) {
+  const { prefix } = yield* Platform;
+  const found = yield* listTagged(namespace);
+  return found.map(({ name, tags }) => ({ name: nameInScript(prefix, name), tags }));
+});
 
 /**
  * Compares Cloudflare with the records of the Cloud site, which can be older after a restore. It
