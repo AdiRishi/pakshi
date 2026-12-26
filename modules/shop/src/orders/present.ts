@@ -7,12 +7,14 @@ import { currentBuyer } from "../cart/owner.ts";
 import type { Order } from "../contract/index.ts";
 import { orderUrl } from "../order-page/url.ts";
 import { shopOfSite } from "../site.ts";
+import { dueAtDoor } from "./cash.ts";
 import { hasLeft, linesIn, type ParcelRow, parcelsOf } from "./parcels.ts";
 import {
   findOrders,
   costOf,
   itemsIn,
   linesOf,
+  orderById,
   presentAddress,
   type LineRow,
   type OrderRow,
@@ -28,15 +30,34 @@ export const presentOrder = Effect.fnUntraced(function* (
   lines: readonly LineRow[],
   parcels: readonly ParcelRow[],
 ) {
-  const { discount, delivery, total } = costOf(lines);
+  const { discount, delivery, fee, total } = costOf(lines);
+  const due = dueAtDoor(order, lines, parcels);
   return {
     id: order.id,
     number: String(order.number),
     url: (yield* orderUrl(order)).href,
     status: siteStatusOf(order),
     lines: itemsIn(lines).map(
-      ({ id, title, options, quantity, cancelled, sent, returned, note, value }) => ({
+      ({
         id,
+        product,
+        variant,
+        sku,
+        price,
+        title,
+        options,
+        quantity,
+        cancelled,
+        sent,
+        returned,
+        note,
+        value,
+      }) => ({
+        id,
+        productId: product ?? "",
+        variantId: variant ?? "",
+        sku,
+        price: wireMoney(price, order.currency),
         title,
         options,
         quantity,
@@ -54,7 +75,10 @@ export const presentOrder = Effect.fnUntraced(function* (
     delivery: wireMoney(delivery.price, order.currency),
     total: wireMoney(total, order.currency),
     address: presentAddress(order.address, order.name, readerOf(order.language, {}).locale),
-    buyer: { name: order.name ?? "", email: order.email ?? "" },
+    fee: fee && wireMoney(fee.price, order.currency),
+    payBy: order.pay_by,
+    due: due === null ? null : wireMoney(due, order.currency),
+    buyer: { name: order.name ?? "", email: order.email ?? "", phone: order.phone },
     accountId: order.account_id,
     parcels: parcels.filter(hasLeft).map((parcel) => ({
       number: parcel.number,
@@ -80,6 +104,12 @@ export const presenterFor = Effect.fnUntraced(function* (orders: readonly string
   const parcels = yield* parcelsOf(orders);
   return (order: OrderRow) =>
     presentOrder(order, lines.get(order.id) ?? [], parcels.get(order.id) ?? []);
+});
+
+export const oneOrder = Effect.fn("orders.one")(function* ({ id }: { readonly id: string }) {
+  const order = yield* orderById(id);
+  if (!order || order.status === "draft") return null;
+  return yield* (yield* presenterFor([id]))(order);
 });
 
 export const listMine = Effect.fn("shop.orders.mine")(function* () {

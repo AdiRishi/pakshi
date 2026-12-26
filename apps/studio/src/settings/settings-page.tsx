@@ -7,6 +7,8 @@ import { attentionQuery } from "../home/attention.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
+import { isFailing, receiversQuery } from "./apps/data.ts";
+import { words as appWords } from "./apps/words.ts";
 import { toneOfEmails } from "./connections-page.tsx";
 import { deliveriesQuery } from "./delivery/data.ts";
 import { usePriceText } from "./delivery/use-price-text.ts";
@@ -19,6 +21,8 @@ import { useRateText } from "./tax/rate-text.ts";
 import { words as taxWords } from "./tax/words.ts";
 import { rolesQuery, teamQuery } from "./team/data.ts";
 import { words as teamWords } from "./team/words.ts";
+import { waysQuery } from "./ways/data.ts";
+import { words as waysWords } from "./ways/words.ts";
 import { words } from "./words.ts";
 
 interface Line {
@@ -37,7 +41,9 @@ export function SettingsPage() {
     languages: useLanguages(has("languages")),
     invoices: useInvoices(has("invoices")),
     delivery: useDelivery(has("delivery")),
+    ways: useWays(has("ways")),
     tax: useTax(has("tax")),
+    apps: useApps(has("apps")),
     emails: team.emails,
     team: team.people,
     roles: useRoles(has("roles")),
@@ -123,6 +129,28 @@ function useInvoices(enabled: boolean): Line {
       <Mark tone="waiting">{nobodyIssues}</Mark>
     ) : undefined,
   };
+}
+
+function useApps(enabled: boolean): Line {
+  const text = useWords(appWords);
+  const few = useFew();
+  const { data } = useQuery({ ...receiversQuery, enabled });
+  const broken = data?.find(isFailing);
+  const missing = data?.find(({ hasAddress }) => !hasAddress);
+  return {
+    detail: data && few(data.map(({ name }) => name)),
+    end: broken ? (
+      <Mark tone="bad">{text.failing(broken.name)}</Mark>
+    ) : missing ? (
+      <Mark tone="waiting">{text.noAddressFor(missing.name)}</Mark>
+    ) : undefined,
+  };
+}
+
+function useWays(enabled: boolean): Line {
+  const text = useWords(waysWords);
+  const { data } = useQuery({ ...waysQuery, enabled });
+  return { detail: data && (data.cash.isOn ? text.cashIsOn : text.onlyOnline) };
 }
 
 function useDelivery(enabled: boolean): Line {

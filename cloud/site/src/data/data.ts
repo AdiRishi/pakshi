@@ -34,6 +34,7 @@ export async function openDoor(asked: Asked, purpose: DoorPurpose) {
     handOut(asked, async () =>
       foundIn(await openPlatform().openDoor(asked, purpose, asked.actor.accountId)),
     );
+  if (purpose === "backup") return noted(asked, { what: "data.exported" }, open);
   return purpose === "import" ? noted(asked, { what: "data.imported" }, open) : open();
 }
 

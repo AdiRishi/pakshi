@@ -46,12 +46,37 @@ async function phonePhoto(place: string) {
   return new File([jpeg.slice(0, 2), segment, jpeg.slice(2)], "IMG_1.jpg", { type: "image/jpeg" });
 }
 
+it.each([
+  ["public", "public, max-age=3600, stale-while-revalidate=604800"],
+  ["private", "private, no-cache"],
+] as const)(
+  "lets a browser revalidate a %s picture without downloading it again",
+  async (access, policy) => {
+    const asha = site.browser({ guest: "asha" });
+    const file = await asha.describe(await asha.save(png(), image), access);
+    assert(file);
+    const first = await asha.open(file.url);
+    expect(first.status).toBe(200);
+    expect(first.headers.get("Cache-Control")).toBe(policy);
+    const tag = first.headers.get("ETag");
+    assert(tag);
+    const checked = await asha.open(file.url, { "If-None-Match": tag });
+    expect(checked.status).toBe(304);
+    expect(checked.body).toBeNull();
+    expect(checked.headers.get("ETag")).toBe(tag);
+    expect(checked.headers.get("Cache-Control")).toBe(policy);
+  },
+);
+
 it("opens a private file for a day, and only in the browser that asked", async () => {
   const asha = site.browser({ guest: "asha" });
   const id = await asha.save(png(), image);
   const file = await asha.describe(id, "private");
   assert(file);
-  expect((await asha.open(file.url)).status).toBe(200);
+  const opened = await asha.open(file.url);
+  expect(opened.status).toBe(200);
+  const tag = opened.headers.get("ETag");
+  assert(tag);
   // She keeps her page open while she signs in.
   expect((await site.browser({ guest: "asha", session: "new" }).open(file.url)).status).toBe(200);
 
@@ -62,7 +87,7 @@ it("opens a private file for a day, and only in the browser that asked", async (
   vi.setSystemTime(new Date("2027-05-02T09:59:59Z"));
   expect((await asha.open(file.url)).status).toBe(200);
   vi.setSystemTime(new Date("2027-05-02T10:00:00Z"));
-  expect((await asha.open(file.url)).status).toBe(403);
+  expect((await asha.open(file.url, { "If-None-Match": tag })).status).toBe(403);
 });
 
 it("opens a private file for the member of staff who asked", async () => {
@@ -135,6 +160,9 @@ it("keeps a shared file until its last owner is gone, and an unused one for a da
   vi.setSystemTime(new Date("2027-05-03T10:00:00Z"));
   await site.cleanUp();
   expect((await visitor.open(file.url)).status).toBe(404);
+  expect(await env.FILES.head(`files/${shared}`)).not.toBeNull();
+  vi.setSystemTime(new Date("2027-05-11T10:00:00Z"));
+  await site.cleanUp();
   expect((await env.FILES.list()).objects).toEqual([]);
 });
 
@@ -151,6 +179,24 @@ it("takes the files of an erased record away at once, and leaves those of others
   expect((await visitor.open(file.url)).status).toBe(404);
   await site.cleanUp();
   expect((await env.FILES.list()).objects.map(({ key }) => key)).toEqual([`files/${shared}`]);
+});
+
+it("serves a public file without its bucket until staff delete it", async () => {
+  const visitor = site.browser({});
+  const id = await visitor.save(new File(["Open at dawn"], "hours.txt"), document);
+  await site.keep(id);
+  const file = await visitor.describe(id, "public");
+  assert(file);
+  const first = await visitor.open(file.url);
+  expect(new TextDecoder().decode(await first.bytes())).toBe("Open at dawn");
+  await env.FILES.delete(`files/${id}`);
+  const second = await visitor.open(file.url);
+  expect(new TextDecoder().decode(await second.bytes())).toBe("Open at dawn");
+  expect(second.headers.get("Cache-Control")).toBe(
+    "public, max-age=3600, stale-while-revalidate=604800",
+  );
+  await site.delete(id);
+  expect((await visitor.open(file.url)).status).toBe(404);
 });
 
 it("sends the part of a video that a player asks for", async () => {
@@ -227,6 +273,7 @@ it("puts another picture behind the same ID, and keeps the former one for a mont
   await site.keep(owl);
   const before = await visitor.describe(owl, "public");
   assert(before);
+  expect((await visitor.open(before.url)).status).toBe(200);
   const other = new File([await scaled(20, 10, "image/png")], "kite.png", { type: "image/png" });
   const kite = await visitor.save(other, image);
   await site.replace(owl, kite);
@@ -235,7 +282,8 @@ it("puts another picture behind the same ID, and keeps the former one for a mont
   expect(now).toMatchObject({ name: "kite.png", width: 20 });
   expect((await visitor.open(now?.url ?? "")).status).toBe(200);
   // An email of last week still has this address.
-  expect((await visitor.open(before.url)).status).toBe(200);
+  const moved = await visitor.open(before.url);
+  expect([moved.status, moved.headers.get("Location")]).toEqual([302, now?.url]);
   const { former } = await site.open(owl);
   await site.bringBack(owl, former[0]?.id ?? "");
   expect(await visitor.describe(owl, "public")).toEqual(before);

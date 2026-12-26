@@ -49,6 +49,11 @@ export const data = HttpApiGroup.make("data")
       }),
       error,
     }).annotate(NeedsRole, "lead"),
+    HttpApiEndpoint.post("openErasureDoor", "/backup/erasures", {
+      params,
+      success: Door,
+      error,
+    }).annotate(NeedsRole, "lead"),
     HttpApiEndpoint.post("openBackupDoor", "/backup/door", {
       params,
       success: Door,
@@ -74,7 +79,7 @@ export const data = HttpApiGroup.make("data")
       params,
       payload: Schema.Struct({
         build: BuildId,
-        backup: Schema.String,
+        backup: Schema.String.check(Schema.isUUID()),
         /** Where the source of the build was saved. */
         commit: Schema.optionalKey(Commit),
       }),

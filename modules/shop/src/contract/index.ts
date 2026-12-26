@@ -69,6 +69,8 @@ export const Order = Schema.Struct({
   /** `unpaid` while its money is on its way, or if staff wrote down money that never came. */
   status: Schema.Literals([
     "unpaid",
+    /** It can be sent, and the buyer pays at the door. */
+    "placed",
     "paid",
     "part_sent",
     "sent",
@@ -80,6 +82,10 @@ export const Order = Schema.Struct({
   lines: Schema.Array(
     Schema.Struct({
       id: Schema.String,
+      productId: Schema.String,
+      variantId: Schema.String,
+      sku: Text,
+      price: WireMoney,
       title: Schema.String,
       options: Options,
       quantity: Schema.Int,
@@ -95,11 +101,17 @@ export const Order = Schema.Struct({
   ),
   discount: Schema.NullOr(Discount),
   delivery: WireMoney,
+  /** For the way to pay, such as cash at the door. */
+  fee: Schema.NullOr(WireMoney),
   total: WireMoney,
   /** `null` if the buyer collects it. */
   address: Schema.NullOr(Address),
-  buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
+  buyer: Schema.Struct({ name: Schema.String, email: Schema.String, phone: Text }),
   accountId: Text,
+  /** `cash`: the buyer pays at the door. */
+  payBy: Schema.Literals(["online", "cash"]),
+  /** What they still have to pay there, or `null` if they pay online or the order is cancelled. */
+  due: Schema.NullOr(WireMoney),
   /** Those that have left, the first one first. */
   parcels: Schema.Array(Parcel),
   /** When the buyer placed it, also if the money came later. */
@@ -112,7 +124,8 @@ const { buyer: _, accountId: __, parcels: ___, ...ofOrder } = Order.fields;
 const OpenedOrder = Schema.Struct({
   ...ofOrder,
   /**
-   * What matters now, for the heading of the page. `not_arrived`: a parcel was refused, or is back or
+   * What matters now, for the heading of the page. `placed`: the buyer pays at the door, and nothing has
+   * left yet. `not_arrived`: a parcel was refused, or is back or
    * lost, and nothing else is on its way. `again`: that was so, and what was in it is sent once more.
    * `nothing`: all of the money went back, or nothing is left of the order.
    */
@@ -120,6 +133,7 @@ const OpenedOrder = Schema.Struct({
     "to_pay",
     "paying",
     "thanks",
+    "placed",
     "ready",
     "part_sent",
     "sent",
@@ -186,6 +200,7 @@ const Product = Schema.StructWithRest(
     variants: Schema.Array(
       Schema.Struct({
         id: Schema.String,
+        sku: Text,
         options: Options,
         price: WireMoney,
         was: Schema.NullOr(WireMoney),

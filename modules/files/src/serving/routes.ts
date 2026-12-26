@@ -54,30 +54,37 @@ export const fileRoutes = HttpRouter.use(
     const { usersOf } = yield* Files;
     const services = yield* Effect.context<Database | Modules>();
 
-    // Emails and pages that a browser kept can still have the address of what somebody replaced.
-    const find = (id: string) =>
-      readStored(sql`SELECT f.id, ${sql.literal(columnsOf("f"))} FROM files f
-          WHERE f.id = ${id} OR f.public_id = ${id}
-        UNION ALL SELECT f.file_id, ${sql.literal(columnsOf("f"))} FROM files_former f
-          WHERE f.public_id = ${id}`);
-
-    /** Leads to what stands in the place of a file whose own time is over. */
+    /** Emails and open pages can still have the address of what somebody replaced. */
     const leadOn = Effect.fnUntraced(function* (id: string, query: string | undefined) {
       const [next] = yield* readNext(sql`SELECT f.public_id, f.name
         FROM files_moved m JOIN files f ON f.id = m.file_id WHERE m.public_id = ${id}`);
       if (!next) return say(404, "There is no such file.");
       const address = addresses.makePublic(next);
-      return HttpServerResponse.redirect(query === undefined ? address : `${address}?${query}`, {
-        status: 302,
-        // Somebody can replace it again, so a browser has to ask each time.
-        headers: { "Cache-Control": "no-cache" },
-      });
+      const width = new URLSearchParams(query).get("width");
+      return HttpServerResponse.redirect(
+        width === null ? address : `${address}?${new URLSearchParams({ width }).toString()}`,
+        {
+          status: 302,
+          // Somebody can replace it again, so a browser has to ask each time.
+          headers: { "Cache-Control": "no-cache" },
+        },
+      );
+    });
+
+    const hasProof = Effect.fnUntraced(function* (id: string) {
+      const proof = yield* Effect.option(HttpServerRequest.schemaSearchParams(Proof));
+      return Option.isSome(proof) && (yield* addresses.allows(id, proof.value, yield* Call));
+    });
+
+    const formerForStaff = Effect.fnUntraced(function* (id: string) {
+      if (!(yield* Call).staff || !(yield* hasProof(id))) return;
+      const [former] = yield* readStored(sql`SELECT f.file_id AS id, ${sql.literal(columnsOf("f"))}
+        FROM files_former f WHERE f.public_id = ${id}`);
+      return former;
     });
 
     const mayOpen = Effect.fnUntraced(function* (id: string) {
-      const proof = yield* Effect.option(HttpServerRequest.schemaSearchParams(Proof));
-      if (Option.isSome(proof) && (yield* addresses.allows(id, proof.value, yield* Call)))
-        return true;
+      if (yield* hasProof(id)) return true;
       if (!(yield* Call).visitor?.session) return false;
       const owners = (yield* usersOf([id])).map(({ owner }) => owner);
       const answers = yield* Effect.provideContext(tell(files, "opens", { owners }), services);
@@ -87,10 +94,13 @@ export const fileRoutes = HttpRouter.use(
     const serve = Effect.gen(function* () {
       const { headers, url } = yield* HttpServerRequest.HttpServerRequest;
       const { id = "" } = yield* HttpRouter.params;
-      const [file] = yield* find(id);
+      const [current] =
+        yield* readStored(sql`SELECT f.id, ${sql.literal(columnsOf("f"))} FROM files f
+        WHERE f.id = ${id} OR f.public_id = ${id}`);
+      const file = current ?? (yield* formerForStaff(id));
       if (!file) return yield* leadOn(id, url.split("?")[1]);
-      const isPublic = file.public_id === id;
-      if (!isPublic && !(yield* mayOpen(file.id))) {
+      const isPublic = current?.public_id === id;
+      if (current && !isPublic && !(yield* mayOpen(id))) {
         const signIn = yield* signInFor(url, headers);
         if (signIn !== null) return goTo(signIn);
         return say(

@@ -16,8 +16,7 @@ export const migrations: Migrations = [
       focus_x REAL NOT NULL DEFAULT 0.5, focus_y REAL NOT NULL DEFAULT 0.5,
       uploaded_at INTEGER NOT NULL, sent TEXT) STRICT`,
     `CREATE INDEX files_library ON files (added_at, id) WHERE in_library`,
-    /* What a file was before somebody replaced it. Its public address still opens it for a while, and
-       from then on leads to what stands in its place, by "files_moved". */
+    /* Staff can restore a former file. Its public address leads to its replacement via files_moved. */
     `CREATE TABLE files_former (
       object TEXT PRIMARY KEY, file_id TEXT NOT NULL REFERENCES files (id),
       public_id TEXT NOT NULL UNIQUE, name TEXT NOT NULL, type TEXT NOT NULL, bytes INTEGER NOT NULL,
@@ -49,5 +48,10 @@ export const migrations: Migrations = [
     `CREATE TABLE files_upload_parts (
       upload_id TEXT NOT NULL, number INTEGER NOT NULL, etag TEXT NOT NULL,
       PRIMARY KEY (upload_id, number)) STRICT, WITHOUT ROWID`,
+  ],
+  [
+    "ALTER TABLE files_deleted ADD COLUMN remove_at INTEGER NOT NULL DEFAULT 0",
+    "CREATE INDEX files_due ON files_deleted(remove_at)",
+    "CREATE TABLE files_erased (id TEXT PRIMARY KEY) STRICT, WITHOUT ROWID",
   ],
 ];

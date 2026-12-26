@@ -15,6 +15,8 @@ import { wordsOf } from "@repo/search";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
+import type { SqlClient } from "effect/sql/SqlClient";
+import type { Statement } from "effect/sql/Statement";
 
 import { refuseWithoutPrice } from "../prices/set.ts";
 import { again, changed } from "../refusals.ts";
@@ -57,14 +59,24 @@ export const followCatalogue = Effect.fnUntraced(function* ({
     yield* yield* (yield* Jobs).save(termsJob, {}, { key: "changes" });
 });
 
+/** A new number keeps the change on the list if the previous one is being indexed. */
+const listChanges = (
+  sql: SqlClient,
+  products: Statement<object>,
+) => sql`INSERT INTO shop_changed (product)
+  SELECT * FROM (${products}) WHERE true
+  ON CONFLICT(product) DO UPDATE SET number=excluded.number`;
+
 /** Puts the products that these categories have, had or name on the list. */
 const followCategories = Effect.fnUntraced(function* (categories: readonly string[]) {
   const { sql } = yield* Database;
   const { named, findMore } = yield* namedByCategories(categories);
   if (findMore) return yield* listAll;
-  yield* sql`INSERT OR REPLACE INTO shop_changed (product)
-    ${yield* productsIn(categories)}
-    UNION SELECT value FROM json_each(${JSON.stringify(named)})`;
+  yield* listChanges(
+    sql,
+    sql`${yield* productsIn(categories)}
+    UNION SELECT value FROM json_each(${JSON.stringify(named)})`,
+  );
 });
 
 /** The products that some categories have now. */
@@ -81,7 +93,7 @@ export const refreshNew = Effect.gen(function* () {
   const categories = yield* categoriesOfNew;
   if (!categories.length) return;
   const { sql } = yield* Database;
-  yield* sql`INSERT OR REPLACE INTO shop_changed (product) ${yield* productsIn(categories)}`;
+  yield* listChanges(sql, yield* productsIn(categories));
   yield* yield* (yield* Jobs).save(termsJob, {}, { key: "changes" });
 });
 
@@ -113,8 +125,7 @@ const followProducts = Effect.fnUntraced(function* (products: readonly string[])
       grams = n.value -> 'values' ->> 'grams', hs_code = n.value -> 'values' ->> 'hsCode',
       tax_class = n.value -> 'values' ->> 'taxClass'
     FROM json_each(${listed}) n WHERE v.id = n.value ->> 'item'`;
-  yield* sql`INSERT OR REPLACE INTO shop_changed (product)
-    SELECT value FROM json_each(${JSON.stringify(products)})`;
+  yield* listChanges(sql, sql`SELECT value FROM json_each(${JSON.stringify(products)})`);
 });
 
 const Found = Schema.Struct({
@@ -201,8 +212,7 @@ const listAll = Effect.gen(function* () {
   const { sql } = yield* Database;
   const products = yield* ask(published, "ids", { collection: productsCollection });
   for (const some of Arr.chunksOf(products, listedAtOnce))
-    yield* sql`INSERT OR REPLACE INTO shop_changed (product)
-      SELECT value FROM json_each(${JSON.stringify(some)})`;
+    yield* listChanges(sql, sql`SELECT value FROM json_each(${JSON.stringify(some)})`);
 });
 
 /** Puts every product on the list if a release finds them by other texts, or by none. */

@@ -11,6 +11,7 @@ import { type Draft, emptyDraft } from "../publishing/draft.ts";
 import { finished } from "../publishing/finished.ts";
 import { valuesIn } from "../publishing/values-in.ts";
 import { findOwners } from "../publishing/who-has-it.ts";
+import { queriesAtOnce } from "../queries.ts";
 import { findMissing } from "../reading/missing.ts";
 import { findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
@@ -33,8 +34,6 @@ const problemsOf = ({ message, problems = [] }: Refusal) =>
     : [alone(message)];
 
 const nothingFound: Checked = { problems: [], remarks: [], missing: [] };
-
-const queriesAtOnce = 6;
 
 interface Looked {
   readonly references: readonly Reference[];

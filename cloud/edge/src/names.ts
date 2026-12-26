@@ -8,6 +8,7 @@ export const entrypoints = {
   previewToRuntime: "PreviewToRuntime",
   /** The site's `WORKFLOWS`. */
   workflows: "Workflows",
+  backups: "Backups",
   /** The Runtime's `SITE`. */
   toSite: "ToSite",
   /** The Runtime's `CANDIDATE`, a site that no visitor gets yet. */
@@ -53,6 +54,8 @@ export const directory = {
   gone: (name: string) => `gone:${name}`,
   /** For visitors. The value is the name of the project. */
   domain: (hostname: string) => `domain:${hostname}`,
+  /** `Limits` of `cloud/contract` as JSON, once an administrator has changed one. */
+  limits: "limits",
 };
 
 /** What `runWorkflow` answers in place of a site that isn't online. */

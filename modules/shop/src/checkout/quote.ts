@@ -1,3 +1,5 @@
+import { shares } from "@repo/invoices/rules";
+import { checkKeys } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
 import { buyable, codeOf, readCart, type CartNow } from "../cart/read.ts";
@@ -7,6 +9,13 @@ import { totalsOf } from "../rules/totals.ts";
 import type { Destination } from "../rules/zones.ts";
 import { shopOfSite } from "../site.ts";
 import { taxFactsOf, taxNow } from "../tax/at-checkout.ts";
+import { cashSettings, withCash } from "./cash.ts";
+
+const hasKeys = (currency: string) =>
+  checkKeys(currency).pipe(
+    Effect.as(true),
+    Effect.catchTag("Refusal", () => Effect.succeed(false)),
+  );
 
 /** What isn't as the buyer left it in the cart. */
 export type Difference =
@@ -27,7 +36,6 @@ const differencesIn = ({ lines }: CartNow) =>
     ];
   });
 
-/**
 /**
  * Everything that can be bought of a cart, what it costs now with its tax, and how it can be delivered. Of
  * the place, the state and the postcode can still be empty. A way isn't offered if the shop collects tax
@@ -55,12 +63,33 @@ export const quoteFor = Effect.fnUntraced(function* (
   }));
   const tax = yield* taxNow;
   const { ways, ...found } = yield* waysTo(to, { things, worth }, language);
+  const settings = yield* cashSettings(currency);
+  const extra = (value: number) => ({
+    isGoods: false,
+    kind: null,
+    quantity: 1,
+    amount: value,
+    value,
+  });
   const deliveries = ways.flatMap((way) => {
-    const { price } = way;
-    const itself = { isGoods: false, kind: null, quantity: 1, amount: price, value: price };
-    /** One for each line of the order, with the delivery as the last. */
-    const taxes = tax.of([...goods, itself], way.collects ? null : to);
-    return taxes ? [{ ...way, taxes }] : [];
+    const destination = way.collects ? null : to;
+    const delivery = extra(way.price);
+    const taxes = tax.of([...goods, delivery], destination);
+    if (!taxes) return [];
+    const cash = withCash(settings, worth, way);
+    if (!cash) return [{ ...way, taxes, cash: null }];
+    // Whole-unit rounding discounts the goods before tax. The fee follows the delivery rate.
+    const off = shares(cash.odd, lines);
+    const rounded = goods.map((line, i) => ({ ...line, value: line.value - (off[i] ?? 0) }));
+    const fee = cash.fee ? [extra(cash.fee)] : [];
+    const atDoor = tax.of([...rounded, delivery, ...fee], destination);
+    return [
+      {
+        ...way,
+        taxes,
+        cash: atDoor && { ...cash, lines: rounded.map(({ value }) => value), taxes: atDoor },
+      },
+    ];
   });
   return {
     currency,
@@ -71,6 +100,7 @@ export const quoteFor = Effect.fnUntraced(function* (
     subtotal,
     discount,
     lines,
+    online: yield* hasKeys(currency),
     deliveries,
     ...found,
     issuer: tax.issuer,
@@ -88,12 +118,21 @@ export const deliveryOf = ({ deliveries }: Quote, chosen: string) =>
   deliveries.find(({ collects }) => !collects) ??
   deliveries[0];
 
-export const totalWith = ({ subtotal, discount }: Quote, { price }: Quote["deliveries"][number]) =>
-  subtotal - discount + price;
+type Way = Quote["deliveries"][number];
+
+/** How the buyer pays: as they said if they can, and else in the way that there is. */
+export const payByOf = ({ online }: Quote, { cash }: Way, chosen: string) =>
+  cash && (chosen === "cash" || !online) ? "cash" : "online";
+
+export const totalWith = (
+  { subtotal, discount }: Quote,
+  { price, cash }: Way,
+  payBy: "online" | "cash",
+) => (payBy === "cash" && cash ? cash.total : subtotal - discount + price);
 
 /** Two quotes with the same text are the same for the buyer. */
 export const textOf = ({ things, lines, deliveries }: Quote) =>
   JSON.stringify([
     things.map(({ variant, quantity, note }, index) => [variant, note, quantity, lines[index]]),
-    deliveries.map(({ id, price }) => [id, price]),
+    deliveries.map(({ id, price, cash }) => [id, price, cash?.total]),
   ]);

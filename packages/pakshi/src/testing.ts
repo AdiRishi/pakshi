@@ -1,5 +1,5 @@
 import type { SiteCaller } from "@repo/definition/hosting";
-import { visitorCookieName } from "@repo/definition/wire";
+import { type Json, visitorCookieName } from "@repo/definition/wire";
 import { connectToRuntime } from "@repo/local/runtime-client";
 import type {
   Fields,
@@ -22,6 +22,7 @@ import { decode } from "./data/decode.ts";
 import { encodeFields } from "./data/encode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { accountsSystem, encodeAccount, signInPath, type Account } from "./features/accounts.ts";
+import type { Unsent } from "./handlers/outgoing.ts";
 import { sign } from "./handlers/signatures.ts";
 import { addressOfWebhook } from "./handlers/webhooks.ts";
 import type { Duration } from "./handlers/workflows.ts";
@@ -33,8 +34,8 @@ import { cookiesOf } from "./testing/cookies.ts";
 import type { Differs } from "./testing/differs.ts";
 import { millisecondsOf } from "./testing/duration.ts";
 import { fillInForm } from "./testing/form-inputs.ts";
-import { formatTexts } from "./testing/formatted-text.ts";
-import { type PutOnline, shopAsStaff, type TestShop } from "./testing/shop.ts";
+import { publishing } from "./testing/publishing.ts";
+import { shopAsStaff, type TestShop } from "./testing/shop.ts";
 import { WorkflowRuns } from "./testing/workflow-runs.ts";
 import { moveClock, now, startOf } from "./time.ts";
 import { createSiteWorker, type SiteBindings } from "./worker.ts";
@@ -138,6 +139,8 @@ export interface TestSite<S extends AnySite> {
   tile(name: string): Promise<number | Money>;
   /** Everything the site sent, oldest first. */
   emails(): Promise<readonly { to: string; subject: string; text: string }[]>;
+  /** What the services in `webhooks` of the definition got, oldest first. */
+  sentTo(webhook: keyof DefinitionOf<S>["webhooks"] & string): readonly Json[];
   /** What staff do with the shop. */
   readonly shop: DefinitionOf<S> extends { readonly shop: object }
     ? TestShop<DefinitionOf<S>>
@@ -241,6 +244,8 @@ export async function startTestSite<S extends AnySite>(
     // SAFETY: `TestOptions` only takes texts, under the names of the site's secrets.
     ...Object.entries(given as { readonly [name: string]: string }),
   ]);
+  const sent: Unsent[] = [];
+  registry.tellUnsent = (one) => void sent.push(one);
   const runs = new WorkflowRuns(stage.bindings.WORKFLOWS);
   const hasWorkflows = definition.handlers.workflows.length > 0;
   const bindings = { ...stage.bindings, ...Object.fromEntries(secrets), WORKFLOWS: runs.binding };
@@ -336,41 +341,14 @@ export async function startTestSite<S extends AnySite>(
   await staff.call("staff.me", {});
   const [firstLanguage] = definition.languages;
 
-  /** Saves and publishes as staff do. The revision is the one that is there now. */
-  const putOnline: PutOnline = async (entry, values, language, revision) => {
-    const { fields } = collectionOf(scope, entry.collection);
-    const files: File[] = [];
-    const place = { name: entry.collection, files };
-    const encoded = encodeFields(fields, formatTexts(fields, values), place);
-    const draft = { ...entry, language, values: encoded, seo: null, revision };
-    const saved = await staff.call("content.save_draft", draft, { files });
-    await staff.call("content.publish", {
-      ...entry,
-      languages: [language],
-      revision: saved.revision,
-    });
-    await settle();
-  };
-
-  async function publish(
-    collection: string,
-    values: ValueObject,
-    { language = firstLanguage, id: given }: { language?: string; id?: string } = {},
-  ) {
-    const { made } = collectionOf(scope, collection);
-    const existing = made === "single" ? collection : given;
-    const id = existing ?? crypto.randomUUID();
-    const entry = { collection, id };
-    const known = existing === undefined ? null : await staff.call("content.open", entry);
-    await putOnline(entry, values, language, known?.state?.revision ?? null);
-    return { id };
-  }
+  const studio = { staff, settle };
+  const content = publishing(scope, studio);
 
   return {
     // SAFETY: The type offers it only if the definition has a shop.
-    shop: shopAsStaff({ definition, putOnline, staff, settle }) as never,
+    shop: shopAsStaff(definition, studio, content) as never,
     // SAFETY: Its two forms in `TestSite` say which values fit a collection, and the Runtime checks them.
-    publish: publish as TestSite<S>["publish"],
+    publish: content.publish as TestSite<S>["publish"],
     async approve(collection, id) {
       await staff.call("records.approve", { collection, id });
       await settle();
@@ -486,6 +464,7 @@ export async function startTestSite<S extends AnySite>(
       };
     },
     emails: runtime.emails,
+    sentTo: (webhook) => sent.flatMap(({ to, body }) => (to === webhook ? [body] : [])),
     async pay(url, outcome = "paid") {
       await bank;
       const answer = await runtime.pay(new URL(url, address).href, outcome);

@@ -18,6 +18,11 @@ export const rowsOf = <Row>(row: Schema.Codec<Row, unknown>) => {
   return (statement: Statement<object>) => Effect.flatMap(statement, check);
 };
 
+/** Selected columns that go straight into a personal copy, without binary data or nested JSON. */
+export const readCopyRows = rowsOf(
+  Schema.Record(Schema.String, Schema.NullOr(Schema.Union([Schema.String, Schema.Finite]))),
+);
+
 /** Whether a column has one of these values. It is one bound value, however many there are. */
 export const isOneOf = (sql: SqlClient, column: string, values: readonly string[]) =>
   sql`${sql(column)} IN (SELECT value FROM json_each(${JSON.stringify(values)}))`;

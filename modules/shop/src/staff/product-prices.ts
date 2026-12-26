@@ -1,3 +1,5 @@
+import { savePublication } from "@repo/data";
+import { productsCollection } from "@repo/definition";
 import { nameOfThing } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import {
@@ -18,7 +20,6 @@ import { settingPrices } from "../prices/set.ts";
 import { shopOfSite } from "../site.ts";
 import { countStock } from "../stock/correct.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { saveOnce } from "./refuse.ts";
 
 const readRows = rowsOf(
   Schema.Struct({
@@ -53,9 +54,12 @@ export const setPrices = Effect.fnUntraced(function* ({
   changes,
   stock,
 }: StaffInput<"shop.set_prices">) {
-  if (stock) yield* checkPerson("stock.edit");
-  yield* saveOnce(yield* settingPrices(changes));
-  if (stock) yield* countStock(stock);
+  if (stock) {
+    yield* checkPerson("stock.edit");
+    yield* countStock(stock);
+  }
+  const ids = [...new Set(changes.map(({ product }) => product))];
+  yield* savePublication(productsCollection, ids, yield* settingPrices(changes));
   return null;
 }, transaction);
 

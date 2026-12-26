@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { SiteDefinition } from "@repo/definition";
 import type { AboutRuntime } from "@repo/definition/deployment-api";
-import { restoredTable, rewindingTable } from "@repo/definition/hosting";
+import { restoredTable, rewindingTable, quoted } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -12,7 +12,6 @@ import { report } from "../progress.ts";
 import type { Moment } from "../site/asking/runtime-client.ts";
 import { type KnownError, NotTakenBack } from "./errors.ts";
 import { type AskDatabase, readAs } from "./progress.ts";
-import { quoted } from "./tables.ts";
 
 const readReleases = readAs(
   Schema.Tuple([

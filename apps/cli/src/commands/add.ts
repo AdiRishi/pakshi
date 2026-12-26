@@ -1,3 +1,4 @@
+import { hasSiteFile, isJoined } from "@repo/local";
 import * as Effect from "effect/Effect";
 
 import { readBlocks } from "../blocks/compare.ts";
@@ -5,14 +6,21 @@ import { saveCopied } from "../blocks/copied.ts";
 import { copyFiles, missingFiles } from "../blocks/copy.ts";
 import { UnknownBlock } from "../blocks/errors.ts";
 import { findStylesheet, importStyles } from "../blocks/stylesheet.ts";
+import { inApp } from "../existing-app.ts";
 import type { Answer } from "../output.ts";
 import { readManifest } from "../project.ts";
+import { join } from "./join.ts";
 
 export const add = Effect.fnUntraced(function* ({
   blocks: names,
 }: {
   readonly blocks: readonly string[];
 }) {
+  if (
+    !names.length &&
+    !(yield* inApp(async (root) => hasSiteFile(root) && !(await isJoined(root))))
+  )
+    return yield* join;
   const manifest = yield* readManifest;
   const { copied, shipped } = yield* readBlocks;
   const { blocks } = shipped;

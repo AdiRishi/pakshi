@@ -119,6 +119,7 @@ const rulesFor = Effect.fnUntraced(function* (collection: Moderated, now: number
       ...Object.fromEntries(columns.map((column) => [column, latest[column] ?? null])),
       ...Object.fromEntries(known.columns),
       more: JSON.stringify(more),
+      folded: known.folded,
     };
     if (approved && Object.entries(row).every(([column, value]) => approved[column] === value))
       return row;
@@ -161,7 +162,7 @@ const rulesFor = Effect.fnUntraced(function* (collection: Moderated, now: number
       const words = wordsOf(latest);
       if (mark?.words === words) return;
       const since = mark?.state === "waiting" ? (mark.since ?? now) : now;
-      yield* sql`INSERT OR REPLACE INTO pakshi_moderated ${sql.insert({
+      yield* sql`INSERT INTO pakshi_moderated ${sql.insert({
         collection: name,
         id,
         state: "waiting",
@@ -170,7 +171,8 @@ const rulesFor = Effect.fnUntraced(function* (collection: Moderated, now: number
         version: crypto.randomUUID(),
         words,
         note: null,
-      })}`;
+      })} ON CONFLICT(collection,id) DO UPDATE SET state=excluded.state,since=excluded.since,
+        changed_at=excluded.changed_at,version=excluded.version,words=excluded.words,note=NULL`;
     }),
     /** Notes what it says by now, without letting it wait again. It is news to staff if they saw less. */
     readAgain: Effect.fnUntraced(function* ({ id, latest, mark }: Both, isNews: boolean) {

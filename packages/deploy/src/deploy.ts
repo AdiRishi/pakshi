@@ -1,4 +1,4 @@
-import { workflowClass } from "@repo/definition/hosting";
+import { backupClass, workflowClass } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 
 import type { AssetWithBytes } from "./build/files.ts";
@@ -199,6 +199,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* <E, R>(
     yield* report("Uploading Pakshi's Runtime");
     runtime = yield* uploadRuntime(plan, workers, storage, open, status);
   }
+  if (!found.backups) yield* createWorkflow(found.names.backups, found.names.runtime, backupClass);
   yield* report("Preparing the database");
   const next = open(code.version);
   yield* fill(next);
@@ -229,6 +230,7 @@ export const deploySite = Effect.fn("deploySite")(function* <E = never, R = neve
   const address = readText(runtime.live, addressBinding) ?? site.url;
 
   if (unchanged) {
+    if (!found.backups) yield* createWorkflow(names.backups, names.runtime, backupClass);
     yield* connectWorkflows(plan);
     if (unchanged.activate)
       yield* (yield* openRuntime(runtime, names.bucket))().activate(unchanged.release);

@@ -21,7 +21,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { addToCart, applyCode, getCart, setQuantity } from "./cart/change.ts";
-import { forgetCart, moveCart, readdressOrders, whatTheyOrdered } from "./cart/for-accounts.ts";
+import { moveCart, readdressOrders, whatTheyOrdered } from "./cart/for-accounts.ts";
 import { listCategories } from "./catalogue/categories.ts";
 import { getProduct, listProducts } from "./catalogue/find.ts";
 import { fittingProducts } from "./catalogue/fitting.ts";
@@ -31,11 +31,12 @@ import { checkoutRoutes } from "./checkout/routes.ts";
 import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
 import { ShopStaffCalls } from "./contract/staff.ts";
+import { copyOrders } from "./customers/copy.ts";
 import { buyers, eraseOrders } from "./customers/orders-of.ts";
 import { getOrder } from "./order-page/open.ts";
 import { orderRoutes } from "./order-page/page.ts";
 import { closeUnpaidJob, closeUnpaidOrder } from "./orders/close-unpaid.ts";
-import { orderLink, orderReady, orderSent, orderUnpaid } from "./orders/emails.ts";
+import { orderLink, orderPlaced, orderReady, orderSent, orderUnpaid } from "./orders/emails.ts";
 import { describeOnReceipt, endsUnpaid, followMoney } from "./orders/paying.ts";
 import { listMine } from "./orders/present.ts";
 import { tellBuyer, tellBuyerJob } from "./orders/tell-buyer.ts";
@@ -48,6 +49,7 @@ import { sales } from "./parts/sales.ts";
 import type { Services } from "./parts/services.ts";
 import { stock } from "./parts/stock.ts";
 import { taxes } from "./parts/taxes.ts";
+import { ways } from "./parts/ways.ts";
 import { withoutPrices } from "./prices/remarks.ts";
 import { importPrices } from "./prices/set.ts";
 import { findAttention, findWaiting } from "./staff/attention.ts";
@@ -70,7 +72,8 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email |
   staff: ShopStaffCalls,
   ...orders,
   operations: [
-    ...(orders.operations ?? []),
+    ...orders.operations,
+    ...ways.operations,
     ...(stock.operations ?? []),
     ...(taxes.operations ?? []),
   ],
@@ -81,6 +84,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email |
     ...stock.things,
     ...codes.things,
     ...deliveries.things,
+    ...ways.things,
     ...taxes.things,
   },
   jobs: ShopJobs,
@@ -88,7 +92,8 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email |
   answers: [
     answerTo(accounts, "moved", moveCart),
     answerTo(accounts, "readdressed", readdressOrders),
-    answerTo(accounts, "erased", (who) => Effect.andThen(eraseOrders(who), forgetCart(who))),
+    answerTo(accounts, "erased", eraseOrders),
+    answerTo(accounts, "copied", copyOrders),
     answerTo(accounts, "sets", () => buyers),
     answerTo(accounts, "opens", whatTheyOrdered),
     answerTo(published, "changed", followCatalogue),
@@ -105,7 +110,7 @@ export const shopModule: Module<PaymentsServices | Collections | Files | Email |
   finds: findOrders,
   waits: findWaiting,
   attention: findAttention,
-  emails: [orderSent, orderReady, orderUnpaid, orderLink, lowStockEmail],
+  emails: [orderPlaced, orderSent, orderReady, orderUnpaid, orderLink, lowStockEmail],
   prepare: ({ shop }) => {
     const unknown = shop?.deliverTo.filter((country) => !countries.includes(country)) ?? [];
     return unknown.length

@@ -13,6 +13,7 @@ import { searchClient } from "./features/search.ts";
 import { shopClient } from "./features/shop.ts";
 import { handlersClient } from "./handlers/client.ts";
 import type { DescribeEvent } from "./handlers/emit.ts";
+import { webhooksClient } from "./handlers/outgoing.ts";
 import type { HandlerRegistry } from "./handlers/registry.ts";
 import { languageHere, type Scope } from "./scope.ts";
 import { at, now, today } from "./time.ts";
@@ -46,6 +47,7 @@ export function clientOf(
       return refuseToRun("businessSends");
     },
     system: define(system, {
+      webhooks: webhooksClient(business),
       get email() {
         return definition.email ? email : refuseToRun("email");
       },

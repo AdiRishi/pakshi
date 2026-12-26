@@ -127,6 +127,7 @@ const Studio = Schema.Struct({
       media: optional(Name),
       menus: optional(Name),
       oldAddresses: optional(Name),
+      visits: optional(Name),
     } satisfies { readonly [P in StudioPage]: Schema.Top }),
   ),
   /** Without it, Studio puts everything into an order of its own. */
@@ -319,6 +320,8 @@ export const SiteDefinitionSchema = Schema.Struct({
   events: optional(
     Schema.Record(Name, Schema.Struct({ extension: optional(Name), fields: FieldsSchema })),
   ),
+  /** The services that hear about these events, each by a name. Staff say where one is. */
+  webhooks: optional(Schema.Record(Name, Schema.Struct({ events: Schema.Array(Name) }))),
   /** The modules by other authors, under the names that the site gave them. */
   modules: optional(
     Schema.Record(

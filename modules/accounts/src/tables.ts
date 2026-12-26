@@ -1,3 +1,4 @@
+import { textIndex } from "@repo/fields";
 import type { Migrations } from "@repo/module/runtime";
 
 export const migrations: Migrations = [
@@ -94,4 +95,10 @@ export const migrations: Migrations = [
       PRIMARY KEY (group_id, account_id)) STRICT, WITHOUT ROWID`,
     `CREATE INDEX accounts_in_groups_of ON accounts_in_groups (account_id)`,
   ],
+  [
+    "ALTER TABLE accounts ADD COLUMN folded TEXT NOT NULL DEFAULT '{}'",
+    "CREATE INDEX accounts_to_index ON accounts (id) WHERE folded = '{}'",
+    ...textIndex("accounts"),
+  ],
+  ["CREATE TABLE accounts_erased (id TEXT PRIMARY KEY) STRICT, WITHOUT ROWID"],
 ];

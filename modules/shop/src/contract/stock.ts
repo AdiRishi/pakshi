@@ -66,7 +66,7 @@ export const stockBatch = (limit: number) => ({
   ).check(Schema.isMinLength(1), Schema.isMaxLength(limit)),
 });
 
-const editing = { staff: { can: "stock.edit" } } as const;
+const editing = { business: true, staff: { can: "stock.edit" } } as const;
 const ofStock = { thing: "stock" } as const;
 
 /**

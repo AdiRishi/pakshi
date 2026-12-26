@@ -50,6 +50,7 @@ it("finds a talk at the second that answers a question, without showing private 
     passage: { text: null, field: "transcript", at: 70.5 },
   });
   expect(first?.entry).not.toHaveProperty("transcript");
+  expect(await site.find("forgive", { visitor: true })).toEqual([]);
   expect(await site.find("Which laptop should I buy?")).toEqual([]);
 });
 
@@ -94,7 +95,7 @@ it("looks in the language of the visitor, also for words without spaces or accen
   const site = await openSite(
     siteOf(
       { pages: { body } },
-      { languages: ["fr", "hi", "ja", "th"], search: { pages: ["body"] } },
+      { languages: ["fr", "hi", "ja", "th", "ar", "tr"], search: { pages: ["body"] } },
     ),
     wordsOnly,
   );
@@ -104,6 +105,8 @@ it("looks in the language of the visitor, also for words without spaces or accen
     { language: "fr" },
   );
   await site.publish("pages", { body: "कुएँ का पानी साफ़ है।" }, { id, language: "hi" });
+  await site.publish("pages", { body: "عَلَم" }, { id, language: "ar" });
+  await site.publish("pages", { body: "İstanbul Işık" }, { id, language: "tr" });
   const library = "東京都の図書館に行きます。本を借ります。";
   await site.publish("pages", { body: library }, { id, language: "ja" });
   await site.publish("pages", { body: "Ma sœur aime la Straße." }, { language: "fr" });
@@ -111,6 +114,10 @@ it("looks in the language of the visitor, also for words without spaces or accen
   await site.settle();
   const passage = async (words: string, language: string) =>
     (await site.find(words, { languages: [language] }))[0]?.passage.text;
+  expect(await passage("عَلَم", "ar")).toBe("عَلَم");
+  expect(await passage("عِلْم", "ar")).toBeUndefined();
+  expect(await passage("पनी", "hi")).toBeUndefined();
+  expect(await passage("istanbul isik", "tr")).toBe("İstanbul Işık");
   expect(await passage("ete fraiche", "fr")).toBe("L’été, l’eau reste fraîche.");
   expect(await passage("साफ पानी", "hi")).toBe("कुएँ का पानी साफ़ है।");
   expect(await passage("図書館", "ja")).toBe(library);

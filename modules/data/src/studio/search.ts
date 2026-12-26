@@ -1,5 +1,5 @@
-import type { FieldDefinition, Where } from "@repo/definition";
-import { holdsMoney, keyOf, partsOfAddress } from "@repo/fields";
+import { foldText, type FieldDefinition, type Where } from "@repo/definition";
+import { holdsMoney, isSearchText, searchableIn, partsOfAddress } from "@repo/fields";
 import {
   Call,
   Database,
@@ -11,7 +11,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { filterOf, valueOf } from "../conditions/sql.ts";
+import { candidates, defaultMatches, filterOf, valueOf } from "../conditions/sql.ts";
 import { readWhere } from "../conditions/tests.ts";
 import type { ListAsked } from "../reading/page.ts";
 import type { Condition } from "../reading/scope.ts";
@@ -26,20 +26,15 @@ import { askOthers, isOfOthers } from "./of-others.ts";
 const atOnce = 30;
 const mostWords = 8;
 
-const isShort = ({ kind }: FieldDefinition) =>
-  kind === "text" || kind === "slug" || kind === "select";
-
 /**
  * Where the texts of a group or an address are in its stored value. A private one is left out,
  * because whoever searches a list doesn't see that it is what was found.
  */
 function textsInside(field: FieldDefinition, path = "$"): readonly string[] {
   if (field.kind === "address") return partsOfAddress.map((part) => `${path}[0]."${part}"`);
-  if (field.kind !== "group") return [];
-  return Object.entries(field.fields).flatMap(([name, inside]) => {
-    if ("private" in inside && inside.private) return [];
-    const inner = `${path}[0]."${keyOf(name, inside)}"`;
-    return isShort(inside) ? [inner] : textsInside(inside, inner);
+  return searchableIn(field).flatMap(({ key, field: inside }) => {
+    const inner = `${path}[0]."${key}"`;
+    return isSearchText(inside) ? [inner] : textsInside(inside, inner);
   });
 }
 
@@ -49,28 +44,42 @@ export function searchFor(
   collection: ShownCollection,
   language: string,
   search: string | null,
-): Condition {
+): Condition & { readonly scan: boolean } {
   const words = (search ?? "").split(/\s+/u).filter(Boolean).slice(0, mostWords);
-  const own = [...collection.fields.values()].flatMap(({ name, field }) =>
-    isShort(field)
-      ? [valueOf(collection, name, "e")]
-      : textsInside(field).map((path) => `${valueOf(collection, name, "e")} ->> ${literal(path)}`),
+  const fields = [...collection.fields.values()];
+  const own = fields.flatMap(({ name, field }) =>
+    isSearchText(field)
+      ? [valueOf(collection, name, "e", true)]
+      : textsInside(field).map(
+          (path) => `${valueOf(collection, name, "e", true)} ->> ${literal(path)}`,
+        ),
   );
-  const texts = titleOf(collections, collection)?.of
-    ? [...own, titleColumn(collections, collection, "e", language)]
+  const inherited = titleOf(collections, collection)?.of;
+  const texts = inherited
+    ? [...own, titleColumn(collections, collection, "e", language, true)]
     : own;
-  if (!words.length) return { text: "1", values: [] };
+  if (!words.length) return { text: "1", values: [], scan: false };
   const parts = Array.from({ length: Math.ceil(texts.length / atOnce) }, (_, index) =>
     texts.slice(index * atOnce, (index + 1) * atOnce),
   );
-  if (!parts.length) return { text: "0", values: [] };
+  if (!parts.length) return { text: "0", values: [], scan: false };
   const hasWord = parts
-    .map((part) => `instr(lower(concat_ws(char(10), ${part.join(", ")})), lower(?)) > 0`)
+    .map((part) => `instr(concat_ws(char(10), ${part.join(", ")}), ?) > 0`)
     .join(" OR ");
-  return {
-    text: words.map(() => `(${hasWord})`).join(" AND "),
-    values: words.flatMap((word) => parts.map(() => word)),
+  const values: string[] = [];
+  const bind = (value: string) => {
+    values.push(value);
+    return "?";
   };
+  let scan = true;
+  const tests = words.map(foldText).map((word) => {
+    const outside = inherited || fields.some(({ field }) => defaultMatches(field, word));
+    const narrow = outside ? undefined : candidates(collection, "e", word, bind);
+    if (narrow) scan = false;
+    values.push(...parts.map(() => word));
+    return `(${narrow ?? "1"} AND (${hasWord}))`;
+  });
+  return { text: tests.join(" AND "), values, scan, byRow: !scan };
 }
 
 export interface Asked {
@@ -117,9 +126,11 @@ export const narrow = Effect.fnUntraced(function* (
   );
   const all = [{ text: `(${scope})`, values: [] }, found, filter, ...ofOthers];
   return {
+    scan: found.scan,
+    byRow: found.byRow || filter.byRow,
     text: all.map(({ text }) => text).join(" AND "),
     values: all.flatMap(({ values }) => values),
-  } satisfies Condition;
+  };
 });
 
 const rowsAtOnce = 20_000;
@@ -130,15 +141,14 @@ const readLast = rowsOf(Schema.Struct({ last: Schema.NullOr(Schema.Int) }));
 const readRows = rowsOf(Schema.Struct({ row: Schema.Int }));
 
 /**
- * Looks for words in a large collection piece by piece. SQLite has to read each entry for them, and
- * nobody else gets an answer from the site's object while it does. The list still has the whole
+ * Short words and names from other entries can require a scan. Break it into pieces because
+ * nobody else gets an answer while SQLite reads the table. The list still has the whole
  * condition, for what changed in between. It can't be used inside a transaction.
  */
-export const inPieces = Effect.fnUntraced(function* <Asked extends ListAsked>(
-  asked: Asked,
-  search: string | null,
-) {
-  if (!search?.trim()) return asked;
+export const inPieces = Effect.fnUntraced(function* <
+  Asked extends ListAsked & { wanted: { scan: boolean } },
+>(asked: Asked) {
+  if (!asked.wanted.scan) return asked;
   const { sql } = yield* Database;
   const { collection, wanted } = asked;
   const row = collection.isDrafts ? "e.row" : "e.rowid";

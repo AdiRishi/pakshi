@@ -31,6 +31,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
+import * as Stream from "effect/Stream";
 
 import { exportDatabase, finishRestore, openDoor, planBackup, startRestore } from "../data/data";
 import { openProjectFor } from "../people/people";
@@ -45,6 +46,7 @@ import {
   offerBuild,
   planDeployment,
   readStatus,
+  uploadFile,
 } from "../projects/projects";
 import { deleteSecret, listSecrets, renewKey, saveSecrets } from "../projects/secrets";
 import { askGit, findSource, openSource } from "../projects/source";
@@ -164,13 +166,20 @@ const project = HttpApiBuilder.group(CloudApi, "project", (calls) =>
     .handle("status", () => forProject(readStatus))
     .handle("problems", () => forProject(findProblems, Refused, NotNow))
     .handle("failures", ({ query }) =>
-      onPlatform((project) => readFailures(project, Math.min(Math.max(query.limit, 1), 2000))),
+      onPlatform((project) =>
+        readFailures(project, Math.min(Math.max(Math.trunc(query.limit), 1), 2_000)),
+      ),
     )
     .handle("request", ({ params }) =>
       onPlatform((project) => readRequest(project, params.request)),
     )
     .handle("offer", ({ payload }) =>
       onPlatform((project) => offerBuild(project, payload.manifest)),
+    )
+    .handle("upload", ({ params: { build, hash }, payload }) =>
+      onPlatform((project) =>
+        uploadFile(project, build, { hash, body: Stream.toReadableStream(payload) }),
+      ),
     )
     .handle("plan", ({ payload }) =>
       onPlatform((project) => planDeployment(project, payload.manifest)),
@@ -255,6 +264,7 @@ const data = HttpApiBuilder.group(CloudApi, "data", (calls) =>
       onPlatform((project) => linkForAccount(project, payload.email)),
     )
     .handle("planBackup", () => onPlatform(planBackup))
+    .handle("openErasureDoor", () => onPlatform((project) => openDoor(project, "erasures")))
     .handle("openBackupDoor", () => onPlatform((project) => openDoor(project, "backup")))
     .handle("exportDatabase", ({ payload }) =>
       Effect.map(

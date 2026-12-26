@@ -7,10 +7,10 @@ import * as Effect from "effect/Effect";
 import { valueOf } from "../conditions/sql.ts";
 import { comparable } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
-import { amountIn, columnTypeOf, isContent, type Collection } from "../schema/layout.ts";
+import { priceOrder, columnTypeOf, isContent, type Collection } from "../schema/layout.ts";
 import { firstCurrency } from "./currencies.ts";
 import { checkSaved } from "./rows.ts";
-import type { Condition } from "./scope.ts";
+import { sourceFor, type Condition } from "./scope.ts";
 
 type OrderBy = DataInput<"data.list">["orderBy"];
 
@@ -61,9 +61,7 @@ const orderOf = Effect.fnUntraced(function* (
           collection: collection.name,
           fields: [name],
         });
-      // A price from before the site had this currency has no amount in it, and comes last.
-      const last = direction === "asc" ? Number.MAX_SAFE_INTEGER : -1;
-      const value = `coalesce(${amountIn(price, wanted, "e")}, ${last})`;
+      const value = priceOrder(price, wanted, "e", direction);
       order.push({ value, is: "number", direction });
       continue;
     }
@@ -101,7 +99,7 @@ const isText = (field: FieldDefinition | undefined) =>
 export const rowsOf = Effect.fnUntraced(function* (asked: ListAsked) {
   const { collection, wanted, narrowed = wanted, orderBy } = asked;
   return {
-    from: `${collection.source} e`,
+    from: `${sourceFor(collection, wanted)} e`,
     where: narrowed,
     order: yield* orderOf(collection, orderBy, asked),
   };

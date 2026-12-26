@@ -142,7 +142,7 @@ it("keeps no note about what is deleted for good, in whichever way that happens"
   const unpaid = await order("left", "draft", "nobody@home.example");
   const asGuest = await order("as-guest", "placed", "ines@home.example");
   await rows(
-    "UPDATE shop_orders SET person_id = ?, number = 1, paid_at = 1, fulfilment_state = 'sent' WHERE id = ?",
+    "UPDATE shop_orders SET person_id = ?, number = 1, paid_at = 1, released_at = 1, paid_once = 1, fulfilment_state = 'sent' WHERE id = ?",
     ines,
     asGuest,
   );

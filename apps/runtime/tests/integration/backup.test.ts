@@ -120,6 +120,7 @@ it("takes only keys of Pakshi Cloud itself there, each for what it is for", asyn
   };
   expect(await statusesFor("import")).toEqual([true, true, true]);
   expect(await statusesFor("backup")).toEqual([false, true, true]);
+  expect(await statusesFor("erasures")).toEqual([true, true, true]);
   expect(await statusesFor("restore")).toEqual([true, false, true]);
   expect(await statusesFor("everything")).toEqual([false, false, false]);
   const nothing = [true, true, true];
