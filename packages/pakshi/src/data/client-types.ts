@@ -22,19 +22,18 @@ import type {
 } from "@repo/module/site";
 
 import type { otherWrites } from "./client.ts";
-import type { Args, Differs, HiddenIn, One, PricedIn, Reads, reads, With } from "./reads.ts";
+import type { HiddenIn, InLanguage, One, PricedIn, Reads, reads, With } from "./reads.ts";
 
 type LeftOf<C> = C extends Collection<any, infer F, any, infer O, infer Q> ? Left<F, Q, O> : never;
 
-interface ContentClient<
-  D extends Collections,
-  N extends keyof D,
+interface ContentClient<D extends Collections, N extends keyof D, A, All, L, Cur> extends Reads<
+  D,
+  N,
   A,
   All,
   L,
-  Needs,
-  Cur,
-> extends Reads<D, N, A, All, L, Needs, Cur> {
+  Cur
+> {
   /** How much more staff can plan, by the collection's `capacity`. */
   readonly left: LeftOf<D[N]>;
   readonly create: Wrong<Say<"createContent">>;
@@ -43,7 +42,7 @@ interface ContentClient<
   readonly delete: Wrong<Say<"deleteContent">>;
 }
 
-interface SingleClient<C, A, All, L, Needs, Cur> {
+interface SingleClient<C, A, All, L, Cur> {
   readonly [reads]?: { readonly of: C; readonly language: L };
   /**
    * Before staff first publish it, a field has its default, and `null` if it has none. So a page
@@ -55,16 +54,13 @@ interface SingleClient<C, A, All, L, Needs, Cur> {
     P extends boolean = false,
     S extends keyof ReadOne<C, true, L> = never,
   >(
-    ...options: Args<
-      Needs,
-      L,
+    options?: InLanguage<L> &
       One<I, P, Cur, S, HiddenIn<C, P>> &
-        (A extends "visitor"
-          ? {
-              withPrivate?: Problem<"Nobody gets access to a single(), so a page never has its private fields. Read them with site.system.data.">;
-            }
-          : unknown)
-    >
+      (A extends "visitor"
+        ? {
+            withPrivate?: Problem<"Nobody gets access to a single(), so a page never has its private fields. Read them with site.system.data.">;
+          }
+        : unknown),
   ): Promise<With<C, A, All, I, P, L, true, S>>;
 }
 
@@ -148,7 +144,7 @@ interface RecordsClient<
   L,
   Cur,
 >
-  extends Reads<D, N, A, All, L, false, Cur>, Writes<D[N], F, O, A, L> {
+  extends Reads<D, N, A, All, L, Cur>, Writes<D[N], F, O, A, L> {
   /**
    * How many places are left, by the collection's `capacity`. With several rules it is what one
    * more record may take: 0 if any of them is full, and otherwise the fewest that `counts` leaves,
@@ -182,7 +178,6 @@ interface SharedRecords<D extends Collections, N extends keyof D, All, L, Cur> e
   "visitor",
   All,
   L,
-  false,
   Cur
 > {
   readonly left: LeftOf<D[N]>;
@@ -211,7 +206,7 @@ interface OthersRecords<C, N> {
 }
 /** Whoever holds the private link also reads the record. */
 type LinkClient<D extends Collections, N extends keyof D, F extends Fields, All, L, Cur> = Pick<
-  Reads<D, N, "visitor", All, L, false, Cur, LinkKey<F>, Filters<D, D[N], "visitor">>,
+  Reads<D, N, "visitor", All, L, Cur, LinkKey<F>, Filters<D, D[N], "visitor">>,
   "get"
 > &
   Omit<OthersRecords<D[N], N>, "get">;
@@ -233,9 +228,9 @@ type VisitorsClient<
         ? OthersRecords<D[N], N>
         : LinkClient<D, N, F, All, L, PricedIn<D>>;
 
-export type DataClient<D extends Collections, A extends Actor, Account, L, Needs> = {
+export type DataClient<D extends Collections, A extends Actor, Account, L> = {
   readonly [N in keyof D]: D[N] extends Collection<infer M, infer F, any, infer O>
-    ? ClientOf<D, N, M, F, O, A, Included<D, D[N], Account, L, A>, L, Needs>
+    ? ClientOf<D, N, M, F, O, A, Included<D, D[N], Account, L, A>, L>
     : never;
 };
 type ClientOf<
@@ -247,11 +242,10 @@ type ClientOf<
   A extends Actor,
   All,
   L,
-  Needs,
 > = M extends "content"
-  ? ContentClient<D, N, A, All, L, Needs, PricedIn<D>>
+  ? ContentClient<D, N, A, All, L, PricedIn<D>>
   : M extends "single"
-    ? SingleClient<D[N], A, All, L, Needs extends true ? Differs<D[N]> : false, PricedIn<D>>
+    ? SingleClient<D[N], A, All, L, PricedIn<D>>
     : A extends "business"
       ? RecordsClient<D, N, F, O, A, All, L, PricedIn<D>>
       : VisitorsClient<D, N, M, F, O, All, L>;

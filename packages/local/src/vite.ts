@@ -119,16 +119,14 @@ export const startInstance = createStart(async () => {
 const standIn = "\0virtual:pakshi/between/";
 const standInFor = (name: string) => standIn + name.slice(1);
 
-/** The head of a page is filled wherever that is made, also in the browser and in development. */
+/** What Pakshi adds to the router is the same in development, and the browser has its own half. */
 const routerCode = (isBrowser: boolean, isBuild: boolean) => {
-  const [from, make] = isBrowser
-    ? ["pakshi/browser", "withHeads(own)"]
-    : ["pakshi/worker", isBuild ? "watchRouter(withHeads(own))" : "withHeads(own)"];
+  const watches = isBuild && !isBrowser;
   return `
 import { getRouter as own } from "${routerEntry}";
-import { ${isBuild && !isBrowser ? "watchRouter, " : ""}withHeads } from "${from}";
+import { prepareRouter${watches ? ", watchRouter" : ""} } from "pakshi/${isBrowser ? "browser" : "worker"}";
 
-export const getRouter = ${make};
+export const getRouter = ${watches ? "watchRouter(prepareRouter(own))" : "prepareRouter(own)"};
 `;
 };
 

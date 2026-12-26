@@ -30,6 +30,12 @@ export function readVisitorCookie(headers: Headers, cookie: VisitorCookie, addre
   return cookies.find((one) => one.startsWith(start))?.slice(start.length) || null;
 }
 
+/**
+ * Names the page that a browser asks for data for. While somebody goes to it, `Referer` can still be
+ * the page before.
+ */
+export const pageHeader = "Pakshi-Page";
+
 /** Names the page before this one, where a browser asks for data on the way to it. */
 export const cameFromHeader = "Pakshi-Came-From";
 
