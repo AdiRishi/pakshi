@@ -1,7 +1,7 @@
 import { Refused } from "@repo/cloud-contract";
 import type { Seen } from "@repo/cloud-projects";
-import { refused } from "pakshi";
 
+import { failWith } from "../data/refusals";
 import { noteIn } from "../deeds/note";
 import type { By } from "../people/save";
 import { neverChecked } from "../people/studios";
@@ -37,8 +37,8 @@ export async function writeDown(
   if (live) await noteSource({ id, name }, live.build);
   // It has been offline since, and only whoever did that knows why.
   const wasTakenOffline = !live && goesAt === null && project.wantedBuildId !== null;
-  try {
-    await site.system.data.projects.update(
+  await site.system.data.projects
+    .update(
       id,
       {
         newestRelease: known,
@@ -56,12 +56,8 @@ export async function writeDown(
         }),
       },
       { if: { run: null } },
-    );
-  } catch (error) {
-    if (refused(error, "condition"))
-      throw new Refused({ reason: "Something happens to it now. Try again in a minute." });
-    throw error;
-  }
+    )
+    .catch(failWith("Something happens to it now. Try again in a minute.", "condition"));
 }
 
 /** The same after a look at Cloudflare. It gives what it found. */
@@ -79,15 +75,11 @@ export async function addFromCloudflare(
 ) {
   const seen = foundIn(await openPlatform().findLive({ id, name }));
   if (!seen.known) throw new Refused({ reason: `Cloudflare has no site ${name} with this ID.` });
-  try {
-    await site.system.batch((data) => {
+  await site.system
+    .batch((data) => {
       data.projects.create({ teamId, name, staffCheckedAt: neverChecked }, { id });
       noteIn(data, actor, { what: "records.repaired", project: { id, name, teamId } });
-    });
-  } catch (error) {
-    if (refused(error, "duplicate"))
-      throw new Refused({ reason: "There is a record with this name or this ID already." });
-    throw error;
-  }
+    })
+    .catch(failWith("There is a record with this name or this ID already.", "duplicate"));
   await writeDown({ id, name }, seen);
 }

@@ -15,12 +15,21 @@ import {
 } from "@repo/definition";
 import { changeWithin, holdsMoney, isComparable, isMoney } from "@repo/fields";
 import { permissionsOf } from "@repo/module/contract";
-import { asksForCode, Call, mayDo, seesAmounts, Site } from "@repo/module/runtime";
+import {
+  asksForCode,
+  Call,
+  checkRights,
+  mayDo,
+  seesAmounts,
+  Site,
+  staffRefusal,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { actionsOn } from "../actions/actions.ts";
 import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { titleOf } from "../titles/title.ts";
 import { isModerated } from "../writing/moderation.ts";
 import { neededToSeeAll } from "../writing/readers.ts";
@@ -61,8 +70,10 @@ export const openStudio = Effect.fn("studio.open")(function* () {
   };
   const opens = (page: StudioPage) => opensPage(page, seen, has);
   /** Nobody hears the name of something that they may not see, or of a group that has only such. */
+  const pages = (handlers.pages ?? []).filter(({ needs }) => has(needs));
   const isTheirs = (item: StudioMenuItem) => {
     if (typeof item === "string") return opens(item);
+    if ("page" in item) return pages.some(({ name }) => name === item.page);
     return "report" in item
       ? handlers.reports.some((report) => report.name === item.report && has(report.needs))
       : theirs.some((collection) => collection.name === item.collection);
@@ -166,6 +177,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
           ]
         : [],
     ),
+    pages: pages.map(({ name, label }) => ({ name, label })),
     tiles: (handlers.tiles ?? []).flatMap(({ name, label, needs }) =>
       has(needs) ? [{ name, label }] : [],
     ),
@@ -177,6 +189,17 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     ),
     menu: studio?.menu ? studio.menu.flatMap(entriesFor) : null,
   };
+});
+
+export const openStudioPage = Effect.fn("studio.page")(function* ({ name }: { name: string }) {
+  const { release, staff } = yield* Call;
+  const page = release.definition.handlers.pages?.find((one) => one.name === name);
+  if (!page || !staff) return yield* staffRefusal("not_found", forStaff.said("page.gone"));
+  yield* checkRights(staff, page.needs);
+  const code = (yield* Site).studioPages?.[name];
+  if (typeof code !== "string")
+    return yield* staffRefusal("not_found", forStaff.said("page.missing"));
+  return code;
 });
 
 /** What the collection allows and their role as well. */

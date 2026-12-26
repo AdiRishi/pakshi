@@ -36,7 +36,6 @@ export const site = defineSite({
         label: "Pays in",
         help: "Set by the country of their first purchase. Change it when somebody moves.",
       }),
-      wantsLetters: field.boolean({ default: true, label: "Send me Asha’s letters" }),
     },
   },
   payments: { currencies: { INR: "razorpay", GBP: "stripe" }, currencyFrom: "paysIn" },
@@ -228,15 +227,6 @@ export const site = defineSite({
       todo: { answered: false },
       indexes: [["accountId", "createdAt"], "createdAt"],
     }),
-    letters: records({
-      label: "Letters",
-      fields: {
-        subject: field.text({ maxLength: 120 }),
-        text: field.text({ multiline: true, help: "An empty line starts a new paragraph." }),
-        sentAt: field.datetime({ optional: true, staff: "read" }),
-      },
-      indexes: ["createdAt"],
-    }),
     tickets: records({
       label: "Concert tickets",
       fields: {
@@ -257,13 +247,6 @@ export const site = defineSite({
       },
       unique: [["classId", "starts"]],
       indexes: ["starts"],
-    }),
-    letterLinks: records({
-      owned: true,
-      whenAccountDeleted: "delete",
-      staff: "hidden",
-      fields: { link: field.privateLink({ path: "/letters/$token" }) },
-      unique: ["accountId"],
     }),
     progress: records({
       label: "Practice",

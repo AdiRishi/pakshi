@@ -1,0 +1,53 @@
+---
+title: "Look up an error"
+description: "Search for the code or a few words of the message to find the next step."
+---
+
+```sh
+npm run check
+npx pakshi status
+npx pakshi failures
+```
+
+Use the last two commands only for a deployed site. For a request ID see [find a fault](./faults.mdx).
+
+## Refusals
+
+An action returns `ok: false`, a `code`, a visitor-facing `message` and `fields` by input name. Render those messages beside the form. A direct data call throws. Import `refused` from `pakshi`, check `refused(error, "duplicate", "full")` in a catch, and rethrow everything you don't handle. Read `error.fix` for the developer's next step. `collection` identifies a failing write in a batch. `rule` identifies a named capacity rule.
+
+| Code           | What to do                                                                                                  |
+| -------------- | ----------------------------------------------------------------------------------------------------------- |
+| `invalid`      | Check field names, types, required values and `fields`. A time skipped by a clock change is invalid.        |
+| `duplicate`    | Find the existing record by its unique key. Check for a payment holding the same place.                     |
+| `condition`    | Reload before editing. An `if` condition failed or staff changed a draft.                                   |
+| `out_of_range` | Check the minimum and maximum, including the result of a change.                                            |
+| `full`         | Refresh availability and offer another place or the waiting list.                                           |
+| `not_found`    | Check the ID, publication language, current account and visibility. Don't disclose another person's record. |
+| `in_use`       | Find the reference that prevents removal and decide whether to move it first.                               |
+| `too_many`     | Wait for the limit to reset. Check for a loop or repeated email.                                            |
+| `not_allowed`  | Check the staff role and the button's `needs`.                                                              |
+| `second_step`  | Complete the extra sign-in step. A refund button needs `payments.refund`.                                   |
+| `cannot_pay`   | Check provider settings and the [deployment plan](./deploy.mdx).                                            |
+| `sign_in`      | Use [sign-in](./accounts.mdx). Submit through an action form to preserve input.                             |
+| `failed`       | Check the connection and request number. Verify whether the change took effect before retrying.             |
+
+For a custom permission check, declare your own code in `refusals`, such as `forbidden: "This page is for members."`, then `return refuse("forbidden")`. If revealing the record would disclose private information, use `not_found`.
+
+## During development
+
+| Message or symptom                                         | What to do                                                                                                  |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `has no owner`                                             | Use [owned records](./records.mdx) for personal data. Authorize the caller before a business read.          |
+| `The answers of a form belong to the business`             | Use [Form](./forms.mdx) for visitors. Read answers only in authorized business code.                        |
+| `has more than 1,000`                                      | Loop with `for await` or narrow the filter.                                                                 |
+| `Only staff publish`                                       | [Prepare a draft](./content.mdx) or import the entry.                                                       |
+| `Search looks in what staff publish`                       | Index content or a single with a path.                                                                      |
+| `needs a sentence for each form`                           | Include `other` in [the translation](./texts.mdx).                                                          |
+| `Run the tests with Vitest`                                | Keep `pakshi()` in the starter's Vite plugins.                                                              |
+| `A test file has one test site`                            | Move the second site to a separate test file.                                                               |
+| `studio.menu has "people"`                                 | Enable accounts or remove People from the menu and page names.                                              |
+| `The answer is a promise`                                  | Await nested reads before returning them from a query.                                                      |
+| `the title that staff write for it in Studio does nothing` | Remove the route title from `head` on the page for that entry.                                              |
+| A new route fails type checking                            | Regenerate the route tree with `npm run dev`. For a detail page hidden by a list, see [pages](./pages.mdx). |
+| `This folder has no Pakshi site`                           | Run the command where the site's `package.json` lists `pakshi`.                                             |
+| `The log has nothing with the ID`                          | Check the target, time and complete request number.                                                         |

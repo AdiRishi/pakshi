@@ -1,0 +1,88 @@
+---
+title: "Share a family membership"
+description: "Give each parent a separate sign-in and let staff grant access once per family."
+---
+
+```ts title="src/site.ts"
+import { defineSite, content, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Parents Club",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "office@club.example" },
+  accounts: {
+    join: "invited",
+    fields: {
+      familyId: field.reference({
+        to: "families",
+        visitor: "read",
+        optional: true,
+        changeNeeds: "staff.edit",
+      }),
+    },
+  },
+  data: {
+    families: records({ fields: { name: field.text() } }),
+    papers: content({ fields: { title: field.text(), copy: field.file({ private: true }) } }),
+  },
+});
+```
+
+```ts title="src/handlers/membership.ts"
+import { site } from "../site";
+
+site.action("families", "admit", {
+  label: "Give the family access to all papers",
+  needs: "staff.edit",
+  async run({ record }) {
+    await site.system.access.give({ to: { families: record.id }, opens: { papers: "all" } });
+    return "Family members can open the papers.";
+  },
+});
+
+site.action("families", "remove", {
+  label: "End the family membership",
+  needs: "staff.edit",
+  async run({ record }) {
+    await site.system.access.end({ to: { families: record.id }, opens: { papers: "all" } });
+  },
+});
+```
+
+Create one family record. Invite both parents in Studio and select the family on each account. Press the first button on the family. `visitor: "read"` prevents people from assigning themselves to a family. Only owners can change the assignment here.
+
+Read [private documents](./access.mdx) as the visitor. Use `site.access.has("papers", "all")` to protect a members' page. Check both parents and an unrelated visitor. To remove one parent, clear their family in Studio or call `await site.system.accounts.update(accountId, { familyId: null })` from an owner-only handler. Check again. A separate personal grant still applies.
+
+The membership follows the family record. A payment refund doesn't remove a gift to that record. If a paid plan controls the family grant, handle the full refund and expiry explicitly. Don't withdraw a grant while another paid term still covers it.
+
+## Test the membership and the download
+
+```ts title="tests/membership.test.ts"
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+import { site } from "../src/site";
+
+const local = await startTestSite(site);
+afterAll(() => local.stop());
+
+it("opens the minutes to the family and keeps a shared URL private", async () => {
+  const guest = await local.visitor();
+  const family = await guest.run(() => site.system.data.families.create({ name: "Rao" }));
+  const parent = await local.visitor({ email: "asha@example.com", familyId: family.id });
+  const other = await local.visitor({ email: "ravi@example.com", familyId: family.id });
+  const { id } = await local.publish("papers", {
+    title: "Minutes",
+    copy: new File(["Meeting on Friday"], "minutes.txt", { type: "text/plain" }),
+  });
+  await local.press("families", "admit", family.id);
+  const paper = await parent.run(() => site.data.papers.get({ id }, { withPrivate: true }));
+  if (!paper?.opened) throw new Error("The parent could not open the minutes.");
+  expect(await (await parent.fetch(paper.copy.url)).text()).toBe("Meeting on Friday");
+  expect((await guest.fetch(paper.copy.url)).ok).toBe(false);
+  expect(await other.run(() => site.access.has("papers", id))).toBe(true);
+
+  await local.press("families", "remove", family.id);
+  expect(await parent.run(() => site.access.has("papers", id))).toBe(false);
+});
+```

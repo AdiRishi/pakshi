@@ -1,0 +1,23 @@
+---
+title: "Build a website with Pakshi"
+description: "Give your coding agent the address of this page and describe the site you want."
+---
+
+Pakshi is a TypeScript framework for websites on Cloudflare Workers. You write the site in React and TanStack Start. The owner and their staff run it in Studio.
+
+Use Node 26. If this project already depends on `pakshi`, keep its versions and work there. Otherwise choose an empty folder and run these commands.
+
+```sh
+npm create pakshi my-site
+cd my-site
+```
+
+Pakshi hasn't been released on npm yet. Until release you need a registry that has the packages. If you can't install them, tell the owner where you stopped.
+
+1. Read the new project's `AGENTS.md`. It shows a complete site. Use `node_modules/pakshi/docs/` for the version you installed. The package also lists the guides in `node_modules/pakshi/llms.txt`.
+2. Before you plan, compare the brief with [limits.md](./limits.mdx). Ask the owner when a wrong choice could expose private information, change a price, or commit the business to a promise. For other gaps, choose and record your assumptions.
+3. For a job the example leaves out, find the owner's words in [what-to-use.md](./what-to-use.mdx). Open the page for that job.
+4. Build the site. Run `npm run dev`, put in the first content, and try the visitor's task and the staff's work. Run `npm run check` until it passes.
+5. When the owner authorizes launch, follow [deploy.md](./deploy.mdx). Check both addresses after deployment.
+
+Show the owner where to open the site and Studio, how to edit a real entry, and what you tried. Say which details you invented, which requests you handled another way, and what still needs their decision or account. Say clearly whether the site is live.

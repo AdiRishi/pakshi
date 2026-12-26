@@ -12,6 +12,7 @@ import type { SiteCall as ModulesCall } from "@repo/modules/contracts";
 import { decode, type Decoded } from "../data/decode.ts";
 import { RefusalError } from "../refusal.ts";
 import { ownName } from "../scope.ts";
+import { publicRead } from "../worker/public-reads.ts";
 import { currentContext, type Context, isInCheck, isInQuery } from "./context.ts";
 import { closedRedirect, previewRedirect, signInRedirect } from "./redirect.ts";
 
@@ -93,12 +94,11 @@ function onSystem(call: string, input: Parameters<Ask>[1], extension: string | n
 
 async function send(context: Context, message: CallMessage, files: readonly File[]) {
   const body = callBody(JSON.stringify(message), files);
-  const request = () =>
-    new Request("https://runtime/call", {
-      method: "POST",
-      body,
-      ...(typeof body === "string" && { headers: { "Content-Type": "application/json" } }),
-    });
+  const headers = new Headers();
+  if (typeof body === "string") headers.set("Content-Type", "application/json");
+  const read = await publicRead(context, message, headers).catch(() => undefined);
+  if (read?.answer) return read.answer;
+  const request = () => new Request("https://runtime/call", { method: "POST", headers, body });
   const response = await context.askRuntime(request).catch((cause: unknown) => {
     const why = cause instanceof Error ? cause.message : String(cause);
     throw new RuntimeUnreachable(`Pakshi gave no answer to ${message.call}. ${why}`, { cause });
@@ -109,5 +109,7 @@ async function send(context: Context, message: CallMessage, files: readonly File
     );
   if (response.headers.get(rememberGuestHeader) === "1") context.guestIsUsed = true;
   // SAFETY: The Runtime answers every call that it accepts in this form.
-  return (await response.json()) as CallAnswer;
+  const answer = (await response.json()) as CallAnswer;
+  if (read) await read.keep(response.headers, answer).catch(() => undefined);
+  return answer;
 }

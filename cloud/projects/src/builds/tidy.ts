@@ -49,7 +49,7 @@ export const tidyBuilds = Effect.fn("tidyBuilds")(function* (
         ? offered.manifest
         : yield* readBuild(project, build).pipe(
             // Another offer has just deleted it, or it is from an earlier version of Pakshi Cloud.
-            Effect.catchTag("Refused", () => Effect.succeed(null)),
+            Effect.catchTag("ProjectRefused", () => Effect.succeed(null)),
           );
     if (!manifest) continue;
     const more = [...filesOf(manifest)].filter(([hash]) => !kept.has(hash));

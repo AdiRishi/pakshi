@@ -8,6 +8,7 @@
   ],
   "exports": {
     ".": "./dist/index.js",
+    "./studio": "./dist/studio.js",
     "./styles.css": "./src/styles.css"
   },
   "scripts": {

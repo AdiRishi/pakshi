@@ -2,6 +2,7 @@
   "$schema": "./node_modules/knip/schema.json",
   "include": ["files", "exports", "types"],
   "workspaces": {
+    ".": { "entry": ["docs/meta.ts"] },
     "apps/cli": { "entry": ["src/{index,vite}.ts"] },
     "apps/docs": { "entry": ["blume.config.ts"] },
     "apps/runtime": { "entry": ["tests/site.mjs", "tests/two-versions.ts", "tests/cut-off.ts"] },
@@ -10,7 +11,7 @@
     "cloud/infra": { "entry": ["alchemy.run.ts"] },
     "cloud/site": { "entry": ["src/handlers/*.ts"] },
     "cloud/proof": { "entry": ["driver/*.ts", "scripts/*.ts"] },
-    "examples/*": { "entry": ["src/handlers/*.ts", "tools/*.ts"] },
+    "examples/*": { "entry": ["src/handlers/*.ts", "src/studio/*.tsx", "tools/*.ts"] },
     "tooling/e2e": {
       "entry": [
         "scripts/*.ts",

@@ -17,7 +17,7 @@ import type {
 import { type Context, contextOf, runIn } from "../calling/context.ts";
 import { readCookie, signInOf, visitorOf } from "../calling/cookies.ts";
 import { decode } from "../data/decode.ts";
-import { type AnySite, type FilesOfTexts, partsOfSite } from "../define-site.ts";
+import { type AnySite, type FilesOfTexts, type StudioFiles, partsOfSite } from "../define-site.ts";
 import { signInPath } from "../features/accounts.ts";
 import { UnknownHandler } from "../handlers/registry.ts";
 import { receive, webhookAt } from "../handlers/webhooks.ts";
@@ -46,6 +46,7 @@ export interface SiteParts {
   readonly site: AnySite;
   /** What `src/texts` holds. */
   readonly texts?: FilesOfTexts;
+  readonly studio?: StudioFiles;
   /** What its stylesheet says, for emails. */
   readonly look?: SiteLook;
   /** What the addresses of TanStack Start's server functions begin with. An app can be without it. */
@@ -60,8 +61,8 @@ interface Opened {
 }
 
 /** What the site's Worker does for Pakshi, whoever answers for the pages. */
-export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
-  const { definition, registry, sitemap } = partsOfSite(site, texts, look);
+export function joinSite({ site, texts, look, serverFunctions, studio }: SiteParts) {
+  const { definition, registry, sitemap } = partsOfSite(site, texts, look, studio);
   const release = introduce(definition);
   const own = { extension: null, signInPath: signInPath(definition) };
   const ask = callerOf({ ...own, actor: "visitor" });
@@ -95,6 +96,7 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
     const page = pageOf(request);
     return {
       ...contextIn(env, new URL(request.url).origin, work, readUser),
+      ...(env.VERSION && { version: env.VERSION.id }),
       page,
       country: request.headers.get("CF-IPCountry"),
       reads: languagesReadBy(request, page, definition),

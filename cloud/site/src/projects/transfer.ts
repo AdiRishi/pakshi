@@ -1,10 +1,11 @@
 import { isAllowed, Refused } from "@repo/cloud-contract";
-import { type RecordOf, refused } from "pakshi";
+import type { RecordOf } from "pakshi";
 
 import { endKeysLeftIn, listKeys } from "../command/keys";
 import { asLongAsAllowed, noteIn } from "../deeds/note";
 import { listLeads } from "../people/members";
 import { type Asked, findStanding, type listTeams, onlyWith } from "../people/people";
+import { hasChanged, save } from "../people/save";
 import { limitTo } from "../platform";
 import { site } from "../site";
 import { dropPreview, previewIsOver } from "./previews";
@@ -37,17 +38,14 @@ export async function transferProject(project: Asked, name: string) {
     await moveProject({ ...project, version }, team, project);
     return { team: team.name, hasMoved: true, url };
   }
-  await saveIf(async () =>
-    site.system.batch((data) => {
-      onlyWith(data, project.right);
-      data.projects.update(
-        project.id,
-        { offeredToId: team.id, offeredBy: actor.accountId },
-        { if: { teamId, takenOffline: false, dataGoesAt: null } },
-      );
-      noteIn(data, actor, { what: "site.offered", project, about: team.name });
-    }),
-  );
+  await save(project, (data) => {
+    data.projects.update(
+      project.id,
+      { offeredToId: team.id, offeredBy: actor.accountId },
+      { if: { teamId, takenOffline: false, dataGoesAt: null } },
+    );
+    noteIn(data, actor, { what: "site.offered", project, about: team.name });
+  });
   for (const to of await listLeads(team.id))
     await emailOffer({ to, by: actor.email, project: project.name, team: team.name, url });
   return { team: team.name, hasMoved: false, url };
@@ -103,18 +101,6 @@ export async function findOfferFor(accountId: string, name: string) {
   return standing && isAllowed(standing.role, "lead") ? { project, offer, standing } : null;
 }
 
-const hasChanged = () =>
-  new Refused({ reason: "Somebody else changed this a moment ago. Load the page again." });
-
-async function saveIf<Saved>(work: () => Promise<Saved>) {
-  try {
-    return await work();
-  } catch (error) {
-    if (refused(error, "condition", "not_found", "duplicate")) throw hasChanged();
-    throw error;
-  }
-}
-
 /** Moves the project to the team that it was offered to. `to` is the one that this person has read about. */
 export async function takeOver(accountId: string, name: string, to: string) {
   const found = await findOfferFor(accountId, name);
@@ -133,18 +119,15 @@ async function moveProject(
 ) {
   const { id, name, teamId: from } = project;
   const [keys, leads] = await Promise.all([listKeys(id), listLeads(from)]);
-  await saveIf(async () =>
-    site.system.batch((data) => {
-      onlyWith(data, right);
-      data.projects.update(
-        id,
-        { teamId: team.id, ...noOffer, ...previewIsOver() },
-        { if: { teamId: from, version: project.version } },
-      );
-      for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
-      noteIn(data, actor, { what: "site.moved", project, about: team.name });
-    }),
-  );
+  await save({ actor, right }, (data) => {
+    data.projects.update(
+      id,
+      { teamId: team.id, ...noOffer, ...previewIsOver() },
+      { if: { teamId: from, version: project.version } },
+    );
+    for (const key of keys) data.deployKeys.delete(key.id, { forever: true });
+    noteIn(data, actor, { what: "site.moved", project, about: team.name });
+  });
   // One can have been made while the project moved.
   await endKeysLeftIn({ id, teamId: team.id });
   await dropPreview(id);
