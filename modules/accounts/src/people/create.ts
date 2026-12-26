@@ -26,6 +26,7 @@ import { StoredFields } from "../fields/values.ts";
 import { timeText } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { needsInvitation } from "./may-sign-in.ts";
+import { checkJoins } from "./opens.ts";
 import {
   cleanEmail,
   describeRow,
@@ -160,6 +161,7 @@ export const addPerson = Effect.fnUntraced(function* (
   ]);
   const { about, fields } = splitAbout(stored);
   yield* checkLocked(own, {}, fields, { mayBring: true });
+  yield* checkJoins({}, fields);
   const person = { email, name: null, phone: null, language: null, ...about };
   yield* checkFindable(person);
 

@@ -1,5 +1,5 @@
 import { accessModule } from "@repo/access/runtime";
-import { accountsModule, rateLimitModule } from "@repo/accounts/runtime";
+import { accountsModule, groupsModule, rateLimitModule } from "@repo/accounts/runtime";
 import { dataModule } from "@repo/data/runtime";
 import { emailModule } from "@repo/email/runtime";
 import { filesModule } from "@repo/files/runtime";
@@ -14,6 +14,7 @@ import { transcriptsModule } from "@repo/transcripts/runtime";
 const withEmails = (findProvider: FindProvider) => [
   dataModule,
   accountsModule,
+  groupsModule,
   rateLimitModule,
   accessModule,
   invoicesModule,

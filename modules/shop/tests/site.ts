@@ -17,10 +17,11 @@ import { inEnglish } from "@repo/definition/texts";
 import { type Json, type WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
-import type { CallsOf, OperationsOf } from "@repo/module/contract";
+import { type CallsOf, contract, type OperationsOf } from "@repo/module/contract";
 import {
   Call,
   Database,
+  defineModule,
   type Module,
   type SiteStorage,
   type Staff,
@@ -107,6 +108,18 @@ const slow = (bank: PretendBank): PretendBank => ({
     bank.mood,
   ),
 });
+
+/** A person has the name in their address here, also somebody who never signed in. */
+const knownPeople = defineModule(
+  contract("accounts", { operations: { find_or_add: accounts.operations.find_or_add } }),
+  {
+    migrations: [],
+    handlers: {
+      find_or_add: ({ email }) =>
+        Effect.succeed({ id: email?.toLowerCase().split("@")[0] ?? "nobody" }),
+    },
+  },
+);
 
 /** Looks after the whole shop. */
 export const mira: Staff = {
@@ -195,6 +208,7 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
       { id: "pretend", migrations: pretendMigrations },
       dataModule,
       accessModule,
+      knownPeople,
       paymentsModule(find),
       shopModule,
       ...(also ? [also] : []),

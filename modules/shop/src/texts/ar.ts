@@ -3,6 +3,7 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const ar = translation<typeof en>()({
+  "account.order": "هناك طلب لم يُدفع بعد أو ما زال في الطريق. يمكن الحذف بعد وصوله أو إلغائه.",
   notEnough: "لم تعد الكمية المتوفرة من أحد أصناف الطلب كافية.",
   title: "إتمام الطلب",
   lead: "إلى أين نرسل طلبك؟",
@@ -26,6 +27,7 @@ export const ar = translation<typeof en>()({
   addressOnly: "فقط إذا كنا سنوصله إليك.",
   none: "لا نوصل حاليًا إلى هذا البلد: {country}. اختر بلدًا آخر، أو راسلنا.",
   noneHere: "لا نوصل حاليًا إلى هذا العنوان. جرّب عنوانًا آخر، أو راسلنا.",
+  tooMuch: "لا يمكننا توصيل طلب بهذا الحجم إليك. أزل شيئًا من سلتك، أو راسلنا.",
   placeFirst: "اكتب عنوانك لترى كيف يمكن أن يصلك طلبك.",
   showDeliveries: "اعرض طرق التوصيل",
   pay: "ادفع {amount}",

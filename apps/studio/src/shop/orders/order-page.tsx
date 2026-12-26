@@ -26,7 +26,7 @@ import { usePageNames } from "../../shell/menu.tsx";
 import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import type { Order } from "../data.ts";
-import { Beside } from "./beside.tsx";
+import { Beside, isErased } from "./beside.tsx";
 import { Cancel } from "./cancel.tsx";
 import { ChangeBuyer } from "./change-buyer.tsx";
 import type { Items as Chosen } from "./counts.tsx";
@@ -85,8 +85,11 @@ export function OrderPage() {
 
 type Dialog = "refund" | "leave out" | "return" | "cancel" | "buyer" | "new link";
 
-function OneOrder({ order }: { order: Order }) {
+function OneOrder({ order: saved }: { order: Order }) {
   const text = useWords(words);
+  const order = isErased(saved)
+    ? { ...saved, buyer: { ...saved.buyer, name: text.erasedBuyer } }
+    : saved;
   const { moment } = useFormat();
   const can = useCan();
   const back = useBack();

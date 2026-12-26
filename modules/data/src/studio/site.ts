@@ -73,6 +73,8 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     return items.length ? [{ ...entry, items }] : [];
   };
 
+  const { join = null, fields: known = {}, required = [] } = accounts ?? {};
+
   return {
     name,
     address: (yield* Site).address,
@@ -110,23 +112,24 @@ export const openStudio = Effect.fn("studio.open")(function* () {
       };
     }),
     accounts:
-      has("people.read") && accounts
+      has("people.read") && (accounts || shop)
         ? {
-            join: accounts.join,
+            join,
             // An amount that they don't see isn't in the answers either.
             fields: Object.fromEntries(
-              Object.entries(accounts.fields).filter(
-                ([, one]) => seesAmounts(call) || !isMoney(one),
-              ),
+              Object.entries(known).filter(([, one]) => seesAmounts(call) || !isMoney(one)),
             ),
-            required: accounts.required ?? [],
+            required,
             hasMemberships: payments !== undefined,
-            filters: Object.entries(accounts.fields).flatMap(([field, one]) =>
+            filters: Object.entries(known).flatMap(([field, one]) =>
               isComparable(one) && (seesAmounts(call) || !holdsMoney(one)) ? [field] : [],
             ),
             opens: theirs
               .filter(
-                (one) => !["single", "form"].includes(one.definition.made) && !isOfShop(one.name),
+                (one) =>
+                  join !== null &&
+                  !["single", "form"].includes(one.definition.made) &&
+                  !isOfShop(one.name),
               )
               .map(({ name: collection, definition }) => ({
                 collection,

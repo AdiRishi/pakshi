@@ -1,0 +1,24 @@
+import { useWords } from "../i18n/words.ts";
+import { useSite } from "../shell/site.ts";
+import { words } from "./words.ts";
+
+/** The forms that ask for an email address, by which a person's messages are found. */
+export const useFormsByEmail = () =>
+  useSite().collections.flatMap((form) => {
+    const field = Object.entries(form.fields).find(
+      ([name, one]) => one.kind === "text" && one.format === "email" && form.filters.includes(name),
+    )?.[0];
+    return form.made === "form" && !form.owned && field !== undefined ? [{ form, field }] : [];
+  });
+
+/** What is still there of a person whom somebody deletes, for the question before it. */
+export function useWhatStays(): readonly string[] {
+  const text = useWords(words);
+  const { accounts, shop } = useSite();
+  const hasForms = useFormsByEmail().length > 0;
+  return [
+    ...(shop ? [text.ordersStay] : []),
+    ...(accounts?.hasMemberships ? [text.paymentsStay] : []),
+    ...(hasForms ? [text.messagesStay] : []),
+  ];
+}

@@ -106,6 +106,7 @@ const deliveries = (
   money: (minorUnits: number) => string,
 ) => {
   if (!chosen) {
+    if (quote.isTooMuch) return notice(say("tooMuch"), true);
     if (quote.asksForPlace) return notice(say("placeFirst"));
     if (quote.goesToCountry) return notice(say("noneHere"), true);
     return notice(say("none", { country: nameOfCountry(quote.country, language) }), true);

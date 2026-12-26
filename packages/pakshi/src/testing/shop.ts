@@ -201,7 +201,7 @@ export function shopAsStaff({ definition, publish, putOnline, staff, settle }: S
         goesTo: countries,
         notTo: [],
         collects,
-        price: wire(price),
+        price: { by: "order", price: wire(price) },
         freeFrom: freeFrom ? wire(freeFrom) : null,
       });
     },

@@ -101,6 +101,44 @@ it("ends what was given, and leaves what was paid for", async () => {
   expect(await site.has(accountId, "courses", "yoga")).toBe(true);
 });
 
+it("opens what a family has to everybody who belongs to it", async () => {
+  const site = await openSite();
+  const [mother, helper, stranger] = [
+    await site.addAccount(asha),
+    await site.addAccount("bela@home.example"),
+    await site.addAccount("cara@home.example"),
+  ];
+  const both = { familyId: "rao", payerId: "rao" };
+  await site.ask("accounts.update", { id: mother, changes: both });
+  await site.ask("accounts.update", { id: helper, changes: { helpsIds: ["okafor", "rao"] } });
+  const plan = { accountId: mother, kind: "subscription", id: "s1" } as const;
+  await site.change(({ give }) => give(plan, { courses: "all" }, { until: null }));
+  expect(await site.settle()).toEqual([`started ${asha} courses/all`]);
+
+  const family = { collection: "families", id: "rao", opens: { courses: "yoga" } };
+  await site.ask("access.share", { ...family, until: null });
+  expect(await site.has(helper, "courses", "yoga")).toBe(true);
+  expect(await site.has(helper, "courses", "chess")).toBe(false);
+  expect(await site.has(stranger, "courses", "yoga")).toBe(false);
+  const asked = { collection: "courses", limit: 100, cursor: null };
+  const page = await site.ask("access.holders", asked);
+  expect(page).toHaveProperty("ok.items.length", 2);
+  expect(await site.ask("access.list", { accountId: mother })).toHaveProperty("ok.length", 2);
+
+  // Her own plan ends. Yoga stays open through the family, so the site only hears of the rest.
+  await site.change(({ give }) =>
+    give({ ...plan, id: "s2" }, { courses: "yoga" }, { until: null }),
+  );
+  await site.change(({ end }) => end({ ...plan, id: "s2" }, "not_renewed"));
+  expect(await site.settle()).toEqual([]);
+  await site.change(({ end }) => end(plan, "not_renewed"));
+  expect(await site.settle()).toEqual([`ended ${asha} courses/all not_renewed`]);
+  expect(await site.has(mother, "courses", "yoga")).toBe(true);
+
+  await site.ask("access.unshare", { ...family, opens: { courses: "all" } });
+  expect(await site.has(mother, "courses", "yoga")).toBe(false);
+});
+
 const readPage = Schema.decodeUnknownSync(
   Schema.Struct({ ok: Schema.Struct({ nextCursor: Schema.String }) }),
 );

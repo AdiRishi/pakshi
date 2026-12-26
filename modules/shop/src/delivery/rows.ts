@@ -2,6 +2,8 @@ import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { pricedBy, Step } from "../rules/delivery-price.ts";
+
 const Translated = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
 const Names = Schema.fromJsonString(Schema.Array(Schema.String));
 
@@ -14,6 +16,9 @@ const ZoneRow = Schema.Struct({
 });
 const readZones = rowsOf(ZoneRow);
 
+const Steps = Schema.fromJsonString(Schema.Array(Step));
+export const writeSteps = Schema.encodeSync(Steps);
+
 const DeliveryRow = Schema.Struct({
   id: Schema.String,
   name: Translated,
@@ -22,9 +27,12 @@ const DeliveryRow = Schema.Struct({
   not_to: Names,
   collects: Schema.BooleanFromBit,
   currency: Schema.String,
-  price: Schema.Int,
+  priced_by: Schema.Literals(pricedBy),
+  steps: Steps,
+  grams_without: Schema.Int,
   free_from: Schema.NullOr(Schema.Int),
 });
+export type DeliveryRow = typeof DeliveryRow.Type;
 const readDeliveries = rowsOf(DeliveryRow);
 
 /** The places that staff named, by their names. */
@@ -33,12 +41,21 @@ export const listZones = Effect.gen(function* () {
   return yield* Effect.orDie(readZones(sql`SELECT * FROM shop_zones ORDER BY name, id`));
 });
 
-/** All ways of delivery in the shop's currency, the cheapest first. */
+/** What some variants weigh, as their products were last published. `null` if nobody has said it. */
+export const weightsOf = Effect.fnUntraced(function* (variants: readonly string[]) {
+  const { sql } = yield* Database;
+  const rows = yield* sql<{ id: string; grams: number | null }>`SELECT v.id, v.grams
+    FROM json_each(${JSON.stringify(variants)}) wanted JOIN shop_variants v ON v.id = wanted.value`;
+  const grams = new Map(rows.map((row) => [row.id, row.grams]));
+  return (variant: string) => grams.get(variant) ?? null;
+});
+
+/** All ways of delivery in the shop's currency. The one that begins with the lowest price is first. */
 export const listDeliveries = Effect.fnUntraced(function* (currency: string) {
   const { sql } = yield* Database;
   return yield* Effect.orDie(
     readDeliveries(sql`SELECT * FROM shop_deliveries WHERE currency = ${currency}
-      ORDER BY price, id`),
+      ORDER BY steps ->> '$[0].price', id`),
   );
 });
 

@@ -40,20 +40,19 @@ export const quoteFor = Effect.fnUntraced(function* (
   const cart = { ...(yield* readCart(owner, language)), order: id };
   const things = buyable(cart);
   const code = yield* codeOf(cart, things);
-  const { ways, asksForPlace, goesToCountry } = yield* waysTo(to, language);
+  const { subtotal, discount, lines, total: worth } = totalsOf(things, code.takes);
+  const { ways: deliveries, ...found } = yield* waysTo(to, { things, worth }, language);
   return {
     currency,
     country: to.country,
     things,
     code,
     differences: differencesIn(cart),
-    ...totalsOf(things, code.takes, null),
-    deliveries: ways.map(({ price, freeFrom, ...way }) => ({
-      ...way,
-      price: totalsOf(things, code.takes, { price, freeFrom }).delivery,
-    })),
-    asksForPlace,
-    goesToCountry,
+    subtotal,
+    discount,
+    lines,
+    deliveries,
+    ...found,
   };
 });
 export type Quote = Effect.Success<ReturnType<typeof quoteFor>>;

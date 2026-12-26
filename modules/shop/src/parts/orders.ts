@@ -5,6 +5,7 @@ import { choosing, defineModule, type Module } from "@repo/module/runtime";
 import type { PaymentsServices } from "@repo/payments";
 
 import { orders as contract, OrdersAsked } from "../contract/orders.ts";
+import { countForPeople } from "../customers/orders-of.ts";
 import { cancelOrder, changeBuyer, replaceLink } from "../staff/change.ts";
 import { allOrders, chooseOrders, countWaiting, listOrders } from "../staff/list.ts";
 import { orderThing } from "../staff/order-thing.ts";
@@ -18,6 +19,7 @@ const { operations, chooses } = defineModule(contract, {
   handlers: {
     list: listOrders,
     waiting: countWaiting,
+    of_people: countForPeople,
     get: showOrder,
     slips: showSlips,
     send: markSent,

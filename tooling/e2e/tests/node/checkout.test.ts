@@ -14,7 +14,7 @@ beforeAll(async () => {
       goesTo,
       notTo: [],
       collects: false,
-      price: { $money: [price, "GBP"] },
+      price: { by: "order", price: { $money: [price, "GBP"] } },
       freeFrom: null,
     });
   await save("abroad", "By air", ["US", "IN", "AE"], 900);

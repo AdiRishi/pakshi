@@ -41,6 +41,8 @@ interface RecordsOfProps {
   by: {
     readonly field: string;
     readonly isMany?: boolean;
+    /** It is what somebody typed, such as their address, and not an ID. */
+    readonly isTyped?: boolean;
     readonly id: string;
     readonly title: string;
   };
@@ -122,7 +124,11 @@ function Pointing({ collection, by, titles, hasMore, rows }: PointingProps) {
                   params={{ collection: name }}
                   search={{
                     list: "all",
-                    filters: { [by.field]: { picked: [{ value: by.id, label: by.title }] } },
+                    ...(by.isTyped
+                      ? { q: by.id }
+                      : {
+                          filters: { [by.field]: { picked: [{ value: by.id, label: by.title }] } },
+                        }),
                   }}
                 />
               ),

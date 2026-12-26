@@ -26,7 +26,7 @@ export const showCart = Effect.fnUntraced(function* (cart: CartNow, language: st
   const reader = yield* readerFor(language);
   const things = buyable(cart);
   const { name, takes, problem } = yield* codeOf(cart, things);
-  const { subtotal, discount } = totalsOf(things, takes, null);
+  const { subtotal, discount } = totalsOf(things, takes);
   return {
     lines: lines.map((line) => ({
       id: line.id,
