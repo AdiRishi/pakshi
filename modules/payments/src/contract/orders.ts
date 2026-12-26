@@ -14,6 +14,8 @@ const OrderPayment = Schema.Struct({
   currency: Schema.String,
   /** `closed`: nobody can pay it any more. */
   state: Schema.Literals(["open", "processing", "paid", "closed"]),
+  /** Where somebody pays it, as long as it is open. */
+  url: Schema.NullOr(Schema.String),
   /** Keep the things of the order until then. */
   until: Schema.NullOr(Schema.Int),
   /** How the money came, if staff wrote it down. */

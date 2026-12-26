@@ -42,7 +42,7 @@ import {
   useFiles,
 } from "./create.ts";
 import { needsInvitation } from "./may-sign-in.ts";
-import { checkOpens } from "./opens.ts";
+import { checkJoins, checkOpens } from "./opens.ts";
 import {
   changedTo,
   checkVersion,
@@ -251,6 +251,7 @@ export const updatePerson = Effect.fnUntraced(function* (
         },
       };
       yield* checkLocked(own, before.fields, next.fields);
+      yield* checkJoins(before.fields, next.fields);
       return {
         ...next.about,
         fields: next.fields,

@@ -6,6 +6,7 @@ import { Books } from "../books/books.ts";
 import type { OrderPayment, orderMoney } from "../contract/orders.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { totalOf } from "../rules/money.ts";
+import { payUrl } from "../starting/addresses.ts";
 
 export const paymentsOfOrder = Effect.fnUntraced(function* ({
   order,
@@ -16,6 +17,10 @@ export const paymentsOfOrder = Effect.fnUntraced(function* ({
   const paidWith = yield* attempts.find(isOneOf(sql, "id", paidBy));
   // Money that came a second time isn't in the payment, and what went back of that isn't either.
   const back = yield* refunds.find(isOneOf(sql, "attempt_id", paidBy));
+  const open = found.filter(({ state }) => state === "open");
+  const urls = new Map(
+    yield* Effect.forEach(open, (one) => Effect.map(payUrl(one), (url) => [one.id, url] as const)),
+  );
   return found.flatMap((payment): readonly OrderPayment[] => {
     const { id, title, amount, currency, state, paidAt, refunded } = payment;
     // Only a plan waits, and nobody buys an order with one.
@@ -30,6 +35,7 @@ export const paymentsOfOrder = Effect.fnUntraced(function* ({
         amount,
         currency,
         state,
+        url: urls.get(id) ?? null,
         until: payment.heldUntil,
         way: attempt ? wayOf(attempt) : null,
         paidAt,

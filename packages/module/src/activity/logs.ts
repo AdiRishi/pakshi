@@ -38,9 +38,10 @@ const askedAt = <Services>(
  * line can say less than it should.
  */
 export function activityAt<Services>(door: "staff" | "site", modules: readonly Module<Services>[]) {
-  const things = Object.fromEntries(
-    modules.flatMap(({ things: some = {} }) => Object.entries(some)),
-  );
+  const named = modules.flatMap(({ things: some = {} }) => Object.entries(some));
+  const things = Object.fromEntries(named);
+  for (const [name, read] of named)
+    if (things[name] !== read) throw new Error(`Two modules have "${name}" in their things.`);
   const logs = new Map(
     modules.flatMap((one) =>
       askedAt(door, one).map(([name, logging]): [string, Logged] => [

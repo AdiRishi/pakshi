@@ -93,6 +93,7 @@ export const en = {
   arrived: "We have your payment",
   arrivedWhy:
     "Your money has arrived, and we are still writing it down. You don't have to do anything, so please don't pay again.",
+  orderPaidWhy: "This order is paid. The link to it is in the email to its buyer.",
   onItsWay: "Your payment is on its way",
   onItsWayWhy: "Your bank needs some time for it. We'll email you when it has arrived.",
   plan: "Your subscription",

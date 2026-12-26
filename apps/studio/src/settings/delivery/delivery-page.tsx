@@ -1,6 +1,5 @@
 import { wireMoney } from "@repo/definition/wire";
 import {
-  ChecksField,
   FieldRow,
   Form,
   Loaded,
@@ -24,25 +23,35 @@ import { NotFound } from "../../shell/not-found.tsx";
 import { Page } from "../../shell/page.tsx";
 import { useSite, useSiteLanguageName, type Site } from "../../shell/site.ts";
 import { useCountryName } from "../../shop/countries.ts";
-import { deliveriesQuery, type Delivery } from "./data.ts";
+import { deliveriesQuery, type Delivery, type Zone, zonesQuery } from "./data.ts";
+import { PlacesField } from "./places-field.tsx";
 import { words } from "./words.ts";
 
 type Shop = NonNullable<Site["shop"]>;
 
 export function NewDelivery() {
   const { shop } = useSite();
-  return shop && <DeliveryForm shop={shop} />;
+  const query = useQuery(zonesQuery);
+  return (
+    <Loaded from={query}>{(zones) => shop && <DeliveryForm shop={shop} zones={zones} />}</Loaded>
+  );
 }
 
 export function DeliveryPage() {
   const { id } = getRouteApi("/studio/settings/delivery/$id").useParams();
   const { shop } = useSite();
   const query = useQuery(deliveriesQuery);
+  const zonesFound = useQuery(zonesQuery);
   return (
     <Loaded from={query}>
       {(deliveries) => {
         const delivery = deliveries.find((one) => one.id === id);
-        return shop && delivery ? <DeliveryForm shop={shop} delivery={delivery} /> : <NotFound />;
+        if (!shop || !delivery) return <NotFound />;
+        return (
+          <Loaded from={zonesFound}>
+            {(zones) => <DeliveryForm shop={shop} zones={zones} delivery={delivery} />}
+          </Loaded>
+        );
       }}
     </Loaded>
   );
@@ -56,13 +65,20 @@ interface Values {
   how: "send" | "collect";
   name: Translated;
   help: Translated;
-  countries: readonly string[];
+  goesTo: readonly string[];
+  notTo: readonly string[];
   price: number | null;
   freeFrom: number | null;
 }
 
+interface DeliveryFormProps {
+  shop: Shop;
+  zones: readonly Zone[];
+  delivery?: Delivery;
+}
+
 /** A way to get an order to the buyer, and what it costs. Without `delivery` it is a new one. */
-function DeliveryForm({ shop, delivery }: { shop: Shop; delivery?: Delivery }) {
+function DeliveryForm({ shop, zones, delivery }: DeliveryFormProps) {
   const text = useWords(words);
   const { texts } = useUi();
   const client = useQueryClient();
@@ -73,26 +89,42 @@ function DeliveryForm({ shop, delivery }: { shop: Shop; delivery?: Delivery }) {
   const [id] = useState(() => delivery?.id ?? crypto.randomUUID());
   const title = delivery?.name[language] ?? text.add;
 
+  const places = [
+    ...deliverTo.map((country) => ({ value: country, label: countryName(country) })),
+    ...zones.map(({ id: value, name: label }) => ({ value, label })),
+  ];
+  // The site's code can stop delivering to a country that staff chose before.
+  const isThere = (place: string) => places.some(({ value }) => value === place);
+
+  const countriesOf = (place: string) =>
+    zones.find(({ id: zone }) => zone === place)?.countries ?? [place];
+  /** Whether a place can be left out of these: a zone of a country among them, or a country of a zone. */
+  const isWithin = (goesTo: readonly string[]) => (place: string) =>
+    !goesTo.includes(place) &&
+    countriesOf(place).some((country) => goesTo.flatMap(countriesOf).includes(country));
+
   const form = useForm<Values>({
     saved: {
       how: delivery?.collects ? "collect" : "send",
       name: delivery?.name ?? {},
       help: delivery?.help ?? {},
-      countries: delivery && !delivery.collects ? delivery.countries : deliverTo,
+      goesTo: delivery && !delivery.collects ? delivery.goesTo.filter(isThere) : deliverTo,
+      notTo: delivery?.notTo.filter(isThere) ?? [],
       price: delivery?.price.$money[0] ?? null,
       freeFrom: delivery?.freeFrom?.$money[0] ?? null,
     },
     required: ["price"],
-    check: ({ how, name, countries }) => ({
+    check: ({ how, name, goesTo }) => ({
       name: name[language]?.trim() ? undefined : texts.form.missing,
-      countries: how === "send" && !countries.length ? text.nowhere : undefined,
+      goesTo: how === "send" && !goesTo.length ? text.nowhere : undefined,
     }),
-    save: async ({ how, name, help, countries, price, freeFrom }) => {
+    save: async ({ how, name, help, goesTo, notTo, price, freeFrom }) => {
       await api.call("shop.save_delivery", {
         id,
         name: withoutEmpty(name),
         help: withoutEmpty(help),
-        countries: how === "collect" ? [] : countries,
+        goesTo: how === "collect" ? [] : goesTo,
+        notTo: how === "collect" ? [] : notTo.filter(isWithin(goesTo)),
         collects: how === "collect",
         price: wireMoney(price ?? 0, currency),
         // What costs nothing can't become free.
@@ -103,6 +135,7 @@ function DeliveryForm({ shop, delivery }: { shop: Shop; delivery?: Delivery }) {
   });
   const goBack = () => navigate({ to: "/settings/delivery", ignoreBlocker: true });
   const collects = form.values.how === "collect";
+  const exceptions = places.filter(({ value }) => isWithin(form.values.goesTo)(value));
 
   return (
     <Page
@@ -161,14 +194,20 @@ function DeliveryForm({ shop, delivery }: { shop: Shop; delivery?: Delivery }) {
             hint={collects ? text.whereHint : text.howLongHint}
             field={form.field("help")}
           />
-          {!collects && deliverTo.length > 1 && (
-            <ChecksField
-              label={text.countries}
-              choices={deliverTo.map((country) => ({
-                value: country,
-                label: countryName(country),
-              }))}
-              {...form.field("countries")}
+          {!collects && places.length > 1 && (
+            <PlacesField
+              label={text.places}
+              hint={text.placesHint}
+              choices={places}
+              {...form.field("goesTo")}
+            />
+          )}
+          {!collects && exceptions.length > 0 && (
+            <PlacesField
+              label={text.except}
+              hint={text.exceptHint}
+              choices={exceptions}
+              {...form.field("notTo")}
             />
           )}
           <FieldRow>

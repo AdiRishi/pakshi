@@ -9,6 +9,7 @@ import {
   openPage,
   openStudio,
   order,
+  sendEnquiry,
   staff,
 } from "./school";
 
@@ -263,6 +264,36 @@ it("leaves one of two items out with its money, and cancels the rest", async () 
   await question.getByRole("button", { name: "Refund and cancel" }).click();
   await expect(page.getByText("Cancelled", { exact: true })).toBeVisible();
   expect(await stockOf(product)).toEqual({ S: 3, M: 3 });
+});
+
+it("finds a guest who has bought, and what else they are to the shop", async () => {
+  const { small } = await addJumper("Beret", 3);
+  await order([small]);
+  await sendEnquiry({ name: "Asha", email: "Buyer@Home.example", message: "Do you sell gloves?" });
+  const page = await openStudio();
+  await openPage(page, "People");
+  await page.getByRole("checkbox", { name: "Asha Verma" }).click();
+  await page.getByRole("button", { name: "Put into a group…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Put 1 into a group" });
+  await dialog.getByLabel("Name").fill("Wholesale");
+  await dialog.getByRole("button", { name: "Put into the group" }).click();
+  await page.getByRole("link", { name: "Groups" }).click();
+  await expect(page.getByRole("listitem").filter({ hasText: "Wholesale" })).toContainText(
+    "1 person",
+  );
+  await page.getByRole("link", { name: "Wholesale" }).click();
+  await page.getByRole("link", { name: "Asha Verma" }).click();
+
+  const main = page.getByRole("main");
+  await expect(main.getByRole("list", { name: "Enquiries" })).toContainText("Asha");
+  await expect(main.getByRole("link", { name: "Wholesale" })).toBeVisible();
+  const orders = main.getByRole("list", { name: "Orders" });
+  await orders.getByRole("listitem").filter({ hasText: "Beret" }).getByRole("link").click();
+  await expect(page.getByRole("heading", { level: 1, name: /^Order \d/u })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Asha Verma", exact: true })).toHaveAttribute(
+    "href",
+    /\/people\//u,
+  );
 });
 
 it("sells a new product in two sizes and two colours", async () => {

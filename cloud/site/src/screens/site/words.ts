@@ -4,6 +4,7 @@ export const words = inLanguages({
   en: {
     overview: "Overview",
     releases: "Releases",
+    failures: "Failures",
     settings: "Settings",
     openSite: "Open the site",
     openStudio: "Open Studio",
@@ -153,6 +154,7 @@ export const words = inLanguages({
   fr: {
     overview: "Aperçu",
     releases: "Versions",
+    failures: "Échecs",
     settings: "Réglages",
     openSite: "Ouvrir le site",
     openStudio: "Ouvrir Studio",

@@ -42,6 +42,8 @@ const Address = Schema.Struct({
 export const Order = Schema.Struct({
   id: Schema.String,
   number: Schema.String,
+  /** Its own page, for whoever has the address. */
+  url: Schema.String,
   /** `unpaid` while its money is on its way, or if staff wrote down money that never came. */
   status: Schema.Literals(["unpaid", "paid", "part_sent", "sent", "collected", "cancelled"]),
   lines: Schema.Array(
@@ -90,6 +92,27 @@ export const Order = Schema.Struct({
   createdAt: WireDate,
 });
 export type Order = typeof Order.Type;
+
+const { buyer: _, accountId: __, ...ofOrder } = Order.fields;
+/** An order as its own page shows it, to whoever has the address. */
+const OpenedOrder = Schema.Struct({
+  ...ofOrder,
+  buyerName: Text,
+  /**
+   * The name, the address and the tracking are only there for a while. Then this says so, and where its
+   * buyer signs in to see them. `signInUrl` is `null` on a site without accounts.
+   */
+  leftOut: Schema.NullOr(Schema.Struct({ signInUrl: Text })),
+  /** What the buyer still has to pay, and where. `null` if that is nothing, or on its way. */
+  toPay: Schema.NullOr(Schema.Struct({ amount: WireMoney, url: Schema.String })),
+  /** What the buyer has back. */
+  refunded: WireMoney,
+  /** What is on its way back to them. */
+  goingBack: WireMoney,
+  /** Where they come for it and when, as staff wrote it. `null` if it is sent to them. */
+  collect: Schema.NullOr(Schema.Struct({ place: Schema.String, isReady: Schema.Boolean })),
+});
+export type OpenedOrder = typeof OpenedOrder.Type;
 
 const CategoryName = Schema.Struct({ slug: Schema.String, title: Schema.String });
 export type CategoryName = typeof CategoryName.Type;
@@ -183,7 +206,6 @@ export const ShopCalls = calls(
   call("shop.checkout", {
     input: {
       language,
-      returnTo: Schema.String.check(Schema.isStartingWith("/")),
       /** The page that the visitor was on, where somebody who doesn't pay goes back to. */
       cameFrom: Schema.String,
     },
@@ -191,8 +213,9 @@ export const ShopCalls = calls(
     log: "never",
   }),
   call("shop.orders.get", {
-    input: { id: Schema.String },
-    output: Schema.NullOr(Order),
+    /** The secret in the address of the order. Whoever has it is the buyer. */
+    input: { link: Schema.String },
+    output: Schema.NullOr(OpenedOrder),
     reads: true,
   }),
   call("shop.orders.mine", { input: {}, output: Schema.Array(Order), reads: true }),
