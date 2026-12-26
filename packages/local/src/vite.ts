@@ -77,10 +77,11 @@ import { site } from "/src/site.ts";
 import look from "${lookOfSite}";
 
 import.meta.glob("${handlerFilesGlob}", { eager: true });
+const studio = import.meta.glob("/src/studio/*.tsx", { eager: true, import: "default" });
 const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "default" });
 
 const serverFunctions = process.env.TSS_SERVER_FN_BASE;
-export const worker = createSiteWorker({ site, handler, texts, look, serverFunctions });
+export const worker = createSiteWorker({ site, handler, studio, texts, look, serverFunctions });
 `;
 
 /**
@@ -414,7 +415,10 @@ function followFiles({ watcher, config }: ViteDevServer, root: string, write: ()
   const src = `${normalizePath(root)}/src/`;
   const update = (path: string) => {
     const file = normalizePath(path);
-    const isNamed = file.startsWith(`${src}handlers/`) || file.startsWith(`${src}texts/`);
+    const isNamed =
+      file.startsWith(`${src}handlers/`) ||
+      file.startsWith(`${src}studio/`) ||
+      file.startsWith(`${src}texts/`);
     if (!isNamed && !(file.startsWith(src) && file.endsWith(".css"))) return;
     write().catch((error: Error) => config.logger.error(`Pakshi: ${error.message}`));
   };

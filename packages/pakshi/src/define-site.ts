@@ -1,4 +1,4 @@
-import type { SiteLook } from "@repo/definition";
+import type { Needs, SiteLook } from "@repo/definition";
 import { checkDefinition } from "@repo/definition/check";
 import type { TextFile } from "@repo/definition/texts";
 import { writeMoneyIn } from "@repo/module/site";
@@ -6,6 +6,7 @@ import { writeMoneyIn } from "@repo/module/site";
 import { callerOf } from "./calling/calls.ts";
 import { secretsOf } from "./calling/secrets.ts";
 import { clientOf, type Scopes } from "./client.ts";
+import { modulePages } from "./definition/added-module.ts";
 import { baseDefinition } from "./definition/base-definition.ts";
 import {
   checkEventNames,
@@ -44,6 +45,7 @@ export function defineSite(written: Written) {
   writeMoneyIn(site.languages[0]);
 
   const registry = new HandlerRegistry();
+  registry.listed.pages.push(...modulePages(site.modules ?? {}));
   if (site.email?.provider)
     addProvider(registry, {
       name: "email.send",
@@ -111,8 +113,21 @@ export interface FilesOfTexts {
 }
 const languageOf = (path: string) => path.replace(/^.*\/|\.json$/gu, "");
 
+/** The metadata of each Studio page, keyed by file path or by the name in its module. */
+export interface StudioFiles {
+  readonly [name: string]: {
+    readonly label: string | { readonly en: string; readonly fr: string };
+    readonly needs: Needs;
+  };
+}
+
 /** The definition of a site with its texts and the names of its handlers, and those handlers. */
-export function partsOfSite(site: AnySite, files: FilesOfTexts = {}, look: SiteLook = {}) {
+export function partsOfSite(
+  site: AnySite,
+  files: FilesOfTexts = {},
+  look: SiteLook = {},
+  studio: StudioFiles = {},
+) {
   const parts = defined.get(site);
   if (!parts) throw new Error("src/site.ts must export the site that defineSite returns.");
   const { definition, registry } = parts;
@@ -124,7 +139,17 @@ export function partsOfSite(site: AnySite, files: FilesOfTexts = {}, look: SiteL
     sitemap: parts.sitemap,
     definition: {
       ...definition,
-      handlers: registry.listed,
+      handlers: {
+        ...registry.listed,
+        pages: [
+          ...registry.listed.pages,
+          ...Object.entries(studio).map(([file, { label, needs }]) => ({
+            name: file.replace(/^.*\/|\.[^.]+$/gu, ""),
+            label,
+            needs,
+          })),
+        ],
+      },
       ...(isChanged && { texts }),
       ...(Object.keys(look).length > 0 && { look }),
     },

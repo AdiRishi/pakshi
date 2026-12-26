@@ -21,9 +21,10 @@ import { createServerEntry } from "@tanstack/react-start/server-entry";
 import handler from "virtual:tanstack-start-server-entry";
 
 import.meta.glob("${handlerFilesGlob}", { eager: true });
+const studio = import.meta.glob("/src/studio/*.tsx", { eager: true, import: "default" });
 const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "default" });
 const serverFunctions = process.env.TSS_SERVER_FN_BASE;
-globalThis[Symbol.for("pakshi/testing")] = { handler, serverFunctions, texts, createServerEntry, getResponseHeaders, bindings: env };
+globalThis[Symbol.for("pakshi/testing")] = { handler, serverFunctions, studio, texts, createServerEntry, getResponseHeaders, bindings: env };
 `;
 
 const runtime = "pakshi-runtime";

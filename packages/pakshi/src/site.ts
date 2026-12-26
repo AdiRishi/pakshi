@@ -288,7 +288,7 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
   /**
    * Adds a number to the first page of Studio, which your code works out each time staff open it:
    * `run: async () => ({ value: await site.system.data.alerts.count({ where: { status: "Open" } }) })`.
-   * `to` says which list or report it leads to. `needs` says who sees it. An amount stays hidden from
+   * `to` says which list, report or Studio page it leads to. `needs` says who sees it. An amount stays hidden from
    * whoever lacks "payments.read".
    */
   tile<const P extends string | readonly string[] = "any staff">(
@@ -298,7 +298,7 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
       needs: P & NeedsOf<S, P>;
       run: (call: { readonly staff: StaffMember<PermissionOf<S>> }) => Awaitable<{
         readonly value: number | Money;
-        readonly to?: TargetIn<S["data"]> | { readonly report: string };
+        readonly to?: TargetIn<S["data"]> | { readonly report: string } | { readonly page: string };
       }>;
     },
   ): void;

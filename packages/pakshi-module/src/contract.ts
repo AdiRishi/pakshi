@@ -55,8 +55,11 @@ export function operation<
   Output extends Schema.Top,
   const Allowed extends WhoMayAsk,
 >(
-  parts: Parts<Input, Output> & { readonly who: Allowed } &
-    (Allowed extends { readonly staff: StaffNeeds } ? { readonly reads: true } : {}),
+  parts: Parts<Input, Output> & { readonly who: Allowed } & (Allowed extends {
+      readonly staff: StaffNeeds;
+    }
+      ? { readonly reads: true }
+      : {}),
 ): Operation<Input, Output, Asked<Allowed>>;
 export function operation(parts: Parts<Schema.Struct.Fields, Schema.Top>) {
   return anyOperation(parts);

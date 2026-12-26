@@ -30,7 +30,7 @@ const withAlchemy = `Add the Worker in ${folder} to alchemy.run.ts, with the bin
  */
 const siteInApp = inApp(async (root) => {
   const definition = await definitionOf(root);
-  const { code } = await buildAddedModules(root, definition.modules);
+  const { code } = await buildAddedModules(root, definition);
   return { definition, added: code };
 });
 
