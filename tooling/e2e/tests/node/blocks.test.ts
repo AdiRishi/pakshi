@@ -343,8 +343,7 @@ it("leads whoever has paid to the page of their order, which opens on another de
   const staff = createStaffClient({ send: runtime.askAsStaff });
   const variant = crypto.randomUUID();
   const [language, collection] = ["en-GB", "shop/products"];
-  const price = { $money: [1800, "GBP"] };
-  const values = { title: "Celadon bowl", variants: [{ id: variant, options: [], price }] };
+  const values = { title: "Celadon bowl", variants: [{ id: variant, options: [] }] };
   const entry = { collection, id: crypto.randomUUID() };
   const { revision } = await staff.call("content.save_draft", {
     ...entry,
@@ -352,6 +351,9 @@ it("leads whoever has paid to the page of their order, which opens on another de
     values,
     seo: null,
     revision: null,
+  });
+  await staff.call("shop.set_prices", {
+    changes: [{ product: entry.id, variant, price: { from: null, to: { $money: [1800, "GBP"] } } }],
   });
   await staff.call("content.publish", { ...entry, languages: [language], revision });
   await staff.call("stock.count", {

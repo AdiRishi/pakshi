@@ -215,7 +215,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const isOnline = Boolean(state?.published.length);
   const isEdited = draft.isUnsaved || !isOnline || Boolean(state?.changed.length);
   /** What counts as soon as it is saved, such as how many there are of a product. */
-  const numbers = additionsTo(name).useNumbers(id, isOnline);
+  const numbers = additionsTo(name).useNumbers(id, isOnline, values);
   const hasNumbers = numbers.count > 0;
 
   const { data: unfinished } = useQuery({

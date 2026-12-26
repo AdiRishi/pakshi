@@ -88,7 +88,7 @@ const definition: SiteDefinition = {
         productId: { kind: "reference", to: "shop/products" },
       },
     },
-    ...shopCollections(shop, "EUR"),
+    ...shopCollections(shop),
     swaps: {
       made: "records",
       owned: true,
@@ -181,6 +181,8 @@ async function ask(call: string, input: Json) {
   const { ok }: { ok: Json } = JSON.parse(await answer.text());
   return ok;
 }
+const productsIn = (category: string) =>
+  ask("shop.products.list", { category, search: null, limit: 25, cursor: null, language: "en" });
 const findMoved = (path: string) => ask("data.find_moved", { path });
 
 /** A picture of one pixel. */
@@ -647,6 +649,107 @@ it("finds a product by its slug, or by the file that it came from", async () => 
   expect([items.length, products.size]).toEqual([2, 1]);
 });
 
+it("brings products of a spreadsheet with their categories, stock and pictures", async () => {
+  const rows = [
+    "Product,Description,Categories,Option 1,Value 1,Price,Stock,SKU,Pictures,Supplier",
+    "Red kite,<p>Flies <strong>high</strong>.</p>,Toys > Kites,Size,S,20,3,KITE-S,kite.png,Ali",
+    "Red kite,,,Size,L,30,∞,KITE-L,,",
+    "String,,Toys,,,4,10,STRING,,",
+  ];
+  await folder.write("toys/kite.png", pixel);
+  await folder.write("toys/products.csv", rows.join("\n"));
+  expect(await run("shop/products", "toys", "--dry-run")).toMatchObject({
+    new: ["Red kite", "String"],
+  });
+  expect(await run("shop/products", "toys", "--publish")).toMatchObject({
+    new: ["Red kite", "String"],
+    published: ["Red kite", "String"],
+    remarks: ["Nobody knows what these columns are, so they were left out: Supplier."],
+  });
+  await runtime.settle();
+  expect(await productsIn("toys")).toMatchObject({
+    items: [
+      { title: "String" },
+      {
+        title: "Red kite",
+        images: [{ $image: { width: 1 } }],
+        categories: [{ title: "Kites" }],
+        variants: [
+          { options: { Size: "S" }, price: { $money: [2000, "EUR"] }, inStock: true },
+          { options: { Size: "L" }, inStock: true },
+        ],
+      },
+    ],
+  });
+  expect(await run("shop/products", "toys", "--publish")).toMatchObject({
+    same: ["Red kite", "String"],
+    published: [],
+  });
+
+  await folder.write("toys/products.csv", ["Product,Price", "Kite,cheap"].join("\n"));
+  const { stderr } = await folder.pakshi("import", "shop/products", "toys", "--local");
+  expect(stderr).toContain('products.csv line 2: has a price that isn\'t an amount: "cheap".');
+});
+
+it("gives a product its prices, and leaves alone what staff have changed since", async () => {
+  const write = (small: number) =>
+    folder.write(
+      "caps/cap.json",
+      JSON.stringify({
+        fields: {
+          title: "Wool cap",
+          variants: [
+            { options: [{ name: "Size", value: "S" }], price: small, recommended: 30 },
+            { options: [{ name: "Size", value: "L" }], price: 22 },
+          ],
+        },
+      }),
+    );
+  await write(20);
+  await run("shop/products", "caps", "--publish");
+  const { items } = await staff.call("content.list", {
+    collection: "shop/products",
+    language: "en",
+    show: "all",
+    ...listing,
+  });
+  const product = items.find(({ title }) => title === "Wool cap")?.id ?? "";
+  const pricesNow = async () =>
+    (await staff.call("shop.prices", { products: [product] })).toSorted(
+      (one, other) => (one.price?.$money?.[0] ?? 0) - (other.price?.$money?.[0] ?? 0),
+    );
+  const euros = (amount: number) => ({ $money: [amount * 100, "EUR"] });
+  const [small, large] = await pricesNow();
+  expect([small, large]).toMatchObject([
+    { price: euros(20), recommended: euros(30), isOnSale: true },
+    { price: euros(22), recommended: null, isOnSale: true },
+  ]);
+
+  await staff.call("shop.set_prices", {
+    changes: [
+      {
+        product,
+        variant: large?.variant ?? "",
+        price: { from: { $money: [2200, "EUR"] }, to: { $money: [2500, "EUR"] } },
+      },
+    ],
+  });
+  await write(18);
+  await run("shop/products", "caps", "--publish");
+  // The sizes are the same ones, so they keep their stock and stay in the carts.
+  expect(await pricesNow()).toMatchObject([
+    { variant: small?.variant, price: euros(18) },
+    { variant: large?.variant, price: euros(25) },
+  ]);
+
+  await folder.write(
+    "bare/bare.json",
+    JSON.stringify({ fields: { title: "Bare", variants: [{}] } }),
+  );
+  const { stderr } = await folder.pakshi("import", "shop/products", "bare", "--publish", "--local");
+  expect(stderr).toContain("variants.1.price is required.");
+});
+
 it("keeps the stock of each size when a corrected product comes again", async () => {
   const write = (title: string) =>
     folder.write(
@@ -802,4 +905,66 @@ it("names the line of every mistake in a spreadsheet, and saves nothing", async 
   await folder.write("wrong/visits.csv", "day\n2027-01-01\n");
   const { stderr: why } = await folder.pakshi("import", "visits", "wrong", "--local");
   expect(why).toContain('Add a column "id"');
+});
+
+it("checks publication before applying a stock sheet with an unpriced product", async () => {
+  const collection = "shop/products";
+  await folder.write("knits/products.csv", "Product,SKU,Price,Stock\nMittens,MIT,10,4");
+  await run(collection, "knits", "--publish");
+  await folder.write("knits/products.csv", "Product,SKU,Stock\nMittens,MIT,90\nNew hat,HAT-1,4");
+  const preview = await run(collection, "knits", "--publish", "--dry-run");
+  expect(preview.published).toEqual([]);
+  expect(preview.remarks.join(" ")).toContain("Write a price first.");
+  const result = await folder.pakshi("import", collection, "knits", "--local", "--publish");
+  expect(result.stderr).toContain("Write a price first.");
+  const { items } = await staff.call("content.list", {
+    collection,
+    language: "en",
+    show: "all",
+    ...listing,
+  });
+  const id = items.find((one) => one.title === "Mittens")?.id ?? "";
+  const counts = await staff.call("stock.of", { products: [id] });
+  expect(counts).toMatchObject([{ free: 4 }]);
+  const history = await staff.call("stock.history", {
+    variant: counts[0]?.variant ?? "",
+    cursor: null,
+  });
+  expect(history.items).toMatchObject([{ by: "Import", units: 4 }]);
+});
+
+it("publishes the drafts of an earlier spreadsheet but keeps a colleague's changes private", async () => {
+  const collection = "shop/products";
+  const write = (row: string) =>
+    folder.write("winter/products.csv", "Product,SKU,Price,Categories\n" + row);
+  await write("Gloves,GLV,12,Clothing");
+  await run(collection, "winter", "--publish");
+  await write("Winter gloves,GLV,12,Winter");
+  await run(collection, "winter");
+  expect(await run(collection, "winter", "--publish")).toMatchObject({
+    published: ["Winter gloves"],
+  });
+  await runtime.settle();
+  expect(await productsIn("winter")).toMatchObject({ items: [{ title: "Winter gloves" }] });
+  const { items } = await staff.call("content.list", {
+    collection,
+    language: "en",
+    show: "all",
+    ...listing,
+  });
+  const id = items.find((one) => one.title === "Winter gloves")?.id ?? "";
+  const { state } = await staff.call("content.open", { collection, id });
+  await staff.call("content.save_draft", {
+    collection,
+    id,
+    revision: state?.revision ?? null,
+    language: "en",
+    values: { tags: "private" },
+    seo: null,
+  });
+  await write("Winter gloves,GLV,14,Winter");
+  expect(await run(collection, "winter", "--publish")).toMatchObject({ published: [] });
+  expect(await productsIn("winter")).toMatchObject({
+    items: [{ tags: [], variants: [{ price: { $money: [1400, "EUR"] } }] }],
+  });
 });

@@ -18,6 +18,7 @@ import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type { Statement } from "effect/sql/Statement";
 
+import { refuseWithoutPrice } from "../prices/set.ts";
 import { again, changed } from "../refusals.ts";
 import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
@@ -105,6 +106,7 @@ const followProducts = Effect.fnUntraced(function* (products: readonly string[])
     ids: products,
     fields: Object.keys(variantFacts),
   });
+  yield* refuseWithoutPrice(shown);
   yield* checkKinds(
     shown.flatMap(({ values: { taxClass } }) => (typeof taxClass === "string" ? [taxClass] : [])),
   );

@@ -64,6 +64,11 @@ export interface Variant {
   readonly price: Money;
   /** The price before a sale, or `null`. */
   readonly was: Money | null;
+  /**
+   * What its maker prints on it or suggests, such as the MRP in India, or `null`. It says nothing about
+   * what this shop asked before, so a page doesn't call it that.
+   */
+  readonly recommended: Money | null;
   /** The picture of just this one, such as the red jumper, or `null`. */
   readonly image: ImageValue | null;
   readonly inStock: boolean;
