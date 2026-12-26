@@ -154,6 +154,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
       }).pipe(
         Context.add(Accounts, {
           describe,
+          titles: () => Effect.succeed(new Map()),
           findByEmail: (email) => Effect.succeed(email.split("@")[0] ?? null),
           exists: () => sql<object>`SELECT 1`,
         }),

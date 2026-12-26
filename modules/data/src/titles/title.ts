@@ -3,7 +3,7 @@ import { type FieldDefinition, type SiteDefinition } from "@repo/definition";
 import { localeFor, type Clock } from "@repo/definition/values";
 import { type Json } from "@repo/definition/wire";
 import { asText, holdsMany, isOptional, textOf, type Stored } from "@repo/fields";
-import { Call, Database, mayDo } from "@repo/module/runtime";
+import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { valueOf } from "../conditions/sql.ts";
@@ -185,13 +185,9 @@ export const titlesAndNames = Effect.fnUntraced(function* (
   language: string,
 ) {
   const named = [...new Set(references.flatMap(({ to, id }) => (to === people ? [id] : [])))];
-  const accounts = named.length ? yield* (yield* Accounts).describe(named) : new Map();
-  const { staff } = yield* Call;
-  // A name says who it is. The address is for those who may look people up.
-  const seesPeople = mayDo(staff, "people.read");
-  const names = [...accounts.values()].flatMap(({ id, name, email }) => {
-    const title = name ?? (seesPeople ? email : null);
-    return title === null ? [] : [{ collection: people, id, title }];
-  });
-  return [...(yield* titlesOf(collections, references, language)), ...names];
+  const names = yield* (yield* Accounts).titles(named);
+  return [
+    ...(yield* titlesOf(collections, references, language)),
+    ...[...names].map(([id, title]) => ({ collection: people, id, title })),
+  ];
 });

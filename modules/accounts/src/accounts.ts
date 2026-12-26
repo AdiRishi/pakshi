@@ -14,6 +14,13 @@ export class Accounts extends Context.Service<
     readonly describe: (
       ids: readonly string[],
     ) => Effect.Effect<ReadonlyMap<string, Account>, SqlError, Call>;
+    /**
+     * What to call these people in an answer to Studio: a name, or an address or a phone number for
+     * staff who may look people up. Somebody who has nothing that they may read is left out.
+     */
+    readonly titles: (
+      ids: readonly string[],
+    ) => Effect.Effect<ReadonlyMap<string, string>, SqlError, Call>;
     /** Whose address this is, or `null` if nobody signed in with it. */
     readonly findByEmail: (email: string) => Effect.Effect<string | null, SqlError>;
     /** A query that finds a row while this account exists, for a `guard` or `WHERE EXISTS`. */

@@ -33,5 +33,12 @@ export const useTitles = (entries: Question<"entries.titles">["entries"]) =>
   useQuery({ ...ask("entries.titles", { entries }), enabled: entries.length > 0 }).data ?? [];
 
 /** What people call somebody who may never have told the site a name. */
-export const nameOfPerson = ({ name, email }: { name: string | null; email: string | null }) =>
-  name || email || "";
+export const nameOfPerson = ({
+  name,
+  email,
+  phone,
+}: {
+  name: string | null;
+  email: string | null;
+  phone?: string | null;
+}) => name || email || phone || "";

@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 
 import { Accounts } from "./accounts.ts";
+import { callPeople } from "./people/called.ts";
 import { describeRows, findByIds } from "./people/rows.ts";
 
 export const accountsServiceLayer = Layer.effect(
@@ -17,6 +18,9 @@ export const accountsServiceLayer = Layer.effect(
         const rows = yield* findByIds(ids);
         const accounts = yield* describeRows(rows);
         return new Map(rows.map(({ id }, place) => [id, accounts[place] ?? {}]));
+      }, Effect.provideContext(services)),
+      titles: Effect.fnUntraced(function* (ids) {
+        return ids.length ? yield* callPeople(yield* findByIds(ids)) : new Map();
       }, Effect.provideContext(services)),
       findByEmail: (email) =>
         Effect.map(
