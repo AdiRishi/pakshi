@@ -37,21 +37,21 @@ const mostOfAll = 250;
 interface SiteAsked {
   readonly limit: number;
   readonly cursor: string | null;
-  readonly page: number | null;
-  readonly total: boolean;
-  readonly isAll: boolean;
+  readonly page?: number;
+  readonly total?: boolean;
+  readonly isAll?: boolean;
 }
 
 /** Checks what the site's code asks of a list, for `readPage`. */
 export const checkPage = Effect.fnUntraced(function* (asked: SiteAsked) {
   const { limit, cursor, page, total, isAll } = asked;
   if (isAll) return { limit: Math.min(limit, mostOfAll), cursor };
-  if (page !== null && page < 1)
+  if (page !== undefined && page < 1)
     return yield* new Refusal({
       code: "invalid",
       message: `page is ${page}, and the first page is 1.`,
     });
-  if (page !== null && cursor !== null)
+  if (page !== undefined && cursor !== null)
     return yield* new Refusal({
       code: "invalid",
       message: "A list takes a page or a cursor, not both.",

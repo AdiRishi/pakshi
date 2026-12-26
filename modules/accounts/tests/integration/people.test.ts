@@ -9,9 +9,6 @@ const everybody = {
   where: {},
   limit: 100,
   cursor: null,
-  page: null,
-  total: false,
-  isAll: false,
 };
 
 type Site = Awaited<ReturnType<typeof openSite>>;

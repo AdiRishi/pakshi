@@ -37,11 +37,12 @@ const site = defineSite({
 });
 
 site.on("payment.paid", async ({ created }) => {
-  for (const { id } of created.bookings) await site.data.bookings.update(id, { isPaid: true });
+  for (const { id } of created.bookings)
+    await site.system.data.bookings.update(id, { isPaid: true });
 });
 
 async function listConcerts() {
-  const { items } = await site.data.concerts.list({ orderBy: { starts: "asc" } });
+  const { items } = await site.data.concerts.list({ limit: 10, orderBy: { starts: "asc" } });
   return Promise.all(
     items.map(async ({ id, title, starts, price, about }) => ({
       id,
@@ -55,7 +56,7 @@ async function listConcerts() {
 }
 
 async function book(form: URLSearchParams) {
-  const concert = await site.data.concerts.get(form.get("concert") ?? "");
+  const concert = await site.data.concerts.get({ id: form.get("concert") ?? "" });
   if (!concert) return { problem: "not_found" };
   const people = Number(form.get("people"));
   const [name, email] = [form.get("name") ?? "", form.get("email") ?? ""];
@@ -76,7 +77,10 @@ async function book(form: URLSearchParams) {
 }
 
 const listGuests = async () => {
-  const { items } = await site.data.bookings.list({ include: { concert: true } });
+  const { items } = await site.system.data.bookings.list({
+    limit: 10,
+    include: { concert: true },
+  });
   return items.map(({ name, people, isPaid, concert }) => ({
     name,
     people,
