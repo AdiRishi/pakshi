@@ -20,6 +20,7 @@ export const Seo = Schema.Struct({
   image: Schema.optionalKey(Schema.Tuple([Schema.String, Schema.String])),
 });
 export type Seo = typeof Seo.Type;
+export const writeSeo = Schema.encodeSync(Schema.fromJsonString(Seo));
 
 /** The path of an entry's page, such as "/fr/news/budget-2027". */
 export function pathOf(collection: Collection, [language, ...slugs]: PublishedIn) {

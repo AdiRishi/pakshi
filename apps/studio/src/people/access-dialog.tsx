@@ -24,7 +24,7 @@ import { words } from "./words.ts";
 type Given = Question<"access.give">;
 
 /** The parts of the website that this person can give access to. */
-export const useParts = () => (useSite().accounts?.opens ?? []).filter(({ canGive }) => canGive);
+export const useParts = () => useSite().accounts?.opens ?? [];
 
 interface AccessDialogProps {
   parts: Accounts["opens"];

@@ -92,6 +92,13 @@ type TargetIn<D> = {
   };
 }[keyof D];
 
+/** The fields of a collection, and what is inside those that have more in them. */
+type PathsIn<F> = {
+  [K in keyof F & string]:
+    | K
+    | (F[K] extends { readonly kind: "list" | "blocks" | "group" } ? `${K}.${string}` : never);
+}[keyof F & string];
+
 export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
   /** Only for the compiler: what a site was made from, for `pakshi/testing`. */
   readonly [definition]?: S;
@@ -206,6 +213,38 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
         readonly language: Language<S>;
       }) => Awaitable<string | void>;
     },
+  ): void;
+  /**
+   * A rule of your own for what people save in a collection. It runs before something changes for
+   * visitors, once for each language that changes, before staff save a record, and before the answer
+   * of a form is kept.
+   *
+   * `refuse("This day is a holiday.")` stops it with that sentence, and
+   * `refuse({ photoCredit: "Who took the photo?" })` puts one beside a field. Inside a list it is
+   * `{ "days.2.time": "..." }`. It ends your function. `before` is what is there now, or `null` for
+   * something new. It only looks: a write in it is refused. It has two seconds for each entry. What
+   * your own code writes isn't checked.
+   *
+   * Two people who save at the same moment can both pass a rule about other entries. For a number of
+   * places use `capacity`, and `unique` for what only one may have.
+   */
+  check<const N extends keyof S["data"] & string>(
+    collection: N,
+    run: (call: {
+      readonly entry: ReadOne<S["data"][N], true, Language<S>>;
+      readonly before: ReadOne<S["data"][N], true, Language<S>> | null;
+      /** The language that changes for visitors, the one of the visitor, or the first one for a record. */
+      readonly language: Language<S>;
+      readonly refuse: (
+        why:
+          | string
+          | {
+              readonly [K in PathsIn<S["data"][N] extends { fields: infer F } ? F : {}>]?:
+                | string
+                | undefined;
+            },
+      ) => never;
+    }) => Awaitable<void>,
   ): void;
   /**
    * Adds a page to Studio with up to 1,000 rows, which your code works out each time staff open it.

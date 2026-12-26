@@ -223,7 +223,10 @@ export async function openModules<Services, E>({
   const activate = async (number: number) => {
     const { definition: next } = await run(findRelease(number));
     const statements = await during(
-      Effect.forEach(modules, (one) => one.goesLive?.(next) ?? Effect.succeed([])),
+      Effect.forEach(
+        modules,
+        (one) => one.goesLive?.(next, live?.definition) ?? Effect.succeed([]),
+      ),
       { release: number },
     );
     await run(activateRelease(number, statements.flat()));

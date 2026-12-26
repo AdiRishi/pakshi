@@ -166,7 +166,10 @@ export const importFolder = Effect.fn("importFolder")(function* (
   const toSave = all.filter(({ plan }) => plan === "new" || plan === "changed");
   const toPublish = all.filter(
     ({ plan, isPublished }) =>
-      publish && target.made !== "records" && plan !== "left" && !(plan === "same" && isPublished),
+      publish &&
+      (target.made !== "records" || target.moderated) &&
+      plan !== "left" &&
+      !(plan === "same" && isPublished),
   );
   const checked = yield* checkAll(
     staff,
@@ -270,6 +273,7 @@ export const importFolder = Effect.fn("importFolder")(function* (
     some.map(({ converted }) => converted.name).filter((name) => !left.has(name));
   return {
     made: target.made,
+    moderated: target.moderated,
     new: namesOf(all.filter(({ plan }) => plan === "new")),
     changed: namesOf(all.filter(({ plan }) => plan === "changed")),
     same: namesOf(all.filter(({ plan }) => plan === "same")),

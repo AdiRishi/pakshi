@@ -29,11 +29,11 @@ export const deploy = ({
   readonly confirm: string | null;
 }) =>
   withSiteOrProject(
-    Effect.fnUntraced(function* ({ name, visitors = null, ownTool }) {
+    Effect.fnUntraced(function* ({ name, visitors = null, services = {}, ownTool }) {
       if (ownTool) return yield* new OwnTool({ site: name });
       const runtime = yield* readRuntime;
       const build = yield* buildSite({ again: !prebuilt });
-      const plan = yield* planDeployment({ name, visitors, build, runtime });
+      const plan = yield* planDeployment({ name, visitors, build, runtime, services });
       const warnings = yield* findWarnings(plan);
       const { required, payments } = plan.secrets;
       const missingSecrets = [...required, ...payments.flatMap(({ keys }) => keys)];

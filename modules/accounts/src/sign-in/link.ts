@@ -3,6 +3,7 @@ import { signInPage } from "@repo/definition/wire";
 import { Call, isSignedBy, lineFor, Refusal, sign, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import { addAccount } from "../people/by-site.ts";
 import { accountSettings, cleanEmail, findAccountByEmail } from "../people/rows.ts";
 import { personThing } from "../people/thing.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -29,15 +30,24 @@ export const readLink = Effect.fnUntraced(function* ({ searchParams }: URL) {
 /**
  * For the command line, whose user already has power over everything. It lets somebody try a site
  * that can't send its codes yet, so the link has the code. The activity log says that it was made.
+ * `invites` also makes an account for whoever has to be invited.
  */
-export const linkForAccount = Effect.fn("linkForAccount")(function* (text: string) {
+export const linkForAccount = Effect.fn("linkForAccount")(function* (
+  text: string,
+  { invites = false }: { readonly invites?: boolean } = {},
+) {
   yield* accountSettings;
   const { name } = (yield* Call).release.definition;
   const email = cleanEmail(text);
   if (!isEmailAddress(email))
     return yield* new Refusal({ code: "invalid", message: `"${text}" isn't an email address.` });
   const url = new URL(linkPath, (yield* Site).address);
-  const made = yield* Effect.orDie(codeFor({ url, headers: new Headers() }, email));
+  const makeCode = Effect.orDie(codeFor({ url, headers: new Headers() }, email));
+  let made = yield* makeCode;
+  if (!made && invites) {
+    yield* addAccount({ person: { email }, invite: null, isSomebodyElse: false });
+    made = yield* makeCode;
+  }
   if (!made)
     return yield* new Refusal({
       code: "not_found",

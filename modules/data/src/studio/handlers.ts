@@ -55,6 +55,7 @@ import { deleteOldAddress, listOldAddresses, saveOldAddress } from "./old-addres
 import { findPages } from "./pages.ts";
 import { exportRecords } from "./records/export.ts";
 import { listRecords } from "./records/list.ts";
+import { approveRecord, sendRecordBack } from "./records/moderate.ts";
 import { openRecord } from "./records/open.ts";
 import { bringBackRecord, changeRecord, createRecord, deleteRecord } from "./records/save.ts";
 import { openStudio } from "./site.ts";
@@ -154,6 +155,8 @@ export const staffModules = [
       change: said(changeRecord),
       delete: said(deleteRecord),
       bring_back: said(bringBackRecord),
+      approve: said(approveRecord),
+      send_back: said(sendRecordBack),
       export: said(exportRecords),
       choices: said(choicesForRecords),
       run_action: said(runOnRecord),
