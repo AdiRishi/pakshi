@@ -63,9 +63,7 @@ type Kind =
   | "hostname"
   /** Keeps a domain from all other projects. */
   | "domain claim";
-/** These have the project's ID in their name. */
-const data: ReadonlySet<Kind> = new Set(["bucket", "search index"]);
-/** And these have the project's name. */
+/** These have the project's name. */
 const named: ReadonlySet<Kind> = new Set([
   "site",
   "placeholder",
@@ -101,7 +99,81 @@ function isAsWanted(wanted: Wanted, { live, known, goesAt }: Seen) {
 const listScripts = Effect.fnUntraced(function* (namespace: string) {
   const { prefix } = yield* Platform;
   const found = yield* listTagged(namespace);
-  return found.map(({ name, tags }) => ({ name: nameInScript(prefix, name), tags }));
+  return found.map(({ name, tags }) => ({
+    name: nameInScript(prefix, name),
+    tags,
+    owner: readOwner(tags)?.project ?? null,
+  }));
+});
+
+const inventory = Effect.fnUntraced(function* (projects: readonly Project[]) {
+  const platform = yield* Platform;
+  // Whatever starts like this counts as a project's, so the Cloud site itself needs another name.
+  const start = `${platform.prefix}-`;
+  const previews = new Map<string | null, string>();
+  const previewScripts = yield* listScripts(platform.previews);
+  for (const { name, owner } of previewScripts) previews.set(owner, yield* addressOf(name));
+  const sites = (yield* listScripts(platform.sites)).map(({ name, owner, tags }) => ({
+    name,
+    owner,
+    seen: seenIn(readSiteLabel(tags), readSiteMark(tags), previews.get(owner) ?? null),
+  }));
+  // One token can miss this permission alone, and everything else can still be compared.
+  const sources = yield* listSourceOwners.pipe(
+    Effect.map((ids) => ({ ids, problems: [] })),
+    Effect.catchTag("PermissionMissing", ({ message }) =>
+      Effect.succeed({ ids: [], problems: [message] }),
+    ),
+  );
+  const claims = yield* listClaims;
+  const { runtimes, candidates, buckets, indexes, online, builds, domains, hostnames } =
+    yield* Effect.all(
+      {
+        runtimes: listScripts(platform.runtimes),
+        candidates: listScripts(platform.siteCandidates),
+        buckets: listBuckets(start),
+        indexes: listVectors,
+        online: listOnline,
+        builds: listFolderOwners,
+        domains: listDomains,
+        hostnames:
+          platform.domainsZone === null ? Effect.succeed([]) : listHostnames(platform.domainsZone),
+      },
+      { concurrency: 4 },
+    );
+  const byName = new Map(projects.map(({ name, id }) => [name, id]));
+  // Cloudflare's filters also find names with the prefix in the middle.
+  const storage = (kind: "bucket" | "search index", name: string, mark = name) =>
+    mark.startsWith(start) ? [{ kind, name, owner: mark.slice(start.length) }] : [];
+  const scripts = (kind: Kind, found: readonly Pick<Thing, "name" | "owner">[]) =>
+    found.map(({ name, owner }) => ({ kind, name, owner }));
+  const owned = (
+    kind: Kind,
+    names: Iterable<string>,
+    owner: (name: string) => string | undefined,
+  ) => Array.from(names, (name) => ({ kind, name, owner: owner(name) ?? null }));
+  const claimedBy = (name: string) => claims.get(name);
+  const { site, placeholder } = Object.groupBy(sites, ({ seen }) =>
+    seen.live ? "site" : "placeholder",
+  );
+  const things = [
+    ...scripts("site", site ?? []),
+    ...scripts("placeholder", placeholder ?? []),
+    ...scripts("runtime", runtimes),
+    ...scripts("site candidate", candidates),
+    ...scripts("preview", previewScripts),
+    ...buckets.flatMap((name) => (name === platform.builds ? [] : storage("bucket", name))),
+    ...indexes.flatMap(({ name, description = "" }) =>
+      storage("search index", name, nameInMark(description) ?? ""),
+    ),
+    ...owned("online mark", online, (name) => byName.get(name)),
+    ...owned("builds", builds, (id) => id),
+    ...owned("source", sources.ids, (id) => id),
+    ...owned("domain", domains, claimedBy),
+    ...owned("hostname", hostnames, claimedBy),
+    ...owned("domain claim", claims.keys(), claimedBy),
+  ];
+  return { things, sites, previews, problems: sources.problems };
 });
 
 /**
@@ -111,82 +183,7 @@ const listScripts = Effect.fnUntraced(function* (namespace: string) {
 export const reconcile = Effect.fn("reconcile")(function* (
   projects: readonly (Project & { readonly wanted: Wanted })[],
 ) {
-  const platform = yield* Platform;
-  // Whatever starts like this counts as a project's, so the Cloud site itself needs another name.
-  const start = `${platform.prefix}-`;
-  const scripts = (kind: Kind, found: Effect.Success<ReturnType<typeof listScripts>>) =>
-    found.map(({ name, tags }): Thing => ({ kind, name, owner: readOwner(tags)?.project ?? null }));
-  const previewScripts = yield* listScripts(platform.previews);
-  const previews = new Map<string | null, string>();
-  for (const { name, tags } of previewScripts)
-    previews.set(readOwner(tags)?.project ?? null, yield* addressOf(name));
-  const sites = (yield* listScripts(platform.sites)).map((script) => {
-    const owner = readOwner(script.tags)?.project ?? null;
-    const preview = previews.get(owner) ?? null;
-    const seen = seenIn(readSiteLabel(script.tags), readSiteMark(script.tags), preview);
-    return { ...script, owner, seen };
-  });
-  const ownerOf = (data: string) => (data.startsWith(start) ? data.slice(start.length) : null);
-  // One token can miss this permission alone, and everything else can still be compared.
-  const sources = yield* listSourceOwners.pipe(
-    Effect.map((ids) => ({ ids, problems: [] })),
-    Effect.catchTag("PermissionMissing", ({ message }) =>
-      Effect.succeed({ ids: [], problems: [message] }),
-    ),
-  );
-  const byName = new Map(projects.map((project) => [project.name, project]));
-  const claims = yield* listClaims;
-  const claimed = (kind: Kind, hostnames: Iterable<string>) =>
-    Array.from(hostnames, (name): Thing => ({ kind, name, owner: claims.get(name) ?? null }));
-  const found = yield* Effect.all(
-    [
-      Effect.succeed([
-        ...scripts(
-          "site",
-          sites.filter(({ seen }) => seen.live),
-        ),
-        ...scripts(
-          "placeholder",
-          sites.filter(({ seen }) => !seen.live),
-        ),
-      ]),
-      Effect.map(listScripts(platform.runtimes), (found) => scripts("runtime", found)),
-      Effect.map(listScripts(platform.siteCandidates), (found) => scripts("site candidate", found)),
-      Effect.succeed(scripts("preview", previewScripts)),
-      Effect.map(listBuckets(start), (names) =>
-        names
-          .filter((name) => name !== platform.builds)
-          .map((name): Thing => ({ kind: "bucket", name, owner: ownerOf(name) })),
-      ),
-      Effect.map(listVectors, (indexes) =>
-        indexes.map(({ name, description = "" }): Thing => ({
-          kind: "search index",
-          name,
-          owner: ownerOf(nameInMark(description) ?? ""),
-        })),
-      ),
-      Effect.map(listOnline, (names) =>
-        names.map((name): Thing => ({
-          kind: "online mark",
-          name,
-          owner: byName.get(name)?.id ?? null,
-        })),
-      ),
-      Effect.map(listFolderOwners, (ids) =>
-        ids.map((id): Thing => ({ kind: "builds", name: id, owner: id })),
-      ),
-      Effect.succeed(sources.ids.map((id): Thing => ({ kind: "source", name: id, owner: id }))),
-      Effect.map(listDomains, (hostnames) => claimed("domain", hostnames)),
-      Effect.map(
-        platform.domainsZone === null ? Effect.succeed([]) : listHostnames(platform.domainsZone),
-        (hostnames) => claimed("hostname", hostnames),
-      ),
-      Effect.succeed(claimed("domain claim", claims.keys())),
-    ],
-    { concurrency: 4 },
-  );
-  // The filters of Cloudflare's lists also find names that only have the start somewhere in them.
-  const things = found.flat().filter(({ kind, owner }) => owner !== null || !data.has(kind));
+  const { things, sites, previews, problems } = yield* inventory(projects);
   const byId = new Map(projects.map((project) => [project.id, project]));
   const isKnown = ({ kind, name, owner }: Thing) => {
     const project = owner === null ? undefined : byId.get(owner);
@@ -203,7 +200,7 @@ export const reconcile = Effect.fn("reconcile")(function* (
   const known = new Set(things.filter(isKnown).map(({ kind, owner }) => `${kind} ${owner}`));
   return {
     /** What couldn't be compared, and what to do about it. */
-    problems: sources.problems,
+    problems,
     /** Things without a project. Look at each before you delete it. */
     unknown: things.filter((thing) => !isKnown(thing)),
     /** `converge` brings these back, except the data. */
