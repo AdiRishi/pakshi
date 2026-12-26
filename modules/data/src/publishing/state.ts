@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 import { valueOf } from "../conditions/sql.ts";
 import type { EntryState } from "../contract/staff/content.ts";
 import { pathOf } from "../reading/pages.ts";
-import { slugsInPath, type SavedRow } from "../reading/rows.ts";
+import { readSaved, slugsInPath, type SavedRow } from "../reading/rows.ts";
 import type { Collection } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -114,10 +114,12 @@ export const stateIn = Effect.fnUntraced(function* (collection: Collection, row:
 /** Where one entry stands now, or `undefined` if nobody has saved it. */
 export const readState = Effect.fnUntraced(function* (collection: Collection, id: string) {
   const { sql } = yield* Database;
-  const [row] = yield* sql.unsafe<SavedRow>(
-    `SELECT ${stateColumns(collection, "n")} FROM pakshi_entries n
+  const [row] = yield* readSaved(
+    sql.unsafe(
+      `SELECT ${stateColumns(collection, "n")} FROM pakshi_entries n
       WHERE n.collection = ${literal(collection.name)} AND n.id = ? AND n.deleted_at IS NULL`,
-    [id],
+      [id],
+    ),
   );
   return row && (yield* stateIn(collection, row));
 });

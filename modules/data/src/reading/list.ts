@@ -1,5 +1,6 @@
-import { checkPage, Database } from "@repo/module/runtime";
+import { checkPage, Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import type { DataInput } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
@@ -59,13 +60,17 @@ export const list = Effect.fnUntraced(function* (input: DataInput<"data.list">) 
   return { items, nextCursor, total };
 });
 
+const readCount = rowsOf(Schema.Struct({ entries: Schema.Int }));
+
 export const count = Effect.fnUntraced(function* (input: DataInput<"data.count">) {
   const { sql } = yield* Database;
   const collection = yield* findCollection(input.collection);
   const wanted = yield* conditionsOf(collection, input);
-  const [row] = yield* sql.unsafe<{ entries: number }>(
-    `SELECT count(*) AS entries FROM ${collection.source} e WHERE ${wanted.text}`,
-    wanted.values,
+  const [row] = yield* readCount(
+    sql.unsafe(
+      `SELECT count(*) AS entries FROM ${collection.source} e WHERE ${wanted.text}`,
+      wanted.values,
+    ),
   );
   return row?.entries ?? 0;
 });
