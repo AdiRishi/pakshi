@@ -34,7 +34,10 @@ const ownDomain = (address: string) => {
 };
 
 /** The Runtime Worker as Cloudflare's Build Output describes it, for `cf deploy --prebuilt`. */
-function buildOutput({ account, name, place, address, studioAddress, hasSearch }: Settings) {
+function buildOutput(
+  { account, name, place, address, studioAddress, hasSearch }: Settings,
+  version: string,
+) {
   const names = namesOf(name);
   const domain = ownDomain(studioAddress);
   const text = (value: string) => ({ type: "text", value });
@@ -70,7 +73,7 @@ function buildOutput({ account, name, place, address, studioAddress, hasSearch }
   };
   return {
     settings: {
-      producer: { name: "pakshi" },
+      producer: { name: "pakshi", version },
       settings: { accountId: account },
       buildContext: { isPreview: false },
     },
@@ -136,7 +139,7 @@ export const writeFinishedRuntime = Effect.fn("writeFinishedRuntime")(function* 
     yield* fs.makeDirectory(path.dirname(file), { recursive: true });
     yield* fs.writeFile(file, bytes);
   });
-  const { settings: account, config } = buildOutput(settings);
+  const { settings: account, config } = buildOutput(settings, runtime.version);
   yield* write(`${output}/config.json`, jsonOf(account));
   yield* write(`${worker}/worker.config.json`, jsonOf(config));
   yield* write("wrangler/wrangler.jsonc", jsonOf(wranglerConfig(settings)));
