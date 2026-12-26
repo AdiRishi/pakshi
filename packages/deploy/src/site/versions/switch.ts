@@ -7,7 +7,7 @@ import { type Version, versionHeader } from "../../cloudflare/workers.ts";
 import { report } from "../../progress.ts";
 import type { RuntimeClient } from "../asking/runtime-client.ts";
 import { openPage, testRelease, waitEverywhere } from "../asking/test-release.ts";
-import { NotActivated } from "../errors.ts";
+import { NotActivated, type SiteChanged } from "../errors.ts";
 import type { ClaimedWorker } from "../finding/claim.ts";
 import { replaceLive, testBesideLive } from "./replace-live.ts";
 
@@ -19,8 +19,8 @@ export const switchTo = Effect.fn("switchTo")(function* (
   worker: ClaimedWorker,
   { version, release }: { readonly version: Version; readonly release: number },
   { activate }: Pick<RuntimeClient, "activate">,
-  /** Makes what needs the code of the new version, before a visitor needs it. */
-  connect: Effect.Effect<void, CloudflareFailure, Cloudflare | Account> = Effect.void,
+  /** What has to be there before a visitor gets it, and needs the code of the new version. */
+  connect: Effect.Effect<void, CloudflareFailure | SiteChanged, Cloudflare | Account> = Effect.void,
 ) {
   const { url, label } = worker;
   yield* report(`Testing release ${release} before visitors get it`);

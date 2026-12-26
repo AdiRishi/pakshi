@@ -21,7 +21,7 @@ const importsSite = (code: string, file: string) =>
 /** It names the file in another way, or calls something as `site.on("form.submitted", ...)` does. */
 const looksLikeHandler = (code: string, file: string) =>
   code.matchAll(/["']([^"'\s]+)["']/gu).some(([, text = ""]) => isSite(text, file)) ||
-  /\.\s*(?:on\(\s*["'][a-z]+\.\w+["']|(?:job|action|report|workflow)\(\s*["'])/u.test(code);
+  /\.\s*(?:on\(\s*["'][a-z]+\.\w+["']|(?:job|action|report|webhook|workflow)\(\s*["'])/u.test(code);
 
 /**
  * The files in `src/handlers` of an app that are for Pakshi. An app can have a folder with this name

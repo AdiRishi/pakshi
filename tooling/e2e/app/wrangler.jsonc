@@ -3,6 +3,7 @@
   "main": "src/worker.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
+  "vars": { "PIER_KEY": "a secret of the test" },
   "kv_namespaces": [{ "binding": "NOTES", "id": "notes" }],
   "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "Counter" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }],

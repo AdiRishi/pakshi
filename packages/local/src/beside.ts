@@ -11,6 +11,7 @@ import { runtimeWorker, studioFiles, textsOfRuntime } from "./bundled-runtime.ts
 import { localKeyFile } from "./key-file.ts";
 import { type LocalRuntime, type SiteDoor, startLocalRuntime } from "./runtime.ts";
 import { secretsFile } from "./secrets.ts";
+import { findShortRoutes } from "./short-routes.ts";
 import { problemWithVisits } from "./visits.ts";
 
 interface Development {
@@ -52,6 +53,8 @@ interface Options {
   readonly address: string;
   /** The names of the secrets that have a value here, or `null` if nobody knows. */
   readonly secrets: ReadonlySet<string> | null;
+  /** Whether the pages are in `src/routes`, as TanStack Start has them. */
+  readonly hasRoutes: boolean;
   /** What to do if the site has nothing for the Runtime, for an app that hasn't joined it yet. */
   readonly notJoined: string | null;
   /** The folder in which Cloudflare's tools list the Workers of this computer, if it isn't theirs. */
@@ -155,8 +158,8 @@ export async function runBeside(options: Options) {
   }
 
   let saidBefore = "";
-  /** What only some of the languages of the site have. */
-  function sayInEachLanguage(lines: string) {
+  /** What only some of the languages of the site have, and routes that lose pages. */
+  function warnOnce(lines: string) {
     if (lines && lines !== saidBefore) terminal.warn(lines, { timestamp: true });
     saidBefore = lines;
   }
@@ -214,10 +217,11 @@ export async function runBeside(options: Options) {
       if (hasNewRuntime) development = await startAt(options, development.address, code);
       if (text !== development.definition) await makeLive(definition, text);
       sayWhichAreMissing(definition.secrets);
-      sayInEachLanguage(
+      warnOnce(
         [
           ...untranslatedTexts(definition, await textsOfRuntime()),
           ...menusWithoutLanguage(definition),
+          ...(options.hasRoutes ? await findShortRoutes(options.root, definition) : []),
         ].join("\n"),
       );
       return { sources, hasNewRuntime };

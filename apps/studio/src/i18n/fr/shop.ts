@@ -92,13 +92,8 @@ export const shop: typeof english = {
     saveHelp: "Les acheteurs le voient tout de suite.",
     saved_one: "Un nombre est enregistré",
     saved_other: "{{count}} nombres sont enregistrés",
-    productHelp:
-      "Ceci ne fait pas partie du brouillon. Les acheteurs voient tout de suite un nouveau nombre.",
   },
   product: {
-    price: "Prix",
-    was: "Avant les soldes",
-    sku: "Votre référence",
     needsPrice: "Ceci n'a pas encore de prix. Quelqu'un qui peut changer les prix doit l'écrire.",
     columns: "Ce que vous remplissez",
     all: "Tous",

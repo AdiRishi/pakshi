@@ -99,37 +99,52 @@ const writeWay = (
   };
 };
 
+/** Why nothing can be sent to this address. */
+function whyNone(quote: Quote, reader: Reader, say: SayToBuyers) {
+  if (quote.notTaken.length)
+    return say("notTaken", {
+      things: new Intl.ListFormat(reader.locale).format(quote.notTaken),
+    });
+  if (quote.isTooMuch) return say("tooMuch");
+  if (quote.asksForPlace) return say("placeFirst");
+  if (quote.goesToCountry) return say("noneHere");
+  return say("none", { country: nameOfCountry(quote.country, reader) });
+}
+
 const deliveries = (
   { quote, language }: Shown,
   chosen: Way | undefined,
   say: SayToBuyers,
   money: (minorUnits: number) => string,
 ) => {
-  if (!chosen)
-    return notice(say("none", { country: nameOfCountry(quote.country, language) }), true);
-  return html`<fieldset class="field">
-    <legend>${say("delivery")}</legend>
-    ${quote.deliveries.map((way) => {
-      const { amount, total, price, button } = writeWay(quote, way, say, money);
-      return html`<label class="check"
-        ><input${attributes({
-          type: "radio",
-          name: "delivery",
-          value: way.id,
-          checked: way === chosen,
-          "data-amount": amount,
-          "data-price": price,
-          "data-total": total,
-          "data-button": button,
-        })} />
-        <span
-          >${way.name}, <strong>${price}</strong>${
-            way.help && html`<span class="help"><br />${way.help}</span>`
-          }</span
-        ></label
-      >`;
-    })}
-  </fieldset>`;
+  const why = quote.deliveries.some(({ collects }) => !collects)
+    ? null
+    : whyNone(quote, language, say);
+  if (!chosen) return why && notice(why, !quote.asksForPlace);
+  return html`${why !== null && notice(why)}
+    <fieldset class="field">
+      <legend>${say("delivery")}</legend>
+      ${quote.deliveries.map((way) => {
+        const { amount, total, price, button } = writeWay(quote, way, say, money);
+        return html`<label class="check"
+          ><input${attributes({
+            type: "radio",
+            name: "delivery",
+            value: way.id,
+            checked: way === chosen,
+            "data-amount": amount,
+            "data-price": price,
+            "data-total": total,
+            "data-button": button,
+          })} />
+          <span
+            >${way.name}, <strong>${price}</strong>${
+              way.help && html`<span class="help"><br />${way.help}</span>`
+            }</span
+          ></label
+        >`;
+      })}
+    </fieldset>`;
 };
 
 /** The page for the address and the delivery, whose button asks for the money. */
@@ -238,11 +253,13 @@ export function checkoutForm(shown: Shown) {
         html`<div id="${ofCountry.place}">
           ${deliveries(shown, chosen, say, money)}
           ${
-            ofChosen && [
+            (ofChosen || quote.goesToCountry) && [
               html`<h2>${say("address")}</h2>
                 ${collects && html`<p>${say("addressOnly")}</p>`}`,
               place.rows.flat().map(ofPlace),
-              html`<button id="${ofDelivery.button}">${ofChosen.button}</button>`,
+              ofChosen
+                ? html`<button id="${ofDelivery.button}">${ofChosen.button}</button>`
+                : html`<button name="looks" value="yes">${say("showDeliveries")}</button>`,
             ]
           }
         </div>`,

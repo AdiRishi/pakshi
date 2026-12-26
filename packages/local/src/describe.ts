@@ -13,11 +13,26 @@ import { builtWorker } from "./built.ts";
 import { textsOfRuntime } from "./bundled-runtime.ts";
 import { textsOfApp } from "./existing-app/find-files.ts";
 import { nameWorker } from "./name-worker.ts";
+import { findShortRoutes } from "./short-routes.ts";
 
-/** Stops for a sentence of the site that can't be used, and warns of what a language doesn't have. */
-async function checkWords(definition: SiteDefinition, warn: (line: string) => void) {
+interface Checked {
+  readonly root: string;
+  readonly definition: SiteDefinition;
+  /** Whether the pages are in `src/routes`, as TanStack Start has them. */
+  readonly hasRoutes: boolean;
+  readonly warn: (line: string) => void;
+}
+
+/**
+ * Stops for a sentence of the site that can't be used and for a route that is too short, and warns of
+ * what a language doesn't have.
+ */
+async function checkSite({ root, definition, hasRoutes, warn }: Checked) {
   const texts = await textsOfRuntime();
-  const mistakes = checkTexts(definition, texts);
+  const mistakes = [
+    ...checkTexts(definition, texts),
+    ...(hasRoutes ? await findShortRoutes(root, definition) : []),
+  ];
   if (mistakes.length) throw new Error(mistakes.join("\n"));
   [...untranslatedTexts(definition, texts), ...menusWithoutLanguage(definition)].forEach(warn);
 }
@@ -31,11 +46,11 @@ async function readTexts(root: string) {
 
 /** Checks the site in an app before the app is built. A mistake stops the build. */
 export async function checkApp(
-  root: string,
   alias: readonly Alias[],
-  warn: (line: string) => void,
+  { root, ...how }: Omit<Checked, "definition">,
 ) {
-  await checkWords({ ...(await definitionOf(root, alias)), texts: await readTexts(root) }, warn);
+  const definition = { ...(await definitionOf(root, alias)), texts: await readTexts(root) };
+  await checkSite({ root, definition, ...how });
 }
 
 /**
@@ -88,7 +103,7 @@ export async function describeBuild(root: string, output: string, warn: (line: s
     const answer = await response.text();
     if (!response.ok) throw new Error(`The site was built, but it can't start. ${answer}`);
     const definition: SiteDefinition = JSON.parse(answer);
-    await checkWords(definition, warn);
+    await checkSite({ root, definition, hasRoutes: true, warn });
     await writeFile(join(output, "definition.json"), `${answer}\n`);
     const added = await buildAddedModules(root, definition.modules);
     await writeFile(join(output, addedModulesFile), added.code);

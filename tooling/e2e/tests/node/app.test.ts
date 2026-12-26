@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { createHmac } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { promisify } from "node:util";
@@ -34,6 +35,26 @@ it("adds Pakshi to an app that has a counter, a queue and a nightly job of its o
   // The Runtime asks for the handler, and has to get through the server for development.
   await send("From the form");
   await expect.poll(() => read("/")).toContain("<li>From the form</li>");
+
+  const text = JSON.stringify({ text: "From the pier" });
+  const signed = createHmac("sha256", "a secret of the test").update(text).digest("hex");
+  const deliver = async (signature: string) => {
+    const headers = { "X-GitHub-Delivery": "1", "X-Hub-Signature-256": `sha256=${signature}` };
+    const init = { method: "POST", headers, body: text };
+    return (await fetch(`${address}/pakshi/hooks/pier`, init)).status;
+  };
+  expect(await deliver("0".repeat(64))).toBe(400);
+  expect(await deliver(signed)).toBe(204);
+  await expect.poll(() => read("/")).toContain("<li>From the pier</li>");
+
+  // The address of an order opens it, so nobody else may get to know it.
+  const order = await fetch(`${address}/order?link=nothing`);
+  expect(await order.text()).toBe("There is no such order");
+  expect(Object.fromEntries(order.headers)).toMatchObject({
+    "cache-control": "no-store",
+    "referrer-policy": "same-origin",
+    "x-robots-tag": "noindex",
+  });
 
   // The file runs again as a whole, so its handler isn't there twice.
   const handlers = await readFile(join(app, "src/handlers/letters.ts"), "utf8");

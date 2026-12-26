@@ -9,6 +9,7 @@ const site = defineSite({
   email: { from: "hello@moorandloom.example" },
   accounts: { join: "anyone" },
   data: {},
+  pages: { order: "/order" },
   payments: {
     currencies: { GBP: "stripe" },
     tax: { name: "VAT", percent: 20 },
@@ -47,8 +48,9 @@ const pounds = (amount: number) => money(amount, "GBP");
 await local.shop.addDelivery({ name: "Royal Mail", price: pounds(3.95), countries: ["GB"] });
 
 const checkOut = (visitor: TestVisitor) =>
-  visitor.run(async () => (await site.shop.checkout({ returnTo: "/order" })).url);
-const orderIn = (path: string) => new URL(path, "https://site.example").searchParams.get("order");
+  visitor.run(async () => (await site.shop.checkout()).url);
+const linkIn = (path: string) =>
+  new URL(path, "https://site.example").searchParams.get("order") ?? "";
 
 it("sells two sizes with a code, and gives a part of the money back", async () => {
   await local.shop.addCode({ code: "SPRING10", percent: 10 });
@@ -77,15 +79,16 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
   });
 
   const { returnedTo } = await local.pay(await checkOut(guest));
-  expect(returnedTo).toMatch(/^\/order\?order=/u);
-  const id = orderIn(returnedTo) ?? "";
-  const order = await guest.run(async () => site.shop.orders.get({ id }));
+  const link = linkIn(returnedTo);
+  const order = await guest.run(async () => site.shop.orders.get({ link }));
+  const id = order?.id ?? "";
+  expect(order?.url).toMatch(new RegExp(`/order\\?order=${link}$`, "u"));
   expect(order).toMatchObject({ status: "paid", total: { text: "£54.80" } });
   expect(paid).toEqual([`${order?.number} £54.80`]);
 
   await local.shop.send(id, { tracking: "https://post.example/AB1", items: { [small]: 2 } });
   await guest.run(async () => {
-    expect(await site.shop.orders.get({ id })).toMatchObject({
+    expect(await site.shop.orders.get({ link })).toMatchObject({
       status: "part_sent",
       lines: [{ sent: 2 }, { sent: 0 }],
       parcels: [{ number: 1, trackingUrl: "https://post.example/AB1", sentAt: expect.any(Date) }],
@@ -102,13 +105,17 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
   ]);
   // Half of £36.00, less 10%.
   expect(emails[3]?.text).toContain("£16.20");
-  await guest.run(async () => {
-    expect(await site.shop.orders.get({ id })).toMatchObject({ status: "sent" });
-    expect((await site.shop.cart.get()).count).toBe(0);
-  });
+  await guest.run(async () => expect((await site.shop.cart.get()).count).toBe(0));
+  // The email can be opened on another device.
   await (
     await local.visitor()
-  ).run(async () => expect(await site.shop.orders.get({ id })).toBeNull());
+  ).run(async () => {
+    expect(await site.shop.orders.get({ link })).toMatchObject({
+      status: "sent",
+      refunded: { text: "£16.20" },
+    });
+    expect(await site.shop.orders.get({ link: id })).toBeNull();
+  });
 });
 
 it("sends a part of an order a single time, also if its handler runs again", async () => {
@@ -121,8 +128,8 @@ it("sends a part of an order a single time, also if its handler runs again", asy
   const { returnedTo } = await local.pay(await checkOut(guest));
   await local.advance("1 day");
   expect(failures).toBeGreaterThan(1);
-  const id = orderIn(returnedTo) ?? "";
-  expect(await guest.run(() => site.shop.orders.get({ id }))).toMatchObject({
+  const link = linkIn(returnedTo);
+  expect(await guest.run(() => site.shop.orders.get({ link }))).toMatchObject({
     status: "part_sent",
     lines: [{ quantity: 3, sent: 1 }],
     parcels: [{ tracking: "HAT1" }],
@@ -184,7 +191,8 @@ it("sells the last one once, at the price that the buyer saw", async () => {
     expect((await site.shop.cart.get()).lines).toMatchObject([{ problem: null }]),
   );
   const { returnedTo } = await local.pay(await checkOut(ben));
-  const id = orderIn(returnedTo) ?? "";
+  const link = linkIn(returnedTo);
+  const { id = "" } = (await ben.run(async () => site.shop.orders.get({ link }))) ?? {};
 
   // The site's own code works through the orders as staff do.
   await ben.run(async () => {

@@ -156,3 +156,51 @@ it("lets staff correct an address until somebody has signed in with it", async (
   });
   expect(await site.ask("accounts.get", { by: { email: ines } })).toMatchObject({ ok: { id } });
 });
+
+const clerk = {
+  id: "clerk",
+  name: "Clea",
+  email: "clea@school.example",
+  hasAuthenticator: false,
+  passedSecondStep: false,
+  language: "en",
+} as const;
+
+it("sorts people into groups, by which staff find them", async () => {
+  const site = await openSite();
+  const add = async (name: string) =>
+    site.findOrAdd({ email: `${name}@home.example`, name, phone: null, language: null });
+  const [asha, ravi] = [await add("asha"), await add("ravi")];
+  const { id: group } = accountIn(await site.ask("groups.create", { name: " Wholesale " }));
+  expect(await site.ask("groups.create", { name: "wholesale" })).toMatchObject({
+    refused: { code: "duplicate", fields: ["name"] },
+  });
+  await site.ask("groups.join", { id: asha, group });
+  await site.ask("groups.join", { id: asha, group });
+  expect(await site.ask("groups.list", {})).toEqual({
+    ok: [{ id: group, name: "Wholesale", people: 1 }],
+  });
+  const find = (where: Json) =>
+    site.ask("accounts.list", { search: null, where, limit: 10, cursor: null });
+  expect(await find({ "in.group": group })).toMatchObject({
+    ok: { items: [{ id: asha, groups: [{ id: group, name: "Wholesale" }] }] },
+  });
+  expect(await find({ "in.group": "gone" })).toMatchObject({ ok: { items: [] } });
+
+  await site.rows("INSERT INTO carts VALUES (?)", ravi);
+  // Whoever doesn't see the orders could else find out who has one.
+  expect(await find({ "in.buyers": true })).toMatchObject({ refused: { code: "not_allowed" } });
+  const findBuyers = (where: Json) =>
+    site.ask(
+      "accounts.list",
+      { search: null, where, limit: 10, cursor: null },
+      { staff: { ...clerk, permissions: ["people.read", "orders.read"] } },
+    );
+  expect(await findBuyers({ "in.buyers": true })).toMatchObject({ ok: { items: [{ id: ravi }] } });
+  expect(await findBuyers({ "in.buyers": true, "in.group": group })).toMatchObject({
+    ok: { items: [] },
+  });
+
+  await site.ask("groups.delete", { id: group });
+  expect(await site.ask("accounts.open", { id: asha })).toMatchObject({ ok: { groups: [] } });
+});

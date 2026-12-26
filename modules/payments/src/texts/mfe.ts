@@ -100,6 +100,7 @@ export const mfe = translation<typeof en>()({
   arrived: "Nou finn gagn ou peyman",
   arrivedWhy:
     "Ou kas finn arive, ek nou pe ankor ekrir li. Ou pena nanye pou fer, alor pa pey enn deziem fwa.",
+  orderPaidWhy: "Sa komann-la finn peye. Lien-la dan imel ki nou finn avoy dimounn ki finn aste.",
   onItsWay: "Ou peyman pe vini",
   onItsWayWhy: "Ou labank bizin inpe letan. Nou pou avoy ou enn imel kan li finn arive.",
   plan: "Ou labonnman",

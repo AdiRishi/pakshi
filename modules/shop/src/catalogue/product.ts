@@ -8,9 +8,10 @@ import * as Schema from "effect/Schema";
 
 import type { Product } from "../contract/index.ts";
 import { pricesNow } from "../prices/now.ts";
+import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
-import { presentCategory } from "./categories.ts";
-import { fits, freeStock } from "./stock.ts";
+import { fits, freeStock } from "../stock/free.ts";
+import { presentCategoryName } from "./categories.ts";
 
 const Text = Schema.NullOr(Schema.String);
 
@@ -22,6 +23,7 @@ const ProductRow = Schema.Struct({
   description: Schema.NullOr(WireText),
   images: Schema.NullOr(Schema.Array(Schema.Struct({ image: Schema.NullOr(WireImage) }))),
   categoryIds: Schema.NullOr(Schema.Array(Schema.String)),
+  tags: Text,
   variants: Schema.Array(
     Schema.Struct({
       id: Schema.String,
@@ -43,7 +45,8 @@ const productOf = (row: Row) => Effect.orDie(readProduct(row));
 
 const noText = { $text: { document: { type: "doc", content: [] }, plain: "" } };
 
-const optionsOf = ({ options }: Pick<VariantRow, "options">) =>
+/** Such as `{ Size: "S" }`. */
+export const optionsOf = ({ options }: Pick<VariantRow, "options">) =>
   Object.fromEntries((options ?? []).map(({ name, value }) => [name, value]));
 
 /** Each option once, with its values, in the order of the variants. */
@@ -74,7 +77,7 @@ export const presentProducts = Effect.fnUntraced(function* (
 
   return yield* Effect.forEach(products, (product, index) =>
     Effect.gen(function* () {
-      const { id, slug, title, description, images, categoryIds, variants } = product;
+      const { id, slug, title, description, images, categoryIds, tags, variants } = product;
       const row = rows[index] ?? {};
       const sold = variants.flatMap((variant) => {
         const now = prices.get(variant.id);
@@ -92,7 +95,8 @@ export const presentProducts = Effect.fnUntraced(function* (
         title,
         description: description ?? noText,
         images: (images ?? []).flatMap(({ image }) => image ?? []),
-        categories: yield* Effect.forEach(theirs, presentCategory),
+        categories: yield* Effect.forEach(theirs, presentCategoryName),
+        tags: tagsIn(tags),
         from: money(Math.min(...sold.map(({ price }) => price))),
         options: choicesOf(sold),
         variants: sold.map((variant) => ({
@@ -116,6 +120,7 @@ export interface Offered {
   readonly options: { readonly [name: string]: string };
   readonly image: typeof WireImage.Type | null;
   readonly sku: string | null;
+  readonly tags: readonly string[];
   /** For one, in the smallest unit. */
   readonly price: number;
 }
@@ -143,7 +148,7 @@ export const offeredBy = Effect.fnUntraced(function* (
   const found = yield* Effect.forEach(rows, productOf);
   const { prices } = yield* pricesNow(found.flatMap(({ variants }) => variants));
   return new Map(
-    found.flatMap(({ id, title, images, variants }) =>
+    found.flatMap(({ id, title, images, tags, variants }) =>
       variants.flatMap((variant): readonly (readonly [string, Offered])[] => {
         const now = prices.get(variant.id);
         if (!now) return [];
@@ -154,6 +159,7 @@ export const offeredBy = Effect.fnUntraced(function* (
           options: optionsOf(variant),
           image: variant.image ?? images?.[0]?.image ?? null,
           sku: variant.sku,
+          tags: tagsIn(tags),
           price: now.price,
         };
         return [[variant.id, offered]];

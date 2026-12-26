@@ -50,9 +50,12 @@ export interface SavingOptions {
   asks?: Question | undefined;
   /**
    * For what is stored while somebody types and counts for others when they press the button. They
-   * can leave at any time. "Discard" is there if it says what that does.
+   * can leave at any time. "Discard" is there if it says what that does, and `also` for a part that
+   * somebody can store without the rest.
    */
-  kept?: { readonly discard?: DoAction | undefined } | undefined;
+  kept?:
+    | { readonly discard?: DoAction | undefined; readonly also?: DoAction | undefined }
+    | undefined;
   /** Runs when all of it is stored, such as to go to the page of what is new. */
   onSaved?: () => void;
   /**
@@ -196,6 +199,7 @@ export function Saving({
             {problem ?? needsPerson?.consequence ?? note ?? (hasChanges && texts.form.hasChanges)}
           </p>
           {kept?.discard && <Button {...kept.discard} isDisabled={isBusy} />}
+          {kept?.also && <Button {...kept.also} isDisabled={isBusy} />}
           {hasChanges && !kept && (
             <Button
               label={texts.form.discard}

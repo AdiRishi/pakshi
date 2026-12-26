@@ -3,6 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const mfe = translation<typeof en>()({
+  "account.order":
+    "Ena enn komann ki pankor peye oubien ki ankor lor sime. Kan li finn arive oubien finn anile, kapav efase.",
   notEnough: "Pena ase stok ankor pou enn zafer dan komann-la.",
   title: "Fini ou komann",
   lead: "Kot bizin avoy ou komann?",
@@ -25,6 +27,11 @@ export const mfe = translation<typeof en>()({
   address: "Ladres",
   addressOnly: "Zis si nou livre li.",
   none: "Pou lemoman nou pa livre dan sa pei-la: {country}. Swazir enn lot pei, ouswa ekrir nou.",
+  noneHere: "Pou lemoman nou pa livre dan sa ladres-la. Esey enn lot ladres, ouswa ekrir nou.",
+  tooMuch: "Nou pa kapav livre enn komann sa gro-la. Tir kiksoz dan ou panie, ouswa ekrir nou.",
+  notTaken: "Nou pa kapav livre ou sa: {things}. Tir li dan ou panie, ouswa ekrir nou.",
+  placeFirst: "Ekrir ou ladres pou trouve kouma ou komann kapav ariv kot ou.",
+  showDeliveries: "Montre bann livrezon",
   pay: "Pey {amount}",
   placeOrder: "Pas komann-la",
   totalNow:
@@ -56,6 +63,10 @@ export const mfe = translation<typeof en>()({
   "mail.sentText": "Bonzour {name}, nou finn avoy ou komann {number}.",
   "mail.ready": "Ou komann {number} finn pare",
   "mail.readyText": "Bonzour {name}, ou komann {number} finn pare. Ou kapav vinn pran li.",
+  "mail.link": "Nouvo lien pou ou komann {number}",
+  "mail.linkHeading": "Nouvo lien pou ou komann",
+  "mail.linkText":
+    "Bonzour {name}, ala nouvo lien pou ou komann {number}. Lien dan nou bann imel avan nepli marse.",
   "mail.unpaid": "Ou komann {number} finn anile",
   "mail.unpaidHeading": "Ou komann finn anile",
   "mail.unpaidText":
@@ -67,4 +78,26 @@ export const mfe = translation<typeof en>()({
   "mail.tracking": "Nimero swivi",
   "mail.later": "Sa pou vini dan enn lot parsel:",
   "mail.track": "Get kot li ete",
+  "page.thanks": "Mersi, {name}",
+  "page.thanksWhy":
+    "Nou finn gagn ou komann {number} ek ou peyman. Nou pou ekrir ou kan li finn ale.",
+  "page.thanksCollect":
+    "Nou finn gagn ou komann {number} ek ou peyman. Nou pou ekrir ou kan ou kapav vinn pran li.",
+  "page.toPay": "Ou komann {number} pe atann ou peyman",
+  "page.paying": "Ou peyman lor sime",
+  "page.payingWhy": "Ou pa bizin peye ankor. Nou pou avoy ou enn imel kan larzan-la finn arive.",
+  "page.collected": "Ou finn pran ou komann",
+  "page.returned": { other: "{count} ladan finn retourne." },
+  "page.sent": "Nou finn avoy ou komann le {day}",
+  "page.partSent": "Enn parti ou komann lor sime",
+  "page.parcel": "Parsel {number}",
+  "page.cancelled": { other: "{count} ladan pa finn avoye." },
+  "page.goingBack": "Pe ranbourse ou",
+  "page.leftOut": "Nom, ladres ek nimero swivi res isi zis 30 zour.",
+  "page.signIn": "Konekte pou trouv tou",
+  "page.refunded": "Ranbourse",
+  "page.gone":
+    "Ladres-la pa konple, ouswa komann-la finn efase. Get lien-la dan dernie imel lor ou komann.",
+  "page.shop": "Al dan laboutik",
+  "page.see": "Get ou komann",
 });

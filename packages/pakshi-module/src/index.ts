@@ -4,6 +4,7 @@ export {
   type EmailAttachment,
   type EmailProvider,
   type EmailRefused,
+  type EmailPurpose,
   type OutgoingEmail,
 } from "./email-provider.ts";
 export {

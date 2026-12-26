@@ -28,7 +28,7 @@ const greet = () =>
 
 export default withPakshi({
   async fetch(request, env) {
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
     if (pathname === "/visits") return Response.json(await env.COUNTER.getByName("all").add());
     if (pathname === "/letters") {
       await env.LETTERS.send(await request.text());
@@ -36,6 +36,11 @@ export default withPakshi({
     }
     if (pathname === "/last-night") return new Response(await env.NOTES.get("last-night"));
     if (pathname === "/greeting") return new Response(await greet());
+    if (pathname === "/order") {
+      const link = searchParams.get("link") ?? "";
+      const order = await site.shop.orders.get({ link }).catch(() => null);
+      return new Response(order ? "Your order" : "There is no such order");
+    }
     if (pathname === "/robots.txt") return new Response("User-agent: *");
     return handler.fetch(request);
   },

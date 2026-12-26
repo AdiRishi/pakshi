@@ -1,5 +1,4 @@
 import {
-  type Action,
   Button,
   CopyText,
   Dialog,
@@ -21,7 +20,7 @@ import {
 } from "@repo/ui";
 import { getRouteApi } from "@tanstack/react-router";
 import { useAction } from "pakshi/react";
-import { type ReactNode, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   connectSiteDomain,
@@ -35,7 +34,7 @@ import {
 } from "../../pages/settings";
 import { moveToTeam, rewindSite, startDeletion, takeSiteOffline } from "../../pages/site";
 import { useWords } from "../../words";
-import { Lines } from "../frame/lines";
+import { Line, Lines } from "../frame/lines";
 import { orRefuseForm, orSay } from "../use-do";
 import { useSite } from "./frame";
 import { words } from "./settings-words";
@@ -94,33 +93,6 @@ export function Settings() {
     </div>
   );
 }
-
-const Line = ({
-  title,
-  detail,
-  actions = [],
-  children,
-}: {
-  readonly title: ReactNode;
-  readonly detail?: ReactNode;
-  readonly actions?: readonly Action[];
-  readonly children?: ReactNode;
-}) => (
-  <li className="grid gap-2 py-3" data-line>
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      <div className="min-w-0">
-        <p className="font-medium wrap-anywhere">{title}</p>
-        {detail !== undefined && <div className="text-muted-foreground">{detail}</div>}
-      </div>
-      <div className="flex flex-wrap gap-2">
-        {actions.map((action) => (
-          <Button key={action.label} {...action} />
-        ))}
-      </div>
-    </div>
-    {children}
-  </li>
-);
 
 function Domains({ canChange }: { readonly canChange: boolean }) {
   const { name, ownAddress } = useSite();

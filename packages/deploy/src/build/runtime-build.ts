@@ -52,13 +52,6 @@ export const partsOfVersion = (version: string) => ({
   added: addedEnd.exec(version)?.[1] ?? null,
 });
 
-/**
- * Whether a failed deployment has to go back to the version before. Pakshi's own versions work with
- * every live site. What a site added only has to fit the build that it came with.
- */
-export const hasOtherModules = (before: string, next: string) =>
-  partsOfVersion(before).added !== partsOfVersion(next).added;
-
 /** Where the page of a version's Studio is among the files. A built Runtime has it as "local". */
 export const studioPageOf = (version: string) => `/studio/v/${version}/index.html`;
 

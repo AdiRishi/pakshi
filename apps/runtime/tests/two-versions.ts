@@ -1,9 +1,25 @@
 import type { Bound } from "../src/bindings.ts";
 import { open } from "../src/runtime.ts";
-import { shell } from "../src/shell.ts";
+import { type Host, shell } from "../src/shell.ts";
+
+/** Says in each answer which of the versions gave it. */
+const load = async () => ({
+  open(host: Host<Bound>) {
+    const runtime = open(host);
+    return {
+      ...runtime,
+      async fetch(request: Request) {
+        const answer = await runtime.fetch(request);
+        const named = new Response(answer.body, answer);
+        named.headers.set("Answered-By", host.version);
+        return named;
+      },
+    };
+  },
+});
 
 /** A Runtime Worker as a deployment leaves it while it prepares the next version: with two. */
-const both = shell<Bound>({ before: async () => ({ open }), next: async () => ({ open }) });
+const both = shell<Bound>({ before: load, next: load });
 
 export default both.Entrance;
 export const SiteObject = both.SiteObject;

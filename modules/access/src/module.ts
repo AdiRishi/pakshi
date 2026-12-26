@@ -6,6 +6,7 @@ import { end, give, has, list, opened } from "./calls.ts";
 import { access } from "./contract/index.ts";
 import { forgetGrants, whatIsOpen } from "./grants.ts";
 import { listHolders } from "./holders.ts";
+import { forgetShared, share, unshare, whatJoiningOpens } from "./shared.ts";
 import { migrations } from "./tables.ts";
 import { accessThing } from "./thing.ts";
 import { compare, compareExpired, compareExpiredJob, compareJob } from "./union.ts";
@@ -33,6 +34,9 @@ export const accessModule = defineModule(access, {
     holders: withAccounts(listHolders),
     list: withAccounts(list),
     give: withAccounts(give),
+    share: withAccounts(share),
+    unshare: withAccounts(unshare),
+    forget: forgetShared,
     end: withAccounts(end),
   },
   things: { access: accessThing },
@@ -40,7 +44,11 @@ export const accessModule = defineModule(access, {
     doing(compareJob, ({ accountId }) => compare(accountId)),
     doing(compareExpiredJob, () => compareExpired),
   ],
-  answers: [answerTo(accounts, "erased", forgetGrants), answerTo(accounts, "opens", whatIsOpen)],
+  answers: [
+    answerTo(accounts, "erased", forgetGrants),
+    answerTo(accounts, "opens", whatIsOpen),
+    answerTo(accounts, "joins", whatJoiningOpens),
+  ],
   // Each comparison plans the next one for the moment when something ends. This finds what got lost.
   schedules: (site) => (site.accounts ? [nightly(compareExpiredJob, site)] : []),
 });

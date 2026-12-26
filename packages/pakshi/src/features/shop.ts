@@ -33,17 +33,26 @@ export interface ProductBase {
   readonly title: string;
   readonly description: RichTextValue;
   readonly images: readonly ImageValue[];
-  readonly categories: readonly Category[];
+  /** Those that staff chose on its page. It is also in every category that one of them is inside of. */
+  readonly categories: readonly CategoryName[];
+  /** What staff wrote, such as ["linen", "summer"]. */
+  readonly tags: readonly string[];
   /** The lowest price of its variants. */
   readonly from: Money;
   /** Such as [{ name: "Size", values: ["S", "M"] }]. Empty when there is one variant. */
   readonly options: readonly { readonly name: string; readonly values: readonly string[] }[];
   readonly variants: readonly Variant[];
 }
-export interface Category {
-  /** Names it in an address, and in `products.list({ category })`. */
+export interface CategoryName {
+  /** Names it in an address, and in `products.list({ category })`. It never has a slash. */
   readonly slug: string;
   readonly title: string;
+}
+export interface Category extends CategoryName {
+  /** The `slug` of the category that it is inside of, or `null`. */
+  readonly parent: string | null;
+  readonly image: ImageValue | null;
+  readonly description: string | null;
 }
 export interface Variant {
   readonly id: string;
@@ -81,6 +90,11 @@ export interface Order {
   readonly id: string;
   /** Short, for people: "1042". */
   readonly number: string;
+  /**
+   * The page of the order, for its buyer. Whoever has this address sees the order, so send it to nobody
+   * else, as in a message by WhatsApp.
+   */
+  readonly url: string;
   /** `unpaid` while its money is on its way, or if staff wrote down money that never came. */
   readonly status: "unpaid" | "paid" | "part_sent" | "sent" | "collected" | "cancelled";
   readonly lines: readonly {
@@ -125,14 +139,48 @@ export interface Order {
   }[];
   readonly createdAt: Date;
 }
+/**
+ * An order as its page shows it, to whoever has the address. It has no email address and no account. For
+ * those, `site.system.shop.orders.get` takes its `id`.
+ */
+export interface OpenedOrder extends Omit<Order, "buyer" | "accountId"> {
+  /** `null` once `leftOut` says so. */
+  readonly buyerName: string | null;
+  /**
+   * The name, the address and the tracking are there until 30 days after all of the order was sent, or it
+   * was collected or cancelled. Then this isn't `null`, and `signInUrl` is where its buyer signs in to see all of it. That
+   * is `null` on a site without accounts.
+   */
+  readonly leftOut: { readonly signInUrl: string | null } | null;
+  /**
+   * What the buyer still has to pay, and where. `null` if that is nothing, and also while the money is on
+   * its way. The `status` is `"unpaid"` then.
+   */
+  readonly toPay: { readonly amount: Money; readonly url: string } | null;
+  /** What the buyer has back. */
+  readonly refunded: Money;
+  /** What is on its way back to them. */
+  readonly goingBack: Money;
+  /** Where they come for it and when, as staff wrote it, or `null` if it is sent to them. */
+  readonly collect: { readonly place: string; readonly isReady: boolean } | null;
+}
 export type ProductOf<S extends SiteDefinition> = Simplify<
   ProductBase & OnShopPage<S> & Read<ProductFields<S>, false>
 >;
 /** Which products. */
 interface Among {
-  /** The `slug` of a category. */
+  /**
+   * The `slug` of a category, which also has the products of those inside of it. The ones that staff
+   * put first come first.
+   */
   category?: string;
   search?: string;
+  /** Capital letters make no difference. */
+  tag?: string;
+  /** Only products with a variant that has all of these, as in `{ Size: "M", Colour: "Moss" }`. */
+  options?: { readonly [name: string]: string };
+  /** Only products with something left. With `options`, that very variant has to be there. */
+  inStock?: boolean;
 }
 /** What `site.shop` and `site.system.shop` both have. */
 interface Goods<S extends SiteDefinition> {
@@ -150,7 +198,7 @@ interface Goods<S extends SiteDefinition> {
     /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
     all(options?: InLanguage<Language<S>> & Among): Everything<ProductOf<S>>;
   };
-  /** All of them, in the order of their titles, for a menu. */
+  /** All of them for a menu. Each is followed by those that are inside of it, whose `parent` is its slug. */
   categories(options?: InLanguage<Language<S>>): Promise<readonly Category[]>;
 }
 /**
@@ -205,7 +253,7 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     readonly mine: Wrong<Say<"noCart">>;
   };
   readonly cart: Unavailable<Say<"noCart">>;
-  readonly checkout: Wrong<Say<"noCart">>;
+  readonly checkout: Unavailable<Say<"noCart">>;
 }
 export interface Shop<S extends SiteDefinition> extends Goods<S> {
   /** The visitor's cart. Every method returns the cart as it is now, in this language. */
@@ -224,19 +272,17 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
   };
   /**
    * Holds the stock and returns the page where the buyer gives an address, chooses delivery and pays.
-   * That page also tells them about anything that sold out or changed its price.
+   * That page also tells them about anything that sold out or changed its price. Whoever has paid goes on
+   * to the page of their order: Pakshi's own, or the one in `pages: { order: "/order" }`.
    */
-  checkout(
-    options: Simplify<
-      {
-        /** Gets `?order=<id>`. */
-        returnTo: `/${string}`;
-      } & InLanguage<Language<S>>
-    >,
-  ): Promise<{ readonly url: string } & Go>;
+  checkout(options?: InLanguage<Language<S>>): Promise<{ readonly url: string } & Go>;
   readonly orders: {
-    /** An order of the visitor's own. Anybody else's is `null`. */
-    get(which: { readonly id: string }): Promise<Order | null>;
+    /**
+     * The order of the page in `pages: { order: "/order" }`, by the `order` in its address, also in
+     * another browser than the one that bought. `null` if there is none. The address proves no payment:
+     * the `status` is `"unpaid"` until the money is there.
+     */
+    get(which: { readonly link: string }): Promise<OpenedOrder | null>;
     /** The orders of the visitor's account, newest first. */
     mine(): Promise<readonly Order[]>;
   };
@@ -252,13 +298,16 @@ export function shopClient(scope: Scope) {
     language: languageOf(scope, language),
   });
   const readProducts = async (
-    { category, search, language }: ProductQuery,
+    { category, search, tag, options, inStock, language }: ProductQuery,
     listing: ReturnType<typeof listingOf>,
   ) =>
     showPage<Answer<"shop.products.list">["items"][number], boolean>(
       await ask("shop.products.list", {
         category: category ?? null,
         search: search ?? null,
+        ...(tag !== undefined && { tag }),
+        ...(options && { options }),
+        ...(inStock && { inStock }),
         ...listing,
         language: languageOf(scope, language),
       }),
@@ -299,16 +348,18 @@ export function shopClient(scope: Scope) {
       applyCode: async (code: string, options?: { language?: string }) =>
         ask("shop.cart.applyCode", { ...speaking(options), code }),
     },
-    checkout: async ({ returnTo, ...options }: { returnTo: string; language?: string }) =>
+    checkout: async (options?: { language?: string }) =>
       leadTo(
         await ask("shop.checkout", {
           ...speaking(options),
-          returnTo,
           cameFrom: currentContext().page,
         }),
       ),
     orders: {
-      get: async ({ id }: { readonly id: string }) => ask("shop.orders.get", { id }),
+      get: async ({ link }: { readonly link: string }) => {
+        currentContext().hasPrivateLink = true;
+        return ask("shop.orders.get", { link });
+      },
       mine: async () => ask("shop.orders.mine", {}),
       list: async (options: WithStatus & PageOptions = {}) =>
         readOrders(options, listingOf(options)),
