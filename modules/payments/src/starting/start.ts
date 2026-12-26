@@ -192,7 +192,7 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
   const { accountId } = buyer;
   const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
   if (nothingToPay(sale, owns) === "owned") return { payment: crypto.randomUUID(), plan: null };
-  const inParts = yield* boughtInParts(accountId, sale);
+  const inParts = yield* boughtInParts(buyer, sale);
   if (sale.every === null) return inParts && { payment: planPayment(inParts), plan: inParts };
   const now = yield* Clock.currentTimeMillis;
   const { plans } = yield* runningPlansOf(buyer, sale.for, now);

@@ -23,7 +23,7 @@ const planInParts = Effect.fnUntraced(function* ({ subscriptionId }: Payment) {
 });
 
 /** Somebody has paid a bill for a part. It gives the ID of the plan. */
-export const countPart = Effect.fnUntraced(function* (id: string) {
+export const countPart = Effect.fnUntraced(function* (id: string, bill: string) {
   const one = yield* (yield* Books).subscriptions.one(id);
   if (one?.state !== "active") return id;
   const timesPaid = one.timesPaid + 1;
@@ -42,7 +42,7 @@ export const countPart = Effect.fnUntraced(function* (id: string) {
   };
   yield* closeNextPayment(one);
   yield* saveSubscription(id, paidUp);
-  yield* closeOwedParts(id);
+  yield* closeOwedParts(id, bill);
   yield* changeAccess(one, periodOf({ ...one, ...paidUp }));
   return id;
 });

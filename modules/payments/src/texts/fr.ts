@@ -79,6 +79,8 @@ export const fr = translation<typeof en>()({
   byParts: "Vous le payez déjà en plusieurs fois",
   byPartsWhy:
     "{plan} correspond à cet achat, il n'y a donc rien d'autre à acheter. Une fois tous les paiements faits, il est à vous pour de bon.",
+  inPartsByThem: "Ceci est déjà payé en plusieurs fois",
+  inPartsByThemWhy: "Personne n'a rien à payer ici.",
   byPartsSee: "Voir mes paiements",
   other: "Ceci appartient à un autre compte",
   otherWhy: "Connectez-vous avec le compte pour lequel il a été créé.",

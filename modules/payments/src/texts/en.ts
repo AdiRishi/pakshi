@@ -72,6 +72,8 @@ export const en = {
   byParts: "You are paying for this in parts already",
   byPartsWhy:
     "{plan} is this, so there is nothing more to buy. Once all payments are made, it is yours for good.",
+  inPartsByThem: "Somebody pays for this in parts already",
+  inPartsByThemWhy: "Nobody has to pay it here.",
   byPartsSee: "See my payments",
   other: "This belongs to another account",
   otherWhy: "Sign in with the account that it was made for.",

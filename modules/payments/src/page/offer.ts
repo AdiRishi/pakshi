@@ -8,7 +8,7 @@ import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
 import { nothingToPay } from "../rules/purchase.ts";
 import { decide, type RecordName } from "../rules/taking-over.ts";
-import { isForAnother } from "../settling/whose.ts";
+import { isForAnother, isSamePerson } from "../settling/whose.ts";
 import { siteTimeZone } from "../site.ts";
 import { saleOf } from "../starting/sale.ts";
 
@@ -45,8 +45,8 @@ export type Shown =
   | { readonly kind: "done" }
   /** They own it already, and could stop these plans. */
   | { readonly kind: "owned"; readonly stops: readonly Named[] }
-  /** They pay for it in parts already. */
-  | { readonly kind: "in_parts"; readonly plan: Subscription };
+  /** They pay for it in parts already. `plan` is `null` for somebody else, who may not see it. */
+  | { readonly kind: "in_parts"; readonly plan: Subscription | null };
 
 /**
  * Works out what a payment costs and changes. The page shows it, and the server works it out again
@@ -79,12 +79,13 @@ export const offerFor = Effect.fnUntraced(function* (
   const { accountId, buyerEmail, every } = payment;
   const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
   const sale = saleOf(payment);
-  const inParts = payment.subscriptionId === null ? yield* boughtInParts(accountId, sale) : null;
+  const inParts = payment.subscriptionId === null ? yield* boughtInParts(payment, sale) : null;
+  const mayBeSeen = payer === null || isSamePerson(payment, payer) ? inParts : null;
   if (every === null) {
     const isNothing = nothingToPay({ ...sale, creates: withValues(payment.creates) }, owns);
     if (isNothing === "owned") return { kind: "done" } as const;
     return inParts
-      ? ({ kind: "in_parts", plan: inParts } as const)
+      ? ({ kind: "in_parts", plan: mayBeSeen } as const)
       : ({ kind: "offer", offer: once } as const);
   }
   // The next period of a plan that they have, or the first one of a plan that they agreed to.
@@ -118,7 +119,7 @@ export const offerFor = Effect.fnUntraced(function* (
     return decision.stops.length && !forAnother
       ? ({ kind: "owned", stops: decision.stops.map(named) } as const)
       : ({ kind: "done" } as const);
-  if (inParts) return { kind: "in_parts", plan: inParts } as const;
+  if (inParts) return { kind: "in_parts", plan: mayBeSeen } as const;
 
   const { starts, until, calendar, waits, due, credit, stops, beside, asksToStop } = decision;
   const offer: Offer = {

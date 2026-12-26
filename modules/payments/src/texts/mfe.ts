@@ -79,6 +79,8 @@ export const mfe = translation<typeof en>()({
   byParts: "Ou deza pe pey sa an plizir fwa",
   byPartsWhy:
     "{plan} mem sa, alor pena nanye lot pou aste. Kan tou peyman finn fer, li pou ou pou touletan.",
+  inPartsByThem: "Sa deza pe peye an plizir fwa",
+  inPartsByThemWhy: "Personn pena nanye pou peye isi.",
   byPartsSee: "Get mo bann peyman",
   other: "Sa pou enn lot kont",
   otherWhy: "Konekte avek kont pou ki sa peyman-la ti fer.",

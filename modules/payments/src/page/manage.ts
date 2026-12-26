@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { isBoughtAgain, openPaymentsOf } from "../books/in-parts.ts";
 import type { Subscription } from "../books/rows.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
 import { cancelRenewal, renewAfterAll } from "../renewing/cancel.ts";
@@ -50,7 +51,7 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
   const amount = money(price, currency);
   const path = `/pakshi/subscriptions/${one.secret}`;
   const now = yield* Clock.currentTimeMillis;
-  const due = yield* (yield* Books).payments.one(one.nextPayment);
+  const due = (yield* openPaymentsOf(one)).filter(({ bill }) => renews || bill !== null);
   const ends = yield* endOfPlan(one);
   const isCharged = (yield* hoursToCharge(one)) !== null;
   const canNow = (yield* canChangeCard(one)).now;
@@ -63,15 +64,17 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
     ${one.times !== null && html`<p>${say("partsPaid", { paid: String(one.timesPaid), times: String(one.times) })}</p>`}
     ${one.pausedUntil !== null && html`<p>${say("onBreak", { day: date(one.pausedUntil) })}</p>`}
     ${failedAt !== null && trouble(say("failed"))}
-    ${
-      due?.state === "open" &&
-      renews &&
-      html`<p>
-        <a class="button" href="${yield* payUrl(due)}" target="_top"
-          >${say("payNow", { amount })}</a
-        >
-      </p>`
-    }
+    ${yield* Effect.forEach(due, (payment) =>
+      Effect.map(
+        payUrl(payment),
+        (url) =>
+          html`<p>
+            <a class="button" href="${url}" target="_top"
+              >${say("payNow", { amount: money(payment.amount, currency) })}</a
+            >
+          </p>`,
+      ),
+    )}
     <section>
       ${
         renews
@@ -92,7 +95,13 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
                       <p class="help">${say("cardOnceWhy")}</p>`)
               }`
           : html`<p>${say("off", { day: date(ends) })}</p>
-              ${paidUntil > now && one.replacedBy === null && action("keep", say("keep"), "main")}`
+              ${
+                paidUntil > now &&
+                one.replacedBy === null &&
+                one.owedSince === null &&
+                !(yield* isBoughtAgain(one)) &&
+                action("keep", say("keep"), "main")
+              }`
       }
     </section>
     ${

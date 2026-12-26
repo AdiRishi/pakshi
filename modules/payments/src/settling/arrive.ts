@@ -133,7 +133,8 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
   forAnother: boolean,
 ) {
   if (payment.every === null) {
-    if (payment.subscriptionId !== null) return yield* countPart(payment.subscriptionId);
+    if (payment.subscriptionId !== null)
+      return yield* countPart(payment.subscriptionId, payment.id);
     yield* openOnce(payment);
     return null;
   }
@@ -145,8 +146,7 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
     method: forAnother ? null : arrived.method,
   };
   if (payment.subscriptionId === null) {
-    if (yield* boughtInParts(payment.accountId, saleOf(payment)))
-      return yield* new NotAsAgreed({ because: "same_plan" });
+    yield* checkNotTheirs(payment);
     return yield* beginPlan(payment, deal, collector);
   }
   const one = yield* (yield* Books).subscriptions.one(payment.subscriptionId);
@@ -155,15 +155,21 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
   return one.id;
 });
 
+/** They can have bought the same thing in another way while the page of the bank was open. */
+const checkNotTheirs = Effect.fnUntraced(function* (payment: Payment) {
+  const { accountId, opens, creates, price } = payment;
+  if (yield* boughtInParts(payment, saleOf(payment)))
+    return yield* new NotAsAgreed({ because: "same_plan" });
+  if (accountId === null || !opens || creates.length || recordFor(payment) || price === 0) return;
+  const owns = opensOf(yield* (yield* Access).forGood(accountId));
+  if (covers(owns, opens)) return yield* new NotAsAgreed({ because: "owned" });
+});
+
 const openOnce = Effect.fnUntraced(function* (payment: Payment) {
   const { id, accountId, opens, opensUntil } = payment;
   if (!opens || accountId === null) return;
-  if (yield* boughtInParts(accountId, saleOf(payment)))
-    return yield* new NotAsAgreed({ because: "same_plan" });
+  yield* checkNotTheirs(payment);
   const access = yield* Access;
-  const onlyOpens = !payment.creates.length && !recordFor(payment);
-  if (onlyOpens && payment.price > 0 && covers(opensOf(yield* access.forGood(accountId)), opens))
-    return yield* new NotAsAgreed({ because: "owned" });
   const until = opensUntil === null ? null : new Date(opensUntil);
   yield* runTheirs(access.give({ accountId, kind: "payment", id }, opens, { until }));
 });
@@ -214,7 +220,7 @@ const renew = Effect.fnUntraced(function* (
     owedSince: null,
     ...(collector?.method && { ...collector, method: collector.method }),
   });
-  if (isLast) yield* closeOwedParts(one.id);
+  if (isLast) yield* closeOwedParts(one.id, payment.id);
   yield* moveCredit(
     payment.id,
     credits.map(({ old, credit }) => ({ from: old?.lastPayment ?? "", amount: credit })),

@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { browserOf, listOf, sorted } from "../people.ts";
+import { browserOf, createRecord, listOf, sorted } from "../people.ts";
 import { day, money, openSite, type TestSite } from "../site.ts";
 
 const course = {
@@ -115,20 +115,20 @@ it("goes on beside a bigger membership, and is theirs when that one ends", async
   expect(await site.has("asha", "videos")).toBe(true);
 });
 
+async function inCash(site: TestSite, payment: string) {
+  const today = new Date(site.now()).toISOString().slice(0, 10);
+  await site.staff("money.record", { payment, way: "cash", day: today, buyer: null });
+  await site.settleDown();
+}
 /** Staff write down the first `count` parts as cash. */
 async function payInCash(site: TestSite, count: number) {
   const asha = browserOf(site, "asha");
   const { id: first } = await asha.start({ ...course, currency: "MUR" });
-  const record = async (payment: string) => {
-    const day = new Date(site.now()).toISOString().slice(0, 10);
-    await site.staff("money.record", { payment, way: "cash", day, buyer: null });
-    await site.settleDown();
-  };
-  await record(first);
+  await inCash(site, first);
   for (let part = 1; part < count; part += 1) {
     await site.advance(29 * day);
     const [next] = await site.rows("SELECT id FROM payments WHERE state = 'open'");
-    await record(String(next?.["id"]));
+    await inCash(site, String(next?.["id"]));
   }
   return { asha, first };
 }
@@ -162,6 +162,26 @@ it("owes an earlier part again if its money never came, and is theirs once all a
   await site.advance(400 * day);
   expect(await site.has("asha", "videos")).toBe(true);
 });
+
+it.each(["online", "in cash"])(
+  "is theirs when the bill for a part that never came is paid last, %s",
+  async (way) => {
+    const site = await openSite();
+    const { asha, first } = await payInCash(site, 3);
+    const bill = await wrong(site, first, "owed");
+    // Their plan leads to the bill.
+    const [plan] = await asha.plans();
+    const { html } = await asha.get(plan?.manageUrl ?? "");
+    const link = /href="([^"]*\/pakshi\/pay\/\w+)"/u.exec(html)?.[1] ?? "";
+    if (way === "online") await asha.payAt(link);
+    else await inCash(site, bill);
+    expect(await asha.plans()).toMatchObject([{ renewal: "paid", parts: { paid: 3, of: 3 } }]);
+    await site.advance(400 * day);
+    expect(await site.has("asha", "videos")).toBe(true);
+    expect(await site.bank.refunds()).toEqual([]);
+    expect(site.failures).toEqual([]);
+  },
+);
 
 it("takes the course away again if one of all its parts never came and nobody pays it", async () => {
   const site = await openSite();
@@ -241,4 +261,50 @@ it("sells the whole thing to somebody who has stopped paying for it in parts", a
   const charged = (await site.bank.payments()).map(({ minorUnits }) => minorUnits);
   expect(sorted(charged)).toEqual([5000, 14_000]);
   expect(await site.has("asha", "videos")).toBe(true);
+});
+
+it("leads somebody whose card failed to the plan that they have, whatever the price is now", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(course);
+  await site.bank.feel({ charges: "declined" });
+  await site.advance(32 * day);
+  await site.bank.feel({ charges: "paid" });
+  const [plan] = await asha.plans();
+  for (const again of [course, { ...course, amount: 6000 }])
+    expect((await asha.start(again)).url).toBe(plan?.manageUrl);
+  const { html } = await asha.get(plan?.manageUrl ?? "");
+  await asha.payAt(/href="([^"]*\/pakshi\/pay\/\w+)"/u.exec(html)?.[1] ?? "");
+  await site.advance(100 * day);
+  expect((await site.bank.payments()).map(({ minorUnits }) => minorUnits)).toEqual([
+    5000, 5000, 5000,
+  ]);
+});
+
+it("has one plan in parts for a record, whatever the price is now", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const horse = await createRecord(site, "horses", { name: "Moti", accountId: "asha" });
+  const stable = { title: "A stable", every: "month", times: 3, for: { horses: horse } } as const;
+  await asha.buy({ ...stable, amount: 5000 });
+  const [plan] = await asha.plans();
+  expect((await asha.start({ ...stable, amount: 7000 })).url).toBe(plan?.manageUrl);
+  // Another bill for the same horse is something else.
+  const { url } = await asha.start({
+    title: "A vet",
+    amount: 2000,
+    for: { horses: horse },
+    once: "vet",
+  });
+  expect(url).toContain("/pakshi/pay/");
+});
+
+it("shows nobody else the plan of somebody who pays in parts", async () => {
+  const site = await openSite();
+  const [asha, meera] = [browserOf(site, "asha"), browserOf(site, "meera")];
+  const whole = await asha.start({ title: "The course", amount: 14_000, opens: course.opens });
+  await asha.buy(course);
+  const page = await meera.get(whole.url);
+  expect(page.text).toContain("Nobody has to pay it here.");
+  expect(page.html).not.toContain("/pakshi/subscriptions/");
 });

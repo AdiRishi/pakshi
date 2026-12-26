@@ -57,6 +57,12 @@ export const showOffer = Effect.fnUntraced(function* (
   }
 
   if (shown.kind === "in_parts") {
+    if (!shown.plan)
+      return yield* show(visit, {
+        title: say("inPartsByThem"),
+        body: html`<p class="lead">${say("inPartsByThemWhy")}</p>
+          <p class="others"><a href="${back.href}" target="_top">${say("goneBack")}</a></p>`,
+      });
     const { title, timesPaid, times } = shown.plan;
     return yield* show(visit, {
       title: say("byParts"),
