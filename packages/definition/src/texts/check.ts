@@ -1,0 +1,74 @@
+import type { SiteDefinition } from "../site/site.ts";
+import { ours } from "./choose.ts";
+import { isForm, isPlural, placesIn, type Text, type TextFile } from "./text.ts";
+import { mainPart } from "./write.ts";
+
+type Site = Pick<SiteDefinition, "languages" | "texts">;
+
+const fileOf = (language: string) => `src/texts/${language}.json`;
+const allTexts = "node_modules/pakshi/docs/texts.json";
+const quoted = (names: Iterable<string>) => [...names].map((name) => `{${name}}`).join(", ");
+
+/** The key that somebody may have meant, by how it ends. */
+const like = (key: string, english: TextFile) => {
+  const end = key.split(".").at(-1)?.toLowerCase();
+  return Object.keys(english).find((one) => one.toLowerCase().endsWith(`.${end}`));
+};
+
+/** A JSON file can hold anything. */
+const isSentence = (text: Text | undefined) => Object(text) instanceof String;
+
+function checkText(where: string, text: Text, english: Text) {
+  if (isPlural(text)) {
+    const form = Object.keys(text).find((one) => !isForm(one));
+    if (form !== undefined)
+      return [`${where} has "${form}". Use zero, one, two, few, many and other.`];
+    if (!Object.values(text).every(isSentence) || !isSentence(text.other))
+      return [`${where} needs a sentence for each form, and one for "other".`];
+    if (!placesIn(english).has("count")) return [`${where} counts nothing. Write one sentence.`];
+  } else if (!isSentence(text)) return [`${where} isn't a sentence.`];
+  const allowed = placesIn(english);
+  const unknown = placesIn(text).difference(allowed);
+  if (!unknown.size) return [];
+  const have = allowed.size ? `It has ${quoted(allowed)}.` : "It has no values.";
+  return [`${where} has ${quoted(unknown)}, which nothing fills in. ${have}`];
+}
+
+const isOf = (languages: readonly string[], language: string) =>
+  languages.some((one) => one === language || mainPart(one) === language);
+
+/**
+ * One line for each mistake in the site's own files of texts, with what to do about it. `english` are
+ * all texts of Pakshi that visitors read.
+ */
+export const checkTexts = ({ languages, texts = {} }: Site, english: TextFile): readonly string[] =>
+  Object.entries(texts).flatMap(([language, own]) => {
+    if (!isOf(languages, language))
+      return [
+        `${fileOf(language)} is for a language that the site doesn't have. Add "${language}" to languages in src/site.ts, or remove the file.`,
+      ];
+    return Object.entries(own).flatMap(([key, text]) => {
+      const where = `${fileOf(language)}: "${key}"`;
+      const original = english[key];
+      if (original !== undefined) return checkText(where, text, original);
+      const meant = like(key, english);
+      return [
+        `${where} isn't a text of Pakshi.${meant === undefined ? "" : ` Did you mean "${meant}"?`} All of them are in ${allTexts}.`,
+      ];
+    });
+  });
+
+/** One line for each language in which visitors get some of Pakshi's texts in English. */
+export const untranslatedTexts = ({ languages, texts = {} }: Site, english: TextFile) =>
+  languages.flatMap((language) => {
+    const main = mainPart(language);
+    if (ours.includes(main)) return [];
+    const missing = Object.keys(english).filter(
+      (key) => (texts[language]?.[key] ?? texts[main]?.[key]) === undefined,
+    );
+    if (!missing.length) return [];
+    const which = missing.length > 5 ? `${missing.length} texts` : missing.join(", ");
+    return [
+      `Pakshi has no texts in "${main}", so visitors read some in English. Write ${which} into ${fileOf(main)}. All of them are in ${allTexts}.`,
+    ];
+  });

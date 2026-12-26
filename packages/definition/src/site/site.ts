@@ -1,4 +1,5 @@
 import type { Fields } from "../fields/fields.ts";
+import type { SiteTexts } from "../texts/said.ts";
 import type { SitePaymentProvider } from "../wire/payment-provider.ts";
 import type { Json } from "../wire/wire.ts";
 import type { Needs, Permission } from "./permissions.ts";
@@ -123,6 +124,8 @@ export interface SiteDefinition {
     };
   };
   readonly secrets: readonly string[];
+  /** The site's own sentences in place of Pakshi's, from `src/texts`. The build puts them here. */
+  readonly texts?: SiteTexts;
   /** What staff may do beyond Pakshi's own permissions, each with the sentence that an owner reads. */
   readonly permissions?: { readonly [name: string]: string };
   /** The site's own roles to start with. An owner changes them in Studio. */

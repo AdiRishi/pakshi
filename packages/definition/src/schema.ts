@@ -4,6 +4,8 @@ import type { FieldDefinition, Fields } from "./fields/fields.ts";
 import { acceptedFormats, refuseFormat } from "./site/format.ts";
 import type { Needs, Permission } from "./site/permissions.ts";
 import type { CollectionDefinition, Handlers, SiteDefinition } from "./site/site.ts";
+import type { Said, SiteTexts, Value } from "./texts/said.ts";
+import type { Text } from "./texts/text.ts";
 import type { OutgoingEmail } from "./wire/email.ts";
 import type { SitePaymentProvider } from "./wire/payment-provider.ts";
 import { StaffMoney, WireDate, WireImage, WireMoney, WireText } from "./wire/wire-schema.ts";
@@ -13,6 +15,44 @@ const Name = Schema.NonEmptyString;
 const Names = Schema.Array(Name);
 const Path = Schema.String.check(Schema.isStartingWith("/"));
 const Where = Schema.Record(Schema.String, Schema.Json);
+
+const Several = Schema.Array(Schema.suspend((): Schema.Codec<Said> => SaidSchema));
+const ValueSchema: Schema.Codec<Value> = Schema.Union([
+  Schema.Finite,
+  Schema.Struct({ minor: Schema.Int, currency: Name }),
+  Schema.Struct({ day: Schema.Finite, timeZone: Name }),
+  Schema.Struct({ moment: Schema.Finite, timeZone: Name }),
+  Schema.Struct({ languages: Names }),
+  Schema.Struct({ all: Several }),
+  Schema.Struct({ oneOf: Several }),
+  Schema.suspend((): Schema.Codec<Said> => SaidSchema),
+]);
+/** What Pakshi says to somebody, before it is in any language. */
+export const SaidSchema: Schema.Codec<Said> = Schema.Union([
+  Schema.String,
+  Schema.Struct({
+    key: Schema.String,
+    values: optional(Schema.Record(Schema.String, ValueSchema)),
+  }),
+  Schema.Struct({ lines: Several }),
+  Several,
+]);
+
+const OneText: Schema.Codec<Text> = Schema.Union([
+  Schema.String,
+  Schema.Struct({
+    zero: optional(Schema.String),
+    one: optional(Schema.String),
+    two: optional(Schema.String),
+    few: optional(Schema.String),
+    many: optional(Schema.String),
+    other: Schema.String,
+  }),
+]);
+export const SiteTextsSchema: Schema.Codec<SiteTexts> = Schema.Record(
+  Name,
+  Schema.Record(Name, OneText),
+);
 
 export const PermissionSchema: Schema.Codec<Permission> = Schema.TemplateLiteral([
   Schema.String,
@@ -243,6 +283,7 @@ export const SiteDefinitionSchema: Schema.Codec<SiteDefinition> = Schema.Struct(
     ),
   }),
   secrets: Names,
+  texts: optional(SiteTextsSchema),
   permissions: optional(Schema.Record(Name, Name)),
   roles: optional(
     Schema.Record(Name, Schema.Struct({ label: Name, can: Schema.Array(PermissionSchema) })),
