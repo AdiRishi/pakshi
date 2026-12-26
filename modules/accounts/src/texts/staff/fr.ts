@@ -3,6 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "person.inApp":
+    "L'application gère la connexion et les coordonnées. Modifiez-les dans l'application.",
   "address.hadBySeveral":
     "Plusieurs personnes avaient l'adresse {email} auparavant. Écrivez celle que chacune a maintenant.",
   "address.proven":
@@ -13,6 +15,8 @@ export const fr = translation<typeof en>()({
     "{count} codes ont été demandés et personne ne les a saisis. Jusqu'au {until}, seules les personnes qui ont un compte en reçoivent un. Les nouvelles personnes lisent quand redemander.",
   "codes.allWhy":
     "{count} codes ont été demandés en un jour. Jusqu'au {until}, seules les personnes dont le compte a plus d'un jour en reçoivent un. Les nouvelles personnes lisent quand redemander.",
+  "did.accounts.sync": "A mis à jour un utilisateur de l’application",
+  "did.accounts.delete_user": "A supprimé la fiche d’une personne",
   "did.accounts.add": "A ajouté {thing}",
   "did.accounts.block": "A bloqué {thing}",
   "did.accounts.unblock": "A laissé {thing} se connecter à nouveau",

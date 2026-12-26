@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 import { FieldsSchema } from "../fields/fields-schema.ts";
 import { May, Name, Names, Path, PermissionSchema, structOf } from "../shared-schema.ts";
 import type { SiteTexts } from "../texts/said.ts";
+import type { SiteCourier } from "../wire/courier.ts";
 import type { SitePaymentProvider } from "../wire/payment-provider.ts";
 import type { Json } from "../wire/wire.ts";
 import { acceptedFormats, refuseFormat } from "./format.ts";
@@ -40,7 +41,7 @@ export const RecordsViewSchema = Schema.Union([
 ]);
 
 export const JoinSchema: Schema.Codec<Join> = Schema.Union([
-  Schema.Literals(["anyone", "invited"]),
+  Schema.Literals(["anyone", "invited", "app"]),
   Schema.Struct({ domains: Schema.NonEmptyArray(Name) }),
 ]);
 
@@ -213,6 +214,14 @@ const PaymentProvider = structOf<SitePaymentProvider>()({
   notices: optional(Schema.Struct({ thanks: Schema.String })),
 });
 
+const Courier = structOf<SiteCourier>()({
+  title: Name,
+  secrets: ByName,
+  cancels: Schema.Boolean,
+  follows: Schema.Boolean,
+  notices: Schema.Boolean,
+});
+
 const Look = structOf<SiteLook>()({
   background: optional(Schema.String),
   foreground: optional(Schema.String),
@@ -275,7 +284,15 @@ export const SiteDefinitionSchema = Schema.Struct({
       tax: optional(Schema.Struct({ name: Name, percent: Schema.Finite })),
     }),
   ),
-  shop: optional(Schema.Struct({ deliverTo: Names, path: optional(Path), fields: FieldsSchema })),
+  shop: optional(
+    Schema.Struct({
+      deliverTo: Names,
+      path: optional(Path),
+      fields: FieldsSchema,
+      /** Those that the site brings. Each runs there, as `provider:courier.<name>`. */
+      couriers: optional(Schema.Record(Name, Courier)),
+    }),
+  ),
   search: optional(Schema.Record(Name, Names)),
   menus: optional(Schema.Record(Name, Menu)),
   studio: optional(Studio),

@@ -116,7 +116,7 @@ export const keyCondition = Effect.fnUntraced(function* (
 
   const values = names.map((one) => {
     const field = fields.get(one)?.field ?? { kind: "text" };
-    return toScalar(field, key[one] ?? null);
+    return toScalar(field, key[one] ?? null, collection.mainLanguage);
   });
   const wrong = names.find((_, index) => values[index] === undefined);
   if (wrong !== undefined)

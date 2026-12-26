@@ -98,6 +98,7 @@ export function liveModulesOf(script: Script, database: FakeDatabase) {
 /** The purposes of the keys that open each address, beside those for everything. */
 const alsoFor = (method: string, pathname: string): readonly DeployerPurpose[] => {
   if (pathname === "/deploy/backup") return ["backup", "restore"];
+  if (pathname === "/deploy/backup/erased") return ["backup", "erasures"];
   if (pathname === "/deploy/files/known") return ["restore"];
   if (pathname === "/deploy/file") return [method === "GET" ? "backup" : "restore"];
   if (pathname === "/deploy/database") return ["restore"];
@@ -206,6 +207,8 @@ export async function fakeRuntime(
       return Response.json({ version: own, migrations: { shop: 1 }, rules: shopRules });
     case "/deploy/backup/files":
       return Response.json(shopRules.files.flatMap((sql) => database.sql.prepare(sql).all()));
+    case "/deploy/backup/erased":
+      return Response.json({ source: null, accounts: [], files: [] });
     case "/deploy/files/known": {
       const keys = await Schema.decodeUnknownPromise(Schema.Array(Schema.String))(
         await request.json(),

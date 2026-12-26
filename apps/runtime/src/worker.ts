@@ -13,3 +13,5 @@ const alone = shell<Bound>({ local: async () => ({ open }) });
 
 export default alone.Entrance;
 export const SiteObject = alone.SiteObject;
+
+export { NightlyBackup } from "./backup/workflow.ts";

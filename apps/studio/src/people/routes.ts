@@ -22,8 +22,8 @@ const root = createRoute({
             },
           ]
         : [],
-    beginnings: ({ opens, can, newOne }) =>
-      opens("people") && can("people.edit")
+    beginnings: ({ opens, can, newOne, site }) =>
+      opens("people") && can("people.edit") && site.accounts?.join !== "app"
         ? [
             {
               id: "person",

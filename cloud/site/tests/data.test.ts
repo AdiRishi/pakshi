@@ -1,6 +1,7 @@
 import { LeadNeeded } from "@repo/cloud-contract";
 import { expect, it, onTestFinished, vi } from "vitest";
 
+import { openPerson } from "../src/people/list";
 import { deleteProject } from "../src/projects/wanted";
 import { site } from "../src/site";
 import { before, type Invited, invite, local, outside } from "./cloud";
@@ -249,4 +250,18 @@ it("ends a rewind that fails only when today's records are back", async () => {
   vi.stubGlobal("fetch", works);
   await pablo.deploy("two");
   expect(await pablo.page()).toBe("two");
+});
+
+it("lists a granted nightly download among the copies a lead took, but not an erasure check", async () => {
+  const lead = await invite("nia");
+  await lead.deploy("one");
+  const { params } = lead;
+  const copies = async () =>
+    (await lead.visitor.run(() => openPerson(lead.accountId))).known.filter(
+      (one) => one.what === "data.exported",
+    );
+  await lead.ask((cloud) => cloud.data.openErasureDoor({ params }));
+  expect(await copies()).toEqual([]);
+  await lead.ask((cloud) => cloud.data.openBackupDoor({ params }));
+  expect(await copies()).toMatchObject([{ project: params.project, state: "done" }]);
 });

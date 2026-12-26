@@ -53,13 +53,13 @@ export const readPlaces = Effect.gen(function* () {
 });
 
 export const openCollections = (
-  { collections }: SiteDefinition,
+  { collections, languages }: SiteDefinition,
   placeOf: Parameters<typeof openCollection>[2],
 ): SiteCollections =>
   new Map(
     Object.entries(collections).map(([name, definition]) => [
       name,
-      openCollection(name, definition, placeOf),
+      openCollection(name, definition, placeOf, languages[0]),
     ]),
   );
 

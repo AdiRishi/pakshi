@@ -8,6 +8,7 @@ import { secretsOf } from "./calling/secrets.ts";
 import { clientOf, type Scopes } from "./client.ts";
 import { modulePages } from "./definition/added-module.ts";
 import { baseDefinition } from "./definition/base-definition.ts";
+import { partsOfCourier } from "./definition/courier.ts";
 import {
   checkEventNames,
   checkExtensions,
@@ -20,7 +21,7 @@ import type { SiteDefinition } from "./definition/site-definition.ts";
 import { signInPath } from "./features/accounts.ts";
 import { eventsOf } from "./handlers/emit.ts";
 import { addWebhooks } from "./handlers/outgoing.ts";
-import { addPaymentProvider, addProvider } from "./handlers/providers.ts";
+import { addCompany, addProvider } from "./handlers/providers.ts";
 import { HandlerRegistry } from "./handlers/registry.ts";
 import type { Scope } from "./scope.ts";
 import type { Site } from "./site.ts";
@@ -53,7 +54,10 @@ export function defineSite(written: Written) {
       run: site.email.provider.send,
     });
   if (site.payments)
-    for (const provider of ownProviders(site.payments)) addPaymentProvider(registry, provider);
+    for (const { id, answer } of ownProviders(site.payments))
+      addCompany(registry, `payments.${id}`, answer);
+  for (const { id, answer } of (site.shop?.couriers ?? []).map(partsOfCourier))
+    addCompany(registry, `courier.${id}`, answer);
   const scopeOf = (extension: string | null, actor: Scope["actor"]): Scope => ({
     actor,
     extension,

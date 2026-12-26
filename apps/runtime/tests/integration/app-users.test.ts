@@ -1,0 +1,278 @@
+import { shopCollections } from "@repo/definition";
+import { appUserHeader, type AppUser, type Json } from "@repo/definition/wire";
+import { exports } from "cloudflare:workers";
+import { expect, it } from "vitest";
+
+import {
+  askAsSite,
+  listing,
+  onSite,
+  openAsOwner,
+  openSite,
+  siteOf,
+  setPrices,
+} from "../support/studio.ts";
+
+const asha = { id: "user_asha", email: "asha@school.example", name: "आशा", emailVerified: true };
+const art = { collection: "courses", id: "art" };
+const ask = async (call: string, input: Json, user?: AppUser) =>
+  (await askAsSite(call, input, null, user)).json();
+const visit = async (user: AppUser) => {
+  const { ok } = await (
+    await askAsSite("accounts.current", {}, null, user)
+  ).json<{ ok: { id: string } }>();
+  return ok;
+};
+
+const openApp = () =>
+  openSite(
+    siteOf({
+      accounts: { join: "app", signInWith: [], fields: {} },
+      pages: { signIn: "/enter" },
+      collections: {
+        courses: { made: "content", fields: {} },
+        questions: { made: "form", fields: { message: { kind: "text" } } },
+        replies: {
+          made: "form",
+          fields: { email: { kind: "text", format: "email" }, message: { kind: "text" } },
+        },
+      },
+    }),
+  );
+
+it("keeps access with the app's ID when people share or reuse an address", async () => {
+  await openApp();
+  const { id } = await visit(asha);
+  await ask("access.give", { accountId: id, opens: { courses: "art" }, until: null });
+  const ravi = { ...asha, id: "user_ravi" };
+  expect(await ask("access.has", art, ravi)).toEqual({ ok: false });
+  expect(await ask("accounts.get", { by: { email: asha.email } })).toMatchObject({
+    refused: { code: "invalid" },
+  });
+  const moved = { ...asha, email: "asha@home.example" };
+  expect(await ask("access.has", art, moved)).toEqual({ ok: true });
+  expect(await ask("accounts.get", { by: { userId: asha.id } })).toMatchObject({
+    ok: { id, email: moved.email, name: "आशा" },
+  });
+  expect(await ask("access.has", art, ravi)).toEqual({ ok: false });
+});
+
+it("lets staff see an app user without an address and erase them through the same rules as the app", async () => {
+  await openApp();
+  const user = { ...asha, email: null, emailVerified: false };
+  const { id } = await visit(user);
+  const staff = await openAsOwner();
+  const opened = await staff.call("accounts.open", { id });
+  expect(opened).toMatchObject({ userId: user.id, email: null, hasAccount: true });
+  await expect(staff.call("accounts.invite", { id })).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  await expect(
+    staff.call("accounts.change", { id, version: opened.version, values: { name: "Other" } }),
+  ).rejects.toMatchObject({ code: "invalid" });
+  await ask("access.give", { accountId: id, opens: { courses: "art" }, until: null });
+  await ask("accounts.delete_user", { userId: user.id });
+  await expect(staff.call("accounts.open", { id })).rejects.toMatchObject({ code: "not_found" });
+  expect(await ask("access.has", art, user)).toEqual({ ok: false });
+  const fresh = await visit(user);
+  expect(fresh.id).not.toBe(id);
+  await staff.call("accounts.delete", { id: fresh.id });
+  expect(await ask("accounts.get", { by: { userId: user.id } })).toEqual({ ok: null });
+});
+
+it("has no Pakshi sign-in pages and never signs a user into a preview", async () => {
+  await openApp();
+  for (const path of ["/pakshi/sign-in", "/pakshi/account", "/pakshi/sign-out"])
+    expect((await onSite(path)).status).toBe(404);
+  const request = new Request("https://runtime/call", {
+    method: "POST",
+    headers: { [appUserHeader]: encodeURIComponent(JSON.stringify(asha)) },
+    body: JSON.stringify({
+      actor: "visitor",
+      call: "accounts.current",
+      input: {},
+      visitor: { session: "from-cookie", guest: null, preview: null, address: null },
+      extension: null,
+      run: null,
+      pressedBy: null,
+    }),
+  });
+  const preview = exports.default({ props: { door: "preview", release: 1 } });
+  expect(await (await preview.fetch(request)).json()).toEqual({ ok: null });
+  expect(await ask("accounts.get", { by: { userId: asha.id } })).toEqual({ ok: null });
+});
+
+it("shows staff who sent a form even after their address changes", async () => {
+  await openApp();
+  const sent = await onSite("/pakshi/forms/questions", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      [appUserHeader]: encodeURIComponent(JSON.stringify(asha)),
+    },
+    body: new URLSearchParams({ message: "Do I need a brush?", "pakshi.waited": "60000" }),
+  });
+  expect(await sent.json()).toMatchObject({ sent: true });
+  const { id } = await visit({ ...asha, email: "new@home.example" });
+  const staff = await openAsOwner();
+  const { version } = await staff.call("accounts.open", { id });
+  const copy = await staff.call("accounts.copy", { id, version });
+  expect(copy.data).toMatchObject({
+    person: { userId: asha.id, formerAddresses: [asha.email] },
+    records: { questions: [{ fields: { message: "Do I need a brush?" } }] },
+  });
+  const messages = { ...listing, collection: "questions", show: "all" } as const;
+  const sentByAsha = await staff.call("records.list", { ...messages, where: { accountId: id } });
+  expect(sentByAsha.items).toMatchObject([
+    { account: { id }, values: { message: "Do I need a brush?" } },
+  ]);
+  await ask("accounts.delete_user", { userId: asha.id });
+  expect((await staff.call("records.list", messages)).items).toEqual([]);
+});
+
+it("finds the app’s user ID and new name together after a profile change", async () => {
+  await openApp();
+  const user = { ...asha, id: "user_École" };
+  const { id } = await visit(user);
+  await visit({ ...user, name: "Renée" });
+  const staff = await openAsOwner();
+  const match = await staff.call("accounts.list", { search: "USER_ecole RENEE", cursor: null });
+  expect(match.items).toMatchObject([{ id, userId: user.id }]);
+});
+
+async function reply(email: string, message: string, sender?: AppUser) {
+  const sent = await onSite("/pakshi/forms/replies", {
+    method: "POST",
+    headers: {
+      Accept: "application/json",
+      ...(sender && { [appUserHeader]: encodeURIComponent(JSON.stringify(sender)) }),
+    },
+    body: new URLSearchParams({ email, message, "pakshi.waited": "60000" }),
+  });
+  expect(await sent.json()).toMatchObject({ sent: true });
+}
+
+it("copies and erases guest replies only at addresses that still identify one app user", async () => {
+  await openApp();
+  const { id } = await visit(asha);
+  const old = "old@home.example";
+  const current = "current@home.example";
+  await visit({ ...asha, email: old });
+  await reply(old, "My earlier reply");
+  await visit({ ...asha, email: current });
+  await reply(current, "My latest reply");
+  const ravi = { ...asha, id: "user_ravi", name: "Ravi" };
+  await visit(ravi);
+  await reply(asha.email, "New user’s guest reply");
+  await reply(current, "Ravi signed in", ravi);
+  const staff = await openAsOwner();
+  const { version } = await staff.call("accounts.open", { id });
+  const { data } = await staff.call("accounts.copy", { id, version });
+  expect(data).toMatchObject({
+    person: { formerAddresses: [old] },
+    records: {
+      replies: expect.arrayContaining([
+        expect.objectContaining({
+          fields: expect.objectContaining({ message: "My earlier reply" }),
+        }),
+        expect.objectContaining({
+          fields: expect.objectContaining({ message: "My latest reply" }),
+        }),
+      ]),
+    },
+  });
+  expect(data).toHaveProperty("records.replies.length", 2);
+  await ask("accounts.delete_user", { userId: asha.id });
+  const { items } = await staff.call("records.list", {
+    ...listing,
+    collection: "replies",
+    show: "all",
+  });
+  expect(new Set(items.map(({ values }) => values.message))).toEqual(
+    new Set(["New user’s guest reply", "Ravi signed in"]),
+  );
+});
+
+it.each(["unverified", "shared", "no longer verified"])(
+  "leaves anonymous replies alone when the address is %s",
+  async (status) => {
+    await openApp();
+    if (status === "no longer verified") {
+      await visit(asha);
+      await visit({ ...asha, email: "another@school.example" });
+    }
+    const { id } = await visit({ ...asha, emailVerified: status === "shared" });
+    if (status === "shared") await visit({ ...asha, id: "user_ravi" });
+    await reply(asha.email, "Waiting for confirmation");
+    const staff = await openAsOwner();
+    const { version } = await staff.call("accounts.open", { id });
+    const { data } = await staff.call("accounts.copy", { id, version });
+    expect(data).not.toHaveProperty("records.replies");
+    await ask("accounts.delete_user", { userId: asha.id });
+    const { items } = await staff.call("records.list", {
+      ...listing,
+      collection: "replies",
+      show: "all",
+    });
+    expect(items).toMatchObject([{ values: { message: "Waiting for confirmation" } }]);
+  },
+);
+
+it("merges this browser's guest cart when a returning app user signs in", async () => {
+  const shop = { deliverTo: ["GB"], fields: {} };
+  await openSite(
+    siteOf({
+      pages: { signIn: "/enter" },
+      accounts: { join: "app", signInWith: [], fields: {} },
+      payments: { currencies: { GBP: "stripe" } },
+      shop,
+      collections: shopCollections(shop),
+    }),
+  );
+  const staff = await openAsOwner();
+  const product = { collection: "shop/products", id: "jumper" };
+  const variant = { id: "small", options: [] };
+  const { revision } = await staff.call("content.save_draft", {
+    ...product,
+    language: "en",
+    values: { title: "Winter jumper", variants: [variant] },
+    seo: null,
+    revision: null,
+  });
+  await setPrices(staff, product.id, { [variant.id]: 1800 });
+  await staff.call("content.publish", { ...product, languages: ["en"], revision });
+  await staff.call("stock.count", {
+    once: "first",
+    changes: [{ product: product.id, variant: variant.id, revision: 0, from: 0, to: 5 }],
+  });
+  const user = { ...asha, email: null, emailVerified: false };
+  const phone = { guest: "phone" };
+  const cart = async (who: AppUser | typeof phone, quantity?: number) => {
+    const call = quantity ? "shop.cart.add" : "shop.cart.get";
+    const input = {
+      language: "en",
+      ...(quantity && { variantId: variant.id, quantity, note: null }),
+    };
+    return (await askAsSite(call, input, null, who)).json();
+  };
+  expect(await cart(user, 1)).toMatchObject({ ok: { count: 1 } });
+  expect(await cart(phone, 2)).toMatchObject({ ok: { count: 2 } });
+  expect(await cart({ ...user, ...phone })).toMatchObject({ ok: { count: 3 } });
+  expect(await cart(phone)).toMatchObject({ ok: { count: 0 } });
+  expect(await cart(user)).toMatchObject({ ok: { count: 3 } });
+});
+
+it("keeps userId as a custom field when Pakshi signs people in", async () => {
+  await openSite(
+    siteOf({
+      accounts: {
+        join: "anyone",
+        signInWith: ["email"],
+        fields: { userId: { kind: "number", optional: true } },
+      },
+    }),
+  );
+  const person = { email: "ravi@school.example", userId: 42 };
+  const answer = await askAsSite("accounts.add", { person, invite: null }, null);
+  expect(await answer.json()).toMatchObject({ ok: person });
+});

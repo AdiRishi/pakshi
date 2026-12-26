@@ -17,6 +17,7 @@ import * as Schema from "effect/Schema";
 
 import { OptionsText } from "../catalogue/options.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { available } from "./free.ts";
 import { stockSettings } from "./warnings.ts";
 
 interface News {
@@ -77,7 +78,8 @@ export const tellLowStock = transaction(
     const today = dayOf(yield* Clock.currentTimeMillis, definition.timeZone);
     if ((yield* stockSettings).told_day === today) return;
     const { sql } = yield* Database;
-    const rows = yield* readLow(sql`SELECT id, title, options, stock FROM shop_variants
+    const rows =
+      yield* readLow(sql`SELECT id, title, options, max(0, ${yield* available}) AS stock FROM shop_variants v
     WHERE low_since IS NOT NULL AND low_told = 0 AND title IS NOT NULL
     ORDER BY low_since, id`);
     if (!rows.length) return;

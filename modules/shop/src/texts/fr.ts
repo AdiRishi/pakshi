@@ -5,6 +5,13 @@ import type { en } from "./en.ts";
 export const fr = translation<typeof en>()({
   "account.order":
     "Une commande n'est pas encore payée ou est encore en route. Une fois qu'elle est arrivée ou annulée, la suppression sera possible.",
+  stockLate: "Cette livraison est en retard.",
+  stockUndated: "Nous n’avons pas encore de date.",
+  expected: "Nous prévoyons de recevoir cet article le {day}.",
+  "mail.expected": "La date a changé pour la commande {number}",
+  "mail.expectedHeading": "Une nouvelle date pour votre commande",
+  "mail.expectedText":
+    "Bonjour {name}, la date prévue pour l'arrivée de cet article en stock a changé.",
   notEnough: "Il n'y a plus assez d'un article de la commande.",
   title: "Finaliser la commande",
   lead: "Où faut-il envoyer votre commande ?",
@@ -62,9 +69,12 @@ export const fr = translation<typeof en>()({
   lost: "Cette commande n'existe pas",
   lostWhy:
     "Ouvrez cette page dans le navigateur où vous avez rempli votre panier, ou recommencez-y.",
-  "cart.gone": "Cet article n'est plus en vente.",
-  "cart.soldOut": "Cet article est épuisé.",
-  "cart.only": { other: "Il n'en reste que {count}." },
+  "cart.gone": "{thing} n'est plus en vente.",
+  "cart.soldOut": "{thing} est épuisé.",
+  "cart.only": {
+    one: "Il ne reste que {count} exemplaire de {thing}.",
+    other: "Il ne reste que {count} exemplaires de {thing}.",
+  },
   "code.unknown": "Ce code n'existe pas.",
   "code.notYet": "Ce code est utilisable à partir du {day}.",
   "code.over": "Ce code n'est plus valable.",

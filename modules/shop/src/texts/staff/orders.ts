@@ -45,6 +45,7 @@ const en = {
   "log.tracking": "Tracking",
   "order.address": "Say where this order goes.",
   "order.name": "Write the name of whoever gets it.",
+  "order.slipChanged": "What you can send has changed. Check the parcel and print a new slip.",
   "order.changed": "Somebody has changed this order in the meantime. Look at it again.",
   "order.country":
     "The buyer paid for the delivery to one country. For another one, cancel the order and ask them to order again.",
@@ -110,6 +111,8 @@ const en = {
   "home.arrivedCancelled": "Its things were cancelled, so the buyer may have them for nothing.",
   "home.parcels": "{count} orders have a parcel that waits for you",
   "home.parcelsWhy": "They came back, got lost, or arrived after all.",
+  "home.erased": "The buyer of order {number} was erased",
+  "home.erasedWhy": "Check what happened after the backup before you send or hand over this order.",
   "home.unpaid": "Order {number} isn't paid",
   "home.unpaidWhy":
     "It is packed or partly sent, and its last day to pay is over. Ask the buyer, or take the bill back.",
@@ -162,6 +165,8 @@ const fr = translation<typeof en>()({
   "log.tracking": "Suivi",
   "order.address": "Indiquez où va cette commande.",
   "order.name": "Indiquez le nom du destinataire.",
+  "order.slipChanged":
+    "Les articles disponibles ont changé. Vérifiez le colis et imprimez un nouveau bon.",
   "order.changed": "Quelqu'un a modifié cette commande entre-temps. Vérifiez-la à nouveau.",
   "order.country":
     "L'acheteur a payé la livraison dans un pays. Pour un autre, annulez la commande et demandez-lui de la passer à nouveau.",
@@ -232,6 +237,9 @@ const fr = translation<typeof en>()({
     "Ses articles étaient annulés : l'acheteur les a peut-être sans les avoir payés.",
   "home.parcels": "{count} commandes ont un colis qui vous attend",
   "home.parcelsWhy": "Ils sont revenus, perdus, ou finalement arrivés.",
+  "home.erased": "Les données de l’acheteur de la commande {number} ont été effacées",
+  "home.erasedWhy":
+    "Vérifiez ce qui s’est passé depuis la sauvegarde avant d’expédier ou de remettre cette commande.",
   "home.unpaid": "La commande {number} n'est pas payée",
   "home.unpaidWhy":
     "Elle est prête ou envoyée en partie, et le dernier jour pour la payer est passé. Demandez à l'acheteur, ou retirez la demande de paiement.",

@@ -33,6 +33,7 @@ export interface FoundSite {
   readonly bucket: string | null;
   /** Only a site that has workflows gets it. */
   readonly workflows: boolean;
+  readonly backups: boolean;
 }
 
 export const foundWorker = (
@@ -63,6 +64,7 @@ export const lookAtSite = Effect.fn("lookAtSite")(function* (name: string) {
       runtime: lookAtWorker(names.runtime, names.mark),
       bucket: findBucket(names.bucket),
       workflows: findWorkflow(names.workflows),
+      backups: findWorkflow(names.backups),
     },
     { concurrency: "unbounded" },
   );
@@ -79,6 +81,7 @@ export const checkOwner = Effect.fnUntraced(function* (state: FoundSite) {
   const taken = workers.flatMap(({ ours, name }) => (ours ? [] : [`a Worker called ${name}`]));
   if (!workers.some(({ ours }) => ours)) {
     if (bucket !== null) taken.push(`a bucket called ${names.bucket}`);
+    if (state.backups) taken.push(`a workflow called ${names.backups}`);
     if (workflows) taken.push(`a workflow called ${names.workflows}`);
   }
   if (taken.length) return yield* new NameTaken({ site: names.site, taken });

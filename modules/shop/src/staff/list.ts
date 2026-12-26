@@ -19,13 +19,14 @@ import {
   type OrdersAsked,
   orderStatuses,
 } from "../contract/orders.ts";
+import { waitingLabels } from "../couriers/rows.ts";
 import { havingAll } from "../finding/terms.ts";
 import { parcelsThatWait } from "../orders/parcels.ts";
 import { presenterFor } from "../orders/present.ts";
 import { findOrders, linesOf } from "../orders/rows.ts";
 import { orderNumberIn, orderTermsIn } from "../orders/terms.ts";
+import { missingOf } from "../stock/allocation.ts";
 import { notedAmong, orderLine, receiptsOf } from "./lines.ts";
-import { missingOf } from "./missing.ts";
 
 const isReleased = "status = 'placed' AND released_at IS NOT NULL AND fulfilment_state";
 /** What is true of the orders that staff call this, as `statusOf` says it of one. */
@@ -45,6 +46,9 @@ const conditions: Record<ListedOrder["status"], string> = {
 };
 export const hasStatus = (sql: SqlClient, ...statuses: readonly ListedOrder["status"][]) =>
   sql<object>`${sql.or(statuses.map((status) => sql`(${sql.literal(conditions[status])})`))}`;
+
+export const needsBuyer = (sql: SqlClient) =>
+  hasStatus(sql, "unpaid", "to_send", "part_sent", "to_collect", "ready");
 
 type Show = (typeof OrdersAsked.Type)["show"];
 /**
@@ -113,10 +117,18 @@ export const listOrders = Effect.fn("orders.list")(function* (
   const lines = yield* linesOf(ids);
   const receipts = yield* receiptsOf(ids);
   const missing = yield* missingOf(ids);
+  const labels = yield* waitingLabels(ids);
   const isNoted = yield* notedAmong(ids);
   return {
     items: orders.map((one) =>
-      orderLine(one, lines.get(one.id) ?? [], receipts(one.id).refunded, missing, isNoted(one.id)),
+      orderLine(
+        one,
+        lines.get(one.id) ?? [],
+        receipts(one.id).refunded,
+        missing,
+        isNoted(one.id),
+        labels.get(one.id) ?? null,
+      ),
     ),
     nextCursor,
     total,

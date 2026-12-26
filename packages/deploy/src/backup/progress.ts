@@ -1,10 +1,9 @@
-import { restoringTable } from "@repo/definition/hosting";
+import { restoringTable, readSchemaSql } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type { DatabaseStatement } from "../site/asking/runtime-client.ts";
 import { RestoreRefused } from "./errors.ts";
-import { readSchemaSql } from "./tables.ts";
 
 /** Runs all statements as one transaction in the new site's database, and gives the rows of each. */
 export type AskDatabase<E, R> = (
@@ -12,8 +11,8 @@ export type AskDatabase<E, R> = (
 ) => Effect.Effect<readonly (readonly (readonly Schema.Json[])[])[], E, R>;
 
 /**
- * How far the live database is with this backup: the number of the last step, or "whole". `null` for
- * an empty one. Refuses a database that has anything else in it.
+ * How far the live database is with this backup: empty, partly filled through a step, or whole.
+ * Refuses a database that has anything else in it.
  */
 export const readProgress = Effect.fnUntraced(function* <E, R>(
   ask: AskDatabase<E, R>,
@@ -21,10 +20,10 @@ export const readProgress = Effect.fnUntraced(function* <E, R>(
 ) {
   const [found = []] = yield* ask([{ sql: readSchemaSql }]);
   const tables = found.flatMap(([type, name]) => (type === "table" ? [name] : []));
-  if (tables.length === 0) return null;
+  if (tables.length === 0) return { kind: "empty" } as const;
   if (tables.includes(restoringTable)) {
     const [[row] = []] = yield* ask([{ sql: `SELECT id, step FROM ${restoringTable}` }]);
-    if (row?.[0] === backup) return Number(row[1]);
+    if (row?.[0] === backup) return { kind: "loading", step: Number(row[1]) } as const;
     return yield* new RestoreRefused({
       reason:
         "A restore of another backup into this site didn't finish. Run that one again, or delete what is there with `npx pakshi destroy`.",
@@ -34,7 +33,7 @@ export const readProgress = Effect.fnUntraced(function* <E, R>(
     const [[row] = []] = yield* ask([
       { sql: `SELECT 1 FROM pakshi_restores WHERE id = ? AND restored_at > 0`, params: [backup] },
     ]);
-    if (row) return "whole" as const;
+    if (row) return { kind: "whole" } as const;
   }
   return yield* new RestoreRefused({
     reason:

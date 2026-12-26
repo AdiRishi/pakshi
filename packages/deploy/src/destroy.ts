@@ -40,6 +40,7 @@ export const findOwned = Effect.fn("findOwned")(function* (name: string) {
     words: [
       ...searchIndexes.map((index) => `the search index ${index}`),
       ...(bucket === null ? [] : [`the bucket ${names.bucket} with its files`]),
+      ...(state.backups ? [`the workflow ${names.backups} with its runs`] : []),
       ...(workflows ? [`the workflow ${names.workflows} with its runs`] : []),
       ...(runtime ? [`the Worker ${runtime.name} with the site's database`] : []),
       ...(site ? [`the Worker ${site.name}`] : []),
@@ -72,9 +73,11 @@ export const destroySite = Effect.fn("destroySite")(function* ({
   searchIndexes,
   bucket,
   workflows,
+  backups,
 }: Effect.Success<ReturnType<typeof findOwned>>) {
   const webhooks = yield* disconnect({ runtime, bucket });
   yield* Effect.forEach(searchIndexes, deleteVectors, { discard: true });
+  if (backups) yield* deleteWorkflow(names.backups);
   if (bucket !== null && !(yield* deleteBucket(names.bucket, "10 minutes")))
     return yield* new CloudflareError({
       doing: `delete the bucket ${names.bucket}`,

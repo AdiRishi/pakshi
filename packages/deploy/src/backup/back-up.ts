@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
 
-import { rewindingTable } from "@repo/definition/hosting";
+import { rewindingTable, quoted, snapshotPrefix } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
@@ -22,7 +22,7 @@ import { siteObjectClass } from "../site/versions/bindings.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
 import { BackupFailed, type KnownError, NotWhole } from "./errors.ts";
 import { type Backup, type BackupFolder, claimFolder, finishBackup, openFolder } from "./folder.ts";
-import { quoted } from "./tables.ts";
+import { openCopy, takeNight } from "./night.ts";
 import { unpackExport } from "./unpack-export.ts";
 
 /** A file that the records of a site name. */
@@ -30,6 +30,8 @@ const WantedFile = Schema.Struct({ key: Schema.String, bytes: Schema.Int });
 type WantedFile = typeof WantedFile.Type;
 
 const InCopy = Schema.Struct({
+  source: Schema.NullOr(Schema.String),
+  hasPeople: Schema.Boolean,
   wanted: Schema.Array(WantedFile),
   definition: Schema.fromJsonString(SiteDefinitionSchema),
 });
@@ -50,17 +52,17 @@ const downloadFiles = Effect.fnUntraced(function* <E, R>(
   const sizeOf = (key: string) =>
     fs.stat(fileOf(key)).pipe(
       Effect.map(({ size }) => Number(size)),
-      Effect.orElseSucceed(() => -1),
+      Effect.option,
     );
   let done = 0;
   const missing = yield* Effect.forEach(
     wanted,
     Effect.fnUntraced(function* ({ key, bytes }) {
       done += 1;
-      if ((yield* sizeOf(key)) === bytes) return [];
+      if (Option.contains(yield* sizeOf(key), bytes)) return [];
       if (done % 100 === 0) yield* report(`Downloading file ${done} of ${wanted.length}`);
       if (!(yield* runtime.readFile(key, fileOf(key)))) return [key];
-      if ((yield* sizeOf(key)) !== bytes)
+      if (!Option.contains(yield* sizeOf(key), bytes))
         return yield* new BackupFailed({ detail: `The file ${key} didn't arrive whole.` });
       return [];
     }),
@@ -87,7 +89,7 @@ const removeOthers = Effect.fnUntraced(function* (
 export interface SiteToBackUp<E, R, CopyE = E, CopyR = R> {
   /** What the backup says about where it is from. */
   readonly from: Pick<Backup, "account" | "site" | "release" | "secrets">;
-  readonly runtime: Pick<BackupCalls<E, R>, "about" | "listFiles" | "readFile"> &
+  readonly runtime: Pick<BackupCalls<E, R>, "about" | "listFiles" | "readFile" | "erased"> &
     Pick<DatabaseCalls<E, R>, "momentNow">;
   /**
    * Saves Cloudflare's own export of the site's object at a bookmark as a file: a ZIP with the
@@ -165,12 +167,13 @@ const takeExport = Effect.fnUntraced(function* <
     return yield* new BackupFailed({
       detail: "Cloudflare gave a copy of the database from another moment than the one asked for.",
     });
-  yield* Effect.sync(() => {
-    // SQLite brings in what `main.sqlite-wal` has, and then the database is one file.
-    const copy = new DatabaseSync(`${folder}/main.sqlite`);
-    copy.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE");
-    copy.close();
-  });
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      // SQLite brings in what `main.sqlite-wal` has, and then the database is one file.
+      const copy = yield* openCopy(`${folder}/main.sqlite`);
+      copy.exec("PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE");
+    }),
+  );
   yield* fs.rename(`${folder}/main.sqlite`, path);
   return at;
 });
@@ -216,64 +219,113 @@ export const backUp = Effect.fn("backUp")(
   function* <E extends KnownError, R, CopyE extends KnownError, CopyR>(
     site: SiteToBackUp<E, R, CopyE, CopyR>,
     folder: string,
+    night: string | null = null,
   ) {
-    const { version, migrations, rules } = yield* site.runtime.about;
-    const at = yield* openFolder(folder);
-    yield* claimFolder(at, site.from);
+    if (night !== null && !/^\d{4}-\d{2}-\d{2}$/u.test(night))
+      return yield* new BackupFailed({ detail: "Give --night a UTC date such as 2026-12-26." });
+    const target = yield* openFolder(folder);
+    const at = yield* claimFolder(target, site.from);
     const unfinished = `${at.database}.part`;
     yield* Effect.acquireRelease(removeCopies(unfinished), () =>
       Effect.ignore(removeCopies(unfinished)),
     );
-    // Before the files, which can take long.
-    yield* wholeMoment(site);
-
-    // Before the rows, because a file can be deleted soon after they are copied.
-    yield* report("Downloading files");
-    yield* downloadFiles(at, site.runtime, yield* site.runtime.listFiles);
-
+    const current = Effect.gen(function* () {
+      const about = yield* site.runtime.about;
+      yield* wholeMoment(site);
+      // A file can be deleted soon after its rows are copied.
+      yield* report("Downloading files");
+      yield* downloadFiles(at, site.runtime, yield* site.runtime.listFiles);
+      yield* report("Asking Cloudflare for a copy of the records, while the site goes on");
+      const takenAt = yield* takeExport(site, unfinished);
+      return { ...about, takenAt, release: site.from.release, missing: [], files: null };
+    });
+    const {
+      version,
+      migrations,
+      rules,
+      takenAt,
+      release,
+      missing: knownMissing,
+      files,
+    } = yield* night === null ? current : takeNight(site.runtime, unfinished, night);
     const id = randomUUID();
-    yield* report("Asking Cloudflare for a copy of the records, while the site goes on");
-    const takenAt = yield* takeExport(site, unfinished);
-    const { wanted, definition } = yield* Effect.sync(() => {
-      const copy = new DatabaseSync(unfinished);
+    const erasures = "accounts" in migrations ? yield* site.runtime.erased : null;
+    const { wanted, definition, source, hasPeople } = yield* Effect.gen(function* () {
+      const copy = yield* openCopy(unfinished);
       // What is deleted here must not stay in the file.
       copy.exec("PRAGMA secure_delete = ON");
-      // Cloudflare's own tables: what the object keeps beside its database, such as its live Runtime.
-      // And the mark of a rewind that stopped before it took anything back.
+      // A manual export can fall in the middle of a nightly snapshot.
+      const temporary = copy
+        .prepare(
+          "SELECT type,name FROM sqlite_schema WHERE name GLOB ? AND type IN ('table','trigger') ORDER BY type DESC",
+        )
+        .all(snapshotPrefix + "*");
+      for (const row of temporary)
+        copy.exec(`DROP ${String(row["type"])} ${quoted(String(row["name"]))}`);
+      // The signing key lives in Cloudflare's own tables.
       for (const table of ["_cf_KV", "_cf_METADATA", rewindingTable])
         copy.exec(`DROP TABLE IF EXISTS ${table}`);
       for (const table of rules.without) copy.exec(`DELETE FROM ${quoted(table)}`);
       // The rules read there which time the copy shows.
       copy.prepare("INSERT INTO pakshi_restores VALUES (?, ?, 0)").run(id, takenAt);
+      const source =
+        "backups" in migrations
+          ? (copy.prepare("SELECT source FROM pakshi_backups").get()?.["source"] ?? null)
+          : null;
+      const hasPeople =
+        "accounts" in migrations && !!copy.prepare("SELECT 1 FROM accounts LIMIT 1").get();
+      if (erasures) {
+        const save = copy.prepare("INSERT OR IGNORE INTO accounts_erased VALUES (?)");
+        for (const id of erasures.accounts) save.run(id);
+      }
       for (const sql of [...rules.afterwards, ...rules.withoutKey]) copy.exec(sql);
       const found = rules.files.flatMap((sql) => copy.prepare(sql).all());
       const stored = copy
         .prepare("SELECT definition FROM pakshi_releases WHERE number = ?")
-        .get(site.from.release);
+        .get(release);
       // Without the room that the deleted rows had.
       copy.exec("VACUUM");
-      copy.close();
-      return { wanted: found, definition: stored?.["definition"] };
+      return { source, hasPeople, wanted: found, definition: stored?.["definition"] };
     }).pipe(
+      Effect.scoped,
       Effect.flatMap(Schema.decodeUnknownEffect(InCopy)),
       Effect.catchTag("SchemaError", Effect.die),
     );
     yield* report("Downloading files that were new");
-    const missing = yield* downloadFiles(at, site.runtime, wanted);
-    yield* removeOthers(at, wanted);
+    const erased = new Set(erasures?.files);
+    const erasedFiles = wanted.filter(({ key }) => erased.has(key)).map((file) => file.key);
+    const named = new Map(files?.map(({ key, bytes }) => [key, bytes]));
+    if (
+      files &&
+      (wanted.length !== files.length || wanted.some(({ key, bytes }) => named.get(key) !== bytes))
+    )
+      return yield* new BackupFailed({ detail: "The file list does not match the records." });
+    const available = wanted.filter(({ key }) => !erased.has(key));
+    const missing = yield* downloadFiles(at, site.runtime, available);
+    const expected = new Set<string>(knownMissing);
+    if (missing.some((key) => !expected.has(key)))
+      return yield* new BackupFailed({
+        detail: "The files do not match the records. Missing: " + missing.join(", ") + ".",
+      });
+    yield* removeOthers(at, available);
 
     const backup: Backup = {
       format: 1,
       id,
       ...site.from,
+      release,
       takenAt,
       runtime: version,
       migrations,
-      files: wanted.length - missing.length,
+      source,
+      hasPeople,
+      missing,
+      erasedFiles,
+      files: available.length - missing.length,
       workflows: definition.handlers.workflows.map((workflow) => workflow.name),
     };
-    yield* finishBackup(at, backup);
-    return { ...backup, missingFiles: missing };
+    yield* finishBackup(at, backup, target);
+    return backup;
   },
   Effect.scoped,
   Effect.catchTag("PlatformError", ({ message }) =>

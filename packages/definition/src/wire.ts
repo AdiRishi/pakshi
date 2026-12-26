@@ -8,6 +8,19 @@ export {
   rememberGuestHeader,
 } from "./wire/cookies.ts";
 export type {
+  BookingAnswer,
+  CourierAddress,
+  CourierAnswer,
+  CourierBooking,
+  CourierNotice,
+  CourierOffer,
+  CourierParcel,
+  CourierQuestion,
+  CourierQuestions,
+  ParcelStanding,
+  SiteCourier,
+} from "./wire/courier.ts";
+export type {
   EmailAttachment,
   EmailPart,
   SiteEmailPart,
@@ -73,3 +86,15 @@ export {
   type WireText,
   type WireValue,
 } from "./wire/wire.ts";
+
+/** Only the site's binding can tell the Runtime who signed in to the app. */
+export const appUserHeader = "Pakshi-User";
+export interface AppUser {
+  /** The stable user ID from the app's session. */
+  readonly id: string;
+  readonly email: string | null;
+  /** Only a verified address can claim a guest's purchases. */
+  readonly emailVerified: boolean;
+  readonly name?: string | null;
+  readonly phone?: string | null;
+}

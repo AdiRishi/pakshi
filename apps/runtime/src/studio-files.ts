@@ -9,8 +9,9 @@ const protectionFor = (site: string) => ({
     `img-src 'self' blob: data: ${site}/pakshi/files/`,
     // TipTap and the lists that somebody sorts use inline styles.
     "style-src 'self' 'unsafe-inline'",
-    // The page of the site beside the editor.
-    `frame-src 'self' ${site}`,
+    // The page of the site beside the editor, a page of the site's own, and the label of a parcel,
+    // which prints from a frame.
+    `frame-src 'self' ${site} blob:`,
     "base-uri 'none'",
     "form-action 'self'",
     // No other page can show Studio inside itself and guide somebody's click.

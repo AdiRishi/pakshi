@@ -284,4 +284,43 @@ export const migrations: Migrations = [
       most INTEGER, unit INTEGER NOT NULL, deliveries TEXT,
       PRIMARY KEY (way, currency)) STRICT, WITHOUT ROWID`,
   ],
+  [
+    /* What a variant costs in a currency that the shop had, and what its maker suggests. "price" is
+       empty as long as nobody has written one. An import leaves a row alone that staff have written. */
+    `CREATE TABLE shop_prices (
+      variant TEXT NOT NULL, currency TEXT NOT NULL,
+      price INTEGER CHECK (price >= 0), recommended INTEGER CHECK (recommended >= 0),
+      is_staffs INTEGER NOT NULL,
+      PRIMARY KEY (variant, currency)) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE shop_import_stock (
+      variant TEXT PRIMARY KEY, units INTEGER) STRICT, WITHOUT ROWID`,
+    `CREATE TABLE shop_import_drafts (
+      collection TEXT NOT NULL, entry TEXT NOT NULL, revision TEXT NOT NULL,
+      PRIMARY KEY (collection, entry)) STRICT, WITHOUT ROWID`,
+  ],
+  [
+    `CREATE TABLE shop_expected (
+      id TEXT PRIMARY KEY, variant TEXT NOT NULL, units INTEGER NOT NULL, day TEXT NOT NULL,
+      sells INTEGER NOT NULL, note TEXT, received INTEGER) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_expected_variant ON shop_expected (variant, day, id) WHERE received IS NULL`,
+    `CREATE INDEX shop_expected_day ON shop_expected (day) WHERE received IS NULL`,
+    `ALTER TABLE shop_order_lines ADD COLUMN on_slip INTEGER`,
+  ],
+  [
+    /* A parcel at a courier. "offered" has what the courier would take for it, until staff choose one of
+       "offers" or a day has passed. "address" only tells whether the order has another one by now. "parcel"
+       stays with the booking when staff send the pieces again. "said" is what the courier last said about it. */
+    `CREATE TABLE shop_bookings (
+      id TEXT PRIMARY KEY, order_id TEXT NOT NULL, courier TEXT NOT NULL,
+      state TEXT NOT NULL, offers TEXT NOT NULL, offer TEXT, service TEXT, price INTEGER, currency TEXT,
+      reference TEXT, tracking TEXT, tracking_url TEXT, because TEXT, said TEXT,
+      parcel INTEGER, items TEXT, delivery_id TEXT,
+      address TEXT NOT NULL, box TEXT NOT NULL, at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
+    `CREATE INDEX shop_bookings_order ON shop_bookings (order_id, at)`,
+    `CREATE INDEX shop_bookings_service ON shop_bookings (delivery_id, at) WHERE state = 'booked'`,
+    `CREATE INDEX shop_bookings_latest ON shop_bookings (at)`,
+    `CREATE INDEX shop_bookings_open ON shop_bookings (state, at) WHERE state IN ('offered', 'asked')`,
+    /* From where the shop sends its parcels. It has one row at most. */
+    `CREATE TABLE shop_sender (id INTEGER PRIMARY KEY CHECK (id = 1), sender TEXT NOT NULL, boxes TEXT NOT NULL) STRICT`,
+  ],
 ];

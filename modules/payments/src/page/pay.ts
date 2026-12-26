@@ -15,18 +15,23 @@ import {
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 
 import { Books } from "../books/books.ts";
 import type { Payer, Payment } from "../books/rows.ts";
 import { uncountedOf } from "../books/uncounted.ts";
+import { Providers } from "../providers.ts";
 import { cancelRenewal } from "../renewing/cancel.ts";
+import { checkoutOf } from "../settling/asked.ts";
 import { settle, type Outcome } from "../settling/settle.ts";
 import { asPaidBy, isSamePerson } from "../settling/whose.ts";
+import { siteAddress } from "../site.ts";
 import { payUrl } from "../starting/addresses.ts";
 import { needsAccount, needsSignIn } from "../starting/buyer.ts";
 import { currentPerson } from "../starting/people.ts";
 import { saleOf } from "../starting/sale.ts";
+import { forVisitors } from "../texts/index.ts";
 import { confirm, isNoLongerKept } from "./confirm.ts";
 import { showEntrance } from "./entrance.ts";
 import { cameFrom, message, readerIn, toReturn, writingFor } from "./look.ts";
@@ -99,8 +104,8 @@ const backTo = (visit: Visit, { secret }: Payment) => goOn(visit, `/pakshi/pay/$
 
 /** The page for signing in, which leads back to this payment. */
 const signInFor = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
-  const { pages } = (yield* Call).release.definition;
-  const own = visit.framed ? undefined : pages.signIn;
+  const { pages, accounts } = (yield* Call).release.definition;
+  const own = visit.framed && accounts?.join !== "app" ? undefined : pages.signIn;
   const url = new URL(own ?? signInPage, visit.url);
   url.searchParams.set("returnTo", yield* payUrl(payment));
   return (yield* inLanguage(url, visit.language.tag)).href;
@@ -127,22 +132,11 @@ const ownerCanSignIn = Effect.fnUntraced(function* ({ accountId }: Payment) {
     : yield* (yield* Accounts).canSignIn(accountId);
 });
 
-/**
- * The payment as this visitor would pay it, with their account. It answers with a page if they can't
- * go on, because it needs an account and has none yet. Nothing is saved before they agree.
- */
-const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
+/** The payment as this visitor would pay it, with their account. */
+const paidFromHere = Effect.fnUntraced(function* (payment: Payment, language: string) {
   const person = yield* currentPerson;
-  const { buyerEmail } = payment;
-  const isForThem =
-    buyerEmail === null || buyerEmail.toLowerCase() === person?.email?.toLowerCase();
-  if (!(person && isForThem) && (yield* needsSignIn(payment)))
-    return { page: yield* askToSignIn(visit, payment, person !== null) };
   const known = (yield* Call).visitor?.guest ?? null;
   const guest = person ? null : (known ?? crypto.randomUUID());
-  // What the page after the payment finds it by, if this browser has nothing yet.
-  const cookies: readonly NewCookie[] =
-    guest === known || guest === null ? [] : [{ kept: "guest", value: guest, seconds: oneYear }];
   const payer: Payer = {
     accountId: person?.id ?? null,
     guest,
@@ -150,15 +144,45 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
     email: person ? person.email : payment.guest === guest ? payment.buyerEmail : null,
     name: null,
     place: null,
-    language: visit.language.tag,
+    language,
   };
   const theirs = asPaidBy(payment, payer);
   // Somebody who pays for another person doesn't put their own name on the invoice.
   const name = person && theirs.accountId === person.id ? person.name : null;
   return {
+    person,
+    payer,
+    theirs: { ...theirs, buyerName: theirs.buyerName ?? name },
+    /** A browser that has nothing yet, so the page after the payment couldn't find it. */
+    newGuest: guest === known ? null : guest,
+  };
+});
+
+/**
+ * The same for the page of the payment. It answers with a page if they can't
+ * go on, because it needs an account and has none yet. Nothing is saved before they agree.
+ */
+const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
+  const { person, payer, theirs, newGuest } = yield* paidFromHere(payment, visit.language.tag);
+  const { buyerEmail } = payment;
+  if (person?.email === null) {
+    const { say } = yield* writingFor(visit);
+    return { page: yield* message(visit, say("email"), say("addEmail"), { status: 403 }) };
+  }
+  const isForThem =
+    buyerEmail === null ||
+    payment.accountId === person?.id ||
+    (person && (yield* Call).release.definition.accounts?.join === "app"
+      ? (yield* (yield* Accounts).findByEmail(buyerEmail, { proven: true })) === person.id
+      : buyerEmail.toLowerCase() === person?.email?.toLowerCase());
+  if (!(person && isForThem) && (yield* needsSignIn(payment)))
+    return { page: yield* askToSignIn(visit, payment, person !== null) };
+  const cookies: readonly NewCookie[] =
+    newGuest === null ? [] : [{ kept: "guest", value: newGuest, seconds: oneYear }];
+  return {
     payer,
     cookies,
-    payment: { ...theirs, buyerName: theirs.buyerName ?? name },
+    payment: theirs,
     /** What it opens goes to the account of somebody else, or of somebody who isn't signed in here. */
     goesToAnother: (yield* needsAccount(saleOf(payment))) && !isSamePerson(theirs, payer),
   };
@@ -284,47 +308,78 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
 });
 
 /**
- * Leads the buyer of an order straight to the provider. They have agreed to the amount on the page of
- * the shop, which says `trouble` if nobody can pay now.
+ * Asks the provider for its page, for the buyer of an order who has agreed to the amount on the page of
+ * the shop. It gives the address where they go on, or `trouble` for that page if nobody can pay now.
  */
-export const payAtOnce = Effect.fnUntraced(function* (
-  visit: Visit,
-  { id, amount }: { readonly id: string; readonly amount: number },
-) {
-  const { say } = yield* writingFor(visit);
+export const payAtOnce = Effect.fnUntraced(function* ({
+  id,
+  amount,
+}: {
+  readonly id: string;
+  readonly amount: number;
+}) {
   const payment = yield* (yield* Books).payments.one(id);
   if (!payment) return yield* Effect.die(new Error(`There is no payment ${id}.`));
-  if (payment.state !== "open") return { page: yield* backTo(visit, payment) };
-  const buyer = yield* asBuyer(visit, payment);
-  if (buyer.page) return { page: buyer.page };
+  const { language } = payment;
+  const { said } = forVisitors;
+  const goTo = Effect.fnUntraced(function* (part: "go" | "back") {
+    return { url: new URL(`/pakshi/pay/${payment.secret}/${part}`, yield* siteAddress).href };
+  });
+  if (payment.state !== "open") return yield* goTo("back");
+  const { theirs, payer } = yield* paidFromHere(payment, language);
   const at = yield* Clock.currentTimeMillis;
-  const shown = yield* offerFor(buyer.payment, at, buyer.payer);
+  const shown = yield* offerFor(theirs, at, payer).pipe(
+    Effect.catchTag("ProviderUnclear", () => Effect.succeed(null)),
+  );
+  if (!shown) return { trouble: said("tryLater") };
   // The same buyer can have changed the order in another tab.
-  if (shown.kind !== "offer" || shown.offer.due !== amount) return { trouble: say("changed") };
-  const { payer, cookies } = buyer;
+  if (shown.kind !== "offer" || shown.offer.due !== amount) return { trouble: said("changed") };
   const seen = textOf(shown.offer);
-  const confirmed = yield* confirm(buyer.payment, { at, seen, payer, beside: null });
-  switch (confirmed.next) {
+  const { next } = yield* confirm(theirs, { at, seen, payer, beside: null });
+  switch (next) {
     case "provider":
-      return {
-        page: yield* showEntrance(
-          visit,
-          `/pakshi/pay/${payment.secret}`,
-          confirmed.entrance,
-          cookies,
-        ),
-      };
+      return yield* goTo("go");
     case "wait":
-      return { page: yield* goOn(visit, `/pakshi/pay/${payment.secret}/back`, cookies) };
+      return yield* goTo("back");
     case "too_often":
-      return { trouble: say("tooOften") };
+      return { trouble: said("tooOften") };
     case "try_later":
-      return { trouble: say("tryLater") };
+      return { trouble: said("tryLater") };
     case "look_again":
     case "missing":
     case "gone":
-      return { trouble: say("changed") };
+      return { trouble: said("changed") };
   }
+});
+
+/** The page of the provider that this buyer has agreed to use, as long as they can pay there. */
+const openEntrance = Effect.fnUntraced(function* (payment: Payment, payer: Payer) {
+  const { sql, attempts } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
+  const [attempt] = yield* attempts.find(sql`payment_id = ${payment.id} AND state = 'open'`);
+  if (!attempt || attempt.kind !== "checkout" || (attempt.expiresAt ?? 0) <= now) return null;
+  if (attempt.terms !== payment.terms || !isSamePerson(attempt.payer, payer)) return null;
+  if (attempt.page) return attempt.page;
+  // Pakshi doesn't keep a form that counts down. The provider gives the same one for the time that is left.
+  const provider = yield* (yield* Providers).get(attempt.provider);
+  if (attempt.account !== provider.account) return null;
+  const again = yield* provider.open(checkoutOf(attempt)).pipe(Effect.option);
+  return Option.isSome(again) && again.value.entrance.kind === "script"
+    ? again.value.entrance
+    : null;
+});
+
+/**
+ * Leads on to the provider whoever has just agreed to pay there. It changes nothing, so anybody can open
+ * the address. Everybody else gets the page that asks first.
+ */
+export const goToProvider = Effect.fnUntraced(function* (asked: Visit) {
+  const { payment, visit } = yield* openPage(asked);
+  if (!payment) return yield* nowhere(visit);
+  const path = `/pakshi/pay/${payment.secret}`;
+  const { payer } = yield* paidFromHere(payment, visit.language.tag);
+  const entrance = payment.state === "open" ? yield* openEntrance(payment, payer) : null;
+  return entrance ? yield* showEntrance(visit, path, entrance) : yield* goOn(visit, path);
 });
 
 /** They own what the new plan opens, so only the old ones have to stop. */

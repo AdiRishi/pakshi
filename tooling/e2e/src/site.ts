@@ -1,4 +1,5 @@
 import { content, defineSite, field, form, records, single } from "pakshi";
+import { shippo } from "pakshi/couriers";
 
 /** A school, with everything that its staff do in Studio. */
 export const site = defineSite({
@@ -20,7 +21,7 @@ export const site = defineSite({
   },
   payments: { currencies: { GBP: "stripe", MUR: "mips" } },
   roles: { helper: { label: "Helper", can: ["visits.edit"] } },
-  shop: { deliverTo: ["GB", "US", "IN", "AE"] },
+  shop: { couriers: [shippo()], deliverTo: ["GB", "US", "IN", "AE"] },
   menus: {
     main: {
       label: "Main menu",

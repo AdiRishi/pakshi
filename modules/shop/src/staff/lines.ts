@@ -14,6 +14,7 @@ import {
   stillTheirs,
   toSendOf,
 } from "../orders/rows.ts";
+import type { Shortage } from "../stock/allocation.ts";
 
 /**
  * Prepaid orders count their current bill, even if a replacement is still open after dispatch.
@@ -53,8 +54,9 @@ export const orderLine = (
   order: OrderRow,
   lines: readonly LineRow[],
   refunded: number,
-  missingOf: (line: LineRow) => number,
+  missingOf: (line: LineRow) => Shortage,
   hasNotes: boolean,
+  label: ListedOrder["label"],
 ): ListedOrder => {
   const { total, delivery } = costOf(lines);
   const waiting = toSendOf(order, lines);
@@ -62,8 +64,15 @@ export const orderLine = (
     id: order.id,
     number: order.number === null ? null : String(order.number),
     status: statusOf(order),
-    missing: lines.reduce((sum, line) => sum + missingOf(line), 0),
+    missing: lines.reduce((sum, line) => sum + missingOf(line).missing, 0),
+    waiting: lines.reduce((sum, line) => sum + missingOf(line).waiting, 0),
+    comesOn:
+      lines
+        .flatMap((line) => missingOf(line).comesOn ?? [])
+        .sort()
+        .at(-1) ?? null,
     hasNotes,
+    label,
     buyer: { name: order.name ?? "", email: order.email ?? "" },
     things: (waiting.length ? waiting : stillTheirs(order, lines)).map(
       ({ title, options, quantity }) => ({

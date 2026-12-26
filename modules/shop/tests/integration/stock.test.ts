@@ -16,7 +16,7 @@ it("sells the last one once, and says so to the other buyer before they pay", as
   await ben.add(jumper.ids["M"] ?? "");
 
   const { bank } = await asha.goToPay(post);
-  expect(await ben.cart()).toMatchObject({ lines: [{ problem: "This is sold out." }, {}] });
+  expect(await ben.cart()).toMatchObject({ problems: ["Moor jumper (S) is sold out."] });
   const page = await ben.get(await ben.checkout());
   expect(page.text).toContain("Moor jumper is sold out, so it isn't in your order.");
   expect(page.text).toContain("Total £21.95");

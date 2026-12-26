@@ -52,8 +52,11 @@ const Listed = Schema.Struct({
   status: Schema.Literals(orderStatuses),
   /** How many pieces buyers have paid for that aren't there. The latest orders have to wait for them. */
   missing: Schema.Int,
+  waiting: Schema.Int,
+  comesOn: Text,
   /** Staff have written something down about it, for each other. */
   hasNotes: Schema.Boolean,
+  label: Schema.NullOr(Schema.Literals(["asked", "booked"])),
   buyer: Schema.Struct({ name: Schema.String, email: Schema.String }),
   /** What is still to be sent. If that is nothing, what the buyer has or waits for. */
   things: Schema.Array(Named),
@@ -94,6 +97,13 @@ export const ReturnedThings = Schema.fromJsonString(Things);
 
 /** Some pieces of a line, for a parcel. */
 const Piece = Schema.Struct({ line: Schema.String, quantity: Count });
+export const ParcelItems = Schema.Array(
+  Schema.Struct({
+    ...Piece.fields,
+    /** How many of the line the person saw to be sent. It is refused if that has changed. */
+    of: Schema.optionalKey(Schema.Int),
+  }),
+).check(Schema.isMinLength(1));
 
 /** The search finds a number, and the beginning of a name, an email or a part of a phone number. */
 export const OrdersAsked = Schema.Struct({
@@ -168,6 +178,8 @@ export const orders = contract("orders", {
             toSend: Schema.Int,
             /** Of these, how many aren't there. */
             missing: Schema.Int,
+            waiting: Schema.Int,
+            comesOn: Text,
             /** How many are in parcels that are back or lost, until somebody decides. */
             stranded: Schema.Int,
             /** How many the buyer has, or are on their way. */
@@ -269,7 +281,7 @@ export const orders = contract("orders", {
       reads: true,
     }),
     slips: operation({
-      says: "What goes into some parcels, and to whom, in the order that you ask for them.",
+      says: "Prepare slips in the requested order. The next bulk send checks the quantities on the latest slip.",
       input: {
         orders: Schema.Array(Schema.String).check(Schema.isMaxLength(1000)),
         /** Of a single order: the parcel that has left, or what somebody has chosen for the next one. */
@@ -299,22 +311,14 @@ export const orders = contract("orders", {
         }),
       ),
       who: reading,
-      reads: true,
+      log: "never",
     }),
     send: operation({
       says: "Says that a parcel of an order was sent, with everything that is there or with some of it. The buyer gets an email about it.",
       input: {
         id: Schema.String,
         /** What is in it. Without it, everything that still has to be sent and isn't missing. */
-        items: Schema.optionalKey(
-          Schema.Array(
-            Schema.Struct({
-              ...Piece.fields,
-              /** How many of the line the person saw to be sent. It is refused if that has changed. */
-              of: Schema.optionalKey(Schema.Int),
-            }),
-          ).check(Schema.isMinLength(1)),
-        ),
+        items: Schema.optionalKey(ParcelItems),
         /**
          * Names this parcel in its order, so a second call with the same things sends nothing more. With
          * other things it is refused. Once the parcel is taken back, the name is free again.

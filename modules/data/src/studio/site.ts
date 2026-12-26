@@ -154,7 +154,14 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     invoices: (payments?.tax ?? shop) !== undefined,
     webhooks: has("settings.edit") && Object.keys(webhooks).length > 0,
     tax: has("payments.read") ? (payments?.tax ?? null) : null,
-    shop: shop && currency !== undefined ? { currency, deliverTo: shop.deliverTo } : null,
+    shop:
+      shop && currency !== undefined
+        ? {
+            currency,
+            deliverTo: shop.deliverTo,
+            hasCouriers: Object.keys(shop.couriers ?? {}).length > 0,
+          }
+        : null,
     menus: has("website.read")
       ? Object.entries(menus).map(([name, { label }]) => ({ name, label }))
       : [],

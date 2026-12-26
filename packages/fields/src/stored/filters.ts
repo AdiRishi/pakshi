@@ -23,6 +23,7 @@ export type Test = { readonly name: string } & (
 
 /** What somebody filters: a collection, or the accounts. */
 export interface Filtered {
+  readonly language: string;
   readonly name: string;
   /** The names that a filter can use, for a message that lists them. */
   readonly names: readonly string[];
@@ -78,7 +79,7 @@ function readLine(
 
   const many = holdsMany(field);
   const read = (value: Json) => {
-    const scalar = toScalar(field, value);
+    const scalar = toScalar(field, value, filtered.language);
     return scalar === undefined
       ? refuse(`The filter for ${place} needs ${describeValue(field)}.`)
       : Result.succeed(scalar);

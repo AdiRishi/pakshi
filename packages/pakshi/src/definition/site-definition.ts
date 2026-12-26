@@ -24,6 +24,11 @@ export interface PaymentProvider<C extends Currency = Currency> {
   readonly id: string;
 }
 
+/** A company that takes parcels, by another author. */
+export interface Courier {
+  readonly id: string;
+}
+
 /** One text for every language, or one for each, as in `{ en: "News", fr: "Actualités" }`. */
 export type MenuLabel = string | { readonly [language: string]: string };
 type MenuLinkStart =
@@ -88,18 +93,25 @@ export interface SiteDefinition {
   languages: readonly [string, ...string[]];
   /** What the site stores. Make each one with content(), single(), records() or form(). */
   data: Collections;
-  /** Visitors can sign in. Adds `site.accounts` and `site.access`. */
-  accounts?: {
-    /**
-     * "anyone" can make an account, or only people whom staff "invited". With
-     * `{ domains: ["school.example"] }`, it's everybody with an email address there, and whom staff invite.
-     * Take a domain out, and its people are signed out.
-     */
-    join: "anyone" | "invited" | { domains: readonly [string, ...string[]] };
-    /** The default is ["email"], a code by email. */
-    signInWith?: readonly ("email" | "google")[];
-    /** Pakshi keeps a name and a phone number for each person. Name those that everybody has to give. */
-    required?: readonly ("name" | "phone")[];
+  /**
+   * Adds `site.accounts` and `site.access`. If your app signs people in, write `accounts: {}`,
+   * set `pages.signIn` and pass your session reader to `withPakshi(handlers, { visitor })`.
+   */
+  accounts?: (
+    | {
+        /**
+         * "anyone" can make an account, or only people whom staff "invited". With
+         * `{ domains: ["school.example"] }`, it's everybody with an email address there, and whom staff invite.
+         * Take a domain out, and its people are signed out.
+         */
+        join: "anyone" | "invited" | { domains: readonly [string, ...string[]] };
+        /** The default is ["email"], a code by email. */
+        signInWith?: readonly ("email" | "google")[];
+        /** Pakshi keeps a name and a phone number for each person. Name those that everybody has to give. */
+        required?: readonly ("name" | "phone")[];
+      }
+    | { join?: never; signInWith?: never; required?: never }
+  ) & {
     /** What else you keep about each account. The sign-in page asks for the required ones, unless they say `visitor: "read"` or `"hidden"`. Only your code and staff set those. Give one that opens doors, such as a role, `changeNeeds: "staff.edit"`, so that only owners set it in Studio. */
     fields?: Fields;
   };
@@ -124,6 +136,11 @@ export interface SiteDefinition {
     path?: `/${string}`;
     /** Details of your own on every product, such as the care instructions. */
     fields?: Fields;
+    /**
+     * Companies with which staff book parcels in Studio, as in `[shippo()]` from "pakshi/couriers". Another
+     * one comes from `defineCourier` in `@pakshi/module`. Without any, staff type the number of a parcel.
+     */
+    couriers?: readonly Courier[];
   };
   /**
    * Visitors can search by meaning, in their own words. Name the collections and the fields to look in,
@@ -159,9 +176,8 @@ export interface SiteDefinition {
   /**
    * Pakshi serves pages for signing in (/pakshi/sign-in), the visitor's payments and details
    * (/pakshi/account), paying, and the address and delivery of an order. To use a page of your own,
-   * give its path here and show the component on it: `<SignIn />`, `<Account />`, `<Payment />` or
-   * `<Checkout />`. With or without pages of your own, `look` gives them the colours and the font of
-   * your site.
+   * give its path here and show the component on it: `<SignIn />`, `<Account />` or `<Payment />`.
+   * With or without pages of your own, `look` gives them the colours and the font of your site.
    */
   pages?: {
     /** Without it, these pages are white with black buttons, in the font of the visitor's device. */
@@ -175,6 +191,10 @@ export interface SiteDefinition {
     afterSignIn?: `/${string}`;
     account?: `/${string}`;
     payment?: `/${string}`;
+    /**
+     * Where `site.shop.checkout.start` leads. The page shows what `site.shop.checkout.open` gives, and
+     * `npx pakshi add checkout` copies a finished one. Without it, Pakshi has a page for that.
+     */
     checkout?: `/${string}`;
     /**
      * Where buyers come after they have paid, and where every email about their order leads. It gets
@@ -183,7 +203,7 @@ export interface SiteDefinition {
      */
     order?: `/${string}`;
   };
-  /** The site sends emails. Adds `site.system.email`. `accounts` and `payments` need it, for sign-in codes and receipts. */
+  /** The site sends emails. Adds `site.system.email`. Pakshi sign-in and `payments` need it, for sign-in codes and receipts. */
   email?: {
     /** The address that they come from, as in "hello@millstreet.example" or "Mill Street <hello@millstreet.example>". */
     from: string;

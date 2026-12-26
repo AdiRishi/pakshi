@@ -66,9 +66,11 @@ export const countStock = Effect.fn("stock.count")(function* ({
   ).pipe(Effect.catchTag("RuleBroken", orRefuse));
   const standing = yield* standingOf(changes.map(({ variant }) => variant));
   for (const { variant, revision, from, to } of changes) {
-    const { free, onShelf, promised, revision: current } = standing.get(variant)!;
+    const { free, onShelf, promised, incoming, revision: current } = standing.get(variant)!;
     if (revision !== current || (from === null) !== (onShelf === null))
       return yield* staffRefusal("condition", forStaff.said("stock.changed"));
+    if (to === null && incoming > 0)
+      return yield* staffRefusal("condition", forStaff.said("stock.tracking"));
     const units = to === null ? -(free ?? 0) : to - (from ?? promised);
     if (to !== null && onShelf !== null && units < 0 && onShelf + units < 0)
       return yield* staffRefusal("condition", forStaff.said("stock.gone"));

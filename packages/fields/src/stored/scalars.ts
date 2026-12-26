@@ -4,6 +4,7 @@ import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
+import { isSupportedCountry, parsePhoneNumberFromString } from "libphonenumber-js/min";
 
 import { partsOfAddress } from "../address.ts";
 import type { StoredValue } from "./values.ts";
@@ -29,8 +30,22 @@ export function toAmount(currencies: readonly string[], value: Json) {
 /** A stored text. Anything else is empty, because an old release may have saved it. */
 export const textOf = (value: Json | undefined) => (Predicate.isString(value) ? value : "");
 
+/** Only an explicit region, such as GB in en-GB, tells us where a local number belongs. */
+export function phoneNumber(text: string, language: string) {
+  const region = new Intl.Locale(language).region;
+  const number = parsePhoneNumberFromString(text, {
+    extract: false,
+    ...(region && isSupportedCountry(region) && { defaultCountry: region }),
+  });
+  return number?.isPossible() && !number.ext ? number.number : text;
+}
+
 /** Turns one value of the wire into what is stored, or gives `undefined` if it doesn't fit. */
-export function toScalar(field: FieldDefinition, value: Json): Scalar | undefined {
+export function toScalar(
+  field: FieldDefinition,
+  value: Json,
+  language: string,
+): Scalar | undefined {
   switch (field.kind) {
     case "money": {
       const [minorUnits, currency] = Option.getOrUndefined(readMoney(value))?.$money ?? [];
@@ -41,6 +56,8 @@ export function toScalar(field: FieldDefinition, value: Json): Scalar | undefine
       return Number.isNaN(time) ? undefined : time;
     }
     default: {
+      if (field.kind === "text" && field.format === "phone" && Predicate.isString(value))
+        return phoneNumber(value, language);
       const plain = readPlain(field, value);
       return Predicate.isBoolean(plain) ? Number(plain) : plain;
     }

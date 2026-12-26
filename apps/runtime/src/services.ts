@@ -21,7 +21,7 @@ import {
 } from "@repo/module/runtime";
 import { Books } from "@repo/payments";
 import { cloudflareMeaning, SearchIndex, wordsOnly } from "@repo/search/runtime";
-import { shopLayer } from "@repo/shop/runtime";
+import { couriersThroughSite, pretendCouriers, shopLayer } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
@@ -97,7 +97,13 @@ export const servicesOf = (options: Options) => {
   const { AI, FILES, SIMULATED, VECTORS } = bound;
   return Layer.mergeAll(staffLayer({ storage, secret: key }), shopLayer).pipe(
     Layer.provideMerge(Layer.mergeAll(accessServiceLayer, Collections.layer)),
-    Layer.provideMerge(Layer.mergeAll(Books.layer, providers(Boolean(SIMULATED)))),
+    Layer.provideMerge(
+      Layer.mergeAll(
+        Books.layer,
+        providers(Boolean(SIMULATED)),
+        SIMULATED ? pretendCouriers : couriersThroughSite,
+      ),
+    ),
     Layer.provideMerge(
       SearchIndex.layer(AI && VECTORS ? cloudflareMeaning(AI, VECTORS) : wordsOnly),
     ),

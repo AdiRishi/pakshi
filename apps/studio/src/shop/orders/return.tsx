@@ -75,8 +75,12 @@ export function Return({ order, from, onClose }: ReturnProps) {
   const [mostUnits] = most.$money;
   const paysIn = ({ money: chosen }: Asked) =>
     canRefund && (chosen ?? (mostUnits > 0 ? "refund" : "keep")) === "refund";
-  const thingsIn = ({ counts, restock }: Asked) =>
-    chosenOf(lines, counts).map((one) => ({ ...one, restock }));
+  const hasPhysicalPieces = (counts: Chosen) =>
+    !isHere || lines.some((line) => (counts[line.id] ?? 0) > line.waiting + line.missing);
+  const thingsIn = ({ counts, restock }: Asked) => {
+    const putBack = restock || !hasPhysicalPieces(counts);
+    return chosenOf(lines, counts).map((one) => ({ ...one, restock: putBack }));
+  };
 
   const form = useForm<Asked>({
     saved: {
@@ -172,7 +176,7 @@ export function Return({ order, from, onClose }: ReturnProps) {
         />
       )}
       {isAll && isHere && canLeaveOut === "some" && <Notice tone="waiting">{text.rather}</Notice>}
-      {!parcel && (
+      {!parcel && hasPhysicalPieces(values.counts) && (
         <CheckField label={text.restock} hint={text.restockHint} {...form.field("restock")} />
       )}
       {canRefund && (

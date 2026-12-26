@@ -664,6 +664,25 @@ it("forgets a record for good with what belongs to it, also one that was deleted
   expect(await site.get("families", lind)).toMatchObject({ name: "Lind" });
 });
 
+it("finds a unique phone number with or without the site's country code", async () => {
+  const members = collection(
+    "records",
+    { phone: { kind: "text", format: "phone" } },
+    { unique: [["phone"]] },
+  );
+  const site = await openSite(siteOf({ members }, { languages: ["en-GB", "fr"] }));
+  const ana = await site.create("members", { phone: "07700 900123" });
+  expect(await site.get("members", { phone: "+447700900123" })).toEqual(ana);
+  expect(await site.get("members", { phone: "07700 900123" })).toEqual(ana);
+  expect((await site.list("members", { where: { phone: "07700 900123" } })).items).toMatchObject([
+    { id: ana.id },
+  ]);
+  await expect(site.create("members", { phone: "+44 7700 900123" })).rejects.toMatchObject({
+    code: "duplicate",
+    fields: ["phone"],
+  });
+});
+
 it("finds an email however it was typed, and reads a list that nobody filled as an empty one", async () => {
   const site = await openSite(
     siteOf({

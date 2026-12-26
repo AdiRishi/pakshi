@@ -31,11 +31,12 @@ import { passkeyRoutes } from "./pages/passkey.ts";
 import type { PageServices } from "./pages/route.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { signOutRoutes } from "./pages/sign-out.ts";
+import { deleteUser, syncUser } from "./people/app-user.ts";
 import { blockPerson, unblockPerson } from "./people/block.ts";
 import { addAccount, saveOwnAccount, updateAccount } from "./people/by-site.ts";
 import { changeAddress, changePerson, createPerson, invitePerson } from "./people/by-staff.ts";
 import { copyPerson } from "./people/copy.ts";
-import { deleteAccount } from "./people/delete.ts";
+import { deleteAccount, rememberErasure, rememberJob } from "./people/delete.ts";
 import { findOrAdd } from "./people/find-or-add.ts";
 import { findPeople } from "./people/finds.ts";
 import {
@@ -56,7 +57,9 @@ import {
   describeRow,
   findAccount,
   findAccountByEmail,
-  findSignedIn,
+  findCurrentAccount,
+  findUser,
+  pakshiSignIn,
 } from "./people/rows.ts";
 import { accountThing, emailThing } from "./people/thing.ts";
 import { currentAccountServiceLayer } from "./sessions/current-account.ts";
@@ -90,6 +93,11 @@ const forStudio =
       Effect.catchIf(Schema.is(Refusal), (refusal) => Effect.fail(forPeople(refusal))),
     );
 
+const withSignIn =
+  <Input, Output, E, R>(run: (input: Input) => Effect.Effect<Output, E, R>) =>
+  (input: Input) =>
+    Effect.andThen(pakshiSignIn, run(input));
+
 const shown = (row: Effect.Success<ReturnType<typeof findAccount>>) =>
   row ? describeRow(row) : Effect.succeed(null);
 
@@ -98,37 +106,48 @@ export const accountsModule = defineModule(accounts, {
   migrations,
   handlers: {
     current: withAccounts(() =>
-      Effect.flatMap(findSignedIn, (row) => (row ? describeOwn(row) : Effect.succeed(null))),
+      Effect.flatMap(findCurrentAccount, (row) => (row ? describeOwn(row) : Effect.succeed(null))),
     ),
-    open_sign_in: openSignIn,
-    send_code: sendCodeTo,
-    check_code: checkCode,
-    go_to_google: goToGoogleFrom,
-    sign_out: ({ everywhere }) =>
+    open_sign_in: withSignIn(openSignIn),
+    send_code: withSignIn(sendCodeTo),
+    check_code: withSignIn(checkCode),
+    go_to_google: withSignIn(goToGoogleFrom),
+    sign_out: withSignIn(({ everywhere }) =>
       Effect.flatMap(everywhere ? whoIsThere : Effect.succeed(null), (id) =>
         id === null ? endSession : endAllSessions(id),
       ),
-    list_passkeys: ownPasskeys,
-    remove_passkey: ({ id }) =>
+    ),
+    list_passkeys: withSignIn(ownPasskeys),
+    remove_passkey: withSignIn(({ id }) =>
       Effect.flatMap(CurrentAccount, ({ require }) =>
         Effect.flatMap(require, (account) => removePasskey(account, id)),
       ),
+    ),
     save: withAccounts(saveOwnAccount),
     get: withAccounts(({ by }) =>
-      Effect.flatMap("id" in by ? findAccount(by.id) : findAccountByEmail(by.email), shown),
+      Effect.flatMap(
+        "id" in by
+          ? findAccount(by.id)
+          : "userId" in by
+            ? findUser(by.userId)
+            : findAccountByEmail(by.email),
+        shown,
+      ),
     ),
+    sync: (user) => Effect.flatMap(syncUser(user), describeRow),
+    delete_user: deleteUser,
     page: withAccounts(pageOfAccounts),
-    add: withAccounts(addAccount),
+    add: withSignIn(withAccounts(addAccount)),
     update: withAccounts(updateAccount),
     list: forStudio(listAccounts),
     open: forStudio(openPerson),
     copy: forStudio(copyPerson),
-    create: forStudio(createPerson),
+    create: withSignIn(forStudio(createPerson)),
     change: forStudio(changePerson),
-    change_address: forStudio(withAccounts(changeAddress)),
-    invite: forStudio(withAccounts(invitePerson)),
-    block: forStudio(withAccounts(blockPerson)),
-    unblock: forStudio(withAccounts(unblockPerson)),
+    change_address: withSignIn(forStudio(withAccounts(changeAddress))),
+    invite: withSignIn(forStudio(withAccounts(invitePerson))),
+    block: withSignIn(forStudio(withAccounts(blockPerson))),
+    unblock: withSignIn(forStudio(withAccounts(unblockPerson))),
     delete: forStudio(({ id, version }) => deleteAccount(id, version)),
     find_or_add: findOrAdd,
   },
@@ -149,6 +168,7 @@ export const accountsModule = defineModule(accounts, {
   },
   things: { account: accountThing, sent_email: emailThing },
   jobs: [
+    doing(rememberJob, rememberErasure),
     doing(tidyJob, () => tidy),
     doing(dropUnusedJob, () => dropUnused),
     doing(lateCodeJob, sendLateCode),

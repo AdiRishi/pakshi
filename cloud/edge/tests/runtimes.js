@@ -8,6 +8,9 @@ class Opened extends RpcTarget {
     super();
     this.runtime = runtime;
   }
+  backup(...args) {
+    return this.runtime.backup(...args);
+  }
   fetch(...request) {
     return this.runtime.fetch(...request);
   }

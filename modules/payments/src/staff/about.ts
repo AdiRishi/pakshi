@@ -1,7 +1,7 @@
 import { Accounts } from "@repo/accounts";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { rowsOf } from "@repo/module/runtime";
+import { Call, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -20,9 +20,11 @@ const most = 10;
  */
 const ofPerson = Effect.fnUntraced(function* (accountId: string) {
   const { sql } = yield* Books;
+  const inApp = (yield* Call).release.definition.accounts?.join === "app";
   const person = (yield* (yield* Accounts).describe([accountId])).get(accountId);
+  const address = inApp && person?.["userId"] ? null : (person?.email ?? null);
   const theirs = sql`(account_id = ${accountId}
-    OR (account_id IS NULL AND lower(buyer_email) = ${person?.email ?? null}))`;
+    OR (account_id IS NULL AND lower(buyer_email) = ${address}))`;
   return { payments: theirs, memberships: theirs };
 });
 

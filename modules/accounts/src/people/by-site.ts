@@ -15,7 +15,7 @@ import {
   findAccount,
   findPerson,
   findPersonByEmail,
-  findSignedIn,
+  findCurrentAccount,
   noAccount,
 } from "./rows.ts";
 
@@ -64,12 +64,12 @@ const noAccountYet = Effect.fnUntraced(function* (id: string) {
 
 export const updateAccount = Effect.fnUntraced(function* ({ id, changes }: Input<"update">) {
   if (!(yield* findAccount(id))) return yield* noAccountYet(id);
-  return yield* describeRow(yield* asAccount(yield* updatePerson(id, changes)));
+  return yield* describeRow(yield* updatePerson(id, changes));
 });
 
 /** What people change on a page of the site, about themselves. */
 export const saveOwnAccount = Effect.fnUntraced(function* ({ changes }: Input<"save">) {
-  const account = yield* findSignedIn;
+  const account = yield* findCurrentAccount;
   if (!account) return yield* new Refusal({ code: "signed_out", message: "Nobody is signed in." });
   const { definition } = (yield* Call).release;
   const own = accountFields(definition);
@@ -84,5 +84,5 @@ export const saveOwnAccount = Effect.fnUntraced(function* ({ changes }: Input<"s
       message: `People can't change ${other} of their own account.`,
       fix: `Change it with site.system.accounts.update once your code has checked who asks.`,
     });
-  return yield* describeOwn(yield* asAccount(yield* updatePerson(account.id, changes)));
+  return yield* describeOwn(yield* updatePerson(account.id, changes));
 });

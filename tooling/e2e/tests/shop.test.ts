@@ -93,7 +93,7 @@ const pounds = (amount: number) => money(amount, "GBP");
 await local.shop.addDelivery({ name: "Royal Mail", price: pounds(3.95), countries: ["GB"] });
 
 const checkOut = (visitor: TestVisitor) =>
-  visitor.run(async () => (await site.shop.checkout()).url);
+  visitor.run(async () => (await site.shop.checkout.start()).url);
 const linkIn = (path: string) =>
   new URL(path, "https://site.example").searchParams.get("order") ?? "";
 
@@ -120,7 +120,7 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
     await site.shop.cart.add(small, 2, { note: "For Olga" });
     await site.shop.cart.add(medium);
     const cart = await site.shop.cart.applyCode("spring10");
-    expect(cart).toMatchObject({ count: 3, total: { text: "£50.85" }, codeProblem: null });
+    expect(cart).toMatchObject({ count: 3, total: { text: "£50.85" }, problems: [] });
   });
 
   const { returnedTo } = await local.pay(await checkOut(guest));
@@ -224,7 +224,7 @@ it("sells the last one once, at the price that the buyer saw", async () => {
   expect(page).toContain("The price of Moor scarf has changed from £30.00 to £35.00.");
 
   await ben.run(async () =>
-    expect((await site.shop.cart.get()).lines).toMatchObject([{ problem: "This is sold out." }]),
+    expect((await site.shop.cart.get()).problems).toEqual(["Moor scarf is sold out."]),
   );
   await expect(checkOut(ben).then((address) => local.pay(address))).rejects.toThrow("sold out");
   await local.pay(url);
@@ -232,9 +232,7 @@ it("sells the last one once, at the price that the buyer saw", async () => {
   expect(order).toMatchObject({ total: { text: "£38.95" }, accountId: asha.accountId });
 
   await local.shop.cancel(order?.id ?? "");
-  await ben.run(async () =>
-    expect((await site.shop.cart.get()).lines).toMatchObject([{ problem: null }]),
-  );
+  await ben.run(async () => expect((await site.shop.cart.get()).problems).toEqual([]));
   const { returnedTo } = await local.pay(await checkOut(ben));
   const link = linkIn(returnedTo);
   const { id = "" } = (await ben.run(async () => site.shop.orders.get({ link }))) ?? {};
