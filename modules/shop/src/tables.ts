@@ -130,11 +130,8 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_returns_order ON shop_returns (order_id, at)`,
   ],
   [
-    /* The order of the lists of staff. Whatever waits for somebody here is in the second one, which stays
-       small however many orders were sent. */
+    /* The order of the lists of staff. */
     `CREATE INDEX shop_orders_latest ON shop_orders (coalesce(placed_at, updated_at), id)`,
-    `CREATE INDEX shop_orders_here ON shop_orders (coalesce(placed_at, updated_at), id)
-      WHERE fulfilment_state IN ('unsent', 'packed')`,
   ],
   [
     /* The number that the courier gave it, as a scanner reads it. "tracking_url" is there if staff have a
@@ -165,8 +162,8 @@ export const migrations: Migrations = [
     `ALTER TABLE shop_returns ADD COLUMN never_left INTEGER NOT NULL DEFAULT 0`,
     `UPDATE shop_returns SET never_left = 1 WHERE order_id IN
       (SELECT id FROM shop_orders WHERE fulfilment_state IN ('unsent', 'packed'))`,
+    /* Whatever waits for somebody here. It stays small however many orders were sent. */
     `CREATE INDEX shop_orders_waiting ON shop_orders (coalesce(placed_at, updated_at), id)
       WHERE fulfilment_state IN ('unsent', 'packed', 'part_sent')`,
-    `DROP INDEX shop_orders_here`,
   ],
 ];
