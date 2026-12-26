@@ -1,7 +1,7 @@
 import { isEmailAddress } from "@repo/definition/values";
 import { signInPage } from "@repo/definition/wire";
 import { Call } from "@repo/module/runtime";
-import { goOn, html, leave, show, type Visit } from "@repo/pages";
+import { goOn, html, leave, show, type Visit, textIn } from "@repo/pages";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
@@ -25,11 +25,10 @@ import { missingOf, readTyped } from "./place.ts";
 const minute = 60_000;
 /** After this long, the waiting page says that it can take a while. */
 const patience = minute;
-const secretIn = ({ url }: Visit) => url.pathname.split("/")[3] ?? "";
 
 const findPayment = Effect.fnUntraced(function* (visit: Visit) {
   const { sql, payments } = yield* Books;
-  const [payment] = yield* payments.find(sql`secret = ${secretIn(visit)}`);
+  const [payment] = yield* payments.find(sql`secret = ${visit.params["secret"] ?? ""}`);
   return payment ?? null;
 });
 
@@ -113,11 +112,6 @@ const showLatest = Effect.fnUntraced(function* (visit: Visit, payment: Payment, 
   return yield* showOffer(visit, buyer.payment, yield* offerFor(buyer.payment, now), tried);
 });
 
-const textIn = (answers: FormData, name: string) => {
-  const value = answers.get(name);
-  return value instanceof File || value === null ? null : value.trim();
-};
-
 export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers: FormData) {
   const { payment, visit } = yield* openPage(asked);
   if (!payment) return yield* nowhere(visit);
@@ -134,9 +128,9 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
     if (latest.state !== "open") return yield* instead(visit, latest);
     return yield* showLatest(visit, latest, tried);
   });
-  const typed = textIn(answers, "email");
-  const at = Number(textIn(answers, "at"));
-  const partOf = (name: string) => textIn(answers, name) ?? "";
+  const partOf = (name: string) => textIn(answers, name).trim();
+  const typed = answers.has("email") ? partOf("email") : null;
+  const at = Number(partOf("at"));
   const place = {
     name: partOf("name"),
     country: partOf("country"),
@@ -165,7 +159,7 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
   const beside = textIn(answers, "beside");
   const confirmed = yield* confirm(buyer.payment, {
     at: Number.isSafeInteger(at) ? at : 0,
-    seen: textIn(answers, "seen") ?? "",
+    seen: textIn(answers, "seen"),
     accountId: buyer.payment.accountId,
     email: buyer.payment.buyerEmail ?? typed,
     name: said.name,
