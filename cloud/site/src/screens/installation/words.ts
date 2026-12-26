@@ -30,6 +30,16 @@ export const words = inLanguages({
     troubledWhy:
       "The platform failed at these, or their record says something else than Cloudflare.",
 
+    sending: "Emails of the sites",
+    sendingWhy: (notices: string, letters: string) =>
+      `Each site may send ${notices} receipts and other notices in a day, and ${letters} letters. What is above that waits until there is room. Codes for signing in have a number of their own.`,
+    changeSending: "Change the number",
+    notices: "Receipts and other notices in a day",
+    noticesHint: "A site may send twice as many letters. It can take a minute until this counts.",
+    sendingSaved: "Saved",
+    ownSending: "Sites with another number",
+    inADay: (notices: string) => `${notices} in a day`,
+
     records: "Records and Cloudflare",
     recordsWhy:
       "Compares what is written down here with what Cloudflare has. It changes nothing. A job does the same each night.",
@@ -68,7 +78,7 @@ export const words = inLanguages({
     about: "About",
     sites: "Sites",
     addresses: "Addresses of sites",
-    emails: "Emails come from",
+    emails: "Emails of this website come from",
     signIn: "Signing in",
     withEmail: "With a code by email",
     withGoogle: "With a code by email, and with Google",
@@ -131,6 +141,17 @@ export const words = inLanguages({
     troubledWhy:
       "La plateforme a échoué pour ceux-ci, ou leur fiche dit autre chose que Cloudflare.",
 
+    sending: "E-mails des sites",
+    sendingWhy: (notices, letters) =>
+      `Chaque site peut envoyer ${notices} reçus et autres avis par jour, et ${letters} lettres. Le reste attend qu'il y ait de nouveau de la place. Les codes de connexion ont leur propre nombre.`,
+    changeSending: "Changer le nombre",
+    notices: "Reçus et autres avis par jour",
+    noticesHint:
+      "Un site peut envoyer deux fois plus de lettres. Il faut parfois une minute avant que cela compte.",
+    sendingSaved: "Enregistré",
+    ownSending: "Sites avec un autre nombre",
+    inADay: (notices) => `${notices} par jour`,
+
     records: "Les fiches et Cloudflare",
     recordsWhy:
       "Compare ce qui est noté ici avec ce que Cloudflare a. Rien ne change. Une tâche fait la même chose chaque nuit.",
@@ -170,7 +191,7 @@ export const words = inLanguages({
     about: "À propos",
     sites: "Sites",
     addresses: "Adresses des sites",
-    emails: "Les e-mails viennent de",
+    emails: "Les e-mails de cette application viennent de",
     signIn: "Connexion",
     withEmail: "Avec un code par e-mail",
     withGoogle: "Avec un code par e-mail, et avec Google",

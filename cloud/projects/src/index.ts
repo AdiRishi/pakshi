@@ -1,5 +1,6 @@
 import type { KVNamespace, R2Bucket } from "@cloudflare/workers-types";
 import type { GitUse } from "@repo/cloud-contract";
+import type { Limits } from "@repo/cloud-contract/limits";
 import {
   Account,
   type BuildManifest,
@@ -19,7 +20,7 @@ import * as Scheduler from "effect/Scheduler";
 
 import { bucketBindingLayer } from "./account/bucket-binding.ts";
 import { BucketKeys, bucketWithKeysLayer } from "./account/bucket-with-keys.ts";
-import { directoryBindingLayer, directoryOverApiLayer } from "./account/directory.ts";
+import { directoryBindingLayer, directoryOverApiLayer, tellLimits } from "./account/directory.ts";
 import { exportDatabase, planBackup } from "./backup.ts";
 import { findUpload, offerBuild, offerWithAddresses } from "./builds/offer.ts";
 import { listWithOwn, type OwnRuntime } from "./builds/own-runtime.ts";
@@ -190,6 +191,8 @@ const calls = {
   /** See `failures.ts`. */
   findFailures: (project: Project, most: number) => outcomeOf(findFailures(project, most)),
   findRequest: (project: Project, request: string) => outcomeOf(findRequest(project, request)),
+  /** For all projects at once. What this doesn't name has no number of its own any more. */
+  setLimits: (limits: Limits) => outcomeOf(Effect.as(tellLimits(limits), {})),
   /** See `backup.ts`. */
   planBackup: (project: Project) => outcomeOf(planBackup(project)),
   exportDatabase: (project: Project, bookmark: string) =>

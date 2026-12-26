@@ -3,6 +3,7 @@ import { openPlatform } from "../platform";
 import { noOffer } from "../projects/transfer";
 import { say } from "../say";
 import { site } from "../site";
+import { tellLimits } from "./limits";
 import { markDifferences } from "./reconcile";
 
 const only = "only";
@@ -28,6 +29,7 @@ export async function lookForRestore() {
   if (!wasRestored) return;
   await endOffers();
   await markDifferences();
+  await tellLimits();
 }
 
 /** Somebody can have taken one back since, or have taken the project over. */

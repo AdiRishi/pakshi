@@ -1,3 +1,4 @@
+import { mostEmailsADay } from "@repo/cloud-contract/limits";
 import { placeNames } from "@repo/definition/hosting";
 import { defineSite, field, records } from "pakshi";
 
@@ -218,6 +219,8 @@ export const site = defineSite({
         }),
         /** Whether there are some, for the list of all. */
         cantPay: field.boolean(),
+        /** Notices that it may send in a day, if an administrator gave it a number of its own. */
+        emailsADay: field.number({ optional: true, min: 1, max: mostEmailsADay }),
       },
       unique: ["name"],
       indexes: [
@@ -348,6 +351,11 @@ export const site = defineSite({
         /** The leads were told. */
         toldAt: field.datetime({ optional: true }),
       },
+    }),
+    /** One record: what each project may use, once an administrator has changed it. */
+    limits: records({
+      staff: "hidden",
+      fields: { emailsADay: field.number({ min: 1, max: mostEmailsADay }) },
     }),
     /** One record, which `restores.ts` compares with the time in the bucket. */
     lastTime: records({ staff: "hidden", fields: { time: field.datetime() } }),

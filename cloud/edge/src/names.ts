@@ -53,6 +53,8 @@ export const directory = {
   gone: (name: string) => `gone:${name}`,
   /** For visitors. The value is the name of the project. */
   domain: (hostname: string) => `domain:${hostname}`,
+  /** `Limits` of `cloud/contract` as JSON, once an administrator has changed one. */
+  limits: "limits",
 };
 
 /** What `runWorkflow` answers in place of a site that isn't online. */

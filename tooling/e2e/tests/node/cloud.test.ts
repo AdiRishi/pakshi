@@ -413,6 +413,15 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   await expect(page.getByRole("dialog")).toContainText("TypeError");
   await page.keyboard.press("Escape");
 
+  await page.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("button", { name: "Change the number" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Receipts and other notices in a day").fill("3000");
+  await dialog.getByRole("button", { name: "Change the number" }).click();
+  await expect(page.getByText("This site may send 3,000 receipts")).toBeVisible();
+  await page.getByRole("link", { name: "Installation" }).click();
+  await expect(page.getByText("3,000 in a day")).toBeVisible();
+
   const pulled = join(computer, "hills-2");
   const { answer } = await pakshi("pull", "hills", pulled, "--release", "2");
   expect(answer).toContain("links that lead out of the folder: out.");

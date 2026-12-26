@@ -38,12 +38,11 @@ const settings = Config.all({
    * for the zone of `SITES_DOMAIN`. Give it nothing else, and keep it nowhere else.
    */
   token: Config.Redacted("ENGINE_TOKEN"),
-  /** The address that all projects send from. Cloudflare Email Service has to know its domain. */
-  emailAddress: Config.String("EMAIL_ADDRESS"),
+  /** Projects send from `<name>@<domain>`. Cloudflare Email Service has to know it. */
+  emailDomain: Config.String("EMAIL_DOMAIN"),
   /** The zones of the two domains, if these are subdomains of a zone. */
   sitesZone: Config.option(Config.String("SITES_ZONE")),
   studioZone: Config.option(Config.String("STUDIO_ZONE")),
-  emailsADay: Config.Int("EMAILS_A_DAY").pipe(Config.withDefault(1000)),
 });
 
 /** What holds the projects. Without it they are gone, and their databases go with `runtimes`. */
@@ -123,7 +122,7 @@ const compatibility = {
 
 /** What all projects of one Pakshi Cloud share. The projects themselves come from `converge`. */
 export const cloud = Effect.gen(function* () {
-  const { account, prefix, token, emailAddress, emailsADay, ...domains } = yield* settings;
+  const { account, prefix, token, emailDomain, ...domains } = yield* settings;
   const { sitesDomain, studioDomain } = domains;
   const sitesZone = Option.getOrElse(domains.sitesZone, () => sitesDomain);
   const studioZone = Option.getOrElse(domains.studioZone, () => studioDomain);
@@ -158,12 +157,11 @@ export const cloud = Effect.gen(function* () {
       DIRECTORY: directory,
       BUILDS: builds,
       WORKFLOWS: Cloudflare.Workflow("ProjectWorkflow", { workflowName: `${prefix}-workflows` }),
-      EMAIL: Cloudflare.Email.SendEmail("EMAIL", { allowedSenderAddresses: [emailAddress] }),
+      EMAIL: Cloudflare.Email.SendEmail("EMAIL"),
       USAGE: Cloudflare.DurableObject("Usage"),
       SITES_DOMAIN: sitesDomain,
       STUDIO_DOMAIN: studioDomain,
-      EMAIL_ADDRESS: emailAddress,
-      EMAILS_A_DAY: emailsADay,
+      EMAIL_DOMAIN: emailDomain,
     },
   });
   /** `Installation` in `cloud/projects`. */

@@ -1,4 +1,5 @@
 import type { KVNamespace } from "@cloudflare/workers-types";
+import type { Limits } from "@repo/cloud-contract/limits";
 import { directory } from "@repo/cloud-edge/names";
 import { Account, at, Cloudflare, type CloudflareFailure } from "@repo/deploy/shared";
 import * as Context from "effect/Context";
@@ -104,6 +105,8 @@ export const connectDomain = (hostname: string, project: string) =>
 export const disconnectDomain = (hostname: string) => remove(directory.domain(hostname));
 /** All hostnames that lead to a project. */
 export const listDomains = list(directory.domain(""));
+
+export const tellLimits = (limits: Limits) => write(directory.limits, JSON.stringify(limits));
 
 /** Ends the runs of its workflows that sleep, whenever they wake up. */
 export const tellGone = (project: string) => write(directory.gone(project), "1");

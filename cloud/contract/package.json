@@ -6,6 +6,7 @@
   "exports": {
     ".": "./dist/index.js",
     "./computer-name": "./dist/computer-name.js",
+    "./limits": "./dist/limits.js",
     "./preview": "./dist/preview.js",
     "./project-name": "./dist/project-name.js"
   },
