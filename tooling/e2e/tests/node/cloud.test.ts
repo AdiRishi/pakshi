@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
-import { type Browser, type BrowserContext, chromium, expect } from "@playwright/test";
+import { type Browser, type BrowserContext, chromium, expect, type Page } from "@playwright/test";
 import { serveFakeCloud } from "@repo/cloud-projects/testing";
 import { passOnCode } from "@repo/cloud-projects/testing/pass-on";
 import { type SiteDefinition, siteFormat } from "@repo/definition";
@@ -110,6 +110,19 @@ async function openFolder(cloud: string, redirect: string) {
 
 type CloudSite = Awaited<ReturnType<typeof startCloudSite>>;
 
+/**
+ * `vite dev` takes a stylesheet of its own out while a page wakes up. Everything jumps then, and a click
+ * that began on a button ends beside it. A built site has none.
+ */
+async function makeProject(page: Page, name: string, visitors: string) {
+  await page.getByLabel("Name").waitFor();
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Name").fill(name);
+  await page.getByLabel("Where are most of its visitors?").selectOption(visitors);
+  await page.getByRole("button", { name: "Make the project" }).click();
+  await expect(page.getByText("Not online yet")).toBeVisible();
+}
+
 /** Invites somebody as the operator, signs them in, and lets them make a project. */
 async function invite(
   browser: Browser,
@@ -134,10 +147,7 @@ async function invite(
   const [, code = ""] = /(\d{4} \d{4}) is your code/u.exec(printed()) ?? [];
   await signIn.getByLabel("Code").fill(code);
   await signIn.getByRole("button").first().click();
-  await page.getByLabel("Name").fill(name);
-  await page.getByLabel("Where are most of its visitors?").selectOption("Africa");
-  await page.getByRole("button", { name: "Make the project" }).click();
-  await expect(page.getByText("Not online yet")).toBeVisible();
+  await makeProject(page, name, "Africa");
   return { person, page };
 }
 
@@ -260,10 +270,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   const copy = join(folder, "copy");
   expect((await pakshi("backup", copy)).answer).toContain("has the records of walks");
   await page.goto(`${address}/projects`);
-  await page.getByLabel("Name").fill("hills");
-  await page.getByLabel("Where are most of its visitors?").selectOption("Western Europe");
-  await page.getByRole("button", { name: "Make the project" }).click();
-  await expect(page.getByText("Not online yet")).toBeVisible();
+  await makeProject(page, "hills", "Western Europe");
   await write("pakshi.json", JSON.stringify({ cloud: "hills" }));
   expect((await pakshi("deploy", "--dry-run")).answer).toContain("- Put hills online");
   expect((await pakshi("restore", copy)).answer).toContain(
@@ -371,10 +378,7 @@ it("saves the source of each release without secrets, and gets an earlier one ba
   // The site matters more than the copy of its source. In another project, because one can have
   // three deployments a minute.
   await page.goto(`${cloud.address}/projects`);
-  await page.getByLabel("Name").fill("cliffs");
-  await page.getByLabel("Where are most of its visitors?").selectOption("Western Europe");
-  await page.getByRole("button", { name: "Make the project" }).click();
-  await expect(page.getByText("Not online yet")).toBeVisible();
+  await makeProject(page, "cliffs", "Western Europe");
   await write("pakshi.json", JSON.stringify({ cloud: "cliffs" }));
   await write("film.mp4", "");
   await truncate(join(folder, "film.mp4"), 40 * 1024 * 1024);

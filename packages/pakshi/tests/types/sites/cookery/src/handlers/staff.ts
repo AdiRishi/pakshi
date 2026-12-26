@@ -2,16 +2,19 @@ import { field } from "pakshi";
 
 import { site } from "../site";
 
-site.on("payment.paid", async ({ payment, created }) => {
-  for (const { classId } of created.bookings) {
-    const cookery = await site.system.data.classes.get({ id: classId });
-    if (cookery)
-      await site.system.email.send({
-        to: payment.buyer.email,
-        subject: `See you at ${cookery.title}`,
-        text: cookery.url,
-      });
-  }
+site.on("payment.paid", {
+  name: "Confirm a class",
+  async run({ payment, created }) {
+    for (const { classId } of created.bookings) {
+      const cookery = await site.system.data.classes.get({ id: classId });
+      if (cookery)
+        await site.system.email.send({
+          to: payment.buyer.email,
+          subject: `See you at ${cookery.title}`,
+          text: cookery.url,
+        });
+    }
+  },
 });
 
 site.action("bookings", "cancel", {

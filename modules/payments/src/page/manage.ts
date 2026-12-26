@@ -3,10 +3,12 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { isBoughtAgain, openPaymentsOf } from "../books/in-parts.ts";
 import type { Subscription } from "../books/rows.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
 import { cancelRenewal, renewAfterAll } from "../renewing/cancel.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
+import { isPaidUp } from "../rules/renewals.ts";
 import { settle } from "../settling/settle.ts";
 import { payUrl } from "../starting/addresses.ts";
 import { canChangeCard, changeCard } from "./card.ts";
@@ -42,12 +44,14 @@ export const showSubscription = Effect.fnUntraced(function* (visit: Visit) {
 const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
   const { say, money, date } = yield* writingFor(visit);
   const { price, currency, paidUntil, state, failedAt, method } = one;
+  if (isPaidUp(one))
+    return html`<p class="lead">${say("allPaid", { times: String(one.times) })}</p>`;
   // Once another plan takes its place, this one only runs out.
   const renews = one.renews && one.replacedBy === null;
   const amount = money(price, currency);
   const path = `/pakshi/subscriptions/${one.secret}`;
   const now = yield* Clock.currentTimeMillis;
-  const due = yield* (yield* Books).payments.one(one.nextPayment);
+  const due = (yield* openPaymentsOf(one)).filter(({ bill }) => renews || bill !== null);
   const ends = yield* endOfPlan(one);
   const isCharged = (yield* hoursToCharge(one)) !== null;
   const canNow = (yield* canChangeCard(one)).now;
@@ -57,16 +61,20 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
       ${say("price", { amount, every: say(one.every) })}
       ${state === "waiting" ? say("starts", { day: date(one.startsAt) }) : say("lasts", { day: date(paidUntil) })}
     </p>
+    ${one.times !== null && html`<p>${say("partsPaid", { paid: String(one.timesPaid), times: String(one.times) })}</p>`}
+    ${one.pausedUntil !== null && html`<p>${say("onBreak", { day: date(one.pausedUntil) })}</p>`}
     ${failedAt !== null && trouble(say("failed"))}
-    ${
-      due?.state === "open" &&
-      renews &&
-      html`<p>
-        <a class="button" href="${yield* payUrl(due)}" target="_top"
-          >${say("payNow", { amount })}</a
-        >
-      </p>`
-    }
+    ${yield* Effect.forEach(due, (payment) =>
+      Effect.map(
+        payUrl(payment),
+        (url) =>
+          html`<p>
+            <a class="button" href="${url}" target="_top"
+              >${say("payNow", { amount: money(payment.amount, currency) })}</a
+            >
+          </p>`,
+      ),
+    )}
     <section>
       ${
         renews
@@ -87,13 +95,25 @@ const describe = Effect.fnUntraced(function* (visit: Visit, one: Subscription) {
                       <p class="help">${say("cardOnceWhy")}</p>`)
               }`
           : html`<p>${say("off", { day: date(ends) })}</p>
-              ${paidUntil > now && one.replacedBy === null && action("keep", say("keep"), "main")}`
+              ${
+                paidUntil > now &&
+                one.replacedBy === null &&
+                one.owedSince === null &&
+                !(yield* isBoughtAgain(one)) &&
+                action("keep", say("keep"), "main")
+              }`
       }
     </section>
     ${
       renews &&
       html`<section>
-        <p>${say("stopWhy", { day: date(Math.max(ends, now)) })}</p>
+        <p>
+          ${
+            one.pausedUntil === null
+              ? say("stopWhy", { day: date(Math.max(ends, now)) })
+              : say("stopWhyPaused", { from: date(one.pausedUntil), day: date(ends) })
+          }
+        </p>
         ${action("stop", say("stop"), "danger")}
       </section>`
     }`;

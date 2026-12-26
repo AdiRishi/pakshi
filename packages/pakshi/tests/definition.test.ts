@@ -2,7 +2,7 @@ import { siteFormat } from "@repo/definition";
 import { content, defineSite, field, records } from "pakshi";
 import { expect, it } from "vitest";
 
-import { openSite } from "./support/site-worker.ts";
+import { inHandlers, openSite } from "./support/site-worker.ts";
 
 const basics = { name: "x", timeZone: "Europe/London", languages: ["en-GB"] } as const;
 
@@ -43,12 +43,14 @@ it("writes the definition down as data, with the secrets of its email provider",
       }),
     },
   });
-  site.job("remind", { cron: "0 6 * * *", run: () => {} });
-  site.action("bookings", "move", {
-    label: "Move",
-    needs: "bookings.edit",
-    run: () => {},
-    input: { to: field.date() },
+  inHandlers(() => {
+    site.job("remind", { cron: "0 6 * * *", run: () => {} });
+    site.action("bookings", "move", {
+      label: "Move",
+      needs: "bookings.edit",
+      run: () => {},
+      input: { to: field.date() },
+    });
   });
 
   expect(await openSite(site).readDefinition()).toEqual({
@@ -124,17 +126,27 @@ it.each([
   ],
   [
     "a schedule that never comes",
-    () => defineSite({ ...basics, data: {} }).job("tidy", { cron: "0 0 30 2 *", run: () => {} }),
+    () =>
+      inHandlers(() =>
+        defineSite({ ...basics, data: {} }).job("tidy", { cron: "0 0 30 2 *", run: () => {} }),
+      ),
     'The job "tidy" has the schedule "0 0 30 2 *", which nobody can read or which never comes.',
   ],
   [
-    "two handlers for one event",
-    () => {
-      const site = defineSite({ ...basics, data: {} });
-      site.on("content.published", () => {});
-      site.on("content.published", () => {});
-    },
-    "content.published already has a handler. Put both in one function.",
+    "two handlers of one event with the same name",
+    () =>
+      inHandlers(() => {
+        const site = defineSite({ ...basics, data: {} });
+        for (const run of [() => {}, () => {}])
+          site.on("content.published", { name: "Send the news", run });
+      }),
+    'Two handlers of content.published have the name "Send the news". Give one of them another name.',
+  ],
+  [
+    "a handler that isn't in src/handlers",
+    () =>
+      defineSite({ ...basics, data: {} }).on("content.published", { name: "Tell", run: () => {} }),
+    "site.on only works at the top of a file in src/handlers.",
   ],
 ])("stops when the site starts, for %s", (_mistake, start, advice) => {
   expect(start).toThrow(advice);

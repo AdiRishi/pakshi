@@ -11,7 +11,7 @@ import type { Payment, Subscription } from "../books/rows.ts";
 import { Note } from "../books/story.ts";
 import { type MembershipLine, type PaymentLine, standings } from "../contract/staff.ts";
 import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
-import { graceDays } from "../rules/renewals.ts";
+import { graceDays, isPaidUp } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
 
@@ -52,10 +52,11 @@ const readStandings = rowsOf(
 const readSum = rowsOf(Schema.Struct({ minorUnits: Schema.Int }));
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
 
-/** What went back of the payments whose IDs this finds. */
-export const sumRefunded = Effect.fnUntraced(function* (ids: Statement<object>) {
+/** What went back of the payments whose IDs this finds, or never comes because nobody can pay them. */
+export const sumLost = Effect.fnUntraced(function* (ids: Statement<object>) {
   const { sql } = yield* Books;
-  const [row] = yield* readSum(sql`SELECT coalesce(sum(refunded), 0) AS minorUnits
+  const [row] = yield* readSum(sql`SELECT
+      coalesce(sum(CASE state WHEN 'closed' THEN amount ELSE refunded END), 0) AS minorUnits
     FROM payments WHERE id IN (${ids})`);
   return row?.minorUnits ?? 0;
 });
@@ -92,6 +93,7 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
         buyer: { name: buyerName, email: buyerEmail },
         at: payment.paidAt ?? payment.createdAt,
         subscription: payment.subscriptionId,
+        dueOn: state === "open" ? payment.dueOn : null,
         link: state === "open" ? yield* payUrl(payment) : null,
         isTest,
       } satisfies PaymentLine;
@@ -99,16 +101,13 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
   );
 });
 
-function stateOf({
-  state,
-  renews,
-  failedAt,
-  replacedBy,
-  paused,
-}: Subscription): MembershipLine["state"] {
+function stateOf(one: Subscription): MembershipLine["state"] {
+  const { state, renews, failedAt, replacedBy, paused, pausedUntil } = one;
   if (state === "ended" || state === "replaced") return "over";
   if (state === "waiting") return "waiting";
+  if (isPaidUp(one)) return "paid_up";
   if (!renews || replacedBy !== null) return "stopped";
+  if (pausedUntil !== null) return "on_a_break";
   if (paused) return "paused";
   return failedAt === null ? "active" : "failing";
 }
@@ -119,8 +118,10 @@ export function membershipLine(one: Subscription): MembershipLine {
     waiting: one.startsAt,
     active: one.paidUntil,
     paused: one.paidUntil,
+    on_a_break: one.pausedUntil ?? one.paidUntil,
     failing: Math.max(one.paidUntil, one.owedSince ?? 0) + graceDays * day,
     stopped: one.paidUntil,
+    paid_up: one.paidFrom,
     over: one.endedAt ?? one.paidUntil,
   };
   return {
@@ -128,6 +129,7 @@ export function membershipLine(one: Subscription): MembershipLine {
     title: one.title,
     amount: wireMoney(one.price, one.currency),
     every: one.every,
+    parts: one.times === null ? null : { paid: one.timesPaid, of: one.times },
     state,
     buyer: { name: one.buyerName, email: one.buyerEmail },
     at: at[state],

@@ -45,6 +45,11 @@ export interface CountryRules {
   /** An invoice names its buyer with their address, also a private one. */
   readonly namesBuyer: boolean;
   /**
+   * How many days ahead a buyer hears that a plan of a year or longer renews. A lawyer confirms each,
+   * as an accountant does the others.
+   */
+  readonly noticeOfYear: number;
+  /**
    * A tax that has other names on a document: two equal parts where the buyer is in the region of the
    * issuer, and one elsewhere. So a seller has to know the region of its buyer. This is for one that
    * only knows the whole rate, whatever it calls the tax.
@@ -111,6 +116,8 @@ const usual: CountryRules = {
   number: null,
   paper: "A4",
   namesBuyer: false,
+  // California asks for 15 to 45 days: https://california.public.law/codes/business_and_professions_code_section_17602
+  noticeOfYear: 30,
   byRegion: null,
 };
 
@@ -167,6 +174,8 @@ const known = {
     otherNumbers: [{ name: "SIREN", example: "123 456 824", isNeeded: true }],
     legalForm: { example: "SAS au capital de 10 000 €" },
     namesBuyer: true,
+    // One to three months: https://www.legifrance.gouv.fr/codes/article_lc/LEGIARTI000034072591/
+    noticeOfYear: 60,
     keepsFor: 11,
   },
   US: {

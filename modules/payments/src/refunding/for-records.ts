@@ -59,7 +59,7 @@ export const whenPaidFor = Effect.fnUntraced(function* ({ records: names }: Name
   const { sql } = yield* Books;
   const rows = yield* readNeeded(sql`
     SELECT record_collection AS collection, record_id AS id,
-      max(state IN ('active', 'waiting')) AS is_running,
+      max(state IN ('active', 'waiting') AND (times IS NULL OR times_paid < times)) AS is_running,
       max(coalesce(ended_at, paid_until)) AS until
     FROM payments_subscriptions
     WHERE ${areAmong(sql, ["record_collection", "record_id"], names)} GROUP BY 1, 2

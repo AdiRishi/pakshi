@@ -13,6 +13,8 @@ export const fr = translation<typeof en>()({
   "job.gone": "Ce n'est plus là. Quelqu'un d'autre l'a peut-être relancé.",
   "job.over": "Pakshi a arrêté d'essayer.",
   "job.site": "Quelque chose que le site fait tout seul n'a pas marché",
+  "job.handler": "« {name} » n'a pas marché",
+  "job.goneHandler": "Le site n'a plus rien de ce nom, donc rien n'a été fait pour {event}.",
   "job.siteAdvice": "Si cela reste ici, prévenez la personne qui a créé le site.",
   "job.unknown": "Quelque chose que Pakshi fait tout seul n'a pas marché",
   "job.unknownAdvice": "Si cela reste ici, prévenez la personne qui s'occupe du site.",

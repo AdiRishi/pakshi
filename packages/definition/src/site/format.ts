@@ -11,7 +11,7 @@ export const formatReasons = [
   "A definition says what each role may do.",
   "A site has its texts in several languages.",
   "Each collection says who may see its values, and how long it keeps them.",
-  "A site knows the Runtime by its binding and has no secret for it, and a sale has a tax code and the place of the buyer. The caller says whose records it reads and writes, and not each call. A payment that a visitor made for somebody else comes without its buyer.",
+  "A site knows the Runtime by its binding and has no secret for it, and a sale has a tax code and the place of the buyer. The caller says whose records it reads and writes, and not each call. A payment that a visitor made for somebody else comes without its buyer. A subscription can renew every week or quarter and can be a price in parts, so a site says how many there are. Several handlers can hear one event, and each has a name.",
 ];
 
 /**

@@ -68,7 +68,10 @@ const definitionWith = (
   accounts: { join: "anyone", signInWith: ["email"], fields: {}, ...accounts },
   secrets: [],
   handlers: {
-    events: ["account.created", "account.joined", "account.deleted"],
+    events: ["account.created", "account.joined", "account.deleted"].map((event) => ({
+      event,
+      name: "Hear it",
+    })),
     jobs: [],
     actions: [],
     reports: [],

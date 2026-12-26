@@ -1,6 +1,6 @@
 import { Access } from "@repo/access";
 import { records } from "@repo/data/contract";
-import { ask, isOneOf, Refusal, tell } from "@repo/module/runtime";
+import { ask, isOneOf, Refusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -8,7 +8,6 @@ import { Books } from "../books/books.ts";
 import { nameFor, nameOfOnce } from "../books/names.ts";
 import { newRefund, type Cause, type Payment, type Subscription } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
-import { payments as contract } from "../contract/index.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
 import { announce } from "../receipts/announce.ts";
 import { endAccess } from "../renewing/access.ts";
@@ -22,6 +21,7 @@ import {
   type ReturnRefusal,
   type ReturnRequest,
 } from "../rules/returns.ts";
+import { tellOrder } from "../settling/order-changed.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { takenIsDecided } from "./decide.ts";
 import type { ReadFacts } from "./facts.ts";
@@ -89,7 +89,7 @@ export const carryOut = Effect.fnUntraced(function* (
     const one = rows.subscriptions.get(id);
     if (one) yield* endWithOlder(one, plan);
   }
-  for (const id of plan.closes) yield* cancelSale(rows.payments.get(id));
+  for (const id of plan.closes) yield* endOpened(rows.payments.get(id));
   if (plan.removes.length) yield* ask(records, "remove", { records: plan.removes });
   // Those whose sale is over now, and wasn't before.
   const cancelled = plan.cancels
@@ -100,8 +100,9 @@ export const carryOut = Effect.fnUntraced(function* (
   yield* tellWhatWentBack(plan, asked, cancelled);
   const { cause } = asked;
   for (const [payment, parts] of Map.groupBy(plan.parts, (part) => part.payment)) {
-    const currency = rows.payments.get(payment)?.currency ?? "GBP";
-    const amount = { minorUnits: totalOf(parts), currency };
+    const from = rows.payments.get(payment);
+    if (!from) return yield* Effect.die(new Error(`There is no payment ${payment}.`));
+    const amount = { minorUnits: totalOf(parts), currency: from.currency };
     yield* note(
       { payment },
       cause._tag === "mistake"
@@ -111,14 +112,16 @@ export const carryOut = Effect.fnUntraced(function* (
   }
   if (!plan.parts.length)
     for (const payment of plan.closes) yield* note({ payment }, { _tag: "cancelled", cause });
+  const changed = [...plan.cancels, ...plan.parts.map(({ payment }) => payment)];
+  const orders = new Set(changed.map((id) => rows.payments.get(id)?.goods ?? null));
+  for (const order of orders) yield* tellOrder(order);
 });
 
-/** What was bought once goes back: the access that it opened, or the order of the shop. */
-const cancelSale = Effect.fnUntraced(function* (payment: Payment | undefined) {
+/** Ends the access that was bought once. */
+const endOpened = Effect.fnUntraced(function* (payment: Payment | undefined) {
   if (!payment) return;
-  const { id, goods, accountId, subscriptionId } = payment;
-  if (goods !== null) yield* tell(contract, "cancelled", { order: goods, payment: id });
-  else if (accountId !== null && subscriptionId === null)
+  const { id, accountId, subscriptionId } = payment;
+  if (accountId !== null && subscriptionId === null)
     yield* runTheirs((yield* Access).end({ accountId, kind: "payment", id }, "refunded"));
 });
 
@@ -167,7 +170,11 @@ const writeRefunds = Effect.fnUntraced(function* (
   for (const same of cards.values()) {
     const [first] = same;
     const source = sources.find(({ id }) => id === first?.source);
-    if (!first || !source?.paidBy) continue;
+    if (!first) continue;
+    if (!source?.paidBy)
+      return yield* Effect.die(
+        new Error(`Nobody knows who paid ${first.source}, so nothing goes back.`),
+      );
     const amount = amountOf(same, source.id);
     const before = yield* refunds.find(sql`attempt_id = ${source.paidBy}`);
     const id = yield* once === null

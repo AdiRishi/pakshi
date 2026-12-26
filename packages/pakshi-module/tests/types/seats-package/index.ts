@@ -23,9 +23,12 @@ export const seats = defineExtension({
     sold: { event: field.text(), row: field.number(), place: field.number(), email: field.text() },
   },
   setup(own, options: { rows: number; perRow: number }) {
-    own.on("payment.paid", async ({ payment, created }) => {
-      for (const { event, row, place } of created.tickets)
-        await own.emit("sold", { event, row, place, email: payment.buyer.email });
+    own.on("payment.paid", {
+      name: "Tell the site what was sold",
+      async run({ payment, created }) {
+        for (const { event, row, place } of created.tickets)
+          await own.emit("sold", { event, row, place, email: payment.buyer.email });
+      },
     });
     return {
       /** Holds the seat while the visitor pays at `url`. Refusal: "duplicate" if someone else has it. */

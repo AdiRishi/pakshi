@@ -98,8 +98,13 @@ export const Document = Schema.Struct({
   seller: Seller,
   buyer: Buyer,
   place: SupplyPlace,
-  /** For a credit note: the invoices that have its lines. */
+  /**
+   * For a credit note: the invoices that have its lines. For an invoice that takes the place of a wrong
+   * one: that one, and the credit note that took it back.
+   */
   corrects: Schema.Array(Schema.Struct({ number: Schema.String, issuedOn: Schema.String })),
+  /** For a credit note: the number of the invoice that takes the place of the one that was wrong. */
+  replacedBy: Schema.optionalKey(Schema.String),
   lines: Schema.Array(DocumentLine),
   net: Schema.Int,
   /** By name and rate. */

@@ -10,6 +10,7 @@ import { runtimeWorker } from "./bundled-runtime.ts";
 import { checkPagesWithoutScripts } from "./check-pages.ts";
 import { describeBuild } from "./describe.ts";
 import { develop } from "./develop.ts";
+import { handlerFiles, handlerFilesGlob } from "./handler-files.ts";
 import { readLook } from "./look.ts";
 import { pageFunctions } from "./page-functions.ts";
 import { readSecrets } from "./secrets.ts";
@@ -68,7 +69,7 @@ import handler from "virtual:tanstack-start-server-entry";
 import { site } from "/src/site.ts";
 import look from "${lookOfSite}";
 
-import.meta.glob("/src/handlers/**/*.{ts,tsx}", { eager: true });
+import.meta.glob("${handlerFilesGlob}", { eager: true });
 const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "default" });
 
 export const worker = createSiteWorker({ site, handler, texts, look });
@@ -247,6 +248,7 @@ export function pakshi(): PluginOption {
 
   return [
     joinSite,
+    handlerFiles(),
     pageFunctions(),
     noServerFilesAsText(),
     guardBrowser(),
