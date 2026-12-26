@@ -69,6 +69,7 @@ const en = {
   plans: "Subscriptions",
   lasts: (date: string) => `It is paid until ${date}.`,
   starts: (date: string) => `It starts on ${date}.`,
+  paused: "Nothing is charged for this at the moment.",
   renews: (amount: string, date: string, card: string) =>
     `${amount} will be charged on ${date} with ${card}.`,
   renewsByLink: (amount: string, date: string) =>
@@ -161,6 +162,7 @@ const fr: typeof en = {
   plans: "Abonnements",
   lasts: (date) => `Il est payé jusqu'au ${date}.`,
   starts: (date) => `Il commence le ${date}.`,
+  paused: "Rien n'est débité pour ceci en ce moment.",
   renews: (amount, date, card) => `${amount} seront débités le ${date} avec ${card}.`,
   renewsByLink: (amount, date) =>
     `Le prochain paiement de ${amount} est dû le ${date}. Nous vous enverrons un lien.`,

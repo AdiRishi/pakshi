@@ -63,10 +63,11 @@ it("goes on from yesterday's database without charging anybody twice", async () 
   expect(await cara.payment(gift)).toMatchObject({ status: "paid", refunded: money(300) });
   expect(await site.bank.refunds()).toHaveLength(1);
 
-  // Nobody can know what this was for, so staff decide.
+  // Nobody can know what these were for, so staff decide.
   expect(await fay.payment(lost)).toBeNull();
   expect(await fay.plans()).toMatchObject([{ title: "The club", renewal: "by_link" }]);
   expect(await site.staff("money.alerts", {})).toMatchObject([
+    { payment: gift, words: expect.stringContaining("Pakshi gave £3.00 back") },
     { words: expect.stringContaining("fay@home.example paid £30.00") },
   ]);
   const { bank, ours } = await checkBooks(site);
@@ -79,6 +80,32 @@ it("goes on from yesterday's database without charging anybody twice", async () 
 
   await site.advanceTo(at("2027-05-11T09:00"));
   expect((await site.bank.payments()).length).toBe(paid.length + 3);
+});
+
+it("gives money back that somebody asks for after a restore, beside what went back before it", async () => {
+  const site = await openSite();
+  const cara = browserOf(site, "cara");
+  const gift = await cara.buy({ title: "A gift", amount: 10_000 });
+  await site.advance(day);
+  const giveBack = async (minor: number, once: string) => {
+    const wanted = { payment: gift, record: null, amount: money(minor), keep: true, once };
+    await site.call("payments.refund", wanted);
+    await site.settleDown();
+  };
+  const restore = await site.backUp();
+  await giveBack(300, "nice");
+  await restore();
+  await giveBack(5000, "half");
+  // The site's own work from before the restore runs again, and that went back already.
+  await giveBack(300, "nice");
+  expect((await site.bank.refunds()).map(({ minor }) => minor)).toEqual([300, 5000]);
+  expect(await cara.payment(gift)).toMatchObject({ refunded: money(5300) });
+
+  // Until the bank says what went back, nobody can work out how much is left.
+  await site.advance(minute);
+  await restore();
+  await site.bank.feel({ answers: false });
+  await expect(giveBack(100, "late")).rejects.toMatchObject({ code: "condition" });
 });
 
 it("doesn't let a buyer pay again on a page from before the restore", async () => {
@@ -112,4 +139,44 @@ it("doesn't charge while it is cut off from the bank, and catches up afterwards"
   expect(await site.bank.charges()).toHaveLength(1);
   expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
   expect(await site.staff("money.alerts", {})).toEqual([]);
+});
+
+it("compares its books in steps that Cloudflare allows, however many payments are open", async () => {
+  const site = await openSite();
+  const cara = browserOf(site, "cara");
+  for (let member = 0; member < 60; member += 1) await browserOf(site, `member${member}`).buy(club);
+  const open = [];
+  for (let gift = 0; gift < 500; gift += 1)
+    open.push(await cara.start({ title: `Gift ${gift}`, amount: 700 }));
+  const restore = await site.backUp();
+  const lost = open.slice(0, 50);
+  for (const { url } of lost) await cara.payAt(url);
+  await site.advance(minute);
+  await restore();
+
+  site.life.questions = 0;
+  await site.job("payments.compare", {});
+  // The free plan allows 1,000 for each run.
+  expect(site.life.questions).toBeLessThan(1000);
+  // The next runs find the rest.
+  await site.settleDown();
+  for (const { id } of lost) expect(await cara.payment(id)).toMatchObject({ status: "paid" });
+  expect(await site.bank.payments()).toHaveLength(110);
+  expect(site.failures).toEqual([]);
+});
+
+it("ends a comparison although many payments that the bank lists never arrive", async () => {
+  const site = await openSite();
+  const cara = browserOf(site, "cara");
+  await site.advance(minute);
+  for (let gift = 0; gift < 12; gift += 1) {
+    const { url } = await cara.start({ title: `Gift ${gift}`, amount: 700 });
+    await site.bank.pay(cara.checkoutIn(await cara.agree(url)) ?? "", { bounces: true });
+  }
+  site.sleepUntil(site.now() + 60 * minute);
+  // A comparison that isn't finished saves itself again, and this would never return.
+  await site.job("payments.compare", {});
+  await site.settleDown();
+  const [compared] = await site.rows("SELECT max(until) AS until FROM payments_compared");
+  expect(compared).toEqual({ until: site.now() });
 });

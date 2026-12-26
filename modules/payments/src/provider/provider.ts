@@ -72,7 +72,12 @@ export type ChargeStanding =
 
 export type RefundStanding =
   | { readonly state: "processing" }
-  | { readonly state: "done"; readonly at: Date }
+  | {
+      readonly state: "done";
+      /** What the provider gave back, and not what it was asked for. `sendRefund` compares the two. */
+      readonly amount: Amount;
+      readonly at: Date;
+    }
   | { readonly state: "failed"; readonly reason: Reason };
 
 export interface History {

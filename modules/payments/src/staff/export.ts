@@ -1,4 +1,5 @@
-import { decimalsOf } from "@repo/definition/values";
+import { toCsv, type Cell } from "@repo/data";
+import { wireMoney } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
@@ -44,18 +45,6 @@ const words = {
   },
 };
 
-/** A spreadsheet runs a cell that starts with one of these, so a name could do something there. */
-const cell = (value: string | null) => {
-  const text = value ?? "";
-  const safe = /^[=+\-@\t\r]/u.test(text) && !/^-?\d+(?:\.\d+)?$/u.test(text) ? `'${text}` : text;
-  return /[",\r\n]/u.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
-};
-
-const plainAmount = (minor: number, currency: string) => {
-  const decimals = decimalsOf(currency);
-  return (minor / 10 ** decimals).toFixed(decimals);
-};
-
 interface Line {
   readonly at: number;
   readonly kind: "payment" | "refund" | "dispute";
@@ -70,8 +59,9 @@ interface Line {
 }
 
 /**
- * Each payment on the day when the money arrived, and each refund on the day when it was decided. A
- * dispute that the owner wins has a second line for the money that is theirs again.
+ * Each payment on the day when the money arrived, and each refund on the day when it was decided. One
+ * that a bank refused is there once it has gone back. A dispute that the owner wins has a second line
+ * for the money that is theirs again.
  */
 export const exportPayments = Effect.fnUntraced(function* ({
   from,
@@ -86,11 +76,11 @@ export const exportPayments = Effect.fnUntraced(function* ({
       WHERE a.state = 'paid' AND a.paid_at >= ${from} AND a.paid_at < ${until}
         AND a.amount > 0 AND a.account NOT LIKE ${testAccounts}
       UNION ALL
-      SELECT r.created_at, CASE r.kind WHEN 'dispute' THEN 'dispute' ELSE 'refund' END,
+      SELECT r.counts_at, CASE r.kind WHEN 'dispute' THEN 'dispute' ELSE 'refund' END,
         -r.amount, r.currency, p.title, p.buyer_name, p.buyer_email, a.provider, a.reference, p.id
       FROM payments_refunds r JOIN payments p ON p.id = r.source
         JOIN payments_attempts a ON a.id = r.attempt_id
-      WHERE r.created_at >= ${from} AND r.created_at < ${until}
+      WHERE r.counts_at >= ${from} AND r.counts_at < ${until}
         AND a.account NOT LIKE ${testAccounts}
       UNION ALL
       SELECT s.at, 'dispute', CASE s.note ->> 'decided' WHEN 'won' THEN r.amount ELSE -r.amount END,
@@ -104,22 +94,20 @@ export const exportPayments = Effect.fnUntraced(function* ({
     ORDER BY at, id`;
   const say = words[yield* theirLanguage];
   const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone });
-  const rows = lines.map((line) => [
+  const rows = lines.map((line): readonly Cell[] => [
     day.format(line.at),
     say[line.kind],
-    plainAmount(line.amount, line.currency),
+    wireMoney(line.amount, line.currency),
     line.currency,
     line.title,
-    line.buyer_name,
-    line.buyer_email,
-    line.provider,
-    line.reference,
+    line.buyer_name ?? "",
+    line.buyer_email ?? "",
+    line.provider ?? "",
+    line.reference ?? "",
     line.id,
   ]);
-  const csv = [say.heads, ...rows].map((row) => row.map(cell).join(",")).join("\r\n");
-  // Excel reads the letters of other languages only with this mark in front.
   return {
     name: `payments-${day.format(from)}-to-${day.format(until - 1)}.csv`,
-    csv: `\uFEFF${csv}\r\n`,
+    csv: toCsv([say.heads, ...rows]),
   };
 });

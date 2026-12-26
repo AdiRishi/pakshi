@@ -88,6 +88,8 @@ export const Cause = Schema.TaggedUnion({
   unusable: { because: Schema.Literals(unusableReasons) },
   dispute: { amount: Amount, decided: Schema.NullOr(Decision) },
   dashboard: { amount: Amount, provider: Schema.String },
+  /** Pakshi asked for it, and the database was put back since. */
+  forgotten: { amount: Amount, provider: Schema.String },
 });
 export type Cause = typeof Cause.Type;
 
@@ -143,10 +145,7 @@ export const Payment = Schema.Struct({
   /** The last try failed, and the buyer can try again. */
   failedAt: Maybe,
   closedBecause: Schema.NullOr(Schema.Literals(closedReasons)),
-  /**
-   * When something for nothing was cancelled, or an order of the shop. Any other payment has its
-   * refunds for that.
-   */
+  /** When what was bought was cancelled. The money can go back without that. */
   cancelledAt: Maybe,
   subscriptionId: Text,
   renewal: Bit,
@@ -197,6 +196,8 @@ export const Subscription = Schema.Struct({
   reminders: Schema.Int,
   /** The bank wants the buyer's approval each time. */
   needsBuyer: Bit,
+  /** Staff have to decide about its money first, so it goes on and nothing is charged. */
+  paused: Bit,
   replacedBy: Text,
   /** The attempt that pays for a plan that would replace this one. */
   changing: Text,
@@ -263,10 +264,26 @@ export const Refund = Schema.Struct({
   state: Schema.Literals(["asked", "processing", "done", "failed", "by_hand"]),
   /** Our name for it at the provider. A new try after a bank refused has a new one. */
   name: Schema.String,
+  /** Looks since it was last asked for. The time between them grows with it. */
   tries: Schema.Int,
+  /** How often a bank refused it or sent it back. */
+  failures: Schema.Int,
   lookAt: Maybe,
   createdAt: Time,
   doneAt: Maybe,
+  /**
+   * The day on which the books count it: when it was decided, or when it went back after a bank had
+   * refused it. `null` while nothing is on its way, and for one that is done if the buyer has this
+   * money from somewhere else.
+   */
+  countsAt: Maybe,
+  /**
+   * Where money from outside was taken off, because a dispute can bring it back: a payment that had
+   * it, or a `refund` of ours that still had to give it back.
+   */
+  took: json(
+    Schema.Array(Schema.Struct({ payment: Schema.String, amount: Schema.Int, refund: Text })),
+  ),
 });
 export type Refund = typeof Refund.Type;
 
@@ -292,7 +309,10 @@ export const newAttempt = (
 
 /** Money that Pakshi gives back, and that it hasn't asked the provider for. */
 export const newRefund = (
-  refund: Given<Omit<Refund, "name">, "target" | "once" | "asked" | "state" | "tries" | "doneAt">,
+  refund: Given<
+    Omit<Refund, "name" | "countsAt">,
+    "target" | "once" | "asked" | "state" | "tries" | "failures" | "doneAt" | "took"
+  >,
 ): Refund => ({
   name: refund.id,
   target: null,
@@ -300,7 +320,10 @@ export const newRefund = (
   asked: null,
   state: "asked",
   tries: 0,
+  failures: 0,
   doneAt: null,
+  countsAt: refund.createdAt,
+  took: [],
   ...refund,
 });
 

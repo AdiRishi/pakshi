@@ -10,7 +10,7 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 - **Names instead of memory.** `src/books/names.ts` makes the name of each checkout, charge and refund from what it is for. The same question after a crash or a restore gets the same answer.
 - **The books.** `payments_holdings` says which payment has which money, and whose card it came from. Credit from an older plan moves there, so a refund finds its way back to the right card. For each paid attempt, what the provider keeps equals its holdings and the refunds that are still on their way.
 - **Orders of the shop.** `sell` opens a payment for an order, with a line for each thing. The shop gives its statements for the engine's batches through `Goods` (`src/goods.ts`): to keep the goods, deliver them, release them or cancel the order. Goods have their price for as long as they are kept. After that, the payment page leads back to the shop's own page.
-- **The hourly comparison.** `src/notices/compare.ts` asks each provider what was paid since the last comparison. After a restore that time is as old as the backup, so it finds everything that the database forgot. Before a card is charged or a payment page opens, Pakshi makes this comparison if the database was put back since the last one, by the mark in `pakshi_restores`.
+- **The hourly comparison.** `src/notices/compare.ts` asks each provider what was paid since the last comparison. After a restore that time is as old as the backup, so it finds everything that the database forgot. Before a card is charged, a payment page opens or a refund is worked out, Pakshi makes this comparison if the database was put back since the last one, by the mark in `pakshi_restores`. One run settles ten payments that the database forgot and leaves the rest to the next one, because Cloudflare limits the queries of a Worker.
 
 ## States
 
@@ -60,20 +60,22 @@ Collects money for the site: one-off sales, paid bookings, bills, memberships th
 
 ## Good to know
 
-- An amount or a currency that differs from what was asked is never accepted. A provider says what it has, and `settle` compares. Staff see it.
+- An amount or a currency that differs from what was asked is never accepted. A provider says what it has and what it gave back. `settle` compares the first with what was asked, and `sendRefund` the second. Staff see it. Once they have given a wrong amount back at the provider, the buyer can pay again.
 - `first_price` counts only for somebody who has no plan that the new one takes over from. The credit for unused time is never more than the usual price, so a fee for joining stays paid.
 - Test keys count as an account of their own, `test:<ID>`. Studio marks what was paid with them, and the bookkeeper's file leaves it out.
-- A dispute about a part of a payment ends nothing. Staff see it and decide.
-- When the bank has decided about a dispute, the payment's page in Studio says how, and staff are no longer asked. The books stay as they are, also if the owner has the money again.
+- An event from outside never starts a refund and never ends anything. If a bank or a provider's dashboard takes money, `src/refunding/taken-back.ts` writes down exactly that and tells staff. They cancel what was bought, give back the rest, or leave it. Until they decide, its plans are `paused`: they go on, also after the paid time, and nobody is charged or asked to pay. `src/refunding/decide.ts` does that. The time in between is free, and the next period begins with the decision.
+- When the bank has decided about a dispute, the payment's page in Studio says how. If the owner won, the payment has its money again, and its plans renew as before. `took` in `payments_refunds` says which payments had it. It also says which refund of ours it stood for. The buyer doesn't have that money any more, so Pakshi sends that refund after all. What a person has cancelled in the meantime stays cancelled, and staff decide about the money.
 - A buyer who stops a plan before the next period begins gets the money for it back, also when the bank was asked already. If they keep the plan after all, money that is still on its way counts again.
 - One charge fails once, whoever says so first. A notice about a charge that failed already only makes Pakshi look whether the money came after all.
 - Somebody who is signed in is known by their account only. The guest cookie of a browser says who somebody is until they sign in.
 - The secret that Stripe signs its notices with stays out of backups. Pakshi makes a new one when a release goes live, and when it compares the books after a restore.
+- The buyer never gets the same money twice. Before Pakshi sends a refund, it asks the provider what went back already. What somebody gave back there first counts for a refund of ours, of the same amount if there is one, and only the rest is new. `src/refunding/link.ts` does that. If staff had marked a refund as given back and another one of the same amount is still owed, it counts for the owed one, and Studio asks staff which one the provider gave back. If it was the marked one, `money.refund_was_marked` makes the other one owed again.
+- The bookkeeper's file and `payments.all` have a refund once it is on its way or done. One that a bank refused is in them from the day when it went back.
 - If the keys of a provider belong to another merchant account, sales that were opened on the old one wait, and staff are told to set the old keys again. Cards that the old account keeps aren't charged, and those buyers get a link.
 - After a restore, somebody's money can be for a sale that the database never heard of. Staff see it with the buyer's address, and nothing is charged to that buyer without their approval.
 - A cancellation that a restore forgot can't be found again, because no provider knows of it.
 - mIPS can't say what was paid since a backup, and it can't refund. Staff are told what to do there.
 - Staff see what a refund would do before they agree. `money.refund` takes back the `seen` of `money.prepare_refund`, and refuses if anything it was worked out from has changed.
 - The lists for staff have an index for each filter. A page of 50 reads about 250 rows with 100,000 payments. Only a search reads more, at most each payment once.
-- `payments.currencies` takes `stripe`, `razorpay`, `mips` and a provider by another author. The author's functions run in the site, as `provider:payments.<id>`. `site-provider` asks them and keeps the rules that an author can't be trusted to know: it compares each amount, looks again before it believes a no, and finds out whether the key is wrong.
+- `payments.currencies` takes `stripe`, `razorpay`, `mips` and a provider by another author. The author's functions run in the site, as `provider:payments.<id>`. `site-provider` asks them and keeps the rules that an author can't be trusted to know: it looks again before it believes a no, and finds out whether the key is wrong.
 - The Runtime keeps the keys of such a provider and sends them with each question. Their names begin with its `id`, so that it can't ask for the key of another company.

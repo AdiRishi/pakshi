@@ -9,10 +9,17 @@ import * as objects from "./objects.ts";
 
 function standingOf({
   status,
+  amount,
+  currency,
   created,
   failure_reason,
 }: typeof objects.Refund.Type): RefundStanding {
-  if (status === "succeeded") return { state: "done", at: new Date(created * 1000) };
+  if (status === "succeeded")
+    return {
+      state: "done",
+      amount: ours(amount, currency.toUpperCase()),
+      at: new Date(created * 1000),
+    };
   if (status === "failed" || status === "canceled")
     return {
       state: "failed",

@@ -188,4 +188,16 @@ export const migrations: Migrations = [
     /* Where the buyer pays, as the provider said it when it opened the checkout. */
     `ALTER TABLE payments_attempts ADD COLUMN page TEXT`,
   ],
+  [
+    /* When the books count a refund. */
+    `ALTER TABLE payments_refunds ADD COLUMN counts_at INTEGER`,
+    `CREATE INDEX payments_refunds_counted ON payments_refunds (counts_at)
+      WHERE counts_at IS NOT NULL`,
+    /* How often a bank refused it, apart from how often Pakshi looked. */
+    `ALTER TABLE payments_refunds ADD COLUMN failures INTEGER NOT NULL DEFAULT 0`,
+    /* Where money from outside was taken off, for when a dispute brings it back. */
+    `ALTER TABLE payments_refunds ADD COLUMN took TEXT NOT NULL DEFAULT '[]'`,
+    /* A plan that waits until staff have decided about its money. */
+    `ALTER TABLE payments_subscriptions ADD COLUMN paused INTEGER NOT NULL DEFAULT 0`,
+  ],
 ];

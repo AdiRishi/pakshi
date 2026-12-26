@@ -14,8 +14,9 @@ const withNextStep = Effect.fnUntraced(function* (one: Subscription) {
     // The clock looks again and tells staff what is missing.
     Effect.orElseSucceed(() => null),
   );
-  const { at } = stepOf(one, hours);
-  return { row: { ...one, nextAt: at }, job: yield* actAt("subscription", one.id, at) };
+  const step = stepOf(one, hours);
+  if (!step) return { row: { ...one, nextAt: null }, job: null };
+  return { row: { ...one, nextAt: step.at }, job: yield* actAt("subscription", one.id, step.at) };
 });
 
 /** Writes down that the provider has this card, so that Pakshi can tell it to forget it. */

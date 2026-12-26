@@ -79,7 +79,8 @@ export const listArrived = Effect.fnUntraced(function* ({
   const end = sorted.length > pageSize ? page.at(-1) : undefined;
   const back = Map.groupBy(
     // Money for a second payment of the same thing went back too, and was never part of this one.
-    yield* refunds.find(sql`attempt_id IN (SELECT paid_by FROM payments
+    yield* refunds.find(sql`counts_at IS NOT NULL AND cause ->> 'decided' IS NOT 'won'
+      AND attempt_id IN (SELECT paid_by FROM payments
       WHERE id IN (SELECT value FROM json_each(${JSON.stringify(page.map(({ id }) => id))})))`),
     ({ source }) => source,
   );
@@ -87,9 +88,9 @@ export const listArrived = Effect.fnUntraced(function* ({
   return {
     items: shown.map((payment) => ({
       ...payment,
-      refunds: (back.get(payment.id) ?? []).map(({ amount, currency, createdAt }) => ({
+      refunds: (back.get(payment.id) ?? []).map(({ amount, currency, countsAt, createdAt }) => ({
         amount: wireMoney(amount, currency),
-        at: wireDate(new Date(createdAt)),
+        at: wireDate(new Date(countsAt ?? createdAt)),
       })),
     })),
     nextCursor: end ? `${end.paidAt} ${end.id}` : null,

@@ -16,6 +16,7 @@ const state = (change: Partial<RenewalState> = {}): RenewalState => ({
   failedAt: null,
   failures: 0,
   reminders: 0,
+  isPaused: false,
   isReplaced: false,
   startsAt: null,
   ...change,

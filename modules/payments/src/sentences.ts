@@ -2,7 +2,7 @@ import type { TextLanguage, Words } from "@repo/module/runtime";
 
 import { Cause, type Decision, type EndedReason, type UnusableReason } from "./books/rows.ts";
 import { Alert, Note } from "./books/story.ts";
-import { dateText, moneyText } from "./money-text.ts";
+import { dateText, momentText, moneyText } from "./money-text.ts";
 import { readableAccount } from "./provider-tools/account.ts";
 import type { Amount, Reason } from "./provider/index.ts";
 
@@ -97,8 +97,8 @@ const decisionWords = (amount: Amount, decided: typeof Decision.Type): Words => 
   const { en, fr } = sum(amount);
   return {
     won: {
-      en: `The bank decided for you, and you have ${en} again. The bookkeeper's file has it on the day of that decision. The payment stays refunded here, and what ended because of it stays ended.`,
-      fr: `La banque vous a donné raison, et vous avez de nouveau ${fr}. Le fichier du comptable l'indique au jour de cette décision. Ici, le paiement reste remboursé, et ce qui a pris fin à cause de lui reste terminé.`,
+      en: `The bank decided for you, and you have ${en} again. The bookkeeper's file has it on the day of that decision.`,
+      fr: `La banque vous a donné raison, et vous avez de nouveau ${fr}. Le fichier du comptable l'indique au jour de cette décision.`,
     },
     lost: {
       en: `The bank decided for the buyer, who keeps ${en}.`,
@@ -130,6 +130,13 @@ export const causeWords = Cause.match({
     return {
       en: `Somebody gave ${en} back at ${provider}.`,
       fr: `Quelqu'un a remboursé ${fr} chez ${provider}.`,
+    };
+  },
+  forgotten: ({ amount, provider }) => {
+    const { en, fr } = sum(amount);
+    return {
+      en: `Pakshi gave ${en} back with ${provider}, and a backup that was put back since doesn't know why.`,
+      fr: `Pakshi a remboursé ${fr} avec ${provider}, et la sauvegarde remise en place depuis ne dit pas pourquoi.`,
     };
   },
 });
@@ -170,13 +177,33 @@ export const noteWords = Note.match({
     fr: `Remboursé à la main par ${staff}.`,
   }),
   taken_back: ({ cause }) => causeWords(cause),
+  counted: ({ amount }) => {
+    const { en, fr } = sum(amount);
+    return {
+      en: `Pakshi still had to give ${en} of that back, so it doesn't send it again.`,
+      fr: `Pakshi devait encore rembourser ${fr} de cette somme, et ne l'enverra donc pas une seconde fois.`,
+    };
+  },
+  owed_again: ({ amount }) => {
+    const { en, fr } = sum(amount);
+    return {
+      en: `The buyer still has to get ${en} of that, so Pakshi sends it now.`,
+      fr: `L'acheteur doit encore récupérer ${fr} de cette somme. Pakshi les envoie maintenant.`,
+    };
+  },
+  was_marked: ({ staff, amount, provider }) => {
+    const { en, fr } = sum(amount);
+    return {
+      en: `${staff} says that the ${en} from ${provider} was for the refund that was marked as given back. The buyer still has to get the other ${en}, so Pakshi sends it now.`,
+      fr: `Selon ${staff}, les ${fr} de ${provider} étaient pour le remboursement déjà marqué comme fait. L'acheteur doit encore récupérer les autres ${fr}. Pakshi les envoie maintenant.`,
+    };
+  },
+  left_as_it_is: ({ staff }) => ({
+    en: `${staff} left it as it is.`,
+    fr: `${staff} n'a rien changé.`,
+  }),
   dispute_decided: ({ amount, decided }) => decisionWords(amount, decided),
-  cancelled: ({ cause }) =>
-    together(
-      { en: "It was cancelled.", fr: "Annulé." },
-      // What a bank or a dashboard took back is in the story already.
-      cause._tag === "site" || cause._tag === "staff" ? causeWords(cause) : null,
-    ),
+  cancelled: ({ cause }) => together({ en: "It was cancelled.", fr: "Annulé." }, causeWords(cause)),
 
   starts_later: () => ({
     en: "They chose a plan that starts later.",
@@ -206,6 +233,10 @@ export const noteWords = Note.match({
     en: "The buyer paid for something that Pakshi doesn't know, so they approve the next payment themselves.",
     fr: "L'acheteur a payé quelque chose que Pakshi ne connaît pas. Il validera donc lui-même le prochain paiement.",
   }),
+  paused: () => ({
+    en: "Money that was paid for this went back. It goes on, and nothing is charged until somebody here has decided.",
+    fr: "De l'argent payé pour ceci a été repris. L'abonnement continue, et rien n'est débité avant votre décision.",
+  }),
   stopped: ({ by }) =>
     ({
       buyer: {
@@ -232,17 +263,71 @@ export const noteWords = Note.match({
 });
 
 /** What only a person can decide or do, and what that is. */
-export const alertWords = (alert: Alert, timeZone: string): Words =>
-  Alert.match(alert, {
-    dispute: ({ amount, keeps }) =>
+export const alertWords = (alert: Alert | null, timeZone: string): Words => {
+  if (!alert)
+    return {
+      en: "Pakshi can't read this one. Look at your payment provider whether anything is open.",
+      fr: "Pakshi n'arrive pas à lire ceci. Vérifiez chez votre prestataire si quelque chose reste ouvert.",
+    };
+  return Alert.match(alert, {
+    taken_back: ({ cause, pauses, beyond }) =>
       together(
-        causeWords({ _tag: "dispute", amount, decided: null }),
-        keeps ? { en: "They keep what they bought.", fr: "L'achat reste valable." } : null,
+        causeWords(cause),
+        beyond
+          ? {
+              en: "That is more than was left of this payment, so the buyer may have some of it twice.",
+              fr: "C'est plus que ce qui restait de ce paiement. L'acheteur en a donc peut-être reçu une partie deux fois.",
+            }
+          : null,
+        cause._tag === "dispute" && cause.decided === null
+          ? {
+              en: "You can object at your payment provider.",
+              fr: "Vous pouvez contester chez votre prestataire de paiement.",
+            }
+          : null,
         {
-          en: "You can object at your payment provider.",
-          fr: "Vous pouvez contester chez votre prestataire de paiement.",
+          en: "What they bought isn't cancelled. Decide whether to cancel it, give back the rest, or leave it as it is.",
+          fr: "L'achat n'est pas annulé. Décidez de l'annuler, de rembourser le reste ou de ne rien changer.",
         },
+        pauses
+          ? {
+              en: "The membership waits for that. Until then it goes on, and nothing is charged.",
+              fr: "L'abonnement attend votre décision. D'ici là, il continue et rien n'est débité.",
+            }
+          : null,
       ),
+    which_refund: ({ amount, provider, marked, owed }) => {
+      const { en, fr } = sum(amount);
+      const at = ({ since }: { since: number }, language: TextLanguage) =>
+        momentText(since, language, timeZone);
+      return together(
+        {
+          en: `Somebody gave ${en} back at ${provider}, and two refunds of this payment have that amount.`,
+          fr: `Quelqu'un a remboursé ${fr} chez ${provider}, et deux remboursements de ce paiement ont ce montant.`,
+        },
+        {
+          en: `One is from ${at(marked, "en")}, and it was marked as given back before.`,
+          fr: `L'un date du ${at(marked, "fr")}, et il était déjà marqué comme fait.`,
+        },
+        causeWords(marked.cause),
+        {
+          en: `The other one is from ${at(owed, "en")}.`,
+          fr: `L'autre date du ${at(owed, "fr")}.`,
+        },
+        causeWords(owed.cause),
+        {
+          en: `Which one was it at ${provider}? If it was the marked one, the buyer still has to get the other one.`,
+          fr: `Lequel des deux a été fait chez ${provider} ? Si c'est celui qui était marqué, l'acheteur doit encore recevoir l'autre.`,
+        },
+      );
+    },
+    won_back: ({ amount }) => {
+      const { en, fr } = sum(amount);
+      return {
+        en: `The bank decided for you, and you have ${en} again. What they bought was cancelled in the meantime. Decide whether to give this money back or keep it.`,
+        fr: `La banque vous a donné raison, et vous avez de nouveau ${fr}. L'achat a été annulé entre-temps. Décidez de rembourser cette somme ou de la garder.`,
+      };
+    },
     unknown_money: ({ amount, provider, email, reference }) => {
       const { en, fr } = sum(amount);
       return {
@@ -273,6 +358,27 @@ export const alertWords = (alert: Alert, timeZone: string): Words =>
         inBrackets(said),
       );
     },
+    refund_short: ({ amount, gave, asked, provider }) => {
+      const [missing, sent, wanted] = [sum(amount), sum(gave), sum(asked)];
+      return {
+        en: `${provider} gave ${sent.en} back, and Pakshi asked for ${wanted.en}. Look there whether the other ${missing.en} went back too. Then say at the payment that it's done, or try again.`,
+        fr: `${provider} a remboursé ${sent.fr}, et Pakshi avait demandé ${wanted.fr}. Vérifiez là-bas si les ${missing.fr} restants sont remboursés. Indiquez-le ensuite sur la page du paiement, ou réessayez.`,
+      };
+    },
+    refund_over: ({ gave, asked, provider }) => {
+      const [sent, wanted] = [sum(gave), sum(asked)];
+      return {
+        en: `${provider} gave ${sent.en} back, and only ${wanted.en} was still due. Compare the refunds of this payment at ${provider}.`,
+        fr: `${provider} a remboursé ${sent.fr}, alors qu'il ne restait que ${wanted.fr} à rembourser. Comparez les remboursements de ce paiement chez ${provider}.`,
+      };
+    },
+    refund_slow: ({ amount, provider, since }) => {
+      const { en, fr } = sum(amount);
+      return {
+        en: `${en} has been on its way back since ${dateText(since, "en", timeZone)}. ${provider} may be waiting for money in your account there, so look at your balance.`,
+        fr: `Le remboursement de ${fr} est en route depuis le ${dateText(since, "fr", timeZone)}. ${provider} attend peut-être de l'argent sur votre compte. Vérifiez votre solde là-bas.`,
+      };
+    },
     refund_by_hand: ({ amount, provider, account }) => {
       const { en, fr } = sum(amount);
       const known = account && readableAccount(account);
@@ -297,6 +403,13 @@ export const alertWords = (alert: Alert, timeZone: string): Words =>
       en: `Pakshi can't find out whether this was paid. It keeps looking. (${said})`,
       fr: `Pakshi n'arrive pas à savoir si ceci est payé. Il continue de vérifier. (${said})`,
     }),
+    wrong_amount: ({ provider, has, asked }) => {
+      const [there, wanted] = [sum(has), sum(asked)];
+      return {
+        en: `${provider} has ${there.en} for this, and Pakshi asked for ${wanted.en}, so nothing was delivered. Give the ${there.en} back at ${provider}.`,
+        fr: `${provider} a reçu ${there.fr} pour ceci, et Pakshi avait demandé ${wanted.fr}. Rien n'a donc été livré. Remboursez ${there.fr} chez ${provider}.`,
+      };
+    },
     other_account: ({ account, current }) => {
       const [before, now] = [readableAccount(account), readableAccount(current)];
       return together(
@@ -336,3 +449,4 @@ export const alertWords = (alert: Alert, timeZone: string): Words =>
       fr: `Une sauvegarde a été remise en place, et ${provider} ne peut pas dire ce qui a été payé depuis le ${dateText(since, "fr", timeZone)}. Comparez sa liste avec celle d'ici.`,
     }),
   });
+};

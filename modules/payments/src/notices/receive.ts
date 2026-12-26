@@ -8,7 +8,7 @@ import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
-import { isOurs } from "../books/names.ts";
+import { names } from "../books/names.ts";
 import type { Attempt, Refund } from "../books/rows.ts";
 import { actAt, compareJob } from "../jobs.ts";
 import { NoticeForged, type Notice } from "../provider/index.ts";
@@ -75,7 +75,7 @@ const lookBecause = Effect.fnUntraced(function* (provider: string, notice: Notic
   const [refund] = yield* refunds.find(sql`name = ${notice.id}`);
   if (refund) return yield* save(yield* lookAtRefund(refund));
   // The database is older than this.
-  if (yield* isOurs(notice.id))
+  if ((yield* names).isOurs(notice.id))
     yield* save(together(yield* (yield* Jobs).save(compareJob, {}, { key: "soon" })));
 });
 
@@ -104,8 +104,10 @@ const lookAtMoney = Effect.fnUntraced(function* (attempt: Attempt) {
 const lookAtRefund = Effect.fnUntraced(function* (refund: Refund) {
   const { refunds } = yield* Books;
   return together(
-    // A bank can send money back after the provider has called the refund done.
+    // A bank can send money back after the provider has called the refund done. One that something
+    // from outside stands for is over.
     refund.state === "done" &&
+      refund.countsAt !== null &&
       refunds.update(refund.id, { lookAt: yield* Clock.currentTimeMillis }),
     yield* actAt("refund", refund.id),
   );

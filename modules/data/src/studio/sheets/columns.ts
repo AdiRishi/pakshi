@@ -1,5 +1,5 @@
 import { labelOf, type FieldDefinition, type Fields } from "@repo/definition";
-import { decimalsOf } from "@repo/definition/values";
+import { wireMoney } from "@repo/definition/wire";
 import { asText, filesIn, keyOf, storedOr, type Stored } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call } from "@repo/module/runtime";
@@ -42,13 +42,16 @@ function columnFor(name: string, field: FieldDefinition, words: Words): readonly
   if (field.kind === "privateLink" || field.kind === "blocks") return [];
   const heading = labelOf(name, field);
   const valueIn = (stored: Stored) => stored[keyOf(name, field)] ?? storedOr(name, field, stored);
-  const numberIn = (stored: Stored, unit = 1) =>
-    valueIn(stored) === null ? "" : Number(valueIn(stored)) / unit;
-  if (field.kind === "number") return [{ heading, cell: (stored) => numberIn(stored) }];
+  const ifNumber = (write: (value: number) => Cell) => (stored: Stored) =>
+    valueIn(stored) === null ? "" : write(Number(valueIn(stored)));
+  if (field.kind === "number") return [{ heading, cell: ifNumber((value) => value) }];
   if (field.kind === "money") {
-    const unit = 10 ** decimalsOf(field.currency);
+    const { currency } = field;
     return [
-      { heading: `${heading} (${field.currency})`, cell: (stored) => numberIn(stored, unit) },
+      {
+        heading: `${heading} (${currency})`,
+        cell: ifNumber((minor) => wireMoney(minor, currency)),
+      },
     ];
   }
   return [{ heading, cell: (stored) => asText(field, valueIn(stored), words) }];

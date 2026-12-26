@@ -3,6 +3,8 @@ export class Life {
   /** Stops after this many writes and questions to the bank. */
   stopsAfter = Infinity;
   steps = 0;
+  /** The statements that this Worker has asked of the database. Cloudflare allows only so many. */
+  questions = 0;
   isOver = false;
 
   /** Throws once this Worker was stopped. */
@@ -35,6 +37,7 @@ export function fragile(db: D1Database, life: Life): D1Database {
           return target[name as keyof D1PreparedStatement];
         return async () => {
           life.check();
+          life.questions += 1;
           const result = await target.all();
           if (writes.test(text)) life.step();
           return result;
@@ -52,6 +55,7 @@ export function fragile(db: D1Database, life: Life): D1Database {
         return target[name as keyof D1Database];
       return async (statements: D1PreparedStatement[]) => {
         life.check();
+        life.questions += statements.length;
         const result = await target.batch(
           statements.map((statement) => originals.get(statement) ?? statement),
         );

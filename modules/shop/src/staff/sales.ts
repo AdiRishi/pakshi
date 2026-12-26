@@ -1,5 +1,5 @@
 import { toCsv, type Cell } from "@repo/data";
-import { addressLines, decimalsOf, describeThing } from "@repo/definition/values";
+import { addressLines, describeThing } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { Call, Database, staffRefusal } from "@repo/module/runtime";
 import { sumRefunded } from "@repo/payments";
@@ -142,7 +142,7 @@ export const exportOrders = Effect.fn("shop.exportOrders")(function* (
     timeZone: release.definition.timeZone,
   });
   const rows = (yield* paidIn(time)).map(({ order, lines, refunded }): readonly Cell[] => {
-    const amount = (minor: number) => minor / 10 ** decimalsOf(order.currency);
+    const amount = (minor: number) => wireMoney(minor, order.currency);
     const { name, address } = order;
     return [
       order.number ?? "",

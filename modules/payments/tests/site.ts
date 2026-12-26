@@ -120,10 +120,11 @@ const find: FindProvider = (_site, title) => ({
   refunds: true,
 });
 
+type BankChange = Partial<PaymentProvider>;
 interface Options {
   readonly definition?: SiteDefinition;
   /** Where the bank differs from the pretend one, such as a charge that takes days. */
-  readonly bankIs?: Partial<PaymentProvider>;
+  readonly bankIs?: BankChange | ((real: PaymentProvider) => BankChange);
 }
 
 /** A site with real records, access and pages, a pretend bank, and a clock that the test moves. */
@@ -202,7 +203,12 @@ export async function openSite({ definition: site = definition, bankIs }: Option
       return Providers.of({
         about: aboutWith(find),
         missing: () => Effect.succeed([]),
-        get: (name) => Effect.sync(() => ({ ...provider(name === "by_link"), ...bankIs, account })),
+        get: (name) =>
+          Effect.sync(() => {
+            const real = provider(name === "by_link");
+            const change = bankIs instanceof Function ? bankIs(real) : bankIs;
+            return { ...real, ...change, account };
+          }),
       });
     }),
   );

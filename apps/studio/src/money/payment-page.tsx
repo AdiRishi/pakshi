@@ -65,7 +65,7 @@ function OnePayment({ payment }: { payment: Payment }) {
       back={{ to: { to: "/payments" }, label: t("menu.payments") }}
       note={`${money(payment.amount)}, ${name}, ${formatMoment(payment.at, clock)}`}
     >
-      <OwnAlerts alerts={payment.alerts} />
+      <OwnAlerts alerts={payment.alerts} payment={payment} />
       {payment.isTest && (
         <div className="mb-6">
           <Notice>{t("payments.testHelp")}</Notice>
@@ -225,6 +225,7 @@ const refundTones: Record<Payment["refunds"][number]["state"], Tone> = {
   done: "good",
   failed: "bad",
   by_hand: "attention",
+  won: "good",
 };
 
 function Refunds({ refunds }: Pick<Payment, "refunds">) {

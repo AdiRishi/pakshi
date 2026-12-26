@@ -43,6 +43,8 @@ export const Refund = Schema.Struct({
   minor: Schema.Int,
   currency: Schema.String,
   why: Schema.Literals(["refund", "dispute"]),
+  /** Pakshi asked for it, and wrote its own name on it. */
+  ours: Schema.Boolean,
   at: Schema.Int,
   fails: Schema.Boolean,
   /** How a dispute ended. */
@@ -165,7 +167,11 @@ export function pretendBank(store: Store) {
     findCheckout,
     findCharge,
     findRefund: (id: string) =>
-      Effect.map(store.get("refund", id), (found) => found && refunds.read(found)),
+      Effect.map(store.get("refund", id), (found) => {
+        const refund = found && refunds.read(found);
+        // Like Stripe and Razorpay, it can't look for one from the dashboard by our names.
+        return refund && refund.ours ? refund : null;
+      }),
     openCheckout: (checkout: Checkout) =>
       store.add("checkout", checkout.id, checkouts.write(checkout)),
     closeCheckout: (id: string) =>
@@ -188,7 +194,7 @@ export function pretendBank(store: Store) {
     }),
     /** The buyer asks their bank for the money, or staff give it back in the bank's dashboard. */
     takeBack: (payment: string, why: Refund["why"], minor: number, currency: string) =>
-      refund({ id: crypto.randomUUID(), payment, minor, currency, why, fails: false }),
+      refund({ id: crypto.randomUUID(), payment, minor, currency, why, ours: false, fails: false }),
     /** The buyer's bank sends a refund back that had arrived there. */
     returnRefund: (id: string) => changeRefund(id, { fails: true }),
     /** The bank says who gets the money of a dispute. */
