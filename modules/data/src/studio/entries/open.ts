@@ -7,6 +7,7 @@ import * as Schema from "effect/Schema";
 import { fittingColumn } from "../../actions/actions.ts";
 import { withoutHidden } from "../../conditions/hidden.ts";
 import type { StaffInput } from "../../contract/staff.ts";
+import { readTree } from "../../publishing/below.ts";
 import { emptyDraft, findEntry, type Draft, type EntryName } from "../../publishing/draft.ts";
 import { listAddresses } from "../../publishing/free-address.ts";
 import { readState } from "../../publishing/state.ts";
@@ -15,7 +16,7 @@ import { findVersion } from "../../publishing/versions.ts";
 import { seoFrom } from "../../reading/pages.ts";
 import { Collections } from "../../schema/collections.ts";
 import { fieldsOf, type Collection } from "../../schema/layout.ts";
-import { referencesIn } from "../../titles/references.ts";
+import { namedBy } from "../../titles/references.ts";
 import { titlesAndNames } from "../../titles/title.ts";
 import { findForContent } from "../find.ts";
 
@@ -35,6 +36,7 @@ export const openEntry = Effect.fn("content.open")(function* ({ collection: name
     state,
     ...(yield* describeDraft(collection, draft)),
     addresses: yield* listAddresses(collection, id),
+    tree: yield* readTree(collection, id),
     actions: yield* fittingActions(collection, id),
   };
 });
@@ -74,7 +76,7 @@ const describeDraft = Effect.fnUntraced(function* (collection: Collection, draft
     return image && file ? describeImage(file, image[1]) : null;
   };
 
-  const references = inEach.flatMap(({ stored }) => referencesIn(fields, stored));
+  const references = inEach.flatMap(({ stored }) => namedBy(fields, stored));
   return {
     languages: inEach.map(({ language, stored, written }) => {
       const shown = decode(fields, withoutHidden(collection, stored, language), {

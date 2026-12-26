@@ -68,6 +68,7 @@ export function readPlain(
     case "reference":
     case "account":
     case "privateLink":
+    case "link":
       return typeof value === "string" ? value : undefined;
     default:
       return undefined;

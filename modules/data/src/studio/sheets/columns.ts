@@ -17,7 +17,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 
 import { Collections } from "../../schema/collections.ts";
-import { referencesIn } from "../../titles/references.ts";
+import { namedBy } from "../../titles/references.ts";
 import { titlesAndNames } from "../../titles/title.ts";
 
 type Words = Parameters<typeof asText>[2];
@@ -31,7 +31,7 @@ export interface SheetColumn {
 /** What to write for the entries and files that these values name. */
 export const wordsIn = Effect.fnUntraced(function* (fields: Fields, all: readonly Stored[]) {
   const { timeZone, languages } = (yield* Call).release.definition;
-  const references = all.flatMap((stored) => referencesIn(fields, stored));
+  const references = all.flatMap((stored) => namedBy(fields, stored));
   const titles = yield* titlesAndNames(
     yield* (yield* Collections).forStaff,
     references,

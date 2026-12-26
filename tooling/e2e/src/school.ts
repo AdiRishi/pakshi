@@ -21,6 +21,14 @@ export const openArticle = query({
   run: async ({ input }) => (await site.data.articles.get(input, { language })) ?? notFound(),
 });
 
+export const openGuide = query({
+  input: { slug: field.text() },
+  run: async ({ input }) => {
+    const guide = await site.data.guides.get(input, { language, include: { parent: true } });
+    return guide ?? notFound();
+  },
+});
+
 /** What a family sends from a page that this small school doesn't have yet. */
 export const askForVisit = action({
   input: {
