@@ -2,19 +2,20 @@ import { write } from "@repo/definition/texts";
 import { decimalsOf, readDecimal } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { Call, staffReader, staffRefusal } from "@repo/module/runtime";
+import { Call, isOneOf, staffReader, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { recordFor, type Refund } from "../books/rows.ts";
-import type { money } from "../contract/staff.ts";
+import type { money, PaymentsAsked } from "../contract/staff.ts";
 import { providerTitle } from "../providers.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { totalOf } from "../rules/money.ts";
 import { sayCause } from "../sentences.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { alertsAbout } from "./alerts.ts";
-import { accountOfBuyer, contains, isBill, pageSize, paymentLines, storyOf } from "./lines.ts";
+import { accountOfBuyer, contains, isBill, paymentLines, storyOf } from "./lines.ts";
+import { chooseIn, inOrderOf, pageOfIds, paymentsTable } from "./lists.ts";
 
 export const missing = () => staffRefusal("not_found", forStaff.said("gone"));
 
@@ -29,9 +30,9 @@ const costs = Effect.fnUntraced(function* (typed: string) {
   });
 });
 
-const matching = Effect.fnUntraced(function* (search: string) {
+const matching = Effect.fnUntraced(function* (search: string | null) {
   const { sql } = yield* Books;
-  const typed = search.trim();
+  const typed = (search ?? "").trim();
   if (typed === "") return sql`1`;
   return sql.or([
     sql`id = ${typed}`,
@@ -40,11 +41,9 @@ const matching = Effect.fnUntraced(function* (search: string) {
   ]);
 });
 
-export const searchPayments = Effect.fnUntraced(function* (
-  { search, show, cursor }: InputOf<typeof money, "payments">,
-  most = pageSize,
-) {
-  const { sql, payments } = yield* Books;
+/** All of them, for whoever chooses many. */
+export const choosePayments = Effect.fnUntraced(function* (asked: typeof PaymentsAsked.Type) {
+  const { sql } = yield* Books;
   // Each of them but the first has an index of its own, so these are the words of that index.
   const shown = {
     all: sql`1`,
@@ -52,12 +51,19 @@ export const searchPayments = Effect.fnUntraced(function* (
     failed: sql`failed_at IS NOT NULL`,
     refunded: sql`refunded > 0`,
   };
-  const { items, nextCursor } = yield* payments.page(
-    sql`${shown[show]} AND ${yield* matching(search)}`,
-    most,
-    cursor,
-  );
-  return { items: yield* paymentLines(items), nextCursor };
+  const wanted = sql`${shown[asked.show]} AND ${yield* matching(asked.search)}`;
+  return yield* chooseIn(paymentsTable, wanted, asked);
+});
+
+export const searchPayments = Effect.fnUntraced(function* (
+  asked: InputOf<typeof money, "payments">,
+) {
+  const { sql, payments } = yield* Books;
+  const { search, show, where = {} } = asked;
+  const chosen = yield* choosePayments(asked);
+  const { ids, nextCursor, total, seen } = yield* pageOfIds(chosen, [show, search, where], asked);
+  const rows = inOrderOf(ids, yield* payments.find(isOneOf(sql, "id", ids)));
+  return { items: yield* paymentLines(rows), nextCursor, total, seen };
 });
 
 const isWon = ({ cause }: Refund) => cause._tag === "dispute" && cause.decided === "won";

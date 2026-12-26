@@ -1,66 +1,115 @@
-import { DataTable, Page, useCursorPages, useFormat, type ListView } from "@repo/ui";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { DataTable, Page, useFormat, type Column } from "@repo/ui";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { Download } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
+import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
-import { toAddress, toView, withKnownColumns } from "../lists/address.ts";
-import { useWhileHere } from "../lists/use-while-here.ts";
-import { keepWay } from "../lists/way.ts";
+import { usePeriods } from "../lists/filters.ts";
+import { LostFilters } from "../lists/lost-filters.tsx";
+import { useSite } from "../shell/site.ts";
 import { AllAlerts } from "./alerts.tsx";
 import { ChoosePeriod } from "./bookkeeper.tsx";
 import { useAskForMoney } from "./by-hand/ask.tsx";
-import { paymentLists, paymentsQuery, type PaymentLine } from "./data.ts";
+import { words as byHand } from "./by-hand/words.ts";
+import type { PaymentLine } from "./data.ts";
 import { CannotPay } from "./getting-paid.tsx";
+import { useManyBills } from "./many.ts";
 import { PaymentMark } from "./marks.tsx";
 import { useBuyerName, useMoney } from "./names.ts";
 import { MoneyTabs } from "./tabs.tsx";
+import { useMoneyList } from "./use-list.ts";
 import { words } from "./words.ts";
+
+/** Those that people look for. A bill that nobody began to pay is in a list of its own. */
+const standings = ["paid", "open", "processing", "refunded", "failed", "cancelled"] as const;
+const ways = ["online", "cash", "transfer", "other"] as const;
+
+function usePayments(columns: readonly Column<PaymentLine>[]) {
+  const text = useWords(words);
+  const { ways: named } = useWords(byHand);
+  const { past } = usePeriods();
+  const navigate = useNavigate();
+  const search = getRouteApi("/studio/payments/").useSearch();
+  const list = <const Show extends string>(show: Show & keyof typeof text.lists) => ({
+    id: show,
+    show,
+    name: text.lists[show],
+    view: {},
+  });
+  const money = useMoneyList({
+    operation: "money.payments",
+    lists: [
+      list("all"),
+      { ...list("bills"), empty: { title: text.listDone.bills } },
+      { ...list("failed"), empty: { title: text.listDone.failed } },
+      list("refunded"),
+    ],
+    filters: [
+      { name: "at", label: text.when, kind: "days", presets: past },
+      {
+        name: "standing",
+        label: text.state,
+        kind: "choice",
+        choices: standings.map((value) => ({ value, label: text.standing[value] })),
+      },
+      {
+        name: "way",
+        label: text.way,
+        kind: "choice",
+        choices: ways.map((value) => ({
+          value,
+          label: value === "online" ? text.online : named[value],
+        })),
+      },
+    ],
+    fields: {
+      at: { kind: "datetime" },
+      standing: { kind: "select", options: standings },
+      way: { kind: "select", options: ways },
+    },
+    columns,
+    read: (input, options) => api.call("money.payments", input, options),
+    search,
+    onAddress: (address) => navigate({ to: "/payments", search: address, replace: true }),
+  });
+  return { ...money, search };
+}
 
 export function PaymentsPage() {
   const text = useWords(words);
   const { moment } = useFormat();
   const money = useMoney();
   const nameOf = useBuyerName();
-  const navigate = useNavigate();
-  const whileHere = useWhileHere();
   const [isChoosing, setIsChoosing] = useState(false);
   const asking = useAskForMoney();
-  const columns = [
-    { name: "title", label: text.what, isText: true, cell: ({ title }: PaymentLine) => title },
+  const canSort = useSite().currencies.length === 1;
+  const columns: readonly Column<PaymentLine>[] = [
+    { name: "title", label: text.what, isText: true, cell: ({ title }) => title },
     {
       name: "standing",
       label: text.state,
       onPhone: "below",
-      cell: (payment: PaymentLine) => <PaymentMark payment={payment} />,
+      cell: (payment) => <PaymentMark payment={payment} />,
     },
     {
       name: "amount",
       label: text.amount,
       isNumber: true,
+      isSortable: canSort,
       onPhone: "beside",
-      cell: ({ amount }: PaymentLine) => money(amount),
+      cell: ({ amount }) => money(amount),
     },
     {
       name: "at",
       label: text.when,
+      isSortable: true,
       onPhone: "below",
-      cell: ({ at }: PaymentLine) => moment(at),
+      cell: ({ at }) => moment(at),
     },
-  ] as const;
-  const address = withKnownColumns(getRouteApi("/studio/payments/").useSearch(), columns);
-  const show = paymentLists.find((one) => one === address.list) ?? "all";
-  const view = toView({ ...address, list: show }, "all");
-  const { cursor, pages } = useCursorPages(view);
-  const query = useQuery({
-    ...paymentsQuery({ search: view.search.trim(), show, cursor }),
-    placeholderData: keepPreviousData,
-  });
-  const rows = query.data?.items;
-  useEffect(() => {
-    if (rows) keepWay("payments", { address, ids: rows.map(({ id }) => id) });
-  }, [address, rows]);
+  ];
+  const { table, known, search, show, now } = usePayments(columns);
+  const bills = useManyBills(now);
   return (
     <Page
       title={text.title}
@@ -78,33 +127,18 @@ export function PaymentsPage() {
         <CannotPay />
         <AllAlerts />
       </div>
+      <LostFilters asked={search} known={known} />
       <DataTable
         label={text.title}
-        rows={rows}
         title={{
           name: "buyer",
           label: text.who,
           textOf: ({ buyer }) => nameOf(buyer),
           linkTo: ({ id }) => <Link to="/payments/$id" params={{ id }} />,
         }}
-        columns={columns}
         search={text.search}
-        view={view}
-        onView={(next: ListView) =>
-          whileHere(() => navigate({ to: "/payments", search: toAddress(next), replace: true }))
-        }
-        views={paymentLists.map((id) => ({
-          id,
-          name: text.lists[id],
-          view: {},
-          ...((id === "bills" || id === "failed") && { empty: { title: text.listDone[id] } }),
-        }))}
-        pages={pages(query.data?.nextCursor)}
-        isLoading={query.isPlaceholderData}
-        error={query.error}
-        onRetry={async () => {
-          await query.refetch();
-        }}
+        {...table}
+        {...(show === "bills" && bills)}
         empty={{ title: text.none, text: text.noneWhy }}
       />
       {isChoosing && <ChoosePeriod onClose={() => setIsChoosing(false)} />}

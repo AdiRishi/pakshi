@@ -51,7 +51,7 @@ function useBack() {
   const { title } = useWords(words);
   return {
     label: title,
-    link: <Link to="/payments" search={wayOf("payments")?.address ?? {}} />,
+    link: <Link to="/payments" search={wayOf("money.payments")?.address ?? {}} />,
   };
 }
 

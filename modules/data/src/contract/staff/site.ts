@@ -103,6 +103,8 @@ export const siteCalls = [
       ),
       /** The site takes money, and this person sees amounts. */
       payments: Schema.Boolean,
+      /** Those that its payments can have, for whoever sees them. */
+      currencies: Schema.Array(Schema.String),
       /** Its payments have a tax, so each gets an invoice. */
       invoices: Schema.Boolean,
       /** What the site takes on every payment, if this person sees amounts. */

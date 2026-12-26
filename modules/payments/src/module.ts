@@ -8,6 +8,7 @@ import type { Email } from "@repo/email";
 import { invoices } from "@repo/invoices/contract";
 import {
   answerTo,
+  choosing,
   Database,
   defineModule,
   doing,
@@ -28,7 +29,7 @@ import { closeBooks, moveBooks, readdressBooks, showBooks, whatTheyPaid } from "
 import { Books } from "./books/books.ts";
 import { migrations } from "./books/tables.ts";
 import { payments } from "./contract/index.ts";
-import { money } from "./contract/staff.ts";
+import { MembershipsAsked, money, PaymentsAsked } from "./contract/staff.ts";
 import {
   compareJob,
   documentJob,
@@ -76,8 +77,13 @@ import {
 } from "./staff/by-hand.ts";
 import { exportPayments } from "./staff/export.ts";
 import { findPayments } from "./staff/finds.ts";
-import { searchMemberships, showMembership, stopMembership } from "./staff/memberships.ts";
-import { searchPayments, showPayment } from "./staff/payments.ts";
+import {
+  chooseMemberships,
+  searchMemberships,
+  showMembership,
+  stopMembership,
+} from "./staff/memberships.ts";
+import { choosePayments, searchPayments, showPayment } from "./staff/payments.ts";
 import { listProviders } from "./staff/providers.ts";
 import {
   prepareRefund,
@@ -153,6 +159,10 @@ const untilAnswered = <Output, Failure, Services>(
 /** What staff do with money. It belongs to this module, and has a contract of its own for Studio. */
 const forStudio = defineModule(money, {
   migrations: [],
+  chooses: {
+    "money.payments": choosing(PaymentsAsked, choosePayments),
+    "money.memberships": choosing(MembershipsAsked, chooseMemberships),
+  },
   handlers: {
     payments: searchPayments,
     payment: showPayment,
@@ -253,5 +263,6 @@ export const paymentsModule = (find: FindProvider): Module<PaymentsServices> => 
           }))
         : [],
   });
-  return { ...own, operations: [...own.operations, ...forStudio.operations] };
+  const { operations, chooses } = forStudio;
+  return { ...own, operations: [...own.operations, ...operations], ...(chooses && { chooses }) };
 };
