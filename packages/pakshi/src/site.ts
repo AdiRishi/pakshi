@@ -13,6 +13,7 @@ import type {
 } from "@repo/module/site";
 
 import type { BatchClient, DataClient } from "./data/client-types.ts";
+import type { ModuleClient } from "./definition/added-module.ts";
 import type { FieldsBeside } from "./definition/mistakes.ts";
 import type { NeedsOf, PermissionOf } from "./definition/permissions.ts";
 import type { Extension, Language, Several, SiteDefinition } from "./definition/site-definition.ts";
@@ -44,6 +45,8 @@ interface Parts<S extends SiteDefinition, A extends Actor> {
   readonly payments: S["payments"] extends object ? Payments<S, A> : TurnedOff<Say<"payments">>;
   readonly search: S["search"] extends object ? Search<S> : TurnedOff<Say<"search">>;
   readonly menus: S["menus"] extends object ? Menus<S> : TurnedOff<Say<"menus">>;
+  /** The modules by other authors, under the names in `modules`. */
+  readonly modules: { readonly [K in keyof S["modules"]]: ModuleClient<S["modules"][K], A> };
 }
 
 /** `site.system`: the business itself. */

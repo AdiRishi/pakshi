@@ -1,4 +1,4 @@
-import { workerCompatibility } from "@repo/definition/hosting";
+import { addedModulesFile, noAddedModules, workerCompatibility } from "@repo/definition/hosting";
 import {
   Miniflare,
   Response as WorkerResponse,
@@ -12,6 +12,8 @@ import { connectToRuntime, studioOf, type RuntimeClient } from "./runtime-client
 interface Options {
   /** The Runtime Worker, built into one file. */
   readonly worker: string;
+  /** The file with the modules that the site added. Without it, there are none. */
+  readonly added?: string;
   /** The folder with Studio's files. Without it, nobody can open Studio. */
   readonly studioFiles?: string;
   /** Keeps the data in this folder. Without it, everything is gone at the end. */
@@ -50,9 +52,10 @@ async function toWorker(response: Response) {
 }
 
 const text = (value: string) => ({ type: "text" as const, value });
+const script = (contents: string) => ({ type: "esm" as const, contents });
 const oneFile = (contents: string) => ({
   mainModule: "worker.js",
-  modules: { "worker.js": { type: "esm" as const, contents } },
+  modules: { "worker.js": script(contents) },
 });
 
 /** What a Runtime on this computer has as text, here and in the tests of a site. */
@@ -65,7 +68,7 @@ export const nothingLeaves = () =>
 
 /** Runs Pakshi's Runtime on this computer. It simulates payments and emails, and nothing leaves. */
 export async function startLocalRuntime(options: Options): Promise<LocalRuntime> {
-  const { worker, studioFiles, storage, site, address, sharedAs } = options;
+  const { worker, added = noAddedModules, studioFiles, storage, site, address, sharedAs } = options;
   // Miniflare could choose one itself, but emails to staff have links to Studio in them.
   const port = await freePort(options.port);
   const url = `http://127.0.0.1:${port}/`;
@@ -76,7 +79,10 @@ export async function startLocalRuntime(options: Options): Promise<LocalRuntime>
   const runtime: MiniflareWorkerConfig = {
     name,
     ...workerCompatibility,
-    manifest: oneFile(worker),
+    manifest: {
+      mainModule: "worker.js",
+      modules: { "worker.js": script(worker), [addedModulesFile]: script(added) },
+    },
     exports: { SiteObject: { type: "durable-object", storage: "sqlite" } },
     env: {
       OBJECT: { type: "durable-object", worker: name, exportName: "SiteObject" },

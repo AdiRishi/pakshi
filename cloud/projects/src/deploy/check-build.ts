@@ -2,11 +2,11 @@ import { refuseFormat } from "@repo/definition";
 import { type BuildManifest, setCommands } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
-import type { StoredRuntime } from "../builds/runtimes.ts";
+import type { ProjectRuntime } from "../builds/runtimes.ts";
 import { Refused } from "../outcome.ts";
 import type { SiteLabel } from "./labels.ts";
 
-type Formats = StoredRuntime["accepts"];
+type Formats = ProjectRuntime["accepts"];
 
 /**
  * Why a live release can't get another Runtime, or `null`. It runs with that one until visitors get
@@ -23,7 +23,7 @@ export function refuseUpgrade(format: number, { oldest, newest }: Formats) {
 /** Refuses a build that can't run with this Runtime or without a secret, before anything changes. */
 export const checkBuild = Effect.fn("checkBuild")(function* (
   { definition }: BuildManifest,
-  { accepts }: StoredRuntime,
+  { accepts }: Pick<ProjectRuntime, "accepts">,
   live: SiteLabel | null,
   missingSecrets: readonly string[],
 ) {

@@ -1,5 +1,6 @@
 import {
   activityModule,
+  adopt,
   allBackupRules,
   attentionModule,
   findModule,
@@ -9,12 +10,14 @@ import {
   siteModule,
   whenLiveOf,
 } from "@repo/kernel";
+import type { Module, ServicesOf } from "@repo/module/runtime";
 import { modulesWith } from "@repo/modules/runtime";
 import * as Layer from "effect/Layer";
 
+import added from "./added-modules.js";
 import { findProvider } from "./providers.ts";
 
-const parts = [
+const pakshis = [
   releasesModule,
   jobsModule,
   limitsModule,
@@ -22,6 +25,14 @@ const parts = [
   siteModule,
   ...modulesWith(findProvider),
 ];
+/** What this site added. `faultOfAdded` says why the Runtime can't work with it. */
+const { modules: fromSite, fault } = adopt(
+  added,
+  pakshis.map(({ id }) => id),
+);
+export const faultOfAdded = fault;
+type Services = ServicesOf<(typeof pakshis | typeof fromSite)[number]>;
+const parts: readonly Module<Services>[] = [...pakshis, ...fromSite];
 
 /** Every email that Pakshi sends for a site. */
 export const emails = parts.flatMap(({ emails = [] }) => emails);

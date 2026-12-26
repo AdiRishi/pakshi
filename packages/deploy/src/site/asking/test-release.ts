@@ -4,12 +4,13 @@ import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
-import { SiteCrashed } from "../errors.ts";
+import { DefinitionRefused, SiteCrashed } from "../errors.ts";
 import { askWorker, keepAsking, NotYet } from "./keep-asking.ts";
 
 /** The site passes this on to the Runtime, which answers with the props of the site's binding. */
 export const releasePath = "/pakshi/release";
 const Answer = Schema.fromJsonString(Schema.Struct({ release: Schema.Int }));
+const Refused = Schema.fromJsonString(Schema.Struct({ refused: Schema.String }));
 
 /** The number of the release that gave an answer. */
 export const readRelease = Effect.fnUntraced(function* ({
@@ -19,6 +20,12 @@ export const readRelease = Effect.fnUntraced(function* ({
   readonly status: number;
   readonly text: string;
 }) {
+  if (status === 422) {
+    const { refused } = yield* Schema.decodeEffect(Refused)(text).pipe(
+      Effect.mapError(() => new NotYet({ last: `HTTP ${status}` })),
+    );
+    return yield* new DefinitionRefused({ reason: refused });
+  }
   if (status !== 200) return yield* new NotYet({ last: `HTTP ${status}` });
   const { release } = yield* Schema.decodeEffect(Answer)(text).pipe(
     Effect.mapError(() => new NotYet({ last: "an answer that isn't Pakshi's" })),

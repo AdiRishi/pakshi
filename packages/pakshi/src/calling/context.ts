@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { CallMessage } from "@repo/definition/wire";
+import type { Seo, Value } from "@repo/module/site";
 
 import type { PostedForm } from "../page/typed.ts";
 import type { Scope } from "../scope.ts";
@@ -54,6 +55,8 @@ export interface Context {
   /** The cookies that only the Runtime reads: how far a sign-in is, and what goes on after it. */
   readonly signingIn: string | null;
   readonly waiting: string | null;
+  /** What the entries say about their pages that the queries of this request have read. */
+  readonly heads: Seo[];
   /** What the answer leaves in the browser. A text is a whole `Set-Cookie` header of the Runtime. */
   readonly newCookies: (NewCookie | string)[];
   /** Names one event or job, and stays the same when it runs again. `null` for a visitor. */
@@ -85,6 +88,7 @@ export const contextOf = (surroundings: Surroundings): Context => ({
   lastAccount: null,
   signingIn: null,
   waiting: null,
+  heads: [],
   newCookies: [],
   run: null,
   pressedBy: null,
@@ -94,18 +98,29 @@ const contexts = /* @__PURE__ */ new AsyncLocalStorage<Context>();
 
 export const runIn = <Result>(context: Context, work: () => Result) => contexts.run(context, work);
 
-const pageFunctions = /* @__PURE__ */ new AsyncLocalStorage<"query" | "action">();
+interface PageFunction {
+  readonly kind: "query" | "action";
+  /** What the entries that it read say about their pages. */
+  readonly heads: Seo[];
+}
+const pageFunctions = /* @__PURE__ */ new AsyncLocalStorage<PageFunction>();
 
 /**
  * Runs the author's part of a query or an action. An action that a query calls still only reads, because
  * a link of anybody can lead to a page that asks it.
  */
-export const runAs = <Result>(kind: "query" | "action", work: () => Result) =>
-  pageFunctions.run(isInQuery() ? "query" : kind, work);
-export const isInQuery = () => pageFunctions.getStore() === "query";
+export const runAs = <Result>(kind: PageFunction["kind"], work: () => Result, heads: Seo[] = []) =>
+  pageFunctions.run({ kind: isInQuery() ? "query" : kind, heads }, work);
+export const isInQuery = () => pageFunctions.getStore()?.kind === "query";
+/** Hands on what staff wrote about the page of an entry that has an address, for the query that reads it. */
+export function noteHeadOf(entry: Value) {
+  if (!(entry instanceof Object) || !("seo" in entry)) return;
+  // SAFETY: The Runtime gives this to what has an address, and no field may have its name.
+  pageFunctions.getStore()?.heads.push(entry["seo"] as Value & Seo);
+}
 /** Whether a visitor has pressed something here. Whoever only opens a page has perhaps followed a link. */
 export const isPressed = () =>
-  pageFunctions.getStore() === "action" || (!isInQuery() && !currentContext().isOpened);
+  pageFunctions.getStore()?.kind === "action" || (!isInQuery() && !currentContext().isOpened);
 
 /** The same work for this request, also if somebody only starts it once the request has moved on. */
 export const forThisRequest = <Args extends readonly unknown[], Result>(

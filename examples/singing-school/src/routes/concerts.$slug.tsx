@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ActionForm, seoHead } from "pakshi/react";
+import { ActionForm } from "pakshi/react";
 import { useState } from "react";
 
 import { buySeats } from "../actions";
@@ -8,7 +8,6 @@ import { openConcert } from "../pages";
 
 export const Route = createFileRoute("/concerts/$slug")({
   loader: ({ params }) => openConcert(params),
-  head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: Concert,
 });
 

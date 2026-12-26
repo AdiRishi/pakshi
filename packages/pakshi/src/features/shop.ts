@@ -13,7 +13,7 @@ import type {
 } from "@repo/module/site";
 
 import type { Answer } from "../calling/calls.ts";
-import { currentContext } from "../calling/context.ts";
+import { currentContext, noteHeadOf } from "../calling/context.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
 import type { Everything, Page, Paged } from "../data/reads.ts";
 import type { SiteDefinition, Language, Several } from "../definition/site-definition.ts";
@@ -203,11 +203,14 @@ export function shopClient(scope: Scope) {
       get: async (
         which: { readonly slug: string } | { readonly id: string },
         options: { readonly language?: string } = {},
-      ) =>
-        ask("shop.products.get", {
+      ) => {
+        const product = await ask("shop.products.get", {
           by: which,
           language: languageOf(scope, options.language),
-        }),
+        });
+        noteHeadOf(product);
+        return product;
+      },
       list: async (options: ProductQuery & PageOptions = {}) =>
         readProducts(options, listingOf(options)),
       all: (options: ProductQuery = {}) =>

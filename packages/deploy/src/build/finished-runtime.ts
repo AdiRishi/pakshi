@@ -10,7 +10,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 
 import { namesOf } from "../site/finding/names.ts";
-import { type RuntimeBuild, runtimeScript } from "./runtime-build.ts";
+import { type RuntimeBuild, runtimeModules, runtimeScript } from "./runtime-build.ts";
 
 interface Settings {
   readonly account: string;
@@ -143,7 +143,9 @@ export const writeFinishedRuntime = Effect.fn("writeFinishedRuntime")(function* 
   yield* write(`${output}/config.json`, jsonOf(account));
   yield* write(`${worker}/worker.config.json`, jsonOf(config));
   yield* write("wrangler/wrangler.jsonc", jsonOf(wranglerConfig(settings)));
-  for (const { name, content_base64: content } of runtimeScript([], runtime.module).modules)
+  const { version, code, added } = runtime;
+  const script = runtimeScript([], version, runtimeModules(version, code, added));
+  for (const { name, content_base64: content } of script.modules)
     yield* write(`${worker}/bundle/${name}`, Buffer.from(content, "base64"));
   yield* Effect.forEach(
     runtime.studio,

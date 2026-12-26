@@ -167,6 +167,13 @@ const checkVersion = Effect.fnUntraced(function* (
   { migrations }: { readonly migrations: typeof Migrations.Type },
   backup: Backup,
 ) {
+  const missing = Object.keys(backup.migrations).filter((module) => !(module in migrations));
+  // Only a module by another author has a hyphen in its ID.
+  const added = missing.filter((module) => module.includes("-"));
+  if (added.length)
+    return yield* new RestoreRefused({
+      reason: `The backup has the data of ${added.join(", ")}, and this site doesn't add that module. Add it to \`modules\` in src/site.ts, build the site again, and restore the backup then. You can take the module out afterwards.`,
+    });
   const isNewer = Object.entries(backup.migrations).some(
     ([module, number]) => number > (migrations[module] ?? 0),
   );

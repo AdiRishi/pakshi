@@ -1,7 +1,7 @@
 import { findMissingSecrets } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
-import { readRuntime } from "../builds/runtimes.ts";
+import { runtimeForBuild } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
 import { hasDomain } from "../claims.ts";
 import { Refused } from "../outcome.ts";
@@ -27,15 +27,11 @@ export const openDeployment = Effect.fn("openDeployment")(function* (
     return yield* new Refused({
       reason: `${want.domain} isn't connected to this project. Connect it first, or choose another main domain.`,
     });
-  const [manifest, runtime, secrets, secretsChange] = yield* Effect.all(
-    [
-      readBuild(project, want.build),
-      readRuntime(want.runtime),
-      listSecrets(project),
-      lastChange(project),
-    ],
+  const [manifest, secrets, secretsChange] = yield* Effect.all(
+    [readBuild(project, want.build), listSecrets(project), lastChange(project)],
     { concurrency: "unbounded" },
   );
+  const runtime = yield* runtimeForBuild(project, want.runtime, manifest);
   const { required, payments } = findMissingSecrets(manifest.definition, secrets);
   yield* checkBuild(manifest, runtime, found.site, required);
   // A project keeps its search, because an earlier build can come back.

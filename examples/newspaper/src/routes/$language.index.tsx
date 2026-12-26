@@ -1,5 +1,4 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { seoHead } from "pakshi/react";
 
 import { Register, StoryTeaser } from "../components/stories";
 import { words } from "../languages";
@@ -7,11 +6,9 @@ import { openFront } from "../pages";
 
 export const Route = createFileRoute("/$language/")({
   loader: ({ params }) => openFront(params),
-  head({ params: { language }, loaderData }) {
-    const { meta, links } = seoHead(loaderData?.seo);
-    const feed = { rel: "alternate", type: "application/rss+xml", href: `/${language}/rss.xml` };
-    return { meta, links: [...links, feed] };
-  },
+  head: ({ params: { language } }) => ({
+    links: [{ rel: "alternate", type: "application/rss+xml", href: `/${language}/rss.xml` }],
+  }),
   component: Front,
 });
 

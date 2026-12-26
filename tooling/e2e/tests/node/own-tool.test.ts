@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
 import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
@@ -13,9 +13,57 @@ import { copySite, siteEnv, workspace } from "./dev-server";
 const run = promisify(execFile);
 const output = ".cloudflare/output/v1";
 
+/** A module in the site's own folder. The Runtime refuses a release whose modules it doesn't have. */
+const moduleFiles = {
+  "src/visits/contract.ts": `
+import { contract, operation } from "@pakshi/module/contract";
+import * as Schema from "effect/Schema";
+
+export const visits = contract("clinic-visits", {
+  operations: {
+    count: operation({ says: "How many came.", input: {}, output: Schema.Int, reads: true }),
+  },
+});
+`,
+  "src/visits/runtime.ts": `
+import { defineModule } from "@pakshi/module/runtime";
+import * as Effect from "effect/Effect";
+
+import { visits } from "./contract";
+
+export default defineModule(visits, {
+  migrations: [],
+  handlers: { count: () => Effect.succeed(3) },
+});
+`,
+  "src/site.ts": `
+import { siteModule } from "@pakshi/module";
+import { defineSite, field, single } from "pakshi";
+
+import type { visits } from "./visits/contract";
+
+export const site = defineSite({
+  name: "My site",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  modules: { visits: siteModule<typeof visits>({ id: "clinic-visits", package: "#visits" }) },
+  data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+  },
+});
+`,
+};
+
 /** The starter, built for an owner who deploys it with a tool of their own, and its Runtime. */
 async function openBuiltSite() {
-  const site = await copySite("examples/starter", "examples/starter");
+  const site = await copySite("examples/starter", "tooling/e2e");
+  for (const [path, code] of Object.entries(moduleFiles)) {
+    await mkdir(dirname(join(site, path)), { recursive: true });
+    await writeFile(join(site, path), code);
+  }
+  const manifest = JSON.parse(await readFile(join(site, "package.json"), "utf8"));
+  const imports = { "#visits/runtime": "./src/visits/runtime.ts" };
+  await writeFile(join(site, "package.json"), JSON.stringify({ ...manifest, imports }));
   const node = async (cwd: string, ...args: readonly string[]) => {
     const { stdout, stderr } = await run(process.execPath, args, {
       cwd,

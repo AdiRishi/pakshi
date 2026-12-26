@@ -89,8 +89,8 @@ export const openHome = query(async () => {
     showCourses(),
     listClasses(),
   ]);
-  const { headline, welcome, about, seo } = home;
-  return { headline, welcome, about, seo, courses, classes: classes.slice(0, 3) };
+  const { headline, welcome, about } = home;
+  return { headline, welcome, about, courses, classes: classes.slice(0, 3) };
 });
 
 export const openCourses = query(showCourses);

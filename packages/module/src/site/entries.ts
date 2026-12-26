@@ -25,7 +25,7 @@ type Published<Language> = {
 export type OnPage = {
   /** The full address of its page, from `path`. */
   readonly url: string;
-  /** What search engines and social media show. Pass it to `seoHead` from `pakshi/react`. */
+  /** What search engines and social media show. The page of the entry has it by itself, and `seoHead` from `pakshi/react` puts it on another one. */
   readonly seo: Seo;
 };
 /** Staff can fill it in under every entry with a page. What they leave empty comes from its first text and picture. */

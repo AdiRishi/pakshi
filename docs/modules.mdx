@@ -1,0 +1,398 @@
+---
+title: "Modules"
+description: "Write a feature that keeps tables of its own beside the site's data, and does its work in the same transaction as Pakshi."
+---
+
+A module works in Pakshi's Runtime, beside the site's data. It has SQL tables of its own. It can join in when Pakshi deletes a person, publishes an entry or gets a payment, and what it saves there is saved together with that change or not at all. Pakshi's own accounts, payments and search are modules too, and they are written with the same functions.
+
+Most features don't need one. Use this table to decide:
+
+| The feature | Write |
+| --- | --- |
+| One site needs it | Code in the site, with [records](./records.mdx) |
+| Several sites need it, and `data`, handlers and methods are enough | An [extension](./extensions.mdx) |
+| It needs its own tables, or has to be part of a change that Pakshi makes | A module |
+
+Install `@pakshi/module` and `effect` with `npm install @pakshi/module effect`. The handlers of a module are written with [Effect](https://effect.website).
+
+## Say what it can do
+
+In this example, visitors follow a page and get an email when it changes. The module is in the folder `src/follow` of a site. [Publish it](#publish-it) once a second site needs it.
+
+The contract names each operation, with what goes in, what comes out and who may ask:
+
+```ts title="src/follow/contract.ts"
+import { contract, job, operation } from "@pakshi/module/contract";
+import * as Schema from "effect/Schema";
+
+const page = { collection: Schema.String, id: Schema.String };
+
+export const follow = contract("acme-follow", {
+  operations: {
+    follow: operation({
+      says: "Sends the visitor an email from now on when this page changes. They have to be signed in.",
+      input: page,
+      output: Schema.Void,
+      who: { visitor: true },
+    }),
+    count: operation({
+      says: "How many people follow a page.",
+      input: page,
+      output: Schema.Int,
+      reads: true,
+    }),
+  },
+});
+
+export const tellJob = job("acme-follow.tell", page);
+```
+
+`who: { visitor: true }` lets a visitor ask, for their own things. Without `who`, only the site's code can ask, for the business.
+
+## Do the work
+
+`defineModule` takes the contract, the tables and a handler for each operation. Everything else is optional:
+
+```ts title="src/follow/runtime.ts"
+import { accounts, email, published } from "@pakshi/module/contracts";
+import { button, form, hidden, html, pageRoutes, show, textIn } from "@pakshi/module/pages";
+import {
+  answerTo,
+  ask,
+  Call,
+  Database,
+  defineModule,
+  doing,
+  Jobs,
+  newSecret,
+  optionsOf,
+  Refusal,
+  rowsOf,
+  Site,
+} from "@pakshi/module/runtime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { follow, tellJob } from "./contract";
+
+interface Page {
+  readonly collection: string;
+  readonly id: string;
+}
+
+const options = optionsOf("acme-follow", Schema.Struct({ subject: Schema.String }));
+const readPeople = rowsOf(Schema.Struct({ people: Schema.Int }));
+const readFollowers = rowsOf(Schema.Struct({ account: Schema.String, token: Schema.String }));
+const readPages = rowsOf(
+  Schema.Struct({ collection: Schema.String, entry: Schema.String, people: Schema.Int }),
+);
+
+/** The page as visitors read it, or nothing if it isn't online. */
+const findPage = Effect.fnUntraced(function* ({ collection, id }: Page) {
+  const found = yield* ask(published, "read", { collection, ids: [id], language: null });
+  return found[id];
+});
+
+const count = Effect.fnUntraced(function* ({ collection, id }: Page) {
+  const { sql } = yield* Database;
+  const [row] = yield* readPeople(sql`SELECT count(*) AS people FROM acme_follow_follows
+    WHERE collection = ${collection} AND entry = ${id}`);
+  return row?.people ?? 0;
+});
+
+const start = Effect.fnUntraced(function* (page: Page) {
+  const account = yield* ask(accounts, "current", {});
+  if (!account)
+    return yield* new Refusal({ code: "signed_out", message: "Sign in to follow a page." });
+  if (!(yield* findPage(page)))
+    return yield* new Refusal({ code: "not_found", message: "This page isn't online." });
+  const { sql } = yield* Database;
+  yield* sql`INSERT INTO acme_follow_follows (account, collection, entry, token)
+    VALUES (${account.id}, ${page.collection}, ${page.id}, ${newSecret()})
+    ON CONFLICT DO NOTHING`;
+});
+
+/** Saves a job for each page that somebody follows. A second change before it runs replaces it. */
+const changed = Effect.fnUntraced(function* ({ entries }: { readonly entries: readonly Page[] }) {
+  const jobs = yield* Jobs;
+  for (const page of entries)
+    if ((yield* count(page)) > 0)
+      yield* yield* jobs.save(tellJob, page, { key: `${page.collection}/${page.id}` });
+});
+
+const stopPath = "/pakshi/modules/acme-follow/stop";
+const readShown = Schema.decodeUnknownEffect(
+  Schema.Struct({ title: Schema.String, url: Schema.Struct({ $path: Schema.String }) }),
+);
+
+const tell = Effect.fnUntraced(function* (page: Page) {
+  const found = yield* findPage(page);
+  if (!found) return;
+  const { title, url } = yield* readShown(found);
+  const { sql } = yield* Database;
+  const { address } = yield* Site;
+  const { run } = yield* Call;
+  const { subject } = yield* options;
+  const followers = yield* readFollowers(sql`SELECT account, token FROM acme_follow_follows
+    WHERE collection = ${page.collection} AND entry = ${page.id}`);
+  for (const { account, token } of followers) {
+    const person = yield* ask(accounts, "get", { by: { id: account } });
+    if (!person?.email) continue;
+    const stop = `${address}${stopPath}?token=${token}`;
+    yield* ask(email, "send", {
+      to: person.email,
+      subject: subject.replace("{title}", title),
+      text: `Read it at ${address}${url.$path}\n\nTo get no more of these emails, open ${stop}`,
+      replyTo: null,
+      unsubscribe: stop,
+      once: `acme-follow:${run}:${account}`,
+      secret: false,
+    });
+  }
+});
+
+const erase = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
+  const { sql } = yield* Database;
+  yield* sql`DELETE FROM acme_follow_follows WHERE account = ${account}`;
+});
+
+/** On Home in Studio: people wait for news of a page that nobody can open any more. */
+const attention = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  const pages = yield* readPages(sql`SELECT collection, entry, count(*) AS people
+    FROM acme_follow_follows GROUP BY collection, entry ORDER BY people DESC LIMIT 20`);
+  const found = [];
+  for (const { collection, entry, people } of pages) {
+    const page = yield* findPage({ collection, id: entry }).pipe(
+      // The site can have taken the whole collection away.
+      Effect.catchTag("Refusal", () => Effect.succeed(undefined)),
+    );
+    if (page) continue;
+    found.push({
+      needs: `${collection}.publish` as const,
+      section: "waiting" as const,
+      title: `${people} people follow a page that isn't online`,
+      detail: "They hear nothing until it is back.",
+      count: null,
+      at: null,
+      by: null,
+      opens: { place: "entry" as const, collection, id: entry },
+    });
+  }
+  return found;
+});
+
+const pages = pageRoutes<Database>([
+  {
+    method: "GET",
+    path: stopPath,
+    answer: (visit) =>
+      show(visit, {
+        title: "No more emails about this page",
+        body: form(
+          { to: stopPath },
+          html`${hidden("token", visit.url.searchParams.get("token") ?? "")}${button("Stop these emails")}`,
+        ),
+      }),
+  },
+  {
+    method: "POST",
+    path: stopPath,
+    answer: (visit, sent) =>
+      Effect.gen(function* () {
+        const { sql } = yield* Database;
+        const token = textIn(sent, "token");
+        yield* Effect.orDie(sql`DELETE FROM acme_follow_follows WHERE token = ${token}`);
+        return yield* show(visit, {
+          title: "Done",
+          body: html`<p>You get no more emails about this page.</p>`,
+        });
+      }),
+  },
+]);
+
+export default defineModule(follow, {
+  migrations: [
+    [
+      `CREATE TABLE acme_follow_follows (
+        account TEXT NOT NULL, collection TEXT NOT NULL, entry TEXT NOT NULL,
+        token TEXT NOT NULL UNIQUE,
+        PRIMARY KEY (account, collection, entry)) STRICT`,
+      "CREATE INDEX acme_follow_by_page ON acme_follow_follows (collection, entry)",
+    ],
+  ],
+  handlers: { follow: start, count },
+  jobs: [doing(tellJob, tell)],
+  answers: [answerTo(published, "changed", changed), answerTo(accounts, "erased", erase)],
+  attention,
+  pages,
+});
+```
+
+`ask` asks another module for something. `answerTo` joins in at a hook of another module. The contracts of `accounts`, `access`, `data`, `email`, `payments`, `published` and `records` come from `@pakshi/module/contracts`, and each operation and hook has a sentence in `says` that explains it.
+
+## Add it to a site
+
+`siteModule` is what a site puts into its definition. Import the contract with `import type`, so that the site's own Worker gets none of the module's code:
+
+```ts title="src/follow/index.ts"
+import { siteModule } from "@pakshi/module";
+
+import type { follow as contract } from "./contract";
+
+/** Visitors follow a page and get an email when it changes. `{title}` in the subject is its title. */
+export const follow = (options: { subject: string }) =>
+  siteModule<typeof contract>({ id: "acme-follow", package: "#follow", options });
+```
+
+`package` is where Pakshi finds the part for the Runtime: this name with `/runtime` behind it. For a folder in the site, give it a name in `package.json`:
+
+```json title="package.json"
+{
+  "type": "module",
+  "imports": { "#follow/runtime": "./src/follow/runtime.ts" }
+}
+```
+
+The site chooses the name under which its code asks:
+
+```ts title="src/site.ts"
+import { content, defineSite, field } from "pakshi";
+
+import { follow } from "./follow";
+
+export const site = defineSite({
+  name: "Village",
+  timeZone: "Europe/London",
+  languages: ["en"],
+  email: { from: "news@village.example" },
+  accounts: { join: "anyone" },
+  data: {
+    walks: content({
+      path: "/walks/$slug",
+      fields: { title: field.text(), slug: field.slug({ from: "title" }) },
+    }),
+  },
+  modules: { follow: follow({ subject: "News about {title}" }) },
+});
+```
+
+`site.modules.follow.follow(...)` asks for the visitor, and `site.system.modules.follow.count(...)` for the business. Both have the types of the contract. The refusal `signed_out` leads the visitor to the sign-in page.
+
+**Add only modules whose author you trust.** A module runs beside the database. Its SQL can read every table, also the sessions of staff, and it gets the session of each visitor who asks it for something. An extension can't do any of that.
+
+## Test it
+
+A test site has the module, its tables and its jobs, as the live site does:
+
+```ts title="tests/follow.test.ts"
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+
+import { site } from "../src/site";
+
+const local = await startTestSite(site);
+afterAll(() => local.stop());
+
+it("tells whoever follows a walk when it changes, until they stop it", async () => {
+  const { id } = await local.publish("walks", { title: "Along the river" });
+  const walk = { collection: "walks", id };
+  const [asha, guest] = [await local.visitor({ email: "asha@home.example" }), await local.visitor()];
+  const count = () => asha.run(() => site.system.modules.follow.count(walk));
+
+  await asha.run(() => site.modules.follow.follow(walk));
+  expect(await count()).toBe(1);
+
+  await local.publish("walks", { title: "Along the old river" }, { id });
+  const news = (await local.emails()).find(({ to }) => to === "asha@home.example");
+  expect(news?.subject).toBe("News about Along the old river");
+
+  const token = /token=(\w+)/u.exec(news?.text ?? "")?.[1] ?? "";
+  const body = new FormData();
+  body.set("token", token);
+  await guest.fetch("/pakshi/modules/acme-follow/stop", {
+    method: "POST",
+    body,
+    headers: { Origin: "https://site.test" },
+  });
+  expect(await count()).toBe(0);
+});
+```
+
+## Work at a time, dates and other services
+
+**Each night.** `schedules` starts a job of the module. `nightly` is the usual time, when the site does all such work together:
+
+```ts title="src/follow/nightly.ts"
+import { job } from "@pakshi/module/contract";
+import { Database, doing, nightly } from "@pakshi/module/runtime";
+import * as Effect from "effect/Effect";
+
+const tidyJob = job("acme-follow.tidy", {});
+const tidy = Effect.flatMap(
+  Database,
+  ({ sql }) => sql`DELETE FROM acme_follow_follows WHERE entry = ''`,
+);
+
+/** Put these into `defineModule`, beside the other jobs. */
+export const everyNight = {
+  jobs: [doing(tidyJob, () => tidy)],
+  schedules: (site: { readonly timeZone: string }) => [nightly(tidyJob, site)],
+};
+```
+
+For another time, write the schedule yourself: `{ name, job, payload, cron, timeZone }`.
+
+**Dates.** Say `WireDate` from `@pakshi/module/contract` in the contract. The site reads a `Date`, and your handler gives and gets `{ $date: "2027-03-04T09:00:00.000Z" }`. In a table, keep the milliseconds since 1970.
+
+**What waits.** An operation runs in one transaction, so it can't wait for anything but the database. Three things follow:
+
+- An operation that calls another service says `waits: true`. It then has no transaction around it, so use `transaction` from `@pakshi/module/runtime` for what belongs together.
+- `email.send` and `data.write` wait too. Ask for them in a job, or in an operation that says `waits: true`. So a module can't save a record of the site in one transaction with its own rows.
+- Leave nothing running behind an operation, such as a promise that nobody waits for. It goes on after a refusal has undone the rest, and what it writes stays. Save a job instead.
+
+## Rules that cost people time
+
+- **The ID is permanent and has a hyphen.** Begin it with your own name, as in `acme-follow`.
+- **All names begin with the ID.** A job is `acme-follow.tell`, and a table or an index is `acme_follow_follows`. Pakshi refuses a migration that makes, changes or drops anything else. An ID can't begin with `pakshi-`.
+- **No `REFERENCES` to a table of Pakshi.** With `REFERENCES accounts (id)`, staff couldn't delete a person any more, so Pakshi refuses it. Keep the ID, and delete what is yours at `accounts.erased`. Between your own tables it works.
+- **A migration never changes once a site has run it.** Add another one at the end. It may only add tables, indexes and columns that can be empty, because an earlier version of the module can still be live beside it.
+- **A refusal or an error undoes the whole operation,** also what the modules did that it asked.
+- **At a hook, only save.** The person who publishes or pays waits for you. Save a job for the rest, and it is saved with their change.
+- **A job can run twice.** Give an email a name in `once`, and it goes out one time.
+- **Delete what belongs to a person at `accounts.erased`.** Pakshi doesn't know which rows of your tables are about them.
+- **The pages of a module begin with `/pakshi/modules/` and its ID.**
+- **Only add to a contract that sites use.** During a deployment, the site from before asks the new version of your module for a few seconds. New input has to be optional. If somebody stops the deployment in these seconds, such as with Ctrl+C, that lasts until the next one.
+- **Read and change Pakshi's data with `ask`.** Its tables can be different in each version.
+- **`ask` refuses what only staff may do,** such as publishing content. A site's code can't do that either.
+- **A module has no pages in Studio.** What it finds with `attention` is on Home, and a site can add [buttons and reports](./studio.mdx) that ask it. So `who` has no `staff`.
+- **If `attention` fails or takes longer than five seconds,** Home shows everything else and says that this module couldn't be asked. The reason is in the logs.
+- **A module can't send an event to the site** yet. The site asks the module instead.
+
+## Take it out again
+
+When a site takes a module out of `modules`, **its tables stay,** with everything that they have about people. Nobody answers `accounts.erased` for them any more, so the rows of a person stay when that person is deleted, and they go into every backup.
+
+If the data may go, let the module delete it before you take it out:
+
+1. Add a last migration to it that drops its tables, as in `["DROP TABLE acme_follow_follows"]`. This is the one time that a migration takes something away.
+2. Leave out the handlers, hooks and jobs that use those tables, and deploy.
+3. Take the module out of `src/site.ts` and deploy again.
+
+Its ID can't be used for a new start afterwards, because Pakshi remembers which migrations ran.
+
+## Publish it
+
+A package has two entries in its `exports`. The first is what a site imports, and `./runtime` is the default export of `defineModule`:
+
+```json
+{
+  "name": "acme-follow",
+  "type": "module",
+  "exports": { ".": "./dist/index.js", "./runtime": "./dist/runtime.js" },
+  "dependencies": { "effect": "^4.2.1" },
+  "peerDependencies": { "@pakshi/module": "^0.0.0", "pakshi": "^0.0.0" }
+}
+```
+
+Write the name of the package in `siteModule`, as in `package: "acme-follow"`. A site installs it with `npm install acme-follow @pakshi/module`, and deploys as before. It works in the owner's own Cloudflare account and on Pakshi Cloud.

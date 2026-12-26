@@ -72,7 +72,7 @@ export const newestStories = (edition: Language) =>
 
 /** Five main stories and the ten newest. If the editor left a place empty, the next story moves up. */
 export async function arrangeFront(edition: Language) {
-  const { leadId, secondIds, seo } = await site.system.data.front.get({ language: edition });
+  const { leadId, secondIds } = await site.system.data.front.get({ language: edition });
   const placed = [leadId, ...(secondIds ?? [])].filter((id) => id !== null);
   const [chosen, newest] = await Promise.all([
     readChosen(placed, edition, readStories),
@@ -80,7 +80,7 @@ export async function arrangeFront(edition: Language) {
   ]);
   const inOrder = [...chosen.map((story) => toTeaser(story, edition)), ...newest.stories];
   const stories = [...new Map(inOrder.map((story) => [story.id, story])).values()];
-  return { seo, main: stories.slice(0, 5), newest: stories.slice(5, 15) };
+  return { main: stories.slice(0, 5), newest: stories.slice(5, 15) };
 }
 
 /** Three stories: those that staff chose, then the newest of the same topics, then of the section. */

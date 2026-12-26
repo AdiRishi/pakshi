@@ -5,10 +5,11 @@
   "type": "module",
   "exports": {
     "./texts.json": "./dist/texts.json",
-    "./worker.js": "./dist/worker.js"
+    "./worker.js": "./dist/worker.js",
+    "./added-modules.js": "./dist/added-modules.js"
   },
   "scripts": {
-    "compile": "rm -rf dist && mkdir dist && cp node_modules/@repo/runtime/dist/worker.js node_modules/@repo/runtime/dist/texts.json dist/ && cp -r node_modules/@repo/studio/dist dist/studio-files && mkdir -p dist/studio-files/studio/v/local && mv dist/studio-files/studio/index.html dist/studio-files/studio/v/local/index.html"
+    "compile": "rm -rf dist && mkdir dist && cp node_modules/@repo/runtime/dist/worker.js node_modules/@repo/runtime/dist/added-modules.js node_modules/@repo/runtime/dist/texts.json dist/ && cp -r node_modules/@repo/studio/dist dist/studio-files && mkdir -p dist/studio-files/studio/v/local && mv dist/studio-files/studio/index.html dist/studio-files/studio/v/local/index.html"
   },
   "devDependencies": {
     "@repo/runtime": "workspace:*",

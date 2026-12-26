@@ -3,6 +3,7 @@ import { Auth, signedInLayer } from "@repo/accounts/runtime";
 import { Collections } from "@repo/data";
 import { emailServiceLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
+import { AddedModules } from "@repo/kernel";
 import {
   deriveKey,
   Bucket,
@@ -26,6 +27,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Scheduler from "effect/Scheduler";
 
+import added from "./added-modules.js";
 import { Bindings, type Bound, settingValues } from "./bindings.ts";
 import { Releases } from "./calling.ts";
 import { delivery } from "./delivery.ts";
@@ -48,6 +50,7 @@ const kernelOf = ({ bound, storage, key, begin }: Options) =>
     Layer.succeed(Bindings, bound),
     Layer.sync(Releases, () => new Map()),
     Modules.layer(modules, { areAll: true }),
+    AddedModules.layer(added, { storage, address: bound.SITE_ADDRESS }),
     Limits.layer(key),
     Settings.layer(settingValues(bound)),
     Site.layer({
