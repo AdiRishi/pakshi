@@ -17,15 +17,18 @@ const followUp = site.workflow("follow-up", {
   },
 });
 
-site.on("form.submitted", async ({ eventId, record }) => {
-  await followUp.start({ email: record.email, name: record.name }, { id: eventId });
-  const phone = record.answers.find(({ question }) => question.startsWith("Phone"));
-  if (phone)
-    await site.system.email.send({
-      to: "desk@harbour.example",
-      subject: `Call ${record.name}`,
-      text: phone.answer,
-    });
+site.on("form.submitted", {
+  name: "Follow up an enquiry",
+  async run({ eventId, record }) {
+    await followUp.start({ email: record.email, name: record.name }, { id: eventId });
+    const phone = record.answers.find(({ question }) => question.startsWith("Phone"));
+    if (phone)
+      await site.system.email.send({
+        to: "desk@harbour.example",
+        subject: `Call ${record.name}`,
+        text: phone.answer,
+      });
+  },
 });
 
 site.action("enquiries", "invite", {

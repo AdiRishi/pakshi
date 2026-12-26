@@ -420,7 +420,7 @@ it("tells the site about a form with everything that was sent", async () => {
   const definition = siteOf({ enquiries });
   const site = await openSite({
     ...definition,
-    handlers: { ...definition.handlers, events: ["form.submitted"] },
+    handlers: { ...definition.handlers, events: [{ event: "form.submitted", name: "Follow up" }] },
   });
   const saved = await site.create(
     "enquiries",
@@ -431,7 +431,7 @@ it("tells the site about a form with everything that was sent", async () => {
   expect(site.queue).toMatchObject([
     {
       payload: {
-        handler: "event:form.submitted",
+        handler: "event:form.submitted:Follow up",
         input: {
           collection: "enquiries",
           record: {
