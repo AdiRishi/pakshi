@@ -5,6 +5,7 @@ import {
   type Fields,
   permissionsIn,
   type SiteDefinition,
+  siteFormat,
 } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
@@ -31,7 +32,7 @@ export const siteOf = (
   collections: SiteDefinition["collections"],
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 4,
+  format: siteFormat,
   name: "A site",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
