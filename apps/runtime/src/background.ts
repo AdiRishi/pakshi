@@ -1,7 +1,8 @@
 import { type Json } from "@repo/definition/wire";
 import { runTaken, takeJobs, type Taken, tick } from "@repo/kernel";
 import { dispatcherOf } from "@repo/module/host";
-import { Call, log, type SiteStorage } from "@repo/module/runtime";
+import { Call, log, ModuleFailed, type SiteStorage } from "@repo/module/runtime";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 
 import { calling } from "./calling.ts";
@@ -19,7 +20,26 @@ export const startSchedules = calling(
   { actor: "business" },
   Effect.gen(function* () {
     const { definition } = (yield* Call).release;
-    yield* tick(modules.flatMap(({ schedules }) => schedules?.(definition) ?? []));
+    const schedules = yield* Effect.forEach(modules, ({ id, schedules: say }) =>
+      Effect.sync(() => say?.(definition) ?? []).pipe(
+        // A module by another author must not stop the clock of all others.
+        Effect.catchCause((cause) =>
+          Effect.as(
+            log.error(
+              "A module couldn't say what it does at a time",
+              new ModuleFailed({
+                module: id,
+                doing: "schedules",
+                hasWaited: false,
+                cause: Cause.squash(cause),
+              }),
+            ),
+            [],
+          ),
+        ),
+      ),
+    );
+    yield* tick(schedules.flat());
   }),
 ).pipe(Effect.catchTag("Refusal", () => Effect.void));
 

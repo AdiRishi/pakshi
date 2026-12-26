@@ -35,6 +35,17 @@ it("keeps the live release until the next one is activated", async () => {
   expect(await live()).toMatchObject({ version: "local", live: 2 });
 });
 
+it("takes no release that needs a module which it doesn't have", async () => {
+  await deploy();
+  const { get, post } = await openDeployer();
+  const follow = { id: "acme-follow", package: "acme-follow", options: {} };
+  const next = { ...definition([]), modules: { follow } };
+  const refused = await post("/deploy/prepare", JSON.stringify(next));
+  expect(refused.status).toBe(422);
+  expect(await refused.text()).toContain("the module acme-follow");
+  expect(await (await get("/deploy/status")).json()).toMatchObject({ live: 1 });
+});
+
 it("says that nothing is live only when it knows that", async () => {
   const { get } = await openDeployer();
   expect(await (await get("/deploy/status")).json()).toMatchObject({ live: null });

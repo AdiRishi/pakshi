@@ -25,8 +25,9 @@ const said = (reader: Reader, title: Noticed["title"], detail: Noticed["detail"]
 export const attentionModule = <Services>(
   modules: readonly Module<Services>[],
 ): Module<Services | Database | Jobs> => {
+  /** All at the same time, because one of another author can take a while. */
   const askAll = <Found, R>(finds: readonly Effect.Effect<readonly Found[], SqlError, R>[]) =>
-    Effect.map(Effect.all(finds, { concurrency: 4 }), (found) => found.flat());
+    Effect.map(Effect.all(finds, { concurrency: "unbounded" }), (found) => found.flat());
   const findWaiting = askAll(modules.flatMap(({ waits }) => waits ?? []));
   const findOthers = askAll<Noticed, Services | Database | Jobs | Call>([
     failedJobs(modules),
@@ -46,12 +47,15 @@ export const attentionModule = <Services>(
   const list = Effect.fnUntraced(function* () {
     const { staff } = yield* Call;
     const reader = yield* staffReader;
-    const items = (yield* findWaiting).flatMap(({ oldest, newest, isNamed, ...item }): Noticed[] =>
+    // One that never answers takes its five seconds beside the others, and not after them.
+    const [waiting, others] = yield* Effect.all([findWaiting, findOthers], {
+      concurrency: "unbounded",
+    });
+    const items = waiting.flatMap(({ oldest, newest, isNamed, ...item }): Noticed[] =>
       isNamed ? [] : [{ ...item, section: "waiting", at: newest ?? oldest, by: null }],
     );
-    return [...items, ...(yield* findOthers)].flatMap(
-      ({ needs, title, detail, ...item }): AttentionItem[] =>
-        mayDo(staff, needs) ? [{ ...item, ...said(reader, title, detail) }] : [],
+    return [...items, ...others].flatMap(({ needs, title, detail, ...item }): AttentionItem[] =>
+      mayDo(staff, needs) ? [{ ...item, ...said(reader, title, detail) }] : [],
     );
   });
 

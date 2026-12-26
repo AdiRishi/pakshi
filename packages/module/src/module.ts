@@ -34,6 +34,8 @@ export interface Module<Services = never> {
   /** Permanent. Its migrations belong to this name. */
   readonly id: string;
   readonly migrations: Migrations;
+  /** Only its migrations may touch tables whose names begin like this, and no others. */
+  readonly tablePrefix?: string;
   /** What `defineModule` makes of its contract and the handlers. */
   readonly operations?: readonly RunnableOperation<Services>[];
   /** Its work for later, made with `doing`. */
@@ -110,3 +112,6 @@ export interface Module<Services = never> {
   /** What a backup has to know about its tables. Everything else in the database is copied. */
   readonly backup?: BackupRules;
 }
+
+/** What the handlers of a module need, or of all modules in a union of them. */
+export type ServicesOf<One> = One extends Module<infer Services> ? Services : never;

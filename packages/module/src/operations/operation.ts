@@ -32,6 +32,9 @@ type Who = AtTheDoors | OnlyModules;
 export const isForSite = ({ modules, visitor, business, staff, public: anybody }: Who) =>
   modules === undefined && (visitor ?? business ?? (staff ?? anybody) === undefined);
 
+/** Whether a module that a site added can ask for it. What only staff may do stays with them. */
+export const isForAdded = (who: Who) => who.modules === true || isForSite(who);
+
 /** What the doors of the Runtime know about an operation. It is plain data. */
 export interface AboutOperation {
   /** A sentence for whoever looks for it, such as a coding agent. */
@@ -136,7 +139,7 @@ export interface Hook<Input extends Schema.Struct.Fields, Output extends Schema.
   readonly output: Output;
   readonly reads: boolean;
 }
-interface AnyHook extends Pick<AnyOperation, "says" | "input" | "output" | "reads"> {}
+export interface AnyHook extends Pick<AnyOperation, "says" | "input" | "output" | "reads"> {}
 export interface AnyHooks {
   readonly [name: string]: AnyHook;
 }

@@ -1,6 +1,13 @@
 import { nothingToPreview } from "@repo/cloud-contract/preview";
 import { entrypoints, newPreviewName } from "@repo/cloud-edge/names";
-import { type BuildManifest, openPage, siteBindings, testRelease } from "@repo/deploy/shared";
+import {
+  type BuildManifest,
+  openPage,
+  partsOfVersion,
+  siteBindings,
+  testRelease,
+  versionWith,
+} from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -86,7 +93,12 @@ const place = Effect.fnUntraced(function* (project: Project, build: string, reco
   const { site, runtime } = yield* lookAt(project);
   if (!site || !runtime) return yield* new Refused({ reason: nothingToPreview(project.name) });
   const manifest = yield* readBuild(project, build);
-  yield* checkBuild(manifest, yield* readRuntime(runtime.runtime), site, []);
+  const { pakshi } = partsOfVersion(runtime.runtime);
+  yield* checkBuild(manifest, yield* readRuntime(pakshi), site, []);
+  if (versionWith(pakshi, manifest.added?.hash ?? null) !== runtime.runtime)
+    return yield* new Refused({
+      reason: `This build of ${project.name} has other modules than the live site, and a preview works with those. Deploy it instead.`,
+    });
   // The live Runtime isn't bound to one, and only a deployment starts another Runtime.
   if (manifest.definition.search && runtime.search !== "yes")
     return yield* new Refused({
@@ -97,7 +109,7 @@ const place = Effect.fnUntraced(function* (project: Project, build: string, reco
   const label: SiteLabel = {
     project: project.id,
     build,
-    runtime: runtime.runtime,
+    runtime: pakshi,
     release: yield* open().prepare(manifest.definition),
     format: manifest.definition.format,
     settings: settings.settings,

@@ -32,6 +32,13 @@ export {
 export { fromPakshi, type SiteCaller } from "./hosting/site-caller.ts";
 export { siteObjectName } from "./hosting/site-object.ts";
 export { nameOfPlace, type Place, placeNames, places } from "./hosting/places.ts";
+export {
+  addedModulesFile,
+  addedProtocol,
+  noAddedModules,
+  protocolReasons,
+  releasedProtocol,
+} from "./hosting/added-modules.ts";
 export { ownBindings } from "./hosting/own-bindings.ts";
 export {
   embedding,

@@ -227,6 +227,7 @@ export function pakshi(): PluginOption {
     },
     async configureServer(server) {
       const development = await develop(server, {
+        root,
         worker: await runtimeWorker(),
         proof: { [localProof]: secret },
         name: runtimeName,
@@ -242,7 +243,7 @@ export function pakshi(): PluginOption {
     buildApp: {
       order: "post",
       handler: ({ config }) =>
-        describeBuild(resolve(root, output), (line) => config.logger.warn(line)),
+        describeBuild(root, resolve(root, output), (line) => config.logger.warn(line)),
     },
   };
 

@@ -25,6 +25,11 @@ export default workerTests({
             path: "runtime.js",
             contents: read("@repo/runtime-bundle/worker.js"),
           },
+          {
+            type: "ESModule",
+            path: "added-modules.js",
+            contents: read("@repo/runtime-bundle/added-modules.js"),
+          },
         ],
         durableObjects: { OBJECT: { className: "SiteObject", useSQLite: true } },
         r2Buckets: ["FILES"],

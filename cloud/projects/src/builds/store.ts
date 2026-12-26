@@ -64,6 +64,12 @@ export const readBuild = Effect.fn("readBuild")(function* (project: Project, bui
   );
 });
 
+/** The hash of the file whose hash begins like this, or `null`. */
+export const findFile = Effect.fnUntraced(function* (project: Project, beginning: string) {
+  const [found] = yield* listObjects(fileKey(project, beginning));
+  return found ? beginning + found.key : null;
+});
+
 /** Whoever uploaded a file only said what is in it, so its hash is checked here. */
 export const readFile = Effect.fnUntraced(function* (project: Project, hash: string) {
   const key = fileKey(project, hash);

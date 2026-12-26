@@ -28,7 +28,10 @@ const engine = workerTests({ miniflare: { r2Buckets: ["FILES"] } });
 export default defineConfig({
   test: {
     projects: [
-      { plugins: [filesOfGuide], test: { name: "package", include: ["tests/*.test.ts"] } },
+      {
+        plugins: [filesOfGuide],
+        test: { name: "package", include: ["tests/*.test.ts", "tests/promise/*.test.ts"] },
+      },
       { ...engine, plugins: [filesOfGuide, ...(engine.plugins ?? [])] },
     ],
   },
