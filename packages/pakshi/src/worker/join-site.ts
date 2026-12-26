@@ -100,6 +100,7 @@ export function joinSite({ site, texts, look, serverFunctions, studio }: SitePar
     const page = pageOf(request);
     return {
       ...contextIn(env, new URL(request.url).origin, work, readUser),
+      ...(env.VERSION && { version: env.VERSION.id }),
       page,
       country: request.headers.get("CF-IPCountry"),
       reads: languagesReadBy(request, page, definition),
