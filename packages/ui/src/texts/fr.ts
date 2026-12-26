@@ -173,12 +173,13 @@ export const french: UiTexts = {
     goesOn: "suite",
     more: (count) => `${write(count)} de plus`,
     between: (start, end) => `de ${start} à ${end}`,
+    hint: "Rendez-vous que vous pouvez déplacer. Appuyez sur la barre d'espace pour le prendre et sur Entrée pour l'ouvrir.",
+    overDays: "Sur plusieurs jours",
     moved: ({ type, label }) =>
       ({
-        draw: `Ajouté : ${label}`,
-        move: `Déplacé : ${label}`,
-        resize: `Modifié : ${label}`,
-        delete: `Supprimé : ${label}`,
+        grab: `${label} sélectionné. Déplacez-le avec les flèches, posez-le avec la barre d'espace ou remettez-le à sa place avec Échap.`,
+        move: label,
+        drop: `Déplacé : ${label}`,
         cancel: `Remis à sa place : ${label}`,
       })[type],
   },

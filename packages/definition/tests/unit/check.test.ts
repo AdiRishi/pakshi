@@ -167,6 +167,16 @@ it.each<[string, SiteDefinition, string]>([
     `The todo of parcels is empty, so staff would have something to do with every record forever. Name what is still to be done, as in todo: { status: "New" }.`,
   ],
   [
+    "a calendar that begins at a time and ends on a day",
+    siteOf({
+      lessons: {
+        ...records({ startsAt: { kind: "datetime" }, until: { kind: "date" } }),
+        views: [{ calendar: ["startsAt", "until"] }],
+      },
+    }),
+    "The calendar of lessons begins with a datetime and ends with a date. Take two fields of the same kind.",
+  ],
+  [
     "a reference to nothing",
     siteOf({
       bookings: records({

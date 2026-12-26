@@ -11,6 +11,8 @@ export interface BoardColumn<Card> {
   readonly id: string;
   readonly name: string;
   readonly cards: readonly Card[];
+  /** How many there are, if that is more than its cards. */
+  readonly count?: number | undefined;
   /** What stands beside the name, such as the sum of its cards. */
   readonly note?: ReactNode;
   /** Is asked before a card comes here, such as where it sends an email to a customer. */
@@ -40,7 +42,7 @@ export function Board<Card extends { readonly id: string }>({
   onMove,
   canMove,
 }: BoardProps<Card>) {
-  const { texts, explain } = useUi();
+  const { language, texts, explain } = useUi();
   const cards = new Map(columns.flatMap((column) => column.cards.map((card) => [card.id, card])));
   const byId = new Map(columns.map((column) => [column.id, column]));
   const nameOf = (id: string) => {
@@ -60,14 +62,20 @@ export function Board<Card extends { readonly id: string }>({
     message: texts.board.moved,
     onMove: (move) => {
       const card = cards.get(move.id);
+      const store = async () => {
+        try {
+          await onMove(move);
+        } catch (error) {
+          instance.api.putBack(move.id);
+          throw error;
+        }
+      };
       const asks = move.from === move.to || !card ? undefined : byId.get(move.to)?.asks?.(card);
       if (!asks) {
-        inBackground(runAction({ onAction: () => onMove(move) }, explain));
+        inBackground(runAction({ onAction: store }, explain));
         return true;
       }
-      inBackground(
-        askAndRun(asks, () => onMove(move)).then(() => instance.api.roving.focus(move.id)),
-      );
+      inBackground(askAndRun(asks, store).then(() => instance.api.roving.focus(move.id)));
       // The card waits in its old place for the answer.
       return false;
     },
@@ -80,7 +88,7 @@ export function Board<Card extends { readonly id: string }>({
       "aria-label": label,
       className: "flex gap-4 overflow-x-auto pb-3 max-sm:snap-x max-sm:snap-mandatory",
       children: ({ lists }) =>
-        columns.map(({ id, name, note }) => {
+        columns.map(({ id, name, note, count }) => {
           const ids = lists[id] ?? [];
           return (
             <section
@@ -89,7 +97,9 @@ export function Board<Card extends { readonly id: string }>({
             >
               <header className="flex items-baseline gap-2">
                 <h2 className="text-sm">{name}</h2>
-                <span className="text-muted-foreground tabular-nums">{ids.length}</span>
+                <span className="text-muted-foreground tabular-nums">
+                  {(count ?? ids.length).toLocaleString(language)}
+                </span>
                 {note !== undefined && (
                   <span className="text-muted-foreground ms-auto">{note}</span>
                 )}

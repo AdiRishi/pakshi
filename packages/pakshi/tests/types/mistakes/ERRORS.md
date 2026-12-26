@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 264 mistakes.
+- 266 mistakes.
 - 154 answer with a sentence of Pakshi's in the first line.
 - 10 have the sentence in a later line.
-- 100 are TypeScript's own message.
+- 102 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -2711,4 +2711,24 @@ records({ fields: { opened: field.date() } });
 
 ```text
 Property '"Pakshi uses the name opened itself. Remove the field, or choose another name."' is missing in type 'Field<"date", string, string, false, false, false, "edit", "edit">' but required in type 'Problem<"Pakshi uses the name opened itself. Remove the field, or choose another name.">'.
+```
+
+## 340. A board of a field that has no options
+
+```ts
+records({ fields: lessons, views: [{ board: "topic" }] });
+```
+
+```text
+Type '"topic"' is not assignable to type '"level"'.
+```
+
+## 341. A calendar of a field that isn't there
+
+```ts
+records({ fields: lessons, views: ["table", { calendar: ["startsAt", "endsAt"] }] });
+```
+
+```text
+Type '["startsAt", "endsAt"]' is not assignable to type '"startsAt" | readonly [start: "startsAt", end: "startsAt"]'.
 ```
