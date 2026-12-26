@@ -1,21 +1,16 @@
-import type { Json, WireMoney } from "@repo/definition/wire";
+import type { ImportedEntry } from "@repo/data/contract/importing";
+import { WireMoney } from "@repo/definition/schema";
+import type { Json } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { InOneLanguage } from "./convert.ts";
 
 /** What a variant costs, by the ID that it gets in the shop. */
-export interface ImportedPrice {
-  readonly variant: string;
-  readonly price: WireMoney | null;
-  readonly recommended: WireMoney | null;
-}
+export type ImportedPrice = NonNullable<ImportedEntry["prices"]>[number];
 
 const readVariants = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
-const Money = Schema.Struct({
-  $money: Schema.Tuple([Schema.Int, Schema.String]),
-});
-const readMoney = Schema.decodeUnknownOption(Money);
+const readMoney = Schema.decodeUnknownOption(WireMoney);
 const moneyIn = (value: Json | undefined) => Option.getOrNull(readMoney(value));
 
 const readOptions = Schema.decodeUnknownOption(

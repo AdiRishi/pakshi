@@ -303,7 +303,6 @@ interface VariantTableProps extends Omit<VariantsFieldProps, "pictures"> {
 
 function VariantTable({ path, variants, change, changeWithUndo }: VariantTableProps) {
   const { t } = useTranslation();
-  const { problems } = useEditing();
   const { pricing, product, canPrice, seesPrices, stock: numbers } = useNumbers();
   const text = useWords(words);
   const inTable = columns.filter((column) => {
@@ -311,7 +310,6 @@ function VariantTable({ path, variants, change, changeWithUndo }: VariantTablePr
     return column !== "stock" || numbers !== undefined;
   });
   const [chosen, setShown] = useState<ColumnName>("price");
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const shown = inTable.includes(chosen) ? chosen : inTable[0];
   const rowClass = clsx(
     "grid grid-cols-[minmax(0,1fr)_7.5rem_2.75rem] items-center gap-x-3",
@@ -419,89 +417,17 @@ function VariantTable({ path, variants, change, changeWithUndo }: VariantTablePr
           </div>
         )}
         <ul className="divide-line divide-y">
-          {variants.map((variant, index) => {
-            const name = nameOfVariant(variant);
-            const price = pricing.value(variant.id, "price");
-            const recommended = pricing.value(variant.id, "recommended");
-            const problem = price ? undefined : problems.get(`${path}.${index + 1}.price`)?.message;
-            const image = readImage(variant.image);
-            const takeOut: How = (now) => now.filter(({ id }) => id !== variant.id);
-            return (
-              <li key={variant.id} className="py-1.5 pl-3">
-                <div className={rowClass}>
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    {image && (
-                      <img
-                        src={image.url}
-                        alt=""
-                        className="size-8 shrink-0 rounded object-cover"
-                      />
-                    )}
-                    <span className="min-w-0 wrap-anywhere">{name || t("fields.newItem")}</span>
-                  </span>
-                  {seesPrices && (
-                    <span className={cellClass("price")}>
-                      <AmountInput
-                        label={`${name}, ${text.columns.price}`}
-                        column="price"
-                        currency={pricing.currency}
-                        value={price}
-                        readOnly={!canPrice}
-                        error={problem}
-                        onChange={(next) => pricing.type(product, [variant.id], "price", next)}
-                      />
-                    </span>
-                  )}
-                  {numbers && (
-                    <span className={cellClass("stock")}>
-                      <StockCell name={name} numbers={numbers} variant={variant.id} />
-                    </span>
-                  )}
-                  {written.map((column) => (
-                    <span key={column} className={cellClass(column)}>
-                      <input
-                        aria-label={`${name}, ${text.columns[column]}`}
-                        data-column={column}
-                        autoComplete="off"
-                        spellCheck={false}
-                        value={readText(variant[column]) ?? ""}
-                        onKeyDown={goDownTheColumn}
-                        onChange={({ target }) => set(column, target.value || null, variant.id)}
-                        className={controlClass}
-                      />
-                    </span>
-                  ))}
-                  <RowMenu
-                    name={name}
-                    variant={variant.id}
-                    onRecommend={() => setExpanded((old) => new Set([...old, variant.id]))}
-                    onTakeOut={() => changeWithUndo(t("fields.removed", { item: name }), takeOut)}
-                  />
-                </div>
-                {seesPrices && (recommended !== null || expanded.has(variant.id)) && (
-                  <div className="mt-2">
-                    <AmountInput
-                      label={`${name}, ${text.columns.recommended}`}
-                      currency={pricing.currency}
-                      value={recommended}
-                      help={text.recommendedHelp}
-                      readOnly={!canPrice}
-                      onChange={(next) => {
-                        setExpanded((old) => new Set([...old, variant.id]));
-                        pricing.type(product, [variant.id], "recommended", next);
-                      }}
-                    />
-                  </div>
-                )}
-                {numbers && <StockNote numbers={numbers} variant={variant.id} />}
-                {problem && (
-                  <p className="text-danger mt-1 text-sm">
-                    {canPrice ? problem : t("product.needsPrice")}
-                  </p>
-                )}
-              </li>
-            );
-          })}
+          {variants.map((variant, index) => (
+            <VariantRow
+              key={variant.id}
+              variant={variant}
+              path={`${path}.${index + 1}`}
+              rowClass={rowClass}
+              cellClass={cellClass}
+              changeWithUndo={changeWithUndo}
+              onChange={(column, value) => set(column, value, variant.id)}
+            />
+          ))}
         </ul>
       </div>
       {missing.length > 0 && (
@@ -523,5 +449,100 @@ function VariantTable({ path, variants, change, changeWithUndo }: VariantTablePr
         </div>
       )}
     </div>
+  );
+}
+
+interface VariantRowProps extends Pick<VariantTableProps, "path" | "changeWithUndo"> {
+  variant: Item;
+  rowClass: string;
+  cellClass: (column: ColumnName) => string;
+  onChange: (column: ColumnName, value: string | null) => void;
+}
+
+function VariantRow({
+  variant,
+  path,
+  rowClass,
+  cellClass,
+  changeWithUndo,
+  onChange,
+}: VariantRowProps) {
+  const { t } = useTranslation();
+  const text = useWords(words);
+  const { problems } = useEditing();
+  const { pricing, product, canPrice, seesPrices, stock: numbers } = useNumbers();
+  const [expanded, setExpanded] = useState(false);
+  const name = nameOfVariant(variant);
+  const price = pricing.value(variant.id, "price");
+  const recommended = pricing.value(variant.id, "recommended");
+  const problem = price ? undefined : problems.get(`${path}.price`)?.message;
+  const image = readImage(variant.image);
+  const takeOut: How = (now) => now.filter(({ id }) => id !== variant.id);
+  return (
+    <li className="py-1.5 pl-3">
+      <div className={rowClass}>
+        <span className="flex min-w-0 items-center gap-2.5">
+          {image && <img src={image.url} alt="" className="size-8 shrink-0 rounded object-cover" />}
+          <span className="min-w-0 wrap-anywhere">{name || t("fields.newItem")}</span>
+        </span>
+        {seesPrices && (
+          <span className={cellClass("price")}>
+            <AmountInput
+              label={`${name}, ${text.columns.price}`}
+              column="price"
+              currency={pricing.currency}
+              value={price}
+              readOnly={!canPrice}
+              error={problem}
+              onChange={(next) => pricing.type(product, [variant.id], "price", next)}
+            />
+          </span>
+        )}
+        {numbers && (
+          <span className={cellClass("stock")}>
+            <StockCell name={name} numbers={numbers} variant={variant.id} />
+          </span>
+        )}
+        {written.map((column) => (
+          <span key={column} className={cellClass(column)}>
+            <input
+              aria-label={`${name}, ${text.columns[column]}`}
+              data-column={column}
+              autoComplete="off"
+              spellCheck={false}
+              value={readText(variant[column]) ?? ""}
+              onKeyDown={goDownTheColumn}
+              onChange={({ target }) => onChange(column, target.value || null)}
+              className={controlClass}
+            />
+          </span>
+        ))}
+        <RowMenu
+          name={name}
+          variant={variant.id}
+          onRecommend={() => setExpanded(true)}
+          onTakeOut={() => changeWithUndo(t("fields.removed", { item: name }), takeOut)}
+        />
+      </div>
+      {seesPrices && (recommended !== null || expanded) && (
+        <div className="mt-2">
+          <AmountInput
+            label={`${name}, ${text.columns.recommended}`}
+            currency={pricing.currency}
+            value={recommended}
+            help={text.recommendedHelp}
+            readOnly={!canPrice}
+            onChange={(next) => {
+              setExpanded(true);
+              pricing.type(product, [variant.id], "recommended", next);
+            }}
+          />
+        </div>
+      )}
+      {numbers && <StockNote numbers={numbers} variant={variant.id} />}
+      {problem && (
+        <p className="text-danger mt-1 text-sm">{canPrice ? problem : t("product.needsPrice")}</p>
+      )}
+    </li>
   );
 }

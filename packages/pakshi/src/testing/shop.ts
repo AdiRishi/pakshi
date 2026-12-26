@@ -96,6 +96,32 @@ interface Studio {
   readonly settle: () => Promise<void>;
 }
 
+async function pricedVariants(staff: Studio["staff"], variants: NewProduct["variants"]) {
+  const made = variants.map(
+    ({ options = {}, price, recommended, stock = null, image, ...facts }) => ({
+      stock,
+      price,
+      recommended,
+      item: {
+        id: crypto.randomUUID(),
+        options: Object.entries(options).map(([name, value]) => ({ name, value })),
+        image: image ?? null,
+        ...facts,
+      },
+    }),
+  );
+  const id = crypto.randomUUID();
+  await staff.call("shop.set_prices", {
+    changes: made.map(({ item, price, recommended }) => ({
+      product: id,
+      variant: item.id,
+      price: { from: null, to: wire(price) },
+      ...(recommended && { recommended: { from: null, to: wire(recommended) } }),
+    })),
+  });
+  return { id, made };
+}
+
 /** Does in Studio what staff do with a shop. */
 export function shopAsStaff({ definition, putOnline, staff, settle }: Studio) {
   const [language] = definition.languages;
@@ -160,28 +186,7 @@ export function shopAsStaff({ definition, putOnline, staff, settle }: Studio) {
     }: NewProduct & ValueObject) {
       const categoryIds: string[] = [];
       for (const title of titles) categoryIds.push(await categoryOf(title));
-      const made = variants.map(
-        ({ options = {}, price, recommended, stock = null, image, ...facts }) => ({
-          stock,
-          price,
-          recommended,
-          item: {
-            id: crypto.randomUUID(),
-            options: Object.entries(options).map(([name, value]) => ({ name, value })),
-            image: image ?? null,
-            ...facts,
-          },
-        }),
-      );
-      const id = crypto.randomUUID();
-      await staff.call("shop.set_prices", {
-        changes: made.map(({ item, price, recommended }) => ({
-          product: id,
-          variant: item.id,
-          price: { from: null, to: wire(price) },
-          ...(recommended && { recommended: { from: null, to: wire(recommended) } }),
-        })),
-      });
+      const { id, made } = await pricedVariants(staff, variants);
       await publish(
         productsCollection,
         {

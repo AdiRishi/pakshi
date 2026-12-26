@@ -7,24 +7,18 @@ import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { type ProductVariant, takeVariants } from "../catalogue/variants.ts";
+import type { StaffInput } from "../contract/staff.ts";
 import { shopOfSite } from "../site.ts";
 import { maybeMinor } from "../staff/amounts.ts";
 import { forStaff } from "../texts/staff/index.ts";
-
-interface Changed {
-  readonly from: WireMoney | null;
-  readonly to: WireMoney | null;
-}
-export interface PriceChange extends ProductVariant {
-  readonly price?: Changed | undefined;
-  readonly recommended?: Changed | undefined;
-}
 
 /**
  * Statements that change prices, for the transaction of whoever saves them. It stops if a colleague
  * has written another price since `from`. The same change again does nothing.
  */
-export const settingPrices = Effect.fnUntraced(function* (changes: readonly PriceChange[]) {
+export const settingPrices = Effect.fnUntraced(function* (
+  changes: StaffInput<"shop.set_prices">["changes"],
+) {
   const { sql } = yield* Database;
   const { currency } = yield* shopOfSite;
   const refuse = yield* refuseIf;
