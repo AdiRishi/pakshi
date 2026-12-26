@@ -105,6 +105,9 @@ const DraftContent = {
   titles: Titles,
 };
 
+/** A year of weeks. */
+export const mostCopies = 52;
+
 export const contentCalls = [
   /** Entries as their drafts are, also those that were never published. */
   call("content.list", {
@@ -329,6 +332,8 @@ export const contentCalls = [
       revision,
       /** Where the copies go online. It is empty if they become drafts. */
       online: Schema.Array(Schema.String),
+      /** How many copies can be made at once. */
+      most: Schema.Int,
       /** Whether the draft says something that the copies don't get, because nobody published it. */
       leavesOut: Schema.Boolean,
       /** The dates that the copies start from, by field. */
@@ -355,7 +360,7 @@ export const contentCalls = [
           /** Such as "2027-03-01". */
           day: Schema.String.check(Schema.makeFilter(isDay)),
         }),
-      ).check(Schema.isMinLength(1), Schema.isMaxLength(52)),
+      ).check(Schema.isMinLength(1), Schema.isMaxLength(mostCopies)),
     },
     output: Schema.Null,
     staff: editing,

@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { StaffInput } from "../contract/staff.ts";
+import { mostCopies } from "../contract/staff/content.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { canonical } from "./changed.ts";
@@ -26,7 +27,7 @@ import {
 } from "./draft.ts";
 import { finished } from "./finished.ts";
 import { inTheWay } from "./in-the-way.ts";
-import { publishReady, type Ready } from "./publish.ts";
+import { mostNew, publishReady, type Ready } from "./publish.ts";
 import { valuesIn } from "./values-in.ts";
 
 const DraftText = Schema.fromJsonString(Draft);
@@ -95,6 +96,9 @@ export const describeRepeat = Effect.fnUntraced(function* (entry: EntryName) {
   return {
     revision,
     online,
+    most: online.length
+      ? Math.min(mostCopies, yield* mostNew(collection, copied, online))
+      : mostCopies,
     leavesOut: canonical(allOf(draft)) !== canonical(allOf(copied)),
     dates: decode(
       datesIn(fieldsOf(collection.definition)),

@@ -13,7 +13,7 @@ import { capacitiesOf } from "../capacity/rules.ts";
 import { PublishedChanges } from "../published-changes.ts";
 import { Seo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
-import type { Collection } from "../schema/layout.ts";
+import { fieldsOf, type Collection } from "../schema/layout.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -23,6 +23,7 @@ import { toStatement } from "../writing/steps.ts";
 import { type Address, chooseAddresses, takeAddresses, withSlugs } from "./addresses.ts";
 import { compareWithLive } from "./changed.ts";
 import {
+  filesOfDraft,
   findContent,
   languagesWith,
   noEntry,
@@ -71,6 +72,28 @@ type AsItIsNow = Omit<ToPublish, "revision"> & Partial<Pick<ToPublish, "revision
 const queriesAtOnce = 6;
 /** D1 runs at most 1,000 statements for one request, and the lookups before these count too. */
 const mostStatements = 800;
+
+/** For the rules of the site and the addresses that all of them share. */
+const reserved = 80;
+
+/**
+ * How many new entries with this draft fit into one batch. Each needs the statements of
+ * `draftsToStore` and of `showEntry`, and two for each address.
+ */
+export const mostNew = Effect.fnUntraced(function* (
+  { definition }: Collection,
+  draft: Draft,
+  languages: readonly string[],
+) {
+  const { events } = (yield* Call).release.definition.handlers;
+  const addresses = Object.values(fieldsOf(definition))
+    .filter(({ kind }) => kind === "slug")
+    .reduce((sum, slug) => sum + (isTranslated(slug) ? languages.length : 1), 0);
+  const files = filesOfDraft(draft).length ? 2 : 1;
+  const forEachLanguage = events.length ? 2 : 1;
+  const forEach = 3 + 2 * files + 2 * addresses + forEachLanguage * languages.length;
+  return Math.floor((mostStatements - reserved) / forEach);
+});
 
 /** Makes sure that all of them are finished. */
 const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: readonly AsItIsNow[]) {
