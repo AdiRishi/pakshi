@@ -118,7 +118,7 @@ export async function openModules<Services, E>({
     ),
     Layer.provideMerge(
       Layer.mergeAll(
-        Modules.layer(modules),
+        Modules.layer(modules, { areAll: false }),
         Limits.layer(Redacted.make("secret")),
         Studio.layer("https://studio.example"),
         site

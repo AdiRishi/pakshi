@@ -1,0 +1,89 @@
+import type * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import type { Call } from "../calls/call.ts";
+import { type Failure, onlyRefusals } from "../calls/failure.ts";
+import type { Refusal } from "../refusal.ts";
+import type { AnyHooks, AnyOperations, Contract, Hook } from "./operation.ts";
+
+/**
+ * A moment at which other modules join in, such as when an account is erased. They do it in the same
+ * transaction as whoever tells it. So none of them can wait, and if one refuses, nothing is saved.
+ * What may happen afterwards is an event.
+ */
+export const hook = <const Input extends Schema.Struct.Fields, Output extends Schema.Top>({
+  says,
+  input,
+  output,
+  reads = false,
+}: {
+  /** A sentence for whoever writes a module that joins in. */
+  readonly says: string;
+  readonly input: Input;
+  /** What each module gives back. */
+  readonly output: Output;
+  /** It only asks the others for something, and nobody saves anything. */
+  readonly reads?: boolean;
+}): Hook<Input, Output> => ({ says, input: Schema.Struct(input), output, reads });
+
+/** What one module does at the hook of another. */
+export interface HookAnswer<Services> {
+  /** Such as "accounts.erased". */
+  readonly hook: string;
+  /** The modules that have to be done before, if they answer too. */
+  readonly after: readonly string[];
+  readonly run: (input: never) => Effect.Effect<unknown, Refusal, Services | Call>;
+}
+
+/** Says what this module does at a hook, for `answers` of `defineModule`. */
+export const answerTo = <Hooks extends AnyHooks, Name extends keyof Hooks & string, Services>(
+  { id }: Contract<string, AnyOperations, Hooks>,
+  name: Name,
+  handler: (
+    input: Hooks[Name]["input"]["Type"],
+  ) => Effect.Effect<Hooks[Name]["output"]["Type"], Failure, Services | Call>,
+  { after = [] }: { readonly after?: readonly string[] } = {},
+): HookAnswer<Services> => ({
+  hook: `${id}.${name}`,
+  after,
+  run: (input) => onlyRefusals(handler(input)),
+});
+
+export interface Joined<Services> extends HookAnswer<Services> {
+  readonly module: string;
+}
+
+/** A misspelled name in `after` would change the order without a word. */
+export function checkNames<Services>(
+  answers: readonly Joined<Services>[],
+  ids: ReadonlySet<string>,
+) {
+  for (const { module, hook, after } of answers)
+    for (const one of after)
+      if (!ids.has(one))
+        throw new Error(`${module} answers ${hook} after "${one}", and there is no such module.`);
+}
+
+/**
+ * Who answers each hook, in the order of the modules, except that whoever another one comes `after`
+ * is moved before it. Two that wait for each other stop the Runtime from starting.
+ */
+export function inTheirOrder<Services>(answers: readonly Joined<Services>[]) {
+  const ordered = new Map<string, readonly Joined<Services>[]>();
+  for (const [hook, all] of Map.groupBy(answers, (one) => one.hook)) {
+    const done = new Set<Joined<Services>>();
+    const add = (one: Joined<Services>, waiting: readonly string[]) => {
+      if (done.has(one)) return;
+      if (waiting.includes(one.module))
+        throw new Error(
+          `At ${hook}, these modules each come after the other: ${waiting.join(", ")}.`,
+        );
+      for (const before of all.filter(({ module }) => one.after.includes(module)))
+        add(before, [...waiting, one.module]);
+      done.add(one);
+    };
+    for (const one of all) add(one, []);
+    ordered.set(hook, [...done]);
+  }
+  return ordered;
+}

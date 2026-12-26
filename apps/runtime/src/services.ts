@@ -61,7 +61,7 @@ const kernelOf = (bound: Bound, storage: SiteStorage) =>
   Layer.mergeAll(
     Layer.succeed(Bindings, bound),
     Layer.sync(Releases, () => new Map()),
-    Modules.layer(modules),
+    Modules.layer(modules, { areAll: true }),
     Limits.layer(Redacted.make(bound.PAKSHI_KEY)),
     Settings.layer(settingValues(bound)),
     Site.layer({

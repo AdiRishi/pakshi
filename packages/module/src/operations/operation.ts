@@ -114,15 +114,39 @@ export interface AnyOperations {
   readonly [name: string]: AnyOperation;
 }
 
-/** What a module does, by the name of each operation. The names begin with the module's. */
-export interface Contract<Id extends string, Operations extends AnyOperations> {
+/** See `hook`. */
+export interface Hook<Input extends Schema.Struct.Fields, Output extends Schema.Top> {
+  readonly says: string;
+  readonly input: Schema.Struct<Input>;
+  readonly output: Output;
+  readonly reads: boolean;
+}
+interface AnyHook extends Pick<AnyOperation, "says" | "input" | "output" | "reads"> {}
+export interface AnyHooks {
+  readonly [name: string]: AnyHook;
+}
+
+/**
+ * What a module does, by the name of each operation, and where others can join in. All names begin
+ * with the module's.
+ */
+export interface Contract<
+  Id extends string,
+  Operations extends AnyOperations,
+  Hooks extends AnyHooks = {},
+> {
   readonly id: Id;
   readonly operations: Operations;
+  readonly hooks?: Hooks;
 }
-export const contract = <const Id extends string, const Operations extends AnyOperations>(
+export const contract = <
+  const Id extends string,
+  const Operations extends AnyOperations,
+  const Hooks extends AnyHooks = {},
+>(
   id: Id,
-  { operations }: { readonly operations: Operations },
-): Contract<Id, Operations> => ({ id, operations });
+  parts: { readonly operations: Operations; readonly hooks?: Hooks },
+): Contract<Id, Operations, Hooks> => ({ id, ...parts });
 
 type Named<One> =
   One extends Contract<infer Id, infer Operations>
