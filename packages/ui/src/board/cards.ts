@@ -4,12 +4,14 @@ import {
   createTransfer,
   definePrimitive,
   elements,
+  keepFocus,
   spatialMove,
   type TransferDraft,
   type TransferLists,
   type TransferMessage,
 } from "@ui-sdk/core";
 
+import { longPress } from "../app/long-press.ts";
 import { readLines } from "../page/readable.tsx";
 
 export interface Move {
@@ -90,6 +92,11 @@ export const board = definePrimitive({
         if (!card) throw new Error(`Not on this board: ${id}`);
         card.el.querySelector("a")?.click();
       },
+      /** The card stands in its old place at once after a refusal, and whoever moved it is still there. */
+      putBack(id: string) {
+        context.store.set({ lists: { ...context.options().lists } });
+        keepFocus(() => elements(context, "card").find(({ key }) => key === id)?.el);
+      },
       isCarrying: () => context.store.get().moving !== null,
       /** For an agent, with the name of the column that people see. */
       moveCard(id: string, column: string) {
@@ -131,10 +138,16 @@ export const board = definePrimitive({
           }
           if (!api.transfer.keydown(event, key)) api.roving.keydown(event, el);
         },
-        pointerdown: (event, { api, key }) => api.transfer.pointerdown(event, key),
+        pointerdown: (event, { el, api, key }) => {
+          if (el) longPress.press(event, el, () => api.transfer.pointerdown(event, key));
+        },
       },
       bind: (el, part) => {
-        const stops = [part.api.roving.bind(el, part), part.api.transfer.bindItem(el, part.key)];
+        const stops = [
+          part.api.roving.bind(el, part),
+          part.api.transfer.bindItem(el, part.key),
+          longPress.bind(el),
+        ];
         return () => {
           for (const stop of stops) stop();
         };

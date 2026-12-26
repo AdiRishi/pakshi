@@ -2,6 +2,7 @@ import {
   DataTable,
   download,
   Page,
+  SelectField,
   useCursorPages,
   type Action,
   type KeptView,
@@ -30,7 +31,10 @@ import { AnswerPanel } from "./answer-panel.tsx";
 import { useColumns, type Row } from "./columns.tsx";
 import { recordsQuery } from "./data.ts";
 import { useFilters, useLists, type List } from "./filters.ts";
+import { boardField, calendarFields, lookedAt, looksOf, type RecordsAddress } from "./look.ts";
 import { useManyRecords } from "./many.tsx";
+import { RecordsBoard } from "./records-board.tsx";
+import { RecordsCalendar } from "./records-calendar.tsx";
 import { words } from "./words.ts";
 
 const route = getRouteApi("/studio/records/$collection/");
@@ -65,15 +69,35 @@ function Records({ collection }: { collection: Collection }) {
 
   const search = route.useSearch();
   const isDeleted = can.delete && search.list === "deleted";
+  const looks = looksOf(collection);
+  const look = isDeleted
+    ? "table"
+    : (looks.find((one) => one === search.look) ?? looks[0] ?? "table");
+  const isTable = look === "table";
+  // A board has a column for each of its options, so nobody narrows it by them as well.
+  const taken =
+    look === "board" ? [boardField(collection)] : isTable ? [] : calendarFields(collection);
   const askedOf = (list: List, { search: words, filters, sort }: KeptView) =>
     ({
       collection: name,
       show: isDeleted ? "deleted" : "all",
       search: words.trim() || null,
-      where: { ...list.where, ...whereOf(collection, filters, clock) },
+      where: {
+        ...list.where,
+        ...whereOf(
+          collection,
+          Object.fromEntries(Object.entries(filters).filter(([field]) => !taken.includes(field))),
+          clock,
+        ),
+      },
       orderBy: sort ? [[sort.by, sort.isDescending ? "desc" : "asc"] as const] : [],
     }) as const;
-  const { lists, openOf, isLoading, savingOf } = useTeamViews({
+  const {
+    lists: allLists,
+    openOf,
+    isLoading,
+    savingOf,
+  } = useTeamViews({
     operation: "records.list",
     collection: name,
     ...useLists(collection, count, isDeleted),
@@ -83,16 +107,20 @@ function Records({ collection }: { collection: Collection }) {
       return (await api.call("records.list", input, { signal })).total ?? 0;
     },
   });
-  const wanted = stillThere(search, collection, lists);
-  const list = openOf(toView(wanted, first ?? "all"));
+  const lists =
+    look === "board" ? allLists.filter(({ id, canChange }) => canChange || id === "all") : allLists;
+  const firstList = isTable ? (first ?? "all") : "all";
+  const wanted: RecordsAddress = stillThere(search, collection, lists);
+  const list = openOf(toView(wanted, firstList));
   const { isBroken } = list;
   // Whatever else the address asks for, a list that lost a part of its question shows nothing.
-  const asks = isBroken ? { list: list.id } : wanted;
-  const view = toView(asks, first ?? "all");
+  const asks: RecordsAddress = isBroken ? { list: list.id } : wanted;
+  const view = toView(asks, firstList);
   const { cursor, pages } = useCursorPages(view);
   const asked = askedOf(list, view);
   const shown = {
     enabled:
+      isTable &&
       !isBroken &&
       (asks.list !== undefined || (first !== undefined && !(isLoading && search.list))),
     placeholderData: keepPreviousData,
@@ -116,7 +144,7 @@ function Records({ collection }: { collection: Collection }) {
     playing,
     isDeleted,
   });
-  const address = withKnownColumns(asks, columns);
+  const address = lookedAt(withKnownColumns(asks, columns), search);
   const linkTo = ({ id }: Pick<Row, "id">) =>
     isForm ? (
       <Link
@@ -129,15 +157,15 @@ function Records({ collection }: { collection: Collection }) {
     );
 
   useEffect(() => {
-    if (rows) keepWay(name, { address, ids: rows.map(({ id }) => id) });
-  }, [name, address, rows]);
+    if (rows ?? !isTable) keepWay(name, { address, ids: rows?.map(({ id }) => id) ?? [] });
+  }, [name, address, rows, isTable]);
 
   const show = (next: ListView) => {
     whileHere(() =>
       navigate({
         to: "/records/$collection",
         params: { collection: name },
-        search: toAddress(next),
+        search: lookedAt(toAddress(next), search),
         replace: true,
       }),
     );
@@ -160,7 +188,16 @@ function Records({ collection }: { collection: Collection }) {
       ),
     },
   ];
-  const filters = useFilters(collection);
+  const filters = useFilters(collection).filter((one) => !taken.includes(one.name));
+  const lookAs = (next: Partial<RecordsAddress>) => {
+    navigate({
+      to: "/records/$collection",
+      params: { collection: name },
+      search: { ...address, ...next },
+      replace: true,
+    }).catch(reportError);
+  };
+  const onBoard = boardField(collection);
   const many = useManyRecords({
     collection,
     area: isForm ? "forms" : "records",
@@ -211,7 +248,46 @@ function Records({ collection }: { collection: Collection }) {
         filters={isDeleted ? [] : filters}
         search={text.search}
         chosenIn={JSON.stringify({ ...asked, orderBy: null })}
-        view={toView(address, first ?? "all")}
+        view={toView(address, firstList)}
+        look={
+          looks.length > 1 && !isDeleted
+            ? {
+                choice: (
+                  <SelectField
+                    label={text.lookAs}
+                    isLabelHidden
+                    choices={looks.map((value) => ({ value, label: text.looks[value] }))}
+                    value={look}
+                    onChange={(next) => next && lookAs({ look: next })}
+                  />
+                ),
+                ...(look === "board" &&
+                  onBoard !== undefined && {
+                    shown: (
+                      <RecordsBoard
+                        collection={collection}
+                        field={onBoard}
+                        asked={asked}
+                        address={address}
+                        linkTo={linkTo}
+                      />
+                    ),
+                  }),
+                ...(look === "calendar" && {
+                  shown: (
+                    <RecordsCalendar
+                      collection={collection}
+                      times={calendarFields(collection)}
+                      asked={asked}
+                      address={address}
+                      onView={lookAs}
+                      linkTo={linkTo}
+                    />
+                  ),
+                }),
+              }
+            : undefined
+        }
         onView={show}
         views={lists}
         {...(!isDeleted && savingOf(view))}

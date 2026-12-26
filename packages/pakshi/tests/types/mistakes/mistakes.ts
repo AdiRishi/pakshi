@@ -1453,3 +1453,14 @@ await cookery.data.home.get({ withPrivate: true });
 // 266. A field with the name that says whether private fields are there
 // @ts-expect-error
 records({ fields: { opened: field.date() } });
+// 340. A board of a field that has no options
+const lessons = {
+  topic: field.text(),
+  level: field.select({ options: ["First", "Second"] }),
+  startsAt: field.datetime(),
+};
+// @ts-expect-error
+records({ fields: lessons, views: [{ board: "topic" }] });
+// 341. A calendar of a field that isn't there
+// @ts-expect-error
+records({ fields: lessons, views: ["table", { calendar: ["startsAt", "endsAt"] }] });

@@ -41,6 +41,15 @@ export const words = inLanguages({
     eraseWhy:
       "Its details and files go now, and nobody can bring them back. Payments stay in your books.",
 
+    lookAs: "Show as",
+    looks: { table: "Table", board: "Board", calendar: "Calendar" },
+    showAll: "Show all",
+    isNow: (name: string, option: string) => `${name}: ${option}`,
+    isMoved: (name: string) => `${name} is moved`,
+    undo: "Undo",
+    calendarCut: (day: string) =>
+      `Everything before ${day} is here. The rest is more than a calendar can show.`,
+    calendarMore: (count: number) => `${count.toLocaleString("en")} more`,
     previous: "The one before",
     next: "The next one",
     answerByEmail: "Answer by email",
@@ -172,6 +181,15 @@ export const words = inLanguages({
     eraseWhy:
       "Ses informations et ses fichiers disparaissent maintenant, et personne ne peut les récupérer. Les paiements restent dans vos comptes.",
 
+    lookAs: "Afficher en",
+    looks: { table: "Tableau", board: "Colonnes", calendar: "Calendrier" },
+    showAll: "Tout afficher",
+    isNow: (name, option) => `${name} : ${option}`,
+    isMoved: (name) => `${name} est déplacé`,
+    undo: "Annuler",
+    calendarCut: (day) =>
+      `Tout ce qui est avant le ${day} est ici. Le reste est trop pour un calendrier.`,
+    calendarMore: (count) => `${count.toLocaleString("fr")} de plus`,
     previous: "Précédent",
     next: "Suivant",
     answerByEmail: "Répondre par e-mail",

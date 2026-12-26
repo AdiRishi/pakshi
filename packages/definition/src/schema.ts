@@ -6,7 +6,7 @@ import type { EmailPart, OutgoingEmail } from "./wire/email.ts";
 
 export { FieldsSchema } from "./fields/fields-schema.ts";
 export { PermissionSchema } from "./shared-schema.ts";
-export { SiteDefinitionSchema, SiteTextsSchema } from "./site/site-schema.ts";
+export { RecordsViewSchema, SiteDefinitionSchema, SiteTextsSchema } from "./site/site-schema.ts";
 export { describeIssue, strictly } from "./strictly.ts";
 export { StaffMoney, WireDate, WireImage, WireMoney, WireText } from "./wire/wire-schema.ts";
 
