@@ -262,8 +262,8 @@ export const ShopStaffCalls = calls(
     reads: true,
   }),
   /**
-   * Orders whose money is on its way from the bank, the oldest first and at most 100. Their things are
-   * kept, so they are in `held` of the stock. They become orders to send by themselves.
+   * Orders whose money is on its way from the bank, the oldest first and at most 100. Their things are out
+   * of the stock already, so they are in `toSend`. They become orders to send by themselves.
    */
   call("shop.awaited_orders", {
     input: {},

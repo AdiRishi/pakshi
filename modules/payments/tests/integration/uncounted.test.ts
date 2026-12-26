@@ -35,6 +35,19 @@ it("tells staff of money that couldn't be counted, and counts it once that works
   expect(await site.bank.refunds()).toEqual([]);
 });
 
+it("lets nobody pay a second time what has arrived already", async () => {
+  const { site, asha, id, back } = await openBroken();
+  expect(back.text).toContain("We have your payment");
+  const again = await asha.start({ title: "The course", amount: 5000, opens: { videos: "all" } });
+  const page = await asha.get((await asha.get(again.url)).location ?? "");
+  expect(page.text).toContain("please don't pay again");
+  // Studio has no link to send, and staff can't write the same money down.
+  expect(await site.staff("money.payment", { id })).toMatchObject({ link: null });
+  const today = new Date(site.now()).toISOString().slice(0, 10);
+  const cash = { payment: id, way: "cash", day: today, buyer: null } as const;
+  await expect(site.staff("money.record", cash)).rejects.toMatchObject({ code: "condition" });
+});
+
 it("lets staff give money back that couldn't be counted", async () => {
   const { site, id } = await openBroken();
   await site.staff("money.give_back", { payment: id });

@@ -161,8 +161,8 @@ export const words = inLanguages({
         saved: "Pakshi tries it again now",
       },
       giveBack: {
-        action: "Give the money back",
-        title: "Give this money back?",
+        action: "Refund",
+        title: "Refund this money?",
         why: "Nobody can pay this any more afterwards. If it is for a membership, that one stops renewing.",
         saved: "The money goes back",
       },

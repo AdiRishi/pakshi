@@ -4,12 +4,13 @@ import { Database, RuleBroken, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import { isPlaced, orderById } from "../orders/rows.ts";
+import { isShown, orderById } from "../orders/rows.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
-export const placedOrder = Effect.fnUntraced(function* (id: string) {
+/** An order that staff see. */
+export const shownOrder = Effect.fnUntraced(function* (id: string) {
   const order = yield* orderById(id);
-  if (order && isPlaced(order)) return order;
+  if (order && isShown(order)) return order;
   return yield* staffRefusal("not_found", forStaff.said("order.none"));
 });
 

@@ -24,6 +24,7 @@
     "@repo/email": "workspace:*",
     "@repo/fields": "workspace:*",
     "@repo/files": "workspace:*",
+    "@repo/invoices": "workspace:*",
     "@repo/module": "workspace:*",
     "@repo/pages": "workspace:*",
     "@repo/payments": "workspace:*",

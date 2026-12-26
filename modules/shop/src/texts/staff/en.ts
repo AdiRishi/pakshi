@@ -27,6 +27,7 @@ export const en = {
   "home.noDeliveryWhy": "The shop has products, and no price for the delivery.",
   "home.pack": "Orders to pack",
   "job.follow": "A product may be missing from its categories and from the search",
+  "job.closeUnpaid": "An order that nobody paid may still be open",
   "job.tellBuyer": "A buyer didn't get the email about their order",
   "log.address": "Address",
   "log.amount": "Amount off",
@@ -97,6 +98,14 @@ export const en = {
   "email.sentWhen": "When somebody on the team marks an order as sent.",
   "email.ready": "The order can be collected",
   "email.readyWhen": "When somebody on the team marks an order as ready to collect.",
+  "email.unpaid": "Nobody has paid the order",
+  "email.unpaidWhen": "When the last day to pay an order is over and no money has come.",
+  "home.short": "Things that are missing",
+  "home.shortWhy":
+    "Buyers have paid for more of these than there is. Get more, or cancel one of the orders.",
+  "home.unpaid": "Order {number} isn't paid",
+  "home.unpaidWhy":
+    "It is packed, and its last day to pay is over. Ask the buyer, or take the bill back.",
   "value.number": "Number of the order",
   "value.name": "Name of the buyer",
 } as const;
