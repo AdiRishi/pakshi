@@ -263,6 +263,7 @@ const payInParts = () =>
 - **After the last one it is theirs for good.** `renewal` is `"paid"`, nothing more is charged, and `subscription.ended` isn't sent. `parts` has how many are paid, as in `{ paid: 2, of: 3 }`.
 - **Until then the buyer can stop it,** and loses what it opened at the end of what is paid. If a card fails, it ends after seven days.
 - **Nobody pays for the same thing twice.** Whoever pays in parts and then starts the same thing whole, or in other parts, gets a `url` that leads to the page of their plan. That page also has the payment that is open if a card failed, and the price of the plan stays as it was agreed. They can't pay all that is left at once.
+- **Something for a record needs a name,** as a bill does: `for: { horses: horse.id }`, `every: "month"`, `times: 3` and `once: "stable:2027"`. Under one name it is sold a single time, whole or in parts, also after the last part is paid. The next year gets another name.
 - **It goes on beside a membership.** A bigger plan never takes the place of something that somebody is buying.
 
 ## Before a card is charged
@@ -304,4 +305,4 @@ Staff pause a membership in Studio until a day, for example over the summer. It 
 | `invalid` for a zero amount | A subscription needs a price in `amount`. For a free trial, pass `first: money.zero("GBP")`, or [give access](./access.mdx#ask-and-give) with `until` and no payment at all. |
 | `not_found` from `cancel` | The subscription belongs to somebody else, or is over. |
 | `A payment that renews has no end date` | Leave `until` out. |
-| `A subscription has no name` | Leave `once` out when you pass `every`. |
+| `A subscription has no name` | Leave `once` out when you pass `every` without `times`. |

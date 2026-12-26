@@ -10,7 +10,7 @@ import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
-import { boughtInParts } from "../books/in-parts.ts";
+import { boughtInParts, paidByName } from "../books/in-parts.ts";
 import { moneyOf } from "../books/money-of.ts";
 import type { Payment, Subscription } from "../books/rows.ts";
 import { runningPlansOf } from "../books/running-plans.ts";
@@ -190,7 +190,11 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
   const { accountId } = buyer;
   const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
   if (nothingToPay(sale, owns) === "owned") return { payment: crypto.randomUUID(), plan: null };
-  const inParts = yield* boughtInParts(buyer, sale);
+  const paid = yield* paidByName(sale);
+  if (paid !== null) return { payment: paid, plan: null };
+  const known = yield* boughtInParts(accountId, sale);
+  // The payment page tells anybody else that nobody has to pay it.
+  const inParts = known && isTheirs(known, buyer) ? known : null;
   if (sale.every === null) return inParts && { payment: planPayment(inParts), plan: inParts };
   const now = yield* Clock.currentTimeMillis;
   const { plans } = yield* runningPlansOf(buyer, sale.for, now);
@@ -198,6 +202,7 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
     {
       opens: sale.opens,
       record: sale.for,
+      once: sale.once,
       amount: sale.amount.minorUnits,
       currency: sale.amount.currency,
       every: sale.every,

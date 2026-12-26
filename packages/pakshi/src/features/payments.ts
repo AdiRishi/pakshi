@@ -272,7 +272,19 @@ type ForRecord<S extends SiteDefinition, A extends Actor> = {
       every: Every;
       /** What the buyer may open while they pay. They must be signed in. */
       opens?: OpensFor<S>;
-      once?: Problem<"A subscription has no name: a new one for the same record takes over from the old one.">;
+      times?: undefined;
+      once?: Problem<"A subscription has no name: a new one for the same record takes over from the old one. Pass times as well for a price in parts.">;
+    })
+  | (FirstPrice<S> & {
+      /** A price for it in parts, such as a year in a stable. The record stays also if the buyer stops. */
+      every: Every;
+      times: number;
+      opens?: OpensFor<S>;
+      /**
+       * Its name within the record, as in "stable:2027". Under one name it is sold a single time, whole
+       * or in parts. Starting it again leads to the plan while it runs, and to `returnTo` once it is paid.
+       */
+      once: string;
     })
   | {
       /**

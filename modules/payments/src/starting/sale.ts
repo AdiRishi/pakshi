@@ -55,10 +55,11 @@ export const readSale = Effect.fnUntraced(function* (input: InputOf<typeof payme
     return yield* invalid(`opens names "${unknown}", which isn't in data.`);
   if (until && (!opens || every !== null))
     return yield* invalid("until says when access ends, so it needs opens and no every.");
-  if (input.for && (creates || (once === null) === (every === null)))
+  const isBill = every === null || times !== null;
+  if (input.for && (creates || isBill !== (once !== null)))
     return yield* invalid(
-      "A payment for a record is a bill with a name, or it comes back.",
-      'Pass once, as in once: "rest", or every.',
+      "A payment for a record is a bill with a name, whole or in parts, or it comes back.",
+      'Pass once, as in once: "rest", also with times. Leave it out for a subscription.',
     );
   if (once !== null && !input.for)
     return yield* invalid("once names a bill, so it needs for, with the record that it is for.");

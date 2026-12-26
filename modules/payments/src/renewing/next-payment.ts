@@ -56,7 +56,7 @@ export const nextPaymentOf = Effect.fnUntraced(function* (one: Subscription) {
     times: one.times,
     forCollection: record?.collection ?? null,
     forId: record?.id ?? null,
-    once: null,
+    once: one.once,
     buyerName: one.buyerName,
     nameIsGiven: one.nameIsGiven,
     buyerEmail: one.buyerEmail,

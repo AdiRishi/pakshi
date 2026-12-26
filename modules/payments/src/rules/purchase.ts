@@ -30,7 +30,10 @@ export interface Sale {
   readonly first: number | null;
   /** The record that it pays for, which is there already. */
   readonly for: RecordName | null;
-  /** The name of a bill for that record, or of a payment among those of an order. */
+  /**
+   * The name of a bill for that record, also of one that is paid in parts, or of a payment among those of
+   * an order.
+   */
   readonly once: string | null;
 }
 
@@ -54,8 +57,8 @@ export const isTheirs = (
 
 /**
  * Names a purchase, so that starting it again finds the payment that is still open. `null` if nobody
- * can say who buys. A record has one open subscription, and one open bill for each name, whoever
- * pays. An order of the shop has one open payment for each name. For a gift the title and the amount are part of the thing.
+ * can say who buys. A record has one open subscription, and one open bill for each name, whole and in
+ * parts, whoever pays. An order of the shop has one open payment for each name. For a gift the title and the amount are part of the thing.
  */
 export function purchaseName(sale: Sale, purchaser: Purchaser | null, extension: string | null) {
   const { title, amount, goods, bill, creates, opens, until, every } = sale;
@@ -64,11 +67,13 @@ export function purchaseName(sale: Sale, purchaser: Purchaser | null, extension:
     return JSON.stringify([extension, { goods, ...(sale.once !== null && { once: sale.once }) }]);
   if (sale.for) {
     const { collection, id } = sale.for;
+    const { once } = sale;
+    const inParts = every !== null && { inParts: true };
     return JSON.stringify([
       extension,
       collection,
       id,
-      every === null ? { once: sale.once } : "every",
+      once === null ? "every" : { once, ...inParts },
     ]);
   }
   if (!purchaser) return null;

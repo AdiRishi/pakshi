@@ -1,14 +1,14 @@
 import { Access } from "@repo/access";
 import * as Effect from "effect/Effect";
 
-import { boughtInParts } from "../books/in-parts.ts";
+import { boughtInParts, paidByName } from "../books/in-parts.ts";
 import type { Deal, Payer, Payment, Subscription } from "../books/rows.ts";
 import { newPlanOf, runningPlansOf } from "../books/running-plans.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
-import { nothingToPay } from "../rules/purchase.ts";
+import { isTheirs, nothingToPay } from "../rules/purchase.ts";
 import { decide, type RecordName } from "../rules/taking-over.ts";
-import { isForAnother, isSamePerson } from "../settling/whose.ts";
+import { isForAnother } from "../settling/whose.ts";
 import { siteTimeZone } from "../site.ts";
 import { saleOf } from "../starting/sale.ts";
 
@@ -79,8 +79,10 @@ export const offerFor = Effect.fnUntraced(function* (
   const { accountId, buyerEmail, every } = payment;
   const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
   const sale = saleOf(payment);
-  const inParts = payment.subscriptionId === null ? yield* boughtInParts(payment, sale) : null;
-  const mayBeSeen = payer === null || isSamePerson(payment, payer) ? inParts : null;
+  const inParts = payment.subscriptionId === null ? yield* boughtInParts(accountId, sale) : null;
+  const mayBeSeen = inParts && payer && isTheirs(inParts, payer) ? inParts : null;
+  if (payment.subscriptionId === null && (yield* paidByName(sale)) !== null)
+    return { kind: "done" } as const;
   if (every === null) {
     const isNothing = nothingToPay({ ...sale, creates: withValues(payment.creates) }, owns);
     if (isNothing === "owned") return { kind: "done" } as const;

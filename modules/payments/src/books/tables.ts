@@ -262,4 +262,8 @@ export const migrations: Migrations = [
     `CREATE INDEX payments_settled_at ON payments_settled (paid_out_at)`,
     `ALTER TABLE payments_compared ADD COLUMN payouts_until INTEGER`,
   ],
+  [
+    /* The name of what is paid in parts for a record. A membership has none. */
+    `ALTER TABLE payments_subscriptions ADD COLUMN once TEXT`,
+  ],
 ];

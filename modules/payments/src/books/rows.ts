@@ -198,6 +198,8 @@ export const Subscription = Schema.Struct({
   opens: Schema.NullOr(json(OpensItems)),
   recordCollection: Text,
   recordId: Text,
+  /** The name of what is paid in parts for that record. */
+  once: Text,
   /** A subscription created the record, so it goes when nobody pays for it any more. */
   madeRecord: Bit,
   buyerName: Text,
