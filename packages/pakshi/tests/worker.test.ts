@@ -505,3 +505,24 @@ it("leads somebody who is signed in away from the sign-in page", async () => {
     "https://saanjh.example/notes",
   );
 });
+
+it("sends only the profile fields when syncing a Better Auth user", async () => {
+  const site = defineSite({
+    name: "Harbour",
+    timeZone: "Europe/London",
+    languages: ["en"],
+    data: {},
+    accounts: {},
+    pages: { signIn: "/enter" },
+  });
+  const { visit, calls } = openSite(site);
+  const profile = {
+    id: "user_asha",
+    email: "asha@school.example",
+    emailVerified: true,
+    name: "Asha",
+  };
+  const user = { ...profile, image: null, createdAt: new Date(), updatedAt: new Date() };
+  await visit(() => site.system.accounts.sync(user));
+  expect(calls.find(({ call }) => call === "accounts.sync")?.input).toEqual(profile);
+});

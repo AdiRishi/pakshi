@@ -252,6 +252,17 @@ export function accountsClient(scope: Scope) {
   };
 }
 
+/** Session providers return other fields that the Runtime doesn't accept. */
+export function appUserFields({ id, email, emailVerified, name, phone }: AppUser) {
+  return {
+    id,
+    email,
+    emailVerified,
+    ...(name !== undefined && { name }),
+    ...(phone !== undefined && { phone }),
+  };
+}
+
 export function accountsSystem({ ask, definition }: Scope) {
   const encode = (values: ValueObject) => encodeAccount(definition, values);
 
@@ -264,7 +275,7 @@ export function accountsSystem({ ask, definition }: Scope) {
     );
 
   return {
-    sync: async (user: AppUser) => ask("accounts.sync", { ...user }),
+    sync: async (user: AppUser) => ask("accounts.sync", appUserFields(user)),
     delete: async (who: { readonly userId: string }) => ask("accounts.delete_user", who),
     get: async (
       who: { readonly id: string } | { readonly userId: string } | { readonly email: string },

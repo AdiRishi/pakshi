@@ -9,6 +9,7 @@ import { WorkflowEntrypoint } from "cloudflare:workers";
 import type { CloudflareStep, RunEvent } from "./calling/cloudflare-workflows.ts";
 import { type Context, runIn } from "./calling/context.ts";
 import { leaveCookies } from "./calling/cookies.ts";
+import { appUserFields } from "./features/accounts.ts";
 import { endHandlers, startHandlers } from "./handlers/loading.ts";
 import { joinSite, type SiteBindings, type SiteParts } from "./worker/join-site.ts";
 import { beginWork, tellFailure, tellRequest, type Work } from "./worker/log.ts";
@@ -85,7 +86,8 @@ async function readSession(read: () => ReturnType<Options<Handlers>["visitor"]>,
   try {
     const user = await read();
     if (user === null) return null;
-    const { id, email, emailVerified, name, phone } = user;
+    const profile = appUserFields(user);
+    const { id, email, emailVerified, name, phone } = profile;
     if (
       typeof id !== "string" ||
       !id.trim() ||
@@ -95,7 +97,7 @@ async function readSession(read: () => ReturnType<Options<Handlers>["visitor"]>,
       (phone != null && typeof phone !== "string")
     )
       throw new Error("visitor must return { id, email, emailVerified, name?, phone? } or null.");
-    return encodeURIComponent(JSON.stringify({ id, email, emailVerified, name, phone }));
+    return encodeURIComponent(JSON.stringify(profile));
   } catch (error) {
     tellFailure("withPakshi could not read visitor. Nobody is signed in", work, {}, error, "warn");
     return null;
