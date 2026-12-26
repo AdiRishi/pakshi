@@ -19,7 +19,11 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { forStaff } from "../texts/staff/index.ts";
 
-const job = { name: Schema.String, payload: Schema.fromJsonString(Schema.Json) };
+const job = {
+  name: Schema.String,
+  payload: Schema.fromJsonString(Schema.Json),
+  is_forgotten: Schema.BooleanFromBit,
+};
 const Failed = Schema.Struct({ ...job, id: Schema.String });
 const readFailed = rowsOf(Failed);
 /** One job, or all that failed for one reason. The payload is that of the last one. */
@@ -40,13 +44,20 @@ const unknown: FailedWork = {
   advice: forStaff.said("job.unknownAdvice"),
 };
 
+/** What it was about went with somebody who is erased. */
+const forgotten: FailedWork = {
+  needs: "settings.edit",
+  title: forStaff.said("job.forgotten"),
+};
+
 const over = forStaff.said("job.over");
 const goesOn = forStaff.said("job.goesOn");
 
 const explain = <Services>(
   modules: readonly Module<Services>[],
-  { name, payload }: Pick<typeof Failed.Type, "name" | "payload">,
+  { name, payload, is_forgotten }: Omit<typeof Failed.Type, "id">,
 ) => {
+  if (is_forgotten) return forgotten;
   const owner = modules.find(
     ({ jobs, work = [] }) => jobs?.requests.has(name) || work.some((one) => one.name === name),
   );
@@ -65,9 +76,9 @@ export const failedJobs = Effect.fnUntraced(function* <Services>(
     Result: Listed,
     // Beside `max`, SQLite takes the other columns from the row that has it.
     execute:
-      () => sql`SELECT name, payload, can_run_again, status, says, request, max(failed_at) AS failed_at,
+      () => sql`SELECT name, payload, is_forgotten, can_run_again, status, says, request, max(failed_at) AS failed_at,
           json_group_array(id) AS ids FROM pakshi_jobs_failed
-        GROUP BY CASE WHEN name IN (SELECT value FROM json_each(${names}))
+        GROUP BY CASE WHEN NOT is_forgotten AND name IN (SELECT value FROM json_each(${names}))
           THEN name || can_run_again || status || error || coalesce(says, '') ELSE id END
         ORDER BY max(failed_at) DESC LIMIT 20`,
   });
@@ -104,7 +115,7 @@ const givenUp = Effect.fnUntraced(function* <Services>(
 ) {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
-  const jobs = yield* readFailed(sql`SELECT id, name, payload FROM pakshi_jobs_failed
+  const jobs = yield* readFailed(sql`SELECT id, name, payload, is_forgotten FROM pakshi_jobs_failed
     WHERE ${isOneOf(sql, "id", ids)} AND status = 'failed'
       AND ${toRun ? sql`can_run_again = 1` : sql`1`}`);
   const theirs = jobs.filter((job) => mayDo(staff, explain(modules, job).needs));
@@ -137,7 +148,8 @@ export const jobThing = <Services>(modules: readonly Module<Services>[]): ReadTh
   Effect.fnUntraced(function* (input) {
     const { sql } = yield* Database;
     const { ids } = Option.getOrElse(readIds(input), () => ({ ids: [] }));
-    const failed = yield* readFailed(sql`SELECT id, name, payload FROM pakshi_jobs_failed
+    const failed =
+      yield* readFailed(sql`SELECT id, name, payload, is_forgotten FROM pakshi_jobs_failed
       WHERE ${isOneOf(sql, "id", ids)}`);
     const jobs = new Map(failed.map((one) => [one.id, one]));
     return ids.map((id) => {
