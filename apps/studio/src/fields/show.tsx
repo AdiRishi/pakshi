@@ -8,6 +8,7 @@ import { useTranslation } from "react-i18next";
 
 import { Anchor } from "../components/anchor.tsx";
 import { formatBytes } from "../format/bytes.ts";
+import { useWords } from "../i18n/words.ts";
 import { linkToRecord } from "../records/link.ts";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
 import { nameOf, titleIn, useDescribe, type Titles } from "./describe.ts";
@@ -15,6 +16,7 @@ import { Formatted } from "./formatted.tsx";
 import { richLines } from "./lines.ts";
 import { isRecording, Player } from "./player.tsx";
 import {
+  hidesAmounts,
   isBlank,
   readFile,
   readImage,
@@ -24,6 +26,7 @@ import {
   readTexts,
   type Values,
 } from "./values.ts";
+import { words } from "./words.ts";
 
 export const linkClass =
   "text-accent decoration-accent/40 underline underline-offset-4 wrap-anywhere";
@@ -37,16 +40,26 @@ interface ShowProps {
 /** One value in full, for reading. */
 export function Show({ field, value, titles }: ShowProps): ReactNode {
   const { t } = useTranslation();
+  const text = useWords(words);
   const describe = useDescribe();
   const { locale } = useClock();
   const { address } = useSite();
   if (isBlank(value)) return <span className="text-muted-foreground">{t("fields.nothing")}</span>;
 
   switch (field.kind) {
+    case "money":
+    case "amount":
+    case "price":
+      return hidesAmounts(value) ? (
+        <span className="text-muted-foreground">{text.hiddenAmount}</span>
+      ) : (
+        describe(field, value, titles)
+      );
     case "text": {
-      const text = readText(value) ?? "";
-      const opens = { email: `mailto:${text}`, phone: `tel:${text}`, url: text };
-      if (!field.format) return <span className="wrap-anywhere whitespace-pre-line">{text}</span>;
+      const written = readText(value) ?? "";
+      const opens = { email: `mailto:${written}`, phone: `tel:${written}`, url: written };
+      if (!field.format)
+        return <span className="wrap-anywhere whitespace-pre-line">{written}</span>;
       return (
         <TextLink
           link={
@@ -56,7 +69,7 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
             />
           }
         >
-          {text}
+          {written}
         </TextLink>
       );
     }
