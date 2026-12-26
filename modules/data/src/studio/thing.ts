@@ -22,7 +22,7 @@ const deleted = forStaff.said("log.deleted");
 
 /** One entry or record for the activity log, also a deleted one that can still come back. */
 export const thingOf = Effect.fnUntraced(function* ({ collection: name, id }: EntryName) {
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const collection = collections.get(name);
   if (!collection) return null;
   if (!isContent(collection.definition))
@@ -58,7 +58,7 @@ const readRecords = Effect.fnUntraced(function* (
     fields,
     all.map(({ stored }) => stored),
   );
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const readTitle = titleReader(
     collections,
     collection,
@@ -111,7 +111,7 @@ const readContent = Effect.fnUntraced(function* (collection: ShownCollection, id
   );
   const state = yield* readState(collection, id);
   const online = state?.published.map(({ language }) => language) ?? [];
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const title = yield* titleOfValues(
     collections,
     collection.name,
@@ -170,7 +170,7 @@ export const entryThing: ReadThing<ThingServices> = Effect.fnUntraced(function* 
   const thing = name && (yield* thingOf(name));
   if (!thing) return null;
   const { handlers } = (yield* Call).release.definition;
-  const collection = (yield* (yield* Collections).forStaff).get(name.collection);
+  const collection = (yield* Collections.forStaff).get(name.collection);
   if (name.forever && collection)
     return {
       ...thing,
@@ -187,7 +187,7 @@ const readCollection = Schema.decodeUnknownOption(Schema.Struct({ collection: Sc
 /** A whole collection: a download of it, or the questions of a form. */
 export const collectionThing: ReadThing<ThingServices> = Effect.fnUntraced(function* (input) {
   const { collection: name } = Option.getOrElse(readCollection(input), () => ({ collection: "" }));
-  const collection = (yield* (yield* Collections).forStaff).get(name);
+  const collection = (yield* Collections.forStaff).get(name);
   return collection ? wholeOf(collection) : null;
 });
 export const wholeOf = ({ name, definition }: Collection): Thing => ({
@@ -254,7 +254,7 @@ export const recordsThing: ReadThing<ThingServices> = Effect.fnUntraced(function
   const { changes } = Option.getOrElse(readChanges(input), () => ({ changes: [] }));
   const saved = Option.getOrElse(readDone(done), () => []);
   // An upsert finds the record by other fields, so its ID is known only from the answer.
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const names = changes
     .map((change, index) => ({ ...change, id: saved[index]?.id ?? change.id }))
     // The press of the button has its line. Nobody in Studio could read more about these.

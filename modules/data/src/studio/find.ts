@@ -17,13 +17,12 @@ export interface Found {
 /** Finds a collection for a call. One that the site hides from staff isn't there for them. */
 const find = (belongs: (collection: Collection) => boolean) =>
   Effect.fnUntraced(function* (name: string) {
-    const collections = yield* Collections;
-    const whole = (yield* collections.all).get(name);
+    const whole = (yield* Collections.all).get(name);
     if (!whole || !belongs(whole))
       return yield* staffRefusal("not_found", forStaff.said("collectionGone"), {
         collection: name,
       });
-    const seen = (yield* collections.forStaff).get(name);
+    const seen = (yield* Collections.forStaff).get(name);
     if (!seen) return yield* Effect.die(new Error(`${name} has no view for staff.`));
     return { whole, seen } satisfies Found;
   });

@@ -18,10 +18,9 @@ export const inTheWay = Effect.fnUntraced(function* (
   refusal: Refusal,
 ) {
   const { sql } = yield* Database;
-  const { all, forStaff: shown } = yield* Collections;
-  const collections = yield* all;
+  const collections = yield* Collections.all;
   // The place is a rule of the site, and the names are for staff.
-  const known = yield* shown;
+  const known = yield* Collections.forStaff;
   const named = known.get(collection.name);
   const { languages } = (yield* Call).release.definition;
   const [[language, first] = [languages[0], {}]] = values;

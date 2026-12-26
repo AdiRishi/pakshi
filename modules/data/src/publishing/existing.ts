@@ -23,7 +23,7 @@ export const withoutDeleted = Effect.fnUntraced(function* (
   values: ReadonlyMap<string, Stored>,
 ) {
   const { sql } = yield* Database;
-  const all = yield* (yield* Collections).all;
+  const all = yield* Collections.all;
   const cleared = [...collection.fields.values()].flatMap(({ key, field }) => {
     const target =
       field.kind === "reference" && field.whenDeleted === "clear" ? all.get(field.to) : undefined;

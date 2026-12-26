@@ -77,7 +77,7 @@ const strayIn = (form: Collection, { reply }: Pick<Settings, "reply">) =>
  */
 export const formsInNeed = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const all = yield* readEach(sql`SELECT form, settings FROM pakshi_form_settings`);
   return all.flatMap(({ form: name, settings }) => {
     const form = collections.get(name);
@@ -239,7 +239,7 @@ export const formThing: ReadThing<Database | Collections> = Effect.fnUntraced(fu
   collection: name,
 }) {
   if (!Predicate.isString(name)) return null;
-  const form = (yield* (yield* Collections).forStaff).get(name);
+  const form = (yield* Collections.forStaff).get(name);
   if (!form) return null;
   const { notify, thanks, reply } = yield* settingsOf(name);
   const { languages } = (yield* Call).release.definition;

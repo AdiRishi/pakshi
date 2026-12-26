@@ -17,7 +17,7 @@ export const readLinks = Effect.fnUntraced(function* (all: readonly Stored[]) {
   const pageOf = yield* readPages(
     all.flatMap((stored) => linksWithin(stored).flatMap((link) => linkedPage(link) ?? [])),
   );
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const [first] = (yield* Call).release.definition.languages;
   return (language: string) =>
     (link: string): Json | undefined => {
@@ -42,7 +42,7 @@ export const readLinks = Effect.fnUntraced(function* (all: readonly Stored[]) {
  */
 export const readTyped = Effect.fnUntraced(function* (all: readonly Stored[]) {
   const { address: site } = yield* Site;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const known = new Map<string, { readonly to: string; readonly language: string | null }>();
   const typed = new Set(all.flatMap(linksWithin));
   for (const link of typed) {

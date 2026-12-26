@@ -22,7 +22,7 @@ export const countForReview = Effect.fnUntraced(function* () {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
   const counted = yield* Effect.forEach(
-    [...(yield* (yield* Collections).all).values()].filter(
+    [...(yield* Collections.all).values()].filter(
       (collection) =>
         isModerated(collection) && mayDo(staff, permissionOn(collection.name, "publish")),
     ),
@@ -42,7 +42,7 @@ export const countWaiting = Effect.fnUntraced(function* () {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
   const counted = yield* Effect.forEach(
-    (yield* (yield* Collections).all).values(),
+    (yield* Collections.all).values(),
     Effect.fnUntraced(function* (collection) {
       if (!isForRecords(collection) || !mayDo(staff, permissionOn(collection.name, "edit")))
         return [];

@@ -27,7 +27,7 @@ export const checkAbove = Effect.fnUntraced(function* (
   if (wrong.why === "itself")
     return yield* staffRefusal("invalid", forStaff.said("address.itself"), about);
   const [first] = (yield* Call).release.definition.languages;
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const [above] = yield* titlesOf(collections, [{ to: name, id: wrong.above }], first);
   return yield* staffRefusal(
     "invalid",
@@ -119,7 +119,7 @@ export const settle = Effect.fnUntraced(function* (
   if (!other) return;
   const { staff, release } = yield* Call;
   const [first] = release.definition.languages;
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const definition = collections.get(other.collection)?.definition;
   const [found] = mayDo(staff, permissionOn(other.collection, "read"))
     ? yield* titlesOf(collections, [{ to: other.collection, id: other.id }], first)

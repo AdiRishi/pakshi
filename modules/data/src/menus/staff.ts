@@ -39,7 +39,7 @@ const readRows = rowsOf(
 const readForStaff = Effect.fnUntraced(function* (wanted: readonly EntryName[]) {
   const { sql } = yield* Database;
   const [first] = (yield* Call).release.definition.languages;
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const clock = yield* readersClock;
   const pageOf = yield* readPages(wanted);
   const groups = Map.groupBy(wanted, ({ collection }) => collection);

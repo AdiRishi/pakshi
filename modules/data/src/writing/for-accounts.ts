@@ -38,7 +38,7 @@ import { accountRules } from "./rules.ts";
 
 /** A collection removed from the live site can still have data on a release that could go live again. */
 const includingEarlier = Effect.gen(function* () {
-  const all = new Map(yield* (yield* Collections).all);
+  const all = new Map(yield* Collections.all);
   const places = yield* readPlaces;
   for (const definition of (yield* storedDefinitions).toReversed()) {
     const earlier = openCollections(
@@ -203,7 +203,7 @@ export const eraseRecords = Effect.fnUntraced(function* (who: Subject) {
  */
 export const renewLinks = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
   const { sql, batch } = yield* Database;
-  const collections = [...(yield* (yield* Collections).all).values()];
+  const collections = [...(yield* Collections.all).values()];
   yield* batch(
     collections
       .filter(({ definition }) => definition.owned)
@@ -231,7 +231,7 @@ export const recordsOpened = Effect.fnUntraced(function* ({
 }) {
   const { sql } = yield* Database;
   const { definition: site } = (yield* Call).release;
-  const collections = [...(yield* (yield* Collections).all).values()];
+  const collections = [...(yield* Collections.all).values()];
   const found = yield* Effect.forEach(
     collections,
     Effect.fnUntraced(function* (collection) {
@@ -281,7 +281,7 @@ export const claimRecords = Effect.fnUntraced(function* ({
 }) {
   if (!person) return;
   const { sql, batch } = yield* Database;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const changes = [
     sql`UPDATE pakshi_imported SET account_id = ${account} WHERE account_id = ${person}`,
   ];

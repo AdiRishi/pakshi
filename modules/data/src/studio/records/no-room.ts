@@ -33,7 +33,7 @@ const nameThere = Effect.fnUntraced(function* (
   const said = Predicate.isString(value) ? value : "";
   if (field.kind !== "reference") return said;
   const { languages } = (yield* Call).release.definition;
-  const collections = yield* (yield* Collections).forStaff;
+  const collections = yield* Collections.forStaff;
   const [found] = yield* titlesOf(collections, [{ to: field.to, id: said }], languages[0]);
   return found?.title ?? "";
 });
@@ -42,7 +42,7 @@ const nameThere = Effect.fnUntraced(function* (
 export const namingWhatIsFull = (collection: Collection, wanted: Wanted) =>
   Effect.fnUntraced(function* (error: Refusal) {
     if (error.code !== "full") return yield* error;
-    const all = yield* (yield* Collections).all;
+    const all = yield* Collections.all;
     const full = capacitiesOf(all, collection).find(
       ({ place, rule: { name, during = [] } }) =>
         name === error.rule && String([...place, ...during]) === String(error.fields),

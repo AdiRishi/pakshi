@@ -48,7 +48,7 @@ export const write = Effect.fnUntraced(function* (
       message: `A batch can have ${mostAtOnce} changes and events, and this one has ${changes.length + own.length}.`,
       fix: "Split it into several batches.",
     });
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const ready = yield* Effect.forEach(changes, (change) =>
     Effect.flatMap(findCollection(change.collection), (collection) =>
       Effect.map(readChange(collection, change), (read) => ({ ...read, collection })),

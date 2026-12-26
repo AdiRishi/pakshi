@@ -93,7 +93,7 @@ export const refuseSharedEmails = Effect.fnUntraced(function* (collections: Site
 /** Turns them into small letters in the moment in which a release begins to look for those. */
 export const foldEmails = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const collections = yield* Effect.orDie((yield* Collections).all);
+  const collections = yield* Effect.orDie(Collections.all);
   const statements = emailsIn(collections).flatMap(({ collection, stored }) =>
     tablesOf([collection]).map(({ table }) => {
       const value = storedValue(stored, identifier(table));

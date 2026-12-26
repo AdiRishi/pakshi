@@ -106,11 +106,7 @@ export const bringBackRecord = Effect.fnUntraced(function* ({
   const target = { where: { text: "e.id = ?", values: [id] }, account: null };
   const again: Change = { change: "bringBack", collection, target, version: crypto.randomUUID() };
   yield* checkRecord(collection, again, (yield* checked).checkIn);
-  const parts = yield* partsFor(
-    yield* (yield* Collections).all,
-    [again],
-    yield* Clock.currentTimeMillis,
-  );
+  const parts = yield* partsFor(yield* Collections.all, [again], yield* Clock.currentTimeMillis);
   yield* transaction(
     Effect.gen(function* () {
       const [other] = yield* sql`SELECT 1 FROM ${sql(collection.table)}

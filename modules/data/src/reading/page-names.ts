@@ -45,7 +45,7 @@ function titleField({ definition, fields }: Collection) {
 /** The pages of some entries, in every language in which they are online. */
 export const readPages = Effect.fnUntraced(function* (entries: readonly EntryName[]) {
   const { sql } = yield* Database;
-  const collections = yield* (yield* Collections).all;
+  const collections = yield* Collections.all;
   const known = new Map<string, PageName>();
   for (const [name, all] of Map.groupBy(entries, ({ collection }) => collection)) {
     const collection = collections.get(name);

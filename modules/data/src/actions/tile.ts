@@ -36,7 +36,7 @@ const linkFor = Effect.fnUntraced(function* (to: typeof TileTarget.Type) {
     const report = reports.find(({ name }) => name === to.report);
     return report && mayDo(call.staff, report.needs) ? to : null;
   }
-  const collection = (yield* (yield* Collections).forStaff).get(to.collection);
+  const collection = (yield* Collections.forStaff).get(to.collection);
   if (!collection || !isForStaff(collection)) return null;
   const filters = filtersFor(collection, seesAmounts(call));
   const canOpen =
