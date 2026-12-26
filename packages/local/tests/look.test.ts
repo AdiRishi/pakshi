@@ -37,3 +37,11 @@ it("reads the colours, letters and corners of a stylesheet as a mail program kno
   // Nothing of it can end the style of an email and begin another one.
   expect(problems).toEqual([expect.stringContaining("Emails leave out --font-heading")]);
 });
+
+it("keeps the colours of a site that has copied blocks, wherever their defaults stand", () => {
+  const own = "@theme { --color-primary: #8b2e22; }";
+  const defaults =
+    "@theme default inline { --color-primary: var(--primary, CanvasText); --color-border: var(--border, color-mix(in oklab, currentColor 18%, transparent)); }";
+  for (const css of [own + defaults, defaults + own])
+    expect(lookIn(css).look).toEqual({ primary: "#8b2e22" });
+});

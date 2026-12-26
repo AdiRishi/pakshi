@@ -1,0 +1,41 @@
+import { copyFile, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
+
+import { build } from "vite";
+import { expect, it, onTestFinished } from "vitest";
+
+const shipped = resolve(import.meta.dirname, "../dist/blocks");
+const blocks: Readonly<Record<string, { readonly files: readonly string[] }>> = JSON.parse(
+  await readFile(join(shipped, "blocks.json"), "utf8"),
+);
+
+/** Copies a block as a site gets it, and builds that alone. What the site has anyway stays outside. */
+async function sizeOf(files: readonly string[]) {
+  const folder = await mkdtemp(join(tmpdir(), "pakshi-block-"));
+  onTestFinished(() => rm(folder, { recursive: true }));
+  for (const file of files) await copyFile(join(shipped, file), join(folder, file));
+  const [entry = ""] = files;
+  const built = await build({
+    configFile: false,
+    logLevel: "error",
+    root: folder,
+    build: {
+      write: false,
+      lib: { entry: join(folder, entry), formats: ["es"] },
+      rolldownOptions: { external: /^(?:react|react-dom|@tanstack\/.+|pakshi)(?:\/|$)/u },
+    },
+  });
+  const [bundle] = [built].flat();
+  if (!bundle || !("output" in bundle)) throw new Error("Vite built nothing.");
+  const code = bundle.output.map((file) => (file.type === "chunk" ? file.code : "")).join("");
+  return gzipSync(code).length / 1024;
+}
+
+it.each(Object.entries(blocks))(
+  "brings every file that %s needs, in at most 5 KB",
+  async (_, { files }) => {
+    expect(await sizeOf(files)).toBeLessThan(5);
+  },
+);

@@ -139,13 +139,19 @@ const askForProject = Effect.fnUntraced(function* (packageName: string) {
   return project;
 });
 
-/** The site in this folder, and where it goes. */
-export const readProject = Effect.gen(function* () {
+/** The package.json of the site in this folder. */
+export const readManifest = Effect.gen(function* () {
   const manifest = yield* readJson("package.json", Manifest).pipe(
     Effect.mapError(() => new NoSiteHere()),
   );
   if (!manifest.dependencies?.["pakshi"] && !manifest.devDependencies?.["pakshi"])
     return yield* new NoSiteHere();
+  return manifest;
+});
+
+/** The site in this folder, and where it goes. */
+export const readProject = Effect.gen(function* () {
+  const manifest = yield* readManifest;
   return yield* readJson(file, Schema.Record(Schema.String, Schema.Json)).pipe(
     // Not a union, whose error would name the mistakes for both.
     Effect.flatMap((written): Effect.Effect<Project, Schema.SchemaError> =>

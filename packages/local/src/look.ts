@@ -37,7 +37,10 @@ function variablesIn(css: string): Variables {
     if (!parent) return;
     const isRoot = isRule(parent) && parent.selectors.includes(":root");
     const isTheme = isAtRule(parent) && parent.name === "theme";
-    if ((isRoot || isTheme) && isForAll(parent.parent)) found.set(prop, value);
+    if (!(isRoot || isTheme) || !isForAll(parent.parent)) return;
+    // Wherever it stands, a default gives way to what the site says, as with Tailwind.
+    const isDefault = isTheme && /\bdefault\b/u.test(parent.params);
+    if (!isDefault || !found.has(prop)) found.set(prop, value);
   });
   return found;
 }

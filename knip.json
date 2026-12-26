@@ -12,6 +12,7 @@
     "cloud/proof": { "entry": ["driver/*.ts", "scripts/*.ts"] },
     "examples/*": { "entry": ["src/handlers/*.ts", "tools/*.ts"] },
     "tooling/e2e": { "entry": ["scripts/*.ts"] },
+    "packages/pakshi": { "entry": ["blocks/*.tsx", "tests/types/**/*.{ts,tsx}"] },
     "packages/ui": { "entry": ["showcase/main.tsx", "showcase/vite.config.ts"] },
     "packages/*": { "entry": ["tests/types/**/*.{ts,tsx}"] }
   },

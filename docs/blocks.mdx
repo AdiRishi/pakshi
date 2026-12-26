@@ -1,0 +1,82 @@
+---
+title: "Finished parts of a page"
+description: "Copy a header into your site, change what you like, and still get later corrections."
+---
+
+A block is a finished part of a page, such as the header with the menu and "Sign in". One command copies its files into your site. They are yours then, so change them as you like.
+
+```sh
+npx pakshi add
+npx pakshi add header
+```
+
+The first command lists the blocks. The second one copies the header. Put it into the root route:
+
+```tsx title="src/routes/__root.tsx"
+import { createRootRoute, Link, Outlet } from "@tanstack/react-router";
+import { createServerFn } from "@tanstack/react-start";
+
+import { Header } from "../blocks/header";
+import { site } from "../site";
+
+const whoIsHere = createServerFn().handler(async () => {
+  const account = await site.accounts.current();
+  return account && { name: account.name };
+});
+
+export const Route = createRootRoute({ loader: () => whoIsHere(), component: Page });
+
+function Page() {
+  return (
+    <>
+      <Header brand="The Harbour Choir" account={Route.useLoaderData()}>
+        <Link to="/concerts">Concerts</Link>
+        <Link to="/join">Join us</Link>
+      </Header>
+      <Outlet />
+    </>
+  );
+}
+```
+
+The document with `<html>` and `<body>` stays in `shellComponent`. On a site without accounts, leave out `account`, the loader and the server function.
+
+## What the command writes
+
+| File | What it is |
+| --- | --- |
+| `src/blocks/header.tsx` | The block. Its words stand at the top, in English. Write yours there. |
+| `src/blocks/parts.ts` | The classes that several blocks use. Change a button here, and it changes in all of them. |
+| `src/blocks/tokens.css` | The names of the colours. Your stylesheet imports it in its last line. |
+| `pakshi.blocks.json` | How each file looked when you copied it. Commit it. |
+
+Blocks need [Tailwind CSS](./pages.mdx#styles-fonts-and-pictures-of-your-own). The command stops without it, and says what to install. It never writes over a file that you have already.
+
+## Your colours
+
+Blocks use the names of shadcn/ui. A site that has shadcn/ui is done. Any other site sets these two first, and the rest follows:
+
+```css title="src/styles.css"
+:root {
+  --background: #eef5ec;
+  --primary: #8b2e22;
+}
+```
+
+The others are `--foreground`, `--muted`, `--muted-foreground`, `--primary-foreground`, `--border`, `--input`, `--ring`, `--destructive` and `--radius`. Without them, lines and quiet texts are mixed from the colour of the text around them. The letters are those of your page. [Emails](./email.mdx#how-the-emails-look) read the same names.
+
+## Later corrections
+
+```sh
+npm install pakshi@latest
+npx pakshi doctor
+npx pakshi update
+```
+
+`doctor` says which of your blocks have something new, and changes nothing. `update` joins what is new with your own changes. If you and Pakshi changed the same lines, both versions stand in the file between `<<<<<<<` and `>>>>>>>`, and the site doesn't build until you decide.
+
+- **Commit before you update,** and read `git diff` afterwards.
+- **Don't let a formatter rewrite the files in `src/blocks`.** It changes many lines, and an update then asks you about places that you never touched.
+- **If you move a file,** write its new path into `pakshi.blocks.json`.
+- **If you delete a file,** an update doesn't bring it back.
+- **To start again,** delete the file and its entry in `pakshi.blocks.json`, and add the block again.
