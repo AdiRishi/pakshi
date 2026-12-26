@@ -85,8 +85,11 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
     mustSignIn ||
     payment.buyerEmail === null ||
     payment.buyerEmail.toLowerCase() === person?.email?.toLowerCase();
+  // The business starts what is paid for a record, so it's the browser that pays which finds it again.
+  const isBill = payment.forId !== null && payment.accountId === null;
+  const guest = isBill ? ((yield* Call).visitor?.guest ?? payment.guest) : payment.guest;
   // The site can send a bill to one person, and another one with an account pays it.
-  if (!person || payment.accountId !== null || !isTheirs) return { payment };
+  if (!person || payment.accountId !== null || !isTheirs) return { payment: { ...payment, guest } };
   return {
     payment: {
       ...payment,
@@ -161,6 +164,7 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
     at: Number.isSafeInteger(at) ? at : 0,
     seen: textIn(answers, "seen"),
     accountId: buyer.payment.accountId,
+    guest: buyer.payment.guest,
     email: buyer.payment.buyerEmail ?? typed,
     name: said.name,
     place: said.place,

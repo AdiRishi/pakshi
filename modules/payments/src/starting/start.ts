@@ -17,7 +17,13 @@ import { moneyText } from "../money-text.ts";
 import type { Amount } from "../provider/index.ts";
 import { checkKeys, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
-import { answersAgain, nothingToPay, purchaseName, type Sale } from "../rules/purchase.ts";
+import {
+  answersAgain,
+  isTheirs,
+  nothingToPay,
+  purchaseName,
+  type Sale,
+} from "../rules/purchase.ts";
 import { decide } from "../rules/taking-over.ts";
 import { unusable } from "../sentences.ts";
 import { deliver } from "../settling/arrive.ts";
@@ -207,7 +213,7 @@ const open = Effect.fnUntraced(function* (
   saveGoods: SaveGoods | null,
 ) {
   const { payments, note } = yield* Books;
-  const { extension } = yield* Call;
+  const { extension, visitor } = yield* Call;
   yield* checkCurrency(sale);
   const names = (
     sale.for || sale.goods !== null || sale.bill !== null ? [null] : purchasersOf(buyer)
@@ -218,7 +224,11 @@ const open = Effect.fnUntraced(function* (
   if (settled) return { id: settled.id, url: yield* returnUrl(input.returnTo, settled) };
 
   const opened = known.find(({ state }) => state === "open") ?? null;
+  // A record has one bill of a name, whoever pays. Starting it again takes it from nobody.
+  const isOthers =
+    opened !== null && sale.for !== null && visitor !== null && !mayTakeOver(opened, buyer);
   const isSameBuyer =
+    isOthers ||
     !buyer.emailIsGiven ||
     opened?.buyerEmail == null ||
     opened.buyerEmail.toLowerCase() === buyer.email?.toLowerCase();
@@ -230,7 +240,9 @@ const open = Effect.fnUntraced(function* (
 
   const kept = isSameBuyer ? opened : null;
   const row = kept
-    ? nextTerms(kept, input, sale, buyer)
+    ? isOthers
+      ? nextTerms(kept, kept, sale, nobodyNew)
+      : nextTerms(kept, input, sale, buyer)
     : newPayment(input, sale, buyer, {
         purchase: names[0] ?? null,
         extension,
@@ -270,6 +282,27 @@ const open = Effect.fnUntraced(function* (
   yield* saveForNothing(row.id);
   return { id: row.id, url: yield* returnUrl(input.returnTo, row) };
 });
+
+/** Says nothing about who buys, so that what is known stays. */
+const nobodyNew: KnownBuyer = {
+  accountId: null,
+  guest: null,
+  email: null,
+  name: null,
+  place: null,
+  emailIsGiven: false,
+};
+
+/** Whether an open payment is theirs, or nobody's yet. The business can have sent it to their address. */
+const mayTakeOver = (payment: Payment, buyer: KnownBuyer) => {
+  const { accountId, guest, buyerEmail } = payment;
+  if (accountId !== null || guest !== null) return isTheirs(payment, buyer);
+  const isToThem =
+    buyer.accountId !== null &&
+    !buyer.emailIsGiven &&
+    buyerEmail?.toLowerCase() === buyer.email?.toLowerCase();
+  return buyerEmail === null || isToThem;
+};
 
 /** The payments of this buyer for the same purchase that aren't over. */
 const knownPayments = Effect.fnUntraced(function* (
@@ -334,7 +367,7 @@ const hasSameTerms = (
 
 const nextTerms = (
   known: Payment,
-  { returnTo, cameFrom, metadata, language = known.language }: Asked,
+  { returnTo, cameFrom, metadata, language = known.language }: Omit<Asked, "buyer">,
   sale: Sale,
   buyer: KnownBuyer,
 ): Payment => ({

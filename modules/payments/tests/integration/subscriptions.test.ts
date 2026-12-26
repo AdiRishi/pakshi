@@ -485,7 +485,7 @@ it("hands a record from one buyer to another at the end of what is paid", async 
   ]);
   expect(
     await site.call("payments.list", { record: { lockers: locker } }, { visitor: ben.visitor }),
-  ).toMatchObject([{ buyer: null }, { buyer: { email: "ben@home.example" } }]);
+  ).toMatchObject([{ buyer: { email: "ben@home.example" } }]);
   // The record was there before anybody paid for it.
   expect(await listOf(site, "lockers")).toHaveLength(1);
   await booksAgree(site);

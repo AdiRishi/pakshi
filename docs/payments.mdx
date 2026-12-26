@@ -133,7 +133,7 @@ On the page, call `bookClass` through [`useServerFn`](./pages.mdx#rules-that-cos
 | A booking, a ticket, an entry in a list | `creates: { bookings: { ... } }` |
 | Access to a course or a film | `opens: { courses: course.id }`, and `until` if it ends |
 | Something that renews | [`every: "month"`](./subscriptions.mdx) |
-| A bill for a record that exists | `for: { bookings: booking.id }` and `once: "rest"` |
+| A bill for a record that exists | `for: { bookings: booking.id }` and `once: "rest"`, as in [A deposit now, the rest later](#a-deposit-now-the-rest-later) |
 | Nothing, for a donation | only `title`, `amount` and `returnTo`, as below |
 | Goods from a basket | [the shop](./shop.mdx) |
 
@@ -227,6 +227,27 @@ async function askForTheRest(bookingId: string) {
 
 `once` is the name of the bill within the record. For bills that can come again, such as repairs, give each its own name, such as the date or `crypto.randomUUID()`. `payments.list({ bookings: id })` shows what was paid for a record, and `payments.bills({ bookings: id })` what is still open. In `payment.paid`, `payment.for` and `payment.once` say which bill it was.
 
+**Anybody can pay at the `url`,** such as a grandmother who pays the rest for a child. So send her the `url`, or give the child a button that copies it. The bill stays with whoever it was for. Starting it again, as somebody else, gives the same `url` and changes nothing about the buyer.
+
+In a page, `site.payments.start` takes a record only from its owner, so it needs `owned: true`. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and then start the bill as the business, as `askForTheRest` does. Whoever pays it finds the payment with `site.payments.get` in the same browser.
+
+```ts
+/** For the button on the page that the link opens. */
+async function payTheRest(token: string) {
+  const found = await site.data.bookings.get({ link: token });
+  if (!found) return null;
+  const { url } = await site.system.payments.start({
+    title: "The rest for your class",
+    amount: money(30, "GBP"),
+    for: { bookings: found.id },
+    once: "rest",
+    buyer: { email: found.email },
+    returnTo: "/paid",
+  });
+  return url;
+}
+```
+
 ## Cash, bank transfers and other bills
 
 Staff do these in Studio under Payments, and you write no code for them:
@@ -246,16 +267,16 @@ The first payment of a membership can need an answer of the buyer, for example a
 ```ts
 const pounds = (amount: number) => money(amount, "GBP");
 
-/** Cancels the booking and gives back all that was paid for it. The places are free at once. */
-const cancel = (id: string) => site.payments.refund({ bookings: id });
+/** Cancels the booking and gives back all that was paid for it. The places are free at once. Check who asks first. */
+const cancel = (id: string) => site.system.payments.refund({ bookings: id });
 
 /** Cancels it and gives back ten pounds. */
 const cancelLate = (id: string) =>
-  site.payments.refund({ bookings: id }, { amount: pounds(10), keep: false });
+  site.system.payments.refund({ bookings: id }, { amount: pounds(10), keep: false });
 
 /** Gives back ten pounds, and they still come. */
 const sorry = (id: string) =>
-  site.payments.refund({ bookings: id }, { amount: pounds(10), keep: true, once: "sorry" });
+  site.system.payments.refund({ bookings: id }, { amount: pounds(10), keep: true, once: "sorry" });
 ```
 
 `refund(payment.id)` gives back one payment, deletes the records that it created, and ends the access that it gave. That also works for a payment of zero, such as a free place: no money moves, and the place is free again. To cancel and keep the money, `delete` the record. Staff can refund in Studio too, so a site needs no refund page of its own. In a button, only [staff who may give money back](./studio.mdx#who-may-press-a-button) get through this line.
@@ -420,7 +441,7 @@ const currencyOfVisitor = () => (getRequestHeader("cf-ipcountry") === "IN" ? "IN
 - **Show `price.text`.** `price.minorUnits` is in pence or paise. Calculate with `money.add`, `money.subtract` and `money.times(price, 0.25)`.
 - **`payment.paid` also comes for renewals,** with `payment.renewal: true` and nothing in `created`. Shop orders send `order.paid` instead.
 - **Somebody who is signed in finds only what their account paid.** `get` finds what a guest paid in the same browser, until somebody signs in there. What a guest paid moves to their account when they sign in with the same email address.
-- **Refund and list don't check who asks.** Look first whether this visitor may do it, as with a [private link](./records.mdx#give-somebody-without-an-account-a-link), or by reading the record with `site.data` first. That finds only the visitor's own.
+- **In a page, `site.payments` is about the visitor.** `refund` gives back only what they paid, and cancels only their own record, or one without an owner that they bought. Anything else is `not_found`. `list` and `bills` show everything about a record of their own, and of any other only what they paid or started. For somebody who comes with a [private link](./records.mdx#give-somebody-without-an-account-a-link), find the record by it, and go on with `site.system.payments`.
 - **With an amount of zero,** `creates` still checks the limit and saves at once, and `payment.paid` is sent.
 - **Don't put a private link in `returnTo`.** Anyone who has the `url` ends up there. Email the link instead.
 
