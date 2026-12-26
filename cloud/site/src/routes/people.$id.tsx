@@ -3,6 +3,7 @@ import { useAction } from "pakshi/react";
 
 import { Problem, Quiet, Sure, whyNot } from "../components";
 import { describeDeed } from "../deeds/words";
+import { describeOpen } from "../people/describe-open";
 import { chooseAdministrator, openOne, removeFromAll } from "../people/people-pages";
 import { say } from "../words";
 
@@ -27,12 +28,31 @@ function Person() {
       <h1 className="mt-2 break-words">{name ?? email}</h1>
       <p className="text-muted mt-1 break-all">{email}</p>
       {removed && (
-        <p className="mt-6 max-w-xl">
-          {removed.by} removed them, {say(removed.at)}.{" "}
-          {removed.open.length
-            ? `They still have to be taken out of the Studio of ${removed.open.join(", ")}. It is tried again every few minutes.`
-            : "They are out of the Studio of every website."}
-        </p>
+        <div className="mt-6 max-w-xl">
+          <p>
+            {removed.by} removed them, {say(removed.at)}.{" "}
+            {!removed.open && "They are out of the Studio of every website."}
+          </p>
+          {removed.open && (
+            <>
+              <h2 className="mt-4">Still open</h2>
+              <ul className="mt-2 list-disc space-y-1 pl-5">
+                {describeOpen(removed.open).map((line) => (
+                  <li key={line} className="break-words">
+                    {line}
+                  </li>
+                ))}
+              </ul>
+              <p className="text-muted mt-2">It is tried again every few minutes.</p>
+              <div className="mt-4">
+                <Quiet disabled={removing.pending} onClick={() => removing.run({ id })}>
+                  Try again
+                </Quiet>
+              </div>
+              <Problem>{whyNot(removing.refused)}</Problem>
+            </>
+          )}
+        </div>
       )}
       <dl className="mt-6 max-w-xl space-y-4">
         <List title="Teams" items={theirs.teams.map(({ name, role }) => `${name}, ${role}`)} />
@@ -44,6 +64,10 @@ function Person() {
         <List
           title="What they know, and a removal doesn’t end"
           items={theirs.known.map(describeDeed)}
+        />
+        <List
+          title="Whom they invited into a Studio. Look whether one of these is they themselves"
+          items={theirs.invited.map(({ email, project }) => `${email}, in ${project}`)}
         />
       </dl>
       {!isMe && !removed && (
@@ -61,9 +85,11 @@ function Person() {
             isBusy={removing.pending}
             onYes={() => removing.run({ id })}
           >
-            They are signed out at once and can’t sign in again. Their computers and deploy keys
-            stop working, and within a minute their account in the Studio of every website goes.
-            Websites and releases stay.
+            They are signed out at once and can’t sign in again, with any address of the same
+            mailbox. Their computers and deploy keys stop working. A deployment of theirs that isn’t
+            online yet and the previews of their teams end. Their account in the Studio of every
+            website goes within a minute, or as soon as the website answers. Websites and releases
+            stay.
           </Sure>
           <Problem>{whyNot(removing.refused)}</Problem>
         </div>

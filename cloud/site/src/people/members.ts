@@ -1,22 +1,17 @@
-import { type Actor, Refused, type Right, type TeamRole } from "@repo/cloud-contract";
-import { type BatchOf, type RecordOf, refused } from "pakshi";
+import { Refused, type TeamRole } from "@repo/cloud-contract";
+import type { RecordOf } from "pakshi";
 
 import { endKeysOf } from "../command/keys";
 import { noteIn } from "../deeds/note";
-import { clearStudios } from "../handlers/clear-studios";
 import { organization } from "../organization";
 import { limitTo } from "../platform";
-import { closePreviews, endOldPreviews } from "../projects/previews";
-import { stopDeploymentsOf } from "../projects/wanted";
+import { closePreviews } from "../projects/previews";
 import { site } from "../site";
 import { emailInvitation } from "./emails";
-import { onlyWith } from "./people";
+import { AdministratorNeeded, holds, NoTeam } from "./people";
+import { blockAll, endRemoval, findRemoval, type Removal } from "./removal";
+import { type By, hasChanged, save } from "./save";
 
-/** Whoever does something here. The callers have checked that they may. */
-export interface By {
-  readonly actor: Actor;
-  readonly right: Right;
-}
 interface Team {
   readonly id: string;
   readonly name: string;
@@ -51,34 +46,9 @@ export async function listMembers(teamId: string) {
   return members.flatMap(describe);
 }
 
-const hasChanged = () =>
-  new Refused({ reason: "Somebody else changed this a moment ago. Load the page again." });
-
-/** Saves something as long as whoever asks still may. What the database refuses becomes what they read. */
-async function save(by: By | null, write: (data: BatchOf<typeof site.system>) => void) {
-  try {
-    await site.system.batch((data) => {
-      if (by) onlyWith(data, by.right);
-      write(data);
-    });
-  } catch (error) {
-    if (refused(error, "duplicate"))
-      throw new Refused({ reason: "This person has a role there already. You can change it." });
-    if (refused(error, "condition", "not_found")) throw hasChanged();
-    throw error;
-  }
-}
-
 /** Whether everybody at this address may sign in anyway, so that a lead can add them. */
 const isOurs = (email: string) =>
   organization.domains.some((domain) => email.endsWith(`@${domain}`));
-
-/** The removal of whoever had this address, if they were removed. */
-async function findRemoval(email: string) {
-  for await (const removal of site.system.data.removals.all())
-    if (removal.addresses.some((one) => one.email === email)) return removal;
-  return null;
-}
 
 /** The team's name, unless there is only one. Then nobody has heard of teams. */
 async function nameOfTeam(id: string) {
@@ -93,25 +63,45 @@ interface Invitation {
   readonly team: { readonly id: string; readonly role: TeamRole } | null;
 }
 
-/** Lets anybody in, also from outside, and also somebody who was removed. Only for an administrator. */
-export async function invitePerson(by: By | null, { email, isAdministrator, team }: Invitation) {
-  await limitTo(60, "invitation", "everybody");
-  const removal = await findRemoval(email);
-  if (removal) {
-    await site.system.accounts.unblock(removal.person);
-    await site.system.data.removals.delete(removal.id, { forever: true });
-  }
+/**
+ * The account that an invitation is for, before it can sign in. Whoever was removed keeps theirs, unless
+ * somebody has erased it since.
+ */
+async function openAccountFor(email: string, removal: Removal | null) {
+  if (removal && (await blockAll(removal.person)))
+    return { accountId: removal.person, email: removal.addresses[0]?.email ?? email };
   const { id: accountId } = await site.system.accounts.add({ email });
-  await site.system.accounts.update(accountId, { hasArrived: true });
-  const known = await site.system.data.administrators.get({ accountId });
+  return { accountId, email };
+}
+
+/** Lets anybody in, also from outside, and also somebody who was removed. Only for an administrator. */
+export async function invitePerson(
+  by: By | null,
+  { email: typed, isAdministrator, team }: Invitation,
+) {
+  await limitTo(60, "invitation", "everybody");
+  if (by && !(await holds(by.right))) throw new AdministratorNeeded();
+  if (team && !(await site.system.data.teams.get({ id: team.id }))) throw new NoTeam();
+  const removal = await findRemoval(typed);
+  const { accountId, email } = await openAccountFor(typed, removal);
+  const [known, membership] = await Promise.all([
+    site.system.data.administrators.get({ accountId }),
+    team && site.system.data.memberships.get({ accountId, teamId: team.id }),
+  ]);
+  const before = membership?.role;
   await save(by, (data) => {
     if (isAdministrator && !known) data.administrators.create({ accountId, since: site.now() });
     if (team) data.memberships.upsert({ accountId, teamId: team.id }, { role: team.role });
-    if (by) {
-      noteIn(data, by.actor, { what: "person.invited", about: email });
-      if (isAdministrator) noteIn(data, by.actor, { what: "administrator.made", about: email });
-    }
+    if (!by) return;
+    if (before === undefined) noteIn(data, by.actor, { what: "person.invited", about: email });
+    else if (before !== team?.role)
+      noteIn(data, by.actor, { what: "person.role", about: `${email}: ${team?.role ?? ""}` });
+    if (isAdministrator && !known)
+      noteIn(data, by.actor, { what: "administrator.made", about: email });
   });
+  if (removal) await endRemoval(removal);
+  await site.system.accounts.update(accountId, { hasArrived: true });
+  if (before === "lead" && team?.role !== "lead") await endKeysOf(accountId);
   await emailInvitation({
     email,
     role: isAdministrator ? "administrator" : (team?.role ?? "developer"),
@@ -134,10 +124,14 @@ export async function addToTeam(by: By, team: Team, email: string, role: TeamRol
     });
   const { id: accountId } = known ?? (await site.system.accounts.add({ email }));
   await site.system.accounts.update(accountId, { hasArrived: true });
-  await save(by, (data) => {
-    data.memberships.create({ accountId, teamId: team.id, role });
-    noteIn(data, by.actor, { what: "person.invited", about: email });
-  });
+  await save(
+    by,
+    (data) => {
+      data.memberships.create({ accountId, teamId: team.id, role });
+      noteIn(data, by.actor, { what: "person.invited", about: email });
+    },
+    () => new Refused({ reason: "This person has a role there already. You can change it." }),
+  );
   await emailInvitation({
     email,
     role,
@@ -171,7 +165,6 @@ export async function leaveTeam(by: By, team: Team, id: string) {
   });
   await endKeysOf(accountId);
   await closePreviews([team.id]);
-  await endOldPreviews();
 }
 
 /** Makes somebody an administrator, or ends that. Nobody ends it for themselves, so one always stays. */
@@ -192,61 +185,9 @@ export async function setAdministrator(by: By, accountId: string, isOne: boolean
     const what = known ? "administrator.ended" : "administrator.made";
     noteIn(data, by.actor, { what, about: account.email });
   });
-  if (known) await endKeysOf(accountId);
-}
-
-/** Below what one batch takes. Whoever is in more teams loses the others right after it. */
-const mostInBatch = 90;
-
-/**
- * Ends everything that somebody can do here, and keeps them out. A workflow then takes them off the
- * staff of every project. If this stops halfway, the job goes on with it.
- */
-export async function removePerson(by: By, accountId: string) {
-  if (accountId === by.actor.accountId)
-    throw new Refused({ reason: "You can't remove yourself. Ask another administrator." });
-  const account = await site.system.accounts.get({ id: accountId });
-  if (!account) throw hasChanged();
-  const [administrator, { items: memberships }] = await Promise.all([
-    site.system.data.administrators.get({ accountId }),
-    site.system.data.memberships.list({ where: { accountId }, limit: mostInBatch }),
-  ]);
-  await save(by, (data) => {
-    if (administrator) data.administrators.delete(administrator.id, { forever: true });
-    for (const { id } of memberships) data.memberships.delete(id, { forever: true });
-    data.removals.create({
-      person: accountId,
-      name: account.name,
-      addresses: [{ email: account.email }],
-      by: by.actor.email,
-      at: site.now(),
-    });
-    noteIn(data, by.actor, { what: "person.removed", about: account.email });
-  });
-  await keepOut(accountId);
-  await stopDeploymentsOf(accountId);
-  // The code of a preview can be theirs, and it reads live data for whoever has its link.
-  await closePreviews(administrator ? null : memberships.map(({ teamId }) => teamId));
-  await clearStudios.start({}, { id: crypto.randomUUID() });
-}
-
-/** Blocks the account of somebody who was removed, and ends what they left. It is safe to repeat. */
-export async function keepOut(accountId: string) {
-  const { addresses } = await site.system.accounts.block(accountId);
-  const removal = await site.system.data.removals.get({ person: accountId });
-  if (removal)
-    await site.system.data.removals.update(removal.id, {
-      addresses: addresses.map((email) => ({ email })),
-    });
-  const theirs = { where: { accountId } };
-  const forGood = { forever: true };
-  for await (const { id } of site.system.data.memberships.all(theirs))
-    await site.system.data.memberships.delete(id, forGood);
-  for await (const { id } of site.system.data.logins.all(theirs))
-    await site.system.data.logins.delete(id, forGood);
-  for await (const { id } of site.system.data.loginRequests.all(theirs))
-    await site.system.data.loginRequests.delete(id, forGood);
+  if (!known) return;
   await endKeysOf(accountId);
+  await closePreviews(null);
 }
 
 /** Everybody who can change something about a project of a team. */

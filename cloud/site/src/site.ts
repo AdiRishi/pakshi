@@ -1,7 +1,7 @@
 import { placeNames } from "@repo/definition/hosting";
 import { defineSite, field, records } from "pakshi";
 
-import { deeds } from "./deeds/kinds";
+import { deedStates, deeds } from "./deeds/kinds";
 import { organization } from "./organization";
 
 export const longestName = 60;
@@ -83,15 +83,25 @@ export const site = defineSite({
         // Not a reference, because `site.system.accounts` doesn't know somebody who is blocked.
         person: field.text(),
         name: field.text({ optional: true }),
-        /** The first is the one that they had last. */
+        /** All that they had, and first the one that they had last. */
         addresses: field.list({ fields: { email: field.text() } }),
+        /** Theirs, and others with an address of the same mailbox. */
+        accounts: field.list({ fields: { account: field.text() } }),
+        /** The teams that they were in. Without a list, it was all of them. */
+        teams: field.list({ optional: true, fields: { team: field.text() } }),
         by: field.text({ label: "Who removed them" }),
         at: field.datetime(),
+        // What is still to do has no time here. `people/removal.ts` goes on with it.
+        blockedAt: field.datetime({ optional: true, label: "Their account was closed" }),
+        stoppedAt: field.datetime({
+          optional: true,
+          label: "What they had begun was stopped",
+        }),
       },
       unique: ["person"],
       indexes: ["at"],
     }),
-    /** Who did what. Lines only come, and nothing changes or deletes one. */
+    /** Who did what. A line that says that something began changes once it is known how it ended. */
     deeds: records({
       label: "Who did what",
       staff: "read",
@@ -105,8 +115,9 @@ export const site = defineSite({
         projectName: field.text({ optional: true }),
         team: field.text({ optional: true, label: "Team that had the project then" }),
         about: field.text({ optional: true }),
+        state: field.select({ options: deedStates, default: "done" }),
       },
-      indexes: ["project", "person"],
+      indexes: ["project", "person", "by"],
     }),
     /** One record: the address in the secret ADMINISTRATOR that has become an administrator. */
     beginnings: records({ staff: "hidden", fields: { administrator: field.text() } }),
@@ -141,6 +152,11 @@ export const site = defineSite({
           help: "Nobody who was removed before that is in its Studio.",
         }),
         needsOwner: field.boolean({ label: "Its Studio has no owner any more" }),
+        invitedByRemoved: field.list({
+          optional: true,
+          label: "On its staff through somebody who was removed",
+          fields: { email: field.text(), by: field.text() },
+        }),
         mainDomainId: field.reference({
           to: "domains",
           optional: true,
@@ -151,6 +167,9 @@ export const site = defineSite({
         // What visitors should get, unless it is suspended: a build, and Pakshi's Runtime for it.
         wantedBuildId: field.reference({ to: "builds", optional: true }),
         wantedRuntime: field.text({ optional: true, label: "Wanted version of the Runtime" }),
+        wantedBy: field.text({ optional: true, label: "Account of who began to deploy it" }),
+        // The line in `deeds` that says so.
+        wantedDeed: field.text({ optional: true }),
         newestRelease: field.number({
           default: 0,
           label: "Highest release that it has had",
@@ -203,6 +222,7 @@ export const site = defineSite({
       unique: ["name"],
       indexes: [
         ["teamId", "name"],
+        "wantedBy",
         "offeredToId",
         "staffCheckedAt",
         "progressAt",

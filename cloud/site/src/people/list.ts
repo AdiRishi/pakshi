@@ -1,18 +1,27 @@
+import { inboxOf } from "@repo/definition/values";
 import { notFound } from "@tanstack/react-router";
 
+import { listOpenPreviews } from "../projects/previews";
 import { site } from "../site";
-import { notCheckedSince } from "./studios";
+import type { Removal } from "./removal";
+import { listOpenStudios } from "./studios";
 
-/** Everybody who can sign in, and those of them who are in no team yet. */
+/** Everybody who may be here, and those of them who are in no team yet. */
 export async function listPeople() {
-  const [accounts, administrators, memberships] = await Promise.all([
+  const [accounts, removals, administrators, memberships] = await Promise.all([
     Array.fromAsync(site.system.accounts.all()),
+    site.system.data.removals.all(),
     site.system.data.administrators.all(),
     Array.fromAsync(site.system.data.memberships.all({ include: { team: true } })),
   ]);
   const looksAfterAll = new Set(administrators.map(({ accountId }) => accountId));
   const teamsOf = Map.groupBy(memberships, ({ accountId }) => accountId);
+  // Their account can still be open for a moment.
+  const removed = new Set(
+    removals.flatMap(({ accounts }) => accounts.map(({ account }) => account)),
+  );
   const people = accounts
+    .filter(({ id }) => !removed.has(id))
     .map(({ id, email, name }) => ({
       id,
       email,
@@ -31,24 +40,51 @@ export async function listPeople() {
   };
 }
 
-const openIn = (until: Date) =>
-  site.system.data.projects.all({ where: notCheckedSince(until), orderBy: { name: "asc" } });
+export interface StillOpen {
+  /** Nobody has closed their account yet. */
+  readonly account: boolean;
+  /** Something that they began can still go online. */
+  readonly deployments: boolean;
+  /** Projects with a preview from before the removal that still answers. */
+  readonly previews: readonly string[];
+  /** Projects whose Studio hasn't answered yet, or can't before it is online or whole again. */
+  readonly studios: readonly { readonly name: string; readonly isAskedLater: boolean }[];
+}
 
-/** Those who were removed, each with the projects whose Studio hasn't answered yet. */
+/** What a removal still has to do, or `null` once it is over. */
+async function whatIsOpen(
+  { blockedAt, stoppedAt, teams, at }: Removal,
+  studiosFor: Awaited<ReturnType<typeof listOpenStudios>>,
+): Promise<StillOpen | null> {
+  const studios = studiosFor(blockedAt);
+  if (blockedAt && stoppedAt && !studios.length) return null;
+  const previews = stoppedAt
+    ? []
+    : await listOpenPreviews(teams?.map(({ team }) => team) ?? null, at);
+  return {
+    account: !blockedAt,
+    deployments: !stoppedAt && !previews.length,
+    previews,
+    studios,
+  };
+}
+
+/** Those who were removed, each with what isn't done yet. */
 export async function listRemoved() {
-  const [removals, ownerless] = await Promise.all([
+  const [studiosFor, removals, ownerless] = await Promise.all([
+    listOpenStudios(),
     site.system.data.removals.all({ orderBy: { at: "desc" } }),
     site.system.data.projects.all({ where: { needsOwner: true }, orderBy: { name: "asc" } }),
   ]);
   return {
     people: await Promise.all(
-      removals.map(async ({ person, name, addresses, by, at }) => ({
-        id: person,
-        name,
-        email: addresses[0]?.email ?? "",
-        by,
-        at,
-        open: (await openIn(at)).map(({ name }) => name),
+      removals.map(async (removal) => ({
+        id: removal.person,
+        name: removal.name,
+        email: removal.addresses[0]?.email ?? "",
+        by: removal.by,
+        at: removal.at,
+        open: await whatIsOpen(removal, studiosFor),
       })),
     ),
     /** Projects whose Studio needs a new owner. */
@@ -57,11 +93,24 @@ export async function listRemoved() {
 }
 
 /** What stays known to somebody who is removed. */
-const taken = ["secret.set", "data.exported", "studio.owner_link"] as const;
+const taken = ["secret.set", "data.exported", "studio.owner_link", "site.sign_in_link"] as const;
+
+/** Who came onto the staff of a site through somebody. One of them can be the same person again. */
+async function listInvitedBy({ addresses }: Removal) {
+  const theirs = new Set(addresses.map(({ email }) => inboxOf(email)));
+  const projects = await Array.fromAsync(
+    site.system.data.projects.all({ orderBy: { name: "asc" } }),
+  );
+  return projects.flatMap(({ name: project, invitedByRemoved }) =>
+    (invitedByRemoved ?? []).flatMap(({ email, by }) =>
+      theirs.has(inboxOf(by)) ? [{ email, project }] : [],
+    ),
+  );
+}
 
 /**
  * One person with everything that a removal ends, and what it can't end: a copy of a backup, a secret
- * that they knew, and an owner of a Studio whom they made with another address.
+ * that they knew, a customer as whom they signed in, and whoever is on the staff of a site through them.
  */
 export async function openPerson(id: string) {
   const [account, removal] = await Promise.all([
@@ -82,9 +131,9 @@ export async function openPerson(id: string) {
     ),
   ]);
   const known = new Map(
-    deeds.map(({ id, what, projectName: project, about }) => [
+    deeds.map(({ id, what, projectName: project, about, state }) => [
       JSON.stringify([what, project, about]),
-      { id, what, project, about },
+      { id, what, project, about, state },
     ]),
   );
   return {
@@ -96,10 +145,11 @@ export async function openPerson(id: string) {
     computers: logins.map(({ computer }) => computer),
     keys: keys.map(({ name, project }) => ({ name, project: project?.name ?? "" })),
     known: [...known.values()],
+    invited: removal ? await listInvitedBy(removal) : [],
     removed: removal && {
       by: removal.by,
       at: removal.at,
-      open: (await openIn(removal.at)).map(({ name }) => name),
+      open: await whatIsOpen(removal, await listOpenStudios()),
     },
   };
 }

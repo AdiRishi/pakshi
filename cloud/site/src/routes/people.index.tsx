@@ -2,7 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { ActionForm } from "pakshi/react";
 
 import { Action, Field, Problem } from "../components";
-import { inviteAnybody, newTeam, openPeople } from "../people/people-pages";
+import { inviteAnybody, newTeam, openPeople, removeByAddress } from "../people/people-pages";
 import { say } from "../words";
 
 export const Route = createFileRoute("/people/")({
@@ -47,8 +47,7 @@ function People() {
                   {name ?? email}
                 </Link>
                 <span className="text-muted block break-words">
-                  By {by}, {say(at)}.{" "}
-                  {open.length > 0 && `Still to be taken out of the Studio of ${open.join(", ")}.`}
+                  By {by}, {say(at)}. {open && "Something is still open."}
                 </span>
               </li>
             ))}
@@ -98,6 +97,25 @@ function People() {
             <Problem>{form.refused?.message}</Problem>
             <div className="mt-5">
               <Action isBusy={form.pending}>Invite</Action>
+            </div>
+          </>
+        )}
+      </ActionForm>
+      <ActionForm action={removeByAddress} className="mt-12 max-w-md">
+        {(form) => (
+          <>
+            <h2>Remove an address</h2>
+            <div className="mt-4">
+              <Field
+                {...form.field("email")}
+                label="Address to remove"
+                error={form.errors.email}
+                help="For somebody who isn’t in the list, such as after they deleted their own account here. Nobody can sign in with it any more, and it goes from the Studio of every website."
+              />
+            </div>
+            <Problem>{form.refused?.message}</Problem>
+            <div className="mt-5">
+              <Action isBusy={form.pending}>Remove</Action>
             </div>
           </>
         )}

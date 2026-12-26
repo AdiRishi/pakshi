@@ -58,7 +58,7 @@ export async function saveSecrets(
   let isForRuntime = false;
   try {
     for (const secret of secrets) {
-      await noted(project.actor, { what: "secret.set", project, about: secret.name }, async () =>
+      await noted(project, { what: "secret.set", about: secret.name }, async () =>
         foundIn(await openPlatform().setSecret(project, secret)),
       );
       saved.add(secret.name);
@@ -77,17 +77,13 @@ export async function saveSecrets(
 export async function deleteSecret(project: Asked, name: string) {
   const { liveBuildId } = await openToChange(project);
   await limitChanges(project);
-  const readers = await noted(
-    project.actor,
-    { what: "secret.deleted", project, about: name },
-    async () => {
-      const { readers } = foundIn(await openPlatform().deleteSecret(project, name));
-      if (readers.length) return readers;
-      throw new Refused({
-        reason: `${project.name} has no secret called ${name}. See them with \`npx pakshi secret list\`.`,
-      });
-    },
-  );
+  const readers = await noted(project, { what: "secret.deleted", about: name }, async () => {
+    const { readers } = foundIn(await openPlatform().deleteSecret(project, name));
+    if (readers.length) return readers;
+    throw new Refused({
+      reason: `${project.name} has no secret called ${name}. See them with \`npx pakshi secret list\`.`,
+    });
+  });
   if (readers.includes("runtime")) await startRuntimeAgain(project.id, liveBuildId !== null);
 }
 
@@ -95,7 +91,7 @@ export async function deleteSecret(project: Asked, name: string) {
 export async function renewKey(project: Asked) {
   await openToChange(project);
   await limitChanges(project);
-  await noted(project.actor, { what: "key.renewed", project }, async () =>
+  await noted(project, { what: "key.renewed" }, async () =>
     foundIn(await openPlatform().renewKey(project)),
   );
 }

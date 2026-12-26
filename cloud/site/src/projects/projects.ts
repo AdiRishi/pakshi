@@ -8,8 +8,8 @@ import { noticesFor } from "../data/notices";
 import { readLastRewind } from "../data/rewinds";
 import { noted, noteIn } from "../deeds/note";
 import { runtimeFor } from "../operator/runtimes";
-import type { By } from "../people/members";
 import { handOut, listTeams, onlyWith, type Asked } from "../people/people";
+import type { By } from "../people/save";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
 import { isOffline } from "./record";
@@ -183,8 +183,8 @@ export async function planDeployment(asked: Project, manifest: BuildManifest) {
 export async function linkForOwner(project: Asked, email: string) {
   await limitTo(20, "owner-link", project.id);
   const { actor } = project;
-  const { url, expiresAt } = await handOut(project, () =>
-    noted(actor, { what: "studio.owner_link", project, about: email }, async () =>
+  const { url, expiresAt } = await noted(project, { what: "studio.owner_link", about: email }, () =>
+    handOut(project, async () =>
       foundIn(await openPlatform().linkForOwner(project, { email, askedBy: actor.email })),
     ),
   );
@@ -197,10 +197,8 @@ export async function linkForAccount(project: Asked, email: string) {
   await openToChange(project);
   await limitTo(10, "sign-in-link", project.id, "minute");
   await limitTo(60, "sign-in-link", project.id);
-  const { url, expiresAt } = await handOut(project, () =>
-    noted(project.actor, { what: "site.sign_in_link", project, about: email }, async () =>
-      foundIn(await openPlatform().linkForAccount(project, email)),
-    ),
+  const { url, expiresAt } = await noted(project, { what: "site.sign_in_link", about: email }, () =>
+    handOut(project, async () => foundIn(await openPlatform().linkForAccount(project, email))),
   );
   return { url, expiresAt: new Date(expiresAt) };
 }

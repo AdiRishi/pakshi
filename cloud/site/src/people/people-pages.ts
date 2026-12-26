@@ -11,10 +11,10 @@ import {
   invitePerson,
   leaveTeam,
   listMembers,
-  removePerson,
   setAdministrator,
 } from "./members";
 import { openAsAdministrator, openTeamFor } from "./people";
+import { removeAddress, removePerson } from "./removal";
 import { deleteTeam, addTeam, renameTeam } from "./teams";
 
 const role = field.select({ options: ["developer", "lead"], default: "developer" });
@@ -150,6 +150,17 @@ export const removeFromAll = action({
   refusals,
   run: ({ input, account, refuse }) =>
     orRefuse(refuse, async () => removePerson(await openAsAdministrator(account), input.id)),
+});
+
+/** The same for an address, also of somebody who has deleted their own account. */
+export const removeByAddress = action({
+  signedIn: true,
+  input: { email: address },
+  refusals,
+  run: ({ input, account, refuse }) =>
+    orRefuse(refuse, async () =>
+      removeAddress(await openAsAdministrator(account), input.email.toLowerCase()),
+    ),
 });
 
 const name = field.text({ maxLength: longestName });

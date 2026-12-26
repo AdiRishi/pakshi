@@ -2,13 +2,13 @@ import { isAllowed, Refused } from "@repo/cloud-contract";
 import { type RecordOf, refused } from "pakshi";
 
 import { endKeysLeftIn, listKeys } from "../command/keys";
-import { noteIn } from "../deeds/note";
+import { asLongAsAllowed, noteIn } from "../deeds/note";
 import { listLeads } from "../people/members";
 import { findStanding, type Asked, onlyWith } from "../people/people";
 import { limitTo } from "../platform";
 import { site } from "../site";
 import { dropPreview, previewIsOver } from "./previews";
-import { openToChange, type Project } from "./projects";
+import { openToChange } from "./projects";
 import { emailMoved, emailOffer } from "./transfer-emails";
 
 // How a project gets to another team. Only its record changes, so its site, data, secrets, domains and
@@ -45,6 +45,7 @@ export async function transferProject(project: Asked, name: string) {
         { offeredToId: team.id, offeredBy: actor.accountId },
         { if: { teamId, suspended: false, dataGoesAt: null } },
       );
+      noteIn(data, actor, { what: "site.offered", project, about: team.name });
     }),
   );
   for (const to of await listLeads(team.id))
@@ -52,8 +53,16 @@ export async function transferProject(project: Asked, name: string) {
   return { team: team.name, hasMoved: false, url };
 }
 
-export async function cancelOffer({ id }: Pick<Project, "id">) {
-  await site.system.data.projects.update(id, noOffer);
+export async function cancelOffer(project: Asked) {
+  const { offeredToId } = (await site.system.data.projects.get({ id: project.id })) ?? {};
+  if (!offeredToId) return;
+  await asLongAsAllowed(project, () =>
+    site.system.batch((data) => {
+      onlyWith(data, project.right);
+      data.projects.update(project.id, noOffer);
+      noteIn(data, project.actor, { what: "site.offer_ended", project });
+    }),
+  );
 }
 
 type Offered = RecordOf<typeof site.system.data.projects>;

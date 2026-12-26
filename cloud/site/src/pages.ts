@@ -42,7 +42,7 @@ export const findVisitor = query(async () => {
   await begin();
   const account = await site.accounts.current();
   if (!account) return { signedIn: false, isAdministrator: false };
-  await arrive(account);
+  if (!(await arrive(account))) return { signedIn: false, isAdministrator: false };
   const isAdministrator =
     (await site.system.data.administrators.get({ accountId: account.id })) !== null;
   return { signedIn: true, isAdministrator };

@@ -1,8 +1,9 @@
 import type { RecordOf } from "pakshi";
 
 import { openPlatform } from "../platform";
+import { isOffline } from "../projects/record";
 import { site } from "../site";
-import { keepOut } from "./members";
+import { finishRemovals } from "./removal";
 
 /** So that a project's staff are compared again, as after its records went back to an earlier time. */
 export const neverChecked = new Date(0);
@@ -13,19 +14,31 @@ const atOnce = 8;
 interface Removed {
   readonly accounts: readonly string[];
   readonly emails: readonly string[];
-  /** When the last of them was removed. */
+  /** When the last of their accounts was closed. */
   readonly until: Date;
 }
 
-/** Projects whose Studio may still know somebody who was removed until then. */
-export const notCheckedSince = (until: Date) =>
-  // One that is empty or half of a backup has nobody yet. `neverChecked` comes with the rest of it.
-  ({
-    staffCheckedAt: { lt: until },
-    newestRelease: { gt: 0 },
-    restoring: null,
-    rewindId: null,
-  }) as const;
+/** Those that have a Studio. One that was never deployed has no Runtime that could answer. */
+const withStudio = {
+  or: [{ newestRelease: { gt: 0 } }, { restoring: { not: null } }],
+};
+
+/**
+ * The projects whose Studio may still know one of these people, or may know them again soon. The records
+ * that a rewind or a restore brings can have them, so each such project is asked again after it.
+ */
+export async function listOpenStudios() {
+  const projects = await Array.fromAsync(
+    site.system.data.projects.all({ where: withStudio, orderBy: { name: "asc" } }),
+  );
+  return (blockedAt: Date | null) =>
+    projects.flatMap((project) => {
+      const { name, staffCheckedAt, rewindId, restoring } = project;
+      const isChanging = rewindId !== null || restoring !== null;
+      if (blockedAt && staffCheckedAt >= blockedAt && !isChanging) return [];
+      return [{ name, isAskedLater: isChanging || isOffline(project) }];
+    });
+}
 
 async function check(
   project: RecordOf<typeof site.system.data.projects>,
@@ -40,6 +53,7 @@ async function check(
       {
         staffCheckedAt: until,
         needsOwner: !outcome.hasOwner && (needsOwner || outcome.removed.length > 0),
+        invitedByRemoved: outcome.invited,
       },
       // Somebody can have taken its records back meanwhile.
       { if: { staffCheckedAt: { gte: staffCheckedAt, lte: staffCheckedAt } } },
@@ -53,24 +67,26 @@ async function check(
 
 /**
  * Takes everybody who was removed off the staff of each project that hasn't been asked since. It asks
- * all of them, because a Studio has accounts of which this site doesn't know. `true` once none is left.
+ * all of them, because a Studio has accounts of which this site doesn't know. Whose account isn't closed
+ * yet comes later, because only then all of their addresses are known. `true` once nothing is left.
  */
 export async function clearStaff() {
-  const removals = await site.system.data.removals.all({ orderBy: { at: "asc" } });
-  const last = removals.at(-1);
-  if (!last) return true;
-  // The removal can have stopped before it blocked them.
-  for (const { person } of removals)
-    if (await site.system.accounts.get({ id: person })) await keepOut(person);
+  await finishRemovals();
+  const removals = await site.system.data.removals.all();
+  const closed = removals.flatMap(({ blockedAt, ...removal }) =>
+    blockedAt ? [{ ...removal, blockedAt }] : [],
+  );
+  let isDone = removals.every(({ blockedAt, stoppedAt }) => blockedAt && stoppedAt);
+  const until = closed.map(({ blockedAt }) => blockedAt).toSorted((a, b) => +b - +a)[0];
+  if (!until) return isDone;
   const removed = {
-    accounts: removals.map(({ person }) => person),
-    emails: removals.flatMap(({ addresses }) => addresses.map(({ email }) => email)),
-    until: last.at,
+    accounts: closed.flatMap(({ accounts }) => accounts.map(({ account }) => account)),
+    emails: closed.flatMap(({ addresses }) => addresses.map(({ email }) => email)),
+    until,
   };
   const projects = await Array.fromAsync(
-    site.system.data.projects.all({ where: notCheckedSince(last.at) }),
+    site.system.data.projects.all({ where: { ...withStudio, staffCheckedAt: { lt: until } } }),
   );
-  let isDone = true;
   const next = async (): Promise<void> => {
     for (let project = projects.pop(); project; project = projects.pop())
       if (!(await check(project, removed))) isDone = false;

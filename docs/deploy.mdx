@@ -87,7 +87,7 @@ It builds the site in this folder and prints an address, such as `https://marlow
 - **Changes of the definition** are prepared in the live database, as in a deployment. That only adds to it, and the live site goes on. A definition that doesn't fit the stored data is refused.
 - **Staff can't use it.** Studio always shows the live release. For the draft of an entry, staff have [a preview of their own](./content.mdx#what-you-get-without-code).
 
-Search engines don't list a preview. It ends when somebody deletes the project or takes its records back with `npx pakshi rewind`. In rare cases, it ends when Pakshi Cloud updates Pakshi's Runtime and the build of the preview is too old for it. It also ends when somebody who could deploy the project is removed or isn't an admin any more, and when a deploy key ends, because its code can be theirs.
+Search engines don't list a preview. It ends when somebody deletes the project or takes its records back with `npx pakshi rewind`. In rare cases, it ends when Pakshi Cloud updates Pakshi's Runtime and the build of the preview is too old for it. It also ends when somebody who could deploy the project leaves the team, is removed or isn't an administrator any more, and when a deploy key ends, because its code can be theirs.
 
 ### Go on with it on another computer
 
@@ -125,7 +125,23 @@ A project belongs to a team, and everybody in the team works on it. A team sees 
 
 Whoever can deploy can also read all data of the site, because their code can. With `npx pakshi sign-in`, they can act as any visitor. With `npx pakshi import --publish`, they can publish content without an account in Studio. A backup also has the passwords and the open sign-ins of staff, so only a lead can make one.
 
-**When somebody leaves the organization,** an administrator opens **People**, chooses them and presses **Remove from …**. At that moment they are signed out and can't sign in again, and their computers and deploy keys stop working. Within a minute, Pakshi Cloud also takes them off the staff of every site, with the links to Studio that they have asked for. If a site doesn't answer, it is tried again, and the page names it. What nobody can take back is what they know: the page lists the secrets that they have set and the copies of data that they have made, so renew those secrets.
+**When somebody leaves the organization,** an administrator opens **People**, chooses them and presses **Remove from …**. At that moment:
+
+- They are signed out and can't sign in again, with any address of the same mailbox. Their computers and deploy keys stop working.
+- A deployment of theirs that isn't online yet stops, also one that waits for a secret. It never goes online later by itself. A colleague can deploy the same files, and is then the one who did it.
+- The previews of their teams end.
+- Within a minute, or as soon as the site answers, Pakshi Cloud takes them off the staff of every site, with the links to Studio that they have asked for.
+
+The page says what is **still open**, and it is tried again every few minutes. **Try again** does it at once. A site whose records somebody takes back or restores is asked when that is over, because the earlier records can have the person on the staff again.
+
+For somebody who has deleted their own account, use **Remove an address** under **People**.
+
+A removal can't end these:
+
+- **What they know.** The page lists the secrets that they have set, the copies of data that they have made, and the links with which they signed in as a visitor. Renew those secrets.
+- **Another account in a Studio.** An owner can have invited their own private address there. The page names whom they have invited, as far as the site knows it. Look in each Studio for people whom you don't know.
+- **Another mailbox of your organization that they can read,** such as `info@`. Whoever reads it can sign in with it, so close it to them too.
+- **A rewind that they began** for a site that is offline. It goes on when somebody brings the site back. **Who did what** has a line about it, and you can take it back.
 
 ### Deploy from a CI
 

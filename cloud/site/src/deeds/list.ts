@@ -14,13 +14,14 @@ export async function listDeeds(
     ...(cursor !== null && { cursor }),
   });
   return {
-    items: items.map(({ id, what, by, deployKey, projectName, about, createdAt }) => ({
+    items: items.map(({ id, what, by, deployKey, projectName, about, state, createdAt }) => ({
       id,
       what,
       by,
       deployKey,
       project: projectName,
       about,
+      state,
       at: createdAt,
     })),
     nextCursor,

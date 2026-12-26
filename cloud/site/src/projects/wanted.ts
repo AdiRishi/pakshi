@@ -1,9 +1,9 @@
-import { type Actor, NoProject, NotNow, Refused } from "@repo/cloud-contract";
+import { type Actor, NotNow, NoProject, Refused } from "@repo/cloud-contract";
 import { type BatchOf, type ChangesOf, refused } from "pakshi";
 
 import { findBookmark } from "../data/rewinds";
 import type { DeedKind } from "../deeds/kinds";
-import { noteIn } from "../deeds/note";
+import { asLongAsAllowed, endDeed, noteIn } from "../deeds/note";
 import { bringAbout } from "../handlers/bring-about";
 import { runtimeFor } from "../operator/runtimes";
 import { lookAndWriteDown } from "../operator/write-down";
@@ -29,7 +29,7 @@ export async function start(
     readonly if?:
       | { readonly dataGoesAt: { readonly gt: Date } }
       | { readonly rewindId: null }
-      | { readonly run: string }
+      | { readonly run: string | null; readonly wantedBy: string }
       | typeof atRest;
     /** Saved in one step with the project. */
     readonly alsoSave?: (data: BatchOf<typeof site.system>) => void;
@@ -56,22 +56,25 @@ export async function start(
  * What somebody does, saved in one step with the change: the line about it, and that they still have
  * the role for it. Somebody can have removed them in the moment since they asked.
  */
-const by =
-  (project: Asked, what: DeedKind, about?: string) => (data: BatchOf<typeof site.system>) => {
+export const by =
+  (project: Asked, what: DeedKind, deed: { about?: string; state?: "began"; id?: string } = {}) =>
+  (data: BatchOf<typeof site.system>) => {
     onlyWith(data, project.right);
-    noteIn(data, project.actor, { what, project, ...(about !== undefined && { about }) });
+    noteIn(data, project.actor, { what, project, ...deed });
   };
 type AlsoSave = ReturnType<typeof by>;
 
-/** Lets nobody change something whose role has just ended. */
-async function asLongAsAllowed<Saved>({ name }: Pick<Project, "name">, work: () => Promise<Saved>) {
-  try {
-    return await work();
-  } catch (error) {
-    if (refused(error, "condition", "not_found")) throw new NoProject({ project: name });
-    throw error;
-  }
+/** Who wants a build from now on, and the line that says so until visitors get it. */
+function wantedFrom(project: Asked, what: DeedKind, about?: string) {
+  const id = crypto.randomUUID();
+  const deed = { state: "began", id, ...(about !== undefined && { about }) } as const;
+  return {
+    wantedBy: project.actor.accountId,
+    wantedDeed: id,
+    alsoSave: by(project, what, deed),
+  };
 }
+type WantedFrom = Pick<ChangesOf<typeof site.system.data.projects>, "wantedBy" | "wantedDeed">;
 
 /** Writes down what is wanted for a project from now on. */
 const want = (
@@ -87,7 +90,8 @@ const want = (
         /** Another build can take a version that the one before couldn't. */
         readonly skippedRuntime: null;
         readonly skippedRuntimeWhy: null;
-      } & Partial<ReturnType<typeof previewIsOver>>),
+      } & WantedFrom &
+        Partial<ReturnType<typeof previewIsOver>>),
   alsoSave?: AlsoSave,
 ) =>
   start(
@@ -102,7 +106,8 @@ const wantRelease = (
     readonly wantedBuildId: string;
     readonly wantedRuntime: string;
     readonly restoring?: string;
-  } & Partial<ReturnType<typeof previewIsOver>>,
+  } & WantedFrom &
+    Partial<ReturnType<typeof previewIsOver>>,
   alsoSave?: AlsoSave,
 ) =>
   want(
@@ -188,11 +193,17 @@ async function limitDeployments({ id }: Project) {
 
 type OpenProject = Awaited<ReturnType<typeof openToChange>>;
 
-/** As in an owner's account, a deployment brings the newest Runtime along. */
+/**
+ * As in an owner's account, a deployment brings the newest Runtime along. One that goes on after it was
+ * refused stays that of whoever began it.
+ */
 export const wantBuild = async (
   project: OpenProject,
   buildId: string,
-  { alsoSave, ...restore }: { readonly restoring?: string; readonly alsoSave?: AlsoSave } = {},
+  {
+    alsoSave,
+    ...others
+  }: WantedFrom & { readonly restoring?: string; readonly alsoSave?: AlsoSave } = {},
 ) => {
   const wantedRuntime = await runtimeFor(project);
   return wantRelease(
@@ -201,7 +212,7 @@ export const wantBuild = async (
       wantedBuildId: buildId,
       wantedRuntime,
       ...(await previewWith(project, wantedRuntime)),
-      ...restore,
+      ...others,
     },
     alsoSave,
   );
@@ -243,33 +254,42 @@ export async function deploy(asked: Asked, taken: BuildTaken) {
   await limitDeployments(asked);
   const buildId = await takeBuild(project, taken, asked.actor);
   await asLongAsAllowed(asked, () =>
-    wantBuild(project, buildId, { alsoSave: by(asked, "site.deployed") }),
+    wantBuild(project, buildId, wantedFrom(asked, "site.deployed")),
   );
 }
 
 /**
- * Wants what visitors get again, wherever a deployment of this person hasn't finished. Its run stops at
- * the next step, because the record names another one.
+ * Wants what visitors get again, wherever something that these people began isn't online: it still runs,
+ * it was refused and waits for a secret, or the project is offline. Otherwise a colleague could put it
+ * online later without knowing. A run stops at its next step, because the record names another one.
+ * `false` if something changed meanwhile, and somebody has to look again.
  */
-export async function stopDeploymentsOf(accountId: string) {
-  const running = site.system.data.projects.all({
-    where: { run: { not: null }, restoring: null },
-    include: { wantedBuild: true },
-  });
-  for await (const { id, run, wantedBuild, liveBuildId, liveRuntime } of running) {
-    if (run === null || wantedBuild?.deployedBy !== accountId || wantedBuild.id === liveBuildId)
-      continue;
+export async function stopDeploymentsOf(accounts: readonly string[]) {
+  let isDone = true;
+  const theirs = site.system.data.projects.all({ where: { wantedBy: { in: accounts } } });
+  for await (const project of theirs) {
+    const { id, run, wantedBy, wantedBuildId, wantedDeed, refusedBuildId } = project;
+    const { liveBuildId, liveRuntime, restoring } = project;
+    const isOnline = wantedBuildId === liveBuildId;
+    // A restore only goes on with the command of whoever began it.
+    if (wantedBy === null || restoring !== null || (isOnline && refusedBuildId === null)) continue;
+    const nothing = { refusedBuildId: null, wantedBy: null, wantedDeed: null };
+    const asBefore = { if: { run, wantedBy } };
     try {
-      await start(
-        id,
-        { wantedBuildId: liveBuildId, wantedRuntime: liveRuntime, refusedBuildId: null },
-        { if: { run } },
-      );
+      if (isOnline) await site.system.data.projects.update(id, nothing, asBefore);
+      else
+        await start(
+          id,
+          { wantedBuildId: liveBuildId, wantedRuntime: liveRuntime, ...nothing },
+          asBefore,
+        );
+      await endDeed(wantedDeed, "failed");
     } catch (error) {
-      // It has finished in this moment, or a colleague deploys now.
       if (!refused(error, "condition")) throw error;
+      isDone = false;
     }
   }
+  return isDone;
 }
 
 /** Makes the project ready for a backup, whose site this build is. */
@@ -277,7 +297,7 @@ export async function restore(asked: Asked, taken: BuildTaken, backup: string) {
   const project = await openToChange(asked);
   const buildId = await takeBuild(project, taken, asked.actor);
   await asLongAsAllowed(asked, () =>
-    wantBuild(project, buildId, { restoring: backup, alsoSave: by(asked, "data.restored") }),
+    wantBuild(project, buildId, { restoring: backup, ...wantedFrom(asked, "data.restored") }),
   );
 }
 
@@ -308,10 +328,9 @@ export async function rollBack(project: Asked, release: number | null) {
       }`,
     });
   }
-  const wanted = { wantedBuildId: target.id, wantedRuntime: liveRuntime };
-  await asLongAsAllowed(project, () =>
-    wantRelease(project.id, wanted, by(project, "site.went_back", String(target.release))),
-  );
+  const { alsoSave, ...from } = wantedFrom(project, "site.went_back", String(target.release));
+  const wanted = { wantedBuildId: target.id, wantedRuntime: liveRuntime, ...from };
+  await asLongAsAllowed(project, () => wantRelease(project.id, wanted, alsoSave));
   return {
     build: target.hash,
     release: target.release,
@@ -347,7 +366,8 @@ export async function rewind(asked: Asked, { id, to }: { readonly id: string; re
       {
         if: { rewindId: null },
         alsoSave(data) {
-          by(asked, "data.rewound", to.toISOString())(data);
+          // `takeBack` finds the line by the ID of the rewind.
+          by(asked, "data.rewound", { about: to.toISOString(), state: "began", id })(data);
           data.rewinds.create(values, { id });
         },
       },

@@ -29,14 +29,12 @@ export async function openDoor(asked: Asked, purpose: DoorPurpose) {
     throw new Refused({ reason: "Nobody restores this project now. Run the restore again." });
   await limitTo(5, `open-${purpose}`, asked.id, "minute");
   await limitTo(60, `open-${purpose}`, asked.id);
-  const open = async () =>
-    foundIn(await openPlatform().openDoor(asked, purpose, asked.actor.accountId));
   // Whoever is removed in this moment gets no key, because the removal looks for theirs only once.
-  return handOut(asked, () =>
-    purpose === "import"
-      ? noted(asked.actor, { what: "data.imported", project: asked }, open)
-      : open(),
-  );
+  const open = () =>
+    handOut(asked, async () =>
+      foundIn(await openPlatform().openDoor(asked, purpose, asked.actor.accountId)),
+    );
+  return purpose === "import" ? noted(asked, { what: "data.imported" }, open) : open();
 }
 
 export async function planBackup(project: Project) {
@@ -52,10 +50,9 @@ export async function exportDatabase(project: Asked, bookmark: string) {
   // A command asks every 15 seconds until Cloudflare has the moment.
   await limitTo(5, "backup-database", project.id, "minute", NotNow);
   await limitTo(60, "backup-database", project.id);
-  return handOut(project, () =>
-    noted(
-      project.actor,
-      { what: "data.exported", project },
+  return noted(project, { what: "data.exported" }, () =>
+    handOut(
+      project,
       async () => foundIn(await openPlatform().exportDatabase(project, bookmark)).body,
     ),
   );

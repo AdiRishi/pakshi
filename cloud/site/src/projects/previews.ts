@@ -1,6 +1,7 @@
 import { Refused } from "@repo/cloud-contract";
 import { type RecordOf, refused } from "pakshi";
 
+import { noted } from "../deeds/note";
 import { refuseVersion } from "../operator/runtimes";
 import { onlyWith, type Asked } from "../people/people";
 import { foundIn, limitTo, openPlatform } from "../platform";
@@ -51,7 +52,10 @@ const isEnded = () =>
   new Refused({ reason: "While this preview was made, somebody ended it. Try again." });
 
 /** Shows a build that `offerBuild` has taken, in place of the preview that the project has. */
-export async function putPreview(project: Asked, hash: string) {
+export const putPreview = async (project: Asked, hash: string) =>
+  noted(project, { what: "preview.made" }, () => makePreview(project, hash));
+
+async function makePreview(project: Asked, hash: string) {
   await openToChange(project);
   await limitTo(6, "preview", project.id);
   const { id: previewBuildId } = await findBuild(project, hash);
@@ -128,12 +132,24 @@ export async function dropPreview(projectId: string) {
   await clear(project);
 }
 
-/**
- * Says that the previews of these teams are over, or for `null` all of them. `endOldPreviews` takes
- * them away.
- */
-export async function closePreviews(teams: readonly string[] | null) {
-  const shown = { previewUntil: { not: null }, ...(teams && { teamId: { in: teams } }) };
-  for await (const { id } of site.system.data.projects.all({ where: shown }))
-    await site.system.data.projects.update(id, previewIsOver());
+/** Those that somebody of these teams made until then, or for `null` somebody of any team. */
+const madeUntil = (time: Date, teams: readonly string[] | null) => ({
+  previewUntil: { lte: new Date(time.getTime() + week) },
+  ...(teams && { teamId: { in: teams } }),
+});
+
+/** Ends the previews of these teams, or for `null` all of them. What doesn't work now, the job does later. */
+export async function closePreviews(teams: readonly string[] | null, madeBefore = site.now()) {
+  const theirs = site.system.data.projects.all({ where: madeUntil(madeBefore, teams) });
+  for await (const { id } of theirs) await site.system.data.projects.update(id, previewIsOver());
+  await endOldPreviews();
+}
+
+/** The projects where one of those still answers. */
+export async function listOpenPreviews(teams: readonly string[] | null, madeBefore: Date) {
+  const left = await site.system.data.projects.all({
+    where: madeUntil(madeBefore, teams),
+    orderBy: { name: "asc" },
+  });
+  return left.map(({ name }) => name);
 }

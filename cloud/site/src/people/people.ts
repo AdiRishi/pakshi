@@ -12,6 +12,7 @@ import {
 import type { BatchOf, RecordOf } from "pakshi";
 
 import { site } from "../site";
+import { keepOut } from "./removal";
 
 type Batch = BatchOf<typeof site.system>;
 
@@ -49,6 +50,13 @@ export async function findStanding(accountId: string, teamId: string): Promise<S
 export function onlyWith(data: Batch, right: Right) {
   if (right.from === "administrators") data.administrators.update(right.id, { since: right.since });
   else data.memberships.update(right.id, { role: right.role }, { if: { role: right.role } });
+}
+
+/** The same for what no batch saves, right before it happens. */
+export async function holds(right: Right) {
+  if (right.from === "administrators")
+    return (await site.system.data.administrators.get({ id: right.id })) !== null;
+  return (await site.system.data.memberships.get({ id: right.id }))?.role === right.role;
 }
 
 /** A project, for whoever may do with it what they ask. */
@@ -158,16 +166,14 @@ export async function listTeams(accountId: string) {
 
 /**
  * Puts whoever comes for the first time into the team, as long as there is only one. Later, a lead
- * chooses who belongs where.
+ * chooses who belongs where. `false` for somebody who was removed and comes back as a new person.
  */
-export async function arrive({
-  id: accountId,
-  hasArrived,
-}: {
-  readonly id: string;
-  readonly hasArrived: boolean;
-}) {
-  if (hasArrived) return;
+export async function arrive({ id: accountId }: { readonly id: string }) {
+  // The account that a page gets doesn't have the fields that are hidden from its owner.
+  const account = await site.system.accounts.get({ id: accountId });
+  if (!account) return false;
+  if (account.hasArrived) return true;
+  if (await keepOut(account)) return false;
   const [{ items: teams }, known] = await Promise.all([
     site.system.data.teams.list({ limit: 2 }),
     site.system.data.memberships.count({ where: { accountId } }),
@@ -179,4 +185,5 @@ export async function arrive({
       { role: "developer" },
     );
   await site.system.accounts.update(accountId, { hasArrived: true });
+  return true;
 }

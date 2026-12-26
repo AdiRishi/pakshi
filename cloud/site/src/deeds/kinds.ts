@@ -10,6 +10,10 @@ export const deeds = [
   "site.kept",
   /** The team that has it now. */
   "site.moved",
+  /** The team that can take it over. */
+  "site.offered",
+  "site.offer_ended",
+  "preview.made",
   /** The name, and never the value. */
   "secret.set",
   "secret.deleted",
@@ -17,6 +21,7 @@ export const deeds = [
   /** The hostname. */
   "domain.connected",
   "domain.removed",
+  "domain.main",
   /** What the key is called. */
   "deploy_key.made",
   "deploy_key.ended",
@@ -42,4 +47,6 @@ export const deeds = [
   "team.renamed",
   "team.deleted",
 ] as const;
+/** What began, and may never have ended, or was done, or didn't work. */
+export const deedStates = ["began", "done", "failed"] as const;
 export type DeedKind = (typeof deeds)[number];

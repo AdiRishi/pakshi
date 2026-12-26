@@ -10,8 +10,14 @@ import { afterAll, inject, vi } from "vitest";
 import { z } from "zod";
 
 import { allowComputer } from "../src/command/logins";
-import { openProjectFor, openTeamFor } from "../src/people/people";
-import { openPlatform } from "../src/platform";
+import { listDeeds } from "../src/deeds/list";
+import { describeDeed } from "../src/deeds/words";
+import { begin } from "../src/people/beginning";
+import { listRemoved } from "../src/people/list";
+import { addToTeam } from "../src/people/members";
+import { openAsAdministrator, openProjectFor, openTeamFor } from "../src/people/people";
+import { removePerson } from "../src/people/removal";
+import { foundIn, openPlatform } from "../src/platform";
 import { addProject } from "../src/projects/projects";
 import { site } from "../src/site";
 
@@ -155,6 +161,13 @@ export async function invite(name: string) {
       await local.advance("0 minutes");
       return build;
     },
+    /** Whether somebody could still open its Studio. This takes them out. */
+    async isOnStaff(email: string) {
+      const project = { id: projectId, name: params.project };
+      const asked = { accounts: [], emails: [email] };
+      const { removed } = foundIn(await openPlatform().removePeople(project, asked));
+      return removed.some((one) => one === email);
+    },
     /** What visitors of the project read. */
     async page() {
       const response = await fetch(`https://${name}-site.sites.example/`);
@@ -205,3 +218,49 @@ export const openRuntime = async ({ visitor }: Invited, name: string) => {
   if (!runtime) throw new Error(`The site doesn't know the Runtime ${name}.`);
   return runtime;
 };
+
+export const named = "ada@acme.example";
+
+/** The first administrator, whom the installation names. */
+export async function openInstallation() {
+  const ada = await local.visitor();
+  await ada.run(begin);
+  const visitor = await local.visitor({ email: named });
+  const id = visitor.accountId ?? "";
+  const by = () => visitor.run(async () => openAsAdministrator({ id }));
+  return {
+    visitor,
+    id,
+    by,
+    remove: async (person: string) => {
+      const actor = await by();
+      await visitor.run(() => removePerson(actor, person));
+    },
+    /** What the page says about somebody who was removed. */
+    findRemoved: async (email: string) =>
+      (await visitor.run(listRemoved)).people.find((one) => one.email === email),
+    /** Who did what with a project, the newest first. */
+    linesAbout: async ({ projectId }: Invited) => {
+      const { items } = await visitor.run(() => listDeeds({ project: projectId }));
+      return items.map((deed) => `${describeDeed(deed)} (${deed.by})`);
+    },
+  };
+}
+
+/** Puts somebody new into the team of somebody else, and connects their computer. */
+export async function join(
+  { visitor, accountId, teamId }: Invited,
+  email: string,
+  role: "developer" | "lead",
+) {
+  const newcomer = await local.visitor({ email });
+  await visitor.run(async () => {
+    const team = await openTeamFor(accountId, teamId, "lead");
+    await addToTeam(team, team, email, role);
+  });
+  return {
+    visitor: newcomer,
+    id: newcomer.accountId ?? "",
+    ...(await login(newcomer, "a laptop")),
+  };
+}

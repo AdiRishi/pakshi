@@ -1,3 +1,4 @@
+import { endDeed } from "../deeds/note";
 import { clearStudios } from "../handlers/clear-studios";
 import { neverChecked } from "../people/studios";
 import { foundIn, openPlatform } from "../platform";
@@ -44,6 +45,7 @@ export async function takeBack(project: RunningProject, report: (step: string) =
       { if: { rewindId: id } },
     );
   });
+  await endDeed(id, outcome.status === "done" && outcome.problem === null ? "done" : "failed");
   await clearStudios.start({}, { id: crypto.randomUUID() });
   return null;
 }

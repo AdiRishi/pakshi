@@ -6,41 +6,13 @@ import { openDoor } from "../src/data/data";
 import { openProjects } from "../src/pages";
 import { begin } from "../src/people/beginning";
 import { listRemoved } from "../src/people/list";
-import { addToTeam, invitePerson, removePerson, setAdministrator } from "../src/people/members";
+import { addToTeam, invitePerson, setAdministrator } from "../src/people/members";
 import { openAsAdministrator, openProjectFor, openTeamFor } from "../src/people/people";
+import { removePerson } from "../src/people/removal";
 import { putPreview } from "../src/projects/previews";
 import { deleteProject, deploy } from "../src/projects/wanted";
 import { site } from "../src/site";
-import { commandOf, invite, type Invited, local, login, outside } from "./cloud";
-
-const named = "ada@acme.example";
-
-/** The first administrator, whom the installation names. */
-async function openInstallation() {
-  const ada = await local.visitor();
-  await ada.run(begin);
-  const visitor = await local.visitor({ email: named });
-  const id = visitor.accountId ?? "";
-  return { visitor, id, by: () => visitor.run(async () => openAsAdministrator({ id })) };
-}
-
-/** Puts somebody new into the team of somebody else, and connects their computer. */
-async function join(
-  { visitor, accountId, teamId }: Invited,
-  email: string,
-  role: "developer" | "lead",
-) {
-  const newcomer = await local.visitor({ email });
-  await visitor.run(async () => {
-    const team = await openTeamFor(accountId, teamId, "lead");
-    await addToTeam(team, team, email, role);
-  });
-  return {
-    visitor: newcomer,
-    id: newcomer.accountId ?? "",
-    ...(await login(newcomer, "a laptop")),
-  };
-}
+import { commandOf, invite, join, local, login, named, openInstallation, outside } from "./cloud";
 
 it("names the first administrator once, and lets another one in later", async () => {
   const { visitor, id, by } = await openInstallation();
@@ -128,7 +100,7 @@ it("ends everything that somebody can do, in every project, and keeps them out",
   await local.advance("0 minutes");
   expect(await readBackup()).toBe(404);
   const { people, ownerless } = await visitor.run(listRemoved);
-  expect(people).toMatchObject([{ email: "eve@example.com", by: named, open: [] }]);
+  expect(people).toMatchObject([{ email: "eve@example.com", by: named, open: null }]);
   expect(ownerless).toEqual([]);
   expect(await dora.status()).toMatchObject({ live: { release: 1 } });
 
@@ -155,7 +127,7 @@ it("takes no deployment from somebody who is removed while their command sends i
   await visitor.run(() => removePerson(actor, gwen.id));
   await expect(gwen.visitor.run(() => deploy(asked, { build }))).rejects.toThrow(NoProject);
   await expect(gwen.visitor.run(() => deleteProject(asked))).rejects.toThrow(NoProject);
-  await expect(gwen.visitor.run(() => putPreview(asked, build))).rejects.toThrow("ended it");
+  await expect(gwen.visitor.run(() => putPreview(asked, build))).rejects.toThrow(NoProject);
   await expect(gwen.visitor.run(() => openDoor(asked, "import"))).rejects.toThrow(NoProject);
   await local.advance("0 minutes");
   expect(await finn.page()).toBe("one");
@@ -193,10 +165,13 @@ it("tries a project again that didn't answer, and says so until then", async () 
   const open = async () =>
     (await visitor.run(listRemoved)).people.find(({ email }) => email === "iris@example.com")?.open;
   await local.advance("0 minutes");
-  expect(await open()).toEqual(["henk-site"]);
+  expect(await open()).toMatchObject({
+    account: false,
+    studios: [{ name: "henk-site", isAskedLater: false }],
+  });
   globalThis.fetch = works;
   await local.advance("2 minutes");
-  expect(await open()).toEqual([]);
+  expect(await open()).toBeNull();
   // She was its only owner, so somebody has to make another one.
   expect((await visitor.run(listRemoved)).ownerless).toContain("henk-site");
 });

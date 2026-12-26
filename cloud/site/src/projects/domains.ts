@@ -1,13 +1,13 @@
 import { NotNow, type ProjectDomain, Refused } from "@repo/cloud-contract";
 import { type RecordOf, refused } from "pakshi";
 
-import { noteIn } from "../deeds/note";
+import { asLongAsAllowed, noted } from "../deeds/note";
 import { listLeads } from "../people/members";
 import type { Asked } from "../people/people";
 import { addressesOf, foundIn, limitTo, mainAddressOf, openPlatform } from "../platform";
 import { site } from "../site";
 import { openToChange, type Project } from "./projects";
-import { start } from "./wanted";
+import { by, start } from "./wanted";
 
 /** Each look at a domain asks Cloudflare up to seven times. */
 async function limitLooks({ id }: Project) {
@@ -61,8 +61,11 @@ async function findNextMain(projectId: string, without: string) {
   return items[0] ?? null;
 }
 
-const useAsMain = (projectId: string, main: Pick<Domain, "id"> | null) =>
-  start(projectId, { mainDomainId: main?.id ?? null, mainSeenAt: site.now() });
+const useAsMain = (
+  projectId: string,
+  main: Pick<Domain, "id"> | null,
+  options?: Parameters<typeof start>[2],
+) => start(projectId, { mainDomainId: main?.id ?? null, mainSeenAt: site.now() }, options);
 
 /** Asks Cloudflare how far a domain is, brings it one step further, and writes that down. */
 async function look(project: Project, { id, hostname, proof, state: before }: Domain) {
@@ -74,21 +77,15 @@ async function look(project: Project, { id, hostname, proof, state: before }: Do
   return site.system.data.domains.update(id, { state: isStillReady ? "ready" : state, problem });
 }
 
-/** The domain of the project with this name, made now unless there is one. */
-async function findOrAdd(project: Asked, hostname: string) {
+async function addDomain(project: Asked, hostname: string) {
   const key = { projectId: project.id, hostname };
-  const known = await site.system.data.domains.get(key);
-  if (known) return { domain: known, isNew: false };
   const proof = crypto.randomUUID().replaceAll("-", "");
   // Refuses a name that can't be a domain.
   foundIn(await openPlatform().domainRecords(project, { hostname, proof }));
   try {
-    await site.system.batch((data) => {
-      data.domains.create({ ...key, proof, state: "unproven" });
-      noteIn(data, project.actor, { what: "domain.connected", project, about: hostname });
-    });
+    await site.system.data.domains.create({ ...key, proof, state: "unproven" });
     const domain = await site.system.data.domains.get(key);
-    if (domain) return { domain, isNew: true };
+    if (domain) return domain;
     throw new Refused({ reason: "Somebody else has just removed it." });
   } catch (error) {
     if (refused(error, "duplicate"))
@@ -109,20 +106,32 @@ async function findOrAdd(project: Asked, hostname: string) {
 export async function connectDomain(project: Asked, typed: string, asMain: boolean) {
   const { mainDomainId } = await openToChange(project);
   await limitLooks(project);
-  const { domain: found, isNew } = await findOrAdd(project, typed.trim().toLowerCase());
-  let domain: Domain;
-  try {
-    domain = await look(project, found);
-  } catch (error) {
-    if (isNew) await site.system.data.domains.delete(found.id, { forever: true });
-    throw error;
-  }
+  const hostname = typed.trim().toLowerCase();
+  const known = await site.system.data.domains.get({ projectId: project.id, hostname });
+  const connect = async () => {
+    const added = await addDomain(project, hostname);
+    try {
+      return await look(project, added);
+    } catch (error) {
+      await site.system.data.domains.delete(added.id, { forever: true });
+      throw error;
+    }
+  };
+  const domain = known
+    ? await look(project, known)
+    : await noted(project, { what: "domain.connected", about: hostname }, connect);
   const isMain = domain.id === mainDomainId;
   const isReady = domain.state === "ready";
   if (isMain === isReady || (isReady && !asMain && mainDomainId !== null))
     return describe(project, domain, mainDomainId);
   const main = isReady ? domain : await findNextMain(project.id, domain.hostname);
-  await useAsMain(project.id, main);
+  await asLongAsAllowed(project, () =>
+    useAsMain(project.id, main, {
+      alsoSave: by(project, "domain.main", {
+        about: main?.hostname ?? new URL(addressesOf(project.name).address).hostname,
+      }),
+    }),
+  );
   return describe(project, domain, main?.id ?? null);
 }
 
@@ -136,10 +145,9 @@ export async function removeDomain(project: Asked, typed: string) {
       reason: `${hostname} isn't connected to ${project.name}. \`npx pakshi domain list\` shows what is.`,
     });
   await limitLooks(project);
-  foundIn(await openPlatform().removeDomain(project, hostname));
-  await site.system.batch((data) => {
-    data.domains.delete(domain.id, { forever: true });
-    noteIn(data, project.actor, { what: "domain.removed", project, about: hostname });
+  await noted(project, { what: "domain.removed", about: hostname }, async () => {
+    foundIn(await openPlatform().removeDomain(project, hostname));
+    await site.system.data.domains.delete(domain.id, { forever: true });
   });
   if (domain.id === mainDomainId) {
     const next = await findNextMain(project.id, hostname);

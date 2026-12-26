@@ -3,8 +3,8 @@ import { refused } from "pakshi";
 
 import { noteIn } from "../deeds/note";
 import { site } from "../site";
-import type { By } from "./members";
 import { onlyWith } from "./people";
+import type { By } from "./save";
 
 const isTaken = (name: string) =>
   new Refused({ reason: `There is a team called "${name}" already.` });

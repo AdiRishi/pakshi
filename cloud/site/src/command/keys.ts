@@ -11,7 +11,7 @@ import {
 } from "@repo/cloud-contract";
 import { refused } from "pakshi";
 
-import { noteIn } from "../deeds/note";
+import { asLongAsAllowed, noteIn } from "../deeds/note";
 import { findStanding, onlyWith, type Asked } from "../people/people";
 import { dropPreview } from "../projects/previews";
 import type { Project } from "../projects/projects";
@@ -54,10 +54,13 @@ export async function listKeys(projectId: string) {
 export async function endKey(project: Asked, id: string) {
   const key = await site.system.data.deployKeys.get({ id });
   if (key?.projectId !== project.id) return;
-  await site.system.batch((data) => {
-    data.deployKeys.delete(id, { forever: true });
-    noteIn(data, project.actor, { what: "deploy_key.ended", project, about: key.name });
-  });
+  await asLongAsAllowed(project, () =>
+    site.system.batch((data) => {
+      onlyWith(data, project.right);
+      data.deployKeys.delete(id, { forever: true });
+      noteIn(data, project.actor, { what: "deploy_key.ended", project, about: key.name });
+    }),
+  );
   await dropPreview(project.id);
 }
 

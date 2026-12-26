@@ -1,4 +1,5 @@
 import { takeBack } from "../data/rewinds";
+import { endDeed } from "../deeds/note";
 import { olderThanCloudflare } from "../operator/write-down";
 import { openPlatform } from "../platform";
 import { site } from "../site";
@@ -12,6 +13,7 @@ import {
   saveFor,
   wantedOf,
 } from "./record";
+import { stopDeploymentsOf } from "./wanted";
 
 /** The operator gives it another Runtime. Visitors have the same build already, and nobody deployed. */
 const isUpgrade = ({ wantedBuild, wantedRuntime, liveBuildId, liveRuntime }: RunningProject) =>
@@ -76,11 +78,13 @@ async function stopForOldRecord(
   { wantedBuild, liveBuildId, ...project }: RunningProject,
 ) {
   const hasDeployed = wantedBuild !== null && wantedBuild.id !== liveBuildId && !isOffline(project);
-  if (hasDeployed)
+  if (hasDeployed) {
     await site.system.data.builds.update(wantedBuild.id, {
       problem:
         "Pakshi Cloud was brought back from a backup and doesn't know the last releases of this project yet. Your site and its data are as they were. We look at it, and then you can deploy again.",
     });
+    await endDeed(project.wantedDeed, "failed");
+  }
   await saveFor(run, {
     ...noRun,
     trouble: olderThanCloudflare,
@@ -100,11 +104,15 @@ async function finish(run: Run, project: RunningProject, outcome: Done) {
   const missingKeys = payments.flatMap(({ title, keys }) =>
     keys.map((name) => ({ company: title, name })),
   );
+  // An upgrade of the Runtime can bring the last build again while the next one waits for a secret.
+  const isTheirs = project.refusedBuildId === null;
   await saveFor(run, {
     ...(await noteLive(project.id, { ...wanted, release })),
     ...noRun,
     missingKeys,
+    ...(isTheirs && { wantedDeed: null }),
   });
+  if (isTheirs) await endDeed(project.wantedDeed, "done");
 }
 
 interface Refusal {
@@ -127,8 +135,10 @@ async function goBack(run: Run, project: RunningProject, { reason, isTried }: Re
   const wasLive = live.liveBuildId === wantedBuild.id && live.liveRuntime === wantedRuntime;
   const isOfRuntime = isUpgrade(project) && !wasLive;
   // Only the first refusal is about what somebody asked for.
-  if (!isOfRuntime && project.refusedBuildId === null)
+  if (!isOfRuntime && project.refusedBuildId === null) {
     await site.system.data.builds.update(wantedBuild.id, { problem: reason });
+    await endDeed(project.wantedDeed, "failed");
+  }
   const changes = {
     ...live,
     wantedBuildId: live.liveBuildId,
@@ -153,6 +163,19 @@ async function goBack(run: Run, project: RunningProject, { reason, isTried }: Re
 }
 
 /**
+ * Who began what isn't online yet, if they were removed since. The removal stops that too, and can have
+ * ended halfway.
+ */
+async function findRemoved({ wantedBy, wantedBuildId, liveBuildId, restoring }: RunningProject) {
+  if (wantedBy === null || wantedBuildId === liveBuildId || restoring !== null) return null;
+  const removals = await site.system.data.removals.all();
+  const isRemoved = removals.some(({ accounts }) =>
+    accounts.some(({ account }) => account === wantedBy),
+  );
+  return isRemoved ? wantedBy : null;
+}
+
+/**
  * Brings a project to what its record wants. It is `done`, there is `more` to do now, or the next
  * `round` has to come `soon` or `later`.
  */
@@ -164,6 +187,11 @@ export async function converge(
   if (!project) return "done";
   const report = (step: string) => saveFor(run, { step, progressAt: site.now() });
   try {
+    const removed = await findRemoved(project);
+    if (removed !== null) {
+      await stopDeploymentsOf([removed]);
+      return "done";
+    }
     const outcome =
       (await takeBack(project, report)) ?? (await bringAbout(run, project, round, report));
     if (outcome.status === "done") {
