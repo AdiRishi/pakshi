@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 
 import { listDeeds } from "../src/deeds/list";
 import { describeDeed } from "../src/deeds/words";
-import { findVisitor, openProjects } from "../src/pages";
+import { openDoor } from "../src/pages/frame";
 import { openPerson } from "../src/people/list";
 import { invitePerson, setAdministrator } from "../src/people/members";
 import { openProjectFor } from "../src/people/people";
@@ -11,7 +11,7 @@ import { removeAddress } from "../src/people/removal";
 import { connectDomain } from "../src/projects/domains";
 import { saveSecrets } from "../src/projects/secrets";
 import { site } from "../src/site";
-import { before, invite, join, local, openInstallation } from "./cloud";
+import { before, invite, join, local, openInstallation, sitesOf } from "./cloud";
 
 const {
   visitor: ada,
@@ -42,7 +42,7 @@ it("keeps somebody out who comes with another address of their mailbox, or after
   // As long as there is one team, a newcomer gets into it.
   const comesIn = async (email: string) => {
     const visitor = await local.visitor({ email });
-    const { signedIn } = await visitor.run(() => findVisitor());
+    const { signedIn } = await visitor.run(() => openDoor());
     return { id: visitor.accountId ?? "", signedIn };
   };
   const zoe = await comesIn("zoe@arishi.dev");
@@ -113,9 +113,7 @@ it("lets nobody in with an invitation that is refused, and everybody with one th
   await inviteTo(lead.teamId);
   expect(await findRemoved("ivy@example.com")).toBeUndefined();
   const back = await local.visitor({ email: "ivy@example.com" });
-  expect(await back.run(() => openProjects())).toMatchObject({
-    teams: [{ id: lead.teamId, isLead: false }],
-  });
+  expect(await sitesOf(back)).toEqual(["invites-site"]);
 });
 
 it("invites whoever has the address now, and leaves a removed person out who had it before", async () => {
@@ -130,7 +128,7 @@ it("invites whoever has the address now, and leaves a removed person out who had
   await ada.run(() => invitePerson(by, { email: "web@example.com", isAdministrator: false, team }));
   const nia = await local.visitor({ email: "web@example.com" });
   expect(nia.accountId).not.toBe(max.id);
-  expect(await nia.run(() => openProjects())).toMatchObject({ teams: [{ id: lead.teamId }] });
+  expect(await sitesOf(nia)).toEqual(["desk-site"]);
   await expect(local.visitor({ email: "max.b@home.example" })).rejects.toThrow("blocked");
   expect(await findRemoved("max.b@home.example")).toBeDefined();
   // Her account in a Studio stays when everything about him is looked at once more.
@@ -169,8 +167,8 @@ it("lets in whoever was in the mailbox before, also if they open the website lat
     }),
   );
   await remove(ann.id);
-  expect(await ben.run(() => findVisitor())).toMatchObject({ signedIn: true });
-  expect(await ben.run(() => openProjects())).toMatchObject({ teams: [{ isLead: true }] });
+  expect(await ben.run(() => openDoor())).toMatchObject({ signedIn: true });
+  expect(await sitesOf(ben)).toEqual(["shared-site"]);
   expect((await findRemoved("desk+ann@example.com"))?.id).toBe(ann.id);
 });
 
@@ -275,7 +273,9 @@ it("writes no line that isn't true", async () => {
   await place("lead");
   await place("developer");
   const { items } = await ada.run(() => listDeeds({ person: adaId }));
-  const about = items.filter((one) => one.about?.startsWith("lea.w@")).map(describeDeed);
+  const about = items
+    .filter((one) => one.about?.startsWith("lea.w@"))
+    .map((deed) => describeDeed(deed));
   expect(about.toSorted()).toEqual([
     "Added lea.w@acme.example",
     "Changed the role of lea.w@acme.example: developer",
@@ -300,7 +300,7 @@ it("names what a removal can't end", async () => {
   await local.advance("0 minutes");
   globalThis.fetch = works;
   const person = await ada.run(() => openPerson(una.id));
-  expect(person.known.map(describeDeed)).toEqual([
+  expect(person.known.map((deed) => describeDeed(deed))).toEqual([
     "Made a link that signs in as client@home.example on knows-site",
   ]);
   expect(person.staying).toEqual([

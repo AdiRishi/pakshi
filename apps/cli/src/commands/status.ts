@@ -13,7 +13,7 @@ function describe({
   live,
   working,
   refused,
-  suspended,
+  takenOffline,
   dataGoesAt,
   missingKeys,
   preview,
@@ -24,13 +24,13 @@ function describe({
   notices,
   earlier,
 }: ProjectStatus) {
-  if (!live && !working && !refused && !restoring && !suspended && !dataGoesAt)
+  if (!live && !working && !refused && !restoring && !takenOffline && !dataGoesAt)
     return `${name} isn't online yet. Run \`npx pakshi deploy\`.`;
   return [
     dataGoesAt
-      ? `${name} is deleted, so visitors find no site. Its data goes on ${day(dataGoesAt)} UTC. Until then, a lead of its team can bring it back on the project's page.`
-      : suspended
-        ? `${name} was taken offline, so visitors find no site. Its data is still there.`
+      ? `${name} is deleted, so visitors find no site. Its data goes on ${day(dataGoesAt)} UTC. Until then, a lead of its team can bring it back on the site's page.`
+      : takenOffline
+        ? `${takenOffline.by ?? "Somebody"} has taken ${name} offline, so visitors find no site. Its data is still there.${takenOffline.why ? ` The reason: ${takenOffline.why}` : ""}`
         : live
           ? `Release ${live.release} of ${name} is live at ${address}, since ${day(live.since)} UTC.`
           : `${name} isn't online yet.`,
@@ -43,7 +43,7 @@ function describe({
     ),
     ...(preview ? [`A preview is at ${preview.address} until ${day(preview.until)} UTC.`] : []),
     ...(live && !dataGoesAt ? describeMissingKeys(missingKeys) : []),
-    ...(earlier.length && !suspended && !dataGoesAt
+    ...(earlier.length && !takenOffline && !dataGoesAt
       ? [
           "`npx pakshi rollback <release>` brings one of these back:",
           ...earlier.map(
@@ -107,7 +107,7 @@ export const status = withSiteOrProject(
   Effect.fnUntraced(function* ({ cloud, params }) {
     const found = yield* cloud.project.status({ params });
     const { problems } =
-      found.live && !found.suspended && !found.dataGoesAt
+      found.live && !found.takenOffline && !found.dataGoesAt
         ? yield* cloud.project
             .problems({ params })
             .pipe(Effect.orElseSucceed(() => ({ problems: null })))

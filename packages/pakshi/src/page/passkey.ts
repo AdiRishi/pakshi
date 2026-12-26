@@ -79,7 +79,9 @@ const signIn = (
   inTwoSteps(signInPath, returnTo, async (options) => {
     how.signal?.throwIfAborted();
     const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(JSON.parse(options));
-    return navigator.credentials.get({ ...how, publicKey });
+    const asked = navigator.credentials.get({ ...how, publicKey });
+    // Some browsers say that they can offer one, and then can't.
+    return how.mediation === "conditional" ? asked.catch(() => null) : asked;
   });
 
 const orBroke = <Thrown>(error: Thrown): Outcome => {
