@@ -9,6 +9,7 @@ import {
 import type { ValueObject } from "@repo/module/site";
 
 import { refuseElsewhere } from "./loading.ts";
+import type { WrittenWebhook } from "./webhooks.ts";
 import type { Step } from "./workflows.ts";
 
 type Run = (input: ValueObject) => Promise<Json>;
@@ -36,6 +37,8 @@ export class HandlerRegistry {
   };
   /** What Cloudflare Workflows runs, by the names in `listed`. */
   readonly workflows = new Map<string, RunWorkflow>();
+  /** What other services call, by the name in the address. */
+  readonly webhooks = new Map<string, WrittenWebhook>();
   readonly #runs = new Map<string, Run>();
 
   add(kind: Exclude<HandlerKind, "event">, name: string, extension: string | null, run: Run) {
@@ -74,6 +77,10 @@ export class HandlerRegistry {
     if (extension === null && kind !== "provider") refuseElsewhere(kind === "event" ? "on" : kind);
     if (this.#runs.has(handler)) throw new Error(describeSecond());
     this.#runs.set(handler, run);
+  }
+
+  isWebhook(handler: string) {
+    return handler.startsWith(handlerName("webhook", ""));
   }
 
   async run(handler: string, input: ValueObject) {

@@ -8,12 +8,15 @@ import { currentContext, workflowsOf } from "../calling/context.ts";
 import { previewRedirect } from "../calling/redirect.ts";
 import { encodeFilter, encodeInput } from "../data/encode.ts";
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
+import { isObject } from "../page/loosen.ts";
+import { readInput } from "../page/read-input.ts";
 import { isRefusal } from "../refusal.ts";
 import { collectionOf, type Scope } from "../scope.ts";
 import { now } from "../time.ts";
 import { eventForOwner, type EventValues } from "./events.ts";
 import { type HandlerRegistry, type RunWorkflow } from "./registry.ts";
 import { needsIn, type StaffMember, staffMemberOf } from "./staff.ts";
+import type { WrittenWebhook } from "./webhooks.ts";
 
 type Awaitable<T> = T | Promise<T>;
 
@@ -53,6 +56,13 @@ export interface WrittenTile {
 export interface WrittenWorkflow {
   readonly input: Fields;
   readonly run: RunWorkflow;
+}
+
+/** What the Runtime keeps of a message until its handler has run. */
+interface SentMessage {
+  readonly body: Json;
+  readonly headers: { readonly [name: string]: string };
+  readonly eventId: string;
 }
 
 /** Cloudflare's code for an ID that another run has. */
@@ -155,6 +165,36 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         label,
         needs: needsIn(scope, needs),
       });
+    },
+
+    webhook(name: string, webhook: WrittenWebhook) {
+      if (!/^[a-z0-9][a-z0-9-]*$/u.test(name))
+        throw new Error(
+          `"${name}" can't name a webhook, because its name is in its address. Use small letters, digits and hyphens.`,
+        );
+      const { signedWith, input = {}, once, run } = webhook;
+      if (!scope.definition.secrets.includes(signedWith.secret))
+        throw new Error(
+          `The webhook ${name} is signed with ${signedWith.secret}, which isn't in secrets. Add secrets: ["${signedWith.secret}"] to defineSite.`,
+        );
+      if (typeof signedWith.as === "object" && !once)
+        throw new Error(
+          `Say what makes a message of the webhook ${name} the same as an earlier one, as in once: { field: "id" }.`,
+        );
+      const fields = fieldDefinitions(input, extension);
+      registry.add("webhook", name, extension, async (sent) => {
+        // SAFETY: The Runtime gives back what `receive` sent.
+        const { body, headers, eventId } = sent as ValueObject & SentMessage;
+        const given = isObject(body) ? body : {};
+        await run({
+          input: await readInput({ site: scope, reads: "" }, fields, given),
+          body,
+          headers: new Headers(headers),
+          eventId,
+        });
+        return null;
+      });
+      registry.webhooks.set(name, webhook);
     },
 
     workflow(name: string, { input, run }: WrittenWorkflow) {

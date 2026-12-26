@@ -1,7 +1,16 @@
 import type { SiteCaller } from "@repo/definition/hosting";
 import { visitorCookieName } from "@repo/definition/wire";
 import { connectToRuntime } from "@repo/local/runtime-client";
-import type { Fields, KeptAs, Money, New, Say, TurnedOff, ValueObject } from "@repo/module/site";
+import type {
+  Fields,
+  JsonObject,
+  KeptAs,
+  Money,
+  New,
+  Say,
+  TurnedOff,
+  ValueObject,
+} from "@repo/module/site";
 import { createStaffClient } from "@repo/staff-client";
 import { runWithStartContext } from "@tanstack/start-storage-context";
 
@@ -13,6 +22,8 @@ import { decode } from "./data/decode.ts";
 import { encodeFields } from "./data/encode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { accountsSystem, encodeAccount, signInPath, type Account } from "./features/accounts.ts";
+import { sign } from "./handlers/signatures.ts";
+import { addressOfWebhook } from "./handlers/webhooks.ts";
 import type { Duration } from "./handlers/workflows.ts";
 import type { FormAnswer } from "./react/form.tsx";
 import { problemWith, RefusalError } from "./refusal.ts";
@@ -97,6 +108,15 @@ export interface TestSite<S extends AnySite> {
    * `fields` say what the visitor sees.
    */
   submit<N extends FormsOf<S>>(form: N, values: New<Sent<FieldsIn<DataOf<S>[N]>>>): Promise<void>;
+  /**
+   * Sends a message to a webhook as the other service would, signed with the site's secret. It returns
+   * when the handler has run. Pass the same `id` for a message that comes twice.
+   */
+  webhook(
+    name: string,
+    body: JsonObject,
+    options?: { id?: string; headers?: { readonly [name: string]: string } },
+  ): Promise<void>;
   /** Presses a button in Studio, and returns what it says. */
   press(
     collection: keyof DataOf<S> & string,
@@ -206,7 +226,7 @@ export async function startTestSite<S extends AnySite>(
 ): Promise<TestSite<S>> {
   const stage = findStage();
   const { PAKSHI, RUNTIME, FILES, SITE_ADDRESS: address } = stage.bindings;
-  const { definition } = partsOfSite(site, stage.texts);
+  const { definition, registry } = partsOfSite(site, stage.texts);
   const secrets = new Map([
     ...definition.secrets.map((name) => [name, `test-${name}`] as const),
     // SAFETY: `TestOptions` only takes texts, under the names of the site's secrets.
@@ -349,6 +369,21 @@ export async function startTestSite<S extends AnySite>(
         collection: form,
         problems: Object.entries(answer.errors).map(([name, what]) => problemWith(name, what)),
       });
+    },
+    async webhook(name, body, { id = crypto.randomUUID(), headers = {} } = {}) {
+      const found = registry.webhooks.get(name);
+      if (!found) throw new Error(`There is no webhook "${name}" in src/handlers.`);
+      const { as, secret } = found.signedWith;
+      const text = JSON.stringify(as === "stripe" ? { id, ...body } : body);
+      const signed = await sign(as, secrets.get(secret) ?? "", { id, text }, now());
+      const request = new Request(new URL(addressOfWebhook(name), address), {
+        method: "POST",
+        body: text,
+        headers: { "Content-Type": "application/json", ...headers, ...signed },
+      });
+      const answer = await worker.fetch(request, bindings);
+      if (!answer.ok) throw new Error(`The webhook "${name}" refused it: ${await answer.text()}`);
+      await settle();
     },
     async press(collection, action, id, input = {}) {
       const { made } = collectionOf(scope, collection);

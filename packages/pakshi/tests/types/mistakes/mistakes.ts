@@ -1571,3 +1571,21 @@ defineSite({
   // @ts-expect-error
   events: { "Workshop.moved": { id: field.text() } },
 });
+const hall = defineSite({ ...basics, data: {}, secrets: ["DOOR_KEY"] });
+hall.webhook("door", {
+  signedWith: { secret: "DOOR_KEY", as: "standard" },
+  input: { person: field.text(), at: field.datetime() },
+  run: ({ input }) => look([input.person.length, input.at.getTime()]),
+});
+// 368. A webhook signed with a secret that the site doesn't have
+hall.webhook("printer", {
+  // @ts-expect-error
+  signedWith: { secret: "PRINTER_KEY", as: "standard" },
+  run: () => {},
+});
+// 369. A sender that Pakshi doesn't know, without its name for a message
+// @ts-expect-error
+hall.webhook("scale", {
+  signedWith: { secret: "DOOR_KEY", as: { header: "X-Signature", hmac: "sha256" } },
+  run: () => {},
+});

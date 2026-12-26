@@ -18,6 +18,7 @@ import { decode } from "./data/decode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
 import { UnknownHandler } from "./handlers/registry.ts";
+import { receive, webhookAt } from "./handlers/webhooks.ts";
 import { wayBack } from "./react/way-back.ts";
 import { introduce } from "./worker/introduce.ts";
 import { beginWork, catchPageErrors, tellFailure, tellRequest, type Work } from "./worker/log.ts";
@@ -92,7 +93,11 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
       return {
         // SAFETY: Every handler gets an object.
         ok: await runIn({ ...context, run, pressedBy }, () =>
-          registry.run(name, decode(input) as ValueObject),
+          registry.run(
+            name,
+            // Another service can write an object that looks like a value of Pakshi.
+            (registry.isWebhook(name) ? input : decode(input)) as ValueObject,
+          ),
         ),
       };
     } catch (error) {
@@ -126,6 +131,11 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
         ? new Response(release.text, { headers: { "Content-Type": "application/json" } })
         : Response.json(await handle(request, context));
     }
+    const webhook = webhookAt(pathname);
+    if (webhook !== null)
+      return runIn(context, () =>
+        receive(registry.webhooks, webhook, request, { ask: askAsBusiness, work }),
+      );
     // A visitor's request can't be changed.
     if (pathname.startsWith("/pakshi/")) return release.ask(env, new Request(request), work);
 

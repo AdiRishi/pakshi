@@ -1,6 +1,6 @@
 import type { Change } from "@repo/data/contract";
 import { type CallAnswer, type CallMessage, rememberGuestHeader } from "@repo/definition/wire";
-import type { workflows } from "@repo/kernel/contract";
+import type { webhooks, workflows } from "@repo/kernel/contract";
 import type { Input, Output, SiteOperationsOf, Tag } from "@repo/module/contract";
 import type { SiteCall as ModulesCall } from "@repo/modules/contracts";
 
@@ -11,7 +11,7 @@ import { currentContext, type Context, isInQuery } from "./context.ts";
 import { closedRedirect, previewRedirect, signInRedirect } from "./redirect.ts";
 
 /** The kernel is no module, so it stands beside them. */
-type SiteCall = ModulesCall | SiteOperationsOf<typeof workflows>;
+type SiteCall = ModulesCall | SiteOperationsOf<typeof workflows | typeof webhooks>;
 
 export type Answer<Name extends Tag<SiteCall>> = Decoded<Output<SiteCall, Name>>;
 
