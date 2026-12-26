@@ -5,6 +5,7 @@ import {
   type DeployerPurpose,
   deployerFileOf,
   isSignedKeyFor,
+  restoredTable,
   restoringTable,
   versionHeaderName,
 } from "@repo/definition/hosting";
@@ -150,6 +151,8 @@ export async function fakeRuntime(
   if (!(await isAllowed(version, request, files)))
     return new Response("Not found", { status: 404 });
   const refuse = (refused: string) => Response.json({ refused }, { status: 422 });
+  if (request.headers.get("authorization")?.startsWith("Bearer restore.") && database.live !== null)
+    return refuse("No restore into this site is under way.");
   const { pathname, searchParams } = new URL(request.url);
   const bucket = bindingOf(version, "FILES")?.bucket_name ?? "";
   const file = `${bucket}/${searchParams.get("key")}`;
@@ -189,11 +192,6 @@ export async function fakeRuntime(
       return Response.json({ live: to });
     }
     case "/deploy/database":
-      if (
-        request.headers.get("authorization")?.startsWith("Bearer restore.") &&
-        database.live !== null
-      )
-        return refuse("No restore into this site is under way.");
       return runBatch(database, await Schema.decodeUnknownPromise(Batch)(await request.json()));
     case "/deploy/database/now": {
       const index = noteState(database);
@@ -244,6 +242,7 @@ export async function fakeRuntime(
         await request.json(),
       );
       if (release > database.releases.length) return refuse(`There is no release ${release}.`);
+      database.sql.exec(`DROP TABLE IF EXISTS ${restoredTable}`);
       database.live = release;
       database.activatedBy = version.id;
       return Response.json({ live: release });

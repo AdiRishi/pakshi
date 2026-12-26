@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { SiteDefinition } from "@repo/definition";
 import type { AboutRuntime } from "@repo/definition/deployment-api";
+import { restoredTable, rewindingTable } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -15,8 +16,11 @@ import { quoted } from "./tables.ts";
 const readReleases = readAs(
   Schema.Tuple([Schema.Int, Schema.String, Schema.Int, Schema.NullOr(Schema.Int)]),
 );
-const readNumbers = readAs(Schema.Tuple([Schema.Int]));
 const decodeDefinition = Schema.decodeEffect(Schema.fromJsonString(SiteDefinitionSchema));
+
+const allReleases = {
+  sql: `SELECT number, definition, prepared_at, live_at FROM pakshi_releases ORDER BY number`,
+};
 
 /** What a rewind asks a version of the Runtime, which alone can open the site's database. */
 interface RuntimeToRewind<E, R> {
@@ -35,8 +39,8 @@ interface RuntimeToRewind<E, R> {
  *
  * The row that names the live version of the Runtime goes back with the database. Before an
  * upgrade of Pakshi it named another version, which the script may still have, and the site was
- * built for today's. So after the step back, every request names today's version, and the first one
- * makes it the live one again. `open` gives the Runtime, or one version of it by name.
+ * built for today's. So after the step back, every request names today's version. The first one
+ * closes the site to everybody else, and the second one makes that version the live one again. `open` gives the Runtime, or one version of it by name.
  */
 export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends KnownError, R>(
   open: (version?: string) => RuntimeToRewind<E, R>,
@@ -55,19 +59,25 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
   const today = (yield* open().status).runtimes.live;
   const { about, prepare, switchRuntime, askDatabase, goTo } = open(today);
   const { rules } = yield* about;
-  const [before] = yield* askDatabase([
-    { sql: `SELECT number, definition, prepared_at, live_at FROM pakshi_releases ORDER BY number` },
-  ]);
-  const releases = yield* readReleases(before);
+  const [before] = yield* askDatabase([allReleases]);
+  const ofToday = yield* readReleases(before);
   const report = yield* Progress;
 
   const work = Effect.gen(function* () {
     yield* report("Taking the records back to the earlier time");
     yield* goTo(bookmark);
+    const [, rows] = yield* askDatabase([
+      { sql: `CREATE TABLE IF NOT EXISTS ${rewindingTable} (at INTEGER NOT NULL)` },
+      allReleases,
+    ]);
     yield* switchRuntime(today);
     yield* report("Bringing them up to date with the site");
-    const [rows] = yield* askDatabase([{ sql: `SELECT number FROM pakshi_releases` }]);
-    const known = (yield* readNumbers(rows)).flat();
+    const ofThatTime = yield* readReleases(rows);
+    // After a rewind that stopped halfway, only the state that this goes back to has the last ones.
+    const releases = [
+      ...new Map([...ofThatTime, ...ofToday].map((release) => [release[0], release])).values(),
+    ].toSorted(([one], [other]) => one - other);
+    const known = ofThatTime.map(([number]) => number);
     const later = releases.filter(([number]) => !known.includes(number));
     const live = releases.filter(([, , , liveAt]) => liveAt !== null).slice(-1);
     // Always the last one that was live, because it also runs the migrations of the live Runtime.
@@ -94,6 +104,7 @@ export const rewindDatabase = Effect.fn("rewindDatabase")(function* <E extends K
         sql: `INSERT INTO pakshi_restores VALUES (?, ?, ?)`,
         params: [randomUUID(), at.getTime(), yield* Clock.currentTimeMillis],
       },
+      ...[restoredTable, rewindingTable].map((table) => ({ sql: `DROP TABLE IF EXISTS ${table}` })),
     ]);
   });
   const goBack = goTo(wayBack);

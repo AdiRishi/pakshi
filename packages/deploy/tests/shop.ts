@@ -175,7 +175,7 @@ export function openShop(account: FakeAccount = fakeAccount(), name = "shop") {
     account,
     backUp: (folder: string) => run(backUpTo(folder)),
     restore: (folder: string, build: SiteBuild) => run(restoreFrom(folder, build)),
-    rewind: (at: Date) => run(rewindSite(name, { at, bookmark: null })),
+    rewind: (at: Date, bookmark: string | null = null) => run(rewindSite(name, { at, bookmark })),
     plan: (build: SiteBuild) => run(deployment(build)),
     /** The name that a version of the Runtime has in the site's object. */
     runtimeVersion: (runtime: string) => runtimeOf(runtime).version,

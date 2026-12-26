@@ -214,6 +214,23 @@ it("says how to bring today's records back if it can't do that itself", async ()
   );
 });
 
+it("brings back every release after a rewind that stopped halfway", async () => {
+  const shop = await openRewindableShop({});
+  const today = contentOf(shop.sql);
+  shop.account.meanwhile(() => {
+    if (contentOf(shop.sql) === shop.before) throw new Error("The connection is gone.");
+  });
+  const stopped = await shop.rewind(shop.at).catch(String);
+  const [, time = "", state = ""] = /rewind (\S+) --bookmark (\d+)/u.exec(stopped) ?? [];
+  shop.account.meanwhile(null);
+  await shop.rewind(new Date(time), state);
+  expect(contentOf(shop.sql)).toBe(today);
+  expect(shop.sql.prepare("SELECT number FROM pakshi_releases").all()).toEqual([
+    { number: 1 },
+    { number: 2 },
+  ]);
+});
+
 it("puts no site online with half of a backup", async () => {
   const folder = await openFolder();
   const shop = await openBusyShop(5);

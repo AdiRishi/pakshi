@@ -1,6 +1,6 @@
 import { accountPages } from "@repo/accounts/runtime";
 import { formRoutes, onlyPreviewRoute, previewRoutes, sitemapRoutes } from "@repo/data/runtime";
-import { deployPath, restoringTable } from "@repo/definition/hosting";
+import { deployPath, restoringTable, rewindingTable } from "@repo/definition/hosting";
 import { onlyPreviewPath } from "@repo/definition/wire";
 import { fileRoutes } from "@repo/files/runtime";
 import { asStaff, Call } from "@repo/module/runtime";
@@ -148,11 +148,12 @@ export function open(host: ObjectHost<Bound>) {
     );
   });
 
-  const findRestore = () =>
-    storage.sql.exec("SELECT 1 FROM sqlite_schema WHERE name = ?", restoringTable).toArray()
-      .length > 0;
-  // Half of a site's data looks like all of it. Only a restore starts and ends one, as a deployer.
-  let isRestoring = findRestore();
+  const isBeingFilled = () =>
+    storage.sql
+      .exec("SELECT 1 FROM sqlite_schema WHERE name IN (?, ?)", restoringTable, rewindingTable)
+      .toArray().length > 0;
+  // Half of a site's data looks like all of it. Only a deployer begins and ends this.
+  let isClosed = isBeingFilled();
 
   return {
     async fetch(request: Request): Promise<Response> {
@@ -162,10 +163,10 @@ export function open(host: ObjectHost<Bound>) {
         try {
           return await own.handler(request, hostFor());
         } finally {
-          isRestoring = findRestore();
+          isClosed = isBeingFilled();
         }
-      if (isRestoring)
-        return new Response("A backup is being restored into this site. Try again later.", {
+      if (isClosed)
+        return new Response("The records of this site are being restored. Try again later.", {
           status: 503,
         });
       if (door.door === "site" || door.door === "preview") {
