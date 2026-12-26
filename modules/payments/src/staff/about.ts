@@ -1,7 +1,9 @@
 import { Accounts } from "@repo/accounts";
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
+import { rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import type { money } from "../contract/staff.ts";
@@ -34,13 +36,15 @@ const ofRecord = Effect.fnUntraced(function* (record: { collection: string; id: 
   };
 });
 
+const readPaid = rowsOf(Schema.Struct({ currency: Schema.String, minorUnits: Schema.Int }));
+
 export const moneyAbout = Effect.fnUntraced(function* ({ about }: InputOf<typeof money, "about">) {
   const { sql, payments, subscriptions } = yield* Books;
   const found = yield* "record" in about ? ofRecord(about.record) : ofPerson(about.accountId);
-  const paid = yield* sql<{ currency: string; minorUnits: number }>`
+  const paid = yield* readPaid(sql`
     SELECT currency, sum(amount - refunded) AS minorUnits FROM payments
     WHERE ${found.payments} AND state = 'paid' AND NOT ${yield* isTestPayment}
-    GROUP BY currency HAVING minorUnits > 0 ORDER BY minorUnits DESC`;
+    GROUP BY currency HAVING minorUnits > 0 ORDER BY minorUnits DESC`);
   const open = yield* payments.find(sql`${found.payments} AND ${yield* isBill}`);
   const running = yield* subscriptions.find(
     sql`${found.memberships} AND state IN ('active', 'waiting')`,

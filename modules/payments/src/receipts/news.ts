@@ -1,13 +1,21 @@
 import { Records, type RecordName } from "@repo/data";
 import { Email } from "@repo/email";
-import { Call, Events, type EventPayload, readerFor, log } from "@repo/module/runtime";
+import {
+  Call,
+  Events,
+  type EventPayload,
+  readerFor,
+  rowsOf,
+  transaction,
+  log,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
 import { RecordName as RecordNameSchema, type Payment, type Subscription } from "../books/rows.ts";
+import { runTheirs } from "../books/theirs.ts";
 import { Goods, soldBy } from "../goods.ts";
 import { documentJob, doAt } from "../jobs.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
@@ -48,7 +56,7 @@ const News = Schema.Struct({
   told_at: Schema.NullOr(Schema.Int),
 });
 type News = typeof News.Type;
-const readNews = Schema.decodeUnknownEffect(Schema.Array(News));
+const readNews = rowsOf(News);
 
 type Issued = Effect.Success<ReturnType<typeof makeDocument>>;
 
@@ -63,10 +71,8 @@ interface Subject {
 
 /** Tells the site's handlers and the buyer what happened, each of them once. */
 export const sendNews = Effect.fnUntraced(function* (id: string) {
-  const { sql, save, payments, subscriptions, changedIf } = yield* Books;
-  const [news] = yield* Effect.orDie(
-    readNews(yield* sql<object>`SELECT * FROM payments_news WHERE id = ${id}`),
-  );
+  const { sql, payments, subscriptions } = yield* Books;
+  const [news] = yield* readNews(sql`SELECT * FROM payments_news WHERE id = ${id}`);
   if (!news || news.told_at !== null) return;
   const payment = yield* payments.one(news.payment_id);
   const one = yield* subscriptions.one(news.subscription_id);
@@ -75,14 +81,15 @@ export const sendNews = Effect.fnUntraced(function* (id: string) {
   yield* sendEmail(subject);
   const event = yield* eventAbout(subject);
   const extension = (payment ?? one)?.extension ?? null;
-  const events = event ? yield* (yield* Events).save(event.name, event.payload, extension) : [];
-  yield* save(
-    together(
-      changedIf(sql`SELECT 1 FROM payments_news WHERE id = ${id} AND told_at IS NOT NULL`),
-      sql`UPDATE payments_news SET told_at = ${yield* Clock.currentTimeMillis} WHERE id = ${id}`,
-      events,
-    ),
-  ).pipe(Effect.catchTag("RuleBroken", () => Effect.void));
+  const { save } = yield* Events;
+  yield* transaction(
+    Effect.gen(function* () {
+      // Two can have come here for the same news, and only the first one tells the site.
+      const told = yield* sql`UPDATE payments_news SET told_at = ${yield* Clock.currentTimeMillis}
+        WHERE id = ${id} AND told_at IS NULL RETURNING id`;
+      if (told.length && event) yield* runTheirs(save(event.name, event.payload, extension));
+    }),
+  );
 });
 
 /** A dispute takes the money, and the buyer owes it all the same. So the invoice stays as it is. */
@@ -103,7 +110,7 @@ const findDocument = Effect.fnUntraced(function* (news: News, payment: Payment |
     Effect.catchCause(
       Effect.fnUntraced(function* (cause) {
         yield* log.error("A document couldn't be issued", cause);
-        yield* yield* doAt(documentJob, news.id);
+        yield* doAt(documentJob, news.id);
         return null;
       }),
     ),
@@ -113,9 +120,7 @@ const findDocument = Effect.fnUntraced(function* (news: News, payment: Payment |
 /** Tries again to issue a document that failed. The queue brings this until it works. */
 export const issueAgain = Effect.fnUntraced(function* (id: string) {
   const { sql, payments } = yield* Books;
-  const [news] = yield* Effect.orDie(
-    readNews(yield* sql<object>`SELECT * FROM payments_news WHERE id = ${id}`),
-  );
+  const [news] = yield* readNews(sql`SELECT * FROM payments_news WHERE id = ${id}`);
   if (news) yield* makeDocument(news, yield* payments.one(news.payment_id));
 });
 

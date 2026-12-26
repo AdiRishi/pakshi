@@ -1,8 +1,8 @@
+import { transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
 import type { Refund } from "../books/rows.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
@@ -21,23 +21,31 @@ const lookAfter = (looks: number) => Math.min(24, 2 ** looks) * hour;
 
 export const sumOf = ({ amount: minorUnits, currency }: Refund) => ({ minorUnits, currency });
 
+/**
+ * Writes down what a provider said about a refund. `false` if something else changed it while the
+ * provider answered. Then nobody knows which is newer, so the provider has to be asked again.
+ */
+export const writeAnswer = <E, R>(row: Refund, work: Effect.Effect<void, E, R>) =>
+  transaction(
+    Effect.gen(function* () {
+      if (!(yield* (yield* Books).refunds.isStill(row))) return false;
+      yield* work;
+      return true;
+    }),
+  );
+
 /** Nobody knows yet. Staff hear of it once that goes on. */
 export const later = Effect.fnUntraced(function* (row: Refund, said: string) {
-  const { save, refunds, alertStaff } = yield* Books;
+  const { refunds, alertStaff } = yield* Books;
   const lookAt = (yield* Clock.currentTimeMillis) + lookAfter(row.tries);
-  yield* save(
-    together(
-      refunds.change(row, { tries: row.tries + 1, lookAt }),
-      yield* doAt(sendRefundJob, row.id, lookAt),
-      row.state !== "done" &&
-        row.tries >= 3 &&
-        (yield* alertStaff(
-          refundAlert(row.id),
-          { payment: row.source },
-          { _tag: "refund_unclear", refund: row.id, amount: sumOf(row), said },
-        )),
-    ),
-  );
+  yield* refunds.update(row.id, { tries: row.tries + 1, lookAt });
+  yield* doAt(sendRefundJob, row.id, lookAt);
+  if (row.state !== "done" && row.tries >= 3)
+    yield* alertStaff(
+      refundAlert(row.id),
+      { payment: row.source },
+      { _tag: "refund_unclear", refund: row.id, amount: sumOf(row), said },
+    );
 });
 
 /** `account` is the one that has the money, if the keys are for another one. */
@@ -46,18 +54,14 @@ export const byHand = Effect.fnUntraced(function* (
   provider: string,
   account: string | null = null,
 ) {
-  const { save, refunds, alertStaff } = yield* Books;
+  const { refunds, alertStaff } = yield* Books;
   // It went back already, and staff would give it back a second time.
-  if (row.state === "done") return yield* save(refunds.change(row, { lookAt: null }));
-  yield* save(
-    together(
-      refunds.change(row, { state: "by_hand", lookAt: null, countsAt: null }),
-      yield* alertStaff(
-        refundAlert(row.id),
-        { payment: row.source },
-        { _tag: "refund_by_hand", refund: row.id, amount: sumOf(row), provider, account },
-      ),
-    ),
+  if (row.state === "done") return yield* refunds.update(row.id, { lookAt: null });
+  yield* refunds.update(row.id, { state: "by_hand", lookAt: null, countsAt: null });
+  yield* alertStaff(
+    refundAlert(row.id),
+    { payment: row.source },
+    { _tag: "refund_by_hand", refund: row.id, amount: sumOf(row), provider, account },
   );
 });
 
@@ -67,7 +71,7 @@ export const record = Effect.fnUntraced(function* (
   standing: RefundStanding,
   provider: string,
 ) {
-  const { save, refunds, alertOnce, solved, note } = yield* Books;
+  const { refunds, alertOnce, solved, note } = yield* Books;
   if (standing.state === "failed") return yield* fail(row, standing.reason);
   const now = yield* Clock.currentTimeMillis;
   const about = { payment: row.source };
@@ -75,34 +79,27 @@ export const record = Effect.fnUntraced(function* (
   const countsAt = row.countsAt ?? now;
   if (standing.state === "processing") {
     const lookAt = now + lookAfter(row.tries);
+    yield* refunds.update(row.id, { state: "processing", tries: row.tries + 1, lookAt, countsAt });
+    yield* doAt(sendRefundJob, row.id, lookAt);
+    yield* solved(refundAlert(row.id));
     const slow = { _tag: "refund_slow", amount, provider, since: row.createdAt } as const;
-    return yield* save(
-      together(
-        refunds.change(row, { state: "processing", tries: row.tries + 1, lookAt, countsAt }),
-        yield* doAt(sendRefundJob, row.id, lookAt),
-        yield* solved(refundAlert(row.id)),
-        now - row.createdAt >= slowAfter && (yield* alertOnce(slowAlert(row.id), about, slow)),
-      ),
-    );
+    if (now - row.createdAt >= slowAfter) yield* alertOnce(slowAlert(row.id), about, slow);
+    return;
   }
   const gave = standing.amount;
   if (gave.currency !== amount.currency)
     return yield* later(row, `${provider} gave back ${moneyText(gave, "en")}.`);
-  yield* save(
-    together(
-      refunds.change(row, {
-        state: "done",
-        amount: gave.minorUnits,
-        doneAt: standing.at.getTime(),
-        lookAt: null,
-        countsAt,
-      }),
-      yield* solved(refundAlert(row.id)),
-      yield* solved(slowAlert(row.id)),
-      row.state !== "done" && (yield* note(about, { _tag: "went_back", amount: gave })),
-      gave.minorUnits !== amount.minorUnits && (yield* correct(row, gave, provider)),
-    ),
-  );
+  yield* refunds.update(row.id, {
+    state: "done",
+    amount: gave.minorUnits,
+    doneAt: standing.at.getTime(),
+    lookAt: null,
+    countsAt,
+  });
+  yield* solved(refundAlert(row.id));
+  yield* solved(slowAlert(row.id));
+  if (row.state !== "done") yield* note(about, { _tag: "went_back", amount: gave });
+  if (gave.minorUnits !== amount.minorUnits) yield* correct(row, gave, provider);
 });
 
 /**
@@ -117,58 +114,54 @@ const correct = Effect.fnUntraced(function* (row: Refund, gave: Amount, provider
   if (missing < 0) {
     const payment = yield* payments.one(row.source);
     // Otherwise it gives back a second payment for the same thing, and that one has no money here.
-    const isTheirs = payment?.paidBy === row.attemptId;
-    return together(
-      isTheirs && (yield* takeOut(payment, -missing)).change,
-      yield* alertStaff(`over:${row.id}`, about, { _tag: "refund_over", gave, asked, provider }),
-    );
-  }
-  const all = yield* refunds.find(sql`attempt_id = ${row.attemptId}`);
-  const rest = yield* owedAgain(row, missing, all.length);
-  const amount = { ...gave, minorUnits: missing };
-  return together(
-    refunds.insert({ ...rest, state: "by_hand", lookAt: null, countsAt: null }),
-    yield* alertStaff(refundAlert(rest.id), about, {
-      _tag: "refund_short",
-      refund: rest.id,
-      amount,
+    if (payment?.paidBy === row.attemptId) yield* takeOut(payment, -missing);
+    return yield* alertStaff(`over:${row.id}`, about, {
+      _tag: "refund_over",
       gave,
       asked,
       provider,
-    }),
-  );
+    });
+  }
+  const all = yield* refunds.find(sql`attempt_id = ${row.attemptId}`);
+  const rest = yield* owedAgain(row, missing, all.length);
+  yield* refunds.insert({ ...rest, state: "by_hand", lookAt: null, countsAt: null });
+  const amount = { ...gave, minorUnits: missing };
+  yield* alertStaff(refundAlert(rest.id), about, {
+    _tag: "refund_short",
+    refund: rest.id,
+    amount,
+    gave,
+    asked,
+    provider,
+  });
 });
 
 export const fail = Effect.fnUntraced(function* (row: Refund, reason: Reason) {
-  const { save, refunds, alertStaff, solved } = yield* Books;
+  const { refunds, alertStaff, solved } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const failures = row.failures + 1;
   const wait = againAfter[failures - 1];
   const lookAt = wait === undefined ? null : now + wait;
-  yield* save(
-    together(
-      refunds.change(row, {
-        state: "failed",
-        tries: 0,
-        failures,
-        lookAt,
-        countsAt: null,
-        // The provider answers the same question the same way for good, so the next try is a new one.
-        name: yield* nameFor("refund", row.attemptId, row.id, failures),
-      }),
-      yield* solved(slowAlert(row.id)),
-      lookAt !== null && (yield* doAt(sendRefundJob, row.id, lookAt)),
-      yield* alertStaff(
-        refundAlert(row.id),
-        { payment: row.source },
-        {
-          _tag: "refund_failed",
-          refund: row.id,
-          amount: sumOf(row),
-          reason,
-          triesAgain: lookAt !== null,
-        },
-      ),
-    ),
+  yield* refunds.update(row.id, {
+    state: "failed",
+    tries: 0,
+    failures,
+    lookAt,
+    countsAt: null,
+    // The provider answers the same question the same way for good, so the next try is a new one.
+    name: yield* nameFor("refund", row.attemptId, row.id, failures),
+  });
+  yield* solved(slowAlert(row.id));
+  if (lookAt !== null) yield* doAt(sendRefundJob, row.id, lookAt);
+  yield* alertStaff(
+    refundAlert(row.id),
+    { payment: row.source },
+    {
+      _tag: "refund_failed",
+      refund: row.id,
+      amount: sumOf(row),
+      reason,
+      triesAgain: lookAt !== null,
+    },
   );
 });

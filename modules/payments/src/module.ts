@@ -17,10 +17,12 @@ import {
   type Module,
   type Modules,
   Refusal,
+  rowsOf,
   type Site,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 
 import { closeBooks, moveBooks, showBooks, whatTheyPaid } from "./accounts.ts";
 import { Books } from "./books/books.ts";
@@ -80,15 +82,17 @@ import { paymentThing, subscriptionThing } from "./staff/things.ts";
 import { start } from "./starting/start.ts";
 import { forStaff } from "./texts/staff/index.ts";
 
+const readRenewing = rowsOf(Schema.Struct({ currency: Schema.String, count: Schema.Int }));
+
 /** Stops a release that would leave subscriptions without anybody who can charge them. */
 const checkRenewals = Effect.fnUntraced(function* ({ payments }: SiteDefinition) {
   const { sql } = yield* Database;
   const kept = Object.keys(payments?.currencies ?? {});
-  const [renewing] = yield* sql<{ currency: string; count: number }>`
+  const [renewing] = yield* readRenewing(sql`
     SELECT currency, count(*) AS count FROM payments_subscriptions
     WHERE state IN ('active', 'waiting') AND renews = 1
       AND currency NOT IN (SELECT value FROM json_each(${JSON.stringify(kept)}))
-    GROUP BY currency`.pipe(Effect.orDie);
+    GROUP BY currency`).pipe(Effect.orDie);
   if (renewing)
     return yield* new Refusal({
       code: "invalid",

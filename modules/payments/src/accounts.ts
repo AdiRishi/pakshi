@@ -1,11 +1,11 @@
-import { Database, readerFor } from "@repo/module/runtime";
+import { Jobs, readerFor } from "@repo/module/runtime";
 import { html } from "@repo/pages";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "./books/books.ts";
-import { together } from "./books/change.ts";
+import { sweepJob } from "./jobs.ts";
 import { writingFor } from "./page/look.ts";
-import { endNow } from "./renewing/over.ts";
 import { manageUrl } from "./starting/addresses.ts";
 import { forStaff } from "./texts/staff/index.ts";
 
@@ -19,32 +19,31 @@ interface Moved {
  * can have several users, so what somebody bought with another address stays theirs.
  */
 export const moveBooks = Effect.fnUntraced(function* ({ guest, account, email }: Moved) {
-  const { sql } = yield* Books;
-  const { batch } = yield* Database;
-  yield* batch(
-    ["payments", "payments_subscriptions"].map((table) =>
-      sql.unsafe<object>(
-        `UPDATE ${table} SET account_id = ?, guest = NULL, version = version + 1
-          WHERE guest = ? AND account_id IS NULL
-            AND (buyer_email IS NULL OR lower(buyer_email) = lower(?))`,
-        [account, guest, email],
-      ),
-    ),
-  );
+  const { sql, payments, subscriptions } = yield* Books;
+  const theirs = sql`guest = ${guest} AND account_id IS NULL
+    AND (buyer_email IS NULL OR lower(buyer_email) = lower(${email}))`;
+  const moved = { accountId: account, guest: null };
+  yield* payments.updateAll(theirs, moved);
+  yield* subscriptions.updateAll(theirs, moved);
 });
 
-/** Their subscriptions are over, and nobody can pay what is open. The books stay as they are. */
+/**
+ * Their subscriptions are over, and nobody can pay what is open. The books stay as they are. The job
+ * does the rest, as for a record that goes.
+ */
 export const closeBooks = Effect.fnUntraced(function* ({ account }: { readonly account: string }) {
-  const { sql, subscriptions } = yield* Books;
-  const { batch } = yield* Database;
-  const all = yield* subscriptions.find(sql`account_id = ${account}
-    AND state IN ('active', 'waiting')`);
-  const { checks, writes } = together(
-    sql`UPDATE payments SET state = 'closed', closed_because = 'account_deleted',
-      version = version + 1 WHERE account_id = ${account} AND state = 'open'`,
-    yield* Effect.forEach(all, (one) => endNow(one, "removed")),
+  const { sql, payments, subscriptions, attempts } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
+  const running = sql`account_id = ${account} AND state IN ('active', 'waiting')`;
+  const next = sql`SELECT next_payment FROM payments_subscriptions WHERE ${running}`;
+  yield* payments.closeAll(sql`account_id = ${account} AND state = 'open'`, "account_deleted");
+  yield* payments.closeAll(
+    sql`state IN ('waiting', 'processing') AND id IN (${next})`,
+    "not_needed",
   );
-  yield* batch([...checks, ...writes]);
+  yield* attempts.updateAll(sql`look_at > ${now} AND payment_id IN (${next})`, { lookAt: now });
+  yield* subscriptions.endAll(running, "removed", now);
+  yield* yield* (yield* Jobs).save(sweepJob, {}, { key: "soon" });
 });
 
 /** What they paid and what they subscribed to, for the account page. */

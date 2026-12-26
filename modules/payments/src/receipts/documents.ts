@@ -164,7 +164,7 @@ export const sendIfLate = Effect.fnUntraced(function* ({
   const payment = yield* payments.one(sourceId);
   // One that is forgotten was told long ago.
   if ((news && news.told_at === null) || payment?.buyerEmail == null) return nothing;
-  yield* yield* doAt(lateDocumentJob, once);
+  yield* doAt(lateDocumentJob, once);
   return { registers: false, sends: true };
 });
 

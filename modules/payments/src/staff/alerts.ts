@@ -8,8 +8,8 @@ import {
   mayDo,
   mostCounted,
   seesAmounts,
+  rowsOf,
   staffReader,
-  type Waiting,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -17,7 +17,6 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
 import { Alert } from "../books/story.ts";
 import type { Alerts, money } from "../contract/staff.ts";
 import { decideTaken } from "../refunding/decide.ts";
@@ -35,20 +34,19 @@ const Row = Schema.Struct({
   alert: Schema.String,
   at: Schema.Int,
 });
-const read = Schema.decodeUnknownEffect(Schema.Array(Row));
+const read = rowsOf(Row);
 /** One that nobody can read must not hide the others. */
 const readAlert = Schema.decodeOption(Schema.fromJsonString(Alert));
 
 /** What nobody has solved yet, the latest first. */
 export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: Statement<object>) {
   const { sql } = yield* Database;
-  const rows = yield* sql<object>`SELECT a.about, a.payment_id AS payment,
+  const alerts = yield* read(sql`SELECT a.about, a.payment_id AS payment,
       a.subscription_id AS subscription, coalesce(p.title, s.title) AS title,
       coalesce(p.buyer_name, p.buyer_email, s.buyer_name, s.buyer_email) AS buyer, a.alert, a.at
     FROM payments_attention a LEFT JOIN payments p ON p.id = a.payment_id
       LEFT JOIN payments_subscriptions s ON s.id = a.subscription_id
-    WHERE a.solved_at IS NULL AND ${about ?? sql`1`} ORDER BY a.at DESC LIMIT ${limit}`;
-  const alerts = yield* Effect.orDie(read(rows));
+    WHERE a.solved_at IS NULL AND ${about ?? sql`1`} ORDER BY a.at DESC LIMIT ${limit}`);
   return alerts.map(({ title, buyer, alert, ...row }) => ({
     ...row,
     alert: Option.getOrNull(readAlert(alert)),
@@ -86,13 +84,21 @@ export const refundsOf = Effect.fnUntraced(function* (payment: string) {
   };
 });
 
+const readWaiting = rowsOf(
+  Schema.Struct({
+    count: Schema.Int,
+    oldest: Schema.Null,
+    newest: Schema.NullOr(Schema.Int),
+  }),
+);
+
 /** How many alerts nobody has solved. */
 export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
   if (!mayDo((yield* Call).staff, "payments.record")) return [];
   const { sql } = yield* Database;
-  const [alerts] = yield* sql<Pick<Waiting, "count" | "oldest" | "newest">>`
+  const [alerts] = yield* readWaiting(sql`
     SELECT count(*) AS count, NULL AS oldest, max(at) AS newest FROM (SELECT at FROM payments_attention
-      WHERE solved_at IS NULL ORDER BY at DESC LIMIT ${mostCounted})`;
+      WHERE solved_at IS NULL ORDER BY at DESC LIMIT ${mostCounted})`);
   if (!alerts?.count) return [];
   return [
     {
@@ -127,9 +133,9 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
 });
 
 export const markSolved = Effect.fnUntraced(function* ({ about }: InputOf<typeof money, "solved">) {
-  const { sql, save, solved, wantsDecision } = yield* Books;
+  const { sql, solved, wantsDecision } = yield* Books;
   const [taken] = yield* openAlerts(1, sql`a.about = ${about} AND ${wantsDecision}`);
   // They leave it as it is, and that is a decision too.
   if (taken?.payment) yield* decideTaken(taken.payment, yield* staffName);
-  else yield* save(together(yield* solved(about)));
+  else yield* solved(about);
 });

@@ -1,14 +1,13 @@
+import { transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { again, Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
+import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
-import { newAttempt, type Payment, type Subscription } from "../books/rows.ts";
+import { newAttempt, type Attempt, type Subscription } from "../books/rows.ts";
 import { doAt, renewJob, settleJob } from "../jobs.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
 import type { Charge } from "../provider/index.ts";
-import { Providers } from "../providers.ts";
 import { announce } from "../receipts/announce.ts";
 import { canBePaid } from "../rules/attempts.ts";
 import { afterReminder } from "../rules/renewals.ts";
@@ -25,39 +24,39 @@ const hour = 3_600_000;
 const untilAnswered = 24 * hour;
 
 /** Does what is due for a subscription: charge it, send a link, start it or end it. */
-export const doWhatIsDue = (id: string) =>
-  again(
-    Effect.gen(function* () {
-      const one = yield* (yield* Books).subscriptions.one(id);
-      if (!one || one.nextAt === null) return;
-      if (one.state === "ended") return yield* finish(one);
-      if (one.state === "replaced") return;
-      const step = stepOf(one, yield* hoursToCharge(one));
-      if (!step) return;
-      const now = yield* Clock.currentTimeMillis;
-      if (step.at > now) return yield* postpone(one, step.at);
-      if (yield* isChanging(one)) return yield* postpone(one, now + hour);
-      switch (step.what) {
-        case "charge":
-          // The provider may know that this period is paid.
-          if (one.provider !== null && (yield* compareAfterRestore(one.provider)))
-            return yield* postpone(one, now);
-          return yield* charge(one);
-        case "remind":
-          return yield* remind(one);
-        case "start":
-          return yield* start(one);
-        case "end":
-          return yield* end(one);
-      }
-    }),
-  );
+export const doWhatIsDue = Effect.fnUntraced(function* (id: string) {
+  const one = yield* transaction(doNow(id));
+  if (!one) return;
+  // The provider may know that this period is paid.
+  if (one.provider !== null && (yield* compareAfterRestore(one.provider)))
+    return yield* transaction(postpone(id, yield* Clock.currentTimeMillis));
+  yield* charge(id);
+});
 
-const postpone = Effect.fnUntraced(function* (one: Subscription, at: number) {
-  const { save, subscriptions } = yield* Books;
-  yield* save(
-    together(subscriptions.change(one, { nextAt: at }), yield* doAt(renewJob, one.id, at)),
-  );
+/** All that needs no bank. It gives the subscription back if it has to be charged. */
+const doNow = Effect.fnUntraced(function* (id: string) {
+  const one = yield* (yield* Books).subscriptions.one(id);
+  if (!one || one.nextAt === null || one.state === "replaced") return null;
+  if (one.state === "ended") {
+    yield* finish(one);
+    return null;
+  }
+  const step = stepOf(one, yield* hoursToCharge(one));
+  if (!step) return null;
+  const now = yield* Clock.currentTimeMillis;
+  if (step.at > now) yield* postpone(id, step.at);
+  else if (yield* isChanging(one)) yield* postpone(id, now + hour);
+  else if (step.what === "charge") return one;
+  else if (step.what === "remind") yield* remind(one);
+  else if (step.what === "start") yield* start(one);
+  else yield* end(one);
+  return null;
+});
+
+const postpone = Effect.fnUntraced(function* (id: string, at: number) {
+  const { subscriptions } = yield* Books;
+  yield* subscriptions.update(id, { nextAt: at });
+  yield* doAt(renewJob, id, at);
 });
 
 /** Somebody is on the page of a provider for a plan that would replace this one. */
@@ -66,26 +65,45 @@ const isChanging = Effect.fnUntraced(function* ({ changing }: Subscription) {
   return attempt !== null && canBePaid(attempt);
 });
 
-const charge = Effect.fnUntraced(function* (one: Subscription) {
-  const { sql, save, payments, subscriptions, attempts, note } = yield* Books;
+const charge = Effect.fnUntraced(function* (id: string) {
+  const next = yield* transaction(prepareCharge(id));
+  if (!next) return;
+  const { attempt, one } = next;
+  if (!one) return yield* Effect.asVoid(settle(attempt.id));
+  // The buyer opened the page to pay it themselves, or the last charge isn't finished.
+  const isOpen = attempt.state === "open";
+  yield* isOpen ? close(attempt) : settle(attempt.id);
+  const now = yield* Clock.currentTimeMillis;
+  yield* transaction(
+    Effect.gen(function* () {
+      const later = yield* (yield* Books).subscriptions.one(id);
+      if (later?.nextAt != null && later.version === one.version)
+        yield* postpone(id, now + (isOpen ? hour : untilAnswered));
+    }),
+  );
+});
+
+/**
+ * Writes down a charge before anybody asks for it. If another attempt can still be paid, it gives that
+ * one, with the subscription as it was.
+ */
+const prepareCharge = Effect.fnUntraced(function* (subscription: string) {
+  const one = yield* doNow(subscription);
+  if (!one) return null;
+  const { sql, payments, subscriptions, attempts, note } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const { payment, isNew } = yield* nextPaymentOf(one);
   const before = isNew ? [] : yield* attempts.find(sql`payment_id = ${payment.id}`);
   const running = before.find(canBePaid);
-  if (running) {
-    // The buyer opened the page to pay it themselves, or the last charge isn't finished.
-    const provider = yield* (yield* Providers).get(running.provider);
-    if (running.state === "open") yield* close(provider, running);
-    else yield* settle(running.id);
-    const later = yield* subscriptions.one(one.id);
-    if (later?.nextAt != null && later.version === one.version)
-      yield* postpone(later, now + (running.state === "open" ? hour : untilAnswered));
-    return;
-  }
+  if (running) return { attempt: running, one };
   const { method, provider, account } = one;
-  if (!method || provider === null || account === null) return;
+  if (!method || provider === null || account === null) return null;
   const { amount } = payment;
-  if (amount === 0) return yield* payNothing(payment);
+  if (amount === 0) {
+    // The unused time of an older plan covers all of it.
+    yield* Effect.orDie(deliver(payment, null, payment.deal));
+    return null;
+  }
 
   const number = before.filter(({ kind }) => kind === "charge").length;
   const id = yield* nameFor("charge", payment.id, number);
@@ -96,106 +114,86 @@ const charge = Effect.fnUntraced(function* (one: Subscription) {
     method,
     buyer: { email: one.buyerEmail, name: one.buyerName },
   };
-  yield* save(
-    together(
-      isNew
-        ? payments.insert({ ...payment, state: "processing" })
-        : payments.change(payment, { state: "processing", closedBecause: null }),
-      subscriptions.change(one, { nextPayment: payment.id, nextAt: now + untilAnswered }),
-      yield* doAt(renewJob, one.id, now + untilAnswered),
-      attempts.insert(
-        newAttempt({
-          id,
-          paymentId: payment.id,
-          subscriptionId: one.id,
-          kind: "charge",
-          number,
-          provider,
-          account,
-          amount,
-          currency: one.currency,
-          asked: JSON.stringify(asked),
-          terms: payment.terms,
-          deal: payment.deal,
-          lookAt: now,
-          createdAt: now,
-        }),
-      ),
-      yield* doAt(settleJob, id),
-      yield* note(
-        { payment: payment.id, subscription: one.id },
-        { _tag: "charged", card: method.label },
-      ),
-    ),
+  yield* isNew
+    ? payments.insert({ ...payment, state: "processing" })
+    : payments.update(payment.id, { state: "processing", closedBecause: null });
+  yield* subscriptions.update(one.id, { nextPayment: payment.id });
+  yield* postpone(one.id, now + untilAnswered);
+  const attempt: Attempt = newAttempt({
+    id,
+    paymentId: payment.id,
+    subscriptionId: one.id,
+    kind: "charge",
+    number,
+    provider,
+    account,
+    amount,
+    currency: one.currency,
+    asked: JSON.stringify(asked),
+    terms: payment.terms,
+    deal: payment.deal,
+    lookAt: now,
+    createdAt: now,
+  });
+  yield* attempts.insert(attempt);
+  yield* doAt(settleJob, id);
+  yield* note(
+    { payment: payment.id, subscription: one.id },
+    { _tag: "charged", card: method.label },
   );
-  yield* settle(id);
-});
-
-/** The unused time of an older plan covers all of it. */
-const payNothing = Effect.fnUntraced(function* (payment: Payment) {
-  yield* (yield* Books).save(yield* Effect.orDie(deliver(payment, null, payment.deal)));
+  return { attempt, one: null };
 });
 
 const remind = Effect.fnUntraced(function* (one: Subscription) {
-  const { save, payments, note } = yield* Books;
+  const { payments, note } = yield* Books;
   const { payment, isNew } = yield* nextPaymentOf(one);
   const reminders = afterReminder(one, yield* Clock.currentTimeMillis);
   const about = { payment: payment.id, subscription: one.id };
-  yield* save(
-    together(
-      isNew
-        ? payments.insert(payment)
-        : payments.change(payment, { state: "open", closedBecause: null }),
-      yield* saveSubscription(one, { nextPayment: payment.id, reminders }),
-      yield* announce("to_pay", [payment.id, reminders], about, { first: reminders === 1 }),
-      yield* note(about, { _tag: "link_sent" }),
-    ),
-  );
+  yield* isNew
+    ? payments.insert(payment)
+    : payments.update(payment.id, { state: "open", closedBecause: null });
+  yield* saveSubscription(one.id, { nextPayment: payment.id, reminders });
+  yield* announce("to_pay", [payment.id, reminders], about, { first: reminders === 1 });
+  yield* note(about, { _tag: "link_sent" });
 });
 
 /** The time of the older plans is over, and this one takes their place. */
 const start = Effect.fnUntraced(function* (one: Subscription) {
-  const { sql, save, subscriptions, note } = yield* Books;
+  const { sql, subscriptions, note } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const olds = yield* subscriptions.find(sql`replaced_by = ${one.id} AND state = 'active'
     AND paid_until <= ${now}`);
-  yield* save(
-    together(
-      yield* saveSubscription(one, { state: "active" }),
-      yield* note({ subscription: one.id }, { _tag: "took_over" }),
-      yield* giveAccess(one, periodOf(one)).pipe(
-        // The site no longer has what it opens. Staff see that when the site is deployed.
-        Effect.catchTag("Refusal", () => Effect.succeed([])),
-      ),
-      yield* Effect.forEach(olds, replace),
-    ),
+  yield* saveSubscription(one.id, { state: "active" });
+  yield* note({ subscription: one.id }, { _tag: "took_over" });
+  yield* giveAccess(one, periodOf(one)).pipe(
+    // The site no longer has what it opens. Staff see that when the site is deployed.
+    Effect.catchTag("Refusal", () => Effect.void),
   );
+  for (const old of olds) yield* replace(old);
 });
 
 /** The time of a plan is over, and another one has its place. No event says that it ended. */
 const replace = Effect.fnUntraced(function* (one: Subscription) {
-  return together(
-    yield* saveSubscription(one, {
-      state: "replaced",
-      endedAt: yield* Clock.currentTimeMillis,
-    }),
-    yield* endAccess(one, "not_renewed"),
-  );
+  yield* saveSubscription(one.id, {
+    state: "replaced",
+    endedAt: yield* Clock.currentTimeMillis,
+  });
+  yield* endAccess(one, "not_renewed");
 });
 
 const end = Effect.fnUntraced(function* (one: Subscription) {
-  const { save, payments, subscriptions } = yield* Books;
+  const { payments, subscriptions } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const payment = yield* payments.one(one.nextPayment);
   // The bank may still say yes, so nothing ends before it has answered.
-  if (payment?.state === "processing") return yield* postpone(one, now + untilAnswered);
+  if (payment?.state === "processing") return yield* postpone(one.id, now + untilAnswered);
   if (one.replacedBy !== null) {
     const next = yield* subscriptions.one(one.replacedBy);
-    // One batch ends this one and starts the next, so that nobody is without access in between.
+    // This one ends and the next one starts together, so that nobody is without access in between.
     if (next?.state === "waiting" && next.startsAt <= now) return yield* start(next);
-    return yield* save(yield* replace(one));
+    return yield* replace(one);
   }
-  yield* save(yield* endNow(one, one.renews ? "payment_failed" : "not_renewed"));
+  yield* endNow(one, one.renews ? "payment_failed" : "not_renewed");
   const over = yield* subscriptions.one(one.id);
   if (over) yield* finish(over);
 });

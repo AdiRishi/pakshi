@@ -1,7 +1,8 @@
 import { wireMoney } from "@repo/definition/wire";
 import type { InputOf } from "@repo/module/contract";
-import { type Cell, staffReader, toCsv } from "@repo/module/runtime";
+import { type Cell, rowsOf, staffReader, toCsv } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import type { money } from "../contract/staff.ts";
@@ -22,18 +23,21 @@ const columns = [
   "id",
 ] as const;
 
-interface Line {
-  readonly at: number;
-  readonly kind: "payment" | "refund" | "dispute";
-  readonly amount: number;
-  readonly currency: string;
-  readonly title: string;
-  readonly buyer_name: string | null;
-  readonly buyer_email: string | null;
-  readonly provider: string | null;
-  readonly reference: string | null;
-  readonly id: string;
-}
+const Text = Schema.NullOr(Schema.String);
+const readLines = rowsOf(
+  Schema.Struct({
+    at: Schema.Int,
+    kind: Schema.Literals(["payment", "refund", "dispute"]),
+    amount: Schema.Int,
+    currency: Schema.String,
+    title: Schema.String,
+    buyer_name: Text,
+    buyer_email: Text,
+    provider: Text,
+    reference: Text,
+    id: Schema.String,
+  }),
+);
 
 /**
  * Each payment on the day when the money arrived, and each refund on the day when it was decided. One
@@ -46,7 +50,7 @@ export const exportPayments = Effect.fnUntraced(function* ({
 }: InputOf<typeof money, "export">) {
   const { sql } = yield* Books;
   const timeZone = yield* siteTimeZone;
-  const lines = yield* sql<Line>`SELECT * FROM (
+  const lines = yield* readLines(sql`SELECT * FROM (
       SELECT a.paid_at AS at, 'payment' AS kind, a.amount, a.currency, p.title, p.buyer_name,
         p.buyer_email, a.provider, a.reference, p.id
       FROM payments_attempts a JOIN payments p ON p.id = a.payment_id
@@ -68,7 +72,7 @@ export const exportPayments = Effect.fnUntraced(function* ({
       WHERE r.kind = 'dispute' AND s.note ->> '_tag' = 'dispute_decided'
         AND 'won' IN (s.note ->> 'decided', s.note ->> 'before')
         AND s.at >= ${from} AND s.at < ${until} AND a.account NOT LIKE ${testAccounts})
-    ORDER BY at, id`;
+    ORDER BY at, id`);
   const say = forStaff.in(yield* staffReader);
   const day = new Intl.DateTimeFormat("en-CA", { dateStyle: "short", timeZone });
   const rows = lines.map((line): readonly Cell[] => [

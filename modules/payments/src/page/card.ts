@@ -1,9 +1,9 @@
 import type { Reader } from "@repo/definition/texts";
+import { transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
 import { newAttempt, type Subscription } from "../books/rows.ts";
 import { doAt, settleJob } from "../jobs.ts";
@@ -29,19 +29,29 @@ export const canChangeCard = Effect.fnUntraced(function* ({
 
 /** Opens the provider's page for another card. Nothing is charged there. */
 export const changeCard = Effect.fnUntraced(function* (one: Subscription, language: Reader) {
-  const { sql, save, subscriptions, attempts, note } = yield* Books;
-  const now = yield* Clock.currentTimeMillis;
   const { name, provider, now: canNow } = yield* canChangeCard(one);
-  if (!canNow) {
-    // The next payment comes with a link, and the buyer chooses the card there.
-    yield* save(
-      together(
-        yield* saveSubscription(one, { method: null }),
-        yield* note({ subscription: one.id }, { _tag: "card_forgotten" }),
-      ),
+  if (canNow)
+    return yield* enter(
+      provider,
+      yield* transaction(askForCard(one, { name, account: provider.account }, language)),
     );
-    return { next: "later" } as const;
-  }
+  // The next payment comes with a link, and the buyer chooses the card there.
+  yield* transaction(forgetCard(one.id));
+  return { next: "later" } as const;
+});
+
+const forgetCard = Effect.fnUntraced(function* (id: string) {
+  yield* saveSubscription(id, { method: null });
+  yield* (yield* Books).note({ subscription: id }, { _tag: "card_forgotten" });
+});
+
+const askForCard = Effect.fnUntraced(function* (
+  one: Subscription,
+  { name, account }: { readonly name: string; readonly account: string },
+  language: Reader,
+) {
+  const { sql, attempts } = yield* Books;
+  const now = yield* Clock.currentTimeMillis;
   const { currency, every, price, title } = one;
   const before = yield* attempts.find(sql`subscription_id = ${one.id} AND kind = 'card'`);
   const number = before.length;
@@ -66,7 +76,7 @@ export const changeCard = Effect.fnUntraced(function* (one: Subscription, langua
     kind: "card",
     number,
     provider: name,
-    account: provider.account,
+    account,
     amount: 0,
     currency,
     asked: JSON.stringify(asked),
@@ -76,12 +86,7 @@ export const changeCard = Effect.fnUntraced(function* (one: Subscription, langua
     lookAt: now + minute,
     createdAt: now,
   });
-  yield* save(
-    together(
-      subscriptions.unchanged(one),
-      attempts.insert(attempt),
-      yield* doAt(settleJob, id, attempt.lookAt),
-    ),
-  );
-  return yield* enter(provider, attempt);
+  yield* attempts.insert(attempt);
+  yield* doAt(settleJob, id, attempt.lookAt);
+  return attempt;
 });

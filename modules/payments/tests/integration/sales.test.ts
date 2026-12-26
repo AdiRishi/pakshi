@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 
 import type { PaymentProvider } from "../../src/provider/index.ts";
 import { browserOf, checkBooks, createRecord, listOf, notify } from "../people.ts";
@@ -385,6 +385,38 @@ it("gives back money for the old price, and for paying the same page twice", asy
   await site.advance(day);
   expect(await guest.payment(id)).toMatchObject({ status: "paid", refunded: null });
   expect((await site.bank.refunds()).map(({ minorUnits }) => minorUnits)).toEqual([1000, 1500]);
+  await booksAgree(site);
+});
+
+it("keeps a payment that arrived when an older answer of the bank comes late", async () => {
+  const answers = Promise.withResolvers<void>();
+  let isSlow = false;
+  const site = await openSite({
+    bankIs: (real) => ({
+      look: (checkout) =>
+        Effect.tap(real.look(checkout), () => {
+          if (!isSlow) return Effect.void;
+          isSlow = false;
+          return Effect.promise(() => answers.promise);
+        }),
+    }),
+  });
+  const guest = browserOf(site, null, "guest-1");
+  const { id, url } = await guest.start({ title: "A gift", email });
+  await site.bank.pay(guest.checkoutIn(await guest.agree(url)) ?? "", { days: 2 });
+  const back = `${new URL(url).pathname}/back`;
+
+  isSlow = true;
+  const late = guest.get(back);
+  await vi.waitUntil(() => !isSlow);
+  site.sleepUntil(site.now() + 3 * day);
+  await guest.get(back);
+  expect(await guest.payment(id)).toMatchObject({ status: "paid" });
+  answers.resolve();
+  await late;
+  await site.advance(day);
+  expect(await guest.payment(id)).toMatchObject({ status: "paid" });
+  expect(site.events).toHaveLength(1);
   await booksAgree(site);
 });
 

@@ -27,8 +27,8 @@ export const compareJob = job("payments.compare", {});
 export const sweepJob = job("payments.sweep", {});
 
 /**
- * Saves the job that looks at something, for the batch that makes it necessary. A thing has one such
- * job, so a later time replaces an earlier one.
+ * Saves the job that looks at something, in the transaction that makes it necessary. A thing has one
+ * such job, so a later time replaces an earlier one.
  */
 export const doAt = Effect.fnUntraced(function* (
   what: typeof settleJob,
@@ -36,9 +36,14 @@ export const doAt = Effect.fnUntraced(function* (
   at: number | null = null,
 ) {
   const isLater = at !== null && at > (yield* Clock.currentTimeMillis);
-  return yield* (yield* Jobs).save(
+  yield* yield* (yield* Jobs).save(
     what,
     { id: one },
     { key: one, ...(isLater && { at: new Date(at) }) },
   );
+});
+
+/** Has the books compared once this is saved. */
+export const compareSoon = Effect.gen(function* () {
+  yield* yield* (yield* Jobs).save(compareJob, {}, { key: "soon" });
 });

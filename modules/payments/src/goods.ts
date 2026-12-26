@@ -18,11 +18,11 @@ type Statements = Effect.Effect<readonly Statement<object>[], SqlError, Call>;
 /**
  * What the shop does with its goods when something happens to their payment, which `sell` opens. The
  * shop keeps them and hands them over, and the engine does everything about the money. Each of these
- * gives statements for the batch that changes the payment.
+ * gives statements for the transaction that changes the payment.
  */
 export interface GoodsKeeper {
   /**
-   * Keeps them for the buyer until a time, also after an earlier time ran out. The batch must fail
+   * Keeps them for the buyer until a time, also after an earlier time ran out. They must fail
    * with a guard from `refuseIf` if somebody else has them by now.
    */
   readonly keep: (sold: Sold, until: number) => Statements;

@@ -69,7 +69,7 @@ export const showPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof m
   const [line] = yield* paymentLines([payment]);
   if (!line) return yield* missing();
   const theirs = yield* staffReader;
-  const left = (yield* holdings([id])).get(id) ?? [];
+  const left = (yield* holdings.of([id])).get(id) ?? [];
   const attempt = yield* attempts.one(paidBy);
   const refunds = yield* allRefunds.find(
     sql`(source = ${id} OR payment_id = ${id})
