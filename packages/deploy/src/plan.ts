@@ -131,6 +131,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (asked: Depl
       ...(runtime?.live ? [] : [`the Worker ${names.runtime}`]),
       ...(bucket === null ? [`the bucket ${names.bucket}`] : []),
       ...(search && !hasSearchIndex ? [`the search index ${names.searchIndex}`] : []),
+      ...(found.backups ? [] : [`the workflow ${names.backups}`]),
       ...(createWorkflow ? [`the workflow ${names.workflows}`] : []),
     ],
     uploadRuntime,

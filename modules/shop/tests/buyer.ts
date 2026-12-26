@@ -90,7 +90,10 @@ export function browserOf(
   const choose = ({ html }: SeenPage, form: Form) => ({
     ...form,
     seen:
-      new RegExp(`value="${form["delivery"]}"[^>]* data-seen="(\\w+)"`, "u").exec(html)?.[1] ?? "",
+      new RegExp(
+        `value="${form["delivery"]}"[^>]* data-${form["payBy"] === "cash" ? "cash-" : ""}seen="(\\w+)"`,
+        "u",
+      ).exec(html)?.[1] ?? "",
   });
   /**
    * Presses the button of the checkout, and goes on to the bank. There is none for an order that costs
@@ -141,6 +144,15 @@ export function browserOf(
       const url = await checkout();
       const page = await get(url);
       return pressPay(url, page, choose(page, form));
+    },
+    /** Orders with cash on delivery. It gives the ID of the order, or fails with what the page says. */
+    orderWithCash: async (form: Form = { delivery: "post" }) => {
+      const url = await checkout();
+      const page = await get(url);
+      const next = await fill(url, page, choose(page, { ...form, payBy: "cash" }));
+      if (next.location === null) throw new Error(`Nobody can order: ${next.text}`);
+      await shop.settle();
+      return orderAt(next);
     },
     /** All the way to the page of the site for people who paid. It gives the ID of the order. */
     buy: async (form: Form) => {
@@ -262,3 +274,16 @@ export async function stockOf(shop: Shop, product: string) {
 
 export const aWhile = 41 * 60_000;
 export { day };
+
+/** Staff switch cash on delivery on. */
+export const allowCash = (
+  shop: Shop,
+  { fee = 0, most = null }: { readonly fee?: number; readonly most?: number | null } = {},
+) =>
+  shop.staff("ways_to_pay.save_cash", {
+    isOn: true,
+    fee: pounds(fee),
+    most: most === null ? null : pounds(most),
+    onlyWhole: true,
+    deliveries: null,
+  });

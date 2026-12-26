@@ -17,4 +17,5 @@ export const selectNames = (sql: SqlClient, entries: readonly EntryName[]): Stat
 
 /** Puts entries on the list of those that the index may have wrong, by their `collection` and `id`. */
 export const putOnList = (sql: SqlClient, entries: Statement<object>): Statement<object> =>
-  sql`INSERT OR REPLACE INTO pakshi_search_waiting (collection, entry) ${entries}`;
+  sql`INSERT INTO pakshi_search_waiting (collection, entry) SELECT * FROM (${entries}) WHERE true
+    ON CONFLICT(collection,entry) DO UPDATE SET number=excluded.number`;

@@ -44,6 +44,7 @@ export function backupCalls<E, R>(door: RuntimeDoor<E, R>) {
   const { ask } = asker;
   return {
     about: aboutRuntime(asker),
+    erased: ask("check which accounts were erased", ({ backup }) => backup.erased()),
     /** The files that the site's records name now. */
     listFiles: ask("list the site's files", ({ backup }) => backup.listFiles()),
     /** The keys of these files that the bucket has. */

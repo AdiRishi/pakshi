@@ -1,4 +1,4 @@
-import { pickLanguage } from "@repo/definition/texts";
+import { chooseLanguage, offline, pickLanguage } from "@repo/definition/texts";
 
 import type { Context } from "../calling/context.ts";
 import type { RefusalError } from "../refusal.ts";
@@ -76,11 +76,14 @@ export async function refusedBySite(
   return { ...(await sayWhy(context, code)), fields: why };
 }
 
+export const pageFailure = ({ site, reads, work }: Context) =>
+  offline.in(chooseLanguage(reads, site.definition))("pageFailed", { id: work.request });
+
 /** For a fault. The visitor gets the ID of its line in the log. */
 export const failed = (context: Context): Promise<NotDone> =>
   sayWhy(context, "failed").catch(() => ({
     ok: false,
     code: "failed",
-    message: `This didn't work. Please try again. If it goes wrong once more, tell us this number: ${context.work.request}.`,
+    message: pageFailure(context),
     fields: {},
   }));

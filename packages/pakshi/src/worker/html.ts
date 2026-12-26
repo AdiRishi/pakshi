@@ -1,4 +1,5 @@
 interface RewrittenElement {
+  getAttribute(name: string): string | null;
   remove(): void;
   onEndTag(handler: () => void): void;
 }
@@ -29,4 +30,33 @@ export function withoutScripts(page: Response) {
       },
     })
     .transform(page);
+}
+
+const hidden = (value: string | null) => /\b(?:noindex|none)\b/iu.test(value ?? "");
+
+/** Read the actual page, including what a layout or the site's own server adds. */
+export async function canIndex(response: Response) {
+  const { status, headers } = response;
+  if (
+    status !== 200 ||
+    !headers.get("Content-Type")?.includes("text/html") ||
+    hidden(headers.get("X-Robots-Tag"))
+  ) {
+    await response.body?.cancel();
+    return false;
+  }
+  let allowed = true;
+  const page = new HTMLRewriter()
+    .on("meta[name]", {
+      element(tag) {
+        if (
+          tag.getAttribute("name")?.toLowerCase() === "robots" &&
+          hidden(tag.getAttribute("content"))
+        )
+          allowed = false;
+      },
+    })
+    .transform(response);
+  await page.body?.pipeTo(new WritableStream());
+  return allowed;
 }

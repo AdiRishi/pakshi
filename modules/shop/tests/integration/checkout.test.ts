@@ -18,7 +18,7 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
   expect(await asha.useCode(" Spring10 ")).toMatchObject({
     count: 3,
     discount: { code: "SPRING10", amount: pounds(565) },
-    codeProblem: null,
+    problems: [],
     total: pounds(5085),
     lines: [{ total: pounds(3600), note: "Wrap it, please" }, { total: pounds(2050) }],
   });
@@ -322,11 +322,11 @@ it("sends an order for nothing without a payment", async () => {
   const ben = browserOf(shop, "guest-2");
   await ben.add(jumper.ids["S"] ?? "");
   expect(await ben.useCode("gift")).toMatchObject({
-    codeProblem: "This code has been used up.",
+    problems: ["Moor jumper (S) is sold out.", "This code has been used up."],
     discount: null,
   });
   await shop.staff("orders.cancel", { id });
-  expect(await ben.useCode("gift")).toMatchObject({ codeProblem: null });
+  expect(await ben.useCode("gift")).toMatchObject({ problems: [] });
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
 });
 

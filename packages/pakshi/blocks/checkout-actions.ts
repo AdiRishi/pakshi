@@ -24,6 +24,7 @@ export const placeOrder = action({
     region: typed(),
     postcode: typed(),
     delivery: typed(),
+    payBy: field.select({ options: ["online", "cash"], optional: true }),
   },
   run: ({ input }) => site.shop.checkout.place(input),
 });

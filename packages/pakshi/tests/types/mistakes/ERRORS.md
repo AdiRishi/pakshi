@@ -1882,7 +1882,7 @@ helper: { label: "Helper", can: ["notes.edit", "staff.edit"] },
 ```
 
 ```text
-Type '"staff.edit"' is not assignable to type '"activity.read" | "notes.edit" | "notes.read" | "people.edit" | "people.read" | "settings.edit"'.
+Type '"staff.edit"' is not assignable to type '"activity.read" | "notes.edit" | "notes.read" | "people.edit" | "people.export" | "people.read" | "settings.edit"'.
 ```
 
 ## 194. A permission with a letter missing, among several

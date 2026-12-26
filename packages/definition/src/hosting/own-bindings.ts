@@ -4,6 +4,7 @@ export const ownBindings = [
   "LOCATION_HINT",
   "JOBS_A_MINUTE",
   "FILES",
+  "BACKUPS",
   "DEPLOYERS",
   "IMAGES",
   "EMAIL",

@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 
 import {
   advanceTo,
+  onSite,
   openAsColleague,
   openAsOwner,
   openSite,
@@ -156,6 +157,13 @@ it("replaces a picture on every page, and gives each former one back that staff 
     // The page says nothing of its own, so it says what the library says.
     uses: [{ title: "Birds", state: "online", alt: [], follows: true }],
   });
+  const preview = now.former.at(-1)?.url ?? "";
+  const shown = await olga.get(preview);
+  expect(shown.headers.get("Content-Disposition")).toContain("owl.png");
+  expect(shown.headers.get("Cache-Control")).toBe("private, no-cache");
+  expect((await onSite(preview, { redirect: "manual" })).headers.get("Location")).toBe(
+    now.medium.url,
+  );
   const former = now.former.at(-1)?.id ?? "";
   await olga.call("media.bring_back", { id: owl, former });
   expect(await olga.call("media.open", { id: owl })).toMatchObject({

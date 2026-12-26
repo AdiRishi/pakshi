@@ -8,7 +8,7 @@ import { forVisitors } from "../texts/index.ts";
 import { check } from "./answers.ts";
 import type { Look } from "./draft.ts";
 import { sayNone } from "./no-delivery.ts";
-import { askForMoney } from "./pay.ts";
+import { askForMoney, placeWithCash } from "./pay.ts";
 
 /**
  * Asks for the money of an order, once nothing is missing and the buyer has seen what it costs. `seen`
@@ -25,13 +25,22 @@ export const placeOrder = Effect.fnUntraced(function* (
   const checked = check(typed, quote, place, forVisitors.in(reader));
   if ("mistakes" in checked)
     return Object.keys(checked.mistakes).length ? checked : { trouble: sayNone(quote, reader) };
-  const { delivery } = checked.answers;
-  if (seen !== delivery.seen) {
+  const { delivery, payBy } = checked.answers;
+  const choice = payBy === "cash" && delivery.cash ? delivery.cash : delivery;
+  if (seen !== choice.seen) {
     // Without scripts, a page has the total of the delivery that was chosen before.
-    const isOther = quote.deliveries.some((way) => way.seen === seen);
-    const amount = { minorUnits: delivery.total, currency: quote.currency };
+    const isOther = quote.deliveries.some((way) => way.seen === seen || way.cash?.seen === seen);
+    const amount = { minorUnits: choice.total, currency: quote.currency };
     const now = said("totalNow", { delivery: delivery.name, amount });
     return { trouble: isOther ? now : said("changed") };
+  }
+  if (payBy === "cash") {
+    const placed = yield* placeWithCash(order, quote, checked.answers).pipe(
+      Effect.catchTag("Refusal", (refusal) => Effect.succeed(refusal)),
+    );
+    return typeof placed === "boolean"
+      ? { url: yield* orderUrl(order) }
+      : { trouble: said("changed") };
   }
   const payment = yield* askForMoney(order, quote, checked.answers).pipe(
     Effect.catchTag("Refusal", (refusal) => Effect.succeed(refusal)),

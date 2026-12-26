@@ -112,6 +112,20 @@ export async function openAsColleague(
   return join(url, name);
 }
 
+/** Gives variants of a product their first price, in pence. */
+export const setPrices = (
+  studio: Studio,
+  product: string,
+  prices: Readonly<Record<string, number>>,
+) =>
+  studio.call("shop.set_prices", {
+    changes: Object.entries(prices).map(([variant, amount]) => ({
+      product,
+      variant,
+      price: { from: null, to: { $money: [amount, "GBP"] } },
+    })),
+  });
+
 /** Every list of Studio starts like this. */
 export const listing = { search: null, where: {}, orderBy: [], limit: 25, cursor: null };
 

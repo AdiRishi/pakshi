@@ -45,6 +45,7 @@ import { needsInvitation } from "./may-sign-in.ts";
 import { checkJoins, checkOpens } from "./opens.ts";
 import {
   changedTo,
+  foldedPerson,
   checkVersion,
   findPerson,
   findPersonByEmail,
@@ -124,7 +125,7 @@ export const savePerson = Effect.fnUntraced(function* <E, R>(
             ]
           : []),
         sql`UPDATE accounts SET email = ${email}, name = ${name}, phone = ${phone},
-          language = ${language}, fields = ${yield* encodeFields(fields)},
+          language = ${language}, fields = ${yield* encodeFields(fields)}, folded = ${foldedPerson(next)},
           may_sign_in = ${Number(may_sign_in)}, blocked_at = ${blocked_at},
           is_exception = ${Number(next.is_exception || (isTheirsNow && (yield* needsInvitation(email))))},
           updated_at = ${next.updated_at}, version = ${next.version} WHERE id = ${id}`,

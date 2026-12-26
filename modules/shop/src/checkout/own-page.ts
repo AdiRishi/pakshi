@@ -4,6 +4,7 @@ import { inEnglish, type Said } from "@repo/definition/texts";
 import { wireMoney } from "@repo/definition/wire";
 import { readerFor, Refusal, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Struct from "effect/Struct";
 
 import { explainCode } from "../cart/explain-code.ts";
 import type { OpenedCheckout, ShopInput } from "../contract/index.ts";
@@ -61,7 +62,7 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
   const { things, code, currency, country } = quote;
   const noDelivery = whyNone(quote);
   const money = (amount: number) => wireMoney(amount, currency);
-  const { country: _, delivery, ...about } = typed;
+
   return {
     lines: things.map(({ title, options, image, quantity, note, price }) => ({
       title,
@@ -78,7 +79,8 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
     country,
     address: partsOf(place, mistakes),
     phoneRequired: place.needsPhone,
-    deliveries: quote.deliveries.map(({ id, name, help, collects, price, total, seen }) => ({
+    online: quote.online,
+    deliveries: quote.deliveries.map(({ id, name, help, collects, price, total, seen, cash }) => ({
       id,
       name,
       help,
@@ -86,12 +88,13 @@ export const openCheckout = Effect.fn("shop.open_checkout")(function* ({
       seen,
       price: money(price),
       total: money(total),
+      cash: cash && { fee: money(cash.fee), total: money(cash.total), seen: cash.seen },
     })),
-    deliveryId: deliveryOf(quote, delivery)?.id ?? null,
+    deliveryId: deliveryOf(quote, typed.delivery)?.id ?? null,
     pakshiPage: new URL(pageOf(checkout), (yield* Site).address).href,
     noDelivery,
     notTaken: noDelivery === "not_taken" ? quote.notTaken : [],
-    typed: { ...about, country },
+    typed: { ...Struct.omit(typed, ["delivery", "payBy"]), country },
   } satisfies OpenedCheckout;
 });
 

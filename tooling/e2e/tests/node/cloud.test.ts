@@ -278,7 +278,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   expect(renewed.answer).toContain("Everybody has to sign in again");
   const database = databaseOf(0);
   const { sql, live } = database;
-  fillShop(sql, account.files, 20, definition);
+  fillShop(sql, account.files, 20, definition, [...account.buckets].at(-1));
   // As the Runtime writes down the live release. The fake one has no table for it.
   sql
     .prepare("INSERT INTO pakshi_releases VALUES (?, ?, 0, 0, NULL)")

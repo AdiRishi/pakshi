@@ -9,6 +9,7 @@ import {
   openSite,
   siteOf,
   type Studio,
+  setPrices,
 } from "../support/studio.ts";
 
 const translated = true;
@@ -137,7 +138,7 @@ const market = siteOf({
   shop,
   roles: { notes: { label: "Notes", can: ["notes.edit"] } },
   collections: {
-    ...shopCollections(shop, "GBP"),
+    ...shopCollections(shop),
     visits: { made: "records", fields: { family: { kind: "text" } } },
     notes: {
       made: "content",
@@ -164,8 +165,8 @@ it("leads to a product, whose collection has a slash in its name", async () => {
   await openSite(market);
   const olga = await openAsOwner("Olga");
   const hat = { collection: "shop/products", id: "hat" };
-  const variants = [{ id: "s", price: { $money: [2000, "GBP"] } }];
-  const revision = await saveNew(olga, hat, { title: "Moor hat", variants });
+  const revision = await saveNew(olga, hat, { title: "Moor hat", variants: [{ id: "s" }] });
+  await setPrices(olga, hat.id, { s: 2000 });
   await olga.call("content.publish", { ...hat, languages: ["en"], revision });
   for (const more of [linkToPage(hat), "/shop/moor-hat"]) {
     const note = { collection: "notes", id: crypto.randomUUID() };

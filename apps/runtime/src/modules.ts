@@ -19,10 +19,12 @@ import { modulesWith } from "@repo/modules/runtime";
 import * as Layer from "effect/Layer";
 
 import added from "./added-modules.js";
+import { backupsModule } from "./backup/module.ts";
 import { findProvider } from "./providers.ts";
 
 const pakshis = [
   releasesModule,
+  backupsModule,
   jobsModule,
   limitsModule,
   activityModule,

@@ -20,6 +20,51 @@ const site = defineSite({
     fields: { care: field.text({ optional: true, label: "Care instructions" }) },
   },
 });
+const published: {
+  id: string;
+  language: string;
+  price: string;
+  care: string | null;
+  available: boolean;
+}[] = [];
+site.on("product.published", {
+  name: "Update the product feed",
+  run: ({ product, language }) => {
+    published.push({
+      id: product.id,
+      language,
+      price: product.from.text,
+      care: product.care,
+      available: product.variants.some(({ inStock }) => inStock),
+    });
+  },
+});
+const movements: { variant: string; reason: string; units: number }[] = [];
+site.on("stock.changed", {
+  name: "Update the till",
+  run: ({ variant, reason, units }) => void movements.push({ variant, reason, units }),
+});
+const parcels: { orderId: string; number: number; state: string }[] = [];
+site.on("order.sent", {
+  name: "Register the parcel",
+  run: ({ orderId, parcel }) => void parcels.push({ orderId, number: parcel, state: "sent" }),
+});
+site.on("order.reported", {
+  name: "Update the parcel",
+  run: ({ orderId, parcel, state }) => void parcels.push({ orderId, number: parcel, state }),
+});
+const refunds: { orderId: string | null; amount: string }[] = [];
+site.on("payment.refunded", {
+  name: "Record shop refunds",
+  run: ({ payment, amount }) => {
+    if (payment.source === "shop") refunds.push({ orderId: payment.orderId, amount: amount.text });
+  },
+});
+const returns: string[] = [];
+site.on("order.returned", {
+  name: "Log a return",
+  run: ({ orderId, from }) => void returns.push(orderId + " " + from),
+});
 const paid: string[] = [];
 site.on("order.paid", {
   name: "Note the order",
@@ -75,7 +120,7 @@ it("sells two sizes with a code, and gives a part of the money back", async () =
     await site.shop.cart.add(small, 2, { note: "For Olga" });
     await site.shop.cart.add(medium);
     const cart = await site.shop.cart.applyCode("spring10");
-    expect(cart).toMatchObject({ count: 3, total: { text: "£50.85" }, codeProblem: null });
+    expect(cart).toMatchObject({ count: 3, total: { text: "£50.85" }, problems: [] });
   });
 
   const { returnedTo } = await local.pay(await checkOut(guest));
@@ -179,7 +224,7 @@ it("sells the last one once, at the price that the buyer saw", async () => {
   expect(page).toContain("The price of Moor scarf has changed from £30.00 to £35.00.");
 
   await ben.run(async () =>
-    expect((await site.shop.cart.get()).lines).toMatchObject([{ problem: "This is sold out." }]),
+    expect((await site.shop.cart.get()).problems).toEqual(["Moor scarf is sold out."]),
   );
   await expect(checkOut(ben).then((address) => local.pay(address))).rejects.toThrow("sold out");
   await local.pay(url);
@@ -187,9 +232,7 @@ it("sells the last one once, at the price that the buyer saw", async () => {
   expect(order).toMatchObject({ total: { text: "£38.95" }, accountId: asha.accountId });
 
   await local.shop.cancel(order?.id ?? "");
-  await ben.run(async () =>
-    expect((await site.shop.cart.get()).lines).toMatchObject([{ problem: null }]),
-  );
+  await ben.run(async () => expect((await site.shop.cart.get()).problems).toEqual([]));
   const { returnedTo } = await local.pay(await checkOut(ben));
   const link = linkIn(returnedTo);
   const { id = "" } = (await ben.run(async () => site.shop.orders.get({ link }))) ?? {};
@@ -209,4 +252,146 @@ it("sells the last one once, at the price that the buyer saw", async () => {
     );
   });
   expect((await local.emails()).at(-1)?.text).toContain("https://post.example/BC2");
+});
+
+it("records a till sale once and applies the same shelf limits as Studio", async () => {
+  const {
+    id,
+    variantIds: [variant = ""],
+  } = await local.shop.addProduct({
+    title: "Shetland scarf",
+    variants: [{ sku: "SHET", price: pounds(30), stock: 3 }],
+  });
+  const stock = site.system.shop.stock;
+  await (
+    await local.visitor()
+  ).run(async () => {
+    const found = await stock.list({ search: "SHET", limit: 5, total: true });
+    expect(found).toMatchObject({
+      items: [{ variant, onShelf: 3, sku: "SHET" }],
+      total: 1,
+    });
+    const { revision, onShelf: from } = found.items[0]!;
+    const changes = [{ product: id, variant, revision, from, to: 4 }];
+    await stock.count({ once: "shelf", changes });
+    await expect(stock.count({ once: "other-count", changes })).rejects.toMatchObject({
+      code: "condition",
+    });
+    const delivery = { once: "delivery", things: [{ variant, units: 2 }] };
+    await stock.receive(delivery);
+    await stock.receive(delivery);
+    const sale = { once: "till-1", things: [{ variant, units: 7 }] };
+    await expect(stock.takeOut({ ...sale, reason: "lost" })).rejects.toMatchObject({
+      code: "condition",
+    });
+    await stock.takeOut({ ...sale, reason: "sold" });
+    await stock.takeOut({ ...sale, reason: "sold" });
+    await expect(stock.receive(sale)).rejects.toMatchObject({ code: "condition" });
+    expect(await stock.of({ products: [id] })).toMatchObject([{ onShelf: -1, free: -1 }]);
+    expect(await stock.history({ variant })).toMatchObject({
+      items: [
+        { reason: "sold", units: -7, by: null, at: expect.any(Date) },
+        { reason: "received", units: 2 },
+        { reason: "counted", units: 1 },
+        { reason: "counted", units: 3 },
+      ],
+      nextCursor: null,
+    });
+  });
+  await local.advance("1 minute");
+  expect(movements.filter((one) => one.variant === variant && one.reason === "sold")).toEqual([
+    { variant, reason: "sold", units: -7 },
+  ]);
+});
+
+it("publishes the product with its opening stock and skips a repeat of the same price", async () => {
+  const {
+    id,
+    variantIds: [variant = ""],
+  } = await local.shop.addProduct({
+    title: "Felt gloves",
+    care: "Hand wash",
+    variants: [{ price: pounds(30), stock: 2 }],
+  });
+  await local.shop.setPrice(variant, pounds(20));
+  await local.shop.setPrice(variant, pounds(20));
+  expect(published.filter((one) => one.id === id)).toEqual([
+    { id, language: "en-GB", price: "£30.00", care: "Hand wash", available: true },
+    { id, language: "en-GB", price: "£20.00", care: "Hand wash", available: true },
+  ]);
+});
+
+it("receives one return for an order shipped by staff, even when the site retries", async () => {
+  const {
+    id: productId,
+    variantIds: [variantId = ""],
+  } = await local.shop.addProduct({
+    title: "Merino socks",
+    variants: [{ price: pounds(12), sku: "SOCKS", stock: 4 }],
+  });
+  const guest = await local.visitor();
+  await guest.run(() => site.shop.cart.add(variantId, 2));
+  const { returnedTo } = await local.pay(await checkOut(guest));
+  const link = linkIn(returnedTo);
+  const opened = await guest.run(() => site.shop.orders.get({ link }));
+  expect(opened).not.toHaveProperty("buyer");
+  const id = opened?.id ?? "";
+  await local.shop.send(id, { tracking: "SOCK1" });
+  await guest.run(async () => {
+    const { orders } = site.system.shop;
+    const order = await orders.get({ id });
+    expect(order).toMatchObject({
+      id,
+      status: "sent",
+      buyer: { email: expect.any(String) },
+      lines: [{ productId, variantId, sku: "SOCKS", price: { text: "£12.00" } }],
+    });
+    expect(await orders.get({ id: link })).toBeNull();
+    const things = [{ line: order?.lines[0]?.id ?? "", quantity: 1, restock: true }];
+    const refund = await orders.priceOf({ id }, { from: "buyer", things });
+    expect(refund.text).toBe("£12.00");
+    const report = { state: "delivered", parcel: 1 } as const;
+    await orders.report({ id }, report);
+    await orders.report({ id }, report);
+    const change = { things, once: "return-socks", from: "buyer", refund } as const;
+    await orders.takeBack({ id }, change);
+    await orders.takeBack({ id }, change);
+    expect(await orders.get({ id })).toMatchObject({ lines: [{ returned: 1 }] });
+    expect(await site.system.shop.stock.of({ products: [productId] })).toMatchObject([{ free: 3 }]);
+  });
+  await local.advance("1 minute");
+  expect(await guest.run(() => site.shop.orders.get({ link }))).toMatchObject({
+    refunded: { text: "£12.00" },
+  });
+  expect(parcels.filter((one) => one.orderId === id)).toEqual([
+    { orderId: id, number: 1, state: "sent" },
+    { orderId: id, number: 1, state: "delivered" },
+  ]);
+  expect(returns.filter((one) => one.startsWith(id))).toEqual([id + " buyer"]);
+  expect(refunds.filter((one) => one.orderId === id)).toEqual([{ orderId: id, amount: "£12.00" }]);
+});
+
+it("warns at a size's own threshold until the site clears it", async () => {
+  const {
+    id,
+    variantIds: [variant = ""],
+  } = await local.shop.addProduct({
+    title: "Tweed cap",
+    variants: [{ sku: "TWEED", price: pounds(14), stock: 5 }],
+  });
+  const { stock } = site.system.shop;
+  const guest = await local.visitor();
+  await guest.run(async () => {
+    const warnings = () => stock.list({ show: "warnings", search: "TWEED", limit: 5 });
+    const { usual } = await warnings();
+    await stock.setWarnings({ usual: 5, changes: [{ variant, lowAt: 6 }] });
+    expect(await warnings()).toMatchObject({
+      usual: 5,
+      items: [{ variant, lowAt: 6, isLow: true }],
+    });
+    await stock.setWarnings({ changes: [{ variant, lowAt: null }] });
+    expect((await warnings()).items).toEqual([]);
+    expect(await stock.of({ products: [id] })).toMatchObject([{ lowAt: null, isLow: false }]);
+    await stock.setWarnings({ usual, changes: [] });
+  });
 });

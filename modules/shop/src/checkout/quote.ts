@@ -1,4 +1,6 @@
+import { shares } from "@repo/invoices/rules";
 import { hash } from "@repo/module/runtime";
+import { checkKeys } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
 import { buyable, codeOf, readCart } from "../cart/read.ts";
@@ -8,7 +10,14 @@ import { totalsOf } from "../rules/totals.ts";
 import type { Destination } from "../rules/zones.ts";
 import { shopOfSite } from "../site.ts";
 import { taxFactsOf, taxNow } from "../tax/at-checkout.ts";
+import { cashSettings, withCash } from "./cash.ts";
 import { differencesIn } from "./differences.ts";
+
+const hasKeys = (currency: string) =>
+  checkKeys(currency).pipe(
+    Effect.as(true),
+    Effect.catchTag("Refusal", () => Effect.succeed(false)),
+  );
 
 /**
  * Everything that can be bought of a cart, what it costs now with its tax, and how it can be delivered. Of
@@ -40,22 +49,49 @@ export const quoteFor = Effect.fnUntraced(function* (
   const bought = things.map(({ variant, quantity, note }, index) =>
     [variant, note, quantity, lines[index]].join(" "),
   );
+  const settings = yield* cashSettings(currency);
+  const extra = (value: number) => ({
+    isGoods: false,
+    kind: null,
+    quantity: 1,
+    amount: value,
+    value,
+  });
   const taxed = ways.flatMap((way) => {
-    const { price } = way;
-    const itself = { isGoods: false, kind: null, quantity: 1, amount: price, value: price };
-    /** One for each line of the order, with the delivery as the last. */
-    const taxes = tax.of([...goods, itself], way.collects ? null : to);
-    return taxes ? [{ ...way, taxes }] : [];
+    const destination = way.collects ? null : to;
+    const delivery = extra(way.price);
+    const taxes = tax.of([...goods, delivery], destination);
+    if (!taxes) return [];
+    const cash = withCash(settings, worth, way);
+    if (!cash) return [{ ...way, taxes, cash: null }];
+    // Whole-unit rounding discounts the goods before tax. The fee follows the delivery rate.
+    const off = shares(cash.odd, lines);
+    const rounded = goods.map((line, i) => ({ ...line, value: line.value - (off[i] ?? 0) }));
+    const fee = cash.fee ? [extra(cash.fee)] : [];
+    const atDoor = tax.of([...rounded, delivery, ...fee], destination);
+    return [
+      {
+        ...way,
+        taxes,
+        cash: atDoor && { ...cash, lines: rounded.map(({ value }) => value), taxes: atDoor },
+      },
+    ];
   });
-  const deliveries = yield* Effect.forEach(taxed, (way) => {
-    const total = worth + way.price;
-    // Two with the same mark are the same for the buyer: these things, brought or collected, and this total.
-    return Effect.map(hash(...bought, way.id, String(way.collects), String(total)), (seen) => ({
-      ...way,
-      total,
-      seen,
-    }));
-  });
+  const deliveries = yield* Effect.forEach(
+    taxed,
+    Effect.fnUntraced(function* (way) {
+      const total = worth + way.price;
+      // Two with the same mark are the same for the buyer: these things, brought or collected, and this total.
+      const shared = [...bought, way.id, String(way.collects), String(total)];
+      const seen = yield* hash(...shared, "online");
+      const { cash } = way;
+      const atDoor = cash && {
+        ...cash,
+        seen: yield* hash(...shared, "cash", String(cash.fee), String(cash.total)),
+      };
+      return { ...way, total, seen, cash: atDoor };
+    }),
+  );
   return {
     currency,
     country: to.country,
@@ -64,6 +100,7 @@ export const quoteFor = Effect.fnUntraced(function* (
     lines,
     discount,
     differences: differencesIn(cart),
+    online: yield* hasKeys(currency),
     deliveries,
     ...found,
     issuer: tax.issuer,
@@ -80,3 +117,9 @@ export const deliveryOf = ({ deliveries }: Quote, chosen: string) =>
   deliveries.find(({ id }) => id === chosen) ??
   deliveries.find(({ collects }) => !collects) ??
   deliveries[0];
+
+type Way = Quote["deliveries"][number];
+
+/** How the buyer pays: as they said if they can, and else in the way that there is. */
+export const payByOf = ({ online }: Quote, { cash }: Way, chosen: string) =>
+  cash && (chosen === "cash" || !online) ? "cash" : "online";

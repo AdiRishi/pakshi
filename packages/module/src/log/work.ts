@@ -5,7 +5,7 @@ import * as Schema from "effect/Schema";
 
 import { ModuleFailed } from "../operations/module-failed.ts";
 import { Refusal } from "../refusal.ts";
-import { type Facts, type Line, writeLine } from "./line.ts";
+import { type Facts, keepSummary, type Line, writeLine } from "./line.ts";
 import { problemOf } from "./problem.ts";
 
 /** One request or one job, with what is known about it so far. */
@@ -13,8 +13,13 @@ export interface Work {
   /** Finds its lines and its trace. Somebody who saw an error can read it out. */
   readonly request: string;
   facts: Facts;
+  hasFailed: boolean;
 }
-export const beginWork = (request: string, facts: Facts): Work => ({ request, facts });
+export const beginWork = (request: string, facts: Facts): Work => ({
+  request,
+  facts,
+  hasFailed: false,
+});
 
 export const CurrentWork = Context.Reference<Work | null>("@repo/module/CurrentWork", {
   defaultValue: () => null,
@@ -52,6 +57,7 @@ export function describe<E>(
 const write = (level: "warn" | "error") =>
   Effect.fnUntraced(function* <const What extends string, E>(what: Sentence<What>, error?: E) {
     const work = yield* CurrentWork;
+    if (work && level === "error") work.hasFailed = true;
     const cause = Cause.isCause(error) ? error : Cause.fail(error);
     if (yield* ShowsWholeErrors)
       return console[level](what, error === undefined ? "" : Cause.pretty(cause));
@@ -71,5 +77,6 @@ export const log = {
 export const finishWork = Effect.fnUntraced(function* (facts: Facts) {
   const work = yield* CurrentWork;
   if (!work || (yield* ShowsWholeErrors)) return;
+  if (!keepSummary(work, work.facts)) return;
   writeLine("info", { what: "Job", request: work.request, ...work.facts, ...facts });
 });

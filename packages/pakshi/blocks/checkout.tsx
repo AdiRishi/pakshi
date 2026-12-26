@@ -34,6 +34,10 @@ const words = {
   discount: (code: string) => `Discount ${code}`,
   delivery: "Delivery",
   total: "Total",
+  payment: "How would you like to pay?",
+  payNow: "Pay now",
+  cash: "Cash on delivery",
+  orderFor: (amount: string) => `Order for ${amount}`,
   pay: (amount: string) => `Pay ${amount}`,
   place: "Place the order",
   noScript: "This page needs JavaScript.",
@@ -71,6 +75,9 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
   const way =
     now.deliveries.find(({ id }) => id === delivery) ??
     now.deliveries.find(({ id }) => id === now.deliveryId);
+  const [atDoor, setAtDoor] = useState(false);
+  const cash = (atDoor || !now.online) && way?.cash;
+  const payment = cash || way;
   // Whoever could only collect it can write an address, and see whether somebody goes there.
   const hasAddress =
     (way && !way.collects) ||
@@ -110,8 +117,12 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
               amount={way.price.minorUnits ? way.price.text : words.free}
             />
           )}
-          {way && (
-            <Row name={words.total} amount={<strong aria-live="polite">{way.total.text}</strong>} />
+          {cash && cash.fee.minorUnits > 0 && <Row name={words.cash} amount={cash.fee.text} />}
+          {payment && (
+            <Row
+              name={words.total}
+              amount={<strong aria-live="polite">{payment.total.text}</strong>}
+            />
           )}
         </dl>
       </section>
@@ -134,7 +145,7 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
               <input
                 type="hidden"
                 name={form.field("seen").name}
-                value={way?.seen ?? ""}
+                value={payment?.seen ?? ""}
                 readOnly
               />
               <div className="grid gap-4">
@@ -231,6 +242,36 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
                   },
                 )}
               </div>
+              {way?.cash && (
+                <fieldset className="m-0 grid gap-2 border-0 p-0">
+                  <legend className={label}>{words.payment}</legend>
+                  {now.online && (
+                    <label className="flex min-h-11 items-center gap-3">
+                      <input
+                        type="radio"
+                        name="payBy"
+                        value="online"
+                        checked={!cash}
+                        onChange={() => setAtDoor(false)}
+                        className="size-4"
+                      />
+                      {words.payNow}
+                    </label>
+                  )}
+                  <label className="flex min-h-11 items-center gap-3">
+                    <input
+                      type="radio"
+                      name="payBy"
+                      value="cash"
+                      checked={Boolean(cash)}
+                      onChange={() => setAtDoor(true)}
+                      className="size-4"
+                    />
+                    {words.cash}
+                    {way.cash.fee.minorUnits > 0 && <strong>+{way.cash.fee.text}</strong>}
+                  </label>
+                </fieldset>
+              )}
               {form.refused && (
                 <p className={mistake} role="alert">
                   {form.refused.message}
@@ -243,7 +284,11 @@ function Open({ first }: { readonly first: OpenedCheckout }) {
               )}
               {way && (
                 <button disabled={form.pending} className={strong}>
-                  {way.total.minorUnits ? words.pay(way.total.text) : words.place}
+                  {cash
+                    ? words.orderFor(cash.total.text)
+                    : way.total.minorUnits
+                      ? words.pay(way.total.text)
+                      : words.place}
                 </button>
               )}
             </>
