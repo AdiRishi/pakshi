@@ -34,6 +34,18 @@ const readLines = Schema.decodeUnknownEffect(Schema.Array(Line));
 
 const mostWords = 8;
 
+/** An erase takes the name, and staff still have to see that two lines are about the same person. */
+const whatIsGone = ({
+  kind,
+  thing_id: id,
+}: {
+  readonly kind: string | null;
+  readonly thing_id: string | null;
+}) =>
+  kind === "person" && id !== null
+    ? forStaff.said("log.goneAccount", { id })
+    : forStaff.said("log.gone");
+
 export const listActivity = Effect.fnUntraced(function* (input: InputOf<typeof activity, "list">) {
   const { sql } = yield* Database;
   const { staff } = yield* Call;
@@ -86,7 +98,7 @@ export const listActivity = Effect.fnUntraced(function* (input: InputOf<typeof a
     items: (yield* readLines(rows)).map((line) => {
       const mayRead = line.needs === null || mayDo(staff, line.needs);
       const about: Said = mayRead
-        ? (line.thing_name ?? forStaff.said("log.gone"))
+        ? (line.thing_name ?? whatIsGone(line))
         : forStaff.said("log.hidden");
       const what = { key: line.did, values: { thing: about, note: line.note ?? "" } };
       return {

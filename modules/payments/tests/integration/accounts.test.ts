@@ -1,5 +1,6 @@
 import { accounts } from "@repo/accounts/contract";
-import { tell } from "@repo/module/runtime";
+import { Database, tell } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
 import { browserOf } from "../people.ts";
@@ -67,4 +68,74 @@ it("stops the subscriptions of an account that is deleted, and keeps the books",
   expect(await site.bank.payments()).toHaveLength(1);
   expect(await site.call("payments.get", { id })).toMatchObject({ status: "paid" });
   expect((await asha.get(open.url)).text).toContain("This payment was cancelled");
+});
+
+it("writes to a new address, and closes the links that the old mailbox has", async () => {
+  const site = await openSite();
+  const [before, now] = ["asha@home.example", "asha@work.example"];
+  const plan = { title: "The club", every: "month", amount: 1200, email: before } as const;
+  const asha = browserOf(site, "asha");
+  await asha.buy(plan);
+  // On another computer, without signing in.
+  const library = browserOf(site, null, "the-library");
+  const bought = await library.buy({ ...plan, title: "Choir" });
+  const open = await library.start({ title: "A gift", email: before });
+  await site.settleDown();
+  const links = [...(await asha.plans()), ...(await library.plans())].map(
+    ({ manageUrl }) => manageUrl,
+  );
+  expect(links).toHaveLength(2);
+
+  const change = { account: "asha", before, now };
+  await site.during(tell(accounts, "readdressed", { ...change, proven: before }));
+  for (const link of links) expect((await library.get(link)).status).toBe(404);
+  expect(await asha.payment(bought)).toMatchObject({ status: "paid" });
+  // Nobody has bought this yet, and somebody may be paying for it at this moment.
+  expect((await library.get(open.url)).status).toBe(200);
+  const [mine] = await asha.plans();
+  expect((await asha.get(mine?.manageUrl ?? "")).status).toBe(200);
+  const sent = site.emails.length;
+  await site.advance(32 * day);
+  expect(new Set(site.emails.slice(sent).map(({ to }) => to))).toEqual(new Set([now]));
+});
+
+it("leaves to a stranger what they bought with an address that staff only correct", async () => {
+  const site = await openSite();
+  const stranger = browserOf(site, null, "the-library");
+  const id = await stranger.buy({ title: "A gift", email: "asha@home.example" });
+  const [before, now] = ["asha@home.example", "asha@work.example"];
+  await site.during(tell(accounts, "readdressed", { account: "asha", before, now, proven: null }));
+  expect(await browserOf(site, "asha").payment(id)).toBeNull();
+  expect(await stranger.payment(id)).toMatchObject({ status: "paid" });
+});
+
+const gift = { title: "A gift", email: "asha@home.example" } as const;
+const plan = { ...gift, title: "The club", every: "month" } as const;
+type Buyer = ReturnType<typeof browserOf>;
+it.each<[what: string, buy: (asha: Buyer, guest: Buyer) => Promise<string | object | null>]>([
+  ["nothing", async () => null],
+  ["a payment of the account", async (asha) => asha.buy(gift)],
+  ["a subscription of the account", async (asha) => asha.buy(plan)],
+  ["an open sale of the account", async (asha) => asha.start(gift)],
+  ["a payment of a guest", async (_, guest) => guest.buy(gift)],
+  ["a subscription of a guest", async (_, guest) => guest.buy(plan)],
+  ["an open sale of a guest", async (_, guest) => guest.start(gift)],
+])("counts for staff exactly what a new address takes along: %s", async (_, buy) => {
+  for (const proven of [gift.email, null]) {
+    const site = await openSite();
+    await buy(browserOf(site, "asha"), browserOf(site, null, "the-library"));
+    const opened = await site.during(tell(accounts, "opens", { account: "asha", proven }));
+    const now = "hal@home.example";
+    await site.during(
+      tell(accounts, "readdressed", { account: "asha", proven, before: gift.email, now }),
+    );
+    const moved = await site.during(
+      Effect.flatMap(
+        Database,
+        ({ sql }) => sql`SELECT buyer_email FROM payments WHERE buyer_email = ${now}
+          UNION SELECT buyer_email FROM payments_subscriptions WHERE buyer_email = ${now}`,
+      ),
+    );
+    expect(opened.flat().length > 0).toBe(moved.length > 0);
+  }
 });

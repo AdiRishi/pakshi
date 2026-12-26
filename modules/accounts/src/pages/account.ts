@@ -16,7 +16,6 @@ import {
   show,
   type Visit,
 } from "@repo/pages";
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { accounts } from "../contract/index.ts";
@@ -33,46 +32,16 @@ import {
 import { readAnswered, type Faults } from "../fields/values.ts";
 import { savePerson } from "../people/change.ts";
 import { deleteAccount } from "../people/delete.ts";
-import { findSignedIn, type SignedInRow } from "../people/rows.ts";
-import { endAllSessions, endSession, noSession } from "../sessions/sessions.ts";
+import { accountSettings, type SignedInRow } from "../people/rows.ts";
+import { endAllSessions, noSession } from "../sessions/sessions.ts";
 import { missingFields } from "../sign-in/enter.ts";
 import { forVisitors } from "../texts/index.ts";
-import { signInAddress, signOutPath } from "./paths.ts";
-import { accountRoute, type PageServices } from "./route.ts";
+import { forOwner, isRecent, signInAgain } from "./owner.ts";
+import { accountPath, newAddressPath, signOutPath } from "./paths.ts";
 import { textIn } from "./sign-in.ts";
 
-const accountPath = "/pakshi/account";
 const deletePath = `${accountPath}/delete` as const;
 const everywherePath = `${accountPath}/sign-out-everywhere` as const;
-
-/** Deleting an account needs a sign-in as recent as this, so that a borrowed phone can't do it. */
-const recentMinutes = 10;
-
-type Answer = (
-  visit: Visit,
-  account: SignedInRow,
-  form: FormData,
-) => ReturnType<Parameters<typeof accountRoute<PageServices>>[2]>;
-
-/** Shows a page to its owner. Anybody else signs in first and comes back. */
-const forOwner = (method: "GET" | "POST", path: `/pakshi/${string}`, answer: Answer) =>
-  accountRoute<PageServices>(
-    method,
-    path,
-    Effect.fnUntraced(function* (visit, form) {
-      const account = yield* Effect.orDie(findSignedIn);
-      if (account) return yield* answer(visit, account, form);
-      const { pages } = (yield* Call).release.definition;
-      const returnTo = new URL(
-        path === deletePath ? deletePath : (pages.account ?? accountPath),
-        visit.url,
-      ).href;
-      if (visit.framed) return yield* goOn(visit, signInAddress(returnTo));
-      const signIn = new URL(pages.signIn ?? signInAddress(returnTo), visit.url);
-      signIn.searchParams.set("returnTo", returnTo);
-      return yield* goOn(visit, signIn.href);
-    }),
-  );
 
 /** The inputs for what every person has, by the names of `aboutFields`. */
 function askAbout(
@@ -157,6 +126,7 @@ const showAccount = Effect.fnUntraced(function* (
   const others = yield* Effect.orDie(
     tell(accounts, "section", { account: id, language: language.tag }),
   );
+  const { signInWith } = yield* Effect.orDie(accountSettings);
   const isWrong = faults.size > 0;
   const body = html`<p class="lead">${inBold(say("signedInAs", { email }), email)}</p>
     ${visit.url.searchParams.has("saved") && !isWrong && notice(say("saved"))}
@@ -170,6 +140,14 @@ const showAccount = Effect.fnUntraced(function* (
       )}
       ${showOnly(shown, stored, { timeZone, tag: visit.language.tag })}
     </section>
+    ${
+      signInWith.includes("email") &&
+      html`<section>
+        <h2>${say("email")}</h2>
+        <p>${inBold(say("emailWhy", { email }), email)}</p>
+        <a class="button second" href="${newAddressPath}">${say("newAddressStart")}</a>
+      </section>`
+    }
     ${others}
     <section>
       <h2>${say("signingOut")}</h2>
@@ -189,12 +167,6 @@ const showAccount = Effect.fnUntraced(function* (
     body,
   });
 });
-
-const isRecent = ({ signed_in_at }: SignedInRow) =>
-  Effect.map(
-    Clock.currentTimeMillis,
-    (now) => now - Date.parse(signed_in_at) < recentMinutes * 60_000,
-  );
 
 export const accountRoutes = [
   forOwner("GET", accountPath, (visit, account) =>
@@ -256,6 +228,7 @@ export const accountRoutes = [
         <div class="others"><a href="${accountPath}">${say("deleteNo")}</a></div>`;
       return yield* show(visit, { title, body });
     }),
+    deletePath,
   ),
   forOwner(
     "POST",
@@ -276,9 +249,8 @@ export const accountRoutes = [
           Effect.orDie,
         );
       }
-      yield* Effect.orDie(endSession);
-      const back = signInAddress(new URL(deletePath, visit.url).href);
-      return yield* goOn(visit, back, [noSession]);
+      return yield* signInAgain(visit, deletePath);
     }),
+    deletePath,
   ),
 ];

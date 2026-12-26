@@ -51,6 +51,20 @@ export const en = {
   emailLanguage: "Language of our emails",
   save: "Save",
   saved: "Your details are saved.",
+  emailWhy: "You sign in with {email}, and our emails go there.",
+  newAddressStart: "Change address",
+  newAddressTitle: "Your new email address",
+  newAddressLead:
+    "We'll email a code to it. Your account has the new address once you have typed the code.",
+  newAddress: "New email address",
+  newAddressYes: "Change address",
+  newAddressNo: "Keep my address",
+  newAddressTaken:
+    "Somebody else has this address here. Use another one, or sign out and sign in with it.",
+  newAddressKnown:
+    "We know somebody else by this address already. Use another one, or ask us about it.",
+  newAddressAgainWhy:
+    "You signed in a while ago. To be sure that it's you, sign in once more, and then you can change your address.",
   signingOut: "Signing out",
   everywhereWhy:
     "If you signed in on a phone or computer that you don't have any more, sign out everywhere.",
@@ -77,6 +91,25 @@ export const en = {
   },
   "mail.codeCare":
     "Never give it to anybody. Nobody from {site} will ask you for it.\n\nIf you didn't ask for a code, you can ignore this email.",
+  "mail.newAddress": "{code} confirms your new address for {site}",
+  "mail.newAddressText": {
+    one: "With this code, your account at {site} gets this address. Type it on the page that asks for it. It works for {count} minute. If you get another code, use the newest one.",
+    other:
+      "With this code, your account at {site} gets this address. Type it on the page that asks for it. It works for {count} minutes. If you get another code, use the newest one.",
+  },
+  "mail.newAddressCare":
+    "Never give it to anybody. If you didn't ask {site} to use this address, you can ignore this email.",
+  "mail.replaced": "Your email address at {site} was changed",
+  "mail.replacedHeading": "Your address was changed",
+  "mail.replacedText":
+    "We write to another address from now on, and this one no longer opens your account.",
+  "mail.replacedCare": "If that wasn't you, tell {site} at once.",
+  "mail.replacedByStaff":
+    "Somebody at {site} gave your account another address on {day}. We write to that one from now on, and this one no longer opens your account.",
+  "mail.replacedByStaffCare": "If you didn't ask for that, answer this email at once.",
+  "mail.given": "Your account at {site} has this address now",
+  "mail.givenHeading": "Your account has this address now",
+  "mail.givenText": "{site} has changed it for you. Sign in with this address from now on.",
   "mail.strangerHeading": "There is no account for this address",
   "mail.strangerText":
     "Somebody, perhaps you, tried to sign in to {site} with it. Only people who were invited have an account. If you were, sign in with the address that the invitation was for.",

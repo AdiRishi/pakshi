@@ -226,6 +226,11 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     },
     signIn: (guest: string, id: string) =>
       during(tell(accounts, "moved", { guest, account: id, email: `${id}@home.example` })),
+    /** What staff would have to see to set the address of an account. */
+    opens: async (account: string, proven: string | null) =>
+      (await during(tell(accounts, "opens", { account, proven }))).flat(),
+    changeAddress: (account: string, before: string, now: string) =>
+      during(tell(accounts, "readdressed", { account, before, now, proven: before })),
     rows,
     /** Publishes a product as staff do, or changes one. A variant without an ID is new. */
     async publishProduct(
