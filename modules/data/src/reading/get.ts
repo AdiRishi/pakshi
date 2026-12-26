@@ -7,6 +7,7 @@ import { valueOf } from "../conditions/sql.ts";
 import type { DataInput, Row } from "../contract/index.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
+import { withoutOwners } from "./approved.ts";
 import { include } from "./include.ts";
 import { rightsTo } from "./opened.ts";
 import { present } from "./present.ts";
@@ -26,13 +27,16 @@ import { unfinishedGroups, unknownIn, withoutWords } from "./singles.ts";
 /** Finds one by its ID or by something that no two share. `null` if there is none. */
 export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
   const { sql } = yield* Database;
-  const collection = yield* seenIn(yield* findCollection(input.collection), input);
+  const found = yield* findCollection(input.collection);
+  // The link is the key to the record as its owner has it.
+  const isByLink = "key" in input.by && isPrivateLink(found, input.by.key);
+  const isLatest = input.latest || (isByLink && found.approved !== undefined);
+  const collection = yield* seenIn(found, input, isLatest);
   const { needs, pick } = yield* readSelect(collection, input);
   // Whoever holds a private link reads the record, whoever it belongs to.
-  const scope =
-    "key" in input.by && isPrivateLink(collection, input.by.key)
-      ? { text: visible(collection, "e"), values: [] }
-      : yield* scopeOf(collection);
+  const scope = isByLink
+    ? { text: visible(collection, "e"), values: [] }
+    : yield* scopeOf(collection);
   const by: Condition =
     "id" in input.by
       ? { text: "e.id = ?", values: [input.by.id] }
@@ -49,7 +53,7 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
         ),
       );
   const { withPrivate, currency } = input;
-  const found = yield* present(collection, rows, {
+  const shown = yield* present(collection, rows, {
     withPrivate,
     ...(yield* rightsTo(collection, rows, { withPrivate })),
     whole: true,
@@ -58,13 +62,13 @@ export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
   });
   const collections = yield* (yield* Collections).all;
   const written = single
-    ? found.map((row): Row => ({
+    ? shown.map((row): Row => ({
         ...row,
         ...Object.fromEntries(single.gaps.map((name) => [name, null])),
       }))
-    : found;
+    : shown;
   const all = yield* include(collections, collection, written, input.include, input);
-  const [one] = all;
+  const [one] = yield* withoutOwners(collection, all);
   return one ? pick(one) : null;
 });
 
@@ -84,10 +88,14 @@ export const keyCondition = Effect.fnUntraced(function* (
   const same = (rule: readonly string[]) =>
     rule.length === names.length && rule.every((one) => names.includes(one));
   const isForThemselves = yield* asksForThemselves;
+  // Everybody's are there, so what each account has once finds none of them.
+  const unique = (definition.unique ?? []).filter(
+    (rule) => !(isForThemselves && collection.latest && rule.includes("accountId")),
+  );
   const withoutOwner = (rule: readonly string[]) => rule.filter((one) => one !== "accountId");
   const rules = [
     // A visitor finds their own by such a rule, so they don't name an account.
-    ...(definition.unique ?? []).map(isForThemselves ? withoutOwner : (rule) => rule),
+    ...unique.map(isForThemselves ? withoutOwner : (rule) => rule),
     ...[...fields.values()]
       .filter(({ field }) => field.kind === "slug" || field.kind === "privateLink")
       .map((field) => [field.name]),
@@ -144,9 +152,7 @@ export const keyCondition = Effect.fnUntraced(function* (
   // Somebody can also read the records of others, which can have the same values.
   const isOwn =
     isForThemselves &&
-    (definition.unique ?? []).some(
-      (rule) => rule.includes("accountId") && same(withoutOwner(rule)),
-    );
+    unique.some((rule) => rule.includes("accountId") && same(withoutOwner(rule)));
   return {
     text: [
       ...names.map((one) => `${valueOf(collection, one, "e")} = ?`),

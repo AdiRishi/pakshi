@@ -35,6 +35,7 @@ const systemNames = (definition: CollectionDefinition) =>
         "updatedAt",
         ...(definition.owned ? ["accountId"] : []),
         ...(definition.made === "records" ? ["paymentId"] : []),
+        ...(definition.moderated ? ["moderation"] : []),
       ];
 
 /** Reads `select`. Without it, an entry comes with everything. */

@@ -9,6 +9,7 @@ import * as Predicate from "effect/Predicate";
 import type { Row } from "../contract/index.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
+import { withoutOwners } from "./approved.ts";
 import { rightsTo } from "./opened.ts";
 import { present } from "./present.ts";
 import { columnsOf, readSaved, visible, type SavedRow } from "./rows.ts";
@@ -20,7 +21,8 @@ const showAll = Effect.fnUntraced(function* (
   currency: string | undefined,
 ) {
   const shown = { withPrivate: false, whole: false, currency };
-  return yield* present(target, rows, { ...shown, ...(yield* rightsTo(target, rows, shown)) });
+  const all = yield* present(target, rows, { ...shown, ...(yield* rightsTo(target, rows, shown)) });
+  return yield* withoutOwners(target, all);
 });
 
 const listOf = (value: Json | undefined): readonly string[] =>

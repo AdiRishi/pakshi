@@ -26,6 +26,8 @@ export interface Collection<
   Kept extends boolean = boolean,
   /** True when `readers` names people beside the owner. */
   Shared extends boolean = boolean,
+  /** True when everybody reads what staff have approved, and `"latest"` for the versions of `.latest`. */
+  Moderated extends boolean | "latest" = boolean | "latest",
 > {
   readonly made: Made;
   readonly fields: F;
@@ -36,6 +38,7 @@ export interface Collection<
   readonly hasPage: HasPage;
   readonly kept: Kept;
   readonly shared: Shared;
+  readonly moderated: Moderated;
 }
 type Made = "content" | "single" | "records" | "form";
 
@@ -62,6 +65,7 @@ export interface CollectionOptions {
   readonly owned?: boolean;
   readonly whenAccountDeleted?: WhenAccountDeleted;
   readonly readers?: readonly string[];
+  readonly moderated?: boolean | { readonly except: readonly string[] };
   readonly staff?: "edit" | "read" | "hidden";
   readonly todo?: ValueObject;
   readonly views?: readonly RecordsView[];
@@ -332,6 +336,7 @@ export function records<
   const V extends "edit" | "read" | "hidden" = "edit",
   const A extends WhenAccountDeleted = never,
   const R extends readonly AccountName<F>[] = [],
+  const D extends boolean | { readonly except: readonly (keyof F & string)[] } = false,
 >(options: {
   label?: string;
   fields: FieldsOf<"records", F, false, V>;
@@ -368,6 +373,17 @@ export function records<
    * private fields and files, but `null` for a `field.privateLink`. Only the owner writes it.
    */
   readers?: R;
+  /**
+   * Visitors or your code write a record, staff approve it in Studio, and then everybody reads it: a
+   * review of a product, a listing that a member wrote. A later change waits in the same way, and
+   * everybody goes on reading the approved one. `site.data.<name>` has what is approved, and
+   * `site.data.<name>.latest` the visitor's own as they last wrote them, with `moderation`. Fields that
+   * may change at once are named in `except`, as in `moderated: { except: ["portionsLeft"] }`.
+   */
+  moderated?: D &
+    (V extends "hidden"
+      ? Problem<'staff: "hidden" keeps staff from seeing these records, so nobody could approve one. Remove one of the two.'>
+      : unknown);
   /** What no two records may share, as in `["email", ["roomId", "day"]]`. `get` and `upsert` can find a record by it. */
   unique?: U;
   /**
@@ -452,7 +468,8 @@ export function records<
   V,
   boolean,
   [A] extends ["keep"] ? true : false,
-  R extends readonly [] ? false : true
+  R extends readonly [] ? false : true,
+  D extends false ? false : true
 >;
 export function records(options: Written) {
   return keep("records", options);
@@ -500,6 +517,7 @@ export function form<
   string,
   boolean,
   boolean,
+  false,
   false
 > & {
   readonly notifies: [T] extends [never] ? false : true;

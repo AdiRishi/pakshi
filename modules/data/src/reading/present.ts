@@ -10,7 +10,7 @@ import type { Row } from "../contract/index.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { readLinks } from "./links.ts";
 import { pathOf, Seo, seoOf, type PublishedIn } from "./pages.ts";
-import { parseAddresses, slugsInPath, storedIn, type SavedRow } from "./rows.ts";
+import { moderationOf, parseAddresses, slugsInPath, storedIn, type SavedRow } from "./rows.ts";
 import type { Selected } from "./select.ts";
 
 export interface Shown {
@@ -75,7 +75,8 @@ export const present = Effect.fnUntraced(function* (
   // The site gets one amount of a price, never all of them as staff edit them.
   const currency = yield* currencyOf(shown.currency);
   const all = fieldsOf(definition);
-  const isPrivate = !isContent(definition);
+  // Everybody sees the pictures of what staff have approved, as those of content.
+  const isPrivate = !isContent(definition) && !collection.latest;
   const withSeo = needs("seo");
   const looked = Object.fromEntries(Object.entries(all).filter(([name]) => withSeo || needs(name)));
   const entries = rows.map((row) => ({
@@ -103,6 +104,10 @@ export const present = Effect.fnUntraced(function* (
     entries.map(({ stored }) => Object.fromEntries(keys.map((key) => [key, stored[key] ?? null]))),
   );
 
+  const howItStands = (row: SavedRow) => {
+    const { state, isOnline, note } = moderationOf(row);
+    return { moderation: { state, isOnline, note } };
+  };
   return entries.map(({ row, stored, seo }): Row => {
     const fileOf = isTheirs(row) ? theirs : given;
     const language = textOf(row.language);
@@ -140,6 +145,7 @@ export const present = Effect.fnUntraced(function* (
         updatedAt: wireDate(new Date(Number(row.updated_at))),
         ...(definition.owned ? { accountId: row.account_id ?? null } : undefined),
         ...(definition.made === "records" ? { paymentId: row.payment_id ?? null } : undefined),
+        ...(collection.approved && howItStands(row)),
         ...values,
       };
 

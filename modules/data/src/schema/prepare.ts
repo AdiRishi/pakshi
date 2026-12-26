@@ -15,6 +15,7 @@ import {
   maxColumns,
   storedValue,
   tableColumns,
+  tablesOf,
   type Collection,
   type StoredField,
   newToken,
@@ -54,7 +55,7 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
     next,
     (table, key) => known.get(`${table} ${key}`) ?? added.get(`${table} ${key}`) ?? "nowhere",
   );
-  const keys = [...wanted.values()].flatMap(({ table, fields }) =>
+  const keys = tablesOf(wanted.values()).flatMap(({ table, fields }) =>
     [...fields.values()].map(({ key, place }) => [table, key, place]),
   );
   const isKnown = ({ table }: Collection, { key }: StoredField) => known.has(`${table} ${key}`);
@@ -65,7 +66,7 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
     )})`;
   yield* sql`UPDATE pakshi_columns SET wanted_at = ${now} WHERE (table_name, key) IN
     (SELECT value ->> 0, value ->> 1 FROM json_each(${JSON.stringify(keys)}))`;
-  for (const collection of wanted.values()) {
+  for (const collection of tablesOf(wanted.values())) {
     const { table, fields } = collection;
     const fresh = [...fields.values()].filter((field) => !isKnown(collection, field));
     const columns = fresh.flatMap(({ key, field, place }) =>
@@ -74,7 +75,10 @@ const fit = Effect.fnUntraced(function* (next: SiteDefinition) {
     const make = tables.has(table)
       ? columns.map((column) => `ALTER TABLE ${identifier(table)} ADD COLUMN ${column}`)
       : [createTable(collection, columns)];
-    const links = fresh.filter(({ field }) => field.kind === "privateLink");
+    // An approved copy has the link of its record.
+    const links = fresh.filter(
+      ({ field }) => field.kind === "privateLink" && !table.startsWith("approved_"),
+    );
     for (const text of [
       ...make,
       ...links.flatMap((field) => fillLinks(collection, field)),

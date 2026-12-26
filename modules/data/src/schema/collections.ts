@@ -11,7 +11,13 @@ import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
-import { fieldsOf, openCollection, type Collection, type ShownCollection } from "./layout.ts";
+import {
+  collectionOf,
+  fieldsOf,
+  openCollection,
+  type Collection,
+  type ShownCollection,
+} from "./layout.ts";
 
 export type SiteCollections = ReadonlyMap<string, Collection>;
 export type ShownCollections = ReadonlyMap<string, ShownCollection>;
@@ -23,6 +29,21 @@ const readKept = rowsOf(
     place: Schema.Literals(["column", "more"]),
   }),
 );
+
+/** The tables with approved records of the collections that this release asks no approval for, by name. */
+export type LeftApproved = ReadonlyMap<string, string>;
+const readTables = rowsOf(Schema.Struct({ name: Schema.String }));
+/**
+ * An approved table stays for as long as a stored release needs it. The live release doesn't know it
+ * then, and still has to take out of it what is deleted.
+ */
+export const leftApproved = Effect.fnUntraced(function* (collections: SiteCollections) {
+  const { sql } = yield* Database;
+  const tables = yield* readTables(sql`SELECT name FROM sqlite_schema
+    WHERE type = 'table' AND name GLOB 'approved_*'`);
+  const left = tables.map(({ name: table }) => [collectionOf(table).name, table] as const);
+  return new Map(left.filter(([name]) => !collections.get(name)?.approved)) satisfies LeftApproved;
+});
 
 /** Where the values are whose fields have a column type. The rest are always in `more`. */
 export const readPlaces = Effect.gen(function* () {
@@ -42,7 +63,7 @@ export const openCollections = (
     ]),
   );
 
-const isForStaff = (one: FieldDefinition | CollectionDefinition) =>
+export const isForStaff = (one: FieldDefinition | CollectionDefinition) =>
   !("staff" in one && one.staff === "hidden");
 
 /** Staff read what a visitor sent, and change nothing in it. */
