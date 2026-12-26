@@ -1,4 +1,5 @@
 import type { SiteDefinition } from "../site/site.ts";
+import { findTwice } from "./find.ts";
 
 const works = (use: () => void) => {
   try {
@@ -22,7 +23,7 @@ export function checkLanguages({ languages }: Pick<SiteDefinition, "languages">)
   const problems = languages
     .filter((language) => !isLanguage(language))
     .map((language) => `"${language}" isn't a language. Use a code such as "en-GB" or "fr".`);
-  const twice = languages.find((language, index) => languages.indexOf(language) !== index);
+  const twice = findTwice(languages);
   return twice === undefined
     ? problems
     : [...problems, `languages has "${twice}" twice. Remove one of them.`];
