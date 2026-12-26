@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 
 import type { SiteDefinition } from "@repo/definition";
 import { fromPakshi, noAddedModules } from "@repo/definition/hosting";
-import { build, type Plugin, runnerImport } from "vite";
+import { type Alias, build, type Plugin, runnerImport } from "vite";
 
 type Added = NonNullable<SiteDefinition["modules"]>;
 type One = Added[string];
@@ -139,8 +139,14 @@ export default await answer.json();
  * when it starts.
  */
 export async function modulesOfSite(root: string) {
+  return buildAddedModules(root, (await definitionOf(root)).modules);
+}
+
+/** What `src/site.ts` says, without its handlers and texts. */
+export async function definitionOf(root: string, alias: readonly Alias[] = []) {
   const { module } = await runnerImport<{ readonly default: SiteDefinition }>(describe, {
     root,
+    resolve: { alias: [...alias] },
     configFile: false,
     logLevel: "error",
     plugins: [
@@ -151,5 +157,5 @@ export async function modulesOfSite(root: string) {
       },
     ],
   });
-  return buildAddedModules(root, module.default.modules);
+  return module.default;
 }

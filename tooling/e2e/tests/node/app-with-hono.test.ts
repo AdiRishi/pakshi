@@ -1,0 +1,122 @@
+import { spawn } from "node:child_process";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+import { expect, it, onTestFinished } from "vitest";
+
+import { copySite, siteEnv, startDev } from "./dev-server";
+
+/** As Cloudflare's template for React is set up, whose Worker only sees what isn't a page. */
+const wranglerFile = {
+  name: "orchard",
+  main: "src/worker.ts",
+  compatibility_date: "2026-12-01",
+  compatibility_flags: ["nodejs_compat"],
+  assets: { not_found_handling: "single-page-application" },
+  services: [{ binding: "PAKSHI", service: "orchard-runtime", props: { door: "site" } }],
+};
+const files = {
+  "package.json": JSON.stringify({ name: "orchard", type: "module" }),
+  "pakshi.json": JSON.stringify({ name: "orchard" }),
+  "wrangler.json": JSON.stringify(wranglerFile),
+  "index.html": "<h1>The app in the browser</h1>",
+  "vite.config.ts": `
+import { cloudflare } from "cloudflare-vite-plugin-1";
+import { pakshi } from "pakshi/vite";
+import { defineConfig } from "vite";
+
+export default defineConfig({ plugins: [cloudflare(), pakshi()] });
+`,
+  "src/worker.ts": `
+import { Hono } from "hono";
+
+import { greet } from "./handlers/greet";
+import { withPakshi } from "./pakshi.gen";
+
+const app = new Hono();
+app.post("/api/echo", (c) => c.text("echo"));
+app.post("/admin/delete", (c) => c.text("deleted"));
+app.get("/api/greeting", greet);
+
+export default withPakshi({ fetch: app.fetch });
+`,
+  // Two files of the app's own in a folder whose name Pakshi uses too, and one of Pakshi's.
+  "src/handlers/greet.ts": `
+import type { Context } from "hono";
+
+export const greet = (c: Context) => c.text("Hello from Hono");
+`,
+  "src/handlers/seed.ts": 'throw new Error("Usage: seed.ts <file>");',
+  "src/handlers/picked.ts": `
+import { site } from "../site";
+
+site.action("home", "pick", { label: "Pick", needs: "home.edit", run: () => "Picked" });
+`,
+  "src/texts/en.json": '{ "nav.home": "Home" }',
+  "src/site.ts": `
+import { defineSite, field, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Orchard",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: { home: single({ path: "/", fields: { heading: field.text() } }) },
+});
+`,
+};
+
+async function makeApp() {
+  const app = await copySite("tooling/e2e/app/src/routes", "tooling/e2e");
+  for (const [path, code] of Object.entries(files)) {
+    await mkdir(join(app, path, ".."), { recursive: true });
+    await writeFile(join(app, path), code);
+  }
+  return app;
+}
+
+/** What `vite dev` or this code prints until it ends by itself. */
+async function startInVain(app: string, env: NodeJS.ProcessEnv, code?: string) {
+  const program = code === undefined ? ["node_modules/vite/bin/vite.js", "dev"] : ["-e", code];
+  const vite = spawn(process.execPath, program, { cwd: app, env });
+  onTestFinished(() => void vite.kill());
+  let printed = "";
+  for (const output of [vite.stdout, vite.stderr]) output.on("data", (text) => (printed += text));
+  const { promise, resolve } = Promise.withResolvers<void>();
+  vite.once("exit", () => resolve());
+  await promise;
+  return printed;
+}
+
+it("leaves the paths and files of a Hono app alone, and says what it can't work with", async () => {
+  const app = await makeApp();
+  const { address, printed } = await startDev(app);
+  const ask = async (path: string, method = "POST") =>
+    (await fetch(address + path, { method, body: method === "POST" ? "a=1" : null })).text();
+  expect(await ask("/api/echo?pakshi-action=/admin/delete")).toBe("echo");
+  expect(await ask("/api/greeting", "GET")).toBe("Hello from Hono");
+  const generated = await readFile(join(app, "src/pakshi.gen.ts"), "utf8");
+  expect(generated.match(/import .*"\.\/.*/gu)).toEqual([
+    'import "./handlers/picked";',
+    'import { site } from "./site";',
+  ]);
+  expect(printed()).toContain('"run_worker_first": ["/pakshi/*", "/api/*"]');
+
+  // A worktree of the same app, which would work with the records of this one.
+  expect(await startInVain(await makeApp(), siteEnv)).toContain("Another copy of this app runs");
+  const staging = { ...siteEnv, NODE_ENV: "staging" };
+  expect(await startInVain(await makeApp(), staging)).toContain('NODE_ENV is "staging" here');
+}, 90_000);
+
+it("starts nothing for a server that never listens, as a framework opens one while it builds", async () => {
+  const code = `
+import("vite").then(async ({ createServer }) => {
+  const server = await createServer();
+  await server.close();
+  console.log("closed");
+});
+`;
+  const production = { ...siteEnv, NODE_ENV: "production" };
+  const printed = await startInVain(await makeApp(), production, code);
+  expect(printed).toContain("closed");
+  expect(printed).not.toContain("Studio");
+}, 30_000);

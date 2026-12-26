@@ -1,7 +1,7 @@
 import { closedPath, onlyPreviewPath } from "@repo/definition/wire";
 import { type AnyRedirect, redirect } from "@tanstack/react-router";
 
-import type { Context } from "./context.ts";
+import { type Context, originOf } from "./context.ts";
 
 const pakshis = new WeakSet<AnyRedirect>();
 /** Whether Pakshi leads the visitor there, and not the code of the site. */
@@ -14,10 +14,10 @@ function lead(href: string) {
 }
 
 /** Goes to the sign-in page, which brings the visitor back to the page that they are on. */
-export function signInRedirect({ origin, page }: Context, signInPath: string) {
+export function signInRedirect(context: Context, signInPath: string) {
   // A full address, because the router would look for Pakshi's own page among the site's routes.
-  const href = new URL(signInPath, origin);
-  href.searchParams.set("returnTo", page);
+  const href = new URL(signInPath, originOf(context));
+  href.searchParams.set("returnTo", context.page);
   return lead(href.href);
 }
 
@@ -26,11 +26,13 @@ export const rememberInAddress = (signInPath: string, returnTo: string) =>
   redirect({ href: `${signInPath}?${new URLSearchParams({ returnTo })}`, replace: true });
 
 /** Goes on from the sign-in page, for somebody who is signed in already. */
-export const signedInRedirect = ({ origin }: Context, returnTo: string) =>
-  lead(new URL(returnTo, origin).href);
+export const signedInRedirect = (context: Context, returnTo: string) =>
+  lead(new URL(returnTo, originOf(context)).href);
 
 /** Goes to the page that says why nothing happened, whatever the site's code would make of an error. */
-export const previewRedirect = ({ origin }: Context) => lead(new URL(onlyPreviewPath, origin).href);
+export const previewRedirect = (context: Context) =>
+  lead(new URL(onlyPreviewPath, originOf(context)).href);
 
 /** Goes to the page that says that the site's records are being restored. */
-export const closedRedirect = ({ origin }: Context) => lead(new URL(closedPath, origin).href);
+export const closedRedirect = (context: Context) =>
+  lead(new URL(closedPath, originOf(context)).href);

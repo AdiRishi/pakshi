@@ -1,6 +1,6 @@
 import { refuseToRun } from "@repo/module/site";
 
-import { currentContext, requireVisitor } from "./calling/context.ts";
+import { currentContext, originOf, requireVisitor } from "./calling/context.ts";
 import { runBatch } from "./data/batch.ts";
 import { collectionClient } from "./data/client.ts";
 import { modulesClient } from "./definition/added-module.ts";
@@ -57,7 +57,7 @@ export function clientOf(
     now,
     today: (shift?: { readonly days: number }) => today(timeZone, shift),
     at: (day: string, time: string) => at(timeZone, day, time),
-    url: (path: string) => currentContext().origin + path,
+    url: (path: string) => originOf(currentContext()) + path,
     async rateLimit(
       name: string,
       { times, per, for: other }: { times: number; per: "minute" | "hour" | "day"; for?: string },
