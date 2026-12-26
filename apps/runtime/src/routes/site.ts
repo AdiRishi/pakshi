@@ -6,7 +6,6 @@ import {
   activityAt,
   answerRefusal,
   dispatcherOf,
-  isForSite,
   isReading,
   messageReader,
   staffNeedsOf,
@@ -49,12 +48,12 @@ export const SiteMessage = Schema.Struct({
 const readMessage = messageReader(SiteMessage);
 
 const groups = modules.flatMap(({ calls }) => calls ?? []);
-const operations = modules
-  .flatMap((one) => one.operations ?? [])
-  .filter(({ about }) => isForSite(about.who));
+const operations = modules.flatMap((one) => one.operations ?? []);
 const { answer } = dispatcherOf(groups, operations);
 const { around } = activityAt("site", modules);
-const known = new Map(operations.map(({ name, about }) => [name, about] as const));
+const known = new Map(
+  operations.flatMap(({ name, about }) => (about.who.modules ? [] : [[name, about] as const])),
+);
 const calls = new Map(groups.flatMap(({ requests }) => [...requests]));
 const reads = new Set([
   ...[...calls].flatMap(([name, call]) => (isReading(call) ? [name] : [])),

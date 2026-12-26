@@ -8,8 +8,8 @@ import type { Many } from "../lists/selection.ts";
  * Who may ask for an operation. Without any of these, only the business may: that is `site.system`, a
  * job and an event. A `visitor` asks for their own things, and the handler has to see to that. Staff
  * ask in Studio, and need this one thing. `public` is for whoever asks, also before anybody has
- * signed in. The site's own code finds one for staff only with `business`, because a site that was
- * built with an earlier version goes on asking for all that it finds.
+ * signed in. One for staff also says `business` if the package of the site asks for it, because a site
+ * that was built with an earlier version goes on asking.
  */
 export interface AtTheDoors {
   readonly visitor?: true;
@@ -28,7 +28,7 @@ export interface OnlyModules {
 }
 type Who = AtTheDoors | OnlyModules;
 
-/** Whether the site's own code can ask for it, for a visitor or for the business. */
+/** Whether the package of the site can ask for it, for a visitor or for the business. */
 export const isForSite = ({ modules, visitor, business, staff, public: anybody }: Who) =>
   modules === undefined && (visitor ?? business ?? (staff ?? anybody) === undefined);
 
@@ -191,7 +191,7 @@ type Allowing<One, Asks> =
 export type OperationsOf<One> = Allowing<One, AtTheDoors>;
 /** Those that Studio can ask for. */
 export type StaffOperationsOf<One> = Allowing<One, { readonly staff: StaffNeeds }>;
-/** Those that the site's own code can ask for, as `isForSite` says. */
+/** Those that the package of the site can ask for, as `isForSite` says. */
 export type SiteOperationsOf<One> = Allowing<
   One,
   | { readonly visitor: true }
