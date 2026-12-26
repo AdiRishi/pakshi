@@ -206,14 +206,14 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 
 All projects share the limits of one Cloudflare account, so each of them has limits. The edge counts workflows and emails in one place, with the numbers in `cloud/edge/src/limits.ts`. A project's own object counts its jobs and its recordings, because all of its code is Pakshi's.
 
-| What                | Limit                        | Above it                                          |
-| ------------------- | ---------------------------- | ------------------------------------------------- |
-| Jobs                | 300 a minute, and 10 at once | They wait in the project's database               |
-| Time for one job    | 10 minutes                   | It comes again, and staff see it when it ends     |
-| Starts of workflows | 300 a minute                 | `start` throws                                    |
-| Open workflow runs  | 2,000                        | `start` throws                                    |
-| Emails              | `EMAILS_A_DAY`               | They come again, and staff read why               |
-| Recordings heard    | 10 hours a day               | The rest goes on the next day, and staff read why |
+| What                | Limit                        | Above it                                                                                               |
+| ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Jobs                | 300 a minute, and 10 at once | They wait in the project's database. Codes for signing in don't count, and have 10 places of their own |
+| Time for one job    | 10 minutes                   | It comes again, and staff see it when it ends                                                          |
+| Starts of workflows | 300 a minute                 | `start` throws                                                                                         |
+| Open workflow runs  | 2,000                        | `start` throws                                                                                         |
+| Emails              | `EMAILS_A_DAY`               | They come again, and staff read why                                                                    |
+| Recordings heard    | 10 hours a day               | The rest goes on the next day, and staff read why                                                      |
 
 The Runtime counts a recording before it asks, so a failure counts too, and so does a recording that is deleted afterwards. A file that can't be cut into pieces counts by its size, as if it had 16,000 bits for each second. The numbers for jobs and recordings are in `cloud/projects/src/deploy/runtime-script.ts`. An hour costs the platform about $0.03. The account takes 720 requests a minute for speech. Ten hours are about 420 requests, and up to 1,200 in a language such as Hindi.
 
@@ -284,7 +284,7 @@ Requests to R2's S3 API, to Artifacts and to a project's Runtime don't count. So
 
 Cloudflare's limits for a paid account in December 2026 are 1,000,000 buckets and 50,000 Vectorize indexes. A project has a bucket and at most one index, and all its Workers are in dispatch namespaces, which have no limit. Each project's database is in an object of its own, and one can have 10 GB. An account can have 500 classes of objects, but the classes of scripts in a dispatch namespace don't count: on 26 December 2026, a trial with 520 projects had no trouble. The indexes above 50,000 cost $0.10 a month each. So every project has an index of its own, and no Worker is bound to another project's passages.
 
-A project that nobody visits costs little beside its storage. Its object sleeps until its next job, and Pakshi's own schedules wake it about twice an hour, or every five minutes if the site gives people access to something. A project that is offline does nothing by itself: `converge` tells its object to rest, and the next release that goes live wakes it.
+A project that nobody visits costs little beside its storage. Its object sleeps until its next job, and Pakshi's own schedules wake it once a night, all of them in one minute. A project that is offline does nothing by itself: `converge` tells its object to rest, and the next release that goes live wakes it.
 
 ## Run an installation
 

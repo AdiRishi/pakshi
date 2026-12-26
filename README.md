@@ -28,7 +28,7 @@ The **site's object** is one Durable Object, `SiteObject`. The site's database i
 
 An object is one program in one place, and it does one thing at a time. So long work is cut into pieces, a transaction can't wait for anything, and the object is made near most of the site's visitors. `apps/runtime/src/shell.ts` holds one or two versions of the Runtime, and a row in the database says which one visitors get.
 
-The object also does the site's jobs: emails, handlers, schedules and publishing. They are rows in the table `pakshi_jobs`. Cloudflare wakes the object with an alarm when the next one is due, so nothing runs for a site that has nothing to do. `apps/runtime/src/background.ts` starts them, ten at a time. A job can run twice, because the object can end in the middle of one.
+The object also does the site's jobs: emails, handlers, schedules and publishing. They are rows in the table `pakshi_jobs`. Cloudflare wakes the object with an alarm when the next one is due, so nothing runs for a site that has nothing to do. `apps/runtime/src/background.ts` starts them, ten at a time, and codes for signing in have places of their own. A job that runs is believed for a minute at a time. If its object ends, it comes due again by itself, so a job can run twice.
 
 ## Where things are
 
