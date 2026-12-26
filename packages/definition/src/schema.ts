@@ -214,7 +214,12 @@ const EmailRow = Schema.Tuple([Schema.String, Schema.String]);
 const EmailLink = Schema.Struct({ label: Schema.String, url: Schema.String });
 export const EmailPartSchema: Schema.Codec<EmailPart> = Schema.Union([
   Schema.Struct({ heading: Schema.String }),
-  Schema.Struct({ text: Schema.String }),
+  Schema.Struct({
+    text: Schema.Union([
+      Schema.String,
+      Schema.Array(Schema.Union([Schema.String, Schema.Struct({ address: Schema.String })])),
+    ]),
+  }),
   Schema.Struct({ small: Schema.String }),
   Schema.Struct({ button: EmailLink }),
   Schema.Struct({ link: EmailLink }),

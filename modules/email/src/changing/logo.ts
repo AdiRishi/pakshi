@@ -8,8 +8,6 @@ import { forStaff } from "../texts/staff/index.ts";
 const shownEverywhere = new Set(["image/png", "image/jpeg", "image/gif"]);
 const megabyte = 1_000_000;
 
-const owner = { collection: "pakshi/email", id: "logo" };
-
 /** The picture above each email to visitors, with a whole address, or `null`. */
 export const readLogo = Effect.gen(function* () {
   const { sql } = yield* Database;
@@ -32,12 +30,14 @@ export const setLogo = Effect.fn("email.setLogo")(function* ({
   const files = yield* Files;
   if (file !== null) {
     const picture = (yield* Effect.orDie(files.describe([file], { private: false }))).get(file);
-    if (!picture || !shownEverywhere.has(picture.type) || picture.bytes > megabyte)
+    // Only a picture that Pakshi has read has a size. The type of any other file is what somebody says.
+    if (!picture?.width || !shownEverywhere.has(picture.type) || picture.bytes > megabyte)
       return yield* staffRefusal("invalid", forStaff.said("logo.wrong"), { fields: ["file"] });
   }
   yield* batch([
     sql`DELETE FROM email_logo`,
     ...(file === null ? [] : [sql`INSERT INTO email_logo (one, file) VALUES (1, ${file})`]),
-    ...files.use(owner, file === null ? [] : [file]),
+    // Emails that were sent point at every logo that there was, so none is ever let go.
+    ...(file === null ? [] : files.use({ collection: "pakshi/email", id: file }, [file])),
   ]).pipe(Effect.orDie);
 });

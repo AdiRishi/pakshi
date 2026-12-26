@@ -19,7 +19,10 @@ export const en = {
   notInvited:
     "{email} has no account here. Only people who were invited can sign in, with the address that the invitation was for.",
   codeTitle: "Enter your code",
-  codeLead: "We sent an email to {email}. The code in it works for {minutes} minutes.",
+  codeLead: {
+    one: "We sent an email to {email}. The code in it works for {count} minute.",
+    other: "We sent an email to {email}. The code in it works for {count} minutes.",
+  },
   code: "Code",
   codeHelp: "8 digits. If you can't find the email, look in your spam folder.",
   codeWrong: "This isn't the code from the last email we sent.",
@@ -58,7 +61,10 @@ export const en = {
   goOn: "Go on",
   "mail.code": "{code} is your code for {site}",
   "mail.codeHeading": "Your code",
-  "mail.codeText": "Type it in the browser where you asked for it. It works for {minutes} minutes.",
+  "mail.codeText": {
+    one: "Type it in the browser where you asked for it. It works for {count} minute.",
+    other: "Type it in the browser where you asked for it. It works for {count} minutes.",
+  },
   "mail.codeCare":
     "Never give it to anybody. Nobody from {site} will ask you for it.\n\nIf you didn't ask for a code, you can ignore this email.",
   "mail.strangerHeading": "There is no account for this address",

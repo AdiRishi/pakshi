@@ -150,6 +150,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
       const input = { to, subject, text, ...nothing, ...more };
       return ask("email.send", input, from);
     },
+    during,
     /** What another module does when a parcel leaves. */
     tell: ({ to, number }: { readonly to: string; readonly number: string }) =>
       during(

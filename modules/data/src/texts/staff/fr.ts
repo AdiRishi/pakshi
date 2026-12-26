@@ -80,6 +80,7 @@ export const fr = translation<typeof en>()({
   "notify.values.title": "Formulaire et nom",
   "notify.values.form": "Formulaire",
   "notify.inStudio": "dans Studio",
+  "notify.long": "Une partie est trop longue pour un e-mail. Lisez tout dans Studio.",
   "notify.more": "Certaines réponses se trouvent seulement dans Studio.",
   noAmounts: "Votre rôle ne montre pas les montants, donc une liste ne peut pas s'en servir.",
 });

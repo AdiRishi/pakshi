@@ -1,10 +1,12 @@
 import type { EmailPart, EmailRow } from "@repo/definition/wire";
 
+import { plain } from "./addresses.ts";
+
 const row = ([label, value]: EmailRow) => `${label}: ${value}`;
 
 function textOf(part: EmailPart) {
   if ("heading" in part) return part.heading;
-  if ("text" in part) return part.text;
+  if ("text" in part) return plain(part.text);
   if ("small" in part) return part.small;
   if ("button" in part) return `${part.button.label}\n${part.button.url}`;
   if ("link" in part) return `${part.link.label}\n${part.link.url}`;

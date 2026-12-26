@@ -2,6 +2,7 @@ import { glob, readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import type { SiteLook } from "@repo/definition";
+import { isFontNames } from "@repo/definition/check";
 import { transform } from "lightningcss";
 import { type AtRule, type Container, type Document, parse, type Rule } from "postcss";
 
@@ -41,16 +42,33 @@ function variablesIn(css: string): Variables {
   return found;
 }
 
-/** Puts in what a value refers to. `undefined` if that isn't in the stylesheet. */
+/** Where the bracket ends that is open at `from`. */
+function endOfBracket(text: string, from: number) {
+  let open = 1;
+  for (let at = from; at < text.length; at += 1) {
+    if (text[at] === "(") open += 1;
+    if (text[at] === ")") open -= 1;
+    if (open === 0) return at;
+  }
+  return -1;
+}
+
+/**
+ * Puts in what a value refers to, or what it says for a name that isn't there. `undefined` if the
+ * stylesheet has neither.
+ */
 function resolve(value: string, variables: Variables, depth = 0): string | undefined {
-  let isWhole = depth < 10;
-  const text = value.replaceAll(/var\(\s*(--[\w-]+)\s*\)/gu, (_, name: string) => {
-    const next = variables.get(name);
-    const inside = next && isWhole ? resolve(next, variables, depth + 1) : undefined;
-    isWhole &&= inside !== undefined;
-    return inside ?? "";
-  });
-  return isWhole && !text.includes("var(") ? text : undefined;
+  const start = value.indexOf("var(");
+  if (start === -1) return value;
+  const end = endOfBracket(value, start + 4);
+  // Two names can refer to each other.
+  if (end === -1 || depth > 20) return undefined;
+  const [name = "", ...rest] = value.slice(start + 4, end).split(",");
+  const found = variables.get(name.trim()) ?? (rest.length ? rest.join(",").trim() : undefined);
+  const inside = found && resolve(found, variables, depth + 1);
+  return (
+    inside && resolve(value.slice(0, start) + inside + value.slice(end + 1), variables, depth + 1)
+  );
 }
 
 /** A colour as in "#1d4ed8". One that lets another shine through isn't a colour by itself. */
@@ -98,39 +116,56 @@ function pixels(length: string | undefined) {
   return number && `${Math.round(Number(number) * (unit?.endsWith("em") ? 16 : 1))}px`;
 }
 
+interface Read {
+  readonly look: SiteLook;
+  /** What couldn't be read, for whoever wrote the stylesheet. */
+  readonly problems: readonly string[];
+}
+
 /** What a stylesheet says about colours, letters and corners, in the names of shadcn/ui. */
-export function lookIn(css: string): SiteLook {
+export function lookIn(css: string): Read {
   const variables = variablesIn(css);
+  const problems: string[] = [];
   const read = (...names: readonly string[]) => {
     for (const name of names) {
       const value = variables.get(name);
       const text = value && resolve(value, variables);
-      if (text) return text;
+      if (text) return { name, text };
     }
+    return undefined;
+  };
+  const fontAt = (...names: readonly string[]) => {
+    const found = read(...names);
+    if (!found || isFontNames(found.text)) return found?.text;
+    problems.push(
+      `Emails leave out ${found.name}, because "${found.text}" isn't a list of names such as "Georgia, serif".`,
+    );
     return undefined;
   };
   const look = [
     ...colours.map((name) => {
-      const value = read(`--${name}`, `--color-${name}`);
+      const value = read(`--${name}`, `--color-${name}`)?.text;
       // Older ones of shadcn/ui have only the numbers of `hsl`.
       return [camel(name), value && (hexOf(value) ?? hexOf(`hsl(${value})`))] as const;
     }),
-    ["radius", pixels(read("--radius"))] as const,
-    ["font", read("--font-sans", "--font-body")] as const,
-    ["headingFont", read("--font-heading", "--font-display")] as const,
+    ["radius", pixels(read("--radius")?.text)] as const,
+    ["font", fontAt("--font-sans", "--font-body")] as const,
+    ["headingFont", fontAt("--font-heading", "--font-display")] as const,
   ];
-  return Object.fromEntries(look.filter(([, value]) => value));
+  return { look: Object.fromEntries(look.filter(([, value]) => value)), problems };
 }
 
 /** The look of a site from the stylesheets in its `src`, and which files those are. */
-export async function readLook(root: string) {
+export async function readLook(
+  root: string,
+): Promise<Read & { readonly paths: readonly string[] }> {
   const files = await Array.fromAsync(glob("src/**/*.css", { cwd: root }));
   const paths = files.toSorted().map((file) => join(root, file));
   const sheets = await Promise.all(paths.map((path) => readFile(path, "utf8")));
   try {
-    return { look: lookIn(sheets.join("\n")), paths };
+    return { ...lookIn(sheets.join("\n")), paths };
   } catch {
     // Vite says what is wrong with the stylesheet, and where.
-    return { look: {}, paths };
+    return { look: {}, problems: [], paths };
   }
 }

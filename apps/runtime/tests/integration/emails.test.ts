@@ -31,7 +31,7 @@ it("says everything in both versions of each email, in every language", async ()
   const openings = new Set<string>();
   for (const { id } of emails)
     for (const language of languages) {
-      const { subject, html, text, values, pakshis } = await call("email.show", { id, language });
+      const { subject, html, text, values } = await call("email.show", { id, language });
       const amount = values.find((value) => value.name === "amount")?.example ?? name;
       const direction = language === "ar" ? "rtl" : "ltr";
       const isRight = {
@@ -46,7 +46,8 @@ it("says everything in both versions of each email, in every language", async ()
       };
       for (const [rule, holds] of Object.entries(isRight))
         if (!holds) mistakes.push(`${id} in ${language}: ${rule}`);
-      openings.add(pakshis.opening ?? "");
+      // The heading stands above it.
+      openings.add(text.split("\n\n")[1] ?? "");
     }
   expect(mistakes).toEqual([]);
   expect(openings.size).toBe(emails.length * languages.length);

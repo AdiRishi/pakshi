@@ -104,3 +104,21 @@ export function palettesFor(look: Look = {}) {
   // Whoever chose one background has one site for everybody, whatever their device prefers.
   return { light, dark: background === undefined ? paletteOn(night, look) : light };
 }
+
+/** Whether black text is easy to read on it, so that a page with it is a light one. */
+export const isLight = (background: string) => contrast(parse(background), [0, 0, 0]) >= 10;
+
+/** A colour if people can read a text in it on the other one. */
+export const ifReadable = (colour: string | undefined, background: string) =>
+  colour !== undefined && contrast(parse(colour), parse(background)) >= 4.5 ? colour : undefined;
+
+/**
+ * Whether people see a button of this colour on the other one. Far less than a text needs, because
+ * the yellow of a brand is seen on white, and a pale grey is not.
+ */
+export const isSeen = (colour: string, background: string) =>
+  contrast(parse(colour), parse(background)) >= 1.35;
+
+/** Black or white, whichever people can read on it. */
+export const inkOn = (background: string) =>
+  write(strongest(parse(background), [255, 255, 255], [0, 0, 0]));

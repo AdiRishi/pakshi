@@ -23,6 +23,7 @@ import { deliver, deliverJob, ShownEmail } from "./delivery/jobs.ts";
 import { Email } from "./email.ts";
 import { migrations } from "./tables.ts";
 import { forStaff } from "./texts/staff/index.ts";
+import { withAddresses } from "./writing/addresses.ts";
 
 const readEmail = Schema.decodeUnknownSync(ShownEmail);
 
@@ -52,7 +53,7 @@ const send = Effect.fnUntraced(function* ({
   const { extension } = yield* Call;
   yield* (yield* Email).send({
     ...asked,
-    parts: [{ text: text.replaceAll("\r\n", "\n").trim() }],
+    parts: [{ text: withAddresses(text.replaceAll("\r\n", "\n").trim()) }],
     language: null,
     replyTo: replyTo ?? undefined,
     unsubscribe: unsubscribe ?? undefined,

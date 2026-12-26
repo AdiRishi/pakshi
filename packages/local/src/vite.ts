@@ -122,7 +122,8 @@ export function pakshi(): PluginOption {
       if (id === `\0${entry}`) return entryCode(isBuild);
       if (id === `\0${loadedSite}`) return siteCode;
       if (id !== `\0${lookOfSite}`) return undefined;
-      const { look, paths } = await readLook(root);
+      const { look, problems, paths } = await readLook(root);
+      for (const problem of problems) this.warn(problem);
       for (const path of paths) this.addWatchFile(path);
       return `export default ${JSON.stringify(look)};`;
     },

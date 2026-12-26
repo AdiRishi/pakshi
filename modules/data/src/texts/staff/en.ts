@@ -73,6 +73,7 @@ export const en = {
   "notify.values.title": "Form and name",
   "notify.values.form": "Form",
   "notify.inStudio": "in Studio",
+  "notify.long": "Some of it is too long for an email. Read all of it in Studio.",
   "notify.more": "Some answers are only in Studio.",
   noAmounts: "Your role doesn't show amounts, so a list can't use them.",
 } as const;

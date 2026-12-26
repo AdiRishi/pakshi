@@ -1,6 +1,7 @@
 import { type Fields, labelOf, permissionOn } from "@repo/definition";
 import type { Reader } from "@repo/definition/texts";
-import { Email, isAddress } from "@repo/email";
+import type { EmailRow } from "@repo/definition/wire";
+import { cut, Email, isAddress } from "@repo/email";
 import { filesIn, keyOf, type Stored, textIn, textOf } from "@repo/fields";
 import { Files } from "@repo/files";
 import { call } from "@repo/module/contract";
@@ -107,11 +108,30 @@ const describe = Effect.fnUntraced(function* (
   return {
     form,
     title: title ? forStaff.said("notify.title", { form, name: title }) : form,
-    answers: lines.map(({ question, answer }) => [question, answer] as const),
+    ...shorten(lines),
     hasMore,
     page,
   } satisfies Notice;
 });
+
+/** One answer, and all of them, so that an email takes them in every script. */
+const [longest, longestAll] = [2_000, 20_000];
+
+/** What an email has of the answers. The beginning of a very long one is enough to know what it is. */
+function shorten(lines: readonly { readonly question: string; readonly answer: string }[]) {
+  let room = longestAll;
+  const answers: EmailRow[] = [];
+  for (const { question, answer } of lines) {
+    if (room <= 0) break;
+    const shown = cut(answer, Math.min(longest, room));
+    room -= question.length + shown.length;
+    answers.push([question, shown]);
+  }
+  const isWhole =
+    answers.length === lines.length &&
+    answers.every(([, shown], index) => shown === lines[index]?.answer);
+  return { answers, isShortened: !isWhole };
+}
 
 /** The visitor's address, so that an answer goes to them. */
 function replyAddress({ fields }: Collection, stored: Stored) {

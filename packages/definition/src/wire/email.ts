@@ -7,13 +7,19 @@ interface EmailLink {
 }
 
 /**
+ * A text of an email. What is an `address` becomes a link if it leads to the site. An address in any
+ * other piece never does, because a visitor can have written it, such as in place of their name.
+ */
+export type EmailText = string | readonly (string | { readonly address: string })[];
+
+/**
  * What an email shows, one part after the other. The designed version and the plain one are both made
  * of it. All of it is text, so nothing in it can be HTML.
  */
 export type EmailPart =
   | { readonly heading: string }
-  /** Paragraphs with an empty line between them. A web address in it becomes a link. */
-  | { readonly text: string }
+  /** Paragraphs with an empty line between them. */
+  | { readonly text: EmailText }
   /** The same in small letters, for what only some readers need. */
   | { readonly small: string }
   /** What the reader should press. An email has at most one. */

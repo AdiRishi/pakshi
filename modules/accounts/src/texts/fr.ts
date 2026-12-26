@@ -25,7 +25,10 @@ export const fr = translation<typeof en>()({
   notInvited:
     "{email} n'a pas de compte ici. La connexion est réservée aux personnes invitées, avec l'adresse de l'invitation.",
   codeTitle: "Entrez votre code",
-  codeLead: "Nous avons envoyé un e-mail à {email}. Son code est valable {minutes} minutes.",
+  codeLead: {
+    one: "Nous avons envoyé un e-mail à {email}. Son code est valable {count} minute.",
+    other: "Nous avons envoyé un e-mail à {email}. Son code est valable {count} minutes.",
+  },
   code: "Code",
   codeHelp:
     "8 chiffres. Si vous ne trouvez pas l'e-mail, regardez dans vos courriers indésirables.",
@@ -65,13 +68,16 @@ export const fr = translation<typeof en>()({
   goOn: "Continuer",
   "mail.code": "{code} est votre code pour {site}",
   "mail.codeHeading": "Votre code",
-  "mail.codeText":
-    "Saisissez-le dans le navigateur où vous l'avez demandé. Il est valable {minutes} minutes.",
+  "mail.codeText": {
+    one: "Saisissez-le dans le navigateur où vous l'avez demandé. Il est valable {count} minute.",
+    other:
+      "Saisissez-le dans le navigateur où vous l'avez demandé. Il est valable {count} minutes.",
+  },
   "mail.codeCare":
     "Ne le donnez à personne. Personne de {site} ne vous le demandera.\n\nSi vous n'avez pas demandé de code, vous pouvez ignorer cet e-mail.",
   "mail.strangerHeading": "Il n'y a pas de compte pour cette adresse",
   "mail.strangerText":
-    "Quelqu'un, peut-être vous, a essayé de se connecter à {site} avec elle. Seules les personnes invitées ont un compte. Si vous avez reçu une invitation, connectez-vous avec l'adresse à laquelle elle est arrivée.",
+    "Quelqu'un, peut-être vous, a essayé de se connecter à {site} avec cette adresse. Seules les personnes invitées ont un compte. Si vous avez reçu une invitation, connectez-vous avec l'adresse qui l'a reçue.",
   "mail.strangerCare": "Si ce n'était pas vous, vous pouvez ignorer cet e-mail.",
   "mail.invitedHeading": "Bienvenue chez {site}",
   "mail.invitedText": "{from} vous a créé un compte. Connectez-vous quand vous voulez.",

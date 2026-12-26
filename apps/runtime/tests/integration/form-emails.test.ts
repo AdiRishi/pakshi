@@ -76,6 +76,23 @@ it("emails the answers of a form to staff who may read them, each in their own l
   ]);
 });
 
+it("tells staff about a form, however much a visitor wrote", async () => {
+  await openSite(site);
+  await openAsOwner();
+  const body = new FormData();
+  body.set("name", `https://evil.example/ ${"नमस्ते ".repeat(1200)}`);
+  body.set("visit", "2031-02-14");
+  body.set("pakshi.waited", "60000");
+  await onSite("/pakshi/forms/enquiries", { method: "POST", body });
+  await settle();
+  const told = (await readEmails()).find(({ subject }) => subject.startsWith("Enquiries: https"));
+  expect(told).toMatchObject({
+    to: "olga@site.example",
+    text: expect.stringContaining("Read all of it in Studio."),
+  });
+  expect(told?.subject.length).toBeLessThanOrEqual(200);
+});
+
 it("keeps what is private out of the email, also out of its subject and its reply address", async () => {
   await openSite(site);
   await openAsOwner();

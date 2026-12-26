@@ -19,12 +19,12 @@ export const codeEmail = defineEmail({
   labels: {
     code: forStaff.said("value.code"),
     site: siteLabel,
-    minutes: forStaff.said("value.minutes"),
+    count: forStaff.said("value.minutes"),
   },
   write: ({ site, code }: { readonly site: string; readonly code: string }, reader) => {
     const shown = showCode(code);
     return {
-      values: { site, code: shown, minutes: codeMinutes },
+      values: { site, code: shown, count: codeMinutes },
       parts: [{ code: shown }, { small: forVisitors.in(reader)("mail.codeCare", { site }) }],
     };
   },

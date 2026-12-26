@@ -71,6 +71,8 @@ export const email = contract("email", {
         text: Schema.String,
         /** What staff say now. */
         texts: Texts,
+        /** Where they said something with a value that this email has no more. Pakshi speaks there. */
+        outdated: Schema.Array(Place),
         /** What Pakshi says there. It has no note. */
         pakshis: Texts,
         values: Schema.Array(

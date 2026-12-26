@@ -1,4 +1,4 @@
-import { findText, isPlural, placesIn, type Reader, readerOf, write } from "@repo/definition/texts";
+import { findText, isPlural, type Reader, readerOf, write } from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
 import {
   Call,
@@ -16,7 +16,7 @@ import { Email } from "../email.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { type OwnTexts, writeEmail } from "../writing/write.ts";
 import { drawEmail } from "./draw.ts";
-import { readChanged, saveOwnTexts } from "./texts.ts";
+import { readChanged, saveOwnTexts, strayBraces } from "./texts.ts";
 
 const longest = { subject: 200, heading: 200, opening: 2000, note: 2000, button: 60 } as const;
 const anHour = { most: 20, minutes: 60 };
@@ -60,15 +60,16 @@ export const changing = <Services>(emails: () => readonly ShownEmail<Services>[]
         id,
         title: write(title, reader),
         places: canChange,
-        changed: (changed.get(id) ?? []).map(({ language }) => language),
+        changed: changed(id),
       }));
     }),
     show: Effect.fn("email.show")(function* (input: InputOf<typeof email, "show">) {
-      const { one, reader, texts, content, composed } = yield* draw(input);
+      const { one, reader, texts, outdated, content, composed } = yield* draw(input);
       const staff = yield* staffReader;
       return {
         ...composed,
         texts,
+        outdated,
         pakshis: pakshisTexts(one, reader),
         values: Object.entries(one.labels).map(([name, label]) => ({
           name,
@@ -114,11 +115,11 @@ const check = Effect.fnUntraced(function* <Services>(
     const isLong = place === "opening" || place === "note";
     const text = (isLong ? texts[place] : texts[place]?.replaceAll(/\s+/gu, " "))?.trim();
     if (!text || text === pakshis[place]) return [];
-    const unknown = [...placesIn(text)].filter((name) => !Object.hasOwn(labels, name));
+    const stray = strayBraces(text, labels);
     const wrong = !canChange.includes(place)
       ? forStaff.said("change.fixed")
-      : unknown.length
-        ? forStaff.said("change.unknown", { name: `{${unknown[0]}}` })
+      : stray !== undefined
+        ? forStaff.said("change.unknown", { name: stray })
         : text.length > longest[place]
           ? forStaff.said("change.tooLong", { most: longest[place] })
           : null;

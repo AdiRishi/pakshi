@@ -18,6 +18,8 @@ export interface Notice {
   /** The form and who filled it in, if it asks for a name. */
   readonly title: Said;
   readonly answers: readonly EmailRow[];
+  /** Whether the end of something is missing, because it is too long for an email. */
+  readonly isShortened: boolean;
   /** Whether there are answers that no email may have. */
   readonly hasMore: boolean;
   /** Where it is in Studio. */
@@ -39,12 +41,14 @@ export const formEmail = defineEmail({
     form: forStaff.said("notify.values.form"),
   },
   write: (notices: Readonly<Record<TextLanguage, Notice>>, reader) => {
-    const { title, form, answers, hasMore, page } = notices[studioLanguage(reader.tag)];
+    const { title, form, answers, isShortened, hasMore, page } =
+      notices[studioLanguage(reader.tag)];
     const say = forStaff.in(reader);
     return {
       values: { title, form },
       parts: [
         { facts: answers },
+        ...(isShortened ? [{ small: say("notify.long") }] : []),
         ...(hasMore ? [{ small: say("notify.more") }] : []),
         { button: { label: say("notify.open"), url: page } },
       ],
@@ -59,6 +63,7 @@ export const formEmail = defineEmail({
         ["Name", "Asha Rao"],
         ["Message", "Do you have the moor jumper in M?\nI would collect it on Saturday."],
       ] as const,
+      isShortened: false,
       hasMore: false,
       page,
     }));

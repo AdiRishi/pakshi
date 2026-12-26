@@ -110,10 +110,10 @@ const make = Effect.gen(function* () {
     }),
     tell: Effect.fn("Email.tell")(function* (kind, facts, { to, reader, replyTo, ...sending }) {
       yield* checkSite;
-      const own = yield* readOwnTexts(kind.id, reader.tag).pipe(
+      const own = yield* readOwnTexts(kind, reader.tag).pipe(
         Effect.provideService(Database, database),
       );
-      const letter = writeEmail(kind, kind.write(facts, reader), reader, own);
+      const letter = writeEmail(kind, kind.write(facts, reader), reader, own.texts);
       const checked = yield* checkEmail({ ...letter, to, replyTo, look: "site" });
       yield* save(sending, [kind.id, facts, to], [checked]);
     }),

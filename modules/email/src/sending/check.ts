@@ -2,12 +2,15 @@ import { Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { isAddress } from "../address.ts";
+import { cut } from "../cut.ts";
 import type { NewEmail } from "../email.ts";
+import { plain } from "../writing/addresses.ts";
 import type { Letter } from "../writing/compose.ts";
 
 /** Cloudflare Queues takes 128 KB, and an email travels through it as a whole. */
 const mostBytes = 100_000;
-const mostSubject = 900;
+/** Mail programs show less than this. Nobody gets no email because a visitor wrote a long name. */
+const mostSubject = 200;
 /** Cloudflare Email Service takes headers of 2048 bytes. */
 const mostAddress = 2000;
 
@@ -24,7 +27,7 @@ export const checkEmail = Effect.fnUntraced(function* (email: Asked) {
   const to = email.to.trim();
   const replyTo = email.replyTo?.trim() ?? null;
   // A visitor's name in a subject can bring a line break, which would end the header.
-  const subject = email.subject.replaceAll(/[\s\p{Cc}]+/gu, " ").trim();
+  const subject = cut(email.subject.replaceAll(/[\s\p{Cc}]+/gu, " ").trim(), mostSubject);
   if (to !== "staff" && !isAddress(to)) return yield* notAnAddress("to");
   if (replyTo !== null && !isAddress(replyTo)) return yield* notAnAddress("replyTo");
   const unsubscribe =
@@ -36,9 +39,7 @@ export const checkEmail = Effect.fnUntraced(function* (email: Asked) {
       'unsubscribe needs a whole address, as in site.url("/letters/stop") or a private link\'s url.',
     );
   if (!subject) return yield* refused("subject", "An email needs a subject.");
-  if (subject.length > mostSubject)
-    return yield* refused("subject", `A subject has at most ${mostSubject} characters.`);
-  if (parts.every((part) => "text" in part && !part.text.trim()))
+  if (parts.every((part) => "text" in part && !plain(part.text).trim()))
     return yield* refused("text", "An email needs a text.");
   if (new TextEncoder().encode(JSON.stringify(parts)).byteLength > mostBytes)
     return yield* refused("text", "This text is too long for an email.");

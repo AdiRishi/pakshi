@@ -1,8 +1,10 @@
 import type { SiteDefinition } from "@repo/definition";
 import { directionOf } from "@repo/definition/texts";
-import type { EmailPart, EmailRow, OutgoingEmail } from "@repo/definition/wire";
+import type { EmailPart, EmailRow, EmailText, OutgoingEmail } from "@repo/definition/wire";
 import { Html, html, type Part } from "@repo/pages";
+import * as Predicate from "effect/Predicate";
 
+import { type Piece, piecesOf, plain } from "./addresses.ts";
 import { type Look, lookOf, pakshisLook } from "./look.ts";
 import { plainText } from "./plain-text.ts";
 
@@ -16,36 +18,49 @@ export interface Letter {
   readonly look: "site" | "pakshi";
 }
 
-/** Which way an email runs. Old programs know no "start" and "end". */
-interface Sides {
+/** What every part of one email has to know. */
+interface Drawing {
+  readonly look: Look;
+  /** The origin of the site, such as "https://saanjh.example". */
+  readonly home: string;
+  /** Which way the email runs. Old programs know no "start" and "end". */
   readonly start: "left" | "right";
   readonly end: "left" | "right";
-  /** Of a paragraph. */
+  /** Which way a paragraph runs, if that isn't the way of the email. */
   readonly own: "auto" | undefined;
 }
 
-/** Without the full stop or the bracket that follows an address in a sentence. */
-const addresses = /(https?:\/\/[^\s<>"]*[^\s<>"'.,;:!?)\]])/u;
-
-const withLinks = (text: string, { primary, foreground, background }: Look) =>
-  text.split(addresses).map((part, index) =>
-    // `split` puts what the pattern found at every second place.
-    index % 2
-      ? html`<a
-          href="${part}"
-          style="color:${primary === background ? foreground : primary};text-decoration:underline"
-          >${part}</a
+function show(piece: Piece, { look, home }: Drawing) {
+  if (!Predicate.isString(piece))
+    return URL.parse(piece.address)?.origin === home
+      ? html`<a href="${piece.address}" style="color:${look.link};text-decoration:underline"
+          >${piece.address}</a
         >`
-      : part.split("\n").map((line, place) => [place > 0 && html`<br />`, line]),
-  );
+      : piece.address;
+  return piece.split("\n").map((line, place) => [place > 0 && html`<br />`, line]);
+}
 
-const paragraphs = (text: string, look: Look, { own }: Sides) =>
-  text
-    .split(/\n\s*\n/u)
-    .map(
-      (one) =>
-        html`<p${own && html` dir="${own}"`} style="margin:0 0 12px;overflow-wrap:anywhere">${withLinks(one, look)}</p>`,
-    );
+/** An empty line starts a new one. */
+function paragraphsOf(text: EmailText) {
+  const all: Piece[][] = [[]];
+  for (const piece of piecesOf(text)) {
+    const [same = "", ...next] = Predicate.isString(piece) ? piece.split(/\n\s*\n/u) : [piece];
+    all.at(-1)?.push(same);
+    for (const one of next) all.push([one]);
+  }
+  return all;
+}
+
+const paragraphs = (text: EmailText, drawing: Drawing) =>
+  paragraphsOf(text).map(
+    (pieces) =>
+      html`<p
+        ${drawing.own && html`dir="${drawing.own}"`}
+        style="margin:0 0 12px;overflow-wrap:anywhere"
+      >
+        ${pieces.map((piece) => show(piece, drawing))}
+      </p>`,
+  );
 
 /** Tables, because Outlook on Windows lays out nothing else. */
 const table = (rows: Part) =>
@@ -62,7 +77,7 @@ const lines = (value: string) =>
 const letters = ({ font, foreground }: Look, size = 16) =>
   `font-family:${font};font-size:${size}px;line-height:1.55;color:${foreground}`;
 
-const amounts = (rows: readonly EmailRow[], look: Look, { start, end }: Sides, style: string) =>
+const amounts = (rows: readonly EmailRow[], { look, start, end }: Drawing, style: string) =>
   rows.map(
     ([label, value]) =>
       html`<tr>
@@ -83,7 +98,8 @@ const amounts = (rows: readonly EmailRow[], look: Look, { start, end }: Sides, s
       </tr>`,
   );
 
-function show(part: EmailPart, look: Look, sides: Sides): Part {
+function draw(part: EmailPart, drawing: Drawing): Part {
+  const { look } = drawing;
   const small = `${letters(look, 14)};color:${look.mutedForeground}`;
   if ("heading" in part)
     return html`<h1
@@ -91,9 +107,8 @@ function show(part: EmailPart, look: Look, sides: Sides): Part {
     >
       ${part.heading}
     </h1>`;
-  if ("text" in part) return paragraphs(part.text, look, sides);
-  if ("small" in part)
-    return html`<div style="${small}">${paragraphs(part.small, look, sides)}</div>`;
+  if ("text" in part) return paragraphs(part.text, drawing);
+  if ("small" in part) return html`<div style="${small}">${paragraphs(part.small, drawing)}</div>`;
   if ("button" in part)
     return html`<table role="presentation" cellpadding="0" cellspacing="0" border="0">
       <tr>
@@ -138,8 +153,8 @@ function show(part: EmailPart, look: Look, sides: Sides): Part {
     );
   if ("table" in part)
     return table([
-      amounts(part.table, look, sides, letters(look)),
-      part.total && amounts([part.total], look, sides, `${letters(look, 18)};font-weight:700`),
+      amounts(part.table, drawing, letters(look)),
+      part.total && amounts([part.total], drawing, `${letters(look, 18)};font-weight:700`),
     ]);
   return part.facts.map(
     ([label, value]) =>
@@ -151,7 +166,7 @@ function show(part: EmailPart, look: Look, sides: Sides): Part {
 
 /** What a list of emails shows behind the subject. */
 const previewOf = (parts: readonly EmailPart[]) =>
-  parts.flatMap((part) => ("text" in part ? [part.text] : []))[0]?.slice(0, 200);
+  parts.flatMap((part) => ("text" in part ? [plain(part.text)] : []))[0]?.slice(0, 200);
 
 /** Outlook on Windows takes Times for the whole email if it doesn't know the first font of a list. */
 const forOutlook = new Html(
@@ -186,10 +201,14 @@ function design({ subject, parts, language, look: whose }: Letter, sender: Sende
   const { site, address } = sender;
   const look = whose === "site" ? lookOf(site) : pakshisLook;
   const direction = language === null ? "ltr" : directionOf(language);
-  const sides: Sides =
-    direction === "rtl"
-      ? { start: "right", end: "left", own: undefined }
-      : { start: "left", end: "right", own: language === null ? "auto" : undefined };
+  const isRightToLeft = direction === "rtl";
+  const drawing: Drawing = {
+    look,
+    home: new URL(address).origin,
+    start: isRightToLeft ? "right" : "left",
+    end: isRightToLeft ? "left" : "right",
+    own: language === null ? "auto" : undefined,
+  };
   const row = (content: Part, space = 20) =>
     html`<tr>
       <td style="padding:0 0 ${space}px;${letters(look)}">${content}</td>
@@ -208,7 +227,7 @@ ${forOutlook}
 <body style="margin:0;padding:0;background-color:${look.muted}">
 <div style="display:none;max-height:0;overflow:hidden">${previewOf(parts)}</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${look.muted}"><tr><td align="center" style="padding:20px 10px">
-<table role="presentation" dir="${direction}" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${look.background}" style="max-width:560px;border-radius:${look.radius}"><tr><td align="${sides.start}" style="padding:28px 26px 8px">
+<table role="presentation" dir="${direction}" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${look.background}" style="max-width:560px;border-radius:${look.radius}"><tr><td align="${drawing.start}" style="padding:28px 26px 8px">
 ${table([
   row(
     html`<a
@@ -218,10 +237,10 @@ ${table([
     >`,
     24,
   ),
-  parts.map((part) => row(show(part, look, sides))),
+  parts.map((part) => row(draw(part, drawing))),
 ])}
 </td></tr></table>
-<table role="presentation" dir="${direction}" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px"><tr><td align="${sides.start}" style="padding:16px 26px;${letters(look, 13)};color:${look.mutedForeground}"><span dir="auto">${site.name}</span><br /><a href="${address}" style="color:${look.mutedForeground};text-decoration:underline">${new URL(address).host}</a></td></tr></table>
+<table role="presentation" dir="${direction}" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px"><tr><td align="${drawing.start}" style="padding:16px 26px;${letters(look, 13)};color:${look.mutedForeground}"><span dir="auto">${site.name}</span><br /><a href="${address}" style="color:${look.mutedForeground};text-decoration:underline">${new URL(address).host}</a></td></tr></table>
 </td></tr></table>
 </body>
 </html>`;
