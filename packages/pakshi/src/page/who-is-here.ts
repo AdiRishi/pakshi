@@ -8,7 +8,7 @@ import { type Context, isInQuery } from "../calling/context.ts";
  */
 export async function whoIsHere(context: Context): Promise<Answer<"accounts.current">> {
   const { site, visitor, isOpened } = context;
-  if (visitor && !visitor.session) return null;
+  if (visitor && !visitor.session && site.definition.accounts?.join !== "app") return null;
   if (!isOpened || !isInQuery()) return site.ask("accounts.current", {});
   const account = await (context.account ??= site.ask("accounts.current", {}));
   return account && { ...account };

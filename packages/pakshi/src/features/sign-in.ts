@@ -1,3 +1,5 @@
+import type { Join } from "@repo/definition";
+
 import { currentContext, isPressed, originOf } from "../calling/context.ts";
 import type { NewCookie } from "../calling/cookies.ts";
 import { rememberInAddress, signedInRedirect } from "../calling/redirect.ts";
@@ -32,7 +34,7 @@ export interface OpenedSignIn {
    * Whose first sign-in also makes the account: that of anyone, of whoever has an address at one of
    * these domains, or of nobody.
    */
-  readonly join: "anyone" | "invited" | { readonly domains: readonly string[] };
+  readonly join: Join;
 }
 
 interface ReturnTo {

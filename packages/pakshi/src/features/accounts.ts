@@ -1,4 +1,4 @@
-import { signInPage } from "@repo/definition/wire";
+import { signInPage, type AppUser } from "@repo/definition/wire";
 import {
   refuseToRun,
   type Checked,
@@ -43,19 +43,29 @@ type Needed<S extends SiteDefinition> = S["accounts"] extends {
   ? N
   : never;
 type Given<S extends SiteDefinition> = { readonly [N in Needed<S>]: string };
+type UsesApp<S extends SiteDefinition> = S["accounts"] extends object
+  ? "join" extends keyof S["accounts"]
+    ? false
+    : true
+  : false;
+type Identity<S extends SiteDefinition> =
+  UsesApp<S> extends true ? Person & { readonly userId: string } : Account;
 export type AccountOf<S extends SiteDefinition> = Simplify<
-  Omit<Account, "language" | Needed<S>> & Given<S> & AboutOf<S> & Read<AccountFields<S>, false>
+  Omit<Identity<S>, "language" | Needed<S>> & Given<S> & AboutOf<S> & Read<AccountFields<S>, false>
 >;
 /** The same as the visitor sees it, for their own pages. What a page returns, they can read. */
 export type OwnAccountOf<S extends SiteDefinition> = Simplify<
-  Omit<Account, "language" | Needed<S>> &
+  Omit<Identity<S>, "language" | Needed<S>> &
     Given<S> &
     AboutOf<S> &
     Omit<Read<AccountFields<S>, false>, KeptAs<"hidden", AccountFields<S>>>
 >;
 /** Somebody whom a record or access belongs to, with or without an account. */
 export type PersonOf<S extends SiteDefinition> = Simplify<
-  Omit<Person, "language"> & AboutOf<S> & Incomplete<AccountFields<S>>
+  Omit<Person, "language"> &
+    (UsesApp<S> extends true ? { readonly userId?: string } : {}) &
+    AboutOf<S> &
+    Incomplete<AccountFields<S>>
 >;
 interface AboutOf<S extends SiteDefinition> {
   /** The language of their emails, or `null` for the first of the site. */
@@ -75,7 +85,7 @@ export interface Account extends Person {
 /** Someone whom the site knows, such as whoever ordered on the phone. */
 export interface Person {
   readonly id: string;
-  /** `null` for somebody who never gave one. They can't sign in. */
+  /** `null` for somebody who never gave one. */
   readonly email: string | null;
   readonly name: string | null;
   readonly phone: string | null;
@@ -90,13 +100,17 @@ type EveryAccount = {
 };
 /** What every person can have, for whoever writes it. */
 type About<S extends SiteDefinition> = {
-  readonly [N in "name" | "phone"]?: string | (N extends Needed<S> ? never : null);
+  readonly [N in UsesApp<S> extends true ? never : "name" | "phone"]?:
+    | string
+    | (N extends Needed<S> ? never : null);
 } & {
   /** In which language of the site they get their emails. */
   readonly language?: Language<S> | null;
 };
 type AccountWhere<S extends SiteDefinition> = Where<EveryAccount> & Where<AccountFields<S>>;
-export interface Accounts<S extends SiteDefinition> {
+export type Accounts<S extends SiteDefinition> =
+  UsesApp<S> extends true ? Pick<VisitorAccounts<S>, "current" | "save"> : VisitorAccounts<S>;
+interface VisitorAccounts<S extends SiteDefinition> {
   /**
    * The visitor's account, or `null` if they aren't signed in. For what only somebody with an account may
    * do, write `signedIn: true` on the query or the action. A field with `visitor: "hidden"` isn't in it.
@@ -124,7 +138,20 @@ export interface Accounts<S extends SiteDefinition> {
   readonly add: Wrong<Say<"anybodysAccount">>;
   readonly update: Wrong<Say<"anybodysAccount">>;
 }
-export interface AccountsSystem<S extends SiteDefinition> {
+export type AccountsSystem<S extends SiteDefinition> =
+  UsesApp<S> extends true
+    ? Pick<Directory<S>, "list" | "all" | "update"> & {
+        /** Use userId when people share an address. Only a verified address finds a user. */
+        get(
+          who: { readonly id: string } | { readonly userId: string } | { readonly email: string },
+        ): Promise<AccountOf<S> | null>;
+        /** Update a user immediately instead of waiting for their next visit. */
+        sync(user: AppUser): Promise<AccountOf<S>>;
+        /** Erase their account and everything Studio would erase. Do this before reusing a user ID. */
+        delete(who: { readonly userId: string }): Promise<void>;
+      }
+    : Directory<S>;
+interface Directory<S extends SiteDefinition> {
   /** An account by its ID or its email, or `null`. Somebody who only ordered has none. */
   get(who: { readonly id: string } | { readonly email: string }): Promise<AccountOf<S> | null>;
   /**
@@ -190,7 +217,7 @@ export interface Invitation {
 }
 
 /** An account with the fields of any site. */
-type FoundAccount = Account & ValueObject;
+type FoundAccount = Person & ValueObject;
 
 /** Pakshi's own page, unless the site has one. */
 export const signInPath = ({ pages }: Scope["definition"]) => pages.signIn ?? signInPage;
@@ -237,8 +264,10 @@ export function accountsSystem({ ask, definition }: Scope) {
     );
 
   return {
+    sync: async (user: AppUser) => ask("accounts.sync", { ...user }),
+    delete: async (who: { readonly userId: string }) => ask("accounts.delete_user", who),
     get: async (
-      who: { readonly id: string } | { readonly email: string },
+      who: { readonly id: string } | { readonly userId: string } | { readonly email: string },
     ): Promise<FoundAccount | null> => ask("accounts.get", { by: who }),
     list: async (options: PageOptions & { readonly where?: ValueObject } = {}) =>
       read(options, listingOf(options)),

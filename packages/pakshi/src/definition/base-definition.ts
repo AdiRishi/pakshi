@@ -77,8 +77,8 @@ export function baseDefinition(
     }),
     ...(accounts && {
       accounts: {
-        join: accounts.join,
-        signInWith: accounts.signInWith ?? ["email"],
+        join: accounts.join ?? "app",
+        signInWith: accounts.signInWith ?? (accounts.join ? ["email"] : []),
         ...(accounts.required && { required: accounts.required }),
         fields: fieldDefinitions(accounts.fields),
       },
