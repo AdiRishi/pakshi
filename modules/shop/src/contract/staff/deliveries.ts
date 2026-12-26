@@ -48,6 +48,8 @@ const Delivery = Schema.Struct({
   price: Price,
   /** Free if the things cost this much, after a discount. */
   freeFrom: Schema.NullOr(WireMoney),
+  /** Tags of the products that it doesn't take, such as "fuel". An order with one of them needs another way. */
+  notFor: Schema.Array(Schema.String),
 });
 
 const Zone = Schema.Struct({

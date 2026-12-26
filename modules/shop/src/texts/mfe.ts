@@ -29,6 +29,7 @@ export const mfe = translation<typeof en>()({
   none: "Pou lemoman nou pa livre dan sa pei-la: {country}. Swazir enn lot pei, ouswa ekrir nou.",
   noneHere: "Pou lemoman nou pa livre dan sa ladres-la. Esey enn lot ladres, ouswa ekrir nou.",
   tooMuch: "Nou pa kapav livre enn komann sa gro-la. Tir kiksoz dan ou panie, ouswa ekrir nou.",
+  notTaken: "Nou pa kapav livre ou sa: {things}. Tir li dan ou panie, ouswa ekrir nou.",
   placeFirst: "Ekrir ou ladres pou trouve kouma ou komann kapav ariv kot ou.",
   showDeliveries: "Montre bann livrezon",
   pay: "Pey {amount}",

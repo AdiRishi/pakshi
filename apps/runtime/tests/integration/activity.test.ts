@@ -448,6 +448,7 @@ it("shows nothing of any kind of thing to somebody who may only read the log", a
     collects: false,
     price: { by: "order", price: { $money: [400, "GBP"] } },
     freeFrom: null,
+    notFor: [],
   });
   await olga.call("shop.save_code", {
     code: "BIGSECRET50",

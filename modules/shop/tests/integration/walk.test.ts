@@ -41,6 +41,7 @@ const changePost = (shop: Shop, price: number, country: string) =>
       gramsWithout: 300,
     },
     freeFrom: null,
+    notFor: [],
   });
 
 async function walk(seed: number) {

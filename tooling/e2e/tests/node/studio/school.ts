@@ -257,6 +257,7 @@ export async function addJumper(title: string, stock: number) {
     collects: false,
     price: { by: "order", price: { $money: [395, "GBP"] } },
     freeFrom: null,
+    notFor: [],
   });
   return { product, small, medium };
 }

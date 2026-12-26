@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import type { StaffInput } from "../contract/staff.ts";
 import { type DeliveryRow, listDeliveries, listZones, writeSteps } from "../delivery/rows.ts";
 import { goUp } from "../rules/delivery-price.ts";
+import { tagsIn } from "../rules/tags.ts";
 import { shopOfSite } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { maybeMinor, minorOf } from "./amounts.ts";
@@ -35,6 +36,7 @@ export const showDeliveries = Effect.fnUntraced(function* () {
     collects: row.collects,
     price: priceOf(row),
     freeFrom: row.free_from === null ? null : money(row.free_from),
+    notFor: row.not_for,
   }));
 });
 
@@ -77,6 +79,7 @@ export const saveDelivery = Effect.fnUntraced(function* (input: StaffInput<"shop
     steps: writeSteps(yield* stepsOf(input.price)),
     grams_without: input.price.by === "weight" ? input.price.gramsWithout : 0,
     free_from: yield* maybeMinor(input.freeFrom),
+    not_for: JSON.stringify(tagsIn(input.notFor.join(","))),
   };
   yield* sql`INSERT INTO shop_deliveries ${sql.insert({ id: input.id, ...row })}
     ON CONFLICT (id) DO UPDATE SET ${sql.update(row)}`;
@@ -126,6 +129,7 @@ export const deliveryThing: ReadThing<Database> = Effect.fnUntraced(function* (i
         label: forStaff.said("log.freeFrom"),
         value: row.free_from === null ? null : wireMoney(row.free_from, currency),
       },
+      notFor: { label: forStaff.said("log.notFor"), value: row.not_for.join(", ") || null },
     },
   };
 });

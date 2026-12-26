@@ -31,6 +31,8 @@ export const fr = translation<typeof en>()({
     "Nous ne livrons pas pour le moment à cette adresse. Essayez une autre adresse, ou écrivez-nous.",
   tooMuch:
     "Nous ne pouvons pas vous livrer une commande de cette taille. Retirez quelque chose de votre panier, ou écrivez-nous.",
+  notTaken:
+    "Nous ne pouvons pas vous livrer ceci : {things}. Retirez-le de votre panier, ou écrivez-nous.",
   placeFirst: "Indiquez votre adresse pour voir comment votre commande peut vous parvenir.",
   showDeliveries: "Afficher les livraisons",
   pay: "Payer {amount}",

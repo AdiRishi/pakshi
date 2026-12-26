@@ -31,6 +31,7 @@ const DeliveryRow = Schema.Struct({
   steps: Steps,
   grams_without: Schema.Int,
   free_from: Schema.NullOr(Schema.Int),
+  not_for: Names,
 });
 export type DeliveryRow = typeof DeliveryRow.Type;
 const readDeliveries = rowsOf(DeliveryRow);
