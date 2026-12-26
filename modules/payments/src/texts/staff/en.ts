@@ -270,6 +270,7 @@ export const en = {
   "pause.over": "It isn't paused any more.",
   "record.later": "Choose today or a day before.",
   "record.paid": "This is paid already, or the money is on its way.",
+  "record.uncounted": "The money for this has arrived already. Pakshi still has to write it down.",
   "record.over": "Nobody can pay this any more.",
   "record.needsBuyer": "The buyer has to choose something for this membership. Send them the link.",
   "record.unusable": "This can't be paid: {why}.",

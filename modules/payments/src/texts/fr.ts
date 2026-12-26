@@ -97,6 +97,9 @@ export const fr = translation<typeof en>()({
   waitingWhy: "Nous attendons la réponse de votre banque. Vous pouvez laisser cette page ouverte.",
   waitingLong:
     "Cela prend plus de temps que d'habitude. Nous vous écrirons dès que nous le saurons, vous pouvez donc fermer cette page.",
+  arrived: "Nous avons votre paiement",
+  arrivedWhy:
+    "Votre argent est arrivé, et nous sommes en train de l'enregistrer. Vous n'avez rien à faire, alors ne payez pas une deuxième fois.",
   onItsWay: "Votre paiement est en route",
   onItsWayWhy: "Votre banque a besoin d'un peu de temps. Nous vous écrirons quand il sera arrivé.",
   plan: "Votre abonnement",

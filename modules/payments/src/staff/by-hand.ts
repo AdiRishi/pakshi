@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import { nameFor } from "../books/names.ts";
 import { newAttempt, type Payment, recordFor } from "../books/rows.ts";
+import { uncountedOf } from "../books/uncounted.ts";
 import type { money } from "../contract/staff.ts";
 import { offerFor } from "../page/offer.ts";
 import { lastPlace, missingOf, readTyped } from "../page/place.ts";
@@ -59,6 +60,11 @@ const checkOpen = ({ state }: Payment) => {
   if (state === "open") return Effect.void;
   return refuse(said(state === "closed" ? "record.over" : "record.paid"));
 };
+
+/** The buyer would have paid it twice. */
+const checkNotArrived = Effect.fnUntraced(function* (id: string) {
+  if ((yield* uncountedOf([id])).has(id)) return yield* refuse(said("record.uncounted"));
+});
 
 /** The first payment of a plan also says what happens to an older one, and only its buyer can. */
 const dealFor = Effect.fnUntraced(function* (payment: Payment, now: number) {
@@ -137,6 +143,7 @@ export const recordPayment = Effect.fnUntraced(function* ({
     // They pressed it twice. A colleague who has another way in mind has other money.
     if (attempt && wayOf(attempt) === way && !payment.mistaken) return true;
     yield* checkOpen(payment);
+    yield* checkNotArrived(id);
     return false;
   });
   const payment = yield* broughtFor(id);

@@ -282,6 +282,7 @@ export const fr = translation<typeof en>()({
   "pause.over": "Il n'est plus en pause.",
   "record.later": "Choisissez aujourd'hui ou un jour passé.",
   "record.paid": "C'est déjà payé, ou l'argent est en route.",
+  "record.uncounted": "L'argent pour ceci est déjà arrivé. Pakshi doit encore l'enregistrer.",
   "record.over": "Plus personne ne peut payer ceci.",
   "record.needsBuyer": "L'acheteur doit faire un choix pour cet abonnement. Envoyez-lui le lien.",
   "record.unusable": "Cela ne peut pas être payé : {why}.",

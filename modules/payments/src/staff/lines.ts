@@ -9,6 +9,7 @@ import type { Statement } from "effect/sql/Statement";
 import { Books } from "../books/books.ts";
 import type { Payment, Subscription } from "../books/rows.ts";
 import { Note } from "../books/story.ts";
+import { uncountedOf } from "../books/uncounted.ts";
 import { type MembershipLine, type PaymentLine, standings } from "../contract/staff.ts";
 import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
 import { graceDays, isPaidUp } from "../rules/renewals.ts";
@@ -76,6 +77,7 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
     ${yield* isTestPayment} AS isTest FROM payments WHERE ${isOneOf(sql, "id", ids)}`);
   const known = new Map(found.map((one) => [one.id, one]));
   const goingBack = yield* stillGoingBack(ids);
+  const uncounted = yield* uncountedOf(ids);
   const lines = payments.flatMap((payment) => {
     const about = known.get(payment.id);
     return about ? [{ payment, ...about }] : [];
@@ -94,7 +96,7 @@ export const paymentLines = Effect.fnUntraced(function* (payments: readonly Paym
         at: payment.paidAt ?? payment.createdAt,
         subscription: payment.subscriptionId,
         dueOn: state === "open" ? payment.dueOn : null,
-        link: state === "open" ? yield* payUrl(payment) : null,
+        link: state === "open" && !uncounted.has(id) ? yield* payUrl(payment) : null,
         isTest,
       } satisfies PaymentLine;
     }),

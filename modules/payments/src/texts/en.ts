@@ -90,6 +90,9 @@ export const en = {
   waitingWhy: "We're waiting for an answer from your bank. You can leave this page open.",
   waitingLong:
     "This takes longer than usual. We'll email you as soon as we know, so you can close this page.",
+  arrived: "We have your payment",
+  arrivedWhy:
+    "Your money has arrived, and we are still writing it down. You don't have to do anything, so please don't pay again.",
   onItsWay: "Your payment is on its way",
   onItsWayWhy: "Your bank needs some time for it. We'll email you when it has arrived.",
   plan: "Your subscription",

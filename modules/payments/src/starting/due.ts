@@ -4,6 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { uncountedOf } from "../books/uncounted.ts";
 import { announce } from "../receipts/announce.ts";
 import { siteTimeZone } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -37,8 +38,10 @@ export const readDue = Effect.fnUntraced(function* (day: string | null) {
 export const remindOfBills = Effect.gen(function* () {
   const { sql, payments } = yield* Books;
   const due = yield* payments.find(sql`remind_at <= ${yield* Clock.currentTimeMillis}`);
+  const uncounted = yield* uncountedOf(due.map(({ id }) => id));
   for (const { id, state, dueOn } of due) {
     yield* payments.update(id, { remindAt: null });
-    if (state === "open") yield* announce("bill_due", [id, dueOn ?? ""], { payment: id });
+    if (state === "open" && !uncounted.has(id))
+      yield* announce("bill_due", [id, dueOn ?? ""], { payment: id });
   }
 }).pipe(transaction);

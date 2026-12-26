@@ -97,6 +97,9 @@ export const mfe = translation<typeof en>()({
   waitingWhy: "Nou pe atann repons ou labank. Ou kapav les sa paz-la ouver.",
   waitingLong:
     "Sa pe pran plis letan ki dabitid. Nou pou avoy ou enn imel kouma nou kone, alor ou kapav ferm sa paz-la.",
+  arrived: "Nou finn gagn ou peyman",
+  arrivedWhy:
+    "Ou kas finn arive, ek nou pe ankor ekrir li. Ou pena nanye pou fer, alor pa pey enn deziem fwa.",
   onItsWay: "Ou peyman pe vini",
   onItsWayWhy: "Ou labank bizin inpe letan. Nou pou avoy ou enn imel kan li finn arive.",
   plan: "Ou labonnman",
