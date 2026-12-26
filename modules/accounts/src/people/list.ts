@@ -228,6 +228,7 @@ export const showPerson = Effect.fnUntraced(function* (row: PersonRow) {
   return {
     ...showListed(fields, row),
     joinedAt: row.joined_at,
+    invitedAt: row.invited_at,
     hasSignedIn: hasSignedIn(row),
     version: String(row.version),
     values: decode(fields, row.fields, { withPrivate: true, whole: true, fileOf }, true),

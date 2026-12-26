@@ -12,6 +12,8 @@ type ValuesForm = ReturnType<typeof useForm<Record<string, Json>>>;
 export interface RecordForm extends ValuesForm {
   /** What the server refused, by the path of the field. */
   readonly problems: ReadonlyMap<string, Problem>;
+  /** Whether nothing is needed yet of what the site needs. */
+  readonly canWait: boolean;
   /** The value now. A file can arrive long after the page was drawn. */
   readonly readNow: (name: string) => Json | undefined;
 }
@@ -98,6 +100,7 @@ export function useRecordForm({
   }
   return {
     ...form,
+    canWait: isWhole?.(form.values) === false,
     change(name, value) {
       setChanged((now) => [...now, name]);
       form.change(name, value);

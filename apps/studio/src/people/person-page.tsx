@@ -1,5 +1,15 @@
 import { StaffRefusal } from "@repo/staff-client";
-import { Facts, Form, Loaded, Section, TextLink, toast, useFormat, type Action } from "@repo/ui";
+import {
+  Facts,
+  Form,
+  Loaded,
+  Notice,
+  Section,
+  TextLink,
+  toast,
+  useFormat,
+  type Action,
+} from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
 import { AtSign, Mail, Trash2 } from "lucide-react";
@@ -13,14 +23,14 @@ import { Show } from "../fields/show.tsx";
 import { isBlank } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { wayOf } from "../lists/way.ts";
-import { MoneyAbout } from "../money/about.tsx";
+import { MoneyAbout, useHasMoney } from "../money/about.tsx";
 import { RecordsOf } from "../records/related.tsx";
 import { editable, isSetBySite, useRecordForm } from "../records/use-record-form.ts";
 import { saveOver } from "../saving/merge.ts";
 import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { Page } from "../shell/page.tsx";
-import { useSite, useSiteLanguageName } from "../shell/site.ts";
+import { useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { Access } from "./access.tsx";
 import { ChangeAddress } from "./change-address.tsx";
 import { nameOfPerson, personQuery, refreshPeople, valuesOf, type Person } from "./data.ts";
@@ -61,7 +71,7 @@ export function PersonPage() {
 }
 
 function OnePerson({ person, accounts }: { person: Person; accounts: Accounts }) {
-  const { id, email, phone, hasAccount, joinedAt, hasSignedIn, createdAt } = person;
+  const { id, email, phone, hasAccount, joinedAt, hasSignedIn, createdAt, invitedAt } = person;
   const text = useWords(words);
   const { momentInside } = useFormat();
   const client = useQueryClient();
@@ -98,7 +108,8 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
     },
   });
 
-  const { invite, remove } = useActions(person);
+  const { invite, remove, held } = useActions(person);
+  const hasPaid = useHasMoney({ accountId: id });
   const [isReaddressing, setIsReaddressing] = useState(false);
   const address: Action = {
     label: text.address,
@@ -137,6 +148,10 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
         <span className="flex flex-wrap gap-x-4">
           <span>{text.addedOn(momentInside(createdAt))}</span>
           <span>{account}</span>
+          {joinedAt === null && invitedAt !== null && (
+            <span>{text.invitedOn(momentInside(invitedAt))}</span>
+          )}
+          {hasPaid && <TextLink link={<Anchor href="#money" />}>{text.payments}</TextLink>}
           {email && <TextLink link={<Anchor href={`mailto:${email}`} />}>{email}</TextLink>}
           {phone && (
             <TextLink link={<Anchor href={`tel:${phone.replaceAll(/[^\d+]/gu, "")}`} />}>
@@ -160,6 +175,33 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
       }}
     >
       <div className="grid max-w-2xl gap-10">
+        {held && (
+          <Notice
+            tone="bad"
+            title={held.why}
+            actions={
+              held.collection
+                ? [
+                    {
+                      label: text.seeThem(held.collection.label),
+                      link: (
+                        <Link
+                          to="/records/$collection"
+                          params={{ collection: held.collection.name }}
+                          search={{
+                            list: "all",
+                            filters: { accountId: { picked: [{ value: id, label: name }] } },
+                          }}
+                        />
+                      ),
+                    },
+                  ]
+                : []
+            }
+          >
+            {null}
+          </Notice>
+        )}
         {canEdit && (
           <Form form={form}>
             <PersonFields about={about} own={own} form={form} titles={titles} />
@@ -181,7 +223,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
           </Section>
         )}
         <Access accountId={id} name={name} hasAccount={hasAccount} />
-        <div className="empty:hidden">
+        <div id="money" className="empty:hidden">
           <MoneyAbout about={{ accountId: id }} {...(email && { email })} />
         </div>
         {collections
@@ -205,6 +247,8 @@ interface PersonActions {
   /** Only for somebody with an address, and by whoever may change people. */
   readonly invite: Action | undefined;
   readonly remove: Action;
+  /** Why they couldn't be deleted, and the records of theirs that have to go first. */
+  readonly held: { readonly why: string; readonly collection: Collection | undefined } | undefined;
 }
 
 function useActions(person: Person): PersonActions {
@@ -214,8 +258,11 @@ function useActions(person: Person): PersonActions {
   const client = useQueryClient();
   const navigate = useNavigate();
   const canEdit = useCan()("people.edit");
+  const { collections } = useSite();
+  const [held, setHeld] = useState<PersonActions["held"]>();
   const name = nameOfPerson(person);
   return {
+    held,
     invite:
       canEdit && email
         ? {
@@ -238,7 +285,18 @@ function useActions(person: Person): PersonActions {
       label: text.delete,
       icon: <Trash2 aria-hidden />,
       onAction: async () => {
-        await api.call("accounts.delete", { id, version });
+        try {
+          await api.call("accounts.delete", { id, version });
+        } catch (error) {
+          if (!(error instanceof StaffRefusal)) throw error;
+          const { message, collection } = error;
+          setHeld({
+            why: message,
+            collection: collections.find(({ name }) => name === collection),
+          });
+          await refreshPeople(client);
+          return;
+        }
         toast.success(text.deleted(name));
         await navigate({
           to: "/people",

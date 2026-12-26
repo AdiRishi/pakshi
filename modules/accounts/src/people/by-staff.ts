@@ -26,8 +26,10 @@ export const createPerson = Effect.fn("accounts.create")(function* ({
 }: Input<"create">) {
   const { row, isNew } = yield* addPerson(person, { needsEmail: invite });
   if (!isNew) return yield* addressTaken;
-  if (invite) yield* emailInvitation(yield* asAccount(row), yield* whoAsks);
-  return yield* showPerson(row);
+  const invited_at = invite
+    ? yield* emailInvitation(yield* asAccount(row), yield* whoAsks)
+    : row.invited_at;
+  return yield* showPerson({ ...row, invited_at });
 });
 
 export const changePerson = Effect.fn("accounts.change")(function* ({

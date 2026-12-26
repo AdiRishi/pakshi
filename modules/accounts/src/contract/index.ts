@@ -39,6 +39,8 @@ const OpenedPerson = Schema.Struct({
   ...ListedPerson.fields,
   /** When they first signed in, in milliseconds since 1970. `null` if they never did. */
   joinedAt: Schema.NullOr(Schema.Int),
+  /** When the last invitation went to them, in milliseconds since 1970. */
+  invitedAt: Schema.NullOr(Schema.Int),
   /** Then only `change_address` gives them another address. */
   hasSignedIn: Schema.Boolean,
   /** Goes back with a change. If the account has changed since, that is refused with `condition`. */

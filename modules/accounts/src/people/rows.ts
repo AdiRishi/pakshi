@@ -27,13 +27,15 @@ export const PersonRow = Schema.Struct({
   version: Schema.Int,
   /** When they first signed in, or `null` for somebody who never did. */
   joined_at: Schema.NullOr(Schema.Int),
+  /** When the last invitation went out. */
+  invited_at: Schema.NullOr(Schema.Int),
   /** Since when they are signing in for the first time. `null` once they have answered everything. */
   unfinished_since: Schema.NullOr(Schema.Int),
 });
 export type PersonRow = typeof PersonRow.Type;
 /** The columns of `PersonRow`. */
 export const personColumns =
-  "id, email, name, phone, language, fields, email_proven, may_sign_in, created_at, updated_at, version, joined_at, unfinished_since";
+  "id, email, name, phone, language, fields, email_proven, may_sign_in, created_at, updated_at, version, joined_at, invited_at, unfinished_since";
 
 /** Somebody with an account, who always has an address to sign in with. */
 export const AccountRow = Schema.Struct({ ...PersonRow.fields, email: Schema.String });
@@ -65,8 +67,15 @@ export const checkVersion = Effect.fnUntraced(function* (
     return yield* staffRefusal("condition", forStaff.said("person.changed"));
 });
 
-const whatStaffSee = ({ email, name, phone, language, fields, may_sign_in }: PersonRow) =>
-  JSON.stringify([email, name, phone, language, fields, may_sign_in]);
+const whatStaffSee = ({
+  email,
+  name,
+  phone,
+  language,
+  fields,
+  may_sign_in,
+  joined_at,
+}: PersonRow) => JSON.stringify([email, name, phone, language, fields, may_sign_in, joined_at]);
 /** The same person after a change. The version stays if nothing is different. */
 export const changedTo = Effect.fnUntraced(function* <Row extends PersonRow>(
   before: PersonRow,

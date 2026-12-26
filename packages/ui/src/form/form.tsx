@@ -59,7 +59,7 @@ export function FormElement({
   children,
 }: FormElementProps) {
   const element = useRef<HTMLFormElement>(null);
-  /** While somebody holds Enter down in a field, which sends a form. */
+  /** While somebody holds Enter down anywhere but on the button, which can send a form too. */
   const isByEnter = useRef(false);
   const [hasTried, setHasTried] = useState(false);
   const { id, refusals } = form;
@@ -92,16 +92,19 @@ export function FormElement({
   useEffect(() => {
     const form = element.current;
     const press = ({ key, target }: KeyboardEvent) => {
-      isByEnter.current = key === "Enter" && target instanceof HTMLInputElement;
+      const isOnButton = target instanceof HTMLButtonElement && target.type === "submit";
+      isByEnter.current = key === "Enter" && !isOnButton;
     };
     const release = () => {
       isByEnter.current = false;
     };
     form?.addEventListener("keydown", press);
     form?.addEventListener("keyup", release);
+    form?.addEventListener("pointerdown", release);
     return () => {
       form?.removeEventListener("keydown", press);
       form?.removeEventListener("keyup", release);
+      form?.removeEventListener("pointerdown", release);
     };
   }, []);
 

@@ -22,6 +22,11 @@ export const words = inLanguages({
     addedOn: (moment: string) => `Added ${moment}`,
     joined: (moment: string) => `Signed in for the first time ${moment}`,
     neverSignedIn: "Hasn't signed in yet",
+    invitedOn: (moment: string) => `Invited ${moment}`,
+    payments: "Payments",
+    seeThem: (list: string) => `See them in ${list}`,
+    withoutAccount: (names: string, others: number) =>
+      `Without an account: ${names}${others ? ` and ${others} more` : ""}.`,
     canJoin: "Gets an account when they sign in with this address",
     canInvite: "Has no account. Send an invitation to let them sign in.",
     cantSignIn: "Has no account, and can't sign in without an email address",
@@ -134,6 +139,11 @@ export const words = inLanguages({
     addedOn: (moment) => `Ajout : ${moment}`,
     joined: (moment) => `Première connexion : ${moment}`,
     neverSignedIn: "Pas encore de connexion",
+    invitedOn: (moment) => `Invitation : ${moment}`,
+    payments: "Paiements",
+    seeThem: (list) => `Voir dans ${list}`,
+    withoutAccount: (names, others) =>
+      `Sans compte : ${names}${others ? ` et ${others} de plus` : ""}.`,
     canJoin: "Aura un compte en se connectant avec cette adresse",
     canInvite: "Pas de compte. Envoyez une invitation pour permettre la connexion.",
     cantSignIn: "Pas de compte, et pas de connexion possible sans adresse e-mail",

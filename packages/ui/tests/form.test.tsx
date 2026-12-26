@@ -9,6 +9,7 @@ import {
   Page,
   PhoneField,
   PickField,
+  RadioField,
   TextField,
   useForm,
   type Refused,
@@ -223,6 +224,8 @@ test.each([
   expect(amounts.at(-1)).toBe(stored);
 });
 
+const reasons = [{ value: "wrong", label: "It was wrong" }];
+
 function Refund({ onRefund }: { onRefund: (amount: number | null) => void }) {
   const [isOpen, setIsOpen] = useState(false);
   const form = useForm<{ amount: number | null }>({
@@ -242,6 +245,7 @@ function Refund({ onRefund }: { onRefund: (amount: number | null) => void }) {
         needsPerson={{ kind: "refund", consequence: "It goes back to their card." }}
       >
         <MoneyField label="Amount" currency="GBP" max={50_00} {...form.field("amount")} />
+        <RadioField label="Why?" choices={reasons} value="wrong" onChange={() => {}} />
       </FormDialog>
     </>
   );
@@ -253,13 +257,16 @@ test("Enter in a field of a dialog that moves money only leads to its button", a
   await press("Open");
   const amount = screen.getByLabelText<HTMLInputElement>("Amount");
   const button = screen.getByRole("button", { name: "Send it" });
-  // What a browser does with this key, and jsdom doesn't.
-  fireEvent.keyDown(amount, { key: "Enter" });
-  act(() => amount.form?.requestSubmit(button));
-  fireEvent.keyUp(button, { key: "Enter" });
-  await settle();
-  expect(refunded).toEqual([]);
-  expect(document.activeElement).toBe(button);
+  for (const field of [amount, screen.getByRole("radio", { name: "It was wrong" })]) {
+    field.focus();
+    // What a browser does with this key, and jsdom doesn't.
+    fireEvent.keyDown(field, { key: "Enter" });
+    act(() => amount.form?.requestSubmit(button));
+    fireEvent.keyUp(button, { key: "Enter" });
+    await settle();
+    expect(refunded).toEqual([]);
+    expect(document.activeElement).toBe(button);
+  }
   await press("Send it");
   expect(refunded).toEqual([50_00]);
 });

@@ -14,7 +14,7 @@ export const migrations: Migrations = [
       fields TEXT NOT NULL DEFAULT '{}',
       email_proven INTEGER NOT NULL DEFAULT 0 CHECK (email_proven IN (0, 1)),
       may_sign_in INTEGER NOT NULL DEFAULT 0 CHECK (may_sign_in IN (0, 1)),
-      joined_at INTEGER, unfinished_since INTEGER,
+      joined_at INTEGER, invited_at INTEGER, unfinished_since INTEGER,
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
       CHECK (may_sign_in = 0 OR email IS NOT NULL)) STRICT`,
     `CREATE INDEX accounts_newest ON accounts (created_at, id)`,
