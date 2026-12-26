@@ -101,6 +101,8 @@ export const fr = translation<typeof en>()({
   "alert.triesAgain": "Pakshi réessaie.",
   "alert.anotherWay":
     "Remboursez autrement, par exemple par virement, puis indiquez-le sur la page du paiement.",
+  "alert.refund_unseen":
+    "De l'argent doit revenir à l'acheteur, et quelqu'un doit s'en occuper. Ceux qui voient l'argent le trouvent sous Paiements.",
   "alert.refund_unclear":
     "{amount} doivent être remboursés, et Pakshi ne sait pas si c'est fait. Il continue de vérifier.",
   "alert.refund_short":

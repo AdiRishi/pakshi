@@ -91,6 +91,16 @@ const definition: SiteDefinition = {
 };
 
 export const pounds = (minor: number): WireMoney => ({ $money: [minor, "GBP"] });
+export const mira = {
+  id: "mira",
+  name: "Mira",
+  email: "mira@loom.example",
+  permissions: [...permissionsIn(definition).keys()],
+  hasAuthenticator: false,
+  passedSecondStep: false,
+  language: "en",
+} as const;
+
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
 export async function openShop({ missingKeys = [] }: { missingKeys?: readonly string[] } = {}) {
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
@@ -157,15 +167,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       Layer.provideMerge(Layer.mergeAll(outside, people)),
     ),
     caller: {
-      staff: {
-        id: "mira",
-        name: "Mira",
-        email: "mira@loom.example",
-        permissions: [...permissionsIn(definition).keys()],
-        hasAuthenticator: false,
-        passedSecondStep: false,
-        language: "en",
-      },
+      staff: mira,
     },
   });
   const { run, during, settle, rows } = site;
