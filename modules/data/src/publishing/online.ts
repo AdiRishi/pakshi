@@ -3,31 +3,50 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { Draft, type EntryName } from "./draft.ts";
+import { Draft, emptyDraft, type EntryName } from "./draft.ts";
 
 const DraftText = Schema.fromJsonString(Draft);
 
+interface OnlineIn extends EntryName {
+  readonly languages: readonly string[];
+}
+
+/** Stands for what all languages share. */
+const shared = "";
+const Version = Schema.Struct({ entry: Schema.Int, language: Schema.String, draft: DraftText });
+
 /**
- * What visitors see now, as a draft. Each language is as it was when it last went online, and what
- * all of them share goes online with any of them.
+ * What visitors see now of some entries, in their order, each as a draft. Each language is as it was
+ * when it last went online, and what all of them share goes online with any of them.
  */
-export const readOnline = Effect.fnUntraced(function* (
-  { collection, id }: EntryName,
-  languages: readonly string[],
-) {
+export const readAllOnline = Effect.fnUntraced(function* (entries: readonly OnlineIn[]) {
+  if (!entries.length) return [];
   const { sql } = yield* Database;
-  const shared = "";
+  const wanted = entries.flatMap(({ collection, id, languages }, entry) =>
+    [shared, ...languages].map((language) => ({ entry, collection, id, language })),
+  );
   const versions = yield* SqlSchema.findAll({
     Request: Schema.Void,
-    Result: Schema.Struct({ language: Schema.String, draft: DraftText }),
-    execute: () => sql`SELECT l.value AS language, v.draft
-      FROM json_each(${JSON.stringify([shared, ...languages])}) l CROSS JOIN pakshi_versions v
-      ON v.collection = ${collection} AND v.entry = ${id} AND v.number = (
+    Result: Version,
+    execute: () => sql`SELECT w.value ->> 'entry' AS entry, w.value ->> 'language' AS language,
+        v.draft
+      FROM json_each(${JSON.stringify(wanted)}) w CROSS JOIN pakshi_versions v
+      ON v.collection = w.value ->> 'collection' AND v.entry = w.value ->> 'id' AND v.number = (
         SELECT max(number) FROM pakshi_versions o
-        WHERE o.collection = ${collection} AND o.entry = ${id} AND o.published_at IS NOT NULL
-          AND (l.value = ${shared} OR EXISTS (
-            SELECT 1 FROM json_each(o.languages) p WHERE p.value = l.value)))`,
+        WHERE o.collection = w.value ->> 'collection' AND o.entry = w.value ->> 'id'
+          AND o.published_at IS NOT NULL
+          AND (w.value ->> 'language' = ${shared} OR EXISTS (
+            SELECT 1 FROM json_each(o.languages) p WHERE p.value = w.value ->> 'language')))`,
   })().pipe(Effect.catchTag("SchemaError", Effect.die));
+  const found = Map.groupBy(versions, ({ entry }) => entry);
+  return entries.map(({ languages }, entry) => asDraft(found.get(entry) ?? [], languages));
+});
+
+/** The same for one entry. */
+export const readOnline = (name: EntryName, languages: readonly string[]) =>
+  Effect.map(readAllOnline([{ ...name, languages }]), ([online]) => online ?? emptyDraft);
+
+function asDraft(versions: readonly (typeof Version.Type)[], languages: readonly string[]) {
   const draftOf = new Map(versions.map(({ language, draft }) => [language, draft]));
   return {
     shared: draftOf.get(shared)?.shared ?? {},
@@ -38,7 +57,7 @@ export const readOnline = Effect.fnUntraced(function* (
       languages.map((language) => [language, draftOf.get(language)?.seo[language] ?? {}]),
     ),
   } satisfies Draft;
-});
+}
 
 /** A draft with only these languages. */
 export const onlyIn = (languages: readonly string[], { shared, ...draft }: Draft): Draft => {

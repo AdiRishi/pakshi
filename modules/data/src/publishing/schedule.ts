@@ -10,7 +10,7 @@ import { orRefuse } from "../refusals.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
-import { filesOfDraft, ownerOf } from "./files.ts";
+import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
 import { finished } from "./finished.ts";
 import { publish, type ToPublish } from "./publish.ts";
 import { stepOf } from "./step.ts";
@@ -53,7 +53,11 @@ export const schedule = Effect.fn("data.schedule")(function* (
       planned_by = ${staff?.name ?? null}, plan_is_old = 0,
       last_step = ${yield* stepOf("schedule")}
       WHERE collection = ${name} AND id = ${id}`,
-    ...(yield* Files).use(ownerOf.plan({ collection: name, id }), filesOfDraft(entry.draft)),
+    ...(yield* Files).use(
+      ownerOf.plan({ collection: name, id }),
+      filesOfDraft(entry.draft),
+      addressesOfDraft(entry.draft),
+    ),
     job,
   ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
 });

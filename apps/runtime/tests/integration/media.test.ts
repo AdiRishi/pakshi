@@ -25,6 +25,9 @@ const newspaper = siteOf({
         body: { kind: "richText", optional: true },
         letter: { kind: "file", optional: true, types: ["application/pdf"] },
         scan: { kind: "file", optional: true, private: true },
+        menu: { kind: "text", format: "url", optional: true },
+        talk: { kind: "file", optional: true },
+        words: { kind: "transcript", from: "talk", optional: true },
       },
     },
     /** The minutes of the board, which only some may read. */
@@ -244,7 +247,7 @@ it("counts a link in a text as a use, and leads it to the file that replaced the
   const { id: menu } = await uploadPdf(olga, "menu.pdf");
   await olga.call("media.add", { ids: [menu] });
   const { medium } = await olga.call("media.open", { id: menu });
-  const body = linkTo(`https://studio.example${medium.url}`);
+  const body = linkTo(`https://studio.example${medium.url}#page=4`);
   await save(olga, "lunch", { title: "Lunch", body });
   await expect(olga.call("media.delete", { ids: [menu] })).rejects.toThrow('needed in "Lunch"');
 
@@ -252,10 +255,49 @@ it("counts a link in a text as a use, and leads it to the file that replaced the
   await olga.call("media.replace", { id: menu, by, alt: {} });
   const opened = await olga.call("content.open", nameOf("lunch"));
   const [english] = opened.languages;
-  expect(JSON.stringify(english?.values.body)).toContain("new-menu.pdf");
+  expect(JSON.stringify(english?.values.body)).toContain('new-menu.pdf#page=4"');
   // The same text again, as the editor sends it, still holds the file.
   await save(olga, "lunch", { body: english?.values.body ?? null }, opened.state?.revision ?? null);
   expect(await olga.call("media.open", { id: menu })).toMatchObject({ uses: [{ title: "Lunch" }] });
+});
+
+it("counts the address of a file in a field for a web address as a use", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const { id } = await uploadPdf(olga, "menu.pdf");
+  await olga.call("media.add", { ids: [id] });
+  const { medium } = await olga.call("media.open", { id });
+  const menu = `https://studio.example${medium.url}`;
+  const { revision } = await save(olga, "lunch", { title: "Lunch", menu });
+  await expect(olga.call("media.delete", { ids: [id] })).rejects.toThrow('needed in "Lunch"');
+  await save(olga, "lunch", { menu: "https://example.com/menu.pdf" }, revision);
+  await olga.call("media.delete", { ids: [id] });
+});
+
+it("takes the subtitles away with the recording that they are of, and brings them back with it", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const record = async (name: string) =>
+    olga.upload(new File(["sound"], name, { type: "audio/mpeg" }), {
+      accepts: { image: false, types: null, maxMb: null },
+    });
+  const { id: talk } = await record("talk.mp3");
+  const lines = [{ at: 0, end: 2, text: "Good evening" }];
+  await save(olga, "talk", {
+    title: "Talk",
+    talk: { $stored: { id: talk } },
+    words: { $lines: lines },
+  });
+  const words = async () => {
+    const { languages } = await olga.call("content.open", nameOf("talk"));
+    return languages[0]?.values.words;
+  };
+  expect(await words()).toMatchObject({ $transcript: { lines } });
+  await olga.call("media.replace", { id: talk, by: (await record("new.mp3")).id, alt: {} });
+  expect(await words()).toBeNull();
+  const { former } = await olga.call("media.open", { id: talk });
+  await olga.call("media.bring_back", { id: talk, former: former[0]?.id ?? "" });
+  expect(await words()).toMatchObject({ $transcript: { lines } });
 });
 
 it("only takes a new file that fits each place, and names the one that it doesn't fit", async () => {
@@ -279,7 +321,7 @@ it("hides a file from somebody who may read none of the pages that have it", asy
   const inBoard = { collection: "board", id: "march" };
   const written = { language: "en", seo: null, revision: null };
   const values = { subject: "The headmaster", photo: { $image: { id: secret, alt: "" } } };
-  await olga.call("content.save_draft", { ...inBoard, ...written, values });
+  const draft = await olga.call("content.save_draft", { ...inBoard, ...written, values });
   const rae = await openAsColleague(olga, "Rae", "reporter");
   expect((await rae.call("media.list", wanted)).items).toEqual([]);
   for (const attempt of [
@@ -298,6 +340,35 @@ it("hides a file from somebody who may read none of the pages that have it", asy
   await expect(rae.call("media.delete", { ids: [secret] })).rejects.toThrow(
     "a page that your role doesn't show",
   );
+
+  // Once no page has it, it is still a picture of both.
+  const { state } = await olga.call("content.open", nameOf("birds"));
+  await olga.call("content.save_draft", {
+    ...inBoard,
+    ...written,
+    values: { photo: null },
+    revision: draft.revision,
+  });
+  await save(olga, "birds", { photo: null }, state?.revision ?? null);
+  expect((await rae.call("media.list", wanted)).items).toHaveLength(1);
+
+  const { id: other } = await upload(olga, "other.png");
+  const march = await olga.call("content.open", inBoard);
+  const withOther = await olga.call("content.save_draft", {
+    ...inBoard,
+    ...written,
+    values: { photo: { $image: { id: other, alt: "" } } },
+    revision: march.state?.revision ?? null,
+  });
+  await olga.call("content.save_draft", {
+    ...inBoard,
+    ...written,
+    values: { photo: null },
+    revision: withOther.revision,
+  });
+  // Only the board has ever had this one.
+  expect((await rae.call("media.list", wanted)).items).toHaveLength(1);
+  await expect(rae.call("media.open", { id: other })).rejects.toMatchObject({ code: "not_found" });
 });
 
 it("shows no file of a record or of a private field, and changes none that a record has", async () => {
@@ -342,7 +413,7 @@ it("takes no file onto a page that a record or a private field has", async () =>
     const photo = { $image: { id, alt: "" } };
     await expect(save(olga, "birds", { photo }, revision)).rejects.toMatchObject({
       code: "invalid",
-      problems: [{ field: "photo" }],
+      problems: [{ field: "photo", message: expect.stringContaining("isn't public") }],
     });
     const seo = { title: null, description: null, image: photo };
     await expect(

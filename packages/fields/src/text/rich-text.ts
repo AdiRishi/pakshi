@@ -60,16 +60,18 @@ export function linksIn(document: Json): readonly string[] {
   ];
 }
 
-const toFile = "pakshi-file:";
-/** How a text keeps a link to a stored file. */
-export const linkTo = (id: string) => `${toFile}${id}`;
-/** The file that a kept link opens, or `undefined` for any other link. */
-export const linkedFile = (link: string) =>
-  link.startsWith(toFile) ? link.slice(toFile.length) : undefined;
+/** How a text keeps a link to a stored file. Its ending, such as `#page=4`, stays. */
+export const linkTo = (id: string, link: string) =>
+  `pakshi-file:${id}${/[?#].*$/su.exec(link)?.[0] ?? ""}`;
+/** The file that a kept link opens, with its ending, or `undefined` for any other link. */
+export function linkedFile(link: string) {
+  const [, id, ending = ""] = /^pakshi-file:([^?#]+)(.*)$/su.exec(link) ?? [];
+  return id === undefined ? undefined : { id, ending };
+}
 
 /** The files that the links of a kept document open. */
 export const linkedFiles = (document: Json): readonly string[] =>
-  linksIn(document).flatMap((link) => linkedFile(link) ?? []);
+  linksIn(document).flatMap((link) => linkedFile(link)?.id ?? []);
 
 /**
  * The same document with other addresses for its links. One that gets none is no link any more, and

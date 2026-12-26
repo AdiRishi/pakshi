@@ -66,8 +66,9 @@ export interface Former extends Pick<
 }
 
 /**
- * What somebody may see. A file that is only used in `others` isn't there for them. What isn't a
- * collection, such as the emails, hides nothing.
+ * What somebody may see. A file that is only used in `others` isn't there for them, and neither is
+ * one that nothing uses now and only `others` have ever had. What isn't a collection, such as the
+ * emails, hides nothing.
  */
 export interface Sight {
   readonly theirs: readonly string[];
@@ -130,13 +131,14 @@ const shows = {
   undescribed: `f.width > 0 AND EXISTS (SELECT 1 FROM json_each(?) l
     WHERE NOT EXISTS (SELECT 1 FROM json_each(f.alt) a WHERE a.key = l.value))`,
 };
-const usedIn = `EXISTS (SELECT 1 FROM files_used u WHERE u.file_id = f.id
+const isIn = (table: string) => `EXISTS (SELECT 1 FROM ${table} u WHERE u.file_id = f.id
   AND u.collection IN (SELECT value FROM json_each(?)))`;
-const isSeen = `(${usedIn} OR NOT ${usedIn})`;
-const seenBy = ({ theirs, others }: Sight) => ({
-  text: isSeen,
-  values: [JSON.stringify(theirs), JSON.stringify(others)],
-});
+const [used, had] = [isIn("files_used"), isIn("files_had")];
+const isSeen = `(${used} OR (NOT ${used} AND (${had} OR NOT ${had})))`;
+const seenBy = ({ theirs, others }: Sight) => {
+  const each = [JSON.stringify(theirs), JSON.stringify(others)];
+  return { text: isSeen, values: [...each, ...each] };
+};
 const orders = { newest: "f.added_at", largest: "f.bytes" };
 const columnsHere = `f.id, f.added_at, ${isUsed} AS users, ${columnsOf("f")}`;
 
@@ -279,7 +281,7 @@ const make = Effect.gen(function* () {
       sql`UPDATE files SET object = ${next.object}, public_id = ${next.public_id},
         name = ${next.name}, type = ${next.type}, bytes = ${next.bytes}, width = ${next.width},
         height = ${next.height}, focus_x = ${next.focus_x}, focus_y = ${next.focus_y},
-        alt = ${writeAlt(next.alt)} WHERE id = ${id}`,
+        alt = ${writeAlt(next.alt)}, uploaded_at = ${next.uploaded_at} WHERE id = ${id}`,
       ...others,
       ...also,
     ]);

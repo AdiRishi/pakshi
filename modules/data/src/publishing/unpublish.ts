@@ -7,7 +7,7 @@ import { orRefuse } from "../refusals.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";
 import { findContent, findEntry, languagesWith, type EntryName, unchanged } from "./draft.ts";
-import { filesOfDraft, ownerOf } from "./files.ts";
+import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
 import { readOnline } from "./online.ts";
 import { stepOf } from "./step.ts";
 
@@ -36,6 +36,7 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
     : sql.literal(withoutPlan);
   const others = sql`NOT IN (SELECT value FROM json_each(${languages}))`;
   const isUnchanged = yield* unchanged;
+  const online = left.length ? [yield* readOnline(input, left)] : [];
   yield* batch([
     ...(input.revision === undefined ? [] : [isUnchanged(input, input.revision)]),
     sql.unsafe<object>(
@@ -52,7 +53,8 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
     ...(planned.length ? [] : files.use(ownerOf.plan(input), [])),
     ...files.use(
       ownerOf.online(input),
-      left.length ? filesOfDraft(yield* readOnline(input, left)) : [],
+      online.flatMap(filesOfDraft),
+      online.flatMap(addressesOfDraft),
     ),
     // A colleague can take the other languages offline in this moment.
     files.forgetUnnamed(

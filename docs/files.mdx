@@ -107,8 +107,8 @@ Name the field with the video or the sound in `from`, as `words` does above. Not
 ## Rules that cost people time
 
 - **Files of `content()` and `single()` are public,** unless the field is `private: true`. Files of records and forms are never public.
-- **Files of the website stay until staff delete them,** in "Pictures and files" in Studio. Staff can't delete one that a page, a draft or a plan needs, also if a text only links to it. An earlier version alone doesn't stop them, and loses it. Every other file goes a day after nothing uses it any more.
-- **Staff can replace a file everywhere.** It keeps its `id`, and gets another `url`. The new one has to fit `types` and `maxMb` of every field that has it. Links to it in formatted texts lead to the new one. The old address works for 30 days, so an email from last week still shows the picture. The transcript of a recording is written again.
+- **Files of the website stay until staff delete them,** in "Pictures and files" in Studio. Staff can't delete one that a page, a draft or a plan needs, also if a text only links to it or a field has its address. An earlier version alone doesn't stop them, and loses it. Every other file goes a day after nothing uses it any more.
+- **Staff can replace a file everywhere.** It keeps its `id`, and gets another `url`. The new one has to fit `types` and `maxMb` of every field that has it. Links to it in formatted texts lead to the new one. The old address works for 30 days, so an email from last week still shows the picture. The transcript of a recording is written again, and subtitles that a page has for the old recording aren't shown any more.
 - **The address of a file that isn't public works for one hour, in the browser that got it.** Read the record again for each page. Don't put the address in an email, because nobody can open it there.
 - **A file is up to 20 MB** unless `maxMb` says more. A visitor's upload goes through your server function, so keep those small. Staff can upload videos of several gigabytes.
 - **`types` takes MIME types,** such as `"application/pdf"`.

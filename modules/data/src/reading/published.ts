@@ -1,5 +1,5 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
-import { textOf } from "@repo/fields";
+import { filesIn, findFiles, isOutdated, textOf } from "@repo/fields";
 import type { Files } from "@repo/files";
 import { Call, Database, type Refusal } from "@repo/module/runtime";
 import * as Context from "effect/Context";
@@ -11,6 +11,7 @@ import type { DataInput, Row } from "../contract/index.ts";
 import { collectionsToRead } from "../previews/previews.ts";
 import type { EntryNames } from "../published-changes.ts";
 import { Collections, findCollection } from "../schema/collections.ts";
+import { fieldsOf } from "../schema/layout.ts";
 import { identifier, literal } from "../schema/text.ts";
 import { get } from "./get.ts";
 import { list } from "./list.ts";
@@ -116,12 +117,26 @@ export class Published extends Context.Service<
                 AND e.language IN (SELECT value FROM json_each(?))`,
             [JSON.stringify(ids), JSON.stringify(languages)],
           );
-          return rows.map((row) => ({
-            id: String(row.id),
-            language: String(row.language),
-            fields: textsIn(collection, storedIn(collection, row), fields),
-          }));
-        }),
+          const all = fieldsOf(collection.definition);
+          const entries = rows.map((row) => ({ row, stored: storedIn(collection, row) }));
+          const hasSubtitles = fields.some((one) => all[one]?.kind === "transcript");
+          const fileOf = yield* findFiles(
+            hasSubtitles ? entries.flatMap(({ stored }) => filesIn(all, stored)) : [],
+          );
+          return entries.map(({ row, stored }) => {
+            // Nobody finds a film by the subtitles of the one that was there before.
+            const isHeard = (name: string) => {
+              const known = collection.fields.get(name);
+              const value = known && stored[known.key];
+              return !known || !isOutdated(all, known.field, stored, value ?? null, fileOf);
+            };
+            return {
+              id: String(row.id),
+              language: String(row.language),
+              fields: textsIn(collection, stored, fields.filter(isHeard)),
+            };
+          });
+        }, inModule),
         names: Effect.fnUntraced(function* (name) {
           const { table } = yield* inModule(open(name));
           return sql.unsafe(

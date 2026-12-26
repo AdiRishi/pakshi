@@ -12,7 +12,7 @@ import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { clockOf, titleOfValues } from "../titles/title.ts";
 import { Draft, type EntryName, findContent, findEntry, storeDrafts, writeDraft } from "./draft.ts";
-import { filesOfDraft, ownerOf } from "./files.ts";
+import { addressesOfDraft, filesOfDraft, ownerOf } from "./files.ts";
 import { valuesIn } from "./values-in.ts";
 
 const DraftText = Schema.fromJsonString(Draft);
@@ -80,7 +80,11 @@ export const keepVersion = Effect.fnUntraced(function* (
         ${plannedBy ?? staff?.name ?? null}, ${publishedIn === null ? null : at},
         ${Number(plannedBy !== undefined)}
       FROM pakshi_versions WHERE collection = ${name} AND entry = ${id}`,
-    ...files.use(ownerOf.version({ collection: name, id }, version), filesOfDraft(draft)),
+    ...files.use(
+      ownerOf.version({ collection: name, id }, version),
+      filesOfDraft(draft),
+      addressesOfDraft(draft),
+    ),
   ];
 });
 

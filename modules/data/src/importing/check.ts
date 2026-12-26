@@ -170,6 +170,8 @@ export const checkImport = Effect.fn("data.checkImport")(function* ({
         focus: { x: 0.5, y: 0.5 },
         alt: {},
         isInLibrary: false,
+        addedAt: 0,
+        replacedAt: null,
       },
     ]),
   );

@@ -1,9 +1,10 @@
-import { filesIn, inside, namedFiles, problemAt, refuseProblems } from "@repo/fields";
+import { addressesIn, filesIn, inside, namedFiles, problemAt, refuseProblems } from "@repo/fields";
 import { type Accepts, Files } from "@repo/files";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import { type Collection, fieldsOf } from "../schema/layout.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import type { Draft, EntryName } from "./draft.ts";
 
 interface Place {
@@ -60,7 +61,9 @@ export const refuseKeptFiles = Effect.fnUntraced(function* (
   };
   const problems = added.filter(isKept).map(({ field }) =>
     problemAt(inside([], field ?? "seo", (field && fieldsOf(collection.definition)[field]) || {}), {
-      is: "file gone",
+      is: "refused file",
+      why: forStaff.said("media.kept"),
+      fix: undefined,
     }),
   );
   yield* refuseProblems(collection.name, problems);
@@ -73,6 +76,10 @@ export const filesOfDraft = ({ shared, languages, seo }: Draft) => {
   const values = [shared, ...Object.values(languages)].flatMap(namedFiles);
   return [...new Set([...values, ...pictures])];
 };
+
+/** The addresses of files that a draft or a version has in its texts. */
+export const addressesOfDraft = ({ shared, languages }: Draft) =>
+  [shared, ...Object.values(languages)].flatMap(addressesIn);
 
 /**
  * An entry uses files as a draft, as what somebody planned, as what visitors see and in its versions,

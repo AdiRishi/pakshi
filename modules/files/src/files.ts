@@ -29,6 +29,9 @@ export interface DescribedFile extends StoredFile, Pick<StoredImage, "width" | "
   readonly alt: { readonly [language: string]: string };
   /** Whether it belongs to the website, and to no record, form or private field. */
   readonly isInLibrary: boolean;
+  readonly addedAt: number;
+  /** When somebody uploaded what is behind its ID now, or `null` if it is the first. */
+  readonly replacedAt: number | null;
 }
 
 /** Photos and documents that staff and visitors upload. */
@@ -56,9 +59,14 @@ export class Files extends Context.Service<
     /**
      * Says which files an owner uses from now on, for the batch that saves it. A file that nothing
      * uses any more is deleted a day later. An unknown ID stops the batch with `RuleBroken` of the
-     * kind "foreign".
+     * kind "foreign". `addresses` are public addresses of files that somebody wrote, and one that
+     * opens nothing counts for nothing.
      */
-    readonly use: (owner: FileOwner, ids: readonly string[]) => readonly Statement<object>[];
+    readonly use: (
+      owner: FileOwner,
+      ids: readonly string[],
+      addresses?: readonly string[],
+    ) => readonly Statement<object>[];
     /** These are gone, with all of their parts: owners whose ID starts with theirs and a `/`. */
     readonly forget: (collection: string, ids: readonly string[]) => Statement<object>;
     /**

@@ -27,10 +27,11 @@ export const Stored = Schema.Struct({
   focus_y: Schema.Finite,
   /** What it shows, by language. */
   alt: Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
+  uploaded_at: Schema.Int,
 });
 /** The columns of that, which a former file has too. */
 export const storedColumns =
-  "object, public_id, name, type, bytes, width, height, focus_x, focus_y, alt";
+  "object, public_id, name, type, bytes, width, height, focus_x, focus_y, alt, uploaded_at";
 
 /** The subtitles of a day-long film are smaller than this. */
 const mostTextBytes = 5 * megabyte;
@@ -50,8 +51,12 @@ const make = Effect.gen(function* () {
 
   const readStored = SqlSchema.findAll({
     Request: Schema.fromJsonString(Schema.Array(Schema.String)),
-    Result: Schema.Struct({ ...Stored.fields, in_library: Schema.BooleanFromBit }),
-    execute: (ids) => sql`SELECT id, in_library, ${sql.literal(storedColumns)} FROM files
+    Result: Schema.Struct({
+      ...Stored.fields,
+      in_library: Schema.BooleanFromBit,
+      added_at: Schema.Int,
+    }),
+    execute: (ids) => sql`SELECT id, in_library, added_at, ${sql.literal(storedColumns)} FROM files
       WHERE id IN (SELECT value FROM json_each(${ids}))`,
   });
 
@@ -81,6 +86,7 @@ const make = Effect.gen(function* () {
         height,
         object: id,
         added_at: now,
+        uploaded_at: now,
         unused_since: now,
       })}`.pipe(Effect.orDie);
       yield* storage.put(id, body);
@@ -103,16 +109,25 @@ const make = Effect.gen(function* () {
       return found && (yield* storage.read(found.object, part))?.body;
     }),
 
-    use: ({ collection, id: owner, isWeak = false }, ids) => {
+    use: ({ collection, id: owner, isWeak = false }, ids, addresses = []) => {
       const list = JSON.stringify(ids);
+      const listed = JSON.stringify(addresses.map(publicIdIn));
+      const named = addresses.length
+        ? sql`SELECT value AS id FROM json_each(${list})
+            UNION SELECT id FROM files WHERE public_id IN (SELECT value FROM json_each(${listed}))
+            UNION SELECT file_id FROM files_former
+              WHERE public_id IN (SELECT value FROM json_each(${listed}))`
+        : sql`SELECT value AS id FROM json_each(${list})`;
       const release = sql`DELETE FROM files_used WHERE collection = ${collection}
-        AND owner_id = ${owner} AND file_id NOT IN (SELECT value FROM json_each(${list}))`;
-      if (!ids.length) return [release];
+        AND owner_id = ${owner} AND file_id NOT IN (${named})`;
+      if (!ids.length && !addresses.length) return [release];
       return [
         release,
         sql`INSERT INTO files_used (file_id, collection, owner_id, is_weak)
-          SELECT value, ${collection}, ${owner}, ${Number(isWeak)} FROM json_each(${list}) WHERE true
+          SELECT id, ${collection}, ${owner}, ${Number(isWeak)} FROM (${named}) WHERE true
           ON CONFLICT DO NOTHING`,
+        sql`INSERT INTO files_had (file_id, collection) SELECT file_id, collection FROM files_used
+          WHERE collection = ${collection} AND owner_id = ${owner} ON CONFLICT DO NOTHING`,
       ];
     },
 
@@ -127,7 +142,10 @@ const make = Effect.gen(function* () {
       sql`DELETE FROM files_used WHERE (file_id, collection, owner_id) IN
         (SELECT u.file_id, u.collection, u.owner_id FROM (${owners}) o CROSS JOIN files_used u
           ON u.collection = ${collection} AND u.owner_id = o.owner
-          WHERE instr(o.names, u.file_id) = 0)`,
+          WHERE instr(o.names, u.file_id) = 0 AND NOT EXISTS (
+            SELECT 1 FROM (SELECT public_id FROM files WHERE id = u.file_id
+              UNION ALL SELECT public_id FROM files_former WHERE file_id = u.file_id) a
+            WHERE instr(o.names, a.public_id)))`,
 
     erase: Effect.fnUntraced(function* (collection, ids) {
       const theirs = usedBy(collection, ids);
@@ -188,6 +206,8 @@ const make = Effect.gen(function* () {
           focus: { x, y },
           alt,
           isInLibrary: row.in_library,
+          addedAt: row.added_at,
+          replacedAt: row.uploaded_at === row.added_at ? null : row.uploaded_at,
         }));
       });
       return new Map(described.map((file) => [file.id, file]));

@@ -252,7 +252,7 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
         const files = yield* (yield* Files).idsAt(links);
         const linked = changeLinks(text.document, (link) => {
           const id = files.get(link);
-          return id === undefined ? link : linkTo(id);
+          return id === undefined ? link : linkTo(id, link);
         });
         const document = changeParts(linked, (_, index) => parts[index] ?? null);
         return [document, plainText(document)];

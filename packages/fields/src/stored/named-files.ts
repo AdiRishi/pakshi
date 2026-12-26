@@ -1,4 +1,5 @@
 import type { Json } from "@repo/definition/wire";
+import { publicIdIn } from "@repo/files";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -49,6 +50,27 @@ export function namedFiles(stored: Stored): readonly string[] {
   return [...new Set(all.filter(Boolean))];
 }
 
+/** The addresses of files in the texts of some stored values, such as in one for a web address. */
+export function addressesIn(stored: Stored): readonly string[] {
+  return Object.entries(stored).flatMap(([key, value]): readonly string[] => {
+    switch (kindIn(key)) {
+      case "text":
+        return publicIdIn(textOf(value)) === undefined ? [] : [textOf(value)];
+      case "richText":
+        return partsIn(documentOf(value)).flatMap((part) =>
+          part.type === "block" ? addressesIn(part.attrs.values) : [],
+        );
+      case "list":
+      case "blocks":
+        return (Array.isArray(value) ? value : []).flatMap((item: Json) =>
+          addressesIn(Option.getOrElse(readObject(item), () => ({}))),
+        );
+      default:
+        return [];
+    }
+  });
+}
+
 /** The same values without these files. A text loses their pictures, and a field is empty. */
 export function withoutFiles(stored: Stored, gone: ReadonlySet<string>): Stored {
   const clean = (key: string, value: Json): Json => {
@@ -68,7 +90,7 @@ export function withoutFiles(stored: Stored, gone: ReadonlySet<string>): Stored 
             : { ...attrs, values: withoutFiles(attrs.values, gone) },
         );
         const unlinked = changeLinks(cleaned, (link) =>
-          gone.has(linkedFile(link) ?? "") ? undefined : link,
+          gone.has(linkedFile(link)?.id ?? "") ? undefined : link,
         );
         return [unlinked, ...rest];
       }

@@ -129,6 +129,33 @@ export const describeImage = (
   return { $image: { id, url, alt: said, width, height, focus: { ...focus } } };
 };
 
+type FileOf = (use: Pick<FileUse, "id" | "private">) => FoundFile | undefined;
+const isHidden = (field: FieldDefinition) => "private" in field && field.private === true;
+
+/** Whether subtitles are of what their recording was before somebody replaced it. */
+export function isOutdated(
+  fields: Fields,
+  field: FieldDefinition,
+  stored: Stored,
+  value: Json,
+  fileOf: FileOf,
+  isPrivate = false,
+) {
+  if (field.kind !== "transcript" || field.from === undefined) return false;
+  const source = fields[field.from];
+  const recording =
+    source &&
+    fileOf({
+      id: textOf(stored[keyOf(field.from, source)] ?? null),
+      private: isPrivate || isHidden(source),
+    });
+  const words = fileOf({
+    id: readTranscript(value)?.[0] ?? "",
+    private: isPrivate || isHidden(field),
+  });
+  return Boolean(words && recording?.replacedAt && words.addedAt < recording.replacedAt);
+}
+
 interface Decoding {
   readonly withPrivate: boolean;
   /**
@@ -138,7 +165,7 @@ interface Decoding {
   readonly whole: boolean;
   /** For visitors, who get the description of the library where the page has none of its own. */
   readonly languages?: readonly string[];
-  readonly fileOf: (use: Pick<FileUse, "id" | "private">) => FoundFile | undefined;
+  readonly fileOf: FileOf;
   /**
    * The currency in which a price is read, for a page. A price that has no amount in it comes in
    * the first currency of its field that it has one in. Without it, a price has every amount that is
@@ -169,9 +196,10 @@ export function decode(
   };
   /** A file that is gone leaves the words of its link. */
   const addressOf = (link: string) => {
-    const id = linkedFile(link);
-    if (id === undefined) return link;
-    return fileOf({ id, private: false })?.url;
+    const linked = linkedFile(link);
+    if (!linked) return link;
+    const file = fileOf({ id: linked.id, private: false });
+    return file && `${file.url}${linked.ending}`;
   };
   const decodeInside = (fields: Fields, values: Stored, hidden: boolean) =>
     decode(fields, values, { ...options, whole: true }, hidden);
@@ -232,7 +260,16 @@ export function decode(
   const values = Object.entries(fields).flatMap(([name, field]): [string, Json][] => {
     const isSecret = field.kind === "privateLink" || ("private" in field && field.private === true);
     if ((isSecret && !withPrivate) || (field.kind === "transcript" && !whole)) return [];
-    const value = storedOr(name, field, stored);
+    const value = isOutdated(
+      fields,
+      field,
+      stored,
+      stored[keyOf(name, field)] ?? null,
+      fileOf,
+      isPrivate,
+    )
+      ? null
+      : storedOr(name, field, stored);
     if (value !== null) return [[name, decodeValue(field, value, isPrivate || isSecret)]];
     // Nobody has to ask whether a list is there before going through it.
     return [[name, field.kind === "list" || field.kind === "blocks" ? [] : null]];

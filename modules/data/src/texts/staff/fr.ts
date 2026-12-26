@@ -67,6 +67,8 @@ export const fr = translation<typeof en>()({
   "log.planned": "Mise en ligne",
   "log.published": "Publiés",
   "media.gone": "Ce fichier n'est plus là.",
+  "media.kept":
+    "Ce fichier appartient à quelque chose qui n'est pas public, comme une fiche. Envoyez-le ici comme nouveau fichier.",
   "media.hiddenPage": "une page que votre rôle ne montre pas",
   "media.needsPicture": "Seule une image convient dans {page}.",
   "media.needsType": "Seul ce type de fichier convient dans {page} : {types}.",

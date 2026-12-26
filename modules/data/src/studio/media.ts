@@ -9,16 +9,17 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { StaffInput } from "../contract/staff.ts";
+import { PublishedChanges } from "../published-changes.ts";
 import { Draft } from "../publishing/draft.ts";
 import { placesOf } from "../publishing/files.ts";
-import { readOnline } from "../publishing/online.ts";
+import { readAllOnline } from "../publishing/online.ts";
 import { isAsked } from "../publishing/review.ts";
 import { stepOf } from "../publishing/step.ts";
 import { valuesIn } from "../publishing/values-in.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type ShownCollection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import { readersClock, titleOfValues } from "../titles/title.ts";
+import { readersClock, titlesOfValues } from "../titles/title.ts";
 import { isForContent } from "./find.ts";
 
 /** All content, and whether this person may use any of it in this way. */
@@ -123,39 +124,56 @@ export const listMedia = Effect.fn("media.list")(function* (input: StaffInput<"m
   return { ...found, size: yield* shelf.size };
 });
 
-/** The places of an entry that have a file: in its draft, in its plan and on the website. */
-const placesIn = Effect.fnUntraced(function* (use: Use, file: string) {
-  const collection = (yield* (yield* Collections).all).get(use.collection);
-  if (!collection) return [];
-  const drafts = [
-    ...(use.parts.has("draft") ? [use.draft] : []),
-    ...(use.parts.has("planned") && use.planned ? [use.planned] : []),
-    ...(use.parts.has("online") ? [yield* readOnline(use, use.live)] : []),
-  ];
-  return drafts.flatMap((draft) => placesOf(collection, draft)).filter(({ id }) => id === file);
+/** The places that have a file, in the drafts, the plans and on the website, for each entry. */
+const placesIn = Effect.fnUntraced(function* (uses: readonly Use[], file: string) {
+  const collections = yield* (yield* Collections).all;
+  const isOnline = (use: Use) => use.parts.has("online");
+  const online = yield* readAllOnline(
+    uses.filter(isOnline).map((use) => ({ ...use, languages: use.live })),
+  );
+  const onlineOf = new Map(uses.filter(isOnline).map((use, at) => [use, online[at]]));
+  return uses.flatMap((use) => {
+    const collection = collections.get(use.collection);
+    if (!collection) return [];
+    const drafts = [
+      use.parts.has("draft") ? use.draft : undefined,
+      use.parts.has("planned") ? use.planned : undefined,
+      onlineOf.get(use),
+    ];
+    return drafts
+      .flatMap((draft) => (draft ? placesOf(collection, draft) : []))
+      .filter(({ id }) => id === file)
+      .map(({ accepts }) => ({ use, accepts }));
+  });
 });
 
-/** What a page is called, for somebody who may read it. */
-const nameOfUse = Effect.fnUntraced(function* (use: Use) {
+/** What pages are called, in their order, for somebody who may read them. */
+const namesOf = Effect.fnUntraced(function* (uses: readonly Use[]) {
   const { staff, release } = yield* Call;
   const [first] = release.definition.languages;
   const collections = yield* (yield* Collections).forStaff;
-  const collection = collections.get(use.collection);
-  if (!collection || !mayDo(staff, permissionOn(use.collection, "read"))) return undefined;
-  const values = valuesIn(collection, use.draft, first, first);
-  const title = yield* titleOfValues(
+  const seen = uses.map((use) => {
+    const collection = collections.get(use.collection);
+    return collection && mayDo(staff, permissionOn(use.collection, "read"))
+      ? { collection, values: valuesIn(collection, use.draft, first, first) }
+      : undefined;
+  });
+  const titles = yield* titlesOfValues(
     collections,
-    use.collection,
-    values,
+    seen.map((one) => one && { name: one.collection.name, values: one.values }),
     first,
     yield* readersClock,
   );
-  return title || labelOf(collection.name, collection.definition);
+  return seen.map(
+    (one, at) => one && (titles[at] || labelOf(one.collection.name, one.collection.definition)),
+  );
 });
 /** The same inside a sentence. */
-const sayUse = (use: Use) =>
-  Effect.map(nameOfUse(use), (title) =>
-    title === undefined ? forStaff.said("media.hiddenPage") : forStaff.said("quoted", { title }),
+const sayPages = (uses: readonly Use[]) =>
+  Effect.map(namesOf(uses), (names) =>
+    names.map((title) =>
+      title === undefined ? forStaff.said("media.hiddenPage") : forStaff.said("quoted", { title }),
+    ),
   );
 
 /** How the pictures of a draft are described on the page itself, by language if that matters. */
@@ -169,34 +187,33 @@ function descriptionsIn(collection: ShownCollection, { shared, languages }: Draf
 }
 
 export const openMedium = Effect.fn("media.open")(function* ({ id }: StaffInput<"media.open">) {
-  const names = yield* check("read");
+  const content = yield* check("read");
   const { former, ...medium } = yield* (yield* Shelf).find(id, yield* readSight);
-  const { entries, isHeld, isInVersions } = yield* usesOf(id, names);
+  const { entries, isHeld, isInVersions } = yield* usesOf(id, content);
   const collections = yield* (yield* Collections).forStaff;
-  const uses = yield* Effect.forEach(entries, (use) =>
-    Effect.gen(function* () {
-      const title = yield* nameOfUse(use);
-      const collection = collections.get(use.collection);
-      if (title === undefined || !collection) return [];
-      const described = descriptionsIn(collection, use.draft, id);
-      return [
-        {
-          collection: use.collection,
-          id: use.id,
-          title,
-          state: stateOf(use),
-          alt: described.filter(({ text }) => text),
-          follows: described.some(({ text }) => !text),
-        },
-      ];
-    }),
-  );
-  const places = (yield* Effect.forEach(entries, (use) => placesIn(use, id))).flat();
+  const names = yield* namesOf(entries);
+  const uses = entries.flatMap((use, at) => {
+    const title = names[at];
+    const collection = collections.get(use.collection);
+    if (title === undefined || !collection) return [];
+    const described = descriptionsIn(collection, use.draft, id);
+    return [
+      {
+        collection: use.collection,
+        id: use.id,
+        title,
+        state: stateOf(use),
+        alt: described.filter(({ text }) => text),
+        follows: described.some(({ text }) => !text),
+      },
+    ];
+  });
+  const places = yield* placesIn(entries, id);
   return {
     medium,
     former,
-    uses: uses.flat(),
-    hidden: entries.length - uses.flat().length,
+    uses,
+    hidden: entries.length - uses.length,
     isHeld,
     isInVersions,
     canChange: (yield* contentFor("edit")).isTheirs && (yield* mayChange(entries)),
@@ -261,6 +278,12 @@ const findToChange = Effect.fnUntraced(function* (id: string) {
       sql<object>`UPDATE pakshi_entries SET revision = ${crypto.randomUUID()}, last_step = ${step}
         WHERE (collection, id) IN
           (SELECT value ->> 0, value ->> 1 FROM json_each(${pages}))`,
+      // The search finds a film by its subtitles, and those go with the film.
+      ...(did === "replace" && medium.width === 0
+        ? yield* (yield* PublishedChanges)(
+            sql`SELECT value ->> 0 AS collection, value ->> 1 AS id FROM json_each(${pages})`,
+          )
+        : []),
     ];
   });
   return { medium, entries, seen, users: names, tellPages };
@@ -281,19 +304,17 @@ const checkFits = Effect.fnUntraced(function* (
   next: Parameters<typeof misfit>[0],
   entries: readonly Use[],
 ) {
-  for (const use of entries)
-    for (const { accepts } of yield* placesIn(use, id)) {
-      const why = misfit(next, accepts);
-      if (!why) continue;
-      const page = yield* sayUse(use);
-      const says = {
-        picture: () => forStaff.said("media.needsPicture", { page }),
-        type: () =>
-          forStaff.said("media.needsType", { page, types: { oneOf: accepts.types ?? [] } }),
-        size: () => forStaff.said("media.tooLarge", { page, size: accepts.maxMb ?? 0 }),
-      }[why];
-      return yield* staffRefusal("invalid", says());
-    }
+  for (const { use, accepts } of yield* placesIn(entries, id)) {
+    const why = misfit(next, accepts);
+    if (!why) continue;
+    const [page = forStaff.said("media.hiddenPage")] = yield* sayPages([use]);
+    const says = {
+      picture: () => forStaff.said("media.needsPicture", { page }),
+      type: () => forStaff.said("media.needsType", { page, types: { oneOf: accepts.types ?? [] } }),
+      size: () => forStaff.said("media.tooLarge", { page, size: accepts.maxMb ?? 0 }),
+    }[why];
+    return yield* staffRefusal("invalid", says());
+  }
 });
 
 export const replaceMedium = Effect.fn("media.replace")(function* ({
@@ -346,10 +367,9 @@ const whoNeeds = Effect.fnUntraced(function* (ids: readonly string[], names: rea
   const pages = new Map<string, Said>();
   for (const id of ids) {
     if (pages.size >= mostNamed) break;
-    for (const use of (yield* usesOf(id, names)).entries) {
-      const page = yield* sayUse(use);
+    const { entries } = yield* usesOf(id, names);
+    for (const page of yield* sayPages(entries.slice(0, mostNamed)))
       pages.set(JSON.stringify(page), page);
-    }
   }
   return staffRefusal(
     "in_use",

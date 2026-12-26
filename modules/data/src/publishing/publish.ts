@@ -34,7 +34,7 @@ import {
   type Entry,
   type EntryName,
 } from "./draft.ts";
-import { filesOfDraft, keepInLibrary, ownerOf } from "./files.ts";
+import { addressesOfDraft, filesOfDraft, keepInLibrary, ownerOf } from "./files.ts";
 import { finished } from "./finished.ts";
 import { inTheWay } from "./in-the-way.ts";
 import { onlyIn, readOnline } from "./online.ts";
@@ -92,7 +92,7 @@ export const mostNew = Effect.fnUntraced(function* (
     .filter(({ kind }) => kind === "slug")
     .reduce((sum, slug) => sum + (isTranslated(slug) ? languages.length : 1), 0);
   // For the draft, the version and what visitors see. The library hears of it twice.
-  const files = filesOfDraft(draft).length ? 3 * 2 + 2 : 3;
+  const files = filesOfDraft(draft).length || addressesOfDraft(draft).length ? 3 * 3 + 2 : 3;
   const forEachLanguage = events.length ? 2 : 1;
   const forEach = 3 + files + 2 * addresses + forEachLanguage * languages.length;
   return Math.floor((mostStatements - reserved) / forEach);
@@ -312,9 +312,11 @@ const showEntry = Effect.fnUntraced(function* (
       last_step = ${yield* stepOf(isPlanned ? "due" : "publish")}
       WHERE collection = ${name} AND id = ${id}`,
     ...(entry.planned ? files.use(ownerOf.plan({ collection: name, id }), []) : []),
-    ...files.use(ownerOf.online({ collection: name, id }), [
-      ...new Set([...filesOfDraft(shownNow), ...filesOfDraft(elsewhere)]),
-    ]),
+    ...files.use(
+      ownerOf.online({ collection: name, id }),
+      [...new Set([shownNow, elsewhere].flatMap(filesOfDraft))],
+      [shownNow, elsewhere].flatMap(addressesOfDraft),
+    ),
     ...(yield* keepInLibrary(collection, shownNow, first)),
     ...(imported ? [] : yield* tellSite(collection, id, rows, { now, isNew })),
   ];

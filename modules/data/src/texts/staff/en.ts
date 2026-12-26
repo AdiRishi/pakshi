@@ -61,6 +61,8 @@ export const en = {
   "log.planned": "Goes online",
   "log.published": "Published",
   "media.gone": "This file isn't there any more.",
+  "media.kept":
+    "This file belongs to something that isn't public, such as a record. Upload it here as a new one.",
   "media.hiddenPage": "a page that your role doesn't show",
   "media.needsPicture": "Only a picture fits in {page}.",
   "media.needsType": "Only this kind of file fits in {page}: {types}.",

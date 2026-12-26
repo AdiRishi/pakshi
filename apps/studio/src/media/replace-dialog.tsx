@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { api } from "../api.ts";
+import { isRecording } from "../fields/player.tsx";
 import { useWords } from "../i18n/words.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { refreshMedia, uploadInPlaceOf } from "./data.ts";
@@ -57,7 +58,13 @@ export function ReplaceDialog({ opened, onClose }: ReplaceDialogProps) {
   const [next] = form.values.files;
   const following = uses.filter(({ follows }) => follows).length;
   const own = uses.filter(({ alt }) => alt.length > 0);
-  const why = [text.replaceWhy, isInVersions && text.versionsToo].filter(Boolean).join(" ");
+  const why = [
+    text.replaceWhy,
+    isRecording(medium) && text.subtitlesGo,
+    isInVersions && text.versionsToo,
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
     <FormDialog
       isOpen

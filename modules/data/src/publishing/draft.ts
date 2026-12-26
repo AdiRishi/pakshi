@@ -17,7 +17,13 @@ import { findCollection } from "../schema/collections.ts";
 import { type Collection, fieldsOf, isContent } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { compareWithLive, isSameIn, Live } from "./changed.ts";
-import { filesOfDraft, keepInLibrary, ownerOf, refuseKeptFiles } from "./files.ts";
+import {
+  addressesOfDraft,
+  filesOfDraft,
+  keepInLibrary,
+  ownerOf,
+  refuseKeptFiles,
+} from "./files.ts";
 import { summaryOf } from "./summary.ts";
 import { valuesIn, withChanges } from "./values-in.ts";
 
@@ -214,7 +220,11 @@ export const draftsToStore = Effect.fnUntraced(function* (
     const text = writeDraft(draft);
     const summary = yield* summaryOf(collection, draft);
     const use = [
-      ...files.use(ownerOf.draft({ collection: name, id }), filesOfDraft(draft)),
+      ...files.use(
+        ownerOf.draft({ collection: name, id }),
+        filesOfDraft(draft),
+        addressesOfDraft(draft),
+      ),
       ...(yield* keepInLibrary(collection, draft)),
     ];
     if (!before)

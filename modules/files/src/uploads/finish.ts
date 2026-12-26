@@ -35,6 +35,7 @@ export const finishUpload = Effect.fn("files.finishUpload")(function* ({
       height: 0,
       object: id,
       added_at: now,
+      uploaded_at: now,
       unused_since: now,
     })} ON CONFLICT DO NOTHING`;
     yield* storage.joinParts(id, upload.r2_upload, parts);

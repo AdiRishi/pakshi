@@ -76,11 +76,12 @@ export const words = inLanguages({
           ? "Replace it on 1 page"
           : `Replace it on ${count} pages`,
     versionsToo: "Earlier versions show the new one too.",
+    subtitlesGo: "Its subtitles go with it, because they are of the old recording.",
     otherProportions:
       "The new picture has another shape. Where a page cuts it, look at the result.",
     stillTrue: "Is this still true for the new picture?",
     pagesFollow: (count: number) =>
-      count === 1 ? "1 page says this too." : `${count} pages say this too.`,
+      count === 1 ? "1 page shows this description." : `${count} pages show this description.`,
     pagesSay:
       "These pages say it in their own words, which stay. Change them there if you have to:",
     isReplaced: "The new one is in its place",
@@ -169,11 +170,14 @@ export const words = inLanguages({
           ? "Le remplacer sur 1 page"
           : `Le remplacer sur ${count} pages`,
     versionsToo: "Les versions précédentes montrent aussi le nouveau.",
+    subtitlesGo: "Ses sous-titres partent avec lui, car ils sont ceux de l'ancien enregistrement.",
     otherProportions:
       "La nouvelle image a une autre forme. Là où une page la recadre, regardez le résultat.",
     stillTrue: "Est-ce encore vrai pour la nouvelle image ?",
     pagesFollow: (count) =>
-      count === 1 ? "1 page le dit aussi." : `${count} pages le disent aussi.`,
+      count === 1
+        ? "1 page montre cette description."
+        : `${count} pages montrent cette description.`,
     pagesSay:
       "Ces pages le disent avec leurs propres mots, qui restent. Modifiez-les là si nécessaire :",
     isReplaced: "Le nouveau est à sa place",
