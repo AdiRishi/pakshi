@@ -1,11 +1,15 @@
 import { Opens } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
-import { EmailPartSchema, WireDate, WireMoney } from "@repo/definition/schema";
-import { contract, hook, operation } from "@repo/module/contract";
+import { WireDate, WireMoney } from "@repo/definition/schema";
+import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
+import { periods } from "../rules/periods.ts";
+
+export { type OrderPayment, orderMoney } from "./orders.ts";
+
 const Text = Schema.NullOr(Schema.String);
-const Every = Schema.Literals(["month", "year"]);
+const Every = Schema.Literals(periods);
 
 /** One record, as `{ stays: "..." }`. */
 const OneRecord = Schema.Record(Schema.String, Schema.String).check(
@@ -23,7 +27,11 @@ export const Subscription = Schema.Struct({
   for: Schema.NullOr(OneRecord),
   every: Every,
   paidUntil: WireDate,
-  renewal: Schema.Literals(["automatic", "by_link", "off"]),
+  pausedUntil: Schema.NullOr(WireDate),
+  /** `paid`: the last part of the price is paid, and nothing more is charged. */
+  renewal: Schema.Literals(["automatic", "by_link", "off", "paid"]),
+  /** For a price in parts: how many payments are made, and how many there are. */
+  parts: Schema.NullOr(Schema.Struct({ paid: Schema.Int, of: Schema.Int })),
   lastPaymentFailed: Schema.Boolean,
   manageUrl: Schema.String,
 });
@@ -52,9 +60,6 @@ export type Payment = typeof Payment.Type;
 /** What another one bought or paid. */
 const PaidByAnother = Schema.Struct({ ...paid, buyer: Schema.Null });
 
-/** An order of the shop, and the payment that something happens to. */
-const orderAndPayment = { order: Schema.String, payment: Schema.String };
-
 const byVisitor = { visitor: true } as const;
 
 /** What `site.payments` does. */
@@ -81,7 +86,9 @@ export const payments = contract("payments", {
         opens: Schema.NullOr(Opens),
         until: Schema.NullOr(WireDate),
         every: Schema.NullOr(Every),
-        /** Another price for the first month or year. */
+        /** After so many payments it is all paid. */
+        times: Schema.NullOr(Schema.Int),
+        /** Another price for the first period. */
         first: Schema.NullOr(WireMoney),
         for: Schema.NullOr(OneRecord),
         once: Schema.NullOr(Schema.NonEmptyString),
@@ -166,44 +173,6 @@ export const payments = contract("payments", {
       output: Subscription,
       who: byVisitor,
       thing: "subscription",
-    }),
-  },
-  hooks: {
-    kept: hook({
-      says: "A buyer goes on to pay an order. Keep its things until then, or refuse if they are gone.",
-      input: { ...orderAndPayment, until: Schema.Int },
-      output: Schema.Void,
-    }),
-    expected: hook({
-      says: "The buyer has paid an order, and their bank takes its time. Its things are still kept. Don't refuse here, because the money can't wait.",
-      input: orderAndPayment,
-      output: Schema.Void,
-    }),
-    paid: hook({
-      says: "The money for an order is there. Give the buyer its things, or refuse, and all of the money goes back.",
-      input: { ...orderAndPayment, paidAt: Schema.Int },
-      output: Schema.Void,
-    }),
-    released: hook({
-      says: "Nobody pays an order any more. Others can have its things. Don't refuse here, because nobody could undo it.",
-      input: orderAndPayment,
-      output: Schema.Void,
-    }),
-    cancelled: hook({
-      says: "A paid order is cancelled as a whole, and its money goes back.",
-      input: orderAndPayment,
-      output: Schema.Void,
-    }),
-    owed: hook({
-      says: "Staff had written down money for an order that never came. Let it wait for its payment again, which is `instead` now, and keep its things until then. Say whether it does. One that is on its way to the buyer can't.",
-      input: { ...orderAndPayment, instead: Schema.String, until: Schema.Int },
-      output: Schema.Boolean,
-    }),
-    receipt: hook({
-      says: "The buyer of an order gets their receipt. Say what stands below its amounts, such as where the things go.",
-      input: { order: Schema.String, language: Schema.String },
-      output: Schema.Array(EmailPartSchema),
-      reads: true,
     }),
   },
 });

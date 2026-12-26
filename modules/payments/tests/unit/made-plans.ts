@@ -29,6 +29,7 @@ const planOf = ({
   amount,
   currency,
   every,
+  times: null,
   buyer: { accountId: payer, email: `${payer}@home.example` },
 });
 

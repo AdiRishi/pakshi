@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 
 import { Amount, Method } from "../provider/values.ts";
 import { attemptKinds, attemptStates } from "../rules/attempts.ts";
+import { periods } from "../rules/periods.ts";
 import { Asked } from "./asked.ts";
 
 const Bit = Schema.BooleanFromBit;
@@ -12,7 +13,7 @@ const Time = Schema.Int;
 const Maybe = Schema.NullOr(Schema.Int);
 const json = <S extends Schema.Constraint>(schema: S) => Schema.fromJsonString(schema);
 
-const Every = Schema.Literals(["month", "year"]);
+const Every = Schema.Literals(periods);
 export const RecordName = Schema.Struct({ collection: Schema.String, id: Schema.String });
 const Metadata = Schema.Record(Schema.String, Schema.String);
 /** One thing of a sale, with what it costs in the currency of the payment. */
@@ -137,6 +138,8 @@ export const Payment = Schema.Struct({
   opens: Schema.NullOr(json(OpensItems)),
   opensUntil: Maybe,
   every: Schema.NullOr(Every),
+  /** After so many payments it is all paid, and what was bought is theirs. */
+  times: Maybe,
   forCollection: Text,
   forId: Text,
   once: Text,
@@ -166,6 +169,10 @@ export const Payment = Schema.Struct({
   subscriptionId: Text,
   renewal: Bit,
   deal: Schema.NullOr(json(Deal)),
+  /** The last day to pay it, such as "2027-03-04", for a bill of staff. */
+  dueOn: Text,
+  /** When the buyer hears of it again. `null` once they have. */
+  remindAt: Maybe,
   /** The attempt that brought the money. */
   paidBy: Text,
   createdAt: Time,
@@ -184,6 +191,10 @@ export const Subscription = Schema.Struct({
   price: Schema.Int,
   currency: Schema.String,
   every: Every,
+  /** After so many payments nothing more is charged, and it is theirs. */
+  times: Maybe,
+  /** How many of them are made. */
+  timesPaid: Schema.Int,
   opens: Schema.NullOr(json(OpensItems)),
   recordCollection: Text,
   recordId: Text,
@@ -215,10 +226,14 @@ export const Subscription = Schema.Struct({
   failedAt: Maybe,
   failures: Schema.Int,
   reminders: Schema.Int,
+  /** The buyer has yet to hear of the next charge, which is long ahead or more than the last one. */
+  warns: Bit,
   /** The bank wants the buyer's approval each time. */
   needsBuyer: Bit,
   /** Staff have to decide about its money first, so it goes on and nothing is charged. */
   paused: Bit,
+  /** It opens nothing until then. `paidUntil` has moved by as long as that. */
+  pausedUntil: Maybe,
   /** Since then the running period counts as unpaid, because staff had written it down by mistake. */
   owedSince: Maybe,
   replacedBy: Text,

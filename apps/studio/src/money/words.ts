@@ -4,7 +4,7 @@ import { words as ofLists } from "../lists/words.ts";
 import type { Membership } from "./data.ts";
 
 type State = Readonly<Record<Membership["state"], (when: string) => string>>;
-type Next = "charge" | "chargeAgain" | "remind" | "end" | "endFailing" | "start";
+type Next = "go_on" | "warn" | "charge" | "chargeAgain" | "remind" | "end" | "endFailing" | "start";
 /** What Pakshi does next, and what it takes from which card. */
 type SayNext = (when: string, amount: string, card: string) => string;
 
@@ -13,12 +13,16 @@ const states: State = {
   active: (when) => `Renews: ${when}`,
   failing: (when) => `Payment failed. Ends unless paid: ${when}`,
   paused: () => "Waits for your decision",
+  on_a_break: (when) => `Paused until ${when}`,
+  paid_up: () => "All paid",
   stopped: (when) => `Ends: ${when}`,
   over: (when) => `Ended: ${when}`,
 };
 const next: Readonly<Record<Next, SayNext>> = {
   charge: (when, amount, card) => `${amount} is charged to ${card}: ${when}`,
   chargeAgain: (when, _, card) => `The card failed. Pakshi tries ${card} again: ${when}`,
+  go_on: (when) => `The pause is over: ${when}`,
+  warn: (when, amount) => `They get an email that ${amount} will be charged: ${when}`,
   remind: (when, amount) => `They get a link to pay ${amount}: ${when}`,
   end: (when) => `It ends: ${when}`,
   endFailing: (when) => `It ends if nobody pays: ${when}`,
@@ -41,7 +45,9 @@ export const words = inLanguages({
     way: "Paid by",
     online: "Online",
     renews: "Renews",
+    perWeek: "Every week",
     perMonth: "Every month",
+    perQuarter: "Every three months",
     perYear: "Every year",
     paidUntil: "Paid until",
     state: "Status",
@@ -155,6 +161,12 @@ export const words = inLanguages({
         why: "Pakshi asks the payment provider once more. If the money went back already, it isn't sent twice.",
         saved: "Pakshi tries it again now",
       },
+      giveBack: {
+        action: "Give the money back",
+        title: "Give this money back?",
+        why: "Nobody can pay this any more afterwards. If it is for a membership, that one stops renewing.",
+        saved: "The money goes back",
+      },
       wasMarked: {
         action: "Send the other one",
         title: "Send the other one now?",
@@ -166,13 +178,12 @@ export const words = inLanguages({
     wasOther: "The other one",
     stepTitle: "First, a code from your phone",
     stepWhy:
-      "A refund needs an authenticator app, so that a stolen password isn't enough. You set it up once, and then you're back here.",
+      "This needs an authenticator app, so that a stolen password isn't enough. You set it up once, and then you're back here.",
     stepAction: "Set it up",
 
     memberships: "Memberships",
     membershipsNone: "Nobody has a membership",
-    membershipsNoneWhy:
-      "When somebody buys something that renews every month or year, it shows up here.",
+    membershipsNoneWhy: "When somebody buys something that renews, it shows up here.",
     searchMemberships: "Search by name, email or title",
     membershipLists: {
       running: "Running",
@@ -181,10 +192,14 @@ export const words = inLanguages({
       over: "Over",
     },
     every: {
+      week: (amount: string) => `${amount} a week`,
       month: (amount: string) => `${amount} a month`,
+      quarter: (amount: string) => `${amount} every three months`,
       year: (amount: string) => `${amount} a year`,
     },
     price: "Price",
+    parts: "Parts paid",
+    partsOf: (paid: number, of: number) => `${paid} of ${of}`,
     membershipState: states,
     next,
     replaced: "Another membership takes its place",
@@ -222,7 +237,7 @@ export const words = inLanguages({
     file: "For the bookkeeper…",
     fileTitle: "A file for the bookkeeper",
     fileWhy:
-      "Every payment and every refund, for Excel or an accounting program. Tests aren't in it.",
+      "Every payment and every refund, for Excel or an accounting program. With Stripe and Razorpay, it also has the fees and what arrived in the bank. Tests aren't in it.",
     howLong: "How long?",
     month: "A month",
     quarter: "A quarter",
@@ -230,6 +245,11 @@ export const words = inLanguages({
     otherDaysHint: "Such as a tax year.",
     whichDays: "From when to when?",
     whichPeriod: "Which one?",
+    whichDay: "Which day counts?",
+    bySale: "The day of the sale",
+    bySaleHint: "For the books and the tax.",
+    byPayout: "The day when it was paid out to you",
+    byPayoutHint: "To check the bank statement. Each payout is whole and has its sum.",
     download: "Download",
   },
   fr: {
@@ -247,7 +267,9 @@ export const words = inLanguages({
     way: "Payé par",
     online: "En ligne",
     renews: "Renouvellement",
+    perWeek: "Chaque semaine",
     perMonth: "Chaque mois",
+    perQuarter: "Tous les trois mois",
     perYear: "Chaque année",
     paidUntil: "Payé jusqu'au",
     state: "État",
@@ -360,6 +382,12 @@ export const words = inLanguages({
         why: "Pakshi demande encore une fois au prestataire de paiement. Si l'argent est déjà remboursé, il n'est pas envoyé deux fois.",
         saved: "Pakshi réessaie maintenant",
       },
+      giveBack: {
+        action: "Rembourser",
+        title: "Rembourser cet argent ?",
+        why: "Ensuite, plus personne ne pourra payer ceci. Si c'est pour un abonnement, il ne se renouvellera plus.",
+        saved: "L'argent est en route vers l'acheteur",
+      },
       wasMarked: {
         action: "Envoyer l'autre",
         title: "Envoyer l'autre maintenant ?",
@@ -371,13 +399,12 @@ export const words = inLanguages({
     wasOther: "L'autre",
     stepTitle: "D'abord, un code de votre téléphone",
     stepWhy:
-      "Pour rembourser, il faut une application d'authentification, pour qu'un mot de passe volé ne suffise pas. Vous la reliez une seule fois, puis vous revenez ici.",
+      "Ceci demande une application d'authentification, pour qu'un mot de passe volé ne suffise pas. Vous la reliez une seule fois, puis vous revenez ici.",
     stepAction: "Relier l'application",
 
     memberships: "Abonnements",
     membershipsNone: "Personne n'a d'abonnement",
-    membershipsNoneWhy:
-      "Les achats qui se renouvellent chaque mois ou chaque année s'affichent ici.",
+    membershipsNoneWhy: "Les achats qui se renouvellent s'affichent ici.",
     searchMemberships: "Rechercher par nom, e-mail ou titre",
     membershipLists: {
       running: "En cours",
@@ -386,21 +413,29 @@ export const words = inLanguages({
       over: "Terminés",
     },
     every: {
+      week: (amount) => `${amount} par semaine`,
       month: (amount) => `${amount} par mois`,
+      quarter: (amount) => `${amount} tous les trois mois`,
       year: (amount) => `${amount} par an`,
     },
     price: "Prix",
+    parts: "Parts payées",
+    partsOf: (paid, of) => `${paid} sur ${of}`,
     membershipState: {
       waiting: (when) => `Début : ${when}`,
       active: (when) => `Renouvellement : ${when}`,
       failing: (when) => `Paiement échoué. Fin sans paiement : ${when}`,
       paused: () => "Attend votre décision",
+      on_a_break: (when) => `En pause jusqu'au ${when}`,
+      paid_up: () => "Tout est payé",
       stopped: (when) => `Fin : ${when}`,
       over: (when) => `Terminé : ${when}`,
     },
     next: {
       charge: (when, amount, card) => `${amount} débités sur ${card} : ${when}`,
       chargeAgain: (when, _, card) => `La carte n'a pas marché. Pakshi réessaie ${card} : ${when}`,
+      go_on: (when) => `La pause se termine : ${when}`,
+      warn: (when, amount) => `Un e-mail annonce le débit de ${amount} : ${when}`,
       remind: (when, amount) => `Un lien pour payer ${amount} est envoyé : ${when}`,
       end: (when) => `Fin : ${when}`,
       endFailing: (when) => `Fin si personne ne paie : ${when}`,
@@ -442,7 +477,7 @@ export const words = inLanguages({
     file: "Pour la comptabilité…",
     fileTitle: "Un fichier pour la comptabilité",
     fileWhy:
-      "Tous les paiements et tous les remboursements, pour Excel ou un logiciel de comptabilité. Les essais n'y sont pas.",
+      "Tous les paiements et tous les remboursements, pour Excel ou un logiciel de comptabilité. Avec Stripe et Razorpay, il contient aussi les frais et ce qui est arrivé à la banque. Les essais n'y sont pas.",
     howLong: "Quelle durée ?",
     month: "Un mois",
     quarter: "Un trimestre",
@@ -450,6 +485,11 @@ export const words = inLanguages({
     otherDaysHint: "Par exemple une année fiscale.",
     whichDays: "De quand à quand ?",
     whichPeriod: "Lequel ?",
+    whichDay: "Quel jour compte ?",
+    bySale: "Le jour de la vente",
+    bySaleHint: "Pour les comptes et la taxe.",
+    byPayout: "Le jour où l'argent vous a été viré",
+    byPayoutHint: "Pour vérifier le relevé bancaire. Chaque virement est complet, avec son total.",
     download: "Télécharger",
   },
 });

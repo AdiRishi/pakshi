@@ -12,6 +12,7 @@ import { Providers } from "../providers.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { remindsBefore } from "../rules/renewals.ts";
 import { freePlaces } from "../settling/places.ts";
+import { remindOfBills } from "../starting/due.ts";
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
@@ -52,6 +53,7 @@ export const sweep = Effect.gen(function* () {
   }
   yield* closeForgotten;
   yield* cancelUnpaid;
+  yield* remindOfBills;
   yield* lookAtMoved;
   yield* forgetCards;
   yield* sql`DELETE FROM payments_news WHERE told_at < ${now - forgetNewsAfter}`;
@@ -116,7 +118,8 @@ const forgetCards = Effect.gen(function* () {
     const unused = yield* readMethods(sql`SELECT method, method AS card FROM payments_cards c
       WHERE provider = ${name} AND account = ${provider.account}
         AND NOT EXISTS (SELECT 1 FROM payments_subscriptions s
-          WHERE s.method = c.method AND s.state IN ('active', 'waiting'))
+          WHERE s.method = c.method AND s.state IN ('active', 'waiting')
+            AND (s.times IS NULL OR s.times_paid < s.times))
       LIMIT ${atOnce}`);
     for (const { method, card } of unused) {
       yield* provider.forget(card);

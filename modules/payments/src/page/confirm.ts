@@ -10,7 +10,7 @@ import { doAt, settleJob } from "../jobs.ts";
 import { compareAfterRestore } from "../notices/compare.ts";
 import type { Entrance, PaymentProvider } from "../provider/index.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
-import { canBePaid } from "../rules/attempts.ts";
+import { canBePaid, mostTries, triesWithin } from "../rules/attempts.ts";
 import { deliver } from "../settling/arrive.ts";
 import { checkoutOf } from "../settling/asked.ts";
 import { holdLonger } from "../settling/places.ts";
@@ -24,9 +24,12 @@ const holdAfter = 5 * minute;
 /** An amount holds for as long as the page that shows it can reasonably be open. */
 const offerHolds = 60 * minute;
 
-/** Goods have their price for as long as they are kept for the buyer. */
-export const isNoLongerKept = ({ goods, heldUntil }: Payment, now: number) =>
-  goods !== null && (heldUntil ?? 0) <= now;
+/**
+ * Goods have their price for as long as they are kept for the buyer. A bill for them has it for good,
+ * and they are kept again when the buyer goes on to pay.
+ */
+export const isNoLongerKept = ({ goods, bill, heldUntil }: Payment, now: number) =>
+  goods !== null && bill === null && (heldUntil ?? 0) <= now;
 
 export interface Confirmation {
   readonly at: number;
@@ -47,7 +50,9 @@ export type Confirmed =
   | { readonly next: "missing"; readonly what: "beside" }
   /** The place is taken, or the site no longer sells it. */
   | { readonly next: "gone" }
-  | { readonly next: "try_later" };
+  | { readonly next: "try_later" }
+  /** They went to the provider so often that nobody could find another try again. */
+  | { readonly next: "too_often" };
 
 /** The buyer says yes to what the page shows. It works everything out again before anybody pays. */
 export const confirm = Effect.fnUntraced(function* (
@@ -92,7 +97,7 @@ const agree = Effect.fnUntraced(function* (id: string, { at, seen, payer, beside
     return { next: "look_again" } as const;
   const shown = yield* offerFor(payment, at, payer);
   if (shown.kind === "done") return { next: "wait" } as const;
-  if (shown.kind === "owned" || textOf(shown.offer) !== seen || needsOwner(shown.offer))
+  if (shown.kind !== "offer" || textOf(shown.offer) !== seen || needsOwner(shown.offer))
     return { next: "look_again" } as const;
   const { offer } = shown;
   if (offer.beside.length && beside === null) return { next: "missing", what: "beside" } as const;
@@ -139,7 +144,10 @@ const prepare = Effect.fnUntraced(function* (
       Effect.catchTag("NotAsAgreed", () => Effect.succeed({ next: "look_again" } as const)),
     );
 
-  const number = before.filter(({ kind }) => kind === "checkout").length;
+  const checkouts = before.filter(({ kind }) => kind === "checkout");
+  if (checkouts.filter(({ createdAt }) => createdAt > now - triesWithin).length >= mostTries)
+    return { next: "too_often" } as const;
+  const number = checkouts.length;
   const id = yield* nameFor("checkout", payment.id, number);
   const { currency } = payment;
   const expiresAt = now + pageStaysFor;

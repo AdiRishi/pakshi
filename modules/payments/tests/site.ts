@@ -12,7 +12,15 @@ import { noFiles } from "@repo/files/pretend";
 import { invoicesModule, pretendPrinter } from "@repo/invoices/runtime";
 import { contract, type InputOf, type OperationsOf } from "@repo/module/contract";
 import type { JobMessage } from "@repo/module/host";
-import { Bucket, Call, Database, defineModule, Refusal, type Staff } from "@repo/module/runtime";
+import {
+  Bucket,
+  Call,
+  Database,
+  defineModule,
+  type Module,
+  Refusal,
+  type Staff,
+} from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { inObject } from "@repo/testing/site-object";
 import { env } from "cloudflare:workers";
@@ -23,7 +31,7 @@ import * as Layer from "effect/Layer";
 
 import type { payments } from "../src/contract/index.ts";
 import type { money as staffMoney } from "../src/contract/staff.ts";
-import { Books, Providers } from "../src/index.ts";
+import { Books, type PaymentsServices, Providers } from "../src/index.ts";
 import {
   type Mood,
   inDatabase,
@@ -141,11 +149,12 @@ interface Options {
   readonly definition?: SiteDefinition;
   /** Where the bank differs from the pretend one, such as a charge that takes days. */
   readonly bankIs?: BankChange | ((real: PaymentProvider) => BankChange);
+  /** Another module that sells something. */
+  readonly seller?: Module<PaymentsServices>;
 }
 
 const aMoment = Effect.promise(() => scheduler.wait(0));
 
-/** A site with real records, access and pages, a pretend bank, and a clock that the test moves. */
 /** An account has the name in its address here, also for somebody who never signed in. */
 const knownPeople = defineModule(
   contract("accounts", {
@@ -159,7 +168,8 @@ const knownPeople = defineModule(
   },
 );
 
-export async function openSite({ definition: site = definition, bankIs }: Options = {}) {
+/** A site with real records, access and pages, a pretend bank, and a clock that the test moves. */
+export async function openSite({ definition: site = definition, bankIs, seller }: Options = {}) {
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
   const life = new Life();
   let account = "first";
@@ -263,6 +273,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
       accessModule,
       invoicesModule,
       module,
+      ...(seller ? [seller] : []),
     ],
     layer: accessServiceLayer.pipe(
       Layer.provideMerge(Collections.layer),
@@ -312,6 +323,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     life,
     during,
     call: opened.asking<OperationsOf<typeof payments>>({ staff: null }),
+    ask: opened.asking,
     /** Reads and writes records as the site does. */
     data: opened.asking<DataCall>(),
     has: (accountId: string, collection: string, id = "all") =>

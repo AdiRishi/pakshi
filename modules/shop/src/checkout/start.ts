@@ -77,6 +77,9 @@ const open = Effect.fnUntraced(function* (
           currency,
         })}`,
     sql`UPDATE shop_carts SET order_id = ${order.id}, updated_at = ${now} WHERE owner = ${owner}`,
+    // Staff can have counted less since this order kept its things.
+    sql`DELETE FROM shop_held WHERE order_id = ${order.id}
+      AND quantity > (SELECT stock FROM shop_variants v WHERE v.id = variant)`,
     ...(yield* keepStock(order.id, yield* listed(items), now + holdFor, "more")),
   ]);
   return order;

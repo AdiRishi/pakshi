@@ -126,3 +126,28 @@ export const ErrorAnswer = Schema.Struct({
 const decodeError = Schema.decodeOption(Schema.fromJsonString(ErrorAnswer));
 export const reasonIn = (text: string) =>
   Option.getOrNull(decodeError(text))?.error.message ?? null;
+
+export const Payout = Schema.Struct({
+  id: Schema.String,
+  arrival_date: Schema.Int,
+  /** Stripe only knows what was in a payout that it made by itself. */
+  automatic: Schema.Boolean,
+});
+
+/** With its source expanded. https://docs.stripe.com/api/balance_transactions/object */
+export const BalanceTransaction = Schema.Struct({
+  id: Schema.String,
+  type: Schema.String,
+  amount: Schema.Int,
+  fee: Schema.Int,
+  currency: Schema.String,
+  description: Schema.NullOr(Schema.String),
+  source: Schema.NullOr(
+    Schema.Struct({
+      id: Schema.String,
+      object: Schema.String,
+      payment_intent: Schema.optionalKey(Schema.NullOr(Schema.String)),
+      metadata: Schema.optionalKey(Names),
+    }),
+  ),
+});

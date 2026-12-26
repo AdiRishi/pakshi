@@ -52,7 +52,8 @@ const reasonsOf = ({ seller, lines }: Document, { say }: Writing) => {
  * law says what stands on it.
  */
 export function writeDocument(document: Document): Written {
-  const { language, seller, buyer, number, issuedOn, suppliedOn, corrects, place } = document;
+  const { language, seller, buyer, number, issuedOn, suppliedOn, corrects, replacedBy, place } =
+    document;
   const reader = readerOf(language, {});
   const write = writing(document, reader);
   const { say, amount, money, percent, day } = write;
@@ -89,6 +90,7 @@ export function writeDocument(document: Document): Written {
             say("correctsWhich", { number: one.number, day: day(one.issuedOn) }),
           ] as const,
       ),
+      ...(replacedBy === undefined ? [] : [[say("replacedBy"), replacedBy] as const]),
       [say("place"), placeInWords(place, reader)],
     ],
     buyer:

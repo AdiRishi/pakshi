@@ -12,7 +12,7 @@ interface SecondStepProps {
 }
 
 /**
- * Shows a dialog that gives money back to whoever has an authenticator app, because it asks for a code
+ * Shows a dialog that gives money back or corrects an invoice to whoever has an authenticator app, because it asks for a code
  * from it. Everybody else connects one first, on the same page, and then gets to it.
  */
 export function SecondStep({ onClose, children }: SecondStepProps) {

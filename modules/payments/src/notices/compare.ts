@@ -1,4 +1,5 @@
 import { Call, isOneOf, rowsOf, transaction, log } from "@repo/module/runtime";
+import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -27,6 +28,7 @@ import { settle } from "../settling/settle.ts";
 import { asPaidBy } from "../settling/whose.ts";
 import { needsAccount } from "../starting/buyer.ts";
 import { saleOf } from "../starting/sale.ts";
+import { readPayouts } from "./payouts.ts";
 import { connectProvider } from "./webhooks.ts";
 
 const hour = 3_600_000;
@@ -66,8 +68,10 @@ export const compareAll = Effect.fnUntraced(function* (tries: number) {
         Effect.as(log.warning("Pakshi couldn't compare its books with a provider", error), error),
       ),
     );
-    if (compared === null) yield* solved(`keys:${name}`);
-    else if (compared.keyRefused)
+    if (compared === null) {
+      yield* solved(`keys:${name}`);
+      yield* readPayouts(name);
+    } else if (compared.keyRefused)
       yield* alertStaff(
         `keys:${name}`,
         {},
@@ -158,7 +162,8 @@ const compare = Effect.fnUntraced(function* (name: string) {
       OR id IN (SELECT attempt_id FROM payments_refunds
         WHERE kind = 'dispute' AND (cause ->> 'decided' IS NULL
           OR cause ->> 'decided' = 'won' AND created_at > ${now - appealsWithin})))`);
-    for (const attempt of changed.slice(0, mostAtOnce)) yield* compareTakenBack(attempt);
+    for (const attempt of changed.slice(0, mostAtOnce))
+      yield* apart(provider, attempt.id, takenBackJob, compareTakenBack(attempt));
     // The clock sends these together. Each one by itself would be a question more.
     for (const { id } of changed.slice(mostAtOnce)) yield* doAt(takenBackJob, id, now + 1);
   } else if (restore?.at != null)
@@ -172,6 +177,36 @@ const compare = Effect.fnUntraced(function* (name: string) {
     ON CONFLICT (provider, account) DO UPDATE SET until = excluded.until`;
   return true;
 });
+
+/**
+ * One payment that breaks doesn't stop the comparison of the others. Its own job goes on with it, and
+ * staff hear of it. A provider that doesn't answer stops all of them, because the time to compare from
+ * has to stay then.
+ */
+const apart = <A, E, R>(
+  { name: provider }: PaymentProvider,
+  id: string,
+  job: typeof settleJob,
+  work: Effect.Effect<A, E, R>,
+) => {
+  const about = `broken:${id}`;
+  const goOn = Effect.fnUntraced(function* <Failure>(cause: Cause.Cause<Failure>) {
+    const isUnclear = cause.reasons.some(
+      (reason) => Cause.isFailReason(reason) && Schema.is(ProviderUnclear)(reason.error),
+    );
+    if (isUnclear || Cause.hasInterrupts(cause)) return yield* Effect.failCause(cause);
+    const { attempts, alertStaff } = yield* Books;
+    yield* log.error("A payment couldn't be compared", cause);
+    const payment = (yield* attempts.one(id))?.paymentId ?? null;
+    yield* alertStaff(about, { payment }, { _tag: "not_compared", provider });
+    yield* doAt(job, id, (yield* Clock.currentTimeMillis) + hour);
+  });
+  return work.pipe(
+    Effect.andThen(Effect.flatMap(Books, ({ solved }) => solved(about))),
+    Effect.asVoid,
+    Effect.catchCause(goOn),
+  );
+};
 
 /** Settles what was paid without Pakshi knowing. `false` if more was forgotten than fits into one run. */
 const findPaid = Effect.fnUntraced(function* (
@@ -201,10 +236,13 @@ const findPaid = Effect.fnUntraced(function* (
       const meaning = meanings.get(one.id);
       return meaning ? [writeDownAgain(name, provider, one, meaning)] : [];
     });
-    for (const one of found.slice(0, room)) yield* settle(yield* one);
+    for (const one of found.slice(0, room)) {
+      const id = yield* one;
+      yield* apart(provider, id, settleJob, settle(id));
+    }
     room -= found.length;
     if (room < 0) return false;
-    yield* lookAtUnpaid([...known.values()], room);
+    yield* lookAtUnpaid(provider, [...known.values()], room);
     left = lost.filter(({ id }) => !meanings.has(id));
     if (!found.length) break;
   }
@@ -215,13 +253,17 @@ const findPaid = Effect.fnUntraced(function* (
  * These counted as unpaid, and the provider knows better. The clock takes those that find no `room`,
  * because some never change, and they mustn't hold up a comparison.
  */
-const lookAtUnpaid = Effect.fnUntraced(function* (known: readonly Attempt[], room: number) {
+const lookAtUnpaid = Effect.fnUntraced(function* (
+  provider: PaymentProvider,
+  known: readonly Attempt[],
+  room: number,
+) {
   // The clock asks about what is on its way in any case.
   const unpaid = known.filter(({ state }) => state !== "paid" && state !== "processing");
   yield* transaction(expectMoney(unpaid.map(({ id }) => id)));
   const now = yield* Clock.currentTimeMillis;
   for (const { id } of unpaid.slice(room)) yield* doAt(settleJob, id, now + 1);
-  for (const { id } of unpaid.slice(0, room)) yield* settle(id);
+  for (const { id } of unpaid.slice(0, room)) yield* apart(provider, id, settleJob, settle(id));
 });
 
 /** Those that Pakshi gave up are looked at again. */
@@ -244,6 +286,13 @@ interface Meaning {
 }
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+const readTries = rowsOf(
+  Schema.Struct({
+    payment: Schema.String,
+    kind: Schema.Literals(["checkout", "charge"]),
+    count: Schema.Int,
+  }),
+);
 
 /** Works out the names of all payments that could have been made since a backup. */
 const namesOfWhatIsOpen = Effect.gen(function* () {
@@ -253,6 +302,11 @@ const namesOfWhatIsOpen = Effect.gen(function* () {
     WHERE state IN ('open', 'waiting', 'processing')`);
   const plans = yield* subscriptions.find(sql`state IN ('active', 'waiting')
     AND next_payment IS NULL`);
+  const tries = yield* readTries(sql`SELECT payment_id AS payment, kind, count(*) AS count
+    FROM payments_attempts WHERE kind IN ('checkout', 'charge')
+      AND payment_id IN (SELECT id FROM payments WHERE state IN ('open', 'waiting', 'processing'))
+    GROUP BY payment_id, kind`);
+  const known = new Map(tries.map(({ payment, kind, count }) => [`${kind} ${payment}`, count]));
   const candidates = [
     ...open.map(({ id }) => ({ payment: id, plan: null })),
     ...(yield* Effect.forEach(plans, (one) =>
@@ -261,7 +315,11 @@ const namesOfWhatIsOpen = Effect.gen(function* () {
   ];
   const meanings = new Map<string, Meaning>();
   for (const candidate of candidates)
-    for (const { name, ...one } of yield* all.triesOf(candidate.payment))
+    for (const { name, ...one } of yield* all.triesOf(
+      candidate.payment,
+      // A try gets the number of those before it.
+      (about) => known.get(`${about} ${candidate.payment}`) ?? 0,
+    ))
       meanings.set(name, { ...candidate, ...one });
   return meanings;
 });

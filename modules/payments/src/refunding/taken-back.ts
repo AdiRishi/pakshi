@@ -8,6 +8,7 @@ import { newRefund, type Attempt, type Cause, type Payment, type Refund } from "
 import type { PaymentProvider, TakenBack } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
 import { announce } from "../receipts/announce.ts";
+import { tellOrder } from "../settling/order-changed.ts";
 import { pausePlans, takenAlert, takenIsDecided } from "./decide.ts";
 import { isUnsent, linkToOurs, type Sent } from "./link.ts";
 import { record, sumOf, writeAnswer } from "./outcome.ts";
@@ -190,6 +191,7 @@ const writeOnce = Effect.fnUntraced(function* (asked: Asked, taken: TakenBack) {
       amount: total,
       disputed: cause._tag === "dispute",
     });
+  yield* tellOrder(payment.goods);
 });
 
 const kinds = { dispute: "dispute", dashboard: "dashboard", forgotten: "asked" } as const;
@@ -217,11 +219,13 @@ const writeDecision = Effect.fnUntraced(function* (
   );
   if (decided === "won") {
     yield* winBack(payment, row);
-    return yield* refunds.update(id, { cause: now, took: [] });
+    yield* refunds.update(id, { cause: now, took: [] });
+    return yield* tellOrder(payment.goods);
   }
   if (before === "won") {
     const { took } = yield* takeAway({ ...asked, marking: null }, payment, { id, amount }, now);
-    return yield* refunds.update(id, { cause: now, took });
+    yield* refunds.update(id, { cause: now, took });
+    return yield* tellOrder(payment.goods);
   }
   yield* refunds.update(id, { cause: now });
   yield* sql`UPDATE payments_attention

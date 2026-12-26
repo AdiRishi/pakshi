@@ -11,6 +11,7 @@ import { webhooks } from "./endpoint.ts";
 import { history } from "./history.ts";
 import { readNotice } from "./notices.ts";
 import { Account } from "./objects.ts";
+import { payouts } from "./payouts.ts";
 import { refunds } from "./refund.ts";
 import { type StripeSettings, settings } from "./settings.ts";
 
@@ -47,6 +48,7 @@ export function make(keys: StripeSettings): PaymentProvider & { readonly webhook
     ...charges(api),
     ...refunds(api),
     history: history(api),
+    payouts: payouts(api),
     readNotice: (request, webhook) => readNotice(own ?? webhook?.secret ?? null, request),
     asksToReadNotices: false,
     thanks: "",
