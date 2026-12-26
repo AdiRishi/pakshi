@@ -135,3 +135,33 @@ it("opens a form answer from an unfiltered page and reports a malformed filter",
   await inside.getByRole("button", { name: "Nora" }).click();
   await expect(page.getByRole("dialog", { name: "Nora" })).toContainText("Free on Fridays");
 }, 90_000);
+
+it("updates the open page after a local stylesheet edit and keeps its styles inside the frame", async () => {
+  const site = await copySite("examples/starter", "tooling/e2e");
+  const folder = join(site, "src/studio");
+  await mkdir(folder);
+  const color = (value: string) =>
+    writeFile(join(folder, "week.css"), `body { color: ${value} !important; }`);
+  await color("rebeccapurple");
+  await writeFile(
+    join(folder, "week.tsx"),
+    `
+    import type { StudioPage } from "pakshi/studio";
+    import "./week.css";
+    export default {
+      label: "Timetable", needs: "home.read", component: () => <p>Friday lessons</p>,
+    } satisfies StudioPage;
+  `,
+  );
+  const { studio } = await startDev(site);
+  const browser = await chromium.launch();
+  onTestFinished(() => browser.close());
+  const page = await browser.newPage();
+  await page.goto(studio);
+  await page.getByRole("link", { name: "Timetable" }).click();
+  const lessons = page.frameLocator("main iframe").getByText("Friday lessons");
+  await expect(lessons).toHaveCSS("color", "rgb(102, 51, 153)");
+  await expect(page.locator("body")).not.toHaveCSS("color", "rgb(102, 51, 153)");
+  await color("navy");
+  await expect(lessons).toHaveCSS("color", "rgb(0, 0, 128)", { timeout: 20_000 });
+}, 90_000);

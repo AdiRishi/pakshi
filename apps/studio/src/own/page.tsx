@@ -58,14 +58,12 @@ async function load(client: QueryClient, name: string) {
 export function OwnPage() {
   const { page: name } = route.useParams();
   const { pages } = useSite();
-  const { isDeveloper } = useMe();
   const page = pages.find((one) => one.name === name);
   const query = useQuery({
     queryKey: ["studio.page", name],
     queryFn: ({ client }) => load(client, name),
     enabled: page !== undefined,
     gcTime: 0,
-    refetchInterval: isDeveloper ? 3000 : false,
     refetchOnWindowFocus: false,
   });
   const language = useWords({ en: "en", fr: "fr" } as const);
