@@ -251,6 +251,58 @@ export const Route = createFileRoute("/checkout")({
 });
 ```
 
+## Reviews, wish lists and other things about a product
+
+A field can point at a product, with `field.reference({ to: "shop/products" })`. These reviews wait until [staff approve them](./records.mdx#records-that-staff-approve):
+
+```ts
+const loom = defineSite({
+  name: "Moor & Loom",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  accounts: { join: "anyone" },
+  email: { from: "hello@moorandloom.example" },
+  payments: { currencies: { GBP: "stripe" } },
+  shop: { path: "/products/$slug", deliverTo: ["GB", "IE"] },
+  data: {
+    reviews: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      moderated: true,
+      unique: [["accountId", "productId"]],
+      fields: {
+        productId: field.reference({ to: "shop/products", whenDeleted: "delete" }),
+        stars: field.number({ min: 1, max: 5 }),
+        words: field.text({ multiline: true }),
+      },
+    }),
+  },
+});
+
+/** Below a product, for everybody. */
+const openReviews = query({
+  input: { productId: field.text() },
+  run: async ({ input: { productId } }) =>
+    (await loom.data.reviews.list({ where: { productId }, limit: 20 })).items,
+});
+
+/** The page "Your reviews". */
+const openMine = query(async () => {
+  const { items } = await loom.data.reviews.latest.list({ include: { product: true }, limit: 20 });
+  return items.map(({ id, words, product }) => ({
+    id,
+    words,
+    about: product?.title ?? "Something that we don't sell any more",
+    href: product?.url,
+  }));
+});
+```
+
+- **`include: { product: true }` brings the product as `site.shop.products` gives it,** with its price, its variants and what is in stock. It is `null` as long as the product isn't online.
+- **Filter by `productId`.** A filter can't look into a product. `site.shop.products.list` finds products by their words or their category.
+- **`whenDeleted` says what happens when staff delete the product:** `"refuse"`, `"delete"` or `"clear"`. Taking it offline changes nothing.
+- A field can't point at one variant. Keep its ID in a `field.text()` beside `productId`.
+
 ## What staff do in Studio
 
 - **Orders.** "Orders to send" and "Orders to collect" are on their first page, beside what runs out, and the oldest order comes first. They tick off what goes in, print a packing slip, and mark it as sent with a tracking link or without. The next order then opens. For an order that the buyer collects, they press "Ready to collect". In both cases the buyer gets an email.

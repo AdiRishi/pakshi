@@ -51,7 +51,18 @@ const isOldAddress = (text: string) =>
   new URL(text, "https://site").pathname !== "/";
 
 export function convertEntry(
-  { key, collection, made, owner, fields, hasPages, languages, timeZone, now }: Target,
+  {
+    key,
+    products = {},
+    collection,
+    made,
+    owner,
+    fields,
+    hasPages,
+    languages,
+    timeZone,
+    now,
+  }: Target,
   { name, shownAs = name, file, entry, account }: NamedEntry,
   idOf: Conversion["idOf"],
 ): Converted {
@@ -82,6 +93,7 @@ export function convertEntry(
       language,
       values: convertFields(fields, written.fields, {
         key,
+        products: new Map(Object.entries(products)),
         timeZone,
         namesPeople: made === "records",
         report,

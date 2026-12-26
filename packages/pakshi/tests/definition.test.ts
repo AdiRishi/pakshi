@@ -27,6 +27,29 @@ it("keeps the labels of blocks beside their fields, also when a field is called 
   });
 });
 
+it("lets a field of an extension point at a product of the site's shop", async () => {
+  const to = (name: string) => field.reference({ to: name });
+  const data = {
+    lists: records({ fields: { title: field.text() } }),
+    wishes: records({ fields: { listId: to("lists"), productId: to("shop/products") } }),
+  };
+  const needs = ["shop"] as const;
+  const parts = { id: "acme-wishes", data, needs, events: {}, setup: () => ({}) };
+  const site = defineSite({
+    ...basics,
+    data: {},
+    email: { from: "hello@saanjh.example" },
+    payments: { currencies: { GBP: "stripe" } },
+    shop: { deliverTo: ["GB"] },
+    extensions: { wishes: extensionFrom(parts) },
+  });
+  const { collections } = await openSite(site).readDefinition();
+  expect(collections["acme-wishes/wishes"]?.fields).toMatchObject({
+    listId: { to: "acme-wishes/lists" },
+    productId: { to: "shop/products" },
+  });
+});
+
 it("writes the definition down as data, with the secrets of its email provider", async () => {
   const site = defineSite({
     ...basics,

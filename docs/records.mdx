@@ -549,6 +549,7 @@ const openOwn = query({
 });
 ```
 
+- For reviews of what a shop sells, [point at the product](./shop.mdx#reviews-wish-lists-and-other-things-about-a-product).
 - **`site.data.reviews` has what staff approved,** for everybody, also signed out. `site.system.data.reviews` has the same.
 - **`latest` has each record as it was last written,** whether it waits or not. In a page these are the visitor's own, and with `site.system` everybody's. It has `get`, `list`, `all`, `count` and `sum`. Use it for a page where somebody changes what they wrote.
 - **`moderation` in each of them says how it stands:** `state` is `"approved"`, `"waiting"` or `"sent_back"`, and `note` is what staff wrote when they sent it back. `isOnline` says whether everybody reads a version of it, which can be an earlier one. `where: { moderation: "waiting" }` finds what waits.

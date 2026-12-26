@@ -59,6 +59,8 @@ export const importing = contract("import", {
         /** A secret of the site. The ID of an entry is made with it, so that nobody can guess one. */
         key: Schema.String,
         fields: FieldsSchema,
+        /** The IDs of products by their slugs, if the site has a shop. */
+        products: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
         /** What no two records share. A row of a spreadsheet is found again by it. */
         unique: Schema.Array(Schema.Array(Schema.String)),
         /** Whether each record needs the address of its owner. `null` where nobody has one. */
