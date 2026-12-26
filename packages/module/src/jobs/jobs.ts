@@ -212,7 +212,7 @@ const make = Effect.fnUntraced(function* (queue: JobQueue) {
         ON CONFLICT (id) DO UPDATE SET payload = excluded.payload,
           can_run_again = excluded.can_run_again, status = excluded.status,
           error = excluded.error, says = excluded.says, request = excluded.request,
-          failed_at = excluded.failed_at`;
+          failed_at = excluded.failed_at, is_forgotten = 0`;
     }),
     forgetFailure: (job, { key }) =>
       sql`DELETE FROM pakshi_jobs_failed WHERE id = ${idOf(job, key)}`,

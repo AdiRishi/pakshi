@@ -7,6 +7,7 @@ import { inDatabase } from "../support/database.ts";
 import {
   advanceTo,
   askAsSite,
+  deliverJob,
   openAsColleague,
   openAsOwner,
   openSite,
@@ -275,6 +276,41 @@ it("forgets an email to somebody without an account with their record, or an acc
   expect(
     JSON.stringify(await inDatabase((sql) => sql.exec("SELECT * FROM pakshi_activity").toArray())),
   ).not.toMatch(/ravi|mira/iu);
+});
+
+it("takes what failed work keeps of somebody together with their record", async () => {
+  const { olga, accountId } = await openDesk();
+  const evening = { collection: "bookings", id: "evening" };
+  const values = { name: "Ravi Lee", price: pounds(20), guest: "ravi@home.example", accountId };
+  await olga.call("records.create", { ...evening, values });
+  const letter = {
+    id: "1",
+    to: "Ravi@home.example",
+    replyTo: null,
+    unsubscribe: null,
+    subject: "Ravi, your table",
+    parts: [],
+    language: null,
+    look: "site",
+    // What it says is over, so it doesn't go out any more.
+    until: 1,
+  };
+  await deliverJob({ id: "letter", name: "email.deliver", payload: letter });
+  const input = { collection: "bookings", record: { id: "evening", name: "Ravi Lee" } };
+  const payload = { handler: "job:broken", input };
+  await deliverJob({ id: "form", name: "site.run", payload });
+  const failed = async () =>
+    inDatabase((sql) => sql.exec("SELECT id, payload FROM pakshi_jobs_failed").toArray());
+  expect(await failed()).toHaveLength(2);
+
+  const erased = { ...evening, change: "delete", mine: false, if: null, forever: true };
+  await askAsSite("data.write", { changes: [erased] }, null);
+  // The queue still has the form, and brings it once more.
+  await deliverJob({ id: "form", name: "site.run", payload }, 2);
+  expect(await failed()).toEqual([{ id: "form", payload: "{}" }]);
+  expect(await olga.call("attention.list", {})).toContainEqual(
+    expect.objectContaining({ title: "Something failed that was about somebody who is erased" }),
+  );
 });
 
 it("shows an email that a button sent on the person who got it", async () => {
