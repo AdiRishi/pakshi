@@ -11,6 +11,7 @@ export const hi = translation<typeof en>()({
   duplicate: 'इसी "{fields}" के साथ एक रिकॉर्ड पहले से मौजूद है, या कोई अभी इसका पेमेंट कर रहा है।',
   mustBeAfter: '"{later}", "{earlier}" के बाद होना चाहिए।',
   stillNeeded: "{collection} को इसकी अभी ज़रूरत है। पहले इसे वहाँ से हटाएँ।",
+  peopleNeed: 'कुछ लोगों के "{field}" में अभी भी यही है। पहले उनके पेज पर इसे बदलें।',
   "range.below": '"{field}" {limit} से नीचे नहीं जा सकता।',
   "range.above": '"{field}" {limit} से ऊपर नहीं जा सकता।',
   "full.any": "{collection} में पर्याप्त जगह नहीं है।",
