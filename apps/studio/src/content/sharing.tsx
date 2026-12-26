@@ -1,112 +1,71 @@
-import { useId, useState, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { Disclosure, GroupField, LongTextField, TextField } from "@repo/ui";
+import { useState } from "react";
 
-import { Button } from "../components/button.tsx";
-import { controlClass, Field, TextField } from "../components/field.tsx";
 import { Picture } from "../fields/files.tsx";
 import { readImage } from "../fields/values.ts";
+import { useWords } from "../i18n/words.ts";
 import { useSite } from "../shell/site.ts";
 import type { Seo } from "./draft.ts";
+import { words } from "./editor-words.ts";
 
 interface SharingProps {
+  language: string;
   seo: Seo;
   /** What people see where staff wrote nothing. */
   fallback: Seo;
   /** Gets how to make it from what is there by then. */
   onChange: (change: (now: Seo) => Seo) => void;
-  readOnly: boolean;
 }
 
 /** How the page looks in search results and when somebody sends its link to a friend. */
-export function Sharing({
-  language,
-  languages,
-  ...texts
-}: SharingProps & {
-  language: string;
-  /** Chooses the language, if nothing else asks for it. */ languages: ReactNode;
-}) {
-  const { t } = useTranslation();
-  const heading = useId();
-  return (
-    <section aria-labelledby={heading} className="border-line mt-12 border-t pt-8">
-      <h2 id={heading} className="text-lg">
-        {t("sharing.title")}
-      </h2>
-      <p className="text-muted-foreground mt-1 mb-5 max-w-[60ch] text-pretty">
-        {t("sharing.help")}
-      </p>
-      {languages}
-      <SharingTexts key={language} {...texts} />
-    </section>
-  );
-}
-
-function SharingTexts({ seo, fallback, onChange, readOnly }: SharingProps) {
-  const { t } = useTranslation();
+export function Sharing({ language, seo, fallback, onChange }: SharingProps) {
+  const text = useWords(words);
   const { address } = useSite();
-  const [isOpen, setIsOpen] = useState(
-    () => seo.title !== null || seo.description !== null || seo.image !== null,
-  );
+  const [isOpen, setIsOpen] = useState(false);
   const image = readImage(seo.image ?? fallback.image ?? null);
   const title = seo.title ?? fallback.title ?? "";
   const description = seo.description ?? fallback.description ?? "";
   const set = (change: Partial<Seo>) => onChange((now) => ({ ...now, ...change }));
   return (
-    <>
-      <figure
-        aria-label={t("sharing.preview")}
-        className="ring-line max-w-md overflow-hidden rounded-xl ring-1"
-      >
-        {image && <img src={image.url} alt="" className="aspect-[1.91] w-full object-cover" />}
-        <figcaption className="bg-wash px-4 py-3">
-          <p className="text-muted-foreground text-sm">{new URL(address).host}</p>
-          <p className="mt-0.5 line-clamp-2 font-semibold">{title || t("common.untitled")}</p>
-          <p className="text-muted-foreground mt-0.5 line-clamp-2 text-sm">{description}</p>
-        </figcaption>
-      </figure>
-      {isOpen ? (
-        <div className="mt-6 grid grid-cols-1 gap-6">
-          <TextField
-            label={t("sharing.heading")}
-            tag={t("fields.optional")}
-            placeholder={fallback.title ?? ""}
-            value={seo.title ?? ""}
-            readOnly={readOnly}
-            onChange={({ target }) => set({ title: target.value || null })}
+    <Disclosure title={text.sharing} summary={title} isOpen={isOpen} onOpenChange={setIsOpen}>
+      <div className="grid gap-5 pt-2 pb-4">
+        <p className="text-muted-foreground max-w-prose text-pretty">{text.sharingWhy}</p>
+        <figure aria-label={text.sharedLink} className="border-border max-w-md border">
+          {image && <img src={image.url} alt="" className="aspect-[1.91] w-full object-cover" />}
+          <figcaption className="px-3 py-2.5">
+            <p className="text-muted-foreground text-xs">{new URL(address).host}</p>
+            <p className="line-clamp-2 font-semibold">{title || text.untitled}</p>
+            <p className="text-muted-foreground line-clamp-2">{description}</p>
+          </figcaption>
+        </figure>
+        <TextField
+          label={text.title}
+          lang={language}
+          placeholder={fallback.title ?? ""}
+          value={seo.title ?? ""}
+          onChange={(next) => set({ title: next || null })}
+        />
+        <LongTextField
+          label={text.description}
+          lang={language}
+          rows={2}
+          hint={seo.description === null ? fallback.description : undefined}
+          value={seo.description ?? ""}
+          onChange={(next) => set({ description: next || null })}
+        />
+        <GroupField label={text.picture}>
+          <Picture
+            image={readImage(seo.image)}
+            readOnly={false}
+            onChange={(change) =>
+              onChange((now) => {
+                const next = change(readImage(now.image));
+                return { ...now, image: next && { $image: { ...next } } };
+              })
+            }
           />
-          <Field label={t("sharing.description")} tag={t("fields.optional")}>
-            {(control) => (
-              <textarea
-                {...control}
-                rows={2}
-                placeholder={fallback.description ?? ""}
-                value={seo.description ?? ""}
-                readOnly={readOnly}
-                onChange={({ target }) => set({ description: target.value || null })}
-                className={`${controlClass} field-sizing-content h-auto min-h-18 py-2.5 lg:h-auto`}
-              />
-            )}
-          </Field>
-          <div className="grid gap-1.5">
-            <p className="font-medium">{t("sharing.picture")}</p>
-            <Picture
-              image={readImage(seo.image)}
-              readOnly={readOnly}
-              onChange={(change) =>
-                onChange((now) => {
-                  const image = change(readImage(now.image));
-                  return { ...now, image: image && { $image: { ...image } } };
-                })
-              }
-            />
-          </div>
-        </div>
-      ) : (
-        <div className="mt-4">
-          <Button onClick={() => setIsOpen(true)}>{t("sharing.change")}</Button>
-        </div>
-      )}
-    </>
+        </GroupField>
+      </div>
+    </Disclosure>
   );
 }

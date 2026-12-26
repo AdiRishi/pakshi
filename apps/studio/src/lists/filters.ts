@@ -67,6 +67,8 @@ export function usePeriods() {
   return {
     past: [{ label: text.lastWeek, days: [addDays(today, -6), today] }, ...ended] as const,
     any: [
+      { label: text.fromToday, days: [today, null] },
+      { label: text.untilToday, days: [null, today] },
       { label: text.today, days: [today, today] },
       { label: text.nextWeek, days: [today, addDays(today, 6)] },
       ...ended,

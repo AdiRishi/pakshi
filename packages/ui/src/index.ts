@@ -43,7 +43,7 @@ export {
   type Days,
 } from "./form/date-field.tsx";
 export type { FieldProps } from "./form/field.tsx";
-export { FieldRow, Fields, Form } from "./form/form.tsx";
+export { FieldRow, Fields, Form, GroupField } from "./form/form.tsx";
 export { FormDialog } from "./form/form-dialog.tsx";
 export { MoneyField, NumberField } from "./form/number-field.tsx";
 export { PhoneField } from "./form/phone-field.tsx";
@@ -73,6 +73,7 @@ export {
   type Selection,
 } from "./table/view.ts";
 
+export { Tool, Tools, ToolSeparator } from "./editor/tools.tsx";
 export { Board, type BoardColumn } from "./board/board.tsx";
 export type { Move } from "./board/cards.ts";
 export { Calendar, type CalendarEvent, type CalendarView } from "./calendar/calendar.tsx";

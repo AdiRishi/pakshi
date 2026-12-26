@@ -12,6 +12,7 @@ import { saveDraft, type EntryName } from "../../publishing/draft.ts";
 import { freeAddress } from "../../publishing/free-address.ts";
 import { publish } from "../../publishing/publish.ts";
 import { describeRepeat, repeat } from "../../publishing/repeat.ts";
+import { askForReview, sendBack, withdrawReview } from "../../publishing/review.ts";
 import { schedule, unschedule } from "../../publishing/schedule.ts";
 import { stateAfter } from "../../publishing/state.ts";
 import { unpublish } from "../../publishing/unpublish.ts";
@@ -54,6 +55,9 @@ const changing =
 export const publishEntry = changing(publish);
 export const unpublishEntry = changing(unpublish);
 export const unscheduleEntry = changing(unschedule);
+export const askForReviewOfEntry = changing(askForReview);
+export const withdrawReviewOfEntry = changing(withdrawReview);
+export const sendEntryBack = changing(sendBack);
 export const restoreEntry = changing(restoreVersion);
 export const undeleteEntry = changing(bringBackEntry);
 export const scheduleEntry = changing((input: StaffInput<"content.schedule">) =>
@@ -95,12 +99,15 @@ export const freeAddressOfEntry = Effect.fnUntraced(function* (
 export const versionsOfEntry = Effect.fnUntraced(function* (input: EntryName) {
   yield* findForContent(input.collection);
   const versions = yield* listVersions(input);
-  return versions.map(({ number, title, languages, made_at, made_by, published_at }) => ({
-    number,
-    title,
-    languages,
-    at: made_at,
-    by: made_by,
-    isPublished: published_at !== null,
-  }));
+  return versions.map(
+    ({ number, title, languages, made_at, made_by, published_at, was_planned }) => ({
+      number,
+      title,
+      languages,
+      at: made_at,
+      by: made_by,
+      isPublished: published_at !== null,
+      wasPlanned: was_planned,
+    }),
+  );
 });

@@ -1,0 +1,43 @@
+import type { Fields } from "@repo/definition";
+import { expect, it } from "vitest";
+
+import { placeOf } from "../../src/content/pressed.ts";
+
+const fields: Fields = {
+  title: { kind: "text" },
+  author: { kind: "text" },
+  photo: { kind: "image" },
+  sections: {
+    kind: "blocks",
+    types: {
+      words: { heading: { kind: "text" }, body: { kind: "richText" } },
+      quote: { words: { kind: "text" } },
+    },
+  },
+};
+const values = {
+  title: "Indigo at the river",
+  author: "Meera",
+  photo: { $image: { id: "f00d", url: "/files/f00d", alt: "" } },
+  sections: [
+    { id: "a", type: "quote", words: "Blue takes a week." },
+    {
+      id: "b",
+      type: "words",
+      heading: "At the river",
+      body: { $text: { document: {}, plain: "The cloth goes in twice.\nThen it dries." } },
+    },
+  ],
+};
+
+it.each([
+  { texts: ["AT THE\nRIVER"], image: null, place: "sections.2.heading" },
+  { texts: ["Then it dries."], image: null, place: "sections.2.body" },
+  { texts: ["dries", "Then it dries."], image: null, place: "sections.2.body" },
+  { texts: ["By Meera, today"], image: null, place: "author" },
+  { texts: [], image: "https://site.example/files/f00d?width=800", place: "photo" },
+  { texts: ["Subscribe to our letter"], image: null, place: undefined },
+  { texts: ["Indigo at the river"], image: "https://site.example/logo.svg", place: undefined },
+])("finds the field of $texts and $image", ({ place, ...pressed }) => {
+  expect(placeOf({ pakshi: "pressed", ...pressed }, fields, values)).toBe(place);
+});

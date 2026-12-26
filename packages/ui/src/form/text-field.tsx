@@ -17,13 +17,13 @@ interface TextFieldProps extends FieldProps<string> {
   type?: "text" | "email" | "url" | "tel";
   placeholder?: string;
   maxLength?: number;
+  /** The language that somebody writes in, for the spelling check and for screen readers. */
+  lang?: string | undefined;
   autoComplete?: HTMLInputAutoCompleteAttribute;
   /** Can be read and copied, and a password manager takes it as the name of the account. */
   isReadOnly?: boolean;
   /** Keeps the form from being sent, and says why once somebody has left the field. */
   unreadable?: string | undefined;
-  /** The language that somebody writes in, for the spelling check and for screen readers. */
-  lang?: string | undefined;
   /** What they can put in at the cursor. */
   pieces?: readonly Piece[];
 }
@@ -39,10 +39,10 @@ export const TextField = ({
   type = "text",
   placeholder,
   maxLength,
+  lang,
   autoComplete = "off",
   isReadOnly = false,
   unreadable,
-  lang,
   pieces = [],
   ...field
 }: TextFieldProps) => {
@@ -52,7 +52,6 @@ export const TextField = ({
     <Field {...frameOf(field)}>
       <Input
         ref={control}
-        lang={lang}
         onBlur={onBlur}
         type={type}
         value={field.value}
@@ -63,6 +62,7 @@ export const TextField = ({
         readOnly={isReadOnly}
         {...(autoComplete === "one-time-code" && { autoCapitalize: "none", spellCheck: false })}
         // An address has its own direction, also between Arabic words.
+        lang={lang}
         dir={type === "text" ? "auto" : "ltr"}
         className="text-start"
       />

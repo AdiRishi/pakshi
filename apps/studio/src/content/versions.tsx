@@ -1,73 +1,129 @@
+import type { Fields } from "@repo/definition";
+import { Button, Disclosure, Loaded, SidePanel, useFormat } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { useTranslation } from "react-i18next";
+import { useState } from "react";
 
-import { ask } from "../api.ts";
-import { Button } from "../components/button.tsx";
-import { Dialog } from "../components/dialog.tsx";
-import { Loading, LoadFailed } from "../components/states.tsx";
-import { formatMoment } from "../format/dates.ts";
-import { useSiteLanguageName, useClock, useSite } from "../shell/site.ts";
+import type { Values } from "../fields/values.ts";
+import { useWords } from "../i18n/words.ts";
+import { useSite, useSiteLanguageName } from "../shell/site.ts";
+import { changedKeys, Differences } from "./differences.tsx";
+import { flatten, partsOf } from "./draft.ts";
+import { words } from "./editor-words.ts";
+import { versionQuery, versionsQuery } from "./use-online.ts";
 
 interface VersionsProps {
   entry: { collection: string; id: string };
-  pending: number | undefined;
-  /** The draft says something else than what is online. */
-  isChanged: boolean;
-  onRestore: (number: number) => void;
+  fields: Fields;
+  now: Values;
+  /** Otherwise they only look. */
+  canChange: boolean;
+  onPutBack: (values: Values) => void;
+  /** Makes the whole draft what it was. */
+  onRestore: (number: number) => Promise<void>;
   onClose: () => void;
 }
 
-/** Each time that it went online, and each draft that an earlier version replaced, with a way back. */
-export function Versions({ entry, pending, isChanged, onRestore, onClose }: VersionsProps) {
-  const { t } = useTranslation();
-  const clock = useClock();
+/** Each time that it went online, and each draft that an earlier version replaced. */
+export function Versions({ onClose, ...props }: VersionsProps) {
+  const text = useWords(words);
+  const { moment } = useFormat();
+  const languageName = useSiteLanguageName();
   const { languages } = useSite();
-  const nameOf = useSiteLanguageName();
-  const versions = useQuery({ ...ask("content.versions", entry), staleTime: 0 });
-  const online = versions.data?.find(({ isPublished }) => isPublished)?.number;
+  const [open, setOpen] = useState<number>();
+  const query = useQuery({ ...versionsQuery(props.entry), staleTime: 0 });
   return (
-    <Dialog open title={t("versions.title")} description={t("versions.help")} onClose={onClose}>
-      {versions.isPending && <Loading rows={3} />}
-      {versions.isLoadingError && (
-        <LoadFailed error={versions.error} retry={() => versions.refetch()} />
-      )}
-      {versions.data?.length === 0 && <p className="mt-5">{t("versions.none")}</p>}
-      <ol className="divide-line mt-4 divide-y">
-        {versions.data?.map((version) => (
-          <li key={version.number} className="flex items-center gap-4 py-3">
-            <div className="min-w-0 flex-1">
-              <p className="font-medium wrap-anywhere">{version.title || t("common.untitled")}</p>
-              <p className="text-muted-foreground text-sm">
-                {version.isPublished
-                  ? t("versions.online", {
-                      when: formatMoment(version.at, clock),
-                      by: version.by ?? t("versions.byItself"),
-                    })
-                  : t("versions.draft", {
-                      when: formatMoment(version.at, clock),
-                      by: version.by ?? "",
-                    })}
-              </p>
-              {languages.length > 1 && version.isPublished && (
-                <p className="text-muted-foreground text-sm">
-                  {version.languages.map(nameOf).join(", ")}
-                </p>
-              )}
-            </div>
-            {version.number === online && !isChanged ? (
-              <span className="text-muted-foreground">{t("versions.newest")}</span>
-            ) : (
-              <Button
-                pending={pending === version.number}
-                disabled={pending !== undefined}
-                onClick={() => onRestore(version.number)}
-              >
-                {t(version.number === online ? "versions.undo" : "versions.restore")}
-              </Button>
+    <SidePanel
+      isOpen
+      isWide
+      onOpenChange={onClose}
+      title={text.versions}
+      description={text.versionsWhy}
+    >
+      <Loaded from={query}>
+        {(versions) =>
+          versions.length ? (
+            <ul className="divide-border border-border divide-y border-y">
+              {versions.map(({ number, at, by, isPublished, wasPlanned, languages: online }) => (
+                <li key={number} className="py-1.5">
+                  <Disclosure
+                    title={(isPublished ? text.wentOnline : text.wasDraft)(moment(at))}
+                    summary={[
+                      wasPlanned
+                        ? by === null
+                          ? text.byItself
+                          : text.plannedBy(by)
+                        : (by ?? text.colleague),
+                      ...(languages.length > 1 ? online.map(languageName) : []),
+                    ].join(", ")}
+                    isOpen={open === number}
+                    onOpenChange={(isOpen) => setOpen(isOpen ? number : undefined)}
+                  >
+                    {open === number && <Version {...props} number={number} />}
+                  </Disclosure>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>{text.versionsNone}</p>
+          )
+        }
+      </Loaded>
+    </SidePanel>
+  );
+}
+
+function Version({
+  entry,
+  fields,
+  now,
+  number,
+  canChange,
+  onPutBack,
+  onRestore,
+}: Omit<VersionsProps, "onClose"> & { number: number }) {
+  const text = useWords(words);
+  const languageName = useSiteLanguageName();
+  const query = useQuery(versionQuery(entry, number));
+  return (
+    <Loaded from={query}>
+      {(version) => {
+        const before = flatten(fields, version);
+        const changed = changedKeys(before, now);
+        const own = version.languages
+          .map(({ language }) => language)
+          .filter((language) => changed.some((key) => partsOf(key).language === language));
+        const pick = (keys: readonly string[]) =>
+          onPutBack(Object.fromEntries(keys.map((key) => [key, before[key] ?? null])));
+        if (!changed.length) return <p className="py-3">{text.isTheSame}</p>;
+        return (
+          <div className="grid gap-3 py-3">
+            {canChange && (
+              <div className="flex flex-wrap gap-2">
+                <Button variant="solid" label={text.bringBack} onAction={() => onRestore(number)} />
+                {version.languages.length > 1 &&
+                  own.map((language) => (
+                    <Button
+                      key={language}
+                      label={text.bringBackOne(languageName(language))}
+                      onAction={() =>
+                        pick(changed.filter((key) => partsOf(key).language === language))
+                      }
+                    />
+                  ))}
+              </div>
             )}
-          </li>
-        ))}
-      </ol>
-    </Dialog>
+            <Differences
+              fields={fields}
+              before={before}
+              now={now}
+              titles={version.titles}
+              beforeName={text.before}
+              canPutBack={canChange}
+              onPutBack={(key) => pick([key])}
+            />
+          </div>
+        );
+      }}
+    </Loaded>
   );
 }

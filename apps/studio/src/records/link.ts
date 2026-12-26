@@ -2,15 +2,24 @@ import type { LinkProps } from "@tanstack/react-router";
 
 import type { Collection } from "../shell/site.ts";
 
-/** The page of a record, or the table of a form with the answer beside it. */
-export const linkToRecord = (
+/** The page of a record or an entry. An answer of a form stands beside the table of its form. */
+export function linkToRecord(
   { name, made }: Pick<Collection, "name" | "made">,
   id: string,
-): LinkProps =>
-  made === "form"
-    ? {
+): LinkProps {
+  const collection = name;
+  switch (made) {
+    case "form":
+      return {
         to: "/records/$collection",
-        params: { collection: name },
+        params: { collection },
         search: { list: "all", open: id },
-      }
-    : { to: "/records/$collection/$id", params: { collection: name, id } };
+      };
+    case "single":
+      return { to: "/content/$collection", params: { collection } };
+    case "content":
+      return { to: "/content/$collection/$id", params: { collection, id } };
+    case "records":
+      return { to: "/records/$collection/$id", params: { collection, id } };
+  }
+}

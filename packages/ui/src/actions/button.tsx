@@ -33,7 +33,8 @@ export function Button({ variant = "outline", isIconOnly = false, ...action }: B
       {({ pending }) => (
         <>
           {pending ? <LoaderCircle aria-hidden className="animate-spin" /> : icon}
-          {!isIconOnly && label}
+          {/* The theme takes a button with a name and nothing beside its icon for one without text. */}
+          {!isIconOnly && <span>{label}</span>}
         </>
       )}
     </BaseButton>
