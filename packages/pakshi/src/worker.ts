@@ -61,7 +61,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
       work,
       askRuntime: (call) => {
         call.headers.set(requestHeaderName, work.request);
-        return release.ask(env, call, { isOwn: true });
+        return release.ask(env, call, work, { isOwn: true });
       },
       findSecret: (name) => findText(env, name),
       workflows: env.WORKFLOWS,
@@ -110,7 +110,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
         : Response.json(await handle(request, context));
     }
     // A visitor's request can't be changed.
-    if (pathname.startsWith("/pakshi/")) return release.ask(env, new Request(request));
+    if (pathname.startsWith("/pakshi/")) return release.ask(env, new Request(request), work);
 
     const known = visitorOf(request);
     // Without one, the cookie of an old preview means nothing.
@@ -130,7 +130,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
       (await runIn(visit, () => handler.fetch(new Request(page, request)))).status !== 404;
     const isRead = request.method === "GET" || request.method === "HEAD";
     if (madeByPakshi.has(pathname) && !hasOwn(response))
-      return release.ask(env, new Request(request));
+      return release.ask(env, new Request(request), work);
     const sameWithoutSlash = isRead ? slashRedirect(request, response) : null;
     if (isRead && (response.status === 404 || sameWithoutSlash)) {
       const { search } = new URL(request.url);

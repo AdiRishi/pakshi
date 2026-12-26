@@ -56,7 +56,9 @@ export const nameRelease = Effect.fnUntraced(function* (number: number | "live")
   return yield* new Refusal({
     code: "not_found",
     message:
-      number === "live" ? "This site has no live release yet." : `There is no release ${number}.`,
+      number === "live"
+        ? "No release of this site is live yet. Deploy the website with Pakshi in it, and open this again."
+        : `There is no release ${number}.`,
   });
 });
 
