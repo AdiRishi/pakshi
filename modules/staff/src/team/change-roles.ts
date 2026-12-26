@@ -79,16 +79,12 @@ export const deleteRole = Effect.fnUntraced(function* ({
   id,
 }: InputOf<typeof team, "delete_role">) {
   if (id === ownerRole) return yield* ownerStays();
-  const { sql, batch, guard } = yield* Database;
+  const { sql } = yield* Database;
   const now = yield* Clock.currentTimeMillis;
-  yield* batch([
-    guard(
-      "staff_role",
-      sql`SELECT 1 WHERE EXISTS (SELECT 1 FROM staff_users WHERE role = ${id})
-        OR EXISTS (SELECT 1 FROM staff_invitations WHERE role = ${id} AND expires_at > ${now})`,
-    ),
-    // The row stays, because the site may bring a role with this ID each time.
-    sql`INSERT INTO staff_roles (id, label, can) VALUES (${id}, '', NULL)
-      ON CONFLICT (id) DO UPDATE SET can = NULL`,
-  ]).pipe(Effect.catchTag("RuleBroken", () => staffRefusal("in_use", forStaff.said("role.inUse"))));
+  const [used] = yield* sql`SELECT 1 FROM staff_users WHERE role = ${id}
+    UNION ALL SELECT 1 FROM staff_invitations WHERE role = ${id} AND expires_at > ${now} LIMIT 1`;
+  if (used) return yield* staffRefusal("in_use", forStaff.said("role.inUse"));
+  // The row stays, because the site may bring a role with this ID each time.
+  yield* sql`INSERT INTO staff_roles (id, label, can) VALUES (${id}, '', NULL)
+    ON CONFLICT (id) DO UPDATE SET can = NULL`;
 });
