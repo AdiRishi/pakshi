@@ -1,5 +1,13 @@
-import { isSameEverywhere } from "@repo/definition";
-import { ChecksField, FormDialog, useForm, useFormat, type Action, type Selected } from "@repo/ui";
+import { hasOwnWords, isSameEverywhere } from "@repo/definition";
+import {
+  ChecksField,
+  FormDialog,
+  Notice,
+  useForm,
+  useFormat,
+  type Action,
+  type Selected,
+} from "@repo/ui";
 import { Trash2, Undo2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -119,6 +127,7 @@ function PublishDialog({ choice, onClose, ...options }: PublishDialogProps) {
   const languageName = useSiteLanguageName();
   const send = useSend(options);
   const isOne = isSameEverywhere(collection);
+  const sharesItems = Object.values(collection.fields).some(hasOwnWords);
   const count = number(choice.count);
   const form = useForm<{ languages: readonly string[] }>({
     saved: { languages: isOne ? languages : [languages[0]] },
@@ -146,6 +155,11 @@ function PublishDialog({ choice, onClose, ...options }: PublishDialogProps) {
           choices={languages.map((value) => ({ value, label: languageName(value) }))}
           {...form.field("languages")}
         />
+      )}
+      {sharesItems && form.values.languages.length < languages.length && (
+        <Notice tone="waiting" title={text.leftOut}>
+          {text.leftOutWhy}
+        </Notice>
       )}
     </FormDialog>
   );

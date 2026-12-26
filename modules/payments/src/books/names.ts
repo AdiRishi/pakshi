@@ -1,10 +1,13 @@
-import { Database, hash } from "@repo/module/runtime";
+import { Database, hash, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+const readSite = rowsOf(Schema.Struct({ tag: Schema.String }));
 
 /** Names for everything that this site asks a provider for. Reading them once is enough for many. */
 export const names = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const [site] = yield* sql<{ tag: string }>`SELECT tag FROM payments_site`;
+  const [site] = yield* readSite(sql`SELECT tag FROM payments_site`);
   if (!site) return yield* Effect.die(new Error("This site has no tag for its payments."));
   return {
     /**

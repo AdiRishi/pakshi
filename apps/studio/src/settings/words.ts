@@ -5,16 +5,20 @@ export const words = inLanguages({
     title: "Settings",
     pages: {
       payments: "Payments",
+      invoices: "Invoices",
       delivery: "Delivery",
       emails: "Emails",
       team: "Team",
       roles: "Roles",
+      activity: "Who did what",
       website: "Website",
     },
 
     works: (provider: string, state: string) => `${provider}: ${state}`,
     nobodyCanPay: "Nobody can pay",
     nobodyCanOrder: "Nobody can order",
+    nobodyIssues: "Nobody issues them yet",
+    whichNumber: "Which number comes next?",
     howMany: (people: number, invited: number) =>
       [`${people} ${people === 1 ? "person" : "people"}`, invited && `${invited} invited`]
         .filter(Boolean)
@@ -50,6 +54,7 @@ export const words = inLanguages({
     copyAddress: "Copy the address",
     said: (answer: string) => `The answer was: ${answer}`,
 
+    activityWhy: "What your team changed, sent and downloaded",
     whoGetsEmails: "Who gets emails",
     whoGetsEmailsWhy:
       "When somebody fills in a form or something needs attention. Each person decides this in their own account.",
@@ -72,16 +77,20 @@ export const words = inLanguages({
     title: "Réglages",
     pages: {
       payments: "Paiements",
+      invoices: "Factures",
       delivery: "Livraison",
       emails: "E-mails",
       team: "Équipe",
       roles: "Rôles",
+      activity: "Qui a fait quoi",
       website: "Site web",
     },
 
     works: (provider, state) => `${provider} : ${state}`,
     nobodyCanPay: "Personne ne peut payer",
     nobodyCanOrder: "Personne ne peut commander",
+    nobodyIssues: "Personne ne les émet encore",
+    whichNumber: "Quel numéro vient ensuite ?",
     howMany: (people, invited) =>
       [
         `${people} ${people === 1 ? "personne" : "personnes"}`,
@@ -120,6 +129,7 @@ export const words = inLanguages({
     copyAddress: "Copier l'adresse",
     said: (answer) => `Réponse reçue : ${answer}`,
 
+    activityWhy: "Ce que votre équipe a modifié, envoyé et téléchargé",
     whoGetsEmails: "Qui reçoit des e-mails",
     whoGetsEmailsWhy:
       "Quand quelqu'un remplit un formulaire ou que quelque chose demande votre attention. Chacun le décide dans son propre compte.",

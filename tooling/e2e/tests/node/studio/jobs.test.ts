@@ -551,6 +551,26 @@ it("replaces a picture wherever the website shows it", async () => {
   expect(JSON.stringify(after.languages[0]?.values["photo"])).toContain("tent.png");
 });
 
+it("puts a page into the menu of the website, below another entry", async () => {
+  await addFair();
+  const page = await openStudio();
+  await openPage(page, "Website", "Menus");
+  await page.getByRole("button", { name: "Add an entry" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByRole("combobox", { name: "Page" }).click();
+  await page
+    .getByRole("option", { name: /^Spring fair/u })
+    .first()
+    .click();
+  await form.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Actions for “Spring fair”" }).click();
+  await page.getByRole("menuitem", { name: "Move below “Visit us”" }).click();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("The menu is online")).toBeVisible();
+  const shown = await visit("/");
+  expect(shown.replaceAll(/\s+/gu, " ")).toContain("Home Visit us Spring fair");
+});
+
 it("makes a role for a weekend, and invites a colleague to it", async () => {
   const owner = await openStudio();
   await openPage(owner, "Settings");
@@ -723,6 +743,23 @@ it("shows nothing in a saved list that lost a part of its question", async () =>
   await page.goto(address.href);
   await expect(page.getByText("This list doesn't work any more")).toBeVisible();
   await expect(page.getByRole("link", { name: "Lantern tour" })).toHaveCount(0);
+});
+
+it("finds out who changed a record, and what stood there before", async () => {
+  const [id = ""] = await addVisits(["Orchard tour"], { note: "They come by bus" });
+  const { record } = await staff.call("records.open", { collection: "visits", id });
+  const { version } = record;
+  const values = { note: "They come on foot" };
+  await staff.call("records.change", { collection: "visits", id, version, values });
+  const page = await openStudio();
+  await openPage(page, "School visits");
+  await page.getByRole("link", { name: "Orchard tour" }).click();
+  await page.getByRole("button", { name: "More actions" }).click();
+  await page.getByRole("menuitem", { name: "Who did what with it" }).click();
+  await page.getByRole("link", { name: "Changed Orchard tour" }).click();
+  const line = page.getByRole("dialog", { name: "Changed Orchard tour" });
+  await expect(line).toContainText("Developer");
+  await expect(line).toContainText(/Before\s*They come by bus\s*After\s*They come on foot/u);
 });
 
 it("keeps a list with its number for the whole team", async () => {

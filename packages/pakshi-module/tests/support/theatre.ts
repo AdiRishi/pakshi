@@ -1,12 +1,15 @@
 import { accessServiceLayer, accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { dataLayer, dataModule } from "@repo/data/runtime";
+import { fromPakshi } from "@repo/definition/hosting";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
-import { Settings, type Site } from "@repo/module/runtime";
+import { invoicesModule, pretendPrinter } from "@repo/invoices/runtime";
+import type { InputOf, OperationsOf } from "@repo/module/contract";
+import { Bucket, Settings, type Site } from "@repo/module/runtime";
 import { Books, Providers } from "@repo/payments";
-import type { PaymentsCalls, PaymentsInput } from "@repo/payments/contract";
-import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
+import type { payments } from "@repo/payments/contract";
+import type { money } from "@repo/payments/contract/staff";
 import {
   aboutWith,
   afterDeletingLayer,
@@ -14,19 +17,26 @@ import {
   noticeRoute,
   openSiteProvider,
   paymentRoutes,
-  paymentsLayer,
   paymentsModule,
 } from "@repo/payments/runtime";
 import { openModules } from "@repo/testing/modules";
+import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
-import type * as RpcGroup from "effect/rpc/RpcGroup";
 import { kitepay } from "guide:kitepay";
 import { PretendKitepay } from "guide:pretend-kitepay";
 import { defineSite } from "pakshi";
 import { createSiteWorker } from "pakshi/worker";
 import { vi } from "vitest";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      FILES: R2Bucket;
+    }
+  }
+}
 
 const address = "https://theatre.example";
 const minute = 60_000;
@@ -68,7 +78,7 @@ const others = Layer.mergeAll(
   pretendEmail(() => undefined),
 );
 
-type Sale = Partial<PaymentsInput<"payments.start">>;
+type Sale = Partial<InputOf<typeof payments, "start">>;
 
 /**
  * The payment engine beside a real site Worker with the provider of the guide, which asks a pretend
@@ -87,20 +97,18 @@ export async function openTheatre() {
     site: theatre,
     handler: { fetch: () => new Response("A page") },
   });
-  const secret = "shared";
   const send = (request: Request) =>
-    worker.fetch(request, {
-      PAKSHI_SECRET: secret,
-      PAKSHI: { fetch: () => Promise.reject(new Error("The provider needs no Runtime.")) },
-    });
-  const asked = await send(
-    new Request(`${address}/pakshi/definition`, { headers: { Authorization: `Bearer ${secret}` } }),
-  );
+    worker.fetch(
+      request,
+      { PAKSHI: { fetch: () => Promise.reject(new Error("The provider needs no Runtime.")) } },
+      fromPakshi,
+    );
+  const asked = await send(new Request(`${address}/pakshi/definition`));
 
   const opened = await openModules({
     definition: await asked.json(),
     address,
-    site: { send, secret },
+    site: { send },
     clock: {
       get now() {
         return Date.now();
@@ -109,12 +117,11 @@ export async function openTheatre() {
         vi.setSystemTime(time);
       },
     },
-    modules: [dataModule, accessModule, paymentsModule(findSiteProvider)],
-    layer: paymentsLayer.pipe(
-      Layer.provideMerge(accessServiceLayer),
+    modules: [dataModule, accessModule, invoicesModule, paymentsModule(findSiteProvider)],
+    layer: accessServiceLayer.pipe(
       Layer.provideMerge(dataLayer),
       Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, providers, Books.layer)),
-      Layer.provideMerge(others),
+      Layer.provideMerge(Layer.mergeAll(others, pretendPrinter, Layer.succeed(Bucket, env.FILES))),
     ),
     caller: {
       staff: {
@@ -128,8 +135,8 @@ export async function openTheatre() {
       },
     },
   });
-  const call = opened.asking<RpcGroup.Rpcs<typeof PaymentsCalls>>();
-  const staff = opened.asking<RpcGroup.Rpcs<typeof PaymentsStaffCalls>>();
+  const call = opened.asking<OperationsOf<typeof payments>>();
+  const staff = opened.asking<OperationsOf<typeof money>>();
   const pages = HttpRouter.toWebHandler(
     Layer.mergeAll(paymentRoutes, noticeRoute).pipe(
       Layer.provideMerge(Layer.succeedContext(opened.context)),
@@ -155,7 +162,8 @@ export async function openTheatre() {
           amount: { $money: [2000, "MUR"] },
           returnTo: "/thanks",
           cameFrom: "/",
-          buyer: { name: null, email: "asha@home.example" },
+          buyer: { name: null, email: "asha@home.example", place: null },
+          taxCode: null,
           metadata: {},
           creates: null,
           opens: null,

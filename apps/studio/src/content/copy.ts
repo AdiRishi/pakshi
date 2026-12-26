@@ -1,4 +1,4 @@
-import { isTranslated, type Fields } from "@repo/definition";
+import { differsByLanguage, type Fields } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 
 import { api, type Answer } from "../api.ts";
@@ -39,7 +39,7 @@ export async function saveCopy({ collection, fields, opened, id }: CopyOptions) 
     ({ revision } = state);
   }
   const translated = Object.fromEntries(
-    Object.entries(fields).filter(([, field]) => isTranslated(field)),
+    Object.entries(fields).filter(([, field]) => differsByLanguage(field)),
   );
   for (const { language, values } of others) {
     const isWritten = Object.entries(translated).some(

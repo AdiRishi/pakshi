@@ -53,10 +53,6 @@ export interface Plan extends Deployment {
 
 const namesIn = (worker: FoundWorker | null) => (worker?.live ? secretNames(worker.live) : []);
 
-/** The two Workers trust each other with a secret, and both must have the same one. */
-export const isPaired = ({ site, runtime }: FoundSite) =>
-  !!site?.label && site.label.pair === runtime?.label?.pair;
-
 export const planDeployment = Effect.fn("planDeployment")(function* (deployment: Deployment) {
   const { name, build } = deployment;
   const found = yield* lookAtSite(name);
@@ -72,7 +68,6 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
   // Without a label, a first deployment stopped before the Runtime was there.
   if (isNew && runtime?.label) return yield* new OldDatabase({ site: name });
   const uploadRuntime =
-    !isPaired(found) ||
     runtime?.label?.build !== runtimeFingerprint(deployment.runtime) ||
     isNew ||
     (search !== undefined && !isSearchBound);
@@ -121,7 +116,7 @@ export const planDeployment = Effect.fn("planDeployment")(function* (deployment:
     leftBehind:
       client && site?.label && !isInCharge
         ? yield* client.leftBehind(build.definition)
-        : { values: [], keptUntil: 0 },
+        : { values: [], remarks: [], keptUntil: 0 },
   };
   return plan;
 });

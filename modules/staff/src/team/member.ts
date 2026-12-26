@@ -1,9 +1,16 @@
 import type { Permission } from "@repo/definition";
-import { onlyRefusals, readerFor, type Staff, type TextLanguage } from "@repo/module/runtime";
+import {
+  onlyRefusals,
+  readerFor,
+  type Staff,
+  staffRefusal,
+  type TextLanguage,
+} from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 
 import { Browser, Browsers } from "../browser/browser.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { nameRole, permissionsOfRole, readRoles } from "./roles.ts";
 
 /** The member of staff who asks, as the database knows them at this moment. */
@@ -23,6 +30,8 @@ export class Member extends Context.Service<
     readonly hasAuthenticator: boolean;
     /** They develop the site on their own computer, where nobody has to prove anything. */
     readonly isDeveloper: boolean;
+    /** They see Studio as somebody with `role` does, and can change nothing. */
+    readonly isLooking: boolean;
   }
 >()("@repo/staff/Member") {}
 
@@ -47,8 +56,24 @@ export const readMember = Effect.gen(function* () {
     language: user.language ?? null,
     hasAuthenticator: user.twoFactorEnabled ?? false,
     isDeveloper: session.forDeveloper,
+    isLooking: false,
   });
 }).pipe(onlyRefusals);
+
+/** The same person with the rights of another role, for an owner who wants to know what it sees. */
+export const lookAs = Effect.fnUntraced(function* (member: Member["Service"], id: string) {
+  if (!member.permissions.includes("staff.edit"))
+    return yield* staffRefusal("not_allowed", forStaff.said("looking.notAllowed"));
+  const roles = yield* readRoles;
+  // Studio asks again who they are after this code, and then goes back to their own role.
+  if (!roles.has(id)) return yield* staffRefusal("not_allowed", forStaff.said("role.gone"));
+  return Member.of({
+    ...member,
+    role: nameRole(roles, id, yield* readerFor((yield* Browser).language)),
+    permissions: yield* permissionsOfRole(roles, id),
+    isLooking: true,
+  });
+}, onlyRefusals);
 
 /** The same person, as the other modules know them. */
 export const staffOf = (

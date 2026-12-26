@@ -31,6 +31,9 @@ import { notify, notifyJob } from "./forms/notify.ts";
 import { questionsOf } from "./forms/questions.ts";
 import { formRoutes } from "./forms/routes.ts";
 import { importHandlers } from "./importing/handlers.ts";
+import { getMenu } from "./menus/get.ts";
+import { menuRemarks } from "./menus/remarks.ts";
+import { menuThing } from "./menus/staff.ts";
 import { collectionsToRead, currentPreview } from "./previews/previews.ts";
 import { onlyPreviewRoute, previewRoutes } from "./previews/routes.ts";
 import { publishDue, publishJob } from "./publishing/schedule.ts";
@@ -55,7 +58,7 @@ import { oldAddressThing } from "./studio/old-addresses.ts";
 import { chooseRecords } from "./studio/records/list.ts";
 import { collectionThing, entryThing, reportThing, recordsThing } from "./studio/thing.ts";
 import { tidy } from "./tidy.ts";
-import { eraseRecords, recordsOpened } from "./writing/for-accounts.ts";
+import { eraseRecords, recordsOpened, renewLinks } from "./writing/for-accounts.ts";
 import { Records } from "./writing/records.ts";
 import { write } from "./writing/write.ts";
 
@@ -84,12 +87,17 @@ export const dataModule: Module<Services> = {
   calls: DataCalls,
   staff: DataStaffCalls,
   jobs: DataJobs,
-  answers: [answerTo(accounts, "erased", eraseRecords), answerTo(accounts, "opens", recordsOpened)],
+  answers: [
+    answerTo(accounts, "erased", eraseRecords),
+    answerTo(accounts, "readdressed", renewLinks),
+    answerTo(accounts, "opens", recordsOpened),
+  ],
   pages: Layer.mergeAll(formRoutes, previewRoutes, sitemapRoutes),
   pagesInPreview: Layer.mergeAll(formRoutes, onlyPreviewRoute),
   prepare,
   goesLive: () => foldEmails,
   leavesBehind,
+  remarks: menuRemarks,
   finds: findCollections,
   chooses: {
     "records.list": choosing(RecordsAsked, chooseRecords),
@@ -106,6 +114,7 @@ export const dataModule: Module<Services> = {
     report: reportThing,
     records: recordsThing,
     medium: mediumThing,
+    menu: menuThing,
     old_address: oldAddressThing,
   },
   schedules: ({ timeZone }) => [
@@ -128,6 +137,7 @@ const CallsLayer = DataCalls.toLayer(
     "data.write": handle((input) => write(input)),
     "data.preview": handle(() => currentPreview),
     "data.find_moved": handle(findMoved),
+    "menus.get": handle(reading(getMenu)),
     "events.emit": handle(emit),
     "forms.questions": handle(questionsOf),
   })),

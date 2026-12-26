@@ -37,7 +37,6 @@ const publish = Effect.gen(function* () {
     installation,
     account,
     token: Redacted.value(token),
-    masterSecret: "not needed to publish",
     bucketKeys: { id: keyId, secret: Redacted.value(keySecret) },
   });
   yield* Effect.promise(() => cloud.publishRuntime(runtime));

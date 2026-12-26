@@ -1,0 +1,6 @@
+{
+  "header": {
+    "says": "The top of every page: the name of the site, its menu, and signing in or the account.",
+    "files": ["header.tsx", "parts.ts"]
+  }
+}

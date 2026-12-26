@@ -1,4 +1,4 @@
-import { Refusal, log } from "@repo/module/runtime";
+import { isOneOf, Refusal, log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
@@ -13,7 +13,7 @@ import { compareTakenBack } from "./taken-back.ts";
 const sourcesOf = Effect.fnUntraced(function* ({ payments: all }: ReadFacts) {
   const { sql, payments } = yield* Books;
   const ids = all.flatMap(({ id, holdings }) => [id, ...holdings.map(({ source }) => source)]);
-  return yield* payments.find(sql`id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`);
+  return yield* payments.find(isOneOf(sql, "id", ids));
 });
 
 /**
@@ -23,9 +23,7 @@ const sourcesOf = Effect.fnUntraced(function* ({ payments: all }: ReadFacts) {
 export const askFirst = Effect.fnUntraced(function* (facts: ReadFacts) {
   const { sql, attempts } = yield* Books;
   const paidBy = (yield* sourcesOf(facts)).flatMap((source) => source.paidBy ?? []);
-  const paid = yield* attempts.find(
-    sql`id IN (SELECT value FROM json_each(${JSON.stringify(paidBy)}))`,
-  );
+  const paid = yield* attempts.find(isOneOf(sql, "id", paidBy));
   const { get } = yield* Providers;
   for (const name of new Set(paid.map(({ provider }) => provider))) {
     // Without its keys nothing goes back now, and the job asks again.
@@ -66,8 +64,6 @@ export const wentBackBefore = Effect.fnUntraced(function* (
     facts.payments.flatMap(({ id }) => paidBy.map((attempt) => [attempt, id] as const)),
     ([attempt, payment]) => nameOfOnce(attempt, payment, target, once),
   );
-  const found = yield* refunds.find(
-    sql`id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
-  );
+  const found = yield* refunds.find(isOneOf(sql, "id", ids));
   return found.length > 0;
 });

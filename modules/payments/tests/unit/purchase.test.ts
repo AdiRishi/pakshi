@@ -8,6 +8,7 @@ const sale = (change: Partial<Sale>): Sale => ({
   amount: { minorUnits: 2500, currency: "GBP" },
   lines: [],
   goods: null,
+  taxCode: null,
   creates: [],
   opens: null,
   until: null,

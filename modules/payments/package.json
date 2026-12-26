@@ -23,9 +23,11 @@
     "@cloudflare/workers-types": "catalog:",
     "@repo/access": "workspace:*",
     "@repo/accounts": "workspace:*",
+    "@repo/addresses": "workspace:*",
     "@repo/data": "workspace:*",
     "@repo/definition": "workspace:*",
     "@repo/email": "workspace:*",
+    "@repo/invoices": "workspace:*",
     "@repo/module": "workspace:*",
     "@repo/pages": "workspace:*",
     "effect": "catalog:"
@@ -35,6 +37,7 @@
     "@repo/files": "workspace:*",
     "@repo/testing": "workspace:*",
     "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

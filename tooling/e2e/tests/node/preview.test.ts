@@ -1,3 +1,4 @@
+import { fromPakshi } from "@repo/definition/hosting";
 import { runtimeWorker, startLocalRuntime } from "@repo/local";
 import { createStaffClient } from "@repo/staff-client";
 import { content, defineSite, field, form } from "pakshi";
@@ -76,14 +77,14 @@ const worker = createSiteWorker({ site, handler: { fetch: answer } });
 const runtime = await startLocalRuntime({
   worker: await runtimeWorker(),
   address,
-  secret: "shared",
-  site: (request) => worker.fetch(request, bindings),
+  site: (request) => worker.fetch(request, bindings, fromPakshi),
 });
-const bindings = { PAKSHI: { fetch: runtime.ask }, PAKSHI_SECRET: "shared" };
+const bindings = { PAKSHI: { fetch: runtime.ask } };
 afterAll(() => runtime.stop());
 const definition = await worker.fetch(
-  new Request(`${address}/pakshi/definition`, { headers: { Authorization: "Bearer shared" } }),
+  new Request(`${address}/pakshi/definition`),
   bindings,
+  fromPakshi,
 );
 await runtime.use(await definition.json());
 const staff = createStaffClient({ send: runtime.askAsStaff });
@@ -181,6 +182,7 @@ it("leaves out what isn't finished, and says so", async () => {
   expect(await staff.call("content.unfinished", entry)).toEqual({
     isShown: true,
     missing: ["Body, Facts, Lines: Please fill this in."],
+    paths: ["body.1.lines"],
   });
   const { url } = await staff.call("content.preview", entry);
   const editor = openBrowser();

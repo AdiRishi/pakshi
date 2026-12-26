@@ -1,5 +1,8 @@
 import { Accounts } from "@repo/accounts";
+import { type Place, readPlace } from "@repo/addresses";
+import { placeForm } from "@repo/addresses/world";
 import { Records } from "@repo/data";
+import { readerOf } from "@repo/definition/texts";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -15,6 +18,7 @@ export interface KnownBuyer {
   readonly guest: string | null;
   readonly email: string | null;
   readonly name: string | null;
+  readonly place: Place | null;
   /** The site named this address itself, so another one means another buyer. */
   readonly emailIsGiven: boolean;
 }
@@ -67,9 +71,26 @@ const checkRecord = Effect.fnUntraced(function* (
   return owner;
 });
 
+/** The address that the site gives, with the code of its region. */
+const readGivenPlace = (given: Place) => {
+  const form = placeForm(given.country, readerOf("en", {}));
+  const { place, mistakes } = form ? readPlace(form, given) : { place: given, mistakes: {} };
+  if (form && !mistakes.region) return Effect.succeed(place);
+  const wrong = form ? `region "${given.region}"` : `country "${given.country}"`;
+  return new Refusal({
+    code: "invalid",
+    message: `buyer.address has the ${wrong}, and there is none.`,
+    fix: 'Use codes, as in { country: "IN", region: "MH" }. Leave the region out if you don\'t know it.',
+  });
+};
+
 export const readBuyer = Effect.fnUntraced(function* (
   sale: Sale,
-  given: { readonly name: string | null; readonly email: string | null },
+  given: {
+    readonly name: string | null;
+    readonly email: string | null;
+    readonly place: Place | null;
+  },
 ) {
   const { visitor, rememberGuest } = yield* Call;
   const person = visitor ? yield* currentPerson : null;
@@ -84,6 +105,7 @@ export const readBuyer = Effect.fnUntraced(function* (
     guest: visitor?.guest ?? null,
     email: given.email?.trim() || owner?.email || null,
     name: given.name?.trim() || owner?.name || null,
+    place: given.place && (yield* readGivenPlace(given.place)),
     emailIsGiven: Boolean(given.email?.trim()),
   } satisfies KnownBuyer;
 });

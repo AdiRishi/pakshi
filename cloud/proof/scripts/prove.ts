@@ -46,17 +46,16 @@ async function prove(name: string, scenario: (typeof scenarios)[keyof typeof sce
   const say = (what: string, ...details: readonly unknown[]) =>
     console.log(`\n[${name}] ${what}`, ...details);
   const front = await openFront(name, [installation.sitesDomain, installation.studioDomain]);
-  const masterSecret = randomBytes(32).toString("hex");
   const opened: OpenProject[] = [];
   const open = (project: string) => {
-    const place = { installation, masterSecret, passOn: front.passOn };
+    const place = { installation, passOn: front.passOn };
     // As on Pakshi Cloud, nobody gets a name that a deleted project had.
     const number = randomBytes(2).toString("hex");
     opened.push(openProject(place, `${name}-${project}-${number}`));
     return opened.at(-1)!;
   };
   try {
-    await scenario({ installation, masterSecret, editions, runtimes, open, say });
+    await scenario({ installation, editions, runtimes, open, say });
   } catch (error) {
     say("FAILED", error);
   } finally {
@@ -72,7 +71,7 @@ async function prove(name: string, scenario: (typeof scenarios)[keyof typeof sce
 
 const runtimes = { first: await buildRuntime("first"), second: await buildRuntime("second") };
 const front = await openFront("runtimes", []);
-const anyone = openProject({ installation, masterSecret: "", passOn: front.passOn }, "nobody");
+const anyone = openProject({ installation, passOn: front.passOn }, "nobody");
 for (const runtime of Object.values(runtimes)) await anyone.cloud.publishRuntime(runtime);
 
 const chosen = process.argv.slice(2);

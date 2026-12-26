@@ -46,11 +46,11 @@ const lookAt = Effect.fnUntraced(function* (
   entry: ImportedEntry,
   willBePublished: boolean,
 ) {
-  const [first] = (yield* Call).release.definition.languages;
+  const { languages: known } = (yield* Call).release.definition;
   const draft = yield* draftOf(collection, entry);
   const languages = entry.languages.map(({ language }) => language);
   const references = languages.flatMap((language) =>
-    referencesIn(fieldsOf(collection.definition), valuesIn(collection, draft, language, first)),
+    referencesIn(fieldsOf(collection.definition), valuesIn(collection, draft, language, known)),
   );
   const found: Looked = { references, values: new Map(), problems: [] };
   if (!willBePublished) return found;

@@ -106,7 +106,7 @@ type Send = (options: Parameters<typeof api.goOnWithMany>[1]) => Promise<ManyRes
 /** Does things to many, whichever page somebody goes to meanwhile. */
 export function ManyProvider({ children }: { children: ReactNode }) {
   const client = useQueryClient();
-  const { id: staffId } = useMe();
+  const { id: staffId, isLooking } = useMe();
   const [works, setWorks] = useState<readonly Work[]>([]);
   const outcomeOf = useOutcome();
   const stopping = useRef(new Set<string>());
@@ -204,6 +204,8 @@ export function ManyProvider({ children }: { children: ReactNode }) {
     await Promise.all(left.filter(({ isOver }) => isOver).map(goOn));
   });
   useEffect(() => {
+    // They could only be told that nothing can be changed.
+    if (isLooking) return undefined;
     const ends = new AbortController();
     /** Waits until the other window closes, or has done it all. */
     const waitFor = async (one: Kept) => {
@@ -221,7 +223,7 @@ export function ManyProvider({ children }: { children: ReactNode }) {
       })
       .catch(report);
     return () => ends.abort();
-  }, [staffId]);
+  }, [staffId, isLooking]);
 
   const stop = (work: Work) => {
     stopping.current.add(work.id);

@@ -51,7 +51,6 @@ export {
 } from "./site/asking/ask-runtime.ts";
 export { filesToKeep } from "./site/versions/assets-record.ts";
 export {
-  isOwnSecret,
   runtimeBindings,
   SecretName,
   siteBindings,

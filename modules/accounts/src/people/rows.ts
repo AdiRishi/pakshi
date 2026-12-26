@@ -43,6 +43,15 @@ const SignedInRow = Schema.Struct({
 });
 export type SignedInRow = typeof SignedInRow.Type;
 
+/** Whether they have ever signed in, also with an address that they no longer have. */
+export const hasSignedIn = ({ email_proven, joined_at }: PersonRow) =>
+  email_proven || joined_at !== null;
+/** Whose things other modules look for. */
+export const ownerOf = ({ id, email, email_proven }: PersonRow) => ({
+  account: id,
+  proven: email_proven ? email : null,
+});
+
 /** Another one after every change, so that staff can't save over what they haven't seen. */
 export const versionOf = ({ email, name, phone, language, fields }: PersonRow) =>
   hash(JSON.stringify([email, name, phone, language, fields]));

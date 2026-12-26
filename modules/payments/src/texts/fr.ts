@@ -24,6 +24,10 @@ export const fr = translation<typeof en>()({
   besideStop: "L'arrêter le {day}",
   besideKeep: "Garder les deux",
   besideMissing: "Choisissez l'une des deux réponses.",
+  country: "Où êtes-vous ?",
+  regionIn: "{region} ({country})",
+  regionMissing: "Choisissez où vous êtes. Si vous êtes dans un autre pays, choisissez-le.",
+  regionWhy: "Seulement si vous êtes dans ce pays. La taxe en dépend, et votre facture l'indique.",
   email: "Adresse e-mail",
   emailHelp: "Pour votre reçu.",
   emailWrong: "Indiquez une adresse e-mail, comme asha@example.com.",
@@ -96,10 +100,20 @@ export const fr = translation<typeof en>()({
   "mail.paid": "Nous avons reçu {amount} pour « {title} » le {day}.",
   "mail.nothing": "« {title} » est à vous. Il n'y avait rien à payer aujourd'hui.",
   "mail.credit": "Le temps que vous n'aviez pas utilisé a réduit le prix de {amount}.",
-  "mail.tax": "Le montant comprend {percent} % de {tax}. Notre numéro est {number}.",
+  "mail.tax": "Le montant comprend {percent} % de {tax}.",
+  "mail.invoice": "Ouvrir la facture {number}",
+  "mail.creditNote": "Ouvrir l'avoir {number}",
   "mail.renews": "C'est payé jusqu'au {day}. Ensuite, nous débitons {amount} {every}.",
   "mail.renewsByLink":
     "C'est payé jusqu'au {day}. Avant cela, nous vous enverrons un lien pour payer les {amount} suivants.",
+  "mail.lateInvoice": "Facture {number} pour {title}",
+  "mail.lateInvoiceHeading": "Votre facture",
+  "mail.lateInvoiceWhy":
+    "Voici la facture pour « {title} ». Elle arrive après votre reçu, car elle a dû attendre que nos comptes soient prêts.",
+  "mail.lateCredit": "Avoir {number} pour {title}",
+  "mail.lateCreditHeading": "Votre avoir",
+  "mail.lateCreditWhy":
+    "Voici l'avoir pour « {title} ». Il arrive après l'e-mail sur votre argent, car il a dû attendre que nos comptes soient prêts.",
   "mail.receiptHeading": "Nous avons reçu votre paiement",
   "mail.freeHeading": "C'est à vous",
   "mail.total": "Vous avez payé",
@@ -143,4 +157,9 @@ export const fr = translation<typeof en>()({
   "mail.over": "« {title} » est terminé",
   "mail.overWhy":
     "Nous n'avons pas pu encaisser le dernier paiement, c'est donc terminé. Vous ne devez rien.",
+  name: "Votre nom",
+  nameWhy: "Il figure sur votre facture.",
+  nameMissing: "Indiquez votre nom.",
+  withhold: "Je préfère ne pas donner mon adresse",
+  withholdWhy: "Votre facture ne portera alors que votre nom et votre pays.",
 });

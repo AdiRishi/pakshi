@@ -8,6 +8,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Call } from "../calls/call.ts";
+import { permissionsOf } from "../calls/contract.ts";
 import { type Answer, answerFailure } from "../calls/dispatch.ts";
 import type { Failure } from "../calls/failure.ts";
 import { Database } from "../database/database.ts";
@@ -94,6 +95,8 @@ interface Deed {
   /** The whole name of the sentence about it. Its places are {thing} and {note}. */
   readonly did: string;
   readonly thing: Thing | null;
+  /** How it was before, if the line is written once it is done. */
+  readonly before?: Thing | null;
   /** For a line that several requests write together. */
   readonly id?: string;
   /** What somebody does to many at once has a line for each, and this is the same for all. */
@@ -102,7 +105,7 @@ interface Deed {
 
 /** Whoever reads what was there before and after needs what both of them need. */
 const writeNeeds = (...things: readonly (Thing | null)[]) => {
-  const all = new Set(things.flatMap((thing) => thing?.needs ?? []));
+  const all = new Set(things.flatMap((thing) => (thing ? permissionsOf(thing.needs) : [])));
   return all.size ? JSON.stringify([...all]) : null;
 };
 
@@ -111,6 +114,7 @@ export const lineFor = Effect.fnUntraced(function* ({
   operation,
   did,
   thing,
+  before = null,
   id = crypto.randomUUID(),
   together,
 }: Deed) {
@@ -135,7 +139,7 @@ export const lineFor = Effect.fnUntraced(function* ({
     from_collection: thing?.from?.collection ?? null,
     from_id: thing?.from?.id ?? null,
     note: thing?.note ?? null,
-    changes: "[]",
+    changes: writeChanges(compare(before, thing)),
     has_failed: 0,
     together: together ?? null,
   })} ON CONFLICT (id) DO NOTHING`;
@@ -243,13 +247,25 @@ const finishing = Effect.fnUntraced(function* (
       collection = ${thing.collection ?? null}, thing_id = ${thing.id}, needs = ${writeNeeds(before, after)},
       thing_name = ${isGone && thing.isPersonal ? null : writeLabel(thing.name)},
       account_id = ${thing.accountId ?? null}, address = ${thing.address?.toLowerCase() ?? null}, note = ${thing.note ?? null}, did = ${thing.did ?? did},
+      is_gone = ${isGone ? 1 : 0},
       changes = ${writeChanges(running ? joined(running.changes, changes) : changes)}
       WHERE id = ${id}`,
   ];
 });
 
 /**
- * Forgets who and what something was, also in work that failed, because somebody erased it or the account that it belongs to.
+ * Gives the lines that only know an address to the account that had it, because it gets another one.
+ * Otherwise nobody would find them any more when the person is erased.
+ */
+export const keepLinesOf = Effect.fnUntraced(function* (accountId: string, address: string) {
+  const { sql } = yield* Database;
+  return sql<object>`UPDATE pakshi_activity SET account_id = ${accountId}
+    WHERE account_id IS NULL AND address = ${address.toLowerCase()}`;
+});
+
+/**
+ * Forgets who and what something was, also in work that failed, because somebody erased it or the account
+ * that it belongs to.
  * Who did what and when stays, with the names of the fields that they changed, so nobody can empty
  * their own lines. `ids` and `addresses` are queries, and an address counts for lines about somebody
  * who has no account.

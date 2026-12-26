@@ -13,7 +13,8 @@ import * as Effect from "effect/Effect";
 
 import { type NewScript, pathOf, type Script, uploadScript } from "../account/scripts.ts";
 import { findRuntime, type StoredRuntime } from "../builds/runtimes.ts";
-import { deriveSecret, namesOf, type Project, siteAddress, studioAddress } from "../platform.ts";
+import { folderOf } from "../builds/store.ts";
+import { namesOf, type Project, siteAddress, studioAddress } from "../platform.ts";
 import { type RuntimeLabel, writeRuntimeLabel } from "./labels.ts";
 import { edgeOf } from "./to-edge.ts";
 
@@ -42,10 +43,6 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
   const { bucket, searchIndex } = yield* namesOf(project);
   const address = domain === null ? yield* siteAddress(project) : `https://${domain}`;
   const studio = yield* studioAddress(project);
-  const [secret, key] = [
-    yield* deriveSecret("PAKSHI_SECRET", project),
-    yield* deriveSecret("PAKSHI_KEY", project),
-  ];
   const bindingsOf = (id: string) =>
     runtimeBindings({
       place,
@@ -57,10 +54,9 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       EMAIL: toEdge(entrypoints.email),
       SITE: toEdge(entrypoints.toSite),
       CANDIDATE: toEdge(entrypoints.toCandidate),
+      DEPLOYERS: toEdge(entrypoints.deployers, { folder: folderOf(project) }),
       HOURS_HEARD_A_DAY: { type: "plain_text", text: String(hoursHeardADay) },
       VERSION: { type: "json", json: { id } },
-      PAKSHI_SECRET: { type: "secret_text", text: secret },
-      PAKSHI_KEY: { type: "secret_text", text: key },
     });
   const label: RuntimeLabel = {
     project: project.id,

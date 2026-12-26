@@ -1,4 +1,4 @@
-import { isSameEverywhere } from "@repo/definition";
+import { differsByLanguage, isSameEverywhere } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Button,
@@ -33,6 +33,7 @@ import { Related } from "../records/related.tsx";
 import { datesIn } from "../records/repeat.ts";
 import { Clashes } from "../saving/clashes.tsx";
 import { isSame } from "../saving/merge.ts";
+import { useMe } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useCollection, useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 import { Addresses } from "./addresses.tsx";
@@ -46,7 +47,6 @@ import {
 } from "./differences.tsx";
 import {
   isGone,
-  keyFor,
   partsOf,
   seoKey,
   shared,
@@ -60,6 +60,7 @@ import { Languages } from "./languages.tsx";
 import { languagesToOffer, standingOf } from "./online.ts";
 import { OtherLanguage } from "./other-language.tsx";
 import { PagePreview } from "./page-preview.tsx";
+import { fieldAt, namesIn } from "./parted.ts";
 import { placeOf } from "./pressed.ts";
 import { PublishDialog } from "./publish-dialog.tsx";
 import { RepeatEntry } from "./repeat-entry.tsx";
@@ -156,6 +157,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const { momentInside } = useFormat();
   const { languages } = useSite();
   const client = useQueryClient();
+  const { isLooking } = useMe();
   const describe = useDescribe();
   const explain = useExplain();
   const languageName = useSiteLanguageName();
@@ -178,8 +180,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const runStep = useSteps(draft, entry);
   const now = { ...saved, ...edits };
   const problems = problemsOf(refused?.why, ({ field, language: where }) => {
-    const key = keyFor(fields, field, where ?? languages[0]);
-    return isSame(now[key], refused?.values[key]);
+    const keys = [`${shared}/${field}`, `${where ?? languages[0]}/${field}`];
+    return keys.every((key) => isSame(now[key], refused?.values[key]));
   });
   const standing = (one: string) =>
     standingOf(one, state, (language) =>
@@ -200,7 +202,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const online = useOnline(entry, fields, state);
   const complete = (all: Values) => withAddresses(fields, all, opened?.addresses ?? []);
   const nowSeen = complete(now);
-  const changed = online ? changedKeys(complete(online.values), nowSeen) : [];
+  const changed = online ? changedKeys(fields, complete(online.values), nowSeen) : [];
   const nameOfKey = useKeyName(fields);
   const sharing = useSharingFields();
   const isOnline = Boolean(state?.published.length);
@@ -257,8 +259,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     }
   }
 
-  function putBack(old: Values) {
-    for (const [key, value] of Object.entries(old)) draft.change(key, value);
+  function putBack(keys: readonly string[], from: Values) {
+    for (const key of keys) draft.putBack(key, from);
   }
   async function restore(number: number) {
     await runStep({ kind: "restore", number });
@@ -330,10 +332,12 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     titles,
     problems: byPath(problems.filter((one) => (one.language ?? language) === language)),
     tries,
+    missing: languages.length > 1 ? (unfinished?.paths ?? []) : [],
+    names: namesIn(fields, now, [language, ...languages], describe, titles),
     readOnly: false,
     reached,
     below: ({ field, path: at, onChange }) => {
-      const isShared = keyFor(fields, at, language).startsWith(`${shared}/`);
+      const isShared = !fields[at] || !differsByLanguage(fields[at]);
       if (otherLanguage === undefined || otherLanguage === language || isShared) return null;
       return (
         <OtherLanguage
@@ -447,7 +451,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
             <Notice
               title={text.waits}
               actions={
-                review.isYours
+                // An owner who looks with another role sees what a colleague with it does.
+                review.isYours && !isLooking
                   ? [
                       {
                         label: text.withdraw,
@@ -511,7 +516,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
                 },
               ]}
             >
-              {text.failedWhy}
+              {explain(error)} {text.failedWhy}
             </Notice>
           )}
           {problems.length > 0 && <Notice tone="bad">{text.unfinished(problems.length)}</Notice>}
@@ -527,7 +532,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
             clashes={clash.keys.map((key) => ({
               key,
               label: nameOfKey(key),
-              field: fields[partsOf(key).name] ?? sharing,
+              field: fieldAt(fields, key) ?? sharing,
             }))}
             mine={edits}
             theirs={saved}
@@ -582,8 +587,16 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
             <div className="text-muted-foreground">
               <p>{asksLanguage ? text.missingIn(languageName(language)) : text.missing}</p>
               <ul className="list-disc ps-5">
-                {unfinished.missing.map((line) => (
-                  <li key={line}>{line}</li>
+                {unfinished.missing.map((line, index) => (
+                  <li key={line}>
+                    <button
+                      type="button"
+                      className="hover:text-ink text-start underline underline-offset-4"
+                      onClick={() => reach(unfinished.paths[index])}
+                    >
+                      {line}
+                    </button>
+                  </li>
                 ))}
               </ul>
             </div>
@@ -638,6 +651,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
           kind={asked}
           title={title}
           state={state}
+          entry={entry}
           languages={offered}
           asksLanguages={asksLanguage}
           standingOf={standing}
@@ -688,7 +702,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
             titles={titles}
             beforeName={text.before}
             canPutBack={can.change}
-            onPutBack={(key) => putBack({ [key]: news.before[key] ?? null })}
+            onPutBack={(key) => putBack([key], news.before)}
           />
         </SidePanel>
       )}
@@ -707,7 +721,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
             titles={[...online.titles, ...titles]}
             beforeName={text.online}
             canPutBack={can.change}
-            onPutBack={(key) => putBack({ [key]: online.values[key] ?? null })}
+            onPutBack={(key) => putBack([key], online.values)}
           />
         </SidePanel>
       )}

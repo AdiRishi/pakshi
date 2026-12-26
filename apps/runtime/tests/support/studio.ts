@@ -1,6 +1,7 @@
 import type { PressedBy, SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { createStaffClient } from "@repo/staff-client";
+import { codeFrom } from "@repo/testing/authenticator";
 import { env, exports } from "cloudflare:workers";
 
 import { openDeployer } from "../integration/deployer.ts";
@@ -128,6 +129,7 @@ export async function askAsSite(
   pressedBy: PressedBy | null,
   /** The session cookie of a visitor, if a page asks for them. */
   session: string | null = null,
+  release = 1,
 ) {
   const message = {
     actor: session === null ? "business" : "visitor",
@@ -139,6 +141,27 @@ export async function askAsSite(
     pressedBy,
   };
   return exports
-    .default({ props: { door: "site", release: 1 } })
+    .default({ props: { door: "site", release } })
     .fetch(new Request("https://runtime/call", { method: "POST", body: JSON.stringify(message) }));
+}
+
+/** Each code counts once, and Studio also takes the ones before and after. So no test has to wait. */
+const inTurn = [0, 1, -1];
+
+/** Studio in a browser whose member of staff has the app on their phone. `asked` counts the codes. */
+export async function withApp(studio: Studio) {
+  const { address } = await studio.call("staff.connect_authenticator", {
+    password: "correct horse battery",
+  });
+  await studio.call("staff.confirm_authenticator", { code: await codeFrom(address) });
+  const asked: number[] = [];
+  const client = createStaffClient({
+    send: studio.send,
+    askForCode: async () => {
+      const later = inTurn[asked.length % inTurn.length];
+      asked.push((await handlersSeen()).length);
+      return codeFrom(address, later);
+    },
+  });
+  return { ...client, asked };
 }

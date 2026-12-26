@@ -9,6 +9,7 @@ import * as Stream from "effect/Stream";
 import { findBuild } from "../build.ts";
 import { describeLive } from "../cloud/deploy.ts";
 import { waitUntilDone } from "../cloud/wait.ts";
+import { confirmWith } from "../confirm.ts";
 import { withSiteOrProject } from "../with-site.ts";
 
 export class SecretRefused extends Schema.TaggedError<
@@ -123,4 +124,27 @@ export const deleteSecret = Effect.fnUntraced(function* ({ name }: Named) {
     }),
   );
   return { text: `Deleted ${name}.`, data: { name } };
+});
+
+interface Confirmed {
+  readonly confirm: string | null;
+}
+
+/** The site's own key, which nobody ever sees. */
+export const renewKey = Effect.fnUntraced(function* ({ confirm }: Confirmed) {
+  const check = (site: string) =>
+    confirmWith(confirm, {
+      site,
+      command: "npx pakshi secret renew",
+      what: `sign out all visitors and staff of ${site}, and staff would have to connect their authenticator apps again`,
+    });
+  const name = yield* withSiteOrProject(
+    ({ name }) => Effect.as(Effect.andThen(check(name), Site.renewKey(name)), name),
+    ({ name, cloud, params }) =>
+      Effect.as(Effect.andThen(check(name), cloud.secrets.renewKey({ params })), name),
+  );
+  return {
+    text: `${name} has another key now. Everybody has to sign in again, and staff connect their authenticator apps again. Links for signing in that you made before don't work any more.`,
+    data: { name },
+  };
 });

@@ -24,11 +24,12 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import type { StaffInput } from "../contract/staff.ts";
-import { type EntryName, findContent, findEntry } from "../publishing/draft.ts";
+import { findContent, findEntry } from "../publishing/draft.ts";
 import { findOldPath } from "../reading/moved.ts";
 import { findPageAt } from "../reading/page-at.ts";
+import { readPages } from "../reading/page-names.ts";
 import { pathOf, type PublishedIn } from "../reading/pages.ts";
-import { addressesOf, parseAddresses, slugsInPath } from "../reading/rows.ts";
+import { slugsInPath } from "../reading/rows.ts";
 import { Collections } from "../schema/collections.ts";
 import type { Collection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -40,30 +41,6 @@ type Asked = StaffInput<"old_addresses.list">;
 const needsPublish = () => staffRefusal("not_allowed", forStaff.said("oldAddress.needsPublish"));
 const refuse = (says: Parameters<typeof staffRefusal>[1], field: "path" | "to") =>
   staffRefusal("invalid", says, { fields: [field] });
-
-const readPublished = rowsOf(Schema.Struct({ id: Schema.String, addresses: Schema.String }));
-
-/** The addresses of the pages of some entries, in every language in which they are online. */
-const readPaths = Effect.fnUntraced(function* (entries: readonly EntryName[]) {
-  const { sql } = yield* Database;
-  const collections = yield* (yield* Collections).all;
-  const known = new Map<string, readonly PublishedIn[]>();
-  for (const [name, all] of Map.groupBy(entries, ({ collection }) => collection)) {
-    const collection = collections.get(name);
-    if (collection?.definition.path === undefined) continue;
-    const rows = yield* readPublished(
-      sql.unsafe(
-        `SELECT e.id, ${addressesOf(collection, "e")} AS addresses
-          FROM (SELECT value AS id FROM json_each(?)) e`,
-        [JSON.stringify([...new Set(all.map(({ id }) => id))])],
-      ),
-    );
-    for (const { id, addresses } of rows)
-      known.set(JSON.stringify([name, id]), parseAddresses(addresses));
-  }
-  return ({ collection, id }: EntryName): readonly PublishedIn[] =>
-    known.get(JSON.stringify([collection, id])) ?? [];
-});
 
 const Kept = Schema.Struct({
   path: Schema.String,
@@ -163,7 +140,7 @@ export const listOldAddresses = Effect.fn("old_addresses.list")(function* (input
   const entries = rows.flatMap(({ collection, entry }) =>
     collection !== null && entry !== null ? [{ collection, id: entry }] : [],
   );
-  const pathsOf = yield* readPaths(entries);
+  const pageAt = yield* readPages(entries);
   const titles = yield* titlesOf(
     yield* (yield* Collections).forStaff,
     entries.map(({ collection, id }) => ({ to: collection, id })),
@@ -171,7 +148,7 @@ export const listOldAddresses = Effect.fn("old_addresses.list")(function* (input
   );
   const pageOf = (collection: string, id: string, language: string) => {
     const known = all.get(collection);
-    const paths = pathsOf({ collection, id });
+    const { published: paths } = pageAt({ collection, id });
     const found = paths.find(([one]) => one === language) ?? paths[0];
     return {
       collection,
@@ -188,7 +165,7 @@ export const listOldAddresses = Effect.fn("old_addresses.list")(function* (input
       const known = all.get(collection);
       const field = [...(known?.fields.values() ?? [])].find(({ key }) => key === row.key)?.name;
       const shown = language || languages[0];
-      const now = pathsOf({ collection, id });
+      const { published: now } = pageAt({ collection, id });
       const current = now.find(([one]) => one === shown) ?? now[0];
       return {
         path: known && field ? pathWith(known, shown, current, field, slug) : slug,
@@ -389,7 +366,7 @@ export const oldAddressThing: ReadThing<Database | Collections> = Effect.fnUntra
           value: address ?? (isSeen ? (found?.title ?? null) : null),
         },
       },
-      ...(collection !== null && { needs: permissionOn(collection, "read") }),
+      needs: collection === null ? "website.read" : permissionOn(collection, "read"),
     };
   },
 );

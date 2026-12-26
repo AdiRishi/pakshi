@@ -9,7 +9,7 @@ import { readFacts } from "./facts.ts";
 /** Gives back everything that is left of a payment whose time never begins. */
 export const giveBack = Effect.fnUntraced(function* (id: string, cause: Cause) {
   const payment = yield* (yield* Books).payments.one(id);
-  if (!payment) return null;
+  if (!payment) return;
   const facts = yield* readFacts({ payment });
   const plan = yield* Effect.orDie(
     planOrRefuse(
@@ -18,5 +18,5 @@ export const giveBack = Effect.fnUntraced(function* (id: string, cause: Cause) {
     ),
   );
   const request = yield* nameFor("refund", "never_began", id);
-  return yield* carryOut(facts, plan, { request, cause, target: id, once: null, asked: null });
+  yield* carryOut(facts, plan, { request, cause, target: id, once: null, asked: null });
 });

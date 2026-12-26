@@ -1,4 +1,4 @@
-import { Call, Jobs, Limits, networkOf, log } from "@repo/module/runtime";
+import { Call, Limits, networkOf, rowsOf, transaction, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -7,10 +7,9 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
 import { names } from "../books/names.ts";
 import type { Attempt, Refund } from "../books/rows.ts";
-import { actAt, compareJob } from "../jobs.ts";
+import { compareSoon, doAt, noticeJob, sendRefundJob, settleJob, takenBackJob } from "../jobs.ts";
 import type { PaymentsServices } from "../module.ts";
 import { NoticeForged, type Notice } from "../provider/index.ts";
 import { Providers } from "../providers.ts";
@@ -71,73 +70,60 @@ export const noticeRoute = HttpRouter.use(
 
 /** Saves the job that asks the provider, so that the provider gets its answer at once. */
 const lookBecause = Effect.fnUntraced(function* (provider: string, notice: Notice) {
-  const { sql, save, attempts, refunds } = yield* Books;
+  const { sql, attempts, refunds } = yield* Books;
   const [attempt] = yield* attempts.find(
     "id" in notice
       ? sql`id = ${notice.id}`
       : sql`provider = ${provider}
           AND (reference = ${notice.reference} OR theirs = ${notice.reference})`,
   );
-  if (attempt) return yield* save(yield* lookAtMoney(attempt));
+  if (attempt) return yield* lookAtMoney(attempt);
   if ("reference" in notice) return;
   const [refund] = yield* refunds.find(sql`name = ${notice.id}`);
-  if (refund) return yield* save(yield* lookAtRefund(refund));
+  if (refund) return yield* lookAtRefund(refund);
   // The database is older than this.
-  if ((yield* names).isOurs(notice.id))
-    yield* save(together(yield* (yield* Jobs).save(compareJob, {}, { key: "soon" })));
-});
+  if ((yield* names).isOurs(notice.id)) yield* compareSoon;
+}, transaction);
 
 /** Money that is there can only go back. A company can say so with the same message as before. */
-const lookAtMoney = Effect.fnUntraced(function* (attempt: Attempt) {
+const lookAtMoney = Effect.fnUntraced(function* ({ id, state }: Attempt) {
   const { sql, attempts, refunds } = yield* Books;
-  if (attempt.state !== "paid")
-    return together(
-      // The provider can know more than Pakshi did when it gave this one up.
-      attempt.state === "failed" &&
-        attempts.update(attempt.id, {
-          state: "late",
-          lookAt: yield* Clock.currentTimeMillis,
-        }),
-      yield* actAt("attempt", attempt.id),
-    );
+  if (state !== "paid") {
+    // The provider can know more than Pakshi did when it gave this one up.
+    if (state === "failed")
+      yield* attempts.update(id, { state: "late", lookAt: yield* Clock.currentTimeMillis });
+    return yield* doAt(settleJob, id);
+  }
   // One that failed waits for its next try, which a notice must not bring forward.
-  const sent = yield* refunds.find(sql`attempt_id = ${attempt.id}
+  const sent = yield* refunds.find(sql`attempt_id = ${id}
     AND kind IN ('asked', 'undelivered') AND state IN ('processing', 'done')`);
-  return together(
-    yield* Effect.forEach(sent, lookAtRefund),
-    yield* actAt("taken_back", attempt.id),
-  );
+  for (const refund of sent) yield* lookAtRefund(refund);
+  yield* doAt(takenBackJob, id);
 });
 
-const lookAtRefund = Effect.fnUntraced(function* (refund: Refund) {
-  const { refunds } = yield* Books;
-  return together(
-    // A bank can send money back after the provider has called the refund done. One that something
-    // from outside stands for is over.
-    refund.state === "done" &&
-      refund.countsAt !== null &&
-      refunds.update(refund.id, { lookAt: yield* Clock.currentTimeMillis }),
-    yield* actAt("refund", refund.id),
-  );
+const lookAtRefund = Effect.fnUntraced(function* ({ id, state, countsAt }: Refund) {
+  // A bank can send money back after the provider has called the refund done. One that something
+  // from outside stands for is over.
+  if (state === "done" && countsAt !== null)
+    yield* (yield* Books).refunds.update(id, { lookAt: yield* Clock.currentTimeMillis });
+  yield* doAt(sendRefundJob, id);
 });
+
+const readCount = rowsOf(Schema.Struct({ count: Schema.Int }));
 
 const keep = Effect.fnUntraced(function* (provider: string, headers: Headers, body: string) {
-  const { sql, save } = yield* Books;
+  const { sql } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
-  const [waiting] = yield* sql<{ count: number }>`SELECT count(*) AS count FROM payments_notices`;
+  const [waiting] = yield* readCount(sql`SELECT count(*) AS count FROM payments_notices`);
   if ((waiting?.count ?? 0) >= mostWaiting) return false;
   const id = crypto.randomUUID();
-  yield* save(
-    together(
-      sql`INSERT INTO payments_notices (id, provider, headers, body, arrived_at)
-        VALUES (${id}, ${provider}, ${JSON.stringify([...headers])}, ${body}, ${now})`,
-      yield* actAt("notice", id, now + 60_000),
-    ),
-  );
+  yield* sql`INSERT INTO payments_notices (id, provider, headers, body, arrived_at)
+    VALUES (${id}, ${provider}, ${JSON.stringify([...headers])}, ${body}, ${now})`;
+  yield* doAt(noticeJob, id, now + 60_000);
   return true;
-});
+}, transaction);
 
-const Kept = Schema.Array(
+const readKept = rowsOf(
   Schema.Struct({
     provider: Schema.String,
     headers: Schema.fromJsonString(Schema.Array(Schema.Tuple([Schema.String, Schema.String]))),
@@ -145,14 +131,11 @@ const Kept = Schema.Array(
     tries: Schema.Int,
   }),
 );
-const readKept = Schema.decodeUnknownEffect(Kept);
 
 /** Tries once more to open a message that the provider couldn't open before. */
 export const readAgain = Effect.fnUntraced(function* (id: string) {
-  const { sql, save } = yield* Books;
-  const [kept] = yield* Effect.orDie(
-    readKept(yield* sql<object>`SELECT * FROM payments_notices WHERE id = ${id}`),
-  );
+  const { sql } = yield* Books;
+  const [kept] = yield* readKept(sql`SELECT * FROM payments_notices WHERE id = ${id}`);
   if (!kept) return;
   const provider = yield* (yield* Providers).get(kept.provider);
   const headers = new Headers(kept.headers.map(([name, value]): [string, string] => [name, value]));
@@ -163,12 +146,12 @@ export const readAgain = Effect.fnUntraced(function* (id: string) {
     yield* lookBecause(kept.provider, notice.success);
   const isDone =
     notice._tag === "Success" || Schema.is(NoticeForged)(notice.failure) || kept.tries >= mostTries;
-  yield* isDone
-    ? sql`DELETE FROM payments_notices WHERE id = ${id}`
-    : save(
-        together(
-          sql`UPDATE payments_notices SET tries = tries + 1 WHERE id = ${id}`,
-          yield* actAt("notice", id, (yield* Clock.currentTimeMillis) + 2 ** kept.tries * 60_000),
-        ),
-      );
+  if (isDone) return yield* sql`DELETE FROM payments_notices WHERE id = ${id}`;
+  yield* transaction(tryLater(id, kept.tries));
+}, Effect.asVoid);
+
+const tryLater = Effect.fnUntraced(function* (id: string, tries: number) {
+  const { sql } = yield* Books;
+  yield* sql`UPDATE payments_notices SET tries = tries + 1 WHERE id = ${id}`;
+  yield* doAt(noticeJob, id, (yield* Clock.currentTimeMillis) + 2 ** tries * 60_000);
 });

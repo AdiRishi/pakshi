@@ -8,6 +8,7 @@ import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
 import { deliveriesQuery } from "./delivery/data.ts";
 import { words as deliveryWords } from "./delivery/words.ts";
+import { issuersQuery } from "./invoices/data.ts";
 import { useSettingsPages } from "./pages.ts";
 import { rolesQuery, teamQuery } from "./team/data.ts";
 import { words as teamWords } from "./team/words.ts";
@@ -26,11 +27,13 @@ export function SettingsPage() {
   const team = useTeam(has("team"));
   const lines: Record<(typeof pages)[number]["page"], Line> = {
     payments: usePayments(has("payments")),
+    invoices: useInvoices(has("invoices")),
     delivery: useDelivery(has("delivery")),
     emails: team.emails,
     team: team.people,
     roles: useRoles(has("roles")),
     website: useWebsite(),
+    activity: { detail: text.activityWhy },
   };
   return (
     <Page title={text.title}>
@@ -65,6 +68,20 @@ function usePayments(enabled: boolean): Line {
   return {
     detail: data?.map(({ title, state }) => works(title, states[state])).join(". "),
     end: data?.length && data.every(isBroken) ? <Mark tone="bad">{nobodyCanPay}</Mark> : undefined,
+  };
+}
+
+function useInvoices(enabled: boolean): Line {
+  const { nobodyIssues, whichNumber } = useWords(words);
+  const few = useFew();
+  const { data } = useQuery({ ...issuersQuery, enabled });
+  return {
+    detail: data && few(data.issuers.map(({ legalName }) => legalName)),
+    end: data?.toConfirm.length ? (
+      <Mark tone="waiting">{whichNumber}</Mark>
+    ) : data?.issuers.length === 0 ? (
+      <Mark tone="waiting">{nobodyIssues}</Mark>
+    ) : undefined,
   };
 }
 

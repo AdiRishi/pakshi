@@ -5,12 +5,12 @@ import { FieldList } from "../fields/edit.tsx";
 import type { Values } from "../fields/values.ts";
 import type { Collection } from "../shell/site.ts";
 import { additionsTo } from "../shop/products/additions.tsx";
-import { keyFor, type Draft, type Opened } from "./draft.ts";
+import { keyFor, readIn, type Draft, type Opened } from "./draft.ts";
 
 /** What an entry says in one language, by the names of its fields. */
 export const valuesIn = (fields: Collection["fields"], all: Values, language: string): Values =>
   Object.fromEntries(
-    Object.keys(fields).map((name) => [name, all[keyFor(fields, name, language)] ?? null]),
+    Object.keys(fields).map((name) => [name, readIn(fields, all, name, language)]),
   );
 
 interface EntryFieldsProps {
@@ -55,7 +55,7 @@ export function EntryFields({
           {...{ id, values, name, field }}
           path={name}
           value={values[name]}
-          onChange={(change) => draft.change(key, change)}
+          onChange={(change) => draft.write(name, language, change)}
         />
       </Suspense>
     ) : (
@@ -63,7 +63,7 @@ export function EntryFields({
         key={key}
         fields={{ [name]: field }}
         values={{ ...values, ...current }}
-        onChange={(_name, change) => draft.change(key, change)}
+        onChange={(_name, change) => draft.write(name, language, change)}
       />
     );
   });

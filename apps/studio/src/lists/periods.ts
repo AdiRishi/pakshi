@@ -29,7 +29,7 @@ export const isPeriod = (name: string): name is Period => Object.hasOwn(periods,
 export const daysOf = (period: Period, today: string): OpenDays => periods[period](today);
 
 /** For what already happened, such as when somebody added it. */
-export const pastPeriods = ["lastWeek", "lastMonth", "lastQuarter", "thisYear"] as const;
+export const pastPeriods = ["today", "lastWeek", "lastMonth", "lastQuarter", "thisYear"] as const;
 export const anyPeriods = [
   "fromToday",
   "beforeToday",

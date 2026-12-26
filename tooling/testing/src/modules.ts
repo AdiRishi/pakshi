@@ -62,7 +62,6 @@ interface Options<Services, E> {
   /** Answers what a module asks the site's own code. Without it, there is none. */
   readonly site?: {
     readonly send: (request: Request) => Promise<Response>;
-    readonly secret: string;
   };
   /** Who asks, if a test doesn't say it. */
   readonly caller?: Omit<Caller, "release">;
@@ -271,9 +270,9 @@ export async function openModules<Services, E>({
     during,
     /** Asks as the site or Studio does. */
     ask: (name: string, input: Json, as?: Caller) => during(calls.answer(name, input), as),
-    /** Asks for these calls by name, and throws a refusal. */
+    /** Asks for these calls by name, and throws a refusal. `by` is who asks if a call doesn't say it. */
     asking:
-      <Calls extends AnyCall>() =>
+      <Calls extends AnyCall>(by?: Caller) =>
       <Name extends Calls["_tag"]>(
         name: Name,
         input: Extract<Calls, { readonly _tag: Name }>["payloadSchema"]["Type"],
@@ -286,7 +285,7 @@ export async function openModules<Services, E>({
             // SAFETY: Every answer is JSON already, and `run` has checked it.
             (answer) => answer as Extract<Calls, { readonly _tag: Name }>["successSchema"]["Type"],
           ),
-          as,
+          { ...by, ...as },
         ),
     runJob: (name: string, payload: Json) => during(jobs.run(name, payload)),
     deliver: deliverOne,

@@ -1,5 +1,7 @@
 import { Records, type RecordName } from "@repo/data";
+import { isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { recordFor, recordOf, type Payment, type Subscription } from "../books/rows.ts";
@@ -29,12 +31,12 @@ export const readFacts = Effect.fnUntraced(function* (
   target: { readonly payment: Payment } | { readonly record: RecordName },
 ) {
   const records = yield* Records;
-  const { sql, payments: allPayments, subscriptions, holdings: holdingsOf } = yield* Books;
+  const { sql, payments: allPayments, subscriptions, holdings: allHoldings } = yield* Books;
 
   const runningFor = Effect.fnUntraced(function* (found: readonly Subscription[]) {
     const ids = found.map(({ id }) => id);
     const olds = yield* subscriptions.find(
-      sql`${sql.in("replaced_by", [...ids, ""])} AND state = 'active'`,
+      sql`${isOneOf(sql, "replaced_by", ids)} AND state = 'active'`,
     );
     return found.flatMap((one): PaidSubscription[] => {
       if (one.state !== "active" && one.state !== "waiting") return [];
@@ -79,13 +81,13 @@ export const readFacts = Effect.fnUntraced(function* (
   const lasts = running.flatMap(({ lastPayments }) => lastPayments);
   // The plus keeps SQLite from the index of subscriptions, which has most payments under NULL.
   const payments = yield* allPayments.find(sql`state = 'paid' AND (
-    ${sql.in("id", [...lasts, "payment" in target ? target.payment.id : ""])}
+    ${isOneOf(sql, "id", [...lasts, ...("payment" in target ? [target.payment.id] : [])])}
     OR (+subscription_id IS NULL AND (for_collection, for_id) IN
       (SELECT value ->> 0, value ->> 1 FROM json_each(${listed(goes)})))
     OR id IN (SELECT payment_id FROM payments_created c JOIN json_each(${listed(goes)})
       ON value ->> 0 = c.collection AND value ->> 1 = c.record_id))`);
   const ids = payments.map(({ id }) => id);
-  const holdings = yield* holdingsOf(ids);
+  const holdings = yield* allHoldings.of(ids);
   const created = yield* createdBy(ids);
   return {
     goes,
@@ -100,12 +102,15 @@ export const readFacts = Effect.fnUntraced(function* (
 
 type Created = ReadonlyMap<string, readonly RecordName[]>;
 
+const readCreated = rowsOf(
+  Schema.Struct({ payment: Schema.String, collection: Schema.String, id: Schema.String }),
+);
 const createdBy = Effect.fnUntraced(function* (payments: readonly string[]) {
   const { sql } = yield* Books;
-  const rows = yield* sql<{ payment_id: string; collection: string; id: string }>`
-    SELECT payment_id, collection, record_id AS id FROM payments_created
-    WHERE ${sql.in("payment_id", [...payments, ""])}`;
-  const all = Map.groupBy(rows, (row) => row.payment_id);
+  const rows = yield* readCreated(sql`
+    SELECT payment_id AS payment, collection, record_id AS id FROM payments_created
+    WHERE ${isOneOf(sql, "payment_id", payments)}`);
+  const all = Map.groupBy(rows, ({ payment }) => payment);
   return new Map(
     [...all].map(([payment, found]) => [
       payment,

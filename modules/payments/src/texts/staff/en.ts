@@ -164,6 +164,12 @@ export const en = {
   "refund.answered": "Somebody has answered this already.",
   "email.paid": "Receipt",
   "email.paidWhen": "When a payment arrives, also each time that a subscription is renewed.",
+  "email.late_invoice": "Invoice that comes later",
+  "email.late_invoiceWhen": "When an invoice had to wait, and the receipt went out without it.",
+  "email.late_credit": "Credit note that comes later",
+  "email.late_creditWhen":
+    "When a credit note had to wait, and the email about the money went out without it.",
+  "value.number": "Number of the document",
   "email.free": "Receipt for something that costs nothing",
   "email.freeWhen": "When a subscription starts that costs nothing at first.",
   "email.starts_later": "A subscription starts later",

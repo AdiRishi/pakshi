@@ -1,7 +1,7 @@
 import { StaffRefusal } from "@repo/staff-client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
-import { Ellipsis, Mail, Pencil, Trash2 } from "lucide-react";
+import { AtSign, Ellipsis, Mail, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -22,6 +22,7 @@ import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useSite, useSiteLanguageName, type Site } from "../shell/site.ts";
 import { Access } from "./access.tsx";
+import { ChangeAddress } from "./change-address.tsx";
 import { nameOfPerson, personQuery, refreshPeople, useTitles, type Person } from "./data.ts";
 import { PersonForm } from "./person-form.tsx";
 
@@ -68,7 +69,7 @@ function OnePerson({ person, accounts, back }: PersonProps) {
   const { fields } = accounts;
   const can = useCan();
   const [isEditing, setIsEditing] = useState(false);
-  const [asks, setAsks] = useState<"invite" | "delete">();
+  const [asks, setAsks] = useState<"address" | "invite" | "delete">();
   const close = () => setAsks(undefined);
   const titles = useTitles(
     Object.entries(fields).flatMap(([name, field]) =>
@@ -108,6 +109,12 @@ function OnePerson({ person, accounts, back }: PersonProps) {
                 <MenuItem onClick={() => setAsks("invite")}>
                   <Mail aria-hidden />
                   {t("people.invite")}
+                </MenuItem>
+              )}
+              {person.hasSignedIn && (
+                <MenuItem onClick={() => setAsks("address")}>
+                  <AtSign aria-hidden />
+                  {t("people.address")}
                 </MenuItem>
               )}
               <MenuItem onClick={() => setAsks("delete")}>
@@ -154,6 +161,7 @@ function OnePerson({ person, accounts, back }: PersonProps) {
           by={{ field: "accountId", id: person.id, title: nameOfPerson(person) }}
         />
       ))}
+      {asks === "address" && <ChangeAddress person={person} onClose={close} />}
       {asks === "invite" && <InvitePerson person={person} onClose={close} />}
       {asks === "delete" && <DeletePerson person={person} onClose={close} />}
     </Page>

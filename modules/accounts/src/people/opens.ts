@@ -1,12 +1,12 @@
 import { labelOf } from "@repo/definition";
-import { fallbackOf, isNothing, storedOr } from "@repo/fields";
+import { fallbackOf, holdsMoney, isNothing, storedOr } from "@repo/fields";
 import { Call, mayDo, rightsBehind, staffRefusal, tell } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { accounts } from "../contract/index.ts";
 import { accountFields } from "../fields/kinds.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import type { PersonRow } from "./rows.ts";
+import { ownerOf, type PersonRow } from "./rows.ts";
 
 /** The site's own fields that only some staff may set, because they open something on its pages. */
 const ownOpens = Effect.fnUntraced(function* ({ fields }: PersonRow) {
@@ -14,9 +14,13 @@ const ownOpens = Effect.fnUntraced(function* ({ fields }: PersonRow) {
   return Object.entries(accountFields(definition)).flatMap(([name, field]) => {
     const value = storedOr(name, field, fields);
     const isChosen = !isNothing(value) && value !== fallbackOf(field);
-    return field.changeNeeds && isChosen
-      ? [{ needs: field.changeNeeds, label: labelOf(name, field) }]
-      : [];
+    const label = labelOf(name, field);
+    return [
+      ...(field.changeNeeds && isChosen ? [{ needs: field.changeNeeds, label }] : []),
+      ...(holdsMoney(field) && !isNothing(value)
+        ? [{ needs: "payments.read" as const, label }]
+        : []),
+    ];
   });
 });
 
@@ -27,7 +31,7 @@ const ownOpens = Effect.fnUntraced(function* ({ fields }: PersonRow) {
 export const checkOpens = Effect.fnUntraced(function* (person: PersonRow) {
   const rights = yield* rightsBehind;
   if (!rights) return;
-  const opened = yield* tell(accounts, "opens", { account: person.id });
+  const opened = yield* tell(accounts, "opens", ownerOf(person));
   const hidden = [...(yield* ownOpens(person)), ...opened.flat()].filter(
     ({ needs }) => !mayDo(rights, needs),
   );

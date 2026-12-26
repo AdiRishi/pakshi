@@ -4,6 +4,14 @@ import * as Effect from "effect/Effect";
 import type { Payment } from "../books/rows.ts";
 import { cameFrom, named, toReturn, trouble, writingFor } from "./look.ts";
 import { textOf, type Offer, type Shown } from "./offer.ts";
+import {
+  lastPlace,
+  missingOf,
+  placeFields,
+  typedBefore,
+  type TypedMistakes,
+  type TypedPlace,
+} from "./place.ts";
 
 /** What the buyer typed or left out before, and what was wrong. */
 export interface Tried {
@@ -11,6 +19,8 @@ export interface Tried {
   readonly email?: string;
   readonly emailError?: string;
   readonly besideError?: string;
+  readonly place?: TypedPlace;
+  readonly placeMistakes?: TypedMistakes;
 }
 
 /** What is bought, what it costs when, what stops, and what the buyer has to say. */
@@ -39,6 +49,8 @@ export const showOffer = Effect.fnUntraced(function* (
   }
 
   const { offer } = shown;
+  const missing = yield* missingOf(payment);
+  const known = payment.buyerPlace ?? (missing && (yield* lastPlace(payment)));
   const { input } = formParts(visit.language);
   const besides = offer.beside;
   const charged = offer.deal?.waits ? 0 : offer.due;
@@ -60,6 +72,13 @@ export const showOffer = Effect.fnUntraced(function* (
             error: tried.emailError,
             attributes: { type: "email", autocomplete: "email", inputmode: "email" },
           }),
+        missing !== null &&
+          placeFields(
+            missing,
+            visit.language,
+            tried.place ?? typedBefore(missing.country, known),
+            tried.placeMistakes ?? {},
+          ),
         besides.length > 0 &&
           html`<fieldset class="field">
             <legend>${say("besideAsk", { plans: named(besides) })}</legend>

@@ -8,7 +8,6 @@ it("works in a Worker, where the Cloud site has it", async () => {
     installation,
     account: "0123456789abcdef0123456789abcdef",
     token: "token",
-    masterSecret: "master",
     bucketKeys: { id: "key", secret: "secret" },
     // R2 has no trace of the name, and neither has any namespace.
     fetch: async (input, init) =>

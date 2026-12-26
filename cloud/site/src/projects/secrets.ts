@@ -77,3 +77,10 @@ export async function deleteSecret(project: Project, name: string) {
     });
   if (readers.includes("runtime")) await startRuntimeAgain(project.id, liveBuildId !== null);
 }
+
+/** Another key for what the project's site signs itself. It has no value that anybody could see. */
+export async function renewKey(project: Project) {
+  await openToChange(project);
+  await limitChanges(project);
+  foundIn(await openPlatform().renewKey(project));
+}

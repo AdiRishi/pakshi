@@ -1,7 +1,7 @@
 import type { FieldDefinition } from "@repo/definition";
 import { dayOf, type Clock } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
-import type { Column, FilterValue, ListView } from "@repo/ui";
+import type { Column, FilterValue, ListView, OpenDays } from "@repo/ui";
 import * as z from "zod/mini";
 
 import { addDays, fromLocalInput } from "../format/clock.ts";
@@ -111,8 +111,23 @@ export const withKnownColumns = (
 
 type Where = Record<string, Json>;
 
-const periodDays = (period: string, { timeZone }: Clock) =>
-  isPeriod(period) ? daysOf(period, dayOf(Date.now(), timeZone)) : ([null, null] as const);
+/** The days that somebody chose for a filter, as they are today. */
+export function daysIn(value: FilterValue | undefined, { timeZone }: Clock): OpenDays {
+  if (value && "days" in value) return value.days;
+  const isNamed = value && "period" in value && isPeriod(value.period);
+  return isNamed ? daysOf(value.period, dayOf(Date.now(), timeZone)) : [null, null];
+}
+
+/** When the days of a filter begin and end, by the clock of the site. */
+export function boundsOf(value: FilterValue, clock: Clock): readonly [Date | null, Date | null] {
+  const [from, until] = daysIn(value, clock);
+  const midnight = (day: string) =>
+    new Date(fromLocalInput(`${day}T00:00`, clock) ?? Date.parse(day));
+  return [
+    from === null ? null : midnight(from),
+    until === null ? null : midnight(addDays(until, 1)),
+  ];
+}
 
 function valueOf(field: FieldDefinition, value: FilterValue, clock: Clock): Json | undefined {
   if ("choices" in value || "picked" in value) {
@@ -125,14 +140,14 @@ function valueOf(field: FieldDefinition, value: FilterValue, clock: Clock): Json
     return chosen.length > 1 ? { in: chosen } : first;
   }
   if ("days" in value || "period" in value) {
-    const [from, until] = "days" in value ? value.days : periodDays(value.period, clock);
-    if (field.kind === "date")
+    if (field.kind === "date") {
+      const [from, until] = daysIn(value, clock);
       return { ...(from !== null && { gte: from }), ...(until !== null && { lte: until }) };
-    const midnight = (day: string) =>
-      wireDate(new Date(fromLocalInput(`${day}T00:00`, clock) ?? Date.parse(day)));
+    }
+    const [begins, ends] = boundsOf(value, clock);
     return {
-      ...(from !== null && { gte: midnight(from) }),
-      ...(until !== null && { lt: midnight(addDays(until, 1)) }),
+      ...(begins && { gte: wireDate(begins) }),
+      ...(ends && { lt: wireDate(ends) }),
     };
   }
   const bound = (one: number) => (field.kind === "money" ? wireMoney(one, field.currency) : one);

@@ -128,10 +128,13 @@ export const site = defineSite({
         corrections: field.list({
           optional: true,
           label: "Corrections",
-          help: "Les deux éditions montrent le même texte : écrivez-le aussi en anglais si l’article est traduit.",
           fields: {
             at: field.datetime({ label: "Heure" }),
-            text: field.text({ multiline: true, label: "Ce qui a été corrigé" }),
+            text: field.text({
+              translated: true,
+              multiline: true,
+              label: "Ce qui a été corrigé",
+            }),
           },
         }),
       },

@@ -13,10 +13,11 @@ import {
 import { type Json, type WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
+import type { CallsOf, OperationsOf } from "@repo/module/contract";
 import { Call, Database, type SiteStorage, type Staff, tell } from "@repo/module/runtime";
 import { Books, Providers } from "@repo/payments";
-import type { PaymentsCalls } from "@repo/payments/contract";
-import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
+import type { payments } from "@repo/payments/contract";
+import type { money } from "@repo/payments/contract/staff";
 import {
   inDatabase,
   pretendBank,
@@ -28,7 +29,6 @@ import {
   afterDeletingLayer,
   type FindProvider,
   paymentRoutes,
-  paymentsLayer,
   paymentsModule,
 } from "@repo/payments/runtime";
 import { openModules } from "@repo/testing/modules";
@@ -38,7 +38,6 @@ import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
-import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
@@ -75,7 +74,7 @@ const definition: SiteDefinition = {
   accounts: { join: "anyone", signInWith: ["email"], fields: {} },
   payments: {
     currencies: { GBP: "pretend" },
-    tax: { name: "VAT", percent: 20, number: "GB123456789" },
+    tax: { name: "VAT", percent: 20 },
   },
   shop,
   collections: shopCollections(shop, "GBP"),
@@ -169,7 +168,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       paymentsModule(find),
       shopModule,
     ],
-    layer: Layer.mergeAll(shopLayer, paymentsLayer).pipe(
+    layer: shopLayer.pipe(
       Layer.provideMerge(accessServiceLayer),
       Layer.provideMerge(dataLayer),
       Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, orderGoods, providers, Books.layer)),
@@ -209,8 +208,8 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     during,
     settle,
     advance: (time: number) => site.advanceTo(clock.now + time),
-    staff: site.asking<RpcGroup.Rpcs<typeof ShopStaffCalls | typeof PaymentsStaffCalls>>(),
-    call: site.asking<RpcGroup.Rpcs<typeof ShopCalls | typeof PaymentsCalls>>(),
+    staff: site.asking<CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money>>(),
+    call: site.asking<CallsOf<typeof ShopCalls> | OperationsOf<typeof payments>>(),
     fetchPage: site.serve(pages.handler),
     pay: (checkout: string, how?: { days?: number; bounces?: boolean }) =>
       run(bank.pay(checkout, how)),
@@ -226,6 +225,11 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     },
     signIn: (guest: string, id: string) =>
       during(tell(accounts, "moved", { guest, account: id, email: `${id}@home.example` })),
+    /** What staff would have to see to set the address of an account. */
+    opens: async (account: string, proven: string | null) =>
+      (await during(tell(accounts, "opens", { account, proven }))).flat(),
+    changeAddress: (account: string, before: string, now: string) =>
+      during(tell(accounts, "readdressed", { account, before, now, proven: before })),
     rows,
     /** Publishes a product as staff do, or changes one. A variant without an ID is new. */
     async publishProduct(

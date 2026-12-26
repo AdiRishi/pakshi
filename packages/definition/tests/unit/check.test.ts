@@ -53,7 +53,41 @@ const records = (fields: CollectionDefinition["fields"]): CollectionDefinition =
   made: "records",
   fields,
 });
+const about: CollectionDefinition = { made: "single", path: "/about", fields: { story: text } };
 it.each<[string, SiteDefinition, string]>([
+  [
+    "a menu that begins with something that has no page",
+    siteOf({ classes }, { menus: { main: { label: "Main", default: [{ page: "classes" }] } } }),
+    'menus.main.default[0] leads to "classes", which is no page. Name a single() that has a path.',
+  ],
+  [
+    "a menu with a third level",
+    siteOf(
+      { about },
+      {
+        menus: {
+          main: {
+            label: "Main",
+            default: [{ page: "about", items: [{ page: "about", items: [{ page: "about" }] }] }],
+          },
+        },
+      },
+    ),
+    "menus.main.default[0].items[0] has items of its own, and a menu has two levels. Move them up.",
+  ],
+  [
+    "a menu whose label isn't there in every language",
+    siteOf(
+      { about },
+      {
+        languages: ["en", "fr"],
+        menus: {
+          main: { label: "Main", default: [{ page: "about", label: { en: "About us" } }] },
+        },
+      },
+    ),
+    "The label of menus.main.default[0] has no text for fr. Add it.",
+  ],
   [
     "a collection with the name of a part of Pakshi",
     siteOf({ orders: records({ size: text }) }),
@@ -164,14 +198,20 @@ it.each<[string, SiteDefinition, string]>([
     `The default of term.ends is "2027-02-30", which isn't a day. Write it as in "2027-02-14".`,
   ],
   [
-    "a translated text inside a list",
+    "a translated text inside a list of which each language has its own",
     siteOf({
       front: {
         made: "single",
-        fields: { rows: { kind: "list", fields: { title: { ...text, translated: true } } } },
+        fields: {
+          rows: {
+            kind: "list",
+            translated: true,
+            fields: { title: { ...text, translated: true } },
+          },
+        },
       },
     }),
-    "front.rows.title is translated inside a list, and a list is the same in every language. Remove translated, or use a translated field.richText with blocks instead of the list.",
+    "front.rows.title is translated inside front.rows, and only the whole of that can be. Remove translated here, and set it on front.rows.",
   ],
   [
     "a slug that nobody would make in a block of a text",

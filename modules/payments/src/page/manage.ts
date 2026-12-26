@@ -2,7 +2,7 @@ import { button, form, goOn, hidden, html, notice, show, type Visit } from "@rep
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
-import { again, Books } from "../books/books.ts";
+import { Books } from "../books/books.ts";
 import type { Subscription } from "../books/rows.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
 import { cancelRenewal, renewAfterAll } from "../renewing/cancel.ts";
@@ -136,7 +136,7 @@ export const answerSubscription = Effect.fnUntraced(function* (visit: Visit, ans
       return yield* done("kept");
     case "card": {
       if (one.state !== "active" && one.state !== "waiting") return yield* goOn(visit, path);
-      const { next, ...way } = yield* again(changeCard(one, visit.language));
+      const { next, ...way } = yield* changeCard(one, visit.language);
       if (next === "later") return yield* done("cardOnceWhy");
       if ("entrance" in way) return yield* showEntrance(visit, path, way.entrance);
       return yield* done("tryLater");

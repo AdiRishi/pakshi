@@ -2,6 +2,7 @@ import { createRoute } from "@tanstack/react-router";
 import { Settings2 } from "lucide-react";
 import * as z from "zod/mini";
 
+import { readActivityAddress } from "../activity/address.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 import { hasSettings, isPageHere } from "./pages.ts";
@@ -52,6 +53,30 @@ const oneDelivery = createRoute({
   getParentRoute: () => delivery,
   path: "$id",
   component: lazyPage(() => import("./delivery/delivery-page.tsx"), "DeliveryPage"),
+});
+
+const invoices = createRoute({
+  getParentRoute: () => root,
+  path: "invoices",
+  staticData: { isHere: isPageHere.invoices },
+});
+
+const issuers = createRoute({
+  getParentRoute: () => invoices,
+  path: "/",
+  component: lazyPage(() => import("./invoices/invoices-page.tsx"), "InvoiceSettings"),
+});
+
+const newIssuer = createRoute({
+  getParentRoute: () => invoices,
+  path: "new",
+  component: lazyPage(() => import("./invoices/invoices-page.tsx"), "NewIssuer"),
+});
+
+const oneIssuer = createRoute({
+  getParentRoute: () => invoices,
+  path: "$id",
+  component: lazyPage(() => import("./invoices/invoices-page.tsx"), "OneIssuer"),
 });
 
 const emails = createRoute({
@@ -114,12 +139,22 @@ const website = createRoute({
   staticData: { isHere: isPageHere.website },
 });
 
+const activity = createRoute({
+  getParentRoute: () => root,
+  path: "activity",
+  validateSearch: readActivityAddress,
+  component: lazyPage(() => import("../activity/activity-page.tsx"), "ActivityPage"),
+  staticData: { isHere: isPageHere.activity },
+});
+
 export const settingsRoute = root.addChildren([
   index,
   payments,
+  invoices.addChildren([issuers, newIssuer, oneIssuer]),
   delivery.addChildren([deliveries, newDelivery, oneDelivery]),
   emails.addChildren([allEmails, oneEmail]),
   team,
   roles.addChildren([allRoles, newRole, oneRole]),
   website,
+  activity,
 ]);

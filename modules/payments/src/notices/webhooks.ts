@@ -1,16 +1,21 @@
-import { Database } from "@repo/module/runtime";
+import { Database, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 
 import type { PaymentProvider } from "../provider/index.ts";
 import { noticesTo, Providers, providerTitle } from "../providers.ts";
 
-interface WebhookRow {
-  readonly provider: string;
-  readonly account: string;
-  readonly id: string;
-  readonly url: string;
-}
+const Webhook = Schema.Struct({
+  provider: Schema.String,
+  account: Schema.String,
+  id: Schema.String,
+  url: Schema.String,
+});
+const readWebhooks = rowsOf(Webhook);
+const readKept = rowsOf(
+  Schema.Struct({ ...Webhook.fields, secret: Schema.RedactedFromValue(Schema.String) }),
+);
 
 /** The webhook that Pakshi made at a provider, or `null`. */
 export const findWebhook = Effect.fnUntraced(function* (
@@ -19,9 +24,9 @@ export const findWebhook = Effect.fnUntraced(function* (
 ) {
   if (!webhooks) return null;
   const { sql } = yield* Database;
-  const [kept] = yield* sql<WebhookRow & { readonly secret: string }>`
-    SELECT * FROM payments_webhooks WHERE provider = ${name} AND account = ${account}`;
-  return kept ? { ...kept, secret: Redacted.make(kept.secret) } : null;
+  const [kept] = yield* readKept(sql`
+    SELECT * FROM payments_webhooks WHERE provider = ${name} AND account = ${account}`);
+  return kept ?? null;
 }, Effect.orDie);
 
 /**
@@ -43,7 +48,7 @@ export const connectProvider = Effect.fnUntraced(function* (name: string) {
 });
 
 const remove = Effect.fnUntraced(
-  function* ({ provider: name, account, id }: WebhookRow) {
+  function* ({ provider: name, account, id }: typeof Webhook.Type) {
     const provider = yield* (yield* Providers).get(name);
     if (!provider.webhooks || provider.account !== account) return false;
     // A company also says that a webhook of somebody else isn't there.
@@ -62,7 +67,7 @@ const remove = Effect.fnUntraced(
  */
 export const disconnectProviders = Effect.gen(function* () {
   const { sql } = yield* Database;
-  const rows = yield* sql<WebhookRow>`SELECT provider, account, id, url FROM payments_webhooks`;
+  const rows = yield* readWebhooks(sql`SELECT provider, account, id, url FROM payments_webhooks`);
   const left = yield* Effect.filter(rows, (row) => Effect.map(remove(row), (isGone) => !isGone));
   return yield* Effect.forEach(left, ({ provider, account, url }) =>
     Effect.map(providerTitle(provider), (title) => ({ provider: title, account, url })),
