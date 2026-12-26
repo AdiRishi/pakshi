@@ -10,7 +10,6 @@ import type {
   SendEmail,
   Vectorize,
 } from "@cloudflare/workers-types";
-import type { JobQueue } from "@repo/module/host";
 import * as Context from "effect/Context";
 import * as Predicate from "effect/Predicate";
 import type * as Redacted from "effect/Redacted";
@@ -25,14 +24,14 @@ export interface Bound {
   readonly IMAGES: ImagesBinding;
   /** On Pakshi Cloud, where the files for its keys are. Elsewhere they are in `FILES`. */
   readonly DEPLOYERS?: Pick<R2Bucket, "head">;
-  /** A local Runtime keeps its jobs in the database instead. */
-  readonly JOBS?: JobQueue;
   /** Workers AI. A local Runtime has none, so it looks only for words and listens to nothing. */
   readonly AI?: Ai;
   /** Cloudflare Browser Run, which makes the PDFs of invoices. */
   readonly BROWSER?: BrowserRun;
   /** Vectorize, on a site with a search. */
   readonly VECTORS?: Vectorize;
+  /** How many jobs a site on Pakshi Cloud may start in a minute. */
+  readonly JOBS_A_MINUTE?: string;
   /** How long a site on Pakshi Cloud may let the AI listen to recordings. */
   readonly HOURS_HEARD_A_DAY?: string;
   /** Cloudflare Email Service. */
@@ -71,7 +70,7 @@ export class Versions extends Context.Service<
 /** What only the object itself can do with its database. */
 export class SiteObject extends Context.Service<
   SiteObject,
-  Pick<ObjectHost<Bound>, "storage" | "restart" | "renewKey"> & {
+  Pick<ObjectHost<Bound>, "storage" | "goTo" | "renewKey" | "resting"> & {
     readonly key: Redacted.Redacted;
   }
 >()("@repo/runtime/SiteObject") {}

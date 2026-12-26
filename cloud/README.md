@@ -8,7 +8,7 @@ Pakshi Cloud hosts sites for people without a Cloudflare account of their own. P
 | `cloud/edge`     | The Worker between visitors and projects, and between the two Workers of a project. |
 | `cloud/projects` | Brings a project in Cloudflare to what is wanted, and stores its builds and source. |
 | `cloud/contract` | What the `pakshi` command asks the Cloud site, and the rule for project names.      |
-| `cloud/infra`    | The Alchemy stack: namespaces, edge, queue, KV, bucket and routes.                  |
+| `cloud/infra`    | The Alchemy stack: namespaces, edge, KV, bucket and routes.                         |
 | `cloud/proof`    | A site and a script that prove an installation on a real account.                   |
 
 A project has the same two Workers as a site in its owner's account, with its own bucket, and with an index once its site has a search. Its database is in the object of its Runtime's script, as [for every site](../README.md#how-a-site-runs). What the Workers are bound to comes from `packages/deploy/src/site/versions/bindings.ts` for both kinds of hosting. A binding that the two make in different ways has to be given for both, or neither compiles. Its three scripts have the project's name, each in a dispatch namespace of its own: the live site, a candidate of the site that nobody visits, and the Runtime. A new version of the Runtime is tested inside the Runtime's own script, because no other script can open the database. The bucket and the stored builds have the project's ID. An ID is random, so nobody gets it twice. A deleted project leaves its name behind as used, because jobs and runs of workflows that carry it can arrive for months.
@@ -154,7 +154,7 @@ A preview is code that nobody deployed, next to live data. So everything is clos
 - **Its script** is in the namespace `previews`, under the start of its address. It has no secret of the site and no workflows. A site only runs a handler for a binding that says `fromPakshi`, and no Runtime is bound to a preview.
 - **Its only way to the Runtime** is the edge's `PreviewToRuntime`, which opens the door `preview`. There the Runtime answers the calls that are marked with `reads`, and refuses all others. Of the addresses below `/pakshi/` it has files, the questions of a form and the number of the release. Everything else leads to a page that says that this is only a preview. A Runtime that is older than this door has nothing behind it.
 - **Nobody is signed in,** whatever cookies a request has. `site.rateLimit` counts nothing.
-- **Nothing calls it.** Jobs, workflows, the clock and the domains of customers only know the live site.
+- **Nothing calls it.** Jobs, workflows and the domains of customers only know the live site.
 - **The edge** says `noindex` with every answer, and keeps the address from other sites with a `Referrer-Policy`.
 
 A call that is marked with `reads` must not write anything for a preview. `cloud/edge/tests/integration/reading-calls.test.ts` asks all of them and compares the tables.
@@ -204,19 +204,18 @@ Show the records first, and call `setDomain` once they are set. A resolver can r
 
 ## What one project may use
 
-All projects share the limits of one Cloudflare account, so the edge counts for each of them in one place. The numbers are in `cloud/edge/src/limits.ts`.
+All projects share the limits of one Cloudflare account, so each of them has limits. The edge counts workflows and emails in one place, with the numbers in `cloud/edge/src/limits.ts`. A project's own object counts its jobs and its recordings, because all of its code is Pakshi's.
 
-| What                | Limit                                           | Above it                                                     |
-| ------------------- | ----------------------------------------------- | ------------------------------------------------------------ |
-| Jobs                | 300 a minute                                    | The Runtime keeps them in its database and sends them later  |
-| Jobs at work        | 50, of the 250 that Cloudflare runs for a queue | They come again after a minute, which isn't an attempt       |
-| Time for one job    | 30 seconds                                      | It is stopped and comes again, and staff see it when it ends |
-| Starts of workflows | 300 a minute                                    | `start` throws                                               |
-| Open workflow runs  | 2,000                                           | `start` throws                                               |
-| Emails              | `EMAILS_A_DAY`                                  | They come again, and staff read why                          |
-| Recordings heard    | 10 hours a day                                  | The rest goes on the next day, and staff read why            |
+| What                | Limit                        | Above it                                                                                               |
+| ------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Jobs                | 300 a minute, and 10 at once | They wait in the project's database. Codes for signing in don't count, and have 10 places of their own |
+| Time for one job    | 10 minutes                   | It comes again, and staff see it when it ends                                                          |
+| Starts of workflows | 300 a minute                 | `start` throws                                                                                         |
+| Open workflow runs  | 2,000                        | `start` throws                                                                                         |
+| Emails              | `EMAILS_A_DAY`               | They come again, and staff read why                                                                    |
+| Recordings heard    | 10 hours a day               | The rest goes on the next day, and staff read why                                                      |
 
-The Runtime itself counts the recordings that Workers AI writes down, because only Pakshi's code can ask for it. It counts before it asks, so a failure counts too, and so does a recording that is deleted afterwards. A file that can't be cut into pieces counts by its size, as if it had 16,000 bits for each second. The number is in `cloud/projects/src/deploy/runtime-script.ts`. An hour costs the platform about $0.03. The account takes 720 requests a minute for speech. Ten hours are about 420 requests, and up to 1,200 in a language such as Hindi.
+The Runtime counts a recording before it asks, so a failure counts too, and so does a recording that is deleted afterwards. A file that can't be cut into pieces counts by its size, as if it had 16,000 bits for each second. The numbers for jobs and recordings are in `cloud/projects/src/deploy/runtime-script.ts`. An hour costs the platform about $0.03. The account takes 720 requests a minute for speech. Ten hours are about 420 requests, and up to 1,200 in a language such as Hindi.
 
 A workflow that wakes up while its site is offline waits and goes on when the site is back. It ends once the project is deleted.
 
@@ -285,7 +284,7 @@ Requests to R2's S3 API, to Artifacts and to a project's Runtime don't count. So
 
 Cloudflare's limits for a paid account in December 2026 are 1,000,000 buckets and 50,000 Vectorize indexes. A project has a bucket and at most one index, and all its Workers are in dispatch namespaces, which have no limit. Each project's database is in an object of its own, and one can have 10 GB. An account can have 500 classes of objects, but the classes of scripts in a dispatch namespace don't count: on 26 December 2026, a trial with 520 projects had no trouble. The indexes above 50,000 cost $0.10 a month each. So every project has an index of its own, and no Worker is bound to another project's passages.
 
-The clock costs money for every project, also for one that nobody visits. It sends one message for each project every minute, and Cloudflare bills three operations for a message. That is about $50 a month for 1,000 projects.
+A project that nobody visits costs little beside its storage. Its object sleeps until its next job, and Pakshi's own schedules wake it once a night, all of them in one minute. A project that is offline does nothing by itself: `converge` tells its object to rest, and the next release that goes live wakes it.
 
 ## Run an installation
 
@@ -298,8 +297,6 @@ If `SITES_DOMAIN` is a zone of its own, customers can bring their own domains. F
 The source of the projects needs nothing in the stack. Its namespace isn't in the stack either, so `destroy` leaves it. Delete it with `DELETE /accounts/<account>/artifacts/namespaces/<CLOUD_NAME>` once its repositories are gone. Cloudflare doesn't make a namespace again by itself if one with its name was deleted: `openSource` then fails with "Namespace is not active". Make it with `POST /accounts/<account>/artifacts/namespaces` and `{ "namespace": "<CLOUD_NAME>" }`.
 
 Two installations in one account can't have a project with the same name. Cloudflare names the place of a project's database after its Runtime's script, and that name can only be there once in an account, also across dispatch namespaces. The first deployment of the second project then fails with "Durable Object namespace name ... already in use". So give each installation an account of its own if their teams choose names.
-
-A new installation starts its clock up to 15 minutes later, because Cloudflare takes that long for a new cron trigger.
 
 ## Put the Cloud site online
 
@@ -345,7 +342,7 @@ After a mistake in its records, use `npx pakshi rewind`, and go on with step 3 b
 
 1. Set the secrets of [Put the Cloud site online](#put-the-cloud-site-online) for the new name.
 2. Run `npx pakshi restore <folder>`, and move the domain.
-3. The site finds out by itself that its records are from before. That takes a minute, or up to 15 under a new name, because Cloudflare starts the clock of a new site late. It then puts "Restores of Pakshi Cloud" on Studio's first page. "Compare with Cloudflare" works before that. Each project whose record says something else than Cloudflare is there too. Nothing happens to those projects until you decide. A customer who deploys one reads that we look at it. Offers to hand a project over end at once, because one can have been taken back or accepted since.
+3. The site finds out by itself that its records are from before. That takes a minute. It then puts "Restores of Pakshi Cloud" on Studio's first page. "Compare with Cloudflare" works before that. Each project whose record says something else than Cloudflare is there too. Nothing happens to those projects until you decide. A customer who deploys one reads that we look at it. Offers to hand a project over end at once, because one can have been taken back or accepted since.
 4. Open "Compare with Cloudflare" under "Reports". It changes nothing, and lists the differences:
 
 | It says                        | What happened, and what to do                                                                                                                                                                                                                                                                                                                                           |

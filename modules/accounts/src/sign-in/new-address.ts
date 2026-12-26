@@ -29,7 +29,7 @@ export const emailNewAddress = Effect.fnUntraced(function* (
   yield* (yield* Email).tell(
     newAddressEmail,
     { site, code },
-    { to, reader: visit.language, secret: { until: expiresAt } },
+    { to, reader: visit.language, secret: { until: expiresAt, isAwaited: true } },
   );
 });
 

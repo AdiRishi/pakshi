@@ -12,9 +12,12 @@ export const restoringTable = "pakshi_restoring";
 export const restoredTable = "pakshi_restored";
 
 /**
- * Is there during a rewind. It is empty while the records are still today's, and has the bookmark of
- * today's in `way_back` while they are earlier ones. Until it is gone, only a deployer gets an
+ * Is there during a rewind. It is empty while the records are still today's. While they are earlier
+ * ones, `way_back` has the bookmark of today's and `at` the time of that. Until it is gone, only a deployer gets an
  * answer. The clock would do again what was done since then, and people who were
  * removed since then could sign in.
  */
 export const rewindingTable = "pakshi_rewinding";
+
+/** Closes the site. An empty table says that the records are still those of today. */
+export const createRewinding = `CREATE TABLE IF NOT EXISTS ${rewindingTable} (way_back TEXT NOT NULL, at INTEGER NOT NULL)`;

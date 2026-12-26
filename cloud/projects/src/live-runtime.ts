@@ -36,7 +36,7 @@ export const linkForAccount = Effect.fn("linkForAccount")(function* (
 
 /** Gives the site another key for what it signs. Everybody has to sign in again. */
 export const renewKey = Effect.fn("renewKey")(function* (project: Project) {
-  yield* (yield* openLive(project)).runtime.renewKey;
+  yield* (yield* openLive(project)).runtime.renewKey({ duringRewind: false });
   return {};
 });
 

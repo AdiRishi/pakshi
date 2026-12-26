@@ -1,66 +1,40 @@
-import { jobRetries } from "@repo/definition/hosting";
-import { retryDelay } from "@repo/kernel";
-import { JobMessage } from "@repo/module/host";
+import { takeJobs, type Taken } from "@repo/kernel";
 import { Database } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { runClock, runJob } from "../background.ts";
+import { runJob, startSchedules } from "../background.ts";
 import { Host } from "../calling.ts";
 import { atSimulatedTime, moveClockTo } from "./clock.ts";
 
-const Queued = Schema.Struct({
-  id: Schema.Int,
-  message: Schema.fromJsonString(JobMessage),
-  attempts: Schema.Int,
-});
-
-/** Cloudflare lets a job end what it left for later. Here the next job waits for that. */
-const runWhole = Effect.fnUntraced(function* (message: JobMessage, attempts: number) {
+/** A deployed site lets a job end what it left for later. Here the next job waits for that. */
+const runWhole = Effect.fnUntraced(function* (job: Taken) {
   const later: Promise<unknown>[] = [];
   const context = { waitUntil: (work: Promise<unknown>) => void later.push(work) };
-  const finished = yield* runJob(message, attempts, attempts > jobRetries).pipe(
-    Effect.provideService(Host, { ...(yield* Host), context }),
-  );
+  yield* runJob(job).pipe(Effect.provideService(Host, { ...(yield* Host), context }));
   yield* Effect.promise(() => Promise.allSettled(later));
-  return finished;
 });
 
-/** Runs what waits in the simulated queue, and what that adds, until nothing is due. */
+/** Does all jobs that are due, and what they add, one after the other. */
 const drain = Effect.gen(function* () {
-  const { sql } = yield* Database;
-  const takeNext = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Queued,
-    execute: () =>
-      Effect.flatMap(
-        Clock.currentTimeMillis,
-        (now) => sql`DELETE FROM simulated_queue WHERE id = (
-          SELECT id FROM simulated_queue WHERE due_at <= ${now} ORDER BY id LIMIT 1) RETURNING *`,
-      ),
-  });
+  const one = { places: 1, left: 1 };
   for (;;) {
-    const [next] = yield* takeNext();
-    if (!next) return;
-    const attempts = next.attempts + 1;
-    const finished = yield* runWhole(next.message, attempts);
-    if (finished) continue;
-    const due = (yield* Clock.currentTimeMillis) + retryDelay(attempts) * 1000;
-    yield* sql`INSERT INTO simulated_queue (message, attempts, due_at)
-      VALUES (${JSON.stringify(next.message)}, ${attempts}, ${due})`;
+    const taken = yield* takeJobs({ secret: one, pakshi: one, site: one, both: one });
+    if (!taken.length) return;
+    for (const job of taken) yield* runWhole(job);
   }
 });
 
-/** What Cloudflare does by itself for a deployed site: the clock, then the queue. */
-export const settle = atSimulatedTime(Effect.andThen(runClock, drain));
+/** What a deployed site does whenever something is due. */
+export const settle = atSimulatedTime(Effect.andThen(startSchedules, drain));
 
 const Due = Schema.Struct({ at: Schema.NullOr(Schema.Int) });
 
 const day = 86_400_000;
 
-/** When a schedule, a saved job or a queued one is due next. */
+/** When a schedule or a job is due next. */
 export const readNextDue = atSimulatedTime(
   Effect.gen(function* () {
     const { sql } = yield* Database;
@@ -73,8 +47,7 @@ export const readNextDue = atSimulatedTime(
       execute: () => sql`SELECT min(at) AS at FROM (
         SELECT CASE WHEN name LIKE 'site.%' THEN next_at ELSE max(next_at, ${now + day}) END AS at
           FROM pakshi_schedules
-        UNION ALL SELECT due_at FROM pakshi_jobs_saved
-        UNION ALL SELECT due_at FROM simulated_queue)`,
+        UNION ALL SELECT due_at FROM pakshi_jobs)`,
     })();
   }),
 );

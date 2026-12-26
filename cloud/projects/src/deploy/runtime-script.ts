@@ -20,6 +20,8 @@ import { edgeOf } from "./to-edge.ts";
 
 /** The platform pays for Workers AI: about $0.03 for an hour of a recording. */
 const hoursHeardADay = 10;
+/** How many jobs one project may start. Its site's object does them, beside the visits. */
+const jobsAMinute = 300;
 
 /** What a project's Runtime is bound to, and the label of a Runtime that has all of it. */
 export const runtimeSettingsOf = Effect.fnUntraced(function* (
@@ -50,7 +52,7 @@ export const runtimeSettingsOf = Effect.fnUntraced(function* (
       searchIndex: hasSearch ? searchIndex : null,
       address,
       studioAddress: studio,
-      JOBS: toEdge(entrypoints.jobQueue),
+      JOBS_A_MINUTE: { type: "plain_text", text: String(jobsAMinute) },
       EMAIL: toEdge(entrypoints.email),
       SITE: toEdge(entrypoints.toSite),
       CANDIDATE: toEdge(entrypoints.toCandidate),

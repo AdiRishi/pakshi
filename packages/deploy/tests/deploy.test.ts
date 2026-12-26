@@ -14,7 +14,7 @@ const online = (page: string, release: number) => ({ page, release, secrets: {},
 it("puts a site online, and says before what it will do", async () => {
   const shop = openShop();
   const plan = await shop.plan(buildOf("one"));
-  expect(plan.missing).toHaveLength(5);
+  expect(plan.missing).toHaveLength(3);
   expect(shop.account.workers.size).toBe(0);
 
   expect(await shop.deploy(buildOf("one"))).toEqual({
@@ -25,11 +25,6 @@ it("puts a site online, and says before what it will do", async () => {
   });
   expect(await shop.page()).toEqual(online("one", 1));
   expect(shop.activated()).toBe(1);
-  expect(shop.account.workers.get("shop-runtime")?.cron).toEqual(["* * * * *"]);
-  expect([...shop.account.queues.values()]).toEqual([
-    { name: "shop-jobs", consumer: "shop-runtime", deadQueue: "shop-jobs-dead" },
-    { name: "shop-jobs-dead", consumer: "shop-runtime" },
-  ]);
   expect(await shop.deploy(buildOf("one"))).toMatchObject({ release: 1, changed: false });
 });
 
@@ -197,7 +192,7 @@ async function stopEverywhere(first: boolean, applied: boolean) {
     // The new version of the Runtime made the tables, and the site's object gives it to everybody.
     expect(shop.preparedBy()).toBe(shop.runtimeVersion("new"));
     expect(shop.liveRuntime()).toBe(shop.runtimeVersion("new"));
-    const { workers, databases, buckets, queues, indexes } = shop.account;
+    const { workers, databases, buckets, indexes } = shop.account;
     expect([workers.size, databases.size, buckets.size]).toEqual([2, 1, 1]);
     expect([...indexes]).toEqual([
       ["shop-search-1", { mark: "pakshi:shop", filters: new Set(["collection", "entry"]) }],
@@ -206,11 +201,6 @@ async function stopEverywhere(first: boolean, applied: boolean) {
     expect(bindings.map(({ name }) => name)).toEqual(
       expect.arrayContaining(["OBJECT", "AI", "VECTORS"]),
     );
-    expect([...queues.values()].map(({ consumer }) => consumer)).toEqual([
-      "shop-runtime",
-      "shop-runtime",
-    ]);
-    expect(workers.get("shop-runtime")?.cron).toHaveLength(1);
     expect(shop.account.workflows.get("shop-workflows")).toBe("shop");
     if (!died) return at;
   }
@@ -409,7 +399,7 @@ it("only takes and deletes what is Pakshi's", async () => {
 
   account.buckets.delete("shop-files");
   account.buckets.add("shop");
-  const worker = { tags: [], versions: [], deployments: [], unsettled: 0, cron: [] };
+  const worker = { tags: [], versions: [], deployments: [], unsettled: 0 };
   account.workers.set("shop-admin", { ...worker, name: "shop-admin" });
   account.indexes.set("shop-search-old", { mark: "", filters: new Set() });
   await shop.deploy(withSearch("one"));
@@ -419,7 +409,6 @@ it("only takes and deletes what is Pakshi's", async () => {
   // The site's database went with the Worker that had its object.
   expect(account.databases.size).toBe(0);
   expect([...account.buckets]).toEqual(["shop"]);
-  expect(account.queues.size).toBe(0);
 });
 
 it("deletes a site whose webhook stays at the payment provider, and says so", async () => {
@@ -449,9 +438,9 @@ it.each([{ applied: false }, { applied: true }])(
       await shop.deploy(withEverything("one"));
       died = await shop.dieAt(at, applied, "destroy");
       if (shop.account.workers.size) await shop.destroy();
-      const { workers, databases, buckets, queues, workflows, indexes } = shop.account;
-      const left = [workers, databases, buckets, queues, workflows, indexes];
-      expect(left.map(({ size }) => size)).toEqual([0, 0, 0, 0, 0, 0]);
+      const { workers, databases, buckets, workflows, indexes } = shop.account;
+      const left = [workers, databases, buckets, workflows, indexes];
+      expect(left.map(({ size }) => size)).toEqual([0, 0, 0, 0, 0]);
     }
   },
 );
