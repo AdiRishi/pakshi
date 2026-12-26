@@ -454,6 +454,39 @@ export const money = contract("money", {
       who: refunding,
       thing: "payment",
     }),
+    prepare_correction: operation({
+      says: "What the invoice of a payment says of its buyer, before staff correct it.",
+      input: { payment: Schema.String },
+      output: Schema.Struct({
+        /** Of the invoice that is wrong. */
+        number: Schema.String,
+        name: Schema.String,
+        place: PlaceSchema,
+        /** Where the business is. */
+        country: Schema.String,
+        /** The tax depends on them for buyers in that country. Empty elsewhere. */
+        regions: Schema.Array(Schema.Struct({ code: Schema.String, name: Schema.String })),
+      }),
+      who: reading,
+      reads: true,
+    }),
+    correct_invoice: operation({
+      says: "Takes back an invoice whose buyer or tax is wrong, and issues a new one. No money moves.",
+      input: {
+        payment: Schema.String,
+        name: Schema.String,
+        place: PlaceSchema,
+        /** Nobody knows their address, only the country and the region. */
+        withheld: Schema.Boolean,
+        reason: Schema.NonEmptyString,
+        /** Studio makes it when the dialog opens, so that two clicks correct it once. */
+        once: Schema.NonEmptyString,
+      },
+      /** The new invoice. */
+      output: Schema.Struct({ id: Schema.String, number: Schema.String }),
+      who: reading,
+      thing: "payment",
+    }),
     stop: operation({
       says: "Ends a membership now, or when what is paid is over. No money goes back either way.",
       input: { membership: Schema.String, now: Schema.Boolean },

@@ -66,6 +66,7 @@ export const Note = Schema.TaggedUnion({
   /** Staff have to decide first. */
   paused: {},
   warned: {},
+  invoice_corrected: { staff: Text, reason: Text, number: Text },
   taking_a_break: { staff: Text, until: Schema.Int, timeZone: Text },
   /** `null` if the day has come. */
   goes_on: { staff: Schema.NullOr(Text) },

@@ -207,6 +207,24 @@ it("corrects an invoice in the name in which it was issued", async () => {
   expect(document.taxes.map(({ name }) => name)).toEqual(["CGST", "SGST"]);
 });
 
+it("counts both invoices of a line that was sent in two parcels", async () => {
+  const site = await openSite();
+  await site.saveIssuer();
+  await site.issue(orderOf("two", { once: "shop:two:parcel-1" }));
+  await site.issue(orderOf("two", { once: "shop:two:parcel-2" }));
+  const back = (amount: number, once: string) =>
+    site.issue(orderOf("two", { once, kind: "credit_note", lines: { back: amount } }));
+  // Each says ₹1,349.10.
+  const credit = await back(200_000, "shop:two:back");
+  const { document } = await site.ask("invoices.get", { id: credit?.id ?? "" }, site.asStaff);
+  expect(document).toMatchObject({
+    gross: 200_000,
+    corrects: [{ number: "RJ/26-27/I00001" }, { number: "RJ/26-27/I00002" }],
+  });
+  await expect(back(69_821, "shop:two:more")).rejects.toThrow(/more than its invoices have/u);
+  expect(await back(69_820, "shop:two:rest")).toMatchObject({ kind: "credit_note" });
+});
+
 it("takes back nothing for something that never had an invoice", async () => {
   const site = await openSite();
   await site.saveIssuer();

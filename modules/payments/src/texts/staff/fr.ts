@@ -7,6 +7,7 @@ export const fr = translation<typeof en>()({
   "did.money.export": "A téléchargé les paiements d'une période",
   "did.money.pause": "A mis {thing} en pause",
   "did.money.go_on": "A mis fin à la pause de {thing}",
+  "did.money.correct_invoice": "A corrigé la facture de {thing}",
   "did.money.refund": "A remboursé {thing}",
   "did.money.give_back":
     "A remboursé de l'argent pour {thing} que Pakshi n'avait pas pu enregistrer",
@@ -60,6 +61,7 @@ export const fr = translation<typeof en>()({
   "note.started": "Quelqu'un veut payer « {title} ».",
   "note.on_its_way": "L'argent est en route depuis la banque.",
   "note.arrived": "L'argent est arrivé.",
+  "note.invoice_corrected": "{name} a corrigé la facture, qui est maintenant {number} : {reason}",
   "note.warned": "L'acheteur a reçu un e-mail annonçant le prochain paiement.",
   "note.nothing_to_pay": "Il n'y avait rien à payer.",
   "note.allGoesBack": "Tout est remboursé.",
@@ -256,6 +258,9 @@ export const fr = translation<typeof en>()({
   "record.no_name": "Écrivez le nom de l'acheteur.",
   "record.no_place":
     "Choisissez où se trouve l'acheteur, ou indiquez qu'il garde son adresse pour lui.",
+  "invoice.none": "Ce paiement n'a pas de facture.",
+  "invoice.place":
+    "Cette adresse n'est pas complète. Si vous ne la connaissez pas, dites-le, et choisissez seulement le pays et la région.",
   "due.day": "Choisissez aujourd'hui ou un jour plus tard, dans un an au plus.",
   "pause.day": "Choisissez un jour après aujourd'hui, dans un an au plus.",
   "pause.cannot":
@@ -274,6 +279,8 @@ export const fr = translation<typeof en>()({
   "email.mistaken": "Un paiement noté par erreur",
   "email.mistakenWhen":
     "Quand vous aviez noté de l'argent qui n'est jamais arrivé, et que vous l'annulez.",
+  "email.corrected": "Une facture corrigée",
+  "email.correctedWhen": "Quand l'équipe remplace une facture qui n'était pas juste.",
   "email.bill": "Demande de paiement",
   "email.billDue": "Le dernier jour d'une facture à payer",
   "email.billDueWhen": "Le dernier jour pour payer une demande de paiement encore ouverte.",

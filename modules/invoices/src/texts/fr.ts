@@ -8,6 +8,7 @@ export const fr = translation<typeof en>()({
   cantPrint:
     "Le PDF ne peut pas être créé pour le moment. Vous pouvez imprimer cette page ou l'enregistrer en PDF depuis l'impression.",
   code: "HSN/SAC {code}",
+  replacedBy: "Remplacée par",
   corrects: "Rectifie",
   correctsWhich: "{number} du {day}",
   discount: "Remise",
