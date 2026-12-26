@@ -1,4 +1,4 @@
-import { call, pageOf } from "@repo/module/contract";
+import { contract, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { acting, choosing, listing, Time, Titles, Values } from "./shared.ts";
@@ -94,137 +94,154 @@ export type Question = typeof Question.Type;
 /** What the list of records and forms takes. */
 export const RecordsAsked = Schema.Struct({ collection: Schema.String, show, ...listing });
 
-export const recordCalls = [
-  /** Records and forms. */
-  call("records.list", {
-    input: RecordsAsked.fields,
-    output: Schema.Struct({ ...pageOf(SavedRecord), titles: Titles }),
-    staff: reading,
-    reads: true,
-  }),
-  /** Also a deleted one. */
-  call("records.open", {
-    input: record,
-    output: Schema.Struct({ record: SavedRecord, titles: Titles }),
-    staff: reading,
-    reads: true,
-  }),
-  /** Only where `can.create` says so. */
-  call("records.create", {
-    input: {
-      collection: Schema.String,
-      /** `crypto.randomUUID()`. Sending the same again is refused with `duplicate`. */
-      id: Schema.String,
-      values: Values,
-    },
-    output: SavedRecord,
-    staff: editing,
-    thing: "entry",
-  }),
-  call("records.change", {
-    input: {
-      ...record,
-      version,
-      /** Only the fields that they changed. */
-      values: Values,
-    },
-    output: SavedRecord,
-    staff: editing,
-    many,
-    thing: "entry",
-  }),
-  /**
-   * It is kept for 30 days, unless it goes `forever`, which also works for a deleted one. It gives no
-   * money back. `in_use` names what needs it.
-   */
-  call("records.delete", {
-    input: { ...record, version: versionSeen, forever: Schema.Boolean },
-    output: Schema.Null,
-    staff: editing,
-    many,
-    thing: "entry",
-  }),
-  /** It is refused if its place has been taken in the meantime. */
-  call("records.bring_back", {
-    input: { ...record, version: versionSeen },
-    output: SavedRecord,
-    staff: editing,
-    many,
-    thing: "entry",
-  }),
-  /**
-   * A file for Excel with every record that the list has, up to 10,000. More are refused with
-   * `too_many`.
-   */
-  call("records.export", {
-    input: {
-      collection: Schema.String,
-      show,
-      search: listing.search,
-      where: listing.where,
-      orderBy: listing.orderBy,
-    },
-    output: Sheet,
-    staff: reading,
-    reads: true,
-    log: "download",
-    thing: "collection",
-  }),
-  call("records.choices", { ...choosing, staff: reading, reads: true }),
-  call("records.run_action", {
-    ...acting,
-    input: { ...acting.input, version: versionSeen },
-    staff: reading,
-    many,
-    thing: "entry",
-  }),
-
-  /** What staff ask in a form, below the questions that the site has. */
-  call("records.questions", {
-    input: { collection: Schema.String },
-    output: Schema.Struct({
-      questions: Schema.Array(Question),
-      /** `null` if nobody has asked anything yet. */
-      revision: Schema.NullOr(Schema.String),
+export const records = contract("records", {
+  operations: {
+    list: operation({
+      says: "The records of a collection, or the answers of a form.",
+      input: RecordsAsked.fields,
+      output: Schema.Struct({ ...pageOf(SavedRecord), titles: Titles }),
+      who: { staff: reading },
+      reads: true,
     }),
-    staff: reading,
-    reads: true,
-  }),
-  /**
-   * Replaces all of them, in this order. Visitors see it at once. An answer keeps the question as it
-   * was asked, so nothing is lost when one is changed or left out. `condition` as elsewhere.
-   */
-  call("records.save_questions", {
-    input: {
-      collection: Schema.String,
-      questions: Schema.Array(Question),
-      revision: Schema.NullOr(Schema.String),
-    },
-    output: Schema.Struct({ revision: Schema.String }),
-    staff: editing,
-    thing: "collection",
-  }),
-
-  /** The site works the rows out each time. Each report says who may see it. */
-  call("reports.run", {
-    input: { name: Schema.String },
-    output: Schema.Struct({
-      /** At most 1,000, with values by the names in `columns` of the report. */
-      rows: Schema.Array(Values),
-      /** The site had more. */
-      isCut: Schema.Boolean,
-      titles: Titles,
+    open: operation({
+      says: "One record, also a deleted one.",
+      input: record,
+      output: Schema.Struct({ record: SavedRecord, titles: Titles }),
+      who: { staff: reading },
+      reads: true,
     }),
-    staff: { can: "any staff" },
-    reads: true,
-  }),
-  /** All of them as a file for Excel. The site works them out for it again. */
-  call("reports.export", {
-    input: { name: Schema.String },
-    output: Sheet,
-    staff: { can: "any staff" },
-    reads: true,
-    log: "download",
-    thing: "report",
-  }),
-] as const;
+    create: operation({
+      says: "Makes a record. Only where `can.create` of the collection says so.",
+      input: {
+        collection: Schema.String,
+        /** `crypto.randomUUID()`. Sending the same again is refused with `duplicate`. */
+        id: Schema.String,
+        values: Values,
+      },
+      output: SavedRecord,
+      who: { staff: editing },
+      thing: "entry",
+      waits: true,
+    }),
+    change: operation({
+      says: "Changes some fields of a record.",
+      input: {
+        ...record,
+        version,
+        /** Only the fields that they changed. */
+        values: Values,
+      },
+      output: SavedRecord,
+      who: { staff: editing },
+      many,
+      thing: "entry",
+      waits: true,
+    }),
+    /**
+     * It is kept for 30 days, unless it goes `forever`, which also works for a deleted one. It
+     * gives no money back. `in_use` names what needs it.
+     */
+    delete: operation({
+      says: "Deletes a record.",
+      input: { ...record, version: versionSeen, forever: Schema.Boolean },
+      output: Schema.Null,
+      who: { staff: editing },
+      many,
+      thing: "entry",
+    }),
+    bring_back: operation({
+      says: "Brings a deleted record back. It is refused if its place has been taken in the meantime.",
+      input: { ...record, version: versionSeen },
+      output: SavedRecord,
+      who: { staff: editing },
+      many,
+      thing: "entry",
+    }),
+    /** More are refused with `too_many`. */
+    export: operation({
+      says: "A file for Excel with every record that the list has, up to 10,000.",
+      input: {
+        collection: Schema.String,
+        show,
+        search: listing.search,
+        where: listing.where,
+        orderBy: listing.orderBy,
+      },
+      output: Sheet,
+      who: { staff: reading },
+      reads: true,
+      log: "download",
+      thing: "collection",
+    }),
+    choices: operation({
+      says: "The entries that a reference of this collection can point at, for whoever chooses one.",
+      ...choosing,
+      who: { staff: reading },
+      reads: true,
+    }),
+    run_action: operation({
+      says: "Runs one of the site's own buttons for a record.",
+      ...acting,
+      input: { ...acting.input, version: versionSeen },
+      who: { staff: reading },
+      many,
+      thing: "entry",
+      waits: true,
+    }),
+
+    questions: operation({
+      says: "What staff ask in a form, below the questions that the site has.",
+      input: { collection: Schema.String },
+      output: Schema.Struct({
+        questions: Schema.Array(Question),
+        /** `null` if nobody has asked anything yet. */
+        revision: Schema.NullOr(Schema.String),
+      }),
+      who: { staff: reading },
+      reads: true,
+    }),
+    /**
+     * An answer keeps the question as it was asked, so nothing is lost when one is changed or left
+     * out. `condition` as elsewhere.
+     */
+    save_questions: operation({
+      says: "Replaces the questions of staff in a form, in this order. Visitors see them at once.",
+      input: {
+        collection: Schema.String,
+        questions: Schema.Array(Question),
+        revision: Schema.NullOr(Schema.String),
+      },
+      output: Schema.Struct({ revision: Schema.String }),
+      who: { staff: editing },
+      thing: "collection",
+    }),
+  },
+});
+
+export const reports = contract("reports", {
+  operations: {
+    /** Each report says who may see it. */
+    run: operation({
+      says: "Runs a report of the site. The site works the rows out each time.",
+      input: { name: Schema.String },
+      output: Schema.Struct({
+        /** At most 1,000, with values by the names in `columns` of the report. */
+        rows: Schema.Array(Values),
+        /** The site had more. */
+        isCut: Schema.Boolean,
+        titles: Titles,
+      }),
+      who: { staff: { can: "any staff" } },
+      reads: true,
+    }),
+    export: operation({
+      says: "A report as a file for Excel. The site works it out for it again.",
+      input: { name: Schema.String },
+      output: Sheet,
+      who: { staff: { can: "any staff" } },
+      reads: true,
+      log: "download",
+      thing: "report",
+    }),
+  },
+});

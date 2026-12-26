@@ -1,18 +1,8 @@
-import type { Accounts, CurrentAccount } from "@repo/accounts";
-import type { Files } from "@repo/files";
-import {
-  Call,
-  inModule,
-  type Database,
-  type Events,
-  type Jobs,
-  type Modules,
-  Refusal,
-} from "@repo/module/runtime";
+import { Call, defineModule, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
-import { ImportCalls, type ImportInput } from "../contract/importing.ts";
-import { findCollection, type Collections } from "../schema/collections.ts";
+import { importing, type ImportInput } from "../contract/importing.ts";
+import { findCollection } from "../schema/collections.ts";
 import { checkImport } from "./check.ts";
 import { publishImported, saveImported } from "./save.ts";
 import { listImported } from "./standing.ts";
@@ -39,21 +29,13 @@ const openImport = Effect.fn("data.openImport")(function* (input: ImportInput<"i
   };
 });
 
-type Services =
-  | Database
-  | Files
-  | Accounts
-  | CurrentAccount
-  | Collections
-  | Events
-  | Jobs
-  | Modules;
-
-export const importHandlers = ImportCalls.toLayer(
-  Effect.map(inModule<Services>(), (handle) => ({
-    "import.open": handle(openImport),
-    "import.check": handle(checkImport),
-    "import.save": handle(saveImported),
-    "import.publish": handle(publishImported),
-  })),
-);
+/** For the door of `pakshi import`. They aren't among those of the module, so the site can't ask for them. */
+export const importModule = defineModule(importing, {
+  migrations: [],
+  handlers: {
+    open: openImport,
+    check: checkImport,
+    save: saveImported,
+    publish: publishImported,
+  },
+});

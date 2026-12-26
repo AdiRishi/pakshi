@@ -6,13 +6,10 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Call } from "./calls/call.ts";
-import { call } from "./calls/contract.ts";
 import { Jobs } from "./jobs/jobs.ts";
+import { job } from "./operations/job.ts";
 
-export const runHandler = call("site.run", {
-  input: { handler: Schema.String, input: Schema.Json },
-  output: Schema.Void,
-});
+export const runHandler = job("site.run", { handler: Schema.String, input: Schema.Json });
 export type EventPayload = { readonly [name: string]: Schema.Json };
 
 /** Tells the site's handlers, and those of extensions, that something happened. */

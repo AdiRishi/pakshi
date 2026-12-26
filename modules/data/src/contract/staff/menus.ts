@@ -1,4 +1,4 @@
-import { call } from "@repo/module/contract";
+import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { Time } from "./shared.ts";
@@ -39,51 +39,54 @@ const seen = {
   revision: Schema.NullOr(Schema.String),
 };
 
-export const menuCalls = [
-  call("menus.list", {
-    input: {},
-    output: Schema.Struct({
-      menus: Schema.Array(Menu),
-      /** The pages that the menus lead to. One that is gone for good isn't in it, nor in a menu. */
-      pages: Schema.Array(
-        Schema.Struct({
-          ...Page.fields,
-          /** As staff know it. */
-          title: Schema.String,
-          /** What a menu calls it in each language in which it is online and has a title. */
-          titles: Texts,
-          /** Its address there. */
-          paths: Texts,
-          /** Staff can still bring it back. */
-          isDeleted: Schema.Boolean,
-        }),
-      ),
+export const menus = contract("menus", {
+  operations: {
+    list: operation({
+      says: "The menus of the website, with the pages that they lead to.",
+      input: {},
+      output: Schema.Struct({
+        menus: Schema.Array(Menu),
+        /** The pages that the menus lead to. One that is gone for good isn't in it, nor in a menu. */
+        pages: Schema.Array(
+          Schema.Struct({
+            ...Page.fields,
+            /** As staff know it. */
+            title: Schema.String,
+            /** What a menu calls it in each language in which it is online and has a title. */
+            titles: Texts,
+            /** Its address there. */
+            paths: Texts,
+            /** Staff can still bring it back. */
+            isDeleted: Schema.Boolean,
+          }),
+        ),
+      }),
+      who: { staff: { can: "website.read" } },
+      reads: true,
     }),
-    staff: { can: "website.read" },
-    reads: true,
-  }),
-  /** Visitors see it at once. */
-  call("menus.save", {
-    input: {
-      ...seen,
-      entries: Schema.Array(
-        Schema.Struct({
-          ...link,
-          items: Schema.Array(
-            Schema.Struct({ ...link, items: Schema.optionalKey(Schema.Array(Schema.Json)) }),
-          ),
-        }),
-      ),
-    },
-    output: Schema.Struct({ revision: Schema.String }),
-    staff: { can: "website.publish" },
-    thing: "menu",
-  }),
-  /** Goes back to what the definition says. */
-  call("menus.reset", {
-    input: seen,
-    output: Schema.Null,
-    staff: { can: "website.publish" },
-    thing: "menu",
-  }),
-] as const;
+    save: operation({
+      says: "Replaces what is in a menu. Visitors see it at once.",
+      input: {
+        ...seen,
+        entries: Schema.Array(
+          Schema.Struct({
+            ...link,
+            items: Schema.Array(
+              Schema.Struct({ ...link, items: Schema.optionalKey(Schema.Array(Schema.Json)) }),
+            ),
+          }),
+        ),
+      },
+      output: Schema.Struct({ revision: Schema.String }),
+      who: { staff: { can: "website.publish" } },
+      thing: "menu",
+    }),
+    reset: operation({
+      says: "Goes back to what the site has in a menu.",
+      input: seen,
+      output: Schema.Null,
+      who: { staff: { can: "website.publish" } },
+      thing: "menu",
+    }),
+  },
+});
