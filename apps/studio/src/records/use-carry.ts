@@ -49,27 +49,24 @@ export function useCarry({ name, fields }: Collection) {
   };
 
   return async (row: Row, changes: Changes, done: string) => {
-    try {
-      const { version } = await change(row, changes);
-      const moved = { ...row, version, values: { ...row.values, ...changes } };
-      const before = Object.fromEntries(
-        Object.keys(changes).map((field) => [field, row.values[field] ?? null]),
-      );
-      const canUndo = Object.entries(before).every(([field, value]) => isStillThere(field, value));
-      toast.success(done, {
-        ...(canUndo && {
-          action: {
-            label: text.undo,
-            onAction: () => {
-              change(moved, before)
-                .then(() => refreshRecords(client))
-                .catch((error: Error) => toast.error(explain(error)));
-            },
+    // Nobody can carry it again before the list has the new version, so this says nothing until then.
+    const { version } = await change(row, changes).finally(() => refreshRecords(client));
+    const moved = { ...row, version, values: { ...row.values, ...changes } };
+    const before = Object.fromEntries(
+      Object.keys(changes).map((field) => [field, row.values[field] ?? null]),
+    );
+    const canUndo = Object.entries(before).every(([field, value]) => isStillThere(field, value));
+    toast.success(done, {
+      ...(canUndo && {
+        action: {
+          label: text.undo,
+          onAction: () => {
+            change(moved, before)
+              .then(() => refreshRecords(client))
+              .catch((error: Error) => toast.error(explain(error)));
           },
-        }),
-      });
-    } finally {
-      await refreshRecords(client);
-    }
+        },
+      }),
+    });
   };
 }

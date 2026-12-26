@@ -77,7 +77,7 @@ export const listSecrets = Effect.fn("listSecrets")(function* (site: string) {
 /** Gives the live site another key for what it signs itself. Everybody has to sign in again. */
 export const renewKey = Effect.fn("renewKey")(function* (name: string) {
   const { runtime, bucket } = yield* lookAtLiveSite(name);
-  yield* (yield* openRuntime(runtime, bucket))().renewKey;
+  yield* (yield* openRuntime(runtime, bucket))().renewKey({ duringRewind: false });
 });
 
 /** `false` if there was no such secret. */

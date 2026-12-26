@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import * as Cloudflare from "@alchemy.run/cloudflare";
-import { deadQueueEnding, jobRetries, workerCompatibility } from "@repo/definition/hosting";
+import { workerCompatibility } from "@repo/definition/hosting";
 import * as Alchemy from "alchemy";
 import * as Config from "effect/Config";
 import * as Effect from "effect/Effect";
@@ -117,10 +117,6 @@ export const cloud = Effect.gen(function* () {
     prefix,
   ).pipe(Alchemy.RemovalPolicy.protect(isProduction));
   const ofCustomers = sitesZone === sitesDomain ? yield* takeDomains(sitesZone) : null;
-  const jobs = yield* Cloudflare.Queues.Queue("Jobs", { name: `${prefix}-jobs` });
-  const deadJobs = yield* Cloudflare.Queues.Queue("DeadJobs", {
-    name: `${prefix}-jobs${deadQueueEnding}`,
-  });
   const edge = yield* Cloudflare.Worker("Edge", {
     name: `${prefix}-edge`,
     main: fileURLToPath(new URL("../../edge/src/worker.ts", import.meta.url)),
@@ -135,7 +131,6 @@ export const cloud = Effect.gen(function* () {
       yield* route("StudioAddress", studioDomain, studioZone),
       ...(ofCustomers?.routes ?? []),
     ],
-    crons: ["* * * * *"],
     env: {
       SITES: sites,
       RUNTIMES: runtimes,
@@ -143,7 +138,6 @@ export const cloud = Effect.gen(function* () {
       PREVIEWS: previews,
       DIRECTORY: directory,
       BUILDS: builds,
-      JOBS: jobs,
       WORKFLOWS: Cloudflare.Workflow("ProjectWorkflow", { workflowName: `${prefix}-workflows` }),
       EMAIL: Cloudflare.Email.SendEmail("EMAIL", { allowedSenderAddresses: [emailAddress] }),
       USAGE: Cloudflare.DurableObject("Usage"),
@@ -153,19 +147,6 @@ export const cloud = Effect.gen(function* () {
       EMAILS_A_DAY: emailsADay,
     },
   });
-  yield* Cloudflare.Queues.Consumer("DeliverJobs", {
-    queueId: jobs.queueId,
-    scriptName: edge.workerName,
-    deadLetterQueue: deadJobs.queueName,
-    // The Runtime sets its own delay. This one is for a Runtime that stops before it can.
-    settings: { batchSize: 25, maxWaitTimeMs: 1000, maxRetries: jobRetries, retryDelay: 120 },
-  });
-  yield* Cloudflare.Queues.Consumer("DeliverDeadJobs", {
-    queueId: deadJobs.queueId,
-    scriptName: edge.workerName,
-    settings: { batchSize: 25, maxWaitTimeMs: 1000, maxRetries: jobRetries, retryDelay: 120 },
-  });
-
   /** `Installation` in `cloud/projects`. */
   return {
     prefix,
