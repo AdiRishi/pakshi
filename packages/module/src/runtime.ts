@@ -52,6 +52,7 @@ export { Jobs, QueueFailed } from "./jobs/jobs.ts";
 export type { Schedule } from "./jobs/schedule.ts";
 export { Limits, networkOf, type Limit } from "./limits/limits.ts";
 export { choosing, type Chosen } from "./lists/choosing.ts";
+export { type Cell, toCsv } from "./lists/csv.ts";
 export type { Order } from "./lists/cursor.ts";
 export { checkLimit, readPage } from "./lists/page.ts";
 export type { Module, Pages } from "./module.ts";
