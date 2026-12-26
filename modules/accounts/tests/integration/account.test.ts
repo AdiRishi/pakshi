@@ -153,6 +153,15 @@ it("lets staff add and invite somebody, and change what the person can't", async
   expect(await current()).toMatchObject({ ok: { role: "pupil" } });
 });
 
+it("knows who is signed in inside a transaction", async () => {
+  const site = await openSite();
+  const browser = site.browser();
+  await signIn(site, browser, asha);
+  const visitor = visitorOf(browser);
+  const { id } = accountIn(await site.ask("accounts.current", {}, { visitor }));
+  expect(await site.inOneGo(visitor)).toBe(id);
+});
+
 it("signs out everywhere", async () => {
   const site = await openSite();
   const [phone, laptop] = [site.browser(), site.browser()];

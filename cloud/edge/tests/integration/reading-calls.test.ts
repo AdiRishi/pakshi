@@ -41,6 +41,8 @@ const inputs = (booking: string, account: string, file: string) => ({
   "access.list": { accountId: account },
   "accounts.current": {},
   "accounts.get": { by: { id: account } },
+  "accounts.list": { search: null, limit: 10, cursor: null },
+  "accounts.open": { id: account },
   "accounts.page": { where: {}, limit: 10, cursor: null },
   "data.count": { ...bookings, where: {} },
   "data.find_moved": { path: "/old" },

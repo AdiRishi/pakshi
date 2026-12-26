@@ -17,42 +17,28 @@ import { accountFields, type AccountFields } from "../fields/kinds.ts";
 import { StoredFields } from "../fields/values.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { nameField, splitName, useFiles } from "./create.ts";
-import { describeRow, findById, noAccount, versionOf, type AccountRow } from "./rows.ts";
+import { findById, noAccount, versionOf, type AccountRow } from "./rows.ts";
 
-const tries = 20;
-const changed = "accounts changed";
 const encode = (stored: Stored) => Effect.orDie(Schema.encodeEffect(StoredFields)(stored));
 
-/**
- * Saves what `change` makes of an account, only if nobody else changed it since it was read. If
- * somebody did, it starts again, so that every `{ add }` counts and no file is lost.
- */
+/** Saves what `change` makes of an account as it is now. Nobody else changes it in between. */
 export const saveAccount = Effect.fnUntraced(function* <E, R>(
   id: string,
   change: (before: AccountRow) => Effect.Effect<Pick<AccountRow, "name" | "fields">, E, R>,
 ) {
-  const { sql, batch, guard } = yield* Database;
-  for (let attempt = 0; attempt < tries; attempt++) {
-    const before = yield* findById(id);
-    if (!before) return yield* noAccount(id);
-    const { name, fields } = yield* change(before);
-    const saved = yield* batch([
-      guard(
-        changed,
-        sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM accounts WHERE id = ${id}
-          AND name IS ${before.name} AND fields = ${yield* encode(before.fields)})`,
-      ),
-      sql`UPDATE accounts SET name = ${name}, fields = ${yield* encode(fields)} WHERE id = ${id}`,
-      ...(yield* useFiles(id, fields)),
-    ]).pipe(
-      Effect.as(true),
-      Effect.catchTag("RuleBroken", (broken) =>
-        broken.rule === changed ? Effect.succeed(false) : Effect.die(broken),
-      ),
-    );
-    if (saved) return { ...before, name, fields };
-  }
-  return yield* Effect.die(new Error("Too many changes to one account at the same time."));
+  const { sql, batch, transaction } = yield* Database;
+  return yield* transaction(
+    Effect.gen(function* () {
+      const before = yield* findById(id);
+      if (!before) return yield* noAccount(id);
+      const { name, fields } = yield* change(before);
+      yield* batch([
+        sql`UPDATE accounts SET name = ${name}, fields = ${yield* encode(fields)} WHERE id = ${id}`,
+        ...(yield* useFiles(id, fields)),
+      ]);
+      return { ...before, name, fields };
+    }),
+  );
 });
 
 const readAddition = Schema.decodeUnknownOption(Schema.Struct({ add: Schema.Finite }));
@@ -92,14 +78,16 @@ export const updateAccount = Effect.fnUntraced(function* (
   const fields = { name: nameField, ...accountFields((yield* Call).release.definition) };
   const { added, given } = splitChanges(fields, changes);
   yield* refuseUnseenAmounts(fields, given);
-  // Once, because this saves the files.
+  const isStale = () => staffRefusal("condition", forStaff.said("person.changed"));
+  const seen = version === undefined ? null : yield* findById(id);
+  if (seen && version !== (yield* versionOf(seen))) return yield* isStale();
+  // Before the transaction, because this saves the files.
   const { stored, problems } = yield* readGiven(fields, given);
   yield* refuseProblems("accounts", problems);
-  const after = yield* saveAccount(
+  return yield* saveAccount(
     id,
     Effect.fnUntraced(function* (before) {
-      if (version !== undefined && version !== (yield* versionOf(before)))
-        return yield* staffRefusal("condition", forStaff.said("person.changed"));
+      if (seen && !isSame(seen, before)) return yield* isStale();
       const sums = yield* readGiven(fields, addTo(fields, before.fields, added));
       yield* refuseProblems("accounts", sums.problems);
       const given = splitName(stored);
@@ -108,5 +96,7 @@ export const updateAccount = Effect.fnUntraced(function* (
       return { name: "name" in changes ? given.name : before.name, fields: next };
     }),
   );
-  return yield* describeRow(after);
 });
+
+const isSame = (one: AccountRow, other: AccountRow) =>
+  JSON.stringify([one.name, one.fields]) === JSON.stringify([other.name, other.fields]);

@@ -1,6 +1,6 @@
 import { accessModule } from "@repo/access/runtime";
 import type { Accounts, CurrentAccount } from "@repo/accounts";
-import { accountsModule } from "@repo/accounts/runtime";
+import { type AccountDeletion, accountsModule, rateLimitModule } from "@repo/accounts/runtime";
 import type { Collections, Published } from "@repo/data";
 import { dataModule } from "@repo/data/runtime";
 import type { Email } from "@repo/email";
@@ -40,6 +40,7 @@ import { transcriptsModule } from "@repo/transcripts/runtime";
 import { findProvider } from "./providers.ts";
 
 type Services =
+  | AccountDeletion
   | Books
   | Accounts
   | CurrentAccount
@@ -70,6 +71,7 @@ const parts: readonly Module<Services>[] = [
   emailModule(() => emails),
   dataModule,
   accountsModule,
+  rateLimitModule,
   accessModule,
   paymentsModule(findProvider),
   shopModule,

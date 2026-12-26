@@ -1,19 +1,27 @@
-import type { Where } from "@repo/definition";
 import { decode, filesIn, findFiles } from "@repo/fields";
+import type { InputOf } from "@repo/module/contract";
 import { Call, checkLimit, type Chosen, Database, readPage } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 import type { Statement } from "effect/sql/Statement";
 
+import type { accounts } from "../contract/index.ts";
 import { accountFields } from "../fields/kinds.ts";
 import { phoneIn, phoneKeys } from "./called.ts";
 import { filterAccounts } from "./filter.ts";
-import { AccountRow, describeRows, noAccount, versionOf } from "./rows.ts";
+import {
+  accountColumns,
+  AccountRow,
+  describeRows,
+  findById,
+  noAccount,
+  versionOf,
+} from "./rows.ts";
+
+type Input<Name extends keyof (typeof accounts)["operations"]> = InputOf<typeof accounts, Name>;
 
 const mostWords = 8;
-const ListedRow = Schema.Struct({ ...AccountRow.fields, created_at: Schema.Int });
-const readRows = Schema.decodeUnknownEffect(Schema.Array(ListedRow));
+const readRows = Schema.decodeUnknownEffect(Schema.Array(AccountRow));
 
 interface Asked {
   readonly limit?: number | undefined;
@@ -43,7 +51,7 @@ const readAccounts = Effect.fnUntraced(function* (
   const rows = rowsOf(wanted);
   const page = yield* readPage({
     ...rows,
-    columns: "id, email, name, fields, created_at",
+    columns: accountColumns,
     limit: yield* checkLimit(asked.limit),
     cursor: asked.cursor,
     total: asked.total,
@@ -56,11 +64,7 @@ const readAccounts = Effect.fnUntraced(function* (
 export const pageOfAccounts = Effect.fn("accounts.page")(function* ({
   where,
   ...page
-}: {
-  readonly where: Where;
-  readonly limit: number;
-  readonly cursor: string | null;
-}) {
+}: Input<"page">) {
   const { rows, nextCursor } = yield* readAccounts(yield* filterAccounts(where), page);
   return { items: yield* describeRows(rows), nextCursor };
 });
@@ -123,19 +127,11 @@ const digitsOf = (sql: Database["Service"]["sql"], value: string) =>
   );
 
 /** One account with everything in it, also what the site keeps private. */
-export const openAccount = Effect.fn("accounts.open")(function* ({ id }: { readonly id: string }) {
-  const { sql } = yield* Database;
+export const showPerson = Effect.fnUntraced(function* (row: AccountRow) {
   const fields = accountFields((yield* Call).release.definition);
-  const find = SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: ListedRow,
-    execute: () => sql`SELECT id, email, name, fields, created_at FROM accounts WHERE id = ${id}`,
-  });
-  const [row] = yield* find().pipe(Effect.catchTag("SchemaError", Effect.die));
-  if (!row) return yield* noAccount(id);
   const fileOf = yield* findFiles(filesIn(fields, row.fields, true));
   return {
-    id,
+    id: row.id,
     email: row.email,
     name: row.name,
     phone: phoneIn(fields, row.fields),
@@ -143,4 +139,8 @@ export const openAccount = Effect.fn("accounts.open")(function* ({ id }: { reado
     version: yield* versionOf(row),
     values: decode(fields, row.fields, { withPrivate: true, whole: true, fileOf }, true),
   };
+});
+
+export const openPerson = Effect.fn("accounts.open")(function* ({ id }: Input<"open">) {
+  return yield* showPerson((yield* findById(id)) ?? (yield* noAccount(id)));
 });

@@ -3,8 +3,8 @@ import { accessServiceLayer } from "@repo/access/runtime";
 import {
   AccountDeletion,
   AccountSections,
-  accountsLayer,
   GuestMoves,
+  rateLimitLayer,
   signedInLayer,
 } from "@repo/accounts/runtime";
 import { orRefuse, Records } from "@repo/data";
@@ -139,8 +139,8 @@ export const servicesOf = (bound: Bound, storage: SiteStorage) => {
   const key = Redacted.make(bound.PAKSHI_KEY);
   return Layer.mergeAll(
     SiteLayer,
+    rateLimitLayer,
     staffLayer({ storage, secret: key }),
-    accountsLayer,
     paymentsLayer,
     shopLayer,
     searchLayer,

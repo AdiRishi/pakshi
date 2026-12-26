@@ -1,9 +1,4 @@
-import {
-  AccountDeletion,
-  accountsLayer,
-  accountsModule,
-  signedInLayer,
-} from "@repo/accounts/runtime";
+import { AccountDeletion, accountsModule, signedInLayer } from "@repo/accounts/runtime";
 import type { CollectionDefinition, SiteDefinition } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
 import { filesLayer, filesModule } from "@repo/files/runtime";
@@ -75,8 +70,7 @@ export async function openSite() {
     definition,
     twice: true,
     modules: [filesModule, accountsModule, accessModule],
-    layer: accountsLayer.pipe(
-      Layer.provideMerge(deletion),
+    layer: deletion.pipe(
       Layer.provideMerge(accessServiceLayer),
       Layer.provideMerge(signedInLayer),
       Layer.provideMerge(

@@ -55,12 +55,17 @@ export interface Person {
 /** The account and what saves it. The batch breaks the rule `accounts.email` if there is one. */
 export const newAccount = Effect.fnUntraced(function* ({ email, name, fields }: Person) {
   const { sql } = yield* Database;
-  const row: AccountRow = { id: crypto.randomUUID(), email: cleanEmail(email), name, fields };
+  const row: AccountRow = {
+    id: crypto.randomUUID(),
+    email: cleanEmail(email),
+    name,
+    fields,
+    created_at: yield* Clock.currentTimeMillis,
+  };
   const text = yield* Effect.orDie(Schema.encodeEffect(StoredFields)(fields));
-  const now = yield* Clock.currentTimeMillis;
   const statements: readonly Statement<object>[] = [
     sql`INSERT INTO accounts (id, email, name, fields, created_at)
-      VALUES (${row.id}, ${row.email}, ${name}, ${text}, ${now})`,
+      VALUES (${row.id}, ${row.email}, ${name}, ${text}, ${row.created_at})`,
     ...(yield* useFiles(row.id, fields)),
     ...(yield* (yield* Events).save("account.created", { account: yield* describeRow(row) })),
   ];
@@ -98,18 +103,18 @@ export const findOrAdd = Effect.fnUntraced(function* (values: Values) {
   const known = yield* findByEmail(email);
   if (known) return { row: known, isNew: false };
 
-  const { batch } = yield* Database;
-  const { row, statements } = yield* newAccount(yield* readPerson(values, email));
-  return yield* batch(statements).pipe(
-    Effect.as({ row, isNew: true }),
-    Effect.catchTag("RuleBroken", (broken) =>
-      Effect.flatMap(findByEmail(email), (other) =>
-        // Two at the same moment, and the other one was first.
-        broken.rule === "accounts.email" && other
-          ? Effect.succeed({ row: other, isNew: false })
-          : Effect.die(broken),
-      ),
-    ),
+  // Before the transaction, because this saves the files.
+  const person = yield* readPerson(values, email);
+  const { batch, transaction } = yield* Database;
+  return yield* transaction(
+    Effect.gen(function* () {
+      // Somebody else can have made it meanwhile.
+      const other = yield* findByEmail(email);
+      if (other) return { row: other, isNew: false };
+      const { row, statements } = yield* newAccount(person);
+      yield* batch(statements);
+      return { row, isNew: true };
+    }),
   );
 });
 

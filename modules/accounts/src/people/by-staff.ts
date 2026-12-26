@@ -1,14 +1,17 @@
 import { inEnglish } from "@repo/definition/texts";
-import type { Values } from "@repo/fields";
+import type { InputOf } from "@repo/module/contract";
 import { Call, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import type { accounts } from "../contract/index.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { updateAccount } from "./change.ts";
-import { findOrAdd, type Adding } from "./create.ts";
+import { findOrAdd } from "./create.ts";
 import { emailInvitation } from "./invitation.ts";
-import { openAccount } from "./list.ts";
+import { showPerson } from "./list.ts";
 import { findById, noAccount } from "./rows.ts";
+
+type Input<Name extends keyof (typeof accounts)["operations"]> = InputOf<typeof accounts, Name>;
 
 const isKnown = forStaff.said("address.taken");
 
@@ -18,7 +21,7 @@ const whoAsks = Effect.map(Call, ({ staff }) => ({ from: staff?.name }));
 export const createPerson = Effect.fn("accounts.create")(function* ({
   person,
   invite,
-}: Pick<Adding, "person"> & { readonly invite: boolean }) {
+}: Input<"create">) {
   const { row, isNew } = yield* findOrAdd(person);
   if (!isNew)
     return yield* staffRefusal("duplicate", isKnown, {
@@ -34,27 +37,18 @@ export const createPerson = Effect.fn("accounts.create")(function* ({
       ],
     });
   if (invite) yield* emailInvitation(row.email, yield* whoAsks);
-  return yield* openAccount(row);
+  return yield* showPerson(row);
 });
 
 export const changePerson = Effect.fn("accounts.change")(function* ({
   id,
   version,
   values,
-}: {
-  readonly id: string;
-  readonly version: string;
-  readonly values: Values;
-}) {
-  yield* updateAccount(id, values, version);
-  return yield* openAccount({ id });
+}: Input<"change">) {
+  return yield* showPerson(yield* updateAccount(id, values, version));
 });
 
-export const invitePerson = Effect.fn("accounts.invite")(function* ({
-  id,
-}: {
-  readonly id: string;
-}) {
+export const invitePerson = Effect.fn("accounts.invite")(function* ({ id }: Input<"invite">) {
   const account = yield* findById(id);
   if (!account) return yield* noAccount(id);
   yield* emailInvitation(account.email, yield* whoAsks);

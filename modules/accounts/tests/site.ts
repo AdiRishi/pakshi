@@ -29,7 +29,6 @@ import {
   AccountSections,
   GuestMoves,
   accountPages,
-  accountsLayer,
   accountsModule,
   linkForAccount,
   sessionIdOf,
@@ -133,8 +132,7 @@ export async function openSite({
     ],
     ...(beforeSending && { beforeSending }),
     ...(refusesEmails !== undefined && { onFailedJob: () => undefined }),
-    layer: accountsLayer.pipe(
-      Layer.provideMerge(carts),
+    layer: carts.pipe(
       Layer.provideMerge(signedInLayer),
       Layer.provideMerge(
         Layer.mergeAll(
@@ -210,6 +208,14 @@ export async function openSite({
       await site.settle();
       return site.events;
     },
+    /** Who is signed in, as an operation finds out that saves something. */
+    inOneGo: async (visitor: Visitor) =>
+      during(
+        Effect.flatMap(Database, ({ transaction }) =>
+          transaction(Effect.flatMap(CurrentAccount, ({ id }) => id)),
+        ),
+        { visitor: await known(visitor) },
+      ),
     currentId: async (visitor: Visitor) =>
       during(
         Effect.flatMap(CurrentAccount, ({ id }) => id),

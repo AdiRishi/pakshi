@@ -11,17 +11,19 @@ import { showValues, StoredFields } from "../fields/values.ts";
 import { extendSession, sessionCondition } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
-const columns = {
+export const AccountRow = Schema.Struct({
   id: Schema.String,
   email: Schema.String,
   name: Schema.NullOr(Schema.String),
   fields: StoredFields,
-};
-export const AccountRow = Schema.Struct(columns);
+  created_at: Schema.Int,
+});
 export type AccountRow = typeof AccountRow.Type;
+/** The columns of `AccountRow`. */
+export const accountColumns = "id, email, name, fields, created_at";
 
 const SignedInRow = Schema.Struct({
-  ...columns,
+  ...AccountRow.fields,
   session: Schema.String,
   signed_in_at: Schema.Int,
   expires_at: Schema.Int,
@@ -42,7 +44,7 @@ const findRows = Effect.fnUntraced(function* (
   const find = SqlSchema.findAll({
     Request: Schema.Void,
     Result: AccountRow,
-    execute: () => sql`SELECT id, email, name, fields FROM accounts WHERE ${which(sql)}`,
+    execute: () => sql`SELECT ${sql.literal(accountColumns)} FROM accounts WHERE ${which(sql)}`,
   });
   return yield* find().pipe(Effect.catchTag("SchemaError", Effect.die));
 });
@@ -68,7 +70,7 @@ export const findSignedIn = Effect.gen(function* () {
   const find = SqlSchema.findAll({
     Request: Schema.Void,
     Result: SignedInRow,
-    execute: () => sql`SELECT accounts.id, accounts.email, accounts.name, accounts.fields,
+    execute: () => sql`SELECT accounts.*,
         accounts_sessions.id AS session, accounts_sessions.signed_in_at,
         accounts_sessions.expires_at
       FROM accounts_sessions JOIN accounts ON accounts.id = accounts_sessions.account_id

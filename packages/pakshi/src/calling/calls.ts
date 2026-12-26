@@ -1,5 +1,5 @@
 import type { access } from "@repo/access/contract";
-import type { AccountsCalls, LimitCalls } from "@repo/accounts/contract";
+import type { accounts, LimitCalls } from "@repo/accounts/contract";
 import type { DataCalls } from "@repo/data/contract";
 import type { CallAnswer, CallMessage } from "@repo/definition/wire";
 import type { email } from "@repo/email/contract";
@@ -16,7 +16,7 @@ import { previewRedirect, signInRedirect } from "./redirect.ts";
 
 type SiteCall =
   | OperationsOf<typeof access>
-  | CallsOf<typeof AccountsCalls>
+  | OperationsOf<typeof accounts>
   | CallsOf<typeof DataCalls>
   | OperationsOf<typeof email>
   | CallsOf<typeof LimitCalls>
