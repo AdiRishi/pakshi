@@ -6,4 +6,4 @@ A TypeScript framework for websites on Cloudflare Workers, for coding agents and
 npm create pakshi my-site
 ```
 
-The `AGENTS.md` of a new site shows a whole site on one page. The guides are in this package, in [`docs`](./docs), and on [the website](https://adirishi.github.io/pakshi). [What to use for each job](./docs/what-to-use.md) has a line for each job, and [What Pakshi doesn't do](./docs/limits.md) is worth a look before you plan. Look up names in the [reference](./docs/reference.md).
+The `AGENTS.md` of a new site shows a whole site on one page. For an exact name, read the comments in the types of this package.

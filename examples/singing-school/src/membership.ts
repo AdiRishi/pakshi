@@ -19,12 +19,11 @@ export const isMemberAt = (membership: Membership, moment: Date) =>
   membership !== null && (membership.ends === null || moment < membership.ends);
 
 /** What the visitor bought a few days ago. Its price comes off their first payment as a member. */
-async function listRecentCourses(paysIn: Pays) {
+async function listRecentCourses() {
   const from = hoursAfter(site.now(), -24 * DAYS_TO_CHANGE_YOUR_MIND);
   const payments = await Array.fromAsync(site.payments.all({ from }));
   return payments.filter(
-    ({ status, opens, subscription, amount }) =>
-      status === "paid" && opens && !subscription && amount.currency === paysIn,
+    ({ status, opens, subscription }) => status === "paid" && opens && !subscription,
   );
 }
 
@@ -32,11 +31,9 @@ const takeOff = (price: Money<Pays>, paid: Money<Pays>) =>
   paid.minorUnits < price.minorUnits ? money.subtract(price, paid) : money.zero(price.currency);
 
 /** What the month and the year cost this visitor, and what the first one costs. */
-export async function offerMembership(paysIn: Pays) {
-  const [{ month, year }, recentCourses] = await Promise.all([
-    readPrices(paysIn),
-    listRecentCourses(paysIn),
-  ]);
+export async function offerMembership(currency: Pays) {
+  const [{ month, year }, courses] = await Promise.all([readPrices(currency), listRecentCourses()]);
+  const recentCourses = courses.filter(({ amount }) => amount.currency === month.currency);
   const offer = (price: Money<Pays>) => ({
     price,
     first: recentCourses.reduce((rest, { amount }) => takeOff(rest, amount), price),

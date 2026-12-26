@@ -213,16 +213,23 @@ type Extensions<S, X> = {
 /** The options of one part, each as it was written or with what is wrong with it. */
 type Options<S, K extends keyof S & keyof SiteDefinition> = {
   readonly [O in keyof S[K]]: O extends keyof NonNullable<SiteDefinition[K]>
-    ? Option<K, O, S[K][O]>
+    ? Option<S, K, O, S[K][O]>
     : Problem<`${K} has no option "${O & string}".`>;
 };
-type Option<K, O, Written> = [K, O] extends ["accounts", "fields"]
+type Option<S, K, O, Written> = [K, O] extends ["accounts", "fields"]
   ? AccountFields<Written>
   : [K, O] extends ["shop", "fields"]
     ? TakenFields<Written, keyof ProductBase | Exclude<OwnName<"content", true>, "language">>
     : [K, O] extends ["payments", "currencies"]
       ? Currencies<Written>
-      : Written;
+      : [K, O] extends ["payments", "currencyFrom"]
+        ? CurrencyField<S extends { accounts: { fields: infer F } } ? F : {}, Written>
+        : Written;
+type CurrencyField<F, Name> = Name extends keyof F
+  ? F[Name] extends { kind: "select" }
+    ? Name
+    : Problem<`${Name & string} has to be a field.select, whose options are currencies of the site.`>
+  : Problem<`accounts has no field "${Name & string}". Add it to fields, as in field.select({ options: ["GBP", "EUR"], optional: true }).`>;
 type LanguagesOf<S> = S extends { languages: readonly (infer L extends string)[] } ? L : never;
 /** Why a part can't work without another one. `never` if it can. */
 type Needing<S, K> = K extends "accounts"

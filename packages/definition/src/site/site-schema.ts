@@ -257,6 +257,8 @@ export const SiteDefinitionSchema = Schema.Struct({
     Schema.Struct({
       /** Who collects each currency, by a name in `paymentCompanies` or in `providers`. */
       currencies: Schema.Record(Name, Name),
+      /** The field of `accounts` that says in which of them somebody gets prices. */
+      currencyFrom: optional(Name),
       /** Those by other authors. Each runs in the site, as `provider:payments.<name>`. */
       providers: optional(Schema.Record(Name, PaymentProvider)),
       tax: optional(Schema.Struct({ name: Name, percent: Schema.Finite })),

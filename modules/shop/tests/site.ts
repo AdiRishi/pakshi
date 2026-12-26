@@ -157,6 +157,7 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
         id,
         require: Effect.die(new Error("Nothing in a shop needs an account.")),
         query: Effect.map(id, (one) => sql<object>`SELECT ${one}`),
+        chosenIn: () => Effect.succeed(null),
       }).pipe(
         Context.add(Accounts, {
           bringIn: () => Effect.die(new Error("Nobody imports people here.")),

@@ -148,6 +148,7 @@ export const orders = contract("orders", {
         /** An unpaid one ends then. `null` while the bank has the money. */
         payUntil: Schema.NullOr(Time),
         /** Also of an order that waits again, because it wasn't sent after all. */
+        tracking: Text,
         trackingUrl: Text,
         /** When the buyer last got an email that it is ready or was sent, or `null`. */
         toldAt: Schema.NullOr(Time),
@@ -200,7 +201,8 @@ export const orders = contract("orders", {
       says: "Says that an order was sent. The buyer gets an email.",
       input: {
         id: Schema.String,
-        trackingUrl: Text,
+        /** The number that the courier gave the parcel, or the web address where the buyer follows it. */
+        tracking: Text,
         /** Somebody can still press "Take back", so the email waits for half a minute. */
         canTakeBack: Schema.optionalKey(Schema.Boolean),
       },
@@ -209,8 +211,8 @@ export const orders = contract("orders", {
       ...ofOrder,
     }),
     correct_tracking: operation({
-      says: "Gives an order that was sent another tracking address, or none.",
-      input: { id: Schema.String, trackingUrl: Text, tellBuyer: Schema.Boolean },
+      says: "Gives an order that was sent another tracking number or link, or none.",
+      input: { id: Schema.String, tracking: Text, tellBuyer: Schema.Boolean },
       output: Schema.Void,
       who: sending,
       ...ofOrder,
@@ -230,7 +232,7 @@ export const orders = contract("orders", {
       ...ofOrder,
     }),
     step_back: operation({
-      says: "Takes the last step back: an order isn't ready, or wasn't sent or collected after all. An email that hasn't gone out yet stays here, and the tracking address is kept for the next time.",
+      says: "Takes the last step back: an order isn't ready, or wasn't sent or collected after all. An email that hasn't gone out yet stays here, and what was typed for tracking is kept for the next time.",
       input: {
         id: Schema.String,
         /** The status that the person saw. */

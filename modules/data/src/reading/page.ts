@@ -8,7 +8,7 @@ import { valueOf } from "../conditions/sql.ts";
 import { comparable } from "../conditions/tests.ts";
 import type { DataInput } from "../contract/index.ts";
 import { amountIn, columnTypeOf, isContent, type Collection } from "../schema/layout.ts";
-import { currencyOf } from "./present.ts";
+import { firstCurrency } from "./currencies.ts";
 import { checkSaved } from "./rows.ts";
 import type { Condition } from "./scope.ts";
 
@@ -27,8 +27,8 @@ export interface ListAsked {
   readonly withPrivate: boolean;
   /** What else makes this list another one than the next, so that a cursor can't change it. */
   readonly list: readonly Json[];
-  /** The currency in which a price sorts, as `currencyOf` reads it. */
-  readonly currency?: string | undefined;
+  /** The currencies in which a price sorts, as `currenciesFor` finds them. Without it, the first one of the site. */
+  readonly currencies?: readonly string[] | undefined;
 }
 
 export interface PageAsked extends ListAsked, HowMuch {
@@ -42,20 +42,21 @@ export interface PageAsked extends ListAsked, HowMuch {
  */
 const orderOf = Effect.fnUntraced(function* (
   collection: Collection,
-  asked: OrderBy,
-  { newest, withPrivate, currency }: Pick<ListAsked, "newest" | "withPrivate" | "currency">,
+  orderBy: OrderBy,
+  { newest, withPrivate, ...asked }: Pick<ListAsked, "newest" | "withPrivate" | "currencies">,
 ) {
-  const chosen = asked.length ? asked : ([[newest, "desc"]] as const);
+  const chosen = orderBy.length ? orderBy : ([[newest, "desc"]] as const);
   const order: Order[] = [];
   for (const [name, direction] of chosen) {
     const price = collection.fields.get(name);
     if (price?.field.kind === "price") {
       const { currencies } = price.field;
-      const wanted = yield* currencyOf(currency);
-      if (!currencies.includes(wanted))
+      const best = asked.currencies ?? [yield* firstCurrency];
+      const wanted = best.find((one) => currencies.includes(one));
+      if (wanted === undefined)
         return yield* new Refusal({
           code: "invalid",
-          message: `${collection.name}.${name} has no amounts in ${wanted || "a currency that the site collects"}, so nothing can be sorted by them.`,
+          message: `${collection.name}.${name} has no amounts in ${best.at(-1) || "a currency that the site collects"}, so nothing can be sorted by them.`,
           fix: `Pass currency: ${currencies.map((one) => `"${one}"`).join(" or ")}.`,
           collection: collection.name,
           fields: [name],

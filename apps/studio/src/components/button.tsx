@@ -17,11 +17,7 @@ interface ButtonStyle {
   wraps?: boolean;
 }
 
-export function buttonClass({
-  variant = "secondary",
-  iconOnly = false,
-  wraps = false,
-}: ButtonStyle = {}) {
+function buttonClass({ variant = "secondary", iconOnly = false, wraps = false }: ButtonStyle = {}) {
   return clsx(
     "relative inline-flex items-center justify-center gap-2 rounded-lg font-medium transition-colors duration-150 select-none",
     wraps

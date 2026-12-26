@@ -100,6 +100,9 @@ export interface Order {
   readonly address: Omit<Address, "name" | "phone"> | null;
   readonly buyer: { readonly name: string; readonly email: string };
   readonly accountId: string | null;
+  /** The number of the parcel at the courier, or `null` if staff typed none. */
+  readonly tracking: string | null;
+  /** Where the buyer can follow it, or `null`. */
   readonly trackingUrl: string | null;
   readonly createdAt: Date;
 }
@@ -149,11 +152,12 @@ export interface ShopSystem<S extends SiteDefinition> extends Goods<S> {
     /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
     all(options?: WithStatus): Everything<Order>;
     /**
-     * Says that a paid order is on its way, as staff do in Studio. The buyer gets the email with the
-     * link. It is refused as "condition" if the order was sent, collected or cancelled already, if nobody
-     * has paid it, and if the buyer collects it, so that its `address` is `null`.
+     * Says that a paid order is on its way, as staff do in Studio. The buyer gets an email. `tracking` is
+     * the number of the parcel, or the link to follow it. It is refused as "condition" if the order was
+     * sent, collected or cancelled already, if nobody has paid it, and if the buyer collects it, so that
+     * its `address` is `null`.
      */
-    send(which: { readonly id: string }, options?: { trackingUrl?: string }): Promise<void>;
+    send(which: { readonly id: string }, options?: { tracking?: string }): Promise<void>;
     /**
      * Cancels a whole order and gives all of its money back. What wasn't sent can be bought again.
      * Your handlers hear "order.cancelled". A second time changes nothing.
@@ -273,8 +277,8 @@ export function shopClient(scope: Scope) {
         everything("orders", (listing) => readOrders(options, listing)),
       send: async (
         { id }: { readonly id: string },
-        { trackingUrl }: { readonly trackingUrl?: string } = {},
-      ) => ask("orders.send", { id, trackingUrl: trackingUrl ?? null }),
+        { tracking }: { readonly tracking?: string } = {},
+      ) => ask("orders.send", { id, tracking: tracking ?? null }),
       cancel: async ({ id }: { readonly id: string }) => ask("orders.cancel", { id }),
     },
   };

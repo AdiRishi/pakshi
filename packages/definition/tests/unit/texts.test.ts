@@ -90,7 +90,7 @@ describe("texts", () => {
   it("says what a site has to write for a language that Pakshi doesn't have", () => {
     const texts = { de: { "bakery.pay": "{amount} bezahlen" } };
     expect(untranslatedTexts({ languages: ["de-AT", "fr-MU"], texts }, english)).toEqual([
-      'Pakshi has no texts in "de", so visitors read some in English. Write bakery.tries, bakery.thanks into src/texts/de.json. All of them are in node_modules/pakshi/docs/texts.json.',
+      'Pakshi has no texts in "de", so visitors read some in English. Write bakery.tries, bakery.thanks into src/texts/de.json. All of them are in node_modules/@pakshi/cli/texts.json.',
     ]);
   });
 
@@ -114,8 +114,8 @@ describe("texts", () => {
     }`);
     const languages = ["en", "hi", "fr", "ar"] as const;
     expect(checkTexts({ languages, texts }, english)).toEqual([
-      'src/texts/hi.json: "bakery.pays" isn\'t a text of Pakshi. All of them are in node_modules/pakshi/docs/texts.json.',
-      'src/texts/hi.json: "shop.pay" isn\'t a text of Pakshi. Did you mean "bakery.pay"? All of them are in node_modules/pakshi/docs/texts.json.',
+      'src/texts/hi.json: "bakery.pays" isn\'t a text of Pakshi. All of them are in node_modules/@pakshi/cli/texts.json.',
+      'src/texts/hi.json: "shop.pay" isn\'t a text of Pakshi. Did you mean "bakery.pay"? All of them are in node_modules/@pakshi/cli/texts.json.',
       'src/texts/hi.json: "bakery.pay" has {sum}, which nothing fills in. It has {amount}.',
       'src/texts/hi.json: "bakery.thanks" counts nothing. Write one sentence.',
       'src/texts/en.json: "bakery.pay" leaves out {amount}.',

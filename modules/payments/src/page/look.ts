@@ -1,5 +1,5 @@
 import type { Reader } from "@repo/definition/texts";
-import { readerFor } from "@repo/module/runtime";
+import { Call, readerFor } from "@repo/module/runtime";
 import { notice, html, leave, show, type Html, type Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
@@ -9,11 +9,11 @@ import { siteAddress, siteTimeZone } from "../site.ts";
 import { onSite, returnUrl } from "../starting/addresses.ts";
 import { forVisitors } from "../texts/index.ts";
 
-/** An order has its language already. Anything else is paid in that of the browser. */
-export const languageOf = (payment: Payment | null, ofBrowser: Reader) =>
-  payment === null || payment.goods === null
-    ? Effect.succeed(ofBrowser)
-    : readerFor(payment.language);
+/** The language that a payment or a subscription has, unless the site no longer has it. */
+export const readerIn = Effect.fnUntraced(function* (tag: string, otherwise: Reader) {
+  const { languages } = (yield* Call).release.definition;
+  return languages.includes(tag) ? yield* readerFor(tag) : otherwise;
+});
 
 /** How amounts, dates and texts are written for one visitor. */
 export const writingFor = Effect.fnUntraced(function* ({ language }: Pick<Visit, "language">) {

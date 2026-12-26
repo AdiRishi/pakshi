@@ -20,9 +20,9 @@ import { asksForThemselves, type InLanguage, readableTo, seenIn } from "./scope.
 const showAll = Effect.fnUntraced(function* (
   target: Collection,
   rows: readonly SavedRow[],
-  { language, currency }: InLanguage & { readonly currency?: string | undefined },
+  { language, currencies }: InLanguage & { readonly currencies: readonly string[] },
 ) {
-  const shown = { withPrivate: false, whole: false, currency };
+  const shown = { withPrivate: false, whole: false, currencies };
   const all = yield* present(target, rows, { ...shown, ...(yield* rightsTo(target, rows, shown)) });
   // The business writes things into a product that no page gets, and only the shop knows which.
   if (isOfShop(target.name) && all.length) {
@@ -47,7 +47,7 @@ export const include = Effect.fnUntraced(function* (
   collection: Collection,
   rows: readonly Row[],
   names: readonly string[],
-  asked: InLanguage & { readonly currency?: string | undefined },
+  asked: InLanguage & { readonly currencies: readonly string[] },
 ) {
   if (!names.length || !rows.length) return rows;
   const { sql } = yield* Database;

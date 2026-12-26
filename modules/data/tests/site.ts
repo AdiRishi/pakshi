@@ -135,7 +135,7 @@ function filesInMemory() {
   return { layer, uses };
 }
 
-/** The session of a visitor is the ID of their account here, and only "nobody" has none. */
+/** The session of a visitor is the ID of their account here, and only "nobody" has none. Ravi pays in rupees. */
 const accountsInMemory = Layer.effectContext(
   Effect.map(Database, ({ sql }) => {
     const id = Effect.map(Call, ({ visitor }) => visitor?.session ?? null);
@@ -145,6 +145,7 @@ const accountsInMemory = Layer.effectContext(
         id,
         require: Effect.filterOrFail(id, Predicate.isNotNull, () => signedOut),
         query: Effect.map(id, (known) => sql`SELECT ${known} AS account_id`),
+        chosenIn: () => Effect.map(id, (known) => (known === "ravi" ? "INR" : null)),
       }),
       Context.add(Accounts, {
         bringIn: () => Effect.die(new Error("Nobody imports people here.")),

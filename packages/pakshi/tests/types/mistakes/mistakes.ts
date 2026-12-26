@@ -1624,3 +1624,19 @@ const stall = defineSite({
 // 364. Reviews of a product by its title
 // @ts-expect-error
 await stall.system.data.reviews.all({ where: { product: { title: "Mug" } } });
+// 368. A currency from a field that accounts don't have
+defineSite({
+  ...basics,
+  data: {},
+  accounts: { join: "anyone", fields: { plan: field.text({ optional: true }) } },
+  // @ts-expect-error
+  payments: { currencies: { GBP: "stripe" }, currencyFrom: "paysIn" },
+});
+// 369. A currency from a field that isn't a choice
+defineSite({
+  ...basics,
+  data: {},
+  accounts: { join: "anyone", fields: { plan: field.text({ optional: true }) } },
+  // @ts-expect-error
+  payments: { currencies: { GBP: "stripe" }, currencyFrom: "plan" },
+});
