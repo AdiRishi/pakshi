@@ -13,7 +13,7 @@ export default workerTests({
     durableObjects: { USAGE: { className: "Usage", useSQLite: true } },
     queueProducers: { JOBS: "jobs" },
     workflows: { WORKFLOWS: { name: "workflows", className: "ProjectWorkflow" } },
-    d1Databases: { DB: "walks", SEARCH: "search-of-walks" },
+    r2Buckets: ["FILES"],
     serviceBindings: { RUNTIMES: "runtimes" },
     workers: [
       {
@@ -27,7 +27,7 @@ export default workerTests({
             contents: read("@repo/runtime-bundle/worker.js"),
           },
         ],
-        d1Databases: { DB: "walks", SEARCH: "search-of-walks" },
+        durableObjects: { OBJECT: { className: "SiteObject", useSQLite: true } },
         r2Buckets: ["FILES"],
         images: { binding: "IMAGES" },
         queueProducers: { JOBS: "jobs-of-walks" },
@@ -36,7 +36,6 @@ export default workerTests({
           PAKSHI_KEY: "a key for tests that is long enough",
           SITE_ADDRESS: "https://walks.sites.example",
           STUDIO_ADDRESS: "https://walks.studio.example",
-          PAKSHI_VERSION: "test",
         },
       },
     ],

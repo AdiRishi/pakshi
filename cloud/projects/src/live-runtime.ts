@@ -1,22 +1,24 @@
 import type { DeployerPurpose } from "@repo/definition/hosting";
+import { orderHeaders } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
-import { readRuntimeLabel } from "./deploy/labels.ts";
 import { lookAt } from "./deploy/look.ts";
-import { headersOf, openRuntime, signKey } from "./deploy/runtime-client.ts";
+import { openRuntime, signKey } from "./deploy/runtime-client.ts";
 import { Refused } from "./outcome.ts";
-import { findDatabases, type Project, studioAddress } from "./platform.ts";
+import { type Project, studioAddress } from "./platform.ts";
 
 const notDeployed = () =>
   new Refused({ reason: "Deploy the site first. It has no Studio and no data before that." });
 
-/** What a project has once it was deployed. `site` is `null` while it is offline. */
+/**
+ * What a project has once it was deployed. `site` is `null` while it is offline. `runtime` is the
+ * version that visitors get, and `open` gives one by name.
+ */
 export const openLive = Effect.fn("openLive")(function* (project: Project) {
-  const { site, runtime: label } = yield* lookAt(project);
-  const { database } = yield* findDatabases(project);
-  if (!label || database === null) return yield* notDeployed();
+  const { site, runtime } = yield* lookAt(project);
+  if (!runtime) return yield* notDeployed();
   const open = yield* openRuntime(project);
-  return { site, database, runtime: open(label, { live: true }) };
+  return { site, runtime: open(), open };
 });
 
 /** A link with which somebody becomes an owner in the project's Studio. */
@@ -36,14 +38,12 @@ export type DoorPurpose = Exclude<DeployerPurpose, "everything">;
 
 /**
  * Where the project's Runtime is, and the headers with which it takes orders for one purpose, for 15
- * minutes. A command that takes longer asks again after 10. A restore goes to the candidate, because
- * the project has no other Runtime yet.
+ * minutes. A command that takes longer asks again after 10. With the key for a backup it reads the
+ * files, and with the one for a restore it fills the database.
  */
 export const openDoor = Effect.fn("openDoor")(function* (project: Project, purpose: DoorPurpose) {
-  const { tags, runtime } = yield* lookAt(project);
-  const live = purpose !== "restore";
-  const label = live ? runtime : tags.runtimeCandidate && readRuntimeLabel(tags.runtimeCandidate);
-  if (!label) return yield* notDeployed();
+  const { runtime } = yield* lookAt(project);
+  if (!runtime) return yield* notDeployed();
   const key = yield* signKey(project, purpose);
-  return { url: yield* studioAddress(project), headers: headersOf(key, label, { live }) };
+  return { url: yield* studioAddress(project), headers: orderHeaders(key) };
 });

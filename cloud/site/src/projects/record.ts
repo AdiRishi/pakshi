@@ -44,7 +44,8 @@ export function wantedOf(project: Omit<RunningProject, "rewind">): Wanted {
   if (goesAt !== null && goesAt <= site.now().getTime()) return { state: "deleted", known, goesAt };
   if (isOffline(project) || !wantedBuild || wantedRuntime === null)
     return { state: "offline", known, goesAt };
-  const wanted = { build: wantedBuild.hash, runtime: wantedRuntime, known };
+  const { visitors } = project;
+  const wanted = { build: wantedBuild.hash, runtime: wantedRuntime, visitors, known };
   if (restoring !== null) return { state: "restoring", ...wanted, backup: restoring };
   return { state: "online", ...wanted, domain: mainDomain?.hostname ?? null };
 }

@@ -13,7 +13,7 @@ import { readRuntime } from "../builds/runtimes.ts";
 import { folderOf, readBuild } from "../builds/store.ts";
 import { holding } from "../lease.ts";
 import { Refused } from "../outcome.ts";
-import { findDatabases, Platform, type Project } from "../platform.ts";
+import { Platform, type Project } from "../platform.ts";
 import { checkBuild } from "./check-build.ts";
 import { orCantStart } from "./deploy-release.ts";
 import type { SiteLabel } from "./labels.ts";
@@ -87,13 +87,11 @@ export interface PreviewRecord {
 
 const place = Effect.fnUntraced(function* (project: Project, build: string, record: PreviewRecord) {
   const { site, runtime } = yield* lookAt(project);
-  const { database, searchDatabase } = yield* findDatabases(project);
-  if (!site || !runtime || database === null)
-    return yield* new Refused({ reason: nothingToPreview(project.name) });
+  if (!site || !runtime) return yield* new Refused({ reason: nothingToPreview(project.name) });
   const manifest = yield* readBuild(project, build);
   yield* checkBuild(manifest, yield* readRuntime(runtime.runtime), site, []);
   // The live Runtime isn't bound to one, and only a deployment starts another Runtime.
-  if (manifest.definition.search && searchDatabase === null)
+  if (manifest.definition.search && runtime.search !== "yes")
     return yield* new Refused({
       reason: `The live site of ${project.name} has no search yet, so a preview can't show one. Deploy the search first.`,
     });
@@ -103,7 +101,7 @@ const place = Effect.fnUntraced(function* (project: Project, build: string, reco
     project: project.id,
     build,
     runtime: runtime.runtime,
-    release: yield* open(runtime, { live: true }).prepare(manifest.definition),
+    release: yield* open().prepare(manifest.definition),
     format: manifest.definition.format,
     settings: settings.settings,
   };

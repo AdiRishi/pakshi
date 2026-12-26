@@ -35,7 +35,7 @@ An order gets its number when the buyer goes on to pay. So there is a gap for ea
 - Staff **take back** some things of an order, with the money or without. They **cancel** a whole order.
 - What was **refunded** is what Pakshi or the bank gave back, or is about to. `isBack` says whether all of it has arrived, and `refundProblems` why not. Somebody who can't see payments reads it at the order.
 
-## What D1 reads
+## What the database reads
 
 Measured with 20,000 products of three sizes and 100,000 orders of two lines, of which 150 wait to be sent. A list shows 25 products or 50 orders.
 
@@ -63,7 +63,7 @@ Measured with 20,000 products of three sizes and 100,000 orders of two lines, of
 - A shop sells in the first currency of `payments.currencies`.
 - `ready_at` is only for staff: the order is packed, and the buyer has an email with the place and the times of the delivery. The site still sees it as `paid`.
 - Orders that wait come with the oldest first, and all other lists of orders with the newest first.
-- D1 adds up the sales of a time. `shop.export_orders` has all of its orders in memory, so it takes 10,000 at most.
+- The database adds up the sales of a time. `shop.export_orders` has all of its orders in memory, so it takes 10,000 at most.
 - `shop.tidy` deletes carts that nobody touched for 30 days, and the orders and payments that nobody made of them.
 - `src/pretend.ts` fills in the page for `pakshi/testing`.
 - An account makes one order at a time. If a guest signs in to an account that has an open order, the guest's order keeps its goods only while they pay for it.

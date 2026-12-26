@@ -29,8 +29,10 @@ const Binding = Schema.Struct({
   name: Schema.String,
   type: Schema.String,
   text: Schema.optionalKey(Schema.String),
-  id: Schema.optionalKey(Schema.String),
   index_name: Schema.optionalKey(Schema.String),
+  class_name: Schema.optionalKey(Schema.String),
+  /** Of a class of objects: where Cloudflare keeps them. */
+  namespace_id: Schema.optionalKey(Schema.String),
 });
 
 const Version = Schema.Struct({
@@ -59,7 +61,12 @@ export type NewBinding =
       readonly entrypoint?: string;
       readonly props?: { readonly [name: string]: string | number };
     }
-  | { readonly type: "d1"; readonly name: string; readonly id: string }
+  /** An object class of the Worker itself. */
+  | {
+      readonly type: "durable_object_namespace";
+      readonly name: string;
+      readonly class_name: string;
+    }
   | { readonly type: "r2_bucket"; readonly name: string; readonly bucket_name: string }
   | { readonly type: "queue"; readonly name: string; readonly queue_name: string }
   | { readonly type: "vectorize"; readonly name: string; readonly index_name: string }
@@ -86,6 +93,8 @@ export interface NewVersion {
     readonly workerFirst: boolean;
   } | null;
   readonly tag: string;
+  /** The classes of objects with a database that the code exports. Cloudflare makes what is missing. */
+  readonly objects?: readonly string[];
 }
 
 export const findWorker = Effect.fn("findWorker")(function* (name: string) {
@@ -135,10 +144,14 @@ export const deleteWorker = Effect.fn("deleteWorker")(function* (name: string) {
   );
 });
 
-/** Uploads a version that gets no visitors yet. */
+/**
+ * Uploads a version that gets no visitors yet. `live` gives it all of them at once, which Cloudflare
+ * asks for when the version brings a class of objects that the Worker didn't have.
+ */
 export const uploadVersion = Effect.fn("uploadVersion")(function* (
   worker: string,
-  { main, modules, compatibility, bindings, assets, tag }: NewVersion,
+  { main, modules, compatibility, bindings, assets, tag, objects = [] }: NewVersion,
+  { live }: { readonly live: boolean } = { live: false },
 ) {
   const { id } = yield* Account;
   return yield* call({
@@ -146,6 +159,7 @@ export const uploadVersion = Effect.fn("uploadVersion")(function* (
     permission,
     method: "POST",
     path: `/accounts/${id}/workers/workers/${worker}/versions`,
+    ...(live && { query: { deploy: "true" } }),
     body: {
       main_module: main,
       compatibility_date: compatibility.date,
@@ -157,6 +171,11 @@ export const uploadVersion = Effect.fn("uploadVersion")(function* (
           : binding,
       ),
       annotations: { "workers/tag": tag },
+      ...(objects.length > 0 && {
+        exports: Object.fromEntries(
+          objects.map((name) => [name, { type: "durable-object", storage: "sqlite" }]),
+        ),
+      }),
       ...(assets && {
         assets: {
           jwt: Redacted.value(assets.proof),
@@ -221,6 +240,12 @@ export const listLiveVersions = Effect.fn("listLiveVersions")(function* (worker:
 });
 
 /**
+ * An object may finish what it does for this many seconds before it starts again with new code. One
+ * that never rests would keep its old code for up to five minutes by default.
+ */
+export const codeUpdate = { mode: "deferred", max_delay: 30 };
+
+/**
  * Gives all visitors one version. `candidate` gets none, and answers the requests that name it with
  * `versionHeader`.
  */
@@ -241,6 +266,7 @@ export const deployVersion = Effect.fn("deployVersion")(function* (
         { version_id: live, percentage: 100 },
         ...(candidate === undefined ? [] : [{ version_id: candidate, percentage: 0 }]),
       ],
+      code_update_strategy: codeUpdate,
     },
     answer: Schema.Unknown,
   });

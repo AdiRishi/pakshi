@@ -6,64 +6,6 @@ import * as Schema from "effect/Schema";
 import { Account } from "./account.ts";
 import { call, ensure, orNull } from "./client.ts";
 
-const Database = Schema.Struct({ uuid: Schema.String, name: Schema.String });
-
-const databasesAtOnce = 1000;
-
-/** The databases with `part` in their name. Cloudflare gives them by numbered pages. */
-export const listDatabases = Effect.fn("listDatabases")(function* (part: string) {
-  const { id } = yield* Account;
-  const all: (typeof Database.Type)[] = [];
-  for (let page = 1; ; page += 1) {
-    const found = yield* call({
-      doing: "list the databases",
-      permission: "D1: Edit",
-      method: "GET",
-      path: `/accounts/${id}/d1/database`,
-      query: { name: part, page: String(page), per_page: String(databasesAtOnce) },
-      answer: Schema.Array(Database),
-    });
-    all.push(...found);
-    if (found.length < databasesAtOnce) return all;
-  }
-});
-
-export const findDatabase = (name: string) =>
-  Effect.map(
-    listDatabases(name),
-    (found) => found.find((database) => database.name === name)?.uuid ?? null,
-  );
-
-export const createDatabase = Effect.fn("createDatabase")(function* (name: string) {
-  const { id } = yield* Account;
-  const create = call({
-    doing: `create the database ${name}`,
-    permission: "D1: Edit",
-    method: "POST",
-    path: `/accounts/${id}/d1/database`,
-    body: { name },
-    answer: Database,
-  });
-  return yield* ensure(
-    Effect.map(create, ({ uuid }) => uuid),
-    findDatabase(name),
-    7502,
-  );
-});
-
-export const deleteDatabase = Effect.fn("deleteDatabase")(function* (name: string, uuid: string) {
-  const { id } = yield* Account;
-  yield* orNull(
-    call({
-      doing: `delete the database ${name}`,
-      permission: "D1: Edit",
-      method: "DELETE",
-      path: `/accounts/${id}/d1/database/${uuid}`,
-      answer: Schema.Unknown,
-    }),
-  );
-});
-
 export const findBucket = Effect.fn("findBucket")(function* (name: string) {
   const { id } = yield* Account;
   const found = yield* orNull(
@@ -92,6 +34,50 @@ export const createBucket = Effect.fn("createBucket")(function* (name: string) {
     Effect.map(create, (created) => created.name),
     findBucket(name),
     10004,
+  );
+});
+
+const filePermission = "Workers R2 Storage: Edit";
+const fileOf = (account: string, bucket: string, key: string) =>
+  `/accounts/${account}/r2/buckets/${bucket}/objects/${encodeURIComponent(key)}`;
+
+/** Puts an empty file into a bucket. */
+export const leaveFile = Effect.fn("leaveFile")(function* (bucket: string, key: string) {
+  const { id } = yield* Account;
+  yield* call({
+    doing: `write into the bucket ${bucket}`,
+    permission: filePermission,
+    method: "PUT",
+    path: fileOf(id, bucket, key),
+    body: new Uint8Array(),
+    answer: Schema.Unknown,
+  });
+});
+
+/** The keys in a bucket that start with `prefix`, at most a thousand. */
+export const listFileKeys = Effect.fn("listFileKeys")(function* (bucket: string, prefix: string) {
+  const { id } = yield* Account;
+  const found = yield* call({
+    doing: `look into the bucket ${bucket}`,
+    permission: filePermission,
+    method: "GET",
+    path: `/accounts/${id}/r2/buckets/${bucket}/objects`,
+    query: { prefix, per_page: "1000" },
+    answer: Schema.Array(Schema.Struct({ key: Schema.String })),
+  });
+  return found.map(({ key }) => key);
+});
+
+export const deleteFile = Effect.fn("deleteFile")(function* (bucket: string, key: string) {
+  const { id } = yield* Account;
+  yield* orNull(
+    call({
+      doing: `delete a file of the bucket ${bucket}`,
+      permission: filePermission,
+      method: "DELETE",
+      path: fileOf(id, bucket, key),
+      answer: Schema.Unknown,
+    }),
   );
 });
 

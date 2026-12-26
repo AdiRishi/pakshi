@@ -37,10 +37,7 @@ export const restoreOnCloud = Effect.fnUntraced(function* <E, R>(
     });
 
   yield* fillSite(
-    {
-      ask: (statements) => patiently(cloud.data.fillDatabase({ params, payload: { statements } })),
-      runtime: yield* openBackupCalls(patiently(cloud.data.openRestoreDoor({ params }))),
-    },
+    yield* openBackupCalls(patiently(cloud.data.openRestoreDoor({ params }))),
     backup,
   );
   yield* cloud.data.finishRestore({ params });

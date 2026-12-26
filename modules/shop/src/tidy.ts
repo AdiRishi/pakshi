@@ -1,5 +1,5 @@
 import { call } from "@repo/module/contract";
-import { Database } from "@repo/module/runtime";
+import { Database, letOthersIn } from "@repo/module/runtime";
 import { closeUnpaid, forgetUnpaid } from "@repo/payments";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -49,5 +49,6 @@ export const tidy = Effect.fn("shop.tidy")(function* () {
       ),
     ]);
     if (old.length < atOnce) return;
+    yield* letOthersIn;
   }
 });

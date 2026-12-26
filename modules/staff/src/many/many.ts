@@ -2,7 +2,7 @@ import type { Reader } from "@repo/definition/texts";
 import type { Json } from "@repo/definition/wire";
 import type { Selection } from "@repo/module/contract";
 import { type Answer, type Many, type ManyAsked, ManyDone } from "@repo/module/host";
-import { type Chosen, forReader, Refusal, staffRefusal } from "@repo/module/runtime";
+import { type Chosen, forReader, letOthersIn, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
@@ -20,7 +20,7 @@ import {
   progressOf,
 } from "./work.ts";
 
-/** Each of them asks the database several times, and one request can only wait for so much. */
+/** Studio shows how far the work is after each request. */
 const atOnce = 20;
 const besides = 4;
 
@@ -102,9 +102,11 @@ const doNext = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
   // It is the same for all of them, so the first one says it for the others.
   const stopped = yield* doItem(doing, first, by);
   if (stopped) return stopped;
-  const more = yield* Effect.forEach(others, (item) => doItem(doing, item, by), {
-    concurrency: besides,
-  });
+  const more = yield* Effect.forEach(
+    others,
+    (item) => Effect.andThen(letOthersIn, doItem(doing, item, by)),
+    { concurrency: besides },
+  );
   return more.find((one) => one !== undefined);
 });
 

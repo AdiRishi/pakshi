@@ -78,7 +78,8 @@ export const LimitCalls = calls(
     },
     output: Schema.Void,
     // A page that counts its visitors must still open in a preview.
-    reads: true,
+    inPreview: true,
+    log: "never",
   }),
 );
 

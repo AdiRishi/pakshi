@@ -5,7 +5,7 @@
     ".": { "entry": ["docs/meta.ts"] },
     "apps/cli": { "entry": ["src/{index,vite}.ts"] },
     "apps/docs": { "entry": ["blume.config.ts"] },
-    "apps/runtime": { "entry": ["tests/site.mjs"] },
+    "apps/runtime": { "entry": ["tests/site.mjs", "tests/two-versions.ts", "tests/cut-off.ts"] },
     "cloud/edge": { "entry": ["src/{worker,between}.ts", "tests/runtimes.js"] },
     "cloud/infra": { "entry": ["alchemy.run.ts"] },
     "cloud/site": { "entry": ["src/handlers/*.ts", "scripts/*.ts"] },

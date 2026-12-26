@@ -1,4 +1,5 @@
 import type { ProjectStatus } from "@repo/cloud-contract";
+import { nameOfPlace } from "@repo/definition/hosting";
 import { readStatus } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 
@@ -17,6 +18,7 @@ function describe({
   preview,
   address,
   studio,
+  visitors,
   restoring,
   notices,
   earlier,
@@ -32,6 +34,7 @@ function describe({
           ? `Release ${live.release} of ${name} is live at ${address}, since ${day(live.since)} UTC.`
           : `${name} isn't online yet.`,
     ...(live ? [`Studio is at ${studio}.`] : []),
+    ...(live && visitors ? [`Its database is near visitors in ${nameOfPlace(visitors)}.`] : []),
     ...(working ? [`Something is happening now: ${working}.`] : []),
     ...(refused ? [`The last deployment was refused: ${refused.reason}`] : []),
     ...notices.map(
@@ -59,6 +62,9 @@ export const status = withSiteOrProject(
           `Release ${data.release} of ${name} is live at ${data.main}.`,
           `Its addresses are ${data.addresses.join(", ")}.`,
           `Studio and the Runtime (${data.runtime}) are at ${data.studio}.`,
+          ...(data.visitors === null
+            ? []
+            : [`Its database is near visitors in ${nameOfPlace(data.visitors)}.`]),
           ...(data.unfinished
             ? ["The last deployment didn't finish. Run `npx pakshi deploy` again."]
             : []),

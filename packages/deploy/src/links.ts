@@ -4,9 +4,8 @@ import { openRuntime } from "./site/asking/runtime-client.ts";
 import { lookAtLiveSite } from "./site/finding/look.ts";
 
 const openLive = Effect.fnUntraced(function* (name: string) {
-  const { runtime, database } = yield* lookAtLiveSite(name);
-  const open = yield* openRuntime(runtime, database);
-  return open(runtime.live);
+  const { runtime, bucket } = yield* lookAtLiveSite(name);
+  return (yield* openRuntime(runtime, bucket))();
 });
 
 /**

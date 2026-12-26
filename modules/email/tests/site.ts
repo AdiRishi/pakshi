@@ -178,6 +178,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
     /** Runs one job. `false` means that the queue will bring it again. */
     deliver,
     deliverAll,
+    rows,
     /** Runs everything in the queue and returns what has been sent up to now. */
     emails: async () => {
       await deliverAll();

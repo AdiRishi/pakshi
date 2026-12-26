@@ -22,7 +22,7 @@ export async function openFolder() {
         const child = execFile(
           process.execPath,
           [program, ...args],
-          { cwd: folder, env: { PATH: folder } },
+          { cwd: folder, env: { PATH: folder, HOME: folder } },
           (_, stdout, stderr) => resolve({ code: child.exitCode, stdout, stderr }),
         );
         child.stdin?.end();

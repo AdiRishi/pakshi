@@ -1,8 +1,7 @@
 import type { SiteDefinition } from "@repo/definition";
 import { call, calls } from "@repo/module/contract";
 import { dispatcherOf, migrate, type JobMessage } from "@repo/module/host";
-import { Call, Database, Jobs, Refusal } from "@repo/module/runtime";
-import { env } from "cloudflare:workers";
+import { Call, Database, Jobs, Refusal, type SiteStorage } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -17,14 +16,7 @@ import {
   whenLiveOf,
   type Delivery,
 } from "../src/index.ts";
-
-declare global {
-  namespace Cloudflare {
-    interface Env {
-      DB: D1Database;
-    }
-  }
-}
+import { inObject } from "./site-object.ts";
 
 /** A module with one table, one rule and one job, as small as a module can be. */
 const Orders = calls(
@@ -49,7 +41,9 @@ const definition: SiteDefinition = {
 };
 
 /** Starts the kernel with a queue that the test empties itself. */
-export async function openKitchen() {
+export const openKitchen = () => inObject(open);
+
+async function open(storage: SiteStorage) {
   const queue: JobMessage[] = [];
   const cooked: string[] = [];
   let broken = false;
@@ -61,7 +55,7 @@ export async function openKitchen() {
         queue.push(...messages.map(({ body }) => body));
       },
     }),
-  ).pipe(Layer.provideMerge(Database.layer(env.DB)));
+  ).pipe(Layer.provideMerge(Database.layer(storage)));
   const handlers = Layer.mergeAll(
     Orders.toLayer(
       Effect.gen(function* () {
@@ -99,7 +93,8 @@ export async function openKitchen() {
   const context = await Effect.runPromise(
     Effect.scoped(Layer.build(handlers.pipe(Layer.provideMerge(kernel)))),
   );
-  const run = <A, E>(effect: Effect.Effect<A, E, never>) => Effect.runPromise(effect);
+  const run = <A, E>(effect: Effect.Effect<A, E, never>) =>
+    inObject(() => Effect.runPromise(effect));
   const during = <A, E>(effect: Effect.Effect<A, E, Call | Database | Jobs>) =>
     run(
       effect.pipe(
@@ -164,6 +159,8 @@ export async function openKitchen() {
         ),
       ),
     tick: (...schedules: Parameters<typeof tick>[0]) => during(tick(schedules)),
-    rows: async (statement: string) => (await env.DB.prepare(statement).all()).results,
+    /** Does something with the kernel's services, as part of no call of the site. */
+    run: during,
+    rows: (statement: string) => inObject(({ sql }) => sql.exec(statement).toArray()),
   };
 }

@@ -1,5 +1,4 @@
 import type { OutgoingEmail } from "@repo/definition/wire";
-import { env } from "cloudflare:workers";
 import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
@@ -403,15 +402,12 @@ it("sends an email whose subject is too long, without its end", async () => {
 
 it("follows Pakshi again where the words of staff have a value that is gone", async () => {
   const site = await openSite();
-  await env.DB.batch(
-    [
-      ["en", "subject", "{orderNumber}"],
-      ["en", "heading", "Off it goes"],
-      ["fr", "heading", "C'est parti"],
-    ].map((row) =>
-      env.DB.prepare("INSERT INTO email_texts VALUES ('accounts.parcel', ?, ?, ?)").bind(...row),
-    ),
-  );
+  for (const row of [
+    ["en", "subject", "{orderNumber}"],
+    ["en", "heading", "Off it goes"],
+    ["fr", "heading", "C'est parti"],
+  ])
+    await site.rows("INSERT INTO email_texts VALUES ('accounts.parcel', ?, ?, ?)", ...row);
   await site.tell({ to: "asha@home.example", number: "7" });
   const [sent] = await site.emails();
   expect(sent?.subject).toBe("Order 7 is on its way");

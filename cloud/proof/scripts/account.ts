@@ -80,27 +80,6 @@ export async function putWorker(
 export const deleteWorker = (name: string) =>
   ask(Schema.Unknown, "DELETE", `${inAccount}/workers/scripts/${name}?force=true`);
 
-const Rows = Schema.Array(
-  Schema.Struct({ results: Schema.Array(Schema.Record(Schema.String, Schema.Json)) }),
-);
-/** Reads the database of a project. */
-export async function query(database: string, sql: string) {
-  const all = await ask(
-    Schema.Array(Schema.Struct({ uuid: Schema.String, name: Schema.String })),
-    "GET",
-    `${inAccount}/d1/database?name=${database}`,
-  );
-  // The filter also finds the database of its search.
-  const found = all.find(({ name }) => name === database);
-  const answer = await ask(
-    Rows,
-    "POST",
-    `${inAccount}/d1/database/${found?.uuid}/query`,
-    json(JSON.stringify({ sql })),
-  );
-  return answer[0]?.results ?? [];
-}
-
 const Zones = Schema.Array(Schema.Struct({ id: Schema.String }));
 const Made = Schema.Struct({ id: Schema.String });
 
@@ -219,7 +198,6 @@ export async function findInstallation() {
     sites: `${prefix}-sites`,
     runtimes: `${prefix}-runtimes`,
     siteCandidates: `${prefix}-site-candidates`,
-    runtimeCandidates: `${prefix}-runtime-candidates`,
     previews: `${prefix}-previews`,
     directory: directory.id,
     builds: `${prefix}-builds`,

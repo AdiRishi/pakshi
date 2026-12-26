@@ -63,7 +63,7 @@ afterAll(() => local.stop());
 
 const address = "http://127.0.0.1";
 const send = (request: Request) => env.RUNTIME.fetch(request);
-const runtime = connectToRuntime({ send, address, write: async () => ({}) });
+const runtime = connectToRuntime({ send, address, leave: async () => null });
 const owner = createStaffClient({ send: runtime.askAsStaff });
 
 /** Studio in the browser of a colleague who has no authenticator app. */

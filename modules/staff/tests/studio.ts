@@ -13,7 +13,6 @@ import { activityModule } from "@repo/kernel";
 import type { Answer } from "@repo/module/host";
 import { codeFrom } from "@repo/testing/authenticator";
 import { openModules } from "@repo/testing/modules";
-import { env } from "cloudflare:workers";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
@@ -138,19 +137,20 @@ export async function openStudio({ sendsEmails = true, losesEmails = false } = {
       staffModule,
       shopModule,
     ],
-    layer: staffLayer({
-      db: env.DB,
-      secret: Redacted.make("a secret that the site and Pakshi share"),
-    }).pipe(
-      Layer.provideMerge(emailServiceLayer),
-      Layer.provideMerge(
-        Layer.mergeAll(
-          losesEmails ? cloudflareDelivery({ send: async () => refuse() }) : simulatedDelivery,
-          staffAddressesServiceLayer,
-          noFiles,
+    layer: (storage) =>
+      staffLayer({
+        storage,
+        secret: Redacted.make("a secret that the site and Pakshi share"),
+      }).pipe(
+        Layer.provideMerge(emailServiceLayer),
+        Layer.provideMerge(
+          Layer.mergeAll(
+            losesEmails ? cloudflareDelivery({ send: async () => refuse() }) : simulatedDelivery,
+            staffAddressesServiceLayer,
+            noFiles,
+          ),
         ),
       ),
-    ),
     ...(losesEmails && { onFailedJob: () => undefined }),
   });
   const web = HttpRouter.toWebHandler(

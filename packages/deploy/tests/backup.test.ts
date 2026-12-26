@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { fakeAccount } from "@repo/testing/cloudflare";
+import { fakeAccount, noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { expect, it, onTestFinished } from "vitest";
 
@@ -16,9 +16,7 @@ async function openFolder() {
 }
 
 const findDatabase = (account: ReturnType<typeof fakeAccount>, name: string) => {
-  const found = [...account.databases.values()].find(
-    (database) => database.name === `${name}-data`,
-  );
+  const found = account.databases.get(`${name}-runtime`);
   if (!found) throw new Error(`There is no database of ${name}.`);
   return found;
 };
@@ -40,6 +38,10 @@ async function openBusyShop(people = 2500) {
   fillShop(sql, shop.account.files, people, build.definition);
   return { ...shop, sql };
 }
+
+/** What a site keeps in its bucket, without the keys of its deployers. */
+const filesOf = (account: ReturnType<typeof fakeAccount>) =>
+  [...account.files.keys()].filter((file) => !file.includes("/pakshi/deployers/")).toSorted();
 
 const readCopy = (folder: string) => new DatabaseSync(join(folder, "database.sqlite"));
 const count = (sql: DatabaseSync, from: string) =>
@@ -114,7 +116,7 @@ it.each([false, true])("goes on with a restore that stopped anywhere (%s)", asyn
     await second.restore(folder, restoreFrom.build);
     expect(contentOf(databaseOf(account, "second")), `stopped at ${at}`).toBe(contentOf(shop.sql));
     expect(await second.page()).toMatchObject({ page: "copy", trusted: true });
-    expect(account.files.size).toBe(2);
+    expect(filesOf(account)).toEqual(["second-files/files/a", "second-files/files/b"]);
   }
 });
 
@@ -122,7 +124,7 @@ it.each([false, true])("goes on with a restore that stopped anywhere (%s)", asyn
 async function openRewindableShop(definition: Parameters<typeof buildOf>[1]) {
   const shop = await openBusyShop(5);
   const at = new Date("2027-01-01T09:00Z");
-  findDatabase(shop.account, "shop").past.push({ at: at.getTime(), content: shop.sql.serialize() });
+  noteState(findDatabase(shop.account, "shop"), at.getTime());
   const before = contentOf(shop.sql);
   doBusiness(shop.sql, 1);
   shop.sql
@@ -143,13 +145,20 @@ it("goes back to earlier records, and keeps the releases that came since", async
   expect(count(sql, `pakshi_restores WHERE taken_at = ${at.getTime()}`)).toBe(1);
 });
 
-it("says from when the records are if D1 only knows an earlier moment", async () => {
-  const { rewind, at, before, sql } = await openRewindableShop({});
-  const minutesLater = (minutes: number) => new Date(at.getTime() + minutes * 60_000);
-  const { at: from } = await rewind(minutesLater(7));
-  expect(contentOf(sql)).toBe(before);
-  expect(from.getTime() - at.getTime()).toBeLessThanOrEqual(1000);
-  await expect(rewind(minutesLater(-1))).rejects.toThrow("has no records from");
+it("refuses a time that Cloudflare has no records from", async () => {
+  const { rewind, at } = await openRewindableShop({});
+  await expect(rewind(new Date(at.getTime() - 60_000))).rejects.toThrow("no records from");
+});
+
+it("keeps today's Runtime in charge after a rewind to before it came", async () => {
+  const shop = await openBusyShop(5);
+  const at = new Date("2027-01-01T09:00Z");
+  noteState(findDatabase(shop.account, "shop"), at.getTime());
+  await shop.deploy(buildOf("shop", { handlers }), "second");
+  expect(shop.liveRuntime()).toBe(shop.runtimeVersion("second"));
+  await shop.rewind(at);
+  expect(shop.liveRuntime()).toBe(shop.runtimeVersion("second"));
+  expect(shop.preparedBy()).toBe(shop.runtimeVersion("second"));
 });
 
 it("brings today's records back if the older ones can't fit the site", async () => {
@@ -163,12 +172,12 @@ it("brings today's records back if the older ones can't fit the site", async () 
 it("says how to bring today's records back if it can't do that itself", async () => {
   const shop = await openRewindableShop({ payments: { currencies: { GBP: "strype" } } });
   const { past } = findDatabase(shop.account, "shop");
-  // D1 loses the state from before as soon as the database is taken back.
+  // The way back is lost, as it is when the Runtime stops answering.
   shop.account.meanwhile(() => {
     if (contentOf(shop.sql) === shop.before) past.length = 1;
   });
   await expect(shop.rewind(shop.at)).rejects.toThrow(
-    /strype[\s\S]+npx cf d1 time-travel restore \S+ --bookmark 1 --force/u,
+    /strype[\s\S]+npx pakshi rewind \S+Z --bookmark \d+/u,
   );
 });
 

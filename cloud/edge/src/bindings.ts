@@ -7,12 +7,11 @@ import type { Usage } from "./usage.ts";
 import type { ProjectRun } from "./workflows.ts";
 
 export interface Bindings {
-  /** A script has the name of its project in each of these four. */
+  /** A script has the name of its project in each of these three. */
   readonly SITES: DispatchNamespace;
   readonly RUNTIMES: DispatchNamespace;
   /** What a deployment tests before anybody else gets it. */
   readonly SITE_CANDIDATES: DispatchNamespace;
-  readonly RUNTIME_CANDIDATES: DispatchNamespace;
   /** Builds that somebody looks at and visitors don't get. A script has the name in its address. */
   readonly PREVIEWS: DispatchNamespace;
   /** Read and written with `directory`. */

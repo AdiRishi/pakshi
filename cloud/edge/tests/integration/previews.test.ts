@@ -94,8 +94,10 @@ it("lets the code of the build ask only for what changes nothing", async () => {
   const walks = await openWalks();
   const before = await walks.readAll();
   const refused = { refused: { code: "preview" } };
-  expect(await walks.call("events.emit", { name: "booked", payload: {} })).toMatchObject(refused);
-  expect(await walks.call("a call of a later Pakshi", {})).toMatchObject(refused);
+  expect(await walks.call("preview", "events.emit", { name: "booked", payload: {} })).toMatchObject(
+    refused,
+  );
+  expect(await walks.call("preview", "a call of a later Pakshi", {})).toMatchObject(refused);
   for (const path of ["/job", "/clock", "/deploy/prepare", "/staff/call", "/simulation/settle"])
     expect((await walks.askRuntime(path, { method: "POST", redirect: "manual" })).status).toBe(303);
   expect(await walks.readAll()).toEqual(before);

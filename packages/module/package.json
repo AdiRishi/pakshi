@@ -15,12 +15,13 @@
   },
   "dependencies": {
     "@cloudflare/workers-types": "catalog:",
-    "@effect/sql-d1": "catalog:",
+    "@effect/sql-sqlite-do": "catalog:",
     "@repo/definition": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
     "@repo/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
     "typescript": "catalog:"
   }
 }

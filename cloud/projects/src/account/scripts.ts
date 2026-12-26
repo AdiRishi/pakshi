@@ -3,6 +3,7 @@ import {
   type ApiCall,
   call,
   Cloudflare,
+  codeUpdate,
   type NewBinding,
   orNull,
 } from "@repo/deploy/shared";
@@ -41,12 +42,18 @@ export interface NewScript {
     readonly rules: { readonly [file: string]: string };
   };
   readonly tags: readonly string[];
+  /** The classes of Durable Objects with SQLite that the code exports. */
+  readonly objects?: readonly string[];
 }
 
 const Found = Schema.Struct({
   id: Schema.String,
   tags: Schema.NullishOr(Schema.Array(Schema.String)),
+  migration_tag: Schema.optionalKey(Schema.NullOr(Schema.String)),
 });
+
+/** Cloudflare makes a class once, and names the script's state after that. */
+const withObjects = "objects";
 
 /** Cloudflare refuses a change of a script while it still works on another one, such as a secret. */
 const change = <A>(request: ApiCall<A>) =>
@@ -58,8 +65,7 @@ const change = <A>(request: ApiCall<A>) =>
     }),
   );
 
-/** The tags of a script, or `null` if there is none. */
-export const findTags = Effect.fn("findTags")(function* (script: Script) {
+const find = Effect.fnUntraced(function* (script: Script) {
   const { id } = yield* Account;
   const found = yield* call({
     doing: `look for ${script.name}`,
@@ -68,19 +74,40 @@ export const findTags = Effect.fn("findTags")(function* (script: Script) {
     path: `/accounts/${id}${pathOf(script)}`,
     answer: Schema.Struct({ script: Schema.NullOr(Found) }),
   });
-  return found.script && (found.script.tags ?? []);
+  return found.script;
+});
+
+/** Whether a script has its objects. One from before the databases moved into them has none. */
+export const hasObjects = Effect.fn("hasObjects")(function* (script: Script) {
+  return (yield* find(script))?.migration_tag === withObjects;
+});
+
+/** The tags of a script, or `null` if there is none. */
+export const findTags = Effect.fn("findTags")(function* (script: Script) {
+  const found = yield* find(script);
+  return found && (found.tags ?? []);
 });
 
 /**
  * Uploads a script in place of the one with its name. For some seconds a few of Cloudflare's servers
- * still answer with the old one, and no request fails. Secrets that somebody set before stay.
+ * still answer with the old one, and no request fails. Secrets that somebody set before stay, and so
+ * does the data of its objects.
  */
 export const uploadScript = Effect.fn("uploadScript")(function* (
   script: Script,
-  { main, modules, compatibility, bindings, assets, tags }: NewScript,
+  { main, modules, compatibility, bindings, assets, tags, objects = [] }: NewScript,
 ) {
   const { id } = yield* Account;
+  // Cloudflare refuses a class that the script has already, so only the first upload names it.
+  const before = objects.length ? (yield* find(script))?.migration_tag : withObjects;
   const metadata = {
+    ...(before !== withObjects && {
+      migrations: {
+        new_tag: withObjects,
+        new_sqlite_classes: objects,
+        ...(before && { old_tag: before }),
+      },
+    }),
     main_module: main,
     compatibility_date: compatibility.date,
     compatibility_flags: compatibility.flags,
@@ -89,6 +116,9 @@ export const uploadScript = Effect.fn("uploadScript")(function* (
       binding.type === "secret_text" ? { ...binding, text: Redacted.value(binding.text) } : binding,
     ),
     observability: { enabled: true },
+    // Cloudflare's guides only have it for a deployment, and a namespace has none. An upload took it on
+    // 26 Dec 2026: without it, an object that never rested kept its old code for up to five minutes.
+    ...(objects.length > 0 && { code_update_strategy: codeUpdate }),
     tags,
     ...(assets && {
       assets: {
@@ -139,6 +169,29 @@ export const listSecretNames = Effect.fn("listSecretNames")(function* (script: S
     }),
   );
   return found?.map(({ name }) => name) ?? [];
+});
+
+/** Where Cloudflare keeps the objects of a class that a script has, or `null`. */
+export const findObjectNamespace = Effect.fn("findObjectNamespace")(function* (
+  script: Script,
+  className: string,
+) {
+  const { id } = yield* Account;
+  const bindings = yield* orNull(
+    call({
+      doing: `look at what ${script.name} is bound to`,
+      permission,
+      method: "GET",
+      path: `/accounts/${id}${pathOf(script)}/bindings`,
+      answer: Schema.Array(
+        Schema.Struct({
+          class_name: Schema.optionalKey(Schema.String),
+          namespace_id: Schema.optionalKey(Schema.String),
+        }),
+      ),
+    }),
+  );
+  return bindings?.find((binding) => binding.class_name === className)?.namespace_id ?? null;
 });
 
 /** The script has it at once, and an upload keeps it. */

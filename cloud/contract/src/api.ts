@@ -1,4 +1,5 @@
 import { LeftBehindSchema } from "@repo/definition/deployment-api";
+import { placeNames } from "@repo/definition/hosting";
 import { strictly } from "@repo/definition/schema";
 import { BuildId, BuildManifest } from "@repo/deploy/shared";
 import * as HttpApi from "effect/http-api/HttpApi";
@@ -36,6 +37,8 @@ export const ProjectStatus = Schema.Struct({
   address: Schema.String,
   /** Where staff open Studio. */
   studio: Schema.String,
+  /** Where most of its visitors are. The database is made near them once. */
+  visitors: Schema.NullOr(Schema.Literals(placeNames)),
   /** Pakshi Cloud took it offline. */
   suspended: Schema.Boolean,
   /** An admin deleted it. The site is offline, and at this time its data goes. */
@@ -56,7 +59,7 @@ export const ProjectStatus = Schema.Struct({
   refused: Schema.NullOr(Schema.Struct({ build: Schema.String, reason: Schema.String })),
   /** The project waits for the data of a backup. */
   restoring: Schema.Boolean,
-  /** The last time that somebody took the records back, or tried to. `null` if D1 can't undo it any more. */
+  /** The last time that somebody took the records back, or tried to. `null` if Cloudflare can't undo it any more. */
   rewind: Schema.NullOr(
     Schema.Struct({
       id: Schema.String,

@@ -1,4 +1,5 @@
 import type { OpenProject } from "../project.ts";
+import { sendVisitors } from "../visitors.ts";
 import { online, type Tools } from "./scenario.ts";
 
 /** Runs `converge` again and again. Each run dies before its next step, once it has done one. */
@@ -30,6 +31,10 @@ export async function stopEverywhere({ editions, runtimes, open, say }: Tools) {
     Promise.all([twice.measure(), twice.measure()]),
   ]);
   say("A run that died after each step", afterStops, await (await stopped.open()).text());
+  stopped.want(online(one, runtimes.second));
+  const visitors = sendVisitors(stopped, "visitor");
+  say("A new Runtime, with a run that died after each step", await stopAfterEachStep(stopped));
+  say("What the visitors got meanwhile", await visitors());
   say(
     "Two runs at once, of which one waits",
     both.map(({ outcome, seconds }) => ({ outcome, seconds })),

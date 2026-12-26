@@ -5,10 +5,10 @@ interface Named {
   readonly headers?: { readonly [name: string]: string };
 }
 
-/** Sends what a command sends, with a key that this test wrote into the database. */
+/** Sends what a command sends, with a key whose file this test put into the bucket. */
 export async function openDeployer(origin = "https://runtime") {
-  const { key, statements } = await newDeployerKey();
-  await env.DB.batch(statements.map((statement) => env.DB.prepare(statement)));
+  const { key, file } = await newDeployerKey(Date.now());
+  await env.FILES.put(file, "");
   return withKey(key, origin);
 }
 

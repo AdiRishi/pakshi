@@ -1,6 +1,6 @@
 /** What the Runtime does in one batch. A longer one would keep visitors waiting for the database. */
 const mostTogether = 50;
-/** Long texts make a group smaller, because D1 takes a batch as one message. */
+/** Long texts take longer to save, so a group of them is smaller. */
 const mostCharacters = 1_000_000;
 
 /** Divides what is on its way to the Runtime, so that each request has as much as it can take. */

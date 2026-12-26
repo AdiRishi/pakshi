@@ -13,24 +13,25 @@ import {
   type SiteMark,
 } from "./labels.ts";
 
-/** The four scripts of a project. Each has the project's name, in a namespace of its own. */
+/**
+ * The three scripts of a project. Each has the project's name, in a namespace of its own. The
+ * Runtime's script also has the site's object, and with it the project's database.
+ */
 export const scriptsOf = ({ name }: Pick<Project, "name">) =>
-  Effect.map(Platform, ({ sites, siteCandidates, runtimes, runtimeCandidates }) => ({
+  Effect.map(Platform, ({ sites, siteCandidates, runtimes }) => ({
     site: { namespace: sites, name },
     siteCandidate: { namespace: siteCandidates, name },
     runtime: { namespace: runtimes, name },
-    runtimeCandidate: { namespace: runtimeCandidates, name },
   }));
 
-/** The tags of all four scripts, or `null` for one that isn't there. */
+/** The tags of all three scripts, or `null` for one that isn't there. */
 const findAllTags = Effect.fnUntraced(function* (project: Pick<Project, "name">) {
-  const { site, siteCandidate, runtime, runtimeCandidate } = yield* scriptsOf(project);
+  const { site, siteCandidate, runtime } = yield* scriptsOf(project);
   return yield* Effect.all(
     {
       site: findTags(site),
       siteCandidate: findTags(siteCandidate),
       runtime: findTags(runtime),
-      runtimeCandidate: findTags(runtimeCandidate),
     },
     { concurrency: "unbounded" },
   );
@@ -58,6 +59,7 @@ export const lookAt = Effect.fn("lookAt")(function* (project: Project) {
     mark: tags.site && readSiteMark(tags.site),
     /** `null` for a site that isn't online. */
     site: tags.site && readSiteLabel(tags.site),
+    /** `null` also for a script that only keeps secrets until the first deployment. */
     runtime: tags.runtime && readRuntimeLabel(tags.runtime),
   };
 });

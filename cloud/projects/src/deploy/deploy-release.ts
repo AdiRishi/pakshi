@@ -1,19 +1,20 @@
 import { CloudflareError, createBucket, createVectors, findBucket } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
-import { type NewScript, type Script, uploadScript } from "../account/scripts.ts";
+import { hasObjects, type NewScript, type Script, uploadScript } from "../account/scripts.ts";
+import { findRuntime } from "../builds/runtimes.ts";
 import { readBuild } from "../builds/store.ts";
 import { Refused } from "../outcome.ts";
 import { namesOf } from "../platform.ts";
 import type { SiteLabel } from "./labels.ts";
 import { type Found, scriptsOf } from "./look.ts";
 import type { Deployment } from "./open-deployment.ts";
-import { readyToUpload } from "./runtime-script.ts";
+import { isUpload, keptBy, readyToUpload, uploadOf } from "./runtime-script.ts";
 import { siteScript, uploadFiles } from "./site-script.ts";
 import { NoteRelease } from "./step.ts";
 import { testCandidate } from "./test-candidate.ts";
 
-/** Makes what a new Runtime is bound to, apart from its databases. */
+/** Makes what a new Runtime is bound to. Its database comes with the script itself. */
 const claimStorage = Effect.fnUntraced(function* ({ project, hasSearch, step }: Deployment) {
   const { bucket, searchIndex, mark } = yield* namesOf(project);
   if ((yield* findBucket(bucket)) === null)
@@ -21,40 +22,85 @@ const claimStorage = Effect.fnUntraced(function* ({ project, hasSearch, step }: 
   if (hasSearch) yield* step("Preparing the search index", createVectors(searchIndex, mark));
 });
 
+/** How long a Runtime may take to say which of its versions visitors get. */
+const patienceWithLive = "20 seconds";
+
 /**
- * Uploads the wanted Runtime beside the live one, where only a deployment reaches it. Returns what
- * uploads the same one again.
+ * Uploads the script of the project's Runtime with the wanted version beside the one that visitors
+ * get. The site's object goes on with that one, because the row that names it stays. If the live
+ * Runtime doesn't say which one it is, every version that the script has stays, and the row still
+ * decides: nobody gets a version that hasn't prepared the database. The wanted version answers
+ * what a deployment asks next, so a broken Runtime can still be replaced.
  */
-export const uploadCandidate = Effect.fn("uploadCandidate")(function* (
+export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   deployment: Deployment,
   found: Found,
 ) {
-  const { project, runtime, runtimeSettings, step } = deployment;
+  const { project, runtime, runtimeSettings, open, step } = deployment;
+  const script = (yield* scriptsOf(project)).runtime;
+  if (found.runtime && !(yield* hasObjects(script)))
+    return yield* new Refused({
+      reason: `${project.name} still has a database from an earlier version of Pakshi Cloud. Its records don't come along by themselves, so nothing was changed. To start fresh, delete the project and make another one.`,
+    });
   yield* claimStorage(deployment);
-  const { runtimeCandidate } = yield* scriptsOf(project);
-  const upload = yield* readyToUpload(runtime, runtimeSettings, found.runtime);
-  yield* step("Uploading Pakshi's Runtime", upload(runtimeCandidate));
-  return upload;
+  const inCharge = found.runtime
+    ? yield* open().status.pipe(
+        Effect.map(({ runtimes }) => runtimes.live),
+        Effect.timeout(patienceWithLive),
+        Effect.orElseSucceed(() => null),
+      )
+    : null;
+  const there = found.runtime ? [...keptBy(found.runtime), found.runtime.runtime] : [];
+  const names = (inCharge === null ? there : [inCharge]).filter(
+    (version) => version !== runtime.version,
+  );
+  const kept = (yield* Effect.forEach(names, findRuntime)).flatMap((stored) => stored ?? []);
+  const upload = yield* readyToUpload(runtime, runtimeSettings, kept, found.runtime);
+  yield* step("Uploading Pakshi's Runtime", upload(script));
+  // Some of Cloudflare's servers go on with the script from before for a few seconds.
+  yield* open(runtime.version)
+    .runs({ id: uploadOf(runtimeSettings.label) })
+    .pipe(
+      // The Worker in front of the object and the shell in it are new for everybody at once, and
+      // nothing tested them. If the object doesn't answer with them, the script from before comes back.
+      Effect.tapError(() => Effect.ignore(uploadBefore(deployment, found, script))),
+    );
+});
+
+/** Uploads the Runtime's script again as its label says that it was. */
+const uploadBefore = Effect.fnUntraced(function* (
+  { runtimeSettings }: Deployment,
+  { runtime: before }: Found,
+  script: Script,
+) {
+  if (!before) return;
+  const [newest, ...others] = (yield* Effect.forEach(
+    [before.runtime, ...keptBy(before)],
+    findRuntime,
+  )).flatMap((stored) => stored ?? []);
+  if (newest?.version !== before.runtime) return;
+  const settings = { bindings: runtimeSettings.bindings, label: before };
+  yield* (yield* readyToUpload(newest, settings, others, null))(script);
 });
 
 /**
- * Makes the database fit the build and returns the number of the new release. A new Runtime does
- * that before it takes over, so that its tables are there. The one before it goes on with them.
+ * Makes the database fit the build and returns the number of the new release. The wanted version of
+ * the Runtime does that on the project's own data, while visitors get the version before. Then one
+ * row in the site's object makes it the version for everybody. It can stop anywhere: the script is
+ * found again by its label, and the row says which version is in charge.
  */
 const prepareRelease = Effect.fn("prepareRelease")(function* (
   deployment: Deployment,
   found: Found,
 ) {
-  const { project, manifest, runtimeSettings, open, step } = deployment;
-  const live = open(runtimeSettings.label, { live: true });
-  if (found.runtime?.settings === runtimeSettings.label.settings)
-    return yield* step("Preparing the database", live.prepare(manifest.definition));
-  const upload = yield* uploadCandidate(deployment, found);
-  const candidate = open(runtimeSettings.label, { live: false });
-  const release = yield* step("Preparing the database", candidate.prepare(manifest.definition));
-  yield* step("Starting Pakshi's Runtime", upload((yield* scriptsOf(project)).runtime));
+  const { manifest, runtime, runtimeSettings, open, step } = deployment;
+  if (!isUpload(found.runtime, runtimeSettings.label)) yield* uploadRuntime(deployment, found);
+  const next = open(runtime.version);
+  const release = yield* step("Preparing the database", next.prepare(manifest.definition));
+  if ((yield* next.status).runtimes.live !== runtime.version)
+    yield* step("Starting Pakshi's Runtime", next.switchRuntime(runtime.version));
   // The site is tested with it next, so it has to be there.
-  yield* live.status;
+  yield* open().status;
   return release;
 });
 
@@ -87,7 +133,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
   deployment: Deployment,
   found: Found,
 ) {
-  const { project, want, manifest, runtimeSettings, siteSettings, open, step } = deployment;
+  const { project, want, manifest, siteSettings, open, step } = deployment;
   const scripts = yield* scriptsOf(project);
   const before = yield* findBuildBefore(deployment, found);
   const [release, candidateFiles] = yield* Effect.all(
@@ -121,7 +167,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
     Effect.all(
       [
         uploadFiles(project, scripts.site, manifest, before),
-        testCandidate(open(runtimeSettings.label, { live: true }), scripts.siteCandidate, label),
+        testCandidate(open(), scripts.siteCandidate, label),
       ],
       { concurrency: "unbounded" },
     ),

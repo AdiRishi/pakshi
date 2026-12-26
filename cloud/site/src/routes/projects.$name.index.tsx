@@ -2,7 +2,7 @@ import { createFileRoute, getRouteApi, Link, useRouter } from "@tanstack/react-r
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect } from "react";
 
-import { Action, Command, Problem, Quiet, State, useChange } from "../components";
+import { Action, Command, Notices, Problem, Quiet, State, useChange } from "../components";
 import { publishPreview, stopPreview } from "../pages";
 import { undoDeletion } from "../projects/settings-pages";
 
@@ -86,7 +86,13 @@ function Status() {
         {working && (
           <section className="bg-beak-wash mt-8 rounded-lg px-5 py-4">
             <h2 className="text-base">
-              <State tone="working">{live ? "A change is on its way" : "Going online"}</State>
+              <State tone="working">
+                {live
+                  ? "A change is on its way"
+                  : restoring
+                    ? "Getting ready for the data of a backup"
+                    : "Going online"}
+              </State>
             </h2>
             <p className="mt-1">{working}</p>
           </section>
@@ -97,17 +103,7 @@ function Status() {
             <p className="mt-2 break-words whitespace-pre-wrap">{refused.reason}</p>
           </section>
         )}
-        {notices.map(({ title, text, command }) => (
-          <section key={title} className="mt-8 max-w-xl">
-            <h2>{title}</h2>
-            <p className="mt-2 break-words">{text}</p>
-            {command !== null && (
-              <div className="mt-3">
-                <Command>{command}</Command>
-              </div>
-            )}
-          </section>
-        ))}
+        <Notices notices={notices} />
       </div>
 
       {offer && (
