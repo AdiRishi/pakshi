@@ -6,14 +6,19 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 
 import { calling, Host } from "./calling.ts";
-import { modules, whenLive } from "./modules.ts";
+import { faultOfAdded, modules, whenLive } from "./modules.ts";
 
 const jobs = dispatcherOf(
   modules.flatMap(({ jobs }) => jobs ?? []),
   modules.flatMap(({ work }) => work ?? []),
 );
-const run = (name: string, payload: Json) =>
-  name === whenLive.job ? whenLive.run(payload) : jobs.run(name, payload);
+const run = (name: string, payload: Json) => {
+  if (name === whenLive.job) return whenLive.run(payload);
+  // A site that takes a module out wants nothing more from it. If the modules can't start, the job waits.
+  if (!jobs.has(name) && faultOfAdded === null)
+    return log.warning("A job was left by a module that the site doesn't add any more");
+  return jobs.run(name, payload);
+};
 
 /** Saves a job for each schedule that is due. Before the first release is live there is none. */
 export const startSchedules = calling(
@@ -109,6 +114,11 @@ interface Surroundings {
   readonly run: <A>(work: Effect.Effect<A, never, BackgroundServices>) => Promise<A>;
   /** Whether there is anything to do now. A site that is closed waits. */
   readonly isOpen: () => boolean;
+  /**
+   * Whether this is the version of the Runtime that everybody gets. During a deployment, another one
+   * answers the new release for a moment, and it can lack a module that a job needs.
+   */
+  readonly isLive: () => boolean;
   /** For a site on Pakshi Cloud, whose code can be anything. `Infinity` for no limit. */
   readonly mostAMinute: number;
 }
@@ -154,6 +164,7 @@ export function openWork(site: Surroundings) {
 
   /** Starts the jobs that are due and fit in, and says when to come again. */
   async function start(woken: number) {
+    if (!site.isLive()) return Date.now();
     const taken = await site.run(takeJobs(roomsNow()).pipe(Effect.orDie));
     for (const job of taken) {
       if (job.secret === null) begun[job.name === ofSite ? "site" : "pakshi"] += 1;
@@ -175,6 +186,8 @@ export function openWork(site: Surroundings) {
 
   async function wake() {
     if (!site.isOpen()) return Infinity;
+    // The alarm wakes the live one.
+    if (!site.isLive()) return Date.now();
     await site.run(startSchedules.pipe(Effect.orDie));
     return start(Date.now());
   }

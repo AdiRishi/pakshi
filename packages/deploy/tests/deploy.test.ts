@@ -300,7 +300,7 @@ it.each(["throw", "broken page"])(
     expect(await shop.page()).toEqual(online("one", 1));
     await shop.deploy(buildOf("three"));
     // Release 2 was never live, so the release before the third is the first.
-    expect(await shop.rollBack()).toEqual({ release: 1, from: 3 });
+    expect(await shop.rollBack()).toMatchObject({ release: 1, from: 3 });
   },
 );
 
@@ -313,7 +313,7 @@ it("goes back to an earlier release with the secrets of today", async () => {
   await shop.setSecret("CRM_KEY", "second", ["CRM_KEY"]);
   expect(await shop.page()).toMatchObject({ page: "two", secrets: { CRM_KEY: "second" } });
 
-  expect(await shop.rollBack()).toEqual({ release: 1, from: 2 });
+  expect(await shop.rollBack()).toMatchObject({ release: 1, from: 2 });
   expect(await shop.page()).toMatchObject({
     page: "one",
     release: 1,
@@ -330,7 +330,7 @@ it("runs the modules that a site added, and goes on with them after a rollback",
   expect(shop.addedModules()).toBe("the module follow");
   await shop.deploy({ ...buildOf("two"), added: "the modules follow and count" });
   expect(shop.addedModules()).toBe("the modules follow and count");
-  await shop.rollBack();
+  expect(await shop.rollBack()).toMatchObject({ keepsModules: true });
   expect(await shop.page()).toMatchObject({ page: "one" });
   // Newer tables may be there already, and the older site works with them.
   expect(shop.addedModules()).toBe("the modules follow and count");

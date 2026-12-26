@@ -1,10 +1,4 @@
-import {
-  CloudflareError,
-  createBucket,
-  createVectors,
-  findBucket,
-  hasOtherModules,
-} from "@repo/deploy/shared";
+import { CloudflareError, createBucket, createVectors, findBucket } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 
 import { hasObjects, type NewScript, type Script, uploadScript } from "../account/scripts.ts";
@@ -92,9 +86,9 @@ const uploadBefore = Effect.fnUntraced(function* (
 
 /**
  * Makes the database fit the build and returns the number of the new release. The wanted version of
- * the Runtime does that on the project's own data, while visitors get the version before. Then one
- * row in the site's object makes it the version for everybody. It can stop anywhere: the script is
- * found again by its label, and the row says which version is in charge.
+ * the Runtime does that on the project's own data, while visitors get the version before. The site's
+ * object gives it to the new release until that is live, and then to everybody. It can stop anywhere:
+ * the script is found again by its label, and the object knows which version is in charge.
  */
 const prepareRelease = Effect.fn("prepareRelease")(function* (
   deployment: Deployment,
@@ -103,18 +97,7 @@ const prepareRelease = Effect.fn("prepareRelease")(function* (
   const { manifest, runtime, runtimeSettings, open, step } = deployment;
   if (!isUpload(found.runtime, runtimeSettings.label)) yield* uploadRuntime(deployment, found);
   const next = open(runtime.version);
-  const release = yield* step("Preparing the database", next.prepare(manifest.definition));
-  const { runtimes } = yield* next.status;
-  if (runtimes.live !== runtime.version)
-    yield* step("Starting Pakshi's Runtime", next.switchRuntime(runtime.version));
-  // The site is tested with it next, so it has to be there.
-  yield* open().status;
-  const before = runtimes.live;
-  const goBack =
-    runtimes.all.includes(before) && hasOtherModules(before, runtime.version)
-      ? Effect.ignore(next.switchRuntime(before))
-      : Effect.void;
-  return { release, goBack };
+  return yield* step("Preparing the database", next.prepare(manifest.definition));
 });
 
 /** The build that visitors get now, if this one replaces another. */
@@ -149,7 +132,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
   const { project, want, manifest, siteSettings, open, step } = deployment;
   const scripts = yield* scriptsOf(project);
   const before = yield* findBuildBefore(deployment, found);
-  const [{ release, goBack }, candidateFiles] = yield* Effect.all(
+  const [release, candidateFiles] = yield* Effect.all(
     [
       prepareRelease(deployment, found),
       step(
@@ -174,7 +157,7 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
       ...script,
       assets: { proof: candidateFiles, workerFirst: false, rules },
     }),
-  ).pipe(Effect.tapError(() => goBack));
+  );
   const [files] = yield* step(
     "Testing the new release before visitors get it",
     Effect.all(
@@ -184,9 +167,6 @@ export const deployRelease = Effect.fn("deployRelease")(function* (
       ],
       { concurrency: "unbounded" },
     ),
-  ).pipe(
-    // Visitors still get the site from before, with the modules that it was built with.
-    Effect.tapErrorTag("Refused", () => goBack),
   );
   yield* (yield* NoteRelease)(release);
   yield* step(
