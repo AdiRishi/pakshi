@@ -166,9 +166,10 @@ it("plans an article with a picture for tomorrow at six, on a phone", async () =
   await plan.getByRole("button", { name: /^Publish/u }).click();
   await expect(page.getByText(/This goes online in English: tomorrow, 06:00/u)).toBeVisible();
 
-  // French has the longer words, and nothing may be outside the screen.
+  // French has the longer words, and nothing may be outside the screen, with wide letters neither.
   await page.evaluate(() => localStorage.setItem("pakshi.studio.language", "fr"));
   await page.reload();
+  await page.addStyleTag({ content: "* { letter-spacing: 0.09em !important }" });
   await expect(page.getByRole("button", { name: "Publier", exact: true })).toBeInViewport({
     ratio: 1,
   });

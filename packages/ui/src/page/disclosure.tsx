@@ -32,8 +32,10 @@ export const Disclosure = ({
           aria-hidden
           className="size-4 shrink-0 group-aria-expanded:rotate-90 rtl:not-group-aria-expanded:-scale-x-100"
         />
-        <span className="shrink-0 font-semibold">{title}</span>
-        {!isOpen && <span className="text-muted-foreground min-w-0 truncate">{summary}</span>}
+        <span className="min-w-0 font-semibold text-pretty">{title}</span>
+        {!isOpen && (
+          <span className="text-muted-foreground min-w-0 flex-1 truncate">{summary}</span>
+        )}
       </CollapsibleTrigger>
       {end}
     </div>
