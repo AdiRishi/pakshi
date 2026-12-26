@@ -1,4 +1,5 @@
 import type { SiteDefinition } from "../site/site.ts";
+import { languageInAddress } from "./address.ts";
 import type { Reader, Said } from "./said.ts";
 import { mainPart, speaks, write } from "./write.ts";
 
@@ -56,9 +57,9 @@ export function chooseLanguage(acceptLanguage: string, site: Site): Reader {
   );
 }
 
-/** The one of a page. On a site with several languages, a page usually has its own in the address. */
-export function languageOfPage(pathname: string, acceptLanguage: string | null, site: Site) {
-  const parts = pathname.split("/");
-  const inPath = site.languages.find((language) => parts.includes(language));
-  return chooseLanguage(inPath ?? acceptLanguage ?? "", site);
-}
+/** The one of a page: the language in its address, or else that of the visitor. */
+export const languageOfPage = (
+  page: Pick<URL, "pathname" | "search">,
+  acceptLanguage: string | null,
+  site: Site,
+) => chooseLanguage(languageInAddress(page, site.languages) ?? acceptLanguage ?? "", site);
