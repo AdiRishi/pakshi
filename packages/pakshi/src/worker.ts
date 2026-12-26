@@ -1,5 +1,9 @@
 import type { SiteLook } from "@repo/definition";
-import { versionHeaderName, whichVersionHeaderName } from "@repo/definition/hosting";
+import {
+  type SiteCaller,
+  versionHeaderName,
+  whichVersionHeaderName,
+} from "@repo/definition/hosting";
 // For the Worker that the Vite plugin builds. A site never imports it.
 import { type HandleAnswer, type HandleMessage } from "@repo/definition/wire";
 import type { ValueObject } from "@repo/module/site";
@@ -18,14 +22,11 @@ import { asPreview } from "./worker/preview.ts";
 import { questionsFor } from "./worker/questions.ts";
 import { leadToOwnPages } from "./worker/redirects.ts";
 import { runWorkflow } from "./worker/run-workflow.ts";
-import { knowsSecret } from "./worker/secret.ts";
 
 /** What a deployment gives to the site's Worker, beside one text for each of its secrets. */
 export interface SiteBindings {
   /** The Runtime Worker. */
   readonly PAKSHI: { readonly fetch: (request: Request) => Promise<Response> };
-  /** The site and the Runtime both have it, and nobody else. */
-  readonly PAKSHI_SECRET: string;
   /** Runs the site's workflows. Only a site that has some gets it. */
   readonly WORKFLOWS?: WorkflowsBinding;
   /** Which version of this Worker runs. Local development has none. */
@@ -63,7 +64,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
   });
 
   async function handle(request: Request, context: Context): Promise<HandleAnswer> {
-    // SAFETY: It had the secret, so it's the Runtime, which sends only this.
+    // SAFETY: Only the Runtime gets here, and it sends only this.
     const { handler: name, input, run, pressedBy } = (await request.json()) as HandleMessage;
     try {
       return {
@@ -79,7 +80,8 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
   }
 
   return {
-    async fetch(request: Request, env: SiteBindings): Promise<Response> {
+    /** `caller` is what the binding says through which the request came. A visitor has none. */
+    async fetch(request: Request, env: SiteBindings, caller: SiteCaller = {}): Promise<Response> {
       const { pathname, origin } = new URL(request.url);
       const context = {
         ...contextIn(env, origin),
@@ -88,8 +90,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
       };
 
       if (pathname === "/pakshi/handle" || pathname === "/pakshi/definition") {
-        if (!knowsSecret(request, env.PAKSHI_SECRET))
-          return new Response("Not found", { status: 404 });
+        if (caller.from !== "pakshi") return new Response("Not found", { status: 404 });
         return Response.json(
           pathname === "/pakshi/definition" ? definition : await handle(request, context),
         );

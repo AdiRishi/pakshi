@@ -1,7 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import { cloudflareTest, getRunnerName } from "@cloudflare/vitest-plugin";
-import { workerCompatibility } from "@repo/definition/hosting";
+import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import type { Plugin } from "vite";
 import type {} from "vitest/config";
 
@@ -21,7 +21,7 @@ globalThis[Symbol.for("pakshi/testing")] = { handler, texts, createServerEntry, 
 `;
 
 const runtime = "pakshi-runtime";
-const shared = { PAKSHI_SECRET: "test", SITE_ADDRESS: "https://site.test" };
+const shared = { SITE_ADDRESS: "https://site.test" };
 /** The test's Worker leaves the files for its keys in the Runtime's bucket. */
 const storage = { r2Buckets: { FILES: "files" } };
 
@@ -66,7 +66,7 @@ export function testPlugins(): Plugin[] {
             durableObjects: { OBJECT: { className: "SiteObject", useSQLite: true } },
             images: { binding: "IMAGES" },
             bindings: { ...simulatedTexts, ...shared, STUDIO_ADDRESS: "https://studio.test" },
-            serviceBindings: { SITE: testWorker },
+            serviceBindings: { SITE: { name: testWorker, props: fromPakshi } },
             outboundService: nothingLeaves,
           },
         ],

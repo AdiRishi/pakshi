@@ -32,8 +32,6 @@ export default workerTests({
         images: { binding: "IMAGES" },
         queueProducers: { JOBS: "jobs-of-walks" },
         bindings: {
-          PAKSHI_SECRET: "shared",
-          PAKSHI_KEY: "a key for tests that is long enough",
           SITE_ADDRESS: "https://walks.sites.example",
           STUDIO_ADDRESS: "https://walks.studio.example",
         },

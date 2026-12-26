@@ -39,12 +39,15 @@ import.meta.hot.on("vite:beforeFullReload", () => {
   globalThis.pakshiSite = undefined;
 });
 `;
+/** Vite's server passes no `props` on. */
+const localProof = "Pakshi-Local";
+const askedLocally = `request.headers.get("${localProof}") === this.env.PAKSHI_LOCAL ? { from: "pakshi" } : {}`;
 const entryCode = (isBuild: boolean) => `
 import { WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
 ${isBuild ? loadOnce : loadForEachReload}
 export default class extends WorkerEntrypoint {
   async fetch(request) {
-    return (await load()).fetch(request, this.env);
+    return (await load()).fetch(request, this.env, ${isBuild ? "this.ctx.props" : askedLocally});
   }
   // Pakshi Cloud calls it. A Worker in a dispatch namespace can't have a workflow of its own.
   async runWorkflow(event, step) {
@@ -74,8 +77,8 @@ const bundledByVite = import.meta.url.includes("/node_modules/") ? ["pakshi/work
 
 const output = ".cloudflare/output/v1";
 /**
- * A site in development and its Runtime share it, and a deployment gives both another one. Vite reads
- * its configuration again while the Runtime goes on, so it has to stay the same.
+ * A site in development and its Runtime share it. Vite reads its configuration again while the
+ * Runtime goes on, so it has to stay the same.
  */
 const secret = randomBytes(32).toString("hex");
 const text = (value: string) => ({ type: "text" as const, value });
@@ -147,7 +150,7 @@ export function pakshi(): PluginOption {
     async configureServer(server) {
       const development = await develop(server, {
         worker: await runtimeWorker(),
-        secret,
+        proof: { [localProof]: secret },
         name: runtimeName,
         secrets: new Set(secrets.keys()),
       });
@@ -186,7 +189,7 @@ export function pakshi(): PluginOption {
             // A deployment has values of its own, and none of these may get into a build.
             ...(!isBuild && {
               ...Object.fromEntries([...secrets].map(([name, value]) => [name, text(value)])),
-              PAKSHI_SECRET: text(secret),
+              PAKSHI_LOCAL: text(secret),
               WORKFLOWS: {
                 type: "workflow" as const,
                 name: "workflows",

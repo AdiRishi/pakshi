@@ -142,6 +142,7 @@ export const cloud = Effect.gen(function* () {
       SITE_CANDIDATES: siteCandidates,
       PREVIEWS: previews,
       DIRECTORY: directory,
+      BUILDS: builds,
       JOBS: jobs,
       WORKFLOWS: Cloudflare.Workflow("ProjectWorkflow", { workflowName: `${prefix}-workflows` }),
       EMAIL: Cloudflare.Email.SendEmail("EMAIL", { allowedSenderAddresses: [emailAddress] }),

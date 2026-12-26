@@ -285,7 +285,7 @@ it("leaves the last requests of Cloudflare's limit to others, whatever is asked"
   const { cloud, project } = walks;
   const before = walks.account.countRequests();
   const answers = await Promise.all([
-    cloud.setDomain(project, "www.walks.example"),
+    cloud.setDomain(project, { hostname: "www.walks.example", proof: "of-walks" }),
     cloud.setSecret(project, { name: "CRM_KEY", value: "a", reader: "site" }),
     cloud.isNameTaken("songs"),
     cloud.listSecrets(project),

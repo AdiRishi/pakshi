@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as Scope from "effect/Scope";
 
@@ -72,11 +73,12 @@ function answerWhileClosed({ door }: Door, pathname: string) {
 export function open(host: ObjectHost<Bound>) {
   const { storage, env: bound, version, versions } = host;
   const state = { waitUntil: host.waitUntil };
-  const services = servicesOf(bound, storage).pipe(
+  const key = Redacted.make(host.key);
+  const services = servicesOf(bound, storage, key).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         Layer.succeed(Versions, { own: version, ...versions }),
-        Layer.succeed(SiteObject, host),
+        Layer.succeed(SiteObject, { ...host, key }),
       ),
     ),
   );

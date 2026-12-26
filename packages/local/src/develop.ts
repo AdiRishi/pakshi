@@ -29,7 +29,8 @@ let current: Promise<Development> | undefined;
 interface Options {
   /** The Runtime Worker, built into one file. */
   readonly worker: string;
-  readonly secret: string;
+  /** Lets the Runtime, which asks Vite's server like anybody else, say who it is. */
+  readonly proof: Readonly<Record<string, string>>;
   /** What the site's binding calls the Runtime. */
   readonly name: string;
   /** The names of the secrets that have a value here. */
@@ -47,11 +48,10 @@ async function lastPort() {
   }
 }
 
-async function start({ worker, secret, name }: Options, address: string): Promise<Development> {
+async function start({ worker, proof, name }: Options, address: string): Promise<Development> {
   const runtime = await startLocalRuntime({
     worker,
     studioFiles: studioFiles(),
-    secret,
     address,
     port: await lastPort(),
     storage: ".pakshi/data",
@@ -59,7 +59,7 @@ async function start({ worker, secret, name }: Options, address: string): Promis
     async site(request) {
       return fetch(request.url, {
         method: request.method,
-        headers: request.headers,
+        headers: [...request.headers, ...Object.entries(proof)],
         body: await request.arrayBuffer(),
       });
     },
@@ -114,7 +114,7 @@ export async function develop(server: ViteDevServer, options: Options) {
   let toldAboutSearch = false;
   async function readDefinition() {
     const response = await fetch(new URL("/pakshi/definition", development.address), {
-      headers: { Authorization: `Bearer ${options.secret}` },
+      headers: options.proof,
     });
     const text = await response.text();
     // Vite shows the error itself while the site can't start.

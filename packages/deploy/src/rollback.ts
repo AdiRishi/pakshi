@@ -44,14 +44,14 @@ export const rollBack = Effect.fn("rollBack")(function* (name: string, wanted: n
   const { release, format, label } = target;
   const refused = refuseFormat(format, (yield* client.status).accepts);
   if (refused !== null) return yield* new DefinitionRefused({ reason: refused });
-  const sameSecrets = label.secrets === site.label.secrets && label.pair === site.label.pair;
+  const sameSecrets = label.secrets === site.label.secrets;
   if (!sameSecrets) yield* report(`Giving release ${release} the secrets of today`);
   const version = sameSecrets
     ? target.version
     : yield* copyVersion(name, target.version, {
         secretsOf: site.live,
         change: new Map(),
-        tag: writeLabel({ ...label, secrets: site.label.secrets, pair: site.label.pair }),
+        tag: writeLabel({ ...label, secrets: site.label.secrets }),
       });
   yield* switchTo(site, { version, release }, client);
   return { release, from: live };

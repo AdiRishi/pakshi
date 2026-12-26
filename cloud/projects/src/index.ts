@@ -27,9 +27,15 @@ import { isNameTaken, type Seen } from "./deploy/look.ts";
 import { planDeployment } from "./deploy/plan.ts";
 import { endPreview, findLive, type PreviewRecord, putPreview } from "./deploy/preview.ts";
 import { NoteRelease, type Wanted } from "./deploy/step.ts";
-import { domainRecords, removeDomain, setDomain } from "./domains.ts";
+import { type ClaimedDomain, domainRecords, removeDomain, setDomain } from "./domains.ts";
 import { lastTime, noteTime } from "./last-time.ts";
-import { type DoorPurpose, linkForAccount, linkForOwner, openDoor } from "./live-runtime.ts";
+import {
+  type DoorPurpose,
+  linkForAccount,
+  linkForOwner,
+  openDoor,
+  renewKey,
+} from "./live-runtime.ts";
 import { outcomeOf } from "./outcome.ts";
 import { type Installation, Platform, type Project } from "./platform.ts";
 import { reconcile, type Reconciled } from "./reconcile.ts";
@@ -53,7 +59,6 @@ export interface CloudSettings {
   /** Lets this program change Workers, R2, KV and Artifacts there. */
   readonly token: string;
   /** Every project's own secrets follow from it. Never change it. */
-  readonly masterSecret: string;
   /** For R2's S3 API. They read and write the bucket with the builds, and sign the uploads. */
   readonly bucketKeys: { readonly id: string; readonly secret: string };
   /** Instead of the global one. */
@@ -71,12 +76,12 @@ const requestsForOthers = 100;
  * between the calls, so keep what this returns.
  */
 export function openCloud(settings: CloudSettings) {
-  const { installation, account, token, masterSecret, bucketKeys } = settings;
+  const { installation, account, token, bucketKeys } = settings;
   const layer = Cloudflare.layer.pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         Layer.succeed(RequestsForOthers, requestsForOthers),
-        Layer.succeed(Platform, { ...installation, masterSecret: Redacted.make(masterSecret) }),
+        Layer.succeed(Platform, installation),
         Layer.succeed(Account, { id: account }),
         Layer.succeed(Credentials, { token: Effect.succeed(Redacted.make(token)) }),
         Layer.succeed(BucketKeys, {
@@ -149,14 +154,16 @@ export function openCloud(settings: CloudSettings) {
       answer(describeSecrets(project, build)),
     deleteSecret: (project: Project, name: string) => answer(deleteSecret(project, name)),
     /** See `domains.ts`. This one changes nothing and asks nobody. */
-    domainRecords: (project: Project, hostname: string) =>
-      answer(Effect.map(domainRecords(project, hostname), (records) => ({ records }))),
-    setDomain: (project: Project, hostname: string) => answer(setDomain(project, hostname)),
+    domainRecords: (project: Project, domain: ClaimedDomain) =>
+      answer(Effect.map(domainRecords(project, domain), (records) => ({ records }))),
+    setDomain: (project: Project, domain: ClaimedDomain) => answer(setDomain(project, domain)),
     removeDomain: (project: Project, hostname: string) => answer(removeDomain(project, hostname)),
     /** See `live-runtime.ts`. */
     openDoor: (project: Project, purpose: DoorPurpose) => answer(openDoor(project, purpose)),
     linkForOwner: (project: Project, email: string) => answer(linkForOwner(project, email)),
     linkForAccount: (project: Project, email: string) => answer(linkForAccount(project, email)),
+    /** Gives the project's site another key, which signs everybody out there. */
+    renewKey: (project: Project) => answer(renewKey(project)),
     /** See `backup.ts`. */
     planBackup: (project: Project) => answer(planBackup(project)),
     exportDatabase: (project: Project, bookmark: string) =>

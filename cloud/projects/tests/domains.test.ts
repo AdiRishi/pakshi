@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import { buildOf, foundBy, openWalks } from "./project.ts";
 
 const hostname = "www.walks.example";
+const domain = { hostname, proof: "of-walks" };
 const key = `domain:${hostname}`;
 
 it("connects a customer's domain once its owner has proven that it is theirs", async () => {
@@ -10,7 +11,7 @@ it("connects a customer's domain once its owner has proven that it is theirs", a
   const { cloud, project, account } = walks;
   await walks.deploy(buildOf("one"));
 
-  const asked = foundBy(await cloud.setDomain(project, hostname));
+  const asked = foundBy(await cloud.setDomain(project, domain));
   expect(asked).toMatchObject({ state: "unproven" });
   const { proof, address } = asked.records;
   expect(proof).toMatchObject({ type: "TXT", name: "_pakshi.www.walks.example" });
@@ -18,11 +19,11 @@ it("connects a customer's domain once its owner has proven that it is theirs", a
   expect([account.hostnames.size, account.directory.has(key)]).toEqual([0, false]);
 
   account.texts.set(proof.name, proof.value);
-  expect(await cloud.setDomain(project, hostname)).toMatchObject({ state: "waiting" });
+  expect(await cloud.setDomain(project, domain)).toMatchObject({ state: "waiting" });
   expect(account.directory.get(key)?.value).toBe("walks");
   // Their DNS leads here by now, and Cloudflare has made the certificate.
   for (const found of account.hostnames.values()) found.status = "active";
-  expect(await cloud.setDomain(project, hostname)).toMatchObject({ state: "ready" });
+  expect(await cloud.setDomain(project, domain)).toMatchObject({ state: "ready" });
   expect(account.hostnames.size).toBe(1);
 
   expect(await cloud.removeDomain(project, hostname)).toEqual({ status: "done", found: true });
@@ -52,10 +53,12 @@ it("never lets a project have another one's domain", async () => {
 it("takes the record of one project as a proof for no other", async () => {
   const walks = await openWalks();
   const songs = await openWalks(walks.account, "songs-id", "songs");
-  const { records } = foundBy(await walks.cloud.domainRecords(walks.project, hostname));
+  const { records } = foundBy(await walks.cloud.domainRecords(walks.project, domain));
   walks.account.texts.set(records.proof.name, records.proof.value);
   await songs.deploy(buildOf("songs"));
-  expect(await songs.cloud.setDomain(songs.project, hostname)).toMatchObject({ state: "unproven" });
+  expect(await songs.cloud.setDomain(songs.project, { hostname, proof: "of-songs" })).toMatchObject(
+    { state: "unproven" },
+  );
 });
 
 it("never gives a domain to another project with the same name", async () => {
@@ -88,6 +91,8 @@ it.each(["walks.sites.example", "sites.example", "a.studio.example", "https://wa
   "refuses %s as a domain",
   async (name) => {
     const { cloud, project } = await openWalks();
-    expect(await cloud.domainRecords(project, name)).toMatchObject({ status: "refused" });
+    expect(await cloud.domainRecords(project, { hostname: name, proof: "of-walks" })).toMatchObject(
+      { status: "refused" },
+    );
   },
 );

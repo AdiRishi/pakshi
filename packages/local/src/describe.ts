@@ -1,15 +1,12 @@
-import { randomBytes } from "node:crypto";
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 
 import type { SiteDefinition } from "@repo/definition";
-import { workerCompatibility } from "@repo/definition/hosting";
+import { fromPakshi, workerCompatibility } from "@repo/definition/hosting";
 import { checkTexts, untranslatedTexts } from "@repo/definition/texts";
 import { Miniflare, Response as WorkerResponse } from "miniflare";
 
 import { textsOfRuntime } from "./bundled-runtime.ts";
-
-const secret = randomBytes(32).toString("hex");
 
 /** Vite's output for the site's Worker, as Cloudflare's Build Output describes it. */
 const bundleOf = (output: string) => join(output, "workers/default/bundle");
@@ -41,12 +38,27 @@ export async function describeBuild(output: string, warn: (line: string) => void
           ...workerCompatibility,
           manifest: { mainModule: "index.js", modules },
           env: {
-            PAKSHI_SECRET: { type: "text", value: secret },
             PAKSHI: {
               type: "fetcher",
               handler: () => new WorkerResponse("The site is only being built.", { status: 503 }),
             },
           },
+        },
+      },
+      {
+        config: {
+          name: "asker",
+          ...workerCompatibility,
+          manifest: {
+            mainModule: "index.js",
+            modules: {
+              "index.js": {
+                type: "esm",
+                contents: "export default { fetch: (request, env) => env.SITE.fetch(request) }",
+              },
+            },
+          },
+          env: { SITE: { type: "worker", worker: "site", props: fromPakshi } },
         },
       },
     ],
@@ -56,10 +68,8 @@ export async function describeBuild(output: string, warn: (line: string) => void
     throw new Error("The site was built, but it can't start. The error above says why.");
   });
   try {
-    const worker = await miniflare.getWorker("site");
-    const response = await worker.fetch("https://site/pakshi/definition", {
-      headers: { Authorization: `Bearer ${secret}` },
-    });
+    const asker = await miniflare.getWorker("asker");
+    const response = await asker.fetch("https://site/pakshi/definition");
     const answer = await response.text();
     if (!response.ok) throw new Error(`The site was built, but it can't start. ${answer}`);
     const definition: SiteDefinition = JSON.parse(answer);

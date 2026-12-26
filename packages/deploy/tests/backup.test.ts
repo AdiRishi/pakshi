@@ -70,6 +70,19 @@ it("copies one moment of a site that people go on using", async () => {
   expect(copy.prepare("SELECT id FROM work").all()).toEqual([{ id: "in a year" }]);
 });
 
+it("has nothing in it of the key with which the site signs sessions", async () => {
+  const shop = await openBusyShop(5);
+  const key = "the key that only the object has";
+  // As Cloudflare keeps the values of an object, and has them in its export.
+  shop.sql.exec("CREATE TABLE _cf_KV (key TEXT PRIMARY KEY, value BLOB) WITHOUT ROWID");
+  shop.sql.prepare("INSERT INTO _cf_KV VALUES ('pakshi/key', ?)").run(key);
+  const folder = await openFolder();
+  await shop.backUp(folder);
+  const files = await readdir(folder, { recursive: true, withFileTypes: true });
+  for (const file of files.filter((one) => one.isFile()))
+    expect(await readFile(join(file.parentPath, file.name), "utf8")).not.toContain(key);
+});
+
 it("restores into another site, and only into one without data", async () => {
   const shop = await openBusyShop();
   await shop.setSecret("STRIPE_SECRET_KEY", "sk_1");

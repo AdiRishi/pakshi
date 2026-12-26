@@ -4,6 +4,7 @@ import { expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
 import { openAsOwner, openSite, openStudio, siteOf, studioAddress } from "../support/studio.ts";
+import { openDeployer } from "./deployer.ts";
 
 it("lets the first owner in with a link from the command line", async () => {
   await openSite(siteOf({}));
@@ -69,6 +70,18 @@ it("reads no long message of somebody whom nobody knows", async () => {
     body: JSON.stringify({ call: "sign_in.start", input }),
   });
   expect(await response.text()).toContain("This request can't be read.");
+});
+
+it("signs everybody out with another key for the site", async () => {
+  await openSite(siteOf({}));
+  const studio = await openAsOwner("Olga");
+  expect((await (await openDeployer(studioAddress)).post("/deploy/key", "")).status).toBe(204);
+  await expect(studio.call("staff.me", {})).rejects.toMatchObject({ code: "signed_out" });
+  await studio.signIn("sign_in.start", {
+    email: "olga@site.example",
+    password: "correct horse battery",
+  });
+  expect(await studio.call("staff.me", {})).toMatchObject({ name: "Olga" });
 });
 
 it("keeps Studio's requests and the site's apart", async () => {

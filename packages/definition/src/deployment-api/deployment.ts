@@ -67,6 +67,11 @@ const deployment = HttpApiGroup.make("deployment")
     HttpApiEndpoint.post("disconnect", "/disconnect", {
       success: Schema.Struct({ webhooks: Schema.Array(LeftWebhook) }),
     }),
+    /**
+     * Gives the site another key for what it signs. Everybody has to sign in again, and staff
+     * connect their authenticator app again.
+     */
+    HttpApiEndpoint.post("renewKey", "/key"),
     /** A link with which somebody becomes the first owner, or gets back into their account. */
     HttpApiEndpoint.post("linkForOwner", "/owner", {
       payload: Schema.Struct({ email: Schema.String }),

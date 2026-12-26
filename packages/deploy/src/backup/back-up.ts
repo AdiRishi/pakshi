@@ -17,7 +17,7 @@ import {
   openRuntime,
 } from "../site/asking/runtime-client.ts";
 import { lookAtLiveSite } from "../site/finding/look.ts";
-import { isOwnSecret, siteObjectClass } from "../site/versions/bindings.ts";
+import { siteObjectClass } from "../site/versions/bindings.ts";
 import { secretNames } from "../site/versions/copy-version.ts";
 import { BackupFailed, type KnownError, NotWhole } from "./errors.ts";
 import { type Backup, type BackupFolder, claimFolder, finishBackup, openFolder } from "./folder.ts";
@@ -163,8 +163,6 @@ const takeExport = Effect.fnUntraced(function* <
   return at;
 });
 
-const ownNames = (names: readonly string[]) => names.filter((name) => !isOwnSecret(name));
-
 export const openToBackUp = Effect.fn("openToBackUp")(function* (name: string) {
   const { site, runtime, bucket, release } = yield* lookAtLiveSite(name);
   const { id: account } = yield* Account;
@@ -181,8 +179,8 @@ export const openToBackUp = Effect.fn("openToBackUp")(function* (name: string) {
       site: name,
       release,
       secrets: {
-        site: ownNames(secretNames(site.live)),
-        runtime: ownNames(secretNames(runtime.live)),
+        site: secretNames(site.live),
+        runtime: secretNames(runtime.live),
       },
     },
     runtime: live,

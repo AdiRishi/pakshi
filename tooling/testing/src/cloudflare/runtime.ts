@@ -4,7 +4,6 @@ import { acceptedFormats, type SiteDefinition } from "@repo/definition";
 import {
   type DeployerPurpose,
   deployerFileOf,
-  isSignedKeyFor,
   restoredTable,
   restoringTable,
   rewindingTable,
@@ -97,18 +96,12 @@ function unfinishedIn(database: FakeDatabase) {
   return database.sql.prepare(`SELECT 1 FROM ${rewindingTable}`).get() ? "rewind" : null;
 }
 
-async function isAllowed(version: FakeVersion, request: Request, files: Map<string, Uint8Array>) {
+async function isAllowed(request: Request, hasFile: (file: string) => boolean) {
   const key = request.headers.get("authorization")?.replace("Bearer ", "") ?? "";
-  // Only Pakshi Cloud binds a candidate.
-  if (bindingOf(version, "CANDIDATE"))
-    return isSignedKeyFor(
-      key,
-      ["everything", ...alsoFor(request.method, new URL(request.url).pathname)],
-      { secret: bindingOf(version, "PAKSHI_KEY")?.text ?? "", now: 0 },
-    );
+  const purposes = alsoFor(request.method, new URL(request.url).pathname);
   // The tests have clocks of their own, so no key is too old here.
-  const file = await deployerFileOf(key, 0);
-  return file !== null && files.has(`${bindingOf(version, "FILES")?.bucket_name ?? ""}/${file}`);
+  const file = await deployerFileOf(key, ["everything", ...purposes], 0);
+  return file !== null && hasFile(file);
 }
 
 const Batch = Schema.Struct({
@@ -145,8 +138,15 @@ export async function fakeRuntime(
   database: FakeDatabase | undefined,
   request: Request,
   files: Map<string, Uint8Array>,
-  /** The version of the Worker in front of the object, which can still be the one from before. */
-  entrance: FakeVersion = version,
+  {
+    entrance = version,
+    hasKey = (file) => files.has(`${bindingOf(version, "FILES")?.bucket_name ?? ""}/${file}`),
+  }: {
+    /** The version of the Worker in front of the object, which can still be the one from before. */
+    readonly entrance?: FakeVersion;
+    /** Where the files for keys are, if not in the site's own bucket. */
+    readonly hasKey?: (file: string) => boolean;
+  } = {},
 ) {
   if (!database) return new Response("The database is gone.", { status: 500 });
   // A Worker that throws answers nobody, whichever version of the Runtime they name.
@@ -156,8 +156,7 @@ export async function fakeRuntime(
   const own = request.headers.get(versionHeaderName) ?? liveRuntimeOf(version, database);
   if (!runtimesIn(version).includes(own))
     return new Response("This Runtime has no such version.", { status: 404 });
-  if (!(await isAllowed(version, request, files)))
-    return new Response("Not found", { status: 404 });
+  if (!(await isAllowed(request, hasKey))) return new Response("Not found", { status: 404 });
   const refuse = (refused: string) => Response.json({ refused }, { status: 422 });
   if (request.headers.get("authorization")?.startsWith("Bearer restore.") && database.live !== null)
     return refuse("No restore into this site is under way.");
@@ -265,6 +264,8 @@ export async function fakeRuntime(
     }
     case "/deploy/disconnect":
       return Response.json({ webhooks: database.webhooks ?? [] });
+    case "/deploy/key":
+      return new Response(null, { status: 204 });
     case "/deploy/owner": {
       const url = new URL("/studio/new-password#only-once", request.url).href;
       return Response.json({ url, expiresAt: Date.now() + 86_400_000 });

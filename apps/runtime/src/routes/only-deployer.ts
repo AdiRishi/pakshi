@@ -2,7 +2,6 @@ import { AlsoFor, OnlyDeployer, OrderRefused } from "@repo/definition/deployment
 import {
   type DeployerPurpose,
   deployerFileOf,
-  isSignedKeyFor,
   restoredTable,
   restoringTable,
   versionHeaderName,
@@ -20,30 +19,22 @@ import * as Layer from "effect/Layer";
 
 import { Bindings, SiteObject, Versions } from "../bindings.ts";
 
-/** A command has left a file for its key in the site's bucket, where only the owner's account writes. */
-const isKnown = Effect.fnUntraced(function* (key: string) {
+/** Whoever made the key has left a file for it, where nobody else can write. */
+const isKnown = Effect.fnUntraced(function* (key: string, purposes: readonly DeployerPurpose[]) {
   const now = yield* Clock.currentTimeMillis;
-  const { FILES } = yield* Bindings;
-  const file = yield* Effect.promise(() => deployerFileOf(key, now));
+  const { FILES, DEPLOYERS = FILES } = yield* Bindings;
+  const file = yield* Effect.promise(() => deployerFileOf(key, purposes, now));
   if (file === null) return false;
-  return (yield* Effect.tryPromise(() => FILES.head(file))) !== null;
-});
-
-const isSigned = Effect.fnUntraced(function* (key: string, purposes: readonly DeployerPurpose[]) {
-  const now = yield* Clock.currentTimeMillis;
-  const { PAKSHI_KEY: secret } = yield* Bindings;
-  return yield* Effect.promise(() => isSignedKeyFor(key, purposes, { secret, now }));
+  return (yield* Effect.tryPromise(() => DEPLOYERS.head(file))) !== null;
 });
 
 const isDeployer = Effect.fnUntraced(function* (purposes: readonly DeployerPurpose[]) {
   const { headers } = yield* HttpServerRequest.HttpServerRequest;
-  const bindings = yield* Bindings;
   const wanted = headers[versionHeaderName.toLowerCase()];
   if (wanted !== undefined && wanted !== (yield* Versions).own) return false;
   const key = /^Bearer (.+)$/u.exec(headers["authorization"] ?? "")?.[1];
   if (key === undefined) return false;
-  // Only Pakshi Cloud binds a candidate.
-  return yield* bindings.CANDIDATE ? isSigned(key, purposes) : isKnown(key);
+  return yield* isKnown(key, purposes);
 });
 
 /**

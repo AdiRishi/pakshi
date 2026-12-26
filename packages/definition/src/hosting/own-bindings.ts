@@ -4,6 +4,7 @@ export const ownBindings = [
   "LOCATION_HINT",
   "JOBS",
   "FILES",
+  "DEPLOYERS",
   "IMAGES",
   "EMAIL",
   "AI",
@@ -17,9 +18,7 @@ export const ownBindings = [
   "ASSETS",
   "VERSION",
   "STUDIO",
-  "PAKSHI_KEY",
   "SIMULATED",
-  "PAKSHI_SECRET",
   "SITE_ADDRESS",
   "STUDIO_ADDRESS",
 ] as const;

@@ -111,11 +111,10 @@ it("runs a handler for the Runtime alone, without a visitor and with the name of
   };
 
   const body = JSON.stringify({ handler: "event:form.submitted", input, run: "e1" });
-  for (const Authorization of ["Bearer wrong", "Bearer undefined", ""]) {
-    const init = { method: "POST", headers: { Authorization }, body };
-    expect((await open("/pakshi/handle", init)).status).toBe(404);
-    expect((await open("/pakshi/definition", { headers: { Authorization } })).status).toBe(404);
-  }
+  // As a visitor, whatever they send. Only the binding of the Runtime says who asks.
+  const headers = { Authorization: "Bearer pakshi", from: "pakshi" };
+  expect((await open("/pakshi/handle", { method: "POST", headers, body })).status).toBe(404);
+  expect((await open("/pakshi/definition", { headers })).status).toBe(404);
   expect(calls).toEqual([]);
 
   expect(await handle("event:form.submitted", input, "e1")).toEqual({ ok: null });
