@@ -74,6 +74,7 @@ it("brings only what select names, with what include and the address of a page n
           slug: { kind: "slug", from: "title" },
           about: { kind: "text", optional: true },
           code: { kind: "text", private: true, optional: true },
+          steps: { kind: "list", fields: { name: text } },
           teacherId: { kind: "reference", to: "teachers" },
         },
         { path: "/courses/$slug" },
@@ -87,13 +88,21 @@ it("brings only what select names, with what include and the address of a page n
     await site.during(publish({ ...entry, languages: ["en"], revision }));
   };
   await add("teachers", "asha", { name: "Asha" });
-  await add("courses", "yoga", { title: "Yoga", about: "Slow", code: "1", teacherId: "asha" });
+  const steps = [{ id: "1", name: "Breathe" }];
+  await add("courses", "yoga", {
+    title: "Yoga",
+    about: "Slow",
+    code: "1",
+    steps,
+    teacherId: "asha",
+  });
 
   const listed = async (select: readonly string[], include: readonly string[] = []) =>
     (await site.list("courses", { select, include })).items;
   expect(await listed(["title", "url"])).toEqual([
     { id: "yoga", title: "Yoga", url: { $path: "/courses/yoga" } },
   ]);
+  expect(await listed(["steps"])).toEqual([{ id: "yoga", steps }]);
   expect(await listed(["title"], ["teacher"])).toEqual([
     { id: "yoga", title: "Yoga", teacher: expect.objectContaining({ name: "Asha" }) },
   ]);

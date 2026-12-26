@@ -210,7 +210,8 @@ export function decode(
     return file && `${file.url}${linked.ending}`;
   };
   const decodeInside = (fields: Fields, values: Stored, hidden: boolean) =>
-    decode(fields, values, { ...options, whole: true }, hidden);
+    // Whoever chose a list or a group gets all of it. What is inside has names of its own.
+    decode(fields, values, { ...options, whole: true, needs: () => true }, hidden);
   const decodeDocument = (
     blocks: { readonly [name: string]: Fields },
     value: Json,
