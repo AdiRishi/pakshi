@@ -3,7 +3,7 @@ import { readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
 import type { Reader } from "@repo/definition/texts";
 import { Database, readerFor, Site } from "@repo/module/runtime";
-import { html, leave, show, type Visit } from "@repo/pages";
+import { goOn, html, leave, show, type Visit } from "@repo/pages";
 import { Books, payAtOnce } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
@@ -181,6 +181,8 @@ export const answerCheckout = Effect.fnUntraced(function* (asked: Visit, form: F
   // Somebody else was faster, or a provider doesn't take so little.
   if (!("id" in payment))
     return yield* showAgain(say(payment.code === "invalid" ? "tooLittle" : "changed"));
-  const paying = yield* payAtOnce(visit, { id: payment.id, amount });
-  return "trouble" in paying ? yield* showAgain(paying.trouble) : paying.page;
+  const paying = yield* payAtOnce({ id: payment.id, amount });
+  return "trouble" in paying
+    ? yield* showAgain(paying.trouble)
+    : yield* goOn(visit, new URL(paying.url).pathname);
 });

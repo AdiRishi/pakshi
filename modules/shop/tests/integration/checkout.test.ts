@@ -234,6 +234,26 @@ it("keeps what somebody typed if the bank doesn't answer, and asks for the money
   expect(await shop.paymentsAtBank()).toHaveLength(1);
 });
 
+it("opens the page of the bank for whoever agreed to pay, and asks everybody else first", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const asha = browserOf(shop, "guest-1");
+  await asha.add(jumper.ids["S"] ?? "");
+  const { url, bank } = await asha.goToPay(post);
+  const before = await shop.rows("SELECT * FROM payments_attempts");
+
+  const ben = browserOf(shop, "guest-2");
+  expect((await ben.get(`${url}/go`)).location).toBe(url);
+  expect((await ben.get(url)).text).toContain("Pay £21.95");
+  expect((await asha.get(`${url}/go`)).html).toContain(bank);
+  expect(await shop.rows("SELECT * FROM payments_attempts")).toEqual(before);
+
+  await shop.pay(bank ?? "");
+  await asha.comeBack(url);
+  expect((await asha.get(`${url}/go`)).html).not.toContain("/pakshi/pretend/");
+});
+
 it("sends an order for nothing without a payment", async () => {
   const shop = await openShop();
   await addDeliveries(shop);

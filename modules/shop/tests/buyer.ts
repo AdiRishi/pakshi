@@ -93,18 +93,15 @@ export function browserOf(
       new RegExp(`value="${form["delivery"]}"[^>]* data-amount="(\\d+)"`, "u").exec(html)?.[1] ??
       "",
   });
-  /** Presses the button of the checkout. There is no bank for an order that costs nothing. */
+  /**
+   * Presses the button of the checkout, and goes on to the bank. There is none for an order that costs
+   * nothing. `url` is where they come back from it.
+   */
   const pressPay = async (url: string, seen: SeenPage, form: Form) => {
-    const next = await fill(url, seen, form);
-    const bank = bankOn(next);
-    if (bank === null && next.location === null) throw new Error(`Nobody can pay: ${next.text}`);
-    const [payment] = await shop.rows(
-      `SELECT secret FROM payments WHERE id = (SELECT payment_id FROM payments_attempts WHERE id = ?)`,
-      bank,
-    );
-    // The bank knows where the buyer comes back to.
-    const path = payment ? `/pakshi/pay/${String(payment["secret"])}` : next.location;
-    return { bank, url: path?.replace(/\/back$/u, "") ?? "" };
+    const { location, text } = await fill(url, seen, form);
+    if (location === null) throw new Error(`Nobody can pay: ${text}`);
+    const payment = location.replace(/\/(?:go|back)$/u, "");
+    return { url: payment, bank: location.endsWith("/go") ? bankOn(await get(location)) : null };
   };
   const comeBack = async (url: string) => {
     const back = await get(`${new URL(url, "https://loom.example").pathname}/back`);
