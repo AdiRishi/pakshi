@@ -7,9 +7,8 @@ import type * as Effect from "effect/Effect";
 
 import type { StaffReader } from "./staff-addresses.ts";
 
-interface Sending {
-  /** An address, or "staff" for the members of staff who chose to get these. */
-  readonly to: string;
+interface Sending<To = string> {
+  readonly to: To;
   readonly replyTo?: string | undefined;
   /**
    * Of all emails with this name, only the first is sent, ever. Start it with the name of your
@@ -43,7 +42,7 @@ export interface Attachment {
 }
 
 /** An email in words that somebody has written already. */
-export interface NewEmail extends Sending {
+export interface NewEmail extends Sending<string | { readonly staff: Permission }> {
   readonly subject: string;
   readonly parts: readonly EmailPart[];
   /** Of its words, or `null` if nobody knows. */

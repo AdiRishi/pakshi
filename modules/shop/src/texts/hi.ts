@@ -88,6 +88,8 @@ export const hi = translation<typeof en>()({
   "mail.tracking": "ट्रैकिंग नंबर",
   "mail.later": "यह सामान दूसरे पार्सल में आएगा:",
   "mail.track": "पार्सल ट्रैक करें",
+  "mail.tax": "{amount} {name} ({percent})",
+  "mail.taxes": "कुल राशि में {taxes} शामिल है।",
   "page.thanks": "धन्यवाद, {name}",
   "page.placedWhy":
     "हमें आपका ऑर्डर {number} मिल गया है। पैसे डिलीवरी पर देने हैं, और ऑर्डर भेजते ही हम आपको लिखेंगे।",

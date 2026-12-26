@@ -6,6 +6,7 @@ import { orders } from "./orders.ts";
 import { products } from "./products.ts";
 import { sales } from "./sales.ts";
 import { stock } from "./stock.ts";
+import { taxes } from "./taxes.ts";
 import { ways } from "./ways.ts";
 
 export const forStaff = staffTexts("shop.staff", {
@@ -17,6 +18,7 @@ export const forStaff = staffTexts("shop.staff", {
     ...sales.en,
     ...stock.en,
     ...ways.en,
+    ...taxes.en,
   },
   fr: {
     ...codes.fr,
@@ -26,5 +28,6 @@ export const forStaff = staffTexts("shop.staff", {
     ...sales.fr,
     ...stock.fr,
     ...ways.fr,
+    ...taxes.fr,
   },
 });

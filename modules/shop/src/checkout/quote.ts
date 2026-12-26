@@ -1,3 +1,4 @@
+import { shares } from "@repo/invoices/rules";
 import { checkKeys } from "@repo/payments";
 import * as Effect from "effect/Effect";
 
@@ -7,6 +8,7 @@ import type { OrderRow } from "../orders/rows.ts";
 import { totalsOf } from "../rules/totals.ts";
 import type { Destination } from "../rules/zones.ts";
 import { shopOfSite } from "../site.ts";
+import { taxFactsOf, taxNow } from "../tax/at-checkout.ts";
 import { cashSettings, withCash } from "./cash.ts";
 
 const hasKeys = (currency: string) =>
@@ -35,8 +37,10 @@ const differencesIn = ({ lines }: CartNow) =>
   });
 
 /**
- * Everything that can be bought of a cart, what it costs now, and how it can be delivered. Of the place,
- * the state and the postcode can still be empty. The page shows it, and the server works it out again when the buyer goes on to pay.
+ * Everything that can be bought of a cart, what it costs now with its tax, and how it can be delivered. Of
+ * the place, the state and the postcode can still be empty. A way isn't offered if the shop collects tax
+ * there and nobody has said how much. The page shows it, and the server works it out again when the buyer
+ * goes on to pay.
  */
 export const quoteFor = Effect.fnUntraced(function* (
   owner: string,
@@ -49,8 +53,44 @@ export const quoteFor = Effect.fnUntraced(function* (
   const things = buyable(cart);
   const code = yield* codeOf(cart, things);
   const { subtotal, discount, lines, total: worth } = totalsOf(things, code.takes);
-  const { ways: deliveries, ...found } = yield* waysTo(to, { things, worth }, language);
-  const cash = yield* cashSettings(currency);
+  const facts = yield* taxFactsOf(things.map(({ variant }) => variant));
+  const goods = things.map(({ variant, price, quantity }, index) => ({
+    isGoods: true,
+    kind: facts.get(variant)?.kind ?? null,
+    quantity,
+    amount: price * quantity,
+    value: lines[index] ?? 0,
+  }));
+  const tax = yield* taxNow;
+  const { ways, ...found } = yield* waysTo(to, { things, worth }, language);
+  const settings = yield* cashSettings(currency);
+  const extra = (value: number) => ({
+    isGoods: false,
+    kind: null,
+    quantity: 1,
+    amount: value,
+    value,
+  });
+  const deliveries = ways.flatMap((way) => {
+    const destination = way.collects ? null : to;
+    const delivery = extra(way.price);
+    const taxes = tax.of([...goods, delivery], destination);
+    if (!taxes) return [];
+    const cash = withCash(settings, worth, way);
+    if (!cash) return [{ ...way, taxes, cash: null }];
+    // Whole-unit rounding discounts the goods before tax. The fee follows the delivery rate.
+    const off = shares(cash.odd, lines);
+    const rounded = goods.map((line, i) => ({ ...line, value: line.value - (off[i] ?? 0) }));
+    const fee = cash.fee ? [extra(cash.fee)] : [];
+    const atDoor = tax.of([...rounded, delivery, ...fee], destination);
+    return [
+      {
+        ...way,
+        taxes,
+        cash: atDoor && { ...cash, lines: rounded.map(({ value }) => value), taxes: atDoor },
+      },
+    ];
+  });
   return {
     currency,
     country: to.country,
@@ -60,11 +100,11 @@ export const quoteFor = Effect.fnUntraced(function* (
     subtotal,
     discount,
     lines,
-    /** Whether anybody can pay on the page of a provider. */
     online: yield* hasKeys(currency),
+    deliveries,
     ...found,
-    /** `cash` is what it costs if the buyer pays at the door, or `null` if they can't. */
-    deliveries: deliveries.map((way) => ({ ...way, cash: withCash(cash, worth, way) })),
+    issuer: tax.issuer,
+    hsCodes: things.map(({ variant }) => facts.get(variant)?.hsCode ?? null),
   };
 });
 export type Quote = Effect.Success<ReturnType<typeof quoteFor>>;

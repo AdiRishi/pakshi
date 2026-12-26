@@ -1,5 +1,4 @@
 import type { Place } from "@repo/addresses";
-import { shares } from "@repo/invoices/rules";
 import { ask, Database, readerFor, Refusal, transaction } from "@repo/module/runtime";
 import { closeUnpaid, holdFor, isSettled } from "@repo/payments";
 import { orderMoney } from "@repo/payments/contract";
@@ -14,10 +13,8 @@ import { orderById, type OrderRow, writeAddress, writeTaxes } from "../orders/ro
 import { placeOrder } from "../orders/steps.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
-import { taxIn } from "../rules/tax.ts";
 import { forVisitors } from "../texts/index.ts";
 import { type Quote, totalWith } from "./quote.ts";
-import { currentRate } from "./rates.ts";
 import { checkoutPath } from "./start.ts";
 
 const tryAgain = new Refusal({
@@ -39,17 +36,15 @@ export interface Answers {
 /** The lines of an order, with the delivery and a fee as the last ones. Each has its tax by itself. */
 const linesFor = Effect.fnUntraced(function* (
   { id: order, language }: Pick<OrderRow, "id" | "language">,
-  { things, lines }: Quote,
+  { things, lines, hsCodes }: Quote,
   { delivery, payBy }: Pick<Answers, "delivery" | "payBy">,
 ) {
   const cash = payBy === "cash" ? delivery.cash : null;
   const say = forVisitors.in(yield* readerFor(language));
-  // A courier doesn't take the odd part, so everybody's things cost a little less.
-  const off = cash ? shares(cash.odd, lines) : [];
-  const rate = yield* currentRate;
-  const nothing = writeTaxes(taxIn(0, rate));
+  const taxed = cash?.taxes ?? delivery.taxes;
   const line = (position: number, value: number) => {
-    const taxes = writeTaxes(taxIn(value, rate));
+    const entries = taxed[position]?.taxes ?? [];
+    const taxes = writeTaxes(entries);
     return {
       id: crypto.randomUUID(),
       order_id: order,
@@ -59,7 +54,8 @@ const linesFor = Effect.fnUntraced(function* (
       unbilled_value: value,
       unbilled_taxes: taxes,
       sent_value: 0,
-      sent_taxes: nothing,
+      sent_taxes: writeTaxes(entries.map((entry) => ({ ...entry, base: 0, amount: 0 }))),
+      no_tax: taxed[position]?.noTax ?? null,
     };
   };
   const extra = (kind: "delivery" | "fee", position: number, title: string, price: number) => ({
@@ -70,6 +66,7 @@ const linesFor = Effect.fnUntraced(function* (
     title,
     options: writeOptions({}),
     sku: null,
+    hs_code: null,
     note: "",
     quantity: 1,
     price,
@@ -79,7 +76,7 @@ const linesFor = Effect.fnUntraced(function* (
   return [
     ...things.map(({ product, variant, title, options, sku, note, quantity, price }, position) => {
       const amount = price * quantity;
-      const value = (lines[position] ?? 0) - (off[position] ?? 0);
+      const value = (cash?.lines ?? lines)[position] ?? 0;
       return {
         ...line(position, value),
         kind: "item",
@@ -88,6 +85,7 @@ const linesFor = Effect.fnUntraced(function* (
         title,
         options: writeOptions(options),
         sku,
+        hs_code: hsCodes[position] ?? null,
         note,
         quantity,
         price,
@@ -119,6 +117,7 @@ const draftOf = Effect.fnUntraced(function* (order: OrderRow, quote: Quote, answ
       delivery_id: delivery.id,
       collects: Number(delivery.collects),
       currency,
+      issuer_id: quote.issuer,
       code: code.takes ? code.name : null,
       pay_by: payBy,
       cash_unit: (payBy === "cash" && delivery.cash?.unit) || 1,

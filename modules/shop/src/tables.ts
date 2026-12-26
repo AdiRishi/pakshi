@@ -65,8 +65,7 @@ export const migrations: Migrations = [
       CHECK ((percent IS NULL) <> (amount IS NULL))) STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_codes_newest ON shop_codes (created_at)`,
 
-    /* The parts of the tax that is in every price, and the day from which they count. Empty parts are no
-       tax. The site's code says them, and each release that changes them adds a row. */
+    /* The parts of a tax, and the day from which they count. Empty parts are no tax. */
     `CREATE TABLE shop_tax_rates (
       id TEXT PRIMARY KEY, starts_on TEXT NOT NULL, parts TEXT NOT NULL) STRICT, WITHOUT ROWID`,
 
@@ -204,6 +203,19 @@ export const migrations: Migrations = [
     `CREATE INDEX shop_parcels_waiting ON shop_parcels (reported_at, id, order_id)
       WHERE arrived_at IS NOT NULL OR (state IN ('back', 'lost') AND decided IS NULL)
         OR (state = 'back' AND looked_at IS NULL)`,
+  ],
+  [
+    /* The rates that staff wrote, for a country or a region of it, each from a day on. An empty "kind" is
+       what most goods are. "cheaper" is for pieces up to a price. "id" is made of the place, the kind and
+       the day, so there is one for each. Pakshi's own rates are in the code. */
+    `ALTER TABLE shop_tax_rates ADD COLUMN country TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE shop_tax_rates ADD COLUMN region TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE shop_tax_rates ADD COLUMN kind TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE shop_tax_rates ADD COLUMN cheaper TEXT`,
+    /* The tax registration that sells it, and why a line has no tax. */
+    `ALTER TABLE shop_orders ADD COLUMN issuer_id TEXT`,
+    `ALTER TABLE shop_order_lines ADD COLUMN hs_code TEXT`,
+    `ALTER TABLE shop_order_lines ADD COLUMN no_tax TEXT`,
   ],
   [
     /* A line has two pools, as "rules/books.ts" says. "unbilled" is what of its value hasn't left the shop,

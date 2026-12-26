@@ -5,7 +5,9 @@ export const releasedProtocol = 0;
  * Why each protocol is another one than that before it. As long as the last one isn't released, a
  * change adds a sentence to its reason, as for the format of a site.
  */
-export const protocolReasons = ["The first one."];
+export const protocolReasons = [
+  "The first one. A module sends the parts of an email and names a permission when it writes to staff.",
+];
 
 /**
  * What the Runtime has in common with the modules that a site added. They bring their own version of
