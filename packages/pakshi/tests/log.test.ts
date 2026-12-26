@@ -60,6 +60,8 @@ it("keeps back a message that can say what somebody wrote", async () => {
     () => {
       throw new Error(JSON.stringify([{ input: asha }]));
     },
+    // A form that the site passes on as it came.
+    () => site.data.notes.create({ text: "Hello", ...Object.fromEntries([[asha, "1"]]) }),
     () => site.data.notes.list(),
     () =>
       site.data.notes.list().catch((cause: Error) => {
@@ -79,6 +81,7 @@ it("keeps back a message that can say what somebody wrote", async () => {
     { error: "SyntaxError" },
     { error: "RangeError" },
     { error: "Error" },
+    { error: "UnknownName" },
     { error: "Refusal", code: "invalid" },
     { error: "Error < Refusal" },
   ]);

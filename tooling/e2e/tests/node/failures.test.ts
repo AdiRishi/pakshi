@@ -22,8 +22,14 @@ const files = {
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
+import { site } from "./site";
+
 export const findSeats = createServerFn().handler((): string => {
   throw new Error("The list of seats is empty.");
+});
+export const findMine = createServerFn().handler(async () => {
+  const [one, other] = [site.data.home.get(), site.data.home.get()];
+  return [await one, await other].length;
 });
 export const book = createServerFn({ method: "POST" })
   .validator((form: FormData) => z.object({ day: z.enum(["sat", "sun"]) }).parse(Object.fromEntries(form)))
@@ -39,6 +45,11 @@ export const book = createServerFn({ method: "POST" })
   "src/routes/course.tsx": route(
     "/course",
     `loader: (): string => { throw new Error("The loader has no course."); }, component: () => null`,
+  ),
+  "src/routes/mine.tsx": route(
+    "/mine",
+    "loader: () => findMine(), component: () => null",
+    `import { findMine } from "../actions";`,
   ),
   "src/routes/render.tsx": route(
     "/render",
@@ -64,6 +75,8 @@ import { site } from "../site";
 site.job("tidy", { cron: "0 9 * * *", run: () => { throw new Error("The room is locked."); } });
 `,
 };
+
+const signedOut = { _tag: "Refusal", code: "signed_out", message: "Nobody is signed in." };
 
 interface Told {
   readonly logs: readonly { readonly level: string; readonly message: readonly object[] }[];
@@ -98,7 +111,13 @@ async function openBuiltSite() {
             PAKSHI_SECRET: { type: "text", value: "shared" },
             // Only a deployed Worker has one.
             VERSION: { type: "json", value: { id: "v1" } },
-            PAKSHI: { type: "fetcher", handler: () => WorkerResponse.json({ ok: null }) },
+            PAKSHI: {
+              type: "fetcher",
+              handler: async (request) =>
+                (await request.text()).includes("data.get")
+                  ? WorkerResponse.json({ refused: signedOut })
+                  : WorkerResponse.json({ ok: null }),
+            },
           },
         },
       },
@@ -130,6 +149,7 @@ async function openBuiltSite() {
   return async (path: string, init: { method?: string; body?: string; headers?: object } = {}) => {
     told.length = 0;
     const response = await worker.fetch(`https://site.example${path}`, {
+      redirect: "manual",
       ...init,
       headers: { "Cf-Ray": "8f2c41-LHR", ...init.headers },
     });
@@ -175,6 +195,11 @@ it("writes one line for each error of a site's own code, and nothing that a visi
     request,
     message: "Nobody waits for this.",
   });
+
+  // Both calls lead to the sign-in, and nobody waits for the second one.
+  expect(await failuresOf("/mine")).toEqual([
+    expect.objectContaining({ ...done, level: "info", status: 303 }),
+  ]);
 
   // What sees something that a visitor wrote has no message.
   const asha = "asha@home.example";

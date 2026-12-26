@@ -1,7 +1,6 @@
-import { isNotFound, isRedirect } from "@tanstack/react-router";
-
 import { currentWork } from "../calling/context.ts";
 import { isRefusal } from "../refusal.ts";
+import { leadsOn } from "./leads-on.ts";
 import { tellFailure } from "./log.ts";
 
 /*
@@ -41,10 +40,6 @@ export const watchRouter =
     watchRoutes(router);
     return router;
   };
-
-/** What leads to another page, or says that there is none, is an answer and no failure. */
-const leadsOn = <Thrown>(thrown: Thrown) =>
-  thrown instanceof Response || isRedirect(thrown) || isNotFound(thrown);
 
 interface Visit<Answer> {
   readonly next: () => Promise<Answer>;

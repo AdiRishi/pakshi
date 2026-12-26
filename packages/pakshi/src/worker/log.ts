@@ -2,6 +2,7 @@ import { type Facts, kindsOf, problemOf, writeLine } from "@repo/module/log";
 
 import { currentWork } from "../calling/context.ts";
 import { isRefusal } from "../refusal.ts";
+import { leadsOn } from "./leads-on.ts";
 
 /** One request, one run of a handler or one workflow. */
 export interface Work {
@@ -32,6 +33,7 @@ const saysValues = new Set([
   "Refusal",
   "RuntimeFailed",
   "AmountError",
+  "UnknownName",
   "RangeError",
   "SyntaxError",
   "SchemaError",
@@ -106,7 +108,12 @@ export function catchPageErrors() {
   if ("addEventListener" in globalThis) catchForgotten();
 }
 
-const nobodyWaited = "Something failed that nobody waited for";
+/** Two calls at once can both lead somebody to the sign-in, and only one of them is waited for. */
+function tellForgotten<Thrown>(work: Work, facts: Facts, thrown: Thrown) {
+  if (leadsOn(thrown)) return;
+  const level = isRefusal(thrown) ? "warn" : "error";
+  tellFailure("Something failed that nobody waited for", work, facts, thrown, level);
+}
 
 /** A promise without `await`. The runtime tells of it at once, and again if somebody waits after all. */
 function catchForgotten() {
@@ -114,7 +121,7 @@ function catchForgotten() {
     const work = currentWork();
     if (!work?.isOnline) return;
     if (work.waiting) work.waiting.set(promise, reason);
-    else tellFailure(nobodyWaited, work, {}, reason);
+    else tellForgotten(work, {}, reason);
   });
   globalThis.addEventListener("rejectionhandled", ({ promise }) => {
     currentWork()?.waiting?.delete(promise);
@@ -141,7 +148,7 @@ export async function tellRequest(
     });
   });
   work.waiting = null;
-  for (const thrown of waiting.values()) tellFailure(nobodyWaited, work, { door, method }, thrown);
+  for (const thrown of waiting.values()) tellForgotten(work, { door, method }, thrown);
   const [status, ms] = [response.status, Date.now() - began];
   // A page can answer like this and tell nobody why.
   const level = status >= 500 && !work.hasFailed ? "error" : "info";

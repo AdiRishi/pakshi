@@ -323,11 +323,11 @@ When something breaks in Studio, its message has such an ID. `npx pakshi failure
 
 To watch the lines as they come, run `npx wrangler tail <name>-runtime --format json`. Every request and every job has one, with how long it took in `ms`, and with `code` if Pakshi refused something.
 
-**Each error that your own code throws makes one line,** in a loader, a server function, a page while it renders, a handler, or a step of a workflow. The line has the ID, the place and the `message`. So don't put what a visitor wrote into the message of an error: everybody who may open your Cloudflare account can read the logs. So does a promise that fails and that nobody waits for. A refusal that a server function throws has a line with its `code`, and it doesn't count as a failure. What your code writes with `console.log` is there as you write it.
+**Each error that your own code throws makes one line,** in a loader, a server function, a page while it renders, a handler, or a step of a workflow. So does a promise that fails and that nobody waits for. The line has the ID, the place and the `message`. So don't put what a visitor wrote into the message of an error: everybody who may open your Cloudflare account can read the logs. A refusal that a server function throws has a line with its `code`, and it doesn't count as a failure. What your code writes with `console.log` is there as you write it.
 
 **Throw errors, and no texts.** Of a text that your code throws, the line only says that it was one.
 
-Pakshi can't see what fails after an answer has begun, except in a page. If a stream of a server route breaks halfway or code in `setTimeout` throws, Cloudflare writes the whole message itself. If a server function has returned a promise or a generator that fails later, only the browser hears of it.
+Pakshi can't see what fails after an answer has begun, except in a page. If a stream of a server route breaks halfway or code in `setTimeout` throws, Cloudflare writes the whole message itself. If a server function has returned a promise or a generator that fails later, only the browser hears of it. None of these has an ID, so `npx pakshi failures <id>` doesn't find them. Catch the error inside the stream or the timer, and `await` a promise before the function answers.
 
 Any other error only has its kind and its place, because its message can have a value in it: those of Pakshi, of a database, of `JSON.parse`, of `Intl` and of a schema such as Zod, and also one of yours that has such an error as its `cause`. On your own computer, `npm run dev` shows the whole error.
 
