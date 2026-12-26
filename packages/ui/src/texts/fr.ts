@@ -1,6 +1,11 @@
 import type { UiTexts } from "./en.ts";
 
 const write = (count: number) => count.toLocaleString("fr");
+const inFrench = new Intl.ListFormat("fr");
+const some = (names: readonly string[]) =>
+  inFrench.format(
+    names.length > 3 ? [...names.slice(0, 2), `${write(names.length - 2)} autres`] : names,
+  );
 
 export const french: UiTexts = {
   working: "En cours",
@@ -180,7 +185,9 @@ export const french: UiTexts = {
   },
   media: {
     choose: "Choisir des fichiers",
+    chooseOne: "Choisir un fichier",
     drop: "ou déposez-les ici",
+    dropOne: "ou déposez-le ici",
     library: "Choisir dans la médiathèque",
     search: "Rechercher dans la médiathèque",
     more: "Afficher plus",
@@ -190,8 +197,12 @@ export const french: UiTexts = {
     chosen: (count, most) => `${write(count)} sur ${write(most)} au plus`,
     remove: (name) => `Retirer ${name}`,
     atMost: (count) => `Jusqu'à ${write(count)} fichiers.`,
-    full: (name, most) => `${name} est de trop. Il y a de la place pour ${write(most)}.`,
-    refused: (name) => `${name} est trop volumineux ou n'est pas un type de fichier accepté ici.`,
+    full: (names, most) =>
+      `${some(names)} ${names.length === 1 ? "est" : "sont"} de trop. Il y a de la place pour ${write(most)}.`,
+    refused: (names) =>
+      names.length === 1
+        ? `${some(names)} est trop volumineux ou n'est pas un type de fichier accepté ici.`
+        : `${some(names)} sont trop volumineux ou ne sont pas des types de fichiers acceptés ici.`,
     uploading: (name) => `Envoi de ${name}`,
     added: (count) => (count === 1 ? "1 fichier ajouté" : `${write(count)} fichiers ajoutés`),
   },

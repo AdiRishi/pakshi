@@ -88,7 +88,7 @@ export function Dialog({ title, description, isWide, children, ...overlay }: Ove
       <DialogBackdrop />
       <DialogContent className={isWide ? "w-[min(48rem,100%-2rem)]" : undefined}>
         <div className="grid gap-1 pe-8">
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle className="wrap-anywhere">{title}</DialogTitle>
           {description !== undefined && <DialogDescription>{description}</DialogDescription>}
         </div>
         {children}
@@ -119,7 +119,7 @@ export function SidePanel({ title, description, isWide, children, ...overlay }: 
         className={`overflow-y-auto ${isWide ? "w-[min(40rem,100vw)]" : "w-[min(26rem,100vw)]"} max-w-none`}
       >
         <div className="grid gap-1 pe-8">
-          <DrawerTitle>{title}</DrawerTitle>
+          <DrawerTitle className="wrap-anywhere">{title}</DrawerTitle>
           {description !== undefined && <DrawerDescription>{description}</DrawerDescription>}
         </div>
         {children}

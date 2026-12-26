@@ -1,4 +1,4 @@
-import type { KeyboardEvent, PointerEvent } from "react";
+import type { KeyboardEvent, MouseEvent } from "react";
 
 import { useUi } from "../app/context.ts";
 import { Field, frameOf, type FieldProps } from "../form/field.tsx";
@@ -28,7 +28,7 @@ export function FocusField({ url, ...field }: FocusFieldProps) {
   const { value, onChange, isDisabled = false } = field;
   const [left, top] = [Math.round(value.x * 100), Math.round(value.y * 100)];
 
-  function point(event: PointerEvent<HTMLButtonElement>) {
+  function point(event: MouseEvent<HTMLButtonElement>) {
     const box = event.currentTarget.getBoundingClientRect();
     onChange({
       x: inside((event.clientX - box.left) / box.width),
@@ -48,13 +48,19 @@ export function FocusField({ url, ...field }: FocusFieldProps) {
         type="button"
         disabled={isDisabled}
         aria-label={texts.media.focusAt(field.label, left, top)}
-        className="focus-visible:outline-ring relative w-fit max-w-full cursor-crosshair touch-none focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="focus-visible:outline-ring relative w-fit max-w-full cursor-crosshair touch-manipulation focus-visible:outline-2 focus-visible:outline-offset-2"
         onPointerDown={(event) => {
+          // A finger can be about to scroll the page. It sets the point with a tap.
+          if (event.pointerType === "touch") return;
           event.currentTarget.setPointerCapture(event.pointerId);
           point(event);
         }}
         onPointerMove={(event) => {
           if (event.currentTarget.hasPointerCapture(event.pointerId)) point(event);
+        }}
+        onClick={(event) => {
+          // A key that presses the button has no place in the picture.
+          if (event.detail > 0) point(event);
         }}
         onKeyDown={move}
       >

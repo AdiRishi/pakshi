@@ -39,7 +39,7 @@ export function Tiles<Row extends { readonly id: string }>({
   const { texts } = useUi();
   const ids = rows.map(({ id }) => id);
   const selected = ids.filter((id) => isSelected(selection, id));
-  return (
+  const list = (
     <ul
       aria-label={label}
       aria-busy={isLoading}
@@ -93,5 +93,22 @@ export function Tiles<Row extends { readonly id: string }>({
         );
       })}
     </ul>
+  );
+  if (!onSelect) return list;
+  return (
+    <>
+      <label className="flex w-fit items-center gap-2 p-1 pb-3">
+        <Checkbox
+          checked={selected.length === ids.length || (selected.length > 0 && "indeterminate")}
+          onCheckedChange={(next) =>
+            onSelect(selectOnPage(selection, ids, next === true ? ids : []))
+          }
+        >
+          <CheckboxIndicator />
+        </Checkbox>
+        {texts.table.selectPage}
+      </label>
+      {list}
+    </>
   );
 }
