@@ -198,10 +198,10 @@ A site is two Workers: your site, and Pakshi's Runtime with the database and Stu
    npx pakshi owner owner@marlow-dental.example
    ```
 
-From then on, only step 4 without its last line is left. **Nothing of Pakshi has to run for a deployment.** The Runtime learns a new version of the site from its first visitor and makes the database fit. Studio, jobs and events follow the version that is live.
+From then on, only step 4 without its last line is left. **Nothing of Pakshi has to run for a deployment.** The Runtime learns a new version of the site from its first visitor and makes the database fit. Studio, jobs and events follow the version that is live, most times within seconds. Cloudflare can take a minute until all of its servers have a new version.
 
 - **If you go back to an earlier version,** Pakshi follows within about a minute, once somebody visits the site.
-- **In a deployment in steps,** each visitor gets the version that Cloudflare chose for them. Studio, jobs and events are with the new one from its first visitor on.
+- **In a deployment in steps,** each visitor gets the version that Cloudflare chose for them. Studio, jobs and events are with the new one.
 - **A version that doesn't fit the stored data shows an error page to visitors.** Your tool doesn't try it before, as `pakshi deploy` does. Studio and jobs stay with the version before. `npx pakshi failures` says what doesn't fit. Go back with your tool.
 - **After an update of Pakshi,** run `npx pakshi runtime` again and upload it before the site.
 - **Schedules start with the first visitor or the first look into Studio.** So open the site once after a deployment that changes them.
