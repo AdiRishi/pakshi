@@ -177,7 +177,7 @@ it("says how to bring today's records back if it can't do that itself", async ()
     if (contentOf(shop.sql) === shop.before) past.length = 1;
   });
   await expect(shop.rewind(shop.at)).rejects.toThrow(
-    /strype[\s\S]+npx pakshi rewind 2027-01-01T\S+Z/u,
+    /strype[\s\S]+npx pakshi rewind \S+Z --bookmark \d+/u,
   );
 });
 

@@ -268,6 +268,13 @@ const rewind = Command.make(
     time: Argument.String("time").pipe(
       Argument.withDescription("Such as 2027-03-04T09:00, in this computer's time zone"),
     ),
+    bookmark: Flag.String("bookmark").pipe(
+      Flag.optional,
+      Flag.map(Option.getOrNull),
+      Flag.withDescription(
+        "The exact state, from the command that an earlier rewind printed to undo it",
+      ),
+    ),
     confirm,
   },
   answerWith(() => import("./commands/rewind.ts").then(({ rewind }) => rewind)),

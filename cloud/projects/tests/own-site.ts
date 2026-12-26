@@ -18,7 +18,9 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 
 import { quickClock } from "./clock.ts";
-import { readPage, runtimeOf } from "./project.ts";
+import { readPage, runtimeOf, siteOf } from "./project.ts";
+
+export { siteOf };
 
 /** A site in its owner's Cloudflare account, and what the `pakshi` command does with it. */
 export function openOwnSite(name: string, account: FakeAccount = fakeAccount()) {

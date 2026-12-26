@@ -1,4 +1,3 @@
-import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -15,23 +14,32 @@ class RewindStopped extends Schema.TaggedError<RewindStopped, { readonly brand: 
   }
 }
 
+interface Earlier {
+  readonly at: Date;
+  /**
+   * What Cloudflare calls the state of that time. `null` to look for the last one that it noted by
+   * then, which can be some minutes older.
+   */
+  readonly bookmark: string | null;
+}
+
 /**
  * Takes the records of a site back to an earlier time, with what Cloudflare keeps of the site's
- * database for 30 days. Gives the command that returns to those from before.
+ * database for 30 days. Gives the command that returns to those from before. It names their state,
+ * because the time alone would bring back an older one, without the last bookings.
  */
-export const rewindSite = Effect.fn("rewindSite")(function* (name: string, at: Date) {
+export const rewindSite = Effect.fn("rewindSite")(function* (
+  name: string,
+  { at, bookmark: given }: Earlier,
+) {
   const { runtime, bucket } = yield* lookAtLiveSite(name);
   const open = yield* openRuntime(runtime, bucket);
   const database = open();
-  const bookmark = yield* database.momentAt(at);
+  const bookmark = given ?? (yield* database.momentAt(at));
   if (bookmark === null) return yield* new NoHistory({ at });
-  const before = new Date(yield* Clock.currentTimeMillis);
-  const undo = `npx pakshi rewind ${before.toISOString()}`;
-  yield* rewindDatabase(open, {
-    at,
-    bookmark,
-    wayBack: (yield* database.momentNow).bookmark,
-  }).pipe(
+  const { bookmark: wayBack, at: before } = yield* database.momentNow;
+  const undo = `npx pakshi rewind ${new Date(before).toISOString()} --bookmark ${wayBack}`;
+  yield* rewindDatabase(open, { at, bookmark, wayBack }).pipe(
     Effect.catchTag("NotTakenBack", ({ message }) =>
       Effect.fail(new RewindStopped({ reason: message, undo })),
     ),

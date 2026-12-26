@@ -1,14 +1,14 @@
-import { createServer, type IncomingMessage } from "node:http";
-import { buffer, text } from "node:stream/consumers";
+import type { IncomingMessage } from "node:http";
+import { text } from "node:stream/consumers";
 
 import { accountId, noteState } from "@repo/testing/cloudflare";
 import { doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
-import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { openCloud } from "../src/index.ts";
 import { fakeCloud } from "./fake-cloud.ts";
 import { installation } from "./installation.ts";
+import { answerPassedOn, listen } from "./listen.ts";
 import { buildOf, runtimeOf } from "./project.ts";
 
 /** What `passOn` has to pass on, so that nothing reaches the internet. */
@@ -54,18 +54,6 @@ export async function serveFakeCloud() {
     runtime,
   );
 
-  const answer = async (request: IncomingMessage) => {
-    const { "pakshi-try-url": url, host: _, ...headers } = request.headersDistinct;
-    const { method = "GET" } = request;
-    const body = new Uint8Array(await buffer(request));
-    return account.fetch(url?.[0] ?? "", {
-      method,
-      headers: Object.entries(headers).flatMap(([name, values = []]) =>
-        values.map((value): [string, string] => [name, value]),
-      ),
-      ...(method !== "GET" && method !== "HEAD" && { body }),
-    });
-  };
   /** What happens outside of Pakshi Cloud: at a DNS provider, and at a payment company. */
   const happen = async (request: IncomingMessage) => {
     const {
@@ -88,21 +76,12 @@ export async function serveFakeCloud() {
       }
     return new Response(null, { status: 204 });
   };
-  const server = createServer((request, response) => {
-    (request.url === outsidePath ? happen(request) : answer(request)).then(
-      async (found) => {
-        response.writeHead(found.status, [...found.headers].flat());
-        response.end(Buffer.from(await found.arrayBuffer()));
-      },
-      (error: Error) => response.destroy(error),
-    );
-  });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const address = server.address();
-  if (address === null || Predicate.isString(address)) throw new Error("It has no port.");
+  const server = await listen((request) =>
+    request.url === outsidePath ? happen(request) : answerPassedOn(request, account.fetch),
+  );
   return {
     account,
-    address: `http://127.0.0.1:${address.port}/`,
+    address: server.address,
     domains: outside,
     /** The version of the Runtime that is there from the start. */
     runtime: runtime.version,
@@ -116,7 +95,7 @@ export async function serveFakeCloud() {
       BUILDS_KEY_SECRET: bucketKeys.secret,
     },
     stop: () => {
-      server.close();
+      server.stop();
       account.stop();
     },
   };
