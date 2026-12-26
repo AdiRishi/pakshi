@@ -1,5 +1,6 @@
+import { phoneNumber } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
-import { Database } from "@repo/module/runtime";
+import { Call, Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import type { accounts } from "../contract/index.ts";
@@ -25,6 +26,7 @@ export const findOrAdd = Effect.fnUntraced(function* ({
   yield* checkFindable({ email, ...about });
   const { row, statements } = yield* newPerson({
     ...about,
+    phone: about.phone && phoneNumber(about.phone, (yield* Call).release.definition.languages[0]),
     email,
     fields: {},
     email_proven: false,

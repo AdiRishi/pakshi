@@ -98,6 +98,7 @@ export interface StoredField {
 
 /** One collection of a release, with the place of each value in the database. */
 export interface Collection {
+  readonly mainLanguage: string;
   readonly name: string;
   readonly definition: CollectionDefinition;
   readonly table: string;
@@ -158,6 +159,7 @@ export function openCollection(
   name: string,
   definition: CollectionDefinition,
   placeOf: (table: string, key: string) => StoredField["place"],
+  mainLanguage: string,
 ): Collection {
   const table = tableOf(name, definition);
   const fields = Object.entries(fieldsOf(definition)).map(([field, value]) => {
@@ -166,6 +168,7 @@ export function openCollection(
     return [field, { name: field, field: value, key, place }] as const;
   });
   const collection: Collection = {
+    mainLanguage,
     name,
     definition,
     table,

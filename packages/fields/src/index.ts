@@ -60,6 +60,7 @@ export {
   isNothingInSql,
   isOptional,
   needsValue,
+  phoneNumber,
   textOf,
   toScalar,
 } from "./stored/scalars.ts";
