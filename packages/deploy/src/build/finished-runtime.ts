@@ -68,13 +68,14 @@ function buildOutput({ account, name, place, address, studioAddress, hasSearch }
     exports: { [siteObject]: { type: "durable-object", storage: "sqlite" } },
     manifest: { type: "partial", mainModule: "worker.js", modules: {} },
   };
-  return new Map([
-    [
-      `${output}/config.json`,
-      { producer: { name: "pakshi" }, settings: { accountId: account }, buildContext: {} },
-    ],
-    [`${worker}/worker.config.json`, config],
-  ]);
+  return {
+    settings: {
+      producer: { name: "pakshi" },
+      settings: { accountId: account },
+      buildContext: { isPreview: false },
+    },
+    config,
+  };
 }
 
 /** The same for Wrangler, with the same files. */
@@ -116,6 +117,8 @@ function wranglerConfig({ account, name, place, address, studioAddress, hasSearc
   };
 }
 
+const jsonOf = <Value>(value: Value) => Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
+
 /**
  * Writes a finished Runtime Worker into a folder, which the owner uploads with a tool of their own.
  * Nothing in it has to be built, and nobody edits it.
@@ -133,9 +136,10 @@ export const writeFinishedRuntime = Effect.fn("writeFinishedRuntime")(function* 
     yield* fs.makeDirectory(path.dirname(file), { recursive: true });
     yield* fs.writeFile(file, bytes);
   });
-  const json = (value: object) => Buffer.from(`${JSON.stringify(value, null, 2)}\n`);
-  for (const [name, value] of buildOutput(settings)) yield* write(name, json(value));
-  yield* write("wrangler/wrangler.jsonc", json(wranglerConfig(settings)));
+  const { settings: account, config } = buildOutput(settings);
+  yield* write(`${output}/config.json`, jsonOf(account));
+  yield* write(`${worker}/worker.config.json`, jsonOf(config));
+  yield* write("wrangler/wrangler.jsonc", jsonOf(wranglerConfig(settings)));
   for (const { name, content_base64: content } of runtimeScript([], runtime.module).modules)
     yield* write(`${worker}/bundle/${name}`, Buffer.from(content, "base64"));
   yield* Effect.forEach(

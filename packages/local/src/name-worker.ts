@@ -30,13 +30,13 @@ export async function nameWorker(
   if (account === undefined || name === undefined) return;
   const names = namesBeside(name);
   const domain = address === undefined ? null : new URL(address).hostname;
-  const change = async (file: string, more: (before: object) => object) => {
+  const change = async <More>(file: string, more: More) => {
     const path = join(output, file);
     const before = JSON.parse(await readFile(path, "utf8"));
-    await writeFile(path, `${JSON.stringify({ ...before, ...more(before) }, null, 2)}\n`);
+    await writeFile(path, `${JSON.stringify({ ...before, ...more }, null, 2)}\n`);
   };
-  await change("config.json", () => ({ settings: { accountId: account } }));
-  await change("workers/default/worker.config.json", () => ({
+  await change("config.json", { settings: { accountId: account } });
+  await change("workers/default/worker.config.json", {
     name,
     ...(domain !== null && !domain.endsWith(".workers.dev") && { domains: [domain] }),
     observability: {
@@ -63,5 +63,5 @@ export async function nameWorker(
     ...(handlers.workflows.length && {
       exports: { [workflowClass]: { type: "workflow", name: names.workflows } },
     }),
-  }));
+  });
 }

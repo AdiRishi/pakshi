@@ -225,6 +225,11 @@ export function pakshi(): PluginOption {
         });
       };
     },
+  };
+
+  /** Cloudflare's plugin writes its description of the Worker in the same moment, so this comes after it. */
+  const describeSite: Plugin = {
+    name: "pakshi:describe",
     buildApp: {
       order: "post",
       handler: ({ config }) =>
@@ -265,5 +270,6 @@ export function pakshi(): PluginOption {
         },
       }),
     }),
+    describeSite,
   ];
 }
