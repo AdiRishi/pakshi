@@ -37,12 +37,13 @@ interface WeeksProps extends Omit<RepeatEntryProps, "entry"> {
   opened: Answer<"content.open">;
 }
 
-/** The copies are online if the entry is. */
+/** The copies are online if the entry is and this person may publish. Otherwise they are drafts. */
 function Weeks({ collection, title, opened, onClose }: WeeksProps) {
   const { repeatOnlineWhy } = useWords(words);
   const client = useQueryClient();
-  const { name, fields } = collection;
-  const online = opened.state?.published.map(({ language }) => language) ?? [];
+  const { name, fields, can } = collection;
+  const published = opened.state?.published.map(({ language }) => language) ?? [];
+  const online = can.publish ? published : [];
   const [first, ...others] = opened.languages;
   const start = first && datesIn(fields, first.values)[0];
   if (!first || start === undefined) return null;
