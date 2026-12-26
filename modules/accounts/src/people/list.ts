@@ -1,6 +1,14 @@
 import { foldText, type Permission, permissionOn, type Where } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
-import { foldedIn, searchPhrase, decode, filesIn, findFiles, holdsMoney, phoneNumber } from "@repo/fields";
+import {
+  foldedIn,
+  searchPhrase,
+  decode,
+  filesIn,
+  findFiles,
+  holdsMoney,
+  phoneNumber,
+} from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
 import {
   Call,
