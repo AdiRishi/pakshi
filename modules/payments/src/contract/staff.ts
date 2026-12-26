@@ -48,6 +48,8 @@ const PaymentLine = Schema.Struct({
   subscription: Text,
   /** Where the buyer can pay it, while they can. */
   link: Text,
+  /** The last day to pay a bill of staff, such as "2027-03-04". */
+  dueOn: Text,
   isTest,
 });
 export type PaymentLine = typeof PaymentLine.Type;
@@ -258,7 +260,9 @@ export const money = contract("money", {
         buyer: Buyer,
         /** For the page and the emails. `null` for the first language of the site. */
         language: Text,
-        /** Pakshi sends them the link. */
+        /** The last day to pay it, such as "2027-03-04". `null` for two weeks from now. */
+        due: Text,
+        /** Pakshi sends them the link, and once more on the last day. */
         sends: Schema.Boolean,
         /** Studio makes it when the dialog opens, so that two clicks make one bill. */
         once: Schema.NonEmptyString,
@@ -339,6 +343,11 @@ export const money = contract("money", {
          * that. `cancel`: what they bought goes too.
          */
         outcome: Schema.Literals(["owed", "cancel"]),
+        /**
+         * The last day to pay the new bill. `null` for two weeks from now. An order keeps its things
+         * until then. For a membership it is always a week.
+         */
+        due: Text,
       },
       /** The bill that takes its place. */
       output: Schema.Struct({ instead: Text }),

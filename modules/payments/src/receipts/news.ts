@@ -32,6 +32,7 @@ import {
   backByHandEmail,
   backEmail,
   chargeSoonEmail,
+  billDueEmail,
   billEmail,
   breakEmail,
   disputedEmail,
@@ -249,7 +250,13 @@ const sendEmail = Effect.fnUntraced(
           const pay = owed?.state === "open" ? yield* payUrl(owed) : null;
           return yield* tell(
             mistakenEmail,
-            { title, amount: money(payment.amount), document, pay },
+            {
+              title,
+              amount: money(payment.amount),
+              document,
+              pay,
+              due: dayIn(owed?.dueOn ?? null),
+            },
             sending,
           );
         }
@@ -273,12 +280,15 @@ const sendEmail = Effect.fnUntraced(
         return yield* tell(failedEmail, failed, sending);
       }
       case "asked":
+      case "bill_due": {
         if (payment?.state !== "open") return;
+        const amount = money(payment.amount);
         return yield* tell(
-          billEmail,
-          { title, amount: money(payment.amount), pay: yield* payUrl(payment) },
+          news.what === "asked" ? billEmail : billDueEmail,
+          { title, amount, due: dayIn(payment.dueOn), pay: yield* payUrl(payment) },
           sending,
         );
+      }
       case "charge_soon": {
         if (!one?.method || !one.renews || manage === null) return;
         const { price, paidUntil, method } = one;
@@ -319,6 +329,10 @@ const sendEmail = Effect.fnUntraced(
     log.warning("An email about a payment wasn't sent", refusal),
   ),
 );
+
+/** A date as it stands on a calendar is the same everywhere. */
+const dayIn = (date: string | null) =>
+  date === null ? null : { day: Date.parse(date), timeZone: "UTC" };
 
 const wasTakenByHand = Effect.fnUntraced(function* (payment: Payment | null) {
   const attempt = yield* (yield* Books).attempts.one(payment?.paidBy ?? null);

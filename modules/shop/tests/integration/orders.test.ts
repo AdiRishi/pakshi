@@ -271,9 +271,15 @@ it("lets an order wait for its payment again if the cash never came", async () =
   const payment = await only("SELECT id FROM payments");
   const record = (one: string) =>
     shop.staff("money.record", { payment: one, way: "cash", day: "2027-03-10", buyer: null });
-  const undo = async (one: string) => {
+  const undo = async (one: string, due: string) => {
     const { left } = await shop.staff("money.payment", { id: one });
-    const wrong = { payment: one, left, reason: "Another Asha paid", outcome: "owed" } as const;
+    const wrong = {
+      payment: one,
+      left,
+      reason: "Another Asha paid",
+      outcome: "owed",
+      due,
+    } as const;
     const { instead } = await shop.staff("money.was_a_mistake", wrong);
     await shop.settle();
     return shop.staff("money.payment", { id: instead ?? "" });
@@ -282,7 +288,7 @@ it("lets an order wait for its payment again if the cash never came", async () =
   const stock = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"]);
   expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 3 });
 
-  const owed = await undo(payment);
+  const owed = await undo(payment, "2027-03-20");
   expect(await stock()).toEqual({ stock: 9, held: 3, toSend: 0 });
   await expect(shop.staff("shop.mark_sent", { id, trackingUrl: null })).rejects.toMatchObject({
     code: "condition",
@@ -294,6 +300,27 @@ it("lets an order wait for its payment again if the cash never came", async () =
   await asha.comeBack(owed.link ?? "");
   expect(await asha.order(id)).toMatchObject({ status: "paid" });
   expect(await stock()).toEqual({ stock: 6, held: 0, toSend: 3 });
+});
+
+it("gives the things of an unpaid order to others after the last day to pay it", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1000, 9] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "", 3);
+  await asha.goToPay(post);
+  const [order] = await shop.rows("SELECT payment_id FROM shop_orders");
+  const payment = String(order?.["payment_id"]);
+  await shop.staff("money.record", { payment, way: "cash", day: "2027-03-10", buyer: null });
+  const { left } = await shop.staff("money.payment", { id: payment });
+  const wrong = { payment, left, reason: "Another Asha paid", outcome: "owed" } as const;
+  await shop.staff("money.was_a_mistake", { ...wrong, due: "2027-03-13" });
+  await shop.settle();
+  const stock = async () => (await stockOf(shop, jumper.id))(jumper.ids["S"]);
+  await shop.advance(3 * day);
+  expect(await stock()).toEqual({ stock: 9, held: 3, toSend: 0 });
+  await shop.advance(day);
+  expect(await stock()).toEqual({ stock: 9, held: 0, toSend: 0 });
 });
 
 it("asks only for the money of an order that is on its way already", async () => {
@@ -312,6 +339,7 @@ it("asks only for the money of an order that is on its way already", async () =>
     left: pounds(3395),
     reason: "Another Asha paid",
     outcome: "owed",
+    due: null,
   });
   expect(await asha.order(id)).toMatchObject({ status: "sent" });
   expect(await shop.staff("money.payment", { id: instead ?? "" })).toMatchObject({
