@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 216 mistakes.
-- 122 answer with a sentence of Pakshi's in the first line.
+- 218 mistakes.
+- 125 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
-- 86 are TypeScript's own message.
+- 85 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -2218,7 +2218,7 @@ await notes.create({ body: "## Morning" });
 ```
 
 ```text
-Type 'string' is not assignable to type 'RichTextValue<BlockValues<FieldsOfBlocks<{}>>>'.
+Type 'string' is not assignable to type 'Problem<"Write formatted text with markdown() or html()."> | RichTextValue<BlockValues<FieldsOfBlocks<{}>>>'.
 ```
 
 ## 224. A formatted default without one of the languages
@@ -2229,4 +2229,24 @@ rules: single({
 
 ```text
 Property '"The default of body has no text for fr. Add it."' is missing in type 'Collection<"single", { body: Field<"richText", RichTextValue<BlockValues<FieldsOfBlocks<{}>>>, RichTextValue<BlockValues<FieldsOfBlocks<{}>>>, false, true, fals…' but required in type 'Problem<"The default of body has no text for fr. Add it.">'.
+```
+
+## 225. A string as the default of formatted text
+
+```ts
+records({ fields: { body: field.richText({ default: "**Soon**" }) } });
+```
+
+```text
+Type '"**Soon**"' is not assignable to type '"**Soon**" & Problem<"Write formatted text with markdown() or html().">'.
+```
+
+## 226. An address by another name
+
+```ts
+records({ fields: { where: field.location() } });
+```
+
+```text
+Property 'kind' is missing in type 'Unavailable<"Use field.address(), or two field.number() for a point on a map.">' but required in type '{ readonly kind: string; }'.
 ```

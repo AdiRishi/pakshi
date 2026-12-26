@@ -1,3 +1,4 @@
+import type { Problem } from "./advice.ts";
 import type { BlocksField, Field, Fields, GroupField, ListField } from "./fields.ts";
 
 export type Simplify<T> = { [K in keyof T]: T[K] } & {};
@@ -58,8 +59,12 @@ type InputOf<X, InTest extends boolean = false> =
       : X extends BlocksField<infer B, any, any>
         ? readonly BlockInput<B, InTest>[]
         : X extends Field<any, any, infer V, any, any, any>
-          ? V | (InTest extends true ? TextInTest<X> : never)
+          ? V | (InTest extends true ? TextInTest<X> : NotAString<X>)
           : never;
+/** Nothing has this type. It is what the compiler says about a text in the place of a formatted one. */
+type NotAString<X> = X extends { kind: "richText" }
+  ? Problem<"Write formatted text with markdown() or html().">
+  : never;
 type BlockInput<B extends Record<string, Fields>, InTest extends boolean> = {
   [K in keyof B]: Simplify<{ readonly id?: string; readonly type: K } & New<B[K], InTest>>;
 }[keyof B];

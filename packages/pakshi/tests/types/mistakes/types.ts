@@ -623,3 +623,26 @@ is<Same<typeof shop.hours, { readonly id: string; readonly opens: string }>>();
 is<Same<NonNullable<typeof shop.address>["lines"], readonly string[]>>();
 is<Same<typeof shop.answer, readonly { score: number }[]>>();
 await shops.update(shop.id, { address: shop.address, hours: { ...shop.hours, code: "5678" } });
+
+// What another service answers often has something that can be missing.
+const answers = defineSite({
+  name: "x",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  data: {
+    answers: records({
+      staff: "read",
+      fields: {
+        any: field.json(),
+        said: field.json<{ text: string; note?: string; tags?: readonly string[] }>(),
+        table: field.json<number[][]>(),
+      },
+    }),
+  },
+}).data.answers;
+const said = await answers.create({
+  any: { a: [1, null] },
+  said: { text: "Yes" },
+  table: [[1, 2]],
+});
+is<Same<(typeof said)["said"]["note"], string | undefined>>();

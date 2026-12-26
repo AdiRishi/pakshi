@@ -122,7 +122,11 @@ type NotPlain<V> = 0 extends 1 & V
   : IsSpecial<V> | (V extends readonly (infer One)[] ? SpecialIn<One> : SpecialIn<V>);
 type SpecialIn<V> =
   | IsSpecial<V>
-  | (V extends object ? { [K in keyof V]: IsSpecial<V[K]> }[keyof V] : never);
+  | (V extends readonly (infer One)[]
+      ? IsSpecial<One>
+      : V extends object
+        ? { [K in keyof V]-?: IsSpecial<V[K]> }[keyof V]
+        : never);
 
 /** What the one input that a form has for a field can't send. */
 type NotInForm<M extends Made, K, X> = M extends "form"

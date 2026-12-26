@@ -168,6 +168,8 @@ const elsewhere = {
   /** @deprecated */ url: 'Use field.text({ format: "url" }).',
   /** @deprecated */ enum: 'Use field.select({ options: ["a", "b"] }).',
   /** @deprecated */ markdown: "Use field.richText(). Your code writes it with markdown().",
+  /** @deprecated */ html: "Use field.richText(). Your code writes it with html().",
+  /** @deprecated */ location: "Use field.address(), or two field.number() for a point on a map.",
   /** @deprecated */ relation:
     'Use field.reference({ to: "collection" }), in a field called like courseId.',
   /** @deprecated */ array:
@@ -245,17 +247,19 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     V extends May = "edit",
     const B extends Record<string, Block> = {},
     T extends boolean = false,
-    const D extends WrittenText | { readonly [language: string]: WrittenText } = never,
+    const D extends string | WrittenText | { readonly [language: string]: WrittenText } = never,
   >(
     options?: Common<O, P, S, V> & {
       translated?: T;
       /** What it says until somebody changes it: `markdown("Ask at **the desk**.")`. For a field that is `translated`, write one for each language. */
       default?: D &
-        (D extends WrittenText
-          ? unknown
-          : T extends true
+        (D extends string
+          ? Problem<"Write formatted text with markdown() or html().">
+          : D extends WrittenText
             ? unknown
-            : Problem<"This field has one text for all languages. Add translated: true, or give it one text.">);
+            : T extends true
+              ? unknown
+              : Problem<"This field has one text for all languages. Add translated: true, or give it one text.">);
       /**
        * Parts that staff can put between two paragraphs, such as `{ video: { url: field.text() } }`.
        * With a label for staff it is `{ video: { label: "Film", fields: { url: field.text() } } }`.
@@ -562,7 +566,11 @@ type InEach<Text> = { readonly [language: string]: Text };
 const isOneText = (text: WrittenText | InEach<WrittenText>): text is WrittenText =>
   text.type === "rich-text";
 
-function wireText(text: WrittenText | InEach<WrittenText>): WireText | InEach<WireText> {
+function wireText(text: string | WrittenText | InEach<WrittenText>): WireText | InEach<WireText> {
+  if (typeof text === "string")
+    throw new TypeError(
+      `The default "${text}" isn't formatted text. Write it with markdown() or html().`,
+    );
   if (!isOneText(text))
     return Object.fromEntries(
       Object.entries(text).map(([language, own]) => [language, wireOne(own)]),

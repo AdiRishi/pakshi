@@ -1249,3 +1249,9 @@ defineSite({
     }),
   },
 });
+// 225. A string as the default of formatted text
+// @ts-expect-error
+records({ fields: { body: field.richText({ default: "**Soon**" }) } });
+// 226. An address by another name
+// @ts-expect-error
+records({ fields: { where: field.location() } });
