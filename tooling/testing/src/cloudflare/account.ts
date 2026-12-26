@@ -6,7 +6,7 @@ import { exportOf, keyOfNamespace, namespaceOf } from "./object-export.ts";
 import { fakeRuntime, isRuntime, type FakeDatabase } from "./runtime.ts";
 
 export { namespaceOf } from "./object-export.ts";
-export { fakeRuntime, liveRuntimeOf, runtimeCode } from "./runtime.ts";
+export { fakeRuntime, liveRuntimeOf, noteState, runtimeCode } from "./runtime.ts";
 
 /** The parts of a new version that change what the fake does. */
 const NewVersion = Schema.Struct({

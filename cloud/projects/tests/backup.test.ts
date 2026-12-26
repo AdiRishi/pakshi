@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { backUp, backupCalls, databaseCalls, fillSite, openBackup } from "@repo/deploy";
+import { noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -213,10 +214,10 @@ it("takes the records back once, also after a try that stopped anywhere", async 
     const { cloud, account, project } = walks;
     const [database] = account.databases.values();
     if (!database) throw new Error("The project has no database.");
-    const { sql, past } = database;
+    const { sql } = database;
     fillShop(sql, account.files, 5, definition);
     const before = contentOf(sql);
-    past.push({ at: at.getTime(), content: sql.serialize() });
+    noteState(database, at.getTime());
     doBusiness(sql, 1);
     const release = sql.prepare("INSERT INTO pakshi_releases VALUES (?, ?, 1, ?)");
     release.run(2, JSON.stringify(definition), 1);
@@ -256,7 +257,7 @@ it("goes on until today's records are back after a rewind that failed", async ()
   const [database] = account.databases.values();
   fillShop(sql, account.files, 5, siteOf("shop").definition);
   const at = new Date("2026-12-25T09:00Z");
-  database?.past.push({ at: at.getTime(), content: sql.serialize() });
+  if (database) noteState(database, at.getTime());
   doBusiness(sql, 1);
   const today = contentOf(sql);
 

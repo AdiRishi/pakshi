@@ -272,6 +272,23 @@ it("changes nothing for a definition that the Runtime refuses", async () => {
   expect(shop.settingOfRuntime("STRIPE_SECRET_KEY")).toBe("sk_1");
 });
 
+it("leaves visitors with the Runtime that they have while it is too busy to answer", async () => {
+  const account = fakeAccount();
+  const shop = openShop(account);
+  await shop.deploy(buildOf("one"), "old");
+  // Whoever asks without the name of a version asks the live one, which says nothing.
+  const fetch: typeof account.fetch = async (input, init) => {
+    const request = new Request(input, init);
+    const asksLive =
+      request.url.endsWith("/deploy/status") && !request.headers.has("Pakshi-Version");
+    return asksLive ? new Response("busy", { status: 503 }) : account.fetch(request);
+  };
+  const selling = buildOf("two", { payments: { currencies: { GBP: "strype" } } });
+  await expect(openShop({ ...account, fetch }).deploy(selling, "new")).rejects.toThrow("strype");
+  expect(shop.liveRuntime()).toBe(shop.runtimeVersion("old"));
+  expect(shop.preparedBy()).toBe(shop.runtimeVersion("old"));
+});
+
 it.each(["throw", "broken page"])(
   "leaves the live release alone if the new one fails (%s)",
   async (code) => {

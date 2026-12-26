@@ -18,8 +18,15 @@ export interface FakeDatabase {
   readonly name: string;
   /** What a command writes through Cloudflare's API. */
   readonly sql: DatabaseSync;
-  /** Its earlier states, oldest first. The place in this list is the bookmark. */
-  readonly past: { readonly at: number; readonly content: Uint8Array }[];
+  /**
+   * Its earlier states, oldest first. The place in this list is the bookmark. Cloudflare keeps the
+   * object's own values with the database, so the row of the live Runtime is part of a state.
+   */
+  readonly past: {
+    readonly at: number;
+    readonly content: Uint8Array;
+    readonly liveRuntime: string | null;
+  }[];
   /** The newest moment that somebody asked for, while Cloudflare's own copy doesn't have it yet. */
   notExportedYet?: number | null;
   readonly releases: SiteDefinition[];
@@ -33,6 +40,14 @@ export interface FakeDatabase {
   /** The Runtime that made its tables last. */
   preparedBy: string | null;
 }
+
+/** Keeps the state of now under a time, as Cloudflare does for 30 days, and gives its place. */
+export const noteState = (database: FakeDatabase, at = Infinity) =>
+  database.past.push({
+    at,
+    content: database.sql.serialize(),
+    liveRuntime: database.liveRuntime,
+  }) - 1;
 
 /** What a module would say about the tables in `packages/deploy/tests/shop-data.ts`. */
 const shopRules = {
@@ -171,8 +186,7 @@ export async function fakeRuntime(
     case "/deploy/database":
       return runBatch(database, await Schema.decodeUnknownPromise(Batch)(await request.json()));
     case "/deploy/database/now": {
-      const { past, sql } = database;
-      const index = past.push({ at: Infinity, content: sql.serialize() }) - 1;
+      const index = noteState(database);
       database.notExportedYet = index;
       return Response.json({ bookmark: bookmarkOf(index), at: Date.now() });
     }
@@ -189,6 +203,7 @@ export async function fakeRuntime(
       const state = database.past[Number(bookmark)];
       if (!state) return new Response("There is no such moment.", { status: 500 });
       database.sql.deserialize(state.content);
+      database.liveRuntime = state.liveRuntime;
       return new Response(null, { status: 204 });
     }
     case "/deploy/left-behind": {

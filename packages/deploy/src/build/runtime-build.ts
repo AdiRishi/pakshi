@@ -30,12 +30,12 @@ export const studioPageOf = (version: string) => `/studio/v/${version}/index.htm
 const entryName = "worker.js";
 
 /**
- * The script of a Runtime Worker: one or two versions of the Runtime, and an entry that names
- * them. The first is live until the site's object has a row that says otherwise. The shell comes
- * from the last, which is the newest.
+ * The script of a Runtime Worker: the versions of the Runtime that it keeps and the new one, and an
+ * entry that names them. The first is live until the site's object has a row that says otherwise.
+ * The shell comes from the last, which is the newest.
  */
-export function runtimeScript(versions: readonly [Module, ...Module[]]) {
-  const newest = versions.at(-1) ?? versions[0];
+export function runtimeScript(kept: readonly Module[], newest: Module) {
+  const versions = [...kept, newest];
   const loaders = versions.map((module) => {
     const name = JSON.stringify(runtimeVersionOf(module));
     return module === newest

@@ -9,7 +9,7 @@ import { namesOf } from "../platform.ts";
 import type { SiteLabel } from "./labels.ts";
 import { type Found, scriptsOf } from "./look.ts";
 import type { Deployment } from "./open-deployment.ts";
-import { isUpload, readyToUpload, uploadOf } from "./runtime-script.ts";
+import { isUpload, keptBy, readyToUpload, uploadOf } from "./runtime-script.ts";
 import { siteScript, uploadFiles } from "./site-script.ts";
 import { NoteRelease } from "./step.ts";
 import { testCandidate } from "./test-candidate.ts";
@@ -27,9 +27,10 @@ const patienceWithLive = "20 seconds";
 
 /**
  * Uploads the script of the project's Runtime with the wanted version beside the one that visitors
- * get. The site's object goes on with that one, because the row that names it stays. A Runtime that
- * can't say which one it is keeps none, and then the wanted version takes over with the upload: a
- * broken Runtime has to be replaceable.
+ * get. The site's object goes on with that one, because the row that names it stays. If the live
+ * Runtime doesn't say which one it is, every version that the script has stays, and the row still
+ * decides: nobody gets a version that hasn't prepared the database. The wanted version answers
+ * what a deployment asks next, so a broken Runtime can still be replaced.
  */
 export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   deployment: Deployment,
@@ -44,8 +45,11 @@ export const uploadRuntime = Effect.fn("uploadRuntime")(function* (
         Effect.orElseSucceed(() => null),
       )
     : null;
-  const kept =
-    inCharge === null || inCharge === runtime.version ? null : yield* findRuntime(inCharge);
+  const there = found.runtime ? [...keptBy(found.runtime), found.runtime.runtime] : [];
+  const names = (inCharge === null ? there : [inCharge]).filter(
+    (version) => version !== runtime.version,
+  );
+  const kept = (yield* Effect.forEach(names, findRuntime)).flatMap((stored) => stored ?? []);
   const upload = yield* readyToUpload(runtime, runtimeSettings, kept, found.runtime);
   yield* step("Uploading Pakshi's Runtime", upload((yield* scriptsOf(project)).runtime));
   // Some of Cloudflare's servers go on with the script from before for a few seconds.

@@ -89,10 +89,15 @@ const uploadFiles = Effect.fn("uploadFiles")(function* (
   );
 });
 
+/** How long a live Runtime may take to say which of its versions visitors get. */
+const patienceWithLive = "20 seconds";
+
 /**
  * Uploads a script for the Runtime Worker that has the new version beside the one that visitors
- * get. The site's object goes on with that one, because the row that names it stays. A Runtime that
- * can't say which one it is keeps none, and then the new version takes over with the upload.
+ * get. The site's object goes on with that one, because the row that names it stays. If the live
+ * Runtime doesn't say which one it is, every version that the script has stays, and the row still
+ * decides: nobody gets a version that hasn't prepared the database. The new version answers what a
+ * deployment asks next, so a broken Runtime can still be replaced.
  */
 const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   { runtime: code, found, place }: Plan,
@@ -109,19 +114,25 @@ const uploadRuntime = Effect.fn("uploadRuntime")(function* (
   const inCharge = liveCode
     ? yield* open().status.pipe(
         Effect.map(({ runtimes }) => runtimes.live),
-        Effect.timeout("20 seconds"),
+        Effect.timeout(patienceWithLive),
         Effect.orElseSucceed(() => null),
       )
     : null;
+  const others = (liveCode?.modules ?? []).filter((module) => {
+    const version = runtimeVersionOf(module);
+    return version !== undefined && version !== code.version;
+  });
   const kept =
-    inCharge === null || inCharge === code.version
-      ? null
-      : (liveCode?.modules?.find((module) => runtimeVersionOf(module) === inCharge) ?? null);
+    inCharge === null ? others : others.filter((module) => runtimeVersionOf(module) === inCharge);
+  const replaced = new Set(code.studio.map(({ path }) => path));
+  const record = liveCode && readAssetsRecord(liveCode);
   const studio = yield* uploadAssets(
     ownAssets(runtime.name),
     code.studio.map((file) => ({ ...file, read: Effect.succeed(file.bytes) })),
-    kept && liveCode && inCharge !== null
-      ? filesOfRuntime(readAssetsRecord(liveCode), studioPageOf(inCharge), code.studio)
+    record && kept.length > 0
+      ? inCharge === null
+        ? [...record.own, ...record.earlier].filter(({ path }) => !replaced.has(path))
+        : filesOfRuntime(record, studioPageOf(inCharge), code.studio)
       : [],
   );
   const version = yield* checkStillLive(runtime).pipe(

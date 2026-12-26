@@ -79,7 +79,7 @@ export const rewind = Effect.fn("rewind")(function* (
       yield* note(before.wayBack);
       return { problem: before.problem };
     }
-    const { runtime } = yield* openLive(project);
+    const { runtime, open } = yield* openLive(project);
     const wayBack = before?.wayBack ?? (yield* runtime.momentNow).bookmark;
     if (!before) yield* progress.write({ wayBack, problem: null, isOver: false });
     yield* note(wayBack);
@@ -90,7 +90,7 @@ export const rewind = Effect.fn("rewind")(function* (
       return { problem };
     });
     if (before && before.problem !== null) return yield* end(before.problem);
-    const problem = yield* rewindDatabase(runtime, { at, bookmark, wayBack }).pipe(
+    const problem = yield* rewindDatabase(open, { at, bookmark, wayBack }).pipe(
       Effect.as(null),
       Effect.catch(
         Effect.fnUntraced(function* (error) {

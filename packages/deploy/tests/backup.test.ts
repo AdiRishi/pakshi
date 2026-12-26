@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { fakeAccount } from "@repo/testing/cloudflare";
+import { fakeAccount, noteState } from "@repo/testing/cloudflare";
 import { contentOf, doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import { expect, it, onTestFinished } from "vitest";
 
@@ -124,7 +124,7 @@ it.each([false, true])("goes on with a restore that stopped anywhere (%s)", asyn
 async function openRewindableShop(definition: Parameters<typeof buildOf>[1]) {
   const shop = await openBusyShop(5);
   const at = new Date("2027-01-01T09:00Z");
-  findDatabase(shop.account, "shop").past.push({ at: at.getTime(), content: shop.sql.serialize() });
+  noteState(findDatabase(shop.account, "shop"), at.getTime());
   const before = contentOf(shop.sql);
   doBusiness(shop.sql, 1);
   shop.sql
@@ -148,6 +148,17 @@ it("goes back to earlier records, and keeps the releases that came since", async
 it("refuses a time that Cloudflare has no records from", async () => {
   const { rewind, at } = await openRewindableShop({});
   await expect(rewind(new Date(at.getTime() - 60_000))).rejects.toThrow("no records from");
+});
+
+it("keeps today's Runtime in charge after a rewind to before it came", async () => {
+  const shop = await openBusyShop(5);
+  const at = new Date("2027-01-01T09:00Z");
+  noteState(findDatabase(shop.account, "shop"), at.getTime());
+  await shop.deploy(buildOf("shop", { handlers }), "second");
+  expect(shop.liveRuntime()).toBe(shop.runtimeVersion("second"));
+  await shop.rewind(at);
+  expect(shop.liveRuntime()).toBe(shop.runtimeVersion("second"));
+  expect(shop.preparedBy()).toBe(shop.runtimeVersion("second"));
 });
 
 it("brings today's records back if the older ones can't fit the site", async () => {

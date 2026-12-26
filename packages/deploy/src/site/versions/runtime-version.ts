@@ -48,8 +48,11 @@ export function runtimeVersion(
     studio,
   }: {
     readonly live: Version;
-    /** The module of the version that visitors get now, which stays until the new one has taken over. */
-    readonly kept: Module | null;
+    /**
+     * The modules of the versions that stay in the script, in their order: the one that visitors
+     * get now, or all that the script has if nobody could say which one that is.
+     */
+    readonly kept: readonly Module[];
     readonly place: Place | null;
     /** The index of the search, if the site has one. */
     readonly searchIndex: string | null;
@@ -64,7 +67,7 @@ export function runtimeVersion(
   const inherit = (name: string) =>
     ({ type: "inherit", name, version_id: live.id }) satisfies NewBinding;
   const secrets = secretNames(live);
-  const script = runtimeScript(kept ? [kept, build.module] : [build.module]);
+  const script = runtimeScript(kept, build.module);
   return {
     main: script.main,
     modules: [...script.modules, writeAssetsRecord(build.studio, studio.kept)],

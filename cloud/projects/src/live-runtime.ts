@@ -10,11 +10,15 @@ import { type Project, studioAddress } from "./platform.ts";
 const notDeployed = () =>
   new Refused({ reason: "Deploy the site first. It has no Studio and no data before that." });
 
-/** What a project has once it was deployed. `site` is `null` while it is offline. */
+/**
+ * What a project has once it was deployed. `site` is `null` while it is offline. `runtime` is the
+ * version that visitors get, and `open` gives one by name.
+ */
 export const openLive = Effect.fn("openLive")(function* (project: Project) {
   const { site, runtime } = yield* lookAt(project);
   if (!runtime) return yield* notDeployed();
-  return { site, runtime: (yield* openRuntime(project))() };
+  const open = yield* openRuntime(project);
+  return { site, runtime: open(), open };
 });
 
 /** A link with which somebody becomes an owner in the project's Studio. */

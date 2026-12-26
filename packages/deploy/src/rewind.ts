@@ -21,12 +21,13 @@ class RewindStopped extends Schema.TaggedError<RewindStopped, { readonly brand: 
  */
 export const rewindSite = Effect.fn("rewindSite")(function* (name: string, at: Date) {
   const { runtime, bucket } = yield* lookAtLiveSite(name);
-  const database = (yield* openRuntime(runtime, bucket))();
+  const open = yield* openRuntime(runtime, bucket);
+  const database = open();
   const bookmark = yield* database.momentAt(at);
   if (bookmark === null) return yield* new NoHistory({ at });
   const before = new Date(yield* Clock.currentTimeMillis);
   const undo = `npx pakshi rewind ${before.toISOString()}`;
-  yield* rewindDatabase(database, {
+  yield* rewindDatabase(open, {
     at,
     bookmark,
     wayBack: (yield* database.momentNow).bookmark,

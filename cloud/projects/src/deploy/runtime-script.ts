@@ -82,28 +82,34 @@ export const uploadOf = ({ runtime, settings }: RuntimeLabel) => `${runtime}-${s
 export const isUpload = (found: RuntimeLabel | null, { runtime, settings }: RuntimeLabel) =>
   found?.runtime === runtime && found.settings === settings;
 
+/** The versions that a script has beside the one that its label names. */
+export const keptBy = ({ keeps = "" }: RuntimeLabel) => keeps.split(",").filter(Boolean);
+
 /**
- * Reads a Runtime once, and gives a function that uploads it as the project's script. `kept` is the
- * version that visitors get now. It stays in the script, and the site's object goes on with it
- * until a deployment has prepared the new one and switches. Without it the new one takes over with
- * the upload. Studio can be open in a browser, so the scripts of the version `before` stay.
+ * Reads a Runtime once, and gives a function that uploads it as the project's script. `kept` are
+ * the versions that stay in the script: the one that visitors get now, or all that it has if nobody
+ * could say which one that is. The site's object goes on with the one that its row names, until a
+ * deployment has prepared the new one and switches. Studio can be open in a browser, so the scripts
+ * of the version `before` stay.
  */
 export const readyToUpload = Effect.fnUntraced(function* (
   runtime: StoredRuntime,
   { bindings, label }: RuntimeSettings,
-  kept: StoredRuntime | null,
+  kept: readonly StoredRuntime[],
   before: RuntimeLabel | null,
 ) {
   const files = yield* runtime.readFiles;
-  const keptFiles = kept && (yield* kept.readFiles);
-  const replaced = new Set(runtime.studio.map(({ path }) => path));
-  const earlier = kept
-    ? kept.studio.filter(({ path }) => !replaced.has(path))
-    : filesToKeep((before && (yield* findRuntime(before.runtime)))?.studio ?? [], runtime.studio);
-  const wanted = runtimeModule(runtime.version, files.code);
-  const script = runtimeScript(
-    kept && keptFiles ? [runtimeModule(kept.version, keptFiles.code), wanted] : [wanted],
+  const keptModules = yield* Effect.forEach(kept, ({ version, readFiles }) =>
+    Effect.map(readFiles, ({ code }) => runtimeModule(version, code)),
   );
+  const replaced = new Set(runtime.studio.map(({ path }) => path));
+  const earlier = kept.length
+    ? [
+        ...new Map(kept.flatMap(({ studio }) => studio).map((file) => [file.path, file])).values(),
+      ].filter(({ path }) => !replaced.has(path))
+    : filesToKeep((before && (yield* findRuntime(before.runtime)))?.studio ?? [], runtime.studio);
+  const script = runtimeScript(keptModules, runtimeModule(runtime.version, files.code));
+  const keeps = kept.map(({ version }) => version).join(",");
   const code: Omit<NewScript, "assets"> = {
     main: script.main,
     modules: script.modules.map(({ name, content_type: type, content_base64 }) => ({
@@ -113,7 +119,7 @@ export const readyToUpload = Effect.fnUntraced(function* (
     })),
     compatibility: runtime.compatibility,
     bindings,
-    tags: writeRuntimeLabel(label),
+    tags: writeRuntimeLabel({ ...label, ...(keeps && { keeps }) }),
     objects: [siteObjectClass],
   };
   return Effect.fnUntraced(function* (target: Script) {

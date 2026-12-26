@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { buffer, text } from "node:stream/consumers";
 
-import { accountId } from "@repo/testing/cloudflare";
+import { accountId, noteState } from "@repo/testing/cloudflare";
 import { doBusiness, fillShop } from "@repo/testing/cloudflare/shop-data";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
@@ -78,11 +78,12 @@ export async function serveFakeCloud() {
     if (hostnames) for (const found of account.hostnames.values()) found.status = hostnames;
     if (webhooks) for (const database of account.databases.values()) database.webhooks = webhooks;
     if (history)
-      for (const { sql, past, releases } of account.databases.values()) {
+      for (const database of account.databases.values()) {
+        const { sql, past, releases } = database;
         const [definition] = releases;
         if (!definition || past.length) continue;
         fillShop(sql, account.files, 5, definition);
-        past.push({ at: history.getTime(), content: sql.serialize() });
+        noteState(database, history.getTime());
         doBusiness(sql, 1);
       }
     return new Response(null, { status: 204 });
