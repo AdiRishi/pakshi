@@ -226,6 +226,19 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   await expect(page.getByText("Online now")).toHaveCount(1);
 
   await page.getByRole("link", { name: "Settings" }).click();
+  // The page refreshes itself, and a lost request takes nothing away from somebody who types.
+  await page.getByRole("button", { name: "Save a secret" }).click();
+  await page.getByLabel("Name").fill("WEATHER_KEY");
+  await page.route(/_serverFn/u, (route) => route.abort());
+  await comeBack();
+  await expect(page.getByText("This page couldn't be refreshed")).toBeAttached();
+  await expect(page.getByLabel("Name")).toHaveValue("WEATHER_KEY");
+  await page.unroute(/_serverFn/u);
+  await comeBack();
+  await expect(page.getByText("This page couldn't be refreshed")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+
   await page.getByRole("button", { name: "Add a domain" }).click();
   await page.getByLabel("Domain", { exact: true }).fill("www.walks.example");
   await page.getByRole("dialog").getByRole("button", { name: "Add a domain" }).click();
