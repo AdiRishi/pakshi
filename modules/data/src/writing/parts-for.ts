@@ -22,6 +22,7 @@ import {
   expireHolds,
   releaseHold,
 } from "./deleting.ts";
+import { refuseLostPrivate } from "./lost-private.ts";
 import { type Part, toPart } from "./parts.ts";
 import { deletingRules, savingRules } from "./rules.ts";
 import { bringBackRecord, createRecord, keepRecord, updateRecord, upsertRecord } from "./saving.ts";
@@ -53,9 +54,13 @@ export const partsFor = Effect.fnUntraced(function* (
   const before: readonly Step[] = [
     ...collectionsOf(changes).map((collection) => expireHolds(collection, now)),
     ...changes.flatMap((change) => rememberPlaces(collections, change)),
-    ...changes.flatMap((change) => stepsOf(change, now)),
-    ...followed.steps,
   ];
+  const making = changes.flatMap((change): readonly Part[] => [
+    ...("given" in change
+      ? [{ look: refuseLostPrivate(change.collection, change.target, change.given) }]
+      : []),
+    ...stepsOf(change, now).map(run),
+  ]);
   const after: readonly Step[] = [
     ...collectionsOf(changes.filter(isSaving)).flatMap((collection) =>
       savingRules(collections, collection, addedTo(collection, changes)),
@@ -95,6 +100,8 @@ export const partsFor = Effect.fnUntraced(function* (
       withoutAccount(id, kept && sql.unsafe<object>(kept.text, [...kept.values])),
     ),
     ...before.map(run),
+    ...making,
+    ...followed.steps.map(run),
     ...(yield* stillNeeded(changes)).map(run),
     ...(deletions.length ? yield* yield* AfterDeleting : []),
     ...after.map(run),
