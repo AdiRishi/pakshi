@@ -14,7 +14,7 @@ import { inStaffWords } from "../shop/labels.ts";
 import { words as shopWords } from "../shop/words.ts";
 import { Account } from "./account.tsx";
 import { Looking } from "./looking.tsx";
-import { MeProvider } from "./me.ts";
+import { MeProvider, useMe } from "./me.ts";
 import { useIsHere, useMenu } from "./menu.tsx";
 import { NotFound } from "./not-found.tsx";
 import { loadPart } from "./part.ts";
@@ -58,7 +58,7 @@ export function Shell() {
 
 function Studio() {
   const text = useWords(shopWords);
-  const site = useQuery(siteQuery);
+  const site = useQuery({ ...siteQuery, refetchInterval: useMe().isDeveloper ? 3000 : false });
   const named = useMemo(() => site.data && inStaffWords(site.data, text), [site.data, text]);
   if (site.isLoadingError) {
     return <Unreachable error={site.error} onRetry={() => site.refetch()} />;
