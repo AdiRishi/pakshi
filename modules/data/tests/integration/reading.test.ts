@@ -97,6 +97,10 @@ it("turns every page once while others add records, in any order", async () => {
       keeps: ({ size, color }) => number(size) >= 2 && number(size) < 5 && color !== null,
     },
     {
+      where: { color: { notIn: ["red", "blue"] } },
+      keeps: ({ color }) => color !== null && color !== "red" && color !== "blue",
+    },
+    {
       where: { color: { in: ["red", "blue"] }, name: { contains: "ASH" } },
       keeps: ({ color, name }) =>
         (color === "red" || color === "blue") && JSON.stringify(name).toLowerCase().includes("ash"),

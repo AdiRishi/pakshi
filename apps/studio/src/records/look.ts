@@ -1,4 +1,5 @@
 import type { RecordsView } from "@repo/definition";
+import { isDay } from "@repo/definition/values";
 import * as z from "zod/mini";
 
 import { readAddress, type ListAddress } from "../lists/address.ts";
@@ -9,7 +10,7 @@ export type Look = "table" | "board" | "calendar";
 const Looked = z.object({
   look: z.catch(z.optional(z.enum(["table", "board", "calendar"])), undefined),
   /** The day around which a calendar stands. */
-  day: z.catch(z.optional(z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}$/u))), undefined),
+  day: z.catch(z.optional(z.string().check(z.refine(isDay))), undefined),
   span: z.catch(z.optional(z.enum(["week", "month"])), undefined),
 });
 type Looked = z.infer<typeof Looked>;

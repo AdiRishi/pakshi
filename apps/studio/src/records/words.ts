@@ -47,8 +47,9 @@ export const words = inLanguages({
     isNow: (name: string, option: string) => `${name}: ${option}`,
     isMoved: (name: string) => `${name} is moved`,
     undo: "Undo",
-    calendarCut: (most: number) =>
-      `There are more than ${most} here. Look at a week, or filter them.`,
+    calendarCut: (day: string) =>
+      `Everything before ${day} is here. The rest is more than a calendar can show.`,
+    calendarMore: (count: number) => `${count.toLocaleString("en")} more`,
     previous: "The one before",
     next: "The next one",
     answerByEmail: "Answer by email",
@@ -186,7 +187,9 @@ export const words = inLanguages({
     isNow: (name, option) => `${name} : ${option}`,
     isMoved: (name) => `${name} est déplacé`,
     undo: "Annuler",
-    calendarCut: (most) => `Il y en a plus de ${most} ici. Regardez une semaine, ou filtrez.`,
+    calendarCut: (day) =>
+      `Tout ce qui est avant le ${day} est ici. Le reste est trop pour un calendrier.`,
+    calendarMore: (count) => `${count.toLocaleString("fr")} de plus`,
     previous: "Précédent",
     next: "Suivant",
     answerByEmail: "Répondre par e-mail",

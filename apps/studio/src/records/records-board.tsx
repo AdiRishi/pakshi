@@ -1,9 +1,10 @@
 import { Board, Failed, Loading, TextLink } from "@repo/ui";
-import { keepPreviousData, useQueries } from "@tanstack/react-query";
+import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactElement } from "react";
 
 import type { Question } from "../api.ts";
+import { readText } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
 import { nothing } from "../lists/address.ts";
 import type { Collection } from "../shell/site.ts";
@@ -31,7 +32,7 @@ interface RecordsBoardProps {
 export function RecordsBoard({ collection, field, asked, address, linkTo }: RecordsBoardProps) {
   const text = useWords(words);
   const { name, label, fields, can } = collection;
-  const { carry, refusals } = useCarry(name);
+  const carry = useCarry(name);
   const detailsOf = useDetails(collection, [field]);
   const choice = fields[field];
   const options = choice?.kind === "select" ? choice.options : [];
@@ -49,27 +50,40 @@ export function RecordsBoard({ collection, field, asked, address, linkTo }: Reco
       placeholderData: keepPreviousData,
     })),
   });
-  const failed = found.find(({ error, data }) => error && !data);
+  // A release can take an option away that records still have.
+  const gone = useQuery({
+    ...recordsQuery({
+      ...asked,
+      where: { ...asked.where, [field]: { notIn: options } },
+      limit: 100,
+      cursor: null,
+    }),
+    placeholderData: keepPreviousData,
+  });
+  const failed = [...found, gone].find(({ error, data }) => error && !data);
   if (failed?.error)
     return (
       <Failed
         error={failed.error}
         onRetry={async () => {
-          await Promise.all(found.map((query) => query.refetch()));
+          await Promise.all([...found, gone].map((query) => query.refetch()));
         }}
       />
     );
-  if (found.some(({ data }) => !data)) return <Loading lines={8} />;
+  if (!gone.data || found.some(({ data }) => !data)) return <Loading lines={8} />;
 
   const canChange = can.change && choice !== undefined && !isSetBySite(choice);
   const nameOf = (option: string) => (option === nothing ? text.isEmpty : option);
-  const titles = found.flatMap(({ data }) => data?.titles ?? []);
+  const rows = [...found, gone].flatMap(({ data }) => data?.items ?? []);
+  const titles = [...found, gone].flatMap(({ data }) => data?.titles ?? []);
+  const goneOptions = Map.groupBy(gone.data.items, ({ values }) => readText(values[field]) ?? "");
   return (
     <Board<Row>
-      key={refusals}
       label={label}
-      columns={columns.map((option, at) => {
-        const { items = [], total } = found[at]?.data ?? {};
+      columns={[
+        ...columns.map((option, at) => ({ option, ...found[at]?.data })),
+        ...[...goneOptions].map(([option, items]) => ({ option, items, total: items.length })),
+      ].map(({ option, items = [], total }) => {
         const count = total ?? items.length;
         const filters = { ...address.filters, [field]: { choices: [option] } };
         return {
@@ -97,10 +111,12 @@ export function RecordsBoard({ collection, field, asked, address, linkTo }: Reco
       titleOf={({ title }) => title || text.untitled}
       linkTo={linkTo}
       canMove={({ values }, option) =>
-        canChange && (values[field] ?? null) !== (option === nothing ? null : option)
+        canChange &&
+        columns.includes(option) &&
+        (values[field] ?? null) !== (option === nothing ? null : option)
       }
       onMove={async ({ id, to }) => {
-        const row = found.flatMap(({ data }) => data?.items ?? []).find((one) => one.id === id);
+        const row = rows.find((one) => one.id === id);
         if (!row) return;
         const value = to === nothing ? null : to;
         await carry(row, { [field]: value }, text.isNow(row.title || text.untitled, nameOf(to)));

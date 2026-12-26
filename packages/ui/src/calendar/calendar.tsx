@@ -42,6 +42,8 @@ export interface CalendarProps {
   linkTo: (event: CalendarEvent) => ReactElement;
   /** Stores that an event moved. The calendar shows it there when `events` has it. */
   onMove?: (event: CalendarEvent, to: Pick<CalendarEvent, "start" | "end">) => void | Promise<void>;
+  /** Whether somebody can change how long an event lasts here. */
+  canStretch?: boolean;
   /** Begins a new event where somebody pressed. */
   onAdd?: (at: Pick<CalendarEvent, "start" | "end">) => void;
   /** The first and the last hour of a day. Earlier and later events make it longer. */
@@ -52,6 +54,10 @@ export interface CalendarProps {
 
 const phoneWidth = 640;
 
+/** The days that a calendar shows, also those around a month that fill up its weeks. */
+export const calendarDays = ({ day, span }: CalendarView, language: string) =>
+  daysAround(day, span, firstDayOfWeek(language));
+
 /** What happens on the days of a week or a month. */
 export function Calendar(props: CalendarProps) {
   const { language, timeZone, texts } = useUi();
@@ -60,7 +66,7 @@ export function Calendar(props: CalendarProps) {
   const { onView, onAdd, hours = [8, 20], isByDay = false } = props;
   const view = isByDay ? { ...props.view, span: "month" as const } : props.view;
   const { day, span } = view;
-  const days = daysAround(day, span, firstDayOfWeek(language));
+  const days = calendarDays(view, language);
   const today = dayOf(now, timeZone);
   const go = (step: 1 | -1) => () =>
     onView({ ...view, day: span === "week" ? addDays(day, 7 * step) : addMonths(day, step) });

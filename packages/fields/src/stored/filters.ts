@@ -13,6 +13,8 @@ export type Test = { readonly name: string } & (
   | { readonly is: Scalar | null }
   | { readonly not: Scalar | null }
   | { readonly in: readonly Scalar[] }
+  /** Something else than these. A field that nobody has filled in doesn't count. */
+  | { readonly notIn: readonly Scalar[] }
   | { readonly compare: "<" | "<=" | ">" | ">="; readonly to: Scalar }
   | { readonly contains: string }
   | { readonly startsWith: string }
@@ -101,13 +103,15 @@ function readLine(
         if (operator === "not") return Result.map(read(value), (not) => ({ name, not }));
         if (operator === "in" && Array.isArray(value))
           return Result.map(Result.all(value.map(read)), (list) => ({ name, in: list }));
+        if (operator === "notIn" && Array.isArray(value))
+          return Result.map(Result.all(value.map(read)), (list) => ({ name, notIn: list }));
         if (Predicate.isString(value) && isText(field)) {
           if (operator === "contains") return Result.succeed({ name, contains: value });
           if (operator === "startsWith") return Result.succeed({ name, startsWith: value });
         }
       }
       return refuse(
-        `The filter for ${place} can't use "${operator}" like this. Use ${many ? "has" : "a value, not, in, gt, gte, lt, lte, contains or startsWith"}.`,
+        `The filter for ${place} can't use "${operator}" like this. Use ${many ? "has" : "a value, not, in, notIn, gt, gte, lt, lte, contains or startsWith"}.`,
       );
     }),
   );
@@ -134,6 +138,7 @@ export const conditionsOf = (
     if ("not" in test)
       return test.not === null ? `${value} IS NOT NULL` : `${value} IS NOT ${one(test.not)}`;
     if ("in" in test) return isIn(value, test.in);
+    if ("notIn" in test) return `NOT ${isIn(value, test.notIn)}`;
     if ("compare" in test) return `${value} ${test.compare} ${one(test.to)}`;
     // SQLite in an object limits the pattern of LIKE to 50 bytes.
     if ("contains" in test) return `instr(lower(${value}), lower(${one(test.contains)})) > 0`;

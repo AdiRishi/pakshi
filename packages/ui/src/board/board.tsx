@@ -62,14 +62,20 @@ export function Board<Card extends { readonly id: string }>({
     message: texts.board.moved,
     onMove: (move) => {
       const card = cards.get(move.id);
+      const store = async () => {
+        try {
+          await onMove(move);
+        } catch (error) {
+          instance.api.putBack(move.id);
+          throw error;
+        }
+      };
       const asks = move.from === move.to || !card ? undefined : byId.get(move.to)?.asks?.(card);
       if (!asks) {
-        inBackground(runAction({ onAction: () => onMove(move) }, explain));
+        inBackground(runAction({ onAction: store }, explain));
         return true;
       }
-      inBackground(
-        askAndRun(asks, () => onMove(move)).then(() => instance.api.roving.focus(move.id)),
-      );
+      inBackground(askAndRun(asks, store).then(() => instance.api.roving.focus(move.id)));
       // The card waits in its old place for the answer.
       return false;
     },
