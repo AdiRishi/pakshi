@@ -13,6 +13,7 @@ import { linkToPlace } from "../shell/places.ts";
 import { useCollection, useSite } from "../shell/site.ts";
 import { attentionQuery, keyOf, type Item } from "./attention.ts";
 import { Problems } from "./problems.tsx";
+import { Tiles } from "./tiles.tsx";
 import { words } from "./words.ts";
 
 // Most sites have no shop.
@@ -37,7 +38,7 @@ export function HomePage() {
 }
 
 function Overview({ items }: { items: readonly Item[] }) {
-  const { shop } = useSite();
+  const { shop, tiles } = useSite();
   const mayOpen = useMayOpen();
   const hasProducts = useCollection(productsCollection)?.can.publish === true;
   const hasOrders = mayOpen("/shop/orders");
@@ -56,12 +57,14 @@ function Overview({ items }: { items: readonly Item[] }) {
   const waiting = items
     .filter(({ section }) => section === "waiting")
     .toSorted((one, other) => Number(isOrders(other)) - Number(isOrders(one)));
+  if (!shop && !items.length && !tiles.length) return <Beginning />;
   const lately = items
     .filter(({ section }) => section === "lately")
     .toSorted((one, other) => (other.at ?? 0) - (one.at ?? 0))
     .slice(0, 6);
   return (
-    <div className="grid gap-9">
+    // What stands in the first column says so, and the rest moves up beside it.
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-10 gap-y-9 lg:grid-flow-dense lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
       {/* Before the first order, a price for the delivery is a step and nothing that went wrong. */}
       <Problems items={items.filter(({ opens }) => !(isNew && opens?.place === "deliveries"))} />
       {shop && canPrepare && (isNew || !hasOrders) && (
@@ -69,22 +72,16 @@ function Overview({ items }: { items: readonly Item[] }) {
           <BeforeSelling isKnownNew={isNew ?? false} />
         </Suspense>
       )}
-      {!shop && !items.length ? (
-        <Beginning />
-      ) : (
-        // What is as wide as both columns lets the shorter parts after it move up beside the first.
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-x-10 gap-y-9 lg:grid-flow-dense lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          {!(isNew && canPrepare && !waiting.length) && <Waiting items={waiting} />}
-          {shop && !isNew && (
-            <Suspense>
-              <ShopParts />
-            </Suspense>
-          )}
-          <Asked items={items.filter(({ section }) => section === "asked")} />
-          <Next items={items.filter(({ section }) => section === "next")} />
-          <Lately items={lately} />
-        </div>
+      {!(isNew && canPrepare && !waiting.length) && <Waiting items={waiting} />}
+      {shop && !isNew && (
+        <Suspense>
+          <ShopParts />
+        </Suspense>
       )}
+      <Tiles />
+      <Asked items={items.filter(({ section }) => section === "asked")} />
+      <Next items={items.filter(({ section }) => section === "next")} />
+      <Lately items={lately} />
     </div>
   );
 }
@@ -122,15 +119,19 @@ function Waiting({ items }: { items: readonly Item[] }) {
   });
   if (!rows.length) {
     return (
-      <Section title={text.calm}>
-        <p className="text-muted-foreground">{text.calmWhy}</p>
-      </Section>
+      <div className="lg:col-start-1">
+        <Section title={text.calm}>
+          <p className="text-muted-foreground">{text.calmWhy}</p>
+        </Section>
+      </div>
     );
   }
   return (
-    <Section title={text.waiting}>
-      <LinkList label={text.waiting} rows={rows} />
-    </Section>
+    <div className="lg:col-start-1">
+      <Section title={text.waiting}>
+        <LinkList label={text.waiting} rows={rows} />
+      </Section>
+    </div>
   );
 }
 

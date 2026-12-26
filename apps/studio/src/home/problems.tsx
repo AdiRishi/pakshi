@@ -14,7 +14,7 @@ export function Problems({ items }: { items: readonly Item[] }) {
   const problems = items.filter(({ section }) => section === "problem");
   if (!problems.length) return null;
   return (
-    <div className="grid max-w-3xl gap-3">
+    <div className="grid gap-3 lg:col-start-1">
       {problems.map((problem) => (
         <Problem key={keyOf(problem)} problem={problem} />
       ))}

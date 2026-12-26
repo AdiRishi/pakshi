@@ -6,7 +6,7 @@ import type { forms } from "./staff/forms.ts";
 import type { media } from "./staff/media.ts";
 import type { menus } from "./staff/menus.ts";
 import type { oldAddresses, pages } from "./staff/old-addresses.ts";
-import type { records, reports } from "./staff/records.ts";
+import type { records, reports, tiles } from "./staff/records.ts";
 import type { studio } from "./staff/site.ts";
 
 /** What Studio can ask about the site and its data. Each operation says what it needs. */
@@ -20,6 +20,7 @@ export type DataStaffCall = OperationsOf<
   | typeof menus
   | typeof records
   | typeof reports
+  | typeof tiles
   | typeof forms
 >;
 

@@ -36,6 +36,7 @@ type Own<D extends Collections, E extends Record<string, Fields>, N extends Need
   | "job"
   | "action"
   | "report"
+  | "tile"
 > & {
   /** For handlers and jobs, where there is no visitor. */
   readonly system: Omit<Host<D, N>["system"], "accounts"> & {
