@@ -9,6 +9,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",
+    "@example/singing-school": "workspace:*",
     "@pakshi/cli": "workspace:*",
     "@pakshi/module": "workspace:*",
     "@playwright/test": "catalog:",
