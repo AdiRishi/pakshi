@@ -97,7 +97,7 @@ export const carryOut = Effect.fnUntraced(function* (
     .filter(({ cancelledAt }) => cancelledAt === null);
   for (const { id } of cancelled) yield* payments.update(id, { cancelledAt: now });
   for (const id of plan.cancels) yield* takenIsDecided(id);
-  yield* tellWhatWentBack(plan, asked);
+  yield* tellWhatWentBack(plan, asked, cancelled);
   const { cause } = asked;
   for (const [payment, parts] of Map.groupBy(plan.parts, (part) => part.payment)) {
     const from = rows.payments.get(payment);
@@ -127,10 +127,12 @@ const endOpened = Effect.fnUntraced(function* (payment: Payment | undefined) {
 
 /** One event and one email for each payment that the buyer made. */
 const tellWhatWentBack = Effect.fnUntraced(function* (
-  { parts, removes }: ReturnPlan,
+  { parts, removes, closes }: ReturnPlan,
   { request, cause }: Asked,
+  cancelled: readonly Payment[],
 ) {
   const sources = new Set(parts.map(({ source }) => source));
+  for (const { id, amount } of cancelled) if (amount === 0 && closes.includes(id)) sources.add(id);
   // The records come with the first event of a refund.
   let removed = removes.map((name) => ({ ...name }));
   for (const source of sources) {

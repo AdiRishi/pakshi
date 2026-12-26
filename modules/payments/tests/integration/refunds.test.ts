@@ -51,6 +51,27 @@ async function bookStay(site: TestSite) {
   return { guest, deposit, rest, stay: id };
 }
 
+it("tells the site once whose free booking was cancelled", async () => {
+  const site = await openSite();
+  const { id } = await browserOf(site, "asha").start({
+    title: "A free weekend stay",
+    amount: 0,
+    creates: { stays: [{ name: "Asha" }] },
+  });
+  await site.settleDown();
+  await refund(site, id);
+  await refund(site, id);
+  expect(site.events.filter(({ name }) => name === "payment.refunded")).toMatchObject([
+    {
+      event: {
+        payment: { id, source: "site", status: "refunded", refunded: money(0) },
+        amount: money(0),
+        removed: { stays: [{ name: "Asha" }] },
+      },
+    },
+  ]);
+});
+
 it("cancels a record once: its place, its bills and all of its money", async () => {
   const site = await openSite();
   const { guest, deposit, rest, stay } = await bookStay(site);

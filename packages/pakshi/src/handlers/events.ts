@@ -77,7 +77,11 @@ export type EventsOf<S extends SiteDefinition> = Simplify<
               Language<S>
             >;
           };
-          /** A refund was recorded, including one the bank still has to send. Disputes and corrections to receipts do not count. */
+          /**
+           * Pakshi recorded a refund, even if the bank still has to send it. A cancelled free sale
+           * sends it too, with zero and the cancelled records in `removed`. Disputes and mistaken
+           * receipts do not count.
+           */
           "payment.refunded": {
             /** This refund alone. `payment.refunded` is the total through this refund. */
             readonly amount: PaymentOf<S>["amount"];
