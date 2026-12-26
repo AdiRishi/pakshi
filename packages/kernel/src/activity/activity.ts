@@ -20,16 +20,19 @@ export const activityModule = defineModule(activity, {
   migrations: [
     [
       /* "number" is the order in which it happened, also within one millisecond. "did" names the
-         sentence about it, and "by_button" the button whose code did it. "needs" is what somebody must have to read the name and the changes. */
+         sentence about it, and "by_button" the button whose code did it. "needs" is
+         a list of what somebody must have to read the name and the changes. */
       `CREATE TABLE pakshi_activity (
         number INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, staff_id TEXT, staff_name TEXT,
         operation TEXT NOT NULL, did TEXT NOT NULL, note TEXT, by_button TEXT,
         kind TEXT, collection TEXT, thing_id TEXT,
         thing_name TEXT, needs TEXT, account_id TEXT, changes TEXT NOT NULL,
-        has_failed INTEGER NOT NULL) STRICT`,
+        has_failed INTEGER NOT NULL, together TEXT) STRICT`,
       `CREATE INDEX pakshi_activity_at ON pakshi_activity (at)`,
       `CREATE INDEX pakshi_activity_by ON pakshi_activity (staff_id, number)`,
       `CREATE INDEX pakshi_activity_about ON pakshi_activity (kind, collection, thing_id, number)`,
+      `CREATE INDEX pakshi_activity_together ON pakshi_activity (together, number)
+        WHERE together IS NOT NULL`,
       `CREATE INDEX pakshi_activity_account ON pakshi_activity (account_id)
         WHERE account_id IS NOT NULL`,
     ],

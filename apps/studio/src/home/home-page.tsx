@@ -9,8 +9,9 @@ import { useNow } from "../format/now.ts";
 import { useWords } from "../i18n/words.ts";
 import { linkTo, useMayOpen, useMenuItems } from "../shell/menu.tsx";
 import { loadPart } from "../shell/part.ts";
+import { linkToPlace } from "../shell/places.ts";
 import { useCollection, useSite } from "../shell/site.ts";
-import { attentionQuery, keyOf, linkOf, type Item } from "./attention.ts";
+import { attentionQuery, keyOf, type Item } from "./attention.ts";
 import { Problems } from "./problems.tsx";
 import { words } from "./words.ts";
 
@@ -38,7 +39,7 @@ export function HomePage() {
 function Overview({ items }: { items: readonly Item[] }) {
   const { shop } = useSite();
   const mayOpen = useMayOpen();
-  const hasProducts = useCollection(productsCollection) !== undefined;
+  const hasProducts = useCollection(productsCollection)?.can.publish === true;
   const hasOrders = mayOpen("/shop/orders");
   const orders = useQuery({
     ...ask("shop.count_orders", {}),
@@ -78,6 +79,7 @@ function Overview({ items }: { items: readonly Item[] }) {
               <ShopParts />
             </Suspense>
           )}
+          <Asked items={items.filter(({ section }) => section === "asked")} />
           <Next items={items.filter(({ section }) => section === "next")} />
           <Lately items={lately} />
         </div>
@@ -94,7 +96,7 @@ function useRows() {
     line: (item: Item) => { readonly lead?: string; readonly detail?: string | undefined },
   ) =>
     items.flatMap((item) => {
-      const link = linkOf(item, site);
+      const link = item.opens && linkToPlace(item.opens, site);
       return link
         ? [{ id: keyOf(item), label: item.title, link: <Link {...link} />, ...line(item) }]
         : [];
@@ -103,12 +105,16 @@ function useRows() {
 
 function Waiting({ items }: { items: readonly Item[] }) {
   const text = useWords(words);
-  const { number, momentInside } = useFormat();
+  const { number, moment, momentInside } = useFormat();
   const rows = useRows()(items, ({ count, detail, at, opens }) => {
+    if (count === null) {
+      const said = [detail, at !== null && moment(at)].filter(Boolean).join(" ");
+      return { lead: number(1), detail: said || undefined };
+    }
     // Orders are packed in their order, and of the rest somebody wants to know what is new.
     const when = opens?.place === "orders" ? text.oldest : text.newest;
     return {
-      lead: count === null ? number(1) : count < 100 ? number(count) : `${number(99)}+`,
+      lead: count < 100 ? number(count) : `${number(99)}+`,
       detail:
         [detail, at !== null && when(momentInside(at))].filter(Boolean).join(". ") || undefined,
     };
@@ -123,6 +129,21 @@ function Waiting({ items }: { items: readonly Item[] }) {
   return (
     <Section title={text.waiting}>
       <LinkList label={text.waiting} rows={rows} />
+    </Section>
+  );
+}
+
+/** What this person asked a colleague to look at. */
+function Asked({ items }: { items: readonly Item[] }) {
+  const text = useWords(words);
+  const { momentInside } = useFormat();
+  const rows = useRows()(items, ({ detail, at }) => ({
+    detail: [detail, at !== null && text.askedAt(momentInside(at))].filter(Boolean).join(" "),
+  }));
+  if (!rows.length) return null;
+  return (
+    <Section title={text.asked}>
+      <LinkList label={text.asked} rows={rows} />
     </Section>
   );
 }

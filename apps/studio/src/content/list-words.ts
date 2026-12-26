@@ -2,20 +2,26 @@ import { inLanguages } from "../i18n/words.ts";
 import { words as ofLists } from "../lists/words.ts";
 
 /** French writes a language with a small letter inside a sentence. */
-const inside = (language: string) => language.charAt(0).toLowerCase() + language.slice(1);
+export const inside = (language: string) => language.charAt(0).toLowerCase() + language.slice(1);
 
 export const words = inLanguages({
   en: {
     ...ofLists.en,
+    onlineNone: "Nothing is online yet",
+    onlineNoneWhy: "Visitors see an entry here once somebody publishes it.",
     drafts: "Drafts",
     draftsDone: "No drafts",
     draftsDoneWhy: "Everything here is on your website.",
     changed: "Changed",
     changedDone: "No changes that wait",
     changedDoneWhy: "Visitors see everything as it is here.",
+    review: "For review",
+    reviewDone: "Nobody asks for a review",
+    reviewDoneWhy: "What somebody writes who may not publish it waits here.",
     planned: "Planned",
     plannedDone: "Nothing is planned",
-    plannedDoneWhy: "Open an entry and choose “Plan” to publish it later.",
+    plannedDoneWhy: "Open an entry and choose “Publish later”.",
+    missing: "Missing in…",
     missingIn: (language: string) => `Missing in ${language}`,
     missingDone: (language: string) => `Nothing is missing in ${language}`,
     missingDoneWhy: "Everything on your website is there in this language too.",
@@ -32,6 +38,8 @@ export const words = inLanguages({
     isChanged: "Online, with changes",
     isPlanned: (moment: string) => `Planned: ${moment}`,
     isStopped: "Couldn't go online",
+    isAsked: "Waits for a review",
+    isSentBack: "Sent back",
     languages: "Languages",
     inAll: "All",
     lacks: (languages: readonly string[]) =>
@@ -41,15 +49,21 @@ export const words = inLanguages({
   },
   fr: {
     ...ofLists.fr,
+    onlineNone: "Rien n'est encore en ligne",
+    onlineNoneWhy: "Une page est ici dès que quelqu'un la publie.",
     drafts: "Brouillons",
     draftsDone: "Aucun brouillon",
     draftsDoneWhy: "Tout ce qui est ici est sur votre site.",
     changed: "Modifiés",
     changedDone: "Aucune modification en attente",
     changedDoneWhy: "Les visiteurs voient tout comme ici.",
+    review: "À relire",
+    reviewDone: "Personne ne demande de relecture",
+    reviewDoneWhy: "Ce qu'écrit une personne qui ne peut pas publier attend ici.",
     planned: "Prévus",
     plannedDone: "Rien n'est prévu",
-    plannedDoneWhy: "Ouvrez une page et choisissez « Programmer » pour la publier plus tard.",
+    plannedDoneWhy: "Ouvrez une page et choisissez « Publier plus tard ».",
+    missing: "Manque en…",
     missingIn: (language) => `Manque en ${inside(language)}`,
     missingDone: (language) => `Rien ne manque en ${inside(language)}`,
     missingDoneWhy: "Tout ce qui est sur votre site existe aussi dans cette langue.",
@@ -66,6 +80,8 @@ export const words = inLanguages({
     isChanged: "En ligne, avec des modifications",
     isPlanned: (moment) => `Prévu : ${moment}`,
     isStopped: "Mise en ligne impossible",
+    isAsked: "Attend une relecture",
+    isSentBack: "Renvoyé",
     languages: "Langues",
     inAll: "Toutes",
     lacks: (languages) => `Pas en ${new Intl.ListFormat("fr").format(languages.map(inside))}`,

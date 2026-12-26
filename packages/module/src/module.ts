@@ -4,13 +4,15 @@ import type * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
 import type { ReadThing } from "./activity/thing.ts";
-import type { ExplainJob, FindAttention } from "./attention/attention.ts";
+import type { ExplainJob, FindAttention, FindWaiting } from "./attention/attention.ts";
 import type { BackupRules } from "./backup.ts";
 import type { Call } from "./calls/call.ts";
 import type { AnyCalls } from "./calls/dispatch.ts";
 import type { Migrations } from "./database/migrations.ts";
 import type { ShownEmail } from "./emails/kind.ts";
+import type { Finds } from "./finding/finder.ts";
 import type { Schedule } from "./jobs/schedule.ts";
+import type { Choose } from "./lists/choosing.ts";
 import type { Runnable, RunnableOperation } from "./operations/run.ts";
 import type { Refusal } from "./refusal.ts";
 
@@ -64,7 +66,16 @@ export interface Module<Services = never> {
   readonly whenLive?: (site: SiteDefinition) => Effect.Effect<void, Refusal, Services | Call>;
   /** What it does by the clock, for this site. */
   readonly schedules?: (site: SiteDefinition) => readonly Schedule[];
-  /** What it wants staff to know when they open Studio, such as new orders. */
+  /** What staff can look for in it, such as its people. */
+  readonly finds?: Finds<Services>;
+  /**
+   * The lists in which staff can choose many at once, and of which the team can keep views. By the
+   * name of the operation, such as "records.list".
+   */
+  readonly chooses?: { readonly [list: string]: Choose<Services> };
+  /** What waits for staff and can be counted, such as orders to send. */
+  readonly waits?: FindWaiting<Services>;
+  /** What else staff should know when they open Studio, such as an order that failed. */
   readonly attention?: FindAttention<Services>;
   /** Tells staff what one of its jobs didn't do. Without it, only owners see that something failed. */
   readonly explainJob?: ExplainJob;

@@ -1,6 +1,6 @@
+import { codeFrom } from "@repo/testing/authenticator";
 import { expect, it, vi } from "vitest";
 
-import { codeFrom } from "../authenticator.ts";
 import { openStudio, password } from "../studio.ts";
 
 const refused = (code: string) => ({ refused: expect.objectContaining({ code }) });
@@ -146,10 +146,9 @@ it("says in the log that something stopped halfway, if it had saved a part", asy
   expect(await count(3, -1)).toEqual(refused("invalid"));
   expect(await count(4, 5)).toEqual({ ok: null });
   expect(await rows("SELECT number FROM shop_counts")).toHaveLength(3);
-  const all = { staff: null, kinds: [], thing: null, search: "", from: null, until: null };
   const { items } = await owner.get<{ items: { operation: string; hasFailed: boolean }[] }>(
     "activity.list",
-    { ...all, cursor: null },
+    { search: null, cursor: null },
   );
   expect(
     items.filter(({ operation }) => operation === "shop.count").map(({ hasFailed }) => hasFailed),

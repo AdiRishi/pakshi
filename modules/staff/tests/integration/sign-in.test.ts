@@ -1,9 +1,9 @@
+import { codeFrom } from "@repo/testing/authenticator";
 import { inObject } from "@repo/testing/site-object";
 import { getMigrations } from "better-auth/db/migration";
 import { expect, it } from "vitest";
 
 import { openAuth } from "../../src/sign-in/better-auth.ts";
-import { codeFrom } from "../authenticator.ts";
 import { openStudio, password, tokenOf } from "../studio.ts";
 
 const refused = (code: string) => ({ refused: expect.objectContaining({ code }) });

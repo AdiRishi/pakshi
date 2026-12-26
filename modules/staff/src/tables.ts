@@ -59,5 +59,26 @@ export const migrations: Migrations = [
        release took from the role, because the site no longer had it. */
     `CREATE TABLE staff_roles (id TEXT PRIMARY KEY, label TEXT NOT NULL, can TEXT, lost TEXT)
       STRICT, WITHOUT ROWID`,
+
+    /* The views that the team has saved, by the list that they belong to. */
+    `CREATE TABLE staff_views (
+      id TEXT PRIMARY KEY, operation TEXT NOT NULL, collection TEXT, name TEXT NOT NULL,
+      asked TEXT NOT NULL, view TEXT NOT NULL, names TEXT NOT NULL, is_counted INTEGER NOT NULL,
+      changed_at INTEGER NOT NULL) STRICT`,
+    `CREATE INDEX staff_views_of ON staff_views (operation, collection)`,
+
+    /* What somebody does to many at once, for a day. The items are those that they chose, in the
+       order of the list, each with the version that it had then. */
+    `CREATE TABLE staff_work (
+      id TEXT PRIMARY KEY, staff_id TEXT NOT NULL REFERENCES staff_users (id) ON DELETE CASCADE,
+      operation TEXT NOT NULL, input TEXT NOT NULL, began_at INTEGER NOT NULL,
+      code_session TEXT, code_until INTEGER) STRICT`,
+    `CREATE INDEX staff_work_by ON staff_work (staff_id)`,
+    `CREATE TABLE staff_work_items (
+      number INTEGER PRIMARY KEY,
+      work_id TEXT NOT NULL REFERENCES staff_work (id) ON DELETE CASCADE, thing_id TEXT NOT NULL,
+      version TEXT, is_listed INTEGER NOT NULL, state TEXT NOT NULL DEFAULT 'waiting',
+      done_by TEXT, name TEXT, message TEXT) STRICT`,
+    `CREATE INDEX staff_work_items_state ON staff_work_items (work_id, state)`,
   ],
 ];

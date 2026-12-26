@@ -1,12 +1,15 @@
 import { isDay } from "@repo/definition/values";
-import { call } from "@repo/module/contract";
+import { call, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
-import { acting, choosing, listing, nextCursor, Time, Titles, Values } from "./shared.ts";
+import { acting, choosing, listing, Time, Titles, Values } from "./shared.ts";
 
 const reading = { can: { collection: "read" } } as const;
 const editing = { can: { collection: "edit" } } as const;
 const publishing = { can: { collection: "publish" } } as const;
+
+/** All that `content.list` finds can be chosen. */
+const many = { list: "content.list", version: "revision" } as const;
 
 const entry = {
   collection: Schema.String,
@@ -19,6 +22,8 @@ const entry = {
  * with `condition` and nothing is saved. Open the entry again then, and compare.
  */
 const revision = Schema.String;
+/** The same. Without it, a colleague's change doesn't matter. */
+const revisionSeen = Schema.optionalKey(revision);
 
 /** Where an entry stands. Every call that changes one answers with it. */
 export const EntryState = Schema.Struct({
@@ -38,7 +43,39 @@ export const EntryState = Schema.Struct({
    * what all languages share, and that goes out with any of them.
    */
   rewritten: Schema.Array(Schema.String),
-  scheduled: Schema.NullOr(Schema.Struct({ at: Time, languages: Schema.Array(Schema.String) })),
+  scheduled: Schema.NullOr(
+    Schema.Struct({
+      at: Time,
+      languages: Schema.Array(Schema.String),
+      /** Who planned it. */
+      by: Schema.NullOr(Schema.String),
+      /** Whether the draft has changed since. Those changes don't go online then. */
+      isOld: Schema.Boolean,
+    }),
+  ),
+  /**
+   * `asked`: somebody who may not publish it asks for that. `sent_back`: whoever may has said why
+   * not yet. It ends when the entry goes online or is planned.
+   */
+  review: Schema.NullOr(
+    Schema.Union([
+      Schema.Struct({
+        kind: Schema.Literal("asked"),
+        /** The name of a colleague. */
+        by: Schema.String,
+        /** Whether this person asked, and can take it back. */
+        isYours: Schema.Boolean,
+        at: Time,
+        languages: Schema.Array(Schema.String),
+      }),
+      Schema.Struct({
+        kind: Schema.Literal("sent_back"),
+        by: Schema.String,
+        at: Time,
+        note: Schema.String,
+      }),
+    ]),
+  ),
   /** Why Pakshi couldn't publish it when its time came. It stays until somebody publishes it. */
   problem: Schema.NullOr(Schema.String),
   updatedAt: Time,
@@ -54,25 +91,51 @@ const Seo = Schema.Struct({
   image: Schema.NullOr(Schema.Json),
 });
 
+/** What a draft says. */
+const DraftContent = {
+  /** Every language of the site. */
+  languages: Schema.Array(
+    Schema.Struct({
+      language: Schema.String,
+      /**
+       * All fields. One that isn't `translated` has the same value in every language, and saving
+       * it in one language changes it in all.
+       */
+      values: Values,
+      seo: Seo,
+      /** What search engines get where staff wrote nothing. */
+      seoFromEntry: Seo,
+    }),
+  ),
+  titles: Titles,
+};
+
+/** A year of weeks. */
+export const mostCopies = 52;
+
+/** What the list of content takes. */
+export const EntriesAsked = Schema.Struct({
+  collection: Schema.String,
+  /** The language of the titles, the values and the filters. */
+  language: Schema.String,
+  /**
+   * `changed` has changes that visitors don't see yet. A scheduled one can also be published.
+   * In `review`, somebody asks for it to be published. `missingIn` has what visitors see in another
+   * language and not in this one.
+   */
+  show: Schema.Union([
+    Schema.Literals(["all", "draft", "review", "published", "changed", "scheduled"]),
+    Schema.Struct({ missingIn: Schema.String }),
+  ]),
+  ...listing,
+});
+
 export const contentCalls = [
   /** Entries as their drafts are, also those that were never published. */
   call("content.list", {
-    input: {
-      collection: Schema.String,
-      /** The language of the titles, the values and the filters. */
-      language: Schema.String,
-      /**
-       * `changed` has changes that visitors don't see yet. A scheduled one can also be published.
-       * `missingIn` has what visitors see in another language and not in this one.
-       */
-      show: Schema.Union([
-        Schema.Literals(["all", "draft", "published", "changed", "scheduled"]),
-        Schema.Struct({ missingIn: Schema.String }),
-      ]),
-      ...listing,
-    },
+    input: EntriesAsked.fields,
     output: Schema.Struct({
-      items: Schema.Array(
+      ...pageOf(
         Schema.Struct({
           id: Schema.String,
           /** In another language if this one has none. Empty if nobody has written one yet. */
@@ -82,7 +145,6 @@ export const contentCalls = [
           ...EntryState.fields,
         }),
       ),
-      nextCursor,
       titles: Titles,
     }),
     staff: reading,
@@ -93,20 +155,7 @@ export const contentCalls = [
     output: Schema.Struct({
       /** `null` for a single that nobody has saved yet. Save it with the revision `null`. */
       state: Schema.NullOr(EntryState),
-      /** Every language of the site. */
-      languages: Schema.Array(
-        Schema.Struct({
-          language: Schema.String,
-          /**
-           * All fields. One that isn't `translated` has the same value in every language, and saving
-           * it in one language changes it in all.
-           */
-          values: Values,
-          seo: Seo,
-          /** What search engines get where staff wrote nothing. */
-          seoFromEntry: Seo,
-        }),
-      ),
+      ...DraftContent,
       /** Every address that it has or had, the newest first. An old one still leads to its page. */
       addresses: Schema.Array(
         Schema.Struct({
@@ -119,7 +168,6 @@ export const contentCalls = [
       ),
       /** The names of the actions that fit it as it is published. */
       actions: Schema.Array(Schema.String),
-      titles: Titles,
     }),
     staff: reading,
     reads: true,
@@ -153,18 +201,20 @@ export const contentCalls = [
     input: { ...entry, languages: Schema.Array(Schema.String), revision },
     output: EntryState,
     staff: publishing,
+    many,
     thing: "entry",
   }),
   /** Takes it off the site in these languages. The draft stays. */
   call("content.unpublish", {
-    input: { ...entry, languages: Schema.Array(Schema.String) },
+    input: { ...entry, languages: Schema.Array(Schema.String), revision: revisionSeen },
     output: EntryState,
     staff: publishing,
+    many,
     thing: "entry",
   }),
   /**
-   * Publishes the draft as it is at that time. It must be finished now. Scheduling again replaces
-   * the time.
+   * Publishes the draft of now at that time, without what somebody changes until then. It must be
+   * finished now. Scheduling again replaces the time and the text.
    */
   call("content.schedule", {
     input: { ...entry, languages: Schema.Array(Schema.String), at: Time, revision },
@@ -174,6 +224,30 @@ export const contentCalls = [
   }),
   call("content.unschedule", {
     input: entry,
+    output: EntryState,
+    staff: publishing,
+    thing: "entry",
+  }),
+  /**
+   * Asks somebody who may publish it to do so in these languages. The draft must be finished there,
+   * and stays open for changes.
+   */
+  call("content.ask_review", {
+    input: { ...entry, languages: Schema.Array(Schema.String), revision },
+    output: EntryState,
+    staff: editing,
+    thing: "entry",
+  }),
+  /** Only for whoever asked, and for those who may publish. */
+  call("content.withdraw_review", {
+    input: entry,
+    output: EntryState,
+    staff: editing,
+    thing: "entry",
+  }),
+  /** Answers with what should change first. Whoever asked reads the note on Home and at the entry. */
+  call("content.send_back", {
+    input: { ...entry, note: Schema.String },
     output: EntryState,
     staff: publishing,
     thing: "entry",
@@ -219,8 +293,17 @@ export const contentCalls = [
         by: Schema.NullOr(Schema.String),
         /** `false` for a draft that visitors never saw. */
         isPublished: Schema.Boolean,
+        /** Whether it went online by itself. `by` is then who planned it. */
+        wasPlanned: Schema.Boolean,
       }),
     ),
+    staff: reading,
+    reads: true,
+  }),
+  /** What that version said, to compare it with the draft or with another one. */
+  call("content.open_version", {
+    input: { ...entry, number: Schema.Int },
+    output: Schema.Struct(DraftContent),
     staff: reading,
     reads: true,
   }),
@@ -259,6 +342,8 @@ export const contentCalls = [
       revision,
       /** Where the copies go online. It is empty if they become drafts. */
       online: Schema.Array(Schema.String),
+      /** How many copies can be made at once. */
+      most: Schema.Int,
       /** Whether the draft says something that the copies don't get, because nobody published it. */
       leavesOut: Schema.Boolean,
       /** The dates that the copies start from, by field. */
@@ -285,7 +370,7 @@ export const contentCalls = [
           /** Such as "2027-03-01". */
           day: Schema.String.check(Schema.makeFilter(isDay)),
         }),
-      ).check(Schema.isMinLength(1), Schema.isMaxLength(52)),
+      ).check(Schema.isMinLength(1), Schema.isMaxLength(mostCopies)),
     },
     output: Schema.Null,
     staff: editing,
@@ -296,6 +381,7 @@ export const contentCalls = [
     input: { ...entry, revision },
     output: Schema.Null,
     staff: editing,
+    many,
     thing: "entry",
   }),
   /** The deleted ones of the last 30 days, the newest first. */
@@ -303,14 +389,11 @@ export const contentCalls = [
     input: {
       collection: Schema.String,
       language: Schema.String,
-      cursor: Schema.NullOr(Schema.String),
+      cursor: listing.cursor,
     },
-    output: Schema.Struct({
-      items: Schema.Array(
-        Schema.Struct({ id: Schema.String, title: Schema.String, deletedAt: Time }),
-      ),
-      nextCursor,
-    }),
+    output: Schema.Struct(
+      pageOf(Schema.Struct({ id: Schema.String, title: Schema.String, deletedAt: Time })),
+    ),
     staff: reading,
     reads: true,
   }),
@@ -318,5 +401,11 @@ export const contentCalls = [
   call("content.bring_back", { input: entry, output: EntryState, staff: editing, thing: "entry" }),
   call("content.choices", { ...choosing, staff: reading, reads: true }),
   /** It gets the entry as it is published in this language. */
-  call("content.run_action", { ...acting, staff: reading, thing: "entry" }),
+  call("content.run_action", {
+    ...acting,
+    input: { ...acting.input, revision: revisionSeen },
+    staff: reading,
+    many,
+    thing: "entry",
+  }),
 ] as const;

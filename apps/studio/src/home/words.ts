@@ -16,6 +16,8 @@ export const words = inLanguages({
     dismissWhy: "It goes off this page, and nobody tries it again.",
     dismissed: "It's off your list",
 
+    asked: "You asked for a review",
+    askedAt: (moment: string) => `You asked ${moment}.`,
     next: "Goes online next",
     lately: "Lately",
 
@@ -65,6 +67,8 @@ export const words = inLanguages({
     dismissWhy: "Cela disparaît de cette page, et personne ne réessaie.",
     dismissed: "C'est retiré de votre liste",
 
+    asked: "Vous avez demandé une relecture",
+    askedAt: (moment) => `Demandé ${moment}.`,
     next: "Bientôt en ligne",
     lately: "Récemment",
 

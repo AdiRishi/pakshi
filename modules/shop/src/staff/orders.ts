@@ -65,11 +65,10 @@ export const hasStatus = (sql: SqlClient, status: ListedOrder["status"]) => {
   return sql`state = ${status}`;
 };
 
-export const listOrders = Effect.fn("shop.orders")(function* ({
-  status,
-  search,
-  cursor,
-}: StaffInput<"shop.orders">) {
+export const listOrders = Effect.fn("shop.orders")(function* (
+  { status, search, cursor }: StaffInput<"shop.orders">,
+  most = pageSize,
+) {
   const { sql } = yield* Database;
   const { where, isShort } = yield* havingAll(termsIn(search), {
     rows: sql`shop_order_terms WHERE 1`,
@@ -84,8 +83,8 @@ export const listOrders = Effect.fn("shop.orders")(function* ({
       AND ${(waits ? newer : older)(sql, cursor, { time: "paid_at", id: "id" })}
       AND ${where}
     ORDER BY ${waits ? sql`${from}paid_at, id` : sql`${from}paid_at DESC, id DESC`}
-    LIMIT ${pageSize + 1}`);
-  const { items, nextCursor } = pageOf(orders, (one) => [one.paid_at, one.id]);
+    LIMIT ${most + 1}`);
+  const { items, nextCursor } = pageOf(orders, (one) => [one.paid_at, one.id], most);
   const lines = yield* linesOf(items.map(({ id }) => id));
   const refunded = yield* refundedOf(items);
   return {

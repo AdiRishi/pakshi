@@ -1,20 +1,24 @@
 import type { Fields } from "@repo/definition";
 import { decode, filesIn, findFiles } from "@repo/fields";
+import { checkLimit } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 
 import type { StaffInput } from "../../contract/staff.ts";
+import { isAsked } from "../../publishing/review.ts";
 import { stateColumns, stateIn } from "../../publishing/state.ts";
 import { draftsOf, isOffline, isOnline } from "../../publishing/summary.ts";
-import { checkLimit, readPage } from "../../reading/page.ts";
+import { readPageOf, rowsOf } from "../../reading/page.ts";
 import { parseMore } from "../../reading/rows.ts";
 import { chooseLanguage } from "../../reading/scope.ts";
 import { Collections } from "../../schema/collections.ts";
+import type { ShownCollection } from "../../schema/layout.ts";
 import { literal } from "../../schema/text.ts";
 import { referencesIn } from "../../titles/references.ts";
 import { readersClock, titleColumn, titleReader, titlesOf } from "../../titles/title.ts";
 import { columnsFor } from "../columns.ts";
 import { findForContent } from "../find.ts";
+import { namedIn } from "../named.ts";
 import { narrow } from "../search.ts";
 
 /** `pakshi_entries` has an index for each, so that a list doesn't read the whole collection. */
@@ -24,6 +28,7 @@ const scopes = {
   published: isOnline,
   changed: "e.changed <> '[]'",
   scheduled: "e.publish_at IS NOT NULL",
+  review: `e.${isAsked}`,
 };
 
 const scopeOf = Effect.fnUntraced(function* (show: StaffInput<"content.list">["show"]) {
@@ -32,22 +37,45 @@ const scopeOf = Effect.fnUntraced(function* (show: StaffInput<"content.list">["s
   return `${isOnline} AND e.live -> ${literal(`$."${language}"`)} IS NULL`;
 });
 
+const findDrafts = Effect.fnUntraced(function* (
+  drafts: ShownCollection,
+  language: string,
+  { show, search, where, orderBy }: StaffInput<"content.list">,
+) {
+  return {
+    withPrivate: true,
+    collection: drafts,
+    wanted: yield* narrow(drafts, language, yield* scopeOf(show), { search, where, orderBy }),
+    orderBy,
+    newest: "updatedAt",
+    list: [show, language, search, where],
+  };
+});
+
+/** All that the list has, for whoever chooses many of them. */
+export const chooseEntries = Effect.fnUntraced(function* (input: StaffInput<"content.list">) {
+  const { seen: collection } = yield* findForContent(input.collection);
+  const language = yield* chooseLanguage(input.language);
+  return {
+    ...(yield* rowsOf(yield* findDrafts(draftsOf(collection, language), language, input))),
+    id: "e.id",
+    version: "e.revision",
+    names: yield* namedIn(collection, input),
+  };
+});
+
 export const listEntries = Effect.fn("content.list")(function* (input: StaffInput<"content.list">) {
   const { seen: collection } = yield* findForContent(input.collection);
   const language = yield* chooseLanguage(input.language);
   const collections = yield* (yield* Collections).forStaff;
   const readTitle = titleReader(collections, collection, yield* readersClock);
   const drafts = draftsOf(collection, language);
-  const { rows, nextCursor } = yield* readPage({
-    withPrivate: true,
-    collection: drafts,
+  const { rows, nextCursor, total } = yield* readPageOf({
+    ...(yield* findDrafts(drafts, language, input)),
     columns: `e.id, e.more, ${stateColumns(collection, "e")}, ${titleColumn(collections, drafts, "e", language)} AS title`,
-    wanted: yield* narrow(drafts, language, yield* scopeOf(input.show), input),
-    orderBy: input.orderBy,
-    newest: "updatedAt",
     limit: yield* checkLimit(input.limit),
     cursor: input.cursor,
-    list: [input.show, language],
+    total: input.total,
   });
 
   const fields: Fields = Object.fromEntries(
@@ -68,5 +96,5 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
   );
   const references = summaries.flatMap((stored) => referencesIn(fields, stored));
   const titles = yield* titlesOf(collections, references, language);
-  return { items, nextCursor, titles };
+  return { items, nextCursor, total, titles };
 });

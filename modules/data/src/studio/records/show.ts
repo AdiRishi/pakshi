@@ -6,6 +6,7 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { fittingColumn, fittingIn } from "../../actions/actions.ts";
+import { waitingIn } from "../../conditions/waiting.ts";
 import type { SavedRecord } from "../../contract/staff/records.ts";
 import { columnsOf, storedIn, type SavedRow } from "../../reading/rows.ts";
 import { Collections } from "../../schema/collections.ts";
@@ -25,7 +26,8 @@ export const recordColumns = Effect.fnUntraced(function* (
   const { handlers, languages } = (yield* Call).release.definition;
   return `${columnsOf(collection, "e", whole)}, e.deleted_at,
     ${titleColumn(collections, collection, "e", languages[0])} AS title,
-    CASE WHEN e.deleted_at IS NULL THEN ${fittingColumn(asWritten, handlers, "e")} END AS fitting`;
+    CASE WHEN e.deleted_at IS NULL THEN ${fittingColumn(asWritten, handlers, "e")} END AS fitting,
+    ${waitingIn(asWritten, "e") ?? "0"} AS is_waiting`;
 });
 
 const readName = Schema.decodeUnknownOption(Schema.String);
@@ -67,6 +69,7 @@ export const showRecords = Effect.fnUntraced(function* (
             },
       paymentId: row.payment_id == null ? null : String(row.payment_id),
       deletedAt: timeOf(row.deleted_at),
+      isWaiting: Boolean(row.is_waiting),
       actions: fittingIn(row.fitting),
     };
   });

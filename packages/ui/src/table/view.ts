@@ -1,7 +1,10 @@
 import type { Choice } from "../form/choice-field.tsx";
-import type { Days } from "../form/date-field.tsx";
+import type { Day } from "../form/date-field.tsx";
 import { isSame } from "../form/is-same.ts";
 import type { Found, SearchFound } from "../form/pick-field.tsx";
+
+/** The first and the last day, both of them included. Without one, it goes on from there. */
+export type OpenDays = readonly [Day | null, Day | null];
 
 /** What somebody can narrow a list by. */
 export type Filter = {
@@ -18,7 +21,8 @@ export type Filter = {
     }
   | {
       readonly kind: "days";
-      readonly presets?: readonly { readonly label: string; readonly days: Days }[];
+      /** What people ask for often, such as "From today". */
+      readonly presets?: readonly { readonly label: string; readonly days: OpenDays }[];
     }
   /** The bounds are in the smallest unit of the currency. */
   | { readonly kind: "amount"; readonly currency: string }
@@ -34,7 +38,7 @@ export type Filter = {
 export type FilterValue =
   | { readonly choices: readonly string[] }
   | { readonly picked: readonly Found[] }
-  | { readonly days: Days }
+  | { readonly days: OpenDays }
   | { readonly from: number | null; readonly to: number | null };
 
 export interface Sort {
@@ -61,6 +65,11 @@ export interface SavedView {
   readonly id: string;
   readonly name: string;
   readonly view: Partial<KeptView>;
+  /**
+   * What some of the views are about together, such as "Missing in…". They take one place above the
+   * list, and `choice` tells them apart there, such as "French".
+   */
+  readonly group?: { readonly name: string; readonly choice: string };
   /** How many there are, if that is worth knowing before somebody opens it. */
   readonly count?: number | undefined;
   /** What it says when it has nothing, such as "Everything is sent". */

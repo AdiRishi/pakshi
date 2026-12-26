@@ -44,7 +44,7 @@ export function searchFor(
   };
 }
 
-interface Asked {
+export interface Asked {
   readonly search: string | null;
   readonly where: Where;
   readonly orderBy: readonly (readonly [name: string, direction: "asc" | "desc"])[];

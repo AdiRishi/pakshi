@@ -6,9 +6,11 @@ import * as Effect from "effect/Effect";
 import type * as Rpc from "effect/rpc/Rpc";
 import * as Schema from "effect/Schema";
 
-import { Database } from "../database/database.ts";
+import { Database, RuleBroken } from "../database/database.ts";
+import { doneOnce } from "../lists/selection.ts";
 import type { Runnable, RunnableOperation } from "../operations/run.ts";
-import { Refusal } from "../refusal.ts";
+import { Refusal, staffRefusal } from "../refusal.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import type { Call } from "./call.ts";
 
 /** What the other side gets. `failed` is for people to read, and the cause is in the log. */
@@ -39,11 +41,16 @@ export const decodeInput = <Input>(schema: Schema.Codec<Input, unknown>) => {
     );
 };
 
+const doneAlready = () => staffRefusal("condition", forStaff.said("doneAlready"));
+
 /** What the other side reads when something was refused or broke. */
 export const answerFailure = (cause: Cause.Cause<unknown>): Effect.Effect<Answer> => {
   const error = Cause.squash(cause);
   if (Schema.is(Refusal)(error))
     return Effect.succeed({ refused: Schema.encodeSync(Refusal)(error) });
+  // Two windows did it at the same moment, and this one was slower. Nothing broke.
+  if (error instanceof RuleBroken && error.rule === doneOnce)
+    return Effect.succeed({ refused: Schema.encodeSync(Refusal)(doneAlready()) });
   return Effect.logError("A call failed", cause).pipe(
     Effect.as({ failed: "Pakshi could not do this. The reason is in the Runtime's log." }),
   );

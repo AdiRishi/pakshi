@@ -41,25 +41,43 @@ interface Before {
   readonly live: Live;
 }
 
+interface GoingOut {
+  /** What visitors get, which is an earlier draft for something that was planned. */
+  readonly draft: Draft;
+  readonly languages: readonly string[];
+}
+
+/** Whether two drafts would show visitors the same in these languages. */
+export function isSameIn(languages: readonly string[], one: Draft, other: Draft) {
+  const [first, second] = [one, other].map(({ shared, languages: own, seo }) =>
+    canonical([shared, ...languages.map((language) => [own[language] ?? {}, seo[language] ?? {}])]),
+  );
+  return first === second;
+}
+
 /** What to keep beside a draft, once it is saved, or published in some languages. */
 export const compareWithLive = Effect.fnUntraced(function* (
   draft: Draft,
   { draft: before, live }: Before,
-  publishedNow: readonly string[] = [],
+  out?: GoingOut,
 ) {
   const sharedNow = yield* fingerprint(draft.shared);
+  const sharedOut = out && (yield* fingerprint(out.draft.shared));
   const sharedBefore = yield* fingerprint(before.shared);
-  const known = [...new Set([...Object.keys(live), ...publishedNow])];
+  const known = [...new Set([...Object.keys(live), ...(out?.languages ?? [])])];
   const compared = yield* Effect.forEach(
     known,
     Effect.fnUntraced(function* (language) {
       const own = yield* fingerprintOf(draft, language);
       const ownBefore = yield* fingerprintOf(before, language);
       const [liveShared, liveOwn] = live[language] ?? [];
+      const ownOut = out?.languages.includes(language)
+        ? yield* fingerprintOf(out.draft, language)
+        : undefined;
       // Publishing one language shows what all share in the others as well.
       const next = [
-        publishedNow.length ? sharedNow : (liveShared ?? sharedBefore),
-        publishedNow.includes(language) ? own : (liveOwn ?? ownBefore),
+        sharedOut ?? liveShared ?? sharedBefore,
+        ownOut ?? liveOwn ?? ownBefore,
       ] as const;
       const isRewritten = next[1] !== own;
       return { language, next, isRewritten, isChanged: next[0] !== sharedNow || isRewritten };

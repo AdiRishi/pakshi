@@ -1,3 +1,4 @@
+import * as Schema from "effect/Schema";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { openSite } from "../site.ts";
@@ -85,6 +86,10 @@ it("ends what was given, and leaves what was paid for", async () => {
   expect(await site.has(accountId, "courses", "yoga")).toBe(true);
 });
 
+const readPage = Schema.decodeUnknownSync(
+  Schema.Struct({ ok: Schema.Struct({ nextCursor: Schema.String }) }),
+);
+
 it("lists each holder once, with all their reasons", async () => {
   const site = await openSite();
   const ids = [];
@@ -98,9 +103,9 @@ it("lists each holder once, with all their reasons", async () => {
   const member = { accountId: first, kind: "subscription", id: "s1" } as const;
   await site.change(({ give }) => give(member, { courses: "all" }, { until: inDays(30) }));
 
-  const page = await site.ask("access.holders", { collection: "courses", cursor: null });
-  const cursor = ids.toSorted()[99] ?? null;
-  expect(page).toMatchObject({ ok: { nextCursor: cursor } });
+  const asked = { collection: "courses", limit: 100 };
+  const page = await site.ask("access.holders", { ...asked, cursor: null, total: true });
+  expect(page).toMatchObject({ ok: { total: 103 } });
   expect(page).toHaveProperty("ok.items.length", 100);
   expect(page).toHaveProperty("ok.items.0.grants", [
     { opens: "yoga", since: { $date: now.toISOString() }, until: null },
@@ -110,7 +115,8 @@ it("lists each holder once, with all their reasons", async () => {
       until: { $date: inDays(30).toISOString() },
     },
   ]);
-  const rest = await site.ask("access.holders", { collection: "courses", cursor });
+  const { ok } = readPage(page);
+  const rest = await site.ask("access.holders", { ...asked, cursor: ok.nextCursor });
   expect(rest).toHaveProperty("ok.items.length", 3);
   expect(rest).toHaveProperty("ok.nextCursor", null);
 });

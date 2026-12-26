@@ -1,5 +1,5 @@
 import { call, calls } from "@repo/module/contract";
-import { AttentionItem } from "@repo/module/host";
+import { AttentionItem, WaitingItem } from "@repo/module/host";
 import * as Schema from "effect/Schema";
 
 export const AttentionCalls = calls(
@@ -7,6 +7,16 @@ export const AttentionCalls = calls(
   call("attention.list", {
     input: {},
     output: Schema.Array(AttentionItem),
+    staff: { can: "any staff" },
+    reads: true,
+  }),
+  /**
+   * How much waits in each place that this person can do something about. For the numbers in Studio's
+   * menu, and cheap enough to ask every minute.
+   */
+  call("attention.waiting", {
+    input: {},
+    output: Schema.Array(WaitingItem),
     staff: { can: "any staff" },
     reads: true,
   }),

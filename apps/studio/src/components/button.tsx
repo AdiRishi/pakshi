@@ -77,7 +77,7 @@ export function IconButton({ label, ...props }: IconButtonProps) {
   );
 }
 
-export const Spinner = () => (
+const Spinner = () => (
   <span
     aria-hidden
     className="size-4 animate-spin rounded-full border-2 border-current border-r-transparent"

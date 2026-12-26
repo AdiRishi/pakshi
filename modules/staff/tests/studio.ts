@@ -11,6 +11,7 @@ import {
 import { noFiles } from "@repo/files/pretend";
 import { activityModule } from "@repo/kernel";
 import type { Answer } from "@repo/module/host";
+import { codeFrom } from "@repo/testing/authenticator";
 import { openModules } from "@repo/testing/modules";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
@@ -25,7 +26,6 @@ import {
   staffLayer,
   staffModule,
 } from "../src/runtime.ts";
-import { codeFrom } from "./authenticator.ts";
 import { shopModule } from "./shop.ts";
 
 export const password = "correct horse battery";

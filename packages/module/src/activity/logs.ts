@@ -1,12 +1,16 @@
 import { placesIn, textNamed } from "@repo/definition/texts";
 import type { Json } from "@repo/definition/wire";
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
 
 import { loggingOf } from "../calls/contract.ts";
 import type { Answer } from "../calls/dispatch.ts";
 import type { Module } from "../module.ts";
 import type { Logging } from "./thing.ts";
-import { withLine } from "./write.ts";
+import { type Besides, isSeveral, withLine } from "./write.ts";
+
+interface JsonObject {
+  readonly [key: string]: Json;
+}
 
 interface Logged extends Logging {
   /** The whole name of the sentence about it. */
@@ -53,8 +57,21 @@ export function activityAt<Services>(door: "staff" | "site", modules: readonly M
     if (thing === undefined && placesIn(text).size)
       throw new Error(`"${did}" has a place, and ${name} doesn't say what it is about.`);
   }
-  return <R>(operation: string, input: Json, work: Effect.Effect<Answer, never, R>) => {
-    const logged = logs.get(operation);
-    return logged ? withLine({ operation, input, things, ...logged }, work) : work;
+  return {
+    around: <R>(
+      operation: string,
+      input: Json,
+      work: Effect.Effect<Answer, never, R>,
+      besides?: Besides,
+    ) => {
+      const logged = logs.get(operation);
+      return logged ? withLine({ operation, input, things, ...besides, ...logged }, work) : work;
+    },
+    /** What the thing is called that an operation is about, or `null` if nobody knows. */
+    nameOf: Effect.fnUntraced(function* (operation: string, input: JsonObject) {
+      const read = things[logs.get(operation)?.thing ?? ""];
+      const found = read && (yield* read(input));
+      return !found || isSeveral(found) ? null : found.name;
+    }),
   };
 }

@@ -49,6 +49,7 @@ export function testPaymentProvider(
             try: async () => {
               vi.stubGlobal("fetch", fetch);
               const answered = await call(decode({ question, secrets: keys }));
+              // On the way from the site to the Runtime, only JSON is left of it.
               return JSON.parse(JSON.stringify(answered ?? null));
             },
             catch: (error) => ({ message: String(error) }),
