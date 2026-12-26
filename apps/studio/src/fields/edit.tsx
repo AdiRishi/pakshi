@@ -288,13 +288,15 @@ function TextEdit({ value, onChange, ...props }: EditProps<"text">) {
 
 function SlugEdit({ value, onChange, ...props }: EditProps<"slug">) {
   const text = useWords(words);
-  const { collection, language } = useEditing();
+  const { collection, language, addressAbove = "" } = useEditing();
   const { address } = useSite();
   const path = useCollection(collection)?.path;
   const own = useOwn(props);
   const slug = readText(value) ?? "";
   const { host } = new URL(address);
-  const page = path?.replace("$language", language).replace(/\$[^/]+/u, slug || "…");
+  const page = path
+    ?.replace("$language", language)
+    .replace(/\$[^/]+/u, addressAbove + (slug || "…"));
   return (
     <TextField
       {...own}

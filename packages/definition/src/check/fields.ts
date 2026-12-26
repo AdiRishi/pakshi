@@ -115,6 +115,8 @@ function checkField(
           `${place} is made from "${field.from}", which isn't a text field beside it. Name one in from.`,
         );
       if (made === "form") problems.push(`${place} is a slug, and a form has no pages. Remove it.`);
+      if (field.under !== undefined)
+        problems.push(...checkUnder(place, field.under, siblings, made));
       break;
     case "transcript":
       if (field.from !== undefined && siblings[field.from]?.kind !== "file")
@@ -179,6 +181,24 @@ function checkField(
     default:
   }
   return problems;
+}
+
+/** Whether the field that a slug names in `under` can point at the page above. */
+function checkUnder(
+  place: string,
+  under: string,
+  siblings: Fields,
+  made: CollectionDefinition["made"] | null,
+) {
+  if (made !== "content")
+    return [`${place} has under, and only content has pages below other pages. Remove it.`];
+  const [collection = ""] = place.split(".", 1);
+  const above = siblings[under];
+  if (above?.kind === "reference" && above.to === collection && above.optional && !above.many)
+    return [];
+  return [
+    `${place} goes under "${under}", which has to point at the page above it. Write ${under}: field.reference({ to: "${collection}", optional: true }) beside it.`,
+  ];
 }
 
 /**

@@ -21,7 +21,14 @@ import { forStaff } from "../texts/staff/index.ts";
 import { type Part, saveAll, toPart } from "../writing/parts.ts";
 import { savingRules } from "../writing/rules.ts";
 import { divide } from "../writing/saving.ts";
-import { type Address, chooseAddresses, takeAddresses, withSlugs } from "./addresses.ts";
+import {
+  type Address,
+  chooseAddresses,
+  takeAddresses,
+  withOthersOnline,
+  withSlugs,
+} from "./addresses.ts";
+import { checkAbove, settle } from "./below.ts";
 import { compareWithLive } from "./changed.ts";
 import {
   emptyDraft,
@@ -216,7 +223,13 @@ const publishValues = Effect.fnUntraced(function* (
   const { name } = collection;
   const ids = JSON.stringify(ready.map(({ id }) => id));
 
-  const addresses = yield* chooseAddresses(collection, ready);
+  const { languages } = (yield* Call).release.definition;
+  const isOnline = ({ live }: Ready["entry"]) => languages.filter((one) => one in live);
+  const addresses = yield* chooseAddresses(
+    collection,
+    ready.map((one) => withOthersOnline(collection, one, isOnline(one.entry))),
+  );
+  yield* checkAbove(collection, addresses);
   const shown = yield* Effect.forEach(ready, (one) => showEntry(collection, one, addresses, now));
   const parts: readonly Part[] = [
     ...first,
@@ -230,6 +243,14 @@ const publishValues = Effect.fnUntraced(function* (
     ),
     ...(yield* takeAddresses(collection, addresses, now)),
     ...shown.flat(),
+    {
+      look: settle(
+        collection,
+        ready.map(({ id }) => id),
+        addresses,
+        now,
+      ),
+    },
     sql`INSERT INTO pakshi_touched (collection, id, change, fields)
       SELECT ${name}, value, 'saved', ${JSON.stringify(["id", ...collection.fields.keys()])}
       FROM json_each(${ids})`,
