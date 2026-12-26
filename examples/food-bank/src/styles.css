@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "@fontsource-variable/sofia-sans";
 @import "@fontsource-variable/sofia-sans-extra-condensed";
+@import "./blocks/sign-in.css" layer(components);
 
 @theme {
   --color-*: initial;

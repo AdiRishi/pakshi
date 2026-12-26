@@ -121,7 +121,7 @@ export async function invite(name: string) {
   const visitor = await local.visitor({ email: `${name}@example.com`, name });
   const accountId = visitor.accountId ?? "";
   const { organizationId, projectId } = await visitor.run(async () => {
-    await addOrganization({ id: accountId, email: `${name}@example.com`, name, guest: false });
+    await addOrganization({ id: accountId, email: `${name}@example.com`, name });
     const [organization] = await listOrganizations(accountId);
     const organizationId = organization?.id ?? "";
     const { id: projectId } = await addProject(organizationId, `${name}-site`, "asia");
