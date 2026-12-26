@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import type { Join, SiteDefinition } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { expect, vi } from "vitest";
 
@@ -7,7 +7,7 @@ import { openSite } from "./site.ts";
 
 /** A site whose visitors can come with Google. `google` is what Google says about the next one. */
 export async function openWithGoogle(
-  join: "anyone" | "invited" = "anyone",
+  join: Join = "anyone",
   pages: SiteDefinition["pages"] = {},
 ) {
   let google = { email: "" };

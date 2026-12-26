@@ -1,4 +1,4 @@
-import { PermissionSchema, SaidSchema } from "@repo/definition/schema";
+import { JoinSchema, PermissionSchema, SaidSchema } from "@repo/definition/schema";
 import {
   contract,
   hook,
@@ -38,6 +38,8 @@ const ListedPerson = Schema.Struct({
   email: Schema.NullOr(Schema.String),
   /** Without one they can't sign in, such as somebody who only ordered. */
   hasAccount: Schema.Boolean,
+  /** Since when they can't sign in, because staff or the site's code said so. */
+  blockedAt: Schema.NullOr(Schema.Int),
   /** Milliseconds since 1970. */
   createdAt: Schema.Int,
   /** The site's own fields that a list can be narrowed by. */
@@ -142,7 +144,7 @@ export const accounts = contract("accounts", {
         /** A form that somebody sent in this browser before, and the link that deletes it. */
         waits: Schema.NullOr(Schema.Struct({ says: Schema.String, deleteAt: Schema.String })),
         ways: Schema.Array(Schema.Literals(["email", "google"])),
-        join: Schema.Literals(["anyone", "invited"]),
+        join: JoinSchema,
         ...cookies,
       }),
       ...byVisitor,
@@ -312,6 +314,23 @@ export const accounts = contract("accounts", {
       who: changing,
       many,
       waits: true,
+      thing: "account",
+    }),
+    block: operation({
+      says: "Keeps a person out, also on a site that is open to their address. It signs them out everywhere, and everything that is theirs stays.",
+      input: { ...id, ...versionSeen },
+      output: Schema.Struct({
+        /** Their address, and those that they had before. */
+        addresses: Schema.Array(Schema.String),
+      }),
+      who: { ...changing, business: true },
+      thing: "account",
+    }),
+    unblock: operation({
+      says: "Lets somebody sign in again who was blocked.",
+      input: { ...id, ...versionSeen },
+      output: Schema.Void,
+      who: { ...changing, business: true },
       thing: "account",
     }),
     delete: operation({

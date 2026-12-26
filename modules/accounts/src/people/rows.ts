@@ -9,6 +9,7 @@ import { accountFields } from "../fields/kinds.ts";
 import { showValues, StoredFields } from "../fields/values.ts";
 import { extendSession, sessionCondition, timeText } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
+import { isAccount } from "./may-sign-in.ts";
 
 /** Everybody whom the site knows, also somebody who only ordered and can't sign in. */
 export const PersonRow = Schema.Struct({
@@ -29,13 +30,17 @@ export const PersonRow = Schema.Struct({
   joined_at: Schema.NullOr(Schema.Int),
   /** When the last invitation went out. */
   invited_at: Schema.NullOr(Schema.Int),
+  /** Staff or the site's code let them in, although the site isn't open to their address. */
+  is_exception: Schema.BooleanFromBit,
+  /** Since when staff or the site's code keep them out, whatever else would let them in. */
+  blocked_at: Schema.NullOr(Schema.Int),
   /** Since when they are signing in for the first time. `null` once they have answered everything. */
   unfinished_since: Schema.NullOr(Schema.Int),
 });
 export type PersonRow = typeof PersonRow.Type;
 /** The columns of `PersonRow`. */
 export const personColumns =
-  "id, email, name, phone, language, fields, email_proven, may_sign_in, created_at, updated_at, version, joined_at, invited_at, unfinished_since";
+  "id, email, name, phone, language, fields, email_proven, may_sign_in, created_at, updated_at, version, joined_at, invited_at, is_exception, blocked_at, unfinished_since";
 
 /** Somebody with an account, who always has an address to sign in with. */
 export const AccountRow = Schema.Struct({ ...PersonRow.fields, email: Schema.String });
@@ -75,7 +80,9 @@ const whatStaffSee = ({
   fields,
   may_sign_in,
   joined_at,
-}: PersonRow) => JSON.stringify([email, name, phone, language, fields, may_sign_in, joined_at]);
+  blocked_at,
+}: PersonRow) =>
+  JSON.stringify([email, name, phone, language, fields, may_sign_in, joined_at, blocked_at]);
 /** The same person after a change. The version stays if nothing is different. */
 export const changedTo = Effect.fnUntraced(function* <Row extends PersonRow>(
   before: PersonRow,
@@ -109,7 +116,7 @@ const findPersonWhere = (which: Which) =>
 const findAccountWhere = (which: Which) =>
   Effect.map(
     Effect.flatMap(
-      peopleWhere((sql) => sql`may_sign_in = 1 AND ${which(sql)}`),
+      Effect.flatMap(isAccount, (one) => peopleWhere((sql) => sql`${one} AND ${which(sql)}`)),
       readAccounts,
     ),
     ([row]) => row ?? null,

@@ -1,3 +1,4 @@
+import { domainsIn } from "@repo/definition";
 import {
   DataTable,
   Page,
@@ -102,6 +103,7 @@ function useFilters({ fields, filters }: Accounts): readonly Filter[] {
 
 function People({ accounts }: { accounts: Accounts }) {
   const text = useWords(words);
+  const domains = domainsIn(accounts.join);
   const { moment } = useFormat();
   const clock = useClock();
   const navigate = useNavigate();
@@ -180,7 +182,8 @@ function People({ accounts }: { accounts: Accounts }) {
       name: "hasAccount",
       label: text.account,
       onPhone: "hidden",
-      cell: ({ hasAccount }) => (hasAccount ? text.hasOne : text.hasNone),
+      cell: ({ hasAccount, blockedAt }) =>
+        blockedAt !== null ? text.isBlocked : hasAccount ? text.hasOne : text.hasNone,
     },
     ...(hasLanguages
       ? [
@@ -252,7 +255,11 @@ function People({ accounts }: { accounts: Accounts }) {
         }}
         empty={{
           title: text.none,
-          text: accounts.join === "invited" ? text.noneWhyInvited : text.noneWhy,
+          text: domains
+            ? text.noneWhyDomains(domains.join(", "))
+            : accounts.join === "invited"
+              ? text.noneWhyInvited
+              : text.noneWhy,
           ...(canEdit && { action: add }),
         }}
       />

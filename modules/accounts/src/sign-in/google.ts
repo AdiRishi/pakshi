@@ -1,5 +1,5 @@
 import { signInPage } from "@repo/definition/wire";
-import { Call, log, note, Settings } from "@repo/module/runtime";
+import { log, note, Settings } from "@repo/module/runtime";
 import type { Visit } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -7,6 +7,7 @@ import * as Redacted from "effect/Redacted";
 import { Auth } from "./auth.ts";
 import { authPath } from "./better-auth.ts";
 import type { OfBrowser } from "./browser.ts";
+import { mayComeIn } from "./code.ts";
 
 export const googlePath = `${signInPage}/google` as const;
 /** Better Auth decides where Google sends somebody back to. */
@@ -87,13 +88,13 @@ export const backFromGoogle = Effect.fnUntraced(function* (visit: Visit) {
     yield* note({ code: reasons.has(error) ? error : "other" });
     yield* log.warning("Google didn't sign somebody in");
   }
-  const { join } = (yield* Call).release.definition.accounts ?? {};
   return {
     accountId,
     cookies,
     email: google?.email ?? null,
     needsCode: accountId === null && google?.isCertain === false,
-    isStranger: accountId === null && google?.isCertain === true && join === "invited",
+    isStranger:
+      accountId === null && google?.isCertain === true && !(yield* mayComeIn(google.email)),
     returnTo: isOver ? null : leadsTo.href,
   };
 });

@@ -156,6 +156,14 @@ export interface AccountsSystem<S extends SiteDefinition> {
   ): Promise<AccountOf<S>>;
   /** Changes everything but the address, also what the person can't change themselves. */
   update(id: string, changes: About<S> & Changes<AccountFields<S>>): Promise<AccountOf<S>>;
+  /**
+   * Keeps somebody out, also if the site is open to their address, and signs them out everywhere.
+   * What is theirs stays. `get` and `list` don't give them any more, and `add` refuses them. It
+   * answers with every address that they have had, for lists of your own.
+   */
+  block(id: string): Promise<{ readonly addresses: readonly string[] }>;
+  /** Lets them sign in again. */
+  unblock(id: string): Promise<void>;
 }
 
 /** Words for one invitation, in the language of whoever gets it. */
@@ -234,5 +242,7 @@ export function accountsSystem({ ask, definition }: Scope) {
       const { values, files } = encode(changes);
       return ask("accounts.update", { id, changes: values }, files);
     },
+    block: async (id: string) => ask("accounts.block", { id }),
+    unblock: async (id: string) => ask("accounts.unblock", { id }),
   };
 }

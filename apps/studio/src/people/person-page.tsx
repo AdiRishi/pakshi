@@ -1,4 +1,4 @@
-import { labelOf } from "@repo/definition";
+import { isOpenTo, labelOf } from "@repo/definition";
 import { StaffRefusal } from "@repo/staff-client";
 import {
   Facts,
@@ -13,7 +13,7 @@ import {
 } from "@repo/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getRouteApi, Link, useNavigate } from "@tanstack/react-router";
-import { AtSign, Mail, Trash2 } from "lucide-react";
+import { AtSign, Ban, Mail, Trash2, Undo2 } from "lucide-react";
 import { useState } from "react";
 
 import { useHistoryOf } from "../activity/use-history.tsx";
@@ -72,6 +72,7 @@ export function PersonPage() {
 
 function OnePerson({ person, accounts }: { person: Person; accounts: Accounts }) {
   const { id, email, phone, hasAccount, joinedAt, hasSignedIn, createdAt, invitedAt } = person;
+  const { blockedAt } = person;
   const text = useWords(words);
   const { momentInside } = useFormat();
   const client = useQueryClient();
@@ -108,7 +109,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
     },
   });
 
-  const { invite, remove, held } = useActions(person);
+  const { invite, block, remove, held } = useActions(person);
   const hasPaid = useHasMoney({ accountId: id });
   const [isReaddressing, setIsReaddressing] = useState(false);
   const address: Action = {
@@ -117,14 +118,17 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
     onAction: () => setIsReaddressing(true),
   };
   const history = useHistoryOf({ kind: "person", collection: null, id, name });
-  const howToJoin = accounts.join === "anyone" ? text.canJoin : text.canInvite;
-  const account = !hasAccount
-    ? email
-      ? howToJoin
-      : text.cantSignIn
-    : joinedAt === null
-      ? text.neverSignedIn
-      : text.joined(momentInside(joinedAt));
+  const howToJoin = isOpenTo(accounts.join, email ?? "") ? text.canJoin : text.canInvite;
+  const account =
+    blockedAt !== null
+      ? text.blockedOn(momentInside(blockedAt))
+      : !hasAccount
+        ? email
+          ? howToJoin
+          : text.cantSignIn
+        : joinedAt === null
+          ? text.neverSignedIn
+          : text.joined(momentInside(joinedAt));
 
   const ids = wayOf("accounts")?.ids ?? [];
   const at = ids.indexOf(id);
@@ -167,7 +171,7 @@ function OnePerson({ person, accounts }: { person: Person; accounts: Accounts })
           ...(canEdit && hasSignedIn ? [address] : []),
         ],
         history,
-        ...(canEdit ? [[remove]] : []),
+        ...(canEdit ? [[block, remove]] : []),
       ]}
       beside={{
         previous: beside(text.previous, ids[at - 1]),
@@ -246,13 +250,15 @@ const languageOnly = (label: string) => ({ kind: "text", label }) as const;
 interface PersonActions {
   /** Only for somebody with an address, and by whoever may change people. */
   readonly invite: Action | undefined;
+  /** Or lets them in again. */
+  readonly block: Action;
   readonly remove: Action;
   /** Why they couldn't be deleted, and the records of theirs that have to go first. */
   readonly held: { readonly why: string; readonly collection: Collection | undefined } | undefined;
 }
 
 function useActions(person: Person): PersonActions {
-  const { id, email, hasAccount, version } = person;
+  const { id, email, hasAccount, blockedAt, version } = person;
   const hasMemberships = useSite().accounts?.hasMemberships === true;
   const text = useWords(words);
   const client = useQueryClient();
@@ -264,7 +270,7 @@ function useActions(person: Person): PersonActions {
   return {
     held,
     invite:
-      canEdit && email
+      canEdit && email && blockedAt === null
         ? {
             label: text.invite,
             icon: <Mail aria-hidden />,
@@ -281,6 +287,38 @@ function useActions(person: Person): PersonActions {
             },
           }
         : undefined,
+    block:
+      blockedAt === null
+        ? {
+            label: text.block,
+            icon: <Ban aria-hidden />,
+            onAction: async () => {
+              await api.call("accounts.block", { id, version });
+              toast.success(text.blocked(name));
+              await refreshPeople(client);
+            },
+            asks: {
+              kind: "allow",
+              question: text.blockTitle(name),
+              consequence: text.blockWhy,
+              confirm: text.block,
+            },
+          }
+        : {
+            label: text.unblock,
+            icon: <Undo2 aria-hidden />,
+            onAction: async () => {
+              await api.call("accounts.unblock", { id, version });
+              toast.success(text.unblocked(name));
+              await refreshPeople(client);
+            },
+            asks: {
+              kind: "allow",
+              question: text.unblockTitle(name),
+              consequence: text.unblockWhy,
+              confirm: text.unblock,
+            },
+          },
     remove: {
       label: text.delete,
       icon: <Trash2 aria-hidden />,

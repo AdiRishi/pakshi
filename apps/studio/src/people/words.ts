@@ -10,6 +10,8 @@ export const words = inLanguages({
     none: "Nobody is here yet",
     noneWhy: "Whoever signs up on your website shows up here. You can also add somebody yourself.",
     noneWhyInvited: "Only people whom you add here can sign in on your website.",
+    noneWhyDomains: (domains: string) =>
+      `Whoever has an address at ${domains} can sign in on your website, and whom you add here.`,
     new: "New person",
     email: "Email",
     phone: "Phone",
@@ -17,6 +19,7 @@ export const words = inLanguages({
     account: "Account",
     hasOne: "Can sign in",
     hasNone: "No account",
+    isBlocked: "Blocked",
     added: "Added",
 
     addedOn: (moment: string) => `Added ${moment}`,
@@ -28,6 +31,7 @@ export const words = inLanguages({
     withoutAccount: (names: string, others: number) =>
       `Without an account: ${names}${others ? ` and ${others} more` : ""}.`,
     canJoin: "Gets an account when they sign in with this address",
+    blockedOn: (moment: string) => `Blocked ${moment}`,
     canInvite: "Has no account. Send an invitation to let them sign in.",
     cantSignIn: "Has no account, and can't sign in without an email address",
     details: "Details",
@@ -63,10 +67,20 @@ export const words = inLanguages({
     inviteManyWhy:
       "Each of them gets a link to the page where they sign in, and an account if they have none. Nobody without an email address can be invited.",
 
+    block: "Block",
+    blockTitle: (name: string) => `Block ${name}?`,
+    blockWhy:
+      "They're signed out everywhere, and can't sign in again until you let them. What belongs to them stays, and a subscription goes on.",
+    blocked: (name: string) => `${name} is blocked`,
+    unblock: "Let them sign in again",
+    unblockTitle: (name: string) => `Let ${name} sign in again?`,
+    unblockWhy: "They find everything as it was.",
+    unblocked: (name: string) => `${name} can sign in again`,
+
     delete: "Delete",
     deleteTitle: (name: string) => `Delete ${name}?`,
     deleteWhy:
-      "They're signed out, and lose what they could open. What belongs to them is deleted too. Nobody can bring it back.",
+      "They're signed out, and lose what they could open. What belongs to them is deleted too. Nobody can bring it back. To keep somebody out, block them.",
     deleteWhyNoAccount: "What belongs to them is deleted too. Nobody can bring it back.",
     deleteManyTitle: (count: string) => `Delete ${count}?`,
     deleteManyWhy:
@@ -128,6 +142,8 @@ export const words = inLanguages({
       "Les personnes qui s'inscrivent sur votre site s'affichent ici. Vous pouvez aussi en ajouter vous-même.",
     noneWhyInvited:
       "Seules les personnes que vous ajoutez ici peuvent se connecter sur votre site.",
+    noneWhyDomains: (domains) =>
+      `Peuvent se connecter à votre site les personnes qui ont une adresse chez ${domains}, et celles que vous ajoutez ici.`,
     new: "Nouvelle personne",
     email: "E-mail",
     phone: "Téléphone",
@@ -135,6 +151,7 @@ export const words = inLanguages({
     account: "Compte",
     hasOne: "Peut se connecter",
     hasNone: "Pas de compte",
+    isBlocked: "Bloqué",
     added: "Ajout",
 
     addedOn: (moment) => `Ajout : ${moment}`,
@@ -146,6 +163,7 @@ export const words = inLanguages({
     withoutAccount: (names, others) =>
       `Sans compte : ${names}${others ? ` et ${others} de plus` : ""}.`,
     canJoin: "Aura un compte en se connectant avec cette adresse",
+    blockedOn: (moment) => `Accès bloqué ${moment}`,
     canInvite: "Pas de compte. Envoyez une invitation pour permettre la connexion.",
     cantSignIn: "Pas de compte, et pas de connexion possible sans adresse e-mail",
     details: "Détails",
@@ -182,6 +200,16 @@ export const words = inLanguages({
       count === "1" ? "Inviter 1 personne ?" : `Inviter ${count} personnes ?`,
     inviteManyWhy:
       "Chaque personne reçoit un lien vers la page de connexion, et un compte si elle n'en a pas. Sans adresse e-mail, l'invitation n'est pas possible.",
+
+    block: "Bloquer",
+    blockTitle: (name) => `Bloquer ${name} ?`,
+    blockWhy:
+      "Cette personne est déconnectée partout et ne peut plus se connecter tant que vous ne le permettez pas. Ce qui lui appartient reste, et un abonnement continue.",
+    blocked: (name) => `L'accès ${de(name)} est bloqué`,
+    unblock: "Permettre la connexion à nouveau",
+    unblockTitle: (name) => `Permettre à ${name} de se connecter à nouveau ?`,
+    unblockWhy: "Cette personne retrouve tout comme avant.",
+    unblocked: (name) => `${name} peut se connecter à nouveau`,
 
     delete: "Supprimer",
     deleteTitle: (name) => `Supprimer la fiche ${de(name)} ?`,

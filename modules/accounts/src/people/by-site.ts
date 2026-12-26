@@ -8,6 +8,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { updatePerson } from "./change.ts";
 import { addPerson, asAccount, writtenEmail } from "./create.ts";
 import { emailInvitation } from "./invitation.ts";
+import { canSignIn } from "./may-sign-in.ts";
 import {
   describeOwn,
   describeRow,
@@ -26,7 +27,7 @@ type Input<Name extends keyof (typeof accounts)["operations"]> = InputOf<typeof 
  */
 const makeAccount = Effect.fnUntraced(function* (person: Input<"add">["person"], email: string) {
   const known = yield* findPersonByEmail(email);
-  if (known?.may_sign_in) return { row: known, isNew: false };
+  if (known?.may_sign_in && (yield* canSignIn(known))) return { row: known, isNew: false };
   const { email: _, ...values } = person;
   if (known)
     return {

@@ -31,6 +31,7 @@ import { passkeyRoutes } from "./pages/passkey.ts";
 import type { PageServices } from "./pages/route.ts";
 import { signInRoutes } from "./pages/sign-in.ts";
 import { signOutRoutes } from "./pages/sign-out.ts";
+import { blockPerson, unblockPerson } from "./people/block.ts";
 import { addAccount, saveOwnAccount, updateAccount } from "./people/by-site.ts";
 import { changeAddress, changePerson, createPerson, invitePerson } from "./people/by-staff.ts";
 import { deleteAccount } from "./people/delete.ts";
@@ -113,6 +114,8 @@ export const accountsModule = defineModule(accounts, {
     change: forStudio(changePerson),
     change_address: forStudio(changeAddress),
     invite: forStudio(invitePerson),
+    block: forStudio(blockPerson),
+    unblock: forStudio(unblockPerson),
     delete: forStudio(({ id, version }) => deleteAccount(id, version)),
     find_or_add: findOrAdd,
   },

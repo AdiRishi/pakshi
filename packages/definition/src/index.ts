@@ -49,6 +49,7 @@ export type {
   SiteDefinition,
   Where,
 } from "./site/site.ts";
+export { domainsIn, isAtDomain, isOpenTo, type Join } from "./site/join.ts";
 export type { SiteLook } from "./site/look.ts";
 export {
   type Needs,
