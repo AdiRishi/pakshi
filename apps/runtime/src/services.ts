@@ -1,9 +1,8 @@
 import { accessServiceLayer } from "@repo/access/runtime";
-import { Auth, rateLimitLayer, signedInLayer } from "@repo/accounts/runtime";
-import { dataLayer } from "@repo/data/runtime";
+import { Auth, signedInLayer } from "@repo/accounts/runtime";
+import { Collections } from "@repo/data";
 import { emailServiceLayer } from "@repo/email/runtime";
 import { filesLayer } from "@repo/files/runtime";
-import { attentionLayer, SiteLayer } from "@repo/kernel";
 import {
   deriveKey,
   Bucket,
@@ -19,7 +18,7 @@ import {
   WorkersAi,
 } from "@repo/module/runtime";
 import { Books } from "@repo/payments";
-import { cloudflareMeaning, SearchIndex, searchLayer, wordsOnly } from "@repo/search/runtime";
+import { cloudflareMeaning, SearchIndex, wordsOnly } from "@repo/search/runtime";
 import { shopLayer } from "@repo/shop/runtime";
 import { staffAddressesServiceLayer, staffLayer } from "@repo/staff/runtime";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -87,21 +86,13 @@ const kernelOf = ({ bound, storage, key, begin }: Options) =>
 export const servicesOf = (options: Options) => {
   const { bound, storage, key } = options;
   const { AI, FILES, SIMULATED, VECTORS } = bound;
-  return Layer.mergeAll(
-    SiteLayer,
-    rateLimitLayer,
-    staffLayer({ storage, secret: key }),
-    Auth.layer({ storage, secret: key }),
-    shopLayer,
-    searchLayer,
-    attentionLayer(modules),
-  ).pipe(
-    Layer.provideMerge(Layer.mergeAll(accessServiceLayer, dataLayer)),
+  return Layer.mergeAll(staffLayer({ storage, secret: key }), shopLayer).pipe(
+    Layer.provideMerge(Layer.mergeAll(accessServiceLayer, Collections.layer)),
     Layer.provideMerge(Layer.mergeAll(Books.layer, providers(Boolean(SIMULATED)))),
     Layer.provideMerge(
       SearchIndex.layer(AI && VECTORS ? cloudflareMeaning(AI, VECTORS) : wordsOnly),
     ),
-    Layer.provideMerge(signedInLayer),
+    Layer.provideMerge(Layer.merge(signedInLayer, Auth.layer({ storage, secret: key }))),
     Layer.provideMerge(
       Layer.mergeAll(emailServiceLayer, filesLayer({ bucket: FILES, secret: key })),
     ),

@@ -19,7 +19,7 @@ export { destroySite, findOwned } from "./destroy.ts";
 export { addDomain, readDomains, removeDomain } from "./domains.ts";
 export { type LogLine, readFailures, readRequest } from "./failures.ts";
 export { describeLeftBehind } from "./left-behind.ts";
-export { openLiveRuntime } from "./live-runtime.ts";
+export { checkLiveFormat, openLiveRuntime } from "./live-runtime.ts";
 export { linkForAccount, linkForOwner } from "./links.ts";
 export {
   type Deployment,
@@ -35,7 +35,7 @@ export { deleteSecret, listSecrets, renewKey, setSecret } from "./secrets.ts";
 export { openDeploymentApi } from "./site/asking/ask-runtime.ts";
 export { backupCalls, databaseCalls } from "./site/asking/runtime-client.ts";
 export { describeLeftWebhooks } from "./site/asking/left-webhooks.ts";
-export { describeNoPayments, setCommands } from "./site/errors.ts";
+export { describeNoPayments, OwnTool, setCommands } from "./site/errors.ts";
 export { Hostname } from "./site/finding/hostname.ts";
 export { SiteName } from "./site/finding/names.ts";
 export { SecretName } from "./site/versions/bindings.ts";

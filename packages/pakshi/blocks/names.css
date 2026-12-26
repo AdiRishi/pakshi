@@ -6,5 +6,8 @@
   --color-border: var(--border, color-mix(in oklab, currentColor 18%, transparent));
   --color-input: var(--input, color-mix(in oklab, currentColor 48%, transparent));
   --color-muted: var(--muted, color-mix(in oklab, currentColor 7%, transparent));
+  --color-primary: var(--primary, #1f2937);
+  --color-primary-foreground: var(--primary-foreground, #ffffff);
+  --color-destructive: var(--destructive, currentColor);
   --radius-lg: var(--radius, 0.5rem);
 }

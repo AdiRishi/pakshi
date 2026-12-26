@@ -1,14 +1,14 @@
 import type { Json, StoredImage } from "@repo/definition/wire";
-import { ProgressBar } from "@repo/ui";
+import { ProgressBar, useUi } from "@repo/ui";
 import clsx from "clsx";
 import { FileText, ImagePlus, Trash2, Upload } from "lucide-react";
 import { createContext, use, useRef, useState, type DragEvent, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
 
 import { Button } from "../components/button.tsx";
 import { TextField } from "../components/field.tsx";
 import { useExplain } from "../errors.ts";
 import { formatBytes } from "../format/bytes.ts";
+import { useWords } from "../i18n/words.ts";
 import { FromLibrary } from "../media/from-library.tsx";
 import { useClock, useSite } from "../shell/site.ts";
 import { useFrame, type EditProps } from "./edit.tsx";
@@ -17,6 +17,7 @@ import { Group } from "./group.tsx";
 import { isRecording, Player } from "./player.tsx";
 import { useUpload } from "./use-upload.ts";
 import { readFile, readImage } from "./values.ts";
+import { words } from "./words.ts";
 
 interface DropProps {
   /** For the file picker of the device, such as "image/*". */
@@ -35,7 +36,8 @@ interface DropProps {
 
 /** A place to drop a file on, or to choose one. */
 export function Drop({ accept, action, hint, icon, upload, children, remove, library }: DropProps) {
-  const { t, i18n } = useTranslation();
+  const text = useWords(words);
+  const { language } = useUi();
   const explain = useExplain();
   const input = useRef<HTMLInputElement>(null);
   const [isOver, setIsOver] = useState(false);
@@ -75,13 +77,13 @@ export function Drop({ accept, action, hint, icon, upload, children, remove, lib
         ) : (
           <div className="flex min-w-0 flex-1 items-center gap-3">
             <div className="min-w-0 flex-1">
-              <ProgressBar label={t("files.sending")} done={share} of={1} />
+              <ProgressBar label={text.files.sending} done={share} of={1} />
             </div>
             <span className="w-11 text-right">
-              {share.toLocaleString(i18n.language, { style: "percent" })}
+              {share.toLocaleString(language, { style: "percent" })}
             </span>
             <Button variant="quiet" onClick={cancel}>
-              {t("common.cancel")}
+              {text.cancel}
             </Button>
           </div>
         )}
@@ -126,7 +128,7 @@ export function Picture({
   /** Gets how to make the picture from the one that is there by then. */
   onChange: (change: (now: StoredImage | undefined) => StoredImage | null) => void;
 }) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const [first] = useSite().languages;
   const described = use(Described);
   const [picked, setPicked] = useState<{ id: string; alt: Descriptions }>();
@@ -142,14 +144,14 @@ export function Picture({
       focus: { x: 0.5, y: 0.5 },
     })),
   );
-  if (!image && readOnly) return <p className="text-muted-foreground">{t("fields.nothing")}</p>;
+  if (!image && readOnly) return <p className="text-muted-foreground">{text.nothing}</p>;
   return (
     <div className="grid gap-4">
       {!readOnly || image ? (
         <Drop
           accept="image/*"
-          action={t(image ? "files.otherPicture" : "files.choosePicture")}
-          hint={t("files.dropPicture")}
+          action={image ? text.files.otherPicture : text.files.choosePicture}
+          hint={text.files.dropPicture}
           icon={<ImagePlus aria-hidden />}
           upload={upload}
           library={
@@ -169,7 +171,7 @@ export function Picture({
               icon={<Trash2 aria-hidden />}
               onClick={() => onChange(() => null)}
             >
-              {t("files.removePicture")}
+              {text.files.removePicture}
             </Button>
           }
         >
@@ -177,7 +179,7 @@ export function Picture({
             <div className="relative w-fit max-w-full">
               <img
                 src={image.url}
-                alt={image.alt || t("fields.picture")}
+                alt={image.alt || text.picture}
                 className="bg-wash max-h-60 max-w-full rounded-xl"
               />
             </div>
@@ -186,13 +188,15 @@ export function Picture({
       ) : null}
       {image && (
         <TextField
-          label={t("files.alt")}
+          label={text.files.alt}
           help={
             image.alt
               ? said
-                ? t("files.altOwn", { said })
-                : t("files.altHelp")
-              : t(said ? "files.altFromLibrary" : "files.altLater")
+                ? text.files.altOwn(said)
+                : text.files.altHelp
+              : said
+                ? text.files.altFromLibrary
+                : text.files.altLater
           }
           placeholder={said}
           value={image.alt}
@@ -234,7 +238,7 @@ export function ImageField(props: EditProps<"image">) {
 }
 
 export function FileField(props: EditProps<"file">) {
-  const { t } = useTranslation();
+  const text = useWords(words);
   const { readOnly } = useEditing();
   const { locale } = useClock();
   const { types, maxMb } = props.field;
@@ -248,11 +252,11 @@ export function FileField(props: EditProps<"file">) {
     <Group {...useFrame(props)}>
       <Drop
         accept={(types ?? []).join(",")}
-        action={t(file ? "files.otherFile" : "files.chooseFile")}
+        action={file ? text.files.otherFile : text.files.chooseFile}
         hint={
           maxMb === undefined
-            ? t("files.dropFile")
-            : t("files.dropFileUpTo", { size: formatBytes(maxMb * 1024 * 1024, locale) })
+            ? text.files.dropFile
+            : text.files.dropFileUpTo(formatBytes(maxMb * 1024 * 1024, locale))
         }
         icon={<Upload aria-hidden />}
         upload={upload}
@@ -285,7 +289,7 @@ export function FileField(props: EditProps<"file">) {
             <span className="text-muted-foreground text-sm">{formatBytes(file.bytes, locale)}</span>
             {!readOnly && (
               <Button variant="quiet" onClick={() => props.onChange(null)}>
-                {t("fields.remove")}
+                {text.remove}
               </Button>
             )}
           </div>

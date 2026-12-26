@@ -11,3 +11,5 @@ export const refreshEmails = (client: QueryClient) =>
   client.invalidateQueries({
     predicate: ({ queryKey: [name] }) => String(name).startsWith("email."),
   });
+
+export const emailStandingQuery = ask("email.standing", {});

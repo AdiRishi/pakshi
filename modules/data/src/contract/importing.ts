@@ -1,7 +1,5 @@
 import { FieldsSchema } from "@repo/definition/schema";
-import { call, calls } from "@repo/module/contract";
-import type * as Rpc from "effect/rpc/Rpc";
-import type * as RpcGroup from "effect/rpc/RpcGroup";
+import { contract, operation, type OperationsOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { Time, Values } from "./staff/shared.ts";
@@ -46,113 +44,110 @@ export type Outcomes = typeof Outcomes.Type;
  * What `pakshi import` asks for, on behalf of whoever can deploy the site. Neither Studio nor the
  * site's code reaches these.
  */
-export const ImportCalls = calls(
-  /** What the collection takes, and which of its entries an import has made. */
-  call("import.open", {
-    input: { collection: Schema.String },
-    output: Schema.Struct({
-      made: Schema.Literals(["content", "single", "records"]),
-      fields: FieldsSchema,
-      /** What no two records share. A row of a spreadsheet is found again by it. */
-      unique: Schema.Array(Schema.Array(Schema.String)),
-      /** Its entries have pages, so an old address can lead to one. */
-      hasPages: Schema.Boolean,
-      languages: Schema.NonEmptyArray(Schema.String),
-      timeZone: Schema.String,
-      entries: Schema.Array(
-        Schema.Struct({
-          id: Schema.String,
-          /** `source` of the last `import.save`. */
-          source: Schema.String,
-          isPublished: Schema.Boolean,
-          /** Somebody has changed, planned, withdrawn or deleted it since, so it is theirs. */
-          isStaffs: Schema.Boolean,
-        }),
-      ),
-    }),
-  }),
-  /** Says what `import.save` and `import.publish` would refuse, and changes nothing. */
-  call("import.check", {
-    input: {
-      collection: Schema.String,
-      entries: Schema.Array(Entry),
-      /** The files that the values name and that aren't uploaded yet. */
-      files: Schema.Array(
-        Schema.Struct({
-          id: Schema.String,
-          type: Schema.String,
-          bytes: Schema.Int,
-          /** 0 for anything but a picture. */
-          width: Schema.Int,
-          height: Schema.Int,
-        }),
-      ),
-      /** Without it, an entry may be unfinished, as a draft may. */
-      publish: Schema.Boolean,
-    },
-    /** One for each entry, in the same order. */
-    output: Schema.Array(
-      Schema.Struct({
-        problems: Schema.Array(
+export const importing = contract("import", {
+  operations: {
+    open: operation({
+      says: "What the collection takes, and which of its entries an import has made.",
+      input: { collection: Schema.String },
+      output: Schema.Struct({
+        made: Schema.Literals(["content", "single", "records"]),
+        fields: FieldsSchema,
+        /** What no two records share. A row of a spreadsheet is found again by it. */
+        unique: Schema.Array(Schema.Array(Schema.String)),
+        /** Its entries have pages, so an old address can lead to one. */
+        hasPages: Schema.Boolean,
+        languages: Schema.NonEmptyArray(Schema.String),
+        timeZone: Schema.String,
+        entries: Schema.Array(
           Schema.Struct({
-            /** `null` if no field is to blame. */
-            field: Schema.NullOr(Schema.String),
-            /** Such as "title is required." */
-            text: Schema.String,
+            id: Schema.String,
+            /** `source` of the last `import.save`. */
+            source: Schema.String,
+            isPublished: Schema.Boolean,
+            /** Somebody has changed, planned, withdrawn or deleted it since, so it is theirs. */
+            isStaffs: Schema.Boolean,
           }),
         ),
-        /** What an import leaves as staff have it, each as a sentence. It stops nothing. */
-        remarks: Schema.Array(Schema.String),
-        /** What it points at and isn't there. It can still come with the same import. */
-        missing: Schema.Array(Schema.Struct({ to: Schema.String, id: Schema.String })),
       }),
-    ),
-  }),
-  /**
-   * Makes a draft of each, or replaces the one from an earlier import. One of staff stays. A record
-   * has no draft, so it is there at once.
-   */
-  call("import.save", {
-    input: {
-      run: Run,
-      collection: Schema.String,
-      entries: Schema.Array(
+    }),
+    check: operation({
+      says: "Says what `import.save` and `import.publish` would refuse, and changes nothing.",
+      input: {
+        collection: Schema.String,
+        entries: Schema.Array(Entry),
+        /** The files that the values name and that aren't uploaded yet. */
+        files: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            type: Schema.String,
+            bytes: Schema.Int,
+            /** 0 for anything but a picture. */
+            width: Schema.Int,
+            height: Schema.Int,
+          }),
+        ),
+        /** Without it, an entry may be unfinished, as a draft may. */
+        publish: Schema.Boolean,
+      },
+      /** One for each entry, in the same order. */
+      output: Schema.Array(
         Schema.Struct({
-          entry: Entry,
-          /** Another text whenever something of the entry is different. */
-          source: Schema.String,
+          problems: Schema.Array(
+            Schema.Struct({
+              /** `null` if no field is to blame. */
+              field: Schema.NullOr(Schema.String),
+              /** Such as "title is required." */
+              text: Schema.String,
+            }),
+          ),
+          /** What an import leaves as staff have it, each as a sentence. It stops nothing. */
+          remarks: Schema.Array(Schema.String),
+          /** What it points at and isn't there. It can still come with the same import. */
+          missing: Schema.Array(Schema.Struct({ to: Schema.String, id: Schema.String })),
         }),
       ),
-    },
-    output: Outcomes,
-  }),
-  /**
-   * Shows them to visitors. The site's handlers don't hear about it, because an old article is no
-   * news.
-   */
-  call("import.publish", {
-    input: {
-      run: Run,
-      collection: Schema.String,
-      entries: Schema.Array(
-        Schema.Struct({
-          id: Schema.String,
-          languages: Schema.Array(Schema.String),
-          /** When it went online on the other website. `null` for now. */
-          publishedAt: Schema.NullOr(Time),
-        }),
-      ),
-    },
-    output: Outcomes,
-  }),
-);
+      waits: true,
+    }),
+    /** One of staff stays. A record has no draft, so it is there at once. */
+    save: operation({
+      says: "Makes a draft of each entry, or replaces the one from an earlier import.",
+      input: {
+        run: Run,
+        collection: Schema.String,
+        entries: Schema.Array(
+          Schema.Struct({
+            entry: Entry,
+            /** Another text whenever something of the entry is different. */
+            source: Schema.String,
+          }),
+        ),
+      },
+      output: Outcomes,
+      waits: true,
+    }),
+    /** The site's handlers don't hear about it, because an old article is no news. */
+    publish: operation({
+      says: "Shows the entries of an import to visitors.",
+      input: {
+        run: Run,
+        collection: Schema.String,
+        entries: Schema.Array(
+          Schema.Struct({
+            id: Schema.String,
+            languages: Schema.Array(Schema.String),
+            /** When it went online on the other website. `null` for now. */
+            publishedAt: Schema.NullOr(Time),
+          }),
+        ),
+      },
+      output: Outcomes,
+    }),
+  },
+});
 
-export type ImportCall = RpcGroup.Rpcs<typeof ImportCalls>;
-/** What one of these calls brings, as in `ImportInput<"import.save">`. */
-export type ImportInput<Name extends ImportCall["_tag"]> = Rpc.Payload<
-  Rpc.ExtractTag<ImportCall, Name>
->;
+export type ImportCall = OperationsOf<typeof importing>;
+type Named<Name> = Extract<ImportCall, { readonly _tag: Name }>;
+/** What one of them brings, as in `ImportInput<"import.save">`. */
+export type ImportInput<Name extends ImportCall["_tag"]> = Named<Name>["payloadSchema"]["Type"];
 /** What it answers. */
-export type ImportOutput<Name extends ImportCall["_tag"]> = Rpc.Success<
-  Rpc.ExtractTag<ImportCall, Name>
->;
+export type ImportOutput<Name extends ImportCall["_tag"]> = Named<Name>["successSchema"]["Type"];

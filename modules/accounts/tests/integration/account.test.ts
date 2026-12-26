@@ -59,6 +59,8 @@ it("asks for the required fields before there is an account, and never for one t
   expect(account).toMatchObject({ name: "Asha", role: "pupil" });
   // The site's code has to ask for a private field, and accounts have no way to ask yet.
   expect(account).not.toHaveProperty("notes");
+  // A page may return all that it got.
+  expect(account).not.toHaveProperty("desk");
   expect((await browser.open(accountPage)).html).toContain("Can&#39;t come on Mondays");
 });
 

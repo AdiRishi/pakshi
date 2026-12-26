@@ -66,5 +66,8 @@ export const migrations: Migrations = [
       asked TEXT NOT NULL, view TEXT NOT NULL, names TEXT NOT NULL, is_counted INTEGER NOT NULL,
       changed_at INTEGER NOT NULL) STRICT`,
     `CREATE INDEX staff_views_of ON staff_views (operation, collection)`,
+
+    /* Has a row while everybody on the team has to use an authenticator app. */
+    `CREATE TABLE staff_app_required (since INTEGER NOT NULL) STRICT`,
   ],
 ];

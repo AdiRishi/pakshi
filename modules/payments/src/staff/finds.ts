@@ -13,7 +13,7 @@ export const findPayments: Finds<Books | Database | Site> = Effect.gen(function*
       needs: "payments.read",
       label: forStaff.said("find.payments"),
       find: Effect.fnUntraced(function* (search, most) {
-        const { items } = yield* searchPayments({ search, show: "all", cursor: null }, most);
+        const { items } = yield* searchPayments({ search, show: "all", cursor: null, limit: most });
         return items.map(({ id, title, buyer }) => ({
           title,
           hint: buyer.name ?? buyer.email,

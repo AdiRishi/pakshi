@@ -6,6 +6,7 @@ import {
   activityAt,
   answerRefusal,
   dispatcherOf,
+  isForSite,
   isReading,
   messageReader,
   staffNeedsOf,
@@ -44,16 +45,18 @@ export const SiteMessage = Schema.Struct({
   run: Schema.NullOr(Schema.String),
   pressedBy: Schema.NullOr(PressedBySchema),
   actor: Schema.Literals(["visitor", "business"]),
+  inQuery: Schema.optionalKey(Schema.Boolean),
 });
 const readMessage = messageReader(SiteMessage);
 
 const groups = modules.flatMap(({ calls }) => calls ?? []);
-const operations = modules.flatMap((one) => one.operations ?? []);
+/** What only Studio may ask for isn't here, also not for the business: staff publish, and code doesn't. */
+const operations = modules
+  .flatMap((one) => one.operations ?? [])
+  .filter(({ about }) => isForSite(about.who));
 const { answer } = dispatcherOf(groups, operations);
 const { around } = activityAt("site", modules);
-const known = new Map(
-  operations.flatMap(({ name, about }) => (about.who.modules ? [] : [[name, about] as const])),
-);
+const known = new Map(operations.map(({ name, about }) => [name, about]));
 const calls = new Map(groups.flatMap(({ requests }) => [...requests]));
 const reads = new Set([
   ...[...calls].flatMap(([name, call]) => (isReading(call) ? [name] : [])),
@@ -74,13 +77,7 @@ const refuseVisitor = Effect.fnUntraced(function* (name: string) {
       message: `This runs without a visitor, so nobody asks for ${name}.`,
       fix: "Ask with site.system, which acts for the business.",
     });
-  if (
-    (yield* Call).actor !== "visitor" ||
-    !operation ||
-    operation.who.visitor ||
-    operation.who.public
-  )
-    return;
+  if ((yield* Call).actor !== "visitor" || !operation || operation.who.visitor) return;
   return yield* new Refusal({
     code: "invalid",
     message: `A visitor can't ask for ${name}.`,
@@ -96,6 +93,13 @@ const refuseInPreview = Effect.fnUntraced(function* (call: string) {
     message: "This is a preview, so nothing is saved, sent or paid.",
   });
 });
+
+/**
+ * Any link can lead a visitor to a page, and a page asks its queries at once. So none of them does
+ * something in the name of the visitor. The business may, as when it counts who came.
+ */
+const isChangeInQuery = ({ call, actor, inQuery = false }: typeof SiteMessage.Type) =>
+  inQuery && actor === "visitor" && !openInPreview.has(call);
 
 /**
  * The code of a button has the rights of the business. Only what asks for a code each time, such as
@@ -122,7 +126,11 @@ export const siteRoutes = HttpRouter.add(
   "/call",
   Effect.gen(function* () {
     const { message, files } = yield* readMessage;
-    const { call, input, visitor: browser, ...caller } = message;
+    const { call, input, visitor: browser, inQuery: _, ...caller } = message;
+    if (isChangeInQuery(message))
+      return HttpServerResponse.jsonUnsafe({
+        failed: `${call} changes something, and a query only reads, because any link can lead to its page. Do this in an action().`,
+      } satisfies CallAnswer);
     // Without a visitor, every module takes the one who asks for the business.
     const visitor = caller.actor === "visitor" ? browser : null;
     const { headers } = yield* HttpServerRequest.HttpServerRequest;

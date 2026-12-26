@@ -1,4 +1,4 @@
-import { call } from "@repo/module/contract";
+import { contract, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 /** By language of the site. One that isn't here has the words of the first one. */
@@ -20,33 +20,37 @@ export const FormSettings = Schema.Struct({
 const revision = Schema.NullOr(Schema.String);
 const settings = { can: "settings.edit" } as const;
 
-export const formCalls = [
-  /** Who hears about a form, and what it says to visitors. Its questions are in `records.questions`. */
-  call("forms.settings", {
-    input: { collection: Schema.String },
-    output: Schema.Struct({
-      ...FormSettings.fields,
-      /** `null` while staff have changed nothing. */
-      revision,
-      /** Whom the site names. */
-      sitesNotify: Schema.Union([Schema.Literal("staff"), Schema.Array(Schema.String)]),
-      /** Without `email` in the definition nobody gets any. */
-      sendsEmails: Schema.Boolean,
-      /** The question that asks for the visitor's address, or `null` if none does. */
-      repliesTo: Schema.NullOr(Schema.String),
-      /** What can stand in the reply, as `{name}`. */
-      values: Schema.Array(Schema.Struct({ name: Schema.String, label: Schema.String })),
-      /** What stands in the reply, such as "{name}", and isn't in the form any more. Visitors read the reply without it. */
-      stray: Schema.Array(Schema.String),
+export const forms = contract("forms", {
+  operations: {
+    /** Its questions are in `records.questions`. */
+    settings: operation({
+      says: "Who hears about a form, and what it says to visitors.",
+      input: { collection: Schema.String },
+      output: Schema.Struct({
+        ...FormSettings.fields,
+        /** `null` while staff have changed nothing. */
+        revision,
+        /** Whom the site names. */
+        sitesNotify: Schema.Union([Schema.Literal("staff"), Schema.Array(Schema.String)]),
+        /** Without `email` in the definition nobody gets any. */
+        sendsEmails: Schema.Boolean,
+        /** The question that asks for the visitor's address, or `null` if none does. */
+        repliesTo: Schema.NullOr(Schema.String),
+        /** What can stand in the reply, as `{name}`. */
+        values: Schema.Array(Schema.Struct({ name: Schema.String, label: Schema.String })),
+        /** What stands in the reply, such as "{name}", and isn't in the form any more. Visitors read the reply without it. */
+        stray: Schema.Array(Schema.String),
+      }),
+      who: { staff: settings },
+      reads: true,
     }),
-    staff: settings,
-    reads: true,
-  }),
-  /** Replaces all of it. `condition` if somebody else has changed it since. */
-  call("forms.save_settings", {
-    input: { collection: Schema.String, ...FormSettings.fields, revision },
-    output: Schema.Struct({ revision: Schema.String }),
-    staff: settings,
-    thing: "form",
-  }),
-] as const;
+    /** `condition` if somebody else has changed it since. */
+    save_settings: operation({
+      says: "Replaces all that staff decided about a form.",
+      input: { collection: Schema.String, ...FormSettings.fields, revision },
+      output: Schema.Struct({ revision: Schema.String }),
+      who: { staff: settings },
+      thing: "form",
+    }),
+  },
+});

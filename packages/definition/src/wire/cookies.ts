@@ -1,9 +1,17 @@
 /**
  * `session` is who signed in, `guest` a browser, and `preview` a member of staff who looks at a draft.
  * `last` is a mark of the account that signed in here last. `waiting` has the site's words for what goes
- * on after the sign-in, and `done` says which form has just worked.
+ * on after the sign-in, and `done` says which form has just worked. `signing-in` says how far somebody is
+ * on the site's own sign-in page.
  */
-export type VisitorCookie = "session" | "guest" | "preview" | "last" | "waiting" | "done";
+export type VisitorCookie =
+  | "session"
+  | "guest"
+  | "preview"
+  | "last"
+  | "waiting"
+  | "done"
+  | "signing-in";
 
 /** Browsers only accept the `__Host-` prefix and `Secure` with HTTPS, which localhost doesn't have. */
 export const isPlainLocalhost = ({ protocol, hostname }: URL) =>
@@ -21,6 +29,9 @@ export function readVisitorCookie(headers: Headers, cookie: VisitorCookie, addre
   const cookies = (headers.get("Cookie") ?? "").split(";").map((one) => one.trim());
   return cookies.find((one) => one.startsWith(start))?.slice(start.length) || null;
 }
+
+/** Names the page before this one, where a browser asks for data on the way to it. */
+export const cameFromHeader = "Pakshi-Came-From";
 
 /** With this in its answer, the Runtime asks the site to leave the guest's cookie in the browser. */
 export const rememberGuestHeader = "Pakshi-Remember-Guest";

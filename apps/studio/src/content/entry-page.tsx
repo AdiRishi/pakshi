@@ -67,11 +67,13 @@ import { RepeatEntry } from "./repeat-entry.tsx";
 import { SendBackDialog } from "./send-back.tsx";
 import { Sharing } from "./sharing.tsx";
 import { EntryMark } from "./state.tsx";
+import { useTree } from "./tree.tsx";
 import { useDraft } from "./use-draft.ts";
 import { useEntryMenu } from "./use-entry-menu.tsx";
 import { useOnline, versionsQuery } from "./use-online.ts";
 import { NotSaved, useSteps, type Step } from "./use-publish.ts";
 import { Versions } from "./versions.tsx";
+import { WhenDialog } from "./when-dialog.tsx";
 
 interface EntryPageProps {
   collection: string;
@@ -147,6 +149,8 @@ type Asked =
   | "send_back"
   | "versions"
   | "repeat"
+  | "offline"
+  | "date"
   | "news"
   | "changes";
 
@@ -193,6 +197,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
   const asksLanguage = languages.length > 1 && !isSameEverywhere(collection);
 
   const values = valuesIn(fields, now, language);
+  const tree = useTree({ fields, values, opened, language });
   const titles = opened?.titles ?? [];
   const { title: named } = collection;
   const ownTitle =
@@ -327,6 +332,7 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
 
   const place: Editing = {
     collection: name,
+    addressAbove: tree.addressAbove,
     area: "content",
     language,
     titles,
@@ -338,16 +344,20 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
     reached,
     below: ({ field, path: at, onChange }) => {
       const isShared = !fields[at] || !differsByLanguage(fields[at]);
-      if (otherLanguage === undefined || otherLanguage === language || isShared) return null;
+      if (otherLanguage === undefined || otherLanguage === language || isShared)
+        return tree.noteAt(at);
       return (
-        <OtherLanguage
-          language={otherLanguage}
-          name={at}
-          field={field}
-          value={valuesIn(fields, now, otherLanguage)[at]}
-          titles={titles}
-          onCopy={onChange}
-        />
+        <>
+          {tree.noteAt(at)}
+          <OtherLanguage
+            language={otherLanguage}
+            name={at}
+            field={field}
+            value={valuesIn(fields, now, otherLanguage)[at]}
+            titles={titles}
+            onCopy={onChange}
+          />
+        </>
       );
     },
   };
@@ -438,6 +448,26 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
               }}
             />
           )}
+          {state?.offline && (
+            <Notice
+              title={text.goesOffline(momentInside(state.offline.at))}
+              actions={
+                can.publish
+                  ? [
+                      {
+                        label: text.stay,
+                        onAction: async () => {
+                          await runStep({ kind: "take_offline_at", at: null });
+                          toast.success(text.stays);
+                        },
+                      },
+                    ]
+                  : []
+              }
+            >
+              {null}
+            </Notice>
+          )}
           {review?.kind === "asked" && can.publish && (
             <Notice
               tone="waiting"
@@ -485,8 +515,8 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
           {step && !isLost && (
             <Notice
               title={
-                step.did === "due"
-                  ? text.wentOnlineAsPlanned
+                step.did === "due" || step.did === "over"
+                  ? text.byTime[step.did]
                   : text.steps[step.did](step.by ?? text.somebody)
               }
               actions={[{ label: text.gotIt, onAction: draft.dismissStep }]}
@@ -660,6 +690,23 @@ function Entry({ collection, id, opened, isNew, isDeleted }: EntryProps) {
             if (!(await run(step))) return;
             if (step.kind === "schedule") toast.success(text.isPlanned(momentInside(step.at)));
             else toast.success(step.kind === "publish" ? text.isOnline : text.isAsked);
+          }}
+          onClose={() => setAsked(undefined)}
+        />
+      )}
+      {state && (asked === "offline" || asked === "date") && (
+        <WhenDialog
+          asks={asked}
+          title={title}
+          state={state}
+          onChoose={async (at) => {
+            if (asked === "offline") {
+              await runStep({ kind: "take_offline_at", at });
+              toast.success(text.goesOffline(momentInside(at)));
+            } else {
+              await runStep({ kind: "set_published_at", at });
+              toast.success(text.dateChanged);
+            }
           }}
           onClose={() => setAsked(undefined)}
         />

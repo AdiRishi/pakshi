@@ -26,6 +26,9 @@ const readRow = Schema.decodeUnknownSync(
     publish_problem: Schema.NullOr(PublishProblem),
     planned_by: Schema.NullOr(Schema.String),
     plan_is_old: Schema.BooleanFromBit,
+    offline_at: Schema.NullOr(Schema.Int),
+    offline_by: Schema.NullOr(Schema.String),
+    published_at: Schema.NullOr(Schema.Int),
     last_step: Schema.NullOr(Schema.fromJsonString(LastStep)),
     review: Schema.NullOr(Schema.fromJsonString(Review)),
     updated_at: Schema.Int,
@@ -50,10 +53,14 @@ export function stateColumns(collection: Collection, alias: string) {
     "publish_problem",
     "planned_by",
     "plan_is_old",
+    "offline_at",
+    "offline_by",
     "last_step",
     "review",
   ];
   return `${[...own, "updated_at", "updated_by"].map((column) => `${alias}.${column}`).join(", ")},
+    (SELECT min(l.published_at) FROM ${identifier(collection.table)} l WHERE l.id = ${alias}.id)
+      AS published_at,
     (SELECT json_group_array(json_array(l.language${slugs.join("")}))
       FROM ${identifier(collection.table)} l WHERE l.id = ${alias}.id) AS live`;
 }
@@ -91,6 +98,8 @@ export const stateIn = Effect.fnUntraced(function* (collection: Collection, row:
             by: rest.planned_by,
             isOld: rest.plan_is_old,
           },
+    offline: rest.offline_at === null ? null : { at: rest.offline_at, by: rest.offline_by },
+    publishedAt: rest.published_at,
     review:
       rest.review?.kind === "asked"
         ? {

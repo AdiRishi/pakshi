@@ -13,6 +13,7 @@ import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 
 import { eachForItself } from "./each-for-itself.ts";
+import { forgetDrafts } from "./publishing/versions.ts";
 import { forgetPastRetain } from "./retaining.ts";
 import { dropUnused } from "./schema/drop-unused.ts";
 import { collectionOf } from "./schema/layout.ts";
@@ -22,6 +23,9 @@ const atOnce = 100;
 
 const readNames = rowsOf(Schema.Struct({ name: Schema.String }));
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+const readVersions = rowsOf(
+  Schema.Struct({ version: Schema.String, collection: Schema.String, id: Schema.String }),
+);
 const readNamed = rowsOf(Schema.Struct({ collection: Schema.String, id: Schema.String }));
 
 /** Every table of records, also those of a collection that the live release doesn't have. */
@@ -77,6 +81,19 @@ const forgetEntries = Effect.fnUntraced(function* (now: number) {
   }
 });
 
+/** Drafts that somebody has changed since. What was online stays for as long as the entry does. */
+const forgetOldDrafts = Effect.fnUntraced(function* (now: number) {
+  const { sql } = yield* Database;
+  const { batch } = yield* Database;
+  for (;;) {
+    const old = yield* readVersions(sql`SELECT id AS version, collection, entry AS id
+      FROM pakshi_versions WHERE replaced_at < ${now - keepDeleted} LIMIT ${atOnce}`);
+    yield* batch(yield* forgetDrafts(old)).pipe(Effect.catchTag("RuleBroken", Effect.die));
+    if (old.length < atOnce) return;
+    yield* letOthersIn;
+  }
+});
+
 /**
  * Starts the deleting of what a collection keeps no longer than its `retain`, and forgets what was
  * deleted 30 days ago, with its files, and what no release needs any more. What fails doesn't stop
@@ -90,6 +107,7 @@ export const tidy = Effect.fn("data.tidy")(function* () {
   yield* eachForItself([
     ...tables.map((table) => forgetRecords(table, now)),
     forgetEntries(now),
+    forgetOldDrafts(now),
     sql`DELETE FROM pakshi_previews WHERE ends_at < ${now}`,
     forgetOldReleases,
     dropUnused(),

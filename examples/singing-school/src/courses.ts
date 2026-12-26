@@ -79,19 +79,20 @@ const mayOpen = async (courseId: string, lesson: { free: boolean }) =>
   lesson.free || site.access.has("courses", courseId);
 
 export async function readLesson(slug: string, lessonId: string) {
-  // A free lesson has its film for everybody, and Pakshi opens a course only as a whole.
-  const course = await site.system.data.courses.get(
-    { slug },
-    { withPrivate: true, currency: await currencyOfVisitor() },
-  );
+  const options = { withPrivate: true, currency: await currencyOfVisitor() } as const;
+  const course = await site.data.courses.get({ slug }, options);
   const lessons = course ? lessonsOf(course) : [];
   const at = lessons.findIndex(({ id }) => id === lessonId);
-  const lesson = lessons[at];
-  if (!course || !lesson) throw notFound();
-  if (!(await mayOpen(course.id, lesson)))
+  const shown = lessons[at];
+  if (!course || !shown) throw notFound();
+  // Pakshi opens a course only as a whole, and a free lesson has its film for everybody.
+  const free = shown.free && !course.opened;
+  const whole = free ? await site.system.data.courses.get({ id: course.id }, options) : course;
+  const lesson = whole?.opened && lessonsOf(whole).find(({ id }) => id === lessonId);
+  if (!lesson)
     return {
       open: false as const,
-      title: lesson.title,
+      title: shown.title,
       course: course.title,
       price: course.price.text,
     };

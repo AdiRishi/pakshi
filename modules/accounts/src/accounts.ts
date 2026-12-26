@@ -21,8 +21,14 @@ export class Accounts extends Context.Service<
     readonly titles: (
       ids: readonly string[],
     ) => Effect.Effect<ReadonlyMap<string, string>, SqlError, Call>;
-    /** Whose address this is, or `null`. */
-    readonly findByEmail: (email: string) => Effect.Effect<string | null, SqlError>;
+    /**
+     * Whose address this is, or `null`. Staff can have written it down, so ask for `proven` before
+     * somebody gets something because of their address.
+     */
+    readonly findByEmail: (
+      email: string,
+      options?: { readonly proven: boolean },
+    ) => Effect.Effect<string | null, SqlError>;
     /** Whether they can sign in here. Somebody without an address can't. */
     readonly canSignIn: (id: string) => Effect.Effect<boolean, SqlError, Call>;
     /** A query that finds a row while this person exists, for a `guard` or `WHERE EXISTS`. */

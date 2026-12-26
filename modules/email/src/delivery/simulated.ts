@@ -18,6 +18,7 @@ export const simulatedDelivery = Layer.effect(
   Effect.gen(function* () {
     const { sql } = yield* Database;
     return Delivery.of({
+      state: Effect.succeed("pretend" as const),
       deliver: Effect.fnUntraced(function* (email) {
         const text = yield* Schema.encodeEffect(Stored)(email);
         yield* sql`INSERT INTO email_simulated (email) VALUES (${text})`;

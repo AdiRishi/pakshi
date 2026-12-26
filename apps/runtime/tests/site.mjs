@@ -2,6 +2,8 @@
 let failed = false;
 /** The definitions that it has now, more than one during a deployment in steps. Each answers in turn. */
 let deployed = [];
+/** Whether it takes a long time to say what it is. */
+let isSlow = false;
 let asked = 0;
 const seen = [];
 /** As the Runtime refused something that the button did, with the words that it has for staff. */
@@ -30,12 +32,13 @@ export default {
     const { pathname } = new URL(request.url);
     if (pathname === "/seen") return Response.json(seen);
     if (pathname === "/deploy") {
-      deployed = await request.json();
+      ({ definitions: deployed, isSlow = false } = await request.json());
       return new Response();
     }
     if (props.from !== "pakshi") return new Response("Not found", { status: 404 });
     if (pathname === "/pakshi/definition") {
       if (!deployed.length) return new Response("An empty page");
+      if (isSlow) await scheduler.wait(5_000);
       asked += 1;
       return Response.json(deployed[asked % deployed.length]);
     }

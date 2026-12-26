@@ -44,6 +44,7 @@ export const isComparable = ({ kind }: FieldDefinition) =>
     "list",
     "blocks",
     "privateLink",
+    "link",
     "group",
     "address",
     "json",

@@ -14,7 +14,7 @@ const root = createRoute({
   path: "/shop",
   staticData: {
     isHere: ({ site }) => site.shop !== null,
-    menu: ({ can, t }) => {
+    menu: ({ can, names }) => {
       const content = (collection: string, label: string, icon: MenuItem["icon"]): MenuItem => ({
         part: "products",
         label,
@@ -26,7 +26,7 @@ const root = createRoute({
           ? [
               {
                 part: "orders",
-                label: t("menu.orders"),
+                label: names.orders,
                 icon: PackageCheck,
                 link: { to: "/shop/orders" },
                 useWaiting: () => useWaiting("orders") ?? 0,
@@ -35,15 +35,15 @@ const root = createRoute({
           : []),
         ...(can("products.read")
           ? [
-              content(productsCollection, t("menu.products"), Shirt),
-              content(categoriesCollection, t("menu.categories"), Tags),
+              content(productsCollection, names.products, Shirt),
+              content(categoriesCollection, names.categories, Tags),
             ]
           : []),
         ...(can("stock.edit")
           ? [
               {
                 part: "products",
-                label: t("menu.stock"),
+                label: names.stock,
                 icon: Boxes,
                 link: { to: "/shop/stock" },
               } as const,
@@ -53,7 +53,7 @@ const root = createRoute({
           ? [
               {
                 part: "products",
-                label: t("menu.codes"),
+                label: names.codes,
                 icon: TicketPercent,
                 link: { to: "/shop/codes" },
               } as const,

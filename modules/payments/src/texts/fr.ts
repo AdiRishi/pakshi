@@ -24,6 +24,8 @@ export const fr = translation<typeof en>()({
     "Ceci paie un an. Votre carte n'est pas gardée, et nous enverrons un lien par e-mail pour l'année suivante.",
   once_year_for:
     "Ceci paie un an pour {name}. Votre carte n'est pas gardée, et {name} recevra un lien par e-mail pour l'année suivante.",
+  goesTo: "Vous payez ceci pour quelqu'un d'autre. Cela va sur son compte.",
+  goesTo_for: "Vous payez ceci pour {name}. Cela va sur son compte.",
   isYours: "Est-ce votre abonnement ? Connectez-vous pour garder votre carte.",
   stopsNow: "Ceci remplace « {plan} », qui s'arrête maintenant.",
   stopsOn: "Ceci remplace « {plan} », qui s'arrête le {day}.",

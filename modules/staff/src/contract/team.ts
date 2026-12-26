@@ -39,6 +39,8 @@ export const team = contract("staff", {
             expiresAt: Schema.Int,
           }),
         ),
+        /** Everybody has to use an authenticator app. */
+        isAppRequired: Schema.Boolean,
       }),
       who: owners,
       reads: true,
@@ -47,6 +49,13 @@ export const team = contract("staff", {
       says: "Invites somebody to work on the site. A second invitation replaces the first one. To invite an owner asks for a code from the authenticator app.",
       input: { email: Schema.String, role: Schema.String },
       output: Schema.Struct({ ...Link.fields, emailed: Schema.Boolean }),
+      who: owners,
+      thing: "member",
+    }),
+    require_app: operation({
+      says: "Asks everybody on the team to use an authenticator app, or no longer. Whoever has none connects one before they go on. It asks for a code from the owner's app.",
+      input: { isRequired: Schema.Boolean },
+      output: Schema.Void,
       who: owners,
       thing: "member",
     }),

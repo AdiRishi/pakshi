@@ -9,9 +9,19 @@ import * as Predicate from "effect/Predicate";
 import type { Row } from "../contract/index.ts";
 import type { SiteCollections } from "../schema/collections.ts";
 import { isContent, type Collection } from "../schema/layout.ts";
+import { rightsTo } from "./opened.ts";
 import { present } from "./present.ts";
-import { columnsOf, readSaved, visible } from "./rows.ts";
+import { columnsOf, readSaved, visible, type SavedRow } from "./rows.ts";
 import { asksForThemselves, chooseLanguage, readableTo } from "./scope.ts";
+
+const showAll = Effect.fnUntraced(function* (
+  target: Collection,
+  rows: readonly SavedRow[],
+  currency: string | undefined,
+) {
+  const shown = { withPrivate: false, whole: false, currency };
+  return yield* present(target, rows, { ...shown, ...(yield* rightsTo(target, rows, shown)) });
+});
 
 const listOf = (value: Json | undefined): readonly string[] =>
   (Array.isArray(value) ? value : [value ?? null]).filter(Predicate.isString);
@@ -68,16 +78,13 @@ export const include = Effect.fnUntraced(function* (
     );
   });
   const added = yield* Effect.forEach(wanted, ({ name, included, target, many }, index) =>
-    Effect.map(
-      present(target, found[index] ?? [], { withPrivate: false, whole: false, currency }),
-      (all) => {
-        const byId = new Map(all.map((row) => [row.id, row]));
-        return (row: Row): readonly [string, Json] => {
-          const there = listOf(row[name]).flatMap((id) => byId.get(id) ?? []);
-          return [included, many ? there : (there[0] ?? null)];
-        };
-      },
-    ),
+    Effect.map(showAll(target, found[index] ?? [], currency), (all) => {
+      const byId = new Map(all.map((row) => [row.id, row]));
+      return (row: Row): readonly [string, Json] => {
+        const there = listOf(row[name]).flatMap((id) => byId.get(id) ?? []);
+        return [included, many ? there : (there[0] ?? null)];
+      };
+    }),
   );
   if (withAccount || named.length) {
     const fields = [...(withAccount ? ["accountId"] : []), ...named.map(({ name }) => name)];

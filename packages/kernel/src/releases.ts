@@ -14,10 +14,10 @@ import type { Statement } from "effect/sql/Statement";
 
 export const releaseMigrations: Migrations = [
   [
-    /* `name` is only there for one that the Runtime found by itself: see `releaseHeaderName`. */
+    /* `name` and `asked_at` are only there for one that the Runtime found by itself: see `releaseHeaderName`. */
     `CREATE TABLE pakshi_releases (
       number INTEGER PRIMARY KEY, definition TEXT NOT NULL,
-      prepared_at INTEGER NOT NULL, live_at INTEGER, name TEXT UNIQUE) STRICT`,
+      prepared_at INTEGER NOT NULL, live_at INTEGER, name TEXT UNIQUE, asked_at INTEGER) STRICT`,
     /* Database.guard writes here to undo a batch, and nothing is ever stored. */
     `CREATE TABLE pakshi_guard (rule TEXT NOT NULL) STRICT`,
     `CREATE TRIGGER pakshi_guard_stops BEFORE INSERT ON pakshi_guard
@@ -77,6 +77,13 @@ export const findNamedRelease = Effect.fnUntraced(function* (name: string) {
   const { sql } = yield* Database;
   const [found] = yield* readNumber(sql`SELECT number FROM pakshi_releases WHERE name = ${name}`);
   return found?.number ?? null;
+});
+
+/** Keeps the release as long as somebody asks as it, also if another one is live. */
+export const rememberAsked = Effect.fnUntraced(function* (number: number) {
+  const { sql } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
+  yield* sql`UPDATE pakshi_releases SET asked_at = ${now} WHERE number = ${number}`;
 });
 
 /** Stores a definition as the next release. It answers from now on, but isn't live yet. */

@@ -1,4 +1,4 @@
-import { ImportCalls } from "@repo/data/contract/importing";
+import { importModule } from "@repo/data/runtime";
 import { permissionsIn } from "@repo/definition";
 import { DeploymentApi } from "@repo/definition/deployment-api";
 import { filesModule, receivePart } from "@repo/files/runtime";
@@ -10,6 +10,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Schema from "effect/Schema";
 
 import { calling } from "../calling.ts";
+import type { Services } from "../services.ts";
 
 /** What staff see in Studio as the author of what was imported. */
 const author: Staff = {
@@ -37,7 +38,10 @@ const asImport = <A, E, R>(files: readonly File[], work: Effect.Effect<A, E, R>)
   );
 
 const readMessage = messageReader(Schema.Struct({ call: Schema.String, input: Schema.Json }));
-const { answer } = dispatcherOf([ImportCalls], filesModule.operations);
+const { answer } = dispatcherOf<Services>(
+  [],
+  [...importModule.operations, ...filesModule.operations],
+);
 
 const refused = ({ message }: Refusal) =>
   Effect.succeed(HttpServerResponse.jsonUnsafe({ failed: message }, { status: 422 }));

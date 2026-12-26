@@ -12,7 +12,7 @@ import {
 import { closedPath, onlyPreviewPath } from "@repo/definition/wire";
 import { findRelease } from "@repo/kernel";
 import { answerAndLog, logRoutes, type Work } from "@repo/module/host";
-import { asStaff, Call, CurrentWork, log, Refusal } from "@repo/module/runtime";
+import { asStaff, Call, CurrentWork, Refusal } from "@repo/module/runtime";
 import { sayClosed } from "@repo/pages";
 import { pretendRoutes } from "@repo/payments/pretend";
 import { readStaff } from "@repo/staff/runtime";
@@ -78,9 +78,6 @@ function answerWhileClosed(
     },
   });
 }
-
-/** A site that nobody visits can still have been deployed with other schedules. */
-const anHour = 3600_000;
 
 /**
  * Starts the Runtime inside the site's object: all of Pakshi's logic, beside the database that the
@@ -227,18 +224,18 @@ export function open(host: ObjectHost<Bound>) {
         storage,
         worker: bound.VERSION?.id ?? null,
         run: (one) => run(one, hostFor(null)),
-        waitUntil: (after) => state.waitUntil(after),
+        waitUntil: state.waitUntil,
+        wakeAt: host.wakeAt,
       })
     : null;
 
   /** What the site sends about itself. It can have been deployed a moment ago. */
-  async function introduce(site: ReturnType<typeof followSite>, request: Request, work: Work) {
+  async function introduce(site: ReturnType<typeof followSite>, request: Request) {
     try {
       await site.introduce(await request.text());
       return new Response(null, { status: 204 });
     } catch (error) {
       if (!(error instanceof Refusal)) throw error;
-      await run(log.error("A new release of the site doesn't fit", error), hostFor(work));
       const refused = [error.message, error.fix ?? ""].join(" ").trim();
       return Response.json({ refused }, { status: 422 });
     }
@@ -259,7 +256,7 @@ export function open(host: ObjectHost<Bound>) {
     if (!(await findOut())) return answerWhileClosed(request, door, "soon", await findDefinition());
     if (follower && !isClosed) {
       await follower.ready();
-      if (door.door === undefined) await follower.lookIfNone();
+      if (door.door === undefined) await follower.lookForStaff();
     }
     if (door.door === undefined && pathname.startsWith(`${deployPath}/`))
       try {
@@ -270,7 +267,7 @@ export function open(host: ObjectHost<Bound>) {
       }
     if (isClosed) return answerWhileClosed(request, door, "closed", await findDefinition());
     if (door.door === "site" || door.door === "preview") {
-      if (follower && pathname === releasePath) return introduce(follower, request, work);
+      if (follower && pathname === releasePath) return introduce(follower, request);
       const name = request.headers.get(releaseHeaderName);
       const found = follower && name !== null ? await follower.numberOf(name) : undefined;
       if (found === null) return answerUnknownRelease();
@@ -300,11 +297,11 @@ export function open(host: ObjectHost<Bound>) {
     },
     /** The object calls it at the time that `wakeAt` said. */
     async wake() {
-      if (follower && !isClosed) {
-        await follower.ready();
-        follower.lookSoon(anHour);
-      }
-      return jobs.wake();
+      if (!follower || isClosed) return jobs.wake();
+      await follower.ready();
+      // The jobs need a live release that this Runtime can read, and a look can bring one.
+      const next = await follower.wake();
+      return Math.min(next, await jobs.wake());
     },
   };
 }

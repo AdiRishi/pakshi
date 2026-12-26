@@ -102,8 +102,12 @@ export async function openAsOwner(name = "Olga") {
 }
 
 /** Opens Studio as a colleague with this role, in a browser of their own. */
-export async function openAsColleague(owner: Studio, name: string, role: string) {
-  const email = `${name.toLowerCase()}@site.example`;
+export async function openAsColleague(
+  owner: Studio,
+  name: string,
+  role: string,
+  email = `${name.toLowerCase()}@site.example`,
+) {
   const { url } = await owner.call("staff.invite", { email, role });
   return join(url, name);
 }
@@ -133,16 +137,23 @@ export async function askAsSite(
   call: string,
   input: Json,
   pressedBy: PressedBy | null,
-  /** The session cookie of a visitor, if a page asks for them. */
-  session: string | null = null,
+  /** The session cookie of a visitor, if a page asks for them, or the one of a guest. */
+  who: string | { readonly guest: string } | null = null,
   release = 1,
+  extension: string | null = null,
 ) {
   const message = {
-    actor: session === null ? "business" : "visitor",
+    actor: who === null ? "business" : "visitor",
     call,
     input,
-    visitor: session === null ? null : { session, guest: null, preview: null, address: null },
-    extension: null,
+    visitor: who && {
+      session: null,
+      guest: null,
+      preview: null,
+      address: null,
+      ...(typeof who === "string" ? { session: who } : who),
+    },
+    extension,
     run: null,
     pressedBy,
   };

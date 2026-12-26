@@ -1,40 +1,48 @@
-import { call, calls } from "@repo/module/contract";
+import { contract, operation } from "@repo/module/contract";
 import { AttentionItem, WaitingItem } from "@repo/module/host";
 import * as Schema from "effect/Schema";
 
-export const AttentionCalls = calls(
-  /** For Studio's first page. Each person gets what they can do something about. */
-  call("attention.list", {
-    input: {},
-    output: Schema.Array(AttentionItem),
-    staff: { can: "any staff" },
-    reads: true,
-  }),
-  /**
-   * How much waits in each place that this person can do something about. For the numbers in Studio's
-   * menu, and cheap enough to ask every minute.
-   */
-  call("attention.waiting", {
-    input: {},
-    output: Schema.Array(WaitingItem),
-    staff: { can: "any staff" },
-    reads: true,
-  }),
-  /**
-   * Tries work again that Pakshi has given up, such as an email or a job of the site. Whoever sees
-   * the problem in `attention.list` can do it.
-   */
-  call("jobs.run_again", {
-    input: { ids: Schema.NonEmptyArray(Schema.String) },
-    output: Schema.Void,
-    staff: { can: "any staff" },
-    thing: "job",
-  }),
-  /** Takes it off the list, and it is never done. */
-  call("jobs.dismiss", {
-    input: { ids: Schema.NonEmptyArray(Schema.String) },
-    output: Schema.Void,
-    staff: { can: "any staff" },
-    thing: "job",
-  }),
-);
+const who = { staff: { can: "any staff" } } as const;
+
+/** What staff should look at, for the first page of Studio and for its menu. */
+export const attention = contract("attention", {
+  operations: {
+    list: operation({
+      says: "What this person can do something about.",
+      input: {},
+      output: Schema.Array(AttentionItem),
+      who,
+      reads: true,
+    }),
+    /** Cheap enough to ask every minute. */
+    waiting: operation({
+      says: "How much waits in each place that this person can do something about.",
+      input: {},
+      output: Schema.Array(WaitingItem),
+      who,
+      reads: true,
+    }),
+  },
+});
+
+const input = { ids: Schema.NonEmptyArray(Schema.String) };
+
+/** Work that Pakshi has given up. Whoever sees the problem in `attention.list` can do these. */
+export const jobs = contract("jobs", {
+  operations: {
+    run_again: operation({
+      says: "Tries work again that Pakshi has given up, such as an email or a job of the site.",
+      input,
+      output: Schema.Void,
+      who,
+      thing: "job",
+    }),
+    dismiss: operation({
+      says: "Takes it off the list, and it is never done.",
+      input,
+      output: Schema.Void,
+      who,
+      thing: "job",
+    }),
+  },
+});

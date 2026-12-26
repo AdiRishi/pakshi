@@ -11,6 +11,7 @@ import type { Statement } from "effect/sql/Statement";
 import { rememberPlace } from "../capacity/guards.ts";
 import { capacitiesOf } from "../capacity/rules.ts";
 import { published } from "../contract/published.ts";
+import { readTyped } from "../reading/links.ts";
 import { Seo } from "../reading/pages.ts";
 import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type Collection } from "../schema/layout.ts";
@@ -20,7 +21,14 @@ import { forStaff } from "../texts/staff/index.ts";
 import { type Part, saveAll, toPart } from "../writing/parts.ts";
 import { savingRules } from "../writing/rules.ts";
 import { divide } from "../writing/saving.ts";
-import { type Address, chooseAddresses, takeAddresses, withSlugs } from "./addresses.ts";
+import {
+  type Address,
+  chooseAddresses,
+  takeAddresses,
+  withOthersOnline,
+  withSlugs,
+} from "./addresses.ts";
+import { checkAbove, settle } from "./below.ts";
 import { compareWithLive } from "./changed.ts";
 import {
   emptyDraft,
@@ -42,7 +50,7 @@ import { onlyIn, readOnline } from "./online.ts";
 import { stepOf } from "./step.ts";
 import { tellSite } from "./tell-site.ts";
 import { withoutGone } from "./values-in.ts";
-import { keepVersion } from "./versions.ts";
+import { keepPublished } from "./versions.ts";
 import { whoHasIt } from "./who-has-it.ts";
 
 export interface ToPublish extends EntryName {
@@ -62,7 +70,8 @@ export const writeSeo = Schema.encodeSync(Schema.fromJsonString(Seo));
 
 /** An entry that has everything that it needs to be published. */
 export interface Ready extends ToPublish {
-  readonly entry: Pick<Entry, "draft" | "live"> & Partial<Pick<Entry, "planned" | "planned_by">>;
+  readonly entry: Pick<Entry, "draft" | "live"> &
+    Partial<Pick<Entry, "planned" | "planned_by" | "dated_at">>;
   /** What visitors get. */
   readonly out: Draft;
   readonly values: ReadonlyMap<string, Stored>;
@@ -102,6 +111,17 @@ export const mostNew = Effect.fnUntraced(function* (
   return Math.floor((mostStatements - reserved) / forEach);
 });
 
+/** The same draft with links that follow the pages of the site whose addresses somebody typed. */
+const withPages = Effect.fnUntraced(function* <D extends Draft | null>(draft: D) {
+  if (!draft) return draft;
+  const { shared, languages, seo } = draft;
+  const lead = yield* readTyped([shared, ...Object.values(languages)]);
+  const inEach = Object.entries(languages).map(
+    ([language, own]) => [language, lead(own, language)] as const,
+  );
+  return { shared: lead(shared), languages: Object.fromEntries(inEach), seo };
+});
+
 /** Makes sure that all of them are finished. */
 const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: readonly AsItIsNow[]) {
   const entries = yield* readEntries(
@@ -113,10 +133,11 @@ const prepare = Effect.fnUntraced(function* (collection: Collection, inputs: rea
     Effect.fnUntraced(function* (input) {
       const entry = entries.get(input.id) ?? (yield* noEntry(collection.name));
       const languages = yield* languagesWith(collection, input.languages);
-      const planned = input.isPlanned ? entry.planned : null;
-      const out = withoutGone(collection, planned ?? entry.draft);
+      const planned = input.isPlanned ? yield* withPages(entry.planned) : null;
+      const written = yield* withPages(entry.draft);
+      const out = withoutGone(collection, planned ?? written);
       // What somebody took out of the draft since the plan can still come back with its words.
-      const draft = planned ? entry.draft : out;
+      const draft = planned ? written : out;
       const values = yield* finished(collection, out, languages);
       const ready: Ready = {
         revision: entry.revision,
@@ -202,7 +223,13 @@ const publishValues = Effect.fnUntraced(function* (
   const { name } = collection;
   const ids = JSON.stringify(ready.map(({ id }) => id));
 
-  const addresses = yield* chooseAddresses(collection, ready);
+  const { languages } = (yield* Call).release.definition;
+  const isOnline = ({ live }: Ready["entry"]) => languages.filter((one) => one in live);
+  const addresses = yield* chooseAddresses(
+    collection,
+    ready.map((one) => withOthersOnline(collection, one, isOnline(one.entry))),
+  );
+  yield* checkAbove(collection, addresses);
   const shown = yield* Effect.forEach(ready, (one) => showEntry(collection, one, addresses, now));
   const parts: readonly Part[] = [
     ...first,
@@ -216,6 +243,14 @@ const publishValues = Effect.fnUntraced(function* (
     ),
     ...(yield* takeAddresses(collection, addresses, now)),
     ...shown.flat(),
+    {
+      look: settle(
+        collection,
+        ready.map(({ id }) => id),
+        addresses,
+        now,
+      ),
+    },
     sql`INSERT INTO pakshi_touched (collection, id, change, fields)
       SELECT ${name}, value, 'saved', ${JSON.stringify(["id", ...collection.fields.keys()])}
       FROM json_each(${ids})`,
@@ -317,7 +352,7 @@ const showEntry = Effect.fnUntraced(function* (
         ? "more = json_patch(more, excluded.more)"
         : `${column} = excluded.${column}`,
     );
-    const publishedAt = imported?.publishedAt ?? null;
+    const publishedAt = imported?.publishedAt ?? entry.dated_at ?? null;
     if (publishedAt !== null) replace.push("published_at = excluded.published_at");
     return run(
       `INSERT INTO ${table} (id, language, published_at, ${names.join(", ")})
@@ -339,7 +374,7 @@ const showEntry = Effect.fnUntraced(function* (
         one.language,
       ]),
     ),
-    ...(yield* keepVersion(collection, id, out, {
+    ...(yield* keepPublished(collection, id, out, {
       at: now,
       publishedIn: languages,
       ...(isPlanned && { plannedBy: entry.planned_by ?? null }),

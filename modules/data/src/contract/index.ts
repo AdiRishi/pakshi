@@ -1,7 +1,11 @@
 import { FieldsSchema, SaidSchema } from "@repo/definition/schema";
-import { call, calls, siteListing, sitePageOf } from "@repo/module/contract";
-import type * as Rpc from "effect/rpc/Rpc";
-import type * as RpcGroup from "effect/rpc/RpcGroup";
+import {
+  contract,
+  operation,
+  type OperationsOf,
+  siteListing,
+  sitePageOf,
+} from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { By, Row } from "./row.ts";
@@ -24,6 +28,8 @@ const shaping = {
   /** Names of references without their `Id`, such as "course". */
   include: Schema.Array(Schema.String),
   withPrivate: Schema.Boolean,
+  /** Only these of each entry, beside its ID. Without it, all of them. */
+  select: Schema.optionalKey(Schema.Array(Schema.String)),
   /** The currency to read a price in. Without it, the first one that the site collects. */
   currency: Schema.optionalKey(Schema.String),
 };
@@ -65,154 +71,225 @@ const Change = Schema.Union([
 export type Change = typeof Change.Type;
 
 /** What `site.data` asks the Runtime for. */
-export const DataCalls = calls(
-  call("data.get", {
-    input: {
-      ...reading,
-      ...shaping,
-      by: By,
-    },
-    output: Schema.NullOr(Row),
-    reads: true,
-  }),
-  call("data.list", {
-    input: {
-      ...reading,
-      ...shaping,
-      where: Filter,
-      orderBy: order,
-      ...siteListing,
-    },
-    output: Schema.Struct(sitePageOf(Row)),
-    reads: true,
-  }),
-  call("data.count", {
-    input: { ...reading, where: Filter },
-    output: Schema.Int,
-    reads: true,
-  }),
-  call("data.left", {
-    input: {
-      collection: Schema.String,
-      /** The name of one rule of its capacity. Without it, all of them count together. */
-      rule: Schema.optionalKey(Schema.String),
-      place: Values,
-    },
-    output: Schema.Int,
-    reads: true,
-  }),
-  /** Saves all of them or none, and returns the saved records, with `null` for a deleted one. */
-  call("data.write", {
-    input: {
-      changes: Schema.Array(Change),
-      /** The answer has the private fields too, such as the private link of a new record. */
-      withPrivate: Schema.optionalKey(Schema.Boolean),
-    },
-    output: Schema.Array(Schema.NullOr(Row)),
-    thing: "records",
-  }),
-  /** The preview that the visitor is in, or `null`. Any other cookie means nothing. */
-  call("data.preview", {
-    input: {},
-    output: Schema.NullOr(
-      Schema.Struct({
-        /** Milliseconds since 1970. */
-        endsAt: Schema.Int,
-        /** Whether it shows everything that the draft has. It leaves out what isn't finished. */
-        isWhole: Schema.Boolean,
-      }),
-    ),
-    reads: true,
-  }),
-  /** Where an address without a page leads: a path of the site, a whole address, or `null`. */
-  call("data.find_moved", {
-    input: {
-      /** With what follows a `?`. */
-      path: Schema.String,
-    },
-    output: Schema.NullOr(Schema.String),
-    reads: true,
-  }),
-  /** A menu as visitors see it now, without what isn't online in this language. */
-  call("menus.get", {
-    input: {
-      name: Schema.String,
-      /** `null` on a site with one language. */
-      language: Schema.NullOr(Schema.String),
-    },
-    output: Schema.Array(
-      Schema.Struct({
-        label: Schema.String,
-        url: Schema.NullOr(Schema.Struct({ $path: Schema.String })),
-        items: Schema.Array(
-          Schema.Struct({ label: Schema.String, url: Schema.Struct({ $path: Schema.String }) }),
-        ),
-      }),
-    ),
-    reads: true,
-  }),
-  /** Tells the site about something that one of its extensions did. */
-  call("events.emit", {
-    input: {
-      /** What the site listens to, such as "seats.sold". */
-      event: Schema.String,
-      values: Values,
-    },
-    output: Schema.Void,
-    log: "never",
-  }),
-  /**
-   * Checks what a page passes to a query or an action of the site, and gives it back with the defaults
-   * and with `null` for what was left out. Nothing is saved.
-   */
-  call("data.read_input", {
-    input: {
-      fields: FieldsSchema,
-      values: Values,
-      /** The files stay with the site. */
-      files: Schema.Record(Schema.String, Schema.Struct({ size: Schema.Int, type: Schema.String })),
-    },
-    output: Row,
-    reads: true,
-  }),
-  /** Says to the visitor why an action of the site stopped. */
-  call("data.say_why", {
-    input: {
-      code: Schema.String,
-      says: Schema.optionalKey(SaidSchema),
-      problems: Schema.Array(
-        Schema.Struct({ path: Schema.String, label: Schema.String, says: SaidSchema }),
-      ),
-      /** The fields that are to blame together, such as those of a `unique` rule. */
-      fields: Schema.Array(Schema.String),
-      /** What the visitor filled in. Only beside one of these can they read something. */
-      inputs: Schema.Array(Schema.String),
-      /** What to tell the site, to find the line in its log. */
-      id: Schema.String,
-      /** As a browser writes the languages that somebody reads. */
-      reads: Schema.String,
-    },
-    output: Schema.Struct({
-      message: Schema.String,
-      /** By the name of the input. */
-      fields: Schema.Record(Schema.String, Schema.String),
-    }),
-    reads: true,
-  }),
-  /** What staff ask in these forms, for `<Form>`. */
-  call("forms.questions", {
-    input: { forms: Schema.Array(Schema.String) },
-    output: Schema.Record(Schema.String, Schema.Array(Question)),
-    reads: true,
-  }),
-  /** What staff say to whoever has sent this form, or `null` for the words of the site. */
-  call("forms.thanks", {
-    input: { form: Schema.String, language: Schema.String },
-    output: Schema.NullOr(Schema.String),
-    reads: true,
-  }),
-);
+/**
+ * Visitors read what is published and what is theirs, and change what is theirs. Each handler sees to
+ * that.
+ */
+const who = { visitor: true } as const;
 
-type DataCall = RpcGroup.Rpcs<typeof DataCalls>;
-/** What a call brings, as in `DataInput<"data.list">`. */
-export type DataInput<Name extends DataCall["_tag"]> = Rpc.Payload<Rpc.ExtractTag<DataCall, Name>>;
+export const data = contract("data", {
+  operations: {
+    get: operation({
+      says: "One entry or record, by its ID or by something that no two share.",
+      input: {
+        ...reading,
+        ...shaping,
+        by: By,
+      },
+      output: Schema.NullOr(Row),
+      reads: true,
+      who,
+    }),
+    list: operation({
+      says: "A page of the entries or records that fit.",
+      input: {
+        ...reading,
+        ...shaping,
+        where: Filter,
+        orderBy: order,
+        ...siteListing,
+      },
+      output: Schema.Struct(sitePageOf(Row)),
+      reads: true,
+      who,
+    }),
+    count: operation({
+      says: "How many entries or records fit.",
+      input: { ...reading, where: Filter },
+      output: Schema.Int,
+      reads: true,
+      who,
+    }),
+    tally: operation({
+      says: "How many fit and what a field adds up to, for each group that there is.",
+      input: {
+        ...reading,
+        where: Filter,
+        /** Names of fields, or a part of a day or a moment, as it is in the time zone of the site. */
+        by: Schema.Array(
+          Schema.Union([
+            Schema.String,
+            Schema.Struct({
+              part: Schema.Literals(["day", "week", "month", "year"]),
+              of: Schema.String,
+            }),
+          ]),
+        ),
+        /** The field to add up. */
+        sum: Schema.NullOr(Schema.String),
+        withPrivate: Schema.Boolean,
+      },
+      output: Schema.Array(
+        Schema.Struct({ group: Row, count: Schema.Int, sum: Schema.NullOr(Schema.Json) }),
+      ),
+      reads: true,
+      who,
+    }),
+    left: operation({
+      says: "How many places are free, by the capacity of the collection.",
+      input: {
+        collection: Schema.String,
+        /** The name of one rule of its capacity. Without it, all of them count together. */
+        rule: Schema.optionalKey(Schema.String),
+        place: Values,
+      },
+      output: Schema.Int,
+      reads: true,
+      who,
+    }),
+    write: operation({
+      says: "Saves all of these changes or none, and gives the saved records, with `null` for a deleted one.",
+      input: {
+        changes: Schema.Array(Change),
+        /** The answer has the private fields too, such as the private link of a new record. */
+        withPrivate: Schema.optionalKey(Schema.Boolean),
+      },
+      output: Schema.Array(Schema.NullOr(Row)),
+      thing: "records",
+      who,
+      waits: true,
+    }),
+    preview: operation({
+      says: "The preview that the visitor is in, or `null`. Any other cookie means nothing.",
+      input: {},
+      output: Schema.NullOr(
+        Schema.Struct({
+          /** Milliseconds since 1970. */
+          endsAt: Schema.Int,
+          /** Whether it shows everything that the draft has. It leaves out what isn't finished. */
+          isWhole: Schema.Boolean,
+        }),
+      ),
+      reads: true,
+      who,
+    }),
+    find_moved: operation({
+      says: "Where an address without a page leads: a path of the site, a whole address, or `null`.",
+      input: {
+        /** With what follows a `?`. */
+        path: Schema.String,
+      },
+      output: Schema.NullOr(Schema.String),
+      reads: true,
+      who,
+    }),
+    read_input: operation({
+      says: "Checks what a page passes to a query or an action of the site, and gives it back with the defaults and with `null` for what was left out.",
+      input: {
+        fields: FieldsSchema,
+        values: Values,
+        /** The files stay with the site. */
+        files: Schema.Record(
+          Schema.String,
+          Schema.Struct({ size: Schema.Int, type: Schema.String }),
+        ),
+      },
+      output: Row,
+      reads: true,
+      who,
+    }),
+    say_why: operation({
+      says: "Says to the visitor why an action of the site stopped.",
+      input: {
+        code: Schema.String,
+        says: Schema.optionalKey(SaidSchema),
+        problems: Schema.Array(
+          Schema.Struct({ path: Schema.String, label: Schema.String, says: SaidSchema }),
+        ),
+        /** The fields that are to blame together, such as those of a `unique` rule. */
+        fields: Schema.Array(Schema.String),
+        /** What the visitor filled in. Only beside one of these can they read something. */
+        inputs: Schema.Array(Schema.String),
+        /** What to tell the site, to find the line in its log. */
+        id: Schema.String,
+        /** As a browser writes the languages that somebody reads. */
+        reads: Schema.String,
+      },
+      output: Schema.Struct({
+        message: Schema.String,
+        /** By the name of the input. */
+        fields: Schema.Record(Schema.String, Schema.String),
+      }),
+      reads: true,
+      who,
+    }),
+  },
+});
+
+/** The menus of the site, for its pages. */
+export const menus = contract("menus", {
+  operations: {
+    get: operation({
+      says: "A menu as visitors see it now, without what isn't online in this language.",
+      input: {
+        name: Schema.String,
+        /** `null` on a site with one language. */
+        language: Schema.NullOr(Schema.String),
+      },
+      output: Schema.Array(
+        Schema.Struct({
+          label: Schema.String,
+          url: Schema.NullOr(Schema.Struct({ $path: Schema.String })),
+          items: Schema.Array(
+            Schema.Struct({ label: Schema.String, url: Schema.Struct({ $path: Schema.String }) }),
+          ),
+        }),
+      ),
+      reads: true,
+      who,
+    }),
+  },
+});
+
+/** What an extension tells the site. */
+export const events = contract("events", {
+  operations: {
+    emit: operation({
+      says: "Tells the site about something that one of its extensions did.",
+      input: {
+        /** What the site listens to, such as "seats.sold". */
+        event: Schema.String,
+        values: Values,
+      },
+      output: Schema.Void,
+      log: "never",
+    }),
+  },
+});
+
+/** What staff changed in a form, for its page. */
+export const forms = contract("forms", {
+  operations: {
+    questions: operation({
+      says: "What staff ask in these forms, for `<Form>`.",
+      input: { forms: Schema.Array(Schema.String) },
+      output: Schema.Record(Schema.String, Schema.Array(Question)),
+      reads: true,
+      who,
+    }),
+    thanks: operation({
+      says: "What staff say to whoever has sent this form, or `null` for the words of the site.",
+      input: { form: Schema.String, language: Schema.String },
+      output: Schema.NullOr(Schema.String),
+      reads: true,
+      who,
+    }),
+  },
+});
+
+export type DataCall = OperationsOf<typeof data | typeof menus | typeof events | typeof forms>;
+/** What one of them brings, as in `DataInput<"data.list">`. */
+export type DataInput<Name extends DataCall["_tag"]> = Extract<
+  DataCall,
+  { readonly _tag: Name }
+>["payloadSchema"]["Type"];

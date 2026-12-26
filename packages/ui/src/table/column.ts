@@ -26,6 +26,8 @@ export interface Column<Row> extends ColumnBase {
 /** The first column. It says what a row is, and leads to its page. */
 export interface TitleColumn<Row> extends ColumnBase {
   readonly textOf: (row: Row) => string;
+  /** What else tells it from others with this name, for somebody who hears which one they tick. */
+  readonly saysMore?: (row: Row) => string;
   readonly linkTo?: (row: Row) => ReactElement;
   /** The address of a small picture. */
   readonly pictureOf?: (row: Row) => string | undefined;

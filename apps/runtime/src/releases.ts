@@ -3,7 +3,7 @@ import { restoredTable, restoringTable, rewindingTable } from "@repo/definition/
 import { simulatedEmailMigrations } from "@repo/email/runtime";
 import { activateRelease, addRelease, findRelease } from "@repo/kernel";
 import { migrate } from "@repo/module/host";
-import { Database, Refusal } from "@repo/module/runtime";
+import { Database, log, Refusal } from "@repo/module/runtime";
 import { pretendMigrations } from "@repo/payments/pretend";
 import * as Effect from "effect/Effect";
 
@@ -52,10 +52,23 @@ const makeFit = Effect.fnUntraced(function* (definition: SiteDefinition | null) 
     });
 });
 
-/** For a Runtime that was just deployed, and that no command prepares. */
+/**
+ * For a Runtime that was just deployed, and that no command prepares. It can be too new for the live
+ * release. Then it waits for the next one, and `isReadable` is false.
+ */
 export const bringUpToDate = Effect.gen(function* () {
   yield* refuseHalfRestored;
-  yield* makeFit((yield* liveRelease)?.definition ?? null);
+  const live = yield* liveRelease.pipe(
+    Effect.map((release) => ({ definition: release?.definition ?? null, isReadable: true })),
+    Effect.catchCause((cause) =>
+      Effect.as(log.error("This Runtime can't read the live release of the site", cause), {
+        definition: null,
+        isReadable: false,
+      }),
+    ),
+  );
+  yield* makeFit(live.definition);
+  return live;
 });
 
 /** Stores a release that the database fits, and gives its number. The live one goes on. */

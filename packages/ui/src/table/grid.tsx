@@ -122,7 +122,9 @@ export function Grid<Row extends { readonly id: string }>({
                   {onSelect && (
                     <td data-agent-hidden>
                       <Checkbox
-                        aria-label={texts.table.select(name)}
+                        aria-label={texts.table.select(
+                          [name, title.saysMore?.(row)].filter(Boolean).join(", "),
+                        )}
                         checked={selected.includes(row.id)}
                         onCheckedChange={(_, { event }) => {
                           const why = { reason: "item-press", event } as const;

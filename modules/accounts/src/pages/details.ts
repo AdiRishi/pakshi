@@ -19,12 +19,13 @@ import { readAnswered, type Faults } from "../fields/values.ts";
 import { savePerson } from "../people/change.ts";
 import { findPerson } from "../people/rows.ts";
 import { whoIsThere } from "../sessions/sessions.ts";
+import { goFurther } from "../sign-in/arrive.ts";
+import { addressAfter } from "../sign-in/browser.ts";
 import { missingFields } from "../sign-in/enter.ts";
 import { forVisitors } from "../texts/index.ts";
-import { goFurther, startAgain } from "./code.ts";
+import { lead, startAgain } from "./code.ts";
 import { detailsPath, signOutPath } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-import { addressAfter } from "./sign-in.ts";
 
 /** Whoever has a session in this browser, and what the site still wants to know about them. */
 const findUnfinished = Effect.gen(function* () {
@@ -65,6 +66,10 @@ const showDetails = (
   return show(visit, { title: say("detailsTitle"), status: faults.size ? 422 : 200, body });
 };
 
+const goOnWith = Effect.fnUntraced(function* (visit: Visit, accountId: string, returnTo: string) {
+  return yield* lead(visit, yield* Effect.orDie(goFurther(visit, accountId)), returnTo);
+});
+
 export const detailsRoutes = [
   accountRoute<PageServices>(
     "GET",
@@ -74,7 +79,7 @@ export const detailsRoutes = [
       const unfinished = yield* findUnfinished;
       if (!unfinished) return yield* startAgain(visit, href);
       if (!Object.keys(unfinished.fields).length)
-        return yield* goFurther(visit, unfinished.person.id, href);
+        return yield* goOnWith(visit, unfinished.person.id, href);
       return yield* showDetails(visit, unfinished, href, { form: null, faults: new Map() });
     }),
   ),
@@ -98,7 +103,7 @@ export const detailsRoutes = [
       yield* savePerson(person.id, ({ fields: before }) =>
         Effect.succeed({ fields: { ...before, ...stored } }),
       ).pipe(Effect.orDie);
-      return yield* goFurther(visit, person.id, href);
+      return yield* goOnWith(visit, person.id, href);
     }),
   ),
 ];

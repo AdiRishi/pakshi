@@ -11,10 +11,10 @@ const root = createRoute({
   path: "/payments",
   staticData: {
     isHere: ({ site }) => site.payments,
-    menu: ({ t }) => [
+    menu: ({ names }) => [
       {
         part: "payments",
-        label: t("menu.payments"),
+        label: names.payments,
         icon: Banknote,
         link: { to: "/payments" },
         useWaiting: () => useWaiting("payments") ?? 0,

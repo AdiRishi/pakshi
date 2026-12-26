@@ -27,6 +27,8 @@ export interface Context {
   readonly onlyLooks: boolean;
   /** The site's own address, such as `https://saanjh.example`. */
   readonly origin: string;
+  /** Whether a browser only opens an address, which any link can lead to. */
+  readonly isOpened: boolean;
   /** The page that the visitor is on, to come back to it. */
   readonly page: string;
   /** The page of the site that they were on before this one. */
@@ -49,8 +51,11 @@ export interface Context {
   readonly done: string | null;
   /** What the server calls the account that this browser had last, or `null` if it had none. */
   readonly lastAccount: string | null;
-  /** What the answer leaves in the browser. */
-  readonly newCookies: NewCookie[];
+  /** The cookies that only the Runtime reads: how far a sign-in is, and what goes on after it. */
+  readonly signingIn: string | null;
+  readonly waiting: string | null;
+  /** What the answer leaves in the browser. A text is a whole `Set-Cookie` header of the Runtime. */
+  readonly newCookies: (NewCookie | string)[];
   /** Names one event or job, and stays the same when it runs again. `null` for a visitor. */
   readonly run: string | null;
   /** What the member of staff may do whose button started this. `null` if there is none. */
@@ -66,6 +71,7 @@ type Surroundings = Pick<
 /** For work without a visitor. Whoever starts it adds what it knows. */
 export const contextOf = (surroundings: Surroundings): Context => ({
   ...surroundings,
+  isOpened: false,
   page: "/",
   cameFrom: null,
   reads: "",
@@ -77,6 +83,8 @@ export const contextOf = (surroundings: Surroundings): Context => ({
   posted: null,
   done: null,
   lastAccount: null,
+  signingIn: null,
+  waiting: null,
   newCookies: [],
   run: null,
   pressedBy: null,
@@ -85,6 +93,19 @@ export const contextOf = (surroundings: Surroundings): Context => ({
 const contexts = /* @__PURE__ */ new AsyncLocalStorage<Context>();
 
 export const runIn = <Result>(context: Context, work: () => Result) => contexts.run(context, work);
+
+const pageFunctions = /* @__PURE__ */ new AsyncLocalStorage<"query" | "action">();
+
+/**
+ * Runs the author's part of a query or an action. An action that a query calls still only reads, because
+ * a link of anybody can lead to a page that asks it.
+ */
+export const runAs = <Result>(kind: "query" | "action", work: () => Result) =>
+  pageFunctions.run(isInQuery() ? "query" : kind, work);
+export const isInQuery = () => pageFunctions.getStore() === "query";
+/** Whether a visitor has pressed something here. Whoever only opens a page has perhaps followed a link. */
+export const isPressed = () =>
+  pageFunctions.getStore() === "action" || (!isInQuery() && !currentContext().isOpened);
 
 /** The same work for this request, also if somebody only starts it once the request has moved on. */
 export const forThisRequest = <Args extends readonly unknown[], Result>(

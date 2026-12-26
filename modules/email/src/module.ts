@@ -21,6 +21,7 @@ import { emailThing, logoThing } from "./changing/things.ts";
 import { email } from "./contract/index.ts";
 import type { Delivery } from "./delivery/delivery.ts";
 import { deliver, deliverJob, ShownEmail } from "./delivery/jobs.ts";
+import { standing } from "./delivery/standing.ts";
 import { Email } from "./email.ts";
 import { migrations } from "./tables.ts";
 import { forStaff } from "./texts/staff/index.ts";
@@ -72,7 +73,13 @@ export const emailModule = <Services>(
 ): Module<Needed | Services> =>
   defineModule(email, {
     migrations,
-    handlers: { send, ...changing(emails), logo: () => readLogo, set_logo: setLogo },
+    handlers: {
+      send,
+      standing: () => standing,
+      ...changing(emails),
+      logo: () => readLogo,
+      set_logo: setLogo,
+    },
     jobs: [doing(deliverJob, deliver)],
     things: { email: emailThing(emails), email_logo: logoThing },
     explainJob,

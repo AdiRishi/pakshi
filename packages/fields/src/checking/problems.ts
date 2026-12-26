@@ -40,10 +40,15 @@ export const inside = (
   ...place,
   { name, label: labelOf(name, field), isOwn: "kind" in field && isTranslated(field) },
 ];
-export const itemOf = (place: Place, index: number): Place => [
-  ...place,
-  { name: String(index + 1), label: String(index + 1) },
-];
+/** An item by its place, and a block of a page also by its kind, as in "2. Quote". */
+export const itemLabel = (field: FieldDefinition, index: number, type: string | undefined) =>
+  field.kind === "blocks" && type ? `${index + 1}. ${blockLabelOf(field, type)}` : `${index + 1}`;
+export const itemOf = (
+  place: Place,
+  field: FieldDefinition,
+  index: number,
+  type?: string,
+): Place => [...place, { name: String(index + 1), label: itemLabel(field, index, type) }];
 /** A picture or a block in a formatted text. Nobody counts those, so a block goes by its label. */
 export const partOf = (
   place: Place,

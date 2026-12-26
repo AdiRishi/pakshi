@@ -4,6 +4,8 @@ import type { Migrations } from "@repo/module/runtime";
 export const withoutPlan =
   "publish_at = NULL, publish_languages = NULL, planned = NULL, planned_by = NULL, plan_is_old = 0";
 
+export const staysOnline = "offline_at = NULL, offline_by = NULL";
+
 /** Pakshi's own tables of this module. `prepare` makes those of a site's collections. */
 export const dataMigrations: Migrations = [
   [
@@ -19,7 +21,8 @@ export const dataMigrations: Migrations = [
        because of what all languages share. "lacking" says which of them show less than others, because
        the words of an item are missing there. "planned" is the draft as it was when somebody planned to
        publish it, and "plan_is_old" says that the draft has changed since. "last_step" is
-       who last published it, planned that or took it offline. */
+       who last published it, planned that or took it offline. At "offline_at" it goes offline by
+       itself. */
     `CREATE TABLE pakshi_entries (
       collection TEXT NOT NULL, id TEXT NOT NULL,
       draft TEXT NOT NULL, revision TEXT NOT NULL,
@@ -27,9 +30,10 @@ export const dataMigrations: Migrations = [
       changed TEXT NOT NULL DEFAULT '[]', rewritten TEXT NOT NULL DEFAULT '[]',
       lacking TEXT NOT NULL DEFAULT '[]',
       created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, updated_by TEXT,
+      updated_by_id TEXT, dated_at INTEGER,
       publish_at INTEGER, publish_languages TEXT, publish_problem TEXT, review TEXT,
       planned TEXT, planned_by TEXT, plan_is_old INTEGER NOT NULL DEFAULT 0, last_step TEXT,
-      deleted_at INTEGER,
+      deleted_at INTEGER, offline_at INTEGER, offline_by TEXT,
       PRIMARY KEY (collection, id)) STRICT`,
     `CREATE INDEX pakshi_entries_newest ON pakshi_entries (collection, updated_at, id)
       WHERE deleted_at IS NULL`,
@@ -38,15 +42,19 @@ export const dataMigrations: Migrations = [
       WHERE publish_problem IS NOT NULL`,
     `CREATE INDEX pakshi_entries_review ON pakshi_entries (updated_at) WHERE review IS NOT NULL`,
     `CREATE INDEX pakshi_entries_due ON pakshi_entries (publish_at) WHERE publish_at IS NOT NULL`,
+    `CREATE INDEX pakshi_entries_offline ON pakshi_entries (offline_at)
+      WHERE offline_at IS NOT NULL`,
     `CREATE INDEX pakshi_entries_deleted ON pakshi_entries (deleted_at)
       WHERE deleted_at IS NOT NULL`,
-    /* The draft as it was each time that it was published, and before somebody replaced it with an
-       earlier version. "published_at" is empty for the second. "was_planned" says that it went
-       online by itself, and "made_by" is then who planned it. */
+    /* The draft as it was each time that it was published, before somebody replaced it with an earlier
+       version, and before another person or another day changed it. Only those that were published have
+       a "published_at". The others have a "replaced_at" and go 30 days after it. "was_planned" says
+       that it went online by itself, and "made_by" is then who planned it. */
     `CREATE TABLE pakshi_versions (
       id TEXT PRIMARY KEY, collection TEXT NOT NULL, entry TEXT NOT NULL, number INTEGER NOT NULL,
       title TEXT NOT NULL, draft TEXT NOT NULL, languages TEXT NOT NULL,
-      made_at INTEGER NOT NULL, made_by TEXT, published_at INTEGER,
+      made_at INTEGER NOT NULL, made_by TEXT, made_by_id TEXT, published_at INTEGER,
+      replaced_at INTEGER,
       was_planned INTEGER NOT NULL DEFAULT 0,
       UNIQUE (collection, entry, number)) STRICT`,
     /* Every address that an entry ever had. The newest one is its address now. "key" is what the slug

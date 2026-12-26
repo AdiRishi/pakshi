@@ -2,7 +2,6 @@ import { dayOf } from "@repo/definition/values";
 import { CommandPalette, useFormat, type PaletteGroup } from "@repo/ui";
 import { useNavigate, type LinkProps } from "@tanstack/react-router";
 import { Settings2, UserPlus } from "lucide-react";
-import { useTranslation } from "react-i18next";
 
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
@@ -14,8 +13,7 @@ import { words } from "./words.ts";
 
 /** Finds a page, a person, an order, a payment, or an entry of any collection, from everywhere. */
 export function Search() {
-  const { t } = useTranslation("start");
-  const { goTo, begin, newPerson, newPersonNamed } = useWords(words);
+  const { goTo, begin, newPerson, newPersonNamed, untitled, menu } = useWords(words);
   const { day } = useFormat();
   const items = useMenuItems();
   const settings = useSettingsPages();
@@ -41,7 +39,7 @@ export function Search() {
           ? [
               {
                 id: JSON.stringify([opens, title, hint]),
-                label: title || t("common.untitled"),
+                label: title || untitled,
                 ...(about && { hint: about }),
                 onAction: () => go(link),
               },
@@ -82,7 +80,7 @@ export function Search() {
             ...settings.map(({ page, label, link }) => ({
               id: `settings ${page}`,
               label,
-              hint: t("menu.settings"),
+              hint: menu.settings,
               icon: <Settings2 aria-hidden />,
               onAction: () => go(link),
             })),

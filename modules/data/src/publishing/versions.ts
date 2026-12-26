@@ -1,6 +1,6 @@
 import { checkLocked, withoutFiles } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, staffRefusal, rowsOf } from "@repo/module/runtime";
+import { Call, Database, isOneOf, rowsOf, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -40,33 +40,38 @@ const Version = Schema.Struct({
 const readVersions = rowsOf(Version);
 const readDrafts = rowsOf(Schema.Struct({ draft: DraftText }));
 
+/** What a list has of those that were published. */
 const most = 50;
+/** Far more than anybody goes back through. */
+const mostReplaced = 50;
 
-/**
- * Keeps a draft as it is now: each time that it is published, and before somebody replaces it with
- * an earlier version, which visitors never saw.
- */
-export const keepVersion = Effect.fnUntraced(function* (
+/** Who made a version, and when. */
+interface Made {
+  readonly at: number;
+  readonly name: string | null;
+  /** The account of a colleague. */
+  readonly id: string | null;
+}
+
+const addVersion = Effect.fnUntraced(function* (
   collection: Collection,
   id: string,
   draft: Draft,
-  {
-    at,
-    publishedIn,
-    plannedBy,
-  }: {
-    readonly at: number;
-    readonly publishedIn: readonly string[] | null;
-    /** For one that goes online by itself now. */
-    readonly plannedBy?: string | null | undefined;
+  made: Made,
+  rest: {
+    readonly publishedIn: readonly string[];
+    readonly publishedAt: number | null;
+    readonly replacedAt: number | null;
+    readonly wasPlanned: boolean;
   },
 ): Effect.fn.Return<readonly Statement<object>[], never, Database | Files | Call | Collections> {
   const { sql } = yield* Database;
   const files = yield* Files;
-  const { staff, release } = yield* Call;
+  const { release } = yield* Call;
   const { languages } = release.definition;
   const { name } = collection;
-  const values = valuesIn(collection, draft, publishedIn?.[0] ?? languages[0], languages);
+  const { publishedIn, publishedAt, replacedAt, wasPlanned } = rest;
+  const values = valuesIn(collection, draft, publishedIn[0] ?? languages[0], languages);
   // Everybody reads it later, in whatever language.
   const clock = clockOf(languages[0], release.definition);
   const collections = yield* Effect.orDie((yield* Collections).forStaff);
@@ -74,12 +79,11 @@ export const keepVersion = Effect.fnUntraced(function* (
   const version = crypto.randomUUID();
   return [
     sql`INSERT INTO pakshi_versions
-      (id, collection, entry, number, title, draft, languages, made_at, made_by, published_at,
-        was_planned)
+      (id, collection, entry, number, title, draft, languages, made_at, made_by, made_by_id,
+        published_at, replaced_at, was_planned)
       SELECT ${version}, ${name}, ${id}, coalesce(max(number), 0) + 1, ${title}, ${writeDraft(draft)},
-        ${JSON.stringify(publishedIn ?? [])}, ${at},
-        ${plannedBy ?? staff?.name ?? null}, ${publishedIn === null ? null : at},
-        ${Number(plannedBy !== undefined)}
+        ${JSON.stringify(publishedIn)}, ${made.at}, ${made.name}, ${made.id}, ${publishedAt},
+        ${replacedAt}, ${Number(wasPlanned)}
       FROM pakshi_versions WHERE collection = ${name} AND entry = ${id}`,
     ...files.use(
       ownerOf.version({ collection: name, id }, version),
@@ -89,13 +93,75 @@ export const keepVersion = Effect.fnUntraced(function* (
   ];
 });
 
-/** Every version that is kept, the newest first. */
+/** Keeps what goes online now. `plannedBy` is there for one that goes by itself. */
+export const keepPublished = Effect.fnUntraced(function* (
+  collection: Collection,
+  id: string,
+  draft: Draft,
+  {
+    at,
+    publishedIn,
+    plannedBy,
+  }: {
+    readonly at: number;
+    readonly publishedIn: readonly string[];
+    readonly plannedBy?: string | null | undefined;
+  },
+) {
+  const { staff } = yield* Call;
+  const wasPlanned = plannedBy !== undefined;
+  const name = plannedBy ?? staff?.name ?? null;
+  const made = { at, name, id: wasPlanned ? null : (staff?.id ?? null) };
+  const rest = { publishedIn, publishedAt: at, replacedAt: null, wasPlanned };
+  return yield* addVersion(collection, id, draft, made, rest);
+});
+
+const readOld = rowsOf(Schema.Struct({ id: Schema.String }));
+
+/** The statements that forget some kept drafts, with the files that only they had. */
+export const forgetDrafts = Effect.fnUntraced(function* (
+  drafts: readonly (EntryName & { readonly version: string })[],
+) {
+  const { sql } = yield* Database;
+  const files = yield* Files;
+  const ids = drafts.map(({ version }) => version);
+  return [
+    ...drafts.flatMap(({ version, ...name }) => files.use(ownerOf.version(name, version), [])),
+    sql<object>`DELETE FROM pakshi_versions WHERE ${isOneOf(sql, "id", ids)}`,
+  ];
+});
+
+/** Keeps a draft that something else takes the place of, and only the newest of those. */
+export const keepReplaced = Effect.fnUntraced(function* (
+  collection: Collection,
+  id: string,
+  draft: Draft,
+  made: Made,
+) {
+  const { sql } = yield* Database;
+  const { name } = collection;
+  const old = yield* readOld(sql`SELECT id FROM pakshi_versions
+    WHERE collection = ${name} AND entry = ${id} AND published_at IS NULL
+    ORDER BY number DESC LIMIT -1 OFFSET ${mostReplaced - 1}`).pipe(Effect.orDie);
+  const replacedAt = yield* Clock.currentTimeMillis;
+  const rest = { publishedIn: [], publishedAt: null, replacedAt, wasPlanned: false };
+  return [
+    ...(yield* forgetDrafts(old.map((one) => ({ collection: name, id, version: one.id })))),
+    ...(yield* addVersion(collection, id, draft, made, rest)),
+  ];
+});
+
+/** What was published, and between them the drafts that are kept for a while. The newest is first. */
 export const listVersions = Effect.fn("data.listVersions")(function* (name: EntryName) {
   const { sql } = yield* Database;
   yield* findEntry(name);
-  return yield* readVersions(sql`SELECT number, title, languages, made_at, made_by, published_at, was_planned
-      FROM pakshi_versions WHERE collection = ${name.collection} AND entry = ${name.id}
-      ORDER BY number DESC LIMIT ${most}`);
+  const isIts = sql`collection = ${name.collection} AND entry = ${name.id}`;
+  return yield* readVersions(sql`SELECT number, title, languages, made_at, made_by, published_at,
+      was_planned
+    FROM pakshi_versions WHERE ${isIts} AND (published_at IS NULL OR number IN (
+      SELECT number FROM pakshi_versions WHERE ${isIts} AND published_at IS NOT NULL
+      ORDER BY number DESC LIMIT ${most}))
+    ORDER BY number DESC`);
 });
 
 /** The whole draft as it was in a version. */
@@ -137,9 +203,10 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
     WHERE collection = ${input.collection} AND entry = ${input.id} AND draft = ${writeDraft(draft)}`;
   const keep = same.length
     ? []
-    : yield* keepVersion(collection, input.id, draft, {
-        at: yield* Clock.currentTimeMillis,
-        publishedIn: null,
+    : yield* keepReplaced(collection, input.id, draft, {
+        at: entry.updated_at,
+        name: entry.updated_by,
+        id: entry.updated_by_id,
       });
   const { id, revision } = input;
   // Somebody can have deleted a picture of it from the library since.

@@ -12,16 +12,16 @@ import { Books } from "../books/books.ts";
 import type { Payer, Payment } from "../books/rows.ts";
 import { cancelRenewal } from "../renewing/cancel.ts";
 import { settle, type Outcome } from "../settling/settle.ts";
-import { asPaidBy } from "../settling/whose.ts";
+import { asPaidBy, isSamePerson } from "../settling/whose.ts";
 import { payUrl } from "../starting/addresses.ts";
-import { needsAccount } from "../starting/buyer.ts";
+import { needsAccount, needsSignIn } from "../starting/buyer.ts";
 import { currentPerson } from "../starting/people.ts";
 import { saleOf } from "../starting/sale.ts";
 import { confirm, isNoLongerKept } from "./confirm.ts";
 import { showEntrance } from "./entrance.ts";
 import { cameFrom, languageOf, message, toReturn, writingFor } from "./look.ts";
 import { showOffer, type Tried } from "./offer-page.ts";
-import { offerFor } from "./offer.ts";
+import { needsOwner, offerFor } from "./offer.ts";
 import { missingOf, readTyped } from "./place.ts";
 
 const minute = 60_000;
@@ -76,6 +76,19 @@ const signInFor = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   return url.href;
 });
 
+/** Only one account can go on. Somebody who is in with another one learns that, and nothing more. */
+const askToSignIn = Effect.fnUntraced(function* (
+  visit: Visit,
+  payment: Payment,
+  isSignedIn: boolean,
+) {
+  const signIn = yield* signInFor(visit, payment);
+  if (!isSignedIn) return yield* goOn(visit, signIn);
+  const { say } = yield* writingFor(visit);
+  const more = html`<p><a class="button" href="${signIn}">${say("signIn")}</a></p>`;
+  return yield* message(visit, say("other"), say("otherWhy"), { more, status: 403 });
+});
+
 /** Whether the owner of a plan can sign in, so that their card is kept. */
 const ownerCanSignIn = Effect.fnUntraced(function* ({ accountId }: Payment) {
   const { accounts } = (yield* Call).release.definition;
@@ -86,18 +99,15 @@ const ownerCanSignIn = Effect.fnUntraced(function* ({ accountId }: Payment) {
 
 /**
  * The payment as this visitor would pay it, with their account. It answers with a page if they can't
- * go on, for example with the sign-in page. Nothing is saved before they agree.
+ * go on, because it needs an account and has none yet. Nothing is saved before they agree.
  */
 const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const person = yield* currentPerson;
-  const mustSignIn = yield* needsAccount(saleOf(payment));
-  if (mustSignIn && (!person || (payment.accountId !== null && payment.accountId !== person.id))) {
-    const { say } = yield* writingFor(visit);
-    const signIn = yield* signInFor(visit, payment);
-    if (!person) return { page: yield* goOn(visit, signIn) };
-    const more = html`<p><a class="button" href="${signIn}">${say("signIn")}</a></p>`;
-    return { page: yield* message(visit, say("other"), say("otherWhy"), { more, status: 403 }) };
-  }
+  const { buyerEmail } = payment;
+  const isForThem =
+    buyerEmail === null || buyerEmail.toLowerCase() === person?.email?.toLowerCase();
+  if (!(person && isForThem) && (yield* needsSignIn(payment)))
+    return { page: yield* askToSignIn(visit, payment, person !== null) };
   const known = (yield* Call).visitor?.guest ?? null;
   const guest = person ? null : (known ?? crypto.randomUUID());
   // What the page after the payment finds it by, if this browser has nothing yet.
@@ -112,10 +122,16 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
     place: null,
     language: visit.language.tag,
   };
-  const theirs = yield* asPaidBy(payment, payer);
+  const theirs = asPaidBy(payment, payer);
   // Somebody who pays for another person doesn't put their own name on the invoice.
   const name = person && theirs.accountId === person.id ? person.name : null;
-  return { payer, cookies, payment: { ...theirs, buyerName: theirs.buyerName ?? name } };
+  return {
+    payer,
+    cookies,
+    payment: { ...theirs, buyerName: theirs.buyerName ?? name },
+    /** What it opens goes to the account of somebody else, or of somebody who isn't signed in here. */
+    goesToAnother: (yield* needsAccount(saleOf(payment))) && !isSamePerson(theirs, payer),
+  };
 });
 
 export const showPayment = Effect.fnUntraced(function* (asked: Visit) {
@@ -131,11 +147,19 @@ const showLatest = Effect.fnUntraced(function* (visit: Visit, payment: Payment, 
   const now = yield* Clock.currentTimeMillis;
   if (isNoLongerKept(payment, now)) return yield* leave(visit, yield* cameFrom(payment));
   const shown = yield* offerFor(buyer.payment, now, buyer.payer);
+  if (shown.kind === "offer" && needsOwner(shown.offer))
+    return yield* askToSignIn(visit, payment, buyer.payer.accountId !== null);
   const mayBeTheirs =
     shown.kind === "offer" && shown.offer.isForAnother && buyer.payer.accountId === null;
   const signIn =
     mayBeTheirs && (yield* ownerCanSignIn(payment)) ? yield* signInFor(visit, payment) : null;
-  return yield* showOffer(visit, buyer.payment, shown, { ...tried, signIn });
+  return yield* showOffer(visit, buyer.payment, shown, {
+    // A name from their account is nothing that whoever has the link has to know.
+    paysFor: payment.nameIsGiven ? payment.buyerName : null,
+    ...tried,
+    signIn,
+    goesToAnother: buyer.goesToAnother,
+  });
 });
 
 export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers: FormData) {

@@ -183,6 +183,7 @@ An action answers with `{ ok: true, value, go }` or `{ ok: false, code, message,
 - **`form.errors.note`** is what is wrong with that input. The form goes to the first one, and everything that somebody typed is still there.
 - **`form.refused`** has the `code` and the `message` when no input is to blame.
 - **What you don't show stands below your inputs,** so nothing fails in silence.
+- **`form.done`** is true once it has worked, for a form that stays: `<output>{form.done && "Saved."}</output>`.
 - **`thanks="See you there!"`** takes the place of the form when it worked. `showThanks={(text) => <div className="card">{text}</div>}` is your design around it. Without `thanks`, the form empties and stays.
 - **`values`** has what nobody types, such as the ID of the class. A list goes in there too, from the state of your component.
 
@@ -235,6 +236,7 @@ function Search() {
 
 - **Check in `run` who is asking.** Anybody can call an action with any input, also without your page. `signedIn: true` says that there is an account, and not whose booking `bookingId` is. Here, `site.data.bookings` only finds the visitor's own.
 - **Export each one from a file in `src` with a name:** `export const book = action(...)`. A page can't take anything else out of that file.
+- **A query changes nothing for the visitor.** Any link can lead somebody to a page, and the page asks its queries at once. So `site.data.bookings.create()`, `site.payments.start()` and the like stop with an error there. `site.system` works in a query, for example to count visits.
 - **`redirect()` belongs to queries.** In an action, write `return go("/thanks")`.
 - **`run` of `useAction` never fails,** also without a connection. What went wrong is in `refused`.
 - **A test calls an action like a page:** `await visitor.run(() => book({ classId }))`.

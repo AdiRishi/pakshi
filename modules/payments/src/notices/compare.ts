@@ -300,7 +300,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
           place: null,
           language,
         };
-  const payment = yield* asPaidBy(found, payer);
+  const payment = asPaidBy(found, payer);
   const now = yield* Clock.currentTimeMillis;
   const shown =
     payment.every !== null && payment.subscriptionId === null
@@ -356,8 +356,10 @@ const writeDownAgain = Effect.fnUntraced(function* (
     { payment: payment.id, subscription: payment.subscriptionId },
     { _tag: "found", provider: provider.name },
   );
-  const isOpened = payment.accountId !== null || !(yield* needsAccount(saleOf(payment)));
-  if (!isOpened || (payment.accountId === null && payment.buyerEmail === null))
+  // What it opens finds its account by the address once the money is settled. A record doesn't.
+  const lacksOwner =
+    payment.accountId === null && (yield* needsAccount({ ...saleOf(payment), opens: null }));
+  if (lacksOwner || (payment.accountId === null && payment.buyerEmail === null))
     yield* alertOnce(
       `buyer:${payment.id}`,
       { payment: payment.id },

@@ -174,9 +174,11 @@ const make = Effect.gen(function* () {
       );
       const described = yield* Effect.forEach(rows, (row) => {
         const { id, name, type, bytes, width, height, focus_x: x, focus_y: y, alt } = row;
-        const url = options.private
-          ? addresses.makePrivate(row, call)
-          : Effect.succeed(addresses.makePublic(row));
+        const url = !options.private
+          ? Effect.succeed(addresses.makePublic(row))
+          : options.byRight
+            ? Effect.succeed(addresses.makeLasting(row))
+            : addresses.makePrivate(row, call);
         return Effect.map(url, (url) => ({
           id,
           url,

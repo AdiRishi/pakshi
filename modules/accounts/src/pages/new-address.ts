@@ -17,6 +17,7 @@ import {
 import * as Effect from "effect/Effect";
 
 import { accountSettings, cleanEmail } from "../people/rows.ts";
+import { tooOften } from "../sign-in/code.ts";
 import { codeMinutes, readCode } from "../sign-in/digits.ts";
 import { takeEmail } from "../sign-in/limits.ts";
 import { changeAddress, emailNewAddress } from "../sign-in/new-address.ts";
@@ -24,7 +25,6 @@ import { forVisitors } from "../texts/index.ts";
 import { codeInput } from "./code.ts";
 import { forOwner, isRecent, signInAgain } from "./owner.ts";
 import { accountPath, newAddressPath } from "./paths.ts";
-import { tooOften } from "./sign-in.ts";
 
 const checkPath = `${newAddressPath}/code` as const;
 
@@ -122,7 +122,7 @@ export const newAddressRoutes = [
       if (email === account.email) return yield* goOn(visit, accountPath);
       const minutes = yield* takeEmail(email, (yield* Call).visitor?.address ?? null);
       if (minutes !== null) {
-        const problem = tooOften(visit, "tooMany", minutes);
+        const problem = write(tooOften("tooMany", minutes), visit.language);
         return yield* askForAddress(visit, { status: 429, value: email, problem });
       }
       return yield* emailNewAddress(visit, account, email).pipe(
@@ -161,7 +161,7 @@ export const newAddressRoutes = [
             error: say(changed.hasAccount ? "newAddressTaken" : "newAddressKnown"),
           });
         case "too_many": {
-          const problem = tooOften(visit, "tooManyWrong", changed.minutes);
+          const problem = write(tooOften("tooManyWrong", changed.minutes), visit.language);
           return yield* askForAddress(visit, { status: 429, value: email, problem });
         }
       }

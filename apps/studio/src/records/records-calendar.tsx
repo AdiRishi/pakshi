@@ -66,7 +66,7 @@ export function RecordsCalendar(props: RecordsCalendarProps) {
   const now = useNow();
   const navigate = useNavigate();
   const { name, label, fields, can } = collection;
-  const carry = useCarry(name);
+  const carry = useCarry(collection);
   const { language } = useUi();
   const detailsOf = useDetails(collection, times);
   const [start = "", end] = times;

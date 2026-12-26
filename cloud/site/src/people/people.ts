@@ -110,12 +110,11 @@ export function createOrganization(
  * Whoever was invited to Pakshi Cloud itself gets an organization, with themselves as its admin. It
  * is safe to repeat, also after they have left it.
  */
-export async function addOrganization({
-  guest,
-  ...account
-}: NewAdmin & { readonly guest: boolean }) {
+export async function addOrganization(account: NewAdmin) {
   const madeFor = account.id;
-  if (guest || (await site.system.data.organizations.get({ madeFor }))) return;
+  if (await site.system.data.organizations.get({ madeFor })) return;
+  const invited = await site.system.accounts.get({ id: account.id });
+  if (invited?.guest) return;
   try {
     await site.system.batch((data) => void createOrganization(data, account, { madeFor }));
   } catch (error) {

@@ -9,6 +9,7 @@ interface OwnSite {
   readonly account?: string;
   readonly name?: string;
   readonly address?: string;
+  readonly ownTool?: boolean;
 }
 
 async function readOwnSite(root: string): Promise<OwnSite> {
@@ -19,15 +20,15 @@ async function readOwnSite(root: string): Promise<OwnSite> {
 /**
  * Gives the built Worker its own names, so that Cloudflare's tools can deploy it as it is: with
  * `cf deploy`, and with nothing of Pakshi's in between. Vite only knows names for this computer.
- * `pakshi deploy` brings names of its own and reads none of this.
+ * Only after `npx pakshi runtime`: over a site of `npx pakshi deploy`, such an upload would break it.
  */
 export async function nameWorker(
   root: string,
   output: string,
   { handlers, secrets }: Pick<SiteDefinition, "handlers" | "secrets">,
 ) {
-  const { account, name, address } = await readOwnSite(root);
-  if (account === undefined || name === undefined) return;
+  const { account, name, address, ownTool } = await readOwnSite(root);
+  if (!ownTool || account === undefined || name === undefined) return;
   const names = namesBeside(name);
   const domain = address === undefined ? null : new URL(address).hostname;
   const change = async <More>(file: string, more: More) => {
