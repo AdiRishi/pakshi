@@ -22,7 +22,7 @@ import type {
 } from "@repo/module/site";
 
 import type { otherWrites } from "./client.ts";
-import type { HiddenIn, InLanguage, One, PricedIn, Reads, reads, With } from "./reads.ts";
+import type { HiddenIn, One, PricedIn, ReadIn, Reads, reads, With } from "./reads.ts";
 
 type LeftOf<C> = C extends Collection<any, infer F, any, infer O, infer Q> ? Left<F, Q, O> : never;
 
@@ -54,7 +54,7 @@ interface SingleClient<C, A, All, L, Cur> {
     P extends boolean = false,
     S extends keyof ReadOne<C, true, L> = never,
   >(
-    options?: InLanguage<L> &
+    options?: ReadIn<L> &
       One<I, P, Cur, S, HiddenIn<C, P>> &
       (A extends "visitor"
         ? {

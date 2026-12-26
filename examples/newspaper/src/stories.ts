@@ -1,29 +1,31 @@
 import type { RecordOf } from "pakshi";
 
 import { formatDay, formatTime } from "./dates";
-import { readChosen, shownIn, translate, writtenIn } from "./editions";
-import { type Language, languages } from "./languages";
+import { type Language, languages, type TextLanguage } from "./languages";
 import type { SectionName } from "./sections";
 import { site } from "./site";
 
-export type Story = RecordOf<typeof site.data.stories>;
+type Story = RecordOf<typeof site.data.stories>;
 
-const newestFirst = { language: "fr", orderBy: { publishedAt: "desc" } } as const;
+/** Every story is in each edition, translated where there is a translation. */
+const newestIn = (edition: Language) =>
+  ({ language: edition, fallback: true, orderBy: { publishedAt: "desc" } }) as const;
 
-export const readStories = (language: Language, ids: readonly string[]) =>
-  site.system.data.stories.all({ language, where: { id: { in: ids } } });
+/** What the text is written in. Columns in Creole belong to the French edition. */
+const writtenIn = ({ language, textLanguage }: Story): TextLanguage =>
+  language === "fr" && textLanguage === "Kreol morisien" ? "mfe" : language;
 
 /** What a list shows of a story. Its text stays on the server. */
 export function toTeaser(story: Story, edition: Language) {
-  const { id, title, slug, standfirst, section, photo, publishedAt } = story;
+  const { id, title, url, standfirst, section, photo, publishedAt } = story;
   return {
     id,
     title,
-    slug,
+    url,
     standfirst,
     section,
     photo,
-    language: writtenIn(story, edition),
+    language: writtenIn(story),
     day: formatDay(publishedAt, edition),
     time: formatTime(publishedAt, edition),
     publishedAt: publishedAt.toISOString(),
@@ -39,65 +41,73 @@ interface Page {
 
 async function toPage(page: Promise<Page>, edition: Language) {
   const { items, nextCursor } = await page;
-  const stories = await translate(items, edition, readStories);
-  return { stories: stories.map((story) => toTeaser(story, edition)), older: nextCursor };
+  return { stories: items.map((story) => toTeaser(story, edition)), older: nextCursor };
 }
 
-const pageOf = (after: string | null) => ({
-  ...newestFirst,
+const pageOf = (edition: Language, after: string | null = null) => ({
+  ...newestIn(edition),
   limit: 20,
   cursor: after,
 });
 
-export const storiesOfSection = (
-  section: SectionName,
-  edition: Language,
-  after: string | null = null,
-) => toPage(site.system.data.stories.list({ ...pageOf(after), where: { section } }), edition);
-
-export const storiesOfTopic = (id: string, edition: Language, after: string | null = null) =>
+export const storiesOfSection = (section: SectionName, after?: string | null) =>
   toPage(
-    site.system.data.stories.list({ ...pageOf(after), where: { topicIds: { has: id } } }),
-    edition,
+    site.data.stories.list({ ...pageOf(site.language, after), where: { section } }),
+    site.language,
   );
 
-export const storiesOfAuthor = (id: string, edition: Language, after: string | null = null) =>
+export const storiesOfTopic = (id: string, after: string | null) =>
   toPage(
-    site.system.data.stories.list({ ...pageOf(after), where: { authorIds: { has: id } } }),
-    edition,
+    site.data.stories.list({
+      ...pageOf(site.language, after),
+      where: { topicIds: { has: id } },
+    }),
+    site.language,
+  );
+
+export const storiesOfAuthor = (id: string, after: string | null) =>
+  toPage(
+    site.data.stories.list({
+      ...pageOf(site.language, after),
+      where: { authorIds: { has: id } },
+    }),
+    site.language,
   );
 
 export const newestStories = (edition: Language) =>
-  toPage(site.system.data.stories.list(pageOf(null)), edition);
+  toPage(site.system.data.stories.list(pageOf(edition)), edition);
 
 /** Five main stories and the ten newest. If the editor left a place empty, the next story moves up. */
 export async function arrangeFront(edition: Language) {
-  const { leadId, secondIds } = await site.system.data.front.get({ language: edition });
-  const placed = [leadId, ...(secondIds ?? [])].filter((id) => id !== null);
-  const [chosen, newest] = await Promise.all([
-    readChosen(placed, edition, readStories),
+  const [{ lead, seconds }, newest] = await Promise.all([
+    site.system.data.front.get({
+      language: edition,
+      fallback: true,
+      include: { lead: true, seconds: true },
+    }),
     newestStories(edition),
   ]);
+  const chosen = [...(lead ? [lead] : []), ...seconds];
   const inOrder = [...chosen.map((story) => toTeaser(story, edition)), ...newest.stories];
   const stories = [...new Map(inOrder.map((story) => [story.id, story])).values()];
   return { main: stories.slice(0, 5), newest: stories.slice(5, 15) };
 }
 
 /** Three stories: those that staff chose, then the newest of the same topics, then of the section. */
-export async function readNext(story: Story, edition: Language) {
-  const chosen = await readChosen(story.otherIds ?? [], edition, readStories);
+export async function readNext(story: Story, chosen: readonly Story[]) {
+  const edition = site.language;
   const missing = Math.max(0, 3 - chosen.length);
   const pages = missing
     ? await Promise.all([
         ...(story.topicIds ?? []).map((id) =>
-          site.system.data.stories.list({
-            ...newestFirst,
+          site.data.stories.list({
+            ...newestIn(edition),
             where: { topicIds: { has: id } },
             limit: 4,
           }),
         ),
-        site.system.data.stories.list({
-          ...newestFirst,
+        site.data.stories.list({
+          ...newestIn(edition),
           where: { section: story.section },
           limit: 7,
         }),
@@ -105,21 +115,25 @@ export async function readNext(story: Story, edition: Language) {
     : [];
   const fitting = new Map(pages.flatMap(({ items }) => items).map((other) => [other.id, other]));
   for (const { id } of [story, ...chosen]) fitting.delete(id);
-  const more = await translate([...fitting.values()].slice(0, missing), edition, readStories);
+  const more = [...fitting.values()].slice(0, missing);
   return [...chosen, ...more].map((other) => toTeaser(other, edition));
 }
 
 /** Each story with the sentences that answer, or its standfirst if the reader sees another language. */
-export async function searchStories(question: string, edition: Language) {
+export async function searchStories(question: string) {
   const found = await site.search.find(question, { language: languages, limit: 20 });
-  const results = new Map(found.map((result) => [result.entry.id, result]));
-  const stories = await readChosen([...results.keys()], edition, readStories);
-  return stories.map((story) => {
-    const { language, passage } = results.get(story.id) ?? {};
-    const canQuote = language === shownIn(story, edition) && passage?.field !== "title";
-    return {
-      ...toTeaser(story, edition),
-      passage: (canQuote && passage?.text) || story.standfirst,
-    };
+  const ids = found.map(({ entry }) => entry.id);
+  const stories = await site.data.stories.all({ fallback: true, where: { id: { in: ids } } });
+  const byId = new Map(stories.map((story) => [story.id, story]));
+  return found.flatMap(({ entry, language, passage }) => {
+    const story = byId.get(entry.id);
+    if (!story) return [];
+    const canQuote = language === story.language && passage.field !== "title";
+    return [
+      {
+        ...toTeaser(story, site.language),
+        passage: (canQuote && passage.text) || story.standfirst,
+      },
+    ];
   });
 }

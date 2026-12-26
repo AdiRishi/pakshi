@@ -5,7 +5,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { nameFor, nameOfOnce } from "../books/names.ts";
+import { keptOnce, nameFor, nameOfOnce } from "../books/names.ts";
 import { newRefund, type Cause, type Payment, type Subscription } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
 import { doAt, sendRefundJob } from "../jobs.ts";
@@ -194,7 +194,7 @@ const writeRefunds = Effect.fnUntraced(function* (
         kind: "asked",
         cause,
         target,
-        once,
+        once: once === null ? null : yield* keptOnce(once),
         asked,
         createdAt: now,
         ...(isDone ? { state: "done", doneAt: now, lookAt: null } : { lookAt: now }),

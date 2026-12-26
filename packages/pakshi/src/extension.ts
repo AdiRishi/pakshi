@@ -11,7 +11,7 @@ export {
   addedModuleFrom,
 } from "./definition/added-module.ts";
 export { extensionFrom, type ExtensionParts } from "./definition/extension-parts.ts";
-export type { DataCheck } from "./definition/mistakes.ts";
+export type { DataCheck, EventCheck } from "./definition/mistakes.ts";
 export type { Extension, PaymentProvider } from "./definition/site-definition.ts";
 export {
   paymentProviderFrom,

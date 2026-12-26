@@ -182,7 +182,11 @@ type LostInList<K, X> = X extends { staff: "hidden" }
   : never;
 /** The fields that have a name which Pakshi fills in itself, each with its sentence. */
 export type Taken<F, Names> = {
-  [K in keyof F]: K extends Names ? `Pakshi already keeps ${K & string} here. Remove it.` : never;
+  [K in keyof F]: K extends Names
+    ? K extends "language"
+      ? "Pakshi has the name language for the one that the texts are in. For anything else, choose another name."
+      : `Pakshi already keeps ${K & string} here. Remove it.`
+    : never;
 }[keyof F];
 type InItems<M extends Made, G, Staff, Names> =
   | {

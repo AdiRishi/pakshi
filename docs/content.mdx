@@ -314,6 +314,7 @@ List them in `languages`, put `$language` in each `path`, and mark the fields th
 - **In the address** means the first part, as in `/fr/news/storm`, or `?language=fr`. Name the routes `src/routes/$language.news.$slug.tsx`. Another first part, such as `/about`, is no language.
 - **`site.language` says which one it is,** in a query or an action. Use it for words of your own, as in `words[site.language]`, and for dates, as in `new Intl.DateTimeFormat(site.language, { timeZone: site.timeZone })`.
 - **Pass `language` only to read another one** than that of the page, as in `get({ slug }, { language: "en" })`.
+- **`fallback: true` also brings what isn't published in that language,** in the first of `languages` that it has. See [below](#show-the-original-where-there-is-no-translation).
 - **A handler has no page,** so it reads in the first of `languages`. In an email to somebody, name theirs: `{ language: account.language ?? "en" }`. If you forget it, they get the first language, and nothing says so.
 - **Only your languages can stand for `$language` at the start of an address.** `/xx/news` isn't there, so an [old address](./import.mdx#old-addresses) such as `/our-story` still leads on.
 
@@ -362,15 +363,8 @@ const bilingual = defineSite({
 const readArticle = (slug: string) => bilingual.data.articles.get({ slug });
 const readHome = () => bilingual.data.home.get();
 
-/** The French articles, in the language of the page where they are translated. */
-async function listForEveryone() {
-  const { items: originals } = await bilingual.data.articles.list({ language: "fr", limit: 20 });
-  const ids = originals.map(({ id }) => id);
-  const translations = await bilingual.data.articles.all({ where: { id: { in: ids } } });
-  return originals.map(
-    (original) => translations.find(({ id }) => id === original.id) ?? original,
-  );
-}
+/** Every article, in the language of the page where somebody has translated it. */
+const listForEveryone = () => bilingual.data.articles.list({ fallback: true, limit: 20 });
 ```
 
 `article.languages` says in which languages an entry is published, and the page tells search engines by itself.
@@ -389,9 +383,13 @@ Mark the words inside a list, sections or a group with `translated: true`, as `h
 
 ### Show the original where there is no translation
 
-`list` leaves out what isn't published in the language. To show the French articles to English readers too, read them in French, read their translations by ID, and take the translation where there is one, as `listForEveryone` does above.
+A read leaves out what isn't published in the language of the page. With `fallback: true`, as in `listForEveryone` above, `get`, `list`, `all`, `count` and `sum` take such an entry in the first of your `languages` that it has. What `include` brings follows the same rule.
 
-Each entry has the `url` of its own language, so the link of an untranslated article leads to the French page.
+- **`entry.language` says which one it came in.** Write it into the page, so that browsers read and hyphenate the text rightly: `<article lang={article.language}>`.
+- **Link to `article.url`,** and don't write an address with `article.slug`. In a page in English, it leads to the English page that shows the French article. It has the ID in it, because another article can have the same slug in English.
+- **Once somebody translates it,** that address leads on to the translation.
+- **Search engines learn that the original is elsewhere.** For a page that shows more than the entry, such as an author with a list of articles, say that it is no copy: `head: ({ loaderData }) => ({ links: [{ rel: "canonical", href: loaderData?.url }] })`. A `single()` does that by itself.
+- **Menus, products of the shop and [search](./search.mdx#in-several-languages) have no `fallback`.** A menu leaves out a page that isn't online in the language. Search takes several languages, as in `{ language: ["en", "fr"] }`.
 
 ## Limit what staff can plan
 

@@ -1,5 +1,6 @@
 import { siteFormat } from "@repo/definition";
 import { content, defineSite, field, records } from "pakshi";
+import { extensionFrom } from "pakshi/extension";
 import { expect, it } from "vitest";
 
 import { inHandlers, openSite } from "./support/site-worker.ts";
@@ -124,6 +125,20 @@ it.each([
       return defineSite({ ...basics, data: { menus: records({ fields: { lines } }) } });
     },
     'menus.lines.roomId points at "rooms", but there is no collection "rooms". The site has menus.',
+  ],
+  [
+    "an event with the name of an extension's",
+    () => {
+      const sold = { sold: {} };
+      const parts = { id: "acme-seats", data: {}, needs: [], events: sold, setup: () => ({}) };
+      return defineSite({
+        ...basics,
+        data: {},
+        events: { "seats.sold": {} },
+        extensions: { seats: extensionFrom(parts) },
+      });
+    },
+    'Events that start with "seats." come from the extension "seats".',
   ],
   [
     "a schedule that never comes",

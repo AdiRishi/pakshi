@@ -61,8 +61,7 @@ async function writeLetter(language: Language) {
   const { writtenIn } = words[language];
   const stories = main.map((story) => {
     const note = story.language === language ? "" : ` (${writtenIn[story.language]})`;
-    const url = site.url(`/${language}/articles/${story.slug}`);
-    return [`${story.title}${note}`, story.standfirst, url].filter(Boolean).join("\n");
+    return [`${story.title}${note}`, story.standfirst, story.url].filter(Boolean).join("\n");
   });
   return {
     subject: `La Vigie, ${formatWeekday(site.now(), language)}`,

@@ -6,7 +6,7 @@ import type { CollectionDefinition } from "./site.ts";
  * word of a filter, and `opened` says whether somebody may have the private fields.
  */
 const ownNames = {
-  entry: ["id", "or", "opened", "publishedAt", "languages", "updatedAt", "deletedAt"],
+  entry: ["id", "or", "opened", "publishedAt", "language", "languages", "updatedAt", "deletedAt"],
   page: ["url", "seo"],
   record: [
     "id",

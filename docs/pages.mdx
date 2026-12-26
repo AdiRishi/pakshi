@@ -141,7 +141,7 @@ The page of an entry has its title, description, share picture and languages by 
 - **Staff can write each of them in Studio.** What they leave empty comes from the entry. An entry without any text has the site's name as its title.
 - **A page has one canonical address,** the one of its entry. One that a layout or `__root.tsx` writes is left out there.
 - **What the page writes in `head` wins,** tag by tag. A page with a title of its own no longer shows the one of staff, and `npm run dev` says so.
-- **For an entry at another address than its own,** such as an article on the page for another language, pass its `seo` on: `head: ({ loaderData }) => seoHead(loaderData?.seo)`, with `seoHead` from `pakshi/react`. An entry that a query read with `list` needs that too.
+- **For an entry at another address than its own,** or one that a query read with `list`, pass its `seo` on: `head: ({ loaderData }) => seoHead(loaderData?.seo)`, with `seoHead` from `pakshi/react`. An article that isn't translated and comes with [`fallback`](./content.mdx#show-the-original-where-there-is-no-translation) needs nothing.
 - **Pakshi serves `/sitemap.xml`** with every entry that has an address.
 
 An address with a slash at the end, such as `/tools/`, redirects to `/tools` for good.

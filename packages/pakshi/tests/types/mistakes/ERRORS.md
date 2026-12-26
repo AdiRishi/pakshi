@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 282 mistakes.
-- 163 answer with a sentence of Pakshi's in the first line.
+- 288 mistakes.
+- 167 answer with a sentence of Pakshi's in the first line.
 - 9 have the sentence in a later line.
-- 110 are TypeScript's own message.
+- 112 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -1190,7 +1190,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.url);
 ```
 
 ```text
-Property 'url' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: string; readonly portrait: ImageValue | …'.
+Property 'url' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: …'.
 ```
 
 ## 124. Search data of an entry without a page
@@ -1200,7 +1200,7 @@ look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.seo);
 ```
 
 ```text
-Property 'seo' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: string; readonly portrait: ImageValue | …'.
+Property 'seo' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en" | "fr" | "mfe"; readonly languages: readonly ("en" | "fr" | "mfe")[]; readonly name: …'.
 ```
 
 ## 125. Text with parts, without saying how they look
@@ -1310,7 +1310,7 @@ look((await archive.search.find("silence")).map(({ entry }) => entry.title));
 ```
 
 ```text
-Property 'title' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; readonly title: string; read…'.
+Property 'title' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; …'.
 ```
 
 ## 136. A capacity for an option that doesn't exist
@@ -1368,7 +1368,7 @@ look((await archive.data.talks.list({ limit: 5 })).items.map((talk) => talk.tran
 ```
 
 ```text
-Property 'transcript' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; readonly title: string; read…'.
+Property 'transcript' does not exist on type '{ readonly id: string; readonly publishedAt: Date; readonly language: "en-IN"; readonly languages: readonly "en-IN"[]; readonly url: string; readonly seo: Seo; …'.
 ```
 
 ## 141. A contact form that emails staff, on a site without a sender
@@ -2270,7 +2270,7 @@ await food.system.data.referrals.list({ where: { status: "waiting" } });
 ```
 
 ```text
-Argument of type '{ where: { status: "waiting"; }; }' is not assignable to parameter of type 'InLanguage<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> …'.
+Argument of type '{ where: { status: "waiting"; }; }' is not assignable to parameter of type 'ReadIn<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> & In…'.
 Property '"A list says how many: list({ limit: 20 }). For all of them use all()."' is missing in type '{ where: { status: "waiting"; }; }' but required in type 'Problem<"A list says how many: list({ limit: 20 }). For all of them use all().">'.
 ```
 
@@ -2381,7 +2381,7 @@ await food.system.data.referrals.list({ orderBy: { createdAt: "desc" } });
 ```
 
 ```text
-Argument of type '{ orderBy: { createdAt: "desc"; }; }' is not assignable to parameter of type 'InLanguage<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> …'.
+Argument of type '{ orderBy: { createdAt: "desc"; }; }' is not assignable to parameter of type 'ReadIn<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> & In…'.
 Property '"A list says how many: list({ limit: 20 }). For all of them use all()."' is missing in type '{ orderBy: { createdAt: "desc"; }; }' but required in type 'Problem<"A list says how many: list({ limit: 20 }). For all of them use all().">'.
 ```
 
@@ -2882,4 +2882,64 @@ await bunkhouse.system.data.stays.count({ by: ["createdAt"] });
 
 ```text
 Type '"createdAt"' is not assignable to type '"arrives" | "dormId" | "email" | "leaves" | "name" | "people" | { readonly day?: "arrives" | "createdAt" | "leaves" | "updatedAt" | undefined; readonly month?: …'.
+```
+
+## 343. An event of one's own that Pakshi could send
+
+```ts
+events: { "payment.late": { id: field.text() } },
+```
+
+```text
+Object literal may only specify known properties, and 'id' does not exist in type 'Problem<"Pakshi sends events that start like \"payment.late\" itself. Choose another first word.">'.
+```
+
+## 344. An event that carries something else than it says
+
+```ts
+await workshops.emit("workshop.confirmed", { request: "1" });
+```
+
+```text
+Object literal may only specify known properties, but 'request' does not exist in type '{ readonly on?: string | null | undefined; readonly requestId: string; }'. Did you mean to write 'requestId'?
+```
+
+## 345. An event that isn't in the definition
+
+```ts
+await workshops.emit("workshop.confirm", { requestId: "1" });
+```
+
+```text
+Argument of type '"workshop.confirm"' is not assignable to parameter of type '"workshop.confirmed"'.
+```
+
+## 346. A site without events of its own
+
+```ts
+await cookery.emit("workshop.confirmed", { requestId: "1" });
+```
+
+```text
+Argument of type 'string' is not assignable to parameter of type 'Problem<"Add your events to defineSite, as in events: { \"workshop.confirmed\": { requestId: field.text() } }.">'.
+```
+
+## 366. An event with a field that Pakshi fills in
+
+```ts
+events: { "workshop.moved": { eventId: field.text() } },
+```
+
+```text
+Object literal may only specify known properties, and 'eventId' does not exist in type 'Problem<"Pakshi gives each event an eventId. Choose another name for that field of \"workshop.moved\".">'.
+```
+
+## 367. An event that starts with a capital letter
+
+```ts
+events: { "Workshop.moved": { id: field.text() } },
+```
+
+```text
+Object literal may only specify known properties, and 'id' does not exist in type 'Problem<"Start \"Workshop.moved\" with a small letter.">'.
 ```

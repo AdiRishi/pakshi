@@ -94,6 +94,10 @@ export interface Collection {
   readonly table: string;
   /** What a read selects from, as SQL. It is the table, unless somebody looks at drafts. */
   readonly source: string;
+  /** The same with an entry in each of its languages, where `source` has it in only one. */
+  readonly everyLanguage?: string;
+  /** The language of the page that reads it. An entry can come in another one. */
+  readonly readIn?: string;
   /** `source` has all drafts instead of what is published. */
   readonly isDrafts?: true;
   /** `source` has a draft in it that nobody else sees. */
