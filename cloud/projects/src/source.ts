@@ -1,5 +1,5 @@
 import { type GitUse, textOfCommit } from "@repo/cloud-contract";
-import { Account, call, Cloudflare, ensure, orNull } from "@repo/deploy/shared";
+import { Account, at, call, Cloudflare, ensure, orNull } from "@repo/deploy/shared";
 import * as Effect from "effect/Effect";
 import { Fetch } from "effect/http/FetchHttpClient";
 import * as Redacted from "effect/Redacted";
@@ -23,7 +23,7 @@ const branch = "refs/heads/main";
 const namespacePath = Effect.gen(function* () {
   const { id } = yield* Account;
   const { prefix } = yield* Platform;
-  return `/accounts/${id}/artifacts/namespaces/${prefix}`;
+  return at`/accounts/${id}/artifacts/namespaces/${prefix}`;
 });
 
 const Refs = Schema.Struct({
@@ -39,10 +39,10 @@ const Commit = Schema.Struct({
 
 const findNewest = Effect.fnUntraced(function* ({ id, name }: Project) {
   const read = { doing: `look for the source of ${name}`, permission, method: "GET" } as const;
-  const repository = `${yield* namespacePath}/repos/${id}`;
+  const repository = at`${yield* namespacePath}/repos/${id}`;
   const { refs } = yield* call({
     ...read,
-    path: `${repository}/refs`,
+    path: at`${repository}/refs`,
     query: { prefix: branch },
     answer: Refs,
   });
@@ -50,7 +50,7 @@ const findNewest = Effect.fnUntraced(function* ({ id, name }: Project) {
   if (commit === undefined) return { newest: null };
   const { treeHash, parents, committedAt, message } = yield* call({
     ...read,
-    path: `${repository}/commit/${commit}`,
+    path: at`${repository}/commit/${commit}`,
     answer: Commit,
   });
   const [parent = null] = parents;
@@ -69,7 +69,7 @@ export const openSource = Effect.fn("openSource")(function* (project: Project) {
     doing: `make a place for the source of ${project.name}`,
     permission,
     method: "POST",
-    path: `${yield* namespacePath}/repos`,
+    path: at`${yield* namespacePath}/repos`,
     body: { name: project.id, default_branch: "main" },
     answer: Schema.Unknown,
   });
@@ -82,7 +82,7 @@ export const deleteSource = Effect.fn("deleteSource")(function* ({ id, name }: P
       doing: `delete the source of ${name}`,
       permission,
       method: "DELETE",
-      path: `${yield* namespacePath}/repos/${id}`,
+      path: at`${yield* namespacePath}/repos/${id}`,
       answer: Schema.Unknown,
     }),
   );
@@ -103,7 +103,7 @@ const readFiles = Effect.fnUntraced(function* ({ id, name }: Project, commit: st
     doing: `look for what has changed in ${name}`,
     permission,
     method: "GET",
-    path: `${yield* namespacePath}/repos/${id}/tree`,
+    path: at`${yield* namespacePath}/repos/${id}/tree`,
     query: { ref: commit, recursive: "true", limit: String(mostFiles) },
     answer: Tree,
   });
@@ -147,7 +147,7 @@ export const listSourceOwners = Effect.gen(function* () {
       doing: "list the sources",
       permission,
       method: "GET",
-      path: `${yield* namespacePath}/repos`,
+      path: at`${yield* namespacePath}/repos`,
       query: { limit: "200" },
       answer: Schema.Array(Schema.Struct({ name: Schema.String })),
     }),
@@ -185,7 +185,7 @@ export const askGit = Effect.fn("askGit")(function* (
       doing: `open the source of ${name}`,
       permission,
       method: "POST",
-      path: `${yield* namespacePath}/tokens`,
+      path: at`${yield* namespacePath}/tokens`,
       body: { repo: id, scope, ttl: 15 * 60 },
       answer: Schema.Struct({ plaintext: Schema.RedactedFromValue(Schema.String) }),
     }),
@@ -197,7 +197,7 @@ export const askGit = Effect.fn("askGit")(function* (
           ? `The source of ${name} was never saved.`
           : `The source of ${name} has no place yet. \`npx pakshi deploy\` makes one.`,
     });
-  const repository = `https://${account.id}.artifacts.cloudflare.net/git/${prefix}/${id}.git`;
+  const repository = `https://${account.id}.artifacts.cloudflare.net/git/${prefix}/${encodeURIComponent(id)}.git`;
   const headers = new Headers({ Authorization: `Bearer ${Redacted.value(token.plaintext)}` });
   for (const header of passedOn) {
     const value = request.headers.get(header);

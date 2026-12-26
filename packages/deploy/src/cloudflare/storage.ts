@@ -4,7 +4,7 @@ import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 
 import { Account } from "./account.ts";
-import { call, ensure, orNull } from "./client.ts";
+import { at, call, ensure, orNull } from "./client.ts";
 
 export const findBucket = Effect.fn("findBucket")(function* (name: string) {
   const { id } = yield* Account;
@@ -13,7 +13,7 @@ export const findBucket = Effect.fn("findBucket")(function* (name: string) {
       doing: `look for the bucket ${name}`,
       permission: "Workers R2 Storage: Edit",
       method: "GET",
-      path: `/accounts/${id}/r2/buckets/${name}`,
+      path: at`/accounts/${id}/r2/buckets/${name}`,
       answer: Schema.Struct({ name: Schema.String }),
     }),
   );
@@ -26,7 +26,7 @@ export const createBucket = Effect.fn("createBucket")(function* (name: string) {
     doing: `create the bucket ${name}`,
     permission: "Workers R2 Storage: Edit",
     method: "POST",
-    path: `/accounts/${id}/r2/buckets`,
+    path: at`/accounts/${id}/r2/buckets`,
     body: { name },
     answer: Schema.Struct({ name: Schema.String }),
   });
@@ -39,7 +39,7 @@ export const createBucket = Effect.fn("createBucket")(function* (name: string) {
 
 const filePermission = "Workers R2 Storage: Edit";
 const fileOf = (account: string, bucket: string, key: string) =>
-  `/accounts/${account}/r2/buckets/${bucket}/objects/${encodeURIComponent(key)}`;
+  at`/accounts/${account}/r2/buckets/${bucket}/objects/${key}`;
 
 /** Puts an empty file into a bucket. */
 export const leaveFile = Effect.fn("leaveFile")(function* (bucket: string, key: string) {
@@ -61,7 +61,7 @@ export const listFileKeys = Effect.fn("listFileKeys")(function* (bucket: string,
     doing: `look into the bucket ${bucket}`,
     permission: filePermission,
     method: "GET",
-    path: `/accounts/${id}/r2/buckets/${bucket}/objects`,
+    path: at`/accounts/${id}/r2/buckets/${bucket}/objects`,
     query: { prefix, per_page: "1000" },
     answer: Schema.Array(Schema.Struct({ key: Schema.String })),
   });
@@ -95,7 +95,7 @@ export const deleteFiles = Effect.fn("deleteFiles")(function* (
   const { id } = yield* Account;
   const doing = `delete the files of the bucket ${bucket}`;
   const permission = "Workers R2 Storage: Edit";
-  const jobs = `/accounts/${id}/r2/buckets/${bucket}/jobs`;
+  const jobs = at`/accounts/${id}/r2/buckets/${bucket}/jobs`;
   const started = yield* call({
     doing,
     permission,
@@ -109,7 +109,7 @@ export const deleteFiles = Effect.fn("deleteFiles")(function* (
     doing,
     permission,
     method: "GET",
-    path: `${jobs}/${started.id}`,
+    path: at`${jobs}/${started.id}`,
     answer: Job,
   }).pipe(
     Effect.repeat({
@@ -132,7 +132,7 @@ export const deleteBucket = Effect.fn("deleteBucket")(function* (
       doing: `delete the bucket ${name}`,
       permission: "Workers R2 Storage: Edit",
       method: "DELETE",
-      path: `/accounts/${id}/r2/buckets/${name}`,
+      path: at`/accounts/${id}/r2/buckets/${name}`,
       answer: Schema.Unknown,
     }),
   );
