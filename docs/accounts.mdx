@@ -129,9 +129,9 @@ Somebody who opens the sign-in page from an email was on no page of the site. Th
 
 ## Forms of your own for the account
 
-These three belong to the visitor who asks, so call them in a query or an action:
+These three belong to the visitor who asks. All of them but `signIn.open` change something, so call them in an action:
 
-- **`site.accounts.save({ phone, voice })`** changes their own account. It takes `name`, `phone`, `language` and the fields that people fill in themselves. A field with `visitor` or `changeNeeds` is refused. So is the email address, because a new one needs a code. People change that at `/pakshi/account`.
+- **`site.accounts.save({ phone, voice })`** changes their own account. It takes `name`, `phone`, `language` and the fields that people fill in themselves. A field with `visitor` or `changeNeeds` is refused. So is the email address, because a new one needs a code. People change that at `/pakshi/account`. A field that is only `private` belongs to the person, so they can change it.
 - **`site.accounts.signOut()`** signs them out. With `{ everywhere: true }`, it does so on all their phones and computers.
 - **`site.accounts.signIn`** has the steps of a sign-in page: `open`, `send`, `check`, `google` and `startOver`. Every one of them checks `returnTo` and counts codes and guesses, so your code needn't.
 

@@ -27,6 +27,8 @@ export interface Context {
   readonly onlyLooks: boolean;
   /** The site's own address, such as `https://saanjh.example`. */
   readonly origin: string;
+  /** Whether a browser only opens an address, which any link can lead to. */
+  readonly isOpened: boolean;
   /** The page that the visitor is on, to come back to it. */
   readonly page: string;
   /** The page of the site that they were on before this one. */
@@ -69,6 +71,7 @@ type Surroundings = Pick<
 /** For work without a visitor. Whoever starts it adds what it knows. */
 export const contextOf = (surroundings: Surroundings): Context => ({
   ...surroundings,
+  isOpened: false,
   page: "/",
   cameFrom: null,
   reads: "",
@@ -90,6 +93,19 @@ export const contextOf = (surroundings: Surroundings): Context => ({
 const contexts = /* @__PURE__ */ new AsyncLocalStorage<Context>();
 
 export const runIn = <Result>(context: Context, work: () => Result) => contexts.run(context, work);
+
+const pageFunctions = /* @__PURE__ */ new AsyncLocalStorage<"query" | "action">();
+
+/**
+ * Runs the author's part of a query or an action. An action that a query calls still only reads, because
+ * a link of anybody can lead to a page that asks it.
+ */
+export const runAs = <Result>(kind: "query" | "action", work: () => Result) =>
+  pageFunctions.run(isInQuery() ? "query" : kind, work);
+export const isInQuery = () => pageFunctions.getStore() === "query";
+/** Whether a visitor has pressed something here. Whoever only opens a page has perhaps followed a link. */
+export const isPressed = () =>
+  pageFunctions.getStore() === "action" || (!isInQuery() && !currentContext().isOpened);
 
 /** The same work for this request, also if somebody only starts it once the request has moved on. */
 export const forThisRequest = <Args extends readonly unknown[], Result>(

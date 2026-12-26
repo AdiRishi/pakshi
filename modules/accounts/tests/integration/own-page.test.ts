@@ -74,6 +74,19 @@ it("starts again on the site's own page once a code is too old, and says why onc
   expect(await page.open()).toMatchObject({ problem: null });
 });
 
+it("sends a code once more to the address that got the last one", async () => {
+  const site = await openSite();
+  const page = ownPageIn(site, site.browser());
+  await page.send(asha);
+  await page.open();
+  await page.send(null);
+  expect((await site.emails()).map(({ to }) => to)).toEqual([asha, asha]);
+  expect(await page.open()).toMatchObject({ sentTo: "a…@home.example" });
+  const other = ownPageIn(site, site.browser());
+  await other.send(null);
+  expect(await other.open()).toMatchObject({ problem: expect.stringContaining("Start again") });
+});
+
 it.each([
   "https://evil.example/courses",
   "//evil.example",

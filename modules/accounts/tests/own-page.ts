@@ -55,7 +55,7 @@ export function ownPageIn(
         waiting: cookie("waiting"),
         returnTo,
       }),
-    send: (email: string) => ask("send_code", { email }),
+    send: (email: string | null) => ask("send_code", { signingIn: cookie("signing-in"), email }),
     check: (code: string, returnTo: string | null = null) =>
       ask("check_code", { signingIn: cookie("signing-in"), code, returnTo }),
     google: (returnTo: string | null = null) => ask("go_to_google", { returnTo }),

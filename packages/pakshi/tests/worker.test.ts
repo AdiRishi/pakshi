@@ -358,10 +358,65 @@ it("signs a visitor in on a page of the site, whose browser keeps what the Runti
     browser: { origin: "https://saanjh.example" },
   });
 
-  const signedOut = await visit(() => site.accounts.signOut(), "__Host-pakshi-session=token");
+  const signOut = action(() => site.accounts.signOut());
+  const signedOut = await visit(() => signOut(), "__Host-pakshi-session=token");
   expect(signedOut.response.headers.getSetCookie()).toContainEqual(
     expect.stringMatching(/^__Host-pakshi-session=; Max-Age=0; Path=\/; HttpOnly;/u),
   );
+});
+
+it("signs nobody in or out on a page that a link leads to", async () => {
+  const site = makeSite();
+  const { calls, visit } = openSite(site);
+  const check = async () => {
+    await site.accounts.signIn.check({ code: "1234 5678" });
+  };
+  const inAction = action(check);
+  const ways = {
+    query: query(check),
+    "an action in a query": query(async () => {
+      await inAction();
+    }),
+    "sending in a query": query(() => site.accounts.signIn.send("eve@bad.example")),
+    "signing out in a query": query(() => site.accounts.signOut()),
+    "a page or a route": check,
+  };
+  for (const way of Object.values(ways))
+    await expect(visit(() => way())).rejects.toThrow("Call it in an action().");
+  expect(calls).toEqual([]);
+});
+
+it("keeps in the address of the sign-in page where somebody came from", async () => {
+  const site = defineSite({
+    name: "Saanjh",
+    timeZone: "Europe/London",
+    languages: ["en-GB"],
+    email: { from: "hello@saanjh.example" },
+    accounts: { join: "anyone" },
+    pages: { signIn: "/welcome" },
+    data: {},
+  });
+  const open = query(() => site.accounts.signIn.open());
+  const from = async (headers: Readonly<Record<string, string>>) => {
+    const { visit } = openSite(site, { answer: () => ({ cookies: [], returnTo: "/" }) });
+    const { result } = await visit(
+      async () => open().catch((thrown: Response) => thrown),
+      "",
+      "/welcome",
+      headers,
+    );
+    return result instanceof Response ? result.headers.get("Location") : null;
+  };
+  const here = "https://saanjh.example/welcome";
+  expect(await from({ Referer: "https://saanjh.example/courses?page=2" })).toBe(
+    "/welcome?returnTo=%2Fcourses%3Fpage%3D2",
+  );
+  // After a click on a link of the router, the browser names the new page as the one that asks.
+  expect(await from({ Referer: here, "Pakshi-Came-From": "https://saanjh.example/courses" })).toBe(
+    "/welcome?returnTo=%2Fcourses",
+  );
+  for (const other of ["https://evil.example/courses", here, `${here}?returnTo=/`])
+    expect(await from({ Referer: other })).toBeNull();
 });
 
 it("leads somebody who is signed in away from the sign-in page", async () => {

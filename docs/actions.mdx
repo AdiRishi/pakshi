@@ -235,6 +235,7 @@ function Search() {
 
 - **Check in `run` who is asking.** Anybody can call an action with any input, also without your page. `signedIn: true` says that there is an account, and not whose booking `bookingId` is. Here, `site.data.bookings` only finds the visitor's own.
 - **Export each one from a file in `src` with a name:** `export const book = action(...)`. A page can't take anything else out of that file.
+- **A query changes nothing for the visitor.** Any link can lead somebody to a page, and the page asks its queries at once. So `site.data.bookings.create()`, `site.payments.start()` and the like stop with an error there. `site.system` works in a query, for example to count visits.
 - **`redirect()` belongs to queries.** In an action, write `return go("/thanks")`.
 - **`run` of `useAction` never fails,** also without a connection. What went wrong is in `refused`.
 - **A test calls an action like a page:** `await visitor.run(() => book({ classId }))`.

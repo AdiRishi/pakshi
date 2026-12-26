@@ -30,5 +30,8 @@ export function readVisitorCookie(headers: Headers, cookie: VisitorCookie, addre
   return cookies.find((one) => one.startsWith(start))?.slice(start.length) || null;
 }
 
+/** Names the page before this one, where a browser asks for data on the way to it. */
+export const cameFromHeader = "Pakshi-Came-From";
+
 /** With this in its answer, the Runtime asks the site to leave the guest's cookie in the browser. */
 export const rememberGuestHeader = "Pakshi-Remember-Guest";

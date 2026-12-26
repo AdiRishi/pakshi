@@ -84,16 +84,26 @@ const refuseTooMany = (what: Parameters<typeof tooOften>[0], minutes: number) =>
     says: tooOften(what, minutes),
   });
 
+/** The browser has forgotten to whom a code went. The page then asks for an address and says so. */
+const tookTooLong = ({ language }: OfBrowser) =>
+  remember({ problem: write(forVisitors.said("over"), language) });
+
 export const sendCodeTo = Effect.fnUntraced(function* ({
   browser: described,
+  signingIn,
   email,
 }: Input<"send_code">) {
   yield* checkWay("email");
   const browser = yield* describedBy(described);
-  const sent = yield* sendCode(browser, email);
+  const last = readProgress(signingIn);
+  const to = email ?? (last && "sentTo" in last ? last.sentTo : null);
+  if (to === null) return { cookies: headersFor(browser, [tookTooLong(browser)]) };
+  const sent = yield* sendCode(browser, to);
   if (sent.is === "no_address") return yield* refuseEmail;
   if (sent.is === "too_many") return yield* refuseTooMany("tooMany", sent.minutes);
-  return { cookies: headersFor(browser, [remember({ sentTo: sent.email, isNew: true })]) };
+  // Whoever only asks for another code hasn't typed the address, so they may be somebody else.
+  const progress = { sentTo: sent.email, isNew: email !== null };
+  return { cookies: headersFor(browser, [remember(progress)]) };
 });
 
 export const checkCode = Effect.fnUntraced(function* ({
@@ -105,15 +115,11 @@ export const checkCode = Effect.fnUntraced(function* ({
   yield* accountSettings;
   const browser = yield* describedBy(described);
   const returnTo = yield* addressAfter(browser, asked);
-  const startAgain = Effect.gen(function* () {
-    const problem = write(forVisitors.said("over"), browser.language);
-    return {
-      to: (yield* ownSignInPage(browser, returnTo)).href,
-      cookies: headersFor(browser, [remember({ problem })]),
-    };
-  });
+  const startAgain = Effect.map(ownSignInPage(browser, returnTo), ({ href }) => ({
+    to: href,
+    cookies: headersFor(browser, [tookTooLong(browser)]),
+  }));
   const progress = readProgress(signingIn);
-  // It took longer than a code works, and nobody knows any more to whom it went.
   if (!progress || !("sentTo" in progress)) return yield* startAgain;
 
   // Anybody can write a cookie, and another spelling of an address would have limits of its own.

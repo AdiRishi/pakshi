@@ -152,7 +152,12 @@ export const accounts = contract("accounts", {
     }),
     send_code: operation({
       says: "Emails a code for signing in. The answer is the same for an address without an account.",
-      input: { browser: FromBrowser, email: Schema.String },
+      input: {
+        browser: FromBrowser,
+        ...signingIn,
+        /** `null` for the one that got the last code from this browser. */
+        email: Schema.NullOr(Schema.String),
+      },
       output: Schema.Struct(cookies),
       ...byVisitor,
       waits: true,

@@ -21,6 +21,10 @@ export function signInRedirect({ origin, page }: Context, signInPath: string) {
   return lead(href.href);
 }
 
+/** Keeps in the address of the sign-in page where somebody came from, also when it loads again. */
+export const rememberInAddress = (signInPath: string, returnTo: string) =>
+  redirect({ href: `${signInPath}?${new URLSearchParams({ returnTo })}`, replace: true });
+
 /** Goes on from the sign-in page, for somebody who is signed in already. */
 export const signedInRedirect = ({ origin }: Context, returnTo: string) =>
   lead(new URL(returnTo, origin).href);

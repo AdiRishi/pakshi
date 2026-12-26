@@ -70,6 +70,13 @@ export const sendCode = action({
   input: { email: field.text({ format: "email" }) },
   run: ({ input }) => site.accounts.signIn.send(input.email),
 });
+export const giveInQuery = query(async () => {
+  await site.payments.start({ title: "A mark", amount: money(5, "GBP"), returnTo: "/" });
+});
+export const countInQuery = query(async () => {
+  await site.system.data.pots.create({ mark: "seen" });
+  await site.rateLimit("look", { times: 9, per: "hour" });
+});
 export const seldom = action({ limit: { times: 1, per: "hour" }, run: () => "Once" });
 
 const shop = await startTestSite(site);
@@ -268,6 +275,13 @@ it("sends a code for signing in, and says in the visitor's language when that wa
   });
   const codes = (await shop.emails()).filter(({ to }) => to === "zoe@home.example");
   expect(codes).toHaveLength(5);
+});
+
+it("does nothing in the name of a visitor in a query, because a link can lead to it", async () => {
+  await expect(ana.run(() => giveInQuery())).rejects.toThrow(
+    "payments.start changes something, and a query only reads",
+  );
+  await ana.run(() => countInQuery());
 });
 
 it("only answers with what is there already", async () => {

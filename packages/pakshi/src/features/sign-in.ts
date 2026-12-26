@@ -1,6 +1,6 @@
-import { currentContext } from "../calling/context.ts";
+import { currentContext, isPressed } from "../calling/context.ts";
 import type { NewCookie } from "../calling/cookies.ts";
-import { signedInRedirect } from "../calling/redirect.ts";
+import { rememberInAddress, signedInRedirect } from "../calling/redirect.ts";
 import { leadTo } from "../page/go.ts";
 import type { Go } from "../page/types.ts";
 import type { Scope } from "../scope.ts";
@@ -35,8 +35,9 @@ interface ReturnTo {
 /** Signs a visitor in on a page of your own. */
 export interface SignIn {
   /**
-   * What the page shows, for a query. Somebody who is signed in already goes on to `returnTo` at once.
-   * Without `returnTo`, that is the page that they come from, or `pages.afterSignIn`.
+   * What the page shows, for a query. Give it `returnTo` from the address of the page.
+   * Somebody who is signed in already goes on at once. Without `returnTo`, that is to the page that they
+   * came from, or to `pages.afterSignIn`.
    */
   open(options?: ReturnTo): Promise<OpenedSignIn>;
   /**
@@ -44,6 +45,8 @@ export interface SignIn {
    * limits how many codes one address and one network get, and refuses more with `too_many`.
    */
   send(email: string): Promise<void>;
+  /** Emails a code once more to the address that got the last one from this browser. */
+  sendAgain(): Promise<void>;
   /**
    * Signs the visitor in with the code that they typed, for an action. Return what it gives, and they go
    * to `returnTo`, or first to Pakshi's page for the account fields that are required. A wrong code is
@@ -58,7 +61,19 @@ export interface SignIn {
 
 const takeAway = (kept: NewCookie["kept"]): NewCookie => ({ kept, value: null, seconds: 0 });
 
-export function signInClient({ ask }: Pick<Scope, "ask">): SignIn {
+/** A path of the site is another page than the one where people sign in. */
+const isElsewhere = (path: string, signInPath: string) => path.split("?")[0] !== signInPath;
+
+/** Otherwise a link of somebody else could sign a visitor in to an account of theirs. */
+function inAction(name: string) {
+  if (!isPressed())
+    throw new Error(
+      `site.accounts.${name} works only when a visitor presses something, because any link can lead to a page. Call it in an action().`,
+    );
+  return currentContext();
+}
+
+export function signInClient({ ask, definition }: Pick<Scope, "ask" | "definition">): SignIn {
   const leave = (cookies: readonly string[]) => void currentContext().newCookies.push(...cookies);
   const browserOf = ({ origin, reads }: ReturnType<typeof currentContext>) => ({ origin, reads });
   const goWith = ({
@@ -74,32 +89,44 @@ export function signInClient({ ask }: Pick<Scope, "ask">): SignIn {
   return {
     async open({ returnTo } = {}) {
       const context = currentContext();
+      const { cameFrom } = context;
+      const own = definition.pages.signIn;
+      if (!returnTo && cameFrom !== null && own !== undefined && isElsewhere(cameFrom, own))
+        throw rememberInAddress(own, cameFrom);
       const { isSignedIn, cookies, ...opened } = await ask("accounts.open_sign_in", {
         browser: browserOf(context),
         signingIn: context.signingIn,
         waiting: context.waiting,
-        returnTo: returnTo ?? context.cameFrom,
+        returnTo: returnTo ?? cameFrom,
       });
       if (isSignedIn) throw signedInRedirect(context, opened.returnTo);
       leave(cookies);
       return opened;
     },
     async send(email) {
-      const browser = browserOf(currentContext());
-      leave((await ask("accounts.send_code", { browser, email })).cookies);
+      const context = inAction("signIn.send");
+      const { signingIn } = context;
+      const browser = browserOf(context);
+      leave((await ask("accounts.send_code", { browser, signingIn, email })).cookies);
+    },
+    async sendAgain() {
+      const context = inAction("signIn.sendAgain");
+      const { signingIn } = context;
+      const browser = browserOf(context);
+      leave((await ask("accounts.send_code", { browser, signingIn, email: null })).cookies);
     },
     async check({ code, returnTo = null }) {
-      const context = currentContext();
+      const context = inAction("signIn.check");
       const { signingIn } = context;
       const browser = browserOf(context);
       return goWith(await ask("accounts.check_code", { browser, signingIn, code, returnTo }));
     },
     async google({ returnTo = null } = {}) {
-      const browser = browserOf(currentContext());
+      const browser = browserOf(inAction("signIn.google"));
       return goWith(await ask("accounts.go_to_google", { browser, returnTo }));
     },
     async startOver() {
-      currentContext().newCookies.push(takeAway("signing-in"));
+      inAction("signIn.startOver").newCookies.push(takeAway("signing-in"));
     },
   };
 }
@@ -108,6 +135,7 @@ export function signInClient({ ask }: Pick<Scope, "ask">): SignIn {
 export const signOutWith =
   ({ ask }: Pick<Scope, "ask">) =>
   async ({ everywhere = false }: { readonly everywhere?: boolean } = {}) => {
+    const { newCookies } = inAction("signOut");
     await ask("accounts.sign_out", { everywhere });
-    currentContext().newCookies.push(takeAway("session"), takeAway("signing-in"));
+    newCookies.push(takeAway("session"), takeAway("signing-in"));
   };
