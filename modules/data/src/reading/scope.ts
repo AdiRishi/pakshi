@@ -104,14 +104,16 @@ export const languagesFor = Effect.fnUntraced(function* ({ language, fallback }:
 export const seenIn = Effect.fnUntraced(function* (collection: Collection, asked: InLanguage) {
   if (!isContent(collection.definition)) return collection;
   const { source: everyLanguage } = collection;
-  const parts = (yield* languagesFor(asked)).map((language, index, all) => {
+  const languages = yield* languagesFor(asked);
+  const parts = languages.map((language, index, all) => {
     const before = all.slice(0, index).map(literal).join(", ");
     const isFirst = `NOT EXISTS (SELECT 1 FROM ${everyLanguage} b
       WHERE b.id = o.id AND b.language IN (${before}))`;
     return `SELECT * FROM ${everyLanguage} o
       WHERE o.language = ${literal(language)}${before && ` AND ${isFirst}`}`;
   });
-  return { ...collection, source: `(${parts.join(" UNION ALL ")})`, everyLanguage };
+  const source = `(${parts.join(" UNION ALL ")})`;
+  return { ...collection, source, everyLanguage, readIn: languages[0] };
 });
 
 /** Which rows somebody may see at all. Every read of the site starts with this. */

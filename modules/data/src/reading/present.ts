@@ -1,4 +1,4 @@
-import { type Fields, fieldsIn } from "@repo/definition";
+import { type Fields, fieldsIn, isTranslated } from "@repo/definition";
 import { localeFor } from "@repo/definition/values";
 import { wireDate } from "@repo/definition/wire";
 import { decode, describeImage, filesIn, findFiles, textOf, keyOf } from "@repo/fields";
@@ -10,7 +10,7 @@ import type { Row } from "../contract/index.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { readLinks } from "./links.ts";
 import { pathOf, Seo, seoOf, type PublishedIn } from "./pages.ts";
-import { parseAddresses, storedIn, type SavedRow } from "./rows.ts";
+import { parseAddresses, slugsInPath, storedIn, type SavedRow } from "./rows.ts";
 import type { Selected } from "./select.ts";
 
 export interface Shown {
@@ -46,6 +46,22 @@ const withoutLinks = (fields: Fields, values: Row): Row =>
   );
 
 const parseSeo = Schema.decodeUnknownSync(Schema.fromJsonString(Seo));
+
+/**
+ * Where a page shows an entry, in its own language. A slug of another language can belong to another
+ * entry there, now or later, and the ID of this one never does.
+ */
+function addressHere(collection: Collection, address: PublishedIn, id: string): PublishedIn {
+  const [language, ...slugs] = address;
+  const { readIn = language, fields } = collection;
+  if (readIn === language) return address;
+  const names = slugsInPath(collection);
+  const isOwn = (name = "") => {
+    const slug = fields.get(name);
+    return slug !== undefined && isTranslated(slug.field);
+  };
+  return [readIn, ...slugs.map((slug, place) => (isOwn(names[place]) ? id : slug))];
+}
 
 /** Turns rows into what the site gets, in the same order. */
 export const present = Effect.fnUntraced(function* (
@@ -141,7 +157,8 @@ export const present = Effect.fnUntraced(function* (
     };
     if (definition.path === undefined) return entry;
     const address: PublishedIn = addresses.find(([one]) => one === language) ?? [language];
-    const page = needs("url") && { url: { $path: pathOf(collection, address) } };
+    const here = addressHere(collection, address, textOf(row.id));
+    const page = needs("url") && { url: { $path: pathOf(collection, here) } };
     if (!withSeo) return { ...entry, ...page };
     const open = decode(fields, stored, {
       withPrivate: false,
@@ -160,7 +177,11 @@ export const present = Effect.fnUntraced(function* (
     return {
       ...entry,
       ...page,
-      seo: seoOf(collection, open, written, address, published, siteName),
+      seo:
+        definition.made === "single" && here !== address
+          ? // Its page has more on it than these words, so it is no copy of the one in another language.
+            seoOf(collection, open, written, here, [...published, here], siteName)
+          : seoOf(collection, open, written, address, published, siteName),
     };
   });
 });

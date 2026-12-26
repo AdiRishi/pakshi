@@ -17,11 +17,11 @@ const writtenIn = ({ language, textLanguage }: Story): TextLanguage =>
 
 /** What a list shows of a story. Its text stays on the server. */
 export function toTeaser(story: Story, edition: Language) {
-  const { id, title, slug, standfirst, section, photo, publishedAt } = story;
+  const { id, title, url, standfirst, section, photo, publishedAt } = story;
   return {
     id,
     title,
-    slug,
+    url,
     standfirst,
     section,
     photo,

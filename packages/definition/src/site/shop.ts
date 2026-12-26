@@ -53,7 +53,8 @@ const productFields = (currency: string): Fields => ({
 /** The names that a site can't give to its own fields of a product. */
 export const productNames: ReadonlySet<string> = new Set([
   ...Object.keys(productFields("GBP")),
-  ...ownNamesOf({ made: "content", path: "/" }),
+  // A shop shows a product in the language of the page, so a book can say what it is written in.
+  ...ownNamesOf({ made: "content", path: "/" }).filter((name) => name !== "language"),
   "categories",
   "from",
   "options",

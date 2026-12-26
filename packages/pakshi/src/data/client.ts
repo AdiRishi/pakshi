@@ -137,9 +137,10 @@ function readsOf(scope: Scope, name: string) {
             { id: id as string },
       });
       if (entry && path !== undefined) {
-        const address = addressAsked(scope, path, { ...entry, ...key }, options);
-        noteHeadOf(entry, address);
-        if (isByKey) leaveOldAddress(entry, address);
+        const here = isByKey && addressAsked(scope, path, { ...entry, ...key }, options);
+        const isTranslated = here && entry["language"] === here.language;
+        noteHeadOf(entry, here && !isTranslated ? here.href : undefined);
+        if (isTranslated) leaveOldAddress(entry, here.href);
       }
       return entry && asked !== options ? onlyChosen(entry, options) : entry;
     },
@@ -173,7 +174,7 @@ function singleClient(scope: Scope, name: string) {
         ...shaping(asked),
         by: { id: fullName },
       });
-      if (entry && path !== undefined) noteHeadOf(entry, addressAsked(scope, path, entry, options));
+      if (path !== undefined) noteHeadOf(entry);
       return entry && asked !== options ? onlyChosen(entry, options) : entry;
     },
   };

@@ -8,6 +8,7 @@ export const Route = createFileRoute("/$language/sujets/$slug")({
   validateSearch: afterCursor,
   loaderDeps: ({ search }) => search,
   loader: ({ params, deps }) => openTopic({ ...params, ...deps }),
+  head: ({ loaderData }) => ({ links: loaderData && [{ rel: "canonical", href: loaderData.url }] }),
   component: TopicPage,
 });
 

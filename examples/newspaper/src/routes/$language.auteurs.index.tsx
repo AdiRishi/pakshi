@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 
 import { pageHead } from "../heads";
 import { words } from "../languages";
@@ -18,12 +18,10 @@ function Authors() {
       <h1>{words[language].authors}</h1>
       <p className="intro">{words[language].authorsIntro}</p>
       <dl className="index">
-        {authors.map(({ id, name, slug, text }) => (
+        {authors.map(({ id, name, url, text }) => (
           <div key={id}>
             <dt>
-              <Link to="/$language/auteurs/$slug" params={{ language, slug }}>
-                {name}
-              </Link>
+              <a href={url}>{name}</a>
             </dt>
             {text && <dd>{text}</dd>}
           </div>

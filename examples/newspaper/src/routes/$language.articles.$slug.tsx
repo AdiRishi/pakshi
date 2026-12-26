@@ -1,4 +1,4 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { RichText } from "pakshi/react";
 
 import { Photo } from "../components/photo";
@@ -23,6 +23,7 @@ function StoryPage() {
   const { authors, body, corrections, language, photo, topics } = story;
   const text = words[edition];
   const other = otherThan(edition);
+  const translation = story.seo.languages.find((one) => one.language === other);
   return (
     <>
       <article className="story">
@@ -39,12 +40,10 @@ function StoryPage() {
           )}
           <p className="byline">
             {text.by}{" "}
-            {authors.map(({ id, name, slug }, place) => (
+            {authors.map(({ id, name, url }, place) => (
               <span key={id}>
                 {place > 0 && ", "}
-                <Link to="/$language/auteurs/$slug" params={{ language: edition, slug }}>
-                  {name}
-                </Link>
+                <a href={url}>{name}</a>
               </span>
             ))}
             <br />
@@ -59,9 +58,9 @@ function StoryPage() {
             )}
           </p>
           {text.onlyIn[language] && <p className="only-in">{text.onlyIn[language]}</p>}
-          {story.inBothLanguages && (
+          {language === edition && translation && (
             <p className="only-in">
-              <a href={`/${other}/articles/${story.slug}`} lang={other}>
+              <a href={translation.url} lang={other}>
                 {text.translation}
               </a>
             </p>
@@ -126,12 +125,10 @@ function StoryPage() {
         {topics.length > 0 && (
           <p className="topics">
             {text.storyTopics}{" "}
-            {topics.map(({ id, name, slug }, place) => (
+            {topics.map(({ id, name, url }, place) => (
               <span key={id}>
                 {place > 0 && ", "}
-                <Link to="/$language/sujets/$slug" params={{ language: edition, slug }}>
-                  {name}
-                </Link>
+                <a href={url}>{name}</a>
               </span>
             ))}
           </p>

@@ -56,16 +56,14 @@ export function addressAsked(
  * Sends a visitor from an old address of an entry to the one that it has now. It only does that on
  * the page itself, because the site also finds an entry by an old address in a link.
  */
-export function leaveOldAddress(entry: ValueObject, asked: ReturnType<typeof addressAsked>) {
+export function leaveOldAddress(entry: ValueObject, asked: string) {
   const { origin, page, visitor } = currentContext();
   // Staff who look at a draft stay at the address that they opened.
   if (!visitor || visitor.preview !== null) return;
-  // With `fallback`, a page shows an entry that has no address in its language.
-  if (entry.language !== asked.language) return;
   const here = new URL(page, origin);
   // SAFETY: Every entry of a collection with a path has its address.
   const now = new URL(entry.url as string);
-  if (asked.href !== here.origin + here.pathname || now.pathname === here.pathname) return;
+  if (asked !== here.origin + here.pathname || now.pathname === here.pathname) return;
   now.search = here.search;
   throw redirect({
     href: now.href,

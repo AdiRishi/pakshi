@@ -126,17 +126,13 @@ export interface HeadAt {
 
 /**
  * Hands on what staff wrote about the page of an entry that has an address, for the query that reads it.
- * A page in another language can show it as well, at the address that it `asked` for.
+ * `asked` is the address that it was read by, which can be another one than its `url`.
  */
-export function noteHeadOf(
-  entry: Value,
-  asked?: { readonly language: string; readonly href: string },
-) {
+export function noteHeadOf(entry: Value, asked?: string) {
   if (!(entry instanceof Object) || !("seo" in entry)) return;
-  // SAFETY: The Runtime gives this to what has an address, and no field may have its name.
-  const seo = entry["seo"] as Value & Seo;
-  const isElsewhere = asked !== undefined && entry["language"] !== asked.language;
-  pageFunctions.getStore()?.heads.push({ href: isElsewhere ? asked.href : seo.url, seo });
+  // SAFETY: The Runtime gives both to what has an address, and no field may have their names.
+  const { seo, url } = entry as Value & HeadAt["seo"] & { seo: Seo; url: string };
+  pageFunctions.getStore()?.heads.push({ href: asked ?? url, seo });
 }
 /** Whether a visitor has pressed something here. Whoever only opens a page has perhaps followed a link. */
 export const isPressed = () =>

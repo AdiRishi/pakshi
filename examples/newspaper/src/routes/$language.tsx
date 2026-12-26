@@ -31,11 +31,7 @@ function Edition() {
       {alert && (
         <div className="alert" lang={alert.language}>
           <Flag name="uniform" />
-          {alert.slug ? (
-            <a href={`/${language}/articles/${alert.slug}`}>{alert.text}</a>
-          ) : (
-            alert.text
-          )}
+          {alert.url ? <a href={alert.url}>{alert.text}</a> : alert.text}
         </div>
       )}
       <Masthead language={language} today={today} />

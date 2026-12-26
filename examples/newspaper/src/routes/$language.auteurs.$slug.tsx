@@ -9,6 +9,7 @@ export const Route = createFileRoute("/$language/auteurs/$slug")({
   validateSearch: afterCursor,
   loaderDeps: ({ search }) => search,
   loader: ({ params, deps }) => openAuthor({ ...params, ...deps }),
+  head: ({ loaderData }) => ({ links: loaderData && [{ rel: "canonical", href: loaderData.url }] }),
   component: AuthorPage,
 });
 

@@ -3,7 +3,6 @@ import { getCookie, getRequestHeader, setCookie } from "@tanstack/react-start/se
 import { field, query, refused } from "pakshi";
 
 import { formatDay, formatTime, formatWeekday } from "./dates";
-import { languages } from "./languages";
 import { sections } from "./sections";
 import { site } from "./site";
 import {
@@ -23,7 +22,7 @@ const listPage = { ...entryPage, after: field.text({ optional: true }) };
 async function readAlert() {
   const alert = await site.data.alert.get({ fallback: true, include: { story: true } });
   const { text, language } = alert.text ? alert : await site.data.alert.get({ language: "fr" });
-  return alert.shown && text ? { text, language, slug: alert.story?.slug } : null;
+  return alert.shown && text ? { text, language, url: alert.story?.url } : null;
 }
 
 export const openEdition = query(async () => ({
@@ -54,9 +53,8 @@ export const openStory = query({
       seo,
       photoCredit,
       photoCaption,
-      inBothLanguages: story.languages.length === languages.length,
-      authors: story.authors.map(({ id, name, slug }) => ({ id, name, slug })),
-      topics: story.topics.map(({ id, name, slug }) => ({ id, name, slug })),
+      authors: story.authors.map(({ id, name, url }) => ({ id, name, url })),
+      topics: story.topics.map(({ id, name, url }) => ({ id, name, url })),
       corrections: corrections.map(({ id, at, text }) => ({
         id,
         text,
@@ -84,8 +82,8 @@ export const openTopic = query({
   run: async ({ input: { slug, after } }) => {
     const topic = await site.data.topics.get({ slug }, { fallback: true });
     if (!topic) return notFound();
-    const { id, name, intro } = topic;
-    return { name, intro, ...(await storiesOfTopic(id, after)) };
+    const { id, name, intro, url } = topic;
+    return { name, intro, url, ...(await storiesOfTopic(id, after)) };
   },
 });
 
@@ -94,19 +92,19 @@ export const openAuthor = query({
   run: async ({ input: { slug, after } }) => {
     const author = await site.data.authors.get({ slug }, { fallback: true });
     if (!author) return notFound();
-    const { id, name, role, bio, portrait } = author;
-    return { name, role, bio, portrait, ...(await storiesOfAuthor(id, after)) };
+    const { id, name, role, bio, portrait, url } = author;
+    return { name, role, bio, portrait, url, ...(await storiesOfAuthor(id, after)) };
   },
 });
 
 export const listTopics = query(async () => {
   const topics = await site.data.topics.all({ fallback: true, orderBy: { name: "asc" } });
-  return topics.map(({ id, name, slug, intro }) => ({ id, name, slug, text: intro }));
+  return topics.map(({ id, name, url, intro }) => ({ id, name, url, text: intro }));
 });
 
 export const listAuthors = query(async () => {
   const authors = await site.data.authors.all({ fallback: true, orderBy: { name: "asc" } });
-  return authors.map(({ id, name, slug, role }) => ({ id, name, slug, text: role }));
+  return authors.map(({ id, name, url, role }) => ({ id, name, url, text: role }));
 });
 
 export const search = query({

@@ -773,7 +773,11 @@ it("brings what isn't published in a language in the first one that it has", asy
           },
           { path: "/$language/news/$slug" },
         ),
-        front: collection("single", { welcome: { kind: "text", translated: true } }),
+        front: collection(
+          "single",
+          { welcome: { kind: "text", translated: true } },
+          { path: "/$language" },
+        ),
       },
       { languages: ["fr", "en", "hi"] },
     ),
@@ -811,6 +815,20 @@ it("brings what isn't published in a language in the first one that it has", asy
   expect((await site.list("stories", inPort)).items).toHaveLength(3);
   expect((await site.list("stories", { ...inPort, fallback: false })).items).toEqual([]);
 
+  // Two of them can have the same slug, and each has an address in English that opens it.
+  await add("stories", "first-budget", { en: { ...story("Vote"), slug: "budget" } });
+  await add("stories", "other-budget", { fr: { ...story("Budget"), slug: "budget" } });
+  const { items } = await site.list("stories", inEnglish);
+  const urls = new Map(items.map(({ id, url }) => [id, url]));
+  expect(urls.get("first-budget")).toEqual({ $path: "/en/news/budget" });
+  expect(urls.get("other-budget")).toEqual({ $path: "/en/news/other-budget" });
+  expect(
+    await site.get("stories", { slug: "other-budget" }, { language: "en", fallback: true }),
+  ).toMatchObject({
+    title: "Budget",
+    seo: { url: { $path: "/fr/news/budget" } },
+  });
+
   // The address of another language also finds it, and then it comes in the language asked for.
   const find = async (slug: string, fallback: boolean) =>
     site.get("stories", { slug }, { language: "en", fallback });
@@ -821,6 +839,9 @@ it("brings what isn't published in a language in the first one that it has", asy
   expect(await site.get("front", "front", { language: "en", fallback: true })).toMatchObject({
     welcome: "Namaste",
     language: "hi",
+    // The page has more on it than these words, so it is no copy of the Hindi one.
+    url: { $path: "/en" },
+    seo: { url: { $path: "/en" } },
   });
   expect(await site.get("front", "front", { language: "en" })).toMatchObject({
     welcome: null,
