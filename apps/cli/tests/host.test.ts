@@ -1,0 +1,49 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Effect from "effect/Effect";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import { expect, it } from "vitest";
+
+import { host } from "../src/commands/host.ts";
+
+const token = "only-for-the-engine";
+
+const run = (fetch: typeof globalThis.fetch) =>
+  host({ name: "club" }).pipe(
+    Effect.provide(NodeServices.layer),
+    Effect.provideService(
+      ConfigProvider.ConfigProvider,
+      ConfigProvider.fromUnknown({ CLOUDFLARE_API_TOKEN: token }),
+    ),
+    Effect.provideService(FetchHttpClient.Fetch, fetch),
+    Effect.runPromise,
+  );
+
+it("leaves an unrelated Worker with the engine's name alone", async () => {
+  const writes: string[] = [];
+  const account = { id: "1".repeat(32) };
+  const attempt = run(async (input, init) => {
+    const { pathname } = new URL(input instanceof Request ? input.url : input);
+    if (init?.method !== "GET") writes.push(pathname);
+    const result = pathname.endsWith("/zones")
+      ? [{ id: "2".repeat(32), name: "club.example", account }]
+      : { bindings: [{ name: "TOKEN", type: "secret_text" }] };
+    return Response.json({ success: true, errors: [], result });
+  });
+  await expect(attempt).rejects.toThrow("club-engine is already in use");
+  expect(writes).toEqual([]);
+});
+
+it("keeps the token out of an error that quotes a request header", async () => {
+  const attempt = run(async () =>
+    Response.json(
+      {
+        success: false,
+        errors: [{ code: 6003, message: `Invalid request header Authorization: Bearer ${token}` }],
+      },
+      { status: 400 },
+    ),
+  );
+  await expect(attempt).rejects.toThrow("Invalid request header");
+  await expect(attempt).rejects.not.toThrow(token);
+});
