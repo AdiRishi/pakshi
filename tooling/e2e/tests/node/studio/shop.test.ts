@@ -282,15 +282,13 @@ it("sells a new product in two sizes and two colours", async () => {
   await add("Colour", ["Moss", "Rust"]);
   await page.getByLabel("All, Price").fill("30");
   await page.getByLabel("Long, Rust, Price").fill("35");
-  await page.getByLabel("Short, Moss", { exact: true }).fill("4");
-  await page.getByRole("button", { name: "Save one number" }).click();
-  await expect(messagesOn(page).getByText("One number is saved")).toBeVisible();
+  await page.getByLabel("Short, Moss, In stock").fill("4");
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await page
     .getByRole("dialog", { name: /^Publish/u })
     .getByRole("button", { name: "Publish" })
     .click();
-  await expect(messagesOn(page).getByText("It's online")).toBeVisible();
+  await expect(messagesOn(page).getByText("It's in the shop")).toBeVisible();
 
   const id = page.url().split("/").at(-1) ?? "";
   const { languages } = await staff.call("content.open", { collection: "shop/products", id });
