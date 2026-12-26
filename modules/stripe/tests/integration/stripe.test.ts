@@ -226,3 +226,72 @@ it("has one webhook for a site, also after its address changed, and takes it awa
   await run(webhooks.disconnect(id));
   expect(urls()).toEqual([theirs]);
 });
+
+it("says what was in each payout that Stripe made by itself", async () => {
+  const company = new PretendStripe();
+  const connection = new Connection(company);
+  const arrives = Date.parse("2027-03-12T00:00:00Z") / 1000;
+  const line = { currency: "gbp", description: null, fee: 0 };
+  company.payouts.push(
+    {
+      payout: { id: "po_1", arrival_date: arrives, automatic: true },
+      had: [
+        {
+          ...line,
+          id: "txn_1",
+          type: "charge",
+          amount: 5000,
+          fee: 95,
+          source: { id: "ch_1", object: "charge", payment_intent: "pi_1", metadata: {} },
+        },
+        {
+          ...line,
+          id: "txn_2",
+          type: "refund",
+          amount: -2000,
+          source: {
+            id: "re_1",
+            object: "refund",
+            payment_intent: "pi_1",
+            metadata: { pakshi_refund: "ours" },
+          },
+        },
+        {
+          ...line,
+          id: "txn_3",
+          type: "stripe_fee",
+          amount: -150,
+          description: "Billing",
+          source: null,
+        },
+        {
+          ...line,
+          id: "txn_4",
+          type: "payout",
+          amount: -2755,
+          source: { id: "po_1", object: "payout", metadata: {} },
+        },
+      ],
+    },
+    { payout: { id: "po_2", arrival_date: arrives, automatic: false }, had: [] },
+  );
+  const { payouts } = withKey(key);
+  expect(payouts).not.toBeNull();
+  if (!payouts) return;
+  const { settled } = await connection.run(payouts(now));
+  const payout = { id: "po_1", at: new Date(arrives * 1000) };
+  expect(settled).toMatchObject([
+    {
+      kind: "payment",
+      payment: "pi_1",
+      refund: null,
+      amount: { minorUnits: 5000 },
+      fee: 95,
+      payout,
+    },
+    { kind: "back", payment: "pi_1", refund: "ours", amount: { minorUnits: -2000 }, payout },
+    { kind: "other", payment: null, title: "Billing", amount: { minorUnits: -150 }, payout },
+  ]);
+  // They add up to what the bank got.
+  expect(settled.reduce((sum, { amount, fee }) => sum + amount.minorUnits - fee, 0)).toBe(2755);
+});

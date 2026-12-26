@@ -362,7 +362,8 @@ it.each([
     ],
   });
   const file = await site.staff("money.export", { from: 0, until: site.now() + day });
-  expect(JSON.stringify(file).match(/-?[\d.]+(?=,GBP)/gu)).toEqual(amounts);
+  const lines = file.csv.trim().split("\r\n").slice(1);
+  expect(lines.map((line) => line.split(",")[2])).toEqual(amounts);
 });
 
 it("writes down what staff give back in the provider's dashboard", async () => {

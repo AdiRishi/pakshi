@@ -1,3 +1,4 @@
+import { dayOf } from "@repo/definition/values";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -16,12 +17,15 @@ import {
   type PaymentProvider,
   ProviderRefused,
   type ProviderUnclear,
+  type Payouts,
   type RefundStanding,
+  type Settled,
   type Standing,
 } from "../provider/index.ts";
 import { address, answer, secret } from "./api.ts";
 import * as Bank from "./bank.ts";
 
+const day = 86_400_000;
 const lateMillis = 86_400_000;
 const Refusal = Schema.fromJsonString(Schema.Struct({ message: Schema.String }));
 const reasonIn = (text: string) =>
@@ -212,6 +216,42 @@ export function pretendProvider({
       ];
       const back = refunds.filter(({ at, fails }) => at >= from && !fails);
       return { paid, takenBack: [...new Set(back.map(({ payment }) => payment))] };
+    }),
+    /** Every midnight, what arrived until then is paid out, less one percent. */
+    payouts: Effect.fn("Pretend.payouts")(function* (since: Date) {
+      const { checkouts, charges, refunds } = yield* get("history", AllCheckouts);
+      const now = yield* Clock.currentTimeMillis;
+      const settled = (one: Omit<Settled, "payout" | "fee" | "title">, at: number): Settled[] => {
+        const midnight = (Math.floor(at / day) + 1) * day;
+        if (midnight < since.getTime() || midnight > now) return [];
+        const payout = { id: `PAYOUT ${dayOf(midnight, "UTC")}`, at: new Date(midnight) };
+        const fee = Math.max(0, Math.round(one.amount.minorUnits / 100));
+        return [{ ...one, fee, title: null, payout }];
+      };
+      const paid = (id: string, { minorUnits, currency }: Bank.Charge | Bank.Checkout) => ({
+        id,
+        kind: "payment" as const,
+        payment: id,
+        refund: null,
+        amount: { minorUnits, currency },
+      });
+      return {
+        settled: [
+          ...checkouts.flatMap((one) =>
+            one.arrivesAt === null || one.bounces || one.minorUnits === 0
+              ? []
+              : settled(paid(`checkout/${one.id}`, one), one.arrivesAt),
+          ),
+          ...charges.flatMap((one) =>
+            one.outcome === "paid" ? settled(paid(`charge/${one.id}`, one), one.arrivesAt) : [],
+          ),
+          ...refunds.flatMap(({ id, payment, minorUnits, currency, at, fails }) => {
+            const amount = { minorUnits: -minorUnits, currency };
+            return fails ? [] : settled({ id, kind: "back", payment, refund: id, amount }, at);
+          }),
+        ],
+        until: new Date(now),
+      } satisfies Payouts;
     }),
     readNotice: Effect.fn("Pretend.readNotice")(function* ({ headers, body }) {
       const signature = headers.get("pretend-signature") ?? "";
