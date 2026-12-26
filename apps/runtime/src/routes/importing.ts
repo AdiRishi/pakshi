@@ -1,4 +1,4 @@
-import { dataModule, importModule } from "@repo/data/runtime";
+import { importModule } from "@repo/data/runtime";
 import { permissionsIn } from "@repo/definition";
 import { DeploymentApi } from "@repo/definition/deployment-api";
 import { filesModule, receivePart } from "@repo/files/runtime";
@@ -41,12 +41,7 @@ const asImport = <A, E, R>(files: readonly File[], work: Effect.Effect<A, E, R>)
 const readMessage = messageReader(Schema.Struct({ call: Schema.String, input: Schema.Json }));
 const { answer } = dispatcherOf<Services>(
   [ProductsFileCalls],
-  [
-    ...importModule.operations,
-    ...filesModule.operations,
-    // Products of a file come through the shop's own calls, and not as entries of an import.
-    ...(dataModule.operations ?? []).filter(({ name }) => name === "content.publish"),
-  ],
+  [...importModule.operations, ...filesModule.operations],
 );
 
 const refused = ({ message }: Refusal) =>

@@ -21,6 +21,7 @@ import {
   readEntries,
 } from "./draft.ts";
 import { saveDraft } from "./save-draft.ts";
+import { stateAfter } from "./state.ts";
 import { draftsOf } from "./summary.ts";
 import { valuesIn } from "./values-in.ts";
 
@@ -105,7 +106,13 @@ export const openDraft = Effect.fnUntraced(function* (name: EntryName, language:
     withPrivate: true,
     whole: true,
   });
-  return { revision: entry.revision, isOnline: !isOffline(entry.live), values };
+  const state = yield* stateAfter(name);
+  const isCurrent =
+    state.published.some((one) => one.language === language) &&
+    !state.changed.length &&
+    !state.scheduled &&
+    !state.review;
+  return { revision: entry.revision, isCurrent, values };
 });
 
 /** Writes a draft that staff publish. */

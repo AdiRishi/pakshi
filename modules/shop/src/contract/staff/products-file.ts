@@ -39,6 +39,8 @@ const ProductInFile = Schema.Struct({
   ).check(Schema.isMinLength(1), Schema.isMaxLength(1000)),
 });
 const fromFile = {
+  /** Publish only drafts saved by the import, including an earlier run of the same file. */
+  publish: Schema.optionalKey(Schema.Boolean),
   /** The database does one thing at a time, so a longer file comes in pieces. */
   products: Schema.Array(ProductInFile).check(Schema.isMaxLength(25)),
 };
@@ -48,12 +50,10 @@ const FromFile = Schema.Struct({
     Schema.Struct({
       /** `null` for one that is refused. */
       id: Schema.NullOr(Schema.String),
-      /** Of its draft now, for `content.publish`. */
-      revision: Schema.NullOr(Schema.String),
       /** One that is refused stays as it was. */
       did: Schema.Literals(["new", "changed", "same", "refused"]),
-      /** Whether visitors have seen it before this. */
-      isOnline: Schema.Boolean,
+      /** Whether this import published it. */
+      published: Schema.Boolean,
       /** Why it is refused, in the language of the reader. */
       problems: Schema.Array(
         Schema.Struct({ line: Schema.NullOr(Schema.Int), text: Schema.String }),
@@ -65,9 +65,7 @@ const FromFile = Schema.Struct({
     }),
   ),
   /** The categories that weren't there. */
-  categories: Schema.Array(
-    Schema.Struct({ id: Schema.String, revision: Schema.String, name: Schema.String }),
-  ),
+  categories: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
 });
 
 /** Many products at once, from a file that `readProductsFile` has read. `pakshi import` asks these too. */
@@ -83,7 +81,7 @@ export const ProductsFileCalls = calls(
     reads: true,
   }),
   /**
-   * Writes products of a file. Texts wait in a draft. Prices and stock count at once.
+   * Writes products of a file. Texts wait in a draft unless `publish` is set. Prices and stock count at once.
    * The same again changes nothing.
    */
   call("shop.import_products", {

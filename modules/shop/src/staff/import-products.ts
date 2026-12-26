@@ -1,4 +1,4 @@
-import { draftsWithItem, openDraft, saveDraft, undone } from "@repo/data";
+import { draftsWithItem, openDraft, publish, saveDraft, undone } from "@repo/data";
 import { drafts, published, type Row } from "@repo/data/contract";
 import { categoriesCollection, productsCollection } from "@repo/definition";
 import { write } from "@repo/definition/texts";
@@ -105,8 +105,38 @@ const findKnown = Effect.fnUntraced(function* (products: readonly ProductInFile[
 });
 const severalFit = staffRefusal("invalid", forStaff.said("import.several"));
 
+interface Entry {
+  readonly collection: string;
+  readonly id: string;
+}
+
+const pendingRevision = Effect.fnUntraced(function* ({ collection, id }: Entry) {
+  const { sql } = yield* Database;
+  const [row] = yield* sql<{ revision: string }>`SELECT revision FROM shop_import_drafts
+    WHERE collection = ${collection} AND entry = ${id}`;
+  return row?.revision;
+});
+
+/** Publication and every staff edit get a new revision, so only the import's own draft can go live. */
+const finishDraft = Effect.fnUntraced(function* (
+  entry: Entry,
+  revision: string,
+  language: string,
+  show: boolean,
+) {
+  const { sql } = yield* Database;
+  const { collection, id } = entry;
+  if (show) {
+    yield* publish({ ...entry, revision, languages: [language] });
+    yield* sql`DELETE FROM shop_import_drafts WHERE collection = ${collection} AND entry = ${id}`;
+  } else {
+    yield* sql`INSERT INTO shop_import_drafts (collection, entry, revision)
+      VALUES (${collection}, ${id}, ${revision}) ON CONFLICT DO UPDATE SET revision = excluded.revision`;
+  }
+});
+
 /** Finds categories by their names from the top, and makes those that aren't there. */
-const findCategories = Effect.gen(function* () {
+const findCategories = Effect.fnUntraced(function* (show: boolean) {
   const [language] = (yield* Call).release.definition.languages;
   const known = (yield* listDrafts(categoriesCollection, {})).map((row) => ({
     id: textOf(row["id"]),
@@ -114,6 +144,7 @@ const findCategories = Effect.gen(function* () {
     parent: textOf(row["parentId"]) || null,
   }));
   const made: Done["categories"][number][] = [];
+  const checked = new Set<string>();
   const idOf = Effect.fnUntraced(function* (path: readonly string[]) {
     let parent: string | null = null;
     for (const [depth, title] of path.entries()) {
@@ -123,6 +154,13 @@ const findCategories = Effect.gen(function* () {
       const only = path.length === 1 && named.length === 1 ? named[0] : undefined;
       const found = inPlace ?? only;
       if (found) {
+        if (show && !checked.has(found.id)) {
+          const entry = { collection: categoriesCollection, id: found.id };
+          const revision = yield* pendingRevision(entry);
+          if (revision && (yield* openDraft(entry, language)).revision === revision)
+            yield* finishDraft(entry, revision, language, true);
+          checked.add(found.id);
+        }
         parent = found.id;
         continue;
       }
@@ -134,13 +172,26 @@ const findCategories = Effect.gen(function* () {
         language,
         values: { title, parentId: parent },
       });
+      yield* finishDraft({ collection: categoriesCollection, id }, revision, language, show);
       known.push({ id, title: plain(title), parent });
-      made.push({ id, revision, name: path.slice(0, depth + 1).join(" > ") });
+      made.push({ id, name: path.slice(0, depth + 1).join(" > ") });
       parent = id;
     }
     return parent;
   });
-  return { made, idOf };
+  return {
+    made,
+    idOf,
+    checkpoint: () => {
+      const start = known.length;
+      const count = made.length;
+      return () => {
+        known.length = start;
+        made.length = count;
+        checked.clear();
+      };
+    },
+  };
 });
 
 const asBefore = ({ id, ...item }: Item): Item => ({
@@ -339,16 +390,17 @@ const besideRows = Effect.fnUntraced(function* (
 
 interface Before {
   readonly revision: string | null;
-  readonly isOnline: boolean;
+  readonly isCurrent: boolean;
   readonly values: Row;
 }
 type FindKnown = Effect.Success<ReturnType<typeof findKnown>>;
-type Categories = Effect.Success<typeof findCategories>;
+type Categories = Effect.Success<ReturnType<typeof findCategories>>;
 
 const importOne = Effect.fnUntraced(function* (
   product: ProductInFile,
   findProduct: FindKnown,
   { idOf }: Categories,
+  show: boolean,
 ) {
   const [language] = (yield* Call).release.definition.languages;
   const known = yield* findProduct(product);
@@ -356,17 +408,19 @@ const importOne = Effect.fnUntraced(function* (
   const entry = { collection: productsCollection, id };
   const before: Before =
     known === null
-      ? { revision: null, isOnline: false, values: {} }
+      ? { revision: null, isCurrent: true, values: {} }
       : yield* openDraft(entry, language);
+  const pending = before.revision !== null && (yield* pendingRevision(entry)) === before.revision;
+  const writable = before.isCurrent || pending;
   const { title, slug, description, tags } = product;
-  const variants = yield* mergeVariants(
-    yield* readItems(before.values["variants"]),
-    product.variants,
-  );
+  const previous = yield* readItems(before.values["variants"]);
+  const variants = yield* mergeVariants(previous, product.variants);
   const pictures =
-    product.pictures &&
-    (yield* mergePictures(yield* readItems(before.values["images"]), product.pictures));
-  const categoryIds = product.categories && (yield* Effect.forEach(product.categories, idOf));
+    writable && product.pictures
+      ? yield* mergePictures(yield* readItems(before.values["images"]), product.pictures)
+      : undefined;
+  const categoryIds =
+    writable && product.categories && (yield* Effect.forEach(product.categories, idOf));
   const tagsBefore = tagsIn(textOf(before.values["tags"])).join(", ") || null;
   const values: Row = {
     title,
@@ -377,47 +431,64 @@ const importOne = Effect.fnUntraced(function* (
     ...(pictures && { images: pictures.pictures }),
     ...(categoryIds && { categoryIds: categoryIds.length ? categoryIds : null }),
   };
-  const { revision } = yield* saveDraft({
-    ...entry,
-    revision: before.revision,
-    language,
-    values,
-  }).pipe(
-    Effect.catchTag("Refusal", (refusal) =>
-      Effect.flatMap(besideRows(refusal, variants), Effect.fail),
-    ),
-  );
-  const priced = yield* priceVariants(id, variants.ofFile);
-  const stock = yield* countVariants(id, variants.ofFile);
+  const { revision } = writable
+    ? yield* saveDraft({
+        ...entry,
+        revision: before.revision,
+        language,
+        values,
+      }).pipe(
+        Effect.catchTag("Refusal", (refusal) =>
+          Effect.flatMap(besideRows(refusal, variants), Effect.fail),
+        ),
+      )
+    : before;
+  const existing = new Set(previous.map(({ id }) => id));
+  const updating = writable
+    ? variants.ofFile
+    : variants.ofFile.filter(({ id }) => existing.has(id));
+  const priced = yield* priceVariants(id, updating);
+  const stock = yield* countVariants(id, updating);
+  const toPublish = revision !== null && (revision !== before.revision || pending);
+  if (toPublish && (show || !pending || revision !== before.revision))
+    yield* finishDraft(entry, revision, language, show).pipe(
+      Effect.catchTag("Refusal", (refusal) =>
+        Effect.flatMap(besideRows(refusal, variants), Effect.fail),
+      ),
+    );
   const missing = pictures?.missing ?? [];
   const isSame = revision === before.revision && !priced && !stock && !missing.length;
   return {
     id,
     did: known === null ? ("new" as const) : isSame ? ("same" as const) : ("changed" as const),
-    revision,
-    isOnline: before.isOnline,
+    published: show && toPublish,
     problems: [],
     stock,
     pictures: missing,
   };
 });
 
-const importAll = Effect.fnUntraced(function* ({ products }: StaffInput<"shop.import_products">) {
+const importAll = Effect.fnUntraced(function* ({
+  products,
+  publish: show = false,
+}: StaffInput<"shop.import_products">) {
+  if (show) yield* checkPerson("products.publish");
   const findProduct = yield* findKnown(products);
-  const categories = yield* findCategories;
+  const categories = yield* findCategories(show);
   const reader = yield* staffReader;
   const refused = (problems: readonly Problem[]): Done["products"][number] => ({
     id: null,
-    revision: null,
     did: "refused",
-    isOnline: false,
+    published: false,
     problems,
     stock: 0,
     pictures: [],
   });
-  const done = yield* Effect.forEach(products, (product) =>
-    importOne(product, findProduct, categories).pipe(
+  const done = yield* Effect.forEach(products, (product) => {
+    const rollback = categories.checkpoint();
+    return importOne(product, findProduct, categories, show).pipe(
       transaction,
+      Effect.tapError(() => Effect.sync(rollback)),
       Effect.map((one): Done["products"][number] => one),
       Effect.catchTags({
         Refusal: ({ message, says }) =>
@@ -428,8 +499,8 @@ const importAll = Effect.fnUntraced(function* ({ products }: StaffInput<"shop.im
           ),
         RowsRefused: ({ problems }) => Effect.succeed(refused(problems)),
       }),
-    ),
-  );
+    );
+  });
   return { products: done, categories: categories.made };
 });
 

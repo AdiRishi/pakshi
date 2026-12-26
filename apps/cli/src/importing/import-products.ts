@@ -1,4 +1,3 @@
-import { categoriesCollection, productsCollection } from "@repo/definition";
 import { readHtml } from "@repo/formatted-text";
 import {
   type FileProduct,
@@ -22,11 +21,6 @@ import { readText } from "./read-text.ts";
 
 type ToImport = Input<StaffCall, "shop.import_products">["products"][number];
 type Done = Output<StaffCall, "shop.import_products">["products"][number];
-
-interface Draft {
-  readonly id: string;
-  readonly revision: string;
-}
 
 const fileName = "products.csv";
 const atOnce = 25;
@@ -98,25 +92,29 @@ export const importProducts = Effect.fn("importProducts")(function* (
     ) => Effect.Effect<Output<StaffCall, "shop.import_products">, E, R>,
   ) {
     const done: Done[] = [];
-    const categories = new Map<string, Draft>();
     for (const some of Arr.chunksOf(products, atOnce)) {
       const answer = yield* send(some);
       done.push(...answer.products);
-      for (const { name, ...draft } of answer.categories) categories.set(name, draft);
       yield* report(`${doing} ${done.length} of ${products.length}`);
     }
-    return { done, categories };
+    return done;
   });
 
   // A file that can't be read well would only be refused for the same reasons again.
   yield* refuseMistakes(mistakes);
   const checked = yield* inTurn("Checked", (some) =>
-    ask(() => staff.call("shop.check_import", { products: some })),
+    ask(() => staff.call("shop.check_import", { products: some, publish })),
   );
-  for (const { problems } of checked.done)
+  const warnings: string[] = [];
+  for (const { problems } of checked)
     for (const { line, text: problem } of problems)
-      mistakes.push({ file: line === null ? fileName : `${fileName} line ${line}`, text: problem });
-  const missing = new Set(checked.done.flatMap(({ pictures }) => pictures));
+      if (publish && dryRun) warnings.push(`${fileName} line ${line ?? 1}: ${problem}`);
+      else
+        mistakes.push({
+          file: line === null ? fileName : `${fileName} line ${line}`,
+          text: problem,
+        });
+  const missing = new Set(checked.flatMap(({ pictures }) => pictures));
   for (const name of missing) {
     if (isElsewhere(name)) continue;
     const found = yield* lookAtFile(folder, name);
@@ -147,7 +145,7 @@ export const importProducts = Effect.fn("importProducts")(function* (
     uploaded.set(source, id);
   });
 
-  const { done, categories } = dryRun
+  const done = dryRun
     ? checked
     : yield* inTurn(
         "Imported",
@@ -169,7 +167,9 @@ export const importProducts = Effect.fn("importProducts")(function* (
               }),
             }),
           }));
-          const answer = yield* ask(() => staff.call("shop.import_products", { products: ready }));
+          const answer = yield* ask(() =>
+            staff.call("shop.import_products", { products: ready, publish }),
+          );
           const refused = answer.products.flatMap(({ problems }) => problems)[0];
           if (refused)
             return yield* new ImportStopped({
@@ -181,32 +181,7 @@ export const importProducts = Effect.fn("importProducts")(function* (
 
   const titles = products.map(({ title }) => title);
   const namesOf = (did: Done["did"]) => titles.filter((_, at) => done[at]?.did === did);
-  const toPublish = done.flatMap(({ id, revision, did, isOnline }, at) =>
-    publish && !(did === "same" && isOnline) ? [{ id, revision, title: titles[at] ?? "" }] : [],
-  );
-  const published: string[] = [];
-  if (dryRun) published.push(...toPublish.map(({ title }) => title));
-  else if (publish) {
-    const [language] = target.languages;
-    const show = (collection: string, draft: Draft, name: string) =>
-      ask(() =>
-        staff.call("content.publish", { collection, ...draft, languages: [language] }),
-      ).pipe(
-        Effect.as(true),
-        Effect.catchTag("ImportRefused", ({ message }) => {
-          remarks.push(`${name} stays a draft. ${message}`);
-          return Effect.succeed(false);
-        }),
-      );
-    for (const [name, draft] of categories) yield* show(categoriesCollection, draft, name);
-    for (const { id, revision, title } of toPublish)
-      if (
-        id !== null &&
-        revision !== null &&
-        (yield* show(productsCollection, { id, revision }, title))
-      )
-        published.push(title);
-  }
+  const published = titles.filter((_, at) => done[at]?.published);
   return {
     made: target.made,
     uninvited: 0,
@@ -216,6 +191,6 @@ export const importProducts = Effect.fn("importProducts")(function* (
     same: namesOf("same"),
     left: [],
     published,
-    remarks,
+    remarks: [...remarks, ...warnings],
   };
 });

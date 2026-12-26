@@ -900,3 +900,59 @@ it("names the line of every mistake in a spreadsheet, and saves nothing", async 
   const { stderr: why } = await folder.pakshi("import", "visits", "wrong", "--local");
   expect(why).toContain('Add a column "id"');
 });
+
+it("checks publication before applying a stock sheet with an unpriced product", async () => {
+  const collection = "shop/products";
+  await folder.write("knits/products.csv", "Product,SKU,Price,Stock\nMittens,MIT,10,4");
+  await run(collection, "knits", "--publish");
+  await folder.write("knits/products.csv", "Product,SKU,Stock\nMittens,MIT,90\nNew hat,HAT-1,4");
+  const preview = await run(collection, "knits", "--publish", "--dry-run");
+  expect(preview.published).toEqual([]);
+  expect(preview.remarks.join(" ")).toContain("Write a price first.");
+  const result = await folder.pakshi("import", collection, "knits", "--local", "--publish");
+  expect(result.stderr).toContain("Write a price first.");
+  const { items } = await staff.call("content.list", {
+    collection,
+    language: "en",
+    show: "all",
+    ...listing,
+  });
+  const id = items.find((one) => one.title === "Mittens")?.id ?? "";
+  expect(await staff.call("shop.stock", { products: [id] })).toMatchObject([{ stock: 4 }]);
+});
+
+it("publishes the drafts of an earlier spreadsheet but keeps a colleague's changes private", async () => {
+  const collection = "shop/products";
+  const write = (row: string) =>
+    folder.write("winter/products.csv", "Product,SKU,Price,Categories\n" + row);
+  await write("Gloves,GLV,12,Clothing");
+  await run(collection, "winter", "--publish");
+  await write("Winter gloves,GLV,12,Winter");
+  await run(collection, "winter");
+  expect(await run(collection, "winter", "--publish")).toMatchObject({
+    published: ["Winter gloves"],
+  });
+  await runtime.settle();
+  expect(await productsIn("winter")).toMatchObject({ items: [{ title: "Winter gloves" }] });
+  const { items } = await staff.call("content.list", {
+    collection,
+    language: "en",
+    show: "all",
+    ...listing,
+  });
+  const id = items.find((one) => one.title === "Winter gloves")?.id ?? "";
+  const { state } = await staff.call("content.open", { collection, id });
+  await staff.call("content.save_draft", {
+    collection,
+    id,
+    revision: state?.revision ?? null,
+    language: "en",
+    values: { tags: "private" },
+    seo: null,
+  });
+  await write("Winter gloves,GLV,14,Winter");
+  expect(await run(collection, "winter", "--publish")).toMatchObject({ published: [] });
+  expect(await productsIn("winter")).toMatchObject({
+    items: [{ tags: [], variants: [{ price: { $money: [1400, "EUR"] } }] }],
+  });
+});
