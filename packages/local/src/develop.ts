@@ -5,10 +5,12 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import type { SiteDefinition } from "@repo/definition";
 import { menusWithoutLanguage } from "@repo/definition/check";
+import { noAddedModules } from "@repo/definition/hosting";
 import { untranslatedTexts } from "@repo/definition/texts";
 import type { OutgoingEmail } from "@repo/definition/wire";
 import type { Connect, EnvironmentModuleNode, HotPayload, ViteDevServer } from "vite";
 
+import { buildAddedModules, modulesOfSite } from "./added-modules.ts";
 import { studioFiles, textsOfRuntime } from "./bundled-runtime.ts";
 import { localKeyFile } from "./key-file.ts";
 import { startLocalRuntime, type LocalRuntime } from "./runtime.ts";
@@ -16,6 +18,8 @@ import { secretsFile } from "./secrets.ts";
 
 interface Development {
   readonly runtime: LocalRuntime;
+  /** The modules that the site added, as this Runtime has them. */
+  readonly added: string;
   /** Where Vite serves the site. */
   readonly address: string;
   /** The definition that is live, as the site sent it. */
@@ -28,6 +32,8 @@ interface Development {
 let current: Promise<Development> | undefined;
 
 interface Options {
+  /** The folder of the site. */
+  readonly root: string;
   /** The Runtime Worker, built into one file. */
   readonly worker: string;
   /** Lets the Runtime, which asks Vite's server like anybody else, say who it is. */
@@ -49,9 +55,14 @@ async function lastPort() {
   }
 }
 
-async function start({ worker, proof, name }: Options, address: string): Promise<Development> {
+async function start(
+  { worker, proof, name }: Options,
+  address: string,
+  added: string,
+): Promise<Development> {
   const runtime = await startLocalRuntime({
     worker,
+    added,
     studioFiles: studioFiles(),
     address,
     port: await lastPort(),
@@ -65,7 +76,7 @@ async function start({ worker, proof, name }: Options, address: string): Promise
       });
     },
   });
-  return { runtime, address, definition: "", emailsSeen: 0 };
+  return { runtime, address, added, definition: "", emailsSeen: 0 };
 }
 
 /**
@@ -83,12 +94,23 @@ async function writeKey({ url, deployerKey }: LocalRuntime) {
   keyBefore = key;
 }
 
-/** The Runtime puts the site's address into emails, so it starts again if Vite takes another port. */
-async function startAt(options: Options, address: string) {
+/** A site with a mistake in it has no modules yet. Whoever reads its definition says what is wrong. */
+const modulesAtFirst = (root: string) =>
+  modulesOfSite(root).then(
+    ({ code }) => code,
+    () => noAddedModules,
+  );
+
+/**
+ * The Runtime puts the site's address into emails, so it starts again if Vite takes another port. It
+ * does as well for other modules, because they are a part of it.
+ */
+async function startAt(options: Options, address: string, added?: string) {
   const running = await current;
-  if (running?.address === address) return running;
+  const next = added ?? running?.added ?? (await modulesAtFirst(options.root));
+  if (running?.address === address && running.added === next) return running;
   await running?.runtime.stop();
-  current = start(options, address);
+  current = start(options, address, next);
   return current;
 }
 
@@ -112,6 +134,12 @@ export async function develop(server: ViteDevServer, options: Options) {
   };
   client.hot.on("vite:client:connect", showRefusal);
 
+  /** The files of the modules that the site added. Vite doesn't know them, because the site has no part in them. */
+  let sourcesOfModules: ReadonlySet<string> = new Set();
+  server.watcher.on("change", (file) => {
+    if (sourcesOfModules.has(file)) siteChanged([]);
+  });
+
   let toldAboutSearch = false;
   async function readDefinition() {
     const response = await fetch(new URL("/pakshi/definition", development.address), {
@@ -121,6 +149,15 @@ export async function develop(server: ViteDevServer, options: Options) {
     // Vite shows the error itself while the site can't start.
     if (!response.ok) return;
     const definition: SiteDefinition = JSON.parse(text);
+    const { code, sources } = await buildAddedModules(options.root, definition.modules);
+    server.watcher.add([...sources]);
+    sourcesOfModules = new Set(sources);
+    if (code !== development.added) {
+      development = await startAt(options, development.address, code);
+      // The site's Worker holds on to the Runtime that it found first.
+      await server.restart();
+      return;
+    }
     if (text !== development.definition) await makeLive(definition, text);
     sayWhichAreMissing(definition.secrets);
     sayInEachLanguage(

@@ -561,6 +561,9 @@ importers:
       blume:
         specifier: 'catalog:'
         version: 2.3.2(@shikijs/themes@4.8.2)(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(@vercel/functions@3.13.0(ws@8.23.4))(aws4fetch@1.0.20)(csstype@3.2.4)(esbuild@0.28.2)(prettier@3.10.3)(supports-color@10.2.2)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(ws@8.23.4)(yaml@2.9.1)
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
       pakshi:
         specifier: workspace:*
         version: link:../../packages/pakshi
@@ -2366,6 +2369,9 @@ importers:
       '@repo/packaging':
         specifier: workspace:*
         version: link:../../tooling/packaging
+      '@repo/pages':
+        specifier: workspace:*
+        version: link:../pages
       '@repo/payments':
         specifier: workspace:*
         version: link:../../modules/payments
