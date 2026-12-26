@@ -115,7 +115,7 @@ const make = Effect.gen(function* () {
       const named = addresses.length
         ? sql`SELECT value AS id FROM json_each(${list})
             UNION SELECT id FROM files WHERE public_id IN (SELECT value FROM json_each(${listed}))
-            UNION SELECT file_id FROM files_former
+            UNION SELECT file_id FROM files_moved
               WHERE public_id IN (SELECT value FROM json_each(${listed}))`
         : sql`SELECT value AS id FROM json_each(${list})`;
       const release = sql`DELETE FROM files_used WHERE collection = ${collection}
@@ -144,7 +144,7 @@ const make = Effect.gen(function* () {
           ON u.collection = ${collection} AND u.owner_id = o.owner
           WHERE instr(o.names, u.file_id) = 0 AND NOT EXISTS (
             SELECT 1 FROM (SELECT public_id FROM files WHERE id = u.file_id
-              UNION ALL SELECT public_id FROM files_former WHERE file_id = u.file_id) a
+              UNION ALL SELECT public_id FROM files_moved WHERE file_id = u.file_id) a
             WHERE instr(o.names, a.public_id)))`,
 
     erase: Effect.fnUntraced(function* (collection, ids) {
@@ -223,7 +223,7 @@ const make = Effect.gen(function* () {
         SELECT l.value ->> 'link' AS link, coalesce(f.id, o.file_id) AS id
         FROM json_each(${JSON.stringify(named)}) l
           LEFT JOIN files f ON f.public_id = l.value ->> 'publicId'
-          LEFT JOIN files_former o ON o.public_id = l.value ->> 'publicId'
+          LEFT JOIN files_moved o ON o.public_id = l.value ->> 'publicId'
         WHERE coalesce(f.id, o.file_id) IS NOT NULL`.pipe(Effect.orDie);
       return new Map(found.map(({ link, id }) => [link, id]));
     }),

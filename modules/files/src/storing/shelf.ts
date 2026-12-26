@@ -274,6 +274,8 @@ const make = Effect.gen(function* () {
         sql`SELECT 1 WHERE NOT EXISTS (
           SELECT 1 FROM files WHERE id = ${id} AND object = ${object} AND in_library)`,
       ),
+      sql`INSERT INTO files_moved (public_id, file_id) SELECT public_id, id FROM files
+        WHERE id = ${id} ON CONFLICT DO NOTHING`,
       sql`INSERT INTO files_former (${former}, file_id, replaced_at)
         SELECT ${former}, id, ${now} FROM files WHERE id = ${id}`,
       taken,

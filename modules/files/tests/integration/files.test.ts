@@ -230,8 +230,13 @@ it("puts another picture behind the same ID, and keeps the former one for a mont
 
   vi.setSystemTime(new Date("2027-06-01T10:00:00Z"));
   await site.cleanUp();
-  expect((await visitor.open(now?.url ?? "")).status).toBe(404);
+  // Whoever copied its address meets what stands there now.
+  const old = await visitor.open(`${now?.url}?width=640`);
+  expect([old.status, old.headers.get("Location")]).toEqual([302, `${before.url}?width=640`]);
   expect((await visitor.open(before.url)).status).toBe(200);
+  await site.use({ collection: "pages", id: "home/draft" }, []);
+  await site.shelf((shelf) => shelf.remove([owl], everything));
+  expect((await visitor.open(now?.url ?? "")).status).toBe(404);
 });
 
 it("deletes a file of the website only when staff say so and nothing needs it", async () => {

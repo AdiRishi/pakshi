@@ -15,13 +15,18 @@ export const migrations: Migrations = [
       focus_x REAL NOT NULL DEFAULT 0.5, focus_y REAL NOT NULL DEFAULT 0.5,
       uploaded_at INTEGER NOT NULL) STRICT`,
     `CREATE INDEX files_library ON files (added_at, id) WHERE in_library`,
-    /* What a file was before somebody replaced it. Its public address still opens it for a while. */
+    /* What a file was before somebody replaced it. Its public address still opens it for a while, and
+       from then on leads to what stands in its place, by "files_moved". */
     `CREATE TABLE files_former (
       object TEXT PRIMARY KEY, file_id TEXT NOT NULL REFERENCES files (id),
       public_id TEXT NOT NULL UNIQUE, name TEXT NOT NULL, type TEXT NOT NULL, bytes INTEGER NOT NULL,
       width INTEGER NOT NULL, height INTEGER NOT NULL, focus_x REAL NOT NULL, focus_y REAL NOT NULL,
       alt TEXT NOT NULL, uploaded_at INTEGER NOT NULL, replaced_at INTEGER NOT NULL) STRICT`,
     `CREATE INDEX files_former_of ON files_former (file_id, replaced_at)`,
+    `CREATE TABLE files_moved (
+      public_id TEXT PRIMARY KEY, file_id TEXT NOT NULL REFERENCES files (id) ON DELETE CASCADE)
+      STRICT, WITHOUT ROWID`,
+    `CREATE INDEX files_moved_to ON files_moved (file_id)`,
     /* A weak use keeps a file from the nightly clean-up, and doesn't stop staff from deleting it. */
     `CREATE TABLE files_used (
       file_id TEXT NOT NULL REFERENCES files (id),

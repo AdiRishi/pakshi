@@ -86,7 +86,8 @@ export const words = inLanguages({
       "These pages say it in their own words, which stay. Change them there if you have to:",
     isReplaced: "The new one is in its place",
     former: (count: number): string => (count === 1 ? "Former file" : "Former files"),
-    formerWhy: "An address of it that somebody copied works until then too.",
+    formerWhy:
+      "An address of it that somebody copied shows it until then, and leads to the new one after that.",
     until: (day: string) => `Can come back until ${day}`,
     bringBack: "Bring it back",
     bringBackTitle: (name: string) => `Bring “${name}” back?`,
@@ -182,7 +183,7 @@ export const words = inLanguages({
       "Ces pages le disent avec leurs propres mots, qui restent. Modifiez-les là si nécessaire :",
     isReplaced: "Le nouveau est à sa place",
     former: (count) => (count === 1 ? "Ancien fichier" : "Anciens fichiers"),
-    formerWhy: "Une adresse que quelqu'un a copiée fonctionne aussi jusque-là.",
+    formerWhy: "Une adresse que quelqu'un a copiée le montre jusque-là, puis mène au nouveau.",
     until: (day) => `Peut revenir jusqu'au ${day}`,
     bringBack: "Le rétablir",
     bringBackTitle: (name) => `Rétablir « ${name} » ?`,

@@ -61,11 +61,28 @@ export const fileRoutes = HttpRouter.use(
         UNION ALL SELECT file_id, ${columns} FROM files_former WHERE public_id = ${id}`,
     });
 
+    /** What stands in the place of a file whose own time is over. */
+    const findNext = Effect.fnUntraced(function* (id: string) {
+      const [next] = yield* sql<{ public_id: string; name: string }>`
+        SELECT f.public_id, f.name FROM files_moved m JOIN files f ON f.id = m.file_id
+        WHERE m.public_id = ${id}`;
+      return next && addresses.makePublic(next);
+    });
+
     const serve = Effect.gen(function* () {
-      const { headers } = yield* HttpServerRequest.HttpServerRequest;
+      const { headers, url } = yield* HttpServerRequest.HttpServerRequest;
       const { id = "" } = yield* HttpRouter.params;
       const found = yield* find(id).pipe(Effect.orDie);
-      if (Option.isNone(found)) return say(404, "There is no such file.");
+      if (Option.isNone(found)) {
+        const next = yield* findNext(id).pipe(Effect.orDie);
+        if (next === undefined) return say(404, "There is no such file.");
+        // Somebody can replace it again, so a browser has to ask each time.
+        const [, query] = url.split("?");
+        return HttpServerResponse.redirect(query === undefined ? next : `${next}?${query}`, {
+          status: 302,
+          headers: { "Cache-Control": "no-cache" },
+        });
+      }
       const file = found.value;
 
       const isPublic = file.public_id === id;
