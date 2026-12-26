@@ -1,6 +1,7 @@
 import type { Fields } from "@repo/definition";
 import { decode, filesIn, findFiles } from "@repo/fields";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 
 import type { StaffInput } from "../../contract/staff.ts";
 import { stateColumns, stateIn } from "../../publishing/state.ts";
@@ -9,6 +10,7 @@ import { checkLimit, readPage } from "../../reading/page.ts";
 import { parseMore } from "../../reading/rows.ts";
 import { chooseLanguage } from "../../reading/scope.ts";
 import { Collections } from "../../schema/collections.ts";
+import { literal } from "../../schema/text.ts";
 import { referencesIn } from "../../titles/references.ts";
 import { readersClock, titleColumn, titleReader, titlesOf } from "../../titles/title.ts";
 import { columnsFor } from "../columns.ts";
@@ -24,6 +26,12 @@ const scopes = {
   scheduled: "e.publish_at IS NOT NULL",
 };
 
+const scopeOf = Effect.fnUntraced(function* (show: StaffInput<"content.list">["show"]) {
+  if (Predicate.isString(show)) return scopes[show];
+  const language = yield* chooseLanguage(show.missingIn);
+  return `${isOnline} AND e.live -> ${literal(`$."${language}"`)} IS NULL`;
+});
+
 export const listEntries = Effect.fn("content.list")(function* (input: StaffInput<"content.list">) {
   const { seen: collection } = yield* findForContent(input.collection);
   const language = yield* chooseLanguage(input.language);
@@ -34,7 +42,7 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
     withPrivate: true,
     collection: drafts,
     columns: `e.id, e.more, ${stateColumns(collection, "e")}, ${titleColumn(collections, drafts, "e", language)} AS title`,
-    wanted: yield* narrow(drafts, language, scopes[input.show], input),
+    wanted: yield* narrow(drafts, language, yield* scopeOf(input.show), input),
     orderBy: input.orderBy,
     newest: "updatedAt",
     limit: yield* checkLimit(input.limit),

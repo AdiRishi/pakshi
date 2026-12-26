@@ -108,6 +108,7 @@ export const PaymentsStaffCalls = calls(
     input: { ...search, show: Schema.Literals(["all", "bills", "failed", "refunded"]) },
     output: Schema.Struct({ items: Schema.Array(PaymentLine), nextCursor: Cursor }),
     staff: reading,
+    reads: true,
   }),
   call("money.payment", {
     input: { id: Schema.String },
@@ -140,11 +141,13 @@ export const PaymentsStaffCalls = calls(
       story: Story,
     }),
     staff: reading,
+    reads: true,
   }),
   call("money.memberships", {
     input: { ...search, show: Schema.Literals(["running", "failing", "stopped", "over"]) },
     output: Schema.Struct({ items: Schema.Array(MembershipLine), nextCursor: Cursor }),
     staff: reading,
+    reads: true,
   }),
   call("money.membership", {
     input: { id: Schema.String },
@@ -169,6 +172,7 @@ export const PaymentsStaffCalls = calls(
       story: Story,
     }),
     staff: reading,
+    reads: true,
   }),
   /** What was paid for a record or by a person, what is open, and what comes next. */
   call("money.about", {
@@ -188,6 +192,7 @@ export const PaymentsStaffCalls = calls(
       hasMore: Schema.Boolean,
     }),
     staff: reading,
+    reads: true,
   }),
 
   /** What a refund would do, before anybody agrees to it. */
@@ -217,6 +222,7 @@ export const PaymentsStaffCalls = calls(
       seen: Schema.String,
     }),
     staff: reading,
+    reads: true,
   }),
   call("money.refund", {
     input: {
@@ -231,33 +237,43 @@ export const PaymentsStaffCalls = calls(
     },
     output: Schema.Null,
     staff: refunding,
+    thing: "payment",
   }),
   /** Staff gave the money back outside of Pakshi. */
   call("money.refund_is_done", {
     input: { refund: Schema.String },
     output: Schema.Null,
     staff: refunding,
+    thing: "payment",
   }),
   call("money.refund_again", {
     input: { refund: Schema.String },
     output: Schema.Null,
     staff: refunding,
+    thing: "payment",
   }),
   /** The answer to an alert with `asksWhichRefund`. Pakshi sends the other one. */
   call("money.refund_was_marked", {
     input: { about: Schema.String },
     output: Schema.Null,
     staff: refunding,
+    thing: "payment",
   }),
   /** It ends now, or when what is paid is over. No money goes back either way. */
   call("money.stop", {
     input: { membership: Schema.String, now: Schema.Boolean },
     output: Schema.Null,
     staff: recording,
+    thing: "subscription",
   }),
 
-  call("money.alerts", { input: {}, output: Alerts, staff: reading }),
-  call("money.solved", { input: { about: Schema.String }, output: Schema.Null, staff: recording }),
+  call("money.alerts", { input: {}, output: Alerts, staff: reading, reads: true }),
+  call("money.solved", {
+    input: { about: Schema.String },
+    output: Schema.Null,
+    staff: recording,
+    thing: "payment",
+  }),
   /** Asks each provider now whether it works with the keys that Pakshi has. */
   call("money.providers", {
     input: {},
@@ -283,12 +299,15 @@ export const PaymentsStaffCalls = calls(
       }),
     ),
     staff: reading,
+    reads: true,
   }),
   /** For the bookkeeper: each payment and each refund of a time, as a CSV file. Tests stay out. */
   call("money.export", {
     input: { from: Time, until: Time },
     output: Schema.Struct({ name: Schema.String, csv: Schema.String }),
     staff: reading,
+    reads: true,
+    log: "download",
   }),
 );
 

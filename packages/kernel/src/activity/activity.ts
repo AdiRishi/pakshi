@@ -1,0 +1,42 @@
+import { job } from "@repo/module/contract";
+import { Database, defineModule, doing } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
+import * as Effect from "effect/Effect";
+
+import { activity } from "./contract.ts";
+import { listActivity } from "./list.ts";
+
+/** Long enough to compare with the same weeks of the year before. */
+const keeps = 400 * 86_400_000;
+
+const forgetJob = job("activity.forget", {});
+const forgetOld = Effect.gen(function* () {
+  const { sql } = yield* Database;
+  yield* sql`DELETE FROM pakshi_activity WHERE at < ${(yield* Clock.currentTimeMillis) - keeps}`;
+});
+
+/** Who did what. `withLine` in `@repo/module` writes it, around each operation that staff ask for. */
+export const activityModule = defineModule(activity, {
+  migrations: [
+    [
+      /* "number" is the order in which it happened, also within one millisecond. "did" names the
+         sentence about it, and "by_button" the button whose code did it. "needs" is what somebody must have to read the name and the changes. */
+      `CREATE TABLE pakshi_activity (
+        number INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, staff_id TEXT, staff_name TEXT,
+        operation TEXT NOT NULL, did TEXT NOT NULL, note TEXT, by_button TEXT,
+        kind TEXT, collection TEXT, thing_id TEXT,
+        thing_name TEXT, needs TEXT, account_id TEXT, changes TEXT NOT NULL,
+        has_failed INTEGER NOT NULL) STRICT`,
+      `CREATE INDEX pakshi_activity_at ON pakshi_activity (at)`,
+      `CREATE INDEX pakshi_activity_by ON pakshi_activity (staff_id, number)`,
+      `CREATE INDEX pakshi_activity_about ON pakshi_activity (kind, collection, thing_id, number)`,
+      `CREATE INDEX pakshi_activity_account ON pakshi_activity (account_id)
+        WHERE account_id IS NOT NULL`,
+    ],
+  ],
+  handlers: { list: listActivity },
+  jobs: [doing(forgetJob, () => forgetOld)],
+  schedules: ({ timeZone }) => [
+    { name: forgetJob._tag, job: forgetJob._tag, payload: {}, cron: "20 4 * * *", timeZone },
+  ],
+});

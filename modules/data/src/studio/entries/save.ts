@@ -11,11 +11,12 @@ import { deleteEntry } from "../../publishing/delete-entry.ts";
 import { saveDraft, type EntryName } from "../../publishing/draft.ts";
 import { freeAddress } from "../../publishing/free-address.ts";
 import { publish } from "../../publishing/publish.ts";
+import { describeRepeat, repeat } from "../../publishing/repeat.ts";
 import { schedule, unschedule } from "../../publishing/schedule.ts";
 import { stateAfter } from "../../publishing/state.ts";
 import { unpublish } from "../../publishing/unpublish.ts";
 import { listVersions, restoreVersion } from "../../publishing/versions.ts";
-import { findForContent } from "../find.ts";
+import { findForContent, mayDo } from "../find.ts";
 
 type Seo = NonNullable<StaffInput<"content.save_draft">["seo"]>;
 
@@ -58,6 +59,16 @@ export const undeleteEntry = changing(bringBackEntry);
 export const scheduleEntry = changing((input: StaffInput<"content.schedule">) =>
   schedule({ ...input, at: new Date(input.at) }),
 );
+
+export const repeatEntry = Effect.fnUntraced(function* (input: StaffInput<"content.repeat">) {
+  yield* mayDo((yield* findForContent(input.collection)).whole, "create");
+  yield* repeat(input);
+  return null;
+});
+export const beforeRepeat = Effect.fnUntraced(function* (input: EntryName) {
+  yield* mayDo((yield* findForContent(input.collection)).whole, "create");
+  return yield* describeRepeat(input);
+});
 
 /** What visitors have now belongs to whoever can publish. */
 const checkOnline = Effect.fnUntraced(function* (input: EntryName) {

@@ -3,6 +3,8 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "did.jobs.dismiss": "A retiré de la liste : {thing}",
+  "did.jobs.run_again": "A relancé : {thing}",
   "job.cutOff": "Cela durait trop longtemps et a été arrêté à chaque fois.",
   "job.goesOn": "Pakshi essaie encore.",
   "job.gone": "Ce n'est plus là. Quelqu'un d'autre l'a peut-être relancé.",
@@ -12,4 +14,7 @@ export const fr = translation<typeof en>()({
   "job.unknown": "Quelque chose que Pakshi fait tout seul n'a pas marché",
   "job.unknownAdvice": "Si cela reste ici, prévenez la personne qui s'occupe du site.",
   "job.refused": "La personne qui a appuyé sur le bouton a reçu un refus : « {why} »",
+  "log.byButton": "{what}, avec le bouton « {button} »",
+  "log.gone": "quelque chose qui n'existe plus",
+  "log.hidden": "quelque chose que votre rôle ne montre pas",
 });

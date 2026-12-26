@@ -108,6 +108,7 @@ export const french: UiTexts = {
       "Elle disparaît pour toutes les personnes qui l'utilisent. Ce qu'elle montre reste.",
     deleteViewConfirm: "La supprimer",
     filter: "Filtrer",
+    all: "Tout",
     removeFilter: (filter) => `Retirer le filtre ${filter}`,
     from: (label) => `${label} à partir de`,
     to: (label) => `${label} jusqu'à`,

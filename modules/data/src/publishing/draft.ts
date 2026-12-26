@@ -2,7 +2,7 @@ import { isSameEverywhere } from "@repo/definition";
 import { SaidSchema } from "@repo/definition/schema";
 import { checkLocked, encode, namedFiles, refuseProblems, withHiddenAmounts } from "@repo/fields";
 import { Files } from "@repo/files";
-import { Call, Database, Refusal } from "@repo/module/runtime";
+import { Call, Database, Refusal, type RuleBroken } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -187,14 +187,12 @@ interface ToStore {
   readonly before?: Pick<Entry, "revision" | "draft" | "live"> | undefined;
 }
 
-/** Replaces some drafts, all or none, and gives them this revision. */
-export const storeDrafts = Effect.fnUntraced(function* (
+/** The statements that replace some drafts, and the revision that those get. */
+export const draftsToStore = Effect.fnUntraced(function* (
   collection: Collection,
   drafts: readonly ToStore[],
-  /** What else has to happen, or nothing does. */
-  also: readonly Statement<object>[] = [],
 ) {
-  const { sql, batch } = yield* Database;
+  const { sql } = yield* Database;
   const files = yield* Files;
   const isUnchanged = yield* unchanged;
   const { staff } = yield* Call;
@@ -226,23 +224,39 @@ export const storeDrafts = Effect.fnUntraced(function* (
       ...use,
     ];
   });
-  const saved = yield* Effect.forEach(drafts, save);
-  yield* batch([...saved.flat(), ...also]).pipe(
-    Effect.catchTag("RuleBroken", (broken) =>
-      broken.kind === "unique"
-        ? Effect.fail(
-            new Refusal({
-              code: "duplicate",
-              message: `${name} has an entry with this ID already.`,
-              says: forStaff.said("savedBefore"),
-              collection: name,
-              fields: ["id"],
-            }),
-          )
-        : orRefuse(broken),
-    ),
+  const statements = yield* Effect.forEach(drafts, save);
+  return { revision: next, statements: statements.flat() };
+});
+
+/** What a batch with new drafts was refused for. */
+export const orSavedBefore =
+  ({ name }: Collection) =>
+  (broken: RuleBroken) =>
+    broken.kind === "unique"
+      ? Effect.fail(
+          new Refusal({
+            code: "duplicate",
+            message: `${name} has an entry with this ID already.`,
+            says: forStaff.said("savedBefore"),
+            collection: name,
+            fields: ["id"],
+          }),
+        )
+      : orRefuse(broken);
+
+/** Replaces some drafts, all or none. */
+export const storeDrafts = Effect.fnUntraced(function* (
+  collection: Collection,
+  drafts: readonly ToStore[],
+  /** What else has to happen, or nothing does. */
+  also: readonly Statement<object>[] = [],
+) {
+  const { batch } = yield* Database;
+  const { revision, statements } = yield* draftsToStore(collection, drafts);
+  yield* batch([...statements, ...also]).pipe(
+    Effect.catchTag("RuleBroken", orSavedBefore(collection)),
   );
-  return { revision: next };
+  return { revision };
 });
 
 const draftOwner = (collection: string, id: string) => ({ collection, id: `${id}/draft` });

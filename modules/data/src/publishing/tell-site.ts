@@ -19,12 +19,15 @@ interface PublishedRow {
   readonly seo: string;
 }
 
-/** One `content.published` for each language, with the entry as it will be. */
+/**
+ * One `content.published` for each language, with the entry as it will be. A new one was never
+ * online, so there is nothing to look up.
+ */
 export const tellSite = Effect.fnUntraced(function* (
   collection: Collection,
   id: string,
   rows: readonly PublishedRow[],
-  now: number,
+  { now, isNew }: { readonly now: number; readonly isNew: boolean },
 ) {
   const { sql } = yield* Database;
   const events = yield* Events;
@@ -32,14 +35,18 @@ export const tellSite = Effect.fnUntraced(function* (
   const { extension, name: ownName } = ownerOf(collection.name);
   const slugs = slugsInPath(collection);
   const names = slugs.map((slug) => `, ${valueOf(collection, slug, "e")}`).join("");
-  const there = yield* sql.unsafe<{ language: string; published_at: number; address: string }>(
-    `SELECT e.language, e.published_at, json_array(e.language${names}) AS address
-      FROM ${identifier(collection.table)} e WHERE e.id = ?`,
-    [id],
-  );
-  const before = yield* sql<{ language: string }>`SELECT DISTINCT value AS language
-    FROM pakshi_versions, json_each(pakshi_versions.languages)
-    WHERE collection = ${name} AND entry = ${id}`;
+  const there = isNew
+    ? []
+    : yield* sql.unsafe<{ language: string; published_at: number; address: string }>(
+        `SELECT e.language, e.published_at, json_array(e.language${names}) AS address
+          FROM ${identifier(collection.table)} e WHERE e.id = ?`,
+        [id],
+      );
+  const before = isNew
+    ? []
+    : yield* sql<{ language: string }>`SELECT DISTINCT value AS language
+        FROM pakshi_versions, json_each(pakshi_versions.languages)
+        WHERE collection = ${name} AND entry = ${id}`;
 
   const own = rows.map(({ language, columns, more }): readonly string[] => {
     const known = new Map([...columns, ...Object.entries(parseMore(more))]);

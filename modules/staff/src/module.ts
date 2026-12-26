@@ -13,6 +13,7 @@ import { deleteRole, listRoles, saveRole } from "./team/change-roles.ts";
 import { cancelInvitation, invite } from "./team/invitations.ts";
 import { findLostPermissions, forgetPermissions } from "./team/lost.ts";
 import { changeRole, list, remove } from "./team/team.ts";
+import { memberThing, roleThing } from "./team/things.ts";
 
 const cleanUpJob = job("staff.clean_up", {});
 
@@ -46,6 +47,7 @@ export const staffModule = defineModule(team, {
     save_role: saveRole,
     delete_role: deleteRole,
   },
+  things: { member: memberThing, role: roleThing },
   jobs: [doing(cleanUpJob, () => cleanUp)],
   schedules: () => [
     {

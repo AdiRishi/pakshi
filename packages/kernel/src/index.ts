@@ -1,3 +1,4 @@
+export { activityModule } from "./activity/activity.ts";
 export { attentionLayer, attentionModule } from "./attention/attention.ts";
 export { allBackupRules } from "./backup.ts";
 export { waitForExport } from "./database/wait-for-export.ts";

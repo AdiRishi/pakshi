@@ -3,6 +3,7 @@ import type { Said } from "@repo/definition/texts";
 import type * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
+import type { ReadThing } from "./activity/thing.ts";
 import type { ExplainJob, FindAttention } from "./attention/attention.ts";
 import type { BackupRules } from "./backup.ts";
 import type { Call } from "./calls/call.ts";
@@ -24,6 +25,13 @@ export interface Module<Services = never> {
   readonly operations?: readonly RunnableOperation<Services>[];
   /** What the queue brings, made with `doing`. */
   readonly work?: readonly Runnable<Services>[];
+  /**
+   * The name of its texts for staff, if it isn't `<id>.staff`. For each operation that leaves a line in
+   * the activity log they have a sentence, `did.<operation>`.
+   */
+  readonly texts?: `${string}.staff`;
+  /** Finds what its operations are about, for the activity log, by the name in `thing`. */
+  readonly things?: { readonly [name: string]: ReadThing<Services> };
   /** What the site can ask for, in a module that has no contract with operations yet. */
   readonly calls?: AnyCalls;
   /** The same for staff in Studio. */

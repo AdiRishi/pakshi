@@ -3,6 +3,21 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "did.money.export": "A téléchargé les paiements d'une période",
+  "did.money.refund": "A remboursé {thing}",
+  "did.money.refund_again": "A relancé un remboursement de {thing}",
+  "did.money.refund_is_done": "A marqué un remboursement de {thing} comme fait à la main",
+  "did.money.refund_was_marked": "A indiqué quel remboursement de {thing} avait été fait à la main",
+  "did.money.solved": "A marqué un problème de {thing} comme réglé",
+  "did.money.stop": "A arrêté {thing}",
+  "did.payments.cancel": "A arrêté {thing}",
+  "did.payments.refund": "A remboursé {thing}",
+  "did.payments.start": "A demandé un paiement, {thing}",
+  "log.failed": "Remboursement échoué",
+  "log.isOver": "Terminé",
+  "log.onItsWay": "Remboursement en cours",
+  "log.refunded": "Remboursé",
+  "log.renews": "Se renouvelle",
   "unusable.paid_already": "c'était déjà payé",
   "unusable.cancelled": "c'était annulé entre-temps",
   "unusable.terms_changed": "le prix ou l'offre avait changé entre-temps",

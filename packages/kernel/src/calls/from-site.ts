@@ -20,5 +20,6 @@ export const SiteCalls = calls(
       refusal: Schema.NullOr(Schema.Struct({ code: Schema.String, says: SaidSchema })),
     },
     output: Schema.Void,
+    log: "never",
   }),
 );

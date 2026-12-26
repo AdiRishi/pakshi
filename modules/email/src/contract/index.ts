@@ -16,5 +16,6 @@ export const EmailCalls = calls(
       secret: Schema.Boolean,
     },
     output: Schema.Void,
+    log: "never",
   }),
 );

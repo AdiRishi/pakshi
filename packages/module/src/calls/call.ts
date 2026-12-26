@@ -1,4 +1,4 @@
-import type { SiteDefinition, StaffRights } from "@repo/definition";
+import type { PressedBy, SiteDefinition, StaffRights } from "@repo/definition";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
@@ -51,7 +51,7 @@ export class Call extends Context.Service<
     /** `null` unless somebody clicked it in Studio. */
     readonly staff: Staff | null;
     /** What the member of staff may do whose button runs the site's code that asks. */
-    readonly pressedBy: StaffRights | null;
+    readonly pressedBy: PressedBy | null;
     /**
      * Names the event or the job that this is a part of. It stays the same when that runs again
      * after a failure, so that nothing happens twice. `null` for a visitor and in Studio.

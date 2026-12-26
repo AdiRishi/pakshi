@@ -113,6 +113,7 @@ export const english = {
     deleteViewConsequence: "It goes for everyone who uses it. What is in it stays.",
     deleteViewConfirm: "Delete it",
     filter: "Filter",
+    all: "All",
     removeFilter: (filter: string) => `Remove the filter ${filter}`,
     from: (label: string) => `${label} from`,
     to: (label: string) => `${label} up to`,
