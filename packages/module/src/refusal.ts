@@ -36,9 +36,10 @@ export class Refusal extends Schema.TaggedError<Refusal, { readonly brand: uniqu
     "in_use",
     "too_many",
     "cannot_pay",
-    // These two never reach the site's code. The visitor goes to the page for it.
+    // These three never reach the site's code. The visitor goes to the page for it.
     "signed_out",
     "preview",
+    "closed",
     // For staff, and for the site's code while it does what a button of theirs asks.
     "not_allowed",
     "second_step",
