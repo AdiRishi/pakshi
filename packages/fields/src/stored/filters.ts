@@ -86,6 +86,10 @@ function readLine(
     return many
       ? refuse(`${place} holds several values. Filter with { has: ... }.`)
       : Result.map(read(wanted), (is) => [{ name, is }]);
+  if (!Object.keys(operators).length)
+    return refuse(
+      `The filter for ${place} is empty, and that would match everything. Leave it out, or say what to compare with.`,
+    );
 
   return Result.all(
     Object.entries(operators).map(([operator, value]): Result.Result<Test, Refusal> => {

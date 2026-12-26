@@ -169,7 +169,11 @@ export interface Reads<
     T extends boolean = false,
     Many extends number = never,
   >(
-    options: Chosen<Needs, L> & Filtered<Allowed, W> & Sorted<D[N]> & Paged<T, Many> & One<I, P, Cur>,
+    options: Chosen<Needs, L> &
+      Filtered<Allowed, W> &
+      Sorted<D[N]> &
+      Paged<T, Many> &
+      One<I, P, Cur>,
   ): Promise<Page<With<D[N], All, I, P, L, false>, T>>;
   /** @deprecated */
   list(): Unavailable<Say<"noLimit">>;

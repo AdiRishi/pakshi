@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 237 mistakes.
-- 139 answer with a sentence of Pakshi's in the first line.
-- 8 have the sentence in a later line.
-- 90 are TypeScript's own message.
+- 242 mistakes.
+- 140 answer with a sentence of Pakshi's in the first line.
+- 10 have the sentence in a later line.
+- 92 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -114,7 +114,7 @@ await paper.data.articles.list({ limit: 10 });
 ```
 
 ```text
-Argument of type '{ limit: number; }' is not assignable to parameter of type 'InLanguage<"en" | "fr" | "mfe"> & Filtered<Filters<{ readonly articles: Collection<"content", { title: Field<"text", string, string, false, false, false, "edit"…'.
+Argument of type '{ limit: 10; }' is not assignable to parameter of type 'InLanguage<"en" | "fr" | "mfe"> & Filtered<Filters<{ readonly articles: Collection<"content", { title: Field<"text", string, string, false, false, false, "edit"…'.
 ```
 
 ## 12. A reference by its short name
@@ -2299,6 +2299,7 @@ await food.data.referrals.list({ where: { status: "waiting" } });
 
 ```text
 Argument of type '{ where: { status: "waiting"; }; }' is not assignable to parameter of type 'MayChoose<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> &…'.
+Property '"A list says how many: list({ limit: 20 }). For all of them use all()."' is missing in type '{ where: { status: "waiting"; }; }' but required in type 'Problem<"A list says how many: list({ limit: 20 }). For all of them use all().">'.
 ```
 
 ## 232. A text that could be an ID or a slug
@@ -2411,6 +2412,27 @@ items: [{ page: "about" }],
 Property '"A menu has two levels. Move these up."' is missing in type '{ page: string; }[]' but required in type 'Problem<"A menu has two levels. Move these up.">'.
 ```
 
+## 250. A list in an order that doesn't say how many
+
+```ts
+await food.data.referrals.list({ orderBy: { createdAt: "desc" } });
+```
+
+```text
+Argument of type '{ orderBy: { createdAt: "desc"; }; }' is not assignable to parameter of type 'MayChoose<"en-GB"> & Filtered<Filters<{ readonly referrals: Collection<"records", { family: Field<"text", string, string, false, false, false, "edit", "edit"> &…'.
+Property '"A list says how many: list({ limit: 20 }). For all of them use all()."' is missing in type '{ orderBy: { createdAt: "desc"; }; }' but required in type 'Problem<"A list says how many: list({ limit: 20 }). For all of them use all().">'.
+```
+
+## 251. A key of which half is missing
+
+```ts
+await food.data.referrals.get({ family: "Okafor" });
+```
+
+```text
+Object literal may only specify known properties, and 'family' does not exist in type '{ readonly id: string; }'.
+```
+
 ## 246. OR as in another library
 
 ```ts
@@ -2439,4 +2461,34 @@ await food.data.referrals.list({ where: { or: [{ famly: "x" }] }, limit: 5 });
 
 ```text
 Type '"x"' is not assignable to type '"x" & Problem<"There is no \"famly\" to filter by.">'.
+```
+
+## 252. A filter that compares with nothing
+
+```ts
+await food.data.referrals.list({ where: { family: {} }, limit: 5 });
+```
+
+```text
+Type '{}' is not assignable to type 'Letters | Ordered<string> | Test<string> | undefined'.
+```
+
+## 253. A start that may be missing
+
+```ts
+await food.data.referrals.list({ where: { family: { startsWith: maybe } }, limit: 5 });
+```
+
+```text
+Type 'string | undefined' is not assignable to type 'string'.
+```
+
+## 254. A bound that may be missing
+
+```ts
+await food.data.referrals.list({ where: { family: { gte: "A", lt: maybe } }, limit: 5 });
+```
+
+```text
+Type '{ gte: "A"; lt: string | undefined; }' is not assignable to type '{ readonly gte: "A"; readonly lt: string | undefined; } & Problem<"family.lt may be undefined, and that would match more than you asked for. Check it first.">'.
 ```

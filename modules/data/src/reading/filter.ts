@@ -50,6 +50,16 @@ export function readFilter(
         fields: ["or"],
       }),
     );
+  if (lines.some((one) => !Object.keys(one).length))
+    return Result.fail(
+      new Refusal({
+        code: "invalid",
+        message: `or in a filter of ${collection.name} has an empty line, and that would match everything.`,
+        fix: "Leave the line out, or say what it should match.",
+        collection: collection.name,
+        fields: ["or"],
+      }),
+    );
   // Without a line there is nothing that could match.
   const none: Condition = { text: "0", values: [] };
   return Result.map(
@@ -93,7 +103,7 @@ function through(
 ): Result.Result<Condition, Refusal> {
   const target = field.kind === "reference" ? collections.get(field.to) : undefined;
   const line = Option.getOrUndefined(readLine(wanted));
-  if (!target || !line)
+  if (!target || !line || !Object.keys(line).length)
     return Result.fail(
       new Refusal({
         code: "invalid",

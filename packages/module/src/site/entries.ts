@@ -1,7 +1,7 @@
 import type { Problem } from "./advice.ts";
 import type { Collection, Collections, Scalar } from "./collections.ts";
 import type { Without } from "./field-values.ts";
-import type { New, Read, Simplify, Where } from "./field-values.ts";
+import type { New, Ordered, Read, Simplify, Where } from "./field-values.ts";
 import type { Field, Fields, ReferenceField } from "./fields.ts";
 import type { ImageValue } from "./values.ts";
 
@@ -67,15 +67,14 @@ export type ReadOne<C, P extends boolean, Language = string, Whole extends boole
       >
     : never;
 
-type Range<V> = { readonly gt?: V; readonly gte?: V; readonly lt?: V; readonly lte?: V };
 type OneOf = string | { readonly in: readonly string[] } | { readonly not: string };
 type SystemWhere<M, O> = M extends "content" | "single"
-  ? { readonly id?: OneOf; readonly publishedAt?: Range<Date> }
+  ? { readonly id?: OneOf; readonly publishedAt?: Ordered<Date> }
   : {
       readonly id?: OneOf;
       readonly version?: string;
-      readonly createdAt?: Range<Date>;
-      readonly updatedAt?: Range<Date>;
+      readonly createdAt?: Ordered<Date>;
+      readonly updatedAt?: Ordered<Date>;
     } & (M extends "records"
       ? { readonly paymentId?: OneOf | null | { readonly not: null } }
       : unknown) &
@@ -128,9 +127,20 @@ export type Checked<W, Allowed> = {
             ? W[K] extends object
               ? Checked<W[K], NonNullable<Allowed[K]>>
               : Problem<`${K} follows a reference. Write ${K}: { ... } with the fields of what it points at, or filter by ${IdOf<K, keyof Allowed>}.`>
-            : W[K]
+            : [MayMiss<W[K]>] extends [never]
+              ? W[K]
+              : Problem<`${K & string}.${MayMiss<W[K]>} may be undefined, and that would match more than you asked for. Check it first.`>
     : Problem<UnknownName<K>>;
 };
+type Bound = "gt" | "gte" | "lt" | "lte" | "contains" | "startsWith";
+/** The parts of a test that somebody wrote and that may be `undefined`. */
+type MayMiss<Wanted> = {
+  [B in keyof Wanted & Bound]: {} extends Pick<Wanted, B>
+    ? never
+    : undefined extends Wanted[B]
+      ? B
+      : never;
+}[keyof Wanted & Bound];
 /** On its own, because TypeScript only keeps a list a list if it is a parameter. */
 type CheckedEach<Lines, Allowed> = { readonly [I in keyof Lines]: Checked<Lines[I], Allowed> };
 type UnknownName<K> = K extends "OR" | "$or"

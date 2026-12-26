@@ -550,6 +550,9 @@ it("filters by a start, by one of several lines, and through a reference", async
     [{ teacher: "asha" }, "teacher follows a reference"],
     [{ teacher: { town: "Leeds" } }, "There is no teachers.town"],
     [{ or: { title: "Raga" } }, "or in a filter of classes needs a list"],
+    [{ title: {} }, "The filter for classes.title is empty"],
+    [{ or: [{ title: "Raga" }, {}] }, "or in a filter of classes has an empty line"],
+    [{ teacher: {} }, "teacher follows a reference"],
   ] as const)
     await expect(find(where)).rejects.toMatchObject({
       code: "invalid",
