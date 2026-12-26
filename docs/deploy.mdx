@@ -18,8 +18,6 @@ npx pakshi owner owner@clinic.example
 
 If nobody can answer questions, write `pakshi.json` first: `{ "account": "<account ID>", "name": "marlow-dental", "visitors": "western-europe" }`. The name and the place can't change later. Add `--json` to any command for an answer that a program can read.
 
-Work that is planned for a time starts up to 15 minutes after the first deployment, because Cloudflare takes that long for a new site. That goes for a [job](./events-and-jobs.mdx) with `cron`, and for an entry that staff publish at a later time.
-
 ### Where most visitors are
 
 All records of a site are in one place in the world, and each page that reads them asks there. So a site opens fastest near that place. `visitors` in `pakshi.json` chooses it, once, with the first deployment:
@@ -183,7 +181,7 @@ This is for visitors. For Studio, use `pakshi owner`.
 - **R2 turned on.** The owner opens **R2** once in the Cloudflare dashboard and accepts its terms.
 - **The Workers Paid plan,** if the site sends email to visitors, also for sign-in codes.
 - **The domain of `email.from`** set up in [Cloudflare Email Service](https://developers.cloudflare.com/email-service/). Until then no email arrives, so nobody can sign in with a code. `pakshi deploy` says when it is missing and where to add it, and puts the site online all the same.
-- **An API token,** if you use one, with these permissions for the account: Workers Scripts, Workers R2 Storage and Queues to edit, and Account Settings to read. A domain also needs Zone to read, and so does the check of `email.from`, with Email Sending to read. A site with `search` needs Vectorize to edit. `npx pakshi failures` needs Workers Observability to read.
+- **An API token,** if you use one, with these permissions for the account: Workers Scripts and Workers R2 Storage to edit, and Account Settings to read. A domain also needs Zone to read, and so does the check of `email.from`, with Email Sending to read. A site with `search` needs Vectorize to edit. `npx pakshi failures` needs Workers Observability to read.
 
 ## Secrets
 

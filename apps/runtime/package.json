@@ -1,7 +1,7 @@
 {
   "name": "@repo/runtime",
   "private": true,
-  "description": "The Runtime Worker: joins the modules and answers requests, queues and the clock.",
+  "description": "The Runtime Worker: joins the modules, answers requests and does the jobs.",
   "type": "module",
   "exports": {
     ".": "./dist/worker.js"
