@@ -100,6 +100,7 @@ const wrongFiles = Effect.fnUntraced(function* (named: readonly NamedFile[]) {
  * the files that came with these values. Whatever else they name was there before.
  */
 export const encode = Effect.fnUntraced(function* (fields: Fields, values: Values) {
+  const [language] = (yield* Call).release.definition.languages;
   const problems: Problem[] = [];
   const named: NamedFile[] = [];
   const uploads = new Set<string>();
@@ -295,12 +296,12 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
         return Predicate.isString(value) ? toSlug(value) || undefined : undefined;
       case "select":
       case "reference": {
-        if (!field.many) return toScalar(field, value);
+        if (!field.many) return toScalar(field, value, language);
         if (!Array.isArray(value) || !value.every(Predicate.isString)) return undefined;
         return [...new Set(value)];
       }
       default:
-        return toScalar(field, value);
+        return toScalar(field, value, language);
     }
   });
 

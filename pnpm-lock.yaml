@@ -2143,6 +2143,9 @@ importers:
       effect:
         specifier: 4.2.1
         version: 4.2.1
+      libphonenumber-js:
+        specifier: 'catalog:'
+        version: 1.13.19
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -2215,6 +2218,9 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition
+      '@repo/staff-client':
+        specifier: workspace:*
+        version: link:../staff-client
       lightningcss:
         specifier: 'catalog:'
         version: 1.33.0

@@ -49,12 +49,12 @@ type OwnedBy<O, Kept> = O extends true
   : unknown;
 
 /**
- * A page reads a single before staff have published it. A field with a default has that until then,
- * and every other one is `null`, also one that staff must fill in.
+ * A page reads a single before staff have published it. Lists and blocks are empty until then.
+ * Other fields have their default or `null`, even those that staff must fill in.
  */
 type BeforeStaffWrite<F extends Fields, Values> = {
   readonly [K in keyof Values]: K extends keyof F
-    ? F[K] extends { hasDefault: true }
+    ? F[K] extends { hasDefault: true } | { kind: "list" | "blocks" }
       ? Values[K]
       : Values[K] | null
     : Values[K];

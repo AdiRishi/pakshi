@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { Context } from "../calling/context.ts";
 import { actionParameter, parts } from "../page/pack.ts";
 import type { PostedForm } from "../page/typed.ts";
+import { offlineFor } from "./page.ts";
 
 /**
  * The action that an `<ActionForm>` asks for which the browser itself has sent. Anybody can write the
@@ -48,7 +49,8 @@ export async function answerPostedForm(
 ) {
   const { origin, pathname, searchParams } = new URL(request.url);
   const form = await request.formData().catch(() => null);
-  if (!form) return new Response("This isn't a form.", { status: 400 });
+  if (!form)
+    return new Response(offlineFor(request, visit.site.definition)("retry"), { status: 400 });
   const fixed = form.get(parts.values);
   const posted: PostedForm = {
     action,
