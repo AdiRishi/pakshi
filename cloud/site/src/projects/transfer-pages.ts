@@ -46,7 +46,7 @@ export const openOffer = createServerFn()
     const account = await site.accounts.require();
     const found = await findOfferFor(account.id, name);
     if (!found) {
-      const project = await site.data.projects.get({ name });
+      const project = await site.system.data.projects.get({ name });
       // Whoever has just taken it may open the link again.
       if (project && (await findRole(account.id, project)))
         throw redirect({ to: "/projects/$name", params: { name } });
@@ -96,7 +96,9 @@ export const openTaken = createServerFn()
     const { project } = await orNotFound(openForVisitor(data.name, "admin"));
     const [secrets, domain] = await Promise.all([
       readSecrets(project),
-      project.mainDomainId === null ? null : site.data.domains.get({ id: project.mainDomainId }),
+      project.mainDomainId === null
+        ? null
+        : site.system.data.domains.get({ id: project.mainDomainId }),
     ]);
     return { secrets, domain: domain?.hostname ?? null };
   });

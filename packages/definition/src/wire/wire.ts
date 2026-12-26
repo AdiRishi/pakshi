@@ -99,7 +99,10 @@ export interface CallMessage {
   /** Such as "data.list". */
   readonly call: string;
   readonly input: Json;
-  /** `null` in a job, an event or anything else without a visitor. */
+  /**
+   * Whoever is on the page that asks, also if `actor` is the business. `null` in a job, an event or
+   * anything else without a visitor.
+   */
   readonly visitor: {
     readonly session: string | null;
     readonly guest: string | null;

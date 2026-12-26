@@ -2,7 +2,6 @@ import {
   AdminNeeded,
   CloudApi,
   CommandTooOld,
-  contractVersion,
   CurrentCaller,
   CurrentPerson,
   CurrentProject,
@@ -16,9 +15,9 @@ import {
   OnlyPeople,
   OnProject,
   Refused,
-  versionHeader,
   WithLogin,
 } from "@repo/cloud-contract";
+import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
 import { describeIssue } from "@repo/definition/schema";
 import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
@@ -73,7 +72,8 @@ const fromCommand = Layer.succeed(
   FromCommand.of(
     Effect.fnUntraced(function* (call) {
       const { headers } = yield* HttpServerRequest.HttpServerRequest;
-      if (Number(headers[versionHeader] ?? 0) < contractVersion) return yield* new CommandTooOld();
+      if (Number(headers[commandVersionHeader] ?? 0) < commandVersion)
+        return yield* new CommandTooOld();
       return yield* Effect.mapError(call, (error) =>
         HttpApiSchemaError.is(error) && error.kind === "Payload"
           ? new Refused({ reason: describeIssue(error.cause.issue) })

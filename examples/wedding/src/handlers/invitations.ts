@@ -19,7 +19,7 @@ site.action("households", "add-guests", {
     }),
   },
   async run({ record, input }) {
-    await site.batch((data) => {
+    await site.system.batch((data) => {
       for (const { name, age } of input.people)
         data.guests.create({ householdId: record.id, name, age });
     });
@@ -44,7 +44,7 @@ site.action("households", "seat", {
   input: { tableId: field.reference({ to: "tables", label: "Which table?" }) },
   async run({ record, input }) {
     const coming = (await readGuests(record.id)).filter(({ wedding }) => wedding === "Yes");
-    await site.batch((data) => {
+    await site.system.batch((data) => {
       for (const { id } of coming) data.guests.update(id, input);
     });
     return `${coming.length} from ${record.name} sit there now.`;
@@ -58,10 +58,10 @@ site.action("home", "send-invitations", {
   async run() {
     let sent = 0;
     const empty = [];
-    for await (const { id, name } of site.data.households.all({
+    for await (const { id, name } of site.system.data.households.all({
       where: { invitedAt: null, email: { not: null } },
     })) {
-      if ((await site.data.guests.count({ where: { householdId: id } })) === 0) {
+      if ((await site.system.data.guests.count({ where: { householdId: id } })) === 0) {
         empty.push(name);
         continue;
       }
@@ -77,7 +77,7 @@ site.action("home", "send-invitations", {
 site.job("remind-once", {
   cron: "0 10 * * *",
   async run() {
-    const { replyUntil } = await site.data.details.get();
+    const { replyUntil } = await site.system.data.details.get();
     if (site.today({ days: 7 }) !== replyUntil) return;
     for (const { household } of await listSilent())
       if (household.invitedAt) await sendLink("reminder", household.id, `reminder:${household.id}`);

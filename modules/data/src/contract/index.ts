@@ -1,9 +1,12 @@
+import { FieldsSchema, SaidSchema } from "@repo/definition/schema";
 import { call, calls, siteListing, sitePageOf } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
 import { Question } from "./staff/records.ts";
+
+export { type ReadyRecord, type RecordName, records } from "./records.ts";
 
 /** An entry or a record with its values in wire form, and what `include` added. */
 const Row = Schema.Record(Schema.String, Schema.Json);
@@ -15,8 +18,6 @@ const Values = Schema.Record(Schema.String, Schema.Json);
 const reading = {
   /** Its name in the definition. */
   collection: Schema.String,
-  /** Only the visitor's own. */
-  mine: Schema.Boolean,
   /** `null` on a site with one language. */
   language: Schema.NullOr(Schema.String),
 };
@@ -33,7 +34,6 @@ const Change = Schema.Union([
   Schema.Struct({
     change: Schema.Literal("create"),
     collection: Schema.String,
-    mine: Schema.Boolean,
     /** The site makes it, so that a batch can point at a record before it is saved. */
     id: Schema.String,
     values: Values,
@@ -41,7 +41,6 @@ const Change = Schema.Union([
   Schema.Struct({
     change: Schema.Literal("update"),
     collection: Schema.String,
-    mine: Schema.Boolean,
     id: Schema.String,
     /** A value, or `{ add: n }` for a number. */
     values: Values,
@@ -50,7 +49,6 @@ const Change = Schema.Union([
   Schema.Struct({
     change: Schema.Literal("upsert"),
     collection: Schema.String,
-    mine: Schema.Boolean,
     id: Schema.String,
     /** The fields of one `unique` rule. */
     key: Values,
@@ -59,7 +57,6 @@ const Change = Schema.Union([
   Schema.Struct({
     change: Schema.Literal("delete"),
     collection: Schema.String,
-    mine: Schema.Boolean,
     id: Schema.String,
     if: Schema.NullOr(Filter),
     /** Keeps nothing of it, and also takes one that was deleted before. */
@@ -108,7 +105,11 @@ export const DataCalls = calls(
   }),
   /** Saves all of them or none, and returns the saved records, with `null` for a deleted one. */
   call("data.write", {
-    input: { changes: Schema.Array(Change) },
+    input: {
+      changes: Schema.Array(Change),
+      /** The answer has the private fields too, such as the private link of a new record. */
+      withPrivate: Schema.optionalKey(Schema.Boolean),
+    },
     output: Schema.Array(Schema.NullOr(Row)),
     thing: "records",
   }),
@@ -162,10 +163,54 @@ export const DataCalls = calls(
     output: Schema.Void,
     log: "never",
   }),
+  /**
+   * Checks what a page passes to a query or an action of the site, and gives it back with the defaults
+   * and with `null` for what was left out. Nothing is saved.
+   */
+  call("data.read_input", {
+    input: {
+      fields: FieldsSchema,
+      values: Values,
+      /** The files stay with the site. */
+      files: Schema.Record(Schema.String, Schema.Struct({ size: Schema.Int, type: Schema.String })),
+    },
+    output: Row,
+    reads: true,
+  }),
+  /** Says to the visitor why an action of the site stopped. */
+  call("data.say_why", {
+    input: {
+      code: Schema.String,
+      says: Schema.optionalKey(SaidSchema),
+      problems: Schema.Array(
+        Schema.Struct({ path: Schema.String, label: Schema.String, says: SaidSchema }),
+      ),
+      /** The fields that are to blame together, such as those of a `unique` rule. */
+      fields: Schema.Array(Schema.String),
+      /** What the visitor filled in. Only beside one of these can they read something. */
+      inputs: Schema.Array(Schema.String),
+      /** What to tell the site, to find the line in its log. */
+      id: Schema.String,
+      /** As a browser writes the languages that somebody reads. */
+      reads: Schema.String,
+    },
+    output: Schema.Struct({
+      message: Schema.String,
+      /** By the name of the input. */
+      fields: Schema.Record(Schema.String, Schema.String),
+    }),
+    reads: true,
+  }),
   /** What staff ask in these forms, for `<Form>`. */
   call("forms.questions", {
     input: { forms: Schema.Array(Schema.String) },
     output: Schema.Record(Schema.String, Schema.Array(Question)),
+    reads: true,
+  }),
+  /** What staff say to whoever has sent this form, or `null` for the words of the site. */
+  call("forms.thanks", {
+    input: { form: Schema.String, language: Schema.String },
+    output: Schema.NullOr(Schema.String),
     reads: true,
   }),
 );

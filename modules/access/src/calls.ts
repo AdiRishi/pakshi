@@ -55,6 +55,21 @@ export const has = Effect.fnUntraced(function* ({ collection, id, accountId }: I
   return found !== undefined;
 });
 
+export const opened = Effect.fnUntraced(function* ({
+  collection,
+  ids,
+  accountId,
+}: Input<"opened">) {
+  const { sql } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
+  const found = yield* readIds(sql`SELECT value AS id FROM json_each(${JSON.stringify(ids)})
+    WHERE EXISTS (SELECT 1 FROM access_grants
+      WHERE account_id = ${accountId} AND collection = ${collection} AND entry IN (value, ${all})
+        AND ${openAt(sql, now)})`);
+  return found.map(({ id }) => id);
+});
+const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+
 const noAccount = (id: string) =>
   new Refusal({
     code: "not_found",

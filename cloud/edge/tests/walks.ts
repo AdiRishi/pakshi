@@ -35,7 +35,7 @@ async function doWhat(request: Request) {
   const { pathname } = new URL(request.url);
   switch (pathname) {
     case "/": {
-      const bookings = await site.data.bookings.all();
+      const bookings = await site.system.data.bookings.all();
       return bookings.map(({ name, photo }) => `${name} ${photo?.url ?? "without a photo"}`).join();
     }
     case "/me":
@@ -46,11 +46,11 @@ async function doWhat(request: Request) {
     case "/book": {
       const photo = (await request.formData()).get("photo");
       const booking = { name: "Asha", ...(photo instanceof File && { photo }) };
-      await site.data.bookings.create(booking);
+      await site.system.data.bookings.create(booking);
       break;
     }
     case "/email":
-      await site.email.send({ to: "asha@walks.example", subject: "Hello", text: "Hello" });
+      await site.system.email.send({ to: "asha@walks.example", subject: "Hello", text: "Hello" });
       break;
     case "/remind":
       await remind.start({ name: "Asha" }, { id: "asha" });
@@ -59,7 +59,7 @@ async function doWhat(request: Request) {
       await site.payments.start({ amount: money(5, "GBP"), title: "A walk", returnTo: "/" });
       break;
     case "/join":
-      await site.accounts.add({ email: "asha@walks.example" });
+      await site.system.accounts.add({ email: "asha@walks.example" });
       break;
   }
   return "Done";

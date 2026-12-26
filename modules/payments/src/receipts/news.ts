@@ -1,6 +1,7 @@
-import { Records, type RecordName } from "@repo/data";
+import { type RecordName, records } from "@repo/data/contract";
 import { Email } from "@repo/email";
 import {
+  ask,
   Call,
   Events,
   type EventPayload,
@@ -132,7 +133,7 @@ export const issueAgain = Effect.fnUntraced(function* (id: string) {
 });
 
 const describeRecords = Effect.fnUntraced(function* (names: readonly RecordName[]) {
-  return names.length ? yield* (yield* Records).describe(names) : {};
+  return names.length ? yield* ask(records, "describe", { records: names }) : {};
 });
 
 /** The event for the site's handlers, or `null` if only the buyer hears of it. */

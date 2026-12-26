@@ -12,7 +12,7 @@ it("sends a letter once to each student, until they click on its link", async ()
   await student("bala");
   const sendLetter = async (subject: string) => {
     const { id } = await visitor.run(() =>
-      site.data.letters.create({ subject, text: "The crows send their love." }),
+      site.system.data.letters.create({ subject, text: "The crows send their love." }),
     );
     await local.press("letters", "send", id);
     await local.advance("1 hour");

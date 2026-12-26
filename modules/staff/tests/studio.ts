@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import {
   cloudflareDelivery,
@@ -44,7 +44,7 @@ export const password = "correct horse battery";
 
 const origin = "https://studio.example";
 const site: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "Rare birds",
   timeZone: "Europe/London",
   languages: ["en"],

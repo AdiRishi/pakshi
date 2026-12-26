@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { packBuild, runtimeBuildOf, type SiteBuild } from "@repo/deploy";
 import { accountId, dyingConnection, runtimeCode } from "@repo/testing/cloudflare";
 import * as Schema from "effect/Schema";
@@ -10,7 +10,7 @@ import { fakeCloud, type FakeCloud } from "./fake-cloud.ts";
 import { installation } from "./installation.ts";
 
 const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "Walks",
   timeZone: "Asia/Kolkata",
   languages: ["en"],

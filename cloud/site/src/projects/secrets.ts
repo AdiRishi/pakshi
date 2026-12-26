@@ -15,7 +15,7 @@ async function limitChanges({ id }: Project) {
 export async function listSecrets({ id, name }: Project) {
   await limitTo(20, "secret list", id, "minute");
   await limitTo(120, "secret list", id);
-  const project = await site.data.projects.get(
+  const project = await site.system.data.projects.get(
     { id },
     {
       include: { wantedBuild: true, refusedBuild: true },

@@ -28,7 +28,7 @@ export const Route = createFileRoute("/try")({
             });
         }
         const names: string[] = [];
-        for await (const { name } of site.data.bookings.all()) names.push(name);
+        for await (const { name } of site.system.data.bookings.all()) names.push(name);
         return Response.json(names);
       },
       async POST({ request }) {
@@ -36,7 +36,7 @@ export const Route = createFileRoute("/try")({
         const name = url.searchParams.get("name") ?? "";
         switch (url.searchParams.get("do")) {
           case "book":
-            await site.data.bookings.create({ name });
+            await site.system.data.bookings.create({ name });
             break;
           case "workflow":
             await twoSteps.start({ name }, { id: name });
@@ -45,7 +45,7 @@ export const Route = createFileRoute("/try")({
             await longWait.start({ name }, { id: name });
             break;
           case "email":
-            await site.email.send({
+            await site.system.email.send({
               to: "delivered@resend.dev",
               subject: `Proof ${name}`,
               text: "Pakshi Cloud sends this from the platform's address.",

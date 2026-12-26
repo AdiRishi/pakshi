@@ -24,7 +24,7 @@ export const takeAddress = (name: string) => site.url(`/projects/${name}/take`);
 export async function offerProject(project: Project, to: string, accountId: string) {
   await openToChange(project);
   const email = readEmail(to);
-  const by = await site.accounts.get({ id: accountId });
+  const by = await site.system.accounts.get({ id: accountId });
   if (!by || email === by.email)
     throw new Refused({
       reason: "This is your own address. Name the person who gets the project.",
@@ -32,16 +32,20 @@ export async function offerProject(project: Project, to: string, accountId: stri
   await limitTo(10, "offer of a project", project.organizationId);
   const { id: offeredTo } = await addAccount(project.organizationId, email);
   const until = new Date(site.now().getTime() + week);
-  await site.data.projects.update(project.id, { offeredTo, offeredBy: by.id, offerEndsAt: until });
+  await site.system.data.projects.update(project.id, {
+    offeredTo,
+    offeredBy: by.id,
+    offerEndsAt: until,
+  });
   const url = takeAddress(project.name);
-  await site.email.send({
+  await site.system.email.send({
     to: email,
     subject: `${by.email} wants to hand ${project.name} over to you`,
     text: `${by.email} made the website ${project.name} on Pakshi Cloud and wants to hand it over to you. You then decide who works on it.\n\nThis page says what you get, and nothing changes before you confirm it there. Sign in with this email address, ${email}. You get a code by email, so you don't need a password:\n\n${url}\n\nThe offer ends in a week. If you didn't expect this email, you can ignore it.`,
   });
   for (const admin of await listAdmins(project))
     if (admin !== by.email && admin !== email)
-      await site.email.send({
+      await site.system.email.send({
         to: admin,
         subject: `${by.email} offers ${project.name} to ${email}`,
         text: `${by.email} offers the project ${project.name} to ${email}, who can take it over within a week. You and everybody else who works on it can't open or deploy it any more then.\n\nIf that isn't right, take the offer back here:\n\n${site.url(`/projects/${project.name}/hand-over`)}`,
@@ -50,10 +54,10 @@ export async function offerProject(project: Project, to: string, accountId: stri
 }
 
 export async function cancelOffer({ id }: Project) {
-  await site.data.projects.update(id, noOffer);
+  await site.system.data.projects.update(id, noOffer);
 }
 
-type Offered = RecordOf<typeof site.data.projects>;
+type Offered = RecordOf<typeof site.system.data.projects>;
 
 /**
  * The offer that somebody can accept now, or `null`. It ends with the admin role of whoever made it,
@@ -64,8 +68,8 @@ export async function findOffer(project: Offered) {
   if (offeredTo === null || offeredBy === null || offerEndsAt === null) return null;
   if (offerEndsAt <= site.now() || suspended || dataGoesAt) return null;
   const [to, by, role] = await Promise.all([
-    site.accounts.get({ id: offeredTo }),
-    site.accounts.get({ id: offeredBy }),
+    site.system.accounts.get({ id: offeredTo }),
+    site.system.accounts.get({ id: offeredBy }),
     findRole(offeredBy, project),
   ]);
   return to && by && role === "admin" ? { to, by, until: offerEndsAt } : null;
@@ -73,7 +77,7 @@ export async function findOffer(project: Offered) {
 
 /** The project with this name and its offer, if that is for this account. */
 export async function findOfferFor(accountId: string, name: string) {
-  const project = await site.data.projects.get({ name });
+  const project = await site.system.data.projects.get({ name });
   const offer = project && (await findOffer(project));
   return project && offer?.to.id === accountId ? { project, offer } : null;
 }
@@ -86,8 +90,9 @@ export async function listNewHomes(accountId: string, project: Project) {
 
 /** So that nobody whom an earlier organization has invited to the project alone comes back with it. */
 async function forgetMembers(projectId: string, organizationId: string) {
-  const all = site.data.projectMemberships.all({ where: { projectId, organizationId } });
-  for await (const { id } of all) await site.data.projectMemberships.delete(id, { forever: true });
+  const all = site.system.data.projectMemberships.all({ where: { projectId, organizationId } });
+  for await (const { id } of all)
+    await site.system.data.projectMemberships.delete(id, { forever: true });
 }
 
 /**
@@ -128,11 +133,11 @@ export async function takeOver(
   const homes = await listNewHomes(account.id, project);
   if (organizationId === null ? homes.length : !homes.some((home) => home.id === organizationId))
     throw hasChanged();
-  const hadOne = await site.data.organizations.get({ madeFor: account.id });
+  const hadOne = await site.system.data.organizations.get({ madeFor: account.id });
   const [keys, admins] = await Promise.all([listKeys(id), listAdmins(project)]);
   if (organizationId !== null) await forgetMembers(id, organizationId);
   try {
-    await site.batch((data) => {
+    await site.system.batch((data) => {
       const to =
         organizationId ??
         createOrganization(data, account, {
@@ -166,7 +171,7 @@ export async function takeOver(
     if (refused(error, "condition", "not_found", "duplicate")) throw hasChanged();
     throw error;
   }
-  const moved = await site.data.projects.get({ id });
+  const moved = await site.system.data.projects.get({ id });
   if (moved) await clearAfter(from, moved);
   await tellAll(name, { to: account.email, by: offer.by.email, admins, keepsGiver });
 }
@@ -178,7 +183,7 @@ export async function takeOver(
 export async function moveProject({ id, organizationId: from }: Project, to: string) {
   const keys = await listKeys(id);
   try {
-    await site.batch((data) => {
+    await site.system.batch((data) => {
       data.projects.update(
         id,
         { organizationId: to, ...noOffer, ...previewIsOver() },
@@ -191,7 +196,7 @@ export async function moveProject({ id, organizationId: from }: Project, to: str
     if (refused(error, "condition", "not_found")) throw hasChanged();
     throw error;
   }
-  const moved = await site.data.projects.get({ id });
+  const moved = await site.system.data.projects.get({ id });
   if (moved) await clearAfter(from, moved);
 }
 
@@ -211,7 +216,7 @@ async function tellAll(
     readonly keepsGiver: boolean;
   },
 ) {
-  await site.email.send({
+  await site.system.email.send({
     to,
     subject: `${name} is yours, and this is left to do`,
     text: `You are the admin of ${name} on Pakshi Cloud now. A few things are left that only you can do, such as an account in Studio and new keys for payments. This page has the list, and you can come back to it:\n\n${site.url(`/projects/${name}/taken`)}\n\n${by} gave it to you and can answer your questions about it.`,
@@ -219,7 +224,7 @@ async function tellAll(
   for (const admin of new Set([by, ...admins])) {
     if (admin === to) continue;
     const isKept = keepsGiver && admin === by;
-    await site.email.send({
+    await site.system.email.send({
       to: admin,
       subject: `${to} has taken over ${name}`,
       text: `${to} is the admin of ${name} on Pakshi Cloud now.${admin === by ? "" : ` ${by} offered it to them.`} The site goes on as it was.\n\n${

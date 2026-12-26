@@ -1,4 +1,4 @@
-import { contractVersion, versionHeader } from "@repo/cloud-contract";
+import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
 import * as Effect from "effect/Effect";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
@@ -91,7 +91,7 @@ export const plainGit = (settings: readonly Setting[] = []): Environment => {
 export const gitWithLogin = (login: Redacted.Redacted) =>
   plainGit([
     ["http.extraHeader", Redacted.make(`Authorization: Bearer ${Redacted.value(login)}`)],
-    ["http.extraHeader", `${versionHeader}: ${contractVersion}`],
+    ["http.extraHeader", `${commandVersionHeader}: ${commandVersion}`],
     ["http.followRedirects", "false"],
     // Refuses what is malformed in what somebody else has saved.
     ["fetch.fsckObjects", "true"],

@@ -1,5 +1,5 @@
-import { Records } from "@repo/data";
-import { Call, type Refusal, transaction } from "@repo/module/runtime";
+import { records } from "@repo/data/contract";
+import { ask, Call, type Refusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
@@ -9,7 +9,7 @@ import { Books } from "../books/books.ts";
 import type { Payment } from "../books/rows.ts";
 import { runTheirs } from "../books/theirs.ts";
 import { isTheirs, type Sale } from "../rules/purchase.ts";
-import { holderOf } from "../settling/places.ts";
+import { freePlaces, holderOf } from "../settling/places.ts";
 import { close } from "../settling/settle.ts";
 import type { KnownBuyer } from "./buyer.ts";
 
@@ -48,17 +48,13 @@ export const prepareHold = Effect.fnUntraced(function* (
 ) {
   if (!sale.creates.length && !saveGoods) return Effect.void;
   const { payments } = yield* Books;
-  const records = yield* Records;
-  const until = new Date((yield* Clock.currentTimeMillis) + holdFor);
+  const until = (yield* Clock.currentTimeMillis) + holdFor;
   const by = holderOf(payment);
-  const holdWith = (statements: ReturnType<SaveGoods> | ReturnType<typeof records.hold>) =>
-    Effect.andThen(
-      payments.update(payment.id, { heldUntil: until.getTime() }),
-      runTheirs(statements),
-    );
-  if (saveGoods) return holdWith(saveGoods({ payment: payment.id, until: until.getTime() }));
+  const holdWith = <E, R>(work: Effect.Effect<void, E, R>) =>
+    Effect.andThen(payments.update(payment.id, { heldUntil: until }), work);
+  if (saveGoods) return holdWith(runTheirs(saveGoods({ payment: payment.id, until })));
   if (known && (yield* Call).files.length === 0)
-    return holdWith(records.keep(known.creates, { until, by }));
+    return holdWith(ask(records, "keep", { records: known.creates, hold: { until, by } }));
   const collections = (yield* Call).release.definition.collections;
   const made = sale.creates.map((record, index) => ({
     ...record,
@@ -66,7 +62,9 @@ export const prepareHold = Effect.fnUntraced(function* (
     accountId: collections[record.collection]?.owned ? payment.accountId : null,
     paymentId: payment.id,
   }));
-  return holdWith(Effect.succeed(yield* records.hold(made, { until, by })));
+  const areTheirs = (yield* Call).visitor !== null;
+  const ready = yield* ask(records, "prepare", { records: made, areTheirs });
+  return holdWith(ask(records, "hold", { records: ready, until, by }));
 });
 
 /** Closes other payments of this buyer that hold places in the same collections. */
@@ -86,9 +84,9 @@ export const releaseOthers = Effect.fnUntraced(function* (payment: Payment, buye
   return others.length > 0;
 });
 
-const releaseOne = Effect.fnUntraced(function* ({ id, creates }: Payment) {
+const releaseOne = Effect.fnUntraced(function* (payment: Payment) {
   const { payments } = yield* Books;
-  if ((yield* payments.one(id))?.state !== "open") return;
-  yield* payments.close(id, "started_another");
-  yield* runTheirs((yield* Records).release(creates));
+  if ((yield* payments.one(payment.id))?.state !== "open") return;
+  yield* payments.close(payment.id, "started_another");
+  yield* freePlaces(payment);
 });

@@ -1,3 +1,4 @@
+import { accessModule } from "@repo/access/runtime";
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import {
   type CollectionDefinition,
@@ -5,10 +6,21 @@ import {
   type Fields,
   permissionsIn,
   type SiteDefinition,
+  siteFormat,
 } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
-import { Call, Database, Refusal, type SiteStorage, type Visitor } from "@repo/module/runtime";
+import type { InputOf } from "@repo/module/contract";
+import {
+  ask,
+  Call,
+  Database,
+  Refusal,
+  type Module,
+  type Modules,
+  type SiteStorage,
+  type Visitor,
+} from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -17,7 +29,13 @@ import * as Predicate from "effect/Predicate";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
-import type { Change, DataCalls, DataInput, Row } from "../src/contract/index.ts";
+import {
+  type Change,
+  type DataCalls,
+  type DataInput,
+  records,
+  type Row,
+} from "../src/contract/index.ts";
 import { dataLayer, dataModule } from "../src/runtime.ts";
 
 export const collection = (
@@ -31,7 +49,7 @@ export const siteOf = (
   collections: SiteDefinition["collections"],
   options: Partial<SiteDefinition> = {},
 ): SiteDefinition => ({
-  format: 4,
+  format: siteFormat,
   name: "A site",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
@@ -160,23 +178,29 @@ const noEmails = pretendEmail(() => {
 });
 
 export interface Asker {
+  readonly actor?: "visitor";
+  readonly staff?: null;
   readonly visitor?: Visitor | null;
   readonly files?: readonly File[];
   readonly release?: number;
 }
-export const signedInAs = (session: string): Asker => ({
+export const signedInAs = (session: string | null): Asker => ({
+  actor: "visitor",
+  staff: null,
   visitor: { session, guest: null, preview: null, address: null },
 });
 
 export async function openSite(
   first: SiteDefinition,
   storage?: (real: SiteStorage) => SiteStorage,
+  /** Hears what the module tells others. */
+  others: readonly Module<Database | Modules>[] = [],
 ) {
   const files = filesInMemory();
   const site = await openModules({
     ...(storage && { storage }),
     definition: first,
-    modules: [dataModule],
+    modules: [dataModule, accessModule, ...others],
     layer: dataLayer.pipe(
       Layer.provideMerge(Layer.mergeAll(files.layer, accountsInMemory, noEmails)),
     ),
@@ -194,7 +218,7 @@ export async function openSite(
   });
   const { queue, during, prepare: prepareRelease, activate, release, runJob, settle, rows } = site;
   const call = site.asking<RpcGroup.Rpcs<typeof DataCalls>>();
-  const reading = { mine: false, language: null, include: [], withPrivate: false };
+  const reading = { language: null, include: [], withPrivate: false };
   type Listing = Partial<DataInput<"data.list">>;
 
   const write = async (changes: DataInput<"data.write">["changes"], asker?: Asker) =>
@@ -215,11 +239,11 @@ export async function openSite(
     release,
     write,
     create: (collection: string, values: Row, asker?: Asker) =>
-      one(creating(collection, values, asker?.visitor != null), asker),
+      one(creating(collection, values), asker),
     update: (collection: string, id: string, values: Row, condition: Row | null = null) =>
-      one({ change: "update", collection, mine: false, id, values, if: condition }),
+      one({ change: "update", collection, id, values, if: condition }),
     delete: (collection: string, id: string, forever = false) =>
-      write([{ change: "delete", collection, mine: false, id, if: null, forever }]),
+      write([{ change: "delete", collection, id, if: null, forever }]),
     get: async (collection: string, by: Row | string, options: Listing = {}, asker?: Asker) =>
       readRow(
         await call(
@@ -228,7 +252,6 @@ export async function openSite(
             ...reading,
             collection,
             by: Predicate.isString(by) ? { id: by } : { key: by },
-            mine: options.mine ?? false,
             language: options.language ?? null,
             include: options.include ?? [],
             withPrivate: options.withPrivate ?? false,
@@ -248,13 +271,20 @@ export async function openSite(
             orderBy: [],
             limit: 100,
             cursor: null,
-            page: null,
-            total: false,
-            isAll: false,
             ...options,
           },
           asker,
         ),
+      ),
+    count: (collection: string, options: Listing = {}, asker?: Asker) =>
+      call("data.count", { collection, language: null, where: options.where ?? {} }, asker),
+    /** As a payment does it: files go up first, and then it holds the places. */
+    hold: (made: InputOf<typeof records, "prepare">["records"], until: number, by: string) =>
+      during(
+        Effect.gen(function* () {
+          const ready = yield* ask(records, "prepare", { records: made, areTheirs: true });
+          yield* ask(records, "hold", { records: ready, until, by });
+        }),
       ),
     left: (collection: string, place: Row, asker?: Asker) =>
       call("data.left", { collection, place }, asker),
@@ -282,6 +312,5 @@ const readPage = Schema.decodeUnknownSync(
 export const creating = (
   collection: string,
   values: Row,
-  mine = false,
   id: string = crypto.randomUUID(),
-): Change => ({ change: "create", collection, mine, id, values });
+): Change => ({ change: "create", collection, id, values });

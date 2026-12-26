@@ -13,6 +13,11 @@ import { parseAddresses, storedIn, type SavedRow } from "./rows.ts";
 
 export interface Shown {
   readonly withPrivate: boolean;
+  /**
+   * Whether the reader may open an entry, by its ID. Then only those have their private fields, and
+   * each says so in `opened`.
+   */
+  readonly opens?: ((id: string) => boolean) | undefined;
   readonly whole: boolean;
   /** The currency in which to give a price, as `currencyOf` reads it. */
   readonly currency?: string | undefined;
@@ -55,15 +60,18 @@ export const present = Effect.fnUntraced(function* (
     const fields = isPrivate ? all : fieldsIn(all, language);
     const heard = [language, languages[0]];
     const locale = localeFor(language || languages[0], languages);
+    const withPrivate = shown.opens?.(textOf(row.id)) ?? shown.withPrivate;
     const values = decode(
       fields,
       stored,
-      { ...shown, languages: heard, fileOf, currency, locale },
+      { withPrivate, whole: shown.whole, languages: heard, fileOf, currency, locale },
       isPrivate,
     );
+    const opened = shown.opens && { opened: withPrivate };
     if (!isContent(definition))
       return {
         id: row.id ?? "",
+        ...opened,
         version: row.version ?? "",
         createdAt: wireDate(new Date(Number(row.created_at))),
         updatedAt: wireDate(new Date(Number(row.updated_at))),
@@ -78,6 +86,7 @@ export const present = Effect.fnUntraced(function* (
       .filter((found) => found !== undefined);
     const entry = {
       id: row.id ?? "",
+      ...opened,
       publishedAt: wireDate(new Date(Number(row.published_at))),
       languages: published.map(([one]) => one),
       ...values,

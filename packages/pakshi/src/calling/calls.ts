@@ -1,26 +1,27 @@
 import type { access } from "@repo/access/contract";
 import type { accounts, LimitCalls } from "@repo/accounts/contract";
-import type { DataCalls } from "@repo/data/contract";
+import type { Change, DataCalls } from "@repo/data/contract";
 import { type CallAnswer, type CallMessage, rememberGuestHeader } from "@repo/definition/wire";
 import type { email } from "@repo/email/contract";
 import type { SiteCalls } from "@repo/kernel/contract";
-import type { CallsOf, Input, OperationsOf, Output, Tag } from "@repo/module/contract";
+import type { CallsOf, Input, Output, SiteOperationsOf, Tag } from "@repo/module/contract";
 import type { payments } from "@repo/payments/contract";
 import type { SearchCalls } from "@repo/search/contract";
 import type { ShopCalls } from "@repo/shop/contract";
 
 import { decode, type Decoded } from "../data/decode.ts";
 import { RefusalError } from "../refusal.ts";
+import { ownName } from "../scope.ts";
 import { currentContext, type Context } from "./context.ts";
 import { closedRedirect, previewRedirect, signInRedirect } from "./redirect.ts";
 
 type SiteCall =
-  | OperationsOf<typeof access>
-  | OperationsOf<typeof accounts>
+  | SiteOperationsOf<typeof access>
+  | SiteOperationsOf<typeof accounts>
   | CallsOf<typeof DataCalls>
-  | OperationsOf<typeof email>
+  | SiteOperationsOf<typeof email>
   | CallsOf<typeof LimitCalls>
-  | OperationsOf<typeof payments>
+  | SiteOperationsOf<typeof payments>
   | CallsOf<typeof SearchCalls>
   | CallsOf<typeof ShopCalls>
   | CallsOf<typeof SiteCalls>;
@@ -49,6 +50,10 @@ class RuntimeFailed extends Error {
 export function callerOf({ extension, actor, signInPath }: Caller): Ask {
   return async (call, input, files = []) => {
     const context = currentContext();
+    if (actor === "visitor" && !context.visitor)
+      throw new Error(
+        `This runs without a visitor, so site has nobody to act for. Use ${onSystem(call, input, extension)}.`,
+      );
     const answer = await send(
       context,
       {
@@ -72,6 +77,20 @@ export function callerOf({ extension, actor, signInPath }: Caller): Ask {
     // SAFETY: Pakshi's own Runtime answers, in the form that the contract gives for this call.
     return decode(answer.ok) as Answer<typeof call>;
   };
+}
+
+/** Such as `site.system.data.bookings`, for whoever reaches a call from a handler. */
+function onSystem(call: string, input: Parameters<Ask>[1], extension: string | null) {
+  const system = extension === null ? "site.system" : "own.system";
+  const [module = ""] = call.split(".");
+  // Only `data.write` has a list of them.
+  const changes = "changes" in input && Array.isArray(input.changes) ? input.changes : [];
+  if (changes.length > 1) return `${system}.batch`;
+  const [change]: readonly Change[] = changes;
+  const collection = "collection" in input ? input.collection : change?.collection;
+  return module === "data" && collection !== undefined
+    ? `${system}.data.${ownName({ extension }, collection)}`
+    : `${system}, as in ${system}.${module}`;
 }
 
 async function send(context: Context, message: CallMessage, files: readonly File[]) {

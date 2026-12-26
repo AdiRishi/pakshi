@@ -64,6 +64,9 @@ export const dataMigrations: Migrations = [
     /* What staff ask in a form, below the fields that the site has there. */
     `CREATE TABLE pakshi_questions (
       form TEXT PRIMARY KEY, questions TEXT NOT NULL, revision TEXT NOT NULL) STRICT`,
+    /* Who hears about a form and what it says to visitors, where staff have decided that. */
+    `CREATE TABLE pakshi_form_settings (
+      form TEXT PRIMARY KEY, settings TEXT NOT NULL, revision TEXT NOT NULL) STRICT`,
     /* A draft that one browser sees as if it were published. The link opens it once. Both secrets
        are kept as hashes. "rows" are what the collection's table would have for the entry. */
     `CREATE TABLE pakshi_previews (

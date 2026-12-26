@@ -55,7 +55,7 @@ it("names nothing after a text that the site hides from staff", async () => {
   ]);
   expect(versions.map(({ title }) => title)).toEqual(["Leeds"]);
   // The code of a button may change it, and the log says only that the record was changed.
-  const change = { change: "update", collection: "enquiries", mine: false, if: null };
+  const change = { change: "update", collection: "enquiries", if: null };
   const id = sent.items[0]?.id ?? "";
   const pressedBy = {
     permissions: [],
@@ -98,7 +98,7 @@ it("names nothing after a collection that the site hides from staff", async () =
           id: "v",
           values: { client: "a", day: "2027-03-01" },
         },
-      ].map((change) => ({ ...change, mine: false })),
+      ],
     },
     null,
   );

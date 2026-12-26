@@ -34,6 +34,8 @@ interface Caller {
   readonly actor: Call["Service"]["actor"];
   /** With their session as the cookie has it. */
   readonly visitor?: Visitor | null;
+  /** The same. Without it, it is the visitor's. */
+  readonly browser?: Visitor | null;
   readonly staff?: Staff | null;
   readonly pressedBy?: PressedBy | null;
   readonly extension?: string | null;
@@ -76,6 +78,7 @@ const readSession = Effect.fnUntraced(function* (visitor: Visitor, onlyReads: bo
 export const calling = <A, E, R>(
   {
     visitor = null,
+    browser = visitor,
     staff = null,
     actor,
     pressedBy = null,
@@ -91,10 +94,12 @@ export const calling = <A, E, R>(
     const release = yield* readRelease(asked ?? "live");
     yield* note({ release: release.number });
     const later: Effect.Effect<void>[] = [];
+    const here = browser && (yield* readSession(browser, onlyReads));
     const call = {
       release,
       actor,
-      visitor: visitor && (yield* readSession(visitor, onlyReads)),
+      visitor: visitor && here,
+      browser: here,
       staff,
       pressedBy,
       extension,

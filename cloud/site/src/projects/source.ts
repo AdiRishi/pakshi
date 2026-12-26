@@ -17,12 +17,13 @@ export async function openSource(project: Project) {
 
 /** What a release was built from, or for `null` the live one. */
 export async function findSource({ id, name }: Project, release: number | null) {
-  const project = await site.data.projects.get({ id }, { include: { liveBuild: true } });
+  const project = await site.system.data.projects.get({ id }, { include: { liveBuild: true } });
   const live = project?.liveBuild;
   const build =
     release === null
       ? live
-      : (await site.data.builds.list({ where: { projectId: id, release }, limit: 1 })).items[0];
+      : (await site.system.data.builds.list({ where: { projectId: id, release }, limit: 1 }))
+          .items[0];
   if (!build?.release)
     throw new Refused({
       reason:

@@ -24,7 +24,7 @@ export async function listOpenCourses() {
 
 const listProgress = async (courseId: string) => {
   if (!(await site.accounts.current())) return [];
-  return await site.data.progress.mine.all({
+  return await site.data.progress.all({
     where: { courseId },
     orderBy: { updatedAt: "desc" },
   });
@@ -79,7 +79,8 @@ const mayOpen = async (courseId: string, lesson: { free: boolean }) =>
   lesson.free || site.access.has("courses", courseId);
 
 export async function readLesson(slug: string, lessonId: string) {
-  const course = await site.data.courses.get(
+  // A free lesson has its film for everybody, and Pakshi opens a course only as a whole.
+  const course = await site.system.data.courses.get(
     { slug },
     { withPrivate: true, currency: await currencyOfVisitor() },
   );
@@ -126,7 +127,7 @@ export async function keepProgress(practice: {
   const course = await site.data.courses.get({ id: courseId });
   const lesson = course && lessonsOf(course).find(({ id }) => id === lessonId);
   if (!lesson || !(await mayOpen(courseId, lesson))) throw notFound();
-  await site.data.progress.mine.upsert({ courseId, lessonId }, changes);
+  await site.data.progress.upsert({ courseId, lessonId }, changes);
 }
 
 export async function buyCourse(slug: string) {

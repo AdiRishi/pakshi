@@ -23,7 +23,12 @@ const start = "pakshi_key_";
 export async function addKey(project: Project, name: string, madeBy: string) {
   const key = `${start}${randomBytes(32).toString("base64url")}`;
   try {
-    await site.data.deployKeys.create({ projectId: project.id, name, hash: hashOf(key), madeBy });
+    await site.system.data.deployKeys.create({
+      projectId: project.id,
+      name,
+      hash: hashOf(key),
+      madeBy,
+    });
   } catch (error) {
     if (!refused(error, "full")) throw error;
     throw new Refused({ reason: "A project has at most 10 deploy keys. End one first." });
@@ -32,16 +37,16 @@ export async function addKey(project: Project, name: string, madeBy: string) {
 }
 
 export async function listKeys(projectId: string) {
-  return await site.data.deployKeys.all({
+  return await site.system.data.deployKeys.all({
     where: { projectId },
     orderBy: { createdAt: "asc" },
   });
 }
 
 export async function endKey(projectId: string, id: string) {
-  const key = await site.data.deployKeys.get({ id });
+  const key = await site.system.data.deployKeys.get({ id });
   if (key?.projectId !== projectId) return;
-  await site.data.deployKeys.delete(id, { forever: true });
+  await site.system.data.deployKeys.delete(id, { forever: true });
   await dropPreview(projectId);
 }
 
@@ -49,7 +54,7 @@ export async function endKey(projectId: string, id: string) {
 export async function endKeysLeftIn(project: Project) {
   for (const { id, madeBy } of await listKeys(project.id))
     if ((await findRole(madeBy, project)) !== "admin")
-      await site.data.deployKeys.delete(id, { forever: true });
+      await site.system.data.deployKeys.delete(id, { forever: true });
 }
 
 /**
@@ -57,17 +62,17 @@ export async function endKeysLeftIn(project: Project) {
  * keys back.
  */
 export async function endKeysOf(accountId: string) {
-  const keys = site.data.deployKeys.all({
+  const keys = site.system.data.deployKeys.all({
     where: { madeBy: accountId },
     include: { project: true },
   });
   for await (const { id, project } of keys)
     if (!project || (await findRole(accountId, project)) !== "admin")
-      await site.data.deployKeys.delete(id, { forever: true });
+      await site.system.data.deployKeys.delete(id, { forever: true });
 }
 
 async function openKey(token: string): Promise<DeployKey> {
-  const key = await site.data.deployKeys.get({ hash: hashOf(token) });
+  const key = await site.system.data.deployKeys.get({ hash: hashOf(token) });
   if (!key) throw new DeployKeyRefused({ reason: "ended" });
   const { id: keyId, name, projectId, madeBy, usedAt } = key;
   return { keyId, name, projectId, madeBy, usedAt };
@@ -75,7 +80,7 @@ async function openKey(token: string): Promise<DeployKey> {
 
 /** Once it is known that the key could do what somebody asked. */
 export async function noteUse({ keyId, usedAt }: DeployKey) {
-  if (isNewUse(usedAt)) await site.data.deployKeys.update(keyId, { usedAt: site.now() });
+  if (isNewUse(usedAt)) await site.system.data.deployKeys.update(keyId, { usedAt: site.now() });
 }
 
 /** Whose login or deploy key came with a call. */

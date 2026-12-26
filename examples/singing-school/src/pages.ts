@@ -77,8 +77,8 @@ const listNames = async () => {
   const account = await site.accounts.current();
   if (!account) return [];
   const [{ items: bookings }, { items: lessons }] = await Promise.all([
-    site.data.bookings.mine.list({ orderBy: { createdAt: "desc" }, limit: 25 }),
-    site.data.lessons.mine.list({ orderBy: { createdAt: "desc" }, limit: 25 }),
+    site.data.bookings.list({ orderBy: { createdAt: "desc" }, limit: 25 }),
+    site.data.lessons.list({ orderBy: { createdAt: "desc" }, limit: 25 }),
   ]);
   const names = [...bookings, ...lessons].map(({ who }) => who);
   return [...new Set(account.name ? [account.name, ...names] : names)];
@@ -167,10 +167,10 @@ export const openRoom = createServerFn()
     const { name } = await site.accounts.require();
     const ahead = { where: { starts: { gt: site.now() } } } as const;
     const [bookings, lessons, courses, progress, membership] = await Promise.all([
-      site.data.bookings.mine.all({ ...ahead, include: { class: true } }),
-      site.data.lessons.mine.all(ahead),
+      site.data.bookings.all({ ...ahead, include: { class: true } }),
+      site.data.lessons.all(ahead),
       listOpenCourses(),
-      site.data.progress.mine.all({ orderBy: { updatedAt: "desc" } }),
+      site.data.progress.all({ orderBy: { updatedAt: "desc" } }),
       showMembership(),
     ]);
     return {

@@ -1,1 +1,2 @@
 .repos/** linguist-vendored
+tooling/e2e/earlier/built/*.js -diff linguist-generated

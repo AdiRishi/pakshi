@@ -150,7 +150,7 @@ it("ends an offer that is taken back, replaced, a week old or from somebody who 
 
   await offer(gus, "ivan@example.com");
   const offerEndsAt = new Date(Date.now() - 60_000);
-  await visitor.run(() => site.data.projects.update(gus.projectId, { offerEndsAt }));
+  await visitor.run(() => site.system.data.projects.update(gus.projectId, { offerEndsAt }));
   expect(await canTake(ivan, gus)).toBe(false);
 
   await visitor.run(() =>

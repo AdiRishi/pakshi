@@ -29,7 +29,7 @@ export const openCourse = createServerFn()
   });
 
 async function finishedIn(courseId: string) {
-  const { items } = await site.data.finishedLessons.mine.list({ where: { courseId }, limit: 100 });
+  const { items } = await site.data.finishedLessons.list({ where: { courseId }, limit: 100 });
   return items.map(({ lesson }) => lesson);
 }
 
@@ -44,13 +44,13 @@ export const finishLesson = createServerFn({ method: "POST" })
   .validator(z.object({ slug: z.string(), lessonId: z.string() }))
   .handler(async ({ data }) => {
     const { course, lesson } = await findLesson(data);
-    await site.data.finishedLessons.mine.upsert({ lesson: lesson.id }, { courseId: course.id });
+    await site.data.finishedLessons.upsert({ lesson: lesson.id }, { courseId: course.id });
     throw redirect({ to: "/courses/$slug", params: { slug: course.slug } });
   });
 
 /** The first lesson is free. The others need access to the course. */
 async function findLesson({ slug, lessonId }: { slug: string; lessonId: string }) {
-  const course = await site.data.courses.get({ slug }, { withPrivate: true });
+  const course = await site.system.data.courses.get({ slug }, { withPrivate: true });
   const lessons = course?.modules.flatMap((module) => module.lessons) ?? [];
   const lesson = lessons.find(({ id }) => id === lessonId);
   if (!course || !lesson) throw notFound();

@@ -26,8 +26,8 @@ site.report("full", {
   needs: "lessons.read",
   columns: { lesson: field.reference({ to: "lessons" }), riders: field.number() },
   rows: async () => {
-    const lessons = await site.data.lessons.all({ language: "fr" });
-    const count = (lessonId: string) => site.data.riders.count({ where: { lessonId } });
+    const lessons = await site.system.data.lessons.all({ language: "fr" });
+    const count = (lessonId: string) => site.system.data.riders.count({ where: { lessonId } });
     return Promise.all(lessons.map(async ({ id }) => ({ lesson: id, riders: await count(id) })));
   },
 });
@@ -45,7 +45,7 @@ it("lets a test do what staff do: publish, press a button and read a report", as
     expect(await site.data.lessons.get({ id: lesson.id }, { language: "fr" })).toMatchObject({
       title: "Premier galop",
     });
-    return site.data.riders.create({ name: "Asha", lessonId: lesson.id });
+    return site.system.data.riders.create({ name: "Asha", lessonId: lesson.id });
   });
   expect(await local.press("riders", "greet", rider.id, { on: "2027-03-01" })).toBe(
     "Developer greets Asha on 2027-03-01.",

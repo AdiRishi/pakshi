@@ -100,6 +100,8 @@ export const fr = translation<typeof en>()({
   "alert.lost_sale":
     "{buyer} a payé {amount} avec {provider}. La facture {number} le montre, mais les données sont revenues à un moment avant cette vente, et Pakshi ne la connaît plus.",
   "alert.backAlready": "{amount} ont déjà été remboursés.",
+  "alert.disputed":
+    "L'acheteur a demandé à sa banque de le lui rendre. Ne remboursez rien avant la décision de la banque.",
   "alert.settleUnknown":
     "Cherchez {reference} chez {provider}. Remboursez-y ensuite l'argent, ou donnez ce qui a été payé.",
   "alert.settleRest":
@@ -228,6 +230,9 @@ export const fr = translation<typeof en>()({
   "way.cash": "Espèces",
   "way.transfer": "Virement",
   "way.other": "Autre moyen",
+  "record.no_name": "Écrivez le nom de l'acheteur.",
+  "record.no_place":
+    "Choisissez où se trouve l'acheteur, ou indiquez qu'il garde son adresse pour lui.",
   "record.later": "Choisissez aujourd'hui ou un jour passé.",
   "record.paid": "C'est déjà payé, ou l'argent est en route.",
   "record.over": "Plus personne ne peut payer ceci.",
@@ -245,6 +250,9 @@ export const fr = translation<typeof en>()({
   "email.billWhen": "Quand vous demandez de l'argent à quelqu'un dans le Studio.",
   "note.asked_again": "{staff} a redemandé ce paiement. Il avait été noté comme payé par erreur.",
   "note.asked": "{staff} a demandé un paiement pour « {title} ».",
+  "mistake.chosen_owed":
+    "Quelqu'un a déjà retiré cet argent, et l'acheteur doit encore payer. Regardez la nouvelle demande de paiement.",
+  "mistake.chosen_cancel": "Quelqu'un a déjà retiré cet argent et annulé l'achat.",
   "mistake.counted":
     "Le temps payé par ceci a été compté pour un autre abonnement. Terminez d'abord celui-là.",
   "mistake.processing":

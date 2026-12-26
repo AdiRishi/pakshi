@@ -4,7 +4,7 @@ import { site } from "../site";
 
 export async function findDesk() {
   const { name, email, warehouse, partnerId } = await site.accounts.require();
-  const partner = partnerId ? await site.data.partners.get({ id: partnerId }) : null;
+  const partner = partnerId ? await site.system.data.partners.get({ id: partnerId }) : null;
   return { who: name ?? email, warehouse, partner: partner?.active ? partner : null };
 }
 

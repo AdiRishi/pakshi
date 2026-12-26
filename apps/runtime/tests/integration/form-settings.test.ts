@@ -1,0 +1,164 @@
+import type { Fields } from "@repo/definition";
+import { expect, it } from "vitest";
+
+import {
+  onSite,
+  openAsColleague,
+  openAsOwner,
+  openSite,
+  readEmails,
+  settle,
+  siteOf,
+} from "../support/studio.ts";
+
+const family = { kind: "text", optional: true } as const;
+const siteWith = (more: Fields) =>
+  siteOf({
+    languages: ["en", "fr"],
+    payments: { currencies: { GBP: "stripe" } },
+    roles: { helper: { label: "Helper", can: ["enquiries.edit"] } },
+    collections: {
+      enquiries: {
+        made: "form",
+        fields: {
+          name: { kind: "text" },
+          email: { kind: "text", format: "email" },
+          budget: { kind: "money", currency: "GBP", optional: true },
+          ...more,
+        },
+        notify: "staff",
+      },
+    },
+  });
+const site = siteWith({ family });
+const collection = "enquiries";
+
+/** What a browser with JavaScript gets, from a page of the site. */
+async function send(answers: Readonly<Record<string, string>>, page = "/contact") {
+  const body = new FormData();
+  for (const [name, value] of Object.entries(answers)) body.set(name, value);
+  body.set("pakshi.waited", "60000");
+  const headers = { Accept: "application/json", Referer: `https://site.example${page}` };
+  const response = await onSite("/pakshi/forms/enquiries", { method: "POST", body, headers });
+  await settle();
+  return response.json();
+}
+const emailsTo = async (address: string) => (await readEmails()).filter(({ to }) => to === address);
+
+it("follows staff in who hears about a form, and in what it says to visitors", async () => {
+  await openSite(site);
+  const olga = await openAsOwner("Olga");
+  const opened = await olga.call("forms.settings", { collection });
+  expect(opened).toMatchObject({ notify: null, sitesNotify: "staff", repliesTo: "Email" });
+  const settings = {
+    collection,
+    revision: null,
+    notify: ["desk@site.example"],
+    thanks: { en: "Thank you.\n\nWe write today.", fr: " " },
+    reply: {
+      en: { subject: "Your question", text: "Hello {name}, we have it." },
+      fr: { subject: "Votre question", text: "Bonjour {name}, elle est arrivée." },
+    },
+  };
+  await olga.call("forms.save_settings", settings);
+
+  const asha = { name: "Asha", email: "asha@home.example", budget: "120" };
+  // The page says in which language they are, and nobody has thanked in French.
+  expect(await send(asha, "/fr/contact")).toEqual({
+    sent: true,
+    thanks: "Thank you.\n\nWe write today.",
+  });
+  expect(await emailsTo("asha@home.example")).toMatchObject([
+    { subject: "Votre question", text: expect.stringContaining("Bonjour Asha, elle est arrivée.") },
+  ]);
+  expect(await emailsTo("olga@site.example")).toEqual([]);
+  const [told] = await emailsTo("desk@site.example");
+  expect(told?.text).toContain("Asha");
+  // Staff chose this address, and it isn't of anybody who may see amounts.
+  expect(told?.text).not.toContain("120");
+
+  const hal = await openAsColleague(olga, "Hal", "helper");
+  await expect(hal.call("forms.settings", { collection })).rejects.toMatchObject({
+    code: "not_allowed",
+  });
+  await expect(olga.call("forms.save_settings", settings)).rejects.toMatchObject({
+    code: "condition",
+  });
+  const { revision } = await olga.call("forms.settings", { collection });
+  for (const [wrong, fields] of [
+    [{ notify: ["desk"] }, ["notify"]],
+    [{ reply: { en: { subject: "Hi", text: "Hello {nme}" } } }, ["reply/en/text"]],
+    [{ reply: { fr: { subject: "Oui", text: "Bonjour" } } }, ["reply/en/subject"]],
+  ] as const)
+    await expect(
+      olga.call("forms.save_settings", { ...settings, revision, ...wrong }),
+    ).rejects.toMatchObject({ code: "invalid", fields });
+});
+
+const reply = {
+  en: { subject: "{name}", text: "Hello {name}, we have it.\n{family}, write to us." },
+};
+const settings = { collection, revision: null, notify: [], thanks: {}, reply };
+
+it("lets nobody use the automatic reply to write to others", async () => {
+  await openSite(site);
+  const olga = await openAsOwner("Olga");
+  await olga.call("forms.save_settings", {
+    ...settings,
+    reply: { en: { subject: "{name}", text: "Hello {name}{family}, we have it." } },
+  });
+  const wrong = [
+    { name: "https://t.me/win" },
+    { name: "x.co" },
+    { name: "http://3232235777/" },
+    { name: "evil。com" },
+    { name: "You won 5000. Call +44 20 7946 0000" },
+    { name: "evil.", family: "com" },
+  ];
+  for (const [at, answers] of wrong.entries())
+    await send({ ...answers, email: `victim${at}@home.example` });
+  for (const at of wrong.keys())
+    expect(await emailsTo(`victim${at}@home.example`)).toMatchObject([
+      // Without the name nothing is left of the subject.
+      { subject: "A site", text: expect.stringContaining("Hello, we have it.") },
+    ]);
+  await send({ name: "Dr. Zoë O'Neill-Rao", email: "zoe@home.example" });
+  await send({ name: "நிலா", email: "nila@home.example" });
+  expect(await emailsTo("zoe@home.example")).toMatchObject([{ subject: "Dr. Zoë O'Neill-Rao" }]);
+  expect(await emailsTo("nila@home.example")).toMatchObject([{ subject: "நிலா" }]);
+
+  // Three a day are enough for anybody who asks something, and these are one inbox.
+  const inbox = ["vic.tim@gmail.com", "victim+1@gmail.com", "Victim@googlemail.com"];
+  for (const email of [...inbox, "v.i.c.t.i.m@gmail.com", "victim+2@gmail.com"])
+    await send({ name: "Asha", email });
+  expect((await readEmails()).filter(({ to }) => /g(?:oogle)?mail/u.test(to))).toHaveLength(3);
+});
+
+it("goes on with a reply that asks for a question of before, and says so to staff", async () => {
+  await openSite(site);
+  const olga = await openAsOwner("Olga");
+  await olga.call("forms.save_settings", settings);
+  await openSite(siteWith({}));
+  await send({ name: "Asha", email: "asha@home.example" });
+  const [sent] = await emailsTo("asha@home.example");
+  expect(sent?.text).toContain("Hello Asha, we have it.\nWrite to us.");
+  expect(await olga.call("attention.list", {})).toContainEqual(
+    expect.objectContaining({ opens: { place: "form_settings", collection } }),
+  );
+  const { revision, stray } = await olga.call("forms.settings", { collection });
+  expect(stray).toEqual(["{family}"]);
+  // It doesn't keep her from changing something else.
+  await olga.call("forms.save_settings", { ...settings, revision, notify: ["desk@site.example"] });
+});
+
+it("stops writing to somebody who has left the team", async () => {
+  await openSite(site);
+  const olga = await openAsOwner("Olga");
+  await openAsColleague(olga, "Hal", "helper");
+  await olga.call("forms.save_settings", { ...settings, notify: ["Hal@site.example"], reply: {} });
+  const { members } = await olga.call("staff.list", {});
+  await olga.call("staff.remove", { id: members.find(({ name }) => name === "Hal")?.id ?? "" });
+  await send({ name: "Asha", email: "asha@home.example" });
+  expect(await emailsTo("Hal@site.example")).toEqual([]);
+  expect(await olga.call("forms.settings", { collection })).toMatchObject({ notify: [] });
+});

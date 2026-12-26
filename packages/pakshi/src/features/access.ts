@@ -2,7 +2,6 @@ import { wireDate } from "@repo/definition/wire";
 import type { Collection } from "@repo/module/site";
 
 import type { Answer } from "../calling/calls.ts";
-import { requireVisitor } from "../calling/context.ts";
 import type { SiteDefinition } from "../definition/site-definition.ts";
 import { collectionOf, withFullNames, type Scope } from "../scope.ts";
 import type { Person, PersonOf } from "./accounts.ts";
@@ -53,7 +52,6 @@ export interface WrittenOpens {
 
 export const accessClient = (scope: Scope) => ({
   async has(collection: string, id: string) {
-    requireVisitor("A job has no visitor. Use site.system.access.has with { accountId }.");
     return scope.ask("access.has", {
       collection: collectionOf(scope, collection).fullName,
       id,
@@ -62,7 +60,7 @@ export const accessClient = (scope: Scope) => ({
 });
 
 export function accessSystem(scope: Scope) {
-  const { askAsBusiness: ask } = scope;
+  const { ask } = scope;
   return {
     has: async (collection: string, id: string, { accountId }: { readonly accountId: string }) =>
       ask("access.has", {

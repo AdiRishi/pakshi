@@ -11,8 +11,8 @@ import { olderThanCloudflare, writeDown } from "./write-down";
 /** What Cloudflare and the records don't agree about. It changes nothing. */
 async function compare() {
   const projects = [];
-  const records = new Map<string, RecordOf<typeof site.data.projects>>();
-  for await (const project of site.data.projects.all({
+  const records = new Map<string, RecordOf<typeof site.system.data.projects>>();
+  for await (const project of site.system.data.projects.all({
     include: { wantedBuild: true, mainDomain: true },
   })) {
     projects.push({ id: project.id, name: project.name, wanted: wantedOf(project) });
@@ -114,7 +114,7 @@ export async function markDifferences() {
     const isOther = others.has(id);
     if (trouble === undefined && !isOther) continue;
     try {
-      await site.data.projects.update(
+      await site.system.data.projects.update(
         id,
         { ...(trouble !== undefined && { trouble }), ...(isOther && previewIsOver()) },
         // Something can have happened to it since the look at its record.

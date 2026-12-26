@@ -18,7 +18,7 @@ import { noOffer } from "./transfer";
  */
 export async function start(
   projectId: string,
-  changes: ChangesOf<typeof site.data.projects> = {},
+  changes: ChangesOf<typeof site.system.data.projects> = {},
   {
     alsoSave,
     ...condition
@@ -28,11 +28,11 @@ export async function start(
       | { readonly rewindId: null }
       | typeof atRest;
     /** Saved in one step with the project. */
-    readonly alsoSave?: (data: BatchOf<typeof site>) => void;
+    readonly alsoSave?: (data: BatchOf<typeof site.system>) => void;
   } = {},
 ) {
   const run = crypto.randomUUID();
-  await site.batch((data) => {
+  await site.system.batch((data) => {
     alsoSave?.(data);
     data.projects.update(
       projectId,
@@ -92,7 +92,7 @@ export const bringBack = (projectId: string) => want(projectId, { suspended: fal
  */
 export async function followRecord({ id, name }: Pick<Project, "id" | "name">) {
   const { known } = foundIn(await openPlatform().findLive({ id, name }));
-  const project = await site.data.projects.get({ id });
+  const project = await site.system.data.projects.get({ id });
   const isOver = project?.dataGoesAt && project.dataGoesAt <= site.now();
   await start(id, {
     newestRelease: known,
@@ -106,7 +106,7 @@ const week = 7 * 24 * 60 * 60 * 1000;
 
 /** Takes the project offline now, and says when its data goes. */
 export async function deleteProject({ id }: Project, accountId: string) {
-  const project = await site.data.projects.get({ id });
+  const project = await site.system.data.projects.get({ id });
   if (project?.dataGoesAt) return project.dataGoesAt;
   await limitTo(10, "deletion", id);
   const dataGoesAt = new Date(site.now().getTime() + week);
@@ -131,7 +131,7 @@ export async function cancelDeletion({ id, name }: Project) {
   } catch (error) {
     if (refused(error, "condition")) {
       // Somebody else has just brought it back.
-      if ((await site.data.projects.get({ id }))?.dataGoesAt === null) return;
+      if ((await site.system.data.projects.get({ id }))?.dataGoesAt === null) return;
       throw new Refused({ reason: `The data of ${name} is gone, so it can't come back.` });
     }
     if (refused(error, "full")) throw isFull();
@@ -142,7 +142,7 @@ export async function cancelDeletion({ id, name }: Project) {
 /** For the projects whose week is over. */
 export async function deleteForGood() {
   const over = { dataGoesAt: { lte: site.now() }, run: null };
-  for await (const { id } of site.data.projects.all({ where: over })) await start(id);
+  for await (const { id } of site.system.data.projects.all({ where: over })) await start(id);
 }
 
 /** Cloudflare counts five minutes, and an hour's deployments in those would stop everybody else. */
@@ -187,7 +187,7 @@ export async function takeBuild(
   { accountId, deployKey }: Deployer,
 ) {
   const build = await findBuild(project, hash);
-  await site.data.builds.update(build.id, {
+  await site.system.data.builds.update(build.id, {
     problem: null,
     // It keeps its first one. Otherwise a deploy key could rename the source of the live release.
     ...(commit !== undefined && build.commit === null && { commit }),
@@ -219,7 +219,7 @@ export async function rollBack(project: Project, release: number | null) {
       reason: `${project.name} isn't online yet, so there is nothing to go back to.`,
     });
   await limitDeployments(project);
-  const { items } = await site.data.builds.list({
+  const { items } = await site.system.data.builds.list({
     where: { projectId: project.id, release: { not: null } },
     orderBy: { deployedAt: "desc" },
     limit: 100,
@@ -257,7 +257,7 @@ export async function rewind(
   accountId: string,
 ) {
   const project = await openToChange(asked);
-  if ((await site.data.rewinds.get({ id }))?.projectId === asked.id) return;
+  if ((await site.system.data.rewinds.get({ id }))?.projectId === asked.id) return;
   if (project.liveBuildId === null)
     throw new Refused({ reason: `${asked.name} isn't online yet, so it has no earlier records.` });
   if (project.rewindId !== null) throw isTakenBack(asked);

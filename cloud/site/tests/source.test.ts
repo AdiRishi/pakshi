@@ -1,4 +1,5 @@
-import { contractVersion, DeployKeyRefused, versionHeader } from "@repo/cloud-contract";
+import { DeployKeyRefused } from "@repo/cloud-contract";
+import { commandVersion, commandVersionHeader } from "@repo/definition/hosting";
 import { expect, it } from "vitest";
 
 import { addKey } from "../src/command/keys";
@@ -17,7 +18,10 @@ it("lets a deploy key save the source and never read it", async () => {
     const response = await visitor.fetch(
       `/api/projects/${params.project}/source/${use}/info/refs`,
       {
-        headers: { Authorization: `Bearer ${token}`, [versionHeader]: String(contractVersion) },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          [commandVersionHeader]: String(commandVersion),
+        },
       },
     );
     return { status: response.status, text: await response.text() };
@@ -52,7 +56,10 @@ it("takes one new commit for the branch from a push, and nothing else", async ()
       `/api/projects/${params.project}/source/save/git-receive-pack`,
       {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}`, [versionHeader]: String(contractVersion) },
+        headers: {
+          Authorization: `Bearer ${token}`,
+          [commandVersionHeader]: String(commandVersion),
+        },
         body: `${lines.map(line).join("")}0000`,
       },
     );

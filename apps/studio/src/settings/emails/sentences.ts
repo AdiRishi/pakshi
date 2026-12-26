@@ -28,10 +28,12 @@ export const inEveryPlace = (sentence: (place: Place) => string): Sentences => (
 export const shownValue = (label: string, language: string) =>
   directionOf(language) === "rtl" ? `\u2068{${label}}\u2069` : `{${label}}`;
 
-const forPeople = (texts: InOneLanguage["texts"], values: Values, language: string) => {
-  const names = new Map(values.map(({ name, label }) => [name, shownValue(label, language)]));
-  return inEveryPlace((place) => swap(texts[place] ?? "", names));
-};
+/** One text with the names of its values as people see them. */
+export const shownIn = (text = "", values: Values, language: string) =>
+  swap(text, new Map(values.map(({ name, label }) => [name, shownValue(label, language)])));
+
+const forPeople = (texts: InOneLanguage["texts"], values: Values, language: string) =>
+  inEveryPlace((place) => shownIn(texts[place], values, language));
 
 export const forEmail = (sentence: string, values: Values) =>
   swap(

@@ -44,7 +44,7 @@ it("says what a release leaves behind, and deletes it with its files after 30 da
     ok: { mobile: "123 456" },
   });
   const visit = { name: "Asha", scan: file };
-  const change = { change: "create", collection: "visits", mine: false, id: "a", values: visit };
+  const change = { change: "create", collection: "visits", id: "a", values: visit };
   expect(await askWithFile("data.write", { changes: [change] }, "letter")).toMatchObject({
     ok: [{ name: "Asha" }],
   });

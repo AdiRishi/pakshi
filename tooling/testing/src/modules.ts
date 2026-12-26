@@ -209,6 +209,7 @@ export async function openModules<Services, E>({
       onlyReads: false,
       rememberGuest: () => undefined,
       actor: "business",
+      browser: given.visitor ?? null,
       ...given,
       ...(given.staff && asStaff(given.staff)),
       after: (next) => void later.push(next),

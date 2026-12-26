@@ -16,8 +16,8 @@ This site runs on Pakshi. You haven't seen this framework before, so read its gu
 ## Mistakes that no error shows
 
 - `list({ limit: 100 })` brings 100, also if there are more. For all of them use `all()`, and for their number `total: true`.
-- Reads leave private fields out. After `withPrivate: true`, check who is asking and return only the fields that the page needs.
-- For what belongs to the visitor, use `site.data.<name>.mine`. Without `mine` you reach everybody's records.
+- Reads leave private fields out. With `withPrivate: true`, look at `opened`, and return only the fields that the page needs. `site.system` opens everything, so check who is asking first.
+- `site` acts for the visitor. Of the records, `site.data` has only their own. `site.system` acts for the business and reaches everybody's, so check who is asking before a page returns them. In `src/handlers` only `site.system` works.
 - In a component, call a server function through `useServerFn`. Otherwise its redirect to a payment or sign-in page does nothing.
 - The page in `returnTo` doesn't prove that somebody paid. The `payment.paid` event and `site.access` do.
 - Show money with `price.text`. `price.minorUnits` is in pence or paise.

@@ -2,6 +2,7 @@ import type {
   CapacityRule as RuleDefinition,
   Fields as FieldDefinitions,
   OwnName,
+  RecordsView,
 } from "@repo/definition";
 
 import type { Problem } from "./advice.ts";
@@ -59,6 +60,7 @@ export interface CollectionOptions {
   readonly whenAccountDeleted?: WhenAccountDeleted;
   readonly staff?: "edit" | "read" | "hidden";
   readonly todo?: ValueObject;
+  readonly views?: readonly RecordsView[];
   readonly staffQuestions?: boolean;
   readonly notify?: "staff" | readonly string[];
   readonly retain?: Retain;
@@ -69,6 +71,14 @@ type Retain = `${number} ${"day" | "month" | "year"}${"" | "s"}`;
 type WhenAccountDeleted = "delete" | "keep" | "refuse" | "refuseIfUsed";
 export type Scalar<F extends Fields> = keyof Where<F> & string;
 export type OwnedName<O> = O extends true ? "accountId" : never;
+/** Fields of these kinds with one value, which staff see. */
+type Seen<F extends Fields, Kinds> = {
+  [K in Single<F>]: F[K] extends { staff: "hidden" }
+    ? never
+    : F[K] extends { kind: Kinds }
+      ? K
+      : never;
+}[Single<F>];
 type ShowIf<F extends Fields> = {
   readonly [K in keyof F]?: F[K] extends { optional: true }
     ? Where<Omit<F, K>>
@@ -303,7 +313,7 @@ export function records<
   label?: string;
   fields: FieldsOf<"records", F, false, V>;
   /**
-   * Each record belongs to an account. It gets `accountId`, and `site.data.<name>.mine` reads and
+   * Each record belongs to an account. It gets `accountId`, and `site.data.<name>` reads and
    * writes only the records of the visitor. `whenAccountDeleted` says what happens to them when the
    * account goes.
    */
@@ -383,6 +393,27 @@ export function records<
   } & (V extends "hidden"
       ? Problem<'staff: "hidden" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.'>
       : unknown);
+  /**
+   * How staff can look at these records in Studio, besides a table. The first one opens.
+   *
+   * - `{ board: "status" }`: a column for each option of a `field.select()`. Staff carry a record from
+   *   one to the next, which changes the field.
+   * - `{ calendar: "day" }` or `{ calendar: ["startsAt", "endsAt"] }`: by a date or a time.
+   *
+   * A table is always there. It is the last one, unless you name it: `["table", { board: "status" }]`.
+   */
+  views?: readonly (
+    | "table"
+    | { readonly board: Seen<NoInfer<F>, "select"> }
+    | {
+        readonly calendar:
+          | Seen<NoInfer<F>, "date" | "datetime">
+          | readonly [
+              start: Seen<NoInfer<F>, "date" | "datetime">,
+              end: Seen<NoInfer<F>, "date" | "datetime">,
+            ];
+      }
+  )[];
 }): Collection<"records", F, U, O, Q, V, boolean, [A] extends ["keep"] ? true : false>;
 export function records(options: Written) {
   return keep("records", options);

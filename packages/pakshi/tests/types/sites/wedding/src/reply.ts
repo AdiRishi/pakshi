@@ -35,6 +35,6 @@ export const reply = createServerFn({ method: "POST" })
       ...guest,
       ...data.answers.find(({ id }) => id === guest.id),
     }));
-    await site.data.households.update(household.id, { guests, repliedAt: site.now() });
+    await site.system.data.households.update(household.id, { guests, repliedAt: site.now() });
     return "saved";
   });

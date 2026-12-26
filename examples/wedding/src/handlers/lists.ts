@@ -15,7 +15,7 @@ site.report("numbers", {
     most: field.number({ label: "The most that fit", optional: true }),
   },
   async rows() {
-    const { guests } = site.data;
+    const { guests } = site.system.data;
     const [mehndi, noMehndi, wedding, noWedding, walk, noWalk, bus] = await Promise.all([
       guests.count({ where: { mehndi: "Yes" } }),
       guests.count({ where: { mehndi: "No" } }),

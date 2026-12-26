@@ -19,7 +19,6 @@ import {
   WorkersAi,
 } from "@repo/module/runtime";
 import { Books } from "@repo/payments";
-import { afterDeletingLayer } from "@repo/payments/runtime";
 import {
   cloudflareMeaning,
   followChanges,
@@ -104,9 +103,7 @@ export const servicesOf = (options: Options) => {
     attentionLayer(modules),
   ).pipe(
     Layer.provideMerge(Layer.mergeAll(accessServiceLayer, dataLayer)),
-    Layer.provideMerge(
-      Layer.mergeAll(afterDeletingLayer, Books.layer, providers(Boolean(SIMULATED))),
-    ),
+    Layer.provideMerge(Layer.mergeAll(Books.layer, providers(Boolean(SIMULATED)))),
     Layer.provideMerge(followProducts),
     Layer.provideMerge(
       followChanges.pipe(

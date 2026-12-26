@@ -771,6 +771,9 @@ importers:
         specifier: 4.2.1
         version: 4.2.1
     devDependencies:
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
       '@repo/typescript-config':
         specifier: workspace:*
         version: link:../../tooling/typescript-config
@@ -780,6 +783,9 @@ importers:
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
   cloud/edge:
     dependencies:
@@ -1401,6 +1407,9 @@ importers:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
         version: 5.20261217.1
+      '@repo/access':
+        specifier: workspace:*
+        version: link:../access
       '@repo/accounts':
         specifier: workspace:*
         version: link:../accounts
@@ -1422,6 +1431,9 @@ importers:
       '@repo/pages':
         specifier: workspace:*
         version: link:../../packages/pages
+      '@repo/staff':
+        specifier: workspace:*
+        version: link:../staff
       effect:
         specifier: 4.2.1
         version: 4.2.1
@@ -2495,9 +2507,15 @@ importers:
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
+      '@repo/deploy':
+        specifier: workspace:*
+        version: link:../../packages/deploy
       '@repo/local':
         specifier: workspace:*
         version: link:../../packages/local
+      '@repo/module':
+        specifier: workspace:*
+        version: link:../../packages/module
       '@repo/staff-client':
         specifier: workspace:*
         version: link:../../packages/staff-client
@@ -2528,6 +2546,9 @@ importers:
       create-pakshi:
         specifier: workspace:*
         version: link:../../apps/create-pakshi
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
       miniflare:
         specifier: 'catalog:'
         version: 5.20261217.1(@types/node@26.6.12)

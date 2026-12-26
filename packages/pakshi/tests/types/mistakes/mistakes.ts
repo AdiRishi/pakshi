@@ -1,17 +1,21 @@
 // Every mistake here must fail to compile. Those that need an extension are in `packages/pakshi-module`.
 import {
+  action,
   content,
   defineSite,
   field,
   form,
+  go,
   markdown,
   money,
+  query,
   records,
   refused,
   single,
   type RichTextValue,
 } from "pakshi";
 
+import { site as clinic } from "../sites/clinic/src/site";
 import { site as food } from "../sites/foodbank/src/site";
 import { site as paper } from "../sites/newspaper/src/site";
 import { site as school } from "../sites/school/src/site";
@@ -29,16 +33,16 @@ const basics = {
 
 // 1. Code writes content
 // @ts-expect-error
-school.data.courses.create({ title: "Raag Yaman" });
+school.system.data.courses.create({ title: "Raag Yaman" });
 // 2. Code changes content
 // @ts-expect-error
-school.data.courses.update("id", { title: "Raag Yaman" });
+school.system.data.courses.update("id", { title: "Raag Yaman" });
 // 3. A private field without asking for it
 // @ts-expect-error
-look((await school.data.courses.get({ id: "id" }))!.modules[0]!.lessons[0]!.video);
+look((await school.system.data.courses.get({ id: "id" }))!.modules[0]!.lessons[0]!.video);
 // 4. No check for null
 // @ts-expect-error
-look((await school.data.courses.get({ id: "id" })).title);
+look((await school.system.data.courses.get({ id: "id" })).title);
 // 5. A bare number as a price
 // @ts-expect-error
 await school.payments.start({ title: "Course", amount: 4999, returnTo: "/" });
@@ -51,12 +55,12 @@ await school.shop.checkout({ returnTo: "/" });
 // 8. An event of a feature that is off
 // @ts-expect-error
 school.on("order.paid", () => {});
-// 9. `mine` on a collection that isn't owned
+// 9. Records without an owner, for the visitor
 // @ts-expect-error
-await food.data.lots.mine.list({ limit: 5 });
+await food.data.lots.list({ limit: 5 });
 // 10. No owner for an owned record
 // @ts-expect-error
-await food.data.referrals.create({ family: "Okafor", people: 4 });
+await food.system.data.referrals.create({ family: "Okafor", people: 4 });
 // 11. No language on a site with several
 // @ts-expect-error
 await paper.data.articles.list({ limit: 10 });
@@ -64,18 +68,18 @@ await paper.data.articles.list({ limit: 10 });
 // @ts-expect-error
 await paper.data.articles.list({ language: "en", where: { section: "id" }, limit: 5 });
 // 13. A read inside a batch
-await food.batch((data) => {
+await food.system.batch((data) => {
   // @ts-expect-error
   data.lots.get({ id: "id" });
 });
 // 14. An async batch
 // @ts-expect-error
-await food.batch(async (data) => {
+await food.system.batch(async (data) => {
   data.lots.delete("id");
 });
 // 15. An option of a select that doesn't exist
 // @ts-expect-error
-await food.data.referrals.list({ where: { status: "done" }, limit: 5 });
+await food.system.data.referrals.list({ where: { status: "done" }, limit: 5 });
 // 16. A typo in an option
 // @ts-expect-error
 field.text({ optonal: true });
@@ -116,10 +120,10 @@ school.report("x", {
 });
 // 25. Several fields forgotten
 // @ts-expect-error
-await wedding.data.households.create({ name: "The Mehtas" });
+await wedding.system.data.households.create({ name: "The Mehtas" });
 // 26. Increment, as in Prisma
 // @ts-expect-error
-await food.data.lots.update("id", { left: { increment: 1 } });
+await food.system.data.lots.update("id", { left: { increment: 1 } });
 // 27. An unknown thing to include
 // @ts-expect-error
 await paper.data.articles.get({ id: "id" }, { language: "en", include: { writer: true } });
@@ -128,12 +132,12 @@ await paper.data.articles.get({ id: "id" }, { language: "en", include: { writer:
 await wedding.data.wedding.list();
 // 31. A filter with a value that may be missing
 // @ts-expect-error
-await food.data.referrals.list({ where: { accountId: maybe }, limit: 5 });
+await food.system.data.referrals.list({ where: { accountId: maybe }, limit: 5 });
 // 32. A typo in a filter, beside a good one
 // @ts-expect-error
-await food.data.referrals.list({ where: { status: "waiting", famly: "x" }, limit: 5 });
+await food.system.data.referrals.list({ where: { status: "waiting", famly: "x" }, limit: 5 });
 // 33. A condition with a value that may be missing
-await food.data.referrals.update(
+await food.system.data.referrals.update(
   "id",
   { family: "x" },
   // @ts-expect-error
@@ -188,13 +192,13 @@ defineSite({
 // @ts-expect-error
 records({ fields: { name: field.text() }, capacity: { max: { name: "places" } } });
 // 40. Changing content in a batch
-await cookery.batch((data) => {
+await cookery.system.batch((data) => {
   // @ts-expect-error
   data.classes.update("id", { places: { add: -1 } });
 });
 // 41. `left` without a capacity
 // @ts-expect-error
-food.data.lots.left({ classId: "id" });
+food.system.data.lots.left({ classId: "id" });
 // 42. A payment that creates content
 await cookery.payments.start({
   title: "x",
@@ -287,7 +291,7 @@ const hostel = defineSite({
   },
 });
 // @ts-expect-error
-await hostel.data.stays.left({ dormId: "x" });
+await hostel.system.data.stays.left({ dormId: "x" });
 // 55. A part of the money back in another currency
 // @ts-expect-error
 await cookery.payments.refund("id", { amount: money(1, "INR"), once: "x" });
@@ -296,10 +300,10 @@ await cookery.payments.refund("id", { amount: money(1, "INR"), once: "x" });
 await cookery.payments.refund("id", { amount: money(1, "GBP") });
 // 57. Upsert by one rule, without the fields of the other
 // @ts-expect-error
-await hostel.data.stays.upsert({ night: "2027-01-01" }, { people: 2 });
+await hostel.system.data.stays.upsert({ night: "2027-01-01" }, { people: 2 });
 // 58. Upsert of an owned record without its owner
 // @ts-expect-error
-await cookery.data.bookings.upsert({ classId: "x" }, {});
+await cookery.system.data.bookings.upsert({ classId: "x" }, {});
 // 60 to 65: new in draft 4
 // 60. A period from a date to a time
 records({
@@ -403,13 +407,13 @@ cookery.on("payment.paid", ({ payment }) => {
 });
 // 77. Looking up by an empty value
 // @ts-expect-error
-await cookery.data.bookings.get({ accountId: undefined, classId: "x" });
-// 78. Someone else's records through `mine`
+await cookery.system.data.bookings.get({ accountId: undefined, classId: "x" });
+// 78. Someone else's records in a page
 // @ts-expect-error
-await cookery.data.bookings.mine.list({ where: { accountId: "x" }, limit: 5 });
+await cookery.data.bookings.list({ where: { accountId: "x" }, limit: 5 });
 // 79. A private link without asking for it
 // @ts-expect-error
-look((await wedding.data.households.get({ id: "id" }))!.invitation);
+look((await wedding.system.data.households.get({ id: "id" }))!.invitation);
 // 80. Access to a page that always exists
 // @ts-expect-error
 await cookery.access.has("home", "id");
@@ -472,7 +476,7 @@ records({ fields: { tags: field.select({ options: ["a", "b"], many: true }) }, u
 records({ fields: { day: field.date() }, capacity: { max: 1, during: ["day", "day"] } });
 // 94. Making a record by its private link
 // @ts-expect-error
-await bunkhouse.data.stays.upsert({ link: "token" }, { name: "x" });
+await bunkhouse.system.data.stays.upsert({ link: "token" }, { name: "x" });
 // 95. A read-only list on content
 defineSite({
   ...basics,
@@ -576,7 +580,7 @@ const permits = defineSite({
 await permits.payments.start({ ...tidy, every: "year", creates: { permits: [{}, {}] } });
 // 107. A private link as the key of one's own record
 // @ts-expect-error
-await permits.data.addresses.mine.upsert({ link: "token" }, { street: "x" });
+await permits.data.addresses.upsert({ link: "token" }, { street: "x" });
 // 108. A rule without fields
 // @ts-expect-error
 records({ fields: { name: field.text() }, unique: [[]] });
@@ -601,7 +605,7 @@ const school2 = defineSite({
   },
 });
 // @ts-expect-error
-await school2.data.lessons.left({ starts: new Date(), ends: new Date() });
+await school2.system.data.lessons.left({ starts: new Date(), ends: new Date() });
 
 // 111 to 116: new in draft 8
 // 111. An empty list of capacities
@@ -626,13 +630,13 @@ const pool = defineSite({
 });
 // 112. What is left, when the rules count different things
 // @ts-expect-error
-pool.data.swims.left({ starts: new Date(), ends: new Date() });
+pool.system.data.swims.left({ starts: new Date(), ends: new Date() });
 // 113. Looking up one's own record by something that isn't a key
 // @ts-expect-error
-await permits.data.addresses.mine.get({ street: "x" });
+await permits.data.addresses.get({ street: "x" });
 // 114. The same with a date
 // @ts-expect-error
-await permits.data.addresses.mine.get(new Date());
+await permits.data.addresses.get(new Date());
 // 115. Whether somebody else's payment belongs to a subscription
 look(
   // @ts-expect-error
@@ -640,7 +644,7 @@ look(
 );
 // 116. A typo beside a good key
 // @ts-expect-error
-await cookery.data.bookings.get({ accountId: "a", classId: "x", clas: "y" });
+await cookery.system.data.bookings.get({ accountId: "a", classId: "x", clas: "y" });
 // 117. The name of an open bill, which may be somebody's email
 // @ts-expect-error
 look((await bunkhouse.payments.bills({ stays: "id" })).map((bill) => bill.once));
@@ -659,7 +663,7 @@ const quiet = defineSite({
 });
 // 120. An email from a site that sends none
 // @ts-expect-error
-await quiet.email.send({ to: "staff", subject: "x", text: "x" });
+await quiet.system.email.send({ to: "staff", subject: "x", text: "x" });
 const event = {
   kind: field.select({ options: ["Online", "In person"] }),
   venue: field.text({ optional: true }),
@@ -875,10 +879,10 @@ const reception = defineSite({
 });
 // 156. A rule that nobody named so
 // @ts-expect-error
-await reception.data.guests.left("buss");
+await reception.system.data.guests.left("buss");
 // 157. A rule without the place that it asks for
 // @ts-expect-error
-await reception.data.guests.left("tables");
+await reception.system.data.guests.left("tables");
 // 158. A limit for each account in a collection that belongs to nobody
 records({
   fields: { month: field.text() },
@@ -944,7 +948,7 @@ const misspelt = defineSite({
   data: { notes: records({ fields: { text: field.text() } }) },
 });
 // The rest of the site keeps its types, so the one mistake is the only answer.
-look<string | undefined>((await misspelt.data.notes.get({ id: "id" }))?.text);
+look<string | undefined>((await misspelt.system.data.notes.get({ id: "id" }))?.text);
 // 173. A definition without its languages
 // @ts-expect-error
 defineSite({ name: "x", timeZone: "Europe/London", data: {} });
@@ -970,34 +974,34 @@ defineSite({ ...basics, data: {}, collections: {} });
 defineSite({ ...basics, data: {}, auth: { providers: ["google"] } });
 // 180. findMany
 // @ts-expect-error
-await school.data.courses.findMany({ where: { title: "x" } });
+await school.system.data.courses.findMany({ where: { title: "x" } });
 // 181. find
 // @ts-expect-error
-await school.data.courses.find({ slug: "raag-yaman" });
+await school.system.data.courses.find({ slug: "raag-yaman" });
 // 182. findFirst
 // @ts-expect-error
-await food.data.referrals.findFirst({ where: { family: "Okafor" } });
+await food.system.data.referrals.findFirst({ where: { family: "Okafor" } });
 // 183. insert
 // @ts-expect-error
-await food.data.referrals.insert({ family: "Okafor", people: 4 });
+await food.system.data.referrals.insert({ family: "Okafor", people: 4 });
 // 184. remove
 // @ts-expect-error
-await food.data.referrals.remove("id");
+await food.system.data.referrals.remove("id");
 // 185. take
 // @ts-expect-error
-await school.data.courses.list({ take: 5, limit: 5 });
+await school.system.data.courses.list({ take: 5, limit: 5 });
 // 186. skip
 // @ts-expect-error
-await school.data.courses.list({ limit: 10, skip: 10 });
+await school.system.data.courses.list({ limit: 10, skip: 10 });
 // 187. sort
 // @ts-expect-error
-await school.data.courses.list({ sort: { title: "asc" }, limit: 5 });
+await school.system.data.courses.list({ sort: { title: "asc" }, limit: 5 });
 // 188. populate
 // @ts-expect-error
-await food.data.referrals.list({ populate: ["account"], limit: 5 });
+await food.system.data.referrals.list({ populate: ["account"], limit: 5 });
 // 189. filter
 // @ts-expect-error
-await food.data.referrals.list({ filter: { family: "Okafor" }, limit: 5 });
+await food.system.data.referrals.list({ filter: { family: "Okafor" }, limit: 5 });
 
 // 190 to 193: what staff may do
 // 190. A button that doesn't say who may press it
@@ -1118,7 +1122,7 @@ const courses = defineSite({
       },
     }),
   },
-}).data.courses;
+}).system.data.courses;
 // 204. A price without its amount in one of the currencies
 // @ts-expect-error
 await courses.create({ price: { INR: money(4999, "INR") } });
@@ -1169,7 +1173,7 @@ const cooked = defineSite({
   ...basics,
   accounts: { join: "anyone" },
   data: { meals: records({ fields: { cookId: field.account() } }) },
-}).data.meals;
+}).system.data.meals;
 // @ts-expect-error
 await cooked.list({ where: { cook: "u1" }, limit: 5 });
 
@@ -1196,7 +1200,7 @@ const shops = defineSite({
       },
     }),
   },
-}).data.shops;
+}).system.data.shops;
 const headrow = { line1: "1 The Headrow", city: "Leeds", country: "GB" };
 // 217. A group without one of its fields
 await shops.create({
@@ -1236,7 +1240,7 @@ records({ fields: { hours: field.object({ opens: field.time() }) } });
 const notes = defineSite({
   ...plain,
   data: { notes: records({ fields: { body: field.richText() } }) },
-}).data.notes;
+}).system.data.notes;
 // @ts-expect-error
 await notes.create({ body: "## Morning" });
 // 224. A formatted default without one of the languages
@@ -1267,10 +1271,11 @@ records({
   },
 });
 // 228. An email to the owner of a record, who may have no address
-const [booking] = (await cookery.data.bookings.list({ include: { account: true }, limit: 5 }))
-  .items;
+const [booking] = (
+  await cookery.system.data.bookings.list({ include: { account: true }, limit: 5 })
+).items;
 if (booking?.account)
-  await cookery.email.send({
+  await cookery.system.email.send({
     // @ts-expect-error
     to: booking.account.email,
     subject: "x",
@@ -1285,25 +1290,25 @@ content({
 });
 // 230. A list without a number
 // @ts-expect-error
-look((await food.data.referrals.list()).items);
+look((await food.system.data.referrals.list()).items);
 // 231. A list with a filter and without a number
 // @ts-expect-error
-await food.data.referrals.list({ where: { status: "waiting" } });
+await food.system.data.referrals.list({ where: { status: "waiting" } });
 // 232. A text that could be an ID or a slug
 // @ts-expect-error
-await food.data.referrals.get("okafor");
+await food.system.data.referrals.get("okafor");
 // 233. The number of all matches, without asking for it
 // @ts-expect-error
-look((await food.data.referrals.list({ limit: 5 })).total);
+look((await food.system.data.referrals.list({ limit: 5 })).total);
 // 234. offset
 // @ts-expect-error
-await food.data.referrals.list({ limit: 5, offset: 5 });
+await food.system.data.referrals.list({ limit: 5, offset: 5 });
 // 235. All of them without `await`
 // @ts-expect-error
-look(food.data.referrals.all().length);
+look(food.system.data.referrals.all().length);
 // 236. An account by a text
 // @ts-expect-error
-await food.accounts.get("asha@example.com");
+await food.system.accounts.get("asha@example.com");
 
 // 240. A menu that begins with a page that the site doesn't have
 const guide = { about: single({ path: "/about", fields: { story: field.text() } }) };
@@ -1349,25 +1354,113 @@ defineSite({
 });
 // 250. A list in an order that doesn't say how many
 // @ts-expect-error
-await food.data.referrals.list({ orderBy: { createdAt: "desc" } });
+await food.system.data.referrals.list({ orderBy: { createdAt: "desc" } });
 // 251. A key of which half is missing
 // @ts-expect-error
-await food.data.referrals.get({ family: "Okafor" });
+await food.system.data.referrals.get({ family: "Okafor" });
+
+const readOne = query({ input: { slug: field.text() }, run: ({ input }) => input.slug });
+const sendOne = action({
+  input: { photo: field.image(), glaze: field.text() },
+  refusals: { too_late: "Booking closes the day before." },
+  run: async ({ input }) => input.glaze,
+});
+// 301. Another library's schema as the input of a query
+// @ts-expect-error
+query({ input: { slug: { parse: String } }, run: ({ input }) => input });
+// 302. The name that other tools have for run
+// @ts-expect-error
+action({ handler: async () => {} });
+// 303. The account in an action that doesn't ask for one
+// @ts-expect-error
+action({ run: ({ account }) => account.id });
+// 304. A reason that isn't among the refusals
+// @ts-expect-error
+action({ refusals: { too_late: "Too late." }, run: ({ refuse }) => refuse("closed") });
+// 305. The answer of an action as if it were the value
+// @ts-expect-error
+look<string>(await sendOne({ photo: new File([], "x"), glaze: "Celadon" }));
+// 306. The value before somebody looks whether it worked
+// @ts-expect-error
+look((await sendOne({ photo: new File([], "x"), glaze: "Celadon" })).value);
+// 307. A query without what it needs
+// @ts-expect-error
+await readOne();
+// 308. A misspelt input
+// @ts-expect-error
+await sendOne({ photo: new File([], "x"), glase: "Celadon" });
+// 309. A limit as a number
+// @ts-expect-error
+action({ limit: 5, run: () => {} });
+// 310. A slug as what a page passes
+// @ts-expect-error
+query({ input: { slug: field.slug({ from: "title" }) }, run: ({ input }) => input.slug });
+// 311. go() as the router's own function
+// @ts-expect-error
+go({ to: "/thanks" });
+// 312. How long to keep what a query reads
+// @ts-expect-error
+query({ cache: "5 minutes", run: () => 1 });
+// 313. A reason without its sentence
+// @ts-expect-error
+action({ refusals: { closed: true }, run: () => {} });
 // 246. OR as in another library
 // @ts-expect-error
-await food.data.referrals.list({ where: { OR: [{ status: "waiting" }] }, limit: 5 });
+await food.system.data.referrals.list({ where: { OR: [{ status: "waiting" }] }, limit: 5 });
 // 247. A value that may be missing, behind a reference
 // @ts-expect-error
 await paper.data.articles.list({ language: "en", where: { section: { name: maybe } }, limit: 5 });
 // 248. A name that isn't there, in one of several lines
 // @ts-expect-error
-await food.data.referrals.list({ where: { or: [{ famly: "x" }] }, limit: 5 });
+await food.system.data.referrals.list({ where: { or: [{ famly: "x" }] }, limit: 5 });
 // 252. A filter that compares with nothing
 // @ts-expect-error
-await food.data.referrals.list({ where: { family: {} }, limit: 5 });
+await food.system.data.referrals.list({ where: { family: {} }, limit: 5 });
 // 253. A start that may be missing
 // @ts-expect-error
-await food.data.referrals.list({ where: { family: { startsWith: maybe } }, limit: 5 });
+await food.system.data.referrals.list({ where: { family: { startsWith: maybe } }, limit: 5 });
 // 254. A bound that may be missing
 // @ts-expect-error
-await food.data.referrals.list({ where: { family: { gte: "A", lt: maybe } }, limit: 5 });
+await food.system.data.referrals.list({ where: { family: { gte: "A", lt: maybe } }, limit: 5 });
+// 255. An email in the name of the visitor
+// @ts-expect-error
+await food.email.send({ to: "staff", subject: "x", text: "x" });
+// 256. Somebody else's account in the name of the visitor
+// @ts-expect-error
+await food.accounts.get({ email: "asha@example.com" });
+// 257. `mine`, which a page doesn't need
+// @ts-expect-error
+await cookery.data.bookings.mine.list({ limit: 5 });
+// 258. The answers of a form, for the visitor
+// @ts-expect-error
+await clinic.data.enquiries.list({ limit: 5 });
+// 320. Something in an answer that comes later
+const slowly = query(() => ({ now: 1, later: Promise.resolve(2) }));
+// @ts-expect-error
+look((await slowly()).now);
+// 321. The same deeper, in an action
+const listed = action({ run: async () => ({ rows: [{ all: school.data.courses.all() }] }) });
+const rows = await listed();
+// @ts-expect-error
+if (rows.ok) look(rows.value.rows);
+// 259. A private field without looking whether the visitor may open it
+const kept = (await school.data.courses.get({ slug: "raga" }, { withPrivate: true }))!;
+// @ts-expect-error
+look(kept.modules[0]!.lessons[0]!.video);
+// 260. Private fields of a single, for the visitor
+// @ts-expect-error
+await cookery.data.home.get({ withPrivate: true });
+// 266. A field with the name that says whether private fields are there
+// @ts-expect-error
+records({ fields: { opened: field.date() } });
+// 340. A board of a field that has no options
+const lessons = {
+  topic: field.text(),
+  level: field.select({ options: ["First", "Second"] }),
+  startsAt: field.datetime(),
+};
+// @ts-expect-error
+records({ fields: lessons, views: [{ board: "topic" }] });
+// 341. A calendar of a field that isn't there
+// @ts-expect-error
+records({ fields: lessons, views: ["table", { calendar: ["startsAt", "endsAt"] }] });

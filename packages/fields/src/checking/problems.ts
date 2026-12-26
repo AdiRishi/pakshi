@@ -66,6 +66,12 @@ export const problemAt = (place: Place, reason: Reason): Problem => ({
   reason,
 });
 
+/** For the developer. A file is about one collection, so only the code needs its name. */
+function inWords({ path, reason, language }: Problem, collection = "") {
+  const line = `${collection}${path} ${forDeveloper(reason)}`;
+  return language === undefined ? line : `In ${language}: ${line}`;
+}
+
 /** Tells the caller what to correct. */
 export const refuseProblems = Effect.fnUntraced(function* (
   collection: string,
@@ -75,15 +81,11 @@ export const refuseProblems = Effect.fnUntraced(function* (
   const isInvalid = problems.some(({ code }) => code === "invalid");
   return yield* new Refusal({
     code: isInvalid ? "invalid" : "out_of_range",
-    message: problems
-      .map(({ path, reason, language }) => {
-        const line = `${collection}.${path} ${forDeveloper(reason)}`;
-        return language === undefined ? line : `In ${language}: ${line}`;
-      })
-      .join("\n"),
+    message: problems.map((one) => inWords(one, `${collection}.`)).join("\n"),
     collection,
     fields: [...new Set(problems.map(({ field }) => field))],
-    problems: problems.map(({ field, path, label, reason, language }) => {
+    problems: problems.map((one) => {
+      const { field, path, label, reason, language } = one;
       const says = sayTo(reason);
       return {
         field,
@@ -91,6 +93,7 @@ export const refuseProblems = Effect.fnUntraced(function* (
         label,
         message: inEnglish(says),
         says,
+        wrong: inWords(one),
         ...(language === undefined ? undefined : { language }),
       };
     }),

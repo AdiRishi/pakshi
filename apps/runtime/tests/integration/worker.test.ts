@@ -1,4 +1,4 @@
-import { type SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { newDeployerKey } from "@repo/definition/hosting";
 import { env, exports } from "cloudflare:workers";
 import { expect, it, vi } from "vitest";
@@ -7,7 +7,7 @@ import { rows } from "../support/database.ts";
 import { openDeployer, withKey } from "./deployer.ts";
 
 const definition = (jobs: SiteDefinition["handlers"]["jobs"]): SiteDefinition => ({
-  format: 4,
+  format: siteFormat,
   name: "A site",
   timeZone: "Europe/London",
   languages: ["en"],

@@ -5,11 +5,7 @@ export const Route = createFileRoute("/contact")({ component: Contact });
 
 function Contact() {
   return (
-    <Form
-      to="enquiries"
-      button={<button>Send</button>}
-      thanks={<p>Thank you. We answer within a day.</p>}
-    >
+    <Form to="enquiries" button={<button>Send</button>} thanks="Thank you. We answer within a day.">
       {({ errors }) => (
         <>
           <input name="name" aria-label="Your name" required />

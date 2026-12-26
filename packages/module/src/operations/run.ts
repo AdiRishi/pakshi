@@ -6,7 +6,7 @@ import type { Call } from "../calls/call.ts";
 import { type Failure, onlyRefusals } from "../calls/failure.ts";
 import { decodeInput } from "../calls/input.ts";
 import type { Refusal } from "../refusal.ts";
-import type { AboutOperation } from "./operation.ts";
+import type { AboutOperation, AnyOperation } from "./operation.ts";
 
 /** Something that can be asked by its name, with the code that does it. */
 export interface Runnable<Services> {
@@ -18,6 +18,8 @@ export interface Runnable<Services> {
 type RunValues<Services> = (input: never) => Effect.Effect<unknown, Refusal, Services | Call>;
 export interface RunnableOperation<Services> extends Runnable<Services> {
   readonly about: AboutOperation;
+  /** What somebody sends, and what they get. */
+  readonly schemas: Pick<AnyOperation, "input" | "output">;
   readonly runValues: RunValues<Services>;
 }
 

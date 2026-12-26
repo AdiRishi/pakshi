@@ -1,4 +1,4 @@
-import type { SiteDefinition } from "@repo/definition";
+import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { readerOf, visitorTexts } from "@repo/definition/texts";
 import { noFiles } from "@repo/files/pretend";
 import { attentionLayer, attentionModule } from "@repo/kernel";
@@ -32,7 +32,7 @@ declare global {
 }
 
 const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "Tom & Asha's school",
   timeZone: "Asia/Kolkata",
   languages: ["en"],
@@ -157,7 +157,7 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
 
   return {
     queue,
-    /** `site.email.send`, from a visitor's request or from the event or job that `run` names. */
+    /** `site.system.email.send`, from a visitor's request or from the event or job that `run` names. */
     send: (
       { to, subject = "Hello", text = "See you soon.", ...more }: Asks,
       from: { run?: string; extension?: string } = {},

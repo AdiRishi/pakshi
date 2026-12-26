@@ -1,10 +1,10 @@
 import type { Fields } from "@repo/definition";
-import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 
 import type { Change, Row } from "../../src/contract/index.ts";
-import { Records } from "../../src/index.ts";
+import { submit } from "../../src/forms/submit.ts";
+import { findCollection } from "../../src/schema/collections.ts";
 import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
 afterEach(() => vi.useRealTimers());
@@ -92,7 +92,6 @@ it("leaves nothing behind when one change of a batch is refused", async () => {
     ({
       change: "update",
       collection: "supplies",
-      mine: false,
       id,
       values: { left: { add: -amount } },
       if: condition,
@@ -139,7 +138,6 @@ it("saves one record when many people upsert the same key at once", async () => 
         {
           change: "upsert",
           collection: "votes",
-          mine: true,
           id: crypto.randomUUID(),
           key: { day: "2027-01-01" },
           values: { choice },
@@ -154,18 +152,17 @@ it("saves one record when many people upsert the same key at once", async () => 
   expect(items).toHaveLength(2);
   expect(new Set(items.map(({ accountId }) => accountId))).toEqual(new Set(["asha", "tom"]));
   await vote("asha", "last");
-  expect(
-    await site.get("votes", { day: "2027-01-01" }, { mine: true }, signedInAs("asha")),
-  ).toMatchObject({ choice: "last" });
+  expect(await site.get("votes", { day: "2027-01-01" }, {}, signedInAs("asha"))).toMatchObject({
+    choice: "last",
+  });
 });
 
 it("finds the one record that each account has, without a key", async () => {
   const profiles = collection("records", { name: text }, { owned: true, unique: [["accountId"]] });
   const site = await openSite(siteOf({ profiles }));
   for (const who of ["asha", "tom"]) await site.create("profiles", { name: who }, signedInAs(who));
-  const find = (mine: boolean) => site.get("profiles", {}, { mine }, signedInAs("tom"));
-  expect(await find(true)).toMatchObject({ name: "tom" });
-  await expect(find(false)).rejects.toMatchObject({ code: "invalid" });
+  expect(await site.get("profiles", {}, {}, signedInAs("tom"))).toMatchObject({ name: "tom" });
+  await expect(site.get("profiles", {})).rejects.toMatchObject({ code: "invalid" });
 });
 
 it("never lets a visitor reach the records of somebody else", async () => {
@@ -174,7 +171,7 @@ it("never lets a visitor reach the records of somebody else", async () => {
   const asha = signedInAs("asha");
   const tom = signedInAs("tom");
   const { id } = await site.create("letters", { email: "a@example.com" }, asha);
-  const change = { collection: "letters", mine: true, id, if: null } as const;
+  const change = { collection: "letters", id, if: null } as const;
   await expect(
     site.write([{ ...change, change: "update", values: { email: "t@example.com" } }], tom),
   ).rejects.toMatchObject({ code: "not_found" });
@@ -183,14 +180,99 @@ it("never lets a visitor reach the records of somebody else", async () => {
   });
   const key = { email: "a@example.com" };
   await expect(
-    site.write(
-      [{ change: "upsert", collection: "letters", mine: true, id: "x", key, values: {} }],
-      tom,
-    ),
+    site.write([{ change: "upsert", collection: "letters", id: "x", key, values: {} }], tom),
   ).rejects.toMatchObject({ code: "duplicate", fields: ["email"] });
-  expect((await site.list("letters", { mine: true }, tom)).items).toEqual([]);
-  expect((await site.list("letters", { mine: true }, asha)).items).toHaveLength(1);
-  await expect(site.list("letters", { mine: true })).rejects.toMatchObject({ code: "signed_out" });
+  expect((await site.list("letters", {}, tom)).items).toEqual([]);
+  expect((await site.list("letters", {}, asha)).items).toHaveLength(1);
+  expect((await site.list("letters", {}, signedInAs(null))).items).toEqual([]);
+});
+
+it("lets a visitor reach nothing of somebody else, also behind a reference", async () => {
+  const optional = { optional: true } as const;
+  const site = await openSite(
+    siteOf({
+      pets: collection("records", { name: text }, { owned: true }),
+      partners: collection("records", {
+        name: text,
+        link: { kind: "privateLink", path: "/partners/$token" },
+      }),
+      walks: collection(
+        "records",
+        {
+          petId: { kind: "reference", to: "pets", ...optional },
+          partnerId: { kind: "reference", to: "partners", ...optional },
+          walkerId: { kind: "account", ...optional },
+        },
+        { owned: true },
+      ),
+    }),
+  );
+  const tom = signedInAs("tom");
+  const partner = await site.create("partners", { name: "St Mary's" });
+  const rex = await site.create("pets", { name: "Rex" }, signedInAs("asha"));
+  // The business may point at anybody's.
+  const { id } = await site.create("walks", {
+    accountId: "tom",
+    petId: rex.id,
+    partnerId: partner.id,
+    walkerId: "asha",
+  });
+
+  const asked = { include: ["pet", "walker", "account"] };
+  expect(await site.get("walks", id, asked, tom)).toMatchObject({
+    pet: null,
+    walker: { id: "asha", name: "Name of asha" },
+    account: { id: "tom", name: "Name of tom" },
+  });
+  const mine = await site.get("walks", id, asked, tom);
+  expect(Object.keys(mine?.walker ?? {})).toEqual(["id", "name"]);
+  expect(Object.keys(mine?.account ?? {})).toEqual(["id", "name"]);
+  expect(await site.get("walks", id, { include: ["pet", "partner", "walker"] })).toMatchObject({
+    pet: { name: "Rex" },
+    partner: { name: "St Mary's" },
+    walker: { email: "asha@home.example" },
+  });
+  const byPet = { where: { pet: { name: "Rex" } } };
+  expect((await site.list("walks", byPet, tom)).items).toEqual([]);
+  expect((await site.list("walks", byPet)).items).toHaveLength(1);
+
+  // A number and a sentence tell something too.
+  expect(await site.count("walks", byPet, tom)).toBe(0);
+  expect(await site.count("pets", {}, tom)).toBe(0);
+  expect(await site.count("pets", {}, signedInAs(null))).toBe(0);
+  const whyNot = async (one: string) => {
+    const change = { change: "update", collection: "pets", id: one, values: {}, if: null } as const;
+    const saved = site.write([change], tom).then(() => "It was saved.");
+    return (await saved.catch(({ message }: Error) => message)).replace(one, "");
+  };
+  expect(await whyNot(rex.id)).toBe(await whyNot("nothing"));
+  await expect(site.create("pets", { name: "Rex" }, signedInAs(null))).rejects.toMatchObject({
+    code: "signed_out",
+  });
+
+  const refused = { code: "invalid", message: expect.stringContaining("partners has no owner") };
+  for (const attempt of [
+    site.get("walks", id, { include: ["partner"] }, tom),
+    site.list("walks", { where: { partner: { name: "St Mary's" } } }, tom),
+    site.list("walks", { where: { or: [{ partner: { name: "St Mary's" } }] } }, tom),
+    site.get("partners", partner.id, {}, tom),
+    site.list("partners", {}, tom),
+    site.create("partners", { name: "x" }, tom),
+    site.count("partners", {}, tom),
+  ])
+    await expect(attempt).rejects.toMatchObject(refused);
+
+  await site.rows("UPDATE records_pets SET account_id = 'tom'");
+  expect(await site.get("pets", rex.id, {}, signedInAs("asha"))).toBeNull();
+  expect(await site.get("walks", id, asked, tom)).toMatchObject({ pet: { name: "Rex" } });
+
+  // Whoever holds the link was sent it.
+  const [{ link: token } = {}] = await site.rows(
+    'SELECT "link:privateLink" AS link FROM records_partners',
+  );
+  expect(await site.get("partners", { link: String(token) }, {}, signedInAs(null))).toMatchObject({
+    name: "St Mary's",
+  });
 });
 
 it("follows whenDeleted, and stops at a record that something still needs", async () => {
@@ -236,8 +318,8 @@ it("follows whenDeleted, and stops at a record that something still needs", asyn
   expect((await site.list("replies")).items).toHaveLength(3);
 
   await site.write([
-    { change: "delete", collection: "rooms", mine: false, id: room, if: null },
-    { change: "delete", collection: "bills", mine: false, id: bill, if: null },
+    { change: "delete", collection: "rooms", id: room, if: null },
+    { change: "delete", collection: "bills", id: bill, if: null },
   ]);
   expect((await site.list("replies")).items).toEqual([]);
   expect((await site.list("threads")).items).toMatchObject([{ id: other }]);
@@ -307,18 +389,13 @@ it("keeps what was deleted for 30 days, and then nothing of it", async () => {
     const some = Array.from({ length: 50 }, () => creating("notes", { name: "x" }));
     await site.write(some);
     await site.write(
-      some.map(({ id }) => ({ change: "delete", collection: "notes", mine: false, id, if: null })),
+      some.map(({ id }) => ({ change: "delete", collection: "notes", id, if: null })),
     );
   }
   // Nobody finishes this payment, and nobody ever writes to the collection again.
-  await site.during(
-    Effect.gen(function* () {
-      const held = { collection: "notes", id: "held", accountId: null, paymentId: "p" };
-      const until = { until: new Date("2027-01-01T01:00:00Z"), by: "a" };
-      const { hold } = yield* Records;
-      yield* (yield* Database).batch(yield* hold([{ ...held, values: { name: "Asha" } }], until));
-    }),
-  );
+  const held = { collection: "notes", id: "held", accountId: null, paymentId: "p" };
+  const until = Date.parse("2027-01-01T01:00:00Z");
+  await site.hold([{ ...held, values: { name: "Asha" } }], until, "a");
   await site.update("photos", id, { name: "Lagoon" });
   await site.delete("photos", id);
   expect(await site.get("photos", id)).toBeNull();
@@ -346,7 +423,7 @@ it("keeps the file that an upsert saved, for a new record and for one that is th
     const id = crypto.randomUUID();
     const values = { photo: { $file: 0 } };
     const [saved] = await site.write(
-      [{ change: "upsert", collection: "seats", mine: false, id, key: { seat: "A1" }, values }],
+      [{ change: "upsert", collection: "seats", id, key: { seat: "A1" }, values }],
       { files: [new File(["x"], "a.png", { type: "image/png" })] },
     );
     return saved;
@@ -368,11 +445,22 @@ it("lets a visitor name only what is their own", async () => {
       friendIds: { kind: "reference", to: "pets", many: true, optional: true },
       vetId: { kind: "reference", to: "vets", optional: true },
       scan: { kind: "file", optional: true },
-      report: { kind: "richText", optional: true },
+      report: {
+        kind: "richText",
+        optional: true,
+        blocks: { friend: { petId: { kind: "reference", to: "pets" } } },
+      },
+      kit: { kind: "group", fields: { petId: { kind: "reference", to: "pets" } }, optional: true },
+      walks: {
+        kind: "list",
+        optional: true,
+        fields: { petIds: { kind: "reference", to: "pets", many: true } },
+      },
     },
     { owned: true },
   );
-  const site = await openSite(siteOf({ pets, vets, visits }));
+  const claims = collection("form", { petId: { kind: "reference", to: "pets" } });
+  const site = await openSite(siteOf({ pets, vets, visits, claims }));
   const [asha, tom] = [signedInAs("asha"), signedInAs("tom")];
   const rex = await site.create("pets", { name: "Rex, 12 High St" }, asha);
   const milo = await site.create("pets", { name: "Milo" }, tom);
@@ -417,6 +505,38 @@ it("lets a visitor name only what is their own", async () => {
     tom,
   );
   await site.create("visits", { petId: rex.id, friendIds: [rex.id], scan }, asha);
+  const block = (petId: string) => ({
+    type: "block",
+    attrs: { id: "b1", block: "friend", values: { petId } },
+  });
+  const inside = (petId: string) => [
+    { kit: { petId } },
+    { walks: [{ petIds: [milo.id] }, { petIds: [milo.id, petId] }] },
+    { report: { $text: { document: { type: "doc", content: [block(petId)] }, plain: "" } } },
+  ];
+  for (const values of [...inside(rex.id), ...inside("gone")])
+    await expect(site.create("visits", { petId: milo.id, ...values }, tom)).rejects.toMatchObject({
+      code: "invalid",
+      fields: Object.keys(values),
+    });
+  for (const values of inside("gone"))
+    await expect(
+      site.create("visits", { accountId: "tom", petId: milo.id, ...values }),
+    ).rejects.toMatchObject({ code: "invalid" });
+  for (const values of inside(milo.id))
+    await site.create("visits", { petId: milo.id, ...values }, tom);
+
+  const claim = (petId: string, who = tom) => {
+    const form = new FormData();
+    form.append("petId", petId);
+    return site.during(
+      Effect.flatMap(findCollection("claims"), (one) => submit(one, [], form, "en")),
+      who,
+    );
+  };
+  for (const who of [tom, signedInAs(null)])
+    await expect(claim(rex.id, who)).rejects.toMatchObject({ code: "invalid", fields: ["petId"] });
+  await claim(milo.id);
   // The site's own code may join what belongs to two people.
   await site.update("visits", own.id, { friendIds: [milo.id] });
 });
@@ -491,7 +611,7 @@ it("finds an email however it was typed, and reads a list that nobody filled as 
   });
 });
 
-it("refuses a record that names an account which isn't there, and brings only the name of one that is", async () => {
+it("refuses a record that names an account which isn't there", async () => {
   const site = await openSite(
     siteOf({
       meals: collection(
@@ -506,7 +626,6 @@ it("refuses a record that names an account which isn't there, and brings only th
   const cookOf = (cookId: string): Change => ({
     change: "upsert",
     collection: "meals",
-    mine: false,
     id: crypto.randomUUID(),
     key: { cookId },
     values: { dish: "Dal" },
@@ -514,8 +633,6 @@ it("refuses a record that names an account which isn't there, and brings only th
   await expect(site.write([cookOf("nobody")])).rejects.toMatchObject(gone);
 
   const { id } = await site.create("meals", { dish: "Dal", cookId: "tom" });
-  const meal = await site.get("meals", id, { include: ["cook"] });
-  expect(meal?.cook).toEqual({ id: "tom", name: "Name of tom" });
   await expect(site.update("meals", id, { cookId: "nobody" })).rejects.toMatchObject(gone);
   expect((await site.list("meals", { where: { cookId: "tom" } })).items).toHaveLength(1);
 
@@ -612,10 +729,9 @@ it("sees a private value that the same batch has written, or emptied", async () 
   const site = await openSite(siteOf({ shops }));
   const change = (id: string, details: Row): Change => {
     const values = { details };
-    return { change: "update", collection: "shops", mine: false, id, values, if: null };
+    return { change: "update", collection: "shops", id, values, if: null };
   };
-  const made = (id: string) =>
-    creating("shops", { details: { town: "Leeds", phone: "0113" } }, false, id);
+  const made = (id: string) => creating("shops", { details: { town: "Leeds", phone: "0113" } }, id);
   await expect(site.write([made("one"), change("one", { town: "York" })])).rejects.toMatchObject({
     fields: ["details"],
     message: expect.stringMatching(/^shops\.details\.phone is private and has a value/u),

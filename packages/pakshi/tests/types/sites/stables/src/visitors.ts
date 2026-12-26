@@ -45,7 +45,7 @@ export const cancelLesson = createServerFn({ method: "POST" })
     if (!lesson) throw notFound();
     if (lesson.starts.getTime() - site.now().getTime() > 24 * 60 * minute)
       await site.payments.refund({ lessons: lesson.id });
-    else await site.data.lessons.delete(lesson.id);
+    else await site.system.data.lessons.delete(lesson.id);
     return "Your lesson is cancelled.";
   });
 

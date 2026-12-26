@@ -1,6 +1,6 @@
 import { Accounts, CurrentAccount } from "@repo/accounts";
 import { dataLayer, dataModule } from "@repo/data/runtime";
-import { type SiteDefinition, withWhatComes } from "@repo/definition";
+import { type SiteDefinition, withWhatComes, siteFormat } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
 import { files } from "@repo/files/contract";
@@ -27,7 +27,7 @@ declare global {
 }
 
 const definition: SiteDefinition = {
-  format: 4,
+  format: siteFormat,
   name: "A teacher's archive",
   timeZone: "Asia/Kolkata",
   languages: ["en"],

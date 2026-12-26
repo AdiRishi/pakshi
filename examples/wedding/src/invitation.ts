@@ -85,7 +85,7 @@ export async function saveAnswers(token: string, { song, guests: given }: Answer
   if (replies.length < guests.length) return "incomplete";
 
   try {
-    await site.batch((data) => {
+    await site.system.batch((data) => {
       data.households.update(household.id, { song: song || null });
       for (const { id, changes } of replies) data.guests.update(id, changes);
     });
