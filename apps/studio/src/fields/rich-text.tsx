@@ -12,6 +12,7 @@ import {
   useForm,
 } from "@repo/ui";
 import { mergeAttributes, Node } from "@tiptap/core";
+import { Table, TableCell, TableHeader, TableRow } from "@tiptap/extension-table";
 import {
   EditorContent,
   NodeViewWrapper,
@@ -39,6 +40,7 @@ import {
   Plus,
   Quote,
   Redo2,
+  Table2,
   Trash2,
   Undo2,
 } from "lucide-react";
@@ -51,6 +53,7 @@ import { FieldList, useOwn, type EditProps } from "./edit.tsx";
 import { useEditing, useProblem } from "./editing.ts";
 import { changeImage, Picture, useLibraryIn } from "./files.tsx";
 import { completeAddress } from "./links.ts";
+import { withPlainCells } from "./pasted.ts";
 import { readImage, readObject, readRichText, readText, startingValues } from "./values.ts";
 import { words } from "./words.ts";
 
@@ -93,6 +96,18 @@ const part = (name: string, attributes: readonly string[], view: typeof PictureV
     addNodeView: () => ReactNodeViewRenderer(view, { stopEvent: () => true }),
   });
 
+/** Cells only hold paragraphs, so that a table stays readable on a phone. */
+const onlyParagraphs = "paragraph+";
+const tableParts = [
+  Table.extend({
+    // Its own has a `style`, which the Runtime's rules for pages refuse.
+    renderHTML: ({ HTMLAttributes }) => ["table", HTMLAttributes, ["tbody", 0]],
+  }),
+  TableRow,
+  TableHeader.extend({ content: onlyParagraphs }),
+  TableCell.extend({ content: onlyParagraphs }),
+];
+
 /**
  * What the editor calls a `block` of the site. In its schema, "block" is already the name for
  * everything that isn't inside a line.
@@ -125,6 +140,7 @@ const extensions = [
       HTMLAttributes: { target: null, rel: null },
     },
   }),
+  ...tableParts,
   part("image", ["image"], PictureView),
   part(sitePart, ["id", "block", "values"], BlockView),
 ];
@@ -178,6 +194,7 @@ function RichTextEditor({ field, value, onChange, label, isWrong }: EditorProps)
     // The page's own styles cover this, and the Runtime's rules for pages refuse others.
     injectCSS: false,
     editorProps: {
+      transformPastedHTML: withPlainCells,
       attributes: {
         role: "textbox",
         "aria-multiline": "true",
@@ -221,6 +238,7 @@ function RichTextEditor({ field, value, onChange, label, isWrong }: EditorProps)
 function TextTools({ editor, field }: { editor: Editor; field: RichTextDefinition }) {
   const parts = Object.keys(field.blocks ?? {});
   const { t } = useTranslation();
+  const own = useWords(words);
   const [isLinking, setIsLinking] = useState(false);
   const active = useEditorState({
     editor,
@@ -233,6 +251,7 @@ function TextTools({ editor, field }: { editor: Editor; field: RichTextDefinitio
       bullets: current.isActive("bulletList"),
       numbers: current.isActive("orderedList"),
       quote: current.isActive("blockquote"),
+      table: current.isActive("table"),
       canUndo: current.can().undo(),
       canRedo: current.can().redo(),
     }),
@@ -305,6 +324,15 @@ function TextTools({ editor, field }: { editor: Editor; field: RichTextDefinitio
           label={t("text.picture")}
           onAction={() => insert("image", { image: null })}
         />
+        {active.table ? (
+          <TableMenu editor={editor} />
+        ) : (
+          <Tool
+            icon={<Table2 aria-hidden />}
+            label={own.table}
+            onAction={() => run().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run()}
+          />
+        )}
         {parts.length > 0 && (
           <ActionMenu
             variant="quiet"
@@ -346,6 +374,46 @@ function TextTools({ editor, field }: { editor: Editor; field: RichTextDefinitio
         <LinkDialog editor={editor} isLink={active.link} onClose={() => setIsLinking(false)} />
       )}
     </>
+  );
+}
+
+type TableStep =
+  | "addRowAfter"
+  | "addRowBefore"
+  | "addColumnAfter"
+  | "addColumnBefore"
+  | "toggleHeaderRow"
+  | "deleteRow"
+  | "deleteColumn"
+  | "deleteTable";
+
+/** What somebody can do with the table in which they write. */
+function TableMenu({ editor }: { editor: Editor }) {
+  const text = useWords(words);
+  const go = (step: TableStep) => () => {
+    editor.chain().focus()[step]().run();
+  };
+  return (
+    <ActionMenu
+      variant="quiet"
+      label={text.table}
+      groups={[
+        [
+          { label: text.rowBelow, onAction: go("addRowAfter") },
+          { label: text.rowAbove, onAction: go("addRowBefore") },
+          { label: text.columnAfter, onAction: go("addColumnAfter") },
+          { label: text.columnBefore, onAction: go("addColumnBefore") },
+        ],
+        [{ label: text.headingRow, onAction: go("toggleHeaderRow") }],
+        [
+          { label: text.removeRow, onAction: go("deleteRow") },
+          { label: text.removeColumn, onAction: go("deleteColumn") },
+          { label: text.removeTable, onAction: go("deleteTable") },
+        ],
+      ]}
+    >
+      <Table2 aria-hidden />
+    </ActionMenu>
   );
 }
 

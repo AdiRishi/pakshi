@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition/wire";
+import { wordsIn, type Json } from "@repo/definition/wire";
 import { expect, test } from "vitest";
 
 import { htmlOf, readHtml } from "../src/index.ts";
@@ -42,28 +42,60 @@ Bring **a tanpura**, or [hire one](https://example.com/hire) & relax.
   );
 });
 
-test("keeps the words of what formatted text can't hold", () => {
+test("keeps a table, with as many cells in each row", () => {
   const written = `<table>
     <caption>Fees</caption>
     <tr><th>Class</th><th>Price</th></tr>
-    <tr><td><b>Vocal</b></td><td></td><td><ul><li>£40</li><li>£30 for students</li></ul></td></tr>
+    <tr><td><b>Vocal</b></td><td><ul><li>£40</li><li>£30 for students</li></ul></td></tr>
     <tr><td></td><td></td></tr>
+    <tr><td>Drums</td></tr>
+  </table>`;
+  const cell = (type: string, ...content: readonly object[]) => ({ type, content });
+  const row = (...content: readonly object[]) => ({ type: "tableRow", content });
+  const read = readHtml(written);
+  expect(read).toEqual(
+    doc(paragraph(text("Fees")), {
+      type: "table",
+      content: [
+        row(
+          cell("tableHeader", paragraph(text("Class"))),
+          cell("tableHeader", paragraph(text("Price"))),
+        ),
+        row(
+          cell("tableCell", paragraph(text("Vocal", { type: "bold" }))),
+          cell("tableCell", paragraph(text("£40")), paragraph(text("£30 for students"))),
+        ),
+        row(cell("tableCell", paragraph(text("Drums"))), cell("tableCell", { type: "paragraph" })),
+      ],
+    }),
+  );
+  expect(wordsIn(read)).toBe("Fees\nClass | Price\nVocal | £40 £30 for students\nDrums | ");
+  const markdown = readHtml(htmlOf("| Class | Price |\n| --- | --- |\n| Vocal | £40 |"));
+  expect(wordsIn(markdown)).toBe("Class | Price\nVocal | £40");
+});
+
+test("keeps the columns below a cell over several rows", () => {
+  const written = `<table>
+    <tr><th>Day</th><th>From</th><th>To</th></tr>
+    <tr><td rowspan="2">Mon</td><td>9:00</td><td><blockquote>10:00</blockquote><hr></td></tr>
+    <tr><td></td><td></td></tr>
+    <tr><td>Tue</td><td>11:00</td><td>12:00</td></tr>
+  </table>`;
+  expect(wordsIn(readHtml(written))).toBe(
+    "Day | From | To\nMon | 9:00 | 10:00\n | \nTue | 11:00 | 12:00",
+  );
+});
+
+test("keeps the words of what formatted text can't hold", () => {
+  const written = `<table>
+    <tr><td><h2>An old page</h2></td><td><img src="https://ads.example/pixel.gif">Made of tables</td></tr>
   </table>
   <pre>Sa Re<br>Ga <a href="/ma">Ma</a></pre>
   <iframe src="https://video.example/1"></iframe>
   <p>See <img src="https://example.com/hall.jpg" alt="the hall">.<img src="https://ads.example/pixel.gif"></p>`;
   expect(readHtml(written)).toEqual(
     doc(
-      paragraph(text("Fees")),
-      paragraph(text("Class"), text(" | "), text("Price")),
-      paragraph(
-        text("Vocal", { type: "bold" }),
-        text(" | "),
-        text(" | "),
-        text("£40"),
-        text(" "),
-        text("£30 for students"),
-      ),
+      paragraph(text("An old page"), text(" | "), text("Made of tables")),
       paragraph(text("Sa Re"), { type: "hardBreak" }, text("Ga Ma")),
       paragraph(text("https://video.example/1", link("https://video.example/1"))),
       paragraph(text("See "), text("the hall", link("https://example.com/hall.jpg")), text(".")),
