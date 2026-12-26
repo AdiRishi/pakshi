@@ -189,6 +189,11 @@ export interface HistoryAnswer {
     readonly amount: Amount;
     /** Who paid, if your company knows. */
     readonly email?: string | null | undefined;
+    /**
+     * What `look` says as `reference` once it is paid. With it, staff aren't asked to give money back
+     * that went back already.
+     */
+    readonly payment?: string | null | undefined;
   }[];
   /** The `reference` of each payment of which something went back, also in a dispute. */
   readonly takenBack: readonly string[];

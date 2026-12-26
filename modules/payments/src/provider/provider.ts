@@ -89,6 +89,8 @@ export interface History {
     readonly amount: Amount;
     /** Who paid, if the provider says so. */
     readonly email: string | null;
+    /** The payment, by `Standing.reference`, if the provider says so. */
+    readonly payment: string | null;
   }[];
   /** Payments, by `Standing.reference`, of which something went back. */
   readonly takenBack: readonly string[];

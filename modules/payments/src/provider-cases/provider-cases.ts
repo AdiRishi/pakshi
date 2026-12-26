@@ -239,10 +239,15 @@ export function providerCases(
     const { reference } = await connection.run(provider.open(paid));
     company.pay(paid.id);
     const { email } = paid.buyer;
-    expect(await connection.run(provider.history(now))).toMatchObject({
+    const lately = await connection.run(provider.history(now));
+    expect(lately).toMatchObject({
       paid: [{ id: paid.id, reference, amount: paid.amount, email }],
       takenBack: [],
     });
+    const payment = lately.paid[0]?.payment;
+    if (payment == null) return;
+    const standing = await connection.run(provider.look(paid));
+    expect(standing).toMatchObject({ state: "paid", reference: payment });
   });
 
   it.each(amounts)("asks for $asked when somebody owes $minorUnits $currency", async (example) => {

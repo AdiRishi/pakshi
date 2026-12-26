@@ -11,6 +11,7 @@ import type { Payment, Subscription } from "../books/rows.ts";
 import { Note } from "../books/story.ts";
 import type { MembershipLine, PaymentLine } from "../contract/staff.ts";
 import { isTestAccount, testAccounts } from "../provider-tools/account.ts";
+import { isGivenBack } from "../rules/money.ts";
 import { graceDays } from "../rules/renewals.ts";
 import { sayNote } from "../sentences.ts";
 import { payUrl } from "../starting/addresses.ts";
@@ -27,14 +28,15 @@ export const isTestPayment = Effect.map(
 /** A payment that the buyer owes, and not only something that somebody put aside. */
 export const isBill = Effect.map(
   Books,
-  ({ sql }) => sql`state = 'open' AND (for_id IS NOT NULL OR renewal = 1)`,
+  ({ sql }) => sql`state = 'open' AND (for_id IS NOT NULL OR renewal = 1 OR bill IS NOT NULL)`,
 );
 
 function standingOf(payment: Payment): PaymentLine["standing"] {
-  const { state, amount, refunded, cancelledAt, failedAt, closedBecause } = payment;
+  const { state, failedAt, closedBecause } = payment;
   switch (state) {
     case "paid":
-      return (amount > 0 ? refunded >= amount : cancelledAt !== null) ? "refunded" : "paid";
+      if (payment.mistaken) return "mistaken";
+      return isGivenBack(payment) ? "refunded" : "paid";
     case "processing":
       return "processing";
     case "waiting":
@@ -43,7 +45,9 @@ function standingOf(payment: Payment): PaymentLine["standing"] {
       return closedBecause === "failed" ? "failed" : "cancelled";
     case "open":
       if (failedAt !== null) return "failed";
-      return payment.forId !== null || payment.renewal ? "open" : "started";
+      return payment.forId !== null || payment.renewal || payment.bill !== null
+        ? "open"
+        : "started";
   }
 }
 
@@ -116,7 +120,7 @@ export function membershipLine(one: Subscription): MembershipLine {
     waiting: one.startsAt,
     active: one.paidUntil,
     paused: one.paidUntil,
-    failing: one.paidUntil + graceDays * day,
+    failing: Math.max(one.paidUntil, one.owedSince ?? 0) + graceDays * day,
     stopped: one.paidUntil,
     over: one.endedAt ?? one.paidUntil,
   };

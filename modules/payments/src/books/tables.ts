@@ -208,4 +208,14 @@ export const migrations: Migrations = [
     `ALTER TABLE payments ADD COLUMN tax_code TEXT`,
     `ALTER TABLE payments_subscriptions ADD COLUMN tax_code TEXT`,
   ],
+  [
+    /* The name of a bill that a person wrote, for nothing that the site sells itself. */
+    `ALTER TABLE payments ADD COLUMN bill TEXT`,
+    /* It takes the place of `payments_bills`, which stays because a migration only adds. */
+    `CREATE INDEX payments_open_bills ON payments (coalesce(paid_at, created_at), id)
+      WHERE state = 'open' AND (for_id IS NOT NULL OR renewal = 1 OR bill IS NOT NULL)`,
+    `ALTER TABLE payments ADD COLUMN mistaken INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE payments ADD COLUMN instead TEXT`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN owed_since INTEGER`,
+  ],
 ];

@@ -9,6 +9,7 @@ import {
   inBold,
   show,
   type Visit,
+  textIn,
 } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
@@ -23,7 +24,7 @@ import { forVisitors } from "../texts/index.ts";
 import { goFurther, startAgain } from "./code.ts";
 import { detailsPath, signOutPath } from "./paths.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-import { addressAfter, textIn } from "./sign-in.ts";
+import { addressAfter } from "./sign-in.ts";
 
 /** Whoever has a session in this browser, and what the site still wants to know about them. */
 const findUnfinished = Effect.gen(function* () {

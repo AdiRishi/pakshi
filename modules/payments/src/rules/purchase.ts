@@ -14,6 +14,8 @@ export interface Sale {
   readonly lines: readonly { readonly title: string; readonly minorUnits: number }[];
   /** The ID of an order of the shop. */
   readonly goods: string | null;
+  /** The name of a bill that staff wrote. */
+  readonly bill: string | null;
   /** Records to save once it is paid. */
   readonly creates: readonly (RecordName & {
     readonly values: { readonly [field: string]: Json };
@@ -51,7 +53,8 @@ export const isTheirs = (
  * pays. So does an order of the shop. For a gift the title and the amount are part of the thing.
  */
 export function purchaseName(sale: Sale, purchaser: Purchaser | null, extension: string | null) {
-  const { title, amount, goods, creates, opens, until, every } = sale;
+  const { title, amount, goods, bill, creates, opens, until, every } = sale;
+  if (bill !== null) return JSON.stringify([extension, { bill }]);
   if (goods !== null) return JSON.stringify([extension, { goods }]);
   if (sale.for) {
     const { collection, id } = sale.for;
@@ -81,7 +84,7 @@ export function nothingToPay(sale: Sale, owns: Opens): "free" | "owned" | null {
 /**
  * Whether an older payment for the same purchase answers a new start, so that nobody pays twice. A
  * bill has one name for good, unless all of its money went back. An order of the shop is sold
- * once. Anybody can give a gift again.
+ * once, and a bill of staff is paid once. Anybody can give a gift again.
  */
 export function answersAgain(
   payment: {
@@ -90,10 +93,10 @@ export function answersAgain(
     readonly credit: number;
     readonly refunded: number;
   },
-  sale: Pick<Sale, "goods" | "creates" | "opens" | "every" | "for">,
+  sale: Pick<Sale, "goods" | "bill" | "creates" | "opens" | "every" | "for">,
 ) {
   const { state, amount, credit, refunded } = payment;
-  if (sale.goods !== null) return state !== "open" && state !== "closed";
+  if (sale.goods !== null || sale.bill !== null) return state !== "open" && state !== "closed";
   if (state === "paid")
     return sale.for !== null && sale.every === null && (refunded < amount || amount + credit === 0);
   const isGift = !sale.for && !sale.creates.length && !sale.opens;

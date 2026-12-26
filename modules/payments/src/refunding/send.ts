@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import { Books } from "../books/books.ts";
 import type { Refund } from "../books/rows.ts";
 import { Providers } from "../providers.ts";
+import { wayOf } from "../rules/by-hand.ts";
 import { byHand, fail, later, record, sumOf, writeAnswer } from "./outcome.ts";
 import { compareTakenBack } from "./taken-back.ts";
 
@@ -21,6 +22,7 @@ const send = Effect.fnUntraced(function* (row: Refund) {
   const attempt = yield* attempts.one(row.attemptId);
   if (!attempt)
     return yield* Effect.die(new Error(`Nobody paid what refund ${row.id} gives back.`));
+  if (wayOf(attempt)) return yield* writeAnswer(row, byHand(row, attempt.provider));
   // The site has changed to another one, and the code of this one went with it.
   const { about, get } = yield* Providers;
   if (!(yield* about(attempt.provider)))
