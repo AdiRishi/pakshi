@@ -2,7 +2,7 @@ import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { currencyOfVisitor, inCurrency, priceOf, readWaitingPayment } from "./buyers";
+import { currencyOfVisitor, inCurrency, priceOf, readPrices, readWaitingPayment } from "./buyers";
 import { nextConcert, readConcert, readTicket } from "./concerts";
 import {
   goOnWith,
@@ -117,7 +117,7 @@ export const openClasses = createServerFn().handler(async () => ({
 export const openLessons = createServerFn().handler(async () => {
   const [times, prices, currency, names] = await Promise.all([
     listFreeTimes(),
-    site.data.teaching.get(),
+    readPrices(),
     currencyOfVisitor(),
     listNames(),
   ]);

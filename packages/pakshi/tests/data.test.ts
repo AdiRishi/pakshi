@@ -1,4 +1,4 @@
-import { content, defineSite, field, money, records, refused, single } from "pakshi";
+import { content, defineSite, field, money, records, refused } from "pakshi";
 import { expect, it } from "vitest";
 
 import { openSite } from "./support/site-worker.ts";
@@ -25,9 +25,7 @@ const makeSite = () =>
           }),
         },
       }),
-      membership: single({
-        fields: { open: field.boolean(), price: field.money({ currency: "INR" }) },
-      }),
+
       visits: records({
         owned: true,
         whenAccountDeleted: "delete",
@@ -239,12 +237,4 @@ it("lets the site's code tell a refusal from a fault", async () => {
   });
   expect(refused(error, "duplicate")).toBe(false);
   expect(refused(new Error("full"), "full")).toBe(false);
-});
-
-it("names what is missing when nobody has published a single entry", async () => {
-  const site = makeSite();
-  const { visit } = openSite(site);
-  await expect(visit(() => site.data.membership.get())).rejects.toThrow(
-    "Nobody has published membership yet, and price has no default. Publish it in Studio.",
-  );
 });

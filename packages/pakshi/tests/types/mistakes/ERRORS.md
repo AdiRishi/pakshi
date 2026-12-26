@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 193 mistakes.
+- 194 mistakes.
 - 106 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
-- 79 are TypeScript's own message.
+- 80 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -1991,4 +1991,14 @@ accounts: { join: "invited", fields: { number: field.text({ optional: true, staf
 
 ```text
 Property '"Staff change what the site keeps about a person. Remove staff from number. To leave a field to some of them, use changeNeeds."' is missing in type 'Field<"text", string, string, true, false, false, "read", "edit"> & InLanguages<false, never>' but required in type 'Problem<"Staff change what the site keeps about a person. Remove staff from number. To leave a field to some of them, use changeNeeds.">'.
+```
+
+## 202. A price of a single, sold before staff have published it
+
+```ts
+amount: (await club.data.fees.get()).year,
+```
+
+```text
+Type 'Amount<"GBP"> | null' is not assignable to type 'Amount<"GBP">'.
 ```

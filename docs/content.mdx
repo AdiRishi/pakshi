@@ -128,7 +128,7 @@ When staff change the address of a published entry, the old address leads to the
 
 ## Rules that cost people time
 
-- **A new site has no content.** Fill it with [`pakshi import`](./import.mdx), or let staff write it. A `single()` gives its defaults until somebody publishes it. If a required field has no default, `get` throws and names the field. So give every field of a `single()` a `default` or `optional: true`, unless the page can wait for staff. Until they have published it, the first page of Studio says that the website needs it. Text, numbers, amounts, booleans, selects, days and times of day can have a default, as in `field.money({ currency: "GBP", default: money(25, "GBP") })`. Pictures, moments, lists and formatted text can't.
+- **A new site has no content.** Fill it with [`pakshi import`](./import.mdx), or let staff write it. A page reads a `single()` before staff have published it. A field has its default until then, and `null` if it has none, also a field that staff must fill in. So a page shows nothing for what is `null`, and code that sells something checks the price first. Until staff have published a single with such a field, the first page of Studio says that the website needs it. Text, numbers, amounts, booleans, selects, days and times of day can have a default, as in `field.money({ currency: "GBP", default: money(25, "GBP") })`. Pictures, moments, lists and formatted text can't.
 - **A field is required unless you say `optional: true`.** An empty optional field reads as `null`. A list, sections and a choice of several need at least one entry unless they are optional. Nothing is published without its required fields, also not a block in a formatted text or an item of a list. Studio, `local.publish` and `pakshi import` all name what is missing, so your page doesn't have to check.
 - **`list()` brings 25 entries.** See [Read](./records.mdx#read) for filters, sorting, pages of a list and `all()`, which work the same here.
 - **A reference is a field that ends in `Id`,** or in `Ids` with `many: true`. `include: { authors: true }` adds the entries. One that isn't published is `null`, or missing from the list.
@@ -264,7 +264,7 @@ If your code or a visitor writes it, use [`records()`](./records.mdx) or [`form(
 
 | Message | What to do |
 | --- | --- |
-| `Nobody has published front yet, and photo has no default` | Publish it in Studio, or give the field a `default` or `optional: true`. |
+| `'photo' is possibly 'null'` | A field of a `single()` without a default is `null` until staff have published it. Show nothing for it then, or give it a `default`. |
 | `Property 'language' is missing` | Pass `{ language }` to the read. |
 | `Call this field authorId` | Rename the field, because a reference holds an ID. |
 | `opinionBy reads as null while it's hidden, so it must be optional` | Give the field in `showIf` `optional: true`. |

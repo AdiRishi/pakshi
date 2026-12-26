@@ -44,6 +44,18 @@ type OwnedBy<O, Kept> = O extends true
     }
   : unknown;
 
+/**
+ * A page reads a single before staff have published it. A field with a default has that until then,
+ * and every other one is `null`, also one that staff must fill in.
+ */
+type BeforeStaffWrite<F extends Fields, Values> = {
+  readonly [K in keyof Values]: K extends keyof F
+    ? F[K] extends { hasDefault: true }
+      ? Values[K]
+      : Values[K] | null
+    : Values[K];
+};
+
 /** One entry or record as your code reads it. */
 export type ReadOne<C, P extends boolean, Language = string, Whole extends boolean = true> =
   C extends Collection<infer M, infer F, any, infer O, any, any, infer G, infer Kept>
@@ -51,7 +63,7 @@ export type ReadOne<C, P extends boolean, Language = string, Whole extends boole
         (M extends "content" | "single"
           ? Published<Language> & (true extends G ? OnPage : unknown)
           : Saved & OwnedBy<O, Kept> & (M extends "records" ? Paid : unknown)) &
-          Read<F, P, Whole>
+          (M extends "single" ? BeforeStaffWrite<F, Read<F, P, Whole>> : Read<F, P, Whole>)
       >
     : never;
 

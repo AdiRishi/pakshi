@@ -1078,3 +1078,16 @@ defineSite({
   // @ts-expect-error
   accounts: { join: "invited", fields: { number: field.text({ optional: true, staff: "read" }) } },
 });
+
+// 202. A price of a single, sold before staff have published it
+const club = defineSite({
+  ...plain,
+  accounts: { join: "anyone" },
+  data: { fees: single({ fields: { year: field.money({ currency: "GBP" }) } }) },
+});
+await club.payments.start({
+  title: "A year",
+  // @ts-expect-error
+  amount: (await club.data.fees.get()).year,
+  returnTo: "/",
+});

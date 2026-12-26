@@ -4,7 +4,7 @@ site.job("remind-households", {
   cron: "0 10 * * *",
   async run() {
     const { replyBy } = await site.data.wedding.get();
-    if (site.today() > replyBy || site.today({ days: 14 }) < replyBy) return;
+    if (!replyBy || site.today() > replyBy || site.today({ days: 14 }) < replyBy) return;
     for await (const household of site.data.households.all({
       where: { repliedAt: null },
       withPrivate: true,

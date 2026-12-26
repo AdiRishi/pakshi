@@ -11,7 +11,7 @@ import { include } from "./include.ts";
 import { present } from "./present.ts";
 import { columnsOf, parseMore, type SavedRow } from "./rows.ts";
 import { chooseLanguage, scopeOf, type Condition } from "./scope.ts";
-import { missingIn, unknownIn } from "./singles.ts";
+import { unknownIn } from "./singles.ts";
 
 /** Finds one by its ID or by something that no two share. `null` if there is none. */
 export const get = Effect.fnUntraced(function* (input: DataInput<"data.get">) {
@@ -106,7 +106,8 @@ export const keyCondition = Effect.fnUntraced(function* (
 
 /**
  * The only entry of a single, which exists in every language. Where staff haven't published it, a
- * translated field has its default, and the others have what is published in another language.
+ * translated field has its default, and the others have what is published in another language. What
+ * has neither is `null` until then, also a field that staff must fill in.
  */
 const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: string | null) {
   const { sql } = yield* Database;
@@ -119,15 +120,6 @@ const readSingle = Effect.fnUntraced(function* (collection: Collection, asked: s
   );
   if (row?.language === language) return row;
 
-  const missing = missingIn(collection, row ? [String(row.language)] : [], language);
-  if (missing)
-    return yield* new Refusal({
-      code: "not_found",
-      message: `Nobody has published ${name}${row ? ` in ${language}` : ""} yet, and ${missing.name} has no default.`,
-      fix: "Publish it in Studio.",
-      collection: name,
-      fields: [missing.name],
-    });
   const keys = new Set(unknownIn(collection, row !== undefined).map(({ key }) => key));
   const more = Object.entries(parseMore(row?.more ?? "{}")).filter(([key]) => !keys.has(key));
   return {

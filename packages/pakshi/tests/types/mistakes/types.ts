@@ -420,7 +420,7 @@ const wedding = defineSite({
     }),
   },
 });
-is<Same<Awaited<ReturnType<typeof wedding.data.details.get>>["replyUntil"], string>>();
+is<Same<Awaited<ReturnType<typeof wedding.data.details.get>>["replyUntil"], string | null>>();
 look(await wedding.data.details.get());
 is<Same<RecordOf<typeof wedding.data.home>["title"], string>>();
 look(await wedding.data.home.get({ language: "pl" }));

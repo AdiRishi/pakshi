@@ -18,10 +18,12 @@ function Membership() {
   return (
     <main>
       <h1>{title}</h1>
-      <RichText value={pitch} />
-      <form action={() => join()}>
-        <button>Join for {pricePerYear.text} a year</button>
-      </form>
+      {pitch && <RichText value={pitch} />}
+      {pricePerYear && (
+        <form action={() => join()}>
+          <button>Join for {pricePerYear.text} a year</button>
+        </form>
+      )}
     </main>
   );
 }

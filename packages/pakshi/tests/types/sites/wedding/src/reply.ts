@@ -9,7 +9,7 @@ async function findHousehold(token: string) {
   const household = await site.data.households.get({ invitation: token });
   if (!household) throw notFound();
   const { replyBy } = await site.data.wedding.get();
-  return { household, replyBy, open: site.today() <= replyBy };
+  return { household, replyBy, open: !replyBy || site.today() <= replyBy };
 }
 
 export const openInvitation = createServerFn()

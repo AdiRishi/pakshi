@@ -408,10 +408,8 @@ it("gives a single its defaults until staff publish it", async () => {
   await home.save({ headline: "Welcome" });
   await home.publish();
   expect(await home.read()).toMatchObject({ headline: "Welcome", seo: { title: "Welcome" } });
-  await expect(studio.get("fees", "fees")).rejects.toMatchObject({
-    code: "not_found",
-    message: "Nobody has published fees yet, and month has no default.",
-  });
+  // A page reads one that nobody has written yet: a required field without a default is `null`.
+  expect(await studio.get("fees", "fees")).toMatchObject({ month: null });
 });
 
 it("gives a page without any text the name of the site as its title", async () => {
@@ -604,7 +602,8 @@ it("gives a single in every language what all of them share, as soon as one is p
   });
   const studio = await openStudio(siteOf({ front }, { languages: ["en", "pl"] }));
   const read = (language: string) => studio.get("front", "front", { language });
-  await expect(read("pl")).rejects.toMatchObject({ code: "not_found", fields: ["replyUntil"] });
+  // Before anybody published it, a page reads the default of its language, and `null` for the rest.
+  expect(await read("pl")).toMatchObject({ replyUntil: null, headline: "Zapraszamy na ślub" });
 
   const page = studio.entry("front", "front");
   const shared = { replyUntil: "2027-05-01", photos: [{ id: "a", name: "The barn" }] };
