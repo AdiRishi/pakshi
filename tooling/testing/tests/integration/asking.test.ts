@@ -19,7 +19,7 @@ const definition: SiteDefinition = {
   handlers: { events: [], jobs: [], actions: [], reports: [], workflows: [] },
 };
 
-const forModules = { input: { name: Schema.String }, who: { modules: true } } as const;
+const forModules = { input: { name: Schema.NonEmptyString }, who: { modules: true } } as const;
 const seats = contract("seats", {
   operations: {
     book: operation({ ...forModules, says: "Books the only seat.", output: Schema.Date }),
@@ -143,6 +143,14 @@ it("names the operation that waited or broke, and saves nothing", async () => {
   await expect(failing("sell_signed")).rejects.toThrow("seats had to wait in seats.sign");
   await expect(failing("sell_lost")).rejects.toThrow("seats failed in seats.lose.");
   expect([await hall.names("tickets"), await hall.names("seats")]).toEqual([[], []]);
+});
+
+it("checks what one module gives another, as a door does", async () => {
+  const hall = await openHall();
+  expect(await hall.ask("tickets.sell", { name: "" })).toMatchObject({
+    refused: { code: "invalid", message: expect.stringContaining("name") },
+  });
+  expect(await hall.names("tickets")).toEqual([]);
 });
 
 it("has no door for an operation that is only for modules", async () => {

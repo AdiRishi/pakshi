@@ -1,7 +1,9 @@
-import type * as Effect from "effect/Effect";
+import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
+import * as Schema from "effect/Schema";
 
 import type { Call } from "../calls/call.ts";
+import { decodeInput } from "../calls/dispatch.ts";
 import { type Failure, onlyRefusals } from "../calls/failure.ts";
 import type { Module } from "../module.ts";
 import type { HookAnswer } from "./hook.ts";
@@ -89,11 +91,15 @@ export function defineModule<Name extends string, Services>(
 ): Defined<Services> {
   const all = Record.map(
     operations,
-    ({ says, who, reads, waits, logging, many, ...schemas }, name) => ({
-      about: { says, who, reads, waits, logging, ...(many && { many }) },
-      ...runnable(`${id}.${name}`, schemas, handlers[name]),
-      runValues: (input: never) => onlyRefusals(handlers[name](input)),
-    }),
+    ({ says, who, reads, waits, logging, many, ...schemas }, name) => {
+      // Another module gives values and no JSON, and they have to fit all the same.
+      const check = decodeInput(Schema.toType(schemas.input));
+      return {
+        about: { says, who, reads, waits, logging, ...(many && { many }) },
+        ...runnable(`${id}.${name}`, schemas, handlers[name]),
+        runValues: (input: never) => onlyRefusals(Effect.flatMap(check(input), handlers[name])),
+      };
+    },
   );
   return { ...rest, id, operations: Object.values(all), work: jobs ?? [] };
 }

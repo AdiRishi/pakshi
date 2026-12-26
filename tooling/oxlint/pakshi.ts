@@ -26,14 +26,22 @@ const noSqlInInsert = defineRule({
   }),
 });
 
-/** `sql` or `sql.unsafe` of any database. */
+const nameIn = (node: ESTree.Node) =>
+  node.type === "Identifier"
+    ? node.name
+    : node.type === "MemberExpression" && node.property.type === "Identifier"
+      ? node.property.name
+      : undefined;
+
+/** `sql` and `sql.unsafe`, also of a database, as in `database.sql`. */
 const isSql = (node: ESTree.Node) =>
-  (node.type === "Identifier" && node.name === "sql") ||
-  (node.type === "MemberExpression" &&
-    node.object.type === "Identifier" &&
-    node.object.name === "sql" &&
-    node.property.type === "Identifier" &&
-    node.property.name === "unsafe");
+  nameIn(node) === "sql" ||
+  (node.type === "MemberExpression" && nameIn(node) === "unsafe" && nameIn(node.object) === "sql");
+
+const claims = (types: ESTree.TSTypeParameterInstantiation | null | undefined) => {
+  const [type] = types?.params ?? [];
+  return type !== undefined && type.type !== "TSObjectKeyword";
+};
 
 /** A type for rows is only a claim. If a column gets another name, it says nothing. */
 const noUncheckedRows = defineRule({
@@ -42,23 +50,31 @@ const noUncheckedRows = defineRule({
     messages: {
       claimed:
         "Nothing checks that the rows look like this. Read them with `rowsOf` of `@repo/module/runtime`.",
+      renamed: "Keep the name `sql`, so that others and this rule know what it is.",
     },
   },
-  create: (context) => {
-    const check = (
-      node: ESTree.Node,
-      asked: ESTree.Node,
-      types: ESTree.TSTypeParameterInstantiation | null | undefined,
-    ) => {
-      const [type] = types?.params ?? [];
-      if (type && type.type !== "TSObjectKeyword" && isSql(asked))
+  create: (context) => ({
+    TaggedTemplateExpression(node) {
+      if (isSql(node.tag) && claims(node.typeArguments))
         context.report({ node, messageId: "claimed" });
-    };
-    return {
-      TaggedTemplateExpression: (node) => check(node, node.tag, node.typeArguments),
-      CallExpression: (node) => check(node, node.callee, node.typeArguments),
-    };
-  },
+    },
+    CallExpression(node) {
+      if (isSql(node.callee) && claims(node.typeArguments))
+        context.report({ node, messageId: "claimed" });
+    },
+    TSTypeReference(node) {
+      if (nameIn(node.typeName) === "Statement" && claims(node.typeArguments))
+        context.report({ node, messageId: "claimed" });
+    },
+    Property(node) {
+      if (
+        node.parent.type === "ObjectPattern" &&
+        nameIn(node.key) === "sql" &&
+        nameIn(node.value) !== "sql"
+      )
+        context.report({ node, messageId: "renamed" });
+    },
+  }),
 });
 
 export default eslintCompatPlugin({

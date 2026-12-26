@@ -150,9 +150,10 @@ export const isSeveral = (found: Found): found is readonly (Thing | null)[] => A
 
 /**
  * Does what a member of staff asks, and writes a line about each thing that it is about. The lines are
- * saved in the batch of the change itself. What was there before and after is added around it. If it
- * stops halfway, they say so, because what it saved by then is still there. Only a write that doesn't
- * go through `Database.batch` can still be there without a line, if something fails right after it.
+ * saved in the transaction or the batch of the first change. What was there before and after is added
+ * around it. If it stops halfway, they say so, because what it saved by then is still there. Only an
+ * operation that waits, and writes outside of both, can leave a change without a line, if something
+ * fails right after it.
  */
 export const withLine = <Services, R>(
   { operation, did, input, log, thing: name, things, together, marks = [] }: Asked<Services>,

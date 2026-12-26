@@ -1,6 +1,6 @@
 import { type SiteDefinition, siteFormat } from "@repo/definition";
 import { contract, operation } from "@repo/module/contract";
-import { Database, defineModule, Limits, Refusal } from "@repo/module/runtime";
+import { Database, defineModule, Limits, Refusal, savedWith } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -63,4 +63,11 @@ it("counts a limit only where a refusal can't take the count back", async () => 
   const inside = Effect.flatMap(Database, ({ transaction }) => transaction(take));
   await expect(hall.during(inside)).rejects.toThrow("Take it first.");
   expect([await hall.during(take), await hall.during(take)]).toEqual([true, false]);
+
+  // Whoever is stopped by it has done nothing, so the activity log says nothing.
+  const logged = Effect.flatMap(Database, ({ sql }) =>
+    savedWith([sql`INSERT INTO seats (name) VALUES ('a line of the log')`])(take),
+  );
+  await hall.during(logged);
+  expect(await hall.rows("SELECT name FROM seats")).toEqual([]);
 });

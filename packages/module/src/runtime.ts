@@ -14,6 +14,7 @@ export { asStaff, Call, type Release, type Staff, type Visitor } from "./calls/c
 export { forEachStudioLanguage, readerFor, staffReader, studioLanguage } from "./calls/reader.ts";
 export {
   checkNeeds,
+  checkPerson,
   checkRights,
   checkSecondStep,
   fieldIsLocked,

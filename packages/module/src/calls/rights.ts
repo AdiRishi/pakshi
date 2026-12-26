@@ -24,6 +24,15 @@ export const checkRights = Effect.fnUntraced(function* (rights: StaffRights, nee
   if (permissionsOf(needs).some(asksForCode)) yield* checkSecondStep(rights);
 });
 
+/**
+ * Refuses if a person is behind this who may not do it, or who still has to send a code for it. A
+ * visitor, a job and an event pass, because the business does what they cause.
+ */
+export const checkPerson = Effect.fnUntraced(function* (needs: Needs) {
+  const person = yield* rightsBehind;
+  if (person) yield* checkRights(person, needs);
+});
+
 interface Asked {
   /** The name of the operation. */
   readonly operation: string;

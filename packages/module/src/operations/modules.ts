@@ -37,14 +37,16 @@ export class Modules extends Context.Service<
     /** A test can open some modules without those that they name in `after`. */
     { areAll }: { readonly areAll: boolean },
   ) => {
-    const operations = new Map(
-      modules.flatMap((one) =>
-        (one.operations ?? []).map((operation) => [
-          operation.name,
-          { ...operation, module: one.id },
-        ]),
-      ),
-    );
+    const operations = new Map<string, RunnableOperation<Services> & { readonly module: string }>();
+    for (const { id: module, operations: own = [] } of modules)
+      for (const operation of own) {
+        const other = operations.get(operation.name);
+        if (other)
+          throw new Error(
+            `Both ${other.module} and ${module} have the operation ${operation.name}.`,
+          );
+        operations.set(operation.name, { ...operation, module });
+      }
     const all = modules.flatMap(({ id, answers = [] }) =>
       answers.map((answer) => ({ ...answer, module: id })),
     );
@@ -115,6 +117,13 @@ const told = Effect.fnUntraced(function* <Services>(
 /**
  * Asks another module for one of its operations. Inside a transaction it is a part of it, and if it
  * refuses, only what it wrote itself is undone. So let a refusal pass, unless you can go on without.
+ *
+ * It acts for the business, so nobody checks its `who`. Before you ask for something that a person has
+ * to be allowed to do, check whoever is behind it, with the code from their app where it needs one:
+ *
+ * ```ts
+ * yield* checkPerson("payments.refund");
+ * ```
  */
 export const ask = <Operations extends AnyOperations, Name extends keyof Operations & string>(
   { id }: Contract<string, Operations>,

@@ -6,6 +6,7 @@ import type * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
+import { Pending } from "../activity/alongside.ts";
 import { Database, InTransaction } from "../database/database.ts";
 import { isOneOf, rowsOf } from "../database/rows.ts";
 import { deriveKey, sign } from "../secrets.ts";
@@ -63,7 +64,8 @@ export class Limits extends Context.Service<
                   "A limit can't be taken inside a transaction, because a refusal would take the count back. Take it first. An operation that does says waits: true.",
                 ),
               );
-            return yield* transaction(count(limits));
+            // It is no part of what they do, so it leaves no line of the activity log.
+            return yield* Effect.provideService(transaction(count(limits)), Pending, null);
           }),
           giveBack: Effect.fn("Limits.giveBack")(function* (limits) {
             const keys = limits.map(({ name }) => keyOf(name));
