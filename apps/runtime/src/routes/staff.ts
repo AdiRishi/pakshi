@@ -25,9 +25,19 @@ const upload = calling(stranger, answerSignedIn(receivePart)).pipe(
   Effect.catchTag("Refusal", noRelease),
 );
 
-/** What Studio asks for. Only the Runtime's own address has these, and the site's never does. */
+/** What Studio asks for. The Runtime only has these for a page of Studio. */
 export const staffRoutes = Layer.mergeAll(
   HttpRouter.add("POST", staffSignInPath, signIn),
   HttpRouter.add("POST", staffCallPath, call),
   HttpRouter.add("PUT", staffUploadPath, upload),
+);
+
+/** In place of them for a page of any other address, also of the site itself. */
+export const onlyStudio = HttpRouter.add(
+  "*",
+  "/staff/*",
+  HttpServerResponse.jsonUnsafe(
+    { failed: "Only Studio's own pages can ask this." },
+    { status: 403 },
+  ),
 );

@@ -80,9 +80,6 @@ export const inLanguage = Effect.fnUntraced(function* (page: URL, language: stri
   return url;
 });
 
-/** Browsers add `Origin` to every form that they send, and no page can change it. */
-export const isFromThisSite = ({ headers, url }: Visit) => headers.get("Origin") === url.origin;
-
 /**
  * Where to go when somebody is done. Anybody can write the address of a page, so another site is
  * replaced by `otherwise`, a path of this one. Use all of the URL, because `//` at the start of a path

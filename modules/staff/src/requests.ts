@@ -63,19 +63,9 @@ const readMessage = messageReader(Message);
 const readShortMessage = messageReader(Message, { most: mostWithPassword });
 const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
 
-/**
- * Only a page on the Runtime's own address may ask. A browser adds `Origin` to every POST, and no
- * page can change it.
- */
-function isFromStudio({ headers, url }: Request) {
-  const site = headers.get("Sec-Fetch-Site");
-  return headers.get("Origin") === new URL(url).origin && (site === null || site === "same-origin");
-}
-
-const answerJson = (answer: Answer, status: number, cookies: readonly string[]) =>
+const answerJson = (answer: Answer, cookies: readonly string[]) =>
   HttpServerResponse.raw(
     Response.json(answer, {
-      status,
       headers: [
         ["Cache-Control", "no-store"],
         ...cookies.map((cookie): [string, string] => ["Set-Cookie", cookie]),
@@ -99,17 +89,13 @@ const awaitKeys = Effect.fnUntraced(function* (wanted: readonly WantedKey[]) {
   return yield* staffRefusal("invalid", forStaff.said("isUpdating"));
 });
 
-/** Does something for the browser that sends this request, if one of Studio's pages asked. */
+/** Does something for the browser that sends this request. The Runtime knows that Studio asked. */
 const forBrowser = <E, R>(work: Effect.Effect<Answer, E | Refusal | KeysWanted, R>) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.toWeb(yield* HttpServerRequest.HttpServerRequest).pipe(
       Effect.orDie,
     );
     const browser = (yield* Browsers).open(request);
-    if (!isFromStudio(request)) {
-      const strange = staffRefusal("not_allowed", forStaff.said("onlyStudio"));
-      return answerJson(yield* answerRefusal(strange), 403, []);
-    }
     const answer = yield* work.pipe(
       Effect.catchIf(Schema.is(Refusal), answerRefusal),
       Effect.catchIf(
@@ -121,7 +107,7 @@ const forBrowser = <E, R>(work: Effect.Effect<Answer, E | Refusal | KeysWanted, 
     if (answer instanceof KeysWanted) return HttpServerResponse.raw(askForKeys(answer.wanted));
     const reader = yield* readerFor(browser.language);
     const inTheirs = "refused" in answer ? { refused: forReader(answer.refused, reader) } : answer;
-    return answerJson(inTheirs, 200, browser.newCookies());
+    return answerJson(inTheirs, browser.newCookies());
   });
 
 /** What a browser can ask before anybody has signed in. */
