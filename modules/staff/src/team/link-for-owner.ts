@@ -25,11 +25,10 @@ const tellOwners = Effect.fnUntraced(function* (email: string, isMember: boolean
   yield* Effect.forEach(
     yield* readOwners(),
     (owner) =>
-      tellStaff(
-        ownerEmail,
-        { site: definition.name, email, isMember },
-        { to: owner.email, secret: false },
-      ),
+      tellStaff(ownerEmail, () => ({ site: definition.name, email, isMember }), {
+        to: owner.email,
+        secret: false,
+      }),
     { discard: true },
   );
 });

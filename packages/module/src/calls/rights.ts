@@ -55,8 +55,12 @@ export const checkSecondStep = Effect.fnUntraced(function* ({
 });
 
 /** Whether amounts are for them. A site that takes no payments has only prices that everybody reads. */
-export const seesAmounts = ({ staff, release }: Pick<Call["Service"], "staff" | "release">) =>
-  !staff || !release.definition.payments || mayDo(staff, "payments.read");
+export const seesAmounts = ({
+  staff,
+  release,
+}: Pick<Call["Service"], "release"> & {
+  readonly staff: Pick<StaffRights, "permissions"> | null;
+}) => !staff || !release.definition.payments || mayDo(staff, "payments.read");
 
 /** For a field that says in `changeNeeds` what somebody needs to change it. */
 export const fieldIsLocked = (name: string, label: string) =>

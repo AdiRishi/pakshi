@@ -7,9 +7,10 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { permissionsOfRole, readRoles } from "./roles.ts";
 
-const Reader = Schema.Struct({
+const Row = Schema.Struct({
   email: Schema.String,
   language: Schema.NullOr(Schema.Literals(["en", "fr"])),
+  role: Schema.String,
 });
 
 export const staffAddressesServiceLayer = Layer.effect(
@@ -17,38 +18,36 @@ export const staffAddressesServiceLayer = Layer.effect(
   Effect.gen(function* () {
     const database = yield* Database;
     const { sql } = database;
-    const readWithRoles = SqlSchema.findAll({
-      Request: Schema.Array(Schema.String),
-      Result: Reader,
-      execute: (roles) => sql`SELECT email, language FROM staff_users WHERE getsEmails = 1
-        AND role IN (SELECT value FROM json_each(${JSON.stringify(roles)})) ORDER BY email`,
-    });
     const readAll = SqlSchema.findAll({
       Request: Schema.Void,
-      Result: Reader,
+      Result: Row,
       execute: () =>
-        sql`SELECT email, language FROM staff_users WHERE getsEmails = 1 ORDER BY email`,
+        sql`SELECT email, language, role FROM staff_users WHERE getsEmails = 1 ORDER BY email`,
     });
     const readOne = SqlSchema.findAll({
       Request: Schema.String,
-      Result: Reader,
-      execute: (email) => sql`SELECT email, language FROM staff_users WHERE email = ${email}`,
+      Result: Row,
+      execute: (email) => sql`SELECT email, language, role FROM staff_users WHERE email = ${email}`,
     });
+    const withPermissions = Effect.fnUntraced(
+      function* (rows: readonly (typeof Row.Type)[]) {
+        const roles = yield* readRoles;
+        return yield* Effect.forEach(rows, ({ role, ...reader }) =>
+          Effect.map(permissionsOfRole(roles, role), (permissions) => ({ ...reader, permissions })),
+        );
+      },
+      Effect.provideService(Database, database),
+    );
     return StaffAddresses.of({
-      list: Effect.fnUntraced(
-        function* (permission) {
-          if (permission === undefined) return yield* readAll();
-          const roles = yield* readRoles;
-          const theirs = yield* Effect.filter([...roles.keys()], (id) =>
-            Effect.map(permissionsOfRole(roles, id), (can) => can.includes(permission)),
-          );
-          return yield* readWithRoles(theirs);
-        },
-        Effect.provideService(Database, database),
-      ),
+      list: Effect.fnUntraced(function* (permission) {
+        const all = yield* withPermissions(yield* readAll());
+        return permission === undefined
+          ? all
+          : all.filter(({ permissions }) => permissions.includes(permission));
+      }),
       find: Effect.fnUntraced(function* (email) {
-        const [found] = yield* readOne(email.trim().toLowerCase());
-        return found ?? { email, language: null };
+        const [found] = yield* withPermissions(yield* readOne(email.trim().toLowerCase()));
+        return found ?? { email, language: null, permissions: null };
       }),
     });
   }),

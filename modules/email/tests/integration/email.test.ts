@@ -182,8 +182,8 @@ it("tells staff once why many emails failed, and sends all of them again togethe
 it("sends each member of staff an email of their own", async () => {
   const site = await openSite({
     staff: [
-      { email: "mira@school.example", language: null },
-      { email: "jon@school.example", language: "fr" },
+      { email: "mira@school.example", language: null, permissions: [] },
+      { email: "jon@school.example", language: "fr", permissions: [] },
     ],
   });
   await site.send({ to: "staff", once: "locker:4" });

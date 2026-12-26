@@ -127,7 +127,13 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
           Layer.succeed(StaffAddresses, {
             list: () => Effect.succeed(staff),
             find: (email) =>
-              Effect.succeed(staff.find((one) => one.email === email) ?? { email, language: null }),
+              Effect.succeed(
+                staff.find((one) => one.email === email) ?? {
+                  email,
+                  language: null,
+                  permissions: null,
+                },
+              ),
           }),
           noFiles,
         ),

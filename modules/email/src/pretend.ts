@@ -24,9 +24,10 @@ export const pretendEmail = (keep: (email: Written) => void) =>
         const { subject, parts } = writeEmail(kind, kind.write(facts, reader), reader);
         keep({ to, subject, text: plainText(parts), once });
       }),
-    tellStaff: (kind, facts, { to, once }) =>
+    tellStaff: (kind, factsFor, { to, once }) =>
       Effect.sync(() => {
         const reader = readerOf("en", {});
+        const facts = factsFor({ email: to, language: "en", permissions: null });
         const { subject, parts } = writeEmail(kind, kind.write(facts, reader), reader);
         keep({ to, subject, text: plainText(parts), once });
       }),

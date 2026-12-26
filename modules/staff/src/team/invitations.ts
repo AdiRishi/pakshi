@@ -77,7 +77,7 @@ export const invite = Effect.fnUntraced(function* (input: InputOf<typeof team, "
   if (emailed)
     yield* (yield* Email).tellStaff(
       colleagueEmail,
-      { name: inviter.name, site: definition.name, link: link.url },
+      () => ({ name: inviter.name, site: definition.name, link: link.url }),
       // Colleagues mostly speak the same one.
       { to: email, otherwise: inviter.language, secret: { until: link.expiresAt } },
     );
