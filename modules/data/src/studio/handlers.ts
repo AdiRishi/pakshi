@@ -18,6 +18,7 @@ import { openQuestions, saveQuestions } from "../forms/questions.ts";
 import { openSettings, saveSettings } from "../forms/settings.ts";
 import { listMenus, resetMenu, saveMenu } from "../menus/staff.ts";
 import { findLeftOut, findUnfinished, startPreview } from "../previews/previews.ts";
+import { checkAhead } from "../publishing/publish.ts";
 import { choicesForContent, choicesForRecords } from "./choices.ts";
 import { listDeleted } from "./entries/deleted.ts";
 import { listEntries } from "./entries/list.ts";
@@ -56,7 +57,13 @@ import { findPages } from "./pages.ts";
 import { exportRecords } from "./records/export.ts";
 import { listRecords } from "./records/list.ts";
 import { openRecord } from "./records/open.ts";
-import { bringBackRecord, changeRecord, createRecord, deleteRecord } from "./records/save.ts";
+import {
+  bringBackRecord,
+  changeRecord,
+  createRecord,
+  deleteRecord,
+  checkChangesAhead,
+} from "./records/save.ts";
 import { openStudio } from "./site.ts";
 
 /** Staff read of the page that they look at, and not of code. */
@@ -104,6 +111,7 @@ export const staffModules = [
   }),
   defineModule(content, {
     migrations: [],
+    ahead: { publish: checkAhead },
     handlers: {
       list: said(listEntries),
       open: said(openEntry),
@@ -147,6 +155,7 @@ export const staffModules = [
   }),
   defineModule(records, {
     migrations: [],
+    ahead: { change: checkChangesAhead },
     handlers: {
       list: said(listRecords),
       open: said(openRecord),

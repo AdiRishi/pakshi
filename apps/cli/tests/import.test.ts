@@ -67,6 +67,7 @@ const definition: SiteDefinition = {
   secrets: [],
   handlers: {
     events: [{ event: "content.published", name: "Send the news" }],
+    checks: ["guides"],
     jobs: [],
     actions: [],
     reports: [],
@@ -79,8 +80,13 @@ const runtime = await startLocalRuntime({
   worker: await runtimeWorker(),
   address: "http://localhost:3000",
   site: async (request) => {
-    heard.push(await request.text());
-    return Response.json({ ok: null });
+    const text = await request.text();
+    heard.push(text);
+    const { handler, input } = JSON.parse(text);
+    if (handler !== "check:guides") return Response.json({ ok: null });
+    const refuse = ({ entry }: { entry: { title: string } }) =>
+      entry.title.startsWith("Secret") ? { refused: { title: "Not for visitors." } } : null;
+    return Response.json({ ok: input.entries.map(refuse) });
   },
 });
 afterAll(() => runtime.stop());
@@ -337,6 +343,17 @@ it("gives each entry its own address, and the one that a file names to that entr
   const addresses = await Promise.all(names.map((name) => findMoved(`/${name}`)));
   expect(addresses.at(-1)).toBe("/en/news/gale");
   expect(new Set(addresses).size).toBe(60);
+});
+
+it("names what a rule of the site refuses before it imports anything, and asks once", async () => {
+  await writeEntry("guides/tides", { fields: { title: "Tides" } });
+  await writeEntry("guides/cave", { fields: { title: "Secret cave" } });
+  await writeEntry("guides/hut", { fields: { title: "Secret hut" } });
+  heard.splice(0);
+  const { stderr } = await folder.pakshi("import", "guides", "guides", "--publish", "--local");
+  for (const name of ["cave", "hut"])
+    expect(stderr).toContain(`${name}.json: title is refused by the site: Not for visitors.`);
+  expect(heard.filter((one) => one.includes("check:guides"))).toHaveLength(1);
 });
 
 it("publishes a page after the one above it, also when they are far apart in the folder", async () => {

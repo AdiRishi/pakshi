@@ -223,6 +223,11 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
     ),
   ]);
 
+  const aheads = new Map(
+    modules.flatMap(({ operations = [] }) =>
+      operations.flatMap(({ name, ahead }) => (ahead ? [[name, ahead] as const] : [])),
+    ),
+  );
   const lists = new Map(modules.flatMap(({ chooses = {} }) => Object.entries(chooses)));
   // It stops the Runtime from starting, so nobody finds out in Studio.
   for (const [name, many] of manys)
@@ -275,6 +280,7 @@ export const answerStaff = <Services = never>(modules: readonly Module<Services>
       input: input.value,
       choose: (list) => choose(many.list, list),
       doOne: (one, marks) => doOne(operation, one, { together: asked.id, marks }),
+      ahead: aheads.get(operation) ?? (() => Effect.void),
       nameOf: Effect.fnUntraced(function* (one) {
         const name = yield* onlyRefusals(nameOf(operation, one));
         return name === null ? null : write(name, reader);

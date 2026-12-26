@@ -197,6 +197,30 @@ Studio hides the button from everybody else, and Pakshi checks it again when som
 
 An event, a job and a page for visitors have nobody of the staff behind them. A refund there is up to your code alone.
 
+## Refuse what breaks a rule of yours
+
+The definition says which fields are required. A rule that looks at several fields, or at other entries, is a check:
+
+```ts title="src/handlers/checks.ts"
+import { site } from "../site";
+
+site.check("classes", ({ entry, before, refuse }) => {
+  if (entry.starts < site.now() && !before) return refuse({ starts: "Choose a day that is still to come." });
+});
+
+site.check("bookings", async ({ entry, refuse }) => {
+  const booked = await site.system.data.classes.get({ id: entry.classId });
+  if (booked && booked.starts < site.now()) return refuse({ classId: "This class is over." });
+});
+```
+
+- **It runs** before an entry goes online, once for each `language`, also from a plan and an import. It runs before staff save a record, also on a board or for many at once, and before the answer of a form is kept.
+- **`refuse` takes a sentence, or one for each field,** which then stands beside it. Write it for whoever reads it: staff, or the visitor who fills in a form. Without a `return`, everything is fine.
+- **A draft isn't checked,** because it may be unfinished.
+- **What your own code writes isn't checked either,** also in a button. A button is often the exception that a rule needs.
+- **It only looks.** A write in it is refused, because the entry can still be refused by something else. Do in [`site.on`](./events-and-jobs.mdx) what follows once it is saved.
+- **It has two seconds,** for all entries that somebody saves at once: Pakshi asks about them in one call. If it throws or takes longer, nothing is saved. Staff read that the website's own check doesn't answer, and a visitor keeps what they wrote.
+
 ## Add a report
 
 A report is a page with rows that your code works out each time.

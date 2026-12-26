@@ -253,6 +253,7 @@ export const content = contract("content", {
       who: { staff: publishing },
       many,
       thing: "entry",
+      waits: true,
     }),
     unpublish: operation({
       says: "Takes an entry off the site in these languages. The draft stays, and a plan for them ends.",
@@ -269,6 +270,7 @@ export const content = contract("content", {
       output: EntryState,
       who: { staff: publishing },
       thing: "entry",
+      waits: true,
     }),
     unschedule: operation({
       says: "Ends the plan to publish an entry. The draft stays as it is.",
@@ -299,6 +301,7 @@ export const content = contract("content", {
       output: EntryState,
       who: { staff: editing },
       thing: "entry",
+      waits: true,
     }),
     withdraw_review: operation({
       says: "Takes back the question for a review. Only for whoever asked, and for those who may publish.",
@@ -448,6 +451,7 @@ export const content = contract("content", {
       output: Schema.Null,
       who: { staff: editing },
       thing: "entry",
+      waits: true,
     }),
     /** `in_use` names what needs it. */
     delete: operation({

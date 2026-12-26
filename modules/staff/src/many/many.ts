@@ -8,6 +8,7 @@ import {
   letOthersIn,
   note,
   Refusal,
+  remembering,
   staffRefusal,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -50,6 +51,8 @@ interface Doing<R> extends ManyAsked {
     input: Json,
     marks: readonly Statement<object>[],
   ) => Effect.Effect<Answer, Refusal, R>;
+  /** Finds out about the next few in one go what each would ask by itself. */
+  readonly ahead: (inputs: readonly Json[]) => Effect.Effect<void, Refusal, R>;
   /** What one of them is called. */
   readonly nameOf: (input: Input) => Effect.Effect<string | null, Refusal, R>;
 }
@@ -90,7 +93,7 @@ export const doMany = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
     // Somebody else has this ID, or it was for another operation.
     if (!known) return yield* over();
   } else if (!selection) {
-    const stopped = yield* doNext({ ...doing, input: known.input });
+    const stopped = yield* remembering(doNext({ ...doing, input: known.input }));
     if (stopped) return stopped;
   }
   // That one of them was refused doesn't refuse the request.
@@ -110,6 +113,10 @@ const doNext = Effect.fnUntraced(function* <R>(doing: Doing<R>) {
   const [first, ...others] = yield* nextItems(doing.id, atOnce);
   if (!first) return undefined;
   const by = crypto.randomUUID();
+  // Whatever is wrong with one of them, it says itself.
+  yield* doing
+    .ahead([first, ...others].map((item) => inputFor(item, doing.input, doing.many)))
+    .pipe(Effect.catchTag("Refusal", () => Effect.void));
   // It is the same for all of them, so the first one says it for the others.
   const stopped = yield* doItem(doing, first, by);
   if (stopped) return stopped;

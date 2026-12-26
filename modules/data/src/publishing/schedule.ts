@@ -6,6 +6,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { checkContent } from "../checks/content.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { saveAll } from "../writing/parts.ts";
@@ -37,6 +38,7 @@ export const schedule = Effect.fn("data.schedule")(function* (
   const entry = yield* findEntry(input);
   const values = yield* finished(collection, entry.draft, input.languages);
   yield* changesElsewhere(collection, { ...input, draft: entry.draft, values });
+  yield* checkContent(collection, [{ id: input.id, out: entry.draft, values }]);
   const at = input.at.getTime();
   if (!(at > (yield* Clock.currentTimeMillis)))
     return yield* staffRefusal("invalid", forStaff.said("publish.timePassed"), {
@@ -94,8 +96,8 @@ export const publishDue = Effect.fnUntraced(function* ({
   const { revision, publish_languages: languages } = entry;
   yield* publish({ ...name, revision, languages: languages ?? [], isPlanned: true }).pipe(
     Effect.catchTag("Refusal", (refusal) =>
-      refusal.code === "condition"
-        ? // Somebody saved the draft at this very moment. The job is tried again.
+      refusal.code === "condition" || refusal.code === "too_many"
+        ? // Somebody saved the draft at this very moment, or the site is away. The job is tried again.
           Effect.die(refusal)
         : Effect.gen(function* () {
             yield* batch([

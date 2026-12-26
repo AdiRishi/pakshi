@@ -170,6 +170,8 @@ export const Handlers = Schema.Struct({
       columns: FieldsSchema,
     }),
   ),
+  /** The collections for which the site has a rule that can refuse what somebody saves. */
+  checks: optional(Names),
   /** Numbers on the first page of Studio. */
   tiles: optional(Schema.Array(Schema.Struct({ name: Name, label: Schema.String, needs: Needs }))),
   workflows: Schema.Array(Schema.Struct({ name: Name, input: FieldsSchema })),

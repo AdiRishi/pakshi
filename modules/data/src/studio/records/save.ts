@@ -1,8 +1,10 @@
 import { inside, problemAt, refuseProblems } from "@repo/fields";
-import { Database, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
+import { Call, Database, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
+import { hasCheck } from "../../checks/ask-site.ts";
+import { findRefusedRecords } from "../../checks/records.ts";
 import type { Row } from "../../contract/index.ts";
 import type { StaffInput } from "../../contract/staff.ts";
 import { Collections } from "../../schema/collections.ts";
@@ -10,6 +12,7 @@ import { forStaff } from "../../texts/staff/index.ts";
 import type { Change } from "../../writing/changes.ts";
 import { partsFor } from "../../writing/parts-for.ts";
 import { carryOut } from "../../writing/parts.ts";
+import { readChange } from "../../writing/read-change.ts";
 import { write } from "../../writing/write.ts";
 import { findForRecords, mayDo, type Found } from "../find.ts";
 import { namingWhatNeeds } from "../still-needed.ts";
@@ -36,11 +39,38 @@ const refuseTheSites = ({ whole, seen }: Found, values: Row) =>
     }),
   );
 
+/** Records have no language, so the rule of the site hears the main one. */
+const checked = Effect.map(Call, ({ release }) => ({ checkIn: release.definition.languages[0] }));
+
+/** Asks the rule of the site about many changes at once, before each of them is made by itself. */
+export const checkChangesAhead = Effect.fnUntraced(function* (
+  inputs: readonly StaffInput<"records.change">[],
+) {
+  const { checkIn } = yield* checked;
+  for (const [name, own] of Map.groupBy(inputs, (one) => one.collection)) {
+    if (!(yield* hasCheck(name))) continue;
+    const { whole: collection } = yield* findForRecords(name);
+    const saving = yield* Effect.forEach(own, ({ id, version, values }) =>
+      readChange(collection, {
+        change: "update",
+        collection: name,
+        id,
+        values,
+        if: { version },
+      }).pipe(
+        Effect.map(({ change }) => [{ collection, change, written: values }]),
+        Effect.catchTag("Refusal", () => Effect.succeed([])),
+      ),
+    );
+    yield* findRefusedRecords(collection, saving.flat(), checkIn);
+  }
+});
+
 export const createRecord = Effect.fnUntraced(function* (input: StaffInput<"records.create">) {
   const found = yield* findForRecords(input.collection);
   yield* mayDo(found.whole, "create");
   yield* refuseTheSites(found, input.values);
-  yield* write({ changes: [{ change: "create", ...input }] }).pipe(
+  yield* write({ changes: [{ change: "create", ...input }] }, Effect.void, yield* checked).pipe(
     Effect.catchTag("Refusal", namingWhatIsFull(found.whole, input)),
   );
   return yield* recordAfter(input);
@@ -64,9 +94,11 @@ export const changeRecord = Effect.fnUntraced(function* ({
   const collection = found.whole;
   yield* mayDo(collection, "change");
   yield* refuseTheSites(found, input.values);
-  yield* write({
-    changes: [{ change: "update", ...input, if: { version } }],
-  }).pipe(
+  yield* write(
+    { changes: [{ change: "update", ...input, if: { version } }] },
+    Effect.void,
+    yield* checked,
+  ).pipe(
     orChangedSince(collection.name),
     Effect.catchTag("Refusal", namingWhatIsFull(collection, input)),
   );

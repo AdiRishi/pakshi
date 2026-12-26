@@ -4,7 +4,7 @@ import { type Json, nameWithOwner, wireMoney } from "@repo/definition/wire";
 import type { Fields, Money, ValueObject } from "@repo/module/site";
 
 import type { StepPlace } from "../calling/cloudflare-workflows.ts";
-import { currentContext, workflowsOf } from "../calling/context.ts";
+import { currentContext, isInCheck, runAsCheck, workflowsOf } from "../calling/context.ts";
 import { previewRedirect } from "../calling/redirect.ts";
 import { encodeFilter, encodeInput } from "../data/encode.ts";
 import { fieldDefinitions } from "../definition/collection-definitions.ts";
@@ -33,6 +33,13 @@ export interface WrittenAction {
   readonly input?: Fields;
   readonly run: (call: { readonly staff: StaffMember }) => Awaitable<string | void>;
 }
+/** What a rule of the site says when it refuses something. */
+export interface CheckRefused {
+  readonly refused: string | { readonly [field: string]: string };
+}
+export type WrittenCheck = (call: {
+  readonly refuse: (why: CheckRefused["refused"]) => CheckRefused;
+}) => Awaitable<CheckRefused | void>;
 export interface WrittenReport {
   readonly label: string;
   readonly help?: string;
@@ -115,6 +122,22 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
       });
     },
 
+    check(collection: string, run: WrittenCheck) {
+      const { fullName } = collectionOf(scope, collection);
+      registry.add("check", collection, extension, async ({ entries }) =>
+        Promise.all(
+          // SAFETY: The Runtime sends a list of them, also for one.
+          (entries as readonly ValueObject[]).map(async (one) => {
+            const answer = await runAsCheck(() =>
+              run({ ...one, refuse: (refused) => ({ refused }) }),
+            );
+            return answer ? { refused: answer.refused } : null;
+          }),
+        ),
+      );
+      listed.checks.push(fullName);
+    },
+
     report(name: string, { label, help, needs, columns, rows }: WrittenReport) {
       const fields = fieldDefinitions(columns, extension);
       registry.add("report", name, extension, async () =>
@@ -173,6 +196,10 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
       return {
         async start(values: ValueObject, { id }: { readonly id: string }) {
           const context = currentContext();
+          if (isInCheck())
+            throw new Error(
+              `A site.check() only looks, so it can't start the workflow ${name}. Start it in site.on(), once the entry is saved.`,
+            );
           if (context.onlyLooks) throw previewRedirect(context);
           const params = {
             workflow,

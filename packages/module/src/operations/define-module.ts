@@ -1,3 +1,4 @@
+import type { Json } from "@repo/definition/wire";
 import * as Effect from "effect/Effect";
 import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
@@ -15,6 +16,12 @@ type Handler<One extends AnyOperation, Services> = (
 ) => Effect.Effect<One["output"]["Type"], Failure, Services>;
 type Handlers<Operations extends AnyOperations> = {
   readonly [Name in keyof Operations]: Handler<Operations[Name], unknown>;
+};
+/** What to find out about many at once, before each of them is done by itself. */
+type Ahead<Operations extends AnyOperations> = {
+  readonly [Name in keyof Operations]?: (
+    inputs: readonly Operations[Name]["input"]["Type"][],
+  ) => Effect.Effect<void, Failure, unknown>;
 };
 type ServicesOf<Done> = {
   [Name in keyof Done]: Done[Name] extends (
@@ -42,11 +49,16 @@ type ServicesOfWork<Work> = Work extends Runnable<infer Services> | HookAnswer<i
   ? Services
   : never;
 
-type Parts<Services, Done, Work, Answers, Shown> = Omit<
+type Parts<Services, Done, Work, Answers, Shown, Before = object> = Omit<
   Module<Services>,
   "id" | "operations" | "work" | "calls" | "staff" | "jobs" | "answers" | "pages" | "pagesInPreview"
 > & {
   readonly handlers: Done;
+  /**
+   * For an operation with `many` that asks somebody outside: does that for all of them in one go, and
+   * keeps the answers in `Memory`.
+   */
+  readonly ahead?: Before;
   /** Its work for later, as in `doing(sendJob, send)`. */
   readonly jobs?: Work;
   /** What it does at the hooks of others, as in `answerTo(accounts, "erased", forget)`. */
@@ -57,6 +69,10 @@ type Parts<Services, Done, Work, Answers, Shown> = Omit<
 };
 
 type Defined<Services> = Module<Services> & Required<Pick<Module<Services>, "operations" | "work">>;
+
+type AheadOf<Services> = (
+  inputs: readonly AnyOperation["input"]["Type"][],
+) => Effect.Effect<void, Failure, Services | Call>;
 
 /** Says so where the handler stands. */
 type Unknown<Name> = `The contract has no operation "${Name & string}".`;
@@ -72,22 +88,31 @@ export function defineModule<
   const Work extends readonly AnyWork[] = [],
   const Answers extends readonly AnyHookAnswer[] = [],
   Shown extends object = never,
+  Before extends Ahead<Operations> = {},
 >(
   contract: Contract<Id, Operations>,
   parts: Parts<
-    ServicesOf<Done> | ServicesOfWork<Work[number] | Answers[number]> | ServicesOfPages<Shown>,
+    | ServicesOf<Done>
+    | ServicesOf<Before>
+    | ServicesOfWork<Work[number] | Answers[number]>
+    | ServicesOfPages<Shown>,
     Done & { readonly [Name in Exclude<keyof Done, keyof Operations>]: Unknown<Name> },
     Work,
     Answers,
-    Shown
+    Shown,
+    Before
   >,
 ): Defined<
-  ServicesOf<Done> | ServicesOfWork<Work[number] | Answers[number]> | ServicesOfPages<Shown>
+  | ServicesOf<Done>
+  | ServicesOf<Before>
+  | ServicesOfWork<Work[number] | Answers[number]>
+  | ServicesOfPages<Shown>
 >;
 export function defineModule<Name extends string, Services>(
   { id, operations }: Contract<string, Readonly<Record<Name, AnyOperation>>>,
   {
     handlers,
+    ahead,
     jobs,
     ...rest
   }: Parts<
@@ -95,7 +120,8 @@ export function defineModule<Name extends string, Services>(
     Readonly<Record<Name, Handler<AnyOperation, Services>>>,
     readonly Runnable<Services>[],
     readonly HookAnswer<Services>[],
-    Pages<Services>
+    Pages<Services>,
+    Readonly<Partial<Record<Name, AheadOf<Services>>>>
   >,
 ): Defined<Services> {
   const all = Record.map(
@@ -103,11 +129,17 @@ export function defineModule<Name extends string, Services>(
     ({ says, who, reads, inPreview, waits, logging, many, ...schemas }, name) => {
       // Another module gives values and no JSON, and they have to fit all the same.
       const check = decodeInput(Schema.toType(schemas.input));
+      const decode = decodeInput(schemas.input);
+      const before = ahead?.[name];
       return {
         about: { says, who, reads, inPreview, waits, logging, ...(many && { many }) },
         schemas,
         ...runnable(`${id}.${name}`, schemas, handlers[name]),
         runValues: (input: never) => onlyRefusals(Effect.flatMap(check(input), handlers[name])),
+        ...(before && {
+          ahead: (inputs: readonly Json[]) =>
+            onlyRefusals(Effect.flatMap(Effect.forEach(inputs, decode), before)),
+        }),
       };
     },
   );

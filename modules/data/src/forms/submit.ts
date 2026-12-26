@@ -52,6 +52,7 @@ export const submit = Effect.fn("forms.submit")(function* (
     yield* write(
       { changes: [{ change: "create", collection: name, id, values: all }] },
       Effect.all(replies),
+      { checkIn: language },
     ).pipe(withFiles);
     return;
   }

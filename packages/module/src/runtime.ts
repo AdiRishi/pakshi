@@ -67,6 +67,7 @@ export { forgetOldReleases, releasesThatWereLive, storedDefinitions } from "./re
 export { deriveKey, hash, isSignedBy, sign } from "./secrets.ts";
 export { SettingMissing, Settings } from "./settings.ts";
 export { Site, SiteFailed } from "./site-code.ts";
+export { Memory, remembering } from "./calls/memory.ts";
 export { Studio } from "./studio.ts";
 export { CurrentWork, log, note } from "./log/work.ts";
 export type { TextLanguage } from "./words.ts";

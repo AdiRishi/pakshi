@@ -26,6 +26,7 @@ import type { Menus } from "./features/menus.ts";
 import type { Payments } from "./features/payments.ts";
 import type { Search } from "./features/search.ts";
 import type { Shop, ShopSystem } from "./features/shop.ts";
+import type { CheckRefused } from "./handlers/client.ts";
 import type { EventsOf, HandlerWithoutName, NeedsFeature, NoSuchEvent } from "./handlers/events.ts";
 import type { StaffMember } from "./handlers/staff.ts";
 import type { Step, Workflow } from "./handlers/workflows.ts";
@@ -206,6 +207,32 @@ export interface Site<S extends SiteDefinition> extends Parts<S, "visitor"> {
         readonly language: Language<S>;
       }) => Awaitable<string | void>;
     },
+  ): void;
+  /**
+   * A rule of your own for what people save in a collection. It runs before an entry goes online,
+   * once for each language, before staff save a record, and before the answer of a form is kept.
+   *
+   * `return refuse("This day is a holiday.")` stops it with that sentence, and
+   * `return refuse({ photoCredit: "Who took the photo?" })` puts one beside a field. Without a
+   * `return`, it is fine. `before` is what is there now, or `null` for something new. It only looks:
+   * a write in it is refused. It has two seconds, for all entries that somebody saves at once.
+   * What your own code writes isn't checked.
+   */
+  check<const N extends keyof S["data"] & string>(
+    collection: N,
+    run: (call: {
+      readonly entry: ReadOne<S["data"][N], true, Language<S>>;
+      readonly before: ReadOne<S["data"][N], true, Language<S>> | null;
+      /** The language that goes online, the one of the visitor, or the first one for a record. */
+      readonly language: Language<S>;
+      readonly refuse: (
+        why:
+          | string
+          | {
+              readonly [K in keyof (S["data"][N] extends { fields: infer F } ? F : {})]?: string;
+            },
+      ) => CheckRefused;
+    }) => Awaitable<CheckRefused | void>,
   ): void;
   /**
    * Adds a page to Studio with up to 1,000 rows, which your code works out each time staff open it.

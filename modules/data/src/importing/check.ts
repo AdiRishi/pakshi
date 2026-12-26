@@ -4,8 +4,11 @@ import { Call, Database, isOneOf, type Refusal, rowsOf } from "@repo/module/runt
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { type Refused, refusalOf } from "../checks/ask-site.ts";
+import { findRefused } from "../checks/content.ts";
 import type { ImportedEntry, ImportInput, ImportOutput } from "../contract/importing.ts";
 import { chooseAddresses } from "../publishing/addresses.ts";
+import type { Draft } from "../publishing/draft.ts";
 import { finished } from "../publishing/finished.ts";
 import { valuesIn } from "../publishing/values-in.ts";
 import { findOwners } from "../publishing/who-has-it.ts";
@@ -14,7 +17,7 @@ import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { referencesIn, type Reference } from "../titles/references.ts";
 import { readNew } from "../writing/read-values.ts";
 import { checkOldPaths } from "./old-paths.ts";
-import { checkRecord } from "./records.ts";
+import { checkRecord, findRefusedRows } from "./records.ts";
 import { draftOf } from "./save.ts";
 import { listImported } from "./standing.ts";
 
@@ -36,6 +39,7 @@ interface Looked {
   readonly references: readonly Reference[];
   /** What would be published in each language. */
   readonly values: ReadonlyMap<string, Stored>;
+  readonly seo: Draft["seo"];
   readonly problems: readonly Problem[];
 }
 
@@ -51,7 +55,7 @@ const lookAt = Effect.fnUntraced(function* (
   const references = languages.flatMap((language) =>
     referencesIn(fieldsOf(collection.definition), valuesIn(collection, draft, language, known)),
   );
-  const found: Looked = { references, values: new Map(), problems: [] };
+  const found: Looked = { references, values: new Map(), seo: draft.seo, problems: [] };
   if (!willBePublished) return found;
   return yield* finished(collection, draft, languages).pipe(
     Effect.map((values): Looked => ({ ...found, values })),
@@ -76,6 +80,7 @@ const checkEntries = Effect.fnUntraced(function* (
           Effect.succeed<Looked>({
             references: [],
             values: new Map(),
+            seo: {},
             problems: problemsOf(refusal),
           }),
         ),
@@ -89,6 +94,12 @@ const checkEntries = Effect.fnUntraced(function* (
     looked.map(({ entry: { id }, values }) => ({ id, values })),
   );
   const owners = yield* findOwners(name, addresses);
+  const ready = looked.filter(({ problems }) => willBePublished && !problems.length);
+  const refused = yield* findRefused(
+    collection,
+    ready.map(({ entry: { id }, values, seo }) => ({ id, values, out: { seo } })),
+  );
+  const refusedOf = yield* problemsOfSite(collection, refused);
   return looked.map(({ entry, references, problems }): Checked => ({
     remarks: checkPaths(entry).remarks,
     problems: [
@@ -97,9 +108,21 @@ const checkEntries = Effect.fnUntraced(function* (
       ...owners
         .filter(({ wantedBy }) => wantedBy === entry.id)
         .map(({ slug }) => alone(`Another entry has the address "${slug}", or had it before.`)),
+      ...refusedOf(entry.id),
     ],
     missing: references.filter(isMissing),
   }));
+});
+
+/** What the rule of the site says about each entry. */
+const problemsOfSite = Effect.fnUntraced(function* (
+  collection: Collection,
+  refused: readonly Refused[],
+) {
+  const byId = Map.groupBy(refused, ({ id }) => id);
+  const problems = new Map<string, readonly Problem[]>();
+  for (const [id, own] of byId) problems.set(id, problemsOf(yield* refusalOf(collection, own)));
+  return (id: string) => problems.get(id) ?? [];
 });
 
 const checkRow = Effect.fnUntraced(function* (collection: Collection, entry: ImportedEntry) {
@@ -148,6 +171,28 @@ const findMissing = Effect.fnUntraced(function* (references: readonly Reference[
   return ({ to, id }: Reference) => !there.has(`${to}/${id}`);
 });
 
+const checkRows = Effect.fnUntraced(function* (
+  collection: Collection,
+  entries: readonly ImportedEntry[],
+) {
+  const checked = yield* Effect.forEach(
+    entries,
+    (entry) =>
+      checkRow(collection, entry).pipe(
+        Effect.catchTag("Refusal", (refusal) =>
+          Effect.succeed({ ...nothingFound, problems: problemsOf(refusal) }),
+        ),
+      ),
+    { concurrency: queriesAtOnce },
+  );
+  const right = entries.filter((_, at) => !checked[at]?.problems.length);
+  const refusedOf = yield* problemsOfSite(collection, yield* findRefusedRows(collection, right));
+  return checked.map((one, at) => ({
+    ...one,
+    problems: [...one.problems, ...refusedOf(entries[at]?.id ?? "")],
+  }));
+});
+
 /** Looks for everything that would stop an import, with the rules that staff have in Studio. */
 export const checkImport = Effect.fn("data.checkImport")(function* ({
   collection: name,
@@ -174,16 +219,7 @@ export const checkImport = Effect.fn("data.checkImport")(function* ({
   );
   const check = isContent(collection.definition)
     ? checkEntries(collection, entries, publish)
-    : Effect.forEach(
-        entries,
-        (entry) =>
-          checkRow(collection, entry).pipe(
-            Effect.catchTag("Refusal", (refusal) =>
-              Effect.succeed({ ...nothingFound, problems: problemsOf(refusal) }),
-            ),
-          ),
-        { concurrency: queriesAtOnce },
-      );
+    : checkRows(collection, entries);
   return yield* check.pipe(
     // They are uploaded once everything is right, so nothing can look them up yet.
     Effect.provideService(Files, {

@@ -1,4 +1,4 @@
-import { Call, Refusal } from "@repo/module/runtime";
+import { Call, Refusal, remembering } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
 
@@ -58,12 +58,19 @@ const doTogether = <Item, R>(
   items: readonly Item[],
   work: (items: readonly Item[]) => Effect.Effect<void, Refusal | SqlError, R>,
 ): Effect.Effect<Outcomes, SqlError, R> =>
+  // The site is asked about all of them once, also if each gets a batch of its own then.
+  remembering(eachAlone(items, work));
+
+const eachAlone = <Item, R>(
+  items: readonly Item[],
+  work: (items: readonly Item[]) => Effect.Effect<void, Refusal | SqlError, R>,
+): Effect.Effect<Outcomes, SqlError, R> =>
   work(items).pipe(
     Effect.as<Outcomes>(items.map(() => null)),
     Effect.catchTag("Refusal", ({ code, message }) =>
       items.length > 1
         ? Effect.map(
-            Effect.forEach(items, (item) => doTogether([item], work)),
+            Effect.forEach(items, (item) => eachAlone([item], work)),
             (each) => each.flat(),
           )
         : Effect.succeed<Outcomes>([{ message, isStaffs: code === "condition" }]),
