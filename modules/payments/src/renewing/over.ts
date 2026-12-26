@@ -1,11 +1,10 @@
-import { Records, type RecordName } from "@repo/data";
-import { transaction } from "@repo/module/runtime";
+import { type RecordName, records } from "@repo/data/contract";
+import { ask, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { recordOf, type EndedReason, type Subscription } from "../books/rows.ts";
-import { runTheirs } from "../books/theirs.ts";
 import { doAt, renewJob } from "../jobs.ts";
 import { announce } from "../receipts/announce.ts";
 import { endAccess } from "./access.ts";
@@ -35,18 +34,19 @@ export const endNow = Effect.fnUntraced(function* (
 /** Ends the access of a subscription that is over, deletes the record it made, and says so. */
 export const finish = Effect.fnUntraced(function* (one: Subscription) {
   const { sql, subscriptions, note } = yield* Books;
-  const records = yield* Records;
   const record = recordOf(one);
   const others = record
     ? yield* subscriptions.find(sql`record_collection = ${record.collection}
         AND record_id = ${record.id} AND state IN ('active', 'waiting')`)
     : [];
   const found = record
-    ? yield* records.find(record).pipe(Effect.catchTag("Refusal", () => Effect.succeed(null)))
+    ? yield* ask(records, "find", record).pipe(
+        Effect.catchTag("Refusal", () => Effect.succeed(null)),
+      )
     : null;
   const goes =
     record && found && !found.isDeleted && one.madeRecord && !others.length
-      ? yield* records.goingWith([record])
+      ? yield* ask(records, "going_with", { records: [record] })
       : [];
   // What a refund or the site deleted is in the event too.
   const removed = one.removed ?? (found?.isDeleted && record ? [record] : goes);
@@ -57,7 +57,7 @@ export const finish = Effect.fnUntraced(function* (one: Subscription) {
   for (const old of yield* subscriptions.find(sql`replaced_by = ${one.id} AND state = 'active'`))
     yield* saveSubscription(old.id, { replacedBy: null, renews: false });
   yield* endAccess(one, because);
-  if (goes.length && record) yield* runTheirs(records.delete([record]));
+  if (goes.length && record) yield* ask(records, "remove", { records: [record] });
   yield* announce("ended", [one.id], about, { removed: removed.map((name) => ({ ...name })) });
   yield* note(about, { _tag: "over", because });
 }, transaction);

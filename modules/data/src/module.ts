@@ -61,7 +61,7 @@ import { chooseRecords } from "./studio/records/list.ts";
 import { collectionThing, entryThing, reportThing, recordsThing } from "./studio/thing.ts";
 import { tidy } from "./tidy.ts";
 import { eraseRecords, recordsOpened, renewLinks } from "./writing/for-accounts.ts";
-import { Records } from "./writing/records.ts";
+import { recordsModule } from "./writing/records.ts";
 import { write } from "./writing/write.ts";
 
 const tidyJob = call("data.tidy", { input: {}, output: Schema.Void });
@@ -88,6 +88,7 @@ export const dataModule: Module<Services> = {
   backup: { without: ["pakshi_previews"] },
   calls: DataCalls,
   staff: DataStaffCalls,
+  operations: recordsModule.operations,
   jobs: DataJobs,
   answers: [
     answerTo(accounts, "erased", eraseRecords),
@@ -162,6 +163,5 @@ export const dataLayer = Layer.mergeAll(
   staffHandlers,
   importHandlers,
   JobsLayer,
-  Records.layer,
   Published.layer,
 ).pipe(Layer.provideMerge(Collections.layer));

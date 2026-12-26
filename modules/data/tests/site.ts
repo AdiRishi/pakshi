@@ -9,7 +9,8 @@ import {
 } from "@repo/definition";
 import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
-import { Call, Database, Refusal, type SiteStorage, type Visitor } from "@repo/module/runtime";
+import type { InputOf } from "@repo/module/contract";
+import { ask, Call, Database, Refusal, type SiteStorage, type Visitor } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -18,7 +19,13 @@ import * as Predicate from "effect/Predicate";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
 
-import type { Change, DataCalls, DataInput, Row } from "../src/contract/index.ts";
+import {
+  type Change,
+  type DataCalls,
+  type DataInput,
+  records,
+  type Row,
+} from "../src/contract/index.ts";
 import { dataLayer, dataModule } from "../src/runtime.ts";
 
 export const collection = (
@@ -259,6 +266,14 @@ export async function openSite(
       ),
     count: (collection: string, options: Listing = {}, asker?: Asker) =>
       call("data.count", { collection, language: null, where: options.where ?? {} }, asker),
+    /** As a payment does it: files go up first, and then it holds the places. */
+    hold: (made: InputOf<typeof records, "prepare">["records"], until: number, by: string) =>
+      during(
+        Effect.gen(function* () {
+          const ready = yield* ask(records, "prepare", { records: made, areTheirs: true });
+          yield* ask(records, "hold", { records: ready, until, by });
+        }),
+      ),
     left: (collection: string, place: Row, asker?: Asker) =>
       call("data.left", { collection, place }, asker),
     leftOf: (collection: string, rule: string, place: Row = {}) =>

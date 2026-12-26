@@ -1,12 +1,11 @@
-import { Records } from "@repo/data";
-import { Call, rowsOf, transaction, log } from "@repo/module/runtime";
+import { records } from "@repo/data/contract";
+import { ask, Call, rowsOf, transaction, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { recordFor } from "../books/rows.ts";
-import { runTheirs } from "../books/theirs.ts";
 import { doAt, newsJob, noticeJob, renewJob, sendRefundJob, settleJob } from "../jobs.ts";
 import { Method } from "../provider/values.ts";
 import { Providers } from "../providers.ts";
@@ -86,7 +85,7 @@ const cancelUnpaid = Effect.gen(function* () {
   for (const payment of late.slice(0, atOnce)) {
     const record = recordFor(payment);
     // Its bill closes with it.
-    if (record) yield* runTheirs((yield* Records).delete([record]));
+    if (record) yield* ask(records, "remove", { records: [record] });
   }
 }).pipe(transaction);
 
