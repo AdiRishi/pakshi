@@ -43,12 +43,14 @@ const newer = { ...files, "header.tsx": header.replace("<header>", '<header clas
 it("copies a block, and brings a later correction into the copy that the site has changed", async () => {
   const { pakshi, read, write, install } = await openSite();
   await write("src/admin.css", "p {}\n");
-  await write("src/styles/site.css", '@import "./reset.css";\nbody {}\n');
+  const fonts =
+    "@import url(https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap);";
+  await write("src/styles/site.css", `${fonts}\nbody {}\n`);
   await write("src/routes/__root.tsx", 'import css from "../styles/site.css?url";\n');
   expect((await pakshi("add", "header")).code).toBe(0);
   expect(await read("src/blocks/header.tsx")).toBe(says("1.9.0") + header);
   expect(await read("src/styles/site.css")).toBe(
-    '@import "./reset.css";\n@import "../blocks/header.css";\nbody {}\n',
+    `${fonts}\n@import "../blocks/header.css";\nbody {}\n`,
   );
 
   const theirs = `import "./own";\n${header.replace("Sign in", "Come in")}`;

@@ -42,7 +42,8 @@ async function stylesFor(texts: readonly string[]) {
   styles.walkRules((rule) => {
     if (!rule.selector.startsWith("*")) rule.selectors = rule.selectors.map(scoped);
   });
-  return styles.toString().trim();
+  // Tailwind counts on its reset for this, and the heights of the buttons are wrong without it.
+  return `${inBlock} {\n  box-sizing: border-box;\n}\n${styles.toString().trim()}`;
 }
 
 const about = (name: string) => `/*

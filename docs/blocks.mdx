@@ -10,10 +10,10 @@ npx pakshi add
 npx pakshi add header
 ```
 
-The first command lists the blocks. The second one copies the header. Take a site like this one:
+The first command lists the blocks. The second one copies the header. For its "Sign in", add `email` and `accounts` to your site, and keep what is in `data`:
 
 ```ts title="src/site.ts"
-import { defineSite } from "pakshi";
+import { defineSite, field, single } from "pakshi";
 
 export const site = defineSite({
   name: "The Harbour Choir",
@@ -21,7 +21,9 @@ export const site = defineSite({
   languages: ["en-GB"],
   email: { from: "hello@harbourchoir.example" },
   accounts: { join: "anyone" },
-  data: {},
+  data: {
+    home: single({ path: "/", fields: { headline: field.text({ default: "Welcome" }) } }),
+  },
 });
 ```
 

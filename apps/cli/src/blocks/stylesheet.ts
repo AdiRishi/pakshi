@@ -11,7 +11,10 @@ const root = "src/routes/__root.tsx";
 /** The same text with spaces in place of comments, so that a place in it stays the same. */
 const withoutComments = (css: string) =>
   css.replaceAll(/\/\*[\s\S]*?\*\//gu, (comment) => " ".repeat(comment.length));
-const imports = /@import(?:[^;"']|"[^"]*"|'[^']*')*;/gu;
+/** An address can have semicolons in it, such as those of Google Fonts. */
+const inOneRule = String.raw`(?:url\([^)]*\)|[^;"']|"[^"]*"|'[^']*')*;`;
+const imports = new RegExp(`@import${inOneRule}`, "gu");
+const beforeImports = new RegExp(`@(?:import|charset)${inOneRule}`, "gu");
 
 interface Stylesheet {
   readonly path: string;
@@ -63,7 +66,7 @@ export const importStyles = Effect.fnUntraced(function* (
   if (!fresh.length) return;
   const plain = withoutComments(text);
   const [head = ""] = plain.split("{", 1);
-  const last = [...head.matchAll(/@(?:import|charset)(?:[^;"']|"[^"]*"|'[^']*')*;/gu)].at(-1);
+  const last = [...head.matchAll(beforeImports)].at(-1);
   const at = last ? last.index + last[0].length : 0;
   const end = text.includes("\r\n") ? "\r\n" : "\n";
   const lines = fresh.map(
