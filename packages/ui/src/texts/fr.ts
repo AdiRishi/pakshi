@@ -30,6 +30,7 @@ export const french: UiTexts = {
     failed: (parts) => `Pakshi n'a pas pu chercher dans : ${parts}. Réessayez dans un moment.`,
   },
   form: {
+    putIn: "Insérer",
     missing: "Ce champ est obligatoire.",
     choose: "Choisir",
     save: "Enregistrer",

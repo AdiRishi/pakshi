@@ -14,7 +14,8 @@ interface FormProps {
 export function Form({ form, children }: FormProps) {
   const { report, forget, saveAll } = useSaving();
   const { id } = form;
-  useEffect(() => () => forget(id), [forget, id]);
+  // Before a form with this ID reports itself from another place of the page.
+  useLayoutEffect(() => () => forget(id), [forget, id]);
   return (
     <FormElement form={form} onForm={report} onSubmit={saveAll}>
       {children}
