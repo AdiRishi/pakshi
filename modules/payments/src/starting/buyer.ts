@@ -3,6 +3,7 @@ import { type Place, readPlace } from "@repo/addresses";
 import { placeForm } from "@repo/addresses/world";
 import { records } from "@repo/data/contract";
 import { readerOf } from "@repo/definition/texts";
+import { isEmailAddress } from "@repo/definition/values";
 import { ask, Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -23,6 +24,8 @@ export interface KnownBuyer {
   readonly place: Place | null;
   /** The site named this address itself, so another one means another buyer. */
   readonly emailIsGiven: boolean;
+  /** Any other name is from their account. */
+  readonly nameIsGiven: boolean;
 }
 
 /** Whether only somebody with an account can buy this. */
@@ -125,6 +128,17 @@ export const readBuyer = Effect.fnUntraced(function* (
   },
 ) {
   const { visitor, browser, rememberGuest } = yield* Call;
+  const email = given.email?.trim() || null;
+  const name = given.name?.trim() || null;
+  if (email !== null && !isEmailAddress(email))
+    return yield* new Refusal({
+      code: "invalid",
+      message:
+        "buyer.email is no email address, so nobody could get the receipt or sign in with it.",
+      fix: 'Check what somebody typed before you pass it on, as field.text({ format: "email" }) does.',
+      says: forVisitors.said("emailWrong"),
+      fields: ["email"],
+    });
   const person = visitor ? yield* currentPerson : null;
   if (visitor && !person && (yield* needsAccount(sale))) return yield* signInFirst;
   const accountId = yield* checkRecord(sale, person?.id ?? null);
@@ -135,10 +149,11 @@ export const readBuyer = Effect.fnUntraced(function* (
   return {
     accountId,
     guest: visitor?.guest ?? null,
-    email: given.email?.trim() || owner?.email || null,
-    name: given.name?.trim() || owner?.name || null,
+    email: email ?? owner?.email ?? null,
+    name: name ?? owner?.name ?? null,
     place: given.place && (yield* readGivenPlace(given.place)),
-    emailIsGiven: Boolean(given.email?.trim()),
+    emailIsGiven: email !== null,
+    nameIsGiven: name !== null,
   } satisfies KnownBuyer;
 });
 

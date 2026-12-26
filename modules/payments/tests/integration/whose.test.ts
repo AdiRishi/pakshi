@@ -5,7 +5,7 @@ import { expect, it } from "vitest";
 
 import type { SavedMethod } from "../../src/provider/index.ts";
 import { browserOf, business, createRecord, type SeenPage } from "../people.ts";
-import { day, openSite, type Sale } from "../site.ts";
+import { day, money, openSite, type Sale } from "../site.ts";
 
 type Browser = ReturnType<typeof browserOf>;
 const gone = { code: "not_found" };
@@ -101,6 +101,37 @@ it("opens a course in the account that the bill names, whoever pays", async () =
   expect(await site.has("eve", "videos")).toBe(false);
   expect(await site.has("ann", "videos")).toBe(true);
   expect(await browserOf(site, "ann").payment(other.id)).toMatchObject({ accountId: "ann" });
+});
+
+it("starts a free month only for the owner of the plan, who gives a card", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const { url } = await asha.start({
+    title: "The club",
+    every: "month",
+    opens: { videos: "all" },
+    first: money(0),
+  });
+  const other = await browserOf(site, null, "guest-a").get(url);
+  expect(other.location).toContain("/pakshi/sign-in?returnTo=");
+  expect((await browserOf(site, "eve").get(url)).status).toBe(403);
+  await asha.payAt(url);
+  expect(await asha.plans()).toMatchObject([{ renewal: "automatic" }]);
+});
+
+it("refuses what is no address, and names on the page only whom the business wrote", async () => {
+  const { site, url } = await openBill({ every: "month", ...typed("member") });
+  for (const email of ["not an address", "Ann <ann@home.example>"])
+    await expect(business(site).start({ title: "A gift", email })).rejects.toMatchObject({
+      code: "invalid",
+      fields: ["email"],
+    });
+  // As if she had bought it with the name in her account, and had another one since.
+  await site.rows("UPDATE payments SET account_id = 'member', buyer_name = 'Her former name'");
+  const father = browserOf(site, null, "guest-a");
+  expect((await father.get(url)).text).not.toContain("former");
+  await site.rows("UPDATE payments SET name_is_given = 1, buyer_name = 'Ann'");
+  expect((await father.get(url)).text).toContain("This pays one month for Ann.");
 });
 
 it("tells whoever tried to pay that their bank said no", async () => {

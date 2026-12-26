@@ -310,6 +310,7 @@ const nobodyNew: KnownBuyer = {
   name: null,
   place: null,
   emailIsGiven: false,
+  nameIsGiven: false,
 };
 
 /** Whether an open payment is theirs, or nobody's yet. The business can have sent it to their address. */
@@ -410,6 +411,7 @@ const nextTerms = (
   opensUntil: sale.until,
   deal: null,
   buyerName: buyer.name ?? known.buyerName,
+  nameIsGiven: buyer.name === null ? known.nameIsGiven : buyer.nameIsGiven,
   buyerEmail: (buyer.emailIsGiven ? null : known.buyerEmail) ?? buyer.email,
   buyerPlace: buyer.place ?? known.buyerPlace,
   ...ownerOf(known, buyer),
@@ -448,6 +450,7 @@ const newPayment = (
   forId: sale.for?.id ?? null,
   once: sale.once,
   buyerName: buyer.name,
+  nameIsGiven: buyer.nameIsGiven,
   buyerEmail: buyer.email,
   buyerPlace: buyer.place,
   accountId: buyer.accountId,

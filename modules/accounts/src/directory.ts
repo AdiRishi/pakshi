@@ -27,8 +27,9 @@ export const accountsServiceLayer = Layer.effect(
       }, Effect.provideContext(services)),
       findByEmail: (email, { proven } = { proven: false }) =>
         Effect.map(
+          // Whoever hasn't answered the site's questions yet is nobody so far, and goes after a day.
           readIds(sql`SELECT id FROM accounts WHERE email = ${email.toLowerCase()}
-            AND email_proven >= ${Number(proven)}`),
+            AND email_proven >= ${Number(proven)} AND unfinished_since IS NULL`),
           ([found]) => found?.id ?? null,
         ),
       canSignIn: Effect.fnUntraced(function* (id) {

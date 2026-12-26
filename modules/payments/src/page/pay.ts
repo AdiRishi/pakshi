@@ -15,13 +15,13 @@ import { settle, type Outcome } from "../settling/settle.ts";
 import { asPaidBy, isSamePerson } from "../settling/whose.ts";
 import { payUrl } from "../starting/addresses.ts";
 import { needsAccount, needsSignIn } from "../starting/buyer.ts";
-import { currentPerson, personOf } from "../starting/people.ts";
+import { currentPerson } from "../starting/people.ts";
 import { saleOf } from "../starting/sale.ts";
 import { confirm, isNoLongerKept } from "./confirm.ts";
 import { showEntrance } from "./entrance.ts";
 import { cameFrom, languageOf, message, toReturn, writingFor } from "./look.ts";
 import { showOffer, type Tried } from "./offer-page.ts";
-import { offerFor } from "./offer.ts";
+import { needsOwner, offerFor } from "./offer.ts";
 import { missingOf, readTyped } from "./place.ts";
 
 const minute = 60_000;
@@ -76,6 +76,19 @@ const signInFor = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   return url.href;
 });
 
+/** Only one account can go on. Somebody who is in with another one learns that, and nothing more. */
+const askToSignIn = Effect.fnUntraced(function* (
+  visit: Visit,
+  payment: Payment,
+  isSignedIn: boolean,
+) {
+  const signIn = yield* signInFor(visit, payment);
+  if (!isSignedIn) return yield* goOn(visit, signIn);
+  const { say } = yield* writingFor(visit);
+  const more = html`<p><a class="button" href="${signIn}">${say("signIn")}</a></p>`;
+  return yield* message(visit, say("other"), say("otherWhy"), { more, status: 403 });
+});
+
 /** Whether the owner of a plan can sign in, so that their card is kept. */
 const ownerCanSignIn = Effect.fnUntraced(function* ({ accountId }: Payment) {
   const { accounts } = (yield* Call).release.definition;
@@ -93,13 +106,8 @@ const asBuyer = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   const { buyerEmail } = payment;
   const isForThem =
     buyerEmail === null || buyerEmail.toLowerCase() === person?.email?.toLowerCase();
-  if (!(person && isForThem) && (yield* needsSignIn(payment))) {
-    const { say } = yield* writingFor(visit);
-    const signIn = yield* signInFor(visit, payment);
-    if (!person) return { page: yield* goOn(visit, signIn) };
-    const more = html`<p><a class="button" href="${signIn}">${say("signIn")}</a></p>`;
-    return { page: yield* message(visit, say("other"), say("otherWhy"), { more, status: 403 }) };
-  }
+  if (!(person && isForThem) && (yield* needsSignIn(payment)))
+    return { page: yield* askToSignIn(visit, payment, person !== null) };
   const known = (yield* Call).visitor?.guest ?? null;
   const guest = person ? null : (known ?? crypto.randomUUID());
   // What the page after the payment finds it by, if this browser has nothing yet.
@@ -139,15 +147,15 @@ const showLatest = Effect.fnUntraced(function* (visit: Visit, payment: Payment, 
   const now = yield* Clock.currentTimeMillis;
   if (isNoLongerKept(payment, now)) return yield* leave(visit, yield* cameFrom(payment));
   const shown = yield* offerFor(buyer.payment, now, buyer.payer);
+  if (shown.kind === "offer" && needsOwner(shown.offer))
+    return yield* askToSignIn(visit, payment, buyer.payer.accountId !== null);
   const mayBeTheirs =
     shown.kind === "offer" && shown.offer.isForAnother && buyer.payer.accountId === null;
   const signIn =
     mayBeTheirs && (yield* ownerCanSignIn(payment)) ? yield* signInFor(visit, payment) : null;
-  // A name from their account is nothing that whoever has the link has to know.
-  const owner = payment.accountId === null ? null : yield* personOf(payment.accountId);
-  const { buyerName } = payment;
   return yield* showOffer(visit, buyer.payment, shown, {
-    paysFor: owner?.name === buyerName ? null : buyerName,
+    // A name from their account is nothing that whoever has the link has to know.
+    paysFor: payment.nameIsGiven ? payment.buyerName : null,
     ...tried,
     signIn,
     goesToAnother: buyer.goesToAnother,

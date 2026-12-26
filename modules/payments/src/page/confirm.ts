@@ -17,7 +17,7 @@ import { holdLonger } from "../settling/places.ts";
 import { close, type Outcome, settle } from "../settling/settle.ts";
 import { asPaidBy, isSamePerson } from "../settling/whose.ts";
 import { checkoutFor, pageStaysFor } from "./checkout.ts";
-import { offerFor, textOf, type Offer } from "./offer.ts";
+import { needsOwner, offerFor, textOf, type Offer } from "./offer.ts";
 
 const minute = 60_000;
 const holdAfter = 5 * minute;
@@ -92,7 +92,7 @@ const agree = Effect.fnUntraced(function* (id: string, { at, seen, payer, beside
     return { next: "look_again" } as const;
   const shown = yield* offerFor(payment, at, payer);
   if (shown.kind === "done") return { next: "wait" } as const;
-  if (shown.kind === "owned" || textOf(shown.offer) !== seen)
+  if (shown.kind === "owned" || textOf(shown.offer) !== seen || needsOwner(shown.offer))
     return { next: "look_again" } as const;
   const { offer } = shown;
   if (offer.beside.length && beside === null) return { next: "missing", what: "beside" } as const;
