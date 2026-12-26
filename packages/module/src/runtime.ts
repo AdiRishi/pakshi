@@ -38,7 +38,6 @@ export {
 export { Events, type EventPayload } from "./events.ts";
 export { storedBody } from "./files/stored-body.ts";
 export type { Finder, Finds, Found } from "./finding/finder.ts";
-export { hash } from "./hash.ts";
 export { Jobs, QueueFailed } from "./jobs/jobs.ts";
 export type { Schedule } from "./jobs/schedule.ts";
 export { Limits, networkOf, type Limit } from "./limits/limits.ts";
@@ -53,6 +52,7 @@ export { doing } from "./operations/job.ts";
 export { ask, Modules, tell } from "./operations/modules.ts";
 export { forReader, Refusal, staffRefusal, type Problem } from "./refusal.ts";
 export { forgetOldReleases, releasesThatWereLive, storedDefinitions } from "./releases.ts";
+export { deriveKey, hash, isSignedBy, sign } from "./secrets.ts";
 export { SettingMissing, Settings } from "./settings.ts";
 export { Site, SiteFailed } from "./site-code.ts";
 export { Studio } from "./studio.ts";

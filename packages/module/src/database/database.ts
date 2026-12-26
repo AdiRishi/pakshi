@@ -41,7 +41,7 @@ export class Database extends Context.Service<
     /**
      * Saves everything that `work` writes, or nothing of it if it fails. It runs in one go, so
      * nobody else reads or writes in between, and a rule is a read and an `if`. Work that would
-     * have to wait, for a bank or a hash, dies instead: do that before. One inside another is
+     * have to wait, for a bank or the bucket, dies instead: do that before. One inside another is
      * undone alone. Work that waited is interrupted after the transaction was undone, so what its
      * `ensuring` or `onInterrupt` writes, or a fiber that it forked, is saved outside of it.
      */

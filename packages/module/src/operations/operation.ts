@@ -33,8 +33,8 @@ export interface AboutOperation {
   /** It changes nothing, so it also works while somebody looks at a preview. */
   readonly reads: boolean;
   /**
-   * It has to wait for something other than the database: it asks a bank, sends something or makes a
-   * hash. It opens its transactions itself. Any other one that changes something runs in one
+   * It has to wait for something other than the database: it asks a bank, sends something or asks the
+   * site's own code. It opens its transactions itself. Any other one that changes something runs in one
    * transaction, so it must not wait.
    */
   readonly waits: boolean;

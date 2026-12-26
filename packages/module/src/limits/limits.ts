@@ -2,10 +2,11 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
+import type * as Redacted from "effect/Redacted";
 import type { SqlError } from "effect/sql/SqlError";
 
 import { Database } from "../database/database.ts";
+import { deriveKey, sign } from "../secrets.ts";
 
 export interface Limit {
   /** What is counted, and whose it is. */
@@ -34,12 +35,13 @@ export class Limits extends Context.Service<
       Limits,
       Effect.gen(function* () {
         const { sql, batch } = yield* Database;
+        const key = deriveKey(secret, "limits");
         const keysOf = (limits: readonly Limit[]) =>
-          Effect.promise(() => Promise.all(limits.map(({ name }) => hash(secret, name))));
+          limits.map(({ name }) => sign(key, JSON.stringify(name)));
         return Limits.of({
           take: Effect.fn("Limits.take")(function* (limits) {
             const now = yield* Clock.currentTimeMillis;
-            const keys = yield* keysOf(limits);
+            const keys = keysOf(limits);
             const earlier = (index: number) =>
               JSON.stringify(limits.slice(0, index).map(({ most }, place) => [keys[place], most]));
             const [, ...counted] = yield* batch([
@@ -60,25 +62,11 @@ export class Limits extends Context.Service<
           }),
           giveBack: Effect.fn("Limits.giveBack")(function* (limits) {
             yield* sql`UPDATE pakshi_limits SET count = count - 1
-              WHERE ${sql.in("key", yield* keysOf(limits))}`;
+              WHERE ${sql.in("key", keysOf(limits))}`;
           }),
         });
       }),
     );
-}
-
-const encoder = new TextEncoder();
-
-async function hash(secret: Redacted.Redacted, name: readonly string[]) {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    encoder.encode(`pakshi limits ${Redacted.value(secret)}`),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signed = await crypto.subtle.sign("HMAC", key, encoder.encode(JSON.stringify(name)));
-  return new Uint8Array(signed).toHex();
 }
 
 /** One customer of an internet provider has a whole /64 of IPv6 addresses. */

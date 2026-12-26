@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
-import { hash } from "../hash.ts";
+import { hash } from "../secrets.ts";
 import { Database } from "./database.ts";
 
 /**
