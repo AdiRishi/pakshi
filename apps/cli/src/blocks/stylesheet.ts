@@ -1,38 +1,75 @@
-import { join, posix } from "node:path";
+import { basename, join, posix } from "node:path";
 
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
-import { NoTailwind } from "./errors.ts";
+import type { Manifest } from "../project.ts";
+import { NoStylesheet } from "./errors.ts";
 
-const tokens = "src/blocks/tokens.css";
+const root = "src/routes/__root.tsx";
 
-/** The stylesheet of the site that brings in Tailwind. */
-export const findStylesheet = Effect.gen(function* () {
+/** The same text with spaces in place of comments, so that a place in it stays the same. */
+const withoutComments = (css: string) =>
+  css.replaceAll(/\/\*[\s\S]*?\*\//gu, (comment) => " ".repeat(comment.length));
+const imports = /@import(?:[^;"']|"[^"]*"|'[^']*')*;/gu;
+
+interface Stylesheet {
+  readonly path: string;
+  readonly text: string;
+}
+const bringsTailwind = ({ text }: Stylesheet) =>
+  (withoutComments(text).match(imports) ?? []).some((one) => /["']tailwindcss["'/]/u.test(one));
+
+/**
+ * The stylesheet of the site: the one with Tailwind, or else the one that the root route links. With
+ * Tailwind in it or in a package that it imports, the site's own classes have to win.
+ */
+export const findStylesheet = Effect.fnUntraced(function* (manifest: Manifest) {
   const fs = yield* FileSystem.FileSystem;
-  if (!(yield* fs.exists("src"))) return yield* new NoTailwind();
-  const names = (yield* fs.readDirectory("src", { recursive: true }))
+  if (!(yield* fs.exists("src"))) return yield* new NoStylesheet();
+  const page = (yield* fs.exists(root)) ? yield* fs.readFileString(root) : "";
+  const isLinked = (path: string) => page.includes(`${basename(path)}?url`);
+  const paths = (yield* fs.readDirectory("src", { recursive: true }))
     .filter((name) => name.endsWith(".css"))
-    .toSorted((one, other) => one.length - other.length);
-  for (const name of names) {
-    const path = join("src", name).replaceAll("\\", "/");
-    const text = yield* fs.readFileString(path);
-    if (/@import\s+["']tailwindcss["'/]/u.test(text)) return { path, text };
-  }
-  return yield* new NoTailwind();
+    .map((name) => join("src", name).replaceAll("\\", "/"))
+    .toSorted(
+      (one, other) => Number(isLinked(other)) - Number(isLinked(one)) || one.length - other.length,
+    );
+  const all = yield* Effect.forEach(paths, (path) =>
+    Effect.map(fs.readFileString(path), (text): Stylesheet => ({ path, text })),
+  );
+  const withTailwind = all.find(bringsTailwind);
+  const found = withTailwind ?? all[0];
+  if (!found) return yield* new NoStylesheet();
+  const packages = Object.keys({ ...manifest.dependencies, ...manifest.devDependencies });
+  const hasTailwind =
+    withTailwind !== undefined || packages.some((name) => /^@?tailwindcss/u.test(name));
+  return { ...found, hasTailwind };
 });
 
 /**
- * Imports the names of the colours that blocks use, as the last line. There they fill in what the site
- * doesn't have, also after a `--color-*: initial`, and everything of the site comes before them.
+ * Imports the styles of blocks after the other imports, so before all rules of the site. In a site with
+ * Tailwind they go below its own classes, and only fill in what it lacks.
  */
-export const importTokens = Effect.fnUntraced(function* ({
-  path,
-  text,
-}: Effect.Success<typeof findStylesheet>) {
-  if (/@import\s+["'][^"']*blocks\/tokens\.css["']/u.test(text)) return;
-  const from = posix.relative(posix.dirname(path), tokens);
-  const line = `@import "${from.startsWith(".") ? from : `./${from}`}";`;
+export const importStyles = Effect.fnUntraced(function* (
+  { path, text, hasTailwind }: Effect.Success<ReturnType<typeof findStylesheet>>,
+  styles: readonly string[],
+) {
+  const from = (style: string) => {
+    const relative = posix.relative(posix.dirname(path), style);
+    return relative.startsWith(".") ? relative : `./${relative}`;
+  };
+  const fresh = styles.map(from).filter((style) => !text.includes(`"${style}"`));
+  if (!fresh.length) return;
+  const plain = withoutComments(text);
+  const [head = ""] = plain.split("{", 1);
+  const last = [...head.matchAll(/@(?:import|charset)(?:[^;"']|"[^"]*"|'[^']*')*;/gu)].at(-1);
+  const at = last ? last.index + last[0].length : 0;
+  const end = text.includes("\r\n") ? "\r\n" : "\n";
+  const lines = fresh.map(
+    (style) => `@import "${style}"${hasTailwind ? " layer(components)" : ""};`,
+  );
+  const added = at ? end + lines.join(end) : lines.join(end) + end;
   const fs = yield* FileSystem.FileSystem;
-  yield* fs.writeFileString(path, `${text.trimEnd()}\n\n${line}\n`);
+  yield* fs.writeFileString(path, text.slice(0, at) + added + text.slice(at));
 });

@@ -3,7 +3,7 @@ title: "Finished parts of a page"
 description: "Copy a header into your site, change what you like, and still get later corrections."
 ---
 
-A block is a finished part of a page, such as the header with the menu and "Sign in". One command copies its files into your site. They are yours then, so change them as you like.
+A block is a finished part of a page, such as the header with the menu and "Sign in". One command copies its files into your site. They are yours then, so change them as you like. Blocks work with Tailwind CSS and without it.
 
 ```sh
 npx pakshi add
@@ -25,7 +25,20 @@ export const site = defineSite({
 });
 ```
 
-Put the header into the root route, above every page:
+A block needs a stylesheet to stand in. A new site has none yet, so make one before you run the command:
+
+```css title="src/styles.css"
+:root {
+  --border: #b9c9c4;
+}
+
+body {
+  margin: 0;
+  font-family: Georgia, serif;
+}
+```
+
+Link it in the root route, and put the header above every page:
 
 ```tsx title="src/routes/__root.tsx"
 import { createRootRoute, HeadContent, Link, Outlet, Scripts } from "@tanstack/react-router";
@@ -34,6 +47,8 @@ import { createServerFn } from "@tanstack/react-start";
 import { Header } from "../blocks/header";
 import { site } from "../site";
 
+import css from "../styles.css?url";
+
 const whoIsHere = createServerFn().handler(async () => {
   const account = await site.accounts.current();
   return account && { name: account.name };
@@ -41,6 +56,16 @@ const whoIsHere = createServerFn().handler(async () => {
 
 export const Route = createRootRoute({
   loader: () => whoIsHere(),
+  // Somebody can have signed out in another tab.
+  shouldReload: true,
+  head: () => ({
+    meta: [
+      { charSet: "utf-8" },
+      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { title: "The Harbour Choir" },
+    ],
+    links: [{ rel: "stylesheet", href: css }],
+  }),
   component: Page,
   shellComponent: ({ children }) => (
     <html lang="en">
@@ -85,23 +110,16 @@ On a site without accounts, leave out `account`, the loader and the server funct
 | --- | --- |
 | `src/blocks/header.tsx` | The block. Its words stand at the top, in English. Write yours there. |
 | `src/blocks/parts.ts` | The classes that several blocks use. Change a button here, and it changes in all of them. |
-| `src/blocks/tokens.css` | The names of the colours. Your stylesheet imports it in its last line. |
+| `src/blocks/header.css` | What these classes mean. Your stylesheet imports it. It changes nothing outside of the block. |
 | `pakshi.blocks.json` | How each file looked when you copied it. Commit it. |
 
-Blocks need [Tailwind CSS](./pages.mdx#styles-fonts-and-pictures-of-your-own). The command stops without it, and says what to install. It never writes over a file that you have already.
+The command never writes over a file that you have already.
 
-## Your colours
+## Change the look
 
-Blocks use the names of shadcn/ui. A site that has shadcn/ui is done. Any other site sets these two first, and the rest follows:
-
-```css title="src/styles.css"
-:root {
-  --background: #eef5ec;
-  --primary: #8b2e22;
-}
-```
-
-The others are `--foreground`, `--muted`, `--muted-foreground`, `--primary-foreground`, `--border`, `--input`, `--ring`, `--destructive` and `--radius`. Without them, lines and quiet texts are mixed from the colour of the text around them. The letters are those of your page. [Emails](./email.mdx#how-the-emails-look) read the same names.
+- **With Tailwind,** change the classes in `header.tsx`. Your own classes always win over `header.css`, which only fills in what your Tailwind doesn't have.
+- **Without Tailwind,** change the rules in `header.css`.
+- **Lines, corners and the shade under the pointer** take `--border`, `--input`, `--radius` and `--muted`, if your stylesheet has them in `:root`. They are the names of shadcn/ui, and each colour holds only a colour, such as `#b9c9c4`. Without them, they are mixed from the colour of your text. Letters and their colour are those of your page.
 
 ## Later corrections
 
@@ -114,7 +132,9 @@ npx pakshi update
 `doctor` says which of your blocks have something new, and changes nothing. `update` joins what is new with your own changes. If you and Pakshi changed the same lines, both versions stand in the file between `<<<<<<<` and `>>>>>>>`, and the site doesn't build until you decide.
 
 - **Commit before you update,** and read `git diff` afterwards.
-- **Don't let a formatter rewrite the files in `src/blocks`.** It changes many lines, and an update then asks you about places that you never touched.
-- **If you move a file,** write its new path into `pakshi.blocks.json`.
+- **Run `npm install` after you pull.** If a colleague updated the blocks with a newer Pakshi than yours, the commands stop and say so.
+- **In a merge with a conflict in `pakshi.blocks.json`,** take the older version of that file, and run `npx pakshi update`. `doctor` tells you if a file and `pakshi.blocks.json` don't fit together.
+- **If you move files,** write their new paths into `pakshi.blocks.json`. New files of a block then go beside them.
 - **If you delete a file,** an update doesn't bring it back.
-- **To start again,** delete the file and its entry in `pakshi.blocks.json`, and add the block again.
+- **Keep the first line of each file.** It says from which version the file came.
+- **Give the files in `src/blocks` to your formatter only if it leaves them as they are.** Otherwise an update asks you about places that you never touched.

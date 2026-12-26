@@ -5,7 +5,19 @@ export class NoBlocksShipped extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >("@pakshi/cli/NoBlocksShipped")("NoBlocksShipped", {}) {
   override get message() {
-    return "The package `pakshi` isn't installed here, or it is older than its blocks. Run `npm install pakshi@latest`.";
+    return "The package `pakshi` isn't installed here, or it is older than its blocks. Run `npm install`, or `npm install pakshi@latest` for a newer one.";
+  }
+}
+
+export class PakshiIsOlder extends Schema.TaggedError<
+  PakshiIsOlder,
+  { readonly brand: unique symbol }
+>("@pakshi/cli/PakshiIsOlder")("PakshiIsOlder", {
+  installed: Schema.String,
+  needed: Schema.String,
+}) {
+  override get message() {
+    return `The blocks of this site come from pakshi ${this.needed}, and this computer has ${this.installed}. Run \`npm install\` first. Nothing was changed.`;
   }
 }
 
@@ -21,11 +33,12 @@ export class UnknownBlock extends Schema.TaggedError<
   }
 }
 
-export class NoTailwind extends Schema.TaggedError<NoTailwind, { readonly brand: unique symbol }>(
-  "@pakshi/cli/NoTailwind",
-)("NoTailwind", {}) {
+export class NoStylesheet extends Schema.TaggedError<
+  NoStylesheet,
+  { readonly brand: unique symbol }
+>("@pakshi/cli/NoStylesheet")("NoStylesheet", {}) {
   override get message() {
-    return 'Blocks are written with Tailwind CSS, and no stylesheet in src has `@import "tailwindcss"`. Run `npm install tailwindcss @tailwindcss/vite`, add `tailwindcss()` to `plugins` in vite.config.ts, and write that line at the top of the stylesheet. Nothing was copied.';
+    return "This site has no stylesheet in src yet, and a block needs one. Make src/styles.css, even an empty one, and link it in src/routes/__root.tsx as in node_modules/pakshi/docs/blocks.md. Then run this again. Nothing was copied.";
   }
 }
 
@@ -41,7 +54,7 @@ export class NotReadable extends Schema.TaggedError<NotReadable, { readonly bran
   "@pakshi/cli/NotReadable",
 )("NotReadable", { file: Schema.String }) {
   override get message() {
-    return `${this.file} can't be read any more. Get it back from an earlier commit. It remembers how the blocks looked when they were copied.`;
+    return `${this.file} can't be read. After a merge with a conflict in it, take the older version of the whole file and run \`npx pakshi update\`. Otherwise get it back from an earlier commit. Nothing was changed.`;
   }
 }
 
@@ -49,6 +62,6 @@ export class StillMarked extends Schema.TaggedError<StillMarked, { readonly bran
   "@pakshi/cli/StillMarked",
 )("StillMarked", { paths: Schema.Array(Schema.String) }) {
   override get message() {
-    return `${this.paths.join(" and ")} still has places marked with <<<<<<< from the last update. Decide them first. Nothing was changed.`;
+    return `${this.paths.join(" and ")} still has places marked with <<<<<<<. Decide them first. Nothing was changed.`;
   }
 }

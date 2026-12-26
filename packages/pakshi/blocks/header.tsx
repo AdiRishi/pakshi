@@ -20,14 +20,17 @@ interface HeaderProps {
 
 export function Header({ brand, account, children }: HeaderProps) {
   return (
-    <header className="border-border border-b">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-1 px-5 py-3">
-        <Link to="/" className="me-auto text-xl font-bold">
+    <header data-block="header" className="border-border border-b">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 [reading-flow:flex-visual]">
+        <Link
+          to="/"
+          className="min-w-0 flex-1 text-xl font-bold wrap-anywhere text-inherit no-underline"
+        >
           {brand}
         </Link>
         <nav
           aria-label={words.menu}
-          className="order-last flex w-full flex-wrap gap-x-5 underline-offset-4 *:inline-flex *:min-h-11 *:items-center *:hover:underline *:data-[status=active]:underline sm:order-none sm:w-auto"
+          className="order-last flex w-full flex-wrap gap-x-5 underline-offset-4 *:inline-flex *:min-h-11 *:items-center *:text-inherit *:not-hover:not-data-[status=active]:no-underline *:hover:underline *:data-[status=active]:underline sm:order-none sm:w-auto"
         >
           {children}
         </nav>

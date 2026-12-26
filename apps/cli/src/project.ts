@@ -48,11 +48,13 @@ const OnCloud = Schema.Struct({ cloud: ProjectName });
 /** What pakshi.json says: a site in its owner's account, or the name of a project on Pakshi Cloud. */
 type Project = OwnSite | typeof OnCloud.Type;
 
-const Manifest = Schema.Struct({
+const ManifestFile = Schema.Struct({
   name: Schema.optionalKey(Schema.String),
   dependencies: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   devDependencies: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
 });
+
+export type Manifest = typeof ManifestFile.Type;
 
 const readJson = <A>(name: string, schema: Schema.Codec<A, unknown>) =>
   FileSystem.FileSystem.use((fs) => fs.readFileString(name)).pipe(
@@ -141,7 +143,7 @@ const askForProject = Effect.fnUntraced(function* (packageName: string) {
 
 /** The package.json of the site in this folder. */
 export const readManifest = Effect.gen(function* () {
-  const manifest = yield* readJson("package.json", Manifest).pipe(
+  const manifest = yield* readJson("package.json", ManifestFile).pipe(
     Effect.mapError(() => new NoSiteHere()),
   );
   if (!manifest.dependencies?.["pakshi"] && !manifest.devDependencies?.["pakshi"])

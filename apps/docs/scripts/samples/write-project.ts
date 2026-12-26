@@ -1,13 +1,15 @@
+import { execFile } from "node:child_process";
 import { cp, mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { promisify } from "node:util";
 
 import { Generator, getConfig } from "@tanstack/router-generator";
 
 import type { Page, Sample } from "./read-pages.ts";
 
 const starter = "node_modules/@example/starter";
-/** What `pakshi add` copies. */
-const blocks = "node_modules/pakshi/dist/blocks";
+const pakshi = resolve("node_modules/.bin/pakshi");
+const run = promisify(execFile);
 /** What a new site has, and a guide doesn't repeat. */
 const known = ["tsconfig.json", "vite.config.ts", "src/router.tsx", "src/routes/__root.tsx"];
 
@@ -49,6 +51,7 @@ export interface Project {
   /** Files with a few lines each, by name. */
   readonly lines: ReadonlyMap<string, Sample>;
   readonly hasSite: boolean;
+  readonly usesBlocks: boolean;
 }
 
 /** Makes a site out of the samples on one page, beside what every new site has. */
@@ -59,15 +62,16 @@ export async function writeProject(page: Page, folder: string): Promise<Project>
   };
   for (const file of known) await cp(join(starter, file), join(folder, file));
 
-  if (page.samples.some(({ code }) => code.includes('"../blocks/'))) {
-    await cp(blocks, join(folder, "src/blocks"), { recursive: true });
-    await write("src/routes/index.tsx", homepage);
-  }
-
   const lines = new Map<string, Sample>();
   for (const sample of page.samples) {
     if (sample.title !== null) await write(sample.title, sample.code);
     else lines.set(`sample-${lines.size + 1}.${sample.language}`, sample);
+  }
+  const usesBlocks = page.samples.some(({ code }) => code.includes('"../blocks/'));
+  if (usesBlocks) {
+    await write("src/routes/index.tsx", homepage);
+    await write("package.json", JSON.stringify({ type: "module", dependencies: { pakshi: "*" } }));
+    await run(pakshi, ["add", "header"], { cwd: folder });
   }
   const hasSite = page.samples.some(({ title }) => title === "src/site.ts");
   if (hasSite) await write("tests/starts.test.ts", starts);
@@ -77,5 +81,5 @@ export async function writeProject(page: Page, folder: string): Promise<Project>
     for (const [name, { code }] of lines) await write(`lines/${name}`, `${code}export {};\n`);
   }
   await new Generator({ config: getConfig({ disableLogging: true }, folder), root: folder }).run();
-  return { folder, name: page.name, lines, hasSite };
+  return { folder, name: page.name, lines, hasSite, usesBlocks };
 }

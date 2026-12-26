@@ -5,23 +5,28 @@ import { compareBlocks } from "../blocks/compare.ts";
 import { type CopiedFile, saveCopied } from "../blocks/copied.ts";
 import { copyFiles } from "../blocks/copy.ts";
 import { StillMarked } from "../blocks/errors.ts";
-import { isMarked, join } from "../blocks/join.ts";
+import { join } from "../blocks/join.ts";
+import { nothingCopied } from "../blocks/nothing-copied.ts";
+import { findStylesheet, importStyles } from "../blocks/stylesheet.ts";
 import type { Answer } from "../output.ts";
 import { readManifest } from "../project.ts";
 
 const places = (count: number) => (count === 1 ? "one place" : `${count} places`);
 
 export const update = Effect.gen(function* () {
-  yield* readManifest;
+  const manifest = yield* readManifest;
   const { copied, shipped, files, missing } = yield* compareBlocks;
-  const marked = files.filter(({ mine }) => mine !== null && isMarked(mine));
+  if (!files.length) return nothingCopied;
+  const marked = files.filter(({ isMarked }) => isMarked);
   if (marked.length) return yield* new StillMarked({ paths: marked.map(({ path }) => path) });
 
-  const added = yield* copyFiles(missing, shipped.files);
+  const styles = missing.map(({ path }) => path).filter((path) => path.endsWith(".css"));
+  const stylesheet = styles.length ? yield* findStylesheet(manifest) : null;
+  const added = yield* copyFiles(missing, shipped);
   const fs = yield* FileSystem.FileSystem;
   const joined = yield* Effect.forEach(
-    files.flatMap(({ mine, isNews, ...file }) =>
-      mine !== null && isNews ? [{ ...file, mine }] : [],
+    files.flatMap((file) =>
+      file.mine !== null && file.isNews ? [{ ...file, mine: file.mine }] : [],
     ),
     Effect.fnUntraced(function* ({ path, from, mine, original, today, isChanged }) {
       const { text, clashes } = join({ mine, original, today });
@@ -34,6 +39,7 @@ export const update = Effect.gen(function* () {
     { from, original },
   ]);
   yield* saveCopied({ ...copied, files: new Map([...copied.files, ...now, ...added]) });
+  if (stylesheet) yield* importStyles(stylesheet, styles);
 
   const lines = [
     ...added.map(([path]) => `${path}: new`),

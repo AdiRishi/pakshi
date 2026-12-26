@@ -26,7 +26,7 @@
     "linkDirectory": false
   },
   "scripts": {
-    "compile": "build-package marked parse5 && cp -r blocks dist/ && rm dist/blocks/tsconfig.json && node scripts/write-docs.ts",
+    "compile": "build-package marked parse5 && node scripts/write-blocks.ts && node scripts/write-docs.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p blocks && tsc -p tests && tsc -p scripts && node tests/types/check.ts"
   },
@@ -56,8 +56,10 @@
     "@types/node": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
+    "postcss": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "tailwindcss": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:",
