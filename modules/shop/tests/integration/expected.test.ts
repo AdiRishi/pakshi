@@ -141,3 +141,22 @@ it("requires a fresh slip before a bulk send if another piece can now leave", as
   await send();
   expect((await order(id)).parcels).toMatchObject([{ things: [{ quantity: 2 }] }]);
 });
+
+it("releases a cancelled preorder even when staff say they put nothing back", async () => {
+  const { shop, asha, ben, delivery, variant, order, jumper } = await waitingForStock();
+  await shop.staff("stock.expect", delivery);
+  await asha.add(variant, 2);
+  const id = await asha.buy(post);
+  const line = (await order(id)).lines[0]?.id ?? "";
+  await shop.staff("orders.take_back", {
+    id,
+    once: "drop",
+    from: "shelf",
+    things: [{ line, quantity: 1, restock: false }],
+  });
+  expect(await ben.add(variant)).toMatchObject({ lines: [{ problem: null, comesOn: first }] });
+  await shop.staff("stock.arrive", { id: delivery.id, units: 2 });
+  expect(await shop.staff("stock.of", { products: [jumper.id] })).toMatchObject([
+    { onShelf: 2, free: 1, promised: 1 },
+  ]);
+});

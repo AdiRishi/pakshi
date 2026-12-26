@@ -23,6 +23,7 @@ import {
   writeTaxes,
 } from "../orders/rows.ts";
 import { drop } from "../rules/books.ts";
+import { missingOf, notHere } from "../stock/allocation.ts";
 import { giveBack } from "../stock/change.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { paidOrder, refuseWith, saveOnce } from "./refuse.ts";
@@ -126,6 +127,7 @@ const takeIn = Effect.fnUntraced(function* (
   const counter = sql(isReturned(taken) ? "returned" : "cancelled");
   const mostOf = (line: LineRow) =>
     parcel ? line.stranded : isReturned(taken) ? withBuyer(line) : hereOf(line);
+  const shortage = from === "shelf" ? yield* missingOf([id]) : null;
   const statements: Statement<object>[] = [];
   for (const [line, some] of Map.groupBy(things, (thing) => thing.line)) {
     const found = lines.get(line);
@@ -133,6 +135,8 @@ const takeIn = Effect.fnUntraced(function* (
     if (!found || units > mostOf(found))
       return yield* staffRefusal("condition", forStaff.said("return.tooMany"));
     const { left } = drop(poolOf(found), units);
+    // Cancel unfilled pieces first. They were reserved but cannot have been damaged on the shelf.
+    const released = shortage ? Math.min(units, notHere(shortage(found))) : 0;
     const restocked = some.reduce((sum, one) => sum + (one.restock ? one.quantity : 0), 0);
     statements.push(
       // A colleague can take something back at the same moment.
@@ -145,7 +149,7 @@ const takeIn = Effect.fnUntraced(function* (
       sql<object>`UPDATE shop_order_lines SET ${counter} = ${counter} + ${units},
         unbilled_value = ${left.value}, unbilled_taxes = ${writeTaxes(left.taxes)}
         WHERE id = ${line}`,
-      ...(yield* giveBack([{ variant: found.variant, units: restocked }], {
+      ...(yield* giveBack([{ variant: found.variant, units: Math.max(released, restocked) }], {
         reason: parcel ? "parcel" : from === "shelf" ? "cancelled" : "returned",
         order: id,
       })),
