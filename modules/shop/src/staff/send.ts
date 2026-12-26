@@ -40,10 +40,13 @@ const orderThat = Effect.fnUntraced(function* (way: "is sent" | "is collected", 
 const readTracking = Effect.fnUntraced(function* (typed: string | null) {
   const text = typed?.trim() || null;
   if (text === null) return { tracking: null, tracking_url: null };
-  if (/^https?:$/u.test(URL.parse(text)?.protocol ?? ""))
+  // Two cells of a table have a tab between them.
+  const isOne = !/\p{Cc}/u.test(text);
+  if (isOne && /^https?:$/u.test(URL.parse(text)?.protocol ?? ""))
     return { tracking: null, tracking_url: text };
   // No courier has these in a number, so it is a part of a link.
-  if (text.length <= 60 && !/[/.:]/u.test(text)) return { tracking: text, tracking_url: null };
+  if (isOne && text.length <= 60 && !/[/.:]/u.test(text))
+    return { tracking: text, tracking_url: null };
   return yield* staffRefusal("invalid", forStaff.said("order.tracking"), { fields: ["tracking"] });
 });
 
