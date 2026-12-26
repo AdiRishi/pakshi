@@ -34,6 +34,7 @@ import { signOutRoutes } from "./pages/sign-out.ts";
 import { blockPerson, unblockPerson } from "./people/block.ts";
 import { addAccount, saveOwnAccount, updateAccount } from "./people/by-site.ts";
 import { changeAddress, changePerson, createPerson, invitePerson } from "./people/by-staff.ts";
+import { copyPerson } from "./people/copy.ts";
 import { deleteAccount } from "./people/delete.ts";
 import { findOrAdd } from "./people/find-or-add.ts";
 import { findPeople } from "./people/finds.ts";
@@ -121,6 +122,7 @@ export const accountsModule = defineModule(accounts, {
     update: withAccounts(updateAccount),
     list: forStudio(listAccounts),
     open: forStudio(openPerson),
+    copy: forStudio(copyPerson),
     create: forStudio(createPerson),
     change: forStudio(changePerson),
     change_address: forStudio(withAccounts(changeAddress)),

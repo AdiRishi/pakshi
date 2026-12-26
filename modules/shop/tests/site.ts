@@ -181,6 +181,8 @@ export const pounds = (minorUnits: number): WireMoney => ({ $money: [minorUnits,
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
 interface ShopOptions {
   readonly hear?: readonly string[];
+  /** What another service hears, which the site's own code doesn't. */
+  readonly tells?: readonly string[];
   readonly missingKeys?: readonly string[];
   readonly deliverTo?: readonly string[];
   /** Whether staff have written down their business. */
@@ -192,13 +194,17 @@ interface ShopOptions {
 }
 export async function openShop({
   hear = [],
+  tells = [],
   missingKeys = [],
   deliverTo = ["GB", "IE"],
   seller = true,
   collections,
   also,
 }: ShopOptions = {}) {
-  const plain = siteWith(deliverTo, shop.fields, hear);
+  const plain: SiteDefinition = {
+    ...siteWith(deliverTo, shop.fields, hear),
+    webhooks: { feed: { events: tells } },
+  };
   const definition = { ...plain, collections: { ...plain.collections, ...collections } };
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
   let rowsRead = 0;

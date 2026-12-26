@@ -5,7 +5,7 @@ declare module "vitest" {
   interface ProvidedContext {
     readonly cloud: Pick<
       Awaited<ReturnType<typeof serveFakeCloud>>,
-      "address" | "domains" | "runtime" | "secrets"
+      "address" | "domains" | "engine" | "secrets"
     >;
     readonly builds: { readonly [page: string]: ReturnType<typeof packedBuild> };
   }
@@ -13,8 +13,8 @@ declare module "vitest" {
 
 /** The fake account needs Node, and the tests of a site run in a Worker. */
 export default async function start(project: TestProject) {
-  const { address, domains, runtime, secrets, stop } = await serveFakeCloud();
-  project.provide("cloud", { address, domains, runtime, secrets });
+  const { address, domains, engine, secrets, stop } = await serveFakeCloud();
+  project.provide("cloud", { address, domains, engine, secrets });
   project.provide("builds", {
     one: packedBuild("one"),
     two: packedBuild("two"),

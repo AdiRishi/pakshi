@@ -27,10 +27,12 @@ export const savePublication = Effect.fnUntraced(function* (
   parts: readonly Part[],
 ) {
   if (collection !== productsCollection || !ids.length) return yield* carryOut(parts);
-  const { languages, handlers } = (yield* Call).release.definition;
-  const heard = handlers.events.some(
-    ({ event }) => event === "product.published" || event === "product.unpublished",
-  );
+  const { languages, handlers, webhooks = {} } = (yield* Call).release.definition;
+  const listened = [
+    ...handlers.events.map(({ event }) => event),
+    ...Object.values(webhooks).flatMap(({ events }) => events),
+  ];
+  const heard = listened.includes("product.published") || listened.includes("product.unpublished");
   if (!heard) return yield* carryOut(parts);
   const { save } = yield* Events;
   const before = new Map<string, Effect.Success<ReturnType<typeof productsIn>>>();

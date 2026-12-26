@@ -51,6 +51,12 @@ const words = inLanguages<Words>({
       "team.deleted": (_, about) => `Deleted the team ${about}`,
       "pakshi.tried": (site, about) => `Tried version ${about} of Pakshi on ${site}`,
       "pakshi.given": (_, about) => `Gave version ${about} of Pakshi to all sites`,
+      "limits.emails": (site, about) =>
+        !site
+          ? `Let each site send ${about} emails a day`
+          : about
+            ? `Let ${site} send ${about} emails a day`
+            : `Gave ${site} the number of emails that all sites have`,
       "records.repaired": (site) =>
         site
           ? `Brought the record of ${site} in line with Cloudflare`
@@ -116,6 +122,12 @@ const words = inLanguages<Words>({
       "team.deleted": (_, about) => `A supprimé l'équipe ${about}`,
       "pakshi.tried": (site, about) => `A essayé la version ${about} de Pakshi sur ${site}`,
       "pakshi.given": (_, about) => `A donné la version ${about} de Pakshi à tous les sites`,
+      "limits.emails": (site, about) =>
+        !site
+          ? `A permis à chaque site d'envoyer ${about} e-mails par jour`
+          : about
+            ? `A permis à ${site} d'envoyer ${about} e-mails par jour`
+            : `A redonné à ${site} le nombre d'e-mails de tous les sites`,
       "records.repaired": (site) =>
         site
           ? `A mis la fiche de ${site} en accord avec Cloudflare`

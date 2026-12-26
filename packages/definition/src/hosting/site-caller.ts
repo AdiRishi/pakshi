@@ -6,6 +6,9 @@
  */
 export const fromPakshi = { from: "pakshi" } as const;
 
+/** The site's Worker asks its Runtime which Studio may frame its pages. */
+export const studioOriginPath = "/studio-origin";
+
 /** The `props` with which somebody reaches the site's Worker. */
 export type SiteCaller = Partial<typeof fromPakshi>;
 

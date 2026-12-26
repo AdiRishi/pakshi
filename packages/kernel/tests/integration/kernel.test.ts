@@ -1,3 +1,5 @@
+import { saveOutgoing } from "@repo/module/host";
+import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 
 import { openKitchen } from "../kitchen.ts";
@@ -165,6 +167,33 @@ it("sends a code while all other places are taken, and has it only locked", asyn
   expect(others).toEqual([]);
   if (secret) await kitchen.finish(secret);
   expect(kitchen.cooked).toEqual(["a surprise"]);
+});
+
+it("lets a service that doesn't answer hold up nobody else", async () => {
+  const kitchen = await openKitchen();
+  await kitchen.rows(`INSERT INTO pakshi_receivers (name, address)
+    VALUES ('slow', 'https://slow.example/'), ('quick', 'https://quick.example/')`);
+  const tell = (webhook: string, id: string) =>
+    kitchen.run(
+      Effect.flatMap(saveOutgoing({ id, webhook, event: null, data: {} }), (saving) =>
+        Effect.all(saving),
+      ),
+    );
+  for (let message = 0; message < 30; message += 1) await tell("slow", `slow ${message}`);
+  await tell("quick", "quick");
+  await kitchen.order("soup");
+  const taken = await kitchen.take();
+  const [soup, ...messages] = taken;
+  expect(soup).toMatchObject({ payload: { dish: "soup" } });
+  expect(messages.map(({ payload }) => payload)).toEqual(
+    expect.arrayContaining([
+      { id: "slow 0", webhook: "slow" },
+      { id: "slow 1", webhook: "slow" },
+      { id: "quick", webhook: "quick" },
+    ]),
+  );
+  expect(messages).toHaveLength(3);
+  expect(await kitchen.take()).toEqual([]);
 });
 
 const random = (seed: number) => {
