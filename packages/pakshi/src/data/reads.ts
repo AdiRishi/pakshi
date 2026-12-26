@@ -4,6 +4,7 @@ import type {
   Collections,
   ExactKey,
   Field,
+  Filters,
   KeyOf,
   OrderOf,
   OtherNames,
@@ -12,7 +13,6 @@ import type {
   Say,
   Simplify,
   Unavailable,
-  WhereOf,
 } from "@repo/module/site";
 
 import type { otherReads } from "./client.ts";
@@ -145,21 +145,22 @@ type KeyProblem<K, Key> = [Extract<K, string>] extends [never]
 /** Reads are the same for every collection. */
 export declare const reads: unique symbol;
 export interface Reads<
-  C,
+  D extends Collections,
+  N extends keyof D,
   All,
   L,
   Needs,
   Cur,
-  Key = KeyOf<C>,
-  Allowed = WhereOf<C>,
+  Key = KeyOf<D[N]>,
+  Allowed = Filters<D, D[N]>,
 > extends OtherNames<typeof otherReads> {
   /** For the types only. */
-  readonly [reads]?: { readonly of: C; readonly language: L };
+  readonly [reads]?: { readonly of: D[N]; readonly language: L };
   /** One, by its ID or by something unique, as in `get({ slug })`. `null` if there is none. */
   get<const K extends string | Key, I extends keyof All = never, P extends boolean = false>(
     key: K & KeyProblem<K, Key>,
     ...options: Args<Needs, L, One<I, P, Cur>>
-  ): Promise<With<C, All, I, P, L> | null>;
+  ): Promise<With<D[N], All, I, P, L> | null>;
   /** One page of them, at most `limit`. */
   list<
     const W extends Allowed,
@@ -168,13 +169,17 @@ export interface Reads<
     T extends boolean = false,
     Many extends number = never,
   >(
-    options: Chosen<Needs, L> & Filtered<Allowed, W> & Sorted<C> & Paged<T, Many> & One<I, P, Cur>,
-  ): Promise<Page<With<C, All, I, P, L, false>, T>>;
+    options: Chosen<Needs, L> &
+      Filtered<Allowed, W> &
+      Sorted<D[N]> &
+      Paged<T, Many> &
+      One<I, P, Cur>,
+  ): Promise<Page<With<D[N], All, I, P, L, false>, T>>;
   /** @deprecated */
   list(): Unavailable<Say<"noLimit">>;
   /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
   all<const W extends Allowed, I extends keyof All = never, P extends boolean = false>(
-    ...options: Args<Needs, L, Filtered<Allowed, W> & Sorted<C> & One<I, P, Cur>>
-  ): Everything<With<C, All, I, P, L, false>>;
+    ...options: Args<Needs, L, Filtered<Allowed, W> & Sorted<D[N]> & One<I, P, Cur>>
+  ): Everything<With<D[N], All, I, P, L, false>>;
   count<const W extends Allowed>(...options: Args<Needs, L, Filtered<Allowed, W>>): Promise<number>;
 }

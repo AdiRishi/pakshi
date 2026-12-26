@@ -34,7 +34,7 @@ function codeFor(key: string) {
   return String(number % 1_000_000).padStart(6, "0");
 }
 
-const refundOf = (page: Page) => page.getByRole("dialog", { name: "Give money back" });
+const refundOf = (page: Page) => page.getByRole("dialog", { name: /^Refund/u });
 /** The window closes once the refund is saved. Before that, the clock finds nothing to do. */
 async function giveBack(page: Page, button: string | RegExp) {
   await refundOf(page).getByRole("button", { name: button }).click();
@@ -47,22 +47,22 @@ it("finds a payment, gives a part back, and then the rest with the booking", asy
   await sell({ title: "Pottery club", amount: 4500, creates, buyer: nora });
   const page = await openStudio();
   await openPage(page, "Payments");
-  await page.getByRole("textbox", { name: "Search Payments" }).fill("45.00");
+  await page.getByPlaceholder("Search by name").fill("45.00");
   await page.getByRole("link", { name: "Nora Lind" }).click();
 
-  await page.getByRole("button", { name: "Give money back" }).click();
+  await page.getByRole("button", { name: "Refund…" }).click();
   await refundOf(page).getByLabel("How much?").fill("7.50");
   // Whoever gives back a part mostly lets them keep it.
   await expect(refundOf(page)).toContainText("£7.50 goes back to Nora Lind, and £37.50 stays");
   await expect(refundOf(page)).toContainText("They keep what they bought.");
-  await giveBack(page, "Give back £7.50");
+  await giveBack(page, "Refund £7.50");
   await expect(page.getByText("£7.50 goes back. Developer asked for it in Studio.")).toBeVisible();
 
-  await page.getByRole("button", { name: "Give money back" }).click();
+  await page.getByRole("button", { name: "Refund…" }).click();
   await expect(refundOf(page)).toContainText("This is cancelled: “Léa” in Club places.");
-  await giveBack(page, "Give back £37.50");
+  await giveBack(page, "Refund £37.50");
   await settle();
-  await expect(page.getByText("Given back", { exact: true })).toBeVisible();
+  await expect(page.getByText("Refunded", { exact: true })).toBeVisible();
   const { items } = await staff.call("records.list", {
     collection: "clubPlaces",
     show: "all",
@@ -73,6 +73,53 @@ it("finds a payment, gives a part back, and then the rest with the booking", asy
     cursor: null,
   });
   expect(items).toEqual([]);
+});
+
+it("gives the money back once if the connection breaks before the answer", async () => {
+  const id = await sell({ title: "Drum lessons", amount: 4500, buyer: nora });
+  const page = await openStudio();
+  await openPage(page, "Payments");
+  await page.goto(new URL(`/studio/payments/${id}`, page.url()).href);
+  await page.getByRole("button", { name: "Refund…" }).click();
+  await refundOf(page).getByLabel("How much?").fill("10.00");
+  let isBreaking = true;
+  await page.route("**/staff/call", async (route) => {
+    const isRefund = route.request().postData()?.includes('"money.refund"');
+    if (!isRefund || !isBreaking) return route.continue();
+    isBreaking = false;
+    await route.fetch();
+    return route.abort("connectionreset");
+  });
+  await refundOf(page).getByRole("button", { name: "Refund £10.00" }).click();
+  // Studio asks what became of it, and there is nothing left to press.
+  await expect(refundOf(page)).toContainText("£10.00 goes back to Nora Lind.");
+  await expect(refundOf(page).getByRole("button", { name: /^Refund/u })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByText(/^Paid, .*£10\.00/u)).toBeVisible();
+
+  // A colleague gives something back meanwhile. What somebody typed stays, and the dialog says it.
+  await page.getByRole("button", { name: "Refund…" }).click();
+  await refundOf(page).getByLabel("How much?").fill("5.00");
+  const once = crypto.randomUUID();
+  const seenBy = { payment: id, once, left: null } as const;
+  const { seen, left } = await staff.call("money.prepare_refund", seenBy);
+  const amount = { $money: [1000, "GBP"] } as const;
+  const theirs = { payment: id, amount, keep: true, left, seen, once };
+  await staff.call("money.refund", theirs);
+  await page.context().setOffline(true);
+  await page.context().setOffline(false);
+  await expect(refundOf(page)).toContainText("These are the amounts now.");
+  await expect(refundOf(page)).toContainText("£5.00 goes back to Nora Lind, and £20.00 stays");
+  await giveBack(page, "Refund £5.00");
+  await expect(page.getByText(/^Paid, .*£25\.00/u)).toBeVisible();
+
+  // The same request again gives nothing more, and nobody can begin from an old page.
+  await staff.call("money.refund", theirs);
+  const old = { payment: id, left: { $money: [4500, "GBP"] } } as const;
+  await expect(staff.call("money.prepare_refund", old)).rejects.toThrow("£25.00 went back already");
+  const payment = await staff.call("money.payment", { id });
+  expect(payment.left).toEqual({ $money: [2000, "GBP"] });
+  expect(payment.refunds).toHaveLength(3);
 });
 
 it("asks a colleague for an authenticator app first, and then goes on with the refund", async () => {
@@ -88,7 +135,7 @@ it("asks a colleague for an authenticator app first, and then goes on with the r
   await page.getByRole("link", { name: "Nora Lind" }).first().click();
   await expect(page).toHaveURL(new RegExp(id, "u"));
 
-  await page.getByRole("button", { name: "Give money back" }).click();
+  await page.getByRole("button", { name: "Refund…" }).click();
   await page.getByRole("button", { name: "Set it up" }).click();
   await page.getByLabel("Your password now").fill("frogs in the pond");
   await page.getByRole("button", { name: "Next" }).click();
@@ -96,7 +143,7 @@ it("asks a colleague for an authenticator app first, and then goes on with the r
   await page.getByLabel("Code").fill(codeFor(key ?? ""));
   await page.getByRole("button", { name: "Connect" }).click();
   await page.getByRole("button", { name: "I've kept them" }).click();
-  await refundOf(page).getByRole("button", { name: "Give back £20.00" }).click();
+  await refundOf(page).getByRole("button", { name: "Refund £20.00" }).click();
   const question = page.getByRole("dialog", { name: "A code from your phone" });
   await question.getByLabel("Code").fill("000000");
   await question.getByRole("button", { name: "Go on" }).click();
@@ -113,16 +160,16 @@ it("gives money back by hand and ticks it off, on a phone", async () => {
   const page = await openStudio(phone);
   await openPage(page, "Payments");
   await page.getByRole("link", { name: "Anaïs Leclezio" }).click();
-  await page.getByRole("button", { name: "Give money back" }).click();
-  await expect(refundOf(page)).toContainText("Pakshi can't send money back with mIPS.");
-  await giveBack(page, /^Give back/u);
+  await page.getByRole("button", { name: "Refund…" }).click();
+  await expect(refundOf(page)).toContainText("Pakshi can't refund with mIPS.");
+  await giveBack(page, /^Refund/u);
   await settle();
   await page.goto(page.url().replace(/\/payments.*/u, "/"));
   await page.getByRole("link", { name: /School trip, Anaïs Leclezio/u }).click();
-  await page.getByRole("button", { name: "I've given it back" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "I've given it back" }).click();
+  await page.getByRole("button", { name: "I've refunded it" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "I've refunded it" }).click();
   await expect(page.getByText("Developer gave the money back by hand.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "I've given it back" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "I've refunded it" })).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(phone.width);
 });
 
@@ -166,8 +213,9 @@ it("goes from a person to their membership and ends it, and copies the link of a
   await page.getByRole("link", { name: /Lunch/u }).click();
   await page.getByRole("link", { name: "Ada Okafor", exact: true }).click();
   await expect(page.getByText("Paid: £8.00")).toBeVisible();
-  await page.getByRole("link", { name: /Friend of the school.*Renews/u }).click();
-  await page.getByRole("button", { name: "End it" }).click();
+  await expect(page.getByText(/^Renews/u)).toBeVisible();
+  await page.getByRole("link", { name: "Friend of the school" }).first().click();
+  await page.getByRole("button", { name: "End it…" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "End it" }).click();
   await expect(page.getByText("Developer stopped it in Studio, so it won't renew.")).toBeVisible();
 });

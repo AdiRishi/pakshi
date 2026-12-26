@@ -10,8 +10,10 @@ import { api, ask, type Answer } from "../../api.ts";
 import { Segments } from "../../components/choices.tsx";
 import { DownloadButton } from "../../components/download-button.tsx";
 import { Empty, Loading, LoadFailed } from "../../components/states.tsx";
+import { useWords } from "../../i18n/words.ts";
 import { Page, Section } from "../../layout/page.tsx";
-import { useMoney } from "../../money/words.ts";
+import { useMoney } from "../../money/names.ts";
+import { words as ofMoney } from "../../money/words.ts";
 import { useClock } from "../../shell/site.ts";
 import { OrderTabs } from "../orders/tabs.tsx";
 import { periodOf, times } from "./times.ts";
@@ -61,6 +63,7 @@ type SoldThings = Answer<"shop.sales">;
 
 function Numbers({ sales, earlier }: { sales: SoldThings; earlier: SoldThings | undefined }) {
   const { t } = useTranslation();
+  const ofPayments = useWords(ofMoney);
   const money = useMoney();
   const amount = (label: string, of: (sold: SoldThings) => WireMoney) => (
     <Figure label={label} before={earlier && money(of(earlier))}>
@@ -83,7 +86,7 @@ function Numbers({ sales, earlier }: { sales: SoldThings; earlier: SoldThings | 
             <tr className="border-line text-muted-foreground border-b text-sm">
               <th className="py-1.5 pr-5 text-left font-normal">{t("orders.things")}</th>
               <th className="py-1.5 pr-5 text-right font-normal">{t("sales.quantity")}</th>
-              <th className="py-1.5 text-right font-normal">{t("payments.amount")}</th>
+              <th className="py-1.5 text-right font-normal">{ofPayments.amount}</th>
             </tr>
           </thead>
           <tbody>

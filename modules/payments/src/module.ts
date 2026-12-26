@@ -66,6 +66,13 @@ import { doWhatIsDue } from "./renewing/due.ts";
 import { settle } from "./settling/settle.ts";
 import { moneyAbout } from "./staff/about.ts";
 import { findAttention, findWaiting, listAlerts, markSolved } from "./staff/alerts.ts";
+import {
+  askForMoney,
+  prepareRecord,
+  recordPayment,
+  recordWasAMistake,
+  takeBillBack,
+} from "./staff/by-hand.ts";
 import { exportPayments } from "./staff/export.ts";
 import { findPayments } from "./staff/finds.ts";
 import { searchMemberships, showMembership, stopMembership } from "./staff/memberships.ts";
@@ -152,6 +159,11 @@ const forStudio = defineModule(money, {
     memberships: searchMemberships,
     membership: showMembership,
     about: moneyAbout,
+    ask: askForMoney,
+    take_bill_back: takeBillBack,
+    prepare_record: prepareRecord,
+    record: recordPayment,
+    was_a_mistake: recordWasAMistake,
     prepare_refund: prepareRefund,
     refund: refundByStaff,
     refund_is_done: refundIsDone,

@@ -14,14 +14,14 @@ import { Providers, providersIn, providerTitle } from "../providers.ts";
 import { compareTakenBack } from "../refunding/taken-back.ts";
 import { nextPaymentId, nextPaymentOf } from "../renewing/next-payment.ts";
 import { saveSubscription } from "../renewing/saving.ts";
+import { takenByHand } from "../rules/by-hand.ts";
+import { goneIn } from "../rules/taken-back.ts";
 import { settle } from "../settling/settle.ts";
 import { connectProvider } from "./webhooks.ts";
 
 const hour = 3_600_000;
 /** Something that began before the last comparison can have been paid after it. */
 const overlap = 24 * hour;
-/** No payment needs more tries than this at one provider. */
-const mostTries = 12;
 /**
  * Money that Pakshi didn't know is settled like a new payment, with up to eighty statements. A run
  * settles this many, so that it ends soon, and the next one goes on with the rest.
@@ -39,6 +39,7 @@ type Paid = History["paid"][number];
  * that time is as old as the backup, so everything that was paid since then is found again.
  */
 export const compareAll = Effect.gen(function* () {
+  yield* rememberOwnMoney;
   const { sql, alertStaff, solved } = yield* Books;
   const { missing } = yield* Providers;
   for (const name of providersIn((yield* Call).release.definition)) {
@@ -68,6 +69,20 @@ export const compareAll = Effect.gen(function* () {
   }
 });
 
+/** No provider knows of the money that staff took themselves, so they hear what to look for. */
+const rememberOwnMoney = Effect.gen(function* () {
+  const { sql, alertStaff } = yield* Books;
+  const [restore] = yield* readTime(sql`SELECT min(taken_at) AS at FROM pakshi_restores
+    WHERE restored_at > coalesce((SELECT until FROM payments_compared
+        WHERE provider = ${takenByHand}), 0)
+      AND EXISTS (SELECT 1 FROM payments_attempts WHERE provider = ${takenByHand})`);
+  if (restore?.at == null) return;
+  yield* alertStaff("compare:by_hand", {}, { _tag: "compare_own_money", since: restore.at });
+  yield* sql`INSERT INTO payments_compared (provider, account, until)
+    VALUES (${takenByHand}, '', ${yield* Clock.currentTimeMillis})
+    ON CONFLICT (provider, account) DO UPDATE SET until = excluded.until`;
+}).pipe(transaction);
+
 /**
  * For whoever is about to take money. A database that was put back doesn't know what was paid after
  * its data is from, so its books are compared once before that. `true` if they had to be. It fails
@@ -92,7 +107,7 @@ const readTime = rowsOf(Schema.Struct({ at: Schema.NullOr(Schema.Int) }));
 /** `false` if there is more to do. Another run does it soon. */
 const compare = Effect.fnUntraced(function* (name: string) {
   const provider = yield* (yield* Providers).get(name);
-  const { sql, attempts, alertStaff } = yield* Books;
+  const { sql, attempts, refunds, alertStaff } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
   const { account } = provider;
   const [last] = yield* readUntil(sql`SELECT until FROM payments_compared
@@ -107,9 +122,11 @@ const compare = Effect.fnUntraced(function* (name: string) {
       ),
     );
     // It also forgot which refunds a bank has sent back since, and no provider lists those.
-    yield* sql`UPDATE payments_refunds SET look_at = ${now}
-      WHERE state = 'done' AND counts_at IS NOT NULL AND done_at > ${restore.at - returnedWithin}
-        AND attempt_id IN (SELECT id FROM payments_attempts WHERE provider = ${name})`;
+    yield* refunds.updateAll(
+      sql`state = 'done' AND counts_at IS NOT NULL AND done_at > ${restore.at - returnedWithin}
+        AND attempt_id IN (SELECT id FROM payments_attempts WHERE provider = ${name})`,
+      { lookAt: now },
+    );
   }
   if (provider.history) {
     // The first comparison can fail, so the next one begins with the first payment.
@@ -117,7 +134,7 @@ const compare = Effect.fnUntraced(function* (name: string) {
       FROM payments_attempts WHERE provider = ${name} AND account = ${account}`);
     const since = last?.until ?? restore?.at ?? first?.at ?? now;
     const { paid, takenBack } = yield* provider.history(new Date(since - overlap));
-    if (!(yield* findPaid(name, provider, paid))) {
+    if (!(yield* findPaid(name, provider, paid, takenBack))) {
       yield* compareSoon;
       return false;
     }
@@ -147,6 +164,7 @@ const findPaid = Effect.fnUntraced(function* (
   name: string,
   provider: PaymentProvider,
   paid: readonly Paid[],
+  takenBack: History["takenBack"],
 ) {
   const { sql, attempts } = yield* Books;
   const { isOurs } = yield* names;
@@ -176,7 +194,7 @@ const findPaid = Effect.fnUntraced(function* (
     left = lost.filter(({ id }) => !meanings.has(id));
     if (!found.length) break;
   }
-  return yield* reportUnknown(provider, left, room);
+  return yield* reportUnknown(provider, left, takenBack, room);
 });
 
 /**
@@ -229,13 +247,8 @@ const namesOfWhatIsOpen = Effect.gen(function* () {
   ];
   const meanings = new Map<string, Meaning>();
   for (const candidate of candidates)
-    for (const about of ["checkout", "charge"] as const)
-      for (let number = 0; number < mostTries; number += 1)
-        meanings.set(yield* all.nameFor(about, candidate.payment, number), {
-          ...candidate,
-          about,
-          number,
-        });
+    for (const { name, ...one } of yield* all.triesOf(candidate.payment))
+      meanings.set(name, { ...candidate, ...one });
   return meanings;
 });
 
@@ -299,7 +312,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
       account: provider.account,
       amount: amount.minorUnits,
       currency: amount.currency,
-      asked: JSON.stringify(asked),
+      asked,
       terms: payment.terms,
       deal,
       // Not "asked", so that nobody asks for this charge a second time.
@@ -325,6 +338,7 @@ const readAbout = rowsOf(Schema.Struct({ about: Schema.String }));
 const reportUnknown = Effect.fnUntraced(function* (
   provider: PaymentProvider,
   paid: readonly Paid[],
+  takenBack: History["takenBack"],
   room: number,
 ) {
   const { sql } = yield* Books;
@@ -334,7 +348,14 @@ const reportUnknown = Effect.fnUntraced(function* (
     )).map(({ about }) => about),
   );
   const news = paid.filter((one) => !told.has(aboutUnknown(one)));
-  for (const one of news.slice(0, room)) yield* tellOfUnknown(provider, one);
+  for (const one of news.slice(0, room)) {
+    const { payment } = one;
+    const back =
+      payment !== null && takenBack.includes(payment)
+        ? goneIn(yield* provider.takenBack(payment))
+        : 0;
+    yield* tellOfUnknown(provider, one, back);
+  }
   return news.length <= room;
 });
 
@@ -343,8 +364,9 @@ const aboutUnknown = ({ id }: Pick<Paid, "id">) => `unknown:${id}`;
 const tellOfUnknown = Effect.fnUntraced(function* (
   provider: PaymentProvider,
   { id, amount, email }: Paid,
+  back: number,
 ) {
-  const { sql, subscriptions, alertStaff, note } = yield* Books;
+  const { sql, subscriptions, alertStaff, solved, note } = yield* Books;
   const plans = yield* subscriptions.find(sql`state IN ('active', 'waiting') AND renews = 1
     AND needs_buyer = 0 AND lower(buyer_email) = ${email?.toLowerCase() ?? null}`);
   for (const one of plans) {
@@ -354,6 +376,15 @@ const tellOfUnknown = Effect.fnUntraced(function* (
   yield* alertStaff(
     aboutUnknown({ id }),
     {},
-    { _tag: "unknown_money", amount, provider: provider.name, email, reference: id },
+    {
+      _tag: "unknown_money",
+      amount,
+      ...(back > 0 && { back: { ...amount, minorUnits: back } }),
+      provider: provider.name,
+      email,
+      reference: id,
+    },
   );
+  // Nobody has to do anything about it, and the next comparison mustn't ask again.
+  if (back >= amount.minorUnits) yield* solved(aboutUnknown({ id }));
 }, transaction);

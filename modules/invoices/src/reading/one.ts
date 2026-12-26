@@ -19,6 +19,22 @@ export const documentsAbout = Effect.fnUntraced(function* ({ source, sourceId }:
   return yield* findNamed(sql`source = ${source} AND source_id = ${sourceId}`);
 });
 
+export const issuedBetween = Effect.fnUntraced(function* ({
+  source,
+  from,
+  until,
+}: Input<"issued_between">) {
+  const { sql } = yield* Database;
+  const found = yield* findStored(sql`issued_at BETWEEN ${from} AND ${until}
+    AND source = ${source} AND kind = 'invoice'`);
+  return found.map(({ content: { sourceId, document } }) => ({
+    sourceId,
+    number: document.number,
+    title: document.lines.map(({ title }) => title).join(", "),
+    buyer: document.buyer.name,
+  }));
+});
+
 export const showDocument = Effect.fnUntraced(function* ({ id }: Input<"get">) {
   const { sql } = yield* Database;
   const [stored] = yield* findStored(sql`id = ${id}`);

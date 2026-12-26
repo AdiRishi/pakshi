@@ -9,10 +9,9 @@ import {
 import { X } from "lucide-react";
 import { useState } from "react";
 
-import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { searchPeople, useChoices } from "../lists/filters.ts";
-import { titleIn } from "./describe.ts";
+import { useTitleOf } from "./describe.ts";
 import { useOwn, type EditProps } from "./edit.tsx";
 import { useEditing } from "./editing.ts";
 import { readText, readTexts } from "./values.ts";
@@ -23,6 +22,7 @@ export function ReferenceField({ value, onChange, ...props }: EditProps<"referen
   const { to, many = false, max = Infinity } = props.field;
   const text = useWords(words);
   const { titles } = useEditing();
+  const titleOf = useTitleOf();
   const own = useOwn(props);
   const search = useSearch(to);
   const [picked, setPicked] = useState<readonly Found[]>([]);
@@ -32,7 +32,7 @@ export function ReferenceField({ value, onChange, ...props }: EditProps<"referen
     (id): Found =>
       picked.find((found) => found.value === id) ?? {
         value: id,
-        label: titleIn(titles, to, id) || text.untitled,
+        label: titleOf(titles, to, id),
       },
   );
   const keep = (found: Found) => setPicked((now) => [...now, found]);
@@ -96,16 +96,7 @@ export function ReferenceField({ value, onChange, ...props }: EditProps<"referen
 
 function useSearch(to: string): SearchFound {
   const { collection, area } = useEditing();
-  const choices = useChoices(collection, area === "content" ? "content" : "records");
+  const choices = useChoices(collection, area);
   // A field that names a person chooses among the people with an account.
-  if (to === "accounts") return searchPeople;
-  if (area !== "accounts") return choices(to);
-  return async (text, options) => {
-    const found = await api.call(
-      "entries.find",
-      { collection: to, search: text.trim() || null },
-      options,
-    );
-    return { items: found.map(({ id, title }) => ({ value: id, label: title })), hasMore: false };
-  };
+  return to === "accounts" ? searchPeople : choices(to);
 }

@@ -135,7 +135,7 @@ const prepareCharge = Effect.fnUntraced(function* (subscription: string) {
     account,
     amount,
     currency: one.currency,
-    asked: JSON.stringify(asked),
+    asked,
     terms: payment.terms,
     deal: payment.deal,
     lookAt: now,

@@ -16,9 +16,12 @@ import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { stillThere, toAddress, toView, whereOf, withKnownColumns } from "../lists/address.ts";
 import { recordingIn } from "../lists/field-columns.tsx";
+import { LostFilters } from "../lists/lost-filters.tsx";
 import { PlayingNow, usePlaying } from "../lists/playing.tsx";
 import { useTeamViews } from "../lists/team-views.ts";
+import { useWhileHere } from "../lists/use-while-here.ts";
 import { keepWay } from "../lists/way.ts";
+import { mostAtOnce } from "../many/use-send.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useCollection, type Collection } from "../shell/site.ts";
 import { useWaiting } from "../shell/waiting.ts";
@@ -53,6 +56,7 @@ function Records({ collection }: { collection: Collection }) {
   const text = useWords(words);
   const clock = useClock();
   const navigate = useNavigate();
+  const whileHere = useWhileHere();
   const { name, label, made, can } = collection;
   const isForm = made === "form";
   const { first, count } = useFirstList(collection);
@@ -127,12 +131,14 @@ function Records({ collection }: { collection: Collection }) {
   }, [name, address, rows]);
 
   const show = (next: ListView) => {
-    navigate({
-      to: "/records/$collection",
-      params: { collection: name },
-      search: toAddress(next),
-      replace: true,
-    }).catch(reportError);
+    whileHere(() =>
+      navigate({
+        to: "/records/$collection",
+        params: { collection: name },
+        search: toAddress(next),
+        replace: true,
+      }),
+    );
   };
   const add: Action = {
     label: text.new,
@@ -193,6 +199,7 @@ function Records({ collection }: { collection: Collection }) {
       ]}
       more={can.delete ? [more] : []}
     >
+      <LostFilters asked={search} known={wanted} />
       <DataTable
         label={label}
         rows={rows}
@@ -206,7 +213,7 @@ function Records({ collection }: { collection: Collection }) {
         onView={show}
         views={lists}
         {...(!isDeleted && savingOf(view))}
-        {...(many.bulkActions && { bulkActions: many.bulkActions })}
+        {...(many.bulkActions && { bulkActions: many.bulkActions, mostAtOnce })}
         pages={pages(query.data?.nextCursor)}
         isLoading={query.isPlaceholderData}
         error={query.error}

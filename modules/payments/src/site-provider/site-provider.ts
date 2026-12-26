@@ -240,10 +240,11 @@ export function siteProvider({
             Answers.Lately,
           );
           return {
-            paid: paid.map(({ reference = null, email = null, ...one }) => ({
+            paid: paid.map(({ reference = null, email = null, payment = null, ...one }) => ({
               ...one,
               reference,
               email,
+              payment,
             })),
             takenBack,
           };

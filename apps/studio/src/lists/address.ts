@@ -63,7 +63,7 @@ export const toStored = (view: ListView) => Stored.parse(toAddress(view));
 type Compared = Pick<Collection, "fields" | "filters" | "owned">;
 
 /** The database would sort a reference by its ID, which means nothing to anybody. */
-export const canSort = ({ fields, filters }: Compared, name: string) =>
+export const canSort = ({ fields, filters }: Pick<Compared, "fields" | "filters">, name: string) =>
   filters.includes(name) && fields[name]?.kind !== "reference";
 
 /** Whether the server compares the field with one choice only. */

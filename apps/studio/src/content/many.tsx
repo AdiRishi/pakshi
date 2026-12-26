@@ -22,9 +22,10 @@ import {
   type ManyActions,
 } from "../many/use-send.ts";
 import { words } from "../many/words.ts";
-import { useSite, useSiteLanguageName } from "../shell/site.ts";
+import { useSite, useSiteLanguageName, type Collection } from "../shell/site.ts";
 
 interface Options extends ListNow {
+  readonly collection: Collection;
   readonly titles: Titles;
 }
 

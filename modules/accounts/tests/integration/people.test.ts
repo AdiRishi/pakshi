@@ -147,7 +147,12 @@ it("lets staff correct an address until somebody has signed in with it", async (
   });
   expect(await change(site, id, { email: ines })).toMatchObject({ ok: { email: ines } });
 
+  // Whoever chose people to delete before that didn't know that this one would sign in.
+  const { version = null } = accountIn(await site.ask("accounts.open", { id }));
   await signIn(site, site.browser(), ines);
+  expect(await site.ask("accounts.delete", { id, version })).toMatchObject({
+    refused: { code: "condition" },
+  });
   expect(await change(site, id, { email: "ravi2@home.example" })).toMatchObject({
     refused: { code: "invalid" },
   });

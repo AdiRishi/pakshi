@@ -32,6 +32,8 @@ export const words = inLanguages({
     playPrevious: "The recording before",
     playNext: "The next recording",
     close: "Close",
+    filterLost:
+      "This address has a filter that your role can't use or that isn't there any more. So the list shows more than it asked for.",
     viewBroken: "This list doesn't work any more",
     viewBrokenWhy: "It started from a list that isn't there now. Delete it and save a new one.",
   },
@@ -65,6 +67,8 @@ export const words = inLanguages({
     playPrevious: "L'enregistrement précédent",
     playNext: "L'enregistrement suivant",
     close: "Fermer",
+    filterLost:
+      "Cette adresse contient un filtre que votre rôle ne peut pas utiliser ou qui n'existe plus. La liste montre donc plus que demandé.",
     viewBroken: "Cette liste ne fonctionne plus",
     viewBrokenWhy:
       "Elle partait d'une liste qui n'existe plus. Supprimez-la et gardez-en une nouvelle.",
