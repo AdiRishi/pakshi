@@ -5,6 +5,7 @@ import { content, defineSite, field, form, money, records } from "pakshi";
 import { createSiteWorker, endHandlers, startHandlers } from "pakshi/worker";
 import { expect, vi } from "vitest";
 
+import { scriptNames } from "../src/names.ts";
 import { visit } from "../src/visitors.ts";
 import { fakeNamespace } from "./namespace.ts";
 
@@ -87,7 +88,7 @@ async function openDeployer() {
   const { key, file } = await newDeployerKey(Date.now());
   await env.FILES.put(file, "");
   return async <Answer = { readonly url?: string }>(order: string, body: string) => {
-    const runtime = env.RUNTIMES.get("walks");
+    const runtime = env.RUNTIMES.get(scriptNames.runtime(env.INSTALLATION, "walks"));
     const answer = await runtime.fetch(`https://walks.studio.example/deploy/${order}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
