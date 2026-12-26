@@ -1,4 +1,5 @@
 import { guarded } from "@repo/module/host";
+import { Refusal } from "@repo/module/runtime";
 import { StaffCallFailed } from "@repo/staff-client";
 import * as Effect from "effect/Effect";
 import * as Tracer from "effect/Tracer";
@@ -56,7 +57,7 @@ it("finds what broke by the ID that somebody saw, and tells nothing that was sav
   expect(lines.join("\n")).not.toMatch(/asha|rao|home\.example|5742|secret/iu);
 });
 
-it("lets no value into a trace", async () => {
+it("tells a trace what kind of error it was, and no value and no exception", async () => {
   const told: unknown[] = [];
   const recording = Tracer.make({
     span: (options) => {
@@ -68,21 +69,30 @@ it("lets no value into a trace", async () => {
         attribute(key, value);
       };
       span.end = (at, exit) => {
-        told.push(JSON.stringify(exit), String(exit._tag === "Failure" && exit.cause));
+        told.push(exit._tag, JSON.stringify(exit));
         end(at, exit);
       };
       return span;
     },
   });
-  await Effect.die(new Error("There is no Asha Rao.")).pipe(
-    Effect.withSpan("records.open", {
-      attributes: { "http.route": "/pakshi/files/:id", "url.full": "https://a.example/?q=asha" },
-    }),
-    Effect.withSpan("Asha Rao"),
-    Effect.provideService(Tracer.Tracer, guarded(recording)),
-    Effect.runPromiseExit,
-  );
+  const refusal = new Refusal({ code: "not_found", message: "There is no Asha Rao." });
+  for (const why of [new TypeError("There is no Asha Rao."), refusal])
+    await Effect.fail(why).pipe(
+      Effect.withSpan("records.open", {
+        attributes: { "http.route": "/pakshi/files/:id", "url.full": "https://a.example/?q=asha" },
+      }),
+      Effect.withSpan("Asha Rao"),
+      Effect.provideService(Tracer.Tracer, guarded(recording)),
+      Effect.runPromiseExit,
+    );
   expect(told).toContainEqual(["http.route", "/pakshi/files/:id"]);
   expect(told).toContain("records.open");
+  // The refusal has none, because Cloudflare counts a span with a kind as an error.
+  expect(told.filter((one) => Array.isArray(one) && one[0] === "error.type")).toEqual([
+    ["error.type", "TypeError"],
+    ["error.type", "TypeError"],
+  ]);
+  // Cloudflare writes the exception of a span into the log, where a refusal would be a failure.
+  expect(told).not.toContain("Failure");
   expect(JSON.stringify(told)).not.toMatch(/asha/iu);
 });

@@ -41,14 +41,17 @@ const sections: readonly Section[] = [
     title: "`site.data.<name>`",
     guide: "records",
     from: {
-      "src/data/client-types.ts": {
+      "src/data/reads.ts": {
         Reads: "Read any collection",
-        SingleClient: "Read a `single()`",
         One: "Options of every read",
         InCurrency: "The currency of every read",
         Filtered: "Options of `list`, `all` and `count`",
         Sorted: "Options of `list` and `all`",
         Paged: "Options of `list`",
+        Page: "What `list` returns",
+      },
+      "src/data/client-types.ts": {
+        SingleClient: "Read a `single()`",
         Writes: "Change records and forms",
         Condition: "Options of `update` and `delete`",
         RecordsClient: "Limits and owners",

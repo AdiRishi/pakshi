@@ -12,9 +12,12 @@ export interface Run {
 
 /** The project, as long as its record names this run. */
 export async function openRun({ projectId, run }: Run) {
-  const project = await site.data.projects.get(projectId, {
-    include: { wantedBuild: true, mainDomain: true, rewind: true },
-  });
+  const project = await site.data.projects.get(
+    { id: projectId },
+    {
+      include: { wantedBuild: true, mainDomain: true, rewind: true },
+    },
+  );
   return project?.run === run ? project : null;
 }
 export type RunningProject = NonNullable<Awaited<ReturnType<typeof openRun>>>;

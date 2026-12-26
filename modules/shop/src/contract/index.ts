@@ -1,6 +1,6 @@
 import { PlaceSchema } from "@repo/addresses/schema";
 import { WireDate, WireImage, WireMoney, WireText } from "@repo/definition/schema";
-import { call, calls } from "@repo/module/contract";
+import { call, calls, siteListing, sitePageOf } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
@@ -118,11 +118,10 @@ export const ShopCalls = calls(
       /** The slug of a category in this language. */
       category: Text,
       search: Text,
-      limit: Schema.Int,
-      cursor: Text,
+      ...siteListing,
       language,
     },
-    output: Schema.Struct({ items: Schema.Array(Product), nextCursor: Text }),
+    output: Schema.Struct(sitePageOf(Product)),
     reads: true,
   }),
   /** All of them, by their title. */

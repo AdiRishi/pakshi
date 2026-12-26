@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { CalendarClock, CalendarSync, Copy, History } from "lucide-react";
 
+import { useHistoryOf } from "../activity/use-history.tsx";
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { wayOf } from "../lists/way.ts";
@@ -47,6 +48,7 @@ export function useEntryMenu({
   const { name, fields, made, can } = collection;
   const isBusy = draft.read().clash !== null;
   const published = state?.published.map(({ language }) => language) ?? [];
+  const history = useHistoryOf({ kind: "entry", collection: name, id, name: title });
   const isOne = made === "content" && state !== null;
 
   const later: Action = {
@@ -94,6 +96,7 @@ export function useEntryMenu({
         icon: <History aria-hidden />,
         onAction: () => onOpen("versions"),
       },
+      ...history,
     ],
     [
       ...(isOne && can.create

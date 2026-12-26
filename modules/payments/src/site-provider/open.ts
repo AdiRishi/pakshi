@@ -36,12 +36,11 @@ export const openSiteProvider = Effect.fnUntraced(function* (name: string) {
   const valueOf = (secret: string | undefined) =>
     Redacted.value(secrets[secret ?? ""] ?? Redacted.make("")).trim();
   const { account, testKeys } = about;
-  const hash = yield* Effect.promise(() => hashedAccount(valueOf(account)));
   const handler = handlerName("provider", `payments.${name}`);
   return siteProvider({
     about,
     account: accountNamed(
-      hash,
+      hashedAccount(valueOf(account)),
       testKeys !== undefined && valueOf(testKeys.secret).startsWith(testKeys.begins),
     ),
     noticesUrl: (yield* noticesTo(name)).href,

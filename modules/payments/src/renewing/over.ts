@@ -1,11 +1,12 @@
 import { Records, type RecordName } from "@repo/data";
+import { transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
 import { recordOf, type EndedReason, type Subscription } from "../books/rows.ts";
-import { actAt } from "../jobs.ts";
+import { runTheirs } from "../books/theirs.ts";
+import { doAt, renewJob } from "../jobs.ts";
 import { announce } from "../receipts/announce.ts";
 import { endAccess } from "./access.ts";
 import { saveSubscription } from "./saving.ts";
@@ -19,23 +20,21 @@ export const endNow = Effect.fnUntraced(function* (
 ) {
   const { subscriptions } = yield* Books;
   const now = yield* Clock.currentTimeMillis;
-  return together(
-    subscriptions.change(one, {
-      state: "ended",
-      endedBecause: because,
-      endedAt: now,
-      removed,
-      changing: null,
-      nextAt: now,
-    }),
-    yield* actAt("subscription", one.id),
-    yield* closeNextPayment(one),
-  );
+  yield* subscriptions.update(one.id, {
+    state: "ended",
+    endedBecause: because,
+    endedAt: now,
+    removed,
+    changing: null,
+    nextAt: now,
+  });
+  yield* doAt(renewJob, one.id);
+  yield* closeNextPayment(one);
 });
 
 /** Ends the access of a subscription that is over, deletes the record it made, and says so. */
 export const finish = Effect.fnUntraced(function* (one: Subscription) {
-  const { sql, save, subscriptions, note } = yield* Books;
+  const { sql, subscriptions, note } = yield* Books;
   const records = yield* Records;
   const record = recordOf(one);
   const others = record
@@ -47,29 +46,18 @@ export const finish = Effect.fnUntraced(function* (one: Subscription) {
     : null;
   const goes =
     record && found && !found.isDeleted && one.madeRecord && !others.length
-      ? yield* records.goingWith([record]).pipe(Effect.orDie)
+      ? yield* records.goingWith([record])
       : [];
   // What a refund or the site deleted is in the event too.
   const removed = one.removed ?? (found?.isDeleted && record ? [record] : goes);
   const because = one.endedBecause ?? "not_renewed";
   const about = { subscription: one.id };
-  yield* save(
-    together(
-      subscriptions.change(one, { nextAt: null }),
-      yield* releaseOlder(one),
-      yield* endAccess(one, because),
-      goes.length && record ? yield* records.delete([record]).pipe(Effect.orDie) : [],
-      yield* announce("ended", [one.id], about, { removed: removed.map((name) => ({ ...name })) }),
-      yield* note(about, { _tag: "over", because }),
-    ),
-  );
-});
-
-/** Plans that would have ended for this one keep their time, and don't renew. */
-const releaseOlder = Effect.fnUntraced(function* (one: Subscription) {
-  const { sql, subscriptions } = yield* Books;
-  const olds = yield* subscriptions.find(sql`replaced_by = ${one.id} AND state = 'active'`);
-  return yield* Effect.forEach(olds, (old) =>
-    saveSubscription(old, { replacedBy: null, renews: false }),
-  );
-});
+  yield* subscriptions.update(one.id, { nextAt: null });
+  // Plans that would have ended for this one keep their time, and don't renew.
+  for (const old of yield* subscriptions.find(sql`replaced_by = ${one.id} AND state = 'active'`))
+    yield* saveSubscription(old.id, { replacedBy: null, renews: false });
+  yield* endAccess(one, because);
+  if (goes.length && record) yield* runTheirs(records.delete([record]));
+  yield* announce("ended", [one.id], about, { removed: removed.map((name) => ({ ...name })) });
+  yield* note(about, { _tag: "over", because });
+}, transaction);

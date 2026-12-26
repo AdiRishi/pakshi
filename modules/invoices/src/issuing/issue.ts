@@ -13,6 +13,7 @@ import { keepJob } from "../jobs.ts";
 import { findStored } from "../keeping/keep.ts";
 import { writeDocument } from "../page/write.ts";
 import { findNamed, urlOf } from "../reading/named.ts";
+import { rulesOf } from "../rules/countries.ts";
 import { addsUp, totalsOf } from "../rules/documents.ts";
 import { inRegion } from "../rules/regions.ts";
 import { linesGoingBack } from "./going-back.ts";
@@ -91,12 +92,18 @@ const firstInvoice = Effect.fnUntraced(function* ({ source, sourceId }: Asked) {
   return first?.content;
 });
 
+/** Where the tax is due if nobody says it: with the buyer if the law looks at that, and else with the seller. */
+const usualPlace = ({ buyer }: Asked, issuer: Issuer) => {
+  const { country, region } =
+    (rulesOf(issuer.place.country).byRegion && buyer.place) || issuer.place;
+  return { country, region };
+};
+
 /** Who sells and where the tax is due. A credit note says it as the invoice that it corrects. */
 const partiesOf = Effect.fnUntraced(function* (asked: Asked, issuer: Issuer) {
   const first = asked.kind === "credit_note" ? yield* firstInvoice(asked) : undefined;
   if (first) return { seller: first.document.seller, place: first.document.place };
-  const { country, region } = issuer.place;
-  const place = asked.place ?? { country, region };
+  const place = asked.place ?? usualPlace(asked, issuer);
   const { legalName, legalForm, taxNumberName, otherNumbers, footer } = issuer;
   const taxNumber = taxNumberAt(issuer, place);
   const seller = {

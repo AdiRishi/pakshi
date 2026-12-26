@@ -60,6 +60,43 @@ const rollback = Command.make(
   answerWith(() => import("./commands/rollback.ts").then(({ rollback }) => rollback)),
 ).pipe(Command.withDescription("Go back to an earlier release. Data stays as it is"));
 
+const add = Command.make(
+  "add",
+  {
+    blocks: Argument.String("block").pipe(
+      Argument.variadic(),
+      Argument.withDescription("Which ones. Without any, it lists them"),
+    ),
+  },
+  answerWith(() => import("./commands/add.ts").then(({ add }) => add)),
+).pipe(Command.withDescription("Copy a finished part of a page into the site, such as its header"));
+
+const update = Command.make(
+  "update",
+  {},
+  answerWith(() =>
+    import("./commands/update.ts").then(
+      ({ update }) =>
+        () =>
+          update,
+    ),
+  ),
+).pipe(
+  Command.withDescription("Join what is new in the copied blocks with your own changes to them"),
+);
+
+const doctor = Command.make(
+  "doctor",
+  {},
+  answerWith(() =>
+    import("./commands/doctor.ts").then(
+      ({ doctor }) =>
+        () =>
+          doctor,
+    ),
+  ),
+).pipe(Command.withDescription("Say which copied blocks have something new, and change nothing"));
+
 const pull = Command.make(
   "pull",
   {
@@ -337,6 +374,9 @@ Command.make("pakshi").pipe(
     "Puts a Pakshi site online, in its owner's Cloudflare account or on Pakshi Cloud",
   ),
   Command.withSubcommands([
+    add,
+    update,
+    doctor,
     deploy,
     preview,
     rollback,

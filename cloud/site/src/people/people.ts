@@ -75,13 +75,12 @@ export const renameOrganization = (id: string, name: string) =>
   site.data.organizations.update(id, { name });
 
 export async function listOrganizations(accountId: string) {
-  const { items } = await site.data.memberships.list({
+  const memberships = await site.data.memberships.all({
     where: { accountId },
     orderBy: { createdAt: "asc" },
     include: { organization: true },
-    limit: 100,
   });
-  return items.flatMap(({ organization, role }) =>
+  return memberships.flatMap(({ organization, role }) =>
     organization ? [{ ...organization, role }] : [],
   );
 }

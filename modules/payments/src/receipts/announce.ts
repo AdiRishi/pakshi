@@ -3,9 +3,8 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books, type About } from "../books/books.ts";
-import { together } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
-import { actAt } from "../jobs.ts";
+import { doAt, newsJob } from "../jobs.ts";
 
 export const newsKinds = [
   /** Money arrived, or a sale for nothing was saved. */
@@ -34,10 +33,8 @@ export const announce = Effect.fnUntraced(function* (
 ) {
   const { sql } = yield* Books;
   const id = yield* nameFor("news", what, ...once);
-  return together(
-    sql`INSERT INTO payments_news (id, what, payment_id, subscription_id, details, created_at)
+  yield* sql`INSERT INTO payments_news (id, what, payment_id, subscription_id, details, created_at)
       VALUES (${id}, ${what}, ${payment}, ${subscription}, ${JSON.stringify(details)},
-        ${yield* Clock.currentTimeMillis}) ON CONFLICT DO NOTHING`,
-    yield* actAt("news", id),
-  );
+        ${yield* Clock.currentTimeMillis}) ON CONFLICT DO NOTHING`;
+  yield* doAt(newsJob, id);
 });

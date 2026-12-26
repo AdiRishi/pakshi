@@ -6,12 +6,13 @@ import { CHENNAI, hoursAfter, momentIn, timeIn, weekdayOf } from "../when";
 /** The visit and its link, or `null` if it was cancelled. */
 async function readVisit(kind: "class" | "lesson", id: string) {
   if (kind === "lesson") {
-    const lesson = await site.data.lessons.get(id, { include: { account: true } });
+    const lesson = await site.data.lessons.get({ id }, { include: { account: true } });
     const { callLink } = await site.data.teaching.get({ withPrivate: true });
     return lesson && { ...lesson, what: "Your lesson", callLink };
   }
-  const booking = await site.data.bookings.get(id, { include: { account: true } });
-  const weekly = booking && (await site.data.classes.get(booking.classId, { withPrivate: true }));
+  const booking = await site.data.bookings.get({ id }, { include: { account: true } });
+  const weekly =
+    booking && (await site.data.classes.get({ id: booking.classId }, { withPrivate: true }));
   return weekly && { ...booking, what: weekly.title, callLink: weekly.callLink };
 }
 
@@ -88,7 +89,7 @@ site.action("lessons", "cancel", {
   needs: "payments.refund",
   input: { why: field.text({ multiline: true, label: "What should I tell them?" }) },
   async run({ record: { id, starts, timeZone, paymentId }, input: { why } }) {
-    const lesson = await site.data.lessons.get(id, { include: { account: true } });
+    const lesson = await site.data.lessons.get({ id }, { include: { account: true } });
     const account = lesson?.account;
     if (account?.email)
       await site.email.send({

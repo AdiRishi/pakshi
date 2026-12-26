@@ -9,9 +9,9 @@ import { callerOf } from "./calling/calls.ts";
 import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./calling/cloudflare-workflows.ts";
 import { contextOf, runIn, type Visitor } from "./calling/context.ts";
 import { visitorOf } from "./calling/cookies.ts";
-import type { Differs } from "./data/client-types.ts";
 import { decode } from "./data/decode.ts";
 import { encodeFields } from "./data/encode.ts";
+import type { Differs } from "./data/reads.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { accountsClient, signInPath, type Account } from "./features/accounts.ts";
 import type { Duration } from "./handlers/workflows.ts";
@@ -117,7 +117,7 @@ export interface TestVisitor {
   /** `null` for someone who isn't signed in. */
   readonly accountId: string | null;
   /** Runs your server code as this visitor. */
-  run<T>(code: () => Promise<T>): Promise<T>;
+  run<T>(code: () => PromiseLike<T>): Promise<T>;
   fetch(path: `/${string}`, init?: RequestInit): Promise<Response>;
 }
 
@@ -234,7 +234,7 @@ export async function startTestSite<S extends AnySite>(
     onlyLooks: false,
     origin: address,
   });
-  const run = async <T>(code: () => Promise<T>, request: Request, visitor: Visitor | null) => {
+  const run = async <T>(code: () => PromiseLike<T>, request: Request, visitor: Visitor | null) => {
     const context = { ...surroundings, visitor };
     const work = async () =>
       runWithStartContext(

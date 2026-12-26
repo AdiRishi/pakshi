@@ -84,6 +84,7 @@ const Bodies = {
   logs: Schema.Struct({
     timeframe: Schema.Struct({ from: Schema.Int, to: Schema.Int }),
     parameters: Schema.Struct({
+      datasets: Schema.optionalKey(Schema.Array(Schema.String)),
       filters: Schema.Array(Schema.Struct({ key: Schema.String, value: Schema.String })),
     }),
   }),
@@ -114,6 +115,8 @@ interface FakeLog {
   readonly at: number;
   readonly worker: string;
   readonly source: Schema.Json;
+  /** Whether it is a part of a trace and no line of a log. */
+  readonly isSpan?: true;
 }
 
 const token = "a-token-for-tests";
@@ -382,7 +385,9 @@ export function fakeAccount() {
         : Schema.is(Schema.JsonObject)(source)
           ? source[key.replace("$metadata.", "")]
           : undefined;
+    const { datasets = ["cloudflare-workers", "otel"] } = parameters;
     const events = logs
+      .filter(({ isSpan }) => datasets.includes(isSpan ? "otel" : "cloudflare-workers"))
       .filter(({ at }) => at >= timeframe.from && at <= timeframe.to)
       .filter((log) =>
         parameters.filters.every(({ key, value }) =>

@@ -19,9 +19,10 @@ const readingCalls = all.flatMap((one) => {
   if (one instanceof Object && "operations" in one)
     return onlyForStudio.includes(one.id)
       ? []
-      : Object.entries(one.operations).flatMap(([name, { reads, who }]) =>
-          // The site has no way to one that is only for other modules.
-          reads && !who.modules ? [`${one.id}.${name}`] : [],
+      : Object.entries(one.operations).flatMap(([name, { reads, who, waits }]) =>
+          // The site has no way to one that is only for other modules. One that waits asks a bank, and
+          // there is none here.
+          reads && !who.modules && !waits ? [`${one.id}.${name}`] : [],
         );
   if (one instanceof Object && "requests" in one)
     return [...one.requests].flatMap(([name, call]) =>
@@ -52,6 +53,7 @@ const issuer = {
   collects: [],
 };
 const withFields = { include: [], withPrivate: true };
+const firstPage = { limit: 10, cursor: null, page: null, total: false, isAll: false };
 /** What each of them is asked for. A new one needs a line here. */
 const inputs = (booking: string, account: string, file: string) => ({
   "access.has": { collection: "routes", id: "1", accountId: account },
@@ -61,12 +63,12 @@ const inputs = (booking: string, account: string, file: string) => ({
   "accounts.get": { by: { id: account } },
   "accounts.list": { search: null, limit: 10, cursor: null },
   "accounts.open": { id: account },
-  "accounts.page": { where: {}, limit: 10, cursor: null },
+  "accounts.page": { where: {}, ...firstPage },
   "data.count": { ...bookings, where: {} },
   "data.find_moved": { path: "/old" },
   "data.get": { ...bookings, ...withFields, by: { id: booking } },
   "data.left": { collection: "bookings", place: {} },
-  "data.list": { ...bookings, ...withFields, where: {}, orderBy: [], limit: 10, cursor: null },
+  "data.list": { ...bookings, ...withFields, where: {}, orderBy: [], ...firstPage },
   "data.preview": {},
   "email.list": {},
   "email.logo": {},
@@ -79,6 +81,13 @@ const inputs = (booking: string, account: string, file: string) => ({
   "invoices.get": { id: "invoice" },
   "invoices.issuers": {},
   "invoices.list": { search: null, cursor: null, kind: null, issuer: null, days: null },
+  "money.about": { about: { accountId: account } },
+  "money.alerts": {},
+  "money.export": { from: 0, until: 1 },
+  "money.membership": { id: "membership" },
+  "money.memberships": { search: "", cursor: null, show: "running" },
+  "money.payment": { id: "payment" },
+  "money.payments": { search: "", cursor: null, show: "all" },
   "menus.get": { name: "main", language: null },
   "payments.all": { from: null, until: null, accountId: null, cursor: null },
   "payments.bills": { record: { bookings: booking } },
@@ -92,7 +101,7 @@ const inputs = (booking: string, account: string, file: string) => ({
   "shop.orders.get": { id: "1" },
   "shop.orders.mine": {},
   "shop.products.get": { by: { id: "1" }, language: null },
-  "shop.products.list": { category: null, search: null, limit: 5, cursor: null, language: null },
+  "shop.products.list": { category: null, search: null, ...firstPage, language: null },
   "transcripts.look": { recording: file },
 });
 
@@ -105,6 +114,7 @@ it.each(["live", "preview"] as const)(
     await walks.open(live, "/book", { method: "POST", body });
     await walks.signIn("asha@walks.example");
     await walks.addInvoice();
+    await walks.addMembership();
     const before = await walks.readAll();
     const id = (table: string) => JSON.stringify(before[table]?.[0]?.["id"]).slice(1, -1);
     const asked = inputs(id("records_bookings"), id("accounts"), id("files"));
