@@ -49,6 +49,8 @@ export const mfe = translation<typeof en>()({
   },
   onlyAccounts:
     "Ena telman boukou kod pe demande aster ki nou avoy enn zis si sa ladres-la ena enn kont isi deza.",
+  onlyOldAccounts:
+    "Finn demann telman boukou kod zordi ki nou avoy enn zis si sa ladres-la ena enn kont isi depi plis ki enn zour.",
   onlyFromHere:
     "Finn demann tro boukou kod pou sa ladres-la zordi. Nou avoy enn lot zis si ou finn deza konekte avan lor sa navigater-la ouswa lor sa rezo-la.",
   elseMinutes: {

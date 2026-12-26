@@ -1,6 +1,6 @@
 import { EmailPartSchema, EmailPurposeSchema, SaidSchema } from "@repo/definition/schema";
 import { job } from "@repo/module/contract";
-import { Bucket, Call, Database, Jobs, Refusal, Site, log, tellSoon } from "@repo/module/runtime";
+import { Bucket, Call, Database, Refusal, Site, log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -68,18 +68,6 @@ const markTrouble = Effect.fnUntraced(function* (
       sent_at = iif(address = excluded.address, sent_at, NULL), address = excluded.address`;
 });
 
-/**
- * Puts an email back until there is room for more, which isn't a failure. A code is of no use by then,
- * so its reader hears at once that it didn't go out.
- */
-const waitForRoom = Effect.fnUntraced(function* (
-  asked: typeof deliverJob.payloadSchema.Type,
-  roomAt: number,
-) {
-  yield* yield* (yield* Jobs).save(deliverJob, asked, { key: asked.id, at: new Date(roomAt) });
-  yield* tellSoon;
-});
-
 /** `from` is an address, or a name with an address in angle brackets. */
 export function senderOf(from: string, site: string) {
   const [, name = "", address = from] = /^(.*)<([^<>]+)>\s*$/u.exec(from) ?? [];
@@ -142,15 +130,8 @@ export const deliver = Effect.fn("email.deliver")(
       Effect.catchTag("DeliveryRefused", ({ message, says }) =>
         Effect.fail(new Refusal({ code: "invalid", message, says })),
       ),
-      Effect.andThen(markSent(id, from.address)),
-      Effect.catchTag(
-        "DeliveryFailed",
-        Effect.fnUntraced(function* (error) {
-          if (error.roomAt === undefined || purpose === "code") return yield* error;
-          yield* waitForRoom(asked, error.roomAt);
-        }),
-      ),
     );
+    yield* markSent(id, from.address);
   },
   Effect.catchTags({ DeliveryFailed: Effect.die, SqlError: Effect.die }),
 );

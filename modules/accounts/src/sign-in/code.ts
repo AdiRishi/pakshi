@@ -10,11 +10,13 @@ import * as Schema from "effect/Schema";
 import { codeEmail, strangerEmail } from "../emails.ts";
 import { canCome, canSignIn } from "../people/may-sign-in.ts";
 import { cleanEmail, findPersonByEmail } from "../people/rows.ts";
+import { timeText } from "../sessions/sessions.ts";
 import { forVisitors } from "../texts/index.ts";
 import { Auth } from "./auth.ts";
 import type { OfBrowser } from "./browser.ts";
 import { codeLasts, issueCode } from "./issue-code.ts";
 import { codesFor, guessing } from "./limits.ts";
+import { closeCodes, openCode, takeOfHost } from "./open-codes.ts";
 import { isKnownHere } from "./places.ts";
 
 /** Whether somebody with this address can sign in here at all, once they have proven it. */
@@ -73,10 +75,7 @@ export const sendLateCode = Effect.fnUntraced(function* ({
   yield* emailCode(browser, email, { isAwaited: false });
 });
 
-const hasAccount = Effect.fnUntraced(function* (email: string) {
-  const person = yield* findPersonByEmail(email);
-  return person !== null && person.may_sign_in && (yield* canSignIn(person));
-});
+const oneDay = 86_400_000;
 
 /**
  * Sends a code to whatever somebody typed as their address, unless there were too many.
@@ -91,34 +90,50 @@ export const sendCode = Effect.fnUntraced(function* (browser: OfBrowser, written
   const { visitor, rememberGuest } = yield* Call;
   // Otherwise their browser is another one when they come back.
   rememberGuest();
-  const codes = codesFor(email, visitor?.address ?? null);
+  const guest = visitor?.guest ?? crypto.randomUUID();
+  const person = yield* findPersonByEmail(email);
+  const known = yield* isKnownHere(person?.id ?? null);
+  const from = { address: visitor?.address ?? null, browser: known.inBrowser ? guest : null };
+  const codes = codesFor(email, from);
   const tooMany = yield* codes.takeFromHere;
   if (tooMany !== null) return { is: "too_many", minutes: tooMany } as const;
   const ofAddress = yield* codes.takeFromAll;
-  const ofSite = ofAddress === null ? yield* codes.takeUnused : null;
+  const ofSite = ofAddress === null ? yield* openCode(email, guest) : null;
+  const sent = { is: "sent", email, newGuest: visitor?.guest ? null : guest } as const;
   if (ofAddress === null && ofSite === null) {
     yield* emailCode(browser, email, { isAwaited: true });
-    return { is: "sent", email, notForAll: null } as const;
+    return { ...sent, notForAll: null };
   }
-  const [isKnown, isTheirs] = [yield* isKnownHere(email), yield* hasAccount(email)];
+  const hasAccount = person !== null && person.may_sign_in && (yield* canSignIn(person));
+  const before = timeText((yield* Clock.currentTimeMillis) - oneDay);
+  const isOld = person !== null && person.created_at < before;
+  const fromKnown =
+    ofSite === null &&
+    known.here &&
+    (yield* codes.takeFromKnown) === null &&
+    ((yield* takeOfHost) || isOld);
+  const [mayGet, who, minutes] =
+    ofSite === null
+      ? ([fromKnown, "onlyFromHere", ofAddress ?? 0] as const)
+      : ofSite.notFor === "strangers"
+        ? ([hasAccount, "onlyAccounts", ofSite.minutes] as const)
+        : ([hasAccount && isOld, "onlyOldAccounts", ofSite.minutes] as const);
   if (ofSite !== null) yield* tellSoon;
-  yield* (yield* Jobs).send(lateCodeJob, {
-    email,
-    origin: browser.url.origin,
-    language: browser.language.tag,
-    mayGet: ofAddress === null ? isTheirs : isKnown,
-  });
-  const minutes = ofAddress ?? ofSite ?? 0;
+  // It has the places of the codes that somebody waits for, so no letter comes before it.
+  yield* (yield* Jobs).saveSecret(
+    lateCodeJob,
+    { email, origin: browser.url.origin, language: browser.language.tag, mayGet },
+    {},
+  );
   return {
-    is: "sent",
-    email,
+    ...sent,
     notForAll: [
-      forVisitors.said(ofAddress === null ? "onlyAccounts" : "onlyFromHere"),
+      forVisitors.said(who),
       minutes > 60
         ? forVisitors.said("elseHours", { count: Math.ceil(minutes / 60) })
         : forVisitors.said("elseMinutes", { count: minutes }),
     ] satisfies Said,
-  } as const;
+  };
 });
 
 /** What the browser keeps while somebody looks for the code. */
@@ -153,14 +168,15 @@ export const useCode = Effect.fnUntraced(function* (
   email: string,
   code: string,
 ) {
-  const address = (yield* Call).visitor?.address ?? null;
-  const guess = guessing(email, address);
+  const { visitor } = yield* Call;
+  const known = yield* isKnownHere((yield* findPersonByEmail(email))?.id ?? null);
+  const inBrowser = known.inBrowser ? (visitor?.guest ?? null) : null;
+  const guess = guessing(email, { address: visitor?.address ?? null, browser: inBrowser });
   const here = yield* guess.takeFromHere;
   if (here !== null) return { is: "too_many", minutes: here } as const;
   // Strangers can use up these. Whoever has signed in from here before still gets in with the right code.
   const everywhere = yield* guess.takeFromAll;
-  if (everywhere !== null && !(yield* isKnownHere(email)))
-    return { is: "too_many", minutes: everywhere } as const;
+  if (everywhere !== null && !known.here) return { is: "too_many", minutes: everywhere } as const;
   const wrong =
     everywhere === null
       ? ({ is: "wrong" } as const)
@@ -171,8 +187,8 @@ export const useCode = Effect.fnUntraced(function* (
     api.signInEmailOTP({ body: { email, otp: code }, headers, returnHeaders: true }),
   ).pipe(Effect.catchTag("AuthRefused", () => Effect.succeed(null)));
   if (!asked) return wrong;
-  yield* guess.wasRight;
-  yield* codesFor(email, address).wasUsed;
+  yield* guess.wasRight({ countedForAll: everywhere === null });
+  yield* closeCodes(email);
   const { user } = asked.answer.response;
   const cookies = asked.answer.headers.getSetCookie();
   return { is: "right", accountId: user.id, cookies } as const;

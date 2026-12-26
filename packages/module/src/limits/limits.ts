@@ -82,7 +82,7 @@ export class Limits extends Context.Service<
           giveBack: Effect.fn("Limits.giveBack")(function* (limits) {
             const keys = limits.map(({ name }) => keyOf(name));
             yield* sql`UPDATE pakshi_limits SET count = count - 1
-              WHERE ${isOneOf(sql, "key", keys)} AND count > 0`;
+              WHERE ${isOneOf(sql, "key", keys)}`;
           }),
         });
       }),

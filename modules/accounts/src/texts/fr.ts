@@ -51,6 +51,8 @@ export const fr = translation<typeof en>()({
   },
   onlyAccounts:
     "Tant de codes sont demandés en ce moment que nous n'en envoyons un que si cette adresse a déjà un compte ici.",
+  onlyOldAccounts:
+    "Tant de codes ont été demandés aujourd'hui que nous n'en envoyons un que si cette adresse a un compte ici depuis plus d'un jour.",
   onlyFromHere:
     "Trop de codes ont été demandés pour cette adresse aujourd'hui. Nous n'en envoyons un autre que si vous vous êtes déjà connecté avec ce navigateur ou sur ce réseau.",
   elseMinutes: {

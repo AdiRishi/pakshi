@@ -8,6 +8,13 @@ import type { OfBrowser } from "./browser.ts";
 import { enter } from "./enter.ts";
 import { rememberPlaces } from "./places.ts";
 
+/** The ID by which a page of Pakshi knows this browser again. */
+export const guestCookie = (guest: string): NewCookie => ({
+  kept: "guest",
+  value: guest,
+  seconds: 365 * 86_400,
+});
+
 /**
  * Lets somebody in who has a session, once the site knows about them what it needs. `cookies` are what
  * their browser keeps then.
@@ -27,9 +34,7 @@ export const goFurther = Effect.fnUntraced(function* (
   rememberGuest();
   const guest = visitor?.guest ?? crypto.randomUUID();
   yield* rememberPlaces(accountId, guest);
-  const own: readonly NewCookie[] = visitor?.guest
-    ? []
-    : [{ kept: "guest", value: guest, seconds: 365 * 86_400 }];
+  const own: readonly NewCookie[] = visitor?.guest ? [] : [guestCookie(guest)];
   return { next, cookies: [...before, last, ...own] } as const;
 });
 

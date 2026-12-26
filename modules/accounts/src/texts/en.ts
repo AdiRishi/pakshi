@@ -44,6 +44,8 @@ export const en = {
   },
   onlyAccounts:
     "So many codes are being asked for at the moment that we only send one if this address has an account here already.",
+  onlyOldAccounts:
+    "So many codes were asked for today that we only send one if this address has had an account here for more than a day.",
   onlyFromHere:
     "Too many codes were asked for this address today. We only send another one if you have signed in before in this browser or in this network.",
   elseMinutes: {

@@ -34,13 +34,13 @@ export type EmailPart =
   /** Longer values with their name above, such as an address or an answer. */
   | { readonly facts: readonly EmailRow[] };
 
-/** One email to one address. Pakshi has already written the HTML version. */
 /**
  * What an email is for: a code or a link that lets only its reader in, one of many letters that they
  * can stop, or anything else, such as a receipt.
  */
 export type EmailPurpose = "code" | "letter" | "notice";
 
+/** One email to one address. Pakshi has already written the HTML version. */
 export interface OutgoingEmail {
   /**
    * Stays the same when Pakshi tries again. Pass it on if your service has idempotency keys, so that

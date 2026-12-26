@@ -1,7 +1,5 @@
 {
-  "blocks": [
-    "sign-in"
-  ],
+  "blocks": ["sign-in"],
   "files": {
     "src/blocks/parts.ts": {
       "from": "parts.ts",

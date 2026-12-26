@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 
 const day = 24 * 60;
 /** How many wrong codes an address gets in a day, from everywhere. */
-export const guessesInDay = 30;
+const guessesInDay = 30;
 
 /** Counts one more, or says in how many minutes there can be one, and counts nothing. */
 const takeAll = Effect.fnUntraced(function* (limits: readonly Limit[]) {
@@ -13,54 +13,53 @@ const takeAll = Effect.fnUntraced(function* (limits: readonly Limit[]) {
   return (yield* take(limits)) ? null : yield* minutesLeft(limits);
 }, Effect.orDie);
 
-/**
- * Codes that somebody asked for and nobody has typed, on the whole site. A school of 300 that signs in on
- * its first morning uses its codes, so they count for some minutes only. A stranger who asks for codes to
- * the addresses of others never does.
- */
-export const unusedCodes: readonly Limit[] = [
-  { name: ["sign-in", "unused", "hour"], most: 300, minutes: 60 },
-  { name: ["sign-in", "unused", "day"], most: 1_000, minutes: day },
-];
+/** Where somebody asks from: a network, or a browser in which they have signed in before. */
+interface From {
+  readonly address: string | null;
+  /** Its ID, if it is one of those. What others in the same network do then doesn't stop them. */
+  readonly browser: string | null;
+}
 
-/**
- * The codes for an address that somebody asks for. The limits for one network are the smallest, so one
- * place can't fill the mailbox of somebody else. Each part counts one more, or says in how many minutes
- * there can be one.
- */
-export const codesFor = (email: string, address: string | null) => {
-  const network = networkOf(address);
-  const fromHere: readonly Limit[] = [
-    // A whole school can be behind one address.
-    { name: ["sign-in", "network", network], most: 100, minutes: 60 },
-    { name: ["sign-in", "network", network, email], most: 5, minutes: 15 },
-    { name: ["sign-in", "network", network, email, "day"], most: 10, minutes: day },
+/** The limits of one place, for what somebody does with an address. */
+const ofPlace = (
+  what: "code" | "guess",
+  whose: string,
+  { address, browser }: From,
+  /** For a whole network in an hour. A whole school can be behind one address. */
+  most: number,
+): readonly Limit[] => {
+  const place = browser === null ? ["network", networkOf(address)] : ["browser", browser];
+  const name = ["sign-in", what, ...place];
+  return [
+    ...(browser === null ? [{ name, most, minutes: 60 }] : []),
+    { name: [...name, whose], most: 5, minutes: 15 },
+    { name: [...name, whose, "day"], most: 10, minutes: day },
   ];
-  const fromAll: readonly Limit[] = [{ name: ["sign-in", "email", email], most: 30, minutes: day }];
-  return {
-    takeFromHere: takeAll(fromHere),
-    /** Three networks together can use these up, for somebody else's address. */
-    takeFromAll: takeAll(fromAll),
-    takeUnused: takeAll(unusedCodes),
-    /** Somebody has typed one of them, so it doesn't count any more. */
-    wasUsed: Effect.orDie(
-      Effect.flatMap(Limits, ({ giveBack }) => giveBack([...fromHere, ...fromAll, ...unusedCodes])),
-    ),
-  };
 };
 
 /**
- * One guess at a code. With 30 guesses in a day from everywhere, a stranger gets into one account after
- * 9,000 years on average. The limit for one network over all addresses is for whoever tries a few with
- * each of many.
+ * The codes for an address that somebody asks for. Typing one gives nothing back here. Each part counts
+ * one more, or says in how many minutes there can be one.
  */
-export const guessing = (whose: string, address: string | null) => {
-  const network = networkOf(address);
-  const fromHere: readonly Limit[] = [
-    { name: ["sign-in", "guess", network], most: 50, minutes: 60 },
-    { name: ["sign-in", "guess", network, whose], most: 5, minutes: 15 },
-    { name: ["sign-in", "guess", network, whose, "day"], most: 10, minutes: day },
-  ];
+export const codesFor = (email: string, from: From) => ({
+  takeFromHere: takeAll(ofPlace("code", email, from, 100)),
+  /**
+   * Three networks together can use these up for the address of somebody else. For the rest of the day
+   * its owner then gets no code on a new phone in a network where they have never signed in. A passkey,
+   * Google and any browser or network that they have used before still let them in.
+   */
+  takeFromAll: takeAll([{ name: ["sign-in", "email", email], most: 30, minutes: day }]),
+  /** What such a browser or network gets after that, all of them together. Strangers never take from it. */
+  takeFromKnown: takeAll([{ name: ["sign-in", "email", email, "known"], most: 20, minutes: day }]),
+});
+
+/**
+ * One guess at a code. With 30 guesses in a day from everywhere, and ten more from each place where its
+ * owner has signed in, a stranger gets into one account after thousands of years on average. The limit
+ * for one network over all addresses is for whoever tries a few with each of many.
+ */
+export const guessing = (whose: string, from: From) => {
+  const fromHere = ofPlace("guess", whose, from, 50);
   const fromAll: readonly Limit[] = [
     { name: ["sign-in", "guess", whose], most: guessesInDay, minutes: day },
   ];
@@ -68,10 +67,13 @@ export const guessing = (whose: string, address: string | null) => {
     /** They count before anybody knows whether the code is right, so many at once don't help. */
     takeFromHere: takeAll(fromHere),
     takeFromAll: takeAll(fromAll),
-    /** Only what is wrong should count. */
-    wasRight: Effect.orDie(
-      Effect.flatMap(Limits, ({ giveBack }) => giveBack([...fromHere, ...fromAll])),
-    ),
+    /** Only what is wrong should count, and only what was counted can be given back. */
+    wasRight: ({ countedForAll }: { readonly countedForAll: boolean }) =>
+      Effect.orDie(
+        Effect.flatMap(Limits, ({ giveBack }) =>
+          giveBack([...fromHere, ...(countedForAll ? fromAll : [])]),
+        ),
+      ),
   };
 };
 

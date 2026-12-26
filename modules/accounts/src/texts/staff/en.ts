@@ -5,6 +5,8 @@ export const en = {
   "codes.many": "Strangers may be asking for codes to sign in",
   "codes.manyWhy":
     "{count} codes were asked for and nobody has typed them. Until {until}, only people with an account get one. New people read when to ask again.",
+  "codes.allWhy":
+    "{count} codes were asked for in one day. Until {until}, only people whose account is older than a day get one. New people read when to ask again.",
   "did.accounts.add": "Added {thing}",
   "did.accounts.block": "Blocked {thing}",
   "did.accounts.unblock": "Let {thing} sign in again",

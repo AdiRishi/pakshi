@@ -104,16 +104,18 @@ it("keeps letters until there is room for more, and sends a code meanwhile", asy
   const unsubscribe = "https://school.example/letters/1";
   await site.send({ to: "asha@home.example", unsubscribe });
   await site.send({ to: "ravi@home.example", secret: true });
-  await site.deliverAll();
+  const [letter, code] = site.queue;
+  expect(await site.deliver(letter!, 11)).toBe(false);
+  expect(await site.deliver(code!)).toBe(true);
   expect(sent).toEqual(['code to "ravi@home.example"']);
   expect(await site.problems()).toMatchObject([
-    { title: "1 email waits", detail: expect.stringContaining("January 5, 2027") },
+    { detail: expect.stringContaining("go out by themselves once it may send more") },
   ]);
 
   vi.setSystemTime(roomAt + 1);
+  expect(await site.deliver(letter!, 12)).toBe(true);
+  expect(sent).toContain('letter to "asha@home.example"');
   expect(await site.problems()).toEqual([]);
-  await site.deliverAll();
-  expect(sent).toEqual(['code to "ravi@home.example"', 'letter to "asha@home.example"']);
 });
 
 it("keeps the subject and the text of a secret email from staff and out of the database", async () => {

@@ -131,7 +131,7 @@ function AskCode({
         {(form) => (
           <>
             <p id={id} className="m-0 wrap-anywhere">
-              {notForAll ?? words.sentTo(sentTo)}
+              {notForAll === null ? words.sentTo(sentTo) : `${notForAll} (${sentTo})`}
             </p>
             <div>
               <label htmlFor={form.field("code").id} className={label}>

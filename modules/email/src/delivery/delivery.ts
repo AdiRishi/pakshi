@@ -26,8 +26,8 @@ export class DeliveryFailed extends Schema.TaggedError<
 >("@repo/email/DeliveryFailed")("DeliveryFailed", {
   message: Schema.String,
   says: Schema.optionalKey(SaidSchema),
-  /** For one above a limit: from when there is room again, in milliseconds since 1970. */
-  roomAt: Schema.optionalKey(Schema.Finite),
+  /** For one above a limit: from when it can go out, in milliseconds since 1970. */
+  againAt: Schema.optionalKey(Schema.Finite),
 }) {}
 
 /** Hands an email to the service that sends it. */

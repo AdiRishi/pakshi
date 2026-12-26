@@ -17,6 +17,8 @@ export const fr = translation<typeof en>()({
   "refused.address": "Cloudflare n'a pas accepté cet e-mail. Vérifiez l'adresse {to}.",
   "refused.any": "Cloudflare n'a pas accepté cet e-mail.",
   "refused.enoughToday": "Le site a envoyé autant d'e-mails qu'il peut en envoyer en un jour.",
+  "refused.waits":
+    "Le site a envoyé autant d'e-mails qu'il peut en envoyer en un jour. Ceux-ci partiront d'eux-mêmes dès qu'il pourra en envoyer d'autres.",
   "refused.plan":
     "L'abonnement Cloudflare du site n'envoie qu'à des adresses vérifiées. La personne qui s'occupe du site peut changer d'abonnement.",
   "refused.stopped":
@@ -44,9 +46,6 @@ export const fr = translation<typeof en>()({
   "place.button": "Bouton",
   "logo.wrong":
     "Choisissez un PNG, un JPEG ou un GIF de 1 Mo au plus. Beaucoup de messageries n'affichent pas les autres images.",
-  "waiting.title": { one: "{count} e-mail attend", other: "{count} e-mails attendent" },
-  "waiting.detail":
-    "Le site a envoyé autant d'e-mails qu'il peut en envoyer en un jour. Ceux-ci partiront d'eux-mêmes dès qu'il pourra en envoyer d'autres, au plus tôt le {from}.",
   "job.many": {
     one: "{count} e-mail n'a pas été envoyé",
     other: "{count} e-mails n'ont pas été envoyés",

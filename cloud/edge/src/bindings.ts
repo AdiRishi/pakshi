@@ -28,7 +28,7 @@ export interface Bindings {
   readonly STUDIO_DOMAIN: string;
   /** Every project sends from it, under its own name. */
   readonly EMAIL_ADDRESS: string;
-  /** Receipts and other notices of one project. It may send twice as many codes, and twice as many letters. */
+  /** Receipts and other notices of one project. It may send twice as many letters. */
   readonly EMAILS_A_DAY: number;
 }
 

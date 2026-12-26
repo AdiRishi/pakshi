@@ -5,6 +5,7 @@ import {
   type Database,
   type Events,
   type Jobs,
+  type CodesADay,
   type Limits,
   type Modules,
   type Settings,
@@ -21,6 +22,7 @@ export type PageServices =
   | Events
   | Jobs
   | Limits
+  | CodesADay
   | Email
   | Files
   | Settings

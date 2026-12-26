@@ -2,7 +2,7 @@ import type { EmailPurpose } from "@repo/definition/wire";
 import { WorkerEntrypoint } from "cloudflare:workers";
 
 import type { Bindings } from "./bindings.ts";
-import type { ProjectProps } from "./names.ts";
+import { codesADay, type ProjectProps } from "./names.ts";
 import { usageOf } from "./usage.ts";
 
 /** What a project's Runtime sends: see `cloudflareDelivery` in `modules/email`. */
@@ -27,10 +27,12 @@ class DailyLimitExceeded extends Error {
 }
 
 const emailDay = 24 * 60 * 60;
-/** How many times `EMAILS_A_DAY` each kind may have. */
-const shares = { code: 2, letter: 2, notice: 1 } as const satisfies {
-  readonly [Purpose in EmailPurpose]: number;
-};
+const limitsOf = (notices: number) =>
+  ({
+    code: codesADay,
+    letter: 2 * notices,
+    notice: notices,
+  }) satisfies { readonly [Purpose in EmailPurpose]: number };
 const names = {
   code: "codes",
   letter: "letters",
@@ -39,12 +41,10 @@ const names = {
 
 /** `send_email` as a project's Runtime knows it. */
 export class Email extends WorkerEntrypoint<Bindings, ProjectProps> {
-  /** A Runtime from before there were kinds says none. */
-  async send({ from, ...email }: ProjectEmail, about?: { readonly purpose: EmailPurpose }) {
+  async send({ from, ...email }: ProjectEmail, { purpose }: { readonly purpose: EmailPurpose }) {
     const { project } = this.ctx.props;
     const { EMAIL, EMAIL_ADDRESS, EMAILS_A_DAY } = this.env;
-    const purpose = about?.purpose ?? "notice";
-    const most = EMAILS_A_DAY * shares[purpose];
+    const most = limitsOf(EMAILS_A_DAY)[purpose];
     const roomAt = await usageOf(this.env, project).take(`emails ${purpose}`, 1, {
       most,
       seconds: emailDay,

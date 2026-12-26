@@ -40,6 +40,7 @@ const dailyLimit = "E_DAILY_LIMIT_EXCEEDED";
 const askAgainAfter = 60 * 60_000;
 const hasRoomAt = Schema.is(Schema.Struct({ roomAt: Schema.Finite }));
 const enoughForToday = forStaff.said("refused.enoughToday");
+const waitsForRoom = forStaff.said("refused.waits");
 
 const refused = (why: string) => `Cloudflare refused the email (${why}).`;
 const hasCode = Schema.is(Schema.Struct({ code: Schema.String }));
@@ -103,10 +104,14 @@ export const cloudflareDelivery = (binding: Binding) =>
             }
             return new DeliveryFailed({
               message: `Cloudflare could not send the email (${code}).`,
-              ...(code === dailyLimit && {
-                says: enoughForToday,
-                roomAt: hasRoomAt(error) ? error.roomAt : now + askAgainAfter,
-              }),
+              ...(code === dailyLimit &&
+                // A code is of no use by then, so its reader hears at once that it didn't go out.
+                (purpose === "code"
+                  ? { says: enoughForToday }
+                  : {
+                      says: waitsForRoom,
+                      againAt: hasRoomAt(error) ? error.roomAt : now + askAgainAfter,
+                    })),
             });
           },
         }),
