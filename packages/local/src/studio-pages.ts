@@ -29,9 +29,19 @@ async function bundle(root: string, file: string) {
     },
   });
   const [output] = [built].flat();
-  const chunk = output && "output" in output ? output.output[0] : undefined;
+  const files = output && "output" in output ? output.output : [];
+  const [chunk] = files;
   if (chunk?.type !== "chunk") throw new Error(`Vite didn't build the Studio page in ${file}.`);
-  return { code: chunk.code, sources: chunk.moduleIds.filter((id) => !id.startsWith("\0")) };
+  const css = files
+    .flatMap((one) => {
+      if (one.type !== "asset" || !one.fileName.endsWith(".css")) return [];
+      return typeof one.source === "string" ? one.source : new TextDecoder().decode(one.source);
+    })
+    .join("\n");
+  const code = css
+    ? `document.head.append(Object.assign(document.createElement("style"), { textContent: ${JSON.stringify(css)} }));\n${chunk.code}`
+    : chunk.code;
+  return { code, sources: chunk.moduleIds.filter((id) => !id.startsWith("\0")) };
 }
 
 /** Each page runs alone. Another page's code never receives this page's channel. */
