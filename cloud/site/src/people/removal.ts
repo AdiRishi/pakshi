@@ -3,6 +3,7 @@ import { inboxOf } from "@repo/definition/values";
 import { type RecordOf, refused } from "pakshi";
 
 import { endKeysOf } from "../command/keys";
+import { dropRewindsOf } from "../data/rewinds";
 import { noteIn } from "../deeds/note";
 import { clearStudios } from "../handlers/clear-studios";
 import { closePreviews, listOpenPreviews } from "../projects/previews";
@@ -15,20 +16,29 @@ import { type By, hasChanged, save } from "./save";
 
 export type Removal = RecordOf<typeof site.system.data.removals>;
 
-/** The removal of whoever reads this mailbox, if they were removed. */
-export async function findRemoval(email: string) {
+/** The removals of whoever has or had an address of this mailbox. */
+async function findRemovals(email: string) {
   const inbox = inboxOf(email);
-  for await (const removal of site.system.data.removals.all())
-    if (removal.addresses.some((one) => inboxOf(one.email) === inbox)) return removal;
-  return null;
+  const removals = await site.system.data.removals.all();
+  return removals.filter(({ addresses }) => addresses.some((one) => inboxOf(one.email) === inbox));
+}
+
+/** Whether a new account with this address would be the way back of somebody who was removed. */
+export const isKeptOut = async (email: string) => (await findRemovals(email)).length > 0;
+
+/** Whether what somebody began must not go on, because they were removed since. */
+export async function isRemoved(accountId: string) {
+  const removals = await site.system.data.removals.all();
+  return removals.some(({ accounts }) => accounts.some(({ account }) => account === accountId));
 }
 
 /** Below what one batch takes. Whoever is in more teams loses the others right after it. */
 const mostInBatch = 90;
 
 /**
- * Ends everything that somebody can do here and in every Studio, and keeps them out. Somebody can press
- * the button again at any time, and then everything is looked at once more.
+ * Ends everything that somebody can do here and in every Studio, and keeps them out. It is about one
+ * account, and others in the same mailbox go on. Somebody can press the button again at any time, and
+ * then everything is looked at once more.
  */
 export async function removePerson(by: By, person: string) {
   const known = await site.system.data.removals.get({ person });
@@ -38,23 +48,36 @@ export async function removePerson(by: By, person: string) {
   }
   const account = await site.system.accounts.get({ id: person });
   if (!account) throw hasChanged();
-  return remove(by, account, { isLeft: false });
+  return remove(by, account, { accounts: [], teams: [] });
 }
 
 /** The same for an address, also of somebody who has deleted their own account here. */
 export async function removeAddress(by: By, email: string) {
-  const removal = await findRemoval(email);
+  const removal = (await findRemovals(email)).find(({ addresses }) =>
+    addresses.some((one) => one.email === email),
+  );
   if (removal) return removePerson(by, removal.person);
   const known = await site.system.accounts.get({ email });
-  refuseOneself(by, email);
+  if (known) return removePerson(by, known.id);
+  const before = await findDeleted(email);
   // With an account, they can't come back as somebody new either.
-  return remove(by, known ?? (await site.system.accounts.add({ email })), { isLeft: !known });
+  const account = await site.system.accounts.add({ email }, { isSomebodyElse: true });
+  return remove(by, account, before);
 }
 
-/** Whoever reads the same mailbox would lose their own account with it. */
-function refuseOneself({ actor }: By, email: string) {
-  if (inboxOf(email) === inboxOf(actor.email))
-    throw new Refused({ reason: "You can't remove yourself. Ask another administrator." });
+/** The accounts that somebody has deleted, as far as they did something here, and their teams. */
+async function findDeleted(email: string) {
+  const { items } = await site.system.data.deeds.list({
+    where: { by: email },
+    orderBy: { createdAt: "desc" },
+    limit: 100,
+  });
+  const accounts: string[] = [];
+  for (const id of new Set(items.flatMap(({ person }) => person ?? [])))
+    // Whoever has another address by now is somebody else than the one who is removed.
+    if (!(await site.system.accounts.get({ id }))) accounts.push(id);
+  const theirs = items.filter(({ person }) => person !== null && accounts.includes(person));
+  return { accounts, teams: [...new Set(theirs.flatMap(({ team }) => team ?? []))] };
 }
 
 async function remove(
@@ -64,22 +87,14 @@ async function remove(
     email,
     name,
   }: { readonly id: string; readonly email: string; readonly name: string | null },
-  { isLeft }: { readonly isLeft: boolean },
+  before: { readonly accounts: readonly string[]; readonly teams: readonly string[] },
 ) {
-  refuseOneself(by, email);
-  const [administrator, { items: memberships }, deeds] = await Promise.all([
+  if (accountId === by.actor.accountId)
+    throw new Refused({ reason: "You can't remove yourself. Ask another administrator." });
+  const [administrator, { items: memberships }] = await Promise.all([
     site.system.data.administrators.get({ accountId }),
     site.system.data.memberships.list({ where: { accountId }, limit: mostInBatch }),
-    // Whoever deleted their account had another ID until then.
-    isLeft
-      ? site.system.data.deeds.list({
-          where: { by: email },
-          orderBy: { createdAt: "desc" },
-          limit: 100,
-        })
-      : { items: [] },
   ]);
-  const earlier = deeds.items.flatMap(({ person }) => person ?? []);
   const id = crypto.randomUUID();
   await save(by, (data) => {
     if (administrator) data.administrators.delete(administrator.id, { forever: true });
@@ -89,8 +104,11 @@ async function remove(
         person: accountId,
         name,
         addresses: [{ email }],
-        accounts: [...new Set([accountId, ...earlier])].map((account) => ({ account })),
-        teams: administrator || isLeft ? null : memberships.map(({ teamId }) => ({ team: teamId })),
+        accounts: [accountId, ...before.accounts].map((account) => ({ account })),
+        teams: [...memberships.map(({ teamId }) => teamId), ...before.teams].map((team) => ({
+          team,
+        })),
+        isEverywhere: administrator !== null,
         by: by.actor.email,
         at: site.now(),
       },
@@ -111,14 +129,19 @@ async function goOn(id: string) {
   await clearStudios.start({}, { id: crypto.randomUUID() });
 }
 
+/** Those whose previews end, or `null` for all. */
+export const teamsOf = ({ teams, isEverywhere }: Removal) =>
+  isEverywhere ? null : (teams ?? []).map(({ team }) => team);
+
 /** Does all that a removal still has to do on this site. It is safe to repeat. */
 async function finishRemoval(id: string) {
   const removal = await site.system.data.removals.get({ id });
   if (!removal) return;
   const { accounts } = removal.blockedAt ? removal : await closeAccounts(removal);
   if (removal.stoppedAt) return;
-  const teams = removal.teams?.map(({ team }) => team) ?? null;
-  const isStopped = await stopDeploymentsOf(accounts.map(({ account }) => account));
+  const teams = teamsOf(removal);
+  const theirs = accounts.map(({ account }) => account);
+  const isStopped = (await stopDeploymentsOf(theirs)) && (await dropRewindsOf(theirs));
   // The code of a preview can be theirs, and it reads live data for whoever has its link.
   await closePreviews(teams, removal.at);
   if (isStopped && !(await listOpenPreviews(teams, removal.at)).length)
@@ -136,8 +159,8 @@ export async function finishRemovals() {
     }
 }
 
-/** Blocks somebody with every account of their mailbox, or gives `null` if somebody has erased theirs. */
-export async function blockAll(person: string) {
+/** Blocks an account, or gives `null` if somebody has erased it. */
+export async function block(person: string) {
   try {
     return await site.system.accounts.block(person);
   } catch (error) {
@@ -148,33 +171,21 @@ export async function blockAll(person: string) {
 
 /** Blocks them, and ends what their accounts leave behind. */
 async function closeAccounts(removal: Removal) {
-  const blocked = await blockAll(removal.person);
-  const accounts = unite(
-    removal.accounts.map(({ account }) => account),
-    blocked?.accounts,
-  );
-  const addresses = unite(
-    removal.addresses.map(({ email }) => email),
-    blocked?.addresses,
-  );
-  for (const accountId of accounts) await endAll(accountId);
-  const closed = {
-    accounts: accounts.map((account) => ({ account })),
-    addresses: addresses.map((email) => ({ email })),
-    blockedAt: site.now(),
-  };
+  const blocked = await block(removal.person);
+  for (const { account } of removal.accounts) await endAll(account);
+  const known = removal.addresses.map(({ email }) => email);
+  const addresses = [...new Set([...(blocked?.addresses ?? []), ...known])];
   try {
-    return await site.system.data.removals.update(removal.id, closed);
+    return await site.system.data.removals.update(removal.id, {
+      addresses: addresses.map((email) => ({ email })),
+      blockedAt: site.now(),
+    });
   } catch (error) {
     // An administrator has let them in again in this moment.
     if (blocked && refused(error, "not_found")) await site.system.accounts.unblock(removal.person);
     throw error;
   }
 }
-
-const unite = (known: readonly string[], more: readonly string[] = []) => [
-  ...new Set([...known, ...more]),
-];
 
 async function endAll(accountId: string) {
   const theirs = { where: { accountId } };
@@ -185,6 +196,15 @@ async function endAll(accountId: string) {
   for await (const { id } of logins.all(theirs)) await logins.delete(id, forGood);
   for await (const { id } of loginRequests.all(theirs)) await loginRequests.delete(id, forGood);
   await endKeysOf(accountId);
+}
+
+/**
+ * The removal that ends if somebody with this address is invited: that of whoever has it now. Somebody
+ * else can have got an address that a removed person had before.
+ */
+export async function findOwnRemoval(email: string) {
+  const removals = await findRemovals(email);
+  return removals.find(({ addresses }) => addresses[0]?.email === email) ?? null;
 }
 
 /** Lets somebody in again. The record goes last, so that somebody can press the button again until then. */
@@ -198,12 +218,21 @@ export async function endRemoval({ id, person }: Removal) {
   await site.system.data.removals.delete(id, { forever: true });
 }
 
+/** From now on, this address is somebody else's, and no removal takes it off a staff any more. */
+export async function giveAway(email: string) {
+  for (const { id, addresses } of await findRemovals(email)) {
+    const left = addresses.filter((one) => one.email !== email);
+    if (left.length < addresses.length)
+      await site.system.data.removals.update(id, { addresses: left });
+  }
+}
+
 /**
  * Removes somebody who comes back as a new person, because their account was erased since. `false` for
  * everybody else.
  */
 export async function keepOut({ id, email }: { readonly id: string; readonly email: string }) {
-  const removal = await findRemoval(email);
+  const [removal] = await findRemovals(email);
   if (!removal) return false;
   await site.system.data.removals.update(removal.id, {
     person: id,

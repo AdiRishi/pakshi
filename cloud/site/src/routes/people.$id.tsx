@@ -66,10 +66,29 @@ function Person() {
           items={theirs.known.map(describeDeed)}
         />
         <List
-          title="Whom they invited into a Studio. Look whether one of these is they themselves"
-          items={theirs.invited.map(({ email, project }) => `${email}, in ${project}`)}
+          title="Still on the staff of a website. Look whether one of these is they themselves"
+          items={theirs.staying.map(({ email, project, why }) =>
+            why === "invited"
+              ? `${email}, in ${project}, invited by them`
+              : `${email}, in ${project}, with the same mailbox`,
+          )}
         />
       </dl>
+      {theirs.sameMailbox.length > 0 && (
+        <div className="mt-4 max-w-xl">
+          <h2>Others with the same mailbox</h2>
+          <p>A removal is about one person, so these keep their access.</p>
+          <ul>
+            {theirs.sameMailbox.map(({ id, name }) => (
+              <li key={id}>
+                <Link to="/people/$id" params={{ id }} className="link break-words">
+                  {name}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {!isMe && !removed && (
         <div className="mt-8 max-w-xl">
           <Quiet
@@ -85,11 +104,11 @@ function Person() {
             isBusy={removing.pending}
             onYes={() => removing.run({ id })}
           >
-            They are signed out at once and can’t sign in again, with any address of the same
-            mailbox. Their computers and deploy keys stop working. A deployment of theirs that isn’t
-            online yet and the previews of their teams end. Their account in the Studio of every
-            website goes within a minute, or as soon as the website answers. Websites and releases
-            stay.
+            Close their mailbox and its aliases first, or they can come back with one of these. They
+            are signed out at once and can’t sign in again. Their computers and deploy keys stop
+            working. A deployment of theirs that isn’t online yet and the previews of their teams
+            end. Their account in the Studio of every website goes within a minute, or as soon as
+            the website answers. Websites and releases stay.
           </Sure>
           <Problem>{whyNot(removing.refused)}</Problem>
         </div>

@@ -1,6 +1,8 @@
 import { takeBack } from "../data/rewinds";
 import { endDeed } from "../deeds/note";
 import { olderThanCloudflare } from "../operator/write-down";
+import { isRemoved } from "../people/removal";
+import { neverChecked } from "../people/studios";
 import { openPlatform } from "../platform";
 import { site } from "../site";
 import { forget } from "./deletion";
@@ -40,6 +42,24 @@ const noteRelease = (projectId: string) => async (release: number) => {
   await site.system.data.projects.update(projectId, { newestRelease: release });
 };
 
+/**
+ * The project, as long as its record names this run. A deployment stops here if whoever began it was
+ * removed since. The removal stops it too, and can have ended halfway.
+ */
+async function openAllowed(run: Run) {
+  const project = await openRun(run);
+  if (!project) return null;
+  const { wantedBy, wantedBuildId, liveBuildId, restoring } = project;
+  const isAllowed =
+    wantedBy === null ||
+    wantedBuildId === liveBuildId ||
+    restoring !== null ||
+    !(await isRemoved(wantedBy));
+  if (isAllowed) return project;
+  await stopDeploymentsOf([wantedBy]);
+  return null;
+}
+
 /** Asks the platform for what is wanted. For an upgrade, any failure is a refusal: the site has to go on. */
 async function bringAbout(
   run: Run,
@@ -50,7 +70,7 @@ async function bringAbout(
   const ask = () =>
     openPlatform().converge(project, {
       wanted: async () => {
-        const now = await openRun(run);
+        const now = await openAllowed(run);
         return now && wantedOf(now);
       },
       noteRelease: noteRelease(project.id),
@@ -141,6 +161,8 @@ async function goBack(run: Run, project: RunningProject, { reason, isTried }: Re
   }
   const changes = {
     ...live,
+    // The staff of a backup can have come already.
+    ...(project.restoring !== null && { staffCheckedAt: neverChecked }),
     wantedBuildId: live.liveBuildId,
     wantedRuntime: live.liveRuntime,
     restoring: null,
@@ -163,19 +185,6 @@ async function goBack(run: Run, project: RunningProject, { reason, isTried }: Re
 }
 
 /**
- * Who began what isn't online yet, if they were removed since. The removal stops that too, and can have
- * ended halfway.
- */
-async function findRemoved({ wantedBy, wantedBuildId, liveBuildId, restoring }: RunningProject) {
-  if (wantedBy === null || wantedBuildId === liveBuildId || restoring !== null) return null;
-  const removals = await site.system.data.removals.all();
-  const isRemoved = removals.some(({ accounts }) =>
-    accounts.some(({ account }) => account === wantedBy),
-  );
-  return isRemoved ? wantedBy : null;
-}
-
-/**
  * Brings a project to what its record wants. It is `done`, there is `more` to do now, or the next
  * `round` has to come `soon` or `later`.
  */
@@ -183,15 +192,10 @@ export async function converge(
   run: Run,
   round: number,
 ): Promise<"done" | "more" | "soon" | "later"> {
-  const project = await openRun(run);
+  const project = await openAllowed(run);
   if (!project) return "done";
   const report = (step: string) => saveFor(run, { step, progressAt: site.now() });
   try {
-    const removed = await findRemoved(project);
-    if (removed !== null) {
-      await stopDeploymentsOf([removed]);
-      return "done";
-    }
     const outcome =
       (await takeBack(project, report)) ?? (await bringAbout(run, project, round, report));
     if (outcome.status === "done") {

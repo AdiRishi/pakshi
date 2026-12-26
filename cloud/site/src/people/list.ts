@@ -3,7 +3,7 @@ import { notFound } from "@tanstack/react-router";
 
 import { listOpenPreviews } from "../projects/previews";
 import { site } from "../site";
-import type { Removal } from "./removal";
+import { type Removal, teamsOf } from "./removal";
 import { listOpenStudios } from "./studios";
 
 /** Everybody who may be here, and those of them who are in no team yet. */
@@ -53,14 +53,13 @@ export interface StillOpen {
 
 /** What a removal still has to do, or `null` once it is over. */
 async function whatIsOpen(
-  { blockedAt, stoppedAt, teams, at }: Removal,
+  removal: Removal,
   studiosFor: Awaited<ReturnType<typeof listOpenStudios>>,
 ): Promise<StillOpen | null> {
+  const { blockedAt, stoppedAt, at } = removal;
   const studios = studiosFor(blockedAt);
   if (blockedAt && stoppedAt && !studios.length) return null;
-  const previews = stoppedAt
-    ? []
-    : await listOpenPreviews(teams?.map(({ team }) => team) ?? null, at);
+  const previews = stoppedAt ? [] : await listOpenPreviews(teamsOf(removal), at);
   return {
     account: !blockedAt,
     deployments: !stoppedAt && !previews.length,
@@ -95,16 +94,27 @@ export async function listRemoved() {
 /** What stays known to somebody who is removed. */
 const taken = ["secret.set", "data.exported", "studio.owner_link", "site.sign_in_link"] as const;
 
-/** Who came onto the staff of a site through somebody. One of them can be the same person again. */
-async function listInvitedBy({ addresses }: Removal) {
-  const theirs = new Set(addresses.map(({ email }) => inboxOf(email)));
+/** Who is still on the staff of a site, and may be the same person with another address. */
+async function listStaying({ addresses }: Removal) {
+  const theirs = new Set(addresses.map(({ email }) => email));
   const projects = await Array.fromAsync(
     site.system.data.projects.all({ orderBy: { name: "asc" } }),
   );
-  return projects.flatMap(({ name: project, invitedByRemoved }) =>
-    (invitedByRemoved ?? []).flatMap(({ email, by }) =>
-      theirs.has(inboxOf(by)) ? [{ email, project }] : [],
+  return projects.flatMap(({ name: project, staying }) =>
+    (staying ?? []).flatMap(({ email, of, why }) =>
+      theirs.has(of) ? [{ email, why, project }] : [],
     ),
+  );
+}
+
+/** Others with an address of the same mailbox. A removal is about one account, so these go on. */
+async function listSameMailbox(id: string, addresses: readonly string[]) {
+  const inboxes = new Set(addresses.map(inboxOf));
+  const { people } = await listPeople();
+  return people.flatMap((one) =>
+    one.id !== id && inboxes.has(inboxOf(one.email))
+      ? [{ id: one.id, name: one.name ?? one.email }]
+      : [],
   );
 }
 
@@ -118,6 +128,10 @@ export async function openPerson(id: string) {
     site.system.data.removals.get({ person: id }),
   ]);
   if (!account && !removal) throw notFound();
+  const addresses = [
+    ...(account ? [account.email] : []),
+    ...(removal?.addresses.map(({ email }) => email) ?? []),
+  ];
   const [administrator, memberships, logins, keys, deeds] = await Promise.all([
     site.system.data.administrators.get({ accountId: id }),
     site.system.data.memberships.all({ where: { accountId: id }, include: { team: true } }),
@@ -145,7 +159,8 @@ export async function openPerson(id: string) {
     computers: logins.map(({ computer }) => computer),
     keys: keys.map(({ name, project }) => ({ name, project: project?.name ?? "" })),
     known: [...known.values()],
-    invited: removal ? await listInvitedBy(removal) : [],
+    staying: removal ? await listStaying(removal) : [],
+    sameMailbox: await listSameMailbox(id, addresses),
     removed: removal && {
       by: removal.by,
       at: removal.at,

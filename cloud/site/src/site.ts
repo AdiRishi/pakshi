@@ -85,10 +85,12 @@ export const site = defineSite({
         name: field.text({ optional: true }),
         /** All that they had, and first the one that they had last. */
         addresses: field.list({ fields: { email: field.text() } }),
-        /** Theirs, and others with an address of the same mailbox. */
+        /** Theirs, and those that they had before and have deleted. */
         accounts: field.list({ fields: { account: field.text() } }),
-        /** The teams that they were in. Without a list, it was all of them. */
+        /** The teams that they were in. */
         teams: field.list({ optional: true, fields: { team: field.text() } }),
+        /** An administrator, who could see the previews of all teams. */
+        isEverywhere: field.boolean(),
         by: field.text({ label: "Who removed them" }),
         at: field.datetime(),
         // What is still to do has no time here. `people/removal.ts` goes on with it.
@@ -152,10 +154,14 @@ export const site = defineSite({
           help: "Nobody who was removed before that is in its Studio.",
         }),
         needsOwner: field.boolean({ label: "Its Studio has no owner any more" }),
-        invitedByRemoved: field.list({
+        staying: field.list({
           optional: true,
-          label: "On its staff through somebody who was removed",
-          fields: { email: field.text(), by: field.text() },
+          label: "On its staff, and maybe somebody who was removed",
+          fields: {
+            email: field.text(),
+            of: field.text(),
+            why: field.select({ options: ["invited", "mailbox"] }),
+          },
         }),
         mainDomainId: field.reference({
           to: "domains",

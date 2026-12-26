@@ -9,7 +9,7 @@ import { closePreviews } from "../projects/previews";
 import { site } from "../site";
 import { emailInvitation } from "./emails";
 import { AdministratorNeeded, holds, NoTeam } from "./people";
-import { blockAll, endRemoval, findRemoval, type Removal } from "./removal";
+import { block, endRemoval, findOwnRemoval, giveAway, isKeptOut, type Removal } from "./removal";
 import { type By, hasChanged, save } from "./save";
 
 interface Team {
@@ -64,26 +64,21 @@ interface Invitation {
 }
 
 /**
- * The account that an invitation is for, before it can sign in. Whoever was removed keeps theirs, unless
- * somebody has erased it since.
+ * The account that an invitation is for. Whoever was removed gets theirs back, and can't sign in before
+ * the invitation is saved. Somebody can have erased it since.
  */
 async function openAccountFor(email: string, removal: Removal | null) {
-  if (removal && (await blockAll(removal.person)))
-    return { accountId: removal.person, email: removal.addresses[0]?.email ?? email };
-  const { id: accountId } = await site.system.accounts.add({ email });
-  return { accountId, email };
+  if (removal && (await block(removal.person))) return removal.person;
+  return (await site.system.accounts.add({ email }, { isSomebodyElse: true })).id;
 }
 
 /** Lets anybody in, also from outside, and also somebody who was removed. Only for an administrator. */
-export async function invitePerson(
-  by: By | null,
-  { email: typed, isAdministrator, team }: Invitation,
-) {
+export async function invitePerson(by: By | null, { email, isAdministrator, team }: Invitation) {
   await limitTo(60, "invitation", "everybody");
   if (by && !(await holds(by.right))) throw new AdministratorNeeded();
   if (team && !(await site.system.data.teams.get({ id: team.id }))) throw new NoTeam();
-  const removal = await findRemoval(typed);
-  const { accountId, email } = await openAccountFor(typed, removal);
+  const removal = await findOwnRemoval(email);
+  const accountId = await openAccountFor(email, removal);
   const [known, membership] = await Promise.all([
     site.system.data.administrators.get({ accountId }),
     team && site.system.data.memberships.get({ accountId, teamId: team.id }),
@@ -100,6 +95,7 @@ export async function invitePerson(
       noteIn(data, by.actor, { what: "administrator.made", about: email });
   });
   if (removal) await endRemoval(removal);
+  else await giveAway(email);
   await site.system.accounts.update(accountId, { hasArrived: true });
   if (before === "lead" && team?.role !== "lead") await endKeysOf(accountId);
   await emailInvitation({
@@ -113,11 +109,11 @@ export async function invitePerson(
 /** Puts somebody of the organization into a team. A lead can't let anybody in from outside. */
 export async function addToTeam(by: By, team: Team, email: string, role: TeamRole) {
   await limitTo(30, "invitation", team.id);
-  if (await findRemoval(email))
+  const known = await site.system.accounts.get({ email });
+  if (!known && (await isKeptOut(email)))
     throw new Refused({
       reason: `An administrator removed ${email} from ${organization.name}. Ask one of them.`,
     });
-  const known = await site.system.accounts.get({ email });
   if (!known && !isOurs(email))
     throw new Refused({
       reason: `${email} isn't an address of ${organization.name}. Only an administrator can invite somebody from outside.`,

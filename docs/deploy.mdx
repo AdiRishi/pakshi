@@ -125,23 +125,22 @@ A project belongs to a team, and everybody in the team works on it. A team sees 
 
 Whoever can deploy can also read all data of the site, because their code can. With `npx pakshi sign-in`, they can act as any visitor. With `npx pakshi import --publish`, they can publish content without an account in Studio. A backup also has the passwords and the open sign-ins of staff, so only a lead can make one.
 
-**When somebody leaves the organization,** an administrator opens **People**, chooses them and presses **Remove from …**. At that moment:
+**When somebody leaves the organization,** close their mailbox and its aliases first. Then an administrator opens **People**, chooses them and presses **Remove from …**. At that moment:
 
-- They are signed out and can't sign in again, with any address of the same mailbox. Their computers and deploy keys stop working.
-- A deployment of theirs that isn't online yet stops, also one that waits for a secret. It never goes online later by itself. A colleague can deploy the same files, and is then the one who did it.
+- They are signed out and can't sign in again. Nobody can make a new account in the same mailbox either, such as with `eve+2@`. Their computers and deploy keys stop working.
+- A deployment of theirs that isn't online yet stops, also one that waits for a secret. It never goes online later by itself. A colleague can deploy the same files, and is then the one who did it. A rewind of theirs that hasn't begun ends too.
 - The previews of their teams end.
 - Within a minute, or as soon as the site answers, Pakshi Cloud takes them off the staff of every site, with the links to Studio that they have asked for.
 
 The page says what is **still open**, and it is tried again every few minutes. **Try again** does it at once. A site whose records somebody takes back or restores is asked when that is over, because the earlier records can have the person on the staff again.
 
-For somebody who has deleted their own account, use **Remove an address** under **People**.
+A removal is about one person. If somebody else has an account with the same mailbox, the page names them, and they keep their access. For somebody who has deleted their own account, use **Remove an address** under **People**.
 
 A removal can't end these:
 
 - **What they know.** The page lists the secrets that they have set, the copies of data that they have made, and the links with which they signed in as a visitor. Renew those secrets.
-- **Another account in a Studio.** An owner can have invited their own private address there. The page names whom they have invited, as far as the site knows it. Look in each Studio for people whom you don't know.
-- **Another mailbox of your organization that they can read,** such as `info@`. Whoever reads it can sign in with it, so close it to them too.
-- **A rewind that they began** for a site that is offline. It goes on when somebody brings the site back. **Who did what** has a line about it, and you can take it back.
+- **Another account in a Studio.** An owner can have invited their own private address there. The page names whom they have invited, as far as the site knows it, and who has the same mailbox. Look in each Studio for people whom you don't know.
+- **Another mailbox or an alias of your organization that they can read,** such as `info@`. Whoever reads it can sign in with it, so close it to them too.
 
 ### Deploy from a CI
 

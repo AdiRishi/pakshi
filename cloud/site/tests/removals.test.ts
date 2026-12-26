@@ -1,6 +1,8 @@
 import { expect, it } from "vitest";
 
+import { setAdministrator } from "../src/people/members";
 import { openProjectFor } from "../src/people/people";
+import { removeAddress } from "../src/people/removal";
 import { putPreview } from "../src/projects/previews";
 import { saveSecrets } from "../src/projects/secrets";
 import { cancelDeletion, deleteProject } from "../src/projects/wanted";
@@ -10,7 +12,13 @@ import { before, invite, join, local, openInstallation, outside } from "./cloud"
 type Lead = Awaited<ReturnType<typeof invite>>;
 type Person = Pick<Awaited<ReturnType<typeof join>>, "id">;
 
-const { visitor: ada, remove, findRemoved, linesAbout } = await openInstallation();
+const {
+  visitor: ada,
+  by: asAdministrator,
+  remove,
+  findRemoved,
+  linesAbout,
+} = await openInstallation();
 
 /** What a removal leaves behind if the process ends right after its first write. */
 const removeAndDie = async ({ id }: Person, email: string, { teamId }: Lead) =>
@@ -24,6 +32,7 @@ const removeAndDie = async ({ id }: Person, email: string, { teamId }: Lead) =>
         addresses: [{ email }],
         accounts: [{ account: id }],
         teams: [{ team: teamId }],
+        isEverywhere: false,
         by: "ada@acme.example",
         at: site.now(),
       });
@@ -71,7 +80,7 @@ it("takes every address that somebody had off the staff, also if the removal sto
     (await local.emails()).findLast(({ to }) => to === now)?.text ?? "",
   )?.[0];
   await post("/pakshi/account/email/code", { email: now, code: code ?? "" });
-  await outside({ staff: [old, "owner@example.com"] });
+  await lead.setStaff(old, "owner@example.com");
 
   await removeAndDie(nia, now, lead);
   // The block was the last thing that the process did.
@@ -81,7 +90,7 @@ it("takes every address that somebody had off the staff, also if the removal sto
   expect(await lead.isOnStaff(old)).toBe(false);
 
   // Somebody has let them into the Studio again, and an administrator presses the button once more.
-  await outside({ staff: [old] });
+  await lead.setStaff(old);
   await remove(nia.id);
   await local.advance("0 minutes");
   expect(await lead.isOnStaff(old)).toBe(false);
@@ -93,18 +102,16 @@ it("asks a project whose rewind waits, and doesn't call it done before the rewin
   const earlier = new Date("2026-12-01T09:00Z");
   await outside({ history: earlier });
   const eve = await join(lead, "eve.r@example.com", "lead");
-  const asked = await eve.visitor.run(() =>
-    openProjectFor({ id: eve.id }, lead.params.project, "lead"),
-  );
-  // She takes the records back and deletes the project in the same moment.
+  const asked = await lead.opened();
+  // Somebody takes the records back and deletes the project in the same moment.
   before("/deploy/database/moment", async () => {
-    await eve.visitor.run(() => deleteProject(asked));
+    await lead.visitor.run(() => deleteProject(asked));
   });
   const payload = { id: crypto.randomUUID(), to: earlier };
-  await eve.ask((cloud) => cloud.data.rewind({ params: lead.params, payload }));
+  await lead.ask((cloud) => cloud.data.rewind({ params: lead.params, payload }));
   await local.advance("3 minutes");
   expect((await lead.record())?.rewindId).toBe(payload.id);
-  await outside({ staff: ["eve.r@example.com", "owner@example.com"] });
+  await lead.setStaff("eve.r@example.com", "owner@example.com");
 
   await remove(eve.id);
   await local.advance("6 minutes");
@@ -115,13 +122,81 @@ it("asks a project whose rewind waits, and doesn't call it done before the rewin
 
   // Somebody brings it back, and with the earlier records she is there again.
   before("/deploy/staff/remove", async () => {
-    await outside({ staff: ["eve.r@example.com", "owner@example.com"] });
+    await lead.setStaff("eve.r@example.com", "owner@example.com");
   });
   const project = await lead.opened();
   await lead.visitor.run(() => cancelDeletion(project));
   await local.advance("6 minutes");
   expect((await findRemoved("eve.r@example.com"))?.open).toBeNull();
   expect(await lead.isOnStaff("eve.r@example.com")).toBe(false);
+});
+
+it("never takes records back later that somebody asked for who was removed since", async () => {
+  const lead = await invite("waits");
+  await lead.deploy("one");
+  const earlier = new Date("2026-12-01T09:00Z");
+  await outside({ history: earlier });
+  const eve = await join(lead, "eve.w@example.com", "lead");
+  const asked = await lead.opened();
+  before("/deploy/database/moment", async () => {
+    await lead.visitor.run(() => deleteProject(asked));
+  });
+  const payload = { id: crypto.randomUUID(), to: earlier };
+  await eve.ask((cloud) => cloud.data.rewind({ params: lead.params, payload }));
+  await remove(eve.id);
+  await local.advance("0 minutes");
+  expect((await findRemoved("eve.w@example.com"))?.open).toBeNull();
+
+  await lead.visitor.run(() => cancelDeletion(asked));
+  await local.advance("3 minutes");
+  expect(await lead.page()).toBe("one");
+  expect((await lead.status()).rewind).toMatchObject({
+    id: payload.id,
+    undo: null,
+    problem: expect.stringContaining("was removed before it began"),
+  });
+  expect(await linesAbout(lead)).toContain(
+    `Began to take the records of waits-site back to ${earlier.toISOString()}, and it wasn't finished (eve.w@example.com)`,
+  );
+});
+
+it("ends the previews of every team when an administrator is removed, and of none for a wrong address", async () => {
+  const lead = await invite("everywhere");
+  await lead.deploy("one");
+  const show = async () => {
+    const project = await lead.opened();
+    const build = await lead.upload("two");
+    return (await lead.visitor.run(() => putPreview(project, build))).address;
+  };
+  const kim = await local.visitor({ email: "kim@acme.example" });
+  const by = await asAdministrator();
+  await ada.run(() => setAdministrator(by, kim.accountId ?? "", true));
+  const first = await show();
+  await ada.run(() => removeAddress(by, "kmi@acme.example"));
+  await local.advance("6 minutes");
+  expect((await fetch(first)).status).toBe(200);
+
+  await remove(kim.accountId ?? "");
+  await local.advance("0 minutes");
+  expect((await fetch(first)).status).not.toBe(200);
+  expect((await findRemoved("kim@acme.example"))?.open).toBeNull();
+});
+
+it("asks a project whose restore somebody cut short with a deployment", async () => {
+  const lead = await invite("cutshort");
+  const { ask, params, projectId } = lead;
+  const eve = await join(lead, "eve.c@example.com", "developer");
+  await remove(eve.id);
+  await local.advance("6 minutes");
+  const build = await lead.upload("one");
+  await ask((cloud) => cloud.data.startRestore({ params, payload: { build, backup: "b1" } }));
+  await local.advance("6 minutes");
+  // The backup has her on the staff, and the command ended before it was done.
+  await lead.setStaff("eve.c@example.com", "owner@example.com");
+  await lead.want(build);
+  await local.advance("6 minutes");
+  expect((await lead.record())?.id).toBe(projectId);
+  expect(await lead.isOnStaff("eve.c@example.com")).toBe(false);
 });
 
 it("ends the key with which somebody restores a project", async () => {
@@ -180,7 +255,7 @@ it("never puts online later what somebody began who was removed since", async ()
   await local.advance("6 minutes");
   expect([await refused.page(), await offline.page()]).toEqual(["one", "one"]);
   expect(await linesAbout(refused)).toContain(
-    "Began to deploy refused-site, which didn't work (ann.l@example.com)",
+    "Began to deploy refused-site, and it wasn't finished (ann.l@example.com)",
   );
 
   // A colleague can deploy the same build, and is then the one who did it.

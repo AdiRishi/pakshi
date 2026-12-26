@@ -53,7 +53,7 @@ async function check(
       {
         staffCheckedAt: until,
         needsOwner: !outcome.hasOwner && (needsOwner || outcome.removed.length > 0),
-        invitedByRemoved: outcome.invited,
+        staying: outcome.staying,
       },
       // Somebody can have taken its records back meanwhile.
       { if: { staffCheckedAt: { gte: staffCheckedAt, lte: staffCheckedAt } } },

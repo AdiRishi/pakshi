@@ -10,7 +10,7 @@ import { removeAddress } from "../src/people/removal";
 import { connectDomain } from "../src/projects/domains";
 import { saveSecrets } from "../src/projects/secrets";
 import { site } from "../src/site";
-import { invite, join, local, openInstallation, outside } from "./cloud";
+import { before, invite, join, local, openInstallation } from "./cloud";
 
 const {
   visitor: ada,
@@ -39,6 +39,7 @@ it("keeps somebody out who comes with another address of their mailbox, or after
       name: null,
       addresses: [{ email: "yan@arishi.dev" }],
       accounts: [{ account: "erased" }],
+      isEverywhere: false,
       by: "ada@acme.example",
       at: site.now(),
     }),
@@ -51,7 +52,7 @@ it("removes an address whose owner has deleted their account", async () => {
   const lead = await invite("leaves");
   await lead.deploy("one");
   const mia = await join(lead, "mia@example.com", "developer");
-  await outside({ staff: ["mia@example.com", "owner@example.com"] });
+  await lead.setStaff("mia@example.com", "owner@example.com");
   const origin = await mia.visitor.run(async () => new URL(site.url("/")).origin);
   await mia.visitor.fetch("/pakshi/account/delete", {
     method: "POST",
@@ -64,7 +65,7 @@ it("removes an address whose owner has deleted their account", async () => {
   await local.advance("1 minute");
   expect((await findRemoved("mia@example.com"))?.open).toBeNull();
   expect(await lead.isOnStaff("mia@example.com")).toBe(false);
-  const own = ada.run(() => removeAddress(by, "ada+me@acme.example"));
+  const own = ada.run(() => removeAddress(by, "ada@acme.example"));
   await expect(own).rejects.toThrow("can't remove yourself");
 });
 
@@ -98,6 +99,70 @@ it("lets nobody in with an invitation that is refused, and everybody with one th
   expect(await back.run(() => openProjects())).toMatchObject({
     teams: [{ id: lead.teamId, isLead: false }],
   });
+});
+
+it("invites whoever has the address now, and leaves a removed person out who had it before", async () => {
+  const lead = await invite("desk");
+  await lead.deploy("one");
+  const max = await join(lead, "web@example.com", "lead");
+  const origin = await max.visitor.run(async () => new URL(site.url("/")).origin);
+  const post = (path: `/${string}`, body: Record<string, string>) =>
+    max.visitor.fetch(path, {
+      method: "POST",
+      body: new URLSearchParams(body),
+      headers: { Origin: origin },
+    });
+  await post("/pakshi/account/email", { email: "max.b@home.example" });
+  await local.advance("0 minutes");
+  const sent = (await local.emails()).findLast(({ to }) => to === "max.b@home.example");
+  const code = /\d{4} \d{4}/u.exec(sent?.text ?? "")?.[0] ?? "";
+  await post("/pakshi/account/email/code", { email: "max.b@home.example", code });
+  await remove(max.id);
+
+  const by = await asAdministrator();
+  const team = { id: lead.teamId, role: "lead" } as const;
+  await ada.run(() => invitePerson(by, { email: "web@example.com", isAdministrator: false, team }));
+  const nia = await local.visitor({ email: "web@example.com" });
+  expect(nia.accountId).not.toBe(max.id);
+  expect(await nia.run(() => openProjects())).toMatchObject({ teams: [{ id: lead.teamId }] });
+  await expect(local.visitor({ email: "max.b@home.example" })).rejects.toThrow("blocked");
+  expect(await findRemoved("max.b@home.example")).toBeDefined();
+  // Her account in a Studio stays when everything about him is looked at once more.
+  await lead.setStaff("web@example.com", "owner@example.com");
+  await remove(max.id);
+  await local.advance("0 minutes");
+  expect(await lead.isOnStaff("web@example.com")).toBe(true);
+});
+
+it("removes one of two people who share a mailbox, and names the other", async () => {
+  const lead = await invite("shares");
+  const [ann, ben] = [
+    await join(lead, "office+ann@example.com", "developer"),
+    await join(lead, "office+ben@example.com", "developer"),
+  ];
+  const others = async () => (await ada.run(() => openPerson(ann.id))).sameMailbox;
+  expect(await others()).toEqual([{ id: ben.id, name: "office+ben@example.com" }]);
+  await remove(ann.id);
+  expect(await others()).toEqual([{ id: ben.id, name: "office+ben@example.com" }]);
+  expect(await ben.ask((cloud) => cloud.project.status({ params: lead.params }))).toMatchObject({
+    name: "shares-site",
+  });
+  await expect(local.visitor({ email: "office+new@example.com" })).rejects.toThrow("blocked");
+});
+
+it("doesn't go on with a deployment that was stopped while a colleague set its secret", async () => {
+  const lead = await invite("while");
+  await lead.deploy("one");
+  const ann = await join(lead, "ann.s@example.com", "developer");
+  const build = await lead.upload("shop");
+  await ann.ask((cloud) => cloud.project.deploy({ params: lead.params, payload: { build } }));
+  await local.advance("0 minutes");
+  const project = await lead.opened();
+  before("/secrets", () => remove(ann.id));
+  const secret = { name: "WEATHER_KEY", value: "x", reader: "site" } as const;
+  await lead.visitor.run(() => saveSecrets(project, [secret]));
+  await local.advance("6 minutes");
+  expect(await lead.page()).toBe("one");
 });
 
 it("changes no secret and no domain for somebody who was removed in that moment", async () => {
@@ -174,10 +239,10 @@ it("names what a removal can't end", async () => {
     cloud.data.signInLink({ params: lead.params, payload: { email: "client@home.example" } }),
   );
   const works = globalThis.fetch;
-  const invited = [{ email: "u@home.example", by: "una@example.com" }];
+  const staying = [{ email: "u@home.example", of: "una@example.com", why: "invited" }];
   globalThis.fetch = async (input, init) =>
     new Request(input).url.includes("knows-site.studio.example/deploy/staff/remove")
-      ? Response.json({ removed: ["una@example.com"], hasOwner: true, invited })
+      ? Response.json({ removed: ["una@example.com"], hasOwner: true, staying })
       : works(input, init);
   await remove(una.id);
   await local.advance("0 minutes");
@@ -186,5 +251,7 @@ it("names what a removal can't end", async () => {
   expect(person.known.map(describeDeed)).toEqual([
     "Made a link that signs in as client@home.example on knows-site",
   ]);
-  expect(person.invited).toEqual([{ email: "u@home.example", project: "knows-site" }]);
+  expect(person.staying).toEqual([
+    { email: "u@home.example", why: "invited", project: "knows-site" },
+  ]);
 });

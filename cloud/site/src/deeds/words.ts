@@ -67,5 +67,5 @@ export function describeDeed({ what, project, about, state }: Told) {
     "site.sign_in_link": `Asked for a link that signs in as ${on} on ${site}`,
   };
   const line = begun[what] ?? done[what];
-  return state === "failed" ? `${line}, which didn't work` : line;
+  return state === "failed" ? `${line}, and it wasn't finished` : line;
 }

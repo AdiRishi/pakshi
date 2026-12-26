@@ -8,6 +8,7 @@ import { bringAbout } from "../handlers/bring-about";
 import { runtimeFor } from "../operator/runtimes";
 import { lookAndWriteDown } from "../operator/write-down";
 import { type Asked, onlyWith } from "../people/people";
+import { neverChecked } from "../people/studios";
 import { foundIn, limitTo, openPlatform } from "../platform";
 import { site } from "../site";
 import { previewIsOver, previewWith } from "./previews";
@@ -29,6 +30,7 @@ export async function start(
     readonly if?:
       | { readonly dataGoesAt: { readonly gt: Date } }
       | { readonly rewindId: null }
+      | { readonly refusedBuildId: string }
       | { readonly run: string | null; readonly wantedBy: string }
       | typeof atRest;
     /** Saved in one step with the project. */
@@ -62,7 +64,7 @@ export const by =
     onlyWith(data, project.right);
     noteIn(data, project.actor, { what, project, ...deed });
   };
-type AlsoSave = ReturnType<typeof by>;
+type Saving = NonNullable<Parameters<typeof start>[2]>;
 
 /** Who wants a build from now on, and the line that says so until visitors get it. */
 function wantedFrom(project: Asked, what: DeedKind, about?: string) {
@@ -87,18 +89,14 @@ const want = (
         readonly wantedRuntime: string;
         /** The ID of the backup whose data comes first. Without one, a restore isn't wanted any more. */
         readonly restoring: string | null;
+        readonly staffCheckedAt?: Date;
         /** Another build can take a version that the one before couldn't. */
         readonly skippedRuntime: null;
         readonly skippedRuntimeWhy: null;
       } & WantedFrom &
         Partial<ReturnType<typeof previewIsOver>>),
-  alsoSave?: AlsoSave,
-) =>
-  start(
-    projectId,
-    { ...wish, trouble: null, refusedBuildId: null },
-    { ...(alsoSave && { alsoSave }) },
-  );
+  saving?: Saving,
+) => start(projectId, { ...wish, trouble: null, refusedBuildId: null }, saving);
 
 const wantRelease = (
   projectId: string,
@@ -106,14 +104,15 @@ const wantRelease = (
     readonly wantedBuildId: string;
     readonly wantedRuntime: string;
     readonly restoring?: string;
+    readonly staffCheckedAt?: Date;
   } & WantedFrom &
     Partial<ReturnType<typeof previewIsOver>>,
-  alsoSave?: AlsoSave,
+  saving?: Saving,
 ) =>
   want(
     projectId,
     { restoring: null, ...release, skippedRuntime: null, skippedRuntimeWhy: null },
-    alsoSave,
+    saving,
   );
 
 export async function suspend(project: Project) {
@@ -197,26 +196,30 @@ type OpenProject = Awaited<ReturnType<typeof openToChange>>;
  * As in an owner's account, a deployment brings the newest Runtime along. One that goes on after it was
  * refused stays that of whoever began it.
  */
-export const wantBuild = async (
+export async function wantBuild(
   project: OpenProject,
   buildId: string,
   {
     alsoSave,
-    ...others
-  }: WantedFrom & { readonly restoring?: string; readonly alsoSave?: AlsoSave } = {},
-) => {
+    ...from
+  }: WantedFrom & { readonly restoring?: string } & Pick<Saving, "alsoSave"> = {},
+  onlyIf?: Saving["if"],
+) {
   const wantedRuntime = await runtimeFor(project);
-  return wantRelease(
+  await wantRelease(
     project.id,
     {
       wantedBuildId: buildId,
       wantedRuntime,
       ...(await previewWith(project, wantedRuntime)),
-      ...others,
+      // Some of a backup can be there, and with it somebody who was removed since.
+      ...(project.restoring !== null && { staffCheckedAt: neverChecked }),
+      ...from,
     },
-    alsoSave,
+    { ...(alsoSave && { alsoSave }), ...(onlyIf && { if: onlyIf }) },
   );
-};
+  if (from.wantedDeed) await endDeed(project.wantedDeed, "failed");
+}
 
 export interface BuildTaken {
   readonly build: string;
@@ -303,7 +306,7 @@ export async function restore(asked: Asked, taken: BuildTaken, backup: string) {
 
 /** Puts an earlier build online again: that of a release, or for `null` the one before the live one. */
 export async function rollBack(project: Asked, release: number | null) {
-  const { liveBuild: live, liveRuntime } = await openToChange(project);
+  const { liveBuild: live, liveRuntime, wantedDeed: earlier } = await openToChange(project);
   if (!live?.release || liveRuntime === null)
     throw new Refused({
       reason: `${project.name} isn't online yet, so there is nothing to go back to.`,
@@ -330,7 +333,8 @@ export async function rollBack(project: Asked, release: number | null) {
   }
   const { alsoSave, ...from } = wantedFrom(project, "site.went_back", String(target.release));
   const wanted = { wantedBuildId: target.id, wantedRuntime: liveRuntime, ...from };
-  await asLongAsAllowed(project, () => wantRelease(project.id, wanted, alsoSave));
+  await asLongAsAllowed(project, () => wantRelease(project.id, wanted, { alsoSave }));
+  await endDeed(earlier, "failed");
   return {
     build: target.hash,
     release: target.release,

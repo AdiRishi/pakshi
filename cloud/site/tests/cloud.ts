@@ -108,7 +108,7 @@ export function commandOf(visitor: TestVisitor, token: string | null = null) {
 export const outside = (happens: {
   readonly records?: readonly { readonly name: string; readonly value: string }[];
   readonly hostnames?: "active" | "pending" | "renewing";
-  readonly staff?: readonly string[];
+  readonly staff?: { readonly project: string; readonly emails: readonly string[] };
   readonly webhooks?: readonly { provider: string; account: string; url: string }[];
   readonly history?: Date;
 }) => fetch(new URL("/outside", address), { method: "POST", body: JSON.stringify(happens) });
@@ -161,6 +161,9 @@ export async function invite(name: string) {
       await local.advance("0 minutes");
       return build;
     },
+    /** Who works in its Studio from now on. */
+    setStaff: (...emails: readonly string[]) =>
+      outside({ staff: { project: params.project, emails } }),
     /** Whether somebody could still open its Studio. This takes them out. */
     async isOnStaff(email: string) {
       const project = { id: projectId, name: params.project };

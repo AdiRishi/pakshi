@@ -1,5 +1,6 @@
 import { Refused } from "@repo/cloud-contract";
 import type { SecretReader } from "@repo/cloud-projects";
+import { refused } from "pakshi";
 
 import { noted } from "../deeds/note";
 import type { Asked } from "../people/people";
@@ -38,6 +39,15 @@ async function startRuntimeAgain(projectId: string, isLive: boolean) {
   if (isLive) await start(projectId);
 }
 
+/** Lets a deployment go on that waited, unless it was stopped while the secrets were on their way. */
+async function goOn(project: Awaited<ReturnType<typeof openToChange>>, refusedBuildId: string) {
+  try {
+    await wantBuild(project, refusedBuildId, {}, { refusedBuildId });
+  } catch (error) {
+    if (!refused(error, "condition")) throw error;
+  }
+}
+
 /**
  * Several at once, because the project is busy for some seconds after each change. A deployment that
  * was refused goes on once it has the last one that it needs. Gives those that it still needs.
@@ -69,7 +79,7 @@ export async function saveSecrets(
     throw error;
   }
   const missing = required.filter((name) => !saved.has(name));
-  if (refusedBuild && required.length && !missing.length) await wantBuild(opened, refusedBuild.id);
+  if (refusedBuild && required.length && !missing.length) await goOn(opened, refusedBuild.id);
   else if (isForRuntime) await startRuntimeAgain(project.id, liveBuildId !== null);
   return { missing };
 }

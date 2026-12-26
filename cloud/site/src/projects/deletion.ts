@@ -1,5 +1,6 @@
 import { describeLeftWebhooks, type LeftWebhooks } from "@repo/cloud-projects";
 
+import { endDeed } from "../deeds/note";
 import { listLeads } from "../people/members";
 import { mainAddressOf } from "../platform";
 import { site } from "../site";
@@ -43,4 +44,6 @@ export async function forget(projectId: string, webhooks: LeftWebhooks) {
     });
     data.projects.delete(projectId);
   });
+  // The line of a rewind has its ID.
+  for (const id of [project.rewindId, project.wantedDeed]) await endDeed(id, "failed");
 }

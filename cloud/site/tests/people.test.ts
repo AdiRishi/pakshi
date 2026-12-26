@@ -12,7 +12,7 @@ import { removePerson } from "../src/people/removal";
 import { putPreview } from "../src/projects/previews";
 import { deleteProject, deploy } from "../src/projects/wanted";
 import { site } from "../src/site";
-import { commandOf, invite, join, local, login, named, openInstallation, outside } from "./cloud";
+import { commandOf, invite, join, local, login, named, openInstallation } from "./cloud";
 
 it("names the first administrator once, and lets another one in later", async () => {
   const { visitor, id, by } = await openInstallation();
@@ -89,7 +89,7 @@ it("ends everything that somebody can do, in every project, and keeps them out",
   const readBackup = async () => (await fetch(`${url}/deploy/backup`, { headers })).status;
   expect(await readBackup()).toBe(200);
   // Of the Studio of the other project, only that one knows.
-  await outside({ staff: ["eve@example.com", "owner@example.com"] });
+  await other.setStaff("eve@example.com", "owner@example.com");
 
   const { visitor, by } = await openInstallation();
   const actor = await by();
@@ -153,7 +153,7 @@ it("tries a project again that didn't answer, and says so until then", async () 
   const hugo = await invite("henk");
   await hugo.deploy("one");
   const iris = await join(hugo, "iris@example.com", "developer");
-  await outside({ staff: ["iris@example.com"] });
+  await hugo.setStaff("iris@example.com");
   const { visitor, by } = await openInstallation();
   const actor = await by();
   const works = globalThis.fetch;
