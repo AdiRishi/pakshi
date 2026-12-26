@@ -12,7 +12,10 @@ const site = defineSite({
   email: { from: "hello@choir.example" },
   payments: { currencies: { GBP: "stripe" } },
   roles: { helper: { label: "Helper", can: ["bookings.edit"] } },
-  data: { bookings: records({ fields: { name: field.text() } }) },
+  data: {
+    bookings: records({ fields: { name: field.text() } }),
+    debts: records({ fields: { name: field.text() } }),
+  },
 });
 const giveBackLater = site.workflow("give-back", {
   input: { bookingId: field.text() },
@@ -73,6 +76,11 @@ site.tile("held", {
   needs: "bookings.read",
   run: () => ({ value: money(12.5, "GBP") }),
 });
+site.tile("owed", {
+  label: "Debts",
+  needs: "any staff",
+  run: () => ({ value: 3, to: { collection: "debts" } }),
+});
 site.tile("money", {
   label: "This month",
   needs: "payments.read",
@@ -130,11 +138,14 @@ it("shows each number of the site to those who may see it, and amounts to those 
   expect(await local.tile("held")).toEqual(money(12.5, "GBP"));
   const helper = await openAs("helper", "tom");
   const { tiles } = await helper.call("studio.open", {});
-  expect(tiles.map(({ name }) => name)).toEqual(["asked", "held"]);
+  expect(tiles.map(({ name }) => name)).toEqual(["asked", "held", "owed"]);
   expect(await helper.call("tiles.run", { name: "asked" })).toEqual({
     value: expect.any(Number),
     to: { collection: "bookings", where: {} },
   });
+  const owed = { name: "owed" };
+  expect(await owner.call("tiles.run", owed)).toMatchObject({ to: { collection: "debts" } });
+  expect(await helper.call("tiles.run", owed)).toEqual({ value: 3, to: null });
   expect(await helper.call("tiles.run", { name: "held" })).toMatchObject({
     value: { $money: null },
   });

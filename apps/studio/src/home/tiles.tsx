@@ -1,14 +1,15 @@
+import { StaffRefusal } from "@repo/staff-client";
 import { Figure, Figures, useFormat } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "@tanstack/react-router";
+import { Link, type LinkProps } from "@tanstack/react-router";
 
 import { ask, type Answer } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
-import { linkToPlace } from "../shell/places.ts";
 import { useSite, type Site } from "../shell/site.ts";
 import { words } from "./words.ts";
 
-const mostInLine = 4;
+/** A long amount still fits. */
+const mostInLine = 3;
 
 /** The site's own numbers, in lines that are as long as each other. */
 export function Tiles() {
@@ -19,7 +20,7 @@ export function Tiles() {
     tiles.slice(line * size, (line + 1) * size),
   );
   return (
-    <div className="grid lg:col-span-2">
+    <div className="grid *:not-first:border-t-0 lg:col-start-1">
       {lines.map((line) => (
         <Figures key={line[0]?.name}>
           {line.map((tile) => (
@@ -36,11 +37,15 @@ function Tile({ name, label }: Site["tiles"][number]) {
   const text = useWords(words);
   const site = useSite();
   const { number, money } = useFormat();
-  const { data, isError } = useQuery({ ...ask("tiles.run", { name }), staleTime: 60_000 });
+  const { data, error } = useQuery({ ...ask("tiles.run", { name }), staleTime: 60_000 });
   if (!data)
     return (
-      <Figure label={label} value="…">
-        {isError && <p className="text-destructive">{text.tileFails}</p>}
+      <Figure label={label} value={error ? undefined : "…"}>
+        {error && (
+          <p className="text-destructive">
+            {error instanceof StaffRefusal ? error.message : text.tileFails}
+          </p>
+        )}
       </Figure>
     );
   const { value, to } = data;
@@ -53,14 +58,21 @@ function Tile({ name, label }: Site["tiles"][number]) {
 
 type Target = NonNullable<Answer<"tiles.run">["to"]>;
 
-function linkOf(to: Target, site: Site) {
-  if ("report" in to)
-    return site.reports.some(({ name }) => name === to.report)
-      ? ({ to: "/reports/$report", params: { report: to.report } } as const)
-      : undefined;
-  const link = linkToPlace({ place: "list", collection: to.collection }, site);
+function linkOf(to: Target, { collections }: Site): LinkProps | undefined {
+  if ("report" in to) return { to: "/reports/$report", params: { report: to.report } };
+  const collection = collections.find(({ name }) => name === to.collection);
+  if (!collection) return undefined;
   const filters = Object.fromEntries(
     Object.entries(to.where).map(([name, one]) => [name, { choices: [one].flat().map(String) }]),
   );
-  return link && (Object.keys(filters).length ? { ...link, search: { filters } } : link);
+  const isContent = collection.made === "content" || collection.made === "single";
+  return {
+    to: isContent ? "/content/$collection" : "/records/$collection",
+    params: { collection: collection.name },
+    search: {
+      // The site's code counts what visitors see, and all records. A list can open with less or more.
+      list: isContent ? "published" : "all",
+      ...(Object.keys(filters).length > 0 && { filters }),
+    },
+  };
 }

@@ -20,7 +20,7 @@ import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { titleOf } from "../titles/title.ts";
 import { neededToSeeAll } from "../writing/readers.ts";
 import { columnsFor, filtersFor } from "./columns.ts";
-import { allowed, isForContent, isForRecords } from "./find.ts";
+import { allowed, isForContent, isForStaff } from "./find.ts";
 
 /** Everything that Studio needs to know about the site to draw its menu and its screens. */
 export const openStudio = Effect.fn("studio.open")(function* () {
@@ -41,9 +41,7 @@ export const openStudio = Effect.fn("studio.open")(function* () {
   const all = yield* collections.forStaff;
   const whole = yield* collections.all;
   const theirs = [...all.values()].filter(
-    (collection) =>
-      (isForContent(collection) || isForRecords(collection)) &&
-      has(permissionOn(collection.name, "read")),
+    (collection) => isForStaff(collection) && has(permissionOn(collection.name, "read")),
   );
 
   const currency = shopCurrency(payments);

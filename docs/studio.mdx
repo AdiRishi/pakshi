@@ -258,10 +258,10 @@ site.tile("came", {
 ```
 
 - `value` is a number or an amount, such as `money(120, "GBP")`. Whoever lacks `payments.read` doesn't get an amount.
-- `to` is where the label leads. In a collection, `where` takes the fields with fixed choices: a `select` or a `boolean`. So staff see exactly what the number counts. `to: { report: "next-classes" }` leads to a report.
+- `to` is where the label leads. In a collection, `where` takes the fields with fixed choices: a `select` or a `boolean`. So staff see what the number counts. For content, Studio opens the list with what is online. A field that somebody has changed there and not published yet already counts as changed in the list. `to: { report: "next-classes" }` leads to a report. For somebody who may not open the list or the report, the label is no link.
 - `needs` says who sees it, with [the same names as for a button](#who-may-press-a-button).
 - **What somebody has to do is no tile.** Give the collection a [`todo`](./records.mdx), and Studio counts it under **Waiting for you** and in the menu.
-- If your code throws, the tile says that the number can't be worked out. The others still show.
+- If your code throws, the tile says that the number can't be worked out. After 10 seconds without an answer, it says that this took too long. The others still show.
 
 ## Rules that cost people time
 

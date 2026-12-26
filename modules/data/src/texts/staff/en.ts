@@ -156,6 +156,7 @@ export const en = {
   "record.changed": "Somebody else has changed this in the meantime. Open it again to see how.",
   "record.chooseOwner": "Choose who it belongs to.",
   "tile.gone": "The site doesn't have this number any more.",
+  "tile.slow": "The site took too long to work this number out.",
   "report.gone": "This report isn't there any more.",
   savedBefore: "This was saved before.",
   "version.gone": "This version isn't there any more.",

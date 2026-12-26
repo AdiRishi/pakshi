@@ -130,6 +130,11 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
     tile(name: string, { label, needs, run }: WrittenTile) {
       registry.add("tile", name, extension, async (call) => {
         const { value, to } = await run({ staff: whoAsks(call) });
+        if (typeof value === "number" && !Number.isFinite(value))
+          throw new Error(`The tile "${name}" worked out ${value}, which isn't a number.`);
+        const report = to && "report" in to ? nameWithOwner(to.report, extension) : undefined;
+        if (report !== undefined && !listed.reports.some((one) => one.name === report))
+          throw new Error(`The tile "${name}" leads to a report "${report}", and there is none.`);
         return {
           value: typeof value === "number" ? value : wireMoney(value.minorUnits, value.currency),
           to:

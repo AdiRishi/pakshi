@@ -171,6 +171,7 @@ export const fr = translation<typeof en>()({
   "record.changed": "Quelqu'un d'autre l'a modifié entre-temps. Ouvrez-le à nouveau pour voir.",
   "record.chooseOwner": "Choisissez à qui cela appartient.",
   "tile.gone": "Le site n'a plus ce chiffre.",
+  "tile.slow": "Le site a mis trop de temps à calculer ce chiffre.",
   "report.gone": "Ce rapport n'existe plus.",
   savedBefore: "C'est déjà enregistré.",
   "version.gone": "Cette version n'est plus là.",

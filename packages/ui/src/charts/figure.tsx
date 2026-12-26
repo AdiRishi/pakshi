@@ -8,8 +8,8 @@ import { useUi } from "../app/context.ts";
 interface FigureProps {
   /** Such as "Sales". */
   label: string;
-  /** As people read it, such as "₹1,24,300". */
-  value: string;
+  /** As people read it, such as "₹1,24,300". Left out where it couldn't be worked out. */
+  value?: string | undefined;
   /** Left out where there is nothing to compare with. */
   change?:
     | {
@@ -37,7 +37,7 @@ export function Figure({ label, value, change, link, children }: FigureProps) {
       <p className="text-muted-foreground">
         {link ? <TextLink link={link}>{label}</TextLink> : label}
       </p>
-      <p className="text-2xl font-semibold tracking-tight">{value}</p>
+      {value !== undefined && <p className="text-2xl font-semibold tracking-tight">{value}</p>}
       {change && percent === 0 && <p className="text-muted-foreground">{texts.chart.same}</p>}
       {change && percent !== 0 && (
         <p className="text-muted-foreground flex flex-wrap items-center gap-x-1">
