@@ -9,7 +9,6 @@ import {
   networkOf,
   staffRefusal,
   type Limit,
-  forEachStudioLanguage,
 } from "@repo/module/runtime";
 import { hashPassword } from "better-auth/crypto";
 import * as Clock from "effect/Clock";
@@ -20,6 +19,7 @@ import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { Browser } from "../browser/browser.ts";
 import type { signIn, team } from "../contract/index.ts";
+import { passwordEmail } from "../emails.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { copiedPasswordLinkLasts, emailedPasswordLinkLasts, linkIsOver, linkTo } from "./links.ts";
 import { checkNewPassword, replacePassword } from "./password.ts";
@@ -57,16 +57,11 @@ const sendPasswordLink = Effect.fnUntraced(function* (email: string) {
   // out, and it keeps a stranger from filling their inbox.
   if (!(yield* mayAsk({ name: ["staff", "password link", email], most: 3, minutes: 60 }))) return;
   const { url, expiresAt } = yield* addPasswordLink(member.id, emailedPasswordLinkLasts);
-  yield* (yield* Email).sendToStaff({
-    to: email,
-    texts: yield* forEachStudioLanguage((reader) => {
-      const say = forStaff.in(reader);
-      const about = { site: definition.name, link: url };
-      return { subject: say("mail.password", about), text: say("mail.passwordText", about) };
-    }),
-    otherwise: language,
-    secret: { until: expiresAt },
-  });
+  yield* (yield* Email).tellStaff(
+    passwordEmail,
+    { site: definition.name, link: url },
+    { to: email, otherwise: language, secret: { until: expiresAt } },
+  );
 });
 
 /**

@@ -1,13 +1,16 @@
+import { readerOf } from "@repo/definition/texts";
 import { Call, Database, hash, Jobs, Refusal, studioLanguage } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type { Statement } from "effect/sql/Statement";
 
+import { readOwnTexts } from "../changing/texts.ts";
 import { deliverJob, remember } from "../delivery/jobs.ts";
-import { Email, type NewEmail, type StaffEmail } from "../email.ts";
+import { Email, type NewEmail } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
 import { forVisitors } from "../texts/index.ts";
+import { writeEmail } from "../writing/write.ts";
 import { checkEmail, type CheckedEmail } from "./check.ts";
 
 const notNow = new Refusal({
@@ -16,18 +19,23 @@ const notNow = new Refusal({
   says: forVisitors.said("notNow"),
 });
 
+type Sending = Pick<NewEmail, "once" | "secret">;
+
 const make = Effect.gen(function* () {
-  const { sql, batch } = yield* Database;
+  const database = yield* Database;
+  const { sql, batch } = database;
   const jobs = yield* Jobs;
   const staff = yield* StaffAddresses;
 
-  /** Names an email that is sent a single time, or gives `null` for one that isn't a repeat of any. */
-  const nameOf = Effect.fnUntraced(function* (asked: NewEmail | StaffEmail) {
-    if (asked.once !== undefined) return { key: `once:${asked.once}`, forgetAt: null };
+  /**
+   * Names an email that is sent a single time, or gives `null` for one that isn't a repeat of any.
+   * `about` is all of it, because one run can send several to the same person.
+   */
+  const nameOf = Effect.fnUntraced(function* <About>({ once }: Sending, about: About) {
+    if (once !== undefined) return { key: `once:${once}`, forgetAt: null };
     const { run } = yield* Call;
     if (run === null) return null;
-    // The whole email, because one run can send several to the same person.
-    const same = yield* hash(JSON.stringify(asked));
+    const same = yield* hash(JSON.stringify(about));
     return { key: `run:${run}:${same}`, forgetAt: (yield* Clock.currentTimeMillis) + remember };
   });
 
@@ -42,13 +50,13 @@ const make = Effect.gen(function* () {
 
   /** Saves what goes to each person, all of it or nothing. */
   const save = Effect.fnUntraced(
-    function* (asked: NewEmail | StaffEmail, letters: readonly CheckedEmail[]) {
-      const { secret } = asked;
+    function* <About>(sending: Sending, about: About, letters: readonly CheckedEmail[]) {
+      const { secret } = sending;
       if (!letters.length)
         return yield* Effect.logWarning(
           "Nobody of the staff gets emails, so this one has no reader",
         );
-      const name = yield* nameOf(asked);
+      const name = yield* nameOf(sending, about);
       const claims: readonly Statement<object>[] = name
         ? [
             sql`DELETE FROM email_once WHERE forget_at < ${yield* Clock.currentTimeMillis}`,
@@ -77,7 +85,8 @@ const make = Effect.gen(function* () {
       );
     },
     Effect.catchTags({
-      RuleBroken: (broken) => (broken.rule === "email_once.key" ? Effect.void : Effect.die(broken)),
+      // Only the name can be there twice, because every job gets a new ID.
+      RuleBroken: (broken) => (broken.kind === "unique" ? Effect.void : Effect.die(broken)),
       // Nothing keeps a secret email for later, so whoever caused it has to try again.
       QueueFailed: (failed) =>
         Effect.logError("A secret email didn't get into the queue", failed).pipe(
@@ -90,25 +99,41 @@ const make = Effect.gen(function* () {
   return Email.of({
     send: Effect.fn("Email.send")(function* (email) {
       yield* checkSite;
-      const checked = yield* checkEmail(email);
-      if (checked.to !== "staff") return yield* save(email, [checked]);
+      const checked = yield* checkEmail({ ...email, look: "site" });
+      if (checked.to !== "staff") return yield* save(email, email, [checked]);
       const readers = yield* staff.list().pipe(Effect.orDie);
       yield* save(
+        email,
         email,
         readers.map((reader) => ({ ...checked, to: reader.email })),
       );
     }),
-    sendToStaff: Effect.fn("Email.sendToStaff")(function* (email) {
+    tell: Effect.fn("Email.tell")(function* (kind, facts, { to, reader, replyTo, ...sending }) {
       yield* checkSite;
-      const { languages } = (yield* Call).release.definition;
-      const { to, needs, replyTo, texts, otherwise = studioLanguage(languages[0]) } = email;
+      const own = yield* readOwnTexts(kind, reader.tag).pipe(
+        Effect.provideService(Database, database),
+      );
+      const letter = writeEmail(kind, kind.write(facts, reader), reader, own.texts);
+      const checked = yield* checkEmail({ ...letter, to, replyTo, look: "site" });
+      yield* save(sending, [kind.id, facts, to], [checked]);
+    }),
+    tellStaff: Effect.fn("Email.tellStaff")(function* (
+      kind,
+      facts,
+      { to, needs, otherwise, replyTo, ...sending },
+    ) {
+      yield* checkSite;
+      const { definition } = (yield* Call).release;
       const readers = yield* (
         to === "staff" ? staff.list(needs) : Effect.map(staff.find(to), (reader) => [reader])
       ).pipe(Effect.orDie);
-      const letters = yield* Effect.forEach(readers, (reader) =>
-        checkEmail({ ...texts[reader.language ?? otherwise], to: reader.email, replyTo }),
-      );
-      yield* save(email, letters);
+      const letters = yield* Effect.forEach(readers, ({ email, language }) => {
+        const theirs = language ?? otherwise ?? studioLanguage(definition.languages[0]);
+        const reader = readerOf(theirs, definition);
+        const letter = writeEmail(kind, kind.write(facts, reader), reader);
+        return checkEmail({ ...letter, to: email, replyTo, look: "pakshi" });
+      });
+      yield* save(sending, [kind.id, facts, to], letters);
     }),
   });
 });

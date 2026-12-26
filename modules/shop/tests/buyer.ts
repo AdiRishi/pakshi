@@ -45,21 +45,28 @@ const home = {
 };
 type Form = { readonly [name: string]: string };
 
-/** Somebody with a browser. With an account they are signed in. */
+/**
+ * Somebody with a browser. With an account they are signed in. `language` is what the site asks for,
+ * and `reads` what the browser does.
+ */
 export function browserOf(
   shop: Shop,
   guest: string,
   account: string | null = null,
   language: string | null = null,
+  reads = "en",
 ) {
   const visitor: Visitor = { session: account, guest, address: "192.0.2.1", preview: null };
-  const get = async (url: string) =>
-    pageOf(await shop.fetchPage(new Request(new URL(url, "https://loom.example")), { visitor }));
+  const get = async (url: string) => {
+    const headers = { "Accept-Language": reads };
+    const address = new URL(url, "https://loom.example");
+    return pageOf(await shop.fetchPage(new Request(address, { headers }), { visitor }));
+  };
   const send = async (url: string, form: Form) => {
     const body = new FormData();
     for (const [name, value] of Object.entries(form)) body.append(name, value);
     const address = new URL(url, "https://loom.example");
-    const headers = { Origin: "https://loom.example" };
+    const headers = { Origin: "https://loom.example", "Accept-Language": reads };
     return pageOf(
       await shop.fetchPage(new Request(address, { method: "POST", body, headers }), { visitor }),
     );

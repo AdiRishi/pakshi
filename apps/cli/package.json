@@ -24,7 +24,9 @@
     "@cloudflare/vite-plugin": "catalog:",
     "@cloudflare/vitest-plugin": "catalog:",
     "cf": "catalog:",
-    "miniflare": "catalog:"
+    "lightningcss": "catalog:",
+    "miniflare": "catalog:",
+    "postcss": "catalog:"
   },
   "devDependencies": {
     "@effect/platform-node": "catalog:",

@@ -1,7 +1,10 @@
 import type { OutgoingEmail } from "@repo/definition/wire";
+import { env } from "cloudflare:workers";
+import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
-import { openSite } from "../site.ts";
+import { Email } from "../../src/index.ts";
+import { asEditor, openSite } from "../site.ts";
 
 it("sends an email with a name of its own once, also when ten calls ask together", async () => {
   const site = await openSite();
@@ -196,18 +199,17 @@ it("writes a page with links from plain paragraphs, and trusts no text", async (
   await site.send({
     to: "asha@home.example",
     subject: "Booked by\r\n<b>Ravi</b>",
-    text: "Dear <script>alert(1)</script>,\n\nsee https://school.example/b?a=1&c=2.\nBye",
+    text: "Dear <script>alert(1)</script>,\n\nsee https://site.example/b?a=1&c=2.\nBye",
   });
   const [email] = await site.emails();
   expect(email).toMatchObject({
     subject: "Booked by <b>Ravi</b>",
-    text: "Dear <script>alert(1)</script>,\n\nsee https://school.example/b?a=1&c=2.\nBye\n\n-- \nTom & Asha's school",
+    text: "Dear <script>alert(1)</script>,\n\nsee https://site.example/b?a=1&c=2.\nBye\n\n-- \nTom & Asha's school\nhttps://site.example",
   });
   expect(email?.html).toContain("Tom &amp; Asha&#39;s school");
-  expect(email?.html).toContain("Dear &lt;script&gt;alert(1)&lt;/script&gt;,</p>");
-  expect(email?.html).toContain(
-    'see <a href="https://school.example/b?a=1&amp;c=2">https://school.example/b?a=1&amp;c=2</a>.<br />Bye</p>',
-  );
+  expect(email?.html).toContain("Dear &lt;script&gt;alert(1)&lt;/script&gt;,");
+  const page = email?.html ?? "";
+  expect(page).toMatch(/see <a\s+href="https:\/\/site.example\/b\?a=1&amp;c=2"[^>]*>https:/u);
 });
 
 it("tells the caller that an address can't be right", async () => {
@@ -238,4 +240,142 @@ it("sends through a provider that the site brings", async () => {
   for (const message of site.queue) done.push(await site.deliver(message));
   expect(done).toEqual([true, true]);
   expect(sent).toMatchObject([{ to: "asha@home.example", from: { name: "Tom & Asha's school" } }]);
+});
+
+const parcel = { id: "test.parcel", language: "en" };
+
+it("says what staff wrote, with the values that they chose, and Pakshi's own words after that", async () => {
+  const site = await openSite();
+  const pakshis = await site.asStaff("email.show", parcel, asEditor);
+  expect(pakshis).toMatchObject({
+    subject: "Order 1282 is on its way",
+    texts: {},
+    pakshis: { subject: "Order {number} is on its way" },
+    values: [{ name: "number", label: "Number", example: "1282" }],
+  });
+
+  const texts = {
+    subject: "Parcel {number}, by <b>bike</b>",
+    note: "Ring the bell at the blue door.",
+    // The same words as Pakshi's, so they follow Pakshi.
+    button: "See where it is",
+  };
+  await site.asStaff("email.change", { ...parcel, texts }, asEditor);
+  await site.tell({ to: "asha@home.example", number: "7" });
+  const [sent] = await site.emails();
+  expect(sent?.subject).toBe("Parcel 7, by <b>bike</b>");
+  expect(sent?.text).toContain(
+    "blue door.\n\nSee where it is\nhttps://track.example/7\n\nTotal: £12",
+  );
+  expect(sent?.html).toContain("<title>Parcel 7, by &lt;b&gt;bike&lt;/b&gt;</title>");
+  expect((await site.asStaff("email.show", parcel, asEditor)).texts).toEqual({
+    subject: texts.subject,
+    note: texts.note,
+  });
+
+  await site.asStaff("email.change", { ...parcel, texts: {} }, asEditor);
+  await site.tell({ to: "asha@home.example", number: "8" });
+  expect((await site.emails()).at(-1)?.subject).toBe("Order 8 is on its way");
+});
+
+it("refuses words that couldn't be filled in, at their place", async () => {
+  const site = await openSite();
+  const change = (texts: Record<string, string>, id = parcel.id) =>
+    site.ask("email.change", { ...parcel, id, texts });
+  expect(await change({ heading: "Hello {name}" })).toMatchObject({
+    refused: {
+      code: "invalid",
+      problems: [{ path: "texts.heading", message: expect.stringContaining("no {name}") }],
+    },
+  });
+  expect(await change({ heading: "Hello" }, "test.code")).toMatchObject({
+    refused: { problems: [{ path: "texts.heading" }] },
+  });
+});
+
+it("sends a colleague what the page shows, before anything is saved", async () => {
+  const site = await openSite();
+  await site.asStaff(
+    "email.send_to_myself",
+    { ...parcel, texts: { heading: "On two wheels" } },
+    asEditor,
+  );
+  expect(await site.emails()).toMatchObject([
+    { to: "edda@school.example", text: expect.stringContaining("On two wheels") },
+  ]);
+  const { texts } = await site.asStaff("email.show", parcel, asEditor);
+  expect(texts).toEqual({});
+});
+
+it("makes no link of what a visitor wrote, in any part of an email", async () => {
+  const site = await openSite();
+  const bait = "https://site.example/sign-out";
+  await site.during(
+    Effect.flatMap(Email, ({ send }) =>
+      send({
+        to: "asha@home.example",
+        subject: bait,
+        language: "en",
+        secret: false,
+        parts: [
+          { heading: `Hello ${bait}` },
+          { text: `Hello ${bait}, your order is ready.` },
+          { small: bait },
+          { code: bait },
+          { things: [{ title: bait, detail: bait }] },
+          { table: [[bait, bait]], total: [bait, bait] },
+          { facts: [[bait, bait]] },
+        ],
+      }),
+    ),
+  );
+  const [email] = await site.emails();
+  const links = [...(email?.html ?? "").matchAll(/href="([^"]*)"/gu)].map(([, address]) => address);
+  // The name of the site at the top, and its address at the bottom.
+  expect(links).toEqual(["https://site.example", "https://site.example"]);
+  expect(email?.html).toContain(`Hello ${bait}, your order`);
+});
+
+it("makes a link of an address that staff wrote, and not of one in a value", async () => {
+  const site = await openSite();
+  const texts = { opening: "{number}\n\nThe way is on https://site.example/map. Bye, {number}" };
+  await site.asStaff("email.change", { ...parcel, texts }, asEditor);
+  await site.tell({ to: "asha@home.example", number: "https://site.example/sign-out" });
+  const [email] = await site.emails();
+  const links = [...(email?.html ?? "").matchAll(/href="([^"]*)"/gu)].map(([, address]) => address);
+  expect(links).toContain("https://site.example/map");
+  expect(links).not.toContain("https://site.example/sign-out");
+  expect(email?.text).toContain("on https://site.example/map. Bye, https://site.example/sign-out");
+});
+
+it("sends an email whose subject is too long, without its end", async () => {
+  const site = await openSite();
+  await site.send({ to: "asha@home.example", subject: `Contact: ${"🙂".repeat(900)}` });
+  const [email] = await site.emails();
+  expect(email?.subject.length).toBeLessThanOrEqual(200);
+  expect(email?.subject).toMatch(/^Contact: 🙂.*🙂…$/u);
+});
+
+it("follows Pakshi again where the words of staff have a value that is gone", async () => {
+  const site = await openSite();
+  await env.DB.batch(
+    [
+      ["en", "subject", "{orderNumber}"],
+      ["en", "heading", "Off it goes"],
+      ["fr", "heading", "C'est parti"],
+    ].map((row) =>
+      env.DB.prepare("INSERT INTO email_texts VALUES ('test.parcel', ?, ?, ?)").bind(...row),
+    ),
+  );
+  await site.tell({ to: "asha@home.example", number: "7" });
+  const [sent] = await site.emails();
+  expect(sent?.subject).toBe("Order 7 is on its way");
+  expect(sent?.text).toContain("Off it goes");
+  expect(await site.asStaff("email.show", parcel, asEditor)).toMatchObject({
+    texts: { heading: "Off it goes" },
+    outdated: ["subject"],
+  });
+  // The site isn't in French any more.
+  const all = await site.asStaff("email.list", {}, asEditor);
+  expect(all.find(({ id }) => id === parcel.id)?.changed).toEqual(["en"]);
 });

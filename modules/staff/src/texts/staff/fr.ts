@@ -50,19 +50,39 @@ export const fr = translation<typeof en>()({
   "log.name": "Nom",
   "log.role": "Rôle",
   "mail.guessed": "Quelqu'un essaie de deviner vos codes pour {site}",
+  "mail.guessedHeading": "Quelqu'un essaie de deviner vos codes",
   "mail.guessedText":
-    "Quelqu'un qui est connecté au Studio de {site} avec votre compte a entré dix codes faux. Les codes de votre compte ne marchent pas pendant {minutes} minutes.\n\nSi ce n'était pas vous, quelqu'un d'autre a votre session. Changez votre mot de passe dans Studio, dans vos réglages. Cela déconnecte tous les autres navigateurs. Prévenez ensuite un propriétaire du site.\n\nSi c'était vous, attendez {minutes} minutes, et vérifiez que l'horloge de votre téléphone est juste.",
-  "mail.invited": "{name} vous invite chez {site}",
+    "Quelqu'un qui est connecté au Studio de {site} avec votre compte a entré dix codes faux. Les codes de votre compte ne marchent pas pendant {minutes} minutes.",
+  "mail.guessedDo":
+    "Si ce n'était pas vous, quelqu'un d'autre a votre session. Changez votre mot de passe dans Studio, dans vos réglages. Cela déconnecte tous les autres navigateurs. Prévenez ensuite un propriétaire du site.\n\nSi c'était vous, attendez {minutes} minutes, et vérifiez que l'horloge de votre téléphone est juste.",
   "mail.invitedText":
-    "{name} vous invite à travailler sur le site de {site}. Ouvrez ce lien pour choisir un mot de passe :\n\n{link}\n\nIl marche une seule fois, pendant sept jours. Si vous n'attendiez pas cet e-mail, vous pouvez l'ignorer.",
+    "Vous pouvez travailler sur le site avec Studio. Choisissez un mot de passe pour commencer.",
+  "mail.choose": "Choisir un mot de passe",
+  "mail.invitedCare":
+    "Cela marche une seule fois, pendant sept jours. Si vous n'attendiez pas cet e-mail, vous pouvez l'ignorer.",
+  "mail.ownerHeading": "Quelqu'un a créé un lien vers Studio",
+  "mail.ownerText":
+    "{what} Il a été créé avec `pakshi owner`, par quelqu'un qui peut mettre le site en ligne.",
+  "mail.ownerDo":
+    "Si vous ne vous y attendiez pas, demandez à la personne qui s'occupe de votre site, et regardez dans Studio, sous « Équipe », qui en fait partie.",
+  "mail.passwordHeading": "Choisissez un nouveau mot de passe",
+  "mail.passwordText":
+    "Quelqu'un a demandé un nouveau mot de passe pour votre compte chez {site}. Si c'était vous, choisissez-en un dans l'heure.",
+  "mail.passwordCare":
+    "Si ce n'était pas vous, vous pouvez ignorer cet e-mail. Votre mot de passe ne change pas.",
+  "email.guessed": "Quelqu'un devine des codes",
+  "email.invited": "Invitation à Studio",
+  "email.owner": "Un lien pour un propriétaire",
+  "email.password": "Nouveau mot de passe",
+  "value.site": "Nom du site",
+  "value.minutes": "Minutes",
+  "value.name": "Qui a invité",
+  "value.what": "Ce que fait le lien",
+  "mail.invited": "{name} vous invite chez {site}",
   "mail.owner": "Quelqu'un a créé un lien vers le Studio de {site}",
   "mail.ownerNew": "Avec ce lien, {email} devient propriétaire de {site} dans Studio.",
   "mail.ownerPassword": "Avec ce lien, {email} choisit un nouveau mot de passe pour Studio.",
-  "mail.ownerText":
-    "{what} Il a été créé avec `pakshi owner`, par quelqu'un qui peut mettre le site en ligne.\n\nSi vous ne vous y attendiez pas, demandez à la personne qui s'occupe de votre site, et regardez dans Studio, sous « Équipe », qui en fait partie.",
   "mail.password": "Choisissez un nouveau mot de passe pour {site}",
-  "mail.passwordText":
-    "Quelqu'un a demandé un nouveau mot de passe pour votre compte chez {site}. Si c'était vous, choisissez-en un ici dans l'heure :\n\n{link}\n\nSi ce n'était pas vous, vous pouvez ignorer cet e-mail. Votre mot de passe ne change pas.",
   "member.already": "Cette personne fait déjà partie de l'équipe.",
   "member.gone": "Cette personne ne fait plus partie de l'équipe.",
   "member.lastOwner":

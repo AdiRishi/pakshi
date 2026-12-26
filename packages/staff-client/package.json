@@ -15,6 +15,7 @@
     "@repo/accounts": "workspace:*",
     "@repo/data": "workspace:*",
     "@repo/definition": "workspace:*",
+    "@repo/email": "workspace:*",
     "@repo/files": "workspace:*",
     "@repo/kernel": "workspace:*",
     "@repo/module": "workspace:*",

@@ -1,11 +1,12 @@
 import { Email } from "@repo/email";
-import { Call, Database, staffRefusal, forEachStudioLanguage } from "@repo/module/runtime";
+import { Call, Database, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { Browser } from "../browser/browser.ts";
+import { guessedEmail } from "../emails.ts";
 import { Signatures } from "../signatures.ts";
 import { Member } from "../team/member.ts";
 import { forStaff } from "../texts/staff/index.ts";
@@ -43,15 +44,11 @@ const tellThem = Effect.gen(function* () {
   const { definition } = (yield* Call).release;
   if (!definition.email) return;
   const { email } = yield* Member;
-  yield* (yield* Email).sendToStaff({
-    to: email,
-    texts: yield* forEachStudioLanguage((reader) => {
-      const say = forStaff.in(reader);
-      const about = { site: definition.name, minutes };
-      return { subject: say("mail.guessed", about), text: say("mail.guessedText", about) };
-    }),
-    secret: false,
-  });
+  yield* (yield* Email).tellStaff(
+    guessedEmail,
+    { site: definition.name, minutes },
+    { to: email, secret: false },
+  );
 });
 
 /**

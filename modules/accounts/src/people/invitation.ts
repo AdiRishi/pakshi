@@ -3,23 +3,40 @@ import { Email } from "@repo/email";
 import { Call, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
+import { invitationEmail } from "../emails.ts";
 import { signInPath } from "../pages/sign-in.ts";
-import { forVisitors } from "../texts/index.ts";
 import { accountSettings } from "./rows.ts";
 
+/** Words for one invitation. Without them, it says what staff or Pakshi say in every one. */
+export interface Inviting {
+  /** Who invites. Without it, the site does. */
+  readonly from?: string | undefined;
+  readonly subject?: string | undefined;
+  /** Its first sentences. How to sign in stands below them in any case. */
+  readonly text?: string | undefined;
+}
+
+const textOf = (text: string | undefined) => text?.trim() || undefined;
+
 /** Tells somebody that they have an account, in the main language of the site. */
-export const emailInvitation = Effect.fnUntraced(function* (email: string) {
+export const emailInvitation = Effect.fnUntraced(function* (
+  to: string,
+  { from, subject, text }: Inviting,
+) {
   const { definition } = (yield* Call).release;
   const { name: site, pages } = definition;
   const { signInWith } = yield* accountSettings;
-  const link = new URL(pages.signIn ?? signInPath, (yield* Site).address).href;
-  const say = forVisitors.in(chooseLanguage("", definition));
-  const how = say(signInWith.includes("email") ? "mail.byCode" : "mail.byGoogle", { email });
-  yield* (yield* Email).send({
-    to: email,
+  yield* (yield* Email).tell(
+    invitationEmail,
+    {
+      site,
+      from: textOf(from) ?? site,
+      to,
+      link: new URL(pages.signIn ?? signInPath, (yield* Site).address).href,
+      withCode: signInWith.includes("email"),
+      instead: { subject: textOf(subject), opening: textOf(text) },
+    },
     // The link only leads to the sign-in page.
-    secret: false,
-    subject: say("mail.invited", { site }),
-    text: say("mail.invitedText", { site, link, how }),
-  });
+    { to, reader: chooseLanguage("", definition), secret: false },
+  );
 });

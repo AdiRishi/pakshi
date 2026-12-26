@@ -6,6 +6,7 @@ import * as Layer from "effect/Layer";
 
 import { refuseUsedUp } from "../cart/code.ts";
 import { keepStock, sellStock, thingsOf } from "../catalogue/stock.ts";
+import { placeOf, whereItGoes, whereToCollect } from "./emails.ts";
 import { presentOrder } from "./present.ts";
 import { linesOf, orderById } from "./rows.ts";
 import { countToSend } from "./to-send.ts";
@@ -105,6 +106,13 @@ export const orderGoods = Layer.effect(
           countToSend(sql, goods),
           ...(yield* save("order.cancelled", { order: presentOrder(order, lines, "cancelled") })),
         ];
+      }, Effect.provideContext(services)),
+
+      receipt: Effect.fnUntraced(function* (sold, reader) {
+        const { order } = yield* describe(sold);
+        return order.collects
+          ? whereToCollect(yield* placeOf(order), reader)
+          : whereItGoes(order.address, order.name ?? "", reader);
       }, Effect.provideContext(services)),
     };
   }),

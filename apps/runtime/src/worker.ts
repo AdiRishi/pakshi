@@ -24,6 +24,7 @@ import { bindings, type Bindings } from "./bindings.ts";
 import { calling, Host } from "./calling.ts";
 import { addressRoute, studioAddressRoute } from "./routes/addresses.ts";
 import { deploymentRoutes, simulationRoutes } from "./routes/deployer.ts";
+import { emailRoutes } from "./routes/emails.ts";
 import { platformRoutes } from "./routes/platform.ts";
 import { releaseRoute } from "./routes/release.ts";
 import { siteRoutes } from "./routes/site.ts";
@@ -61,9 +62,10 @@ const visitorRoutes = Layer.mergeAll(
   addressRoute,
 );
 const pages = HttpRouter.toWebHandler(
-  (bindings.SIMULATED ? Layer.mergeAll(visitorRoutes, pretendRoutes) : visitorRoutes).pipe(
-    Layer.provideMerge(base),
-  ),
+  (bindings.SIMULATED
+    ? Layer.mergeAll(visitorRoutes, pretendRoutes, emailRoutes)
+    : visitorRoutes
+  ).pipe(Layer.provideMerge(base)),
   options,
 );
 /** All that a build needs to look as it should. Nothing here changes anything. */

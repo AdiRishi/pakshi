@@ -3,6 +3,11 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  "did.email.change": "A changé les mots de l'e-mail « {thing} »",
+  "did.email.send_to_myself": "S'est envoyé l'e-mail « {thing} »",
+  "did.email.set_logo": "A changé {thing}",
+  "log.logo": "le logo des e-mails",
+  "log.file": "Fichier",
   "job.one": "{to} n'a pas reçu l'e-mail « {subject} »",
   "job.secret": "{to} n'a pas reçu d'e-mail contenant un code ou un lien personnel",
   "job.secretAdvice": "Cette personne peut en demander un autre.",
@@ -23,6 +28,20 @@ export const fr = translation<typeof en>()({
     "Il n'a pas pu partir avant que son code ou son lien cesse de fonctionner. Cette personne peut en demander un autre.",
   "refused.sender":
     "Cloudflare n'autorise pas encore le site à envoyer des e-mails depuis {from}, donc personne ne les reçoit. La personne qui s'occupe du site doit configurer le domaine de cette adresse dans Cloudflare Email Service.",
+  "change.none": "Pakshi n'a pas cet e-mail, ou le site n'existe pas dans cette langue.",
+  "change.nobody": "Seule une personne qui travaille dans Studio peut le recevoir.",
+  "change.tooMany":
+    "Vous vous êtes envoyé beaucoup d'e-mails pendant la dernière heure. Réessayez plus tard.",
+  "change.fixed": "Ceci ne peut pas être modifié dans cet e-mail.",
+  "change.unknown": "Cet e-mail n'a pas {name}. Choisissez l'une de ses valeurs.",
+  "change.tooLong": "C'est trop long. Il peut y avoir {most} caractères.",
+  "place.subject": "Objet",
+  "place.heading": "Titre",
+  "place.opening": "Premières phrases",
+  "place.note": "Votre propre note",
+  "place.button": "Bouton",
+  "logo.wrong":
+    "Choisissez un PNG, un JPEG ou un GIF de 1 Mo au plus. Beaucoup de messageries n'affichent pas les autres images.",
   "job.many": {
     one: "{count} e-mail n'a pas été envoyé",
     other: "{count} e-mails n'ont pas été envoyés",

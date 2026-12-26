@@ -1,17 +1,22 @@
 import type { SiteDefinition } from "@repo/definition";
+import { readerOf, visitorTexts } from "@repo/definition/texts";
+import type { Json } from "@repo/definition/wire";
+import { noFiles } from "@repo/files/pretend";
 import { attentionLayer, attentionModule } from "@repo/kernel";
 import type { AttentionCalls } from "@repo/kernel/contract";
-import { Site } from "@repo/module/runtime";
+import type { OperationsOf } from "@repo/module/contract";
+import { defineEmail, Site } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 
-import { StaffAddresses, type StaffReader } from "../src/index.ts";
+import type { email as contract } from "../src/contract/index.ts";
+import { Email, StaffAddresses, type StaffReader } from "../src/index.ts";
 import {
   cloudflareDelivery,
-  emailLayer,
   emailModule,
+  emailServiceLayer,
   simulatedEmailMigrations,
   simulatedDelivery,
   simulatedEmails,
@@ -34,11 +39,15 @@ const editor = {
   id: "edda",
   name: "Edda",
   email: "edda@school.example",
-  permissions: ["people.edit"],
+  permissions: ["people.edit", "settings.edit"],
   hasAuthenticator: false,
   passedSecondStep: false,
   language: "en",
 } as const;
+
+type EmailOperation = OperationsOf<typeof contract>;
+
+export const asEditor = { staff: editor };
 
 interface Options {
   /** Stands for Cloudflare. Without it, and without `answer`, nothing leaves the site. */
@@ -58,6 +67,40 @@ interface Asks {
   readonly secret?: boolean;
 }
 
+const en = {
+  sent: "Order {number} is on its way",
+  heading: "It's on its way",
+  text: "We have sent order {number}.",
+  track: "See where it is",
+  code: "Your code",
+} as const;
+const words = visitorTexts("test", { en, fr: en, hi: en, mfe: en, ar: en });
+
+const parcel = defineEmail({
+  id: "test.parcel",
+  title: "A parcel",
+  says: words,
+  texts: { subject: "sent", heading: "heading", opening: "text", button: "track" },
+  labels: { number: "Number" },
+  write: ({ number }: { readonly number: string }) => ({
+    values: { number },
+    url: `https://track.example/${number}`,
+    parts: [{ table: [], total: ["Total", "£12"] }],
+  }),
+  example: Effect.succeed({ number: "1282" }),
+});
+const code = defineEmail({
+  id: "test.code",
+  title: "A code",
+  canChange: [],
+  says: words,
+  texts: { subject: "code", heading: "code", opening: "code" },
+  labels: {},
+  write: () => ({ values: {}, parts: [] }),
+  example: Effect.succeed({}),
+});
+const email = emailModule<never>(() => [parcel, code]);
+
 /** Starts the module, and the list of problems that staff see. */
 export async function openSite({ binding, answer, staff = [] }: Options = {}) {
   const outside = answer
@@ -72,18 +115,23 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
   const { queue, during, ask, asking, deliver, rows } = await openModules({
     definition,
     modules: [
-      { ...emailModule, migrations: [...emailModule.migrations, ...simulatedEmailMigrations] },
-      attentionModule([emailModule]),
+      email,
+      { id: "email-simulation", migrations: simulatedEmailMigrations },
+      attentionModule([email]),
     ],
-    layer: Layer.merge(emailLayer, attentionLayer([emailModule])).pipe(
-      Layer.provide([
-        outside,
-        Layer.succeed(StaffAddresses, {
-          list: () => Effect.succeed(staff),
-          find: (email) =>
-            Effect.succeed(staff.find((one) => one.email === email) ?? { email, language: null }),
-        }),
-      ]),
+    layer: attentionLayer([email]).pipe(
+      Layer.provideMerge(emailServiceLayer),
+      Layer.provideMerge(
+        Layer.mergeAll(
+          outside,
+          Layer.succeed(StaffAddresses, {
+            list: () => Effect.succeed(staff),
+            find: (email) =>
+              Effect.succeed(staff.find((one) => one.email === email) ?? { email, language: null }),
+          }),
+          noFiles,
+        ),
+      ),
     ),
   });
   const askAttention = asking<RpcGroup.Rpcs<typeof AttentionCalls>>();
@@ -102,6 +150,17 @@ export async function openSite({ binding, answer, staff = [] }: Options = {}) {
       const input = { to, subject, text, ...nothing, ...more };
       return ask("email.send", input, from);
     },
+    during,
+    /** What another module does when a parcel leaves. */
+    tell: ({ to, number }: { readonly to: string; readonly number: string }) =>
+      during(
+        Effect.flatMap(Email, ({ tell }) =>
+          tell(parcel, { number }, { to, reader: readerOf("en", {}), secret: false }),
+        ),
+      ),
+    /** What Studio asks for. */
+    ask: (name: string, input: Json) => ask(name, input, { staff: editor }),
+    asStaff: asking<EmailOperation>(),
     /** What Studio's first page shows an editor. */
     problems: () => askAttention("attention.list", {}, { staff: editor }),
     /** The button "Try again" beside it. */

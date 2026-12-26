@@ -1,0 +1,93 @@
+import { Call, defineEmail, type EmailContent, Site } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
+
+import { codeMinutes, showCode } from "./sign-in/attempt.ts";
+import { forVisitors } from "./texts/index.ts";
+import { forStaff } from "./texts/staff/index.ts";
+
+/** For the examples. */
+const nameOfSite = Effect.map(Call, ({ release }) => release.definition.name);
+const siteLabel = forStaff.said("value.site");
+
+/** Nobody changes it. Words of one site must not teach its visitors to give a code away. */
+export const codeEmail = defineEmail({
+  id: "accounts.code",
+  title: forStaff.said("email.code"),
+  canChange: [],
+  says: forVisitors,
+  texts: { subject: "mail.code", heading: "mail.codeHeading", opening: "mail.codeText" },
+  labels: {
+    code: forStaff.said("value.code"),
+    site: siteLabel,
+    count: forStaff.said("value.minutes"),
+  },
+  write: ({ site, code }: { readonly site: string; readonly code: string }, reader) => {
+    const shown = showCode(code);
+    return {
+      values: { site, code: shown, count: codeMinutes },
+      parts: [{ code: shown }, { small: forVisitors.in(reader)("mail.codeCare", { site }) }],
+    };
+  },
+  example: Effect.map(nameOfSite, (site) => ({ site, code: "16135817" })),
+});
+
+/** For somebody without an account, on a site where only people who were invited have one. */
+export const strangerEmail = defineEmail({
+  id: "accounts.stranger",
+  title: forStaff.said("email.stranger"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.stranger",
+    heading: "mail.strangerHeading",
+    opening: "mail.strangerText",
+  },
+  labels: { site: siteLabel },
+  write: ({ site }: { readonly site: string }, reader) => ({
+    values: { site },
+    parts: [{ small: forVisitors.in(reader)("mail.strangerCare") }],
+  }),
+  example: Effect.map(nameOfSite, (site) => ({ site })),
+});
+
+interface Invitation {
+  readonly site: string;
+  /** Who invites, or the name of the site. */
+  readonly from: string;
+  readonly to: string;
+  readonly link: string;
+  readonly withCode: boolean;
+  /** What the site's code says in this one. */
+  readonly instead?: EmailContent["instead"];
+}
+
+export const invitationEmail = defineEmail({
+  id: "accounts.invited",
+  title: forStaff.said("email.invited"),
+  says: forVisitors,
+  texts: {
+    subject: "mail.invited",
+    heading: "mail.invitedHeading",
+    opening: "mail.invitedText",
+    button: "mail.signIn",
+  },
+  labels: { site: siteLabel, from: forStaff.said("value.from") },
+  write: ({ site, from, to: email, link, withCode, instead = {} }: Invitation, reader) => {
+    const say = forVisitors.in(reader);
+    const how = say(withCode ? "mail.byCode" : "mail.byGoogle", { email });
+    return {
+      values: { site, from },
+      instead,
+      url: link,
+      parts: [{ text: how }, { small: say("mail.invitedCare") }],
+    };
+  },
+  example: Effect.gen(function* () {
+    return {
+      site: yield* nameOfSite,
+      from: "Mira Lal",
+      to: "asha@home.example",
+      link: (yield* Site).address,
+      withCode: true,
+    };
+  }),
+});

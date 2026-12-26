@@ -34,7 +34,7 @@ const showCodeForm = (visit: Visit, { email, return_to }: Attempt, isWrong: bool
   const say = forVisitors.in(visit.language);
   const parts = formParts(visit.language);
   const body = html`<p class="lead">
-      ${inBold(say("codeLead", { email: email ?? "", minutes: codeMinutes }), email ?? "")}
+      ${inBold(say("codeLead", { email: email ?? "", count: codeMinutes }), email ?? "")}
     </p>
     ${formTo(
       { to: codePath },

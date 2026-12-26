@@ -52,6 +52,9 @@ export const en = {
   "mail.sentText": "Hello {name}, we have sent your order {number}.",
   "mail.ready": "Your order {number} is ready",
   "mail.readyText": "Hello {name}, your order {number} is ready. You can come for it.",
-  "mail.to": "It goes to:",
-  "mail.track": "See where it is:\n{link}",
+  "mail.sentHeading": "Your parcel is on its way",
+  "mail.readyHeading": "Your order is ready",
+  "mail.to": "It goes to",
+  "mail.at": "You can collect it here",
+  "mail.track": "See where it is",
 } as const;

@@ -1,3 +1,5 @@
+import type { Reader } from "@repo/definition/texts";
+import type { EmailPart } from "@repo/definition/wire";
 import type { Call } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -32,6 +34,11 @@ export interface GoodsKeeper {
   readonly release: (sold: Sold) => Statements;
   /** The whole sale is cancelled after it was paid. The engine gives the money back. */
   readonly cancel: (sold: Sold) => Statements;
+  /** What the receipt says of them below the amounts, such as where they go. */
+  readonly receipt: (
+    sold: Sold,
+    reader: Reader,
+  ) => Effect.Effect<readonly EmailPart[], SqlError, Call>;
 }
 
 const nothing = () => Effect.succeed([]);
@@ -43,6 +50,7 @@ export const Goods = Context.Reference<GoodsKeeper>("@repo/payments/Goods", {
     deliver: nothing,
     release: nothing,
     cancel: nothing,
+    receipt: nothing,
   }),
 });
 

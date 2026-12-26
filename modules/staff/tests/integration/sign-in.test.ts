@@ -75,7 +75,7 @@ it("writes to a colleague in the language that they use Studio in", async () => 
     to: email,
     subject: "Choisissez un nouveau mot de passe pour Rare birds",
     text: expect.stringMatching(
-      /dans l'heure :\n\nhttps:\/\/studio\.example\/studio\/new-password#/u,
+      /Choisir un mot de passe\nhttps:\/\/studio\.example\/studio\/new-password#/u,
     ),
   });
 });

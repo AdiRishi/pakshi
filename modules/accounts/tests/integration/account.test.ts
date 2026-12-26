@@ -64,12 +64,12 @@ it("asks for the required fields before there is an account, and never for one t
 
 it("counts every change that comes at the same moment, and refuses what breaks a rule", async () => {
   const site = await openSite({ accounts: { join: "invited", fields } });
-  expect(await site.ask("accounts.add", { person: { email: asha }, invite: false })).toMatchObject({
+  expect(await site.ask("accounts.add", { person: { email: asha }, invite: null })).toMatchObject({
     refused: { code: "invalid", fields: ["school"] },
   });
   const person = { email: asha, school: "Hill Road" };
   const added = await Promise.all(
-    Array.from({ length: 5 }, () => site.ask("accounts.add", { person, invite: false })),
+    Array.from({ length: 5 }, () => site.ask("accounts.add", { person, invite: null })),
   );
   const ids = new Set(added.map((answer) => accountIn(answer).id));
   expect(ids.size).toBe(1);
@@ -101,15 +101,23 @@ it("counts every change that comes at the same moment, and refuses what breaks a
 
 it("invites whom the site's code adds, once, and nobody who had an account", async () => {
   const site = await openSite({ accounts: { join: "invited" }, pages: { signIn: "/welcome" } });
-  const add = (email: string, invite: boolean) =>
+  const add = (email: string, invite: { from?: string; text?: string } | null) =>
     site.ask("accounts.add", { person: { email }, invite });
-  await add(asha, true);
-  await add(asha, true);
-  await add("ravi@home.example", false);
-  await add("ravi@home.example", true);
-  expect(await site.emails()).toMatchObject([
-    { to: asha, text: expect.stringContaining("https://school.example/welcome") },
-  ]);
+  await add(asha, { from: "Mira Lal" });
+  await add(asha, {});
+  await add("ravi@home.example", null);
+  await add("ravi@home.example", {});
+  await add("jon@home.example", { text: "Your locker is number {4}." });
+  const [first, second, ...others] = await site.emails();
+  expect(first).toMatchObject({
+    to: asha,
+    text: expect.stringContaining("Mira Lal has made you an account."),
+  });
+  // Words of the site's code stay as they are, and the way in stands below them.
+  expect(second?.text).toMatch(
+    /is number \{4\}\.\n\nSign in\nhttps:\/\/school.example\/welcome\n/u,
+  );
+  expect(others).toEqual([]);
 });
 
 it("lets staff add and invite somebody, and change what the person can't", async () => {
@@ -230,7 +238,7 @@ it("never reads a value as another kind, and finds it again when its field comes
   };
   const file = new File(["me"], "me.txt", { type: "text/plain" });
   const { id } = accountIn(
-    await site.ask("accounts.add", { person, invite: false }, { files: [file] }),
+    await site.ask("accounts.add", { person, invite: null }, { files: [file] }),
   );
   const read = () => site.ask("accounts.get", { by: { id } });
 
@@ -253,7 +261,7 @@ it("never reads a value as another kind, and finds it again when its field comes
 it("refuses a release that needs something that accounts don't have", async () => {
   const site = await openSite();
   const { id } = accountIn(
-    await site.ask("accounts.add", { person: { email: asha }, invite: false }),
+    await site.ask("accounts.add", { person: { email: asha }, invite: null }),
   );
   const school = { kind: "text" } as const;
   expect(await site.deploy({ fields: { school } })).toBe(
@@ -272,7 +280,7 @@ it("checks a release again that visitors never got", async () => {
   const site = await openSite();
   const next = { fields: { school: { kind: "text" } } } as const;
   await site.prepare(next);
-  await site.ask("accounts.add", { person: { email: asha }, invite: false });
+  await site.ask("accounts.add", { person: { email: asha }, invite: null });
   expect(await site.deploy(next)).toContain("1 account has no value for it");
 });
 
@@ -283,7 +291,7 @@ it("lists all accounts in pages, narrowed by the site's own fields", async () =>
   const add = (name: string, more: { [field: string]: string | number | boolean }) =>
     site.ask("accounts.add", {
       person: { email: `${name}@home.example`, name, school: "Hill Road", ...more },
-      invite: false,
+      invite: null,
     });
   await add("asha", { letters: true, lessons: 8, partner: "p1" });
   await add("ravi", { letters: true, role: "teacher" });
