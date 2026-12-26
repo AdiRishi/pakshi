@@ -1,11 +1,26 @@
 import { type Fields, labelOf, permissionOn } from "@repo/definition";
 import type { Reader } from "@repo/definition/texts";
 import type { EmailRow } from "@repo/definition/wire";
-import { cut, Email, isAddress } from "@repo/email";
-import { filesIn, keyOf, type Stored, textIn, textOf } from "@repo/fields";
+import { cut, Email, isAddress, type StaffReader } from "@repo/email";
+import {
+  filesIn,
+  holdsMoney,
+  keyOf,
+  type Stored,
+  textIn,
+  textOf,
+  withoutMoney,
+} from "@repo/fields";
 import { Files } from "@repo/files";
 import { call } from "@repo/module/contract";
-import { Call, Database, forEachStudioLanguage, Jobs, Studio } from "@repo/module/runtime";
+import {
+  Call,
+  Database,
+  forEachStudioLanguage,
+  Jobs,
+  seesAmounts,
+  Studio,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Schema from "effect/Schema";
@@ -64,14 +79,19 @@ function withoutPrivate({ fields, definition, ...collection }: ShownCollection):
   };
 }
 
+interface Told {
+  readonly collection: ShownCollection;
+  readonly row: SavedRow;
+  readonly hasMore: boolean;
+  readonly withAmounts: boolean;
+}
+
 /**
  * The email holds everything that isn't private, because whoever reads it on a phone wants to answer
- * at once.
+ * at once. An amount is named and not told to somebody who sees none in Studio either.
  */
 const describe = Effect.fnUntraced(function* (
-  collection: ShownCollection,
-  hasMore: boolean,
-  row: SavedRow,
+  { collection, row, hasMore, withAmounts }: Told,
   reader: Reader,
 ) {
   const { name, definition } = collection;
@@ -93,10 +113,15 @@ const describe = Effect.fnUntraced(function* (
     ...[...files].map(([id, file]) => [id, `${file.name} (${say("notify.inStudio")})`] as const),
   ]);
   const reading = { ...clock, nameOf: (id: string) => names.get(id) };
+  const open = withAmounts ? definition.fields : withoutMoney(definition.fields);
+  const answerIn = (fields: Fields, name: string) => {
+    const field = fields[name];
+    return field ? textIn(name, field, stored, reading) : "";
+  };
   const lines = [
-    ...Object.entries(definition.fields).map(([field, options]) => ({
-      question: labelOf(field, options),
-      answer: textIn(field, options, stored, reading),
+    ...Object.entries(definition.fields).map(([name, field]) => ({
+      question: labelOf(name, field),
+      answer: answerIn(open, name) || (answerIn(definition.fields, name) && say("notify.amount")),
     })),
     ...answersIn(stored),
   ].filter(({ answer }) => answer);
@@ -161,15 +186,22 @@ export const notify = Effect.fn("data.notify")(function* ({
     [id],
   );
   if (!row) return;
-  const notices = yield* Effect.all(
-    yield* forEachStudioLanguage((reader) => describe(collection, hasMore, row, reader)),
-  );
+  const { release } = yield* Call;
+  const noticesWith = Effect.fnUntraced(function* (withAmounts: boolean) {
+    const told = { collection, row, hasMore, withAmounts };
+    return yield* Effect.all(yield* forEachStudioLanguage((reader) => describe(told, reader)));
+  });
+  const notices = yield* noticesWith(true);
+  const hasAmounts = Object.values(collection.definition.fields).some(holdsMoney);
+  const without = hasAmounts ? yield* noticesWith(false) : notices;
+  const noticesFor = ({ permissions }: StaffReader) =>
+    seesAmounts({ release, staff: permissions && { permissions } }) ? notices : without;
   const replyTo = replyAddress(collection, storedIn(collection, row));
   const { tellStaff } = yield* Email;
   // One wrong address must not keep the others from hearing about it.
   const results = yield* Effect.forEach(to === "staff" ? ["staff"] : to, (address) =>
     Effect.exit(
-      tellStaff(formEmail, notices, {
+      tellStaff(formEmail, noticesFor, {
         to: address,
         needs: permissionOn(name, "read"),
         replyTo,

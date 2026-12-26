@@ -1,5 +1,6 @@
 import { isGallery, type FieldDefinition } from "@repo/definition";
 import { type Json } from "@repo/definition/wire";
+import { isMoney } from "@repo/fields";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -17,6 +18,7 @@ export const fitsInList = (field: FieldDefinition) =>
   field.kind === "image" ||
   isGallery(field) ||
   isForRecordings(field) ||
+  isMoney(field) ||
   (columnTypeOf(field) !== null &&
     field.kind !== "privateLink" &&
     !(field.kind === "text" && field.multiline));

@@ -11,7 +11,11 @@ import { isName } from "./names.ts";
 export function checkFields(
   name: string,
   all: Fields,
-  { collections, languages }: Pick<SiteDefinition, "collections" | "languages">,
+  {
+    collections,
+    languages,
+    accounts,
+  }: Pick<SiteDefinition, "collections" | "languages" | "accounts">,
   made: CollectionDefinition["made"] | null,
 ) {
   /** `where` is set for a field that isn't one of the collection's own. */
@@ -31,6 +35,11 @@ export function checkFields(
           ? [`${place} has changeNeeds, and only a field of accounts can. Remove it.`]
           : []),
         ...checkWhoMay(place, field, ownerOf(name, made), where),
+        ...(field.kind === "account" && !accounts
+          ? [
+              `${place} names a person with an account, and the site has no accounts. Add accounts: { join: "anyone" } or "invited".`,
+            ]
+          : []),
         ...(field.kind === "list" ? visit(field.fields, place, "inside a list") : []),
         ...(field.kind === "blocks" ? visitEach(field.types, "inside a list") : []),
         ...(field.kind === "richText" ? visitEach(field.blocks ?? {}, "inside a text") : []),
@@ -68,6 +77,16 @@ function checkField(
           `${place} points at "${field.to}", but there is no collection "${field.to}". The site has ${names.join(", ") || "none"}.`,
         );
       break;
+    case "account":
+      if (!place.endsWith("Id"))
+        problems.push(
+          `${place} holds the ID of an account. Call it like cookId, and include adds cook.`,
+        );
+      if (made === "form")
+        problems.push(
+          `${place} names an account, and nobody types its ID into a form. Remove it, or make the collection with records().`,
+        );
+      break;
     case "slug":
       if (siblings[field.from]?.kind !== "text")
         problems.push(
@@ -99,6 +118,28 @@ function checkField(
         problems.push(`${place} has no options, so nobody could choose one. Add them.`);
       if (twice !== undefined)
         problems.push(`${place} has the option "${twice}" twice. Remove one of them.`);
+      break;
+    }
+    case "amount":
+    case "price": {
+      const twice = field.currencies.find(
+        (currency, index) => field.currencies.indexOf(currency) !== index,
+      );
+      if (!field.currencies.length)
+        problems.push(`${place} has no currencies, so it could hold no amount. Add them.`);
+      if (twice !== undefined)
+        problems.push(`${place} has the currency "${twice}" twice. Remove one of them.`);
+      if (made === "form")
+        problems.push(
+          `${place} has several currencies, and a form has one input for each field. Use field.money with one currency.`,
+        );
+      if (field.kind === "amount" && field.default) {
+        const [, currency] = field.default.$money;
+        if (!field.currencies.includes(currency))
+          problems.push(
+            `The default of ${place} is in ${currency}, which isn't one of its currencies. The field has ${field.currencies.join(", ")}.`,
+          );
+      }
       break;
     }
     case "privateLink":

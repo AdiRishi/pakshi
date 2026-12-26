@@ -11,6 +11,7 @@ import {
   type Reason,
   type Stored,
   type Values,
+  withHiddenAmounts,
 } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, Events } from "@repo/module/runtime";
@@ -76,9 +77,10 @@ const problemWith = (email: string): Reason | undefined =>
 
 const readPerson = Effect.fnUntraced(function* (person: Values, email: string) {
   const { email: _, ...values } = person;
+  const own = accountFields((yield* Call).release.definition);
   const { stored, problems } = yield* readAll(
-    { name: nameField, ...accountFields((yield* Call).release.definition) },
-    values,
+    { name: nameField, ...own },
+    yield* withHiddenAmounts(own, values, {}),
   );
   const wrong = problemWith(email);
   yield* refuseProblems("accounts", [
@@ -86,7 +88,7 @@ const readPerson = Effect.fnUntraced(function* (person: Values, email: string) {
     ...problems,
   ]);
   const { name, fields } = splitName(stored);
-  yield* checkLocked(accountFields((yield* Call).release.definition), {}, fields);
+  yield* checkLocked(own, {}, fields, { mayBring: true });
   return { email, name, fields };
 });
 

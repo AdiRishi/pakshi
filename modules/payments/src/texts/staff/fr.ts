@@ -101,6 +101,8 @@ export const fr = translation<typeof en>()({
   "alert.triesAgain": "Pakshi réessaie.",
   "alert.anotherWay":
     "Remboursez autrement, par exemple par virement, puis indiquez-le sur la page du paiement.",
+  "alert.refund_unseen":
+    "De l'argent doit revenir à l'acheteur, et quelqu'un doit s'en occuper. Ceux qui voient l'argent le trouvent sous Paiements.",
   "alert.refund_unclear":
     "{amount} doivent être remboursés, et Pakshi ne sait pas si c'est fait. Il continue de vérifier.",
   "alert.refund_short":
@@ -171,15 +173,27 @@ export const fr = translation<typeof en>()({
     "Lequel des deux a été fait chez {provider} ? Si c'est celui qui était marqué, l'acheteur doit encore recevoir l'autre.",
   "refund.answered": "Quelqu'un a déjà répondu.",
   "email.paid": "Reçu",
+  "email.paidWhen": "Quand un paiement arrive, aussi à chaque renouvellement d'un abonnement.",
   "email.free": "Reçu pour quelque chose de gratuit",
+  "email.freeWhen": "Quand un abonnement commence sans rien coûter au début.",
   "email.starts_later": "Un abonnement commence plus tard",
+  "email.starts_laterWhen":
+    "Quand quelqu'un achète un abonnement qui commence après celui qu'il a déjà.",
   "email.back": "Remboursement",
+  "email.backWhen": "Quand vous rendez de l'argent.",
   "email.disputed": "La banque a repris l'argent",
+  "email.disputedWhen": "Quand la banque d'un acheteur reprend un paiement.",
   "email.late": "Payé trop tard, tout est rendu",
+  "email.lateWhen":
+    "Quand l'argent arrive pour quelque chose qui n'est plus disponible. Tout est rendu.",
   "email.failed": "Un paiement n'a pas fonctionné",
+  "email.failedWhen": "Quand la banque refuse un paiement, par exemple pour un renouvellement.",
   "email.to_pay": "C'est le moment de payer",
+  "email.to_payWhen": "Quand un renouvellement est dû et que l'acheteur doit l'approuver.",
   "email.stopped": "Un abonnement a été arrêté",
+  "email.stoppedWhen": "Quand quelqu'un arrête son abonnement.",
   "email.over": "Un abonnement est terminé",
+  "email.overWhen": "Quand un abonnement se termine faute de paiement.",
   "value.title": "Ce qui a été acheté",
   "value.amount": "Montant",
   "value.paidOn": "Jour du paiement",

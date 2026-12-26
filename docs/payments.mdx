@@ -260,7 +260,7 @@ import { field, money, type Money } from "pakshi";
 import { site } from "../site";
 
 const month = new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "Europe/London" });
-const nothing = money(0, "GBP");
+const nothing = money.zero("GBP");
 
 site.report("months", {
   label: "Money by month",
@@ -298,7 +298,60 @@ site.report("months", {
 
 ## Two currencies
 
-Name both in the definition, as in `payments: { currencies: { GBP: "stripe", INR: "razorpay" } }`, and keep a price in each. Cloudflare tells the site from which country a visitor comes:
+Name both in the definition, as in `payments: { currencies: { GBP: "stripe", INR: "razorpay" } }`. The first one is what a page gets if it doesn't ask.
+
+A price that staff set has an amount for each currency:
+
+```ts
+const school = defineSite({
+  name: "Raga School",
+  timeZone: "Asia/Kolkata",
+  languages: ["en"],
+  email: { from: "hello@raga.example" },
+  payments: { currencies: { GBP: "stripe", INR: "razorpay" } },
+  data: {
+    courses: records({
+      fields: {
+        name: field.text(),
+        price: field.price({ currencies: ["GBP", "INR"] }),
+        // What one buyer paid, in whichever of the two.
+        paid: field.money({ currency: ["GBP", "INR"], optional: true }),
+      },
+    }),
+  },
+});
+
+await school.data.courses.create({
+  name: "Raga",
+  price: { GBP: money(49, "GBP"), INR: money(4999, "INR") },
+});
+const { items } = await school.data.courses.list({
+  currency: "INR",
+  orderBy: { price: "asc" },
+});
+items[0]?.price; // money(4999, "INR")
+```
+
+- **A read gives one amount,** in the `currency` that it asks for. Staff fill in every currency in Studio, and a write without one of them is refused.
+- **Sort by a price with `orderBy`.** It can't be filtered. An amount in several currencies can be neither filtered nor sorted, because rupees are neither more nor less than pounds.
+- **A form takes amounts in one currency,** as in `field.money({ currency: "GBP" })`, because it has one input for each field.
+- **A currency that you add later is empty in the old records.** Such a price comes in the first currency of the field that it has an amount in, so check `price.currency` before you charge it. In a sorted list it comes last.
+- **A currency that you take out of the field is gone for every read of a price.** Studio still shows its amounts until somebody saves the entry again, and then they are gone. A release is refused while an entry would have no amount left in any currency of the field. An amount that can be in one of several currencies, such as `paid`, still reads in the one that it was paid in.
+- **`money.add` and `money.subtract` take amounts that are known to be in one currency.** A price can be in either, so look first: `if (price.currency === "GBP")`. Two prices of the same field compile, and throw if one of them came in another currency.
+- **In a search, name the currency too,** as in `site.search.find(words, { currency: "INR" })`.
+- **A button or a workflow with a price in its `input` gets every amount,** as in `input.price.GBP`, because a person has just filled in all of them.
+
+### From one currency to two
+
+`field.price` is another field than `field.money`, so it doesn't take over the amounts. Move them in two releases:
+
+1. Add the new field beside the old one, as in `prices: field.price({ currencies: ["GBP", "INR"], optional: true })`, and deploy it.
+2. Fill it in. For records, a [job](./events-and-jobs.mdx#do-something-at-a-set-time) reads `price` and writes `prices` with both amounts. For content, staff fill in the new field and publish, or you [import](./import.mdx) the entries again.
+3. When everything has its `prices`, show those, take `optional: true` away and remove the old field.
+
+### Which one a visitor sees
+
+Cloudflare tells the site from which country a visitor comes:
 
 ```ts
 import { getRequestHeader } from "@tanstack/react-start/server";
@@ -317,7 +370,7 @@ const currencyOfVisitor = () => (getRequestHeader("cf-ipcountry") === "IN" ? "IN
 
 - **The page in `returnTo` isn't proof.** Somebody can open it by hand, and a bank transfer can be on its way for days. Do what follows from a payment in `payment.paid`, and ask `site.access`.
 - **Read the price on the server.** Take it from the entry or work it out there, never from what the browser sends.
-- **Show `price.text`.** `price.minor` is in pence or paise. Calculate with `money.add`, `money.subtract` and `money.times(price, 0.25)`.
+- **Show `price.text`.** `price.minorUnits` is in pence or paise. Calculate with `money.add`, `money.subtract` and `money.times(price, 0.25)`.
 - **`payment.paid` also comes for renewals,** with `payment.renewal: true` and nothing in `created`. Shop orders send `order.paid` instead.
 - **Somebody who is signed in finds only what their account paid.** `get` finds what a guest paid in the same browser, until somebody signs in there. What a guest paid moves to their account when they sign in with the same email address.
 - **Refund and list don't check who asks.** Look first whether this visitor may do it, as with a [private link](./records.mdx#give-somebody-without-an-account-a-link) or `mine`.

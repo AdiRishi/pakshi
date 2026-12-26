@@ -2,7 +2,7 @@ import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-import { currencyOfVisitor, inCurrency, priceOf, readPrices, readWaitingPayment } from "./buyers";
+import { currencyOfVisitor, readPrices, readWaitingPayment } from "./buyers";
 import { nextConcert, readConcert, readTicket } from "./concerts";
 import {
   goOnWith,
@@ -35,7 +35,7 @@ export const openDoor = createServerFn().handler(async () => {
 });
 
 const showCourses = async () => {
-  const [courses, currency] = await Promise.all([listCourses(), currencyOfVisitor()]);
+  const courses = await listCourses(await currencyOfVisitor());
   return courses.map((course) => {
     const lessons = lessonsOf(course);
     return {
@@ -44,7 +44,7 @@ const showCourses = async () => {
       title: course.title,
       tamil: course.tamil,
       summary: course.summary,
-      price: priceOf(currency, course).text,
+      price: course.price.text,
       lessons: lessons.length,
       free: lessons.filter(({ free }) => free).length,
     };
@@ -52,9 +52,8 @@ const showCourses = async () => {
 };
 
 const listClasses = async () => {
-  const [meetings, currency, account, membership] = await Promise.all([
-    listOpenMeetings(),
-    currencyOfVisitor(),
+  const [meetings, account, membership] = await Promise.all([
+    currencyOfVisitor().then(listOpenMeetings),
     site.accounts.current(),
     readMembership(),
   ]);
@@ -67,7 +66,7 @@ const listClasses = async () => {
       places: weekly.places,
       starts,
       left: await site.data.bookings.left({ classId: weekly.id, starts }),
-      price: priceOf(currency, weekly).text,
+      price: weekly.price.text,
       freePlaces: account ? await countFreePlaces(account.id, membership, starts) : 0,
     })),
   );
@@ -115,15 +114,14 @@ export const openClasses = createServerFn().handler(async () => ({
 }));
 
 export const openLessons = createServerFn().handler(async () => {
-  const [times, prices, currency, names] = await Promise.all([
+  const [times, prices, names] = await Promise.all([
     listFreeTimes(),
-    readPrices(),
-    currencyOfVisitor(),
+    currencyOfVisitor().then(readPrices),
     listNames(),
   ]);
   return {
     times: times.map(({ starts }) => starts),
-    price: inCurrency(currency, { inr: prices.lessonInr, gbp: prices.lessonGbp }).text,
+    price: prices.lesson.text,
     names,
   };
 });
@@ -151,7 +149,7 @@ export const openMembership = createServerFn().handler(async () => {
   ]);
   const show = ({ price, first }: typeof month) => ({
     price: price.text,
-    first: first.minor < price.minor ? (first.minor ? first.text : "nothing") : null,
+    first: first.minorUnits < price.minorUnits ? (first.minorUnits ? first.text : "nothing") : null,
   });
   return {
     month: show(month),

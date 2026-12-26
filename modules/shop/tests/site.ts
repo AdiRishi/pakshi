@@ -12,7 +12,7 @@ import {
 import { type Json, type WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
-import { Call, Database, type SiteStorage } from "@repo/module/runtime";
+import { Call, Database, type SiteStorage, type Staff } from "@repo/module/runtime";
 import { Books, Providers } from "@repo/payments";
 import type { PaymentsCalls } from "@repo/payments/contract";
 import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
@@ -90,6 +90,17 @@ const definition: SiteDefinition = {
   },
 };
 
+/** Looks after the whole shop. */
+export const mira: Staff = {
+  id: "mira",
+  name: "Mira",
+  email: "mira@loom.example",
+  permissions: [...permissionsIn(definition).keys()],
+  hasAuthenticator: false,
+  passedSecondStep: false,
+  language: "en",
+};
+
 export const pounds = (minor: number): WireMoney => ({ $money: [minor, "GBP"] });
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
 export async function openShop({ missingKeys = [] }: { missingKeys?: readonly string[] } = {}) {
@@ -119,6 +130,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       }).pipe(
         Context.add(Accounts, {
           describe,
+          titles: () => Effect.succeed(new Map()),
           findByEmail: () => Effect.succeed(null),
           exists: () => sql<object>`SELECT 1`,
         }),
@@ -159,15 +171,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       Layer.provideMerge(Layer.mergeAll(outside, people)),
     ),
     caller: {
-      staff: {
-        id: "mira",
-        name: "Mira",
-        email: "mira@loom.example",
-        permissions: [...permissionsIn(definition).keys()],
-        hasAuthenticator: false,
-        passedSecondStep: false,
-        language: "en",
-      },
+      staff: mira,
     },
   });
   const { run, during, settle, rows } = site;

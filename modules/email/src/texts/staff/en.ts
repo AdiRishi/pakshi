@@ -27,6 +27,7 @@ export const en = {
   "change.none": "Pakshi has no such email, or the site isn't in this language.",
   "change.nobody": "Only somebody who works in Studio can get this.",
   "change.tooMany": "You sent yourself many emails in the last hour. Try again later.",
+  "change.taken": "Somebody else has changed this in the meantime. Look at both, and save again.",
   "change.fixed": "This can't be changed in this email.",
   "change.unknown": "This email has no {name}. Choose one of its values.",
   "change.tooLong": "This is too long. It can have {most} characters.",

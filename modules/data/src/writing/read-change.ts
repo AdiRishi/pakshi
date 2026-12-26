@@ -79,9 +79,9 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
   switch (asked.change) {
     case "create": {
       const { accountId, rest } = yield* ownerIn(collection, asked.values, account);
-      const values = withHiddenAmounts(fields, rest, {});
+      const values = yield* withHiddenAmounts(fields, rest, {});
       const record = yield* readNew(collection, { id: asked.id, values, accountId }, account);
-      yield* checkLocked(fields, {}, record.values);
+      yield* checkLocked(fields, {}, record.values, { mayBring: true });
       return {
         change: { change: "create", collection, record, mine: account } satisfies Change,
         saved: target,
@@ -90,9 +90,10 @@ export const readChange = Effect.fnUntraced(function* (collection: Collection, a
     }
     case "update": {
       const before = (yield* Call).staff ? yield* readStored(collection, asked.id) : {};
-      const values = withHiddenAmounts(fields, asked.values, before);
+      const values = yield* withHiddenAmounts(fields, asked.values, before);
       const edit = yield* readEdit(collection, values, account);
-      if ((yield* Call).staff) yield* checkLocked(fields, before, { ...before, ...edit.values });
+      if ((yield* Call).staff)
+        yield* checkLocked(fields, before, { ...before, ...edit.values }, { mayBring: true });
       const condition = yield* readCondition(collection, asked.if);
       return {
         change: { change: "update", collection, target, condition, edit } satisfies Change,

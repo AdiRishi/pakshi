@@ -107,6 +107,16 @@ it.each<[string, SiteDefinition, string]>([
     'shirts.size has the option "S" twice. Remove one of them.',
   ],
   [
+    "a price that has one currency twice",
+    siteOf({ shirts: records({ cost: { kind: "price", currencies: ["GBP", "INR", "GBP"] } }) }),
+    'shirts.cost has the currency "GBP" twice. Remove one of them.',
+  ],
+  [
+    "a field that names a person, in a site where nobody has an account",
+    siteOf({ meals: records({ cookId: { kind: "account" } }) }),
+    'meals.cookId names a person with an account, and the site has no accounts. Add accounts: { join: "anyone" } or "invited".',
+  ],
+  [
     "a secret that nobody could set",
     siteOf({}, { secrets: ["smsKey"] }),
     `"smsKey" can't be a secret. Use capital letters, numbers and underscores, such as SMS_KEY.`,

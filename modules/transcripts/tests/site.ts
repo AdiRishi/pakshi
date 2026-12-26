@@ -68,6 +68,7 @@ const nobody = Layer.mergeAll(
     Accounts,
     Effect.map(Database, ({ sql }) => ({
       describe: () => Effect.succeed(new Map()),
+      titles: () => Effect.succeed(new Map()),
       findByEmail: () => Effect.succeed(null),
       exists: () => sql<object>`SELECT 1`,
     })),

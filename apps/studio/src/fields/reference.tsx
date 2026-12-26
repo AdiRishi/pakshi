@@ -11,7 +11,7 @@ import { useState } from "react";
 
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
-import { useChoices } from "../lists/filters.ts";
+import { searchPeople, useChoices } from "../lists/filters.ts";
 import { titleIn } from "./describe.ts";
 import { useOwn, type EditProps } from "./edit.tsx";
 import { useEditing } from "./editing.ts";
@@ -97,6 +97,8 @@ export function ReferenceField({ value, onChange, ...props }: EditProps<"referen
 function useSearch(to: string): SearchFound {
   const { collection, area } = useEditing();
   const choices = useChoices(collection, area === "content" ? "content" : "records");
+  // A field that names a person chooses among the people with an account.
+  if (to === "accounts") return searchPeople;
   if (area !== "accounts") return choices(to);
   return async (text, options) => {
     const found = await api.call(

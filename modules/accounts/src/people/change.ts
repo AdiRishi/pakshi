@@ -3,6 +3,7 @@ import {
   checkLocked,
   readGiven,
   refuseProblems,
+  refuseUnseenAmounts,
   storedOr,
   type Stored,
   type Values,
@@ -90,6 +91,7 @@ export const updateAccount = Effect.fnUntraced(function* (
 ) {
   const fields = { name: nameField, ...accountFields((yield* Call).release.definition) };
   const { added, given } = splitChanges(fields, changes);
+  yield* refuseUnseenAmounts(fields, given);
   // Once, because this saves the files.
   const { stored, problems } = yield* readGiven(fields, given);
   yield* refuseProblems("accounts", problems);

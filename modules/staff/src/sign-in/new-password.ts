@@ -56,11 +56,11 @@ const sendPasswordLink = Effect.fnUntraced(function* (email: string) {
   // out, and it keeps a stranger from filling their inbox.
   if (!(yield* mayAsk({ name: ["staff", "password link", email], most: 3, minutes: 60 }))) return;
   const { url, expiresAt } = yield* addPasswordLink(member.id, emailedPasswordLinkLasts);
-  yield* (yield* Email).tellStaff(
-    passwordEmail,
-    { site: definition.name, link: url },
-    { to: email, otherwise: language, secret: { until: expiresAt } },
-  );
+  yield* (yield* Email).tellStaff(passwordEmail, () => ({ site: definition.name, link: url }), {
+    to: email,
+    otherwise: language,
+    secret: { until: expiresAt },
+  });
 });
 
 /**

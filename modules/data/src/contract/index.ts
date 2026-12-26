@@ -24,6 +24,8 @@ const shaping = {
   /** Names of references without their `Id`, such as "course". */
   include: Schema.Array(Schema.String),
   withPrivate: Schema.Boolean,
+  /** The currency to read a price in. Without it, the first one that the site collects. */
+  currency: Schema.optionalKey(Schema.String),
 };
 const order = Schema.Array(Schema.Tuple([Schema.String, Schema.Literals(["asc", "desc"])]));
 

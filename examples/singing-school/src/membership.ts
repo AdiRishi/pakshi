@@ -1,6 +1,6 @@
 import { money, type Money } from "pakshi";
 
-import { inCurrency, readPrices, settleCurrency, type Pays } from "./buyers";
+import { readPrices, settleCurrency, type Pays } from "./buyers";
 import { site } from "./site";
 import { hoursAfter } from "./when";
 
@@ -29,12 +29,12 @@ async function listRecentCourses(paysIn: Pays) {
 }
 
 const takeOff = (price: Money<Pays>, paid: Money<Pays>) =>
-  paid.minor < price.minor ? money.subtract(price, paid) : money(0, price.currency);
+  paid.minorUnits < price.minorUnits ? money.subtract(price, paid) : money.zero(price.currency);
 
 /** What the month and the year cost this visitor, and what the first one costs. */
 export async function offerMembership(paysIn: Pays) {
-  const [{ monthInr, monthGbp, yearInr, yearGbp }, recentCourses] = await Promise.all([
-    readPrices(),
+  const [{ month, year }, recentCourses] = await Promise.all([
+    readPrices(paysIn),
     listRecentCourses(paysIn),
   ]);
   const offer = (price: Money<Pays>) => ({
@@ -43,8 +43,8 @@ export async function offerMembership(paysIn: Pays) {
   });
   return {
     recentCourses: recentCourses.map(({ title }) => title),
-    month: offer(inCurrency(paysIn, { inr: monthInr, gbp: monthGbp })),
-    year: offer(inCurrency(paysIn, { inr: yearInr, gbp: yearGbp })),
+    month: offer(month),
+    year: offer(year),
   };
 }
 

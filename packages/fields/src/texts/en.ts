@@ -1,5 +1,6 @@
 export const en = {
   amount: "Write an amount in {currency}.",
+  amountEach: "Write an amount for each currency.",
   date: "Choose a date.",
   decimals: "Use {most} decimals at most.",
   email: "Write an email address, such as asha@example.com.",

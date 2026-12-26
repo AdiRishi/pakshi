@@ -1,4 +1,4 @@
-import { AfterDeleting, deletedRecords } from "@repo/data";
+import { AfterDeleting, deletedRecords, NeededUntil, stillGoing } from "@repo/data";
 import { Call, Database, Jobs } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -11,7 +11,7 @@ import { sweepJob } from "../jobs.ts";
  * close and its subscriptions are over, so that nobody can pay for it a moment later. The job does
  * the rest: it ends access, tells the site and closes the pages that are still open.
  */
-export const afterDeletingLayer = Layer.effect(
+const afterDeleting = Layer.effect(
   AfterDeleting,
   Effect.map(Effect.all([Database, Jobs]), ([{ sql }, jobs]) => {
     const isGone = (collection: string, id: string) =>
@@ -38,3 +38,21 @@ export const afterDeletingLayer = Layer.effect(
     });
   }),
 );
+
+/** A plan that runs, or a bill that nobody has paid, needs its record until it is over. */
+const neededUntil = Layer.succeed(NeededUntil, (collection, id) => {
+  const latest = (from: string, ends: string) => `coalesce((SELECT max(${ends}) FROM ${from}), 0)`;
+  return `max(
+    ${latest(
+      `payments_subscriptions WHERE record_collection = ${collection} AND record_id = ${id}`,
+      `CASE WHEN state IN ('active', 'waiting') THEN ${stillGoing} ELSE coalesce(ended_at, paid_until) END`,
+    )},
+    ${latest(
+      `payments WHERE for_collection = ${collection} AND for_id = ${id}`,
+      `CASE WHEN state IN ('open', 'waiting', 'processing') THEN ${stillGoing}
+        ELSE coalesce(paid_at, cancelled_at, created_at) END`,
+    )})`;
+});
+
+/** What records mean for money, for the data module, which knows nothing of payments. */
+export const afterDeletingLayer = Layer.merge(afterDeleting, neededUntil);

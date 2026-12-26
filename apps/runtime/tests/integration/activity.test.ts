@@ -202,9 +202,14 @@ it("forgets who somebody was together with their account", async () => {
 it("writes down who put an email into other words, in which language", async () => {
   await openSite(site);
   const olga = await openAsOwner();
-  const email = { id: "payments.paid", language: "fr" };
-  await olga.call("email.change", { ...email, texts: { subject: "Merci" } });
-  await olga.call("email.change", { ...email, texts: { subject: "Merci : {title}" } });
+  for (const [from, to] of [
+    [null, "Merci"],
+    ["Merci", "Merci : {title}"],
+  ] as const)
+    await olga.call("email.change", {
+      id: "payments.paid",
+      texts: { fr: { subject: { from, to } } },
+    });
   const [line] = await linesFor(olga);
   expect(line).toMatchObject({
     says: 'Changed the words of the email "Receipt"',

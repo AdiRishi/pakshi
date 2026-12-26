@@ -5,6 +5,6 @@ import { configDefaults, defineConfig } from "vitest/config";
 
 export default defineConfig({
   plugins: [pakshi(), tanstackStart(), react()],
-  // A test that is stopped leaves its copy of a site behind.
+  // `.site-` begins the folder of a site that one of the tests in Node makes, with tests of its own.
   test: { exclude: [...configDefaults.exclude, "tests/node/**", ".site-*/**"] },
 });

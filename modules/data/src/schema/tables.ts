@@ -105,4 +105,9 @@ export const dataMigrations: Migrations = [
     /* Finds who has an address in any language. */
     `CREATE INDEX pakshi_addresses_slug ON pakshi_addresses (collection, key, slug)`,
   ],
+  [
+    /* How many records a collection still has beyond its `retain`, and why the first one stayed. */
+    `CREATE TABLE pakshi_kept_longer (
+      collection TEXT PRIMARY KEY, count INTEGER NOT NULL, why TEXT NOT NULL) STRICT`,
+  ],
 ];

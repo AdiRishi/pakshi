@@ -87,6 +87,8 @@ const Person = Schema.Struct({
   id: Schema.String,
   email: Schema.String,
   name: Schema.NullOr(Schema.String),
+  /** From the first of the site's own fields with `format: "phone"` that they filled in. */
+  phone: Schema.NullOr(Schema.String),
   /** Milliseconds since 1970. */
   createdAt: Schema.Int,
 });

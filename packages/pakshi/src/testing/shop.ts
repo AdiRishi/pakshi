@@ -64,7 +64,7 @@ export interface TestShop<S extends SiteDefinition> {
   cancel(orderId: string): Promise<void>;
 }
 
-const wire = ({ minor, currency }: Money) => wireMoney(minor, currency);
+const wire = ({ minorUnits, currency }: Money) => wireMoney(minorUnits, currency);
 
 interface Studio {
   readonly definition: Definition;

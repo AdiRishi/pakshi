@@ -13,6 +13,15 @@ interface Values {
   readonly [name: string]: Json;
 }
 const readObject = Schema.decodeUnknownOption(Schema.JsonObject);
+
+/** A number of a file as an amount, or `undefined` if the currency has no such amount. */
+function readAmount(currency: string, value: Json) {
+  const unit = 10 ** decimalsOf(currency);
+  const minor = Predicate.isNumber(value) ? Math.round(value * unit) : -1;
+  return minor >= 0 && Number.isSafeInteger(minor) && minor / unit === value
+    ? { $money: [minor, currency] }
+    : undefined;
+}
 const readFileName = Schema.decodeUnknownOption(
   Schema.Struct({ file: Schema.String, alt: Schema.optionalKey(Schema.String) }),
   { onExcessProperty: "error" },
@@ -124,12 +133,40 @@ function convertValue(
         ? needs('a time, such as "2019-05-04T09:30"')
         : { $date: new Date(time).toISOString() };
     }
-    case "money": {
-      const unit = 10 ** decimalsOf(field.currency);
-      const minor = Predicate.isNumber(value) ? Math.round(value * unit) : -1;
-      return minor >= 0 && minor / unit === value
-        ? { $money: [minor, field.currency] }
-        : needs(`an amount in ${field.currency} as a number, such as 25`);
+    case "money":
+      return (
+        readAmount(field.currency, value) ??
+        needs(`an amount in ${field.currency} as a number, such as 25`)
+      );
+    case "amount": {
+      const written = Object.entries(Option.getOrUndefined(readObject(value)) ?? {});
+      const [one] = written;
+      const isKnown = one && written.length === 1 && field.currencies.includes(one[0]);
+      return (
+        (isKnown ? readAmount(...one) : undefined) ??
+        needs(
+          `an amount under one of ${field.currencies.join(" and ")}, such as { "${field.currencies[0] ?? ""}": 25 }, or 25 ${field.currencies[0] ?? ""} in a spreadsheet`,
+        )
+      );
+    }
+    case "price": {
+      const written = Option.getOrUndefined(readObject(value)) ?? {};
+      const amounts = field.currencies.flatMap((currency) => {
+        const amount = readAmount(currency, written[currency] ?? null);
+        return amount ? [[currency, amount] as const] : [];
+      });
+      const isWhole =
+        amounts.length === field.currencies.length &&
+        Object.keys(written).length === amounts.length;
+      return isWhole
+        ? Object.fromEntries(amounts)
+        : needs(
+            `an amount for each of ${field.currencies.join(" and ")}, such as { ${field.currencies
+              .map((currency) => `"${currency}": 25`)
+              .join(", ")} }, or ${field.currencies
+              .map((currency) => `25 ${currency}`)
+              .join(", ")} in a spreadsheet`,
+          );
     }
     case "select": {
       const chosen = Option.getOrUndefined(readNames(field.many ? value : [value]));

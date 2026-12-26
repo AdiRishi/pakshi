@@ -56,6 +56,7 @@ export class Published extends Context.Service<
       collection: string,
       ids: readonly string[],
       language: string | null,
+      currency?: string,
     ) => Effect.Effect<ReadonlyMap<string, Row>, SqlError, Call>;
     /** What the entries say in these fields. There is one for each language that they are published in. */
     readonly texts: (
@@ -90,7 +91,7 @@ export class Published extends Context.Service<
             Effect.catchTag("RuleBroken", Effect.die),
             inModule,
           ),
-        read: Effect.fnUntraced(function* (name, ids, asked) {
+        read: Effect.fnUntraced(function* (name, ids, asked, currency) {
           if (!ids.length) return new Map();
           const collection = yield* open(name);
           const language = yield* Effect.orDie(chooseLanguage(asked));
@@ -100,7 +101,11 @@ export class Published extends Context.Service<
               CROSS JOIN ${collection.source} e ON e.id = wanted.value AND e.language = ?`,
             [JSON.stringify(ids), language],
           );
-          const shown = yield* present(collection, rows, { withPrivate: false, whole: false });
+          const shown = yield* present(collection, rows, {
+            withPrivate: false,
+            whole: false,
+            currency,
+          });
           return new Map(shown.map((item) => [textOf(item.id), item]));
         }, inModule),
         texts: Effect.fnUntraced(function* (name, ids, { fields, languages }) {

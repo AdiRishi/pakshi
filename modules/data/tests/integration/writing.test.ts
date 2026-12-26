@@ -2,7 +2,7 @@ import { Database } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import { afterEach, expect, it, vi } from "vitest";
 
-import type { Row } from "../../src/contract/index.ts";
+import type { Change, Row } from "../../src/contract/index.ts";
 import { Records } from "../../src/index.ts";
 import { collection, creating, openSite, signedInAs, siteOf, text } from "../site.ts";
 
@@ -454,4 +454,67 @@ it("forgets a record for good with what belongs to it, also one that was deleted
   expect([await left("families"), await left("parcels")]).toEqual([1, 1]);
   await expect(site.delete("families", mehta, true)).rejects.toMatchObject({ code: "not_found" });
   expect(await site.get("families", lind)).toMatchObject({ name: "Lind" });
+});
+
+it("finds an email however it was typed, and reads a list that nobody filled as an empty one", async () => {
+  const site = await openSite(
+    siteOf({
+      members: collection(
+        "records",
+        {
+          email: { kind: "text", format: "email" },
+          visits: { kind: "list", optional: true, fields: { day: { kind: "date" } } },
+        },
+        { unique: [["email"]] },
+      ),
+    }),
+  );
+  const ana = await site.create("members", { email: "Ana@Example.com" });
+
+  expect(ana).toMatchObject({ email: "ana@example.com", visits: [] });
+  expect(await site.get("members", { email: "ANA@example.com" })).toMatchObject({ id: ana.id });
+  const { items } = await site.list("members", { where: { email: "Ana@Example.COM" } });
+  expect(items).toHaveLength(1);
+  await expect(site.create("members", { email: "ana@EXAMPLE.com" })).rejects.toMatchObject({
+    code: "duplicate",
+    fields: ["email"],
+  });
+});
+
+it("refuses a record that names an account which isn't there, and brings only the name of one that is", async () => {
+  const site = await openSite(
+    siteOf({
+      meals: collection(
+        "records",
+        { dish: text, cookId: { kind: "account" } },
+        { unique: [["cookId"]] },
+      ),
+    }),
+  );
+  const gone = { code: "not_found", message: "There is no account nobody." };
+  await expect(site.create("meals", { dish: "Dal", cookId: "nobody" })).rejects.toMatchObject(gone);
+  const cookOf = (cookId: string): Change => ({
+    change: "upsert",
+    collection: "meals",
+    mine: false,
+    id: crypto.randomUUID(),
+    key: { cookId },
+    values: { dish: "Dal" },
+  });
+  await expect(site.write([cookOf("nobody")])).rejects.toMatchObject(gone);
+
+  const { id } = await site.create("meals", { dish: "Dal", cookId: "tom" });
+  const meal = await site.get("meals", id, { include: ["cook"] });
+  expect(meal?.cook).toEqual({ id: "tom", name: "Name of tom" });
+  await expect(site.update("meals", id, { cookId: "nobody" })).rejects.toMatchObject(gone);
+  expect((await site.list("meals", { where: { cookId: "tom" } })).items).toHaveLength(1);
+
+  // Somebody who changes the dish sends the cook back as it was, also after the cook has left.
+  await site.rows("UPDATE records_meals SET \"cook_id:account\" = 'nobody'");
+  expect(await site.update("meals", id, { dish: "Sambar", cookId: "nobody" })).toMatchObject({
+    dish: "Sambar",
+    cookId: "nobody",
+  });
+  await site.write([cookOf("nobody")]);
+  expect(await site.get("meals", id)).toMatchObject({ dish: "Dal" });
 });

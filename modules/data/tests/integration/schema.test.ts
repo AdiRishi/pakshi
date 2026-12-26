@@ -68,10 +68,12 @@ const meaningOf = (name: string, field: FieldDefinition) =>
   ]);
 
 const emptyOf = (field: FieldDefinition): Json => {
+  // A list without items reads as an empty one, also where it is optional.
+  if (field.kind === "list") return [];
   if ("optional" in field && field.optional) return null;
   if ("default" in field && field.default !== undefined) return field.default;
   if (field.kind === "boolean") return false;
-  return field.kind === "list" || (field.kind === "select" && field.many) ? [] : null;
+  return field.kind === "select" && field.many ? [] : null;
 };
 
 /** What every release should find, as a plain list of what was written. */
@@ -374,7 +376,7 @@ it("keeps the values of renamed fields, while the release before goes on and aft
       people: [{ name: "Asha" }],
       food: [{ type: "dinner", from: "18:30" }],
     },
-    { night: "2027-01-02", reference: "b", food: null },
+    { night: "2027-01-02", reference: "b", food: [] },
   ]);
   const third = { placeId: room, night: "2027-01-03", reference: "c", people: [{ name: "Tom" }] };
   await expect(site.create("stays", { ...third, night: "2027-01-02" })).rejects.toMatchObject({
@@ -555,4 +557,33 @@ it("checks a build again that visitors never got", async () => {
   await site.prepareRelease(next);
   await site.create("parties", { name: "a" });
   await expect(site.prepareRelease(next)).rejects.toThrow("can't have unique");
+});
+
+it("turns saved addresses into small letters when a text becomes an email, or names two that collide", async () => {
+  const members = (format?: "email") =>
+    siteOf({
+      members: collection(
+        "records",
+        { email: { kind: "text", ...(format && { format }) } },
+        { unique: [["email"]] },
+      ),
+    });
+  const site = await openSite(members());
+  const ann = await site.create("members", { email: "Ann@Example.com" });
+  // A release that is only prepared leaves the live one what it saved.
+  await site.prepareRelease(members("email"));
+  expect(await site.get("members", { email: "Ann@Example.com" })).toMatchObject({ id: ann.id });
+  await site.release(members("email"));
+  expect(await site.get("members", { email: "ANN@example.com" })).toMatchObject({
+    id: ann.id,
+    email: "ann@example.com",
+  });
+
+  // As a plain text these were two members.
+  await site.release(members());
+  await site.create("members", { email: "ANN@example.com" });
+  await expect(site.prepareRelease(members("email"))).rejects.toMatchObject({
+    code: "invalid",
+    message: expect.stringContaining('"ANN@example.com" and "ann@example.com"'),
+  });
 });

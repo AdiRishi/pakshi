@@ -75,7 +75,7 @@ it("reads dates, money, pictures and texts as the site's own values", async () =
 
   expect(result).toMatchObject({
     title: "Raag Yaman",
-    price: { minor: 499_900, currency: "INR", text: "₹4,999" },
+    price: { minorUnits: 499_900, currency: "INR", text: "₹4,999" },
     starts: new Date("2027-02-14T09:00:00Z"),
     cover: { url: `https://saanjh.example${picture.url}`, width: 800 },
     story: { plain: "Listen first." },

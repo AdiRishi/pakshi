@@ -63,8 +63,7 @@ export const openStory = createServerFn()
     const story = await openEntry(slug, language, (key, from) =>
       site.data.stories.get(key, { language: from }),
     );
-    const { body, seo, photoCredit, photoCaption, publishedAt } = story;
-    const corrections = story.corrections ?? [];
+    const { body, seo, photoCredit, photoCaption, publishedAt, corrections } = story;
     const [authors, topics, next] = await Promise.all([
       readChosen(story.authorIds, language, readAuthors),
       readChosen(story.topicIds ?? [], language, readTopics),

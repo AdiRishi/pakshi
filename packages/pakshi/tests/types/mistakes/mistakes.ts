@@ -1101,3 +1101,82 @@ records({
   // @ts-expect-error
   todo: { risk: "high" },
 });
+
+// 204 to 206: prices and amounts in several currencies
+const courses = defineSite({
+  ...basics,
+  payments: { currencies: { INR: "razorpay", GBP: "stripe" } },
+  data: {
+    courses: records({
+      fields: {
+        price: field.price({ currencies: ["INR", "GBP"] }),
+        paid: field.money({ currency: ["INR", "GBP"], optional: true }),
+      },
+    }),
+  },
+}).data.courses;
+// 204. A price without its amount in one of the currencies
+// @ts-expect-error
+await courses.create({ price: { INR: money(4999, "INR") } });
+// 205. A filter by a price
+// @ts-expect-error
+await courses.list({ where: { price: { lte: money(50, "GBP") } } });
+// 206. An amount in a currency that the field doesn't have
+await courses.create({
+  price: { INR: money(1, "INR"), GBP: money(1, "GBP") },
+  // @ts-expect-error
+  paid: money(1, "USD"),
+});
+// 207. The smallest units of an amount by their old name
+// @ts-expect-error
+look(money(25, "GBP").minor + 1);
+// 208. A field that names a person, and isn't called ...Id
+records({
+  fields: {
+    dish: field.text(),
+    // @ts-expect-error
+    cook: field.account(),
+  },
+});
+// 209. A time to keep records that isn't a number of days, months or years
+records({
+  fields: { name: field.text() },
+  // @ts-expect-error
+  retain: "a year",
+});
+// 210. An amount added to a price that can be in another currency
+const priced = (await courses.list({ currency: "GBP" })).items[0]!;
+// @ts-expect-error
+money.add(priced.price, money(5, "GBP"));
+// 211. A read in a currency that no price of the site has
+// @ts-expect-error
+await courses.list({ currency: "EUR", orderBy: { price: "asc" } });
+// 212. A filter by an amount that can be in several currencies
+// @ts-expect-error
+await courses.list({ where: { paid: money(25, "GBP") } });
+// 213. A field that names a person, in a site without accounts
+defineSite({
+  ...basics,
+  // @ts-expect-error
+  data: { meals: records({ fields: { cookId: field.account() } }) },
+});
+// 214. A filter by the person and not by the field that holds the ID
+const cooked = defineSite({
+  ...basics,
+  accounts: { join: "anyone" },
+  data: { meals: records({ fields: { cookId: field.account() } }) },
+}).data.meals;
+// @ts-expect-error
+await cooked.list({ where: { cook: "u1" } });
+
+// 215. An order by an amount that can be in several currencies
+// @ts-expect-error
+await courses.list({ orderBy: { paid: "asc" } });
+// 216. A price in a form, which has one input for each field
+form({
+  fields: {
+    name: field.text(),
+    // @ts-expect-error
+    gift: field.money({ currency: ["INR", "GBP"] }),
+  },
+});
