@@ -1,12 +1,13 @@
 import type { Values } from "@repo/fields";
-import { Call, Database, hash, isOneOf, Refusal, rowsOf } from "@repo/module/runtime";
+import { Call, Database, isOneOf, Refusal, rowsOf, staffRefusal } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Fragment } from "effect/sql/Statement";
 
 import { accountFields } from "../fields/kinds.ts";
 import { showValues, StoredFields } from "../fields/values.ts";
-import { extendSession, sessionCondition } from "../sessions/sessions.ts";
+import { extendSession, sessionCondition, timeText } from "../sessions/sessions.ts";
 import { forStaff } from "../texts/staff/index.ts";
 
 /** Everybody whom the site knows, also somebody who only ordered and can't sign in. */
@@ -21,15 +22,20 @@ export const PersonRow = Schema.Struct({
   email_proven: Schema.BooleanFromBit,
   may_sign_in: Schema.BooleanFromBit,
   created_at: Schema.String,
+  updated_at: Schema.String,
+  /** Another one after every change, so that staff can't save over what they haven't seen. */
+  version: Schema.Int,
   /** When they first signed in, or `null` for somebody who never did. */
   joined_at: Schema.NullOr(Schema.Int),
+  /** When the last invitation went out. */
+  invited_at: Schema.NullOr(Schema.Int),
   /** Since when they are signing in for the first time. `null` once they have answered everything. */
   unfinished_since: Schema.NullOr(Schema.Int),
 });
 export type PersonRow = typeof PersonRow.Type;
 /** The columns of `PersonRow`. */
 export const personColumns =
-  "id, email, name, phone, language, fields, email_proven, may_sign_in, created_at, joined_at, unfinished_since";
+  "id, email, name, phone, language, fields, email_proven, may_sign_in, created_at, updated_at, version, joined_at, invited_at, unfinished_since";
 
 /** Somebody with an account, who always has an address to sign in with. */
 export const AccountRow = Schema.Struct({ ...PersonRow.fields, email: Schema.String });
@@ -52,9 +58,36 @@ export const ownerOf = ({ id, email, email_proven }: PersonRow) => ({
   proven: email_proven ? email : null,
 });
 
-/** Another one after every change, so that staff can't save over what they haven't seen. */
-export const versionOf = ({ email, name, phone, language, fields }: PersonRow) =>
-  hash(JSON.stringify([email, name, phone, language, fields]));
+/** Refuses if somebody has changed this person since that version. */
+export const checkVersion = Effect.fnUntraced(function* (
+  { version }: Pick<PersonRow, "version">,
+  seen: string | undefined,
+) {
+  if (seen !== undefined && seen !== String(version))
+    return yield* staffRefusal("condition", forStaff.said("person.changed"));
+});
+
+const whatStaffSee = ({
+  email,
+  name,
+  phone,
+  language,
+  fields,
+  may_sign_in,
+  joined_at,
+}: PersonRow) => JSON.stringify([email, name, phone, language, fields, may_sign_in, joined_at]);
+/** The same person after a change. The version stays if nothing is different. */
+export const changedTo = Effect.fnUntraced(function* <Row extends PersonRow>(
+  before: PersonRow,
+  next: Row,
+) {
+  if (whatStaffSee(before) === whatStaffSee(next)) return next;
+  return {
+    ...next,
+    version: before.version + 1,
+    updated_at: timeText(yield* Clock.currentTimeMillis),
+  };
+});
 
 /** The first column of an address book: one spelling for each address. */
 export const cleanEmail = (email: string) => email.trim().toLowerCase();

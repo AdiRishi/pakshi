@@ -89,6 +89,7 @@ const nobody = Layer.mergeAll(
       canSignIn: () => Effect.succeed(false),
       findByEmail: () => Effect.succeed(null),
       exists: () => sql<object>`SELECT 1`,
+      versionOf: () => Effect.succeed("1"),
     })),
   ),
   pretendEmail(() => {

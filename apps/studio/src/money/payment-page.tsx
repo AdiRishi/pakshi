@@ -248,7 +248,7 @@ const Records = ({
 }) => (
   <span className="flex flex-wrap gap-x-4 gap-y-1">
     {records.map(({ collection, id }) => (
-      <Reference key={id} collection={collection} id={id} title={titleIn(titles, collection, id)} />
+      <Reference key={id} collection={collection} id={id} titles={titles} />
     ))}
   </span>
 );

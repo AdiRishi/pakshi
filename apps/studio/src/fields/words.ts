@@ -4,6 +4,8 @@ export const words = inLanguages({
   en: {
     untitled: "Untitled",
     isEmpty: "Nothing filled in",
+    gone: "Not there any more",
+    hidden: "Your role doesn't show this",
     fromRecord: "Days that it has already",
     currency: "Currency",
     addressName: "Name of whoever is there",
@@ -38,6 +40,8 @@ export const words = inLanguages({
   fr: {
     untitled: "Sans titre",
     isEmpty: "Rien de rempli",
+    gone: "N'existe plus",
+    hidden: "Votre rôle ne montre pas ceci",
     fromRecord: "Jours déjà indiqués",
     currency: "Devise",
     addressName: "Nom de la personne sur place",

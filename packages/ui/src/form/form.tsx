@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useUi } from "../app/context.ts";
 import { TheirChange, type FieldProps } from "./field.tsx";
 import { useSaving } from "./saving.tsx";
 import {
@@ -27,6 +28,7 @@ interface FormProps {
 
 /** The fields of a form on a page. The `Page` around it saves it with everything else there. */
 export function Form({ form, children }: FormProps) {
+  const { texts } = useUi();
   const { report, forget, saveAll } = useSaving();
   const { id } = form;
   // Before a form with this ID reports itself from another place of the page.
@@ -34,6 +36,8 @@ export function Form({ form, children }: FormProps) {
   return (
     <FormElement form={form} onForm={report} onSubmit={saveAll}>
       {children}
+      {/* The button that saves is outside. Without one in here, Enter in a field does nothing. */}
+      <button type="submit" hidden aria-label={texts.form.save} />
     </FormElement>
   );
 }
@@ -42,11 +46,21 @@ interface FormElementProps extends FormProps {
   /** Hears of every change, with a check that also knows what the fields can't read. */
   onForm?: (form: FormHandle) => void;
   onSubmit: (form: FormHandle) => void;
+  /** Its button sends, deletes or moves money, so Enter in a field only leads to the button. */
+  isSerious?: boolean;
 }
 
 /** A form for whoever has a button for it, such as `FormDialog`. */
-export function FormElement({ form, onForm, onSubmit, children }: FormElementProps) {
+export function FormElement({
+  form,
+  onForm,
+  onSubmit,
+  isSerious = false,
+  children,
+}: FormElementProps) {
   const element = useRef<HTMLFormElement>(null);
+  /** While somebody holds Enter down anywhere but on the button, which can send a form too. */
+  const isByEnter = useRef(false);
   const [hasTried, setHasTried] = useState(false);
   const { id, refusals } = form;
   const [files, setFiles] = useState(0);
@@ -75,6 +89,25 @@ export function FormElement({ form, onForm, onSubmit, children }: FormElementPro
     if (refusals) element.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
   }, [refusals]);
 
+  useEffect(() => {
+    const form = element.current;
+    const press = ({ key, target }: KeyboardEvent) => {
+      const isOnButton = target instanceof HTMLButtonElement && target.type === "submit";
+      isByEnter.current = key === "Enter" && !isOnButton;
+    };
+    const release = () => {
+      isByEnter.current = false;
+    };
+    form?.addEventListener("keydown", press);
+    form?.addEventListener("keyup", release);
+    form?.addEventListener("pointerdown", release);
+    return () => {
+      form?.removeEventListener("keydown", press);
+      form?.removeEventListener("keyup", release);
+      form?.removeEventListener("pointerdown", release);
+    };
+  }, []);
+
   return (
     <form
       ref={element}
@@ -86,7 +119,9 @@ export function FormElement({ form, onForm, onSubmit, children }: FormElementPro
         event.preventDefault();
         // A form in a dialog lies in the form that opened it, as React sees it.
         event.stopPropagation();
-        onSubmit(complete);
+        const { submitter } = event.nativeEvent;
+        if (isSerious && isByEnter.current && submitter instanceof HTMLElement) submitter.focus();
+        else onSubmit(complete);
       }}
     >
       <ReceivingContext value={receive}>

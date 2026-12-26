@@ -1,0 +1,241 @@
+import { de } from "../i18n/french.ts";
+import { inLanguages } from "../i18n/words.ts";
+import { words as ofLists } from "../lists/words.ts";
+
+export const words = inLanguages({
+  en: {
+    ...ofLists.en,
+    title: "People",
+    search: "Search by name, email or phone number",
+    none: "Nobody is here yet",
+    noneWhy: "Whoever signs up on your website shows up here. You can also add somebody yourself.",
+    noneWhyInvited: "Only people whom you add here can sign in on your website.",
+    new: "New person",
+    email: "Email",
+    phone: "Phone",
+    language: "Language",
+    account: "Account",
+    hasOne: "Can sign in",
+    hasNone: "No account",
+    added: "Added",
+
+    addedOn: (moment: string) => `Added ${moment}`,
+    joined: (moment: string) => `Signed in for the first time ${moment}`,
+    neverSignedIn: "Hasn't signed in yet",
+    invitedOn: (moment: string) => `Invited ${moment}`,
+    payments: "Payments",
+    seeThem: (list: string) => `See them in ${list}`,
+    withoutAccount: (names: string, others: number) =>
+      `Without an account: ${names}${others ? ` and ${others} more` : ""}.`,
+    canJoin: "Gets an account when they sign in with this address",
+    canInvite: "Has no account. Send an invitation to let them sign in.",
+    cantSignIn: "Has no account, and can't sign in without an email address",
+    details: "Details",
+    emailFixed: "They have signed in already. “Change the address” is in the menu at the top.",
+    address: "Change the address",
+    addressTitle: (name: string) => `Another address for ${name}`,
+    addressWhy:
+      "Make sure that it's really them who asks. Whoever reads the new mailbox can sign in as them.",
+    addressEnds: (email: string) =>
+      `They're signed out everywhere, and ${email} gets an email about it.`,
+    newAddress: "New email address",
+    addressChanged: "The address is changed",
+    notYours: "Your role can't change these",
+    saved: "Saved",
+    changedMeanwhile: "A colleague changed the same thing meanwhile. Choose, and save again.",
+    previous: "The one before",
+    next: "The next one",
+
+    tellThem: "Invite them by email",
+    tellThemHint: "They get a link to the page where they sign in.",
+    addAndInvite: "Add and invite",
+    sendsTo: (email: string) => `${email} gets an email with a link to sign in.`,
+    invited: (email: string) => `The invitation is on its way to ${email}`,
+
+    invite: "Send an invitation",
+    inviteTitle: (name: string) => `Invite ${name}?`,
+    inviteWhy: (email: string) =>
+      `${email} gets a link to the page where they sign in on your website.`,
+    inviteWhyNew: (email: string) =>
+      `${email} gets an account, and a link to the page where they sign in on your website.`,
+    inviteConfirm: "Send",
+    inviteManyTitle: (count: string) => `Invite ${count}?`,
+    inviteManyWhy:
+      "Each of them gets a link to the page where they sign in, and an account if they have none. Nobody without an email address can be invited.",
+
+    delete: "Delete",
+    deleteTitle: (name: string) => `Delete ${name}?`,
+    deleteWhy:
+      "They're signed out, and lose what they could open. What belongs to them is deleted too. Nobody can bring it back.",
+    deleteWhyNoAccount: "What belongs to them is deleted too. Nobody can bring it back.",
+    deleteManyTitle: (count: string) => `Delete ${count}?`,
+    deleteManyWhy:
+      "Whoever is signed in is signed out. What belongs to each of them, and what they could open, goes with them. Nobody can bring it back.",
+    membershipEnds: "A membership ends at once, and no money goes back.",
+    membershipsEnd: "Their memberships end at once, and no money goes back.",
+    deleteConfirm: (count: string) => `Delete ${count}`,
+    deleted: (name: string) => `${name} is deleted`,
+
+    access: "What they can open",
+    accessNone: "Nothing beyond what everybody can open.",
+    because: {
+      payment: "Paid for",
+      subscription: "Part of a subscription",
+      gift: "Given by you or the website",
+    },
+    forGood: "for good",
+    until: (moment: string) => `until ${moment}`,
+    everythingIn: (part: string) => `Everything in ${part}`,
+    oneIn: (title: string, part: string) => `${title}, ${part}`,
+    everythingHint: "Also what is added later.",
+    give: "Give access…",
+    giveTitle: (whom: string) => `Give access to ${whom}`,
+    giveWhy: "They don't pay for it. They can open it on the website at once.",
+    giveWhyNoAccount: "They don't pay for it. They can open it once they have an account.",
+    giveManyWhy:
+      "They don't pay for it. Whoever has an account can open it on the website at once, and the others once they have one.",
+    giveConfirm: "Give access",
+    part: "Part of the website",
+    what: "What can they open?",
+    whatEnds: "What can't they open any more?",
+    one: "One of them",
+    choose: "Choose one.",
+    which: (part: string) => `Which one in ${part}?`,
+    lastDay: "Last day",
+    lastDayHint: "Leave this empty if it's for good.",
+    given: (name: string) => `${name} can open it now`,
+    givenNoAccount: (name: string) => `${name} can open it once they have an account`,
+    end: "End access",
+    endMany: "End access…",
+    endTitle: "End this access?",
+    endManyTitle: (count: string) => `End the access of ${count}`,
+    endWhy: (what: string) =>
+      `They can't open “${what}” any more, unless they paid for it as well.`,
+    endAllWhy:
+      "This ends everything that was given in the same part. What they paid for stays open.",
+    endManyWhy: "Only what was given as a present ends. What they paid for stays open.",
+    endAllManyWhy:
+      "This ends everything that each of them was given in the same part, also single ones. What they paid for stays open.",
+    ended: "The access has ended",
+  },
+  fr: {
+    ...ofLists.fr,
+    title: "Personnes",
+    search: "Rechercher un nom, un e-mail ou un numéro de téléphone",
+    none: "Il n'y a encore personne ici",
+    noneWhy:
+      "Les personnes qui s'inscrivent sur votre site s'affichent ici. Vous pouvez aussi en ajouter vous-même.",
+    noneWhyInvited:
+      "Seules les personnes que vous ajoutez ici peuvent se connecter sur votre site.",
+    new: "Nouvelle personne",
+    email: "E-mail",
+    phone: "Téléphone",
+    language: "Langue",
+    account: "Compte",
+    hasOne: "Peut se connecter",
+    hasNone: "Pas de compte",
+    added: "Ajout",
+
+    addedOn: (moment) => `Ajout : ${moment}`,
+    joined: (moment) => `Première connexion : ${moment}`,
+    neverSignedIn: "Pas encore de connexion",
+    invitedOn: (moment) => `Invitation : ${moment}`,
+    payments: "Paiements",
+    seeThem: (list) => `Voir dans ${list}`,
+    withoutAccount: (names, others) =>
+      `Sans compte : ${names}${others ? ` et ${others} de plus` : ""}.`,
+    canJoin: "Aura un compte en se connectant avec cette adresse",
+    canInvite: "Pas de compte. Envoyez une invitation pour permettre la connexion.",
+    cantSignIn: "Pas de compte, et pas de connexion possible sans adresse e-mail",
+    details: "Détails",
+    emailFixed:
+      "Cette personne s'est déjà connectée. « Changer l'adresse » est dans le menu en haut.",
+    address: "Changer l'adresse",
+    addressTitle: (name) => `Une autre adresse pour ${name}`,
+    addressWhy:
+      "Assurez-vous que la demande vient bien de cette personne. Qui lit la nouvelle boîte peut se connecter à sa place.",
+    addressEnds: (email) =>
+      `Cette personne est déconnectée partout, et ${email} reçoit un e-mail à ce sujet.`,
+    newAddress: "Nouvelle adresse e-mail",
+    addressChanged: "L'adresse est changée",
+    notYours: "Votre rôle ne peut pas modifier ceci",
+    saved: "Enregistré",
+    changedMeanwhile:
+      "Un collègue a modifié la même chose entre-temps. Choisissez, puis enregistrez de nouveau.",
+    previous: "Précédent",
+    next: "Suivant",
+
+    tellThem: "Inviter la personne par e-mail",
+    tellThemHint: "Elle reçoit un lien vers la page où elle se connecte.",
+    addAndInvite: "Ajouter et inviter",
+    sendsTo: (email) => `${email} reçoit un e-mail avec un lien pour se connecter.`,
+    invited: (email) => `L'invitation est en route vers ${email}`,
+
+    invite: "Envoyer une invitation",
+    inviteTitle: (name) => `Inviter ${name} ?`,
+    inviteWhy: (email) => `${email} reçoit un lien vers la page de connexion de votre site.`,
+    inviteWhyNew: (email) =>
+      `${email} reçoit un compte, et un lien vers la page de connexion de votre site.`,
+    inviteConfirm: "Envoyer",
+    inviteManyTitle: (count) =>
+      count === "1" ? "Inviter 1 personne ?" : `Inviter ${count} personnes ?`,
+    inviteManyWhy:
+      "Chaque personne reçoit un lien vers la page de connexion, et un compte si elle n'en a pas. Sans adresse e-mail, l'invitation n'est pas possible.",
+
+    delete: "Supprimer",
+    deleteTitle: (name) => `Supprimer la fiche ${de(name)} ?`,
+    deleteWhy:
+      "Cette personne est déconnectée et perd ses accès. Ce qui lui appartient est supprimé aussi. Personne ne peut le rétablir.",
+    deleteWhyNoAccount: "Ce qui lui appartient est supprimé aussi. Personne ne peut le rétablir.",
+    deleteManyTitle: (count) =>
+      count === "1" ? "Supprimer 1 fiche ?" : `Supprimer ${count} fiches ?`,
+    deleteManyWhy:
+      "Les personnes connectées sont déconnectées. Ce qui appartient à chacune, et ce qu'elle pouvait ouvrir, disparaît avec sa fiche. Personne ne peut le rétablir.",
+    membershipEnds: "Un abonnement s'arrête aussitôt, sans remboursement.",
+    membershipsEnd: "Leurs abonnements s'arrêtent aussitôt, sans remboursement.",
+    deleteConfirm: (count) => `En supprimer ${count}`,
+    deleted: (name) => `La fiche ${de(name)} est supprimée`,
+
+    access: "Ses accès",
+    accessNone: "Rien de plus que ce que tout le monde peut ouvrir.",
+    because: {
+      payment: "Payé",
+      subscription: "Compris dans un abonnement",
+      gift: "Donné par vous ou par le site",
+    },
+    forGood: "sans limite de temps",
+    until: (moment) => `jusqu'à : ${moment}`,
+    everythingIn: (part) => `Tout dans ${part}`,
+    oneIn: (title, part) => `${title}, ${part}`,
+    everythingHint: "Y compris ce qui s'ajoutera plus tard.",
+    give: "Donner un accès…",
+    giveTitle: (whom) => `Donner un accès à ${whom}`,
+    giveWhy: "Sans paiement. L'accès sur le site est immédiat.",
+    giveWhyNoAccount: "Sans paiement. L'accès s'ouvre dès que la personne a un compte.",
+    giveManyWhy:
+      "Sans paiement. L'accès est immédiat avec un compte. Les autres l'ont dès qu'ils en ont un.",
+    giveConfirm: "Donner l'accès",
+    part: "Partie du site",
+    what: "Que voulez-vous ouvrir ?",
+    whatEnds: "Que voulez-vous fermer ?",
+    one: "Un seul élément",
+    choose: "Choisissez-en un.",
+    which: (part) => `Lequel dans ${part} ?`,
+    lastDay: "Dernier jour",
+    lastDayHint: "Laissez vide si c'est sans limite de temps.",
+    given: (name) => `${name} peut l'ouvrir maintenant`,
+    givenNoAccount: (name) => `${name} pourra l'ouvrir avec un compte`,
+    end: "Retirer l'accès",
+    endMany: "Retirer un accès…",
+    endTitle: "Retirer cet accès ?",
+    endManyTitle: (count) => `Retirer un accès à ${count}`,
+    endWhy: (what) =>
+      `Cette personne ne peut plus ouvrir « ${what} », sauf si elle l'a aussi payé.`,
+    endAllWhy:
+      "Ceci retire tout ce qui a été donné dans la même partie. Ce qui a été payé reste ouvert.",
+    endManyWhy: "Seul ce qui a été offert est retiré. Ce qui a été payé reste ouvert.",
+    endAllManyWhy:
+      "Ceci retire tout ce qui a été offert à chaque personne dans la même partie, même un seul élément. Ce qui a été payé reste ouvert.",
+    ended: "L'accès est retiré",
+  },
+});

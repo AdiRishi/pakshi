@@ -20,11 +20,13 @@ import { words as ofLists } from "../lists/words.ts";
 import { useManyActions } from "../many/site-actions.tsx";
 import { choiceIn, useSend, type Choice, type ListNow } from "../many/use-send.ts";
 import { words } from "../many/words.ts";
+import type { Collection } from "../shell/site.ts";
 import type { Row } from "./columns.tsx";
 import { RecordFields } from "./record-fields.tsx";
 import { editable, useRecordForm } from "./use-record-form.ts";
 
 interface Options extends ListNow {
+  readonly collection: Collection;
   readonly titles: Titles;
   readonly rows: readonly Row[];
   readonly isDeleted: boolean;

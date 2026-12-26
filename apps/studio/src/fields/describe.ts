@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 
 import type { Answer } from "../api.ts";
 import { formatMoment } from "../format/dates.ts";
-import { useClock } from "../shell/site.ts";
+import { useWords } from "../i18n/words.ts";
+import { useClock, useSite } from "../shell/site.ts";
 import {
   isBlank,
   readBoolean,
@@ -26,6 +27,7 @@ import {
   readTranscript,
   textOfLines,
 } from "./values.ts";
+import { words } from "./words.ts";
 
 /** What to show instead of the IDs in references. */
 export type Titles = Answer<"records.open">["titles"];
@@ -33,11 +35,27 @@ export type Titles = Answer<"records.open">["titles"];
 export const titleIn = (titles: Titles, collection: string, id: string) =>
   titles.find((title) => title.collection === collection && title.id === id)?.title;
 
+/** Gives a function that says what something is called, or why nobody can say it. */
+export function useTitleOf() {
+  const text = useWords(words);
+  const { collections, accounts } = useSite();
+  const isSeen = (collection: string) =>
+    collection === "accounts"
+      ? accounts !== null
+      : collections.some(({ name }) => name === collection);
+  return (titles: Titles, collection: string, id: string) => {
+    const title = titleIn(titles, collection, id);
+    if (title !== undefined) return title || text.untitled;
+    return isSeen(collection) ? text.gone : text.hidden;
+  };
+}
+
 /** Gives a function that says a value in one line, for a table or a summary. */
 export type Describe = ReturnType<typeof useDescribe>;
 export function useDescribe() {
   const { t } = useTranslation();
   const clock = useClock();
+  const titleOf = useTitleOf();
   const { locale } = clock;
   const list = new Intl.ListFormat(locale);
 
@@ -73,10 +91,10 @@ export function useDescribe() {
         return field.many ? list.format(readTexts(value)) : (readText(value) ?? "");
       case "reference": {
         const ids = field.many ? readTexts(value) : [readText(value) ?? ""];
-        return list.format(ids.map((id) => titleIn(titles, field.to, id) || t("common.untitled")));
+        return list.format(ids.map((id) => titleOf(titles, field.to, id)));
       }
       case "account":
-        return titleIn(titles, "accounts", readText(value) ?? "") || t("common.untitled");
+        return titleOf(titles, "accounts", readText(value) ?? "");
       case "image":
         return readImage(value)?.alt || t("fields.picture");
       case "file":

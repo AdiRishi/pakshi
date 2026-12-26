@@ -119,9 +119,9 @@ async function invite(
   const operator = await browser.newPage();
   await operator.goto(studio);
   await operator.getByRole("link", { name: "People" }).first().click();
-  await operator.getByRole("link", { name: "Add someone" }).click();
+  await operator.getByRole("link", { name: "New person" }).first().click();
   await operator.getByRole("textbox", { name: "Email" }).fill("asha@example.com");
-  await operator.getByRole("button", { name: "Save" }).click();
+  await operator.getByRole("button", { name: "Add and invite" }).click();
   await see(/Email to asha@example\.com/u);
 
   const person = await browser.newContext();

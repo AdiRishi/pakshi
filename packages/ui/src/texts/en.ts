@@ -143,6 +143,8 @@ export const english = {
     selected: (count: number) => `${write(count)} selected`,
     selectMatching: (count: number) => `Select all ${write(count)}`,
     toActions: "Go to what you can do with them",
+    atMostAtOnce: (most: number) =>
+      `${write(most)} at once are the most. Narrow the list with a filter.`,
     clearSelection: "Clear",
     actionsFor: (name: string) => `Actions for ${name}`,
     count: (shown: number, total: number) =>

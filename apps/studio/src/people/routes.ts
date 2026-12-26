@@ -2,7 +2,7 @@ import { createRoute } from "@tanstack/react-router";
 import { Users } from "lucide-react";
 import * as z from "zod/mini";
 
-import { readView } from "../listing/view.ts";
+import { readAddress } from "../lists/address.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
 
@@ -20,7 +20,7 @@ const root = createRoute({
 const list = createRoute({
   getParentRoute: () => root,
   path: "/",
-  validateSearch: readView,
+  validateSearch: readAddress,
   component: lazyPage(() => import("./list-page.tsx"), "PeoplePage"),
 });
 
@@ -28,7 +28,7 @@ const create = createRoute({
   getParentRoute: () => root,
   path: "new",
   validateSearch: z.object({ name: z.catch(z.optional(z.string()), undefined) }),
-  component: lazyPage(() => import("./person-form.tsx"), "NewPersonPage"),
+  component: lazyPage(() => import("./new-person.tsx"), "NewPersonPage"),
 });
 
 const one = createRoute({
