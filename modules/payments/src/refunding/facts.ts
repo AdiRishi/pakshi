@@ -3,6 +3,7 @@ import { ask, isOneOf, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import { areAmong } from "../books/about-records.ts";
 import { Books } from "../books/books.ts";
 import { recordFor, recordOf, type Payment, type Subscription } from "../books/rows.ts";
 import {
@@ -19,9 +20,6 @@ export interface ReadFacts extends ReturnFacts {
     readonly subscriptions: ReadonlyMap<string, Subscription>;
   };
 }
-
-const listed = (names: readonly RecordName[]) =>
-  JSON.stringify(names.map(({ collection, id }) => [collection, id]));
 
 /**
  * Reads everything that is paid for a payment or a record, and for what goes with them. A payment
@@ -59,8 +57,7 @@ export const readFacts = Effect.fnUntraced(function* (
       last_payment = ${payment?.id ?? null}
       OR id = (SELECT replaced_by FROM payments_subscriptions
         WHERE last_payment = ${payment?.id ?? null} AND state = 'active')
-      OR (record_collection, record_id) IN
-        (SELECT value ->> 0, value ->> 1 FROM json_each(${listed(goes)})))`);
+      OR ${areAmong(sql, ["record_collection", "record_id"], goes)})`);
     // A plan that only runs out beside the one that took over pays for nothing here any more.
     return found.filter(
       (one) => one.replacedBy === null || !found.some(({ id }) => id === one.replacedBy),
@@ -81,10 +78,9 @@ export const readFacts = Effect.fnUntraced(function* (
   // The plus keeps SQLite from the index of subscriptions, which has most payments under NULL.
   const payments = yield* allPayments.find(sql`state = 'paid' AND (
     ${isOneOf(sql, "id", [...lasts, ...("payment" in target ? [target.payment.id] : [])])}
-    OR (+subscription_id IS NULL AND (for_collection, for_id) IN
-      (SELECT value ->> 0, value ->> 1 FROM json_each(${listed(goes)})))
-    OR id IN (SELECT payment_id FROM payments_created c JOIN json_each(${listed(goes)})
-      ON value ->> 0 = c.collection AND value ->> 1 = c.record_id))`);
+    OR (+subscription_id IS NULL AND ${areAmong(sql, ["for_collection", "for_id"], goes)})
+    OR id IN (SELECT payment_id FROM payments_created
+      WHERE ${areAmong(sql, ["collection", "record_id"], goes)}))`);
   const ids = payments.map(({ id }) => id);
   const holdings = yield* allHoldings.of(ids);
   const created = yield* createdBy(ids);

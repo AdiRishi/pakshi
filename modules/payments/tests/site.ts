@@ -33,7 +33,6 @@ import {
 import type { PaymentProvider } from "../src/provider/index.ts";
 import {
   aboutWith,
-  afterDeletingLayer,
   type FindProvider,
   noticeRoute,
   paymentRoutes,
@@ -75,6 +74,9 @@ export const definition: SiteDefinition = {
     stays: records({ name: text }),
     meals: records({
       stayId: { kind: "reference", to: "stays", whenDeleted: "delete" },
+    }),
+    guests: records({
+      workshopId: { kind: "reference", to: "workshops", whenDeleted: "delete" },
     }),
     lockers: records({ number: { kind: "number" } }, { unique: [["number"]] }),
     horses: records({ name: text }, { owned: true, whenAccountDeleted: "delete" }),
@@ -245,7 +247,6 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     ],
     layer: accessServiceLayer.pipe(
       Layer.provideMerge(dataLayer),
-      Layer.provideMerge(afterDeletingLayer),
       Layer.provideMerge(providers),
       Layer.provideMerge(Books.layer),
       Layer.provideMerge(

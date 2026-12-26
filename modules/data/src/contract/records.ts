@@ -1,5 +1,5 @@
 import { Stored } from "@repo/fields";
-import { contract, operation } from "@repo/module/contract";
+import { contract, hook, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 /** Nobody else holds a place: a payment does, until it has arrived. */
@@ -31,7 +31,7 @@ const ReadyRecord = Schema.Struct({
 });
 export type ReadyRecord = typeof ReadyRecord.Type;
 
-/** The records of a site, for a module that sells them. All of these refuse if the site has no such collection. */
+/** The records of a site, for a module that sells them. Whoever changes or finds one of a collection that the site no longer has is refused. */
 export const records = contract("records", {
   operations: {
     prepare: operation({
@@ -80,7 +80,7 @@ export const records = contract("records", {
       who,
     }),
     going_with: operation({
-      says: "These records and what would go with them if they were deleted now.",
+      says: "These records and what would go with them if they were deleted now. A collection that is gone takes nothing along.",
       input: { records: names },
       output: names,
       who,
@@ -105,6 +105,25 @@ export const records = contract("records", {
       input: { records: names },
       output: Schema.Record(Schema.String, Schema.Array(Row)),
       who,
+      reads: true,
+    }),
+  },
+  hooks: {
+    removed: hook({
+      says: "These records are gone, whoever deleted them and also with an entry that staff delete. End what you have for them, such as a bill that nobody has to pay any more. It comes last, so refuse only if they have to stay. You can ask for changes of other records here, but nobody can read these any more if they went for ever. A large deletion comes in several parts.",
+      input: { records: names },
+      output: Schema.Void,
+    }),
+    needed: hook({
+      says: "Until when do you need these records? The site has promised to delete old ones, and that counts from there. Leave out those that you never needed, and answer with a time instead of a refusal, because one refusal stops the whole night. It comes twice, and the second time nobody can wait. Many records come in several parts.",
+      input: { records: names },
+      output: Schema.Array(
+        Schema.Struct({
+          ...RecordName.fields,
+          /** Milliseconds since 1970. `null` while it has no end, as while somebody pays for it. */
+          until: Schema.NullOr(Schema.Int),
+        }),
+      ),
       reads: true,
     }),
   },

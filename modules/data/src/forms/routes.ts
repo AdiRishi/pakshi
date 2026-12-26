@@ -2,7 +2,14 @@ import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { labelOf } from "@repo/definition";
 import { write } from "@repo/definition/texts";
 import type { Files } from "@repo/files";
-import { Call, type Database, type Events, type Jobs, type Limits } from "@repo/module/runtime";
+import {
+  Call,
+  type Database,
+  type Events,
+  type Jobs,
+  type Limits,
+  type Modules,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -17,7 +24,16 @@ import { thanksFor } from "./settings.ts";
 import { findSpam, mayStillSend } from "./spam.ts";
 import { submit } from "./submit.ts";
 
-type Services = Database | Files | Accounts | CurrentAccount | Collections | Events | Jobs | Limits;
+type Services =
+  | Database
+  | Files
+  | Accounts
+  | CurrentAccount
+  | Collections
+  | Events
+  | Jobs
+  | Limits
+  | Modules;
 
 /** All files of one form are in memory while they are saved. */
 const mostBytes = 60 * 1024 * 1024;
