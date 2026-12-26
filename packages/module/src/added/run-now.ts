@@ -1,8 +1,9 @@
 import * as Cause from "effect/Cause";
-import type * as Context from "effect/Context";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
+import { PreventSchedulerYield } from "effect/Scheduler";
 
 import type { Now } from "./protocol.ts";
 
@@ -22,7 +23,8 @@ export const runNow =
     { isInside, waited }: { readonly isInside: boolean; readonly waited: () => Waited },
   ): Now<A | Waited> => {
     // The exit of the work is a value here, so only work that waits makes this one fail.
-    const exit = Effect.runSyncExitWith(services)(Effect.exit(work));
+    const here = Context.add(services, PreventSchedulerYield, isInside);
+    const exit = Effect.runSyncExitWith(here)(Effect.exit(work));
     if (Exit.isSuccess(exit)) return valueOf(exit.value);
     const [reason] = exit.cause.reasons;
     if (!reason || !Cause.isDieReason(reason) || !Cause.isAsyncFiberError(reason.defect))
