@@ -17,10 +17,11 @@ env:
   TURBO_TOKEN: ${{ secrets.TURBO_TOKEN }}
   TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
 
-# The rules of the default branch require each job of a pull request by its name.
+# The rules of the default branch require "Verify", the end-to-end jobs and the dependency review by
+# their names.
 jobs:
-  verify:
-    name: Verify
+  checks:
+    name: Checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -47,13 +48,48 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Build
+        run: pnpm build
+
+  tests:
+    name: Tests of ${{ matrix.part.of }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - of: modules
+            filter: --filter='./modules/*'
+          - of: apps and examples
+            filter: --filter='./apps/*' --filter='./examples/*'
+          # Whatever isn't in the others, so that a new folder is tested too.
+          - of: the rest
+            filter: --filter='!./modules/*' --filter='!./apps/*' --filter='!./examples/*' --filter='!@repo/e2e'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          save-cache: false
+
       # Each suite starts several Workers by itself. With more than two suites at once, a test that
       # needs 4 seconds alone needs over 30 on a small runner, and times out.
       - name: Test
-        run: pnpm test --filter='!@repo/e2e' --concurrency=2
+        run: pnpm test ${{ matrix.part.filter }} --concurrency=2
 
-      - name: Build
-        run: pnpm build
+  verify:
+    name: Verify
+    # Without this, a failed job would skip "Verify", and GitHub takes a skipped job for a passed one.
+    if: always()
+    needs: [checks, tests]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ask the jobs before it
+        run: test "${{ needs.checks.result }} ${{ needs.tests.result }}" = "success success"
 
   e2e:
     name: End-to-end (${{ matrix.part }}/${{ strategy.job-total }})
