@@ -56,7 +56,8 @@ export const isTheirs = (
 /**
  * Names a purchase, so that starting it again finds the payment that is still open. `null` if nobody
  * can say who buys. A record has one open subscription, and one open bill for each name, whole and in
- * parts, whoever pays. An order of the shop has one open payment for each name. For a gift the title and the amount are part of the thing.
+ * parts, whoever pays. An order of the shop has one open payment for each name. For a gift the title and
+ * the amount are part of the thing.
  */
 export function purchaseName(sale: Sale, purchaser: Purchaser | null, extension: string | null) {
   const { title, amount, goods, bill, creates, opens, until, every } = sale;

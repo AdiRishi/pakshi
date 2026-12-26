@@ -12,8 +12,8 @@ const About = Schema.Literals(["sent", "ready", "unpaid"]);
 export type About = typeof About.Type;
 
 /**
- * Tells the buyer that their order was sent, that they can come for it, or that it ended unpaid. `mail` names one email,
- * which goes out once.
+ * Tells the buyer that their order was sent, that they can come for it, or that it ended unpaid. `mail`
+ * names one email, which goes out once.
  */
 export const tellBuyerJob = call("shop.tell_buyer", {
   input: { order: Schema.String, about: About, mail: Schema.String },
