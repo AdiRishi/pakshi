@@ -54,6 +54,8 @@ Run these commands at the repository root.
 
 `test:files` matches paths inside each package. For example, `pnpm test:files shop` finds files named after the shop but skips the tests in `modules/shop`. Use `--filter=@repo/shop` for the whole module. A file filter that matches nothing fails. Some tests live outside the level folders, so use `pnpm test` for the whole suite.
 
-Turbo includes the file filter in its cache key. A new filter can trigger recompilation. Repeating the same command can reuse the build. Avoid `--only` because it skips dependencies and can reuse a passing result after a fixture changes.
+Turbo includes the file filter in its cache key. A new filter can trigger recompilation. Repeating the same command can reuse the build. Avoid `--only`. It skips compilation dependencies and can run an old build or reuse an outdated result, even after you change a fixture.
+
+Under Turbo, the simulated Runtime tests use the compiled Worker. For source locations in stack traces, run `pnpm compile --filter=@repo/runtime` and then run Vitest directly, for example `pnpm --filter=@repo/runtime exec vitest run tests/integration/database.test.ts`.
 
 Read [AGENTS.md](AGENTS.md) before you work on Pakshi. To build a site, give a coding agent [the start page](https://adirishi.github.io/pakshi/agents.md) and your brief. Find the [guides by job](docs/what-to-use.mdx) or run `pnpm docs:dev` to read them locally.
