@@ -1,4 +1,4 @@
-import { type FieldDefinition, type Fields, isLeftEmpty } from "@repo/definition";
+import { labelOf, type FieldDefinition, type Fields, isLeftEmpty } from "@repo/definition";
 import { dayText, decimalsOf, moneyText } from "@repo/definition/values";
 import { wireDate, wireMoney, type Json } from "@repo/definition/wire";
 import {
@@ -27,7 +27,6 @@ import { useWords } from "../i18n/words.ts";
 import { loadPart } from "../shell/part.ts";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
 import { applyChange, type Change } from "./change.ts";
-import { nameOf } from "./describe.ts";
 import { useEditing, useProblem } from "./editing.ts";
 import { FileField, ImageField } from "./files.tsx";
 import { Group } from "./group.tsx";
@@ -98,7 +97,7 @@ interface FixedProps {
 }
 
 /** A value among the others that nobody can change here. */
-export const Fixed = ({ label, why, children }: FixedProps) => (
+const Fixed = ({ label, why, children }: FixedProps) => (
   <div className="grid gap-1.5">
     <p className="font-medium">{label}</p>
     <div className="bg-wash rounded-lg px-3 py-2">{children}</div>
@@ -123,7 +122,7 @@ function Input({ beside, ...props }: EditPropsBeside) {
   if (field.kind === "privateLink" || ("staff" in field && field.staff === "read"))
     return (
       <Fixed
-        label={nameOf(name, field)}
+        label={labelOf(name, field)}
         why={t("changeNeeds" in field && field.changeNeeds ? "fields.notYourRole" : "fields.fixed")}
       >
         <Show field={field} value={value} titles={titles} />
@@ -252,12 +251,12 @@ function AddressEdit({ value, onChange, ...props }: EditProps<"address">) {
 
 /** What every field here takes: its name, its help, what is wrong with it, and who else changed it. */
 export function useOwn({ name, field, path }: Pick<EditProps, "name" | "field" | "path">) {
-  const { takeTheirs } = useEditing();
+  const { takeTheirs, canWait = false } = useEditing();
   return {
-    label: nameOf(name, field),
+    label: labelOf(name, field),
     ...("help" in field && field.help !== undefined && { hint: field.help }),
     error: useProblem(path),
-    isRequired: isNeeded(field),
+    isRequired: isNeeded(field) && !canWait,
     onTakeTheirs: takeTheirs?.(path),
   };
 }

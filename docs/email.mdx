@@ -98,7 +98,7 @@ Every email to a visitor, yours and Pakshi's, has the colours, the letters and t
 
 ## Rules that cost people time
 
-- **`send` returns when the email is queued.** Pakshi tries again if the mail service doesn't answer, and shows staff what failed and why. Emails that failed for the same reason are one line in Studio, and staff send them again together.
+- **`send` returns when the email is saved.** Pakshi tries again if the mail service doesn't answer, and shows staff what failed and why. Emails that failed for the same reason are one line in Studio, and staff send them again together.
 - **`secret: true` is for what only the reader may know,** such as a code of your own. Studio shows staff the subject of an email that failed, and the database keeps its text so that they can send it again. For a secret one, staff read only who didn't get it, neither the database nor a backup has a word of it, and nobody can send it again. Pakshi does the same with its own sign-in codes, invitations of staff and links for a new password.
 - **`text` is plain paragraphs.** An empty line starts a new one. Pakshi adds the name of the site and its address, and addresses of your own site become links. Any other address stays plain text. In Pakshi's own emails, an address in a visitor's name is never a link, not even one of your site. There is no HTML. Pakshi makes a designed version and a plain one of it.
 - **A subject ends after 200 characters,** so a visitor's long name in it keeps nobody from getting the email.

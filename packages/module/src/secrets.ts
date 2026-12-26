@@ -1,4 +1,11 @@
-import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  randomBytes,
+  timingSafeEqual,
+} from "node:crypto";
 
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
@@ -27,5 +34,32 @@ export function isSignedBy(secret: Redacted.Redacted, signature: string, text: s
  * A key for one purpose, out of the one that a site has. What somebody signs with it means nothing
  * anywhere else.
  */
-export const deriveKey = (whole: Redacted.Redacted, purpose: "files" | "limits") =>
-  Redacted.make(sign(whole, `pakshi ${purpose}`));
+export const deriveKey = (
+  whole: Redacted.Redacted,
+  purpose: "files" | "jobs" | "limits" | "staff" | "visitors",
+) => Redacted.make(sign(whole, `pakshi ${purpose}`));
+
+const cipher = "aes-256-gcm";
+/** The key is as long as it is, and the cipher wants 32 bytes. */
+const keyOf = (secret: Redacted.Redacted) =>
+  createHash("sha256").update(Redacted.value(secret)).digest();
+
+/** Locks a text, so that only whoever has the secret can read it. */
+export function lock(secret: Redacted.Redacted, text: string) {
+  const start = randomBytes(12);
+  const locking = createCipheriv(cipher, keyOf(secret), start);
+  const locked = Buffer.concat([locking.update(text, "utf8"), locking.final()]);
+  return [start, locking.getAuthTag(), locked].map((part) => part.toString("base64url")).join(".");
+}
+
+/** The text that `lock` was given, or `null` if somebody changed it or it was another secret. */
+export function unlock(secret: Redacted.Redacted, locked: string) {
+  const [start = "", mark = "", text = ""] = locked.split(".");
+  try {
+    const opening = createDecipheriv(cipher, keyOf(secret), Buffer.from(start, "base64url"));
+    opening.setAuthTag(Buffer.from(mark, "base64url"));
+    return opening.update(text, "base64url", "utf8") + opening.final("utf8");
+  } catch {
+    return null;
+  }
+}

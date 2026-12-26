@@ -42,7 +42,7 @@ it("gives members two classes a month, and one back only if they cancel a day be
 
   const cancel = (who: string) =>
     meera.run(async () => {
-      const { items } = await site.data.bookings.mine.list({ where: { who } });
+      const { items } = await site.data.bookings.mine.list({ where: { who }, limit: 1 });
       return cancelPlace(items[0]?.id ?? "");
     });
   await cancel("Anu");
@@ -71,7 +71,7 @@ it("sends the link the day before and an hour before, and gives no money back on
   await local.advance(new Date(late.starts.getTime() - 60 * 60 * 1000));
   expect(await links()).toHaveLength(2);
 
-  const { items } = await omar.run(() => site.data.bookings.mine.list());
+  const { items } = await omar.run(() => site.data.bookings.mine.list({ limit: 1 }));
   await omar.run(() => cancelPlace(items[0]?.id ?? ""));
   expect(await omar.run(() => site.data.bookings.mine.count())).toBe(0);
   const [paid] = await omar.run(() => Array.fromAsync(site.payments.all()));

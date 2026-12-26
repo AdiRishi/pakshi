@@ -128,7 +128,7 @@ it("shows an article from the server, with its data in a form that the browser c
     );
   }
   const read = async () => {
-    const entry = await site.data.articles.get("a1");
+    const entry = await site.data.articles.get({ id: "a1" });
     if (!entry) throw new Error("There is no article.");
     return entry;
   };
@@ -154,7 +154,7 @@ it("shows an article from the server, with its data in a form that the browser c
 
 it("gives search engines full addresses", async () => {
   const { visit } = openSite(site, { answer: () => article });
-  const { result } = await visit(() => site.data.articles.get("a1"));
+  const { result } = await visit(() => site.data.articles.get({ id: "a1" }));
   const { meta, links } = seoHead(result?.seo);
 
   expect(meta).toContainEqual({ title: "Storm in the bay" });

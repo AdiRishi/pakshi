@@ -5,8 +5,11 @@ import { ask } from "../../api.ts";
 import { FormDialog } from "../../components/dialog.tsx";
 import { toasts } from "../../components/toasts.tsx";
 import { useExplain } from "../../errors.ts";
+import { useWords } from "../../i18n/words.ts";
+import { useMoney } from "../../money/names.ts";
+import { useWhoGivesBack } from "../../money/refund-amount.tsx";
 import { SecondStep } from "../../money/second-step.tsx";
-import { useMoney } from "../../money/words.ts";
+import { words as ofMoney } from "../../money/words.ts";
 import type { Order } from "../data.ts";
 import { useThings } from "../things.ts";
 import { useShopCall } from "../use-shop-call.ts";
@@ -26,15 +29,17 @@ export const CancelOrder = (props: CancelOrderProps) => (
 function AskCancel({ order, onClose }: CancelOrderProps) {
   const { t } = useTranslation();
   const explain = useExplain();
+  const ofPayments = useWords(ofMoney);
   const money = useMoney();
   const describe = useThings();
   const { id, number, buyer, payment, sentAt } = order;
-  const prepared = useQuery(ask("money.prepare_refund", { payment }));
+  const prepared = useQuery(ask("money.prepare_refund", { payment, left: null }));
   const cancel = useShopCall("shop.cancel_order", () => {
     toasts.add({ title: t("orders.isCancelled", { number }) });
     onClose();
   });
-  const { left, byHandAt } = prepared.data ?? {};
+  const left = prepared.data?.left;
+  const whoGivesBack = useWhoGivesBack();
   const things = describe(order.things);
   const error = cancel.error ?? prepared.error;
   return (
@@ -42,13 +47,11 @@ function AskCancel({ order, onClose }: CancelOrderProps) {
       title={t("orders.cancelTitle", { number })}
       description={
         <>
-          {left && left.$money[0] > 0 && (
-            <>{t("refund.all", { amount: money(left), name: buyer.name })} </>
-          )}
+          {left && left.$money[0] > 0 && <>{ofPayments.goesTo(money(left), buyer.name)} </>}
           {sentAt === null
             ? t("orders.cancelRestocks", { things })
             : t("orders.cancelSent", { things })}{" "}
-          {byHandAt && t("refund.byHand", { provider: byHandAt })}
+          {prepared.data && whoGivesBack(prepared.data)}
         </>
       }
       action={t("orders.cancel")}

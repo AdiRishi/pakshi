@@ -1,3 +1,4 @@
+import { labelOf } from "@repo/definition";
 import {
   ActionMenu,
   Button,
@@ -13,7 +14,7 @@ import { ChevronLeft, ChevronRight, Reply } from "lucide-react";
 
 import type { Answer } from "../api.ts";
 import { Anchor } from "../components/anchor.tsx";
-import { nameOf, useDescribe } from "../fields/describe.ts";
+import { useDescribe } from "../fields/describe.ts";
 import { Show } from "../fields/show.tsx";
 import { isBlank, readItems, readText } from "../fields/values.ts";
 import { useWords } from "../i18n/words.ts";
@@ -100,7 +101,7 @@ function AnswerOf({ collection, opened: { record, titles }, onGone }: AnswerOfPr
   const quoted = given
     .map(([name, field]) => {
       const said = describe(field, values[name], titles).replaceAll("\n", "\n> ");
-      return `> ${nameOf(name, field)}: ${said}`;
+      return `> ${labelOf(name, field)}: ${said}`;
     })
     .join("\n");
   const subject = encodeURIComponent(text.subject(collection.label, site));
@@ -133,7 +134,7 @@ function AnswerOf({ collection, opened: { record, titles }, onGone }: AnswerOfPr
           ...given.map(
             ([name, field]) =>
               [
-                nameOf(name, field),
+                labelOf(name, field),
                 <Show key={name} field={field} value={values[name]} titles={titles} />,
               ] as const,
           ),

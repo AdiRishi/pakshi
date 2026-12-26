@@ -1,4 +1,4 @@
-import type { FieldDefinition, Fields } from "@repo/definition";
+import { labelOf, type FieldDefinition, type Fields } from "@repo/definition";
 import type { Json } from "@repo/definition/wire";
 import { CopyButton, Facts, TextLink } from "@repo/ui";
 import { Link } from "@tanstack/react-router";
@@ -11,7 +11,7 @@ import { formatBytes } from "../format/bytes.ts";
 import { useWords } from "../i18n/words.ts";
 import { linkToRecord } from "../records/link.ts";
 import { useClock, useCollection, useSite } from "../shell/site.ts";
-import { nameOf, titleIn, useDescribe, type Titles } from "./describe.ts";
+import { titleIn, useDescribe, useTitleOf, type Titles } from "./describe.ts";
 import { Formatted } from "./formatted.tsx";
 import { richLines } from "./lines.ts";
 import { isRecording, Player } from "./player.tsx";
@@ -81,12 +81,7 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
       return (
         <span className="flex flex-wrap gap-x-4 gap-y-1">
           {ids.map((id) => (
-            <Reference
-              key={id}
-              collection={field.to}
-              id={id}
-              title={titleIn(titles, field.to, id)}
-            />
+            <Reference key={id} collection={field.to} id={id} titles={titles} />
           ))}
         </span>
       );
@@ -197,18 +192,18 @@ export function Show({ field, value, titles }: ShowProps): ReactNode {
 export function Reference({
   collection,
   id,
-  title,
+  titles,
 }: {
   collection: string;
   id: string;
-  title: string | undefined;
+  titles: Titles;
 }) {
-  const { t } = useTranslation();
+  const title = useTitleOf()(titles, collection, id);
   const known = useCollection(collection);
-  if (title === undefined) return <span className="text-muted-foreground">{t("fields.gone")}</span>;
-  const text = title || t("common.untitled");
-  if (!known) return <span>{text}</span>;
-  return <TextLink link={<Link {...linkToRecord(known, id)} />}>{text}</TextLink>;
+  if (titleIn(titles, collection, id) === undefined)
+    return <span className="text-muted-foreground">{title}</span>;
+  if (!known) return <span>{title}</span>;
+  return <TextLink link={<Link {...linkToRecord(known, id)} />}>{title}</TextLink>;
 }
 
 export function ShowAll({
@@ -223,7 +218,7 @@ export function ShowAll({
   return (
     <Facts
       items={Object.entries(fields).map(([name, field]) => [
-        nameOf(name, field),
+        labelOf(name, field),
         <Show key={name} field={field} value={values[name]} titles={titles} />,
       ])}
     />

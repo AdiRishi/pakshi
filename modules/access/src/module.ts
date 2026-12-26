@@ -1,5 +1,5 @@
 import { accounts } from "@repo/accounts/contract";
-import { answerTo, Call, defineModule, doing, Refusal } from "@repo/module/runtime";
+import { nightly, answerTo, Call, defineModule, doing, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { end, give, has, list } from "./calls.ts";
@@ -40,16 +40,6 @@ export const accessModule = defineModule(access, {
     doing(compareExpiredJob, () => compareExpired),
   ],
   answers: [answerTo(accounts, "erased", forgetGrants), answerTo(accounts, "opens", whatIsOpen)],
-  schedules: ({ accounts: hasAccounts }) =>
-    hasAccounts
-      ? [
-          {
-            name: compareExpiredJob._tag,
-            job: compareExpiredJob._tag,
-            payload: {},
-            cron: "*/5 * * * *",
-            timeZone: "UTC",
-          },
-        ]
-      : [],
+  // Each comparison plans the next one for the moment when something ends. This finds what got lost.
+  schedules: (site) => (site.accounts ? [nightly(compareExpiredJob, site)] : []),
 });

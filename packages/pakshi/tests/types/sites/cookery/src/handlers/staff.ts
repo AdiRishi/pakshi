@@ -4,7 +4,7 @@ import { site } from "../site";
 
 site.on("payment.paid", async ({ payment, created }) => {
   for (const { classId } of created.bookings) {
-    const cookery = await site.data.classes.get(classId);
+    const cookery = await site.data.classes.get({ id: classId });
     if (cookery)
       await site.email.send({
         to: payment.buyer.email,
@@ -38,7 +38,7 @@ site.action("classes", "send-recipe", {
   label: "Email the recipe to everyone who came",
   needs: "classes.edit",
   async run({ record }) {
-    const recipe = await site.data.recipes.get(record.recipeId, { withPrivate: true });
+    const recipe = await site.data.recipes.get({ id: record.recipeId }, { withPrivate: true });
     if (!recipe) return "Publish the recipe first.";
     const steps = recipe.steps.map(({ text }) => text.plain).join("\n\n");
     for await (const { id, account } of site.data.bookings.all({

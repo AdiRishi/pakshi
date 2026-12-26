@@ -1,14 +1,18 @@
 import { write } from "@repo/definition/texts";
+import { invoices } from "@repo/invoices/contract";
+import type { InputOf } from "@repo/module/contract";
 import {
+  ask,
   Call,
   Database,
   type FindAttention,
   type FindWaiting,
   mayDo,
+  Modules,
   mostCounted,
   seesAmounts,
+  rowsOf,
   staffReader,
-  type Waiting,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -16,11 +20,12 @@ import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import { Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
+import { names } from "../books/names.ts";
 import { Alert } from "../books/story.ts";
-import type { Alerts, StaffInput } from "../contract/staff.ts";
+import type { Alerts, money } from "../contract/staff.ts";
 import { decideTaken } from "../refunding/decide.ts";
-import { sayAlert } from "../sentences.ts";
+import { takenByHand } from "../rules/by-hand.ts";
+import { type LostSale, sayAlert } from "../sentences.ts";
 import { siteTimeZone } from "../site.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { staffName, stillGoingBack } from "./lines.ts";
@@ -34,39 +39,69 @@ const Row = Schema.Struct({
   alert: Schema.String,
   at: Schema.Int,
 });
-const read = Schema.decodeUnknownEffect(Schema.Array(Row));
+const read = rowsOf(Row);
 /** One that nobody can read must not hide the others. */
 const readAlert = Schema.decodeOption(Schema.fromJsonString(Alert));
+
+const readRestores = rowsOf(Schema.Struct({ from: Schema.Int, until: Schema.Int }));
+/** Cloudflare can give a state that is some minutes older than the moment that somebody asked for. */
+const mayBeOlder = 3_600_000;
+
+/**
+ * What the money was for that only a provider knows, by its name there. The data went back to before
+ * these sales, and their invoices didn't, because buyers have them.
+ */
+const findLostSales = Effect.fnUntraced(function* (lost: ReadonlySet<string>) {
+  const sales = new Map<string, LostSale>();
+  if (!lost.size) return sales;
+  const { sql } = yield* Database;
+  const { triesOf } = yield* names;
+  const restores = yield* readRestores(sql`SELECT taken_at AS "from", restored_at AS until
+    FROM pakshi_restores WHERE restored_at > 0`);
+  for (const { from, until } of restores) {
+    const period = { source: "payments", from: from - mayBeOlder, until };
+    const issued = yield* Effect.orDie(ask(invoices, "issued_between", period));
+    for (const { sourceId, ...sale } of issued)
+      for (const { name } of yield* triesOf(sourceId)) if (lost.has(name)) sales.set(name, sale);
+  }
+  return sales;
+});
 
 /** What nobody has solved yet, the latest first. */
 export const openAlerts = Effect.fnUntraced(function* (limit: number, about?: Statement<object>) {
   const { sql } = yield* Database;
-  const rows = yield* sql<object>`SELECT a.about, a.payment_id AS payment,
+  const alerts = yield* read(sql`SELECT a.about, a.payment_id AS payment,
       a.subscription_id AS subscription, coalesce(p.title, s.title) AS title,
       coalesce(p.buyer_name, p.buyer_email, s.buyer_name, s.buyer_email) AS buyer, a.alert, a.at
     FROM payments_attention a LEFT JOIN payments p ON p.id = a.payment_id
       LEFT JOIN payments_subscriptions s ON s.id = a.subscription_id
-    WHERE a.solved_at IS NULL AND ${about ?? sql`1`} ORDER BY a.at DESC LIMIT ${limit}`;
-  const alerts = yield* Effect.orDie(read(rows));
-  return alerts.map(({ title, buyer, alert, ...row }) => ({
-    ...row,
-    alert: Option.getOrNull(readAlert(alert)),
-    title: title && buyer ? `${title}, ${buyer}` : title,
-  }));
+    WHERE a.solved_at IS NULL AND ${about ?? sql`1`} ORDER BY a.at DESC LIMIT ${limit}`);
+  const all = alerts.map((row) => ({ ...row, alert: Option.getOrNull(readAlert(row.alert)) }));
+  const sales = yield* findLostSales(
+    new Set(all.flatMap(({ alert }) => (alert?._tag === "unknown_money" ? alert.reference : []))),
+  );
+  return all.map(({ title: sold, buyer: payer, alert, ...row }) => {
+    const sale = alert?._tag === "unknown_money" ? sales.get(alert.reference) : undefined;
+    const { title, buyer } = sale ?? { title: sold, buyer: payer };
+    return { ...row, alert, sale, title: title && buyer ? `${title}, ${buyer}` : title };
+  });
 });
 
 export const alertsAbout = Effect.fnUntraced(function* (about?: Statement<object>) {
   const theirs = yield* staffReader;
   const timeZone = yield* siteTimeZone;
   const alerts = yield* openAlerts(50, about);
-  return alerts.map(({ alert, ...row }) => ({
+  return alerts.map(({ alert, sale, ...row }) => ({
     ...row,
-    words: write(sayAlert(alert, timeZone), theirs),
+    words: write(sayAlert(alert, timeZone, sale), theirs),
     refund: alert && "refund" in alert ? alert.refund : null,
+    canTryAgain: alert?._tag !== "refund_by_hand" || alert.provider !== takenByHand,
     wantsDecision: alert?._tag === "taken_back" || alert?._tag === "won_back",
     asksWhichRefund: alert?._tag === "which_refund",
   })) satisfies Alerts;
 });
+
+export const listAlerts = () => alertsAbout();
 
 /** How the refunds of a payment stand, for the order that it pays for. */
 export const refundsOf = Effect.fnUntraced(function* (payment: string) {
@@ -83,13 +118,21 @@ export const refundsOf = Effect.fnUntraced(function* (payment: string) {
   };
 });
 
+const readWaiting = rowsOf(
+  Schema.Struct({
+    count: Schema.Int,
+    oldest: Schema.Null,
+    newest: Schema.NullOr(Schema.Int),
+  }),
+);
+
 /** How many alerts nobody has solved. */
 export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
   if (!mayDo((yield* Call).staff, "payments.record")) return [];
   const { sql } = yield* Database;
-  const [alerts] = yield* sql<Pick<Waiting, "count" | "oldest" | "newest">>`
+  const [alerts] = yield* readWaiting(sql`
     SELECT count(*) AS count, NULL AS oldest, max(at) AS newest FROM (SELECT at FROM payments_attention
-      WHERE solved_at IS NULL ORDER BY at DESC LIMIT ${mostCounted})`;
+      WHERE solved_at IS NULL ORDER BY at DESC LIMIT ${mostCounted})`);
   if (!alerts?.count) return [];
   return [
     {
@@ -103,14 +146,14 @@ export const findWaiting: FindWaiting<Database> = Effect.gen(function* () {
 });
 
 /** For Studio's first page. */
-export const findAttention: FindAttention<Database> = Effect.gen(function* () {
+export const findAttention: FindAttention<Modules> = Effect.gen(function* () {
   const timeZone = yield* siteTimeZone;
   const alerts = yield* openAlerts(10);
-  return alerts.map(({ alert, title, at, payment, subscription }) => ({
+  return alerts.map(({ alert, sale, title, at, payment, subscription }) => ({
     needs: "payments.record",
     section: "problem",
     title: title ?? forStaff.said("payments"),
-    detail: sayAlert(alert, timeZone),
+    detail: sayAlert(alert, timeZone, sale),
     count: null,
     at,
     by: null,
@@ -123,11 +166,10 @@ export const findAttention: FindAttention<Database> = Effect.gen(function* () {
   }));
 });
 
-export const markSolved = Effect.fnUntraced(function* ({ about }: StaffInput<"money.solved">) {
-  const { sql, save, solved, wantsDecision } = yield* Books;
+export const markSolved = Effect.fnUntraced(function* ({ about }: InputOf<typeof money, "solved">) {
+  const { sql, solved, wantsDecision } = yield* Books;
   const [taken] = yield* openAlerts(1, sql`a.about = ${about} AND ${wantsDecision}`);
   // They leave it as it is, and that is a decision too.
   if (taken?.payment) yield* decideTaken(taken.payment, yield* staffName);
-  else yield* save(together(yield* solved(about)));
-  return null;
+  else yield* solved(about);
 });

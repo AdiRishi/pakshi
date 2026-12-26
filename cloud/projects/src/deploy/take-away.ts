@@ -52,8 +52,9 @@ export const takeOffline = Effect.fn("takeOffline")(function* (
     yield* step(
       "Letting its jobs wait",
       (yield* openRuntime(project))().rest.pipe(
-        // One that doesn't answer does no jobs either, and must not keep the site online.
-        Effect.catch((error) => Effect.logError(`${project.name} can't rest`, error)),
+        // Visitors get no site by now. But its object wakes by itself, so somebody has to ask again.
+        Effect.tapError((error) => Effect.logError(`${project.name} can't rest`, error)),
+        Effect.mapError(() => new Later({ reason: "The site is offline, and its jobs go on." })),
       ),
     );
 });

@@ -1,15 +1,18 @@
-import { Records, refusalOf } from "@repo/data";
-import { Call, hash, Refusal, staffRefusal, type RuleBroken } from "@repo/module/runtime";
+import { Records } from "@repo/data";
+import type { WireMoney } from "@repo/definition/wire";
+import type { InputOf } from "@repo/module/contract";
+import { Call, hash, Refusal, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
 
-import { again, Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
+import { Books } from "../books/books.ts";
 import type { Cause, Payment } from "../books/rows.ts";
-import type { PaymentsInput } from "../contract/index.ts";
-import { actAt } from "../jobs.ts";
+import { runTheirs } from "../books/theirs.ts";
+import type { payments } from "../contract/index.ts";
+import { doAt, settleJob } from "../jobs.ts";
 import { endNow } from "../renewing/over.ts";
 import { closeNextPayment, stopRenewing } from "../renewing/stop.ts";
+import { totalOf } from "../rules/money.ts";
 import type { ReturnFacts } from "../rules/returns.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { freePlaces } from "../settling/places.ts";
@@ -28,7 +31,9 @@ export interface RefundRequest {
   readonly cause: Cause;
   /** What `stateOf` said when staff looked. Something else since then stops the refund. */
   readonly seen?: string;
-  /** What the shop saves in the same batch, such as the things that came back. */
+  /** What was left of the payment then. Less of it now stops the refund too, and says how much went. */
+  readonly left?: WireMoney;
+  /** What the shop saves with it, such as the things that came back. */
   readonly also?: readonly Statement<object>[];
 }
 
@@ -36,8 +41,28 @@ export interface RefundRequest {
 export const stateOf = ({ goes, payments, subscriptions }: ReturnFacts) =>
   hash(JSON.stringify([goes, payments, subscriptions]));
 
+/** What can still go back of one payment. */
+export const leftOf = ({ payments }: ReturnFacts, id: string) =>
+  totalOf(payments.find((one) => one.id === id)?.holdings ?? []);
+
+/** Refuses whoever looks at a payment as it was before some of its money went back. */
+export const checkLeft = Effect.fnUntraced(function* (
+  now: number,
+  left: WireMoney | undefined,
+  currency: string,
+) {
+  const [before, theirs] = left?.$money ?? [now, currency];
+  if (before === now && theirs === currency) return;
+  return yield* staffRefusal(
+    "condition",
+    before > now && theirs === currency
+      ? forStaff.said("refund.wentBack", { amount: { minorUnits: before - now, currency } })
+      : forStaff.said("refund.changed"),
+  );
+});
+
 export const refund = Effect.fn("payments.refund")(function* (
-  input: PaymentsInput<"payments.refund">,
+  input: InputOf<typeof payments, "refund">,
 ) {
   const { payment, record, amount, once } = input;
   if ((payment === null) === (record === null))
@@ -51,42 +76,46 @@ export const refund = Effect.fn("payments.refund")(function* (
     );
   if (record && keep && !amount)
     return yield* invalid("Pass the amount that goes back.", "Use { amount, keep: true, once }.");
+  const { actor, staff } = yield* Call;
   yield* startRefund({
     target: record ? { record: nameOf(record) } : { payment: payment ?? "" },
     amount: amount && { minorUnits: amount.$money[0], currency: amount.$money[1] },
     keep,
     once,
-    cause: { _tag: "site" },
+    cause: actor === "staff" && staff ? { _tag: "staff", name: staff.name } : { _tag: "site" },
   });
 });
 
-const orRefuse = (error: RuleBroken) => {
-  const refusal = refusalOf(error);
-  return refusal ? Effect.fail(refusal) : Effect.die(error);
-};
-
-/** Saves a refund before any money moves. Asking again for the same changes nothing. */
-export const startRefund = (request: RefundRequest) =>
-  again(refundOnce(request)).pipe(Effect.catchTag("RuleBroken", orRefuse));
+/**
+ * Saves a refund before any money moves. Asking again for the same changes nothing. The bank says first
+ * what went back already, and then everything is worked out from the books as they are.
+ */
+export const startRefund = Effect.fnUntraced(function* (request: RefundRequest) {
+  const subject = yield* subjectOf(request);
+  if (!subject) return;
+  if (isArrived(subject)) yield* askFirst(yield* readFacts(subject));
+  yield* transaction(refundOnce(request));
+});
 
 /** Closes a payment that nobody made. If somebody pays it at this moment, it stays as it is. */
-export const closeUnpaid = (id: string) =>
-  again(
-    Effect.gen(function* () {
-      const payment = yield* (yield* Books).payments.one(id);
-      if (payment?.state === "open") yield* stopPayment(payment, false);
-    }),
-  ).pipe(Effect.catchTag("RuleBroken", orRefuse));
+export const closeUnpaid = Effect.fnUntraced(function* (id: string) {
+  const payment = yield* (yield* Books).payments.one(id);
+  if (payment?.state === "open") yield* stopPayment(payment);
+}, transaction);
 
-const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
-  const { target, amount, keep, once, cause, seen, also = [] } = request;
-  const { sql, save, payments, refunds } = yield* Books;
-  const records = yield* Records;
-  const name =
-    "record" in target ? `${target.record.collection} ${target.record.id}` : target.payment;
+const nameOfTarget = ({ target }: RefundRequest) =>
+  "record" in target ? `${target.record.collection} ${target.record.id}` : target.payment;
+
+type Subject = { readonly payment: Payment } | { readonly record: RecordName };
+const isArrived = (subject: Subject) => "record" in subject || subject.payment.state === "paid";
+
+/** What a refund is about. `null` if there is nothing to do any more. */
+const subjectOf = Effect.fnUntraced(function* (request: RefundRequest) {
+  const { target, amount, once } = request;
+  const { sql, payments, refunds } = yield* Books;
   if (once !== null) {
-    const [before] = yield* refunds.find(sql`target = ${name} AND once = ${once}`);
-    if (before && before.asked === (amount?.minorUnits ?? null)) return;
+    const [before] = yield* refunds.find(sql`target = ${nameOfTarget(request)} AND once = ${once}`);
+    if (before && before.asked === (amount?.minorUnits ?? null)) return null;
     if (before)
       return yield* new Refusal({
         code: "invalid",
@@ -96,9 +125,8 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
       });
   }
 
-  let subject: Parameters<typeof readFacts>[0];
   if ("record" in target) {
-    const found = yield* records.find(target.record);
+    const found = yield* (yield* Records).find(target.record);
     if (!found)
       return yield* new Refusal({
         code: "not_found",
@@ -106,26 +134,37 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
         collection: target.record.collection,
       });
     // It was cancelled before, and money that went back once doesn't go back again.
-    if (found.isDeleted) return;
-    subject = target;
-  } else {
-    const payment = yield* payments.one(target.payment);
-    const { extension } = yield* Call;
-    if (!payment || payment.extension !== extension)
-      return yield* new Refusal({
-        code: "not_found",
-        message: "There is no payment with this ID.",
-      });
-    if (payment.state !== "paid") return yield* stopPayment(payment, amount !== null);
-    const wantsNothing =
-      amount === null ? payment.refunded === payment.amount : amount.minorUnits === 0;
-    // What was bought can still be the buyer's after all of the money went back.
-    if (wantsNothing && payment.cancelledAt !== null) return;
-    subject = { payment };
+    return found.isDeleted ? null : (target satisfies Subject);
+  }
+  const payment = yield* payments.one(target.payment);
+  const { extension } = yield* Call;
+  if (!payment || payment.extension !== extension)
+    return yield* new Refusal({
+      code: "not_found",
+      message: "There is no payment with this ID.",
+    });
+  const wantsNothing =
+    amount === null ? payment.refunded === payment.amount : amount.minorUnits === 0;
+  // What was bought can still be the buyer's after all of the money went back.
+  const isDone = payment.state === "paid" && wantsNothing && payment.cancelledAt !== null;
+  return isDone ? null : ({ payment } satisfies Subject);
+});
+
+/** A refund inside the transaction of whoever asks, who has asked the bank first if it has to. */
+export const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
+  const { target, amount, keep, once, cause, seen, left, also = [] } = request;
+  const subject = yield* subjectOf(request);
+  if (!subject) return;
+  if ("payment" in subject && !isArrived(subject)) {
+    if (subject.payment.state === "closed") return;
+    if (amount !== null) return yield* invalid("The money for this payment hasn't arrived yet.");
+    return yield* stopPayment(subject.payment);
   }
 
-  yield* askFirst(yield* readFacts(subject));
+  const name = nameOfTarget(request);
   const facts = yield* readFacts(subject);
+  if ("payment" in subject)
+    yield* checkLeft(leftOf(facts, subject.payment.id), left, subject.payment.currency);
   if (seen !== undefined && seen !== (yield* stateOf(facts)))
     return yield* staffRefusal("condition", forStaff.said("refund.changed"));
   const isRepeated = once !== null && (yield* wentBackBefore(facts, name, once));
@@ -140,32 +179,28 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     },
     facts,
   );
-  const change = yield* carryOut(facts, plan, {
+  yield* carryOut(facts, plan, {
     request: crypto.randomUUID(),
     cause,
     target: name,
     once,
     asked: amount?.minorUnits ?? null,
   });
-  yield* save(together(change, also));
+  yield* runTheirs(Effect.succeed(also));
 });
 
 /** Nothing arrived yet, so nothing can go back. What still arrives goes back by itself. */
-const stopPayment = Effect.fnUntraced(function* (payment: Payment, isPart: boolean) {
-  if (payment.state === "closed") return;
-  if (isPart) return yield* invalid("The money for this payment hasn't arrived yet.");
-  const { sql, save, payments, subscriptions, attempts, watched, note } = yield* Books;
+const stopPayment = Effect.fnUntraced(function* (payment: Payment) {
+  const { sql, payments, subscriptions, attempts, watched, note } = yield* Books;
   const one = yield* subscriptions.one(payment.subscriptionId);
-  if (one?.state === "waiting") return yield* save(yield* endNow(one, "refunded"));
-  if (one?.state === "active")
-    return yield* save(together(yield* stopRenewing(one), yield* closeNextPayment(one)));
-  const waiting = yield* attempts.find(sql`payment_id = ${payment.id} AND ${watched}`);
-  yield* save(
-    together(
-      payments.change(payment, { state: "closed", closedBecause: "cancelled", heldUntil: null }),
-      yield* freePlaces(payment),
-      yield* Effect.forEach(waiting, ({ id }) => actAt("attempt", id)),
-      yield* note({ payment: payment.id }, { _tag: "cancelled_unpaid" }),
-    ),
-  );
+  if (one?.state === "waiting") return yield* endNow(one, "refunded");
+  if (one?.state === "active") {
+    yield* stopRenewing(one);
+    return yield* closeNextPayment(one);
+  }
+  yield* payments.close(payment.id, "cancelled");
+  yield* freePlaces(payment);
+  for (const { id } of yield* attempts.find(sql`payment_id = ${payment.id} AND ${watched}`))
+    yield* doAt(settleJob, id);
+  yield* note({ payment: payment.id }, { _tag: "cancelled_unpaid" });
 });

@@ -9,6 +9,7 @@ import { inDatabase } from "../support/database.ts";
 import {
   advanceTo,
   askAsSite,
+  deliverJob,
   openAsColleague,
   openAsOwner,
   openSite,
@@ -287,6 +288,67 @@ it("forgets an email to somebody without an account with their record, or an acc
   expect(
     JSON.stringify(await inDatabase((sql) => sql.exec("SELECT * FROM pakshi_activity").toArray())),
   ).not.toMatch(/ravi|mira/iu);
+});
+
+const failToSend = (id: string, to: string) =>
+  deliverJob({
+    id,
+    name: "email.deliver",
+    payload: {
+      id,
+      to,
+      replyTo: null,
+      unsubscribe: null,
+      subject: "Your table",
+      parts: [],
+      language: null,
+      look: "site",
+      // What it says is over, so it doesn't go out any more.
+      until: 1,
+    },
+  });
+const failed = async () =>
+  inDatabase((sql) => sql.exec("SELECT id, payload FROM pakshi_jobs_failed").toArray());
+
+it("takes what failed work keeps of somebody together with their record", async () => {
+  const { olga, accountId } = await openDesk();
+  const evening = { collection: "bookings", id: "evening" };
+  const values = { name: "Ravi Lee", price: pounds(20), guest: "ravi@home.example", accountId };
+  await olga.call("records.create", { ...evening, values });
+  await failToSend("letter", "Ravi@home.example");
+  const input = { collection: "bookings", record: { id: "evening", name: "Ravi Lee" } };
+  const payload = { handler: "job:broken", input };
+  await deliverJob({ id: "form", name: "site.run", payload });
+  expect(await failed()).toHaveLength(2);
+
+  const erased = { ...evening, change: "delete", mine: false, if: null, forever: true };
+  await askAsSite("data.write", { changes: [erased] }, null);
+  // The job of the form is still there, and is tried once more.
+  await deliverJob({ id: "form", name: "site.run", payload }, 2);
+  expect(await failed()).toEqual([{ id: "form", payload: "{}" }]);
+  expect(await olga.call("attention.list", {})).toContainEqual(
+    expect.objectContaining({ title: "Something failed that was about somebody who is erased" }),
+  );
+});
+
+it("takes an email that failed at a former address together with the account", async () => {
+  const { olga, accountId } = await openDesk();
+  const readdress = async (id: string, email: string) => {
+    const { version } = await olga.call("accounts.open", { id });
+    await olga.call("accounts.change", { id, version, values: { email } });
+  };
+  await failToSend("before", "asha@home.example");
+  await readdress(accountId, "asha@work.example");
+  await failToSend("after", "asha@home.example");
+  await readdress(accountId, "asha@club.example");
+  // Somebody else has this one of hers by now.
+  const person = { email: "asha@work.example", name: "Asha Menon" };
+  await olga.call("accounts.create", { person, invite: false });
+  await failToSend("theirs", "asha@work.example");
+  expect(await failed()).toHaveLength(3);
+
+  await olga.call("accounts.delete", { id: accountId });
+  expect(await failed()).toEqual([expect.objectContaining({ id: "theirs" })]);
 });
 
 it("shows an email that a button sent on the person who got it", async () => {

@@ -18,6 +18,11 @@ const outcomes: Outcomes = {
   "content.bring_back": (count, shown) =>
     count === 1 ? "1 is back, as a draft" : `${shown} are back, as drafts`,
   "content.run_action": pressed,
+  "accounts.invite": are("invited"),
+  "accounts.delete": are("deleted"),
+  "access.give": (count, shown) =>
+    `${shown} ${count === 1 ? "has" : "have"} access now. Opening it takes an account`,
+  "access.end": (count, shown) => `What ${shown} ${count === 1 ? "was" : "were"} given has ended`,
 };
 
 const sont = (one: string, several: string) => (count: number, shown: string) =>
@@ -33,6 +38,12 @@ const issues: Outcomes = {
   "content.delete": sont("supprimé", "supprimés"),
   "content.bring_back": sont("de retour, en brouillon", "de retour, en brouillon"),
   "content.run_action": appuye,
+  "accounts.invite": sont("invité", "invités"),
+  "accounts.delete": sont("supprimé", "supprimés"),
+  "access.give": (count, shown) =>
+    `${shown} ${count === 1 ? "a" : "ont"} l'accès maintenant. Il faut un compte pour l'ouvrir`,
+  "access.end": (count, shown) =>
+    count === 1 ? "L'accès donné à 1 est retiré" : `Les accès donnés à ${shown} sont retirés`,
 };
 
 export const words = inLanguages({

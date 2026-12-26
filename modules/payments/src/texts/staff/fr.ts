@@ -96,7 +96,14 @@ export const fr = translation<typeof en>()({
   "alert.won_back":
     "La banque vous a donné raison, et vous avez de nouveau {amount}. L'achat a été annulé entre-temps. Décidez de rembourser cette somme ou de la garder.",
   "alert.unknown_money":
-    "{who} a payé {amount} avec {provider}, et Pakshi ne sait pas pourquoi. Cela peut arriver après le retour d'une sauvegarde. Cherchez {reference} chez {provider}. Remboursez-y ensuite l'argent, ou donnez ce qui a été payé.",
+    "{who} a payé {amount} avec {provider}, et Pakshi ne sait pas pourquoi. Cela peut arriver après le retour d'une sauvegarde.",
+  "alert.lost_sale":
+    "{buyer} a payé {amount} avec {provider}. La facture {number} le montre, mais les données sont revenues à un moment avant cette vente, et Pakshi ne la connaît plus.",
+  "alert.backAlready": "{amount} ont déjà été remboursés.",
+  "alert.settleUnknown":
+    "Cherchez {reference} chez {provider}. Remboursez-y ensuite l'argent, ou donnez ce qui a été payé.",
+  "alert.settleRest":
+    "Cherchez {reference} chez {provider}. Remboursez-y ensuite le reste, ou donnez ce qui a été payé.",
   somebody: "Quelqu'un",
   "alert.refund_failed": "Le remboursement de {amount} a échoué.",
   "alert.triesAgain": "Pakshi réessaie.",
@@ -141,6 +148,7 @@ export const fr = translation<typeof en>()({
     "Une sauvegarde a été remise en place, et Pakshi demande encore à {provider} ce qui a été remboursé depuis. Réessayez dans quelques minutes.",
   "refund.doneBefore":
     "Votre premier essai a réussi, avec un autre montant. Fermez cette fenêtre pour voir ce qui a été remboursé.",
+  "refund.wentBack": "{amount} a déjà été remboursé. Regardez ce qui reste avant de continuer.",
   "refund.changed":
     "Quelque chose a changé entre-temps, par exemple un collègue a déjà remboursé. Vérifiez à nouveau les montants.",
   "export.date": "Date",
@@ -207,4 +215,52 @@ export const fr = translation<typeof en>()({
   "value.startsOn": "Jour du début",
   "value.dueOn": "Jour de l'échéance",
   "value.endsOn": "Dernier jour",
+  "did.money.ask": "A rédigé une demande de paiement, {thing}",
+  "did.money.take_bill_back": "A retiré la demande de paiement {thing}",
+  "did.money.record": "A noté que {thing} est payé",
+  "did.money.was_a_mistake": "A annulé le paiement de {thing}, noté par erreur",
+  "cause.mistake": "{name} dit que cela a été noté par erreur : {reason}",
+  "note.recorded_cash": "{staff} a noté que c'est payé en espèces.",
+  "note.recorded_transfer": "{staff} a noté que c'est payé par virement.",
+  "note.recorded_other": "{staff} a noté que c'est payé.",
+  "alert.takenByHand":
+    "Cela n'a pas été payé en ligne : rendez {amount} vous-même. Indiquez ensuite sur le paiement que c'est fait.",
+  "way.cash": "Espèces",
+  "way.transfer": "Virement",
+  "way.other": "Autre moyen",
+  "record.later": "Choisissez aujourd'hui ou un jour passé.",
+  "record.paid": "C'est déjà payé, ou l'argent est en route.",
+  "record.over": "Plus personne ne peut payer ceci.",
+  "record.needsBuyer": "L'acheteur doit faire un choix pour cet abonnement. Envoyez-lui le lien.",
+  "record.unusable": "Cela ne peut pas être payé : {why}.",
+  "mistake.notByHand":
+    "Cela a été payé en ligne, ce ne peut donc pas être une erreur. Vous pouvez rembourser.",
+  "ask.amount": "Indiquez un montant supérieur à zéro.",
+  "ask.email": "Indiquez l'adresse e-mail, ou copiez le lien vous-même.",
+  "bill.ofTheSite": "Le site a créé cette demande, vous ne pouvez donc pas la retirer.",
+  "email.mistaken": "Un paiement noté par erreur",
+  "email.mistakenWhen":
+    "Quand vous aviez noté de l'argent qui n'est jamais arrivé, et que vous l'annulez.",
+  "email.bill": "Demande de paiement",
+  "email.billWhen": "Quand vous demandez de l'argent à quelqu'un dans le Studio.",
+  "note.asked_again": "{staff} a redemandé ce paiement. Il avait été noté comme payé par erreur.",
+  "note.asked": "{staff} a demandé un paiement pour « {title} ».",
+  "mistake.counted":
+    "Le temps payé par ceci a été compté pour un autre abonnement. Terminez d'abord celui-là.",
+  "mistake.processing":
+    "Le prochain paiement est en route depuis la banque. Réessayez quand il sera arrivé.",
+  "note.owed": "L'argent n'est jamais arrivé, cette période est donc à payer de nouveau.",
+  "alert.compare_own_money":
+    "Une sauvegarde a été remise en place, et vous seul savez quels espèces et virements vous avez notés depuis le {day}. Notez-les de nouveau, sinon les acheteurs seront relancés.",
+  "email.backByHand": "Remboursement à la main",
+  "email.backByHandWhen":
+    "Quand vous rendez de l'argent que vous aviez reçu vous-même, par exemple en espèces.",
+  "kind.mistake": "erreur",
+  "record.day": "Choisissez un jour des douze derniers mois.",
+  "record.asksBuyer": "Indiquez qui a payé. La taxe ou la facture en dépend.",
+  "ask.wrongEmail": "Ce n'est pas une adresse e-mail.",
+  "ask.title": "Indiquez pour quoi c'est.",
+  "ask.least": "Personne ne peut payer moins de {amount} en ligne.",
+  "mistake.wentBack":
+    "Vous avez déjà rendu une partie de cet argent, ce ne peut donc pas être une erreur. Remboursez plutôt le reste.",
 });

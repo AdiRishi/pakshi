@@ -6,6 +6,7 @@ import { recordFor, recordOf, type Payment, type Subscription } from "../books/r
 import type * as Contract from "../contract/index.ts";
 import { eachProviderOnce, Providers } from "../providers.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
+import { isGivenBack } from "../rules/money.ts";
 import type { RecordName } from "../rules/taking-over.ts";
 import { manageUrl } from "../starting/addresses.ts";
 
@@ -13,12 +14,10 @@ const oneRecord = (record: RecordName | null) => record && { [record.collection]
 
 /** A payment in one word, for the site. */
 function statusOf(payment: Payment): Contract.Payment["status"] {
-  const { state, amount, refunded, failedAt, cancelledAt } = payment;
+  const { state, failedAt } = payment;
   switch (state) {
-    case "paid": {
-      const isBack = amount > 0 ? refunded >= amount : cancelledAt !== null;
-      return isBack ? "refunded" : "paid";
-    }
+    case "paid":
+      return isGivenBack(payment) ? "refunded" : "paid";
     case "processing":
       return "processing";
     case "closed":

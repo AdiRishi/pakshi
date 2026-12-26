@@ -1,12 +1,12 @@
 import { forPeople } from "@repo/fields";
-import { job, listing } from "@repo/module/contract";
-import { choosing, defineModule, doing, Refusal } from "@repo/module/runtime";
+import { job } from "@repo/module/contract";
+import { choosing, defineModule, doing, nightly, Refusal } from "@repo/module/runtime";
 import { pageRoutes } from "@repo/pages";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 
-import { accounts } from "./contract/index.ts";
+import { accounts, PeopleAsked } from "./contract/index.ts";
 import { accountsServiceLayer } from "./directory.ts";
 import {
   codeEmail,
@@ -84,12 +84,12 @@ export const accountsModule = defineModule(accounts, {
     change: forStudio(changePerson),
     change_address: forStudio(changeAddress),
     invite: forStudio(invitePerson),
-    delete: forStudio(({ id }) => deleteAccount(id)),
+    delete: forStudio(({ id, version }) => deleteAccount(id, version)),
     find_or_add: findOrAdd,
   },
   finds: findPeople,
   chooses: {
-    "accounts.list": choosing(Schema.Struct(listing), chooseAccounts),
+    "accounts.list": choosing(PeopleAsked, chooseAccounts),
   },
   backup: {
     without: ["accounts_sessions", "accounts_codes"],
@@ -108,26 +108,11 @@ export const accountsModule = defineModule(accounts, {
     replacedByStaffEmail,
     givenAddressEmail,
   ],
-  schedules: ({ accounts: hasAccounts, timeZone }) => [
-    ...(hasAccounts
-      ? [
-          {
-            name: tidyJob._tag,
-            job: tidyJob._tag,
-            payload: {},
-            cron: "41 * * * *",
-            timeZone: "UTC",
-          },
-        ]
-      : []),
-    // After `data.tidy`, which forgets old releases, and also for a site that no longer has accounts.
-    {
-      name: dropUnusedJob._tag,
-      job: dropUnusedJob._tag,
-      payload: {},
-      cron: "50 3 * * *",
-      timeZone,
-    },
+  schedules: (site) => [
+    ...(site.accounts ? [nightly(tidyJob, site)] : []),
+    // Also for a site that no longer has accounts. What an earlier release needed goes with that
+    // release, which can be a night later.
+    nightly(dropUnusedJob, site),
   ],
 });
 

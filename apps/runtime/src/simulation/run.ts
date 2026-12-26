@@ -6,7 +6,6 @@ import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { runJob, startSchedules } from "../background.ts";
-import { SiteObject } from "../bindings.ts";
 import { Host } from "../calling.ts";
 import { atSimulatedTime, moveClockTo } from "./clock.ts";
 
@@ -20,11 +19,11 @@ const runWhole = Effect.fnUntraced(function* (job: Taken) {
 
 /** Does all jobs that are due, and what they add, one after the other. */
 const drain = Effect.gen(function* () {
-  const { life } = yield* SiteObject;
+  const one = { places: 1, left: 1 };
   for (;;) {
-    const [next] = yield* takeJobs(life, 1);
-    if (!next) return;
-    yield* runWhole(next);
+    const taken = yield* takeJobs({ secret: one, pakshi: one, site: one, both: one });
+    if (!taken.length) return;
+    for (const job of taken) yield* runWhole(job);
   }
 });
 

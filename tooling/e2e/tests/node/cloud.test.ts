@@ -119,9 +119,9 @@ async function invite(
   const operator = await browser.newPage();
   await operator.goto(studio);
   await operator.getByRole("link", { name: "People" }).first().click();
-  await operator.getByRole("link", { name: "Add someone" }).click();
+  await operator.getByRole("link", { name: "New person" }).first().click();
   await operator.getByRole("textbox", { name: "Email" }).fill("asha@example.com");
-  await operator.getByRole("button", { name: "Save" }).click();
+  await operator.getByRole("button", { name: "Add and invite" }).click();
   await see(/Email to asha@example\.com/u);
 
   const person = await browser.newContext();
@@ -244,7 +244,7 @@ it("takes somebody from an invitation to a site online, lets them look after it,
   fillShop(sql, account.files, 20, definition);
   // As the Runtime writes down the live release. The fake one has no table for it.
   sql
-    .prepare("INSERT INTO pakshi_releases VALUES (?, ?, 0, 0)")
+    .prepare("INSERT INTO pakshi_releases VALUES (?, ?, 0, 0, NULL)")
     .run(live, JSON.stringify(definition));
   const records = contentOf(sql);
   const earlier = "2026-12-25T09:00:00.000Z";

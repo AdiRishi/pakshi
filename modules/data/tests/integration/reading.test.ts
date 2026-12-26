@@ -147,10 +147,6 @@ it("turns every page once while others add records, in any order", async () => {
   const both = [...start.items, ...next.items].map(({ id }) => id);
   expect(new Set(both).size).toBe(60);
 
-  const { nextCursor } = await site.list("items", { limit: 1 });
-  await expect(
-    site.list("items", { limit: 1, cursor: nextCursor, where: { color: "red" } }),
-  ).rejects.toMatchObject({ code: "invalid" });
   await expect(site.list("items", { where: { colour: "red" } })).rejects.toMatchObject({
     code: "invalid",
     message: expect.stringContaining("Use size, color, name"),
@@ -290,10 +286,41 @@ it("brings transcripts only in get, and pictures wherever they are in a text", a
   });
 });
 
-it("refuses a cursor that isn't one", async () => {
+it("turns pages by their number, and says how many there are on each", async () => {
   const site = await openSite(siteOf({ items: collection("records", { name: text }) }));
-  for (const cursor of ["garbage", "page 2", "é"])
-    await expect(site.list("items", { cursor })).rejects.toMatchObject({ code: "invalid" });
+  for (const name of ["a", "b", "c", "d", "e"]) await site.create("items", { name });
+  const byName = { orderBy: [["name", "asc"]], limit: 2, total: true } as const;
+  const page = async (number: number, more: Parameters<typeof site.list>[1] = {}) => {
+    const { items, total, nextCursor } = await site.list("items", {
+      ...byName,
+      page: number,
+      ...more,
+    });
+    return { names: items.map(({ name }) => name), total, isLast: nextCursor === null };
+  };
+  expect(await page(1)).toEqual({ names: ["a", "b"], total: 5, isLast: false });
+  expect(await page(3)).toEqual({ names: ["e"], total: 5, isLast: true });
+  expect(await page(9)).toEqual({ names: [], total: 5, isLast: true });
+  expect(await page(1, { where: { name: { gt: "c" } } })).toMatchObject({ total: 2 });
+
+  const { nextCursor } = await site.list("items", byName);
+  for (const wrong of [{ page: 0 }, { page: 2, cursor: nextCursor }, { limit: 101 }, { limit: 0 }])
+    await expect(site.list("items", wrong)).rejects.toMatchObject({ code: "invalid" });
+});
+
+it("starts from the top with a cursor that it doesn't know, unless somebody reads all", async () => {
+  const site = await openSite(siteOf({ items: collection("records", { name: text }) }));
+  for (const name of ["a", "b", "c"]) await site.create("items", { name });
+  const byName = { orderBy: [["name", "asc"]], limit: 2 } as const;
+  const { nextCursor: ofAnother } = await site.list("items", { limit: 1 });
+  for (const cursor of ["garbage", "page 2", "é", ofAnother]) {
+    const { items } = await site.list("items", { ...byName, cursor });
+    expect(items.map(({ name }) => name)).toEqual(["a", "b"]);
+    // Whoever goes through all of them would read the first ones again.
+    await expect(site.list("items", { ...byName, cursor, isAll: true })).rejects.toMatchObject({
+      code: "invalid",
+    });
+  }
 });
 
 it("brings the records of one batch back in the order in which they were made", async () => {
@@ -341,19 +368,10 @@ it("gives and sorts a price in the currency that a page asks for, and refuses a 
   expect(await cheapestIn("GBP")).toEqual([dear.GBP, price.GBP]);
   expect(await cheapestIn("INR")).toEqual([price.INR, dear.INR]);
   await expect(cheapestIn("USD")).rejects.toMatchObject({ code: "invalid", fields: ["price"] });
-  const inPounds = await site.list("courses", {
-    currency: "GBP",
-    orderBy: [["price", "asc"]],
-    limit: 1,
-  });
-  await expect(
-    site.list("courses", {
-      currency: "INR",
-      orderBy: [["price", "asc"]],
-      limit: 1,
-      cursor: inPounds.nextCursor,
-    }),
-  ).rejects.toMatchObject({ code: "invalid" });
+  const cheapest = { orderBy: [["price", "asc"]], limit: 1 } as const;
+  const { nextCursor: cursor } = await site.list("courses", { ...cheapest, currency: "GBP" });
+  const inRupees = await site.list("courses", { ...cheapest, currency: "INR", cursor });
+  expect(inRupees.items).toMatchObject([{ price: price.INR }]);
 
   const refused = { code: "invalid", fields: ["price"] };
   await expect(
@@ -455,4 +473,89 @@ it("keeps nothing of a price in a currency that the site dropped, once somebody 
   expect((await site.get("pages", "raga", inRupees))?.price).toEqual(pounds(9900));
   expect((await site.get("courses", course.id, inRupees))?.price).toEqual(pounds(9900));
   expect((await site.get("courses", tala.id, inRupees))?.price).toEqual(pounds(4900));
+});
+
+it("filters by a start, by one of several lines, and through a reference", async () => {
+  const reference = (to: string, many = false) =>
+    ({ kind: "reference", to, ...(many && { many }), optional: true }) as const;
+  const site = await openSite(
+    siteOf(
+      {
+        teachers: collection("content", { name: { kind: "text", translated: true }, city: text }),
+        rooms: collection("records", { name: text }),
+        classes: collection("records", {
+          title: text,
+          level: { kind: "select", options: ["Beginner", "Advanced"] },
+          teacherId: reference("teachers"),
+          roomIds: reference("rooms", true),
+        }),
+      },
+      { languages: ["en", "fr"] },
+    ),
+  );
+  const teach = async (id: string, name: string, languages: readonly string[]) => {
+    const entry = { collection: "teachers", id };
+    const values = { name, city: "Leeds" };
+    const write = (language: string, revision: string | null) =>
+      site.during(saveDraft({ ...entry, language, values, seo: {}, revision }));
+    const { revision } = await write("en", null);
+    const { revision: last } = await write("fr", revision);
+    if (languages.length) await site.during(publish({ ...entry, languages, revision: last }));
+  };
+  await teach("asha", "Asha", ["en", "fr"]);
+  await teach("omar", "Omar", ["fr"]);
+  await teach("zoe", "Zoe", []);
+  const [attic, cellar] = [
+    await site.create("rooms", { name: "Attic" }),
+    await site.create("rooms", { name: "Cellar" }),
+  ];
+  const add = (title: string, level: string, teacherId: string | null, roomIds: string[] = []) =>
+    site.create("classes", { title, level, teacherId, roomIds });
+  await add("Raga", "Beginner", "asha", [attic.id, cellar.id]);
+  await add("Rhythm", "Advanced", "omar", [cellar.id]);
+  await add("Breath", "Beginner", null);
+  await add("100% voice", "Advanced", "asha");
+
+  const find = async (where: Row, language = "en") => {
+    const { items } = await site.list("classes", { where, language, orderBy: [["title", "asc"]] });
+    return items.map(({ title }) => title);
+  };
+  const cases: readonly (readonly [Row, readonly string[]])[] = [
+    [{ title: { startsWith: "r" } }, ["Raga", "Rhythm"]],
+    [{ title: { startsWith: "1%" } }, []],
+    [{ title: { startsWith: "100%" } }, ["100% voice"]],
+    [
+      { or: [{ title: "Breath" }, { level: "Advanced", teacherId: "asha" }] },
+      ["100% voice", "Breath"],
+    ],
+    [{ level: "Beginner", or: [{ title: "Breath" }, { title: "Rhythm" }] }, ["Breath"]],
+    [{ or: [] }, []],
+    [{ teacher: { city: "Leeds" } }, ["100% voice", "Raga"]],
+    [
+      { or: [{ teacher: { name: { startsWith: "as" } } }, { teacherId: null }], level: "Beginner" },
+      ["Breath", "Raga"],
+    ],
+    [{ rooms: { name: "Cellar" } }, ["Raga", "Rhythm"]],
+    [{ rooms: { name: "Attic" } }, ["Raga"]],
+    [{ rooms: { name: "Hall" } }, []],
+  ];
+  for (const [where, titles] of cases) expect([where, await find(where)]).toEqual([where, titles]);
+  expect(await find({ teacher: { city: "Leeds" } }, "fr")).toEqual([
+    "100% voice",
+    "Raga",
+    "Rhythm",
+  ]);
+
+  for (const [where, why] of [
+    [{ teacher: "asha" }, "teacher follows a reference"],
+    [{ teacher: { town: "Leeds" } }, "There is no teachers.town"],
+    [{ or: { title: "Raga" } }, "or in a filter of classes needs a list"],
+    [{ title: {} }, "The filter for classes.title is empty"],
+    [{ or: [{ title: "Raga" }, {}] }, "or in a filter of classes has an empty line"],
+    [{ teacher: {} }, "teacher follows a reference"],
+  ] as const)
+    await expect(find(where)).rejects.toMatchObject({
+      code: "invalid",
+      message: expect.stringContaining(why),
+    });
 });

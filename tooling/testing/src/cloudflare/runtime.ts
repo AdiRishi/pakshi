@@ -12,6 +12,7 @@ import {
   versionHeaderName,
 } from "@repo/definition/hosting";
 import { SiteDefinitionSchema } from "@repo/definition/schema";
+import { timeOfCopy } from "@repo/module/host";
 import * as Schema from "effect/Schema";
 
 import { bindingOf, codeOf, type FakeVersion } from "./account.ts";
@@ -62,7 +63,7 @@ export const noteState = (database: FakeDatabase, at = Infinity) =>
 const shopRules = {
   without: ["sessions"],
   files: ["SELECT key, bytes FROM photos"],
-  afterwards: ["DELETE FROM work WHERE due_at <= $moment"],
+  afterwards: [`DELETE FROM work WHERE due_at <= ${timeOfCopy}`],
   withoutKey: ["UPDATE people SET second_step = 0"],
 };
 

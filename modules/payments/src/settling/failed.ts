@@ -2,7 +2,6 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
 import { recordFor, type Attempt, type Payment, type Subscription } from "../books/rows.ts";
 import type { Reason } from "../provider/index.ts";
 import { announce } from "../receipts/announce.ts";
@@ -29,51 +28,40 @@ export const giveUp = Effect.fnUntraced(function* (
   payment: Payment | null,
   failure: Failure,
 ) {
-  const { sql, payments, subscriptions, attempts, note } = yield* Books;
+  const { subscriptions, attempts, note } = yield* Books;
   const { reason } = failure;
-  const failed = together(
-    attempts.change(attempt, {
-      state: "failed",
-      failedAt: yield* Clock.currentTimeMillis,
-      lookAt: null,
-    }),
-    sql`UPDATE payments_subscriptions SET changing = NULL, version = version + 1
-      WHERE changing = ${attempt.id}`,
-  );
-  if (!payment || payment.state === "paid" || payment.state === "closed") return failed;
+  yield* attempts.update(attempt.id, {
+    state: "failed",
+    failedAt: yield* Clock.currentTimeMillis,
+    lookAt: null,
+  });
+  yield* subscriptions.clearChanging(attempt.id);
+  if (!payment || payment.state === "paid" || payment.state === "closed") return;
   // It was given up before, so this is the same failure once more.
-  if (attempt.state === "late") return failed;
+  if (attempt.state === "late") return;
   const about = { payment: payment.id, subscription: payment.subscriptionId };
-  const noted = yield* note(about, { _tag: "not_paid", reason });
-  if (!wasTried(attempt)) return together(failed, noted);
+  yield* note(about, { _tag: "not_paid", reason });
+  if (!wasTried(attempt)) return;
 
   const one = yield* subscriptions.one(payment.subscriptionId);
-  return together(
-    failed,
-    noted,
-    payments.unchanged(payment),
-    one && one.nextPayment === payment.id
-      ? // A bank can try again by itself, and that is still the same charge.
-        yield* periodUnpaid(one, payment, failure, attempt.failedAt !== null)
-      : yield* saleUnpaid(attempt, payment),
-  );
+  if (one && one.nextPayment === payment.id)
+    // A bank can try again by itself, and that is still the same charge.
+    yield* periodUnpaid(one, payment, failure, attempt.failedAt !== null);
+  else yield* saleUnpaid(attempt, payment);
 });
 
 /** A bill can be paid again at the same address. What a sale held is free, so that one is over. */
 const saleUnpaid = Effect.fnUntraced(function* (attempt: Attempt, payment: Payment) {
   const { payments } = yield* Books;
   const failedAt = yield* Clock.currentTimeMillis;
-  const isBill = recordFor(payment) !== null;
-  return together(
-    payments.update(
-      payment.id,
-      isBill
-        ? { failedAt, state: "open" }
-        : { failedAt, state: "closed", closedBecause: "failed", heldUntil: null },
-    ),
-    !isBill && (yield* freePlaces(payment)),
-    yield* announce("payment_failed", [attempt.id], { payment: payment.id }),
-  );
+  if (recordFor(payment) !== null || payment.bill !== null)
+    yield* payments.update(payment.id, { failedAt, state: "open" });
+  else {
+    yield* payments.close(payment.id, "failed");
+    yield* payments.update(payment.id, { failedAt });
+    yield* freePlaces(payment);
+  }
+  yield* announce("payment_failed", [attempt.id], { payment: payment.id });
 });
 
 const periodUnpaid = Effect.fnUntraced(function* (
@@ -86,40 +74,35 @@ const periodUnpaid = Effect.fnUntraced(function* (
   const now = yield* Clock.currentTimeMillis;
   const failures = isCounted ? one.failures : one.failures + 1;
   const about = { payment: payment.id, subscription: one.id };
+  yield* payments.update(payment.id, { state: "open", ...(!needsBuyer && { failedAt: now }) });
+  yield* saveSubscription(one.id, {
+    ...(needsBuyer ? { needsBuyer } : { failures, failedAt: one.failedAt ?? now }),
+    ...(revoked && { method: null }),
+    ...((needsBuyer ?? revoked) && { reminders: afterReminder(one, now) }),
+  });
+  // Nobody has to pay for a plan that stops anyway.
+  if (one.renews && one.replacedBy === null)
+    yield* announce(needsBuyer ? "to_pay" : "payment_failed", [payment.id, failures], about, {
+      first: failures === 1,
+    });
+  if (one.state === "active") yield* changeAccess(one, periodOf(one));
   // A plan that waits for the time that this charge would have paid can start at once.
   const next = yield* subscriptions.one(one.replacedBy);
-  return together(
-    payments.update(payment.id, { state: "open", ...(!needsBuyer && { failedAt: now }) }),
-    yield* saveSubscription(one, {
-      ...(needsBuyer ? { needsBuyer } : { failures, failedAt: one.failedAt ?? now }),
-      ...(revoked && { method: null }),
-      ...((needsBuyer ?? revoked) && { reminders: afterReminder(one, now) }),
-    }),
-    // Nobody has to pay for a plan that stops anyway.
-    one.renews &&
-      one.replacedBy === null &&
-      (yield* announce(needsBuyer ? "to_pay" : "payment_failed", [payment.id, failures], about, {
-        first: failures === 1,
-      })),
-    one.state === "active" && (yield* changeAccess(one, periodOf(one))),
-    next?.state === "waiting" && next.periods === 0 && (yield* startSooner(next, one)),
-  );
+  if (next?.state === "waiting" && next.periods === 0) yield* startSooner(next, one);
 });
 
 const startSooner = Effect.fnUntraced(function* (next: Subscription, old: Subscription) {
   const { payments } = yield* Books;
   const payment = yield* payments.one(next.nextPayment);
-  if (!payment?.deal) return null;
+  if (!payment?.deal) return;
   const starts = Math.max(yield* Clock.currentTimeMillis, old.paidUntil);
   const calendar = { from: starts, periods: 1 };
   const until = endOf(calendar, next.every, yield* siteTimeZone);
-  return together(
-    payments.update(payment.id, { deal: { ...payment.deal, starts, until, calendar } }),
-    yield* saveSubscription(next, {
-      startsAt: starts,
-      countedFrom: starts,
-      paidFrom: starts,
-      paidUntil: starts,
-    }),
-  );
+  yield* payments.update(payment.id, { deal: { ...payment.deal, starts, until, calendar } });
+  yield* saveSubscription(next.id, {
+    startsAt: starts,
+    countedFrom: starts,
+    paidFrom: starts,
+    paidUntil: starts,
+  });
 });

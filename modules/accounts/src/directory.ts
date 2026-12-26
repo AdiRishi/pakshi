@@ -9,6 +9,7 @@ import { callPeople } from "./people/called.ts";
 import { describeRows, findPeopleByIds, findPerson } from "./people/rows.ts";
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
+const readVersions = rowsOf(Schema.Struct({ version: Schema.Int }));
 
 export const accountsServiceLayer = Layer.effect(
   Accounts,
@@ -35,6 +36,10 @@ export const accountsServiceLayer = Layer.effect(
         return person?.may_sign_in || (accounts?.join === "anyone" && person?.email != null);
       }, Effect.provideContext(services)),
       exists: (id) => sql`SELECT 1 FROM accounts WHERE id = ${id}`,
+      versionOf: (id) =>
+        Effect.map(readVersions(sql`SELECT version FROM accounts WHERE id = ${id}`), ([found]) =>
+          found ? String(found.version) : null,
+        ),
     });
   }),
 );

@@ -1,4 +1,4 @@
-import { call, calls } from "@repo/module/contract";
+import { call, calls, siteListing, sitePageOf } from "@repo/module/contract";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import * as Schema from "effect/Schema";
@@ -86,13 +86,9 @@ export const DataCalls = calls(
       ...shaping,
       where: Filter,
       orderBy: order,
-      limit: Schema.Int,
-      cursor: Schema.NullOr(Schema.String),
+      ...siteListing,
     },
-    output: Schema.Struct({
-      items: Schema.Array(Row),
-      nextCursor: Schema.NullOr(Schema.String),
-    }),
+    output: Schema.Struct(sitePageOf(Row)),
     reads: true,
   }),
   call("data.count", {

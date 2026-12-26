@@ -6,7 +6,7 @@ import { startFoodBank } from "./food-bank";
 
 const { local, run, refer } = await startFoodBank();
 
-const findFamily = (id: string) => run(() => site.data.referrals.get(id));
+const findFamily = (id: string) => run(() => site.data.referrals.get({ id }));
 
 it("counts a family for the council in the night after its parcel", async () => {
   const { id } = await refer({ postcode: "PL19 8AA", adults: "1", ages: "4" });

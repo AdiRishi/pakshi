@@ -160,4 +160,14 @@ export const mfe = translation<typeof en>()({
   nameMissing: "Ekrir ou nom.",
   withhold: "Mo prefer pa donn mo ladres",
   withholdWhy: "Alor lor ou faktir ena zis ou nom ek ou pei.",
+  "mail.bill": "Pou peye: {title}",
+  "mail.billHeading": "Ena enn peyman pou fer",
+  "mail.billWhy": 'Silvouple peye {amount} pou "{title}".',
+  "mail.mistaken": "Nou finn fer enn erer: {title}",
+  "mail.mistakenHeading": "Sa pa ankor peye",
+  "mail.mistakenWhy":
+    'Nou ti dir ou ki nou finn resevwar {amount} pou "{title}". Sa ti nou erer, ek nou zame finn gagn sa larzan-la.',
+  "mail.mistakenOver": "Alor li finn anile, ek ou pa dwa nou nanye.",
+  "mail.backByHandWhy":
+    'Nou pe rann ou {amount} pou "{title}". Ou pa ti peye lor internet, alor ou pou gagn larzan-la ar nou, pa ar enn labank.',
 });

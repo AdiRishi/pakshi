@@ -1,4 +1,4 @@
-import { startOf } from "@repo/definition";
+import { labelOf, startOf } from "@repo/definition";
 import { useMutation } from "@tanstack/react-query";
 import { useRef, useState, type SubmitEvent } from "react";
 import { flushSync } from "react-dom";
@@ -11,7 +11,7 @@ import { Alert } from "../components/states.tsx";
 import { toasts } from "../components/toasts.tsx";
 import { useExplain } from "../errors.ts";
 import { applyChange } from "../fields/change.ts";
-import { nameOf, type Titles } from "../fields/describe.ts";
+import { type Titles } from "../fields/describe.ts";
 import { FieldList } from "../fields/edit.tsx";
 import { byPath, EditingProvider, problemsOf, type Editing } from "../fields/editing.ts";
 import { daysIn, isBlank, type Values } from "../fields/values.ts";
@@ -145,7 +145,7 @@ function ActionForm({ onClose, ...props }: OneAction & { onClose: () => void }) 
     problems: tries
       ? new Map([
           ...missing.map(([name, field]) => {
-            const problem = { field: name, path: name, label: nameOf(name, field) };
+            const problem = { field: name, path: name, label: labelOf(name, field) };
             return [name, { ...problem, message: t("fields.required") }] as const;
           }),
           ...byPath(refused),

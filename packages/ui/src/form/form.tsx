@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useUi } from "../app/context.ts";
 import { TheirChange, type FieldProps } from "./field.tsx";
 import { useSaving } from "./saving.tsx";
 import {
@@ -18,6 +19,7 @@ import {
   ReceivingContext,
   TriedContext,
 } from "./unreadable.tsx";
+import { useEnter } from "./use-enter.ts";
 import type { FormHandle } from "./use-form.ts";
 
 interface FormProps {
@@ -27,6 +29,7 @@ interface FormProps {
 
 /** The fields of a form on a page. The `Page` around it saves it with everything else there. */
 export function Form({ form, children }: FormProps) {
+  const { texts } = useUi();
   const { report, forget, saveAll } = useSaving();
   const { id } = form;
   // Before a form with this ID reports itself from another place of the page.
@@ -34,6 +37,8 @@ export function Form({ form, children }: FormProps) {
   return (
     <FormElement form={form} onForm={report} onSubmit={saveAll}>
       {children}
+      {/* The button that saves is outside. Without one in here, Enter in a field does nothing. */}
+      <button type="submit" hidden aria-label={texts.form.save} />
     </FormElement>
   );
 }
@@ -42,11 +47,20 @@ interface FormElementProps extends FormProps {
   /** Hears of every change, with a check that also knows what the fields can't read. */
   onForm?: (form: FormHandle) => void;
   onSubmit: (form: FormHandle) => void;
+  /** Its button sends, deletes or moves money, so Enter in a field only leads to the button. */
+  isSerious?: boolean;
 }
 
 /** A form for whoever has a button for it, such as `FormDialog`. */
-export function FormElement({ form, onForm, onSubmit, children }: FormElementProps) {
+export function FormElement({
+  form,
+  onForm,
+  onSubmit,
+  isSerious = false,
+  children,
+}: FormElementProps) {
   const element = useRef<HTMLFormElement>(null);
+  const { watch, leadsToButton } = useEnter();
   const [hasTried, setHasTried] = useState(false);
   const { id, refusals } = form;
   const [files, setFiles] = useState(0);
@@ -75,9 +89,16 @@ export function FormElement({ form, onForm, onSubmit, children }: FormElementPro
     if (refusals) element.current?.querySelector<HTMLElement>("[aria-invalid=true]")?.focus();
   }, [refusals]);
 
+  const hold = useCallback(
+    (form: HTMLFormElement | null) => {
+      element.current = form;
+      return watch(form);
+    },
+    [watch],
+  );
   return (
     <form
-      ref={element}
+      ref={hold}
       id={id}
       tabIndex={-1}
       noValidate
@@ -86,7 +107,7 @@ export function FormElement({ form, onForm, onSubmit, children }: FormElementPro
         event.preventDefault();
         // A form in a dialog lies in the form that opened it, as React sees it.
         event.stopPropagation();
-        onSubmit(complete);
+        if (!isSerious || !leadsToButton(event.nativeEvent)) onSubmit(complete);
       }}
     >
       <ReceivingContext value={receive}>

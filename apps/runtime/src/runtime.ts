@@ -4,6 +4,7 @@ import {
   deployPath,
   releaseHeaderName,
   releasePath,
+  restoredTable,
   restoringTable,
   rewindingTable,
   unknownRelease,
@@ -91,7 +92,7 @@ export function open(host: ObjectHost<Bound>) {
     waitUntil: (after: Promise<unknown>) => host.waitUntil(after.finally(() => jobs.plan())),
   };
   const key = Redacted.make(host.key);
-  const services = servicesOf(bound, storage, key).pipe(
+  const services = servicesOf({ bound, storage, key, begin: () => jobs.plan() }).pipe(
     Layer.provideMerge(
       Layer.mergeAll(
         Layer.succeed(Versions, { own: version, ...versions }),
@@ -198,15 +199,24 @@ export function open(host: ObjectHost<Bound>) {
       .toArray().length > 0;
   // Half of a site's data looks like all of it. Only a deployer begins and ends this.
   let isClosed = isBeingFilled();
+  /** The jobs of a backup wait until its site is there. */
+  const isRestored = () =>
+    storage.sql.exec("SELECT 1 FROM sqlite_schema WHERE name = ?", restoredTable).toArray().length >
+    0;
+  let waitsForSite = isRestored();
 
   const jobs = openWork({
     storage,
-    life: host.life,
     waitUntil: host.waitUntil,
     wakeAt: host.wakeAt,
     run: (one) => run(one, hostFor(null)),
     // Without tables there is nothing to do. A test and a developer's computer move the time themselves.
-    isOpen: () => !isClosed && !host.resting.get() && bound.SIMULATED === undefined && hasTables(),
+    isOpen: () =>
+      !isClosed &&
+      !waitsForSite &&
+      !host.resting.get() &&
+      bound.SIMULATED === undefined &&
+      hasTables(),
     mostAMinute: Number(bound.JOBS_A_MINUTE ?? Infinity),
   });
 
@@ -243,8 +253,7 @@ export function open(host: ObjectHost<Bound>) {
         return await own.handler(request, ours);
       } finally {
         isClosed = isBeingFilled();
-        // A deployment can change what is planned, and a command can have opened the site again.
-        if (request.method !== "GET") jobs.soon();
+        waitsForSite = isRestored();
       }
     if (isClosed) return answerWhileClosed(request, door, await findDefinition());
     if (door.door === "site" || door.door === "preview") {
@@ -282,7 +291,7 @@ export function open(host: ObjectHost<Bound>) {
         await follower.ready();
         follower.lookSoon(anHour);
       }
-      await jobs.wake();
+      return jobs.wake();
     },
   };
 }

@@ -48,12 +48,12 @@ export {
 export { Events, type EventPayload } from "./events.ts";
 export type { Finder, Finds, Found } from "./finding/finder.ts";
 export { Jobs } from "./jobs/jobs.ts";
-export type { Schedule } from "./jobs/schedule.ts";
+export { nightly, type Schedule } from "./jobs/schedule.ts";
 export { Limits, networkOf, type Limit } from "./limits/limits.ts";
 export { choosing, type Chosen } from "./lists/choosing.ts";
 export { type Cell, linesOf, startOfCsv, toCsv } from "./lists/csv.ts";
 export type { Order } from "./lists/cursor.ts";
-export { checkLimit, readPage } from "./lists/page.ts";
+export { checkLimit, checkPage, type HowMuch, readPage } from "./lists/page.ts";
 export type { Module, Pages } from "./module.ts";
 export { defineModule } from "./operations/define-module.ts";
 export { answerTo } from "./operations/hook.ts";

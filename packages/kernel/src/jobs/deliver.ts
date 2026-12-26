@@ -1,3 +1,4 @@
+import { jobRetries } from "@repo/definition/hosting";
 import { SaidSchema } from "@repo/definition/schema";
 import type { Said } from "@repo/definition/texts";
 import type { Json } from "@repo/definition/wire";
@@ -11,21 +12,36 @@ import * as Schema from "effect/Schema";
 
 import { forStaff } from "../texts/staff/index.ts";
 
-const firstRetrySeconds = 20;
-export const retryDelay = (attempts: number) => firstRetrySeconds * 2 ** (attempts - 1);
+/** In milliseconds. Each pause is twice as long as the one before. */
+export const firstRetry = 20_000;
+export const retryDelay = (attempts: number) => firstRetry * 2 ** (attempts - 1);
 
 export interface Delivery {
   readonly message: JobMessage;
   readonly attempts: number;
-  /** It had all its attempts, so this only says that it was given up. */
-  readonly dead: boolean;
+  /**
+   * Why it doesn't run any more, although it has done nothing: each attempt was cut off, or its secret
+   * can't be opened.
+   */
+  readonly dead?: "cut_off" | "locked";
+  /** Of its row, which can have been saved again meanwhile. Only a test has none. */
+  readonly revision?: string;
 }
 
 /** An error can know what to tell staff, also one that may pass. */
 const saysWhy = Schema.is(Schema.Struct({ says: SaidSchema }));
 
-/** Cloudflare or Pakshi Cloud cut off each attempt, so the job itself couldn't say why. */
-const cutOff = forStaff.said("job.cutOff");
+/** What neither attempt of the job could say itself. */
+const deadBecause = {
+  cut_off: { error: "It didn't end in time.", says: forStaff.said("job.cutOff") },
+  locked: { error: "The site has another key now.", says: forStaff.said("job.locked") },
+} as const;
+
+const isCurrent = Effect.fnUntraced(function* (id: string, revision: string) {
+  const { sql } = yield* Database;
+  const found = yield* sql`SELECT 1 FROM pakshi_jobs WHERE id = ${id} AND revision = ${revision}`;
+  return found.length > 0;
+});
 
 const readRequest = rowsOf(Schema.Struct({ request: Schema.NullOr(Schema.String) }));
 /** All attempts of a job have one ID, so the one that Studio shows finds each of them in the log. */
@@ -39,12 +55,12 @@ const requestOf = Effect.fnUntraced(function* ({ message, attempts }: Delivery) 
 });
 
 /**
- * Runs one job. `false` asks for another attempt. Staff can see a job that
- * failed, with the error in words, from its first failure until it succeeds.
+ * Runs one job. `false` asks for another attempt. Staff can see a job that failed, with the error in
+ * words, from its first failure until it succeeds.
  */
 export const deliver = Effect.fn("deliver")(
   function* <Services>(
-    { message, attempts, dead }: Delivery,
+    { message, attempts, dead, revision }: Delivery,
     run: (name: string, payload: Json) => Effect.Effect<unknown, Refusal, Services | Call>,
   ) {
     const { sql } = yield* Database;
@@ -60,16 +76,21 @@ export const deliver = Effect.fn("deliver")(
       const says = reason && JSON.stringify(reason);
       const now = yield* Clock.currentTimeMillis;
       // A job with a key can be saved again with newer data, so only a first attempt replaces it.
+      const isNew = Number(attempts === 1);
       yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at)
         VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, ${status}, ${attempts}, ${error}, ${says}, ${request}, ${now})
         ON CONFLICT (id) DO UPDATE SET status = excluded.status, attempts = excluded.attempts,
-          error = excluded.error, says = excluded.says, request = excluded.request, failed_at = excluded.failed_at,
-          payload = CASE WHEN ${attempts} = 1 THEN excluded.payload ELSE payload END`;
+          error = iif(${isNew} OR NOT is_forgotten, excluded.error, ''),
+          says = iif(${isNew} OR NOT is_forgotten, excluded.says, NULL),
+          request = excluded.request, failed_at = excluded.failed_at,
+          payload = iif(${isNew}, excluded.payload, payload),
+          can_run_again = iif(${isNew}, excluded.can_run_again, can_run_again),
+          is_forgotten = iif(${isNew}, 0, is_forgotten)`;
     });
     if (dead) {
       yield* sql`INSERT INTO pakshi_jobs_failed (id, name, payload, can_run_again, status, attempts, error, says, request, failed_at)
         VALUES (${id}, ${name}, ${kept}, ${canRunAgain}, 'failed', ${attempts},
-          ${"It didn't end in time."}, ${JSON.stringify(cutOff)}, ${request},
+          ${deadBecause[dead].error}, ${JSON.stringify(deadBecause[dead].says)}, ${request},
           ${yield* Clock.currentTimeMillis})
         ON CONFLICT (id) DO UPDATE SET status = excluded.status`;
       yield* note({ outcome: "given_up" });
@@ -77,15 +98,22 @@ export const deliver = Effect.fn("deliver")(
     }
     const exit = yield* Effect.exit(run(name, payload));
     if (Exit.isSuccess(exit)) {
-      if (attempts > 1) yield* sql`DELETE FROM pakshi_jobs_failed WHERE id = ${id}`;
+      yield* sql`DELETE FROM pakshi_jobs_failed WHERE id = ${id}`;
       yield* note({ outcome: "done" });
       return true;
     }
     const error = Cause.squash(exit.cause);
     yield* log.error("A job failed", exit.cause);
-    // Trying again gives the same refusal.
-    const hopeless = error instanceof Refusal;
-    yield* note(hopeless ? { outcome: "refused", code: error.code } : { outcome: "again" });
+    // Trying again gives the same refusal, and somebody has to look at the rest after some hours.
+    const isLast = attempts > jobRetries;
+    const hopeless = error instanceof Refusal || isLast;
+    yield* note(
+      error instanceof Refusal
+        ? { outcome: "refused", code: error.code }
+        : { outcome: isLast ? "given_up" : "again" },
+    );
+    // What is saved under its name now is newer, and it says itself how it goes.
+    if (revision !== undefined && !(yield* isCurrent(id, revision))) return hopeless;
     yield* record(
       hopeless ? "failed" : "retrying",
       error instanceof Error ? error.message : String(error),

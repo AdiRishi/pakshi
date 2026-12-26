@@ -1,9 +1,10 @@
+import type { InputOf } from "@repo/module/contract";
 import { Call } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
 import { recordOf } from "../books/rows.ts";
-import type { StaffInput } from "../contract/staff.ts";
+import type { money } from "../contract/staff.ts";
 import { hoursToCharge, stepOf } from "../renewing/calendar.ts";
 import { cancelRenewal, endAtOnce } from "../renewing/cancel.ts";
 import { alertsAbout } from "./alerts.ts";
@@ -21,7 +22,7 @@ export const searchMemberships = Effect.fnUntraced(function* ({
   search,
   show,
   cursor,
-}: StaffInput<"money.memberships">) {
+}: InputOf<typeof money, "memberships">) {
   const { sql, subscriptions } = yield* Books;
   const shown = {
     running: sql`state IN ('active', 'waiting')`,
@@ -43,7 +44,9 @@ export const searchMemberships = Effect.fnUntraced(function* ({
   return { items: items.map(membershipLine), nextCursor };
 });
 
-export const showMembership = Effect.fnUntraced(function* ({ id }: StaffInput<"money.membership">) {
+export const showMembership = Effect.fnUntraced(function* ({
+  id,
+}: InputOf<typeof money, "membership">) {
   const { sql, payments, subscriptions } = yield* Books;
   const one = yield* subscriptions.one(id);
   if (!one) return yield* missing();
@@ -71,12 +74,11 @@ export const showMembership = Effect.fnUntraced(function* ({ id }: StaffInput<"m
 export const stopMembership = Effect.fnUntraced(function* ({
   membership,
   now,
-}: StaffInput<"money.stop">) {
+}: InputOf<typeof money, "stop">) {
   const note = {
     _tag: "stopped_by_staff",
     staff: (yield* Call).staff?.name ?? "",
     now,
   } as const;
   yield* now ? endAtOnce(membership, note) : cancelRenewal(membership, note);
-  return null;
 });

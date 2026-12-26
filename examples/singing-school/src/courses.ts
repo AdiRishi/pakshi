@@ -12,12 +12,7 @@ export const lessonsOf = <M extends Module>({ modules }: { modules: readonly M[]
 
 /** Their prices are in `currency`, or in rupees for whoever shows none. */
 export async function listCourses(currency: Pays = "INR") {
-  const { items } = await site.data.courses.list({
-    orderBy: { publishedAt: "asc" },
-    limit: 100,
-    currency,
-  });
-  return items;
+  return await site.data.courses.all({ orderBy: { publishedAt: "asc" }, currency });
 }
 
 /** The courses that the visitor may open, because they paid or because Asha gave them. */
@@ -29,12 +24,10 @@ export async function listOpenCourses() {
 
 const listProgress = async (courseId: string) => {
   if (!(await site.accounts.current())) return [];
-  const { items } = await site.data.progress.mine.list({
+  return await site.data.progress.mine.all({
     where: { courseId },
     orderBy: { updatedAt: "desc" },
-    limit: 100,
   });
-  return items;
 };
 
 /** The lesson to go on with: the last one that they opened, or the one after it if it is done. */
@@ -130,7 +123,7 @@ export async function keepProgress(practice: {
 }) {
   if (!(await site.accounts.current())) return;
   const { courseId, lessonId, ...changes } = practice;
-  const course = await site.data.courses.get(courseId);
+  const course = await site.data.courses.get({ id: courseId });
   const lesson = course && lessonsOf(course).find(({ id }) => id === lessonId);
   if (!lesson || !(await mayOpen(courseId, lesson))) throw notFound();
   await site.data.progress.mine.upsert({ courseId, lessonId }, changes);

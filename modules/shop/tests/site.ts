@@ -13,12 +13,14 @@ import {
 import { type Json, type WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
+import type { CallsOf, OperationsOf } from "@repo/module/contract";
 import { Call, Database, type SiteStorage, type Staff, tell } from "@repo/module/runtime";
 import { Books, Providers } from "@repo/payments";
-import type { PaymentsCalls } from "@repo/payments/contract";
-import type { PaymentsStaffCalls } from "@repo/payments/contract/staff";
+import type { payments } from "@repo/payments/contract";
+import type { money } from "@repo/payments/contract/staff";
 import {
   inDatabase,
+  type PretendBank,
   pretendBank,
   pretendMigrations,
   pretendProvider,
@@ -28,7 +30,6 @@ import {
   afterDeletingLayer,
   type FindProvider,
   paymentRoutes,
-  paymentsLayer,
   paymentsModule,
 } from "@repo/payments/runtime";
 import { openModules } from "@repo/testing/modules";
@@ -38,17 +39,10 @@ import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as Layer from "effect/Layer";
 import * as Predicate from "effect/Predicate";
-import type * as RpcGroup from "effect/rpc/RpcGroup";
 
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
-import {
-  checkoutRoutes,
-  followProducts,
-  orderGoods,
-  shopLayer,
-  shopModule,
-} from "../src/runtime.ts";
+import { checkoutRoutes, followProducts, shopLayer, shopModule } from "../src/runtime.ts";
 
 export const minute = 60_000;
 export const day = 24 * 60 * minute;
@@ -89,6 +83,15 @@ const definition: SiteDefinition = {
     workflows: [],
   },
 };
+
+/** Every question begins with the mood of the bank, and a real one never answers at once. */
+const slow = (bank: PretendBank): PretendBank => ({
+  ...bank,
+  mood: Effect.andThen(
+    Effect.promise(() => scheduler.wait(0)),
+    bank.mood,
+  ),
+});
 
 /** Looks after the whole shop. */
 export const mira: Staff = {
@@ -139,6 +142,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
           canSignIn: () => Effect.succeed(true),
           findByEmail: () => Effect.succeed(null),
           exists: () => sql<object>`SELECT 1`,
+          versionOf: () => Effect.succeed("1"),
         }),
       );
     }),
@@ -153,7 +157,7 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       Providers.of({
         about: aboutWith(find),
         missing: () => Effect.succeed(missingKeys),
-        get: () => Effect.succeed(pretendProvider({ bank: pretendBank(store) })),
+        get: () => Effect.succeed(pretendProvider({ bank: slow(pretendBank(store)) })),
       }),
     ),
   );
@@ -169,10 +173,10 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
       paymentsModule(find),
       shopModule,
     ],
-    layer: Layer.mergeAll(shopLayer, paymentsLayer).pipe(
+    layer: shopLayer.pipe(
       Layer.provideMerge(accessServiceLayer),
       Layer.provideMerge(dataLayer),
-      Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, orderGoods, providers, Books.layer)),
+      Layer.provideMerge(Layer.mergeAll(afterDeletingLayer, providers, Books.layer)),
       Layer.provideMerge(followProducts),
       Layer.provideMerge(Layer.mergeAll(outside, people)),
     ),
@@ -209,8 +213,8 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     during,
     settle,
     advance: (time: number) => site.advanceTo(clock.now + time),
-    staff: site.asking<RpcGroup.Rpcs<typeof ShopStaffCalls | typeof PaymentsStaffCalls>>(),
-    call: site.asking<RpcGroup.Rpcs<typeof ShopCalls | typeof PaymentsCalls>>(),
+    staff: site.asking<CallsOf<typeof ShopStaffCalls> | OperationsOf<typeof money>>(),
+    call: site.asking<CallsOf<typeof ShopCalls> | OperationsOf<typeof payments>>(),
     fetchPage: site.serve(pages.handler),
     pay: (checkout: string, how?: { days?: number; bounces?: boolean }) =>
       run(bank.pay(checkout, how)),

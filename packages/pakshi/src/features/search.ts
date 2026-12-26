@@ -1,6 +1,6 @@
 import type { Collection, ReadOne, ValueObject } from "@repo/module/site";
 
-import type { InCurrency, PricedIn } from "../data/client-types.ts";
+import type { InCurrency, PricedIn } from "../data/reads.ts";
 import type { SiteDefinition, Language } from "../definition/site-definition.ts";
 import { languageOf, collectionOf, withFullNames, type Scope } from "../scope.ts";
 import type { LanguageArgs } from "./shop.ts";

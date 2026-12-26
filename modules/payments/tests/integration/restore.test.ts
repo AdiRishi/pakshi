@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import { browserOf, checkBooks, listOf } from "../people.ts";
+import { openSchool } from "../school.ts";
 import { day, minute, money, openSite } from "../site.ts";
 
 const at = (text: string) => Date.parse(`${text}Z`);
@@ -139,6 +140,56 @@ it("doesn't charge while it is cut off from the bank, and catches up afterwards"
   expect(await site.bank.charges()).toHaveLength(1);
   expect(await asha.plans()).toMatchObject([{ paidUntil: { $date: "2027-05-10T08:00:00.000Z" } }]);
   expect(await site.staff("money.alerts", {})).toEqual([]);
+});
+
+it("leaves a plan to staff if its money was taken back since the backup", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  await asha.buy(club);
+  await site.advance(day);
+  const restore = await site.backUp();
+  site.sleepUntil(site.now() + 60 * minute);
+  const [payment] = await site.bank.payments();
+  await site.bank.takeBack(payment?.reference ?? "", "dispute", club.amount);
+  await restore();
+  // The month is over before the hourly comparison, so the renewal is the first to look.
+  site.sleepUntil(at("2027-04-10T09:00"));
+  const [plan] = await site.rows("SELECT id FROM payments_subscriptions");
+  await site.job("payments.renew", { id: String(plan?.["id"]) });
+  await site.settleDown();
+  expect(await site.rows("SELECT paused, next_at FROM payments_subscriptions")).toEqual([
+    { paused: 1, next_at: null },
+  ]);
+  expect(await site.bank.payments()).toHaveLength(1);
+});
+
+it("says whose sale it lost and what went back of it, and is silent if all of it did", async () => {
+  const site = await openSchool();
+  const restore = await site.backUp();
+  const asha = browserOf(site, "asha");
+  const kept = await asha.buy({ title: "A course", amount: 2500 });
+  const undone = await asha.buy({ title: "A workshop", amount: 1200 });
+  const refund = { record: null, keep: true, once: "nice" };
+  await site.call("payments.refund", { ...refund, payment: kept, amount: money(1000) });
+  await site.call("payments.refund", { ...refund, payment: undone, amount: null });
+  await site.settleDown();
+  await restore();
+  await site.hourly();
+  const words = async () => {
+    const alerts = await site.staff("money.alerts", {});
+    return alerts.map(({ title, words }) => ({ title, words }));
+  };
+  expect(await words()).toMatchObject([
+    { title: null, words: expect.stringMatching(/asha@home.example paid £25.00.*£10.00 of it/u) },
+  ]);
+
+  // The invoices come back from the bucket a little later, because the buyer has them.
+  await site.job("invoices.catch_up", {});
+  expect(await words()).toMatchObject([
+    { title: "A course, asha@home.example", words: expect.stringContaining("on invoice INV-0001") },
+  ]);
+  await site.hourly();
+  expect(await words()).toHaveLength(1);
 });
 
 it("compares its books in steps, however many payments are open", async () => {

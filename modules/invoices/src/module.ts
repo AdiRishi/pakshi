@@ -1,4 +1,5 @@
 import {
+  nightly,
   Database,
   defineModule,
   doing,
@@ -32,7 +33,13 @@ import { previewIssuer } from "./page/preview.ts";
 import { invoiceRoutes } from "./page/routes.ts";
 import { downloadAddress } from "./reading/download.ts";
 import { findDocuments, listDocuments } from "./reading/list.ts";
-import { documentsAbout, forEmail, saveRegistration, showDocument } from "./reading/one.ts";
+import {
+  documentsAbout,
+  forEmail,
+  issuedBetween,
+  saveRegistration,
+  showDocument,
+} from "./reading/one.ts";
 import { documentsThing } from "./reading/thing.ts";
 import { migrations } from "./tables.ts";
 import { forStaff } from "./texts/staff/index.ts";
@@ -104,6 +111,7 @@ export const invoicesModule = defineModule(invoices, {
   handlers: {
     issue,
     about: documentsAbout,
+    issued_between: issuedBetween,
     attach: forEmail,
     needs_place: () => needsPlace,
     registered: saveRegistration,
@@ -132,13 +140,5 @@ export const invoicesModule = defineModule(invoices, {
   attention: findOwed,
   explainJob,
   backup: { files: filesInSql, without: ["invoices_downloads"] },
-  schedules: () => [
-    {
-      name: tidyJob._tag,
-      job: tidyJob._tag,
-      payload: {},
-      cron: "23 * * * *",
-      timeZone: "UTC",
-    },
-  ],
+  schedules: (site) => [nightly(tidyJob, site)],
 });

@@ -1,13 +1,6 @@
 import { staffCallPath, staffSignInPath, staffUploadPath } from "@repo/definition/hosting";
-import type {
-  Input,
-  ManyAsked,
-  ManyDone,
-  Output,
-  Refusal,
-  Selection,
-  Tag,
-} from "@repo/module/contract";
+import type { WireRefusal } from "@repo/definition/wire";
+import type { Input, ManyAsked, ManyDone, Output, Selection, Tag } from "@repo/module/contract";
 
 import type { SignInCall, StaffCall } from "./contracts.ts";
 import { StaffCallFailed, StaffRefusal } from "./errors.ts";
@@ -15,7 +8,7 @@ import { uploadFile, type UploadOptions } from "./upload.ts";
 
 type Answer<Value> =
   | { readonly ok: Value }
-  | { readonly refused: typeof Refusal.Encoded }
+  | { readonly refused: WireRefusal }
   | { readonly failed: string; readonly request?: string };
 
 /** Cloudflare itself answers with a page if the Runtime couldn't. */

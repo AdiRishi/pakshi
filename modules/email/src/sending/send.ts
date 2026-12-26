@@ -8,8 +8,16 @@ import { readOwnTexts } from "../changing/texts.ts";
 import { deliverJob, remember } from "../delivery/jobs.ts";
 import { Email, type NewEmail } from "../email.ts";
 import { StaffAddresses } from "../staff-addresses.ts";
+import { forVisitors } from "../texts/index.ts";
 import { writeEmail } from "../writing/write.ts";
 import { checkEmail, type CheckedEmail } from "./check.ts";
+
+/** Somebody looks at the page and waits for a code. It is still tried again, and can come late. */
+const notNow = new Refusal({
+  code: "too_many",
+  message: "The email could not be sent just now. Try again in a minute.",
+  says: forVisitors.said("notNow"),
+});
 
 type Sending = Pick<NewEmail, "once" | "secret" | "attachments">;
 interface Name {
@@ -66,14 +74,23 @@ const make = Effect.gen(function* () {
         attachments,
         ...letter,
       }));
-      yield* transaction(
+      const saved = yield* transaction(
         Effect.gen(function* () {
-          if (name && !(yield* claim(name))) return;
-          for (const one of deliveries)
-            if (secret) yield* jobs.saveSecret(deliverJob, one, { to: one.to });
-            else yield* yield* jobs.save(deliverJob, one);
+          if (name && !(yield* claim(name))) return [];
+          if (secret)
+            return yield* Effect.forEach(deliveries, (one) =>
+              jobs.saveSecret(deliverJob, one, { to: one.to }),
+            );
+          for (const one of deliveries) yield* yield* jobs.save(deliverJob, one);
+          return [];
         }),
       );
+      if (
+        secret &&
+        secret.isAwaited &&
+        !(yield* Effect.forEach(saved, jobs.isDoneSoon)).every(Boolean)
+      )
+        return yield* notNow;
     },
     Effect.catchTag("SqlError", Effect.die),
   );

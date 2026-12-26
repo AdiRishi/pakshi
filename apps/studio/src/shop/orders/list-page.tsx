@@ -8,10 +8,12 @@ import { Segments } from "../../components/choices.tsx";
 import { Empty, Notice } from "../../components/states.tsx";
 import { linkClass } from "../../fields/show.tsx";
 import { formatRecent } from "../../format/dates.ts";
+import { useWords } from "../../i18n/words.ts";
 import { ListPage } from "../../listing/list-page.tsx";
 import { Table, type Column } from "../../listing/table.tsx";
 import type { ListView } from "../../listing/view.ts";
-import { useMoney } from "../../money/words.ts";
+import { useMoney } from "../../money/names.ts";
+import { words as ofMoney } from "../../money/words.ts";
 import { useCan } from "../../shell/me.ts";
 import { useClock } from "../../shell/site.ts";
 import { ordersQuery, useOrderCounts, type ListedOrder } from "../data.ts";
@@ -28,6 +30,7 @@ export function OrdersPage() {
   const { t } = useTranslation();
   const clock = useClock();
   const can = useCan();
+  const ofPayments = useWords(ofMoney);
   const money = useMoney();
   const describe = useThings();
   const navigate = useNavigate();
@@ -46,7 +49,7 @@ export function OrdersPage() {
   };
   const state: Column<ListedOrder> = {
     name: "status",
-    label: t("payments.state"),
+    label: ofPayments.state,
     isSortable: false,
     cell: ({ status }) => <OrderMark status={status} />,
   };
@@ -108,7 +111,7 @@ export function OrdersPage() {
           },
           {
             name: "paidAt",
-            label: t("payments.when"),
+            label: ofPayments.when,
             isSortable: false,
             cell: ({ paidAt }) => (
               <span className="text-muted-foreground">{formatRecent(paidAt, clock)}</span>

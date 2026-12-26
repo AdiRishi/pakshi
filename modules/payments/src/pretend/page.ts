@@ -13,9 +13,9 @@ const ways = {
   slow: { days: 3 },
   bounce: { days: 3, bounces: true },
 } as const;
-const find = Effect.fnUntraced(function* ({ url }: Visit) {
+const find = Effect.fnUntraced(function* ({ params }: Visit) {
   const bank = pretendBank(yield* inDatabase);
-  return { bank, checkout: yield* bank.findCheckout(url.pathname.split("/")[3] ?? "") };
+  return { bank, checkout: yield* bank.findCheckout(params["id"] ?? "") };
 });
 
 const showBank = Effect.fnUntraced(function* (visit: Visit) {

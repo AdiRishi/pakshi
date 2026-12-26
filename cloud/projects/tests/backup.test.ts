@@ -221,7 +221,7 @@ it("takes the records back once, also after a try that stopped anywhere", async 
     const before = contentOf(sql);
     noteState(database, at.getTime());
     doBusiness(sql, 1);
-    const release = sql.prepare("INSERT INTO pakshi_releases VALUES (?, ?, 1, ?)");
+    const release = sql.prepare("INSERT INTO pakshi_releases VALUES (?, ?, 1, ?, NULL)");
     release.run(2, JSON.stringify(definition), 1);
     // A preview that doesn't fit the earlier records.
     const payments = { currencies: { GBP: "strype" } };

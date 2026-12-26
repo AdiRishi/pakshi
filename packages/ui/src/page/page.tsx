@@ -194,6 +194,7 @@ export const Facts = ({ items }: { items: readonly (readonly [string, ReactNode]
       ([name, value]) =>
         value !== null &&
         value !== undefined &&
+        value !== false &&
         value !== "" && (
           <div
             key={name}
