@@ -162,10 +162,10 @@ export const en = {
   "mail.toPayWhy":
     'The next payment of {amount} for "{title}" is due on {day}. Nothing is charged until you approve it.',
   "mail.toPayEnds": "Without a payment, it ends on {day}.",
-  "mail.break": "A break: {title}",
-  "mail.breakHeading": "It takes a break",
+  "mail.break": "Paused: {title}",
+  "mail.breakHeading": "It's paused",
   "mail.breakWhy":
-    '"{title}" is paused from today, and goes on on {day}. The time that you have paid for doesn\'t run meanwhile.',
+    '"{title}" is paused until {day}. The time that you have paid for doesn\'t run meanwhile.',
   "mail.breakNext": "The next payment of {amount} is on {day}.",
   "mail.stopped": 'You stopped "{title}"',
   "mail.stoppedWhy": "It lasts until {day}, and nothing more will be charged.",
