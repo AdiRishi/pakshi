@@ -6,13 +6,20 @@ import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
 import { recordFor } from "../books/rows.ts";
-import { doAt, newsJob, noticeJob, renewJob, sendRefundJob, settleJob } from "../jobs.ts";
+import {
+  doAt,
+  newsJob,
+  noticeJob,
+  remindJob,
+  renewJob,
+  sendRefundJob,
+  settleJob,
+} from "../jobs.ts";
 import { Method } from "../provider/values.ts";
 import { Providers } from "../providers.ts";
 import { saveSubscription } from "../renewing/saving.ts";
 import { remindsBefore } from "../rules/renewals.ts";
 import { freePlaces } from "../settling/places.ts";
-import { remindOfBills } from "../starting/due.ts";
 
 const minute = 60_000;
 const day = 24 * 60 * minute;
@@ -37,6 +44,7 @@ export const sweep = Effect.gen(function* () {
     [settleJob, sql`SELECT id FROM payments_attempts WHERE look_at <= ${now} LIMIT ${atOnce}`],
     [renewJob, sql`SELECT id FROM payments_subscriptions WHERE next_at <= ${now} LIMIT ${atOnce}`],
     [sendRefundJob, sql`SELECT id FROM payments_refunds WHERE look_at <= ${now} LIMIT ${atOnce}`],
+    [remindJob, sql`SELECT id FROM payments WHERE remind_at <= ${now} LIMIT ${atOnce}`],
     [newsJob, sql`SELECT id FROM payments_news WHERE told_at IS NULL LIMIT ${atOnce}`],
     [
       noticeJob,
@@ -53,7 +61,6 @@ export const sweep = Effect.gen(function* () {
   }
   yield* closeForgotten;
   yield* cancelUnpaid;
-  yield* remindOfBills;
   yield* lookAtMoved;
   yield* forgetCards;
   yield* sql`DELETE FROM payments_news WHERE told_at < ${now - forgetNewsAfter}`;

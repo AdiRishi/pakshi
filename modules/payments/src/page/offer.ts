@@ -1,12 +1,12 @@
 import { Access } from "@repo/access";
 import * as Effect from "effect/Effect";
 
-import { boughtInParts } from "../books/in-parts.ts";
+import { boughtInParts, paidByName, partsWithin } from "../books/in-parts.ts";
 import type { Deal, Payer, Payment, Subscription } from "../books/rows.ts";
 import { newPlanOf, runningPlansOf } from "../books/running-plans.ts";
 import { chargesAlone, providerNameFor, Providers } from "../providers.ts";
 import { opensOf } from "../rules/opens.ts";
-import { nothingToPay } from "../rules/purchase.ts";
+import { isTheirs, nothingToPay } from "../rules/purchase.ts";
 import { decide, type RecordName } from "../rules/taking-over.ts";
 import { isForAnother, isSamePerson } from "../settling/whose.ts";
 import { siteTimeZone } from "../site.ts";
@@ -31,6 +31,8 @@ export interface Offer {
   readonly stops: readonly (Named & { readonly now: boolean })[];
   readonly beside: readonly Named[];
   readonly asksToStop: boolean;
+  /** What they go on paying in parts, although this opens all of it. */
+  readonly goesOn: readonly Subscription[];
   /** The charge after the first one. */
   readonly after: { readonly at: number; readonly amount: number } | null;
   /** Whether the provider charges the next ones by itself. */
@@ -71,6 +73,7 @@ export const offerFor = Effect.fnUntraced(function* (
     stops: [],
     beside: [],
     asksToStop: false,
+    goesOn: [],
     after: null,
     isAutomatic,
     isForAnother: forAnother,
@@ -79,14 +82,20 @@ export const offerFor = Effect.fnUntraced(function* (
   const { accountId, buyerEmail, every } = payment;
   const owns = accountId === null ? {} : opensOf(yield* access.forGood(accountId));
   const sale = saleOf(payment);
-  const inParts = payment.subscriptionId === null ? yield* boughtInParts(payment, sale) : null;
-  const mayBeSeen = payer === null || isSamePerson(payment, payer) ? inParts : null;
+  const inParts = payment.subscriptionId === null ? yield* boughtInParts(accountId, sale) : null;
+  const mayBeSeen = inParts && payer && isTheirs(inParts, payer) ? inParts : null;
+  const goesOn =
+    payment.subscriptionId === null && payer && isSamePerson(payment, payer)
+      ? yield* partsWithin(accountId, payment.opens)
+      : [];
+  if (payment.subscriptionId === null && (yield* paidByName(sale)) !== null)
+    return { kind: "done" } as const;
   if (every === null) {
     const isNothing = nothingToPay({ ...sale, creates: withValues(payment.creates) }, owns);
     if (isNothing === "owned") return { kind: "done" } as const;
     return inParts
       ? ({ kind: "in_parts", plan: mayBeSeen } as const)
-      : ({ kind: "offer", offer: once } as const);
+      : ({ kind: "offer", offer: { ...once, goesOn } } as const);
   }
   // The next period of a plan that they have, or the first one of a plan that they agreed to.
   if (payment.subscriptionId !== null) {
@@ -134,6 +143,7 @@ export const offerFor = Effect.fnUntraced(function* (
     })),
     beside: forAnother ? [] : beside.map(named),
     asksToStop,
+    goesOn,
     after: { at: until, amount: payment.price },
     // With nothing to pay now, some providers can't keep a card, and the next payment needs a link.
     isAutomatic: alone !== null && ((due > 0 && !waits) || alone.savesForNothing),
@@ -153,7 +163,16 @@ export const needsOwner = ({ isForAnother, due, deal }: Offer) =>
   isForAnother && (due === 0 || deal?.waits === true);
 
 /** Two offers with the same text are the same for the buyer. */
-export const textOf = ({ terms, due, credit, deal, beside, asksToStop, isForAnother }: Offer) =>
+export const textOf = ({
+  terms,
+  due,
+  credit,
+  deal,
+  beside,
+  asksToStop,
+  goesOn,
+  isForAnother,
+}: Offer) =>
   JSON.stringify([
     terms,
     due,
@@ -161,5 +180,6 @@ export const textOf = ({ terms, due, credit, deal, beside, asksToStop, isForAnot
     deal && [deal.starts, deal.until, deal.waits, deal.stops],
     beside.map(({ id }) => id),
     asksToStop,
+    goesOn.map(({ id }) => id),
     isForAnother,
   ]);

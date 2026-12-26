@@ -23,11 +23,12 @@ interface StepProps {
 
 /** What mostly comes next for an order. */
 export function NextStep(props: StepProps) {
-  const { status, collects } = props.order;
+  const { status } = props.order;
   if (!useCan()("orders.fulfil")) return null;
   if (status === "ready")
     return <Collected order={props.order} onDone={(title) => toasts.add({ title })} />;
-  if (status === "paid") return collects ? <Ready {...props} /> : <SendIt {...props} />;
+  if (status === "to_collect") return <Ready {...props} />;
+  if (status === "to_send") return <SendIt {...props} />;
   if (status === "sent") return <Tracking order={props.order} />;
   return null;
 }
@@ -62,7 +63,7 @@ function SendIt({ order, next }: StepProps) {
   const { id, number, buyer } = order;
   const goOn = useGoOn({ order, next });
   const send = useShopCall(
-    "shop.mark_sent",
+    "orders.send",
     () => goOn(t("orders.isSent", { number, name: buyer.name })),
     { isOnPage: true },
   );
@@ -101,7 +102,7 @@ function Ready({ order, next }: StepProps) {
   const { id, number, buyer } = order;
   const goOn = useGoOn({ order, next });
   const ready = useShopCall(
-    "shop.mark_ready",
+    "orders.ready",
     () => goOn(t("orders.isReady", { number, name: buyer.name })),
     { isOnPage: true },
   );
@@ -145,7 +146,7 @@ interface CollectedProps {
 function Collected({ order: { id, number, status }, onDone }: CollectedProps) {
   const { t } = useTranslation();
   const collected = useShopCall(
-    "shop.mark_collected",
+    "orders.collected",
     () => onDone(t("orders.isCollected", { number })),
     { isOnPage: true },
   );

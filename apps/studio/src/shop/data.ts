@@ -2,9 +2,9 @@ import { infiniteQueryOptions, useQuery } from "@tanstack/react-query";
 
 import { api, ask, type Answer, type Question } from "../api.ts";
 
-export type Order = Answer<"shop.order">;
-export type Slip = Answer<"shop.slips">[number];
-export type ListedOrder = Answer<"shop.orders">["items"][number];
+export type Order = Answer<"orders.get">;
+export type Slip = Answer<"orders.slips">[number];
+export type ListedOrder = Answer<"orders.list">["items"][number];
 export type OrderStatus = ListedOrder["status"];
 export type Stock = Answer<"shop.stock">[number];
 export type Code = Answer<"shop.codes">["items"][number];
@@ -12,10 +12,10 @@ export type Code = Answer<"shop.codes">["items"][number];
 /** The cursor of the first page. */
 const start: string | null = null;
 
-export function ordersQuery(input: Omit<Question<"shop.orders">, "cursor">) {
+export function ordersQuery(input: Pick<Question<"orders.list">, "show" | "search">) {
   return infiniteQueryOptions({
-    queryKey: ["shop.orders", input],
-    queryFn: ({ pageParam }) => api.call("shop.orders", { ...input, cursor: pageParam }),
+    queryKey: ["orders.list", input],
+    queryFn: ({ pageParam }) => api.call("orders.list", { ...input, cursor: pageParam }),
     initialPageParam: start,
     getNextPageParam: ({ nextCursor }) => nextCursor,
     select: ({ pages }) => pages.flatMap(({ items }) => items),
@@ -46,6 +46,6 @@ export function codesQuery(search: string) {
   });
 }
 
-/** How many orders there are in each state. */
+/** How many orders wait for somebody here. */
 export const useOrderCounts = () =>
-  useQuery({ ...ask("shop.count_orders", {}), refetchInterval: 60_000 }).data;
+  useQuery({ ...ask("orders.waiting", {}), refetchInterval: 60_000 }).data;

@@ -12,7 +12,7 @@ export function History({ order }: { order: Order }) {
   const money = useMoney();
   const seesMoney = useCan()("payments.read");
   const describe = useThings();
-  const { lines, paidAt, readyAt, sentAt, cancelledAt, collects, returns, total, buyer } = order;
+  const { lines, paidAt, readyAt, sentAt, cancelledAt, status, returns, total, buyer } = order;
   const event = (at: number | null, words: string) => (at === null ? [] : [{ at, words }]);
   const story = [
     ...event(
@@ -22,7 +22,7 @@ export function History({ order }: { order: Order }) {
         : t("orders.story.ordered", { name: buyer.name }),
     ),
     ...event(readyAt, t("orders.story.ready")),
-    ...event(sentAt, t(collects ? "orders.story.collected" : "orders.story.sent")),
+    ...event(sentAt, t(status === "collected" ? "orders.story.collected" : "orders.story.sent")),
     ...returns.flatMap(({ at, by, things, amount }) => {
       const returned = things.flatMap(({ line, quantity }) => {
         const thing = lines.find(({ id }) => id === line);

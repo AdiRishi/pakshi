@@ -122,6 +122,7 @@ export const beginPlan = Effect.fnUntraced(function* (
     opens: payment.opens,
     recordCollection: record?.collection ?? null,
     recordId: record?.id ?? null,
+    once: payment.once,
     madeRecord: payment.creates.length > 0 || inherits,
     buyerName: payment.buyerName,
     nameIsGiven: payment.nameIsGiven,

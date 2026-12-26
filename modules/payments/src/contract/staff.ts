@@ -1,7 +1,7 @@
 import { OpensItems } from "@repo/access/contract";
 import { PlaceSchema } from "@repo/addresses/schema";
 import { WireMoney } from "@repo/definition/schema";
-import { contract, listing, operation, pageOf } from "@repo/module/contract";
+import { contract, operation, pageOf, sortedListing } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 import { ways } from "../rules/by-hand.ts";
@@ -112,34 +112,17 @@ const Alerts = Schema.Array(
 );
 export type Alerts = typeof Alerts.Type;
 
-/** What both lists take. The search finds a part of a name, an email or a title, or a whole ID. */
-const asked = {
-  ...listing,
-  /** Without it, the latest are first. An amount is compared as a number, whatever its currency. */
-  orderBy: Schema.optionalKey(
-    Schema.Array(
-      Schema.Tuple([Schema.Literals(["at", "amount"]), Schema.Literals(["asc", "desc"])]),
-    ),
-  ),
-};
-const Where = Schema.optionalKey(Schema.Record(Schema.String, Schema.Json));
-
+/** The search finds a part of a name, an email or a title, or a whole ID. The latest are first. */
 export const PaymentsAsked = Schema.Struct({
-  ...asked,
+  ...sortedListing,
+  /** `where` goes by `at`, `standing`, and `way`, which is "online" or the way of money that staff took. */
   show: Schema.Literals(["all", "bills", "failed", "refunded"]),
-  /**
-   * By `at`, `standing`, `way`, which is "online" or the way of money that staff took, and by the
-   * amount in a currency, as in `{ amountGBP: { gte: { $money: [1000, "GBP"] } } }`.
-   */
-  where: Where,
 });
 export const MembershipsAsked = Schema.Struct({
-  ...asked,
+  ...sortedListing,
+  /** `where` goes by `every` and `paidUntil`. */
   show: Schema.Literals(["running", "failing", "stopped", "over"]),
-  /** By `every`, `paidUntil` and the price in a currency, such as `amountGBP`. */
-  where: Where,
 });
-export type ListAsked = Omit<typeof PaymentsAsked.Type, "show">;
 
 const reading = { staff: { can: "payments.read" } } as const;
 const recording = { staff: { can: "payments.record" } } as const;

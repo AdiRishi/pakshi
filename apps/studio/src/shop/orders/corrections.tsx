@@ -21,15 +21,14 @@ export function Corrections({ order }: { order: Order }) {
   const { status, payment, canComeBack } = order;
   return (
     <div className="border-line grid justify-items-start gap-1 border-t pt-4">
-      {status !== "paid" && status !== "cancelled" && can("orders.fulfil") && (
-        <StepBack id={order.id} from={status} />
-      )}
+      {(status === "ready" || status === "sent" || status === "collected") &&
+        can("orders.fulfil") && <StepBack id={order.id} from={status} />}
       {canComeBack !== "none" && can("orders.edit") && (
         <Button variant="quiet" icon={<Undo2 aria-hidden />} onClick={() => setOpen("take back")}>
           {t("takeBack.action")}
         </Button>
       )}
-      {can("payments.read") && (
+      {payment !== null && can("payments.read") && (
         <Link
           to="/payments/$id"
           params={{ id: payment }}
@@ -39,7 +38,7 @@ export function Corrections({ order }: { order: Order }) {
           {t("orders.seePayment")}
         </Link>
       )}
-      {can("payments.refund") && status !== "cancelled" && (
+      {can("payments.refund") && order.paidAt !== null && status !== "cancelled" && (
         <Button variant="quiet" icon={<CircleX aria-hidden />} onClick={() => setOpen("cancel")}>
           {t("orders.cancel")}
         </Button>
@@ -51,11 +50,15 @@ export function Corrections({ order }: { order: Order }) {
 }
 
 /** Takes the last step back. The buyer hears nothing, so nothing is asked before. */
-function StepBack({ id, from }: Question<"shop.step_back">) {
+function StepBack({ id, from }: Question<"orders.step_back">) {
   const { t } = useTranslation();
-  const undo = useShopCall("shop.step_back", () => toasts.add({ title: t("orders.waitsAgain") }), {
-    isOnPage: true,
-  });
+  const undo = useShopCall(
+    "orders.step_back",
+    () => toasts.add({ title: t("orders.waitsAgain") }),
+    {
+      isOnPage: true,
+    },
+  );
   return (
     <Button
       variant="quiet"

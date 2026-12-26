@@ -10,6 +10,7 @@ import * as Predicate from "effect/Predicate";
 
 import { Books } from "../books/books.ts";
 import type { Payer, Payment } from "../books/rows.ts";
+import { uncountedOf } from "../books/uncounted.ts";
 import { cancelRenewal } from "../renewing/cancel.ts";
 import { settle, type Outcome } from "../settling/settle.ts";
 import { asPaidBy, isSamePerson } from "../settling/whose.ts";
@@ -66,6 +67,12 @@ const instead = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
   </p>`;
   return yield* message(visit, say("closed"), say("closedWhy"), { more: back });
 });
+
+/** What the page says instead while the money for an open payment is there already. */
+const isArrived = Effect.fnUntraced(function* ({ id, state }: Payment) {
+  return state === "open" && (yield* uncountedOf([id])).has(id);
+});
+const backTo = (visit: Visit, { secret }: Payment) => goOn(visit, `/pakshi/pay/${secret}/back`);
 
 /** The page for signing in, which leads back to this payment. */
 const signInFor = Effect.fnUntraced(function* (visit: Visit, payment: Payment) {
@@ -138,6 +145,7 @@ export const showPayment = Effect.fnUntraced(function* (asked: Visit) {
   const { payment, visit } = yield* openPage(asked);
   if (!payment) return yield* nowhere(visit);
   if (payment.state !== "open") return yield* instead(visit, payment);
+  if (yield* isArrived(payment)) return yield* backTo(visit, payment);
   return yield* showLatest(visit, payment, {});
 });
 
@@ -166,6 +174,7 @@ export const answerPayment = Effect.fnUntraced(function* (asked: Visit, answers:
   const { payment, visit } = yield* openPage(asked);
   if (!payment) return yield* nowhere(visit);
   if (payment.state !== "open") return yield* instead(visit, payment);
+  if (yield* isArrived(payment)) return yield* backTo(visit, payment);
   const buyer = yield* asBuyer(visit, payment);
   if (buyer.page) return buyer.page;
   const { say } = yield* writingFor(visit);
@@ -294,6 +303,12 @@ export const comeBack = Effect.fnUntraced(function* (asked: Visit) {
     return yield* message(visit, say("tooLate"), say("tooLateWhy"));
   if (latest.state !== "open") return yield* instead(visit, latest);
   if (!outcomes.includes("unknown")) return yield* leave(visit, yield* cameFrom(latest));
+  if (yield* isArrived(latest))
+    return yield* show(visit, {
+      title: say("arrived"),
+      refreshAfter: 15,
+      body: html`<p class="lead" role="status">${say("arrivedWhy")}</p>`,
+    });
   return yield* show(visit, {
     title: say("waiting"),
     refreshAfter: waitsFor > patience ? 15 : 3,

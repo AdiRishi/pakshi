@@ -1,4 +1,5 @@
 import { dayOf, isDay } from "@repo/definition/values";
+import { chooseIn, inOrderOf, pageOfIds } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
 import { Call, isOneOf, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -21,7 +22,7 @@ import {
   staffName,
   storyOf,
 } from "./lines.ts";
-import { chooseIn, inOrderOf, membershipsTable, pageOfIds } from "./lists.ts";
+import { membershipsTable } from "./lists.ts";
 import { missing } from "./payments.ts";
 
 /** All of them, for whoever chooses many. */

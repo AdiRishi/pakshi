@@ -6,7 +6,6 @@ import { answersAgain, nothingToPay, purchaseName, type Sale } from "../../src/r
 const sale = (change: Partial<Sale>): Sale => ({
   title: "Ring sling class",
   amount: { minorUnits: 2500, currency: "GBP" },
-  lines: [],
   goods: null,
   taxCode: null,
   times: null,

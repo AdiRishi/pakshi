@@ -4,8 +4,8 @@ The check of the types writes this file from `mistakes.ts`, and fails when the c
 
 - 288 mistakes.
 - 167 answer with a sentence of Pakshi's in the first line.
-- 10 have the sentence in a later line.
-- 111 are TypeScript's own message.
+- 9 have the sentence in a later line.
+- 112 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -737,7 +737,6 @@ await cookery.payments.start({
 
 ```text
 Argument of type '{ title: string; amount: Amount<"GBP">; returnTo: "/"; opens: { recipes: string; }; once: string; }' is not assignable to parameter of type 'Sale<{ name: "Mill Street Cookery School"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "hello@millstreet.example"; }; data…'.
-Type 'string' is not assignable to type 'Problem<"A subscription has no name: a new one for the same record takes over from the old one."> | Problem<"once names a bill: pass for, with the record that i…'.
 ```
 
 ## 76. A typo in the record that was paid for
@@ -818,7 +817,7 @@ await bunkhouse.system.payments.start({ ...tidy, for: { stays: "id" } });
 
 ```text
 Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { stays: string; }; }' is not assignable to parameter of type 'Sale<{ name: "Cwm Glas Bunkhouse"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "stay@cwmglas.example"; }; data: { readonly…'.
-Property 'every' is missing in type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { stays: string; }; }' but required in type '{ every: Every; opens?: TurnedOff<"Access belongs to accounts. Add accounts: { join: \"anyone\" } to defineSite in src/site.ts."> | undefined; once?: Problem<"A…'.
+Type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { stays: string; }; }' is missing the following properties from type '{ every: Every; times: number; opens?: TurnedOff<"Access belongs to accounts. Add accounts: { join: \"anyone\" } to defineSite in src/site.ts."> | undefined; on…': every, times, once
 ```
 
 ## 86. A subscription with a name
@@ -829,7 +828,7 @@ await bunkhouse.system.payments.start({
 
 ```text
 Argument of type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { lockers: string; }; every: "month"; once: string; }' is not assignable to parameter of type 'Sale<{ name: "Cwm Glas Bunkhouse"; timeZone: "Europe/London"; languages: readonly ["en-GB"]; email: { readonly from: "stay@cwmglas.example"; }; data: { readonly…'.
-Type 'string' is not assignable to type 'Problem<"A subscription has no name: a new one for the same record takes over from the old one.">'.
+Property 'times' is missing in type '{ title: "x"; amount: Amount<"GBP">; returnTo: "/"; for: { lockers: string; }; every: "month"; once: string; }' but required in type '{ every: Every; times: number; opens?: TurnedOff<"Access belongs to accounts. Add accounts: { join: \"anyone\" } to defineSite in src/site.ts."> | undefined; on…'.
 ```
 
 ## 87. A subscription for a record that also creates one

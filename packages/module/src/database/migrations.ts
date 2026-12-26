@@ -120,7 +120,7 @@ export const migrate = Effect.fn("migrate")(function* (modules: readonly Migrati
       if (known === undefined) pending.push({ module, number, statements, checksum, tablePrefix });
       else if (known !== checksum)
         return yield* new MigrationFailed({
-          message: `Migration ${number} of ${module} was changed after it ran. Add a new one instead.`,
+          message: `The data of this site is from an early version of Pakshi, and nothing can bring its tables for "${module}" up to date. Delete this site and make another one. On your own computer, delete its folder .pakshi. If you work on Pakshi: migration ${number} was changed after it ran, so add a new one instead.`,
         });
     }
   }

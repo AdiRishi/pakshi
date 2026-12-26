@@ -3,6 +3,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { offeredBy } from "../catalogue/product.ts";
+import { heldByOthers } from "../catalogue/stock.ts";
 import { takeVariants } from "../catalogue/variants.ts";
 import type { StaffInput, StaffOutput } from "../contract/staff.ts";
 import { pageOf, pageSize } from "../finding/pages.ts";
@@ -19,8 +20,7 @@ type StockRow = Pick<Standing, "product" | "variant" | "stock" | "held" | "toSen
 const standing = Effect.fnUntraced(function* () {
   const { sql } = yield* Database;
   return sql`v.product, v.id AS variant, v.stock, v.counted, v.on_sale AS "onSale",
-    coalesce((SELECT sum(quantity) FROM shop_held h
-      WHERE h.variant = v.id AND h.until > ${yield* Clock.currentTimeMillis}), 0) AS held,
+    ${yield* heldByOthers("stock", "v.id", null)} AS held,
     coalesce((SELECT sum(to_send) FROM shop_order_lines l
       WHERE l.variant = v.id AND l.to_send > 0), 0) AS "toSend"`;
 });
@@ -102,7 +102,8 @@ export const changeStock = Effect.fnUntraced(function* ({
       : [
           refuse(
             forStaff.said("stock.bought"),
-            sql`SELECT 1 FROM shop_variants WHERE id = ${variant} AND stock + ${to - from} < 0`,
+            sql`SELECT 1 FROM shop_variants WHERE id = ${variant} AND ${to - from} < 0
+              AND stock + ${to - from} < 0`,
           ),
           // It is empty if a colleague stopped counting these, and stays so.
           sql<object>`UPDATE shop_variants SET stock = stock + ${to - from}, counted = 1
