@@ -31,7 +31,12 @@ type Methods = typeof methods;
  * Only the Cloud site is bound to it, and it has no address. It believes the Cloud site about who may
  * do what, and never takes a script, a path or a query for Cloudflare from it.
  */
-class Engine extends WorkerEntrypoint {}
+class Engine extends WorkerEntrypoint {
+  /** Cloudflare refuses a Worker that answers no event at all. */
+  override fetch() {
+    return new Response("Not found", { status: 404 });
+  }
+}
 // Another Worker can only call what is on the prototype.
 Object.assign(Engine.prototype, methods);
 // SAFETY: It has them since the line above.
