@@ -39,6 +39,8 @@ export type {
   ExactKey,
   KeyFields,
   Included,
+  Others,
+  ShopProducts,
 } from "./site/entries.ts";
 export type {
   Simplify,

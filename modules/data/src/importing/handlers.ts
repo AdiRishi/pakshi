@@ -9,6 +9,7 @@ import { people } from "../titles/references.ts";
 import { isModerated } from "../writing/moderation.ts";
 import { checkImport } from "./check.ts";
 import { openPeople, ownerIn } from "./people.ts";
+import { productsBySlug } from "./products.ts";
 import { publishImported, saveImported } from "./save.ts";
 import { importKey, listImported } from "./standing.ts";
 
@@ -20,6 +21,7 @@ const openImport = Effect.fn("data.openImport")(function* (input: ImportInput<"i
   const refuse = (message: string) => new Refusal({ code: "invalid", message, collection: name });
   if (made === "form") return yield* refuse(`${name} is a form, and only visitors send those.`);
   const { languages, timeZone } = (yield* Call).release.definition;
+  const products = yield* productsBySlug;
   return {
     made,
     key: Redacted.value(yield* importKey),
@@ -27,6 +29,7 @@ const openImport = Effect.fn("data.openImport")(function* (input: ImportInput<"i
     owner: ownerIn(collection),
     moderated: isModerated(collection),
     fields: definition.fields,
+    ...(products && { products }),
     hasPages: definition.path !== undefined,
     languages,
     timeZone,
