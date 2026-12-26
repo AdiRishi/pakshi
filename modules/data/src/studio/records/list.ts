@@ -6,7 +6,7 @@ import { readPageOf, rowsOf } from "../../reading/page.ts";
 import type { ShownCollection } from "../../schema/layout.ts";
 import { findForRecords } from "../find.ts";
 import { namedIn } from "../named.ts";
-import { narrow } from "../search.ts";
+import { inPieces, narrow } from "../search.ts";
 import { recordColumns, showRecords } from "./show.ts";
 
 type Asked = Pick<StaffInput<"records.list">, "show" | "search" | "where" | "orderBy">;
@@ -40,9 +40,9 @@ export const readRecords = Effect.fnUntraced(function* (
   collection: ShownCollection,
   input: Listed,
 ) {
-  const { limit, cursor, total } = input;
+  const { limit, cursor, total, search } = input;
   return yield* readPageOf({
-    ...(yield* findRecords(collection, input)),
+    ...(yield* inPieces(yield* findRecords(collection, input), search)),
     columns: yield* recordColumns(collection, false),
     limit,
     cursor,

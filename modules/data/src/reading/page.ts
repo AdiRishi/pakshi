@@ -17,6 +17,8 @@ type OrderBy = DataInput<"data.list">["orderBy"];
 export interface ListAsked {
   readonly collection: Collection;
   readonly wanted: Condition;
+  /** The same with fewer rows to look at, if somebody has looked for them already. */
+  readonly narrowed?: Condition;
   readonly orderBy: OrderBy;
   /** What decides the order if nobody chooses one. The newest is first. */
   readonly newest: string;
@@ -77,10 +79,10 @@ const isText = (field: FieldDefinition | undefined) =>
   field !== undefined && columnTypeOf(field) === "TEXT";
 
 export const rowsOf = Effect.fnUntraced(function* (asked: ListAsked) {
-  const { collection, wanted, orderBy } = asked;
+  const { collection, wanted, narrowed = wanted, orderBy } = asked;
   return {
     from: `${collection.source} e`,
-    where: wanted,
+    where: narrowed,
     order: yield* orderOf(collection, orderBy, asked),
   };
 });

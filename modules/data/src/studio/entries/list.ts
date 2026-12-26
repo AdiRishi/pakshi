@@ -19,7 +19,7 @@ import { readersClock, titleColumn, titleReader, titlesOf } from "../../titles/t
 import { columnsFor } from "../columns.ts";
 import { findForContent } from "../find.ts";
 import { namedIn } from "../named.ts";
-import { narrow } from "../search.ts";
+import { inPieces, narrow } from "../search.ts";
 
 /** `pakshi_entries` has an index for each, so that a list doesn't read the whole collection. */
 const scopes = {
@@ -71,7 +71,7 @@ export const listEntries = Effect.fn("content.list")(function* (input: StaffInpu
   const readTitle = titleReader(collections, collection, yield* readersClock);
   const drafts = draftsOf(collection, language);
   const { rows, nextCursor, total } = yield* readPageOf({
-    ...(yield* findDrafts(drafts, language, input)),
+    ...(yield* inPieces(yield* findDrafts(drafts, language, input), input.search)),
     columns: `e.id, e.more, ${stateColumns(collection, "e")}, ${titleColumn(collections, drafts, "e", language)} AS title`,
     limit: yield* checkLimit(input.limit),
     cursor: input.cursor,

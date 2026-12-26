@@ -1,9 +1,10 @@
 import type { Where } from "@repo/definition";
-import { Call, seesAmounts, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, letOthersIn, seesAmounts, staffRefusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { filterOf, valueOf } from "../conditions/sql.ts";
 import { readWhere } from "../conditions/tests.ts";
+import type { ListAsked } from "../reading/page.ts";
 import type { Condition } from "../reading/scope.ts";
 import { Collections, type ShownCollections } from "../schema/collections.ts";
 import type { Collection, ShownCollection } from "../schema/layout.ts";
@@ -78,4 +79,44 @@ export const narrow = Effect.fnUntraced(function* (
     text: `(${scope}) AND ${found.text} AND ${filter.text}`,
     values: [...found.values, ...filter.values],
   } satisfies Condition;
+});
+
+const rowsAtOnce = 20_000;
+/** Beyond this a page is full soon, and the list of rows itself would be the work. */
+const mostFound = 20_000;
+
+/**
+ * Looks for words in a large collection piece by piece. SQLite has to read each entry for them, and
+ * nobody else gets an answer from the site's object while it does. The list still has the whole
+ * condition, for what changed in between. It can't be used inside a transaction.
+ */
+export const inPieces = Effect.fnUntraced(function* <Asked extends ListAsked>(
+  asked: Asked,
+  search: string | null,
+) {
+  if (!search?.trim()) return asked;
+  const { sql } = yield* Database;
+  const { collection, wanted } = asked;
+  const row = collection.isDrafts ? "e.row" : "e.rowid";
+  const from = `${collection.source} e`;
+  const [{ last } = { last: 0 }] = yield* sql.unsafe<{ last: number | null }>(
+    `SELECT max(${row}) AS last FROM ${from}`,
+  );
+  if (last === null || last <= rowsAtOnce) return asked;
+  const found: number[] = [];
+  for (let start = 0; start < last; start += rowsAtOnce) {
+    const some = yield* sql.unsafe<{ row: number }>(
+      `SELECT ${row} AS row FROM ${from}
+        WHERE ${row} > ${start} AND ${row} <= ${start + rowsAtOnce} AND (${wanted.text})`,
+      wanted.values,
+    );
+    for (const one of some) found.push(one.row);
+    if (found.length > mostFound) return asked;
+    yield* letOthersIn;
+  }
+  const narrowed: Condition = {
+    text: `${row} IN (SELECT value FROM json_each(?)) AND (${wanted.text})`,
+    values: [JSON.stringify(found), ...wanted.values],
+  };
+  return { ...asked, narrowed };
 });

@@ -2,6 +2,7 @@ import { Accounts } from "@repo/accounts";
 import { labelOf } from "@repo/definition";
 import { asText, type Stored } from "@repo/fields";
 import { letOthersIn, staffRefusal } from "@repo/module/runtime";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -13,7 +14,7 @@ import { fieldsOf } from "../../schema/layout.ts";
 import { forStaff } from "../../texts/staff/index.ts";
 import { findForRecords } from "../find.ts";
 import { columnsOf, sheetName, wordsIn } from "../sheets/columns.ts";
-import { toCsv, type Cell } from "../sheets/csv.ts";
+import { type Cell, linesOf, startOfCsv } from "../sheets/csv.ts";
 import { readRecords } from "./list.ts";
 
 /** They are all in memory at once. */
@@ -85,13 +86,12 @@ export const exportRecords = Effect.fn("records.export")(function* (
     ...(definition.staffQuestions ? answerColumns(all.map(({ stored }) => stored)) : []),
   ];
 
-  return {
-    name: yield* sheetName(labelOf(collection.name, definition)),
-    csv: toCsv([
-      columns.map(({ heading }) => heading),
-      ...all.map(({ row, stored }) => columns.map(({ cell }) => cell(row, stored))),
-    ]),
-  };
+  let csv = startOfCsv + linesOf([columns.map(({ heading }) => heading)]);
+  for (const some of Arr.chunksOf(all, atOnce)) {
+    csv += linesOf(some.map(({ row, stored }) => columns.map(({ cell }) => cell(row, stored))));
+    yield* letOthersIn;
+  }
+  return { name: yield* sheetName(labelOf(collection.name, definition)), csv };
 });
 
 /** One column for each question that anybody was ever asked. */
