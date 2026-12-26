@@ -192,6 +192,9 @@ catalogs:
     '@better-auth/passkey':
       specifier: 1.7.31
       version: 1.7.31
+    '@cloudflare/config':
+      specifier: 1.3.1
+      version: 1.3.1
     '@cloudflare/vite-plugin':
       specifier: 2.2.2
       version: 2.2.2
@@ -412,6 +415,9 @@ importers:
 
   apps/cli:
     dependencies:
+      '@cloudflare/config':
+        specifier: 'catalog:'
+        version: 1.3.1
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
         version: 2.2.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(workerd@1.20261217.1)
@@ -2163,6 +2169,9 @@ importers:
 
   packages/local:
     dependencies:
+      '@cloudflare/config':
+        specifier: 'catalog:'
+        version: 1.3.1
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
         version: 2.2.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(workerd@1.20261217.1)
