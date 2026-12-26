@@ -28,6 +28,7 @@ export const fr = translation<typeof en>()({
   passkeyNotAdded: "La clé d'accès n'a pas pu être ajoutée. Réessayez.",
   passkeyAgainWhy:
     "Votre connexion date un peu. Pour être sûr que c'est vous, reconnectez-vous, puis vous pourrez ajouter une clé d'accès.",
+  passkeyTooOften: "Vous avez essayé trop souvent d'ajouter une clé d'accès aujourd'hui.",
   passkeyTooMany: "Vous avez déjà 20 clés d'accès. Supprimez-en une dont vous n'avez plus besoin.",
   passkeyThere: "Ce téléphone ou cet ordinateur a déjà une clé d'accès pour votre compte.",
   tooMany: "Trop de codes ont été demandés. Cherchez le dernier e-mail envoyé.",

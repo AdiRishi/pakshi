@@ -46,6 +46,14 @@ function whyNone<Thrown>(error: Thrown, { failed, there }: Answered) {
   return (name === "InvalidStateError" ? there : failed) ?? null;
 }
 
+/** What the server reads of it. A browser adds what nobody asked for, and the server takes no long answer. */
+function answerOf(used: PublicKeyCredential) {
+  const { id, rawId, type, response } = used.toJSON();
+  const names = ["clientDataJSON", "authenticatorData", "signature", "transports"];
+  const needed = Object.entries(response).filter(([name]) => names.includes(name));
+  return JSON.stringify({ id, rawId, type, response: Object.fromEntries(needed) });
+}
+
 /** Two steps: the server's question to the owner of this phone or computer, and their answer. */
 async function inTwoSteps(
   path: string,
@@ -61,7 +69,7 @@ async function inTwoSteps(
     return { problem: whyNone(error, asked) };
   }
   if (!(used instanceof PublicKeyCredential)) return { problem: null };
-  return outcomeOf(await ask(path, { returnTo, answer: JSON.stringify(used.toJSON()) }));
+  return outcomeOf(await ask(path, { returnTo, answer: answerOf(used) }));
 }
 
 const signIn = (

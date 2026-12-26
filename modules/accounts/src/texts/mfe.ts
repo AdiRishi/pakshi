@@ -26,6 +26,7 @@ export const mfe = translation<typeof en>()({
   passkeyNotAdded: "Nou pa finn kapav azout passkey la. Sey ankor.",
   passkeyAgainWhy:
     "Ou finn konekte depi enn moman. Pou nou sir ki se ou, konekte ankor enn fwa, apre ou kapav azout enn passkey.",
+  passkeyTooOften: "Zordi ou finn sey azout enn passkey tro souvan.",
   passkeyTooMany: "Ou deza ena 20 passkey. Efas enn ki ou nepli bizin.",
   passkeyThere: "Sa telefonn ouswa ordinater la deza ena enn passkey pou ou kont.",
   tooMany: "Finn demann tro boukou kod. Rod dernie imel ki nou finn avoye.",

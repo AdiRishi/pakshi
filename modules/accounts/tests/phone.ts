@@ -50,6 +50,14 @@ export async function askWith(
   return { status: answer.status, ...readAnswered(await answer.text()) };
 }
 
+/** What a browser adds to a new passkey, or says about it. */
+interface Said {
+  readonly fmt?: string;
+  readonly attStmt?: Cbor;
+  readonly transports?: readonly string[];
+  /** In place of the ID in the authenticator's data. */
+  readonly id?: string;
+}
 interface Trick {
   /** The page that asks the phone for the passkey. */
   readonly page?: string;
@@ -70,8 +78,10 @@ export class Phone {
     return new Phone(this.#id);
   }
 
-  #credential(response: Readonly<Record<string, string | readonly string[]>>) {
-    const id = text(this.#id);
+  get id() {
+    return text(this.#id);
+  }
+  #credential(response: Readonly<Record<string, string | readonly string[]>>, id = this.id) {
     return JSON.stringify({ id, rawId: id, type: "public-key", response });
   }
   #client(type: string, challenge: string, { page = origin }: Trick) {
@@ -84,8 +94,11 @@ export class Phone {
     return more ? Buffer.concat([start, more]) : start;
   }
 
-  /** `statement` is what the browser says about its maker, although nobody asks for that. */
-  async add(browser: Browser, statement?: { readonly fmt: string; readonly attStmt: Cbor }) {
+  /** `attStmt` is what the browser says about its maker, although nobody asks for that. */
+  async add(
+    browser: Browser,
+    { fmt = "none", attStmt = new Map(), transports = ["internal"], id }: Said = {},
+  ) {
     const { options, ...rest } = await askWith(browser, newPath, { returnTo: "/you" });
     if (!options) return rest;
     const { x = "", y = "" } = this.#keys.publicKey.export({ format: "jwk" });
@@ -100,18 +113,20 @@ export class Phone {
     );
     const about = [Buffer.alloc(16), Buffer.from([0, this.#id.length]), this.#id, key];
     const authData = this.#data({}, Buffer.concat(about));
-    const { fmt = "none", attStmt = new Map() } = statement ?? {};
     const object = new Map<string, Cbor>([
       ["fmt", fmt],
       ["attStmt", attStmt],
       ["authData", authData],
     ]);
-    const answer = this.#credential({
-      clientDataJSON: text(this.#client("webauthn.create", options.challenge, {})),
-      authenticatorData: text(authData),
-      attestationObject: text(encode(object)),
-      transports: ["internal"],
-    });
+    const answer = this.#credential(
+      {
+        clientDataJSON: text(this.#client("webauthn.create", options.challenge, {})),
+        authenticatorData: text(authData),
+        attestationObject: text(encode(object)),
+        transports,
+      },
+      id,
+    );
     return askWith(browser, newPath, { answer });
   }
 

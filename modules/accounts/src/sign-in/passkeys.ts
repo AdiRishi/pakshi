@@ -9,11 +9,11 @@ import { passkeyEmail } from "../emails.ts";
 import type { SignedInRow } from "../people/rows.ts";
 import { timeText } from "../sessions/sessions.ts";
 import { Auth } from "./auth.ts";
-import { forLibrary, type NewCredential } from "./authenticator.ts";
+import { forLibrary, namesItself, type NewCredential } from "./authenticator.ts";
 import type { UsedPasskey } from "./better-auth.ts";
 import type { OfBrowser } from "./browser.ts";
 import { describeDevice, madeIn } from "./device.ts";
-import { mayAddPasskey } from "./limits.ts";
+import { newPasskeys } from "./limits.ts";
 
 /** Every opened sign-in page writes a question, and most are never answered. */
 const forgetOldQuestions = Effect.gen(function* () {
@@ -64,9 +64,11 @@ export const addPasskey = Effect.fnUntraced(function* (
   credential: NewCredential,
 ) {
   const { sql } = yield* Database;
+  const minutes = yield* newPasskeys(id).take;
+  if (minutes !== null) return { is: "too_many", minutes } as const;
+  if (!namesItself(credential)) return { is: "wrong" } as const;
   const taken = yield* sql`SELECT 1 FROM accounts_passkeys WHERE credential_id = ${credential.id}`;
-  if (taken.length) return false;
-  if (!(yield* mayAddPasskey(id))) return false;
+  if (taken.length) return { is: "wrong" } as const;
   const { ask } = yield* Auth;
   const body = { response: forLibrary(credential), name: describeDevice(browser) };
   const isAdded = yield* ask(browser, (api, headers) =>
@@ -75,8 +77,9 @@ export const addPasskey = Effect.fnUntraced(function* (
     Effect.as(true),
     Effect.catchTag("AuthRefused", () => Effect.succeed(false)),
   );
-  if (isAdded) yield* tellOwner(email, browser.language);
-  return isAdded;
+  if (!isAdded) return { is: "wrong" } as const;
+  yield* tellOwner(email, browser.language);
+  return { is: "right" } as const;
 });
 
 /** Somebody else can have used their phone or their mailbox for it. */

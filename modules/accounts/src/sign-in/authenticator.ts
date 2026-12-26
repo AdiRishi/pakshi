@@ -27,6 +27,24 @@ function withoutStatement(data: Uint8Array) {
   return Buffer.concat([Uint8Array.from(start), data]).toString("base64url");
 }
 
+/** The ID that the authenticator itself gave, or `null` if there is no new credential in its data. */
+function idIn(authenticatorData: string) {
+  const data = Buffer.from(authenticatorData, "base64url");
+  const [rpIdHash, flags, counter, aaguid] = [32, 1, 4, 16];
+  const start = rpIdHash + flags + counter + aaguid;
+  const hasNew = ((data[rpIdHash] ?? 0) & 0x40) !== 0;
+  if (!hasNew || data.length < start + 2) return null;
+  const size = data.readUInt16BE(start);
+  return data.subarray(start + 2, start + 2 + size).toString("base64url");
+}
+
+/** Beside it, the browser says which ID it is. If that is another one, somebody has made it up. */
+export const namesItself = ({ id, response }: NewCredential) =>
+  id === idIn(response.authenticatorData);
+
+/** How a phone or a key can be reached, by the names of the standard. */
+const ways = ["ble", "cable", "hybrid", "internal", "nfc", "smart-card", "usb"];
+
 /**
  * A browser can add a statement about who made the phone, and a certificate in it. We never ask for
  * one, but the library would check it, and load a list from an address that the certificate names. So it
@@ -37,6 +55,6 @@ export const forLibrary = ({ response, ...credential }: NewCredential) => ({
   response: {
     clientDataJSON: response.clientDataJSON,
     attestationObject: withoutStatement(Buffer.from(response.authenticatorData, "base64url")),
-    transports: [...(response.transports ?? [])],
+    transports: ways.filter((way) => response.transports?.includes(way)),
   },
 });

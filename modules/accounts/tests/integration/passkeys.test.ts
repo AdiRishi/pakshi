@@ -105,6 +105,27 @@ it("never loads anything that a certificate of a new passkey names", async () =>
   expect(asked).not.toHaveBeenCalled();
 });
 
+it("saves nothing that a browser adds to a passkey, however much that is", async () => {
+  const { site, phone } = await openWithPasskey();
+  const browser = site.browser();
+  await signIn(site, browser, "eve@home.example");
+  const refused = { status: 422, failed: "The passkey couldn't be added. Try again." };
+  const long = "x".repeat(1_000_000);
+  expect(await new Phone().add(browser, { transports: [long] })).toEqual(refused);
+  // It names one ID, and the authenticator's data has that of Asha.
+  expect(await phone.add(browser, { id: new Phone().id })).toEqual(refused);
+  expect(await phone.add(browser)).toEqual(refused);
+
+  const own = new Phone();
+  await own.add(browser, { transports: ["hybrid", "internal", "carrier pigeon"] });
+  expect(
+    await site.rows(`SELECT transports FROM accounts_passkeys WHERE credential_id = '${own.id}'`),
+  ).toEqual([{ transports: "hybrid,internal" }]);
+  expect(await site.rows("SELECT count(*) AS passkeys FROM accounts_passkeys")).toEqual([
+    { passkeys: 2 },
+  ]);
+});
+
 it("shows people all of their own passkeys and where each was made, and one that they delete opens nothing", async () => {
   const { site, computer, phone } = await openWithPasskey();
   const eve = site.browser();
@@ -141,6 +162,15 @@ it("adds no more than 20 passkeys to an account, and keeps no question that is o
     status: 422,
     failed: expect.stringContaining("20 passkeys already"),
   });
+  // Now one could go in again, but it was enough for a day.
+  const [first] = await site.rows("SELECT id FROM accounts_passkeys LIMIT 1");
+  const visitor = visitorOf(computer);
+  await site.ask("accounts.remove_passkey", { id: String(first?.id) }, { visitor });
+  expect(await new Phone().add(computer)).toEqual({
+    status: 429,
+    failed: "You have tried to add a passkey too often today. Wait 24 hours and try again.",
+  });
+  await site.rows("DELETE FROM accounts_codes");
   const count = () => site.rows("SELECT count(*) AS questions FROM accounts_codes");
   for (let time = 0; time < 5; time++) await askWith(site.browser(), "/pakshi/sign-in/passkey");
   expect(await count()).toEqual([{ questions: 5 }]);
