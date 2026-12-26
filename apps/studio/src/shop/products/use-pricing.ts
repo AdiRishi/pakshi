@@ -3,7 +3,7 @@ import { StaffRefusal } from "@repo/staff-client";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { api, type Answer, type Question } from "../../api.ts";
+import { api, ask, type Answer, type Question } from "../../api.ts";
 import type { Amount } from "../../money/amount-input.tsx";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { useSite } from "../../shell/site.ts";
@@ -50,9 +50,23 @@ export function usePricing(
     },
     onSettled: async (_, error) => {
       await refreshShopAndMoney(client);
-      if (!error || (error instanceof StaffRefusal && error.code === "condition")) {
-        setEdits((now) => new Map([...now].filter(([key, edit]) => edits.get(key) !== edit)));
-      }
+      if (error && !(error instanceof StaffRefusal && error.code === "condition")) return;
+      // Only the fields a colleague changed need retyping. A refused count leaves all prices intact.
+      const products = [...new Set(waiting.map(({ product }) => product))];
+      const latest = error
+        ? await client.query({ ...ask("shop.prices", { products }), staleTime: 0 })
+        : [];
+      const fresh = new Map(latest.map((row) => [row.variant, row]));
+      setEdits((now) => {
+        const next = new Map(now);
+        for (const edit of waiting) {
+          const { variant, name, from } = edit;
+          const key = keyOf(variant, name);
+          if (error && fresh.get(variant)?.[name]?.$money?.[0] === from?.$money[0]) continue;
+          if (now.get(key) === edit) next.delete(key);
+        }
+        return next;
+      });
     },
   });
 

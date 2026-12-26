@@ -39,11 +39,12 @@ export function usePriceColumn<Row extends { readonly id: string; readonly title
 
   function paste(event: ClipboardEvent, variant: string) {
     const cells = event.clipboardData.getData("text/plain").trimEnd().split(/\r?\n/u);
-    if (cells.length < 2) return;
+    if (cells.length < 2 && !cells[0]?.includes("\t")) return;
     event.preventDefault();
     const start = ordered.findIndex((one) => one.variant === variant);
     const amounts = cells.map((cell) => readDecimal(cell, decimalsOf(currency))?.units);
     if (
+      cells.some((cell) => cell.includes("\t")) ||
       start + cells.length > ordered.length ||
       amounts.some((n) => n === undefined || !Number.isSafeInteger(n) || n < 0)
     )

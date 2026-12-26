@@ -53,9 +53,11 @@ export function VariantsField({
   const { pricing, product, canPrice, seesPrices, stock, why } = useNumbers();
   function change(how: How) {
     const next = how(variants);
+    const addedVariants = addedTo(variants, next);
+    if (!addedVariants.length) return changeAll(how);
     changeAll(() => next);
     if (canPrice)
-      for (const [added, like] of addedTo(variants, next))
+      for (const [added, like] of addedVariants)
         for (const name of ["price", "recommended"] as const)
           pricing.type(product, [added], name, pricing.value(like, name));
   }
