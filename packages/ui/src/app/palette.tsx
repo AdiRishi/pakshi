@@ -50,6 +50,9 @@ interface CommandPaletteProps {
   onNothing?: ((text: string) => PaletteGroup) | undefined;
 }
 
+/** People leave out accents and capitals, and write words in the order in which they think of them. */
+const plain = (text: string) => text.normalize("NFD").replaceAll(/\p{M}/gu, "").toLocaleLowerCase();
+
 /** Finds a page, a record or something to do, from anywhere, with a button and with ⌘K. */
 export function CommandPalette(props: CommandPaletteProps) {
   const { texts } = useUi();
@@ -79,17 +82,21 @@ function Palette({
   const { language, texts, explain } = useUi();
   const [query, setQuery] = useState("");
   const found = useAsyncOptions(search, { minLength: 2 });
-  const wanted = query.trim().toLocaleLowerCase();
+  const words = plain(query).split(/\s+/u).filter(Boolean);
+  const beginsWith = ({ items }: PaletteGroup) =>
+    words.length > 0 && items.some(({ label }) => plain(label).startsWith(words.join(" ")));
   const fixed = groups
     .map(({ label, items }) => ({
       label,
-      items: items.filter((item) => item.label.toLocaleLowerCase().includes(wanted)),
+      items: items.filter(({ label: own }) => words.every((word) => plain(own).includes(word))),
     }))
-    .filter(({ items }) => items.length > 0);
+    .filter(({ items }) => items.length > 0)
+    // Whoever types "news" wants the page with that name before "New in News".
+    .toSorted((one, other) => Number(beginsWith(other)) - Number(beginsWith(one)));
   // Records stand first, because somebody who types a name looks for one.
   const shown = [...found.items.filter(({ items }) => items.length > 0), ...fixed];
   const failed = found.items.filter(({ hasFailed }) => hasFailed).map(({ label }) => label);
-  const isAnswered = found.status === "idle" && found.query === query && wanted.length >= 2;
+  const isAnswered = found.status === "idle" && found.query === query && query.trim().length >= 2;
   if (!shown.length && !failed.length && isAnswered && onNothing)
     shown.push(onNothing(query.trim()));
   const all = shown.flatMap(({ items }) => items);

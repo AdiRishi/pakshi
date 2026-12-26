@@ -1,5 +1,5 @@
 import { createRoute } from "@tanstack/react-router";
-import { Settings2 } from "lucide-react";
+import { Plus, Settings2, UserPlus } from "lucide-react";
 import * as z from "zod/mini";
 
 import { readActivityAddress } from "../activity/address.ts";
@@ -41,7 +41,12 @@ const languages = createRoute({
 const delivery = createRoute({
   getParentRoute: () => root,
   path: "delivery",
-  staticData: { isHere: isPageHere.delivery },
+  staticData: {
+    isHere: isPageHere.delivery,
+    beginnings: ({ names }) => [
+      { label: names.delivery, icon: Plus, link: () => ({ to: "/settings/delivery/new" }) },
+    ],
+  },
 });
 
 const deliveries = createRoute({
@@ -109,14 +114,30 @@ const oneEmail = createRoute({
 const team = createRoute({
   getParentRoute: () => root,
   path: "team",
+  // Somebody invites a colleague, which they can begin from anywhere.
+  validateSearch: z.object({ invites: z.catch(z.optional(z.literal(true)), undefined) }),
   component: lazyPage(() => import("./team/team-page.tsx"), "TeamPage"),
-  staticData: { isHere: isPageHere.team },
+  staticData: {
+    isHere: isPageHere.team,
+    beginnings: ({ names }) => [
+      {
+        label: names.colleague,
+        icon: UserPlus,
+        link: () => ({ to: "/settings/team", search: { invites: true } }),
+      },
+    ],
+  },
 });
 
 const roles = createRoute({
   getParentRoute: () => root,
   path: "roles",
-  staticData: { isHere: isPageHere.roles },
+  staticData: {
+    isHere: isPageHere.roles,
+    beginnings: ({ names }) => [
+      { label: names.role, icon: Plus, link: () => ({ to: "/settings/roles/new" }) },
+    ],
+  },
 });
 
 const allRoles = createRoute({

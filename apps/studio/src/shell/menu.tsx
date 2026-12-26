@@ -52,12 +52,27 @@ export interface MenuContext extends PageContext {
   readonly names: (typeof words)["en"]["menu"];
 }
 
+/** Something that somebody can begin from anywhere, such as a new booking. */
+export interface Beginning {
+  readonly label: string;
+  readonly icon: LucideIcon;
+  /** Asked at the moment that somebody begins, because a new entry gets an ID of its own. */
+  readonly link: () => MenuItem["link"] & { readonly search?: object };
+}
+
+export interface BeginningContext extends PageContext {
+  /** What it is called to begin each of them. */
+  readonly names: (typeof words)["en"]["beginnings"];
+}
+
 declare module "@tanstack/react-router" {
   interface StaticDataRouteOption {
     /** Whether this site has the page and this person's role includes it. Without it, both do. */
     isHere?: (context: PageContext) => boolean;
     /** What a feature adds to the menu, for this site and this person. */
     menu?: (context: MenuContext) => readonly MenuItem[];
+    /** What this person can begin there, for the search. */
+    beginnings?: (context: BeginningContext) => readonly Beginning[];
   }
 }
 
@@ -84,6 +99,18 @@ function useItemsFor({ site, can }: PageContext): readonly MenuItem[] {
     );
     return parts.flatMap((part) => items.filter((item) => item.part === part));
   }, [routesById, site, can, names]);
+}
+
+/** Everything that this person can begin. */
+export function useBeginnings(): readonly Beginning[] {
+  const { site, can } = usePageContext();
+  const { beginnings: names } = useWords(words);
+  const { routesById } = useRouter();
+  return Object.values(routesById).flatMap(({ options: { staticData } }) =>
+    staticData?.isHere?.({ site, can }) === false
+      ? []
+      : (staticData?.beginnings?.({ site, can, names }) ?? []),
+  );
 }
 
 /** Gives a function that says whether a page of Studio is there for this person. */
@@ -117,6 +144,8 @@ const mostLists = 3;
 
 // SAFETY: Each feature names one of its own routes.
 export const linkTo = ({ link }: Pick<MenuItem, "link">) => link as LinkProps;
+// SAFETY: The same.
+export const linkToBegin = ({ link }: Beginning) => link() as LinkProps;
 
 /** The menu as a tree. An owner sees one line for the website, and an editor all of its pages. */
 export const useMenu = () => useMenuFor(usePageContext());

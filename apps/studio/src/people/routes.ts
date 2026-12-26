@@ -1,5 +1,5 @@
 import { createRoute } from "@tanstack/react-router";
-import { Users } from "lucide-react";
+import { UserPlus, Users } from "lucide-react";
 import * as z from "zod/mini";
 
 import { readAddress } from "../lists/address.ts";
@@ -13,6 +13,10 @@ const root = createRoute({
     menu: ({ site, names }) =>
       site.accounts
         ? [{ part: "people", label: names.people, icon: Users, link: { to: "/people" } }]
+        : [],
+    beginnings: ({ site, can, names }) =>
+      site.accounts && can("people.edit")
+        ? [{ label: names.person, icon: UserPlus, link: () => ({ to: "/people/new" }) }]
         : [],
   },
 });
