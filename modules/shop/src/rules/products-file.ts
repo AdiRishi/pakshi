@@ -1,5 +1,5 @@
 import { readCsv } from "@repo/definition/csv";
-import { decimalsOf } from "@repo/definition/values";
+import { decimalsOf, readDecimal } from "@repo/definition/values";
 import { type WireMoney, wireMoney } from "@repo/definition/wire";
 
 import { tagsIn } from "./tags.ts";
@@ -111,17 +111,26 @@ export function guessColumns(names: readonly string[]): readonly (ProductColumn 
   });
 }
 
-/** A number as people write it, or `undefined`. "1 234,50" is one where the comma belongs to the numbers. */
-function numberIn(text: string, hasDecimalComma: boolean) {
-  const digits = text.replaceAll(/[\s\u00A0]/gu, "");
-  const wanted = hasDecimalComma
-    ? digits.replaceAll(".", "").replace(",", ".")
-    : digits.replaceAll(/,(?=\d{3}(?:\D|$))/gu, "");
-  return /^\d+(?:\.\d+)?$/u.test(wanted) ? Number(wanted) : undefined;
+/** Only a mark for the shop's currency may be left off an amount. */
+function currencyMarks(currency: string) {
+  const symbol = new Intl.NumberFormat("en", {
+    style: "currency",
+    currency,
+    currencyDisplay: "narrowSymbol",
+  })
+    .formatToParts(0)
+    .find(({ type }) => type === "currency")?.value;
+  const marks = [currency];
+  if (symbol) marks.push(symbol);
+  if (currency === "INR" || currency === "MUR") marks.push("Rs.", "Rs");
+  return (text: string) => {
+    for (const mark of marks) {
+      if (text.startsWith(mark)) return text.slice(mark.length).trim();
+      if (text.endsWith(mark)) return text.slice(0, -mark.length).trim();
+    }
+    return text;
+  };
 }
-/** Some write the currency beside it, such as "£18.00", "Rs 1,200" or "18,00 EUR". */
-const withoutCurrency = (text: string) =>
-  text.replaceAll(/^(?:\p{Sc}|[A-Z]{3}\b|Rs\.?)|(?:\p{Sc}|\b[A-Z]{3})$/gu, "").trim();
 
 /** Divides names at a sign. One that belongs to a name has a backslash before it. */
 const divide = (text: string, sign: "," | ">") =>
@@ -173,7 +182,9 @@ export function readProductsFile(
     return last;
   });
 
-  const unit = 10 ** decimalsOf(currency);
+  const decimals = decimalsOf(currency);
+  const withoutCurrency = currencyMarks(currency);
+  const language = hasDecimalComma ? "de" : "en";
   const skus = new Set<string>();
   const readVariant = ({ line, cellOf }: Line, optionNames: readonly (string | null)[]) => {
     const report = (column: ProductColumn, is: ProductMistake) =>
@@ -183,15 +194,20 @@ export function readProductsFile(
     const price = (column: "price" | "recommended") => {
       const cell = cellOf(column);
       if (!cell && column === "price") report(column, "no_price");
-      const amount = numberIn(withoutCurrency(cell), hasDecimalComma) ?? NaN;
-      const minor = Math.round(amount * unit);
-      if (Number.isSafeInteger(minor) && minor / unit === amount) return wireMoney(minor, currency);
+      const minor = readDecimal(withoutCurrency(cell), decimals, language)?.units;
+      if (minor !== undefined && minor >= 0 && Number.isSafeInteger(minor))
+        return wireMoney(minor, currency);
       if (cell) report(column, "not_a_price");
       return null;
     };
     const number = (name: "stock" | "grams") => {
-      const found = numberIn(cellOf(name), hasDecimalComma);
-      if (found !== undefined && (name === "grams" || Number.isSafeInteger(found))) return found;
+      const found = readDecimal(cellOf(name), name === "grams" ? 6 : 0, language)?.value;
+      if (
+        found !== undefined &&
+        found >= 0 &&
+        (name === "grams" ? Number.isFinite(found) : Number.isSafeInteger(found))
+      )
+        return found;
       if (cellOf(name)) report(name, "not_a_number");
       return null;
     };

@@ -96,3 +96,9 @@ it("tells an empty cell from a column that the file doesn't have, and an empty s
     variants: [{ line: 2, price: pounds(900), sku: null }],
   });
 });
+
+it("keeps the decimal point in a semicolon file and refuses a different currency", () => {
+  const { products, mistakes } = read("Product;Price;MRP", "Socks;12.50;GBP 15", "Hat;USD 20;£22");
+  expect(products[0]?.variants).toMatchObject([{ price: pounds(1250), recommended: pounds(1500) }]);
+  expect(mistakes).toMatchObject([{ line: 3, column: "price", is: "not_a_price" }]);
+});
