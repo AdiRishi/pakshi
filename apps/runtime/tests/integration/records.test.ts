@@ -65,6 +65,8 @@ const desk: SiteDefinition = siteOf({
         people: { kind: "number", min: 1, optional: true },
         arrives: { kind: "datetime", optional: true },
         photo: { kind: "image", optional: true },
+        // What the visitor tells the site alone, such as why they need help.
+        reason: { kind: "text", staff: "hidden", optional: true },
       },
       staffQuestions: true,
       notify: ["desk@site.example", "not an address"],
@@ -91,6 +93,14 @@ const desk: SiteDefinition = siteOf({
         needs: "bookings.edit",
         when: { day: { gte: "2027-01-01" } },
         input: { day: { kind: "date" } },
+      },
+      {
+        collection: "visits",
+        name: "tell",
+        label: "Tell the desk",
+        needs: "visits.edit",
+        when: { concern: { not: null } },
+        input: {},
       },
     ],
     reports: [
@@ -330,7 +340,35 @@ it("keeps a field that the site hides from staff out of everything that Studio g
   await expect(
     olga.call("records.change", { ...change, values: { concern: "Nothing." } }),
   ).rejects.toMatchObject({ problems: [{ field: "concern" }] });
+  // A guess at its name is answered like any name that no field has.
+  const refused = await Promise.allSettled(
+    ["nothing", "concern"].map((name) =>
+      olga.call("records.change", { ...change, values: { [name]: "x" } }),
+    ),
+  );
+  const [guess = "", hidden] = refused.map((one) =>
+    JSON.stringify(one.status === "rejected" && one.reason),
+  );
+  expect(hidden).toContain('"code":"invalid"');
+  expect(hidden).toBe(guess.replaceAll("nothing", "concern").replaceAll("Nothing", "Concern"));
   await olga.call("records.change", { ...change, values: { family: "Okafor-Lee" } });
+
+  // The site's own filter and its own code read what the site wrote.
+  expect(record.actions).toEqual(["tell"]);
+  expect(
+    await olga.call("records.run_action", {
+      collection: "visits",
+      id,
+      action: "tell",
+      language: "en",
+      input: {},
+    }),
+  ).toEqual({ message: "Told the desk: Asked us not to phone." });
+
+  // An email to staff is read by a person too.
+  await submit({ name: "Ravi", email: "ravi@example.com", reason: "Lost my job in March" });
+  await settle();
+  expect(JSON.stringify(await readEmails())).not.toContain("Lost my job");
   const { ok } = await askAsSite("data.get", {
     collection: "visits",
     mine: false,

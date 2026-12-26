@@ -2,8 +2,8 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 194 mistakes.
-- 106 answer with a sentence of Pakshi's in the first line.
+- 195 mistakes.
+- 107 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
 - 80 are TypeScript's own message.
 
@@ -1590,7 +1590,7 @@ records({ fields: request, todo: { state: "Yes" } });
 ```
 
 ```text
-Object literal may only specify known properties, and 'state' does not exist in type 'Where<NoInfer<{ status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "edit">; }>>'.
+Object literal may only specify known properties, and 'state' does not exist in type 'Where<NoInfer<{ status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "edit">; }>> & {}'.
 ```
 
 ## 163. Something waits for staff where they can't see it
@@ -1600,7 +1600,7 @@ records({ fields: request, todo: { status: "Needs a yes" }, staff: "hidden" });
 ```
 
 ```text
-Type '{ status: "Needs a yes"; }' is not assignable to type 'Where<NoInfer<{ status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "edit">; }>> & Problem<"staff: \"hidden\" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.">'.
+Type '{ status: "Needs a yes"; }' is not assignable to type 'Where<NoInfer<{ status: Field<"select", "Needs a yes" | "Yes", "Needs a yes" | "Yes", false, true, false, "edit", "edit">; }>> & {} & Problem<"staff: \"hidden\" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.">'.
 ```
 
 ## 164. Something waits in a form, where every new entry does
@@ -1980,7 +1980,7 @@ lines: field.list({ fields: { cost: field.number({ optional: true, staff: "hidde
 ```
 
 ```text
-Property '"cost is hidden from staff inside a list, and staff save a list as a whole, so its value would be lost. Put the field beside the list."' is missing in type 'ListField<{ readonly cost: Field<"number", number, number, true, false, false, "hidden", "edit"> & { readonly whole: true; }; }, false, false, "edit">' but required in type 'Problem<"cost is hidden from staff inside a list, and staff save a list as a whole, so its value would be lost. Put the field beside the list.">'.
+Property '"cost is hidden from staff inside a list or a text, and staff save that as a whole, so its value would be lost. Put the field beside it."' is missing in type 'ListField<{ readonly cost: Field<"number", number, number, true, false, false, "hidden", "edit"> & { readonly whole: true; }; }, false, false, "edit">' but required in type 'Problem<"cost is hidden from staff inside a list or a text, and staff save that as a whole, so its value would be lost. Put the field beside it.">'.
 ```
 
 ## 201. A field of accounts that staff couldn't change
@@ -2001,4 +2001,14 @@ amount: (await club.data.fees.get()).year,
 
 ```text
 Type 'Amount<"GBP"> | null' is not assignable to type 'Amount<"GBP">'.
+```
+
+## 203. Something to do that names a field which staff can't see
+
+```ts
+todo: { risk: "high" },
+```
+
+```text
+Type '"high"' is not assignable to type '(Test<"high" | "low"> & Problem<"Staff can't see risk, so they couldn't find what waits. Name a field that they see.">) | undefined'.
 ```

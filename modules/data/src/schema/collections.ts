@@ -50,11 +50,15 @@ function withoutHidden(collection: Collection): Collection {
 export class Collections extends Context.Service<
   Collections,
   {
+    /**
+     * The collections as the site wrote them. Every write takes these, and so does every rule and
+     * filter of the site and everything that its own code reads.
+     */
     readonly all: Effect.Effect<SiteCollections, SqlError, Call>;
     /**
-     * The same for whatever answers Studio. A field with `staff: "hidden"` isn't in them, so no
-     * list, title, filter, search or download can bring its values. Writing and the site's own
-     * filters need `all`.
+     * The same for what a person on the staff reads: an answer to Studio, or an email to them. A
+     * field with `staff: "hidden"` isn't in them, so no list, title, filter, search, download or
+     * email can bring its values. Nothing else takes these.
      */
     readonly forStaff: Effect.Effect<SiteCollections, SqlError, Call>;
   }

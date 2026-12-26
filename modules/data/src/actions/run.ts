@@ -83,10 +83,10 @@ const run = Effect.fnUntraced(function* (
 export const runOnContent = Effect.fn("content.run_action")(function* (
   input: StaffInput<"content.run_action">,
 ) {
-  return yield* run(yield* findForContent(input.collection), input);
+  return yield* run((yield* findForContent(input.collection)).whole, input);
 });
 export const runOnRecord = Effect.fn("records.run_action")(function* (
   input: StaffInput<"records.run_action">,
 ) {
-  return yield* run(yield* findForRecords(input.collection), input);
+  return yield* run((yield* findForRecords(input.collection)).whole, input);
 });

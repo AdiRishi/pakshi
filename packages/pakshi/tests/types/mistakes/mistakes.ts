@@ -1091,3 +1091,13 @@ await club.payments.start({
   amount: (await club.data.fees.get()).year,
   returnTo: "/",
 });
+
+// 203. Something to do that names a field which staff can't see
+records({
+  fields: {
+    family: field.text(),
+    risk: field.select({ options: ["low", "high"], default: "low", staff: "hidden" }),
+  },
+  // @ts-expect-error
+  todo: { risk: "high" },
+});

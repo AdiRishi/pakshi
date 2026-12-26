@@ -104,9 +104,9 @@ type NobodyFills<M extends Made, K, X, Staff> = X extends { staff: "read" | "hid
 type ForAccounts<K, X> = X extends { visitor: "read" | "hidden" }
   ? `visitor belongs to a field of accounts. Remove it from ${K & string}: owned says whose a record is, and staff what staff may do.`
   : never;
-/** Staff save a list as a whole, so what they don't get would be lost. */
+/** Staff save a list and a text as a whole, so what they don't get would be lost. */
 type LostInList<K, X> = X extends { staff: "hidden" }
-  ? `${K & string} is hidden from staff inside a list, and staff save a list as a whole, so its value would be lost. Put the field beside the list.`
+  ? `${K & string} is hidden from staff inside a list or a text, and staff save that as a whole, so its value would be lost. Put the field beside it.`
   : never;
 /** The fields that have a name which Pakshi fills in itself, each with its sentence. */
 export type Taken<F, Names> = {
@@ -307,8 +307,12 @@ export function records<
    * `{ packed: false }`. Studio counts them on its first page and in the menu, and its list has the
    * options of that field as tabs. Change the field when it's done, and the record leaves the count.
    */
-  todo?: Where<NoInfer<F>> &
-    (V extends "hidden"
+  todo?: Where<NoInfer<F>> & {
+    readonly [
+      K in keyof F as F[K] extends { staff: "hidden" } ? K : never
+    ]?: Problem<`Staff can't see ${K &
+      string}, so they couldn't find what waits. Name a field that they see.`>;
+  } & (V extends "hidden"
       ? Problem<'staff: "hidden" keeps staff from seeing these records, so nobody would find what waits. Remove one of the two.'>
       : unknown);
 }): Collection<"records", F, U, O, Q, V, boolean, [A] extends ["keep"] ? true : false>;

@@ -10,12 +10,17 @@ import { isBill, isTestPayment, membershipLine, paymentLines } from "./lines.ts"
 /** Enough for one place in a page. The list of payments has the rest. */
 const most = 10;
 
-/** What belongs to a person: what their account bought, and what was paid with their address. */
+/**
+ * What belongs to a person: what their account bought, and what somebody paid with their address
+ * before they had one. A payment of another account stays that one's, also after it was deleted
+ * and somebody new joined with the same address.
+ */
 const ofPerson = Effect.fnUntraced(function* (accountId: string) {
   const { sql } = yield* Books;
   const account = (yield* (yield* Accounts).describe([accountId])).get(accountId);
   const email = Predicate.isString(account?.["email"]) ? account["email"].toLowerCase() : null;
-  const theirs = sql`(account_id = ${accountId} OR lower(buyer_email) = ${email})`;
+  const theirs = sql`(account_id = ${accountId}
+    OR (account_id IS NULL AND lower(buyer_email) = ${email}))`;
   return { payments: theirs, memberships: theirs };
 });
 

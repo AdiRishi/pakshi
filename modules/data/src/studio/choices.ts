@@ -64,6 +64,6 @@ const choicesFor = Effect.fnUntraced(function* (from: Collection, { to, language
 });
 
 export const choicesForContent = (input: Asked) =>
-  Effect.flatMap(findForContent(input.collection), (from) => choicesFor(from, input));
+  Effect.flatMap(findForContent(input.collection), ({ seen }) => choicesFor(seen, input));
 export const choicesForRecords = (input: Asked) =>
-  Effect.flatMap(findForRecords(input.collection), (from) => choicesFor(from, input));
+  Effect.flatMap(findForRecords(input.collection), ({ seen }) => choicesFor(seen, input));

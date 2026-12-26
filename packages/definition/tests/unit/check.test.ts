@@ -81,13 +81,18 @@ it.each<[string, SiteDefinition, string]>([
     "shirts.size has changeNeeds, and only a field of accounts can. Remove it.",
   ],
   [
+    "a field of content that staff couldn't write, though only they write content",
+    siteOf({ news: { made: "content", fields: { score: { kind: "number", staff: "hidden" } } } }),
+    'news.score has staff: "hidden", and only staff write this, so nobody could fill it in. Keep it in a collection made with records().',
+  ],
+  [
     "a value in a list that staff would lose when they save the list",
     siteOf({
       shirts: records({
         sizes: { kind: "list", fields: { name: text, cost: { kind: "number", staff: "hidden" } } },
       }),
     }),
-    "shirts.sizes.cost is hidden from staff inside a list, and staff save a list as a whole, so its value would be lost. Put the field beside the list.",
+    "shirts.sizes.cost is hidden from staff inside a list, and staff save that as a whole, so its value would be lost. Put the field beside it.",
   ],
   [
     "a new field with the name that another one had",

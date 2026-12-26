@@ -24,7 +24,7 @@ export const findEntries = Effect.fn("entries.find")(function* ({
   search,
 }: StaffInput<"entries.find">) {
   const { languages } = (yield* Call).release.definition;
-  return yield* chooseFrom(yield* findForStaff(collection), {
+  return yield* chooseFrom((yield* findForStaff(collection)).seen, {
     language: languages[0],
     search,
     isDraftFine: false,
