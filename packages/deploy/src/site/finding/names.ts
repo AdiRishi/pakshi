@@ -1,4 +1,4 @@
-import { embedding } from "@repo/definition/hosting";
+import { embedding, namesBeside } from "@repo/definition/hosting";
 import * as Schema from "effect/Schema";
 
 export const SiteName = Schema.String.check(
@@ -11,11 +11,10 @@ export const SiteName = Schema.String.check(
 /** Everything of a site in its owner's account. */
 export const namesOf = (name: string) => ({
   site: name,
-  runtime: `${name}-runtime`,
+  ...namesBeside(name),
   bucket: `${name}-files`,
   /** Only a site with a search has it. */
   searchIndex: `${name}-${embedding.index}`,
-  workflows: `${name}-workflows`,
   /** A tag on both Workers. What doesn't have it isn't Pakshi's. */
   mark: `pakshi:${name}`,
 });

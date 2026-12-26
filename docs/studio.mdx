@@ -9,7 +9,7 @@ Studio speaks English and French. Each member of staff chooses the language in "
 
 ## What staff have already
 
-The menu shows the pages that the site has and that the role of a person includes. Studio shortens a long menu by putting the lists that nobody has to answer under "Day to day". "Find" (Ctrl+K, or Command+K on a Mac) finds a page, a person, an order, a payment or an entry from everywhere.
+The menu shows the pages that the site has and that the role of a person includes. Studio shortens a long menu by putting the lists that nobody has to answer under "Day to day". "Find" (Ctrl+K, or Command+K on a Mac) finds a page, a person, an order, a payment or an entry from everywhere. Pages stand before what somebody can begin. "visits new" and Enter opens a new school visit, and "invite" asks for a colleague's email address.
 
 - **Home:** what waits for somebody, such as orders to pack, what failed, and what goes online next. A shop also has its sales here and what runs out, and before its first order the steps until it can sell. A [`single()`](./content.mdx#rules-that-cost-people-time) that the pages need and that nobody has published is here too. For records, [`todo`](./records.mdx#say-what-waits-for-staff) says which ones need a person.
 - **Content:** the fields stand beside the real page, and a press on a text or a picture there opens its field. What somebody types is kept as a draft, and visitors see it once somebody publishes it, now or at a time that they plan. A plan keeps the text of that moment. If somebody changes the draft afterwards, the page says that the change isn't in it, and whoever may publish can take it along. What a colleague changed, or a picture that they replaced, has to be looked at before the next "Publish". Studio lists what changed since it went online. Earlier versions show what is different, and come back as a whole, in one language or field by field. A draft is an earlier version too when somebody else goes on with it, or the same person after an hour, and stays there for 30 days. Whoever may publish can also choose when something goes offline by itself, such as an offer, and correct the date by which your site sorts it. The title and picture for search engines are here too.
@@ -236,6 +236,65 @@ site.report("next-classes", {
 `needs` says who sees the report, with [the same names as for a button](#who-may-press-a-button). Whoever lacks `payments.read` sees it without its amounts. For a report that is only about sums, write `needs: "payments.read"`.
 
 It shows up to 1,000 rows. **Download** gives all of them as a file for Excel, which staff can send to somebody without Studio, such as a caterer. The columns have their labels, and an amount is a number with its currency in the heading.
+
+## Add a number to the first page
+
+A tile is one number that says how the business is doing. Your code works it out each time staff open Studio.
+
+```ts title="src/handlers/tiles.ts"
+import { site } from "../site";
+
+site.tile("came", {
+  label: "Cooks who came",
+  needs: "bookings.read",
+  async run() {
+    const where = { came: true };
+    return {
+      value: await site.system.data.bookings.count({ where }),
+      to: { collection: "bookings", where },
+    };
+  },
+});
+```
+
+- `value` is a number or an amount, such as `money(120, "GBP")`. Whoever lacks `payments.read` doesn't get an amount.
+- `to` is where the label leads. In a collection, `where` takes the fields with fixed choices: a `select` or a `boolean`. So staff see what the number counts. For content, Studio opens the list with what is online. A field that somebody has changed there and not published yet already counts as changed in the list. `to: { report: "next-classes" }` leads to a report. For somebody who may not open the list or the report, the label is no link.
+- `needs` says who sees it, with [the same names as for a button](#who-may-press-a-button).
+- **What somebody has to do is no tile.** Give the collection a [`todo`](./records.mdx), and Studio counts it under **Waiting for you** and in the menu.
+- If your code throws, the tile says that the number can't be worked out. After 10 seconds without an answer, it says that this took too long. The others still show.
+
+## Give Studio the menu and the words of the business
+
+Without a word from you, the menu has everything that the site has and that somebody may use. `studio` puts it into your order and your groups, and calls Pakshi's pages what staff call them:
+
+```ts
+const riding = defineSite({
+  name: "Hill Farm Riding School",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "hello@hillfarm.example" },
+  accounts: { join: "anyone" },
+  data: {
+    lessons: records({ label: "Lessons", fields: { title: field.text() } }),
+    ponies: content({ label: "Ponies", fields: { name: field.text() } }),
+    news: content({ label: "News", fields: { title: field.text() } }),
+  },
+  studio: {
+    names: { people: "Riders" },
+    menu: [
+      { collection: "lessons" },
+      "people",
+      { group: "Website", items: [{ collection: "ponies" }, { collection: "news" }, "media"] },
+    ],
+  },
+});
+```
+
+- **The pages of Pakshi** are `"orders"`, `"products"`, `"categories"`, `"stock"`, `"codes"`, `"people"`, `"payments"`, `"media"`, `"menus"` and `"oldAddresses"`. Home stands first and Settings last, so they aren't in the list. A report is `{ report: "next-classes" }`.
+- **A name in `names`** is in the menu, in the search and wherever else Studio names that page. "New person" then becomes "New in Riders". Two pages can't have the same name. A collection has a `label` for that, and a role or an extension has its own.
+- **What somebody may not see leaves no gap,** and Studio doesn't send them its name. A group with one entry left becomes that entry. While a group is closed, it shows how much waits in it.
+- **What you leave out is still there.** Staff find it with "Find", and links lead to it. To take a collection out of Studio, give it `staff: "hidden"`.
+- If the menu has a collection, a report or a page that the site doesn't have, `pakshi deploy` refuses the release and names it.
 
 ## Rules that cost people time
 

@@ -27,6 +27,7 @@ import { Anchor } from "../components/anchor.tsx";
 import { isRecording, Player } from "../fields/player.tsx";
 import { formatBytes } from "../format/bytes.ts";
 import { useWords } from "../i18n/words.ts";
+import { usePageNames } from "../shell/menu.tsx";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useSite, useSiteLanguageName } from "../shell/site.ts";
 import { mediumQuery, refreshMedia } from "./data.ts";
@@ -39,12 +40,12 @@ export type Opened = Answer<"media.open">;
 
 export function MediumPage() {
   const { id } = route.useParams();
-  const text = useWords(words);
+  const names = usePageNames();
   const query = useQuery(mediumQuery(id));
   if (query.data) return <Medium key={id} opened={query.data} />;
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
   return (
-    <Page title={text.media}>
+    <Page title={names.media}>
       {query.error ? (
         <Failed
           error={query.error}
@@ -70,6 +71,7 @@ function Medium({ opened }: { opened: Opened }) {
   const { medium, former, uses, hidden, isHeld, isInVersions, canChange } = opened;
   const { id, name, url, width, height, bytes } = medium;
   const text = useWords(words);
+  const names = usePageNames();
   const { momentInside, day } = useFormat();
   const { locale } = useClock();
   const { languages } = useSite();
@@ -114,7 +116,7 @@ function Medium({ opened }: { opened: Opened }) {
   return (
     <Page
       title={name}
-      back={{ label: text.media, link: <Link to="/media" /> }}
+      back={{ label: names.media, link: <Link to="/media" /> }}
       facts={[
         isPicture && text.facts(width, height),
         formatBytes(bytes, locale),

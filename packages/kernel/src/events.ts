@@ -6,6 +6,7 @@ import type { InputOf } from "@repo/module/contract";
 import { runHandler } from "@repo/module/host";
 import {
   Call,
+  type Database,
   defineModule,
   doing,
   Jobs,
@@ -13,6 +14,7 @@ import {
   Refusal,
   type Schedule,
   Site,
+  tellSoon,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -57,6 +59,7 @@ const failed = Effect.fnUntraced(function* ({
       canRunAgain: !wasNotAllowed,
     },
   );
+  yield* tellSoon;
 });
 
 /**
@@ -76,7 +79,7 @@ const refuseGone = Effect.fnUntraced(function* (handler: string) {
   );
 });
 
-export const siteModule: Module<Jobs | Site> = {
+export const siteModule: Module<Database | Jobs | Site> = {
   id: "site",
   migrations: [],
   operations: defineModule(workflows, { migrations: [], handlers: { failed } }).operations,
@@ -91,10 +94,12 @@ export const siteModule: Module<Jobs | Site> = {
     ),
   ],
   explainJob: (_, payload) => {
-    const heard = readEventHandler(readHandler(payload).handler);
+    const { handler } = readHandler(payload);
+    // Such as "job:tidy". A handler of an event has a name in words.
+    const name = readEventHandler(handler)?.name ?? handler.slice(handler.indexOf(":") + 1);
     return {
       needs: "settings.edit",
-      title: heard ? forStaff.said("job.handler", { name: heard.name }) : forStaff.said("job.site"),
+      title: forStaff.said("job.handler", { name }),
       advice: forStaff.said("job.siteAdvice"),
     };
   },

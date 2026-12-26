@@ -4,6 +4,7 @@ import { Link } from "@tanstack/react-router";
 
 import { ask, type Question } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
+import { usePageNames } from "../shell/menu.tsx";
 import { useSite } from "../shell/site.ts";
 import { MembershipLines, PaymentLines } from "./lines.tsx";
 import { useMoney } from "./names.ts";
@@ -31,6 +32,7 @@ export function MoneyAbout(props: MoneyAboutProps) {
 
 function Money({ about, email }: MoneyAboutProps) {
   const text = useWords(words);
+  const names = usePageNames();
   const { language } = useUi();
   const money = useMoney();
   const { data } = useQuery(ask("money.about", { about }));
@@ -40,7 +42,7 @@ function Money({ about, email }: MoneyAboutProps) {
   const amounts = new Intl.ListFormat(language).format(paid.map(money));
   return (
     <Section
-      title={text.title}
+      title={names.payments}
       description={paid.length > 0 ? text.paidInAll(amounts) : undefined}
       action={
         hasMore && email
@@ -61,7 +63,7 @@ function Money({ about, email }: MoneyAboutProps) {
             <MembershipLines label={text.comesNext} memberships={memberships} />
           </div>
         )}
-        {payments.length > 0 && <PaymentLines label={text.title} payments={payments} />}
+        {payments.length > 0 && <PaymentLines label={names.payments} payments={payments} />}
       </div>
     </Section>
   );

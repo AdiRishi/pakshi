@@ -49,7 +49,7 @@ export function RecordsPage() {
 
 /** The list that opens first: what waits, or all of them if nothing does. */
 function useFirstList({ name, todo }: Collection) {
-  const count = useWaiting("collection", name);
+  const count = useWaiting([{ place: "collection", collection: name }]);
   const isKnown = !todo || count !== undefined;
   // It stays while somebody works through what waits, also when that was the last one.
   const [first, setFirst] = useState<string>();

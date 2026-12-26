@@ -13,6 +13,8 @@ export interface Shape {
   readonly properties?: Shapes;
   readonly required?: readonly string[];
   readonly additionalProperties?: boolean | Shape;
+  /** What a name in a record can be, if not every one. */
+  readonly propertyNames?: Shape;
   readonly items?: Shape | false;
   readonly prefixItems?: readonly Shape[];
   readonly not?: Shape;
@@ -60,6 +62,7 @@ const structure = new Set([
   "properties",
   "required",
   "additionalProperties",
+  "propertyNames",
   "items",
   "prefixItems",
   "not",
@@ -181,7 +184,11 @@ export function misread(sent: Described, read: Described, sides: Sides): readonl
         : isStrict
           ? [`${place}: ${sender} can send any names, and ${reader} takes only its own.`]
           : [];
-    return [...missing, ...inside, ...others];
+    const names =
+      rest && known && other.propertyNames
+        ? compare(one.propertyNames ?? { type: "string" }, other.propertyNames, `${place}, a name`)
+        : [];
+    return [...missing, ...inside, ...others, ...names];
   }
 
   function items(one: Shape, other: Shape, place: string) {

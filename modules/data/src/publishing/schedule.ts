@@ -1,7 +1,7 @@
 import { saidTo } from "@repo/fields";
 import { Files } from "@repo/files";
 import { job } from "@repo/module/contract";
-import { Call, Database, Jobs, staffRefusal } from "@repo/module/runtime";
+import { Call, Database, Jobs, staffRefusal, tellSoon } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -86,6 +86,8 @@ export const publishDue = Effect.fnUntraced(function* ({
   const { sql, batch } = yield* Database;
   const files = yield* Files;
   const name = { collection, id };
+  // Without it, nothing could be published, and somebody has to hear of that.
+  yield* findContent(collection);
   const entry = yield* findEntry(name).pipe(Effect.catchTag("Refusal", () => Effect.undefined));
   // It was deleted, published or planned for another time. This job can also arrive twice.
   if (entry?.publish_at !== at) return;
@@ -95,12 +97,16 @@ export const publishDue = Effect.fnUntraced(function* ({
       refusal.code === "condition"
         ? // Somebody saved the draft at this very moment. The job is tried again.
           Effect.die(refusal)
-        : batch([
-            sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},
-              publish_problem = ${JSON.stringify(saidTo(refusal))}, revision = ${crypto.randomUUID()}
+        : Effect.gen(function* () {
+            yield* batch([
+              sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},
+              publish_problem = ${JSON.stringify(saidTo(refusal))},
+              stopped_at = ${yield* Clock.currentTimeMillis}, revision = ${crypto.randomUUID()}
               WHERE collection = ${collection} AND id = ${id} AND publish_at = ${at}`,
-            ...files.use(ownerOf.plan(name), []),
-          ]).pipe(Effect.catchTag("RuleBroken", Effect.die)),
+              ...files.use(ownerOf.plan(name), []),
+            ]).pipe(Effect.catchTag("RuleBroken", Effect.die));
+            yield* tellSoon;
+          }),
     ),
   );
 });

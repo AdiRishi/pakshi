@@ -5,6 +5,7 @@ import { Button } from "../../components/button.tsx";
 import { Loading, LoadFailed } from "../../components/states.tsx";
 import { Group } from "../../fields/group.tsx";
 import type { Item } from "../../fields/values.ts";
+import { usePageNames } from "../../shell/menu.tsx";
 import type { Stock } from "../data.ts";
 import { CountRow } from "../stock/count-row.tsx";
 import { SaveBar } from "../stock/save-bar.tsx";
@@ -22,6 +23,7 @@ export function ProductStock({
 }) {
   const { t } = useTranslation();
   const { stocks, isPending, failed } = useStock([product]);
+  const names = usePageNames();
   const counting = useCounting();
   const known = new Map(stocks.map((stock) => [stock.variant, stock]));
   const rows = variants.map((variant) => ({
@@ -30,7 +32,7 @@ export function ProductStock({
   }));
   const counted = rows.filter(({ stock }) => stock.stock !== null);
   return (
-    <Group label={t("menu.stock")} help={t("stock.productHelp")}>
+    <Group label={names.stock} help={t("stock.productHelp")}>
       {isPending && <Loading rows={2} />}
       {failed && <LoadFailed {...failed} />}
       {!isPending && !failed && (

@@ -1,10 +1,9 @@
 import { createRoute } from "@tanstack/react-router";
-import { ClipboardList, Table2 } from "lucide-react";
+import { ClipboardList, Plus, Table2 } from "lucide-react";
 import * as z from "zod/mini";
 
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
-import { useWaiting } from "../shell/waiting.ts";
 import { readRecordsAddress } from "./look.ts";
 
 /** Records and forms. Visitors fill in a form, and staff only read what they sent. */
@@ -20,7 +19,16 @@ const root = createRoute({
           label,
           icon: made === "form" ? ClipboardList : Table2,
           link: { to: "/records/$collection", params: { collection: name } },
-          ...(todo && { useWaiting: () => useWaiting("collection", name) ?? 0 }),
+          ...(todo && { waits: { place: "collection", collection: name } as const }),
+        })),
+    beginnings: ({ site, newOne }) =>
+      site.collections
+        .filter(({ made, can }) => made === "records" && can.create)
+        .map(({ name, label }) => ({
+          id: `in ${name}`,
+          label: newOne({ name, label }),
+          icon: Plus,
+          link: () => ({ to: "/records/$collection/new", params: { collection: name } }),
         })),
   },
 });

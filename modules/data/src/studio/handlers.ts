@@ -5,13 +5,14 @@ import * as Schema from "effect/Schema";
 
 import { exportReport, runReport } from "../actions/report.ts";
 import { runOnContent, runOnRecord } from "../actions/run.ts";
+import { runTile } from "../actions/tile.ts";
 import { content } from "../contract/staff/content.ts";
 import { entries } from "../contract/staff/entries.ts";
 import { forms } from "../contract/staff/forms.ts";
 import { media } from "../contract/staff/media.ts";
 import { menus } from "../contract/staff/menus.ts";
 import { oldAddresses, pages } from "../contract/staff/old-addresses.ts";
-import { records, reports } from "../contract/staff/records.ts";
+import { records, reports, tiles } from "../contract/staff/records.ts";
 import { studio } from "../contract/staff/site.ts";
 import { openQuestions, saveQuestions } from "../forms/questions.ts";
 import { openSettings, saveSettings } from "../forms/settings.ts";
@@ -174,4 +175,5 @@ export const staffModules = [
       export: said(exportReport),
     },
   }),
+  defineModule(tiles, { migrations: [], handlers: { run: said(runTile) } }),
 ];

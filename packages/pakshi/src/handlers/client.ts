@@ -1,7 +1,7 @@
 import { checkSchedule } from "@repo/definition/check";
 import { sha256 } from "@repo/definition/values";
-import { type Json, nameWithOwner } from "@repo/definition/wire";
-import type { Fields, ValueObject } from "@repo/module/site";
+import { type Json, nameWithOwner, wireMoney } from "@repo/definition/wire";
+import type { Fields, Money, ValueObject } from "@repo/module/site";
 
 import type { StepPlace } from "../calling/cloudflare-workflows.ts";
 import { currentContext, workflowsOf } from "../calling/context.ts";
@@ -40,6 +40,16 @@ export interface WrittenReport {
   readonly columns: Fields;
   readonly rows: () => Awaitable<readonly ValueObject[]>;
 }
+export interface WrittenTile {
+  readonly label: string;
+  readonly needs: string | readonly string[];
+  readonly run: (call: { readonly staff: StaffMember }) => Awaitable<{
+    readonly value: number | Money;
+    readonly to?:
+      | { readonly collection: string; readonly where?: ValueObject }
+      | { report: string };
+  }>;
+}
 export interface WrittenWorkflow {
   readonly input: Fields;
   readonly run: RunWorkflow;
@@ -52,6 +62,10 @@ const idIsKnown = 10405;
 export function handlersClient(scope: Scope, registry: HandlerRegistry) {
   const { extension } = scope;
   const { listed } = registry;
+  /** The Runtime sends the member of staff with each button and each tile. */
+  const whoAsks = ({ staff }: ValueObject) =>
+    // SAFETY: Nobody else can ask for these.
+    staffMemberOf(scope, staff as Parameters<typeof staffMemberOf>[1]);
 
   return {
     on(event: string, handler: WrittenHandler) {
@@ -82,9 +96,7 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
       const { fullName } = collectionOf(scope, collection);
       registry.add("action", `${collection}.${name}`, extension, async (call): Promise<Json> => {
         try {
-          // SAFETY: The Runtime sends whoever pressed with each button.
-          const staff = staffMemberOf(scope, call.staff as Parameters<typeof staffMemberOf>[1]);
-          return { message: (await run({ ...call, staff })) ?? null };
+          return { message: (await run({ ...call, staff: whoAsks(call) })) ?? null };
         } catch (error) {
           if (isRefusal(error)) return { refused: { ...error.cause } };
           throw error;
@@ -111,6 +123,34 @@ export function handlersClient(scope: Scope, registry: HandlerRegistry) {
         label,
         columns: fields,
         ...(help !== undefined && { help }),
+        needs: needsIn(scope, needs),
+      });
+    },
+
+    tile(name: string, { label, needs, run }: WrittenTile) {
+      registry.add("tile", name, extension, async (call) => {
+        const { value, to } = await run({ staff: whoAsks(call) });
+        if (typeof value === "number" && !Number.isFinite(value))
+          throw new Error(`The tile "${name}" worked out ${value}, which isn't a number.`);
+        const report = to && "report" in to ? nameWithOwner(to.report, extension) : undefined;
+        if (report !== undefined && !listed.reports.some((one) => one.name === report))
+          throw new Error(`The tile "${name}" leads to a report "${report}", and there is none.`);
+        return {
+          value: typeof value === "number" ? value : wireMoney(value.minorUnits, value.currency),
+          to:
+            to === undefined
+              ? null
+              : "report" in to
+                ? { report: nameWithOwner(to.report, extension) }
+                : {
+                    collection: collectionOf(scope, to.collection).fullName,
+                    where: encodeFilter(to.collection, to.where ?? {}),
+                  },
+        };
+      });
+      listed.tiles.push({
+        name: nameWithOwner(name, extension),
+        label,
         needs: needsIn(scope, needs),
       });
     },

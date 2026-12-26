@@ -89,7 +89,7 @@ type Level = "info" | "warn" | "error";
 
 /**
  * Writes one line. It is an object and no text, so that Cloudflare makes it searchable by each name. Only the site's own Worker
- * gives a `message`, for an error that the site's own code threw.
+ * gives a `message`, for what the site's own code threw or what is wrong with its definition.
  */
 export function writeLine(
   level: Level,

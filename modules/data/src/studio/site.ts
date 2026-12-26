@@ -6,8 +6,13 @@ import {
   type Needs,
   type Permission,
   permissionOn,
+  opensPage,
   permissionToSee,
   shopCurrency,
+  type StudioMenuEntry,
+  type StudioMenuItem,
+  type StudioPage,
+  studioPages,
 } from "@repo/definition";
 import { changeWithin, holdsMoney, isComparable, isMoney } from "@repo/fields";
 import { permissionsOf } from "@repo/module/contract";
@@ -20,7 +25,7 @@ import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { titleOf } from "../titles/title.ts";
 import { neededToSeeAll } from "../writing/readers.ts";
 import { columnsFor, filtersFor } from "./columns.ts";
-import { allowed, isForContent, isForRecords } from "./find.ts";
+import { allowed, isForContent, isForStaff } from "./find.ts";
 
 /** Everything that Studio needs to know about the site to draw its menu and its screens. */
 export const openStudio = Effect.fn("studio.open")(function* () {
@@ -35,18 +40,38 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     payments,
     shop,
     menus = {},
+    studio,
   } = release.definition;
   const has = (needs: Needs) => mayDo(staff, needs);
   const collections = yield* Collections;
   const all = yield* collections.forStaff;
   const whole = yield* collections.all;
   const theirs = [...all.values()].filter(
-    (collection) =>
-      (isForContent(collection) || isForRecords(collection)) &&
-      has(permissionOn(collection.name, "read")),
+    (collection) => isForStaff(collection) && has(permissionOn(collection.name, "read")),
   );
 
   const currency = shopCurrency(payments);
+
+  const seen = {
+    accounts,
+    payments,
+    shop,
+    menus,
+    collections: theirs.map((one) => one.definition),
+  };
+  const opens = (page: StudioPage) => opensPage(page, seen, has);
+  /** Nobody hears the name of something that they may not see, or of a group that has only such. */
+  const isTheirs = (item: StudioMenuItem) => {
+    if (typeof item === "string") return opens(item);
+    return "report" in item
+      ? handlers.reports.some((report) => report.name === item.report && has(report.needs))
+      : theirs.some((collection) => collection.name === item.collection);
+  };
+  const entriesFor = (entry: StudioMenuEntry): readonly StudioMenuEntry[] => {
+    if (typeof entry === "string" || !("group" in entry)) return isTheirs(entry) ? [entry] : [];
+    const items = entry.items.filter(isTheirs);
+    return items.length ? [{ ...entry, items }] : [];
+  };
 
   return {
     name,
@@ -129,6 +154,16 @@ export const openStudio = Effect.fn("studio.open")(function* () {
           ]
         : [],
     ),
+    tiles: (handlers.tiles ?? []).flatMap(({ name, label, needs }) =>
+      has(needs) ? [{ name, label }] : [],
+    ),
+    names: Object.fromEntries(
+      studioPages.flatMap((page) => {
+        const named = studio?.names?.[page];
+        return named !== undefined && opens(page) ? [[page, named]] : [];
+      }),
+    ),
+    menu: studio?.menu ? studio.menu.flatMap(entriesFor) : null,
   };
 });
 

@@ -8,9 +8,15 @@ const root = createRoute({
   getParentRoute: () => shellRoute,
   path: "/menus",
   staticData: {
-    isHere: ({ site, can }) => site.menus.length > 0 && can("website.read"),
+    isHere: ({ opens }) => opens("menus"),
     menu: ({ names }) => [
-      { part: "website", label: names.menus, icon: ListTree, link: { to: "/menus" } },
+      {
+        part: "website",
+        page: "menus",
+        label: names.menus,
+        icon: ListTree,
+        link: { to: "/menus" },
+      },
     ],
   },
 });

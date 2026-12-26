@@ -6,19 +6,29 @@ import { Settings2, UserPlus } from "lucide-react";
 import { api } from "../api.ts";
 import { useWords } from "../i18n/words.ts";
 import { useSettingsPages } from "../settings/pages.ts";
-import { linkTo, useMenuItems, type MenuItem } from "./menu.tsx";
+import { useCan } from "./me.ts";
+import {
+  linkTo,
+  linkToBegin,
+  useBeginnings,
+  useMenuItems,
+  useNewOne,
+  type MenuItem,
+} from "./menu.tsx";
 import { linkToPlace } from "./places.ts";
 import { useSite } from "./site.ts";
 import { words } from "./words.ts";
 
 /** Finds a page, a person, an order, a payment, or an entry of any collection, from everywhere. */
 export function Search() {
-  const { goTo, begin, newPerson, newPersonNamed, untitled, menu } = useWords(words);
+  const { goTo, begin, named, untitled, menu } = useWords(words);
   const { day } = useFormat();
   const items = useMenuItems();
+  const newOne = useNewOne();
+  const beginnings = useBeginnings();
   const settings = useSettingsPages();
   const site = useSite();
-  const { accounts } = site;
+  const mayAdd = useCan()("people.edit") && site.accounts !== null;
   const navigate = useNavigate();
   const go = (to: LinkProps) => navigate(to);
 
@@ -53,13 +63,13 @@ export function Search() {
     <CommandPalette
       search={search}
       onNothing={
-        accounts
+        mayAdd
           ? (name) => ({
               label: begin,
               items: [
                 {
                   id: "new-person",
-                  label: newPersonNamed(name),
+                  label: named(newOne("people"), name),
                   icon: <UserPlus aria-hidden />,
                   onAction: () => go({ to: "/people/new", search: { name } }),
                 },
@@ -86,21 +96,15 @@ export function Search() {
             })),
           ],
         },
-        ...(accounts
-          ? [
-              {
-                label: begin,
-                items: [
-                  {
-                    id: "new-person",
-                    label: newPerson,
-                    icon: <UserPlus aria-hidden />,
-                    onAction: () => go({ to: "/people/new" }),
-                  },
-                ],
-              },
-            ]
-          : []),
+        {
+          label: begin,
+          items: beginnings.map((one) => ({
+            id: `begin ${one.id}`,
+            label: one.label,
+            icon: <one.icon aria-hidden />,
+            onAction: () => go(linkToBegin(one)),
+          })),
+        },
       ]}
     />
   );

@@ -1,6 +1,6 @@
 import { isOfShop } from "@repo/definition";
 import { createRoute, getRouteApi } from "@tanstack/react-router";
-import { FileText, PanelTop } from "lucide-react";
+import { FileText, PanelTop, Plus } from "lucide-react";
 import * as z from "zod/mini";
 
 import { readAddress } from "../lists/address.ts";
@@ -26,6 +26,19 @@ const root = createRoute({
         icon: made === "single" ? PanelTop : FileText,
         link: { to: "/content/$collection", params: { collection: name } },
       })),
+    beginnings: ({ site, newOne }) =>
+      site.collections
+        .filter(({ made, can }) => made === "content" && can.create)
+        .map(({ name, label }) => ({
+          id: `in ${name}`,
+          label: newOne({ name, label }),
+          icon: Plus,
+          link: () => ({
+            to: "/content/$collection/$id",
+            params: { collection: name, id: crypto.randomUUID() },
+            search: { isNew: true },
+          }),
+        })),
   },
 });
 

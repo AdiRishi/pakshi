@@ -1,7 +1,7 @@
 import type { SiteCaller } from "@repo/definition/hosting";
 import { visitorCookieName } from "@repo/definition/wire";
 import { connectToRuntime } from "@repo/local/runtime-client";
-import type { Say, TurnedOff, New, Fields, ValueObject } from "@repo/module/site";
+import type { Say, TurnedOff, New, Fields, Money, ValueObject } from "@repo/module/site";
 import { createStaffClient } from "@repo/staff-client";
 import { runWithStartContext } from "@tanstack/start-storage-context";
 
@@ -11,7 +11,6 @@ import { contextOf, runIn, type Visitor } from "./calling/context.ts";
 import { visitorOf } from "./calling/cookies.ts";
 import { decode } from "./data/decode.ts";
 import { encodeFields } from "./data/encode.ts";
-import type { Differs } from "./data/reads.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { accountsSystem, signInPath, type Account } from "./features/accounts.ts";
 import type { Duration } from "./handlers/workflows.ts";
@@ -19,6 +18,7 @@ import type { FormAnswer } from "./react/form.tsx";
 import { problemWith, RefusalError } from "./refusal.ts";
 import { collectionOf } from "./scope.ts";
 import type { Site } from "./site.ts";
+import type { Differs } from "./testing/differs.ts";
 import { millisecondsOf } from "./testing/duration.ts";
 import { fillInForm } from "./testing/form-inputs.ts";
 import { formatTexts } from "./testing/formatted-text.ts";
@@ -95,6 +95,8 @@ export interface TestSite<S extends AnySite> {
   ): Promise<string | null>;
   /** The rows of a report, as staff see them. */
   report(name: string): Promise<readonly ValueObject[]>;
+  /** What staff read in a tile, as a number or an amount. */
+  tile(name: string): Promise<number | Money>;
   /** Everything the site sent, oldest first. */
   emails(): Promise<readonly { to: string; subject: string; text: string }[]>;
   /** What staff do with the shop. */
@@ -350,6 +352,12 @@ export async function startTestSite<S extends AnySite>(
       const { rows } = await staff.call("reports.run", { name });
       // SAFETY: A row holds one value for each column.
       return rows.map((row) => decode(row) as ValueObject);
+    },
+    async tile(name) {
+      findHandler(definition.handlers.tiles ?? [], name, `tile "${name}"`);
+      const { value } = await staff.call("tiles.run", { name });
+      // SAFETY: It is a number or an amount, and an owner sees both.
+      return decode(value) as number | Money;
     },
     async visitor(person, { headers = {} } = {}) {
       const account = person && (await run(() => accounts.add(person), new Request(address), null));

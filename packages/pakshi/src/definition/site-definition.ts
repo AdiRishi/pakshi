@@ -73,6 +73,20 @@ export interface Look {
   dark?: { background: `#${string}`; accent?: `#${string}`; text?: `#${string}` };
 }
 
+/** The pages of Studio that aren't about one collection. */
+type StudioPage =
+  | "orders"
+  | "products"
+  | "categories"
+  | "stock"
+  | "codes"
+  | "people"
+  | "payments"
+  | "media"
+  | "menus"
+  | "oldAddresses";
+type StudioItem = StudioPage | { readonly collection: string } | { readonly report: string };
+
 export interface SiteDefinition {
   name: string;
   /** Such as "Asia/Kolkata". Jobs, dates and `site.today()` follow it. */
@@ -120,6 +134,20 @@ export interface SiteDefinition {
    * Menus that staff arrange in Studio, as in `{ main: { label: "Main menu" } }`. Adds `site.menus`.
    */
   menus?: { readonly [name: string]: Menu };
+  /** How Studio looks to the staff of this business. */
+  studio?: {
+    /** What you call its pages, as in `{ people: "Students", payments: "Fees" }`. A collection has a `label` of its own. */
+    names?: { readonly [P in StudioPage]?: string };
+    /**
+     * Its menu, in your order, as in
+     * `["people", { collection: "lessons" }, { group: "Website", items: [{ collection: "news" }, "media"] }]`.
+     * Home stands first, and Settings last. What isn't in it is still found with Find.
+     */
+    menu?: readonly (
+      | StudioItem
+      | { readonly group: string; readonly items: readonly StudioItem[] }
+    )[];
+  };
   /**
    * Pakshi serves pages for signing in (/pakshi/sign-in), the visitor's payments and details
    * (/pakshi/account), paying, and the address and delivery of an order. To use a page of your own,
@@ -170,6 +198,3 @@ export interface SiteDefinition {
 }
 
 export type Language<S extends SiteDefinition> = S["languages"][number];
-export type Several<S extends SiteDefinition> = S["languages"] extends readonly [string]
-  ? false
-  : true;

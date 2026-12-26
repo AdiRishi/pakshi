@@ -15,6 +15,7 @@ import type { ListView } from "../../listing/view.ts";
 import { useMoney } from "../../money/names.ts";
 import { words as ofMoney } from "../../money/words.ts";
 import { useCan } from "../../shell/me.ts";
+import { usePageNames } from "../../shell/menu.tsx";
 import { useClock } from "../../shell/site.ts";
 import { ordersQuery, useOrderCounts, type ListedOrder } from "../data.ts";
 import { useThings } from "../things.ts";
@@ -28,6 +29,7 @@ const Show = z.catch(z.optional(z.enum(shows)), undefined);
 
 export function OrdersPage() {
   const { t } = useTranslation();
+  const names = usePageNames();
   const clock = useClock();
   const can = useCan();
   const ofPayments = useWords(ofMoney);
@@ -55,7 +57,7 @@ export function OrdersPage() {
   };
   return (
     <ListPage
-      title={t("menu.orders")}
+      title={names.orders}
       actions={show === "paid" && orders.length > 0 && <PrintSlips orders={orders} />}
       intro={
         <>
@@ -90,7 +92,7 @@ export function OrdersPage() {
       empty={<Nothing show={show} />}
     >
       <Table
-        label={t("menu.orders")}
+        label={names.orders}
         rows={orders}
         titleOf={({ number, buyer }) => `${number} ${buyer.name}`}
         title={{ name: "number", label: t("orders.order"), isSortable: false }}

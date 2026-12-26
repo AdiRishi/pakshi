@@ -1,5 +1,5 @@
 import { createRoute } from "@tanstack/react-router";
-import { Users } from "lucide-react";
+import { UserPlus, Users } from "lucide-react";
 import * as z from "zod/mini";
 
 import { readAddress } from "../lists/address.ts";
@@ -10,9 +10,28 @@ const root = createRoute({
   getParentRoute: () => shellRoute,
   path: "/people",
   staticData: {
-    menu: ({ site, names }) =>
-      site.accounts
-        ? [{ part: "people", label: names.people, icon: Users, link: { to: "/people" } }]
+    menu: ({ opens, names }) =>
+      opens("people")
+        ? [
+            {
+              part: "people",
+              page: "people",
+              label: names.people,
+              icon: Users,
+              link: { to: "/people" },
+            },
+          ]
+        : [],
+    beginnings: ({ opens, can, newOne }) =>
+      opens("people") && can("people.edit")
+        ? [
+            {
+              id: "person",
+              label: newOne("people"),
+              icon: UserPlus,
+              link: () => ({ to: "/people/new" }),
+            },
+          ]
         : [],
   },
 });

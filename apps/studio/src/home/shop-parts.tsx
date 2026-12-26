@@ -228,7 +228,7 @@ export function BeforeSelling({ isKnownNew }: BeforeSellingProps) {
   }
   if (!steps.length) return null;
   return (
-    <div className="max-w-3xl">
+    <div className="lg:col-start-1">
       <Section
         title={text.untilOpen}
         description={steps.length > 1 ? text.untilOpenWhy : undefined}

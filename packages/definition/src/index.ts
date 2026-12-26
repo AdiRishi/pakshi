@@ -26,7 +26,7 @@ export {
   wrongInText,
 } from "./fields/plain-rules.ts";
 export { hasParts, isLeftEmpty } from "./fields/left-empty.ts";
-export { blockLabelOf, labelOf } from "./fields/labels.ts";
+export { blockLabelOf, labelOf, withOwnLabels } from "./fields/labels.ts";
 export {
   companiesOf,
   sitePaymentProvider,
@@ -44,12 +44,15 @@ export type {
   CollectionDefinition,
   Handlers,
   MenuEntryDefinition,
+  StudioMenuEntry,
+  StudioMenuItem,
   MenuLabel,
   MenuLinkDefinition,
   SiteDefinition,
   Where,
 } from "./site/site.ts";
 export { domainsIn, isAtDomain, isOpenTo, type Join } from "./site/join.ts";
+export { opensPage, studioPages, type StudioPage } from "./site/studio-pages.ts";
 export type { SiteLook } from "./site/look.ts";
 export {
   type Needs,

@@ -62,9 +62,9 @@ await food.data.lots.list({ limit: 5 });
 // 10. No owner for an owned record
 // @ts-expect-error
 await food.system.data.referrals.create({ family: "Okafor", people: 4 });
-// 11. No language on a site with several
+// 11. A language that the site doesn't have
 // @ts-expect-error
-await paper.data.articles.list({ limit: 10 });
+await paper.data.articles.list({ language: "de", limit: 10 });
 // 12. A reference by its short name
 // @ts-expect-error
 await paper.data.articles.list({ language: "en", where: { section: "id" }, limit: 5 });
@@ -921,7 +921,7 @@ records({ fields: request, todo: { status: "Needs a yes" }, staff: "hidden" });
 // 164. Something waits in a form, where every new entry does
 // @ts-expect-error
 form({ fields: request, todo: { status: "Needs a yes" } });
-// 165. The cart without a language, on a site with several
+// 166. A language that the site doesn't have
 const boutique = defineSite({
   ...basics,
   languages: ["en", "fr"],
@@ -929,13 +929,6 @@ const boutique = defineSite({
   payments: { currencies: { GBP: "stripe" } },
   shop: { deliverTo: ["GB"] },
 }).shop;
-// @ts-expect-error
-await boutique.cart.get();
-// @ts-expect-error
-await boutique.cart.add("id");
-// @ts-expect-error
-await boutique.checkout({ returnTo: "/order" });
-// 166. A language that the site doesn't have
 // @ts-expect-error
 await boutique.cart.set("id", 1, { language: "de" });
 // 167. A most for a field that holds only one
@@ -1333,10 +1326,7 @@ defineSite({
 // 242. A menu that isn't there
 const guided = defineSite({ ...bilingual, menus: { main: { label: "Main menu" } } });
 // @ts-expect-error
-await guided.menus.get("mian", { language: "fr" });
-// 243. A menu of a site with several languages, without saying which one
-// @ts-expect-error
-await guided.menus.get("main");
+await guided.menus.get("mian");
 // 244. Menus of a site that has none
 // @ts-expect-error
 await food.menus.get("main");

@@ -208,7 +208,7 @@ async function openRewindableShop(definition: Parameters<typeof buildOf>[1]) {
   const before = contentOf(shop.sql);
   doBusiness(shop.sql, 1);
   shop.sql
-    .prepare("INSERT INTO pakshi_releases VALUES (2, ?, 1, 1)")
+    .prepare("INSERT INTO pakshi_releases VALUES (2, ?, 1, 1, NULL)")
     .run(JSON.stringify(buildOf("shop", { handlers, ...definition }).definition));
   return { ...shop, at, before };
 }

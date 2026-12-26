@@ -31,13 +31,17 @@ export const isForContent = ({ definition }: Collection) => isContent(definition
 export const isForRecords = ({ definition }: Collection) =>
   !isContent(definition) && definition.staff !== "hidden";
 
+/** Any that Studio has. */
+export const isForStaff = (collection: Collection) =>
+  isForContent(collection) || isForRecords(collection);
+
 /** Content and singles, for the calls `content.*`. */
 export const findForContent = find(isForContent);
 /** Records and forms, for the calls `records.*`. */
 export const findForRecords = find(isForRecords);
 
-/** Any that Studio has. */
-export const findForStaff = find((one) => isForContent(one) || isForRecords(one));
+/** Both. */
+export const findForStaff = find(isForStaff);
 
 /** What staff may do with it, whoever they are. */
 export function allowed({ definition }: Collection) {

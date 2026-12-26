@@ -139,9 +139,15 @@ export interface HandleMessage {
    */
   readonly pressedBy: PressedBy | null;
 }
-export type HandleAnswer = { readonly ok: Json } | { readonly failed: string };
+export type HandleAnswer =
+  | { readonly ok: Json }
+  | {
+      readonly failed: string;
+      /** This version of the site has no such handler, and another one can have it. */
+      readonly isUnknown?: true;
+    };
 
-export type HandlerKind = "event" | "job" | "action" | "report" | "workflow" | "provider";
+export type HandlerKind = "event" | "job" | "action" | "report" | "tile" | "workflow" | "provider";
 
 /**
  * The name of a collection or a handler in a definition. That of an extension has its ID in front, as

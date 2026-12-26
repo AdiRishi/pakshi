@@ -3,6 +3,7 @@ import {
   shopCurrency,
   siteFormat,
   type SiteDefinition as Definition,
+  withOwnLabels,
 } from "@repo/definition";
 
 import { modulesDefinition } from "./added-module.ts";
@@ -28,6 +29,7 @@ export function baseDefinition(
     modules,
     permissions,
     roles,
+    studio,
   } = site;
   const shop = site.shop && { ...site.shop, fields: fieldDefinitions(site.shop.fields) };
   const payments = site.payments && paymentsDefinition(site.payments);
@@ -37,10 +39,12 @@ export function baseDefinition(
     name,
     timeZone,
     languages,
-    collections: Object.assign(
-      collectionDefinitions(data, null),
-      ...extensions.map(([, { data, id }]) => collectionDefinitions(data, id)),
-      shop && currency !== undefined ? shopCollections(shop, currency) : {},
+    collections: withOwnLabels(
+      Object.assign(
+        collectionDefinitions(data, null),
+        ...extensions.map(([, { data, id }]) => collectionDefinitions(data, id)),
+        shop && currency !== undefined ? shopCollections(shop, currency, studio?.names) : {},
+      ),
     ),
     pages: { ...site.pages },
     secrets: [...new Set([...(site.secrets ?? []), ...(email?.provider?.secrets ?? [])])],
@@ -69,6 +73,7 @@ export function baseDefinition(
     ...(search && { search }),
     ...(menus && { menus }),
     ...(modules && { modules: modulesDefinition(modules) }),
+    ...(studio && { studio }),
     ...(permissions && { permissions }),
     // SAFETY: `checkDefinition` refuses a name that is no permission.
     ...(roles && { roles: roles as NonNullable<Definition["roles"]> }),

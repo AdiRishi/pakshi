@@ -1,32 +1,51 @@
 import { createRoute } from "@tanstack/react-router";
 import { Banknote } from "lucide-react";
+import * as z from "zod/mini";
 
 import { readAddress } from "../lists/address.ts";
 import { lazyPage } from "../shell/part.ts";
 import { shellRoute } from "../shell/route.ts";
-import { useWaiting } from "../shell/waiting.ts";
+
+const Asks = z.object({ asks: z.catch(z.optional(z.literal(true)), undefined) });
+/** With `asks`, somebody writes a bill, so that they can begin it from anywhere. */
+const readPaymentsAddress = (search: Parameters<typeof readAddress>[0] & z.input<typeof Asks>) => ({
+  ...readAddress(search),
+  ...Asks.parse(search),
+});
 
 const root = createRoute({
   getParentRoute: () => shellRoute,
   path: "/payments",
   staticData: {
-    isHere: ({ site }) => site.payments,
+    isHere: ({ opens }) => opens("payments"),
     menu: ({ names }) => [
       {
         part: "payments",
+        page: "payments",
         label: names.payments,
         icon: Banknote,
         link: { to: "/payments" },
-        useWaiting: () => useWaiting("payments") ?? 0,
+        waits: { place: "payments" },
       },
     ],
+    beginnings: ({ can, names }) =>
+      can("payments.record")
+        ? [
+            {
+              id: "payment",
+              label: names.payment,
+              icon: Banknote,
+              link: () => ({ to: "/payments", search: { asks: true } }),
+            },
+          ]
+        : [],
   },
 });
 
 const list = createRoute({
   getParentRoute: () => root,
   path: "/",
-  validateSearch: readAddress,
+  validateSearch: readPaymentsAddress,
   component: lazyPage(() => import("./payments-page.tsx"), "PaymentsPage"),
 });
 

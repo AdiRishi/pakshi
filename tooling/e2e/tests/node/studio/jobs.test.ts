@@ -558,6 +558,50 @@ it("moves the pages below a page along with it", async () => {
   expect(await visit("/guides/first-day/what-to-bring")).toContain("What to bring");
 });
 
+it("shows a number of the site on the first page, and leads to what it counts", async () => {
+  const visit = { email: "a@example.com", children: 1, days: [{ day: "2027-05-03" }] };
+  const create = (family: string, status: string) =>
+    staff.call("records.create", {
+      collection: "visits",
+      id: crypto.randomUUID(),
+      values: { ...visit, family, status },
+    });
+  await create("Adeyemi", "Waiting");
+  await create("Bianchi", "Declined");
+  const page = await openStudio();
+  await page.getByRole("link", { name: "Visits without a day" }).click();
+  await expect(page.getByRole("link", { name: "Adeyemi" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Bianchi" })).toHaveCount(0);
+});
+
+it("begins something from the search, with only the keyboard", async () => {
+  const page = await openStudio();
+  await expect(page.getByRole("button", { name: /^Find/u })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("visits new");
+  await expect(page.getByRole("option")).toHaveText(["New in School visits"]);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "New in School visits" })).toBeVisible();
+
+  const family = page.getByRole("textbox", { name: "Family" });
+  await family.fill("Adeyemi");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("visits new");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Leave" }).click();
+  await expect(family).toHaveValue("");
+
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("school");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("heading", { name: "School visits", exact: true })).toBeVisible();
+
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("invite");
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog").getByRole("textbox", { name: "Email" })).toBeVisible();
+});
+
 it("leads from the settings to what isn't translated yet", async () => {
   await addJumper("Hat for the summer", 1);
   const page = await openStudio();

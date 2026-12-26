@@ -11,6 +11,7 @@ import { checkRetain } from "./check/retain.ts";
 import { checkSchedule } from "./check/schedule.ts";
 import { checkShop } from "./check/shop.ts";
 import { checkShowIf } from "./check/show-if.ts";
+import { checkStudio } from "./check/studio.ts";
 import { checkTodo } from "./check/todo.ts";
 import { checkViews } from "./check/views.ts";
 import { isOfShop } from "./site/shop.ts";
@@ -54,6 +55,7 @@ export function checkDefinition(site: Checked): readonly string[] {
     ...checkShop(site),
     ...checkLook(site),
     ...checkMenus(site),
+    ...checkStudio(site),
     ...checkPermissions(site),
     ...(site.handlers?.jobs ?? []).flatMap(({ name, cron }) => checkSchedule(name, cron)),
   ];

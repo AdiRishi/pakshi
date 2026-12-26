@@ -26,6 +26,16 @@ site.action("visits", "decline", {
   },
 });
 
+site.tile("visits-waiting", {
+  label: "Visits without a day",
+  needs: "visits.read",
+  async run() {
+    const waiting = { status: "Waiting" } as const;
+    const value = await site.system.data.visits.count({ where: waiting });
+    return { value, to: { collection: "visits", where: waiting } };
+  },
+});
+
 site.report("visits-by-month", {
   label: "Visits by month",
   needs: "visits.read",

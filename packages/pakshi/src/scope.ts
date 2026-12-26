@@ -1,8 +1,10 @@
 import { type SiteDefinition } from "@repo/definition";
+import { pickLanguage } from "@repo/definition/texts";
 import { type CallMessage, nameWithOwner } from "@repo/definition/wire";
 import type { ValueObject } from "@repo/module/site";
 
 import type { Ask } from "./calling/calls.ts";
+import { currentContext } from "./calling/context.ts";
 
 /** Whose client it is, the site's own or an extension's, and what that client needs to know. */
 export interface Scope {
@@ -56,6 +58,10 @@ export const recordCollections = (scope: Scope) =>
     return made === "records" && owned ? [{ name: ownName(scope, fullName), fullName }] : [];
   });
 
+/** The language of the page, or the first one of the site where there is no page, as in a handler. */
+export const languageHere = ({ languages }: Pick<SiteDefinition, "languages">) =>
+  pickLanguage(currentContext().reads, languages);
+
 /** The language to ask for, or `null` on a site that has only one. */
-export const languageOf = ({ definition: { languages } }: Scope, language: string = languages[0]) =>
-  languages.length > 1 ? language : null;
+export const languageOf = ({ definition }: Scope, language?: string) =>
+  definition.languages.length > 1 ? (language ?? languageHere(definition)) : null;
