@@ -1,14 +1,19 @@
+import type { HiddenMoney } from "@repo/definition/wire";
 import { LinkList, Mark, Page, useFormat, useUi } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import { attentionQuery } from "../home/attention.ts";
 import { useWords } from "../i18n/words.ts";
 import { isBroken, providersQuery } from "../money/data.ts";
 import { useSite, useSiteLanguageName } from "../shell/site.ts";
-import { deliveriesQuery } from "./delivery/data.ts";
+import { toneOfEmails } from "./connections-page.tsx";
+import { deliveriesQuery, type Delivery } from "./delivery/data.ts";
 import { words as deliveryWords } from "./delivery/words.ts";
+import { emailStandingQuery } from "./emails/data.ts";
 import { issuersQuery } from "./invoices/data.ts";
+import { useMissing } from "./languages-page.tsx";
 import { useSettingsPages } from "./pages.ts";
 import { rolesQuery, teamQuery } from "./team/data.ts";
 import { words as teamWords } from "./team/words.ts";
@@ -26,7 +31,8 @@ export function SettingsPage() {
   const has = (wanted: string) => pages.some(({ page }) => page === wanted);
   const team = useTeam(has("team"));
   const lines: Record<(typeof pages)[number]["page"], Line> = {
-    payments: usePayments(has("payments")),
+    connections: useConnections(has("connections")),
+    languages: useLanguages(has("languages")),
     invoices: useInvoices(has("invoices")),
     delivery: useDelivery(has("delivery")),
     emails: team.emails,
@@ -62,12 +68,43 @@ function useFew() {
     );
 }
 
-function usePayments(enabled: boolean): Line {
-  const { states, works, nobodyCanPay } = useWords(words);
-  const { data } = useQuery({ ...providersQuery, enabled });
+function useConnections(enabled: boolean): Line {
+  const { pages, states, works, nobodyCanPay, sendsNone, hasFailed, emailStates } = useWords(words);
+  const { payments } = useSite();
+  const { data: providers = [] } = useQuery({ ...providersQuery, enabled: enabled && payments });
+  const { data: emails } = useQuery({ ...emailStandingQuery, enabled });
+  const { data: items = [] } = useQuery({ ...attentionQuery, enabled });
+  const failed = items.filter(({ section }) => section === "problem").length;
+  const noEmails = emails?.from && toneOfEmails(emails) === "bad";
   return {
-    detail: data?.map(({ title, state }) => works(title, states[state])).join(". "),
-    end: data?.length && data.every(isBroken) ? <Mark tone="bad">{nobodyCanPay}</Mark> : undefined,
+    detail: [
+      ...providers.map(({ title, state }) => works(title, states[state])),
+      ...(emails
+        ? [works(pages.emails, emails.from === null ? sendsNone : emailStates[emails.state])]
+        : []),
+    ].join(". "),
+    end:
+      providers.length && providers.every(isBroken) ? (
+        <Mark tone="bad">{nobodyCanPay}</Mark>
+      ) : noEmails ? (
+        <Mark tone="bad">{emailStates[emails.state]}</Mark>
+      ) : failed ? (
+        <Mark tone="bad">{hasFailed(failed)}</Mark>
+      ) : undefined,
+  };
+}
+
+function useLanguages(enabled: boolean): Line {
+  const { notThere } = useWords(words);
+  const { language } = useUi();
+  const { number } = useFormat();
+  const { languages } = useSite();
+  const languageName = useSiteLanguageName();
+  const { missing } = useMissing(enabled);
+  const count = missing?.reduce((sum, one) => sum + one.count, 0) ?? 0;
+  return {
+    detail: new Intl.ListFormat(language).format(languages.map(languageName)),
+    end: count ? <Mark tone="waiting">{notThere(count, number(count))}</Mark> : undefined,
   };
 }
 
@@ -92,12 +129,15 @@ function useDelivery(enabled: boolean): Line {
   const [language] = useSite().languages;
   const few = useFew();
   const { data } = useQuery({ ...deliveriesQuery, enabled });
-  const priceOf = ([amount, currency]: readonly [number, string]) =>
-    amount ? money(amount, currency) : free;
+  const priceOf = ({ $money }: Delivery["price"] | HiddenMoney) => {
+    if ($money === null) return "";
+    const [amount, currency] = $money;
+    return amount ? money(amount, currency) : free;
+  };
   return {
     detail:
       data &&
-      few(data.map(({ name, price }) => `${name[language] ?? ""} ${priceOf(price.$money)}`)),
+      few(data.map(({ name, price }) => `${name[language] ?? ""} ${priceOf(price)}`.trim())),
     end: data?.length === 0 ? <Mark tone="bad">{nobodyCanOrder}</Mark> : undefined,
   };
 }
@@ -126,16 +166,4 @@ function useRoles(enabled: boolean): Line {
   };
 }
 
-function useWebsite(): Line {
-  const { language } = useUi();
-  const { address, languages } = useSite();
-  const languageName = useSiteLanguageName();
-  return {
-    detail: [
-      new URL(address).host,
-      new Intl.ListFormat(language).format(languages.map(languageName)),
-    ]
-      .filter(Boolean)
-      .join(", "),
-  };
-}
+const useWebsite = (): Line => ({ detail: new URL(useSite().address).host });

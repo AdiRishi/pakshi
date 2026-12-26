@@ -61,6 +61,26 @@ export const email = contract("email", {
       waits: true,
       thing: "sent_email",
     }),
+    standing: operation({
+      says: "Whether the emails of the site go out, and how the last one went.",
+      input: {},
+      output: Schema.Struct({
+        /**
+         * `ready` if the last one went out. `unverified`: Cloudflare doesn't let the site send from its
+         * address. `refused`: the last one didn't go out for another reason. `unused`: there was none
+         * yet from this address. `missing`: until the site is deployed again. `pretend`: a trial, which sends nothing.
+         */
+        state: Schema.Literals(["ready", "unverified", "refused", "unused", "missing", "pretend"]),
+        /** The address that they come from. `null` for a site that sends none. */
+        from: Schema.NullOr(Schema.String),
+        /** In milliseconds since 1970. `null` if none has gone out from this address. */
+        lastSentAt: Schema.NullOr(Schema.Int),
+        /** Why the last one didn't, unless that is about its reader. */
+        why: Schema.NullOr(Schema.String),
+      }),
+      who: settings,
+      reads: true,
+    }),
     list: operation({
       says: "Every email that Pakshi sends to visitors of this site.",
       input: {},
