@@ -13,10 +13,15 @@ const Booking = Schema.Struct({
   children: Schema.optionalKey(Schema.Int),
   room: Schema.optionalKey(Schema.Literals(["hall", "garden"])),
 });
+const Change = Schema.Union([
+  Schema.Struct({ change: Schema.Literal("move"), id: Schema.String, to: Schema.String }),
+  Schema.Struct({ change: Schema.Literal("cancel"), id: Schema.String, why: Schema.String }),
+]);
 const State = Schema.Struct({ state: Schema.Literals(["open", "full"]), left: Schema.Int });
 const before = {
   book: { input: Booking, output: State },
   cancel: { input: Schema.Struct({ id: Schema.String }), output: Schema.Void },
+  change: { input: Schema.Struct({ changes: Schema.Array(Change) }) },
 } satisfies { readonly [name: string]: Part };
 
 /** A contract that is written down as it was in version 1. */
@@ -60,6 +65,16 @@ it("lets nobody break an older site without a higher number, and says what break
       }),
       output: Schema.Struct({ state: Schema.Literals(["open", "full", "closed"]) }),
     },
+    change: {
+      input: Schema.Struct({
+        changes: Schema.Array(
+          Schema.Union([
+            Schema.Struct({ change: Schema.Literal("move"), id: Schema.String, to: Schema.String }),
+            Schema.Struct({ change: Schema.Literal("cancel"), id: Schema.String }),
+          ]),
+        ),
+      }),
+    },
   };
   const broken = [
     "book, input children: this Runtime needs it, and an older site can leave it out.",
@@ -68,6 +83,7 @@ it("lets nobody break an older site without a higher number, and says what break
     "book, answer left: an older site needs it, and this Runtime doesn't have it.",
     `book, answer state: this Runtime can send "closed", and an older site doesn't know it.`,
     "cancel: an older site asks for it, and this Runtime doesn't have it.",
+    "change, input changes[].why: an older site can send it, and this Runtime refuses it.",
   ];
   const written = await readFile(file, "utf8");
   const refused = `This change breaks a site from before it:\n- ${broken.join("\n- ")}\n`;
@@ -83,7 +99,7 @@ it("lets nobody break an older site without a higher number, and says what break
 
 it("takes another sentence about a number that no release has yet", async () => {
   const { keep, write } = await openContract();
-  const after = { book: before.book };
+  const after = { book: before.book, change: before.change };
   await expect(write(after, { released: 0 })).rejects.toThrow("add a sentence to the last reason");
   const other = { released: 0, reasons: ["Nobody can cancel."] };
   await expect(write(after, other)).rejects.toThrow("add a sentence to the last reason");

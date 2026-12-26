@@ -122,11 +122,10 @@ export function misread(sent: Described, read: Described, sides: Sides): readonl
       const tries = takes.map((kind) => compare(from, kind, place));
       if (tries.some((found) => found.length === 0)) return [];
       // With one that is close, what is wrong inside of it says more.
-      const close = takes.flatMap((kind, index) =>
-        isSameKind(one, whole(kind, read)) ? [tries[index] ?? []] : [],
-      );
-      const [only] = close;
-      return close.length === 1 && only ? only : cant();
+      const [closest] = takes
+        .flatMap((kind, index) => (isSameKind(one, whole(kind, read)) ? [tries[index] ?? []] : []))
+        .toSorted((some, others) => some.length - others.length);
+      return closest ?? cant();
     }
     const values = one.enum ?? (one.const === undefined ? undefined : [one.const]);
     const known = other.enum ?? (other.const === undefined ? undefined : [other.const]);
@@ -207,14 +206,19 @@ export function misread(sent: Described, read: Described, sides: Sides): readonl
 const restOf = ({ additionalProperties: rest = {} }: Shape) =>
   Predicate.isBoolean(rest) ? undefined : rest;
 
-/** Whether they are two versions of the same kind of thing, such as a price that got another part. */
+/**
+ * Whether they are two versions of the same kind of thing, such as a price that got another part. A
+ * name with a fixed value says the kind, such as `change: "delete"`.
+ */
 function isSameKind(one: Shape, other: Shape) {
   if (one.type !== other.type) return false;
   if (one.type !== "object") return true;
-  const names = Object.keys(one.properties ?? {});
-  return names.some((name) => {
-    const [mine, theirs] = [one.properties?.[name], other.properties?.[name]];
-    const tag = mine?.const ?? mine?.enum?.[0];
-    return tag === undefined ? name in (other.properties ?? {}) : theirs?.enum?.includes(tag);
-  });
+  const [mine, theirs] = [one.properties ?? {}, other.properties ?? {}];
+  const tagIn = (shape: Shape | undefined) =>
+    shape?.const ?? (shape?.enum?.length === 1 ? shape.enum[0] : undefined);
+  const shared = Object.keys(mine).filter((name) => name in theirs);
+  const tags = shared.filter((name) => tagIn(mine[name]) !== undefined);
+  return tags.length
+    ? tags.every((name) => tagIn(mine[name]) === tagIn(theirs[name]))
+    : shared.length > 0;
 }
