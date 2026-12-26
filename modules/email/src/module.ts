@@ -62,13 +62,9 @@ const send = Effect.fnUntraced(function* ({
   ...asked
 }: InputOf<typeof email, "send">) {
   const { extension, release } = yield* Call;
-  yield* countVisitorEmail;
   const { to } = asked;
-  if (
-    typeof to !== "string" &&
-    to.staff !== "staff.edit" &&
-    !permissionsIn(release.definition).has(to.staff)
-  )
+  if (typeof to === "string") yield* countVisitorEmail;
+  else if (to.staff !== "staff.edit" && !permissionsIn(release.definition).has(to.staff))
     return yield* new Refusal({
       code: "invalid",
       fields: ["to"],

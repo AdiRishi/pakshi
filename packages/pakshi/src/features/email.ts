@@ -15,7 +15,8 @@ export interface Email<Permission extends string> {
   /**
    * Returns once it is queued. In src/handlers, a repeated run doesn't send it again. Pass `once` to
    * send it a single time across different runs, as in `once: "reminder:" + guest.id`.
-   * A visitor can request five emails in ten minutes and twenty in a day. More return `too_many`.
+   * A visitor can request 20 emails to addresses in ten minutes and 100 in a day. Further calls
+   * fail with `too_many`. Messages to `{ staff: permission }` do not count toward either limit.
    */
   send<const To extends string | { readonly staff: Permission } | null | undefined>(
     message: Message & {

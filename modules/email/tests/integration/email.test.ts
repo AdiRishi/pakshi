@@ -22,19 +22,38 @@ it("sends an email with a name of its own once, also when ten calls ask together
   expect(await site.emails()).toHaveLength(2);
 });
 
+it("counts only the confirmations when a parent books three children", async () => {
+  const site = await openSite({
+    staff: [{ email: "desk@school.example", language: null, permissions: ["people.read"] }],
+  });
+  const from = { browser: { guest: "mira", session: null, preview: null, address: "192.0.2.10" } };
+  const parent = "mira@home.example";
+  for (const child of ["Asha", "Jo", "Ben"]) {
+    const subject = `Booking for ${child}`;
+    await site.send({ to: parent, subject }, from);
+    await site.send({ to: { staff: "people.read" }, subject }, from);
+  }
+  const delivered = await site.emails();
+  expect(delivered.filter(({ to }) => to === parent)).toHaveLength(3);
+  expect(delivered.filter(({ to }) => to === "desk@school.example")).toHaveLength(3);
+  for (let i = 0; i < 17; i++) expect(await site.send({ to: parent }, from)).toEqual({ ok: null });
+  expect(await site.send({ to: parent }, from)).toMatchObject({ refused: { code: "too_many" } });
+  expect(await site.send({ to: { staff: "people.read" } }, from)).toEqual({ ok: null });
+});
+
 it("limits a visitor across addresses without blocking a neighbour or a job", async () => {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date("2027-01-04T09:00:00Z") });
   const site = await openSite();
   const browser = { guest: "mira", session: null, preview: null, address: "192.0.2.10" };
   const send = (guest: string, to: string) => site.send({ to }, { browser: { ...browser, guest } });
-  for (let i = 0; i < 5; i++)
+  for (let i = 0; i < 20; i++)
     expect(await send("mira", `reader${i}@home.example`)).toEqual({ ok: null });
-  expect(await send("mira", "sixth@home.example")).toMatchObject({ refused: { code: "too_many" } });
+  expect(await send("mira", "next@home.example")).toMatchObject({ refused: { code: "too_many" } });
   expect(await send("jon", "jon@home.example")).toEqual({ ok: null });
   expect(await site.send({ to: "news@home.example" }, { run: "newsletter" })).toEqual({ ok: null });
-  expect(await site.emails()).toHaveLength(7);
+  expect(await site.emails()).toHaveLength(22);
   vi.advanceTimersByTime(600_000);
-  expect(await send("mira", "sixth@home.example")).toEqual({ ok: null });
+  expect(await send("mira", "next@home.example")).toEqual({ ok: null });
 });
 
 it("keeps a session's daily limit across changes of guest cookie", async () => {
@@ -52,9 +71,9 @@ it("keeps a session's daily limit across changes of guest cookie", async () => {
         },
       },
     );
-  for (let hour = 0; hour < 20; hour++) {
+  for (let i = 0; i < 100; i++) {
     expect(await send()).toEqual({ ok: null });
-    vi.advanceTimersByTime(3_600_000);
+    vi.advanceTimersByTime(12 * 60_000);
   }
   expect(await send()).toMatchObject({ refused: { code: "too_many" } });
   vi.advanceTimersByTime(4 * 3_600_000);

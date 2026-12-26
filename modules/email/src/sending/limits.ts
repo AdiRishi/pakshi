@@ -5,8 +5,8 @@ import { forVisitors } from "../texts/index.ts";
 
 /** A school can share one address. The network limit also counts browsers that drop their cookie. */
 const limitsFor = (who: string, id: string, visitors = 1) => [
-  { name: ["email", who, id, "short"], most: 5 * visitors, minutes: 10 },
-  { name: ["email", who, id, "day"], most: 20 * visitors, minutes: 24 * 60 },
+  { name: ["email", who, id, "short"], most: 20 * visitors, minutes: 10 },
+  { name: ["email", who, id, "day"], most: 100 * visitors, minutes: 24 * 60 },
 ];
 
 /** A site sends as the business, even when a visitor asked it to. */
