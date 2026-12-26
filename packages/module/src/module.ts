@@ -9,6 +9,7 @@ import type { BackupRules } from "./backup.ts";
 import type { Call } from "./calls/call.ts";
 import type { AnyCalls } from "./calls/dispatch.ts";
 import type { Migrations } from "./database/migrations.ts";
+import type { ShownEmail } from "./emails/kind.ts";
 import type { Schedule } from "./jobs/schedule.ts";
 import type { Runnable, RunnableOperation } from "./operations/run.ts";
 import type { Refusal } from "./refusal.ts";
@@ -72,6 +73,8 @@ export interface Module<Services = never> {
    * them as one, and try them again together.
    */
   readonly explainMany?: { readonly [job: string]: (count: number) => Said };
+  /** Every email that it sends, so that people can look at them and change their words. */
+  readonly emails?: readonly ShownEmail<Services>[];
   /** What a backup has to know about its tables. Everything else in the database is copied. */
   readonly backup?: BackupRules;
 }

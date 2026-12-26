@@ -64,14 +64,21 @@ export const fr = translation<typeof en>()({
     "Votre connexion date un peu. Pour vérifier que c'est bien vous, connectez-vous encore une fois, puis vous pourrez supprimer votre compte.",
   goOn: "Continuer",
   "mail.code": "{code} est votre code pour {site}",
+  "mail.codeHeading": "Votre code",
   "mail.codeText":
-    "Votre code pour {site} est {code}. Il est valable {minutes} minutes, dans le navigateur où vous l'avez demandé.\n\nNe le donnez à personne. Personne de {site} ne vous le demandera.\n\nSi vous n'avez pas demandé de code, vous pouvez ignorer cet e-mail.",
-  "mail.stranger": "Connexion à {site}",
+    "Saisissez-le dans le navigateur où vous l'avez demandé. Il est valable {minutes} minutes.",
+  "mail.codeCare":
+    "Ne le donnez à personne. Personne de {site} ne vous le demandera.\n\nSi vous n'avez pas demandé de code, vous pouvez ignorer cet e-mail.",
+  "mail.strangerHeading": "Il n'y a pas de compte pour cette adresse",
   "mail.strangerText":
-    "Quelqu'un, peut-être vous, a essayé de se connecter à {site} avec cette adresse.\n\nIl n'y a pas de compte pour cette adresse, et seules les personnes invitées en ont un. Si vous avez reçu une invitation, connectez-vous avec l'adresse à laquelle elle est arrivée.\n\nSi ce n'était pas vous, vous pouvez ignorer cet e-mail.",
+    "Quelqu'un, peut-être vous, a essayé de se connecter à {site} avec elle. Seules les personnes invitées ont un compte. Si vous avez reçu une invitation, connectez-vous avec l'adresse à laquelle elle est arrivée.",
+  "mail.strangerCare": "Si ce n'était pas vous, vous pouvez ignorer cet e-mail.",
+  "mail.invitedHeading": "Bienvenue chez {site}",
+  "mail.invitedText": "{from} vous a créé un compte. Connectez-vous quand vous voulez.",
+  "mail.signIn": "Se connecter",
+  "mail.invitedCare": "Si vous n'attendiez pas cet e-mail, vous pouvez l'ignorer.",
+  "mail.stranger": "Connexion à {site}",
   "mail.invited": "Vous avez un compte chez {site}",
-  "mail.invitedText":
-    "Vous avez maintenant un compte chez {site}. Connectez-vous ici :\n\n{link}\n\n{how}\n\nSi vous n'attendiez pas cet e-mail, vous pouvez l'ignorer.",
   "mail.byCode":
     "Utilisez cette adresse e-mail, {email}. Vous recevrez ensuite un code par e-mail : pas besoin de mot de passe.",
   "mail.byGoogle": "Utilisez votre compte Google avec cette adresse e-mail, {email}.",

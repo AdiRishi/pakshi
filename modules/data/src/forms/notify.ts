@@ -17,6 +17,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { referencesIn } from "../titles/references.ts";
 import { clockOf, titleColumn, titleReader, titlesOf } from "../titles/title.ts";
 import { answersIn } from "./answers.ts";
+import { formEmail, type Notice } from "./notice.ts";
 
 /** Tells the people in `notify` about one entry of a form. Staff only hear about it if they may read it. */
 export const notifyJob = call("data.notify", {
@@ -66,9 +67,9 @@ function withoutPrivate({ fields, definition, ...collection }: ShownCollection):
  * The email holds everything that isn't private, because whoever reads it on a phone wants to answer
  * at once.
  */
-const compose = Effect.fnUntraced(function* (
+const describe = Effect.fnUntraced(function* (
   collection: ShownCollection,
-  isWhole: boolean,
+  hasMore: boolean,
   row: SavedRow,
   reader: Reader,
 ) {
@@ -102,16 +103,14 @@ const compose = Effect.fnUntraced(function* (
   const page = (yield* Studio).linkTo(
     `/records/${encodeURIComponent(name)}?open=${encodeURIComponent(String(row.id))}`,
   );
+  const form = labelOf(name, definition);
   return {
-    subject: title
-      ? say("notify.title", { form: labelOf(name, definition), name: title })
-      : labelOf(name, definition),
-    text: [
-      ...lines.map(({ question, answer }) => `${question}\n${answer}`),
-      ...(isWhole ? [] : [say("notify.more")]),
-      say("notify.open", { page }),
-    ].join("\n\n"),
-  };
+    form,
+    title: title ? forStaff.said("notify.title", { form, name: title }) : form,
+    answers: lines.map(({ question, answer }) => [question, answer] as const),
+    hasMore,
+    page,
+  } satisfies Notice;
 });
 
 /** The visitor's address, so that an answer goes to them. */
@@ -133,7 +132,7 @@ export const notify = Effect.fn("data.notify")(function* ({
   const to = form?.definition.notify;
   if (!form || !to) return;
   const collection = withoutPrivate(form);
-  const isWhole = !hasPrivate(form.definition.fields);
+  const hasMore = hasPrivate(form.definition.fields);
   const { languages } = (yield* Call).release.definition;
   const [row] = yield* sql.unsafe<SavedRow>(
     `SELECT ${columnsOf(collection, "e", true)}, 
@@ -142,18 +141,17 @@ export const notify = Effect.fn("data.notify")(function* ({
     [id],
   );
   if (!row) return;
-  const texts = yield* Effect.all(
-    yield* forEachStudioLanguage((reader) => compose(collection, isWhole, row, reader)),
+  const notices = yield* Effect.all(
+    yield* forEachStudioLanguage((reader) => describe(collection, hasMore, row, reader)),
   );
   const replyTo = replyAddress(collection, storedIn(collection, row));
-  const { sendToStaff } = yield* Email;
+  const { tellStaff } = yield* Email;
   // One wrong address must not keep the others from hearing about it.
   const results = yield* Effect.forEach(to === "staff" ? ["staff"] : to, (address) =>
     Effect.exit(
-      sendToStaff({
+      tellStaff(formEmail, notices, {
         to: address,
         needs: permissionOn(name, "read"),
-        texts,
         replyTo,
         secret: false,
         once: `data:notify:${id}:${address}`,

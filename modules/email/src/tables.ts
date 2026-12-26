@@ -8,6 +8,13 @@ export const migrations: Migrations = [
     /* Jobs that are done, because the queue can bring one twice. */
     `CREATE TABLE email_sent (id TEXT PRIMARY KEY, sent_at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE INDEX email_sent_at ON email_sent (sent_at)`,
+    /* What staff say in place of Pakshi's own sentences. Whatever isn't here follows Pakshi. */
+    `CREATE TABLE email_texts (
+      email TEXT NOT NULL, language TEXT NOT NULL, place TEXT NOT NULL, text TEXT NOT NULL,
+      PRIMARY KEY (email, language, place)) STRICT, WITHOUT ROWID`,
+    /* Files knows it as well. Here is which one it is. */
+    `CREATE TABLE email_logo (
+      one INTEGER PRIMARY KEY CHECK (one = 1), file TEXT NOT NULL REFERENCES files (id)) STRICT`,
   ],
 ];
 

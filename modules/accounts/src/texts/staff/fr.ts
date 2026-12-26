@@ -15,4 +15,11 @@ export const fr = translation<typeof en>()({
   "log.name": "Nom",
   "person.changed": "Ce compte a changé entre-temps. Ouvrez-le à nouveau pour voir.",
   "person.gone": "Ce compte n'existe plus.",
+  "email.code": "Code de connexion",
+  "email.stranger": "Pas de compte pour cette adresse",
+  "email.invited": "Invitation au site",
+  "value.site": "Nom du site",
+  "value.code": "Code",
+  "value.minutes": "Minutes",
+  "value.from": "Qui a invité",
 });

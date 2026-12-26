@@ -63,14 +63,14 @@ it("emails the answers of a form to staff who may read them, each in their own l
       to: "hal@site.example",
       subject: "Enquiries : Asha",
       text: expect.stringContaining(
-        `Visit\nven. 14 févr. 2031\n\nFirst time\nOui\n\nÀ ouvrir dans Studio :\n${page}`,
+        `Visit\nven. 14 févr. 2031\n\nFirst time\nOui\n\nOuvrir dans Studio\n${page}`,
       ),
     },
     {
       to: "olga@site.example",
       subject: "Enquiries: Asha",
       text: expect.stringContaining(
-        `Visit\nFri, Feb 14, 2031\n\nFirst time\nYes\n\nOpen it in Studio:\n${page}`,
+        `Visit\nFri, Feb 14, 2031\n\nFirst time\nYes\n\nOpen it in Studio\n${page}`,
       ),
     },
   ]);
@@ -93,7 +93,7 @@ it("keeps what is private out of the email, also out of its subject and its repl
     subject: "Tips: Souillac",
     replyTo: null,
     text: expect.stringMatching(
-      /^Town\nSouillac\n\nSome answers are only in Studio\.\n\nOpen it in Studio:\n/u,
+      /\n\nTown\nSouillac\n\nSome answers are only in Studio\.\n\nOpen it in Studio\n/u,
     ),
   });
   expect(JSON.stringify(told)).not.toMatch(/minister|source@/u);

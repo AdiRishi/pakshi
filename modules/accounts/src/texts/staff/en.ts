@@ -10,4 +10,11 @@ export const en = {
   "log.name": "Name",
   "person.changed": "This account has changed in the meantime. Open it again to see how.",
   "person.gone": "This account isn't there any more.",
+  "email.code": "Code for signing in",
+  "email.stranger": "No account for this address",
+  "email.invited": "Invitation to the website",
+  "value.site": "Name of the site",
+  "value.code": "Code",
+  "value.minutes": "Minutes",
+  "value.from": "Who invited",
 } as const;

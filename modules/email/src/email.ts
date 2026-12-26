@@ -1,13 +1,9 @@
 import type { Permission } from "@repo/definition";
-import type { Call, Refusal, TextLanguage } from "@repo/module/runtime";
+import type { Reader } from "@repo/definition/texts";
+import type { EmailPart } from "@repo/definition/wire";
+import type { Call, EmailKind, Refusal, TextLanguage } from "@repo/module/runtime";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
-
-interface EmailText {
-  readonly subject: string;
-  /** Plain paragraphs with an empty line between them. */
-  readonly text: string;
-}
 
 interface Sending {
   /** An address, or "staff" for the members of staff who chose to get these. */
@@ -27,19 +23,28 @@ interface Sending {
   readonly secret: false | { readonly until: number | null };
 }
 
-export interface NewEmail extends Sending, EmailText {
+/** An email in words that somebody has written already. */
+export interface NewEmail extends Sending {
+  readonly subject: string;
+  readonly parts: readonly EmailPart[];
+  /** Of its words, or `null` if nobody knows. */
+  readonly language: string | null;
   /** Where the reader stops these emails with one click, for the button of their mail service. */
   readonly unsubscribe?: string | undefined;
 }
 
-/** An email in Pakshi's own words to people who work in Studio. */
-export interface StaffEmail extends Sending {
-  readonly texts: Readonly<Record<TextLanguage, EmailText>>;
+interface ToVisitor extends Sending {
+  /** Who reads it, in the language of what it is about. */
+  readonly reader: Reader;
+}
+interface ToStaff extends Sending {
   /** For an email to "staff" that says what only some of them may see: the permission that they need. */
   readonly needs?: Permission;
-  /** For somebody who has chosen none yet. Without it, it is the main language of the site. */
+  /** For somebody who has chosen no language yet. Without it, it is the main one of the site. */
   readonly otherwise?: TextLanguage;
 }
+/** What `defineEmail` gives, as far as sending needs it. */
+type Kind<Facts> = Pick<EmailKind<Facts>, "id" | "texts" | "write">;
 
 /**
  * Emails from the site to visitors and staff.
@@ -54,7 +59,17 @@ export class Email extends Context.Service<
      * isn't sent a second time.
      */
     readonly send: (email: NewEmail) => Effect.Effect<void, Refusal, Call>;
-    /** The same, for each person in the language that they use Studio in. */
-    readonly sendToStaff: (email: StaffEmail) => Effect.Effect<void, Refusal, Call>;
+    /** Tells a visitor what happened, with the words that staff put into that email. */
+    readonly tell: <Facts>(
+      kind: Kind<Facts>,
+      facts: Facts,
+      sending: ToVisitor,
+    ) => Effect.Effect<void, Refusal, Call>;
+    /** Tells staff, each person in the language that they use Studio in. */
+    readonly tellStaff: <Facts>(
+      kind: Kind<Facts>,
+      facts: Facts,
+      sending: ToStaff,
+    ) => Effect.Effect<void, Refusal, Call>;
   }
 >()("@repo/email/Email") {}

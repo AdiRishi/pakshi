@@ -218,7 +218,7 @@ it("signs in with a link from the command line, once, and after the site's own q
 
 it("tells a stranger on an invited-only site nothing, except by email", async () => {
   const site = await openSite({ accounts: { join: "invited" } });
-  accountIn(await site.ask("accounts.add", { person: { email: asha }, invite: false }));
+  accountIn(await site.ask("accounts.add", { person: { email: asha }, invite: null }));
   const wayOf = async (email: string) => {
     const browser = site.browser();
     const code = await browser.submit(await browser.open(signInPage), signInPage, { email });
@@ -233,7 +233,7 @@ it("tells a stranger on an invited-only site nothing, except by email", async ()
   expect(await wayOf("eve@home.example")).toEqual(await wayOf(asha));
 
   const [toEve, toAsha] = await site.emails();
-  expect(toAsha?.text).toMatch(/is \d{4} \d{4}\./u);
+  expect(toAsha?.text).toMatch(/\n\d{4} \d{4}\n/u);
   expect(toEve?.to).toBe("eve@home.example");
   expect(toEve?.text).toContain("There is no account for this address");
   expect(toEve?.text).not.toMatch(/\d{4} \d{4}/u);

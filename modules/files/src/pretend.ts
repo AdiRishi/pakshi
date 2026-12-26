@@ -1,0 +1,21 @@
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+import { Files } from "./files.ts";
+
+const nobody = (what: string) => {
+  throw new Error(`${what} here.`);
+};
+
+/** For the tests of a module that only asks whether there are files. There are none. */
+export const noFiles = Layer.succeed(Files, {
+  save: () => nobody("Nobody uploads"),
+  readBytes: () => Effect.undefined,
+  readPart: () => Effect.undefined,
+  use: () => [],
+  forget: () => nobody("Nothing is deleted for good"),
+  forgetUnnamed: () => nobody("Nothing is deleted for good"),
+  erase: () => Effect.succeed([]),
+  usersOf: () => Effect.succeed([]),
+  describe: () => Effect.succeed(new Map()),
+});

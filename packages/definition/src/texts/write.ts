@@ -49,20 +49,37 @@ export function write(said: Said, reader: Reader): string {
   return writeSentence(said, reader);
 }
 
-function writeSentence({ key, values = {} }: Sentence, reader: Reader) {
+/** A text as it stands in a file, with its places, and the language of that file. */
+export function findText(key: string, reader: Reader) {
   for (const language of languagesFor(reader.tag)) {
     const text = reader.own[language]?.[key] ?? known.get(language)?.get(key);
-    if (text === undefined) continue;
-    const { count } = values;
-    const sentence = sentenceFor(text, Number(count ?? 0), language);
-    const isolate = directionOf(language) === "rtl" ? isolated : (value: string) => value;
-    return sentence.replaceAll(/\{(\w+)\}/gu, (_, name: string) =>
-      isolate(writeValue(values[name] ?? "", reader)),
-    );
+    if (text !== undefined) return { text, language };
+  }
+  return undefined;
+}
+
+function writeSentence({ key, values = {} }: Sentence, reader: Reader) {
+  const found = findText(key, reader);
+  if (found) {
+    const { text, language } = found;
+    return fillIn(sentenceFor(text, Number(values.count ?? 0), language), values, reader, language);
   }
   // An earlier version may have saved it, and the text is gone since.
   console.error(`Pakshi has no text "${key}".`);
   return key;
+}
+
+/** Puts the values into a sentence that is in this language. */
+export function fillIn(
+  sentence: string,
+  values: NonNullable<Sentence["values"]>,
+  reader: Reader,
+  language = reader.tag,
+) {
+  const isolate = directionOf(language) === "rtl" ? isolated : (value: string) => value;
+  return sentence.replaceAll(/\{(\w+)\}/gu, (_, name: string) =>
+    isolate(writeValue(values[name] ?? "", reader)),
+  );
 }
 
 /** An English name or an amount keeps its own order between Arabic words. */

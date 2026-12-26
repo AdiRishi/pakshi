@@ -1,13 +1,13 @@
 import { Email } from "@repo/email";
-import { Call, Database, forEachStudioLanguage, lineFor, onlyRefusals } from "@repo/module/runtime";
+import { Call, Database, lineFor, onlyRefusals } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
 
 import { ownerRole } from "../contract/role.ts";
+import { ownerEmail } from "../emails.ts";
 import { copiedPasswordLinkLasts } from "../sign-in/links.ts";
 import { addPasswordLink, findMember } from "../sign-in/new-password.ts";
-import { forStaff } from "../texts/staff/index.ts";
 import { addInvitation, cleanAddress } from "./invitations.ts";
 import { memberThing } from "./things.ts";
 
@@ -15,22 +15,21 @@ import { memberThing } from "./things.ts";
 const tellOwners = Effect.fnUntraced(function* (email: string, isMember: boolean) {
   const { definition } = (yield* Call).release;
   if (!definition.email) return;
-  const { sendToStaff } = yield* Email;
+  const { tellStaff } = yield* Email;
   const { sql } = yield* Database;
   const readOwners = SqlSchema.findAll({
     Request: Schema.Void,
     Result: Schema.Struct({ email: Schema.String }),
     execute: () => sql`SELECT email FROM staff_users WHERE role = ${ownerRole}`,
   });
-  const { name: site } = definition;
-  const texts = yield* forEachStudioLanguage((reader) => {
-    const say = forStaff.in(reader);
-    const what = say(isMember ? "mail.ownerPassword" : "mail.ownerNew", { email, site });
-    return { subject: say("mail.owner", { site }), text: say("mail.ownerText", { what }) };
-  });
   yield* Effect.forEach(
     yield* readOwners(),
-    (owner) => sendToStaff({ to: owner.email, secret: false, texts }),
+    (owner) =>
+      tellStaff(
+        ownerEmail,
+        { site: definition.name, email, isMember },
+        { to: owner.email, secret: false },
+      ),
     { discard: true },
   );
 });

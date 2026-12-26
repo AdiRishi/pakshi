@@ -33,7 +33,7 @@ it("makes a link for the site that runs on this computer, for somebody who was i
   await write(".pakshi/runtime.json", JSON.stringify({ url: runtime.url, key }));
   expect((await signIn()).stderr).toContain("Add them in Studio under People");
 
-  const input = { person: { email: "asha@example.com" }, invite: false };
+  const input = { person: { email: "asha@example.com" }, invite: null };
   const call = {
     call: "accounts.add",
     input,

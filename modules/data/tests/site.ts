@@ -6,7 +6,7 @@ import {
   permissionsIn,
   type SiteDefinition,
 } from "@repo/definition";
-import { Email } from "@repo/email";
+import { pretendEmail } from "@repo/email/pretend";
 import { Files } from "@repo/files";
 import { Call, Database, Refusal, type Visitor } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
@@ -139,9 +139,8 @@ const accountsInMemory = Layer.effectContext(
 );
 
 /** The tests of this module send no emails. `apps/runtime` tests them. */
-const noEmails = Layer.succeed(Email, {
-  send: () => Effect.die(new Error("This site sends no emails.")),
-  sendToStaff: () => Effect.die(new Error("This site sends no emails.")),
+const noEmails = pretendEmail(() => {
+  throw new Error("This site sends no emails.");
 });
 
 export interface Asker {

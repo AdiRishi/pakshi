@@ -61,14 +61,20 @@ export const mfe = translation<typeof en>()({
     "Ou ti konekte ena inpe letan. Pou nou sir ki sa oumem, konekte enn fwa ankor, apre ou kapav efas ou kont.",
   goOn: "Kontigne",
   "mail.code": "{code} se ou kod pou {site}",
-  "mail.codeText":
-    "Ou kod pou {site} se {code}. Li marse pou {minutes} minit, dan navigater kot ou finn demann li.\n\nPa donn li personn. Okenn dimounn depi {site} pa pou demann ou li.\n\nSi ou pa finn demann enn kod, ou kapav inior sa imel-la.",
-  "mail.stranger": "Koneksion lor {site}",
+  "mail.codeHeading": "Ou kod",
+  "mail.codeText": "Tap li dan navigater kot ou finn demann li. Li marse pou {minutes} minit.",
+  "mail.codeCare":
+    "Pa donn li personn. Okenn dimounn depi {site} pa pou demann ou li.\n\nSi ou pa finn demann enn kod, ou kapav inior sa imel-la.",
+  "mail.strangerHeading": "Pena kont pou sa ladres-la",
   "mail.strangerText":
-    "Kikenn, kitfwa ou, finn sey konekte lor {site} avek sa ladres-la.\n\nPena kont pou sa ladres-la, ek zis dimounn ki finn invite ena enn. Si ou finn gagn enn invitasion, konekte avek ladres kot li finn arive.\n\nSi pa ti ou, ou kapav inior sa imel-la.",
+    "Kikenn, kitfwa ou, finn sey konekte lor {site} avek li. Zis dimounn ki finn invite ena enn kont. Si ou finn gagn enn invitasion, konekte avek ladres kot li finn arive.",
+  "mail.strangerCare": "Si pa ti ou, ou kapav inior sa imel-la.",
+  "mail.invitedHeading": "Bienveni kot {site}",
+  "mail.invitedText": "{from} finn kree enn kont pou ou. Konekte kan ou anvi.",
+  "mail.signIn": "Konekte",
+  "mail.invitedCare": "Si ou pa ti pe atann sa imel-la, ou kapav inior li.",
+  "mail.stranger": "Koneksion lor {site}",
   "mail.invited": "Ou ena enn kont kot {site}",
-  "mail.invitedText":
-    "Aster ou ena enn kont kot {site}. Konekte isi:\n\n{link}\n\n{how}\n\nSi ou pa ti pe atann sa imel-la, ou kapav inior li.",
   "mail.byCode":
     "Servi sa ladres imel-la, {email}. Apre ou gagn enn kod par imel, alor ou pa bizin modpas.",
   "mail.byGoogle": "Servi ou kont Google avek sa ladres imel-la, {email}.",

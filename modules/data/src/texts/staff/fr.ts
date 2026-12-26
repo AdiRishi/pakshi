@@ -72,8 +72,14 @@ export const fr = translation<typeof en>()({
   rowsAtMost:
     "Un fichier peut avoir {most} lignes. Réduisez la liste avec un filtre, par exemple par date.",
   "notify.title": "{form} : {name}",
+  "notify.subject": "{title}",
+  "notify.heading": "{form}",
+  "notify.opening": "Quelqu'un a rempli ce formulaire sur votre site.",
+  "notify.open": "Ouvrir dans Studio",
+  "notify.email": "Quelqu'un a rempli un formulaire",
+  "notify.values.title": "Formulaire et nom",
+  "notify.values.form": "Formulaire",
   "notify.inStudio": "dans Studio",
   "notify.more": "Certaines réponses se trouvent seulement dans Studio.",
-  "notify.open": "À ouvrir dans Studio :\n{page}",
   noAmounts: "Votre rôle ne montre pas les montants, donc une liste ne peut pas s'en servir.",
 });

@@ -68,8 +68,11 @@ export interface Accounts<S extends SiteDefinition> {
       /**
        * Sends the invitation that Studio sends: an email that says how to sign in, with a link. Nobody
        * who had an account gets one, so a handler can run again.
+       *
+       * Say who invites with `from`, as in "Mira Lal has made you an account". A `subject` and a
+       * `text` of your own stand in place of the usual ones. The button and how to sign in stay.
        */
-      invite?: boolean;
+      invite?: boolean | Invitation;
     },
   ): Promise<AccountOf<S>>;
   /** Changes the name or your own account fields, also those that the person can't change themselves. */
@@ -77,6 +80,15 @@ export interface Accounts<S extends SiteDefinition> {
     id: string,
     changes: { readonly name?: string } & Changes<AccountFields<S>>,
   ): Promise<AccountOf<S>>;
+}
+
+/** Words for one invitation, in the language of whoever gets it. */
+export interface Invitation {
+  /** Who invites, such as a teacher. Without it, the site does. */
+  readonly from?: string;
+  readonly subject?: string;
+  /** Plain paragraphs. */
+  readonly text?: string;
 }
 
 /** An account with the fields of any site. */
@@ -130,10 +142,11 @@ export function accountsClient({ ask, definition }: Scope) {
     },
     async add(
       person: ValueObject,
-      { invite = false }: { readonly invite?: boolean } = {},
+      { invite = false }: { readonly invite?: boolean | Invitation } = {},
     ): Promise<FoundAccount> {
       const { values, files } = encode(person);
-      return ask("accounts.add", { person: values, invite }, files);
+      const invitation = invite === true ? {} : invite || null;
+      return ask("accounts.add", { person: values, invite: invitation }, files);
     },
     async update(id: string, changes: ValueObject): Promise<FoundAccount> {
       const { values, files } = encode(changes);

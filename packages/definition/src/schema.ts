@@ -5,7 +5,7 @@ import { acceptedFormats, refuseFormat } from "./site/format.ts";
 import type { Needs, Permission } from "./site/permissions.ts";
 import type { CollectionDefinition, Handlers, SiteDefinition } from "./site/site.ts";
 import type { Said, SiteTexts, Value } from "./texts/said.ts";
-import type { OutgoingEmail } from "./wire/email.ts";
+import type { EmailPart, OutgoingEmail } from "./wire/email.ts";
 import type { SitePaymentProvider } from "./wire/payment-provider.ts";
 import { StaffMoney, WireDate, WireImage, WireMoney, WireText } from "./wire/wire-schema.ts";
 
@@ -209,6 +209,22 @@ const PaymentProvider: Schema.Codec<SitePaymentProvider> = Schema.Struct({
 
 export { describeIssue, strictly } from "./strictly.ts";
 export { StaffMoney, WireDate, WireImage, WireMoney, WireText };
+
+const EmailRow = Schema.Tuple([Schema.String, Schema.String]);
+const EmailLink = Schema.Struct({ label: Schema.String, url: Schema.String });
+export const EmailPartSchema: Schema.Codec<EmailPart> = Schema.Union([
+  Schema.Struct({ heading: Schema.String }),
+  Schema.Struct({ text: Schema.String }),
+  Schema.Struct({ small: Schema.String }),
+  Schema.Struct({ button: EmailLink }),
+  Schema.Struct({ link: EmailLink }),
+  Schema.Struct({ code: Schema.String }),
+  Schema.Struct({
+    things: Schema.Array(Schema.Struct({ title: Schema.String, detail: optional(Schema.String) })),
+  }),
+  Schema.Struct({ table: Schema.Array(EmailRow), total: optional(EmailRow) }),
+  Schema.Struct({ facts: Schema.Array(EmailRow) }),
+]);
 
 export const OutgoingEmailSchema: Schema.Codec<OutgoingEmail> = Schema.Struct({
   id: Schema.String,

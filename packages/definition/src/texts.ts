@@ -2,5 +2,12 @@ export { type Say, type Texts, staffTexts, visitorTexts } from "./texts/catalogu
 export { checkTexts, untranslatedTexts } from "./texts/check.ts";
 export { chooseLanguage, inEnglish, readerOf } from "./texts/choose.ts";
 export type { Reader, Said, Sentence, SiteTexts, Value } from "./texts/said.ts";
-export { placesIn, type Text, type TextFile, translation } from "./texts/text.ts";
-export { directionOf, textNamed, textsOfVisitors, write } from "./texts/write.ts";
+export {
+  isPlural,
+  type Places,
+  placesIn,
+  type Text,
+  type TextFile,
+  translation,
+} from "./texts/text.ts";
+export { directionOf, fillIn, findText, textNamed, textsOfVisitors, write } from "./texts/write.ts";

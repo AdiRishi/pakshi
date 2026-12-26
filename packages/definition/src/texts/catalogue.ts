@@ -16,6 +16,8 @@ export type Say<English extends TextFile> = <K extends keyof English & string>(
 
 /** The texts of one module, in every language that Pakshi has for them. */
 export interface Texts<English extends TextFile> {
+  /** With a dot and the short name, it is the whole name of a text. */
+  readonly id: string;
   /** Names a text without writing it yet, for a refusal or for something that is saved. */
   readonly said: <K extends keyof English & string>(
     key: K,
@@ -33,7 +35,7 @@ function open<const English extends TextFile>(
     key: `${id}.${key}`,
     ...(values && { values }),
   });
-  return { said, in: (reader) => (key, values?) => write(said(key, values), reader) };
+  return { id, said, in: (reader) => (key, values?) => write(said(key, values), reader) };
 }
 
 type Same<English> = { readonly [K in keyof English]: Text };

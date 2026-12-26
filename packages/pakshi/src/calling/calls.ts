@@ -2,7 +2,7 @@ import type { access } from "@repo/access/contract";
 import type { AccountsCalls, LimitCalls } from "@repo/accounts/contract";
 import type { DataCalls } from "@repo/data/contract";
 import type { CallAnswer, CallMessage } from "@repo/definition/wire";
-import type { EmailCalls } from "@repo/email/contract";
+import type { email } from "@repo/email/contract";
 import type { SiteCalls } from "@repo/kernel/contract";
 import type { CallsOf, Input, OperationsOf, Output, Tag } from "@repo/module/contract";
 import type { PaymentsCalls } from "@repo/payments/contract";
@@ -18,7 +18,7 @@ type SiteCall =
   | OperationsOf<typeof access>
   | CallsOf<typeof AccountsCalls>
   | CallsOf<typeof DataCalls>
-  | CallsOf<typeof EmailCalls>
+  | OperationsOf<typeof email>
   | CallsOf<typeof LimitCalls>
   | CallsOf<typeof PaymentsCalls>
   | CallsOf<typeof SearchCalls>

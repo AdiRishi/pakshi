@@ -2,7 +2,7 @@ import type { SiteDefinition } from "@repo/definition";
 import { StaffAddresses } from "@repo/email";
 import {
   cloudflareDelivery,
-  emailLayer,
+  emailServiceLayer,
   emailModule,
   simulatedDelivery,
   simulatedEmailMigrations,
@@ -123,7 +123,7 @@ export async function openSite({
     definition: definitionWith(accounts, { timeZone, pages: ownPages, languages, texts }),
     address: "https://school.example",
     modules: [
-      emailModule,
+      emailModule<never>(() => []),
       filesModule,
       accountsModule,
       { id: "email-simulation", migrations: simulatedEmailMigrations },
@@ -136,14 +136,16 @@ export async function openSite({
       Layer.provideMerge(signedInLayer),
       Layer.provideMerge(
         Layer.mergeAll(
-          emailLayer.pipe(
-            Layer.provide([
-              refusesEmails === undefined ? simulatedDelivery : refusing(refusesEmails),
-              Layer.succeed(StaffAddresses, {
-                list: () => Effect.succeed([]),
-                find: (email) => Effect.succeed({ email, language: null }),
-              }),
-            ]),
+          emailServiceLayer.pipe(
+            Layer.provideMerge(
+              Layer.mergeAll(
+                refusesEmails === undefined ? simulatedDelivery : refusing(refusesEmails),
+                Layer.succeed(StaffAddresses, {
+                  list: () => Effect.succeed([]),
+                  find: (email) => Effect.succeed({ email, language: null }),
+                }),
+              ),
+            ),
           ),
           filesLayer({ bucket: env.FILES, images: env.IMAGES, secret: Redacted.make("secret") }),
           FetchHttpClient.layer,

@@ -1,3 +1,33 @@
+/** A line with what it says and what that is, such as "Total" and "₹1,800". */
+export type EmailRow = readonly [label: string, value: string];
+interface EmailLink {
+  readonly label: string;
+  /** A whole address. A path means nothing in an email. */
+  readonly url: string;
+}
+
+/**
+ * What an email shows, one part after the other. The designed version and the plain one are both made
+ * of it. All of it is text, so nothing in it can be HTML.
+ */
+export type EmailPart =
+  | { readonly heading: string }
+  /** Paragraphs with an empty line between them. A web address in it becomes a link. */
+  | { readonly text: string }
+  /** The same in small letters, for what only some readers need. */
+  | { readonly small: string }
+  /** What the reader should press. An email has at most one. */
+  | { readonly button: EmailLink }
+  | { readonly link: EmailLink }
+  /** Something to type or copy. */
+  | { readonly code: string }
+  /** What was bought. */
+  | { readonly things: readonly { readonly title: string; readonly detail?: string }[] }
+  /** Amounts below each other, with what they add up to. */
+  | { readonly table: readonly EmailRow[]; readonly total?: EmailRow }
+  /** Longer values with their name above, such as an address or an answer. */
+  | { readonly facts: readonly EmailRow[] };
+
 /** One email to one address. Pakshi has already written the HTML version. */
 export interface OutgoingEmail {
   /**
