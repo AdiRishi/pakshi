@@ -48,6 +48,8 @@ export const transcripts = contract("transcripts", {
       input,
       output: Transcript,
       who: { staff: { area: "own" } },
+      // Looking up the recording signs its address, which is a hash.
+      waits: true,
     }),
   },
 });

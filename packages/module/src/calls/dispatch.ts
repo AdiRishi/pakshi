@@ -7,7 +7,8 @@ import * as Exit from "effect/Exit";
 import type * as Rpc from "effect/rpc/Rpc";
 import * as Schema from "effect/Schema";
 
-import type { Runnable } from "../operations/run.ts";
+import { Database } from "../database/database.ts";
+import type { Runnable, RunnableOperation } from "../operations/run.ts";
 import { Refusal } from "../refusal.ts";
 import type { Call } from "./call.ts";
 
@@ -55,15 +56,25 @@ export const answering = <R>(work: Effect.Effect<Json, Refusal, R>) =>
   );
 
 /**
+ * An operation that changes something saves all of it or nothing, and nobody reads or writes in
+ * between. One that only reads needs no transaction. One that waits can't have one around it, and
+ * opens its own. A job is no operation: it waits for whatever it likes.
+ */
+const inOneGo = <Services>({ run, ...rest }: Runnable<Services> | RunnableOperation<Services>) =>
+  "about" in rest && !rest.about.reads && !rest.about.waits
+    ? (input: Json) => Effect.flatMap(Database, ({ transaction }) => transaction(run(input)))
+    : run;
+
+/**
  * Finds operations, jobs and calls by name, and runs them. Effect's own RpcServer isn't used, because
  * its format can change with Effect, while a site that is live keeps the format it was built with.
  */
 export const dispatcherOf = <Services = never>(
   groups: readonly AnyCalls[],
-  runnables: readonly Runnable<Services>[] = [],
+  runnables: readonly (Runnable<Services> | RunnableOperation<Services>)[] = [],
 ) => {
   const known = new Map(groups.flatMap(({ requests }) => [...requests]));
-  const named = new Map(runnables.map(({ name, run }) => [name, run]));
+  const named = new Map(runnables.map((one) => [one.name, inOneGo(one)]));
 
   /** `group.toLayer` puts each handler into the context, under the key of its call. */
   const handlerOf = ({ key, _tag }: AnyCall) =>

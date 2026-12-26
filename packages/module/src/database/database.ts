@@ -1,7 +1,9 @@
 import type { DurableObjectStorage } from "@cloudflare/workers-types";
 import { SqliteClient } from "@effect/sql-sqlite-do";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import type { SqlClient } from "effect/sql/SqlClient";
@@ -34,6 +36,13 @@ export class Database extends Context.Service<
   {
     /** Builds statements, and runs the ones that you `yield*`. */
     readonly sql: SqlClient;
+    /**
+     * Saves everything that `work` writes, or nothing of it if it fails. It runs in one go, so
+     * nobody else reads or writes in between, and a rule is a read and an `if`. Work that would
+     * have to wait, for a bank or a hash, dies instead: do that before. One inside another is
+     * undone alone.
+     */
+    readonly transaction: <A, E, R>(work: Effect.Effect<A, E, R>) => Effect.Effect<A, E, R>;
     /** Saves everything or nothing. It returns the rows of each statement. */
     readonly batch: <const Statements extends readonly Statement<object>[]>(
       statements: Statements,
@@ -52,6 +61,7 @@ export class Database extends Context.Service<
         const client = yield* SqliteClient.SqliteClient;
         return Database.of({
           sql: client,
+          transaction: (work) => inOneGo(storage, work),
           batch: <const Statements extends readonly Statement<object>[]>(statements: Statements) =>
             Effect.try({
               try: () =>
@@ -77,6 +87,35 @@ export class Database extends Context.Service<
         });
       }),
     ).pipe(Layer.provide(SqliteClient.layer({ db: storage.sql })));
+}
+
+const undo = Symbol("undo");
+
+function inOneGo<A, E, R>(storage: SiteStorage, work: Effect.Effect<A, E, R>) {
+  return Effect.flatMap(Effect.context<R>(), (context) =>
+    Effect.suspend((): Effect.Effect<A, E> => {
+      let exit: Exit.Exit<A, E> | undefined;
+      try {
+        storage.transactionSync(() => {
+          exit = Effect.runSyncExitWith(context)(work);
+          if (Exit.isFailure(exit)) throw undo;
+        });
+      } catch (error) {
+        if (error !== undo) return Effect.die(error);
+      }
+      if (exit === undefined)
+        return Effect.die(new Error("A transaction ended without an answer."));
+      if (Exit.isFailure(exit)) stopWaiting(exit.cause);
+      return exit;
+    }),
+  );
+}
+
+/** What waited inside a transaction would go on later, and save what was undone. */
+function stopWaiting(cause: Cause.Cause<unknown>) {
+  for (const reason of cause.reasons)
+    if (Cause.isDieReason(reason) && Cause.isAsyncFiberError(reason.defect))
+      reason.defect.fiber.interruptUnsafe();
 }
 
 const unique = /UNIQUE constraint failed: (.+?)(?:: SQLITE_CONSTRAINT|$)/u;
