@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 
@@ -61,6 +61,9 @@ async function openBuiltSite() {
     await mkdir(dirname(join(site, path)), { recursive: true });
     await writeFile(join(site, path), code);
   }
+  await mkdir(join(site, "public/assets"), { recursive: true });
+  await writeFile(join(site, "public/assets/current.js"), "export {}");
+  await writeFile(join(site, "public/_headers"), "/*\n  X-Frame-Options: DENY");
   const manifest = JSON.parse(await readFile(join(site, "package.json"), "utf8"));
   const imports = { "#visits/runtime": "./src/visits/runtime.ts" };
   await writeFile(join(site, "package.json"), JSON.stringify({ ...manifest, imports }));
@@ -105,6 +108,15 @@ async function openBuiltSite() {
 it("lets an owner deploy both Workers with a tool of their own, and they find each other", async () => {
   const { site, said, check } = await openBuiltSite();
   expect(said).toContain("cf deploy --prebuilt");
+  const assets = join(site, output, "workers/default/assets");
+  const headers = await readFile(join(assets, "_headers"), "utf8");
+  expect(headers).toContain("/*\n  X-Frame-Options: DENY");
+  expect(headers).toContain("/assets/hashed/*");
+  expect(headers).toContain("Cache-Control: public, max-age=31536000, immutable");
+  expect(headers).not.toContain("/assets/*");
+  expect(await readdir(join(assets, "assets/hashed"))).toContainEqual(
+    expect.stringMatching(/-[\w-]{8}\.js$/u),
+  );
   const [app, runtime] = [await check("."), await check(".pakshi/runtime")];
   for (const binding of ["env.PAKSHI (clinic-runtime)", "env.ASSETS", "env.VERSION"])
     expect(app).toContain(binding);

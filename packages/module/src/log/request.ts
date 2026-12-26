@@ -5,7 +5,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { writeLine } from "./line.ts";
+import { keepSummary, writeLine } from "./line.ts";
 import { problemOf } from "./problem.ts";
 import { answerBroken, requestIdOf } from "./request-id.ts";
 import { beginWork, log, note, type Work } from "./work.ts";
@@ -16,7 +16,7 @@ interface Asked {
   readonly isQuiet: boolean;
 }
 
-/** Answers one request and writes its line, also if nobody caught what went wrong. */
+/** Answers one request and reports failures, even if nobody caught what went wrong. */
 export async function answerAndLog(
   request: Request,
   { door, isQuiet }: Asked,
@@ -38,8 +38,9 @@ export async function answerAndLog(
   const isEmpty = answered.status === 500 && answered.body === null;
   const response = isEmpty ? answerBroken(request, work.request) : answered;
   const [status, ms] = [response.status, Date.now() - began];
-  if (!isQuiet)
-    writeLine("info", { what: "Request", request: work.request, ...work.facts, status, ms });
+  const facts = { ...work.facts, status, ms };
+  if (!isQuiet && keepSummary(work, facts))
+    writeLine("info", { what: "Request", request: work.request, ...facts });
   return response;
 }
 

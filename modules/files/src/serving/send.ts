@@ -3,7 +3,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import type { Storage } from "../storing/storage.ts";
 import type { Stored } from "../storing/stored.ts";
-import { storedBody } from "./in-front.ts";
+import { publicFile, storedBody } from "./in-front.ts";
 import { readRange } from "./range.ts";
 
 type File = typeof Stored.Type;
@@ -40,7 +40,7 @@ interface Asked {
 
 /** Answers with a file, or with the part or the smaller copy of it that a browser asks for. */
 export function sendFile(storage: Kept, file: File, { width, isPublic, headers }: Asked) {
-  const lasting = isPublic ? "public, max-age=31536000, immutable" : "private, no-cache";
+  const lasting = isPublic ? publicFile : "private, no-cache";
   /** The Worker in front of the site's object sends the bytes that `more` names. */
   const respond = (status: number, more: Record<string, string>) =>
     HttpServerResponse.raw(
