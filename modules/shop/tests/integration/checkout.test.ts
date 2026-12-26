@@ -165,9 +165,7 @@ it("keeps the order as it was paid if the buyer pays it while they change it in 
   await shop.pay(bank ?? "");
 
   const next = await asha.fill(url, second, post);
-  expect(next.location).toContain("/pakshi/pay/");
-  const back = await asha.comeBack(next.location ?? "");
-  const id = await asha.orderAt(back);
+  const id = await asha.orderAt(next);
   expect(await asha.order(id)).toMatchObject({ status: "paid", total: pounds(2195) });
   expect((await stockOf(shop, jumper.id))(jumper.ids["S"])).toEqual({
     stock: 4,
@@ -232,6 +230,81 @@ it("keeps what somebody typed if the bank doesn't answer, and asks for the money
   await shop.pay(bank ?? "");
   await asha.comeBack(payment);
   expect(await shop.paymentsAtBank()).toHaveLength(1);
+});
+
+it("opens the page of the bank for whoever agreed to pay, and asks everybody else first", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const asha = browserOf(shop, "guest-1");
+  await asha.add(jumper.ids["S"] ?? "");
+  const { url, bank } = await asha.goToPay(post);
+  const before = await shop.rows("SELECT * FROM payments_attempts");
+
+  const ben = browserOf(shop, "guest-2");
+  expect((await ben.get(`${url}/go`)).location).toBe(url);
+  expect((await ben.get(url)).text).toContain("Pay £21.95");
+  expect((await asha.get(`${url}/go`)).html).toContain(bank);
+  expect(await shop.rows("SELECT * FROM payments_attempts")).toEqual(before);
+
+  await shop.pay(bank ?? "");
+  await asha.comeBack(url);
+  expect((await asha.get(`${url}/go`)).html).not.toContain("/pakshi/pretend/");
+});
+
+it("takes the order from a page of the site, and says for each field what is wrong", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 5] } });
+  const asha = browserOf(shop, "guest-1");
+  await asha.add(jumper.ids["S"] ?? "", 2);
+  const checkout = new URL(await asha.checkout()).pathname.split("/").at(-1) ?? "";
+  const ask = { checkout, language: null };
+  const open = async (chosen = {}, { visitor } = asha) => {
+    const opened = await shop.call(
+      "shop.open_checkout",
+      { ...ask, chosen, from: "IE" },
+      { visitor },
+    );
+    return opened && "lines" in opened ? opened : null;
+  };
+
+  // Cloudflare says that she is in Ireland, until she says where she is.
+  expect(await open()).toMatchObject({ country: "IE", deliveries: [{}, { name: "An Post" }] });
+  const seen = await open({ country: "GB" });
+  expect(seen).toMatchObject({
+    lines: [{ title: "Moor jumper", quantity: 2, total: pounds(3600) }],
+    deliveryId: "post",
+    deliveries: [{ id: "collect" }, { id: "post", price: pounds(395), total: pounds(3995) }],
+    typed: { email: "", country: "GB" },
+  });
+  expect(await open({}, browserOf(shop, "guest-2"))).toBeNull();
+
+  const typed = {
+    email: "asha@home.example",
+    name: "Asha Verma",
+    line1: "1 Mill Street",
+    city: "Leeds",
+    postcode: "LS1 1AA",
+    country: "GB",
+    delivery: "post",
+  };
+  const mark = seen?.deliveries.find(({ id }) => id === "post")?.seen ?? "";
+  const place = (changes: Partial<typeof typed> = {}) =>
+    shop.call(
+      "shop.place_order",
+      { ...ask, seen: mark, typed: { ...typed, ...changes } },
+      { visitor: asha.visitor },
+    );
+  await expect(place({ email: "asha", postcode: "97210" })).rejects.toMatchObject({
+    code: "invalid",
+    problems: [{ field: "email" }, { field: "postcode" }],
+  });
+  await jumper.changePrices({ S: 2000 });
+  await expect(place()).rejects.toMatchObject({ code: "condition" });
+  await jumper.changePrices({ S: 1800 });
+  const { url } = await place();
+  expect((await asha.get(url)).html).toContain("/pakshi/pretend/");
 });
 
 it("sends an order for nothing without a payment", async () => {

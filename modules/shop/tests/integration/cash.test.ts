@@ -257,3 +257,45 @@ it("quotes the cash left from both parcels before cancelling the order", async (
   await shop.staff("orders.cancel", { id });
   expect(await order()).toMatchObject({ status: "cancelled", refunded: pounds(3600) });
 });
+
+it("refuses a changed cash fee on the site's checkout even when the rounded total is the same", async () => {
+  const shop = await openShop();
+  await addDeliveries(shop);
+  await allowCash(shop, { fee: 200 });
+  const jumper = await addProduct(shop, { sizes: { S: [1800, 1] } });
+  const asha = browserOf(shop, "asha");
+  await asha.add(jumper.ids["S"] ?? "");
+  const checkout = new URL(await asha.checkout()).pathname.split("/").at(-1) ?? "";
+  const ask = { checkout, language: null };
+  const who = { visitor: asha.visitor };
+  const open = async () => {
+    const quote = await shop.call("shop.open_checkout", { ...ask, chosen: {}, from: "GB" }, who);
+    return quote && "lines" in quote
+      ? quote.deliveries.find(({ id }) => id === "post")?.cash
+      : null;
+  };
+  const typed = {
+    name: "Asha Verma",
+    email: "asha@home.example",
+    country: "GB",
+    line1: "1 Mill Street",
+    city: "Leeds",
+    postcode: "LS1 1AA",
+    delivery: "post",
+    payBy: "cash",
+  };
+  const place = (seen: string) => shop.call("shop.place_order", { ...ask, seen, typed }, who);
+  const first = await open();
+  expect(first).toMatchObject({ fee: pounds(200), total: pounds(2300) });
+  await allowCash(shop, { fee: 204 });
+  await expect(place(first!.seen)).rejects.toMatchObject({ code: "condition" });
+  const current = await open();
+  expect(current).toMatchObject({ fee: pounds(204), total: pounds(2300) });
+  const { url } = await place(current!.seen);
+  const link = new URL(url).pathname.split("/").at(-1) ?? "";
+  expect(await shop.call("shop.orders.get", { link }, who)).toMatchObject({
+    status: "placed",
+    payBy: "cash",
+    due: pounds(2300),
+  });
+});

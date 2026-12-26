@@ -14,7 +14,8 @@ import type {
 } from "@repo/module/site";
 
 import type { Answer } from "../calling/calls.ts";
-import { currentContext, noteHeadOf } from "../calling/context.ts";
+import { type Context, currentContext, noteHeadOf } from "../calling/context.ts";
+import { leadOn } from "../calling/redirect.ts";
 import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
 import type { Everything, InLanguage, Page, Paged } from "../data/reads.ts";
 import type { SiteDefinition, Language } from "../definition/site-definition.ts";
@@ -226,6 +227,103 @@ export interface OpenedOrder extends Omit<Order, "buyer" | "accountId" | "parcel
   /** Where they come for it and when, as staff wrote it, or `null` if it is sent to them. */
   readonly collect: { readonly place: string; readonly isReady: boolean } | null;
 }
+/** What a buyer types or chooses at the checkout. What is missing stays as it is known. */
+export interface CheckoutTyped {
+  readonly email?: string | null;
+  readonly name?: string | null;
+  readonly phone?: string | null;
+  /** Such as "GB". */
+  readonly country?: string | null;
+  readonly line1?: string | null;
+  readonly line2?: string | null;
+  readonly city?: string | null;
+  readonly region?: string | null;
+  readonly postcode?: string | null;
+  /** The `id` of a way of delivery. */
+  readonly delivery?: string | null;
+  /** For cash on delivery, submit the mark from the cash quote. */
+  readonly payBy?: "online" | "cash" | null;
+}
+interface Choice {
+  readonly value: string;
+  readonly label: string;
+}
+/** What a checkout shows for what the buyer has chosen so far. */
+export interface OpenedCheckout {
+  /** What can be bought now. Empty if everything is sold out or gone. */
+  readonly lines: readonly {
+    readonly title: string;
+    readonly options: { readonly [name: string]: string };
+    readonly image: ImageValue | null;
+    readonly quantity: number;
+    readonly note: string | null;
+    /** Before the discount. */
+    readonly total: Money;
+  }[];
+  /** What isn't as the buyer left it in the cart, each as a sentence. */
+  readonly changes: readonly string[];
+  readonly discount: { readonly code: string; readonly amount: Money } | null;
+  readonly codeProblem: string | null;
+  /** Where the shop delivers. */
+  readonly countries: readonly Choice[];
+  /** The one that is chosen, or where the visitor probably is. */
+  readonly country: string;
+  /** The parts of an address there, in the order of the post. */
+  readonly address: readonly {
+    readonly name: "line1" | "line2" | "city" | "region" | "postcode";
+    readonly label: string;
+    readonly required: boolean;
+    /** What is wrong with what `open` got, such as a postcode with a typing mistake. */
+    readonly problem: string | null;
+    /** It shares its row with the one beside it. */
+    readonly isShort: boolean;
+    readonly autoComplete: string;
+    readonly inputMode: "text" | "numeric";
+    /** The states of the country. Empty for a part that people write themselves. */
+    readonly choices: readonly Choice[];
+  }[];
+  /** Whether nothing arrives there without a phone number. */
+  readonly phoneRequired: boolean;
+  /** Whether the shop accepts online payment. */
+  readonly online: boolean;
+  /** The ways in which it can reach the buyer. */
+  readonly deliveries: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly help: string;
+    /** The buyer comes for it, so nobody needs their address. */
+    readonly collects: boolean;
+    readonly price: Money;
+    /** What the whole order costs with this delivery. */
+    readonly total: Money;
+    /** Give it to `place` with the order, so that nobody pays a total that they haven't read. */
+    readonly seen: string;
+    /** The fee and rounded total for cash on delivery, or null when unavailable. */
+    readonly cash: { readonly fee: Money; readonly total: Money; readonly seen: string } | null;
+  }[];
+  /** The `id` of the chosen one, or `null` if there is none. */
+  readonly deliveryId: string | null;
+  /**
+   * Why nobody brings it to the buyer. Show it also if `deliveries` has a way to collect it. Some things
+   * aren't taken there, the order is too heavy or costs too much for whatever goes there, the buyer first
+   * has to say their state or their postcode, or nothing goes to this address, or to this country.
+   */
+  readonly noDelivery:
+    | "not_taken"
+    | "too_much"
+    | "say_where"
+    | "not_there"
+    | "not_in_country"
+    | null;
+  /** The names of the things that keep it from being brought, for `"not_taken"`. */
+  readonly notTaken: readonly string[];
+  /** Pakshi's page for the same order. Link to it for browsers without JavaScript. */
+  readonly pakshiPage: string;
+  /** What is known of the buyer. What isn't is an empty text. */
+  readonly typed: {
+    readonly [Name in Exclude<keyof CheckoutTyped, "delivery" | "payBy">]-?: string;
+  };
+}
 export type ProductOf<S extends SiteDefinition> = Simplify<
   ProductBase & OnShopPage<S> & Read<ProductFields<S>, false>
 >;
@@ -400,12 +498,27 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
     /** An unknown code adds a message to `problems`. An empty text removes the code. */
     applyCode(code: string, options?: InLanguage<Language<S>>): Promise<Cart>;
   };
-  /**
-   * Holds the stock and returns the page where the buyer gives an address, chooses delivery and pays.
-   * That page also tells them about anything that sold out or changed its price. Whoever has paid goes on
-   * to the page of their order: Pakshi's own, or the one in `pages: { order: "/order" }`.
-   */
-  checkout(options?: InLanguage<Language<S>>): Promise<{ readonly url: string } & Go>;
+  readonly checkout: {
+    /**
+     * Holds the stock and leads to the page where the buyer gives an address, chooses delivery and pays:
+     * Pakshi's own, or yours in `pages: { checkout: "/checkout" }`. It tells them about anything that sold
+     * out or changed its price. Whoever has paid goes on to the page of their order. For an action, which
+     * returns what this gives.
+     */
+    start(options?: InLanguage<Language<S>>): Promise<{ readonly url: string } & Go>;
+    /**
+     * What your own checkout page shows, for a query. The address of the page says which checkout it is.
+     * Ask again with what changes the price: the country, the postcode, the state. `null` if this
+     * checkout isn't there any more, and once it is paid, the buyer goes on to their order.
+     */
+    open(chosen?: CheckoutTyped): Promise<OpenedCheckout | null>;
+    /**
+     * Places the order of your own checkout page, for an action. Return what it gives, and the buyer goes
+     * to pay. What is wrong stands beside the inputs with the names of `CheckoutTyped`. If the total isn't
+     * the one in `seen` any more, it is refused as "condition", and nothing is charged.
+     */
+    place(typed: CheckoutTyped & { readonly seen: string }): Promise<{ readonly url: string } & Go>;
+  };
   readonly orders: {
     /**
      * The order of the page in `pages: { order: "/order" }`, by the `order` in its address, also in
@@ -421,6 +534,10 @@ export interface Shop<S extends SiteDefinition> extends Goods<S> {
 export interface ProductQuery extends Among {
   readonly language?: string;
 }
+
+/** The checkout that the address of the page names. */
+const checkoutOf = ({ page }: Context) =>
+  new URLSearchParams(page.split("?")[1]).get("checkout") ?? "";
 
 export function shopClient(scope: Scope) {
   const { ask } = scope;
@@ -479,13 +596,40 @@ export function shopClient(scope: Scope) {
       applyCode: async (code: string, options?: { language?: string }) =>
         ask("shop.cart.applyCode", { ...speaking(options), code }),
     },
-    checkout: async (options?: { language?: string }) =>
-      leadTo(
-        await ask("shop.checkout", {
-          ...speaking(options),
-          cameFrom: currentContext().page,
-        }),
-      ),
+    checkout: {
+      start: async (options?: { language?: string }) =>
+        leadTo(
+          await ask("shop.checkout", {
+            ...speaking(options),
+            cameFrom: currentContext().page,
+          }),
+        ),
+      open: async (chosen: CheckoutTyped = {}) => {
+        const context = currentContext();
+        context.hasPrivateLink = true;
+        const opened = await ask("shop.open_checkout", {
+          ...speaking(),
+          checkout: checkoutOf(context),
+          chosen: Object.fromEntries(
+            Object.entries(chosen).filter(([, value]) => value != null && value !== ""),
+          ),
+          from: context.country,
+        });
+        if (opened && "ended" in opened) throw leadOn(context, opened.ended);
+        return opened;
+      },
+      place: async ({ seen, ...typed }: CheckoutTyped & { readonly seen: string }) =>
+        leadTo(
+          await ask("shop.place_order", {
+            ...speaking(),
+            checkout: checkoutOf(currentContext()),
+            seen,
+            typed: Object.fromEntries(
+              Object.entries(typed).map(([name, value]) => [name, value ?? ""]),
+            ),
+          }),
+        ),
+    },
     orders: {
       get: async (which: { readonly link: string } | { readonly id: string }) => {
         if ("id" in which) return ask("orders.one", { id: which.id });

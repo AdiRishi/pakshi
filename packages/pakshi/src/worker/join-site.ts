@@ -90,6 +90,7 @@ export function joinSite({ site, texts, look, serverFunctions }: SiteParts) {
     return {
       ...contextIn(env, new URL(request.url).origin, work),
       page,
+      country: request.headers.get("CF-IPCountry"),
       reads: languagesReadBy(request, page, definition),
       cameFrom: wayBack(
         request.headers.get(cameFromHeader) ?? request.headers.get("Referer"),

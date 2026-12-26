@@ -27,6 +27,19 @@ async function openCheckout(shop: Shop) {
   return { asha, url, page: await asha.get(url) };
 }
 
+/** What a page of the site's own shows for the same checkout. */
+const onOwnPage = (shop: Shop, url: string, chosen: { readonly postcode?: string } = {}) =>
+  shop.call(
+    "shop.open_checkout",
+    {
+      checkout: new URL(url).pathname.split("/").at(-1) ?? "",
+      language: null,
+      chosen: { country: "GB", ...chosen },
+      from: null,
+    },
+    { visitor: { session: null, guest: "guest-1", address: "192.0.2.1", preview: null } },
+  );
+
 it("asks a buyer in a zone for its price before they pay, and takes no other", async () => {
   const shop = await openShop();
   await shop.staff("shop.save_zone", highlands);
@@ -89,6 +102,71 @@ it("asks where somebody is if nothing goes to all of their country, and says if 
   expect(inLeeds.text).toContain("We don't deliver to this address at the moment.");
   // They can write another one on the same page.
   expect(inLeeds.html).toContain('name="postcode"');
+});
+
+it("lets whoever can collect an order find a carrier to their address, also after a typing mistake", async () => {
+  const shop = await openShop();
+  await shop.staff("shop.save_zone", highlands);
+  const save = (id: string, name: string, change: Partial<StaffInput<"shop.save_delivery">>) =>
+    shop.staff("shop.save_delivery", {
+      ...way,
+      id,
+      goesTo: [],
+      name: { "en-GB": name },
+      price: { by: "order", price: pounds(0) },
+      ...change,
+    });
+  await save("collect", "Collect it", { collects: true });
+  await save("north", "Northern Carrier", {
+    goesTo: ["highlands"],
+    price: { by: "order", price: pounds(1200) },
+  });
+  const { asha, url, page } = await openCheckout(shop);
+  expect(page.text).toContain("Write your address to see how your order can reach you.");
+  expect(page.text).toContain("Collect it, free");
+  expect(page.text).toContain("Show the deliveries");
+  expect(await onOwnPage(shop, url)).toMatchObject({
+    deliveryId: "collect",
+    noDelivery: "say_where",
+  });
+
+  const collected = { delivery: "collect", looks: "yes" };
+  const wrong = await asha.fill(url, page, { ...collected, postcode: "97210" });
+  const mistake = "It should look like EC1Y 8SY.";
+  expect(wrong.text).toContain(mistake);
+  expect(wrong.text).not.toContain("We don't deliver to this address");
+  expect(await onOwnPage(shop, url, { postcode: "97210" })).toMatchObject({
+    noDelivery: "say_where",
+    address: [{}, {}, {}, { name: "postcode", problem: expect.stringContaining(mistake) }],
+  });
+
+  const inWick = await asha.fill(url, page, { ...collected, postcode: "KW1 4AA" });
+  expect(inWick.text).toContain("Northern Carrier, £12.00");
+  // What they chose stays.
+  expect(inWick.text).toContain("Pay £18.00");
+  expect(await onOwnPage(shop, url, { postcode: "KW1 4AA" })).toMatchObject({
+    deliveries: [{ id: "collect" }, { id: "north" }],
+    noDelivery: null,
+  });
+});
+
+it("asks again if a delivery to the door has become one to collect", async () => {
+  const shop = await openShop();
+  const save = (collects: boolean) =>
+    shop.staff("shop.save_delivery", {
+      ...way,
+      id: "free",
+      goesTo: collects ? [] : ["GB"],
+      collects,
+      name: { "en-GB": "Free" },
+      price: { by: "order", price: pounds(0) },
+    });
+  await save(false);
+  const { asha, url, page } = await openCheckout(shop);
+  await save(true);
+  const seen = await asha.fill(url, page, { delivery: "free" });
+  expect(seen.location).toBeNull();
+  expect(seen.text).toContain("Something in your order has changed");
 });
 
 it("prices by weight, also for a thing whose weight nobody wrote down, and says if it is too much", async () => {
@@ -183,6 +261,12 @@ it("offers only ways that take everything in the cart, and names what they don't
   const both = await seen();
   expect(both).toContain("Collect it, free");
   expect(both).toContain("We can't deliver this to you");
+  expect(await onOwnPage(shop, await asha.checkout())).toMatchObject({
+    deliveries: [{ id: "collect" }],
+    deliveryId: "collect",
+    noDelivery: "not_taken",
+    notTaken: ["Oil lamp", "Vase"],
+  });
 });
 
 it("tidies the postcodes of a zone, and says which one it can't read", async () => {

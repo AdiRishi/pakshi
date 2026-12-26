@@ -154,9 +154,8 @@ export interface SiteDefinition {
   /**
    * Pakshi serves pages for signing in (/pakshi/sign-in), the visitor's payments and details
    * (/pakshi/account), paying, and the address and delivery of an order. To use a page of your own,
-   * give its path here and show the component on it: `<SignIn />`, `<Account />`, `<Payment />` or
-   * `<Checkout />`. With or without pages of your own, `look` gives them the colours and the font of
-   * your site.
+   * give its path here and show the component on it: `<SignIn />`, `<Account />` or `<Payment />`.
+   * With or without pages of your own, `look` gives them the colours and the font of your site.
    */
   pages?: {
     /** Without it, these pages are white with black buttons, in the font of the visitor's device. */
@@ -170,6 +169,10 @@ export interface SiteDefinition {
     afterSignIn?: `/${string}`;
     account?: `/${string}`;
     payment?: `/${string}`;
+    /**
+     * Where `site.shop.checkout.start` leads. The page shows what `site.shop.checkout.open` gives, and
+     * `npx pakshi add checkout` copies a finished one. Without it, Pakshi has a page for that.
+     */
     checkout?: `/${string}`;
     /**
      * Where buyers come after they have paid, and where every email about their order leads. It gets
