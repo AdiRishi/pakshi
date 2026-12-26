@@ -7,7 +7,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { offeredBy } from "../catalogue/product.ts";
-import type { orders as contract, OrderShown } from "../contract/orders.ts";
+import { type orders as contract, type OrderShown, ReturnedThings } from "../contract/orders.ts";
 import { linesIn, parcelsOf } from "../orders/parcels.ts";
 import {
   costOf,
@@ -28,14 +28,9 @@ import { missingOf } from "./missing.ts";
 import { orderNamed } from "./refuse.ts";
 import { canLeaveOut } from "./returns.ts";
 
-const Things = Schema.fromJsonString(
-  Schema.Array(
-    Schema.Struct({ line: Schema.String, quantity: Schema.Int, restock: Schema.Boolean }),
-  ),
-);
 const checkReturns = checkRows(
   Schema.Struct({
-    things: Things,
+    things: ReturnedThings,
     amount: Schema.NullOr(Schema.Int),
     at: Schema.Int,
     by: Schema.NullOr(Schema.String),

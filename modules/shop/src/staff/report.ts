@@ -1,6 +1,6 @@
 import type { Said } from "@repo/definition/texts";
 import type { InputOf } from "@repo/module/contract";
-import { Database, staffRefusal, transaction } from "@repo/module/runtime";
+import { Database, Events, staffRefusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { Statement } from "effect/sql/Statement";
@@ -121,6 +121,13 @@ const arriveLate = Effect.fnUntraced(function* (
         ]
       : []),
     ...countParcels(sql, order),
+    ...(parcel.arrived_at === null
+      ? yield* (yield* Events).save("order.reported", {
+          orderId: order,
+          parcel: parcel.number,
+          state: "delivered",
+        })
+      : []),
   ]);
 });
 
@@ -212,6 +219,13 @@ export const reportParcel = Effect.fn("orders.report")(function* ({
     })} WHERE id = ${parcel.id}`,
     ...(endsNow ? yield* endPieces(parcel, lines, !others.some(isOut)) : []),
     ...countParcels(sql, id),
+    ...(state === parcel.state
+      ? []
+      : yield* (yield* Events).save("order.reported", {
+          orderId: id,
+          parcel: parcel.number,
+          state,
+        })),
   ]);
 }, transaction);
 

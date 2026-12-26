@@ -14,6 +14,7 @@ import {
 } from "../publishing/draft.ts";
 import { publishTogether } from "../publishing/publish.ts";
 import { shorterIn, valuesIn } from "../publishing/values-in.ts";
+import { queriesAtOnce } from "../queries.ts";
 import { findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { wholeOf } from "../studio/thing.ts";
@@ -123,8 +124,6 @@ const findPointing = Effect.fnUntraced(function* (collection: Collection, toSave
   return ({ entry: one }: ToSave[number], { entry: other }: ToSave[number]) =>
     pointsAt.get(one.id)?.has(other.id) === true || pointsAt.get(other.id)?.has(one.id) === true;
 });
-
-const queriesAtOnce = 6;
 
 const saveDrafts = Effect.fnUntraced(function* (collection: Collection, toSave: ToSave) {
   const entries = toSave.map(({ entry }) => entry);
