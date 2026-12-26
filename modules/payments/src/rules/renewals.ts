@@ -8,6 +8,8 @@ export const graceDays = 7;
 const triesAfterDays = [1, 3, 5];
 /** How long before the end the first link goes out. */
 export const remindsBefore = 3 * day;
+/** Visa asks for a week before a free or a cheaper time ends. */
+const warnsBefore = 7 * day;
 
 export interface RenewalState {
   readonly paidUntil: number;
@@ -20,6 +22,8 @@ export interface RenewalState {
   readonly failures: number;
   /** Emails with a link that went out for the period that comes next. */
   readonly reminders: number;
+  /** The buyer gets an email before the next charge. */
+  readonly warns: boolean;
   /** Staff have to decide about its money first. */
   readonly isPaused: boolean;
   /** The buyer has a week from then on to pay the running period, by the link in their email. */
@@ -36,7 +40,7 @@ export interface RenewalState {
 export interface RenewalStep {
   readonly at: number;
   /** `start`: the older plans are over, and this one takes their place. */
-  readonly what: "charge" | "remind" | "end" | "start";
+  readonly what: "charge" | "warn" | "remind" | "end" | "start";
 }
 
 /** Whether nobody has to pay for it any more, because the last part of its price is paid. */
@@ -66,11 +70,34 @@ function nextPayment(state: RenewalState): RenewalStep {
     if (reminders === 0) return { at: paidUntil - remindsBefore, what: "remind" };
     return reminders === 1 ? { at: Math.max(paidUntil, failedAt ?? 0), what: "remind" } : end;
   }
-  if (failedAt === null) return { at: paidUntil - takesHours * hour, what: "charge" };
+  const chargesAt = paidUntil - takesHours * hour;
+  if (failedAt === null)
+    return state.warns
+      ? { at: chargesAt - warnsBefore, what: "warn" }
+      : { at: chargesAt, what: "charge" };
   const after = triesAfterDays[failures - 1];
   const again = after === undefined ? null : failedAt + after * day;
   return again === null || again >= end.at ? end : { at: again, what: "charge" };
 }
+
+/**
+ * Whether a buyer can have forgotten the next charge: it is a year away, it starts a plan that waits, or
+ * it is more than they paid now. In a period of a week, the receipt has only just said it.
+ */
+export const wantsWarning = (
+  {
+    every,
+    paid,
+    price,
+    waits,
+  }: {
+    readonly every: Every;
+    readonly paid: number;
+    readonly price: number;
+    readonly waits: boolean;
+  },
+  { until, now }: { readonly until: number; readonly now: number },
+) => (every === "year" || waits || paid < price) && until - now > warnsBefore + day;
 
 /** Two emails for each period: one before it ends and one on the day, or one if that is over. */
 export const afterReminder = (

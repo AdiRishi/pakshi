@@ -10,6 +10,7 @@ import { buyerOf, newPlanOf, runningPlansOf } from "../books/running-plans.ts";
 import type { SavedMethod } from "../provider/index.ts";
 import { giveBack } from "../refunding/give-back.ts";
 import { take, totalOf } from "../rules/money.ts";
+import { wantsWarning } from "../rules/renewals.ts";
 import { decide } from "../rules/taking-over.ts";
 import { NotAsAgreed } from "../settling/not-as-agreed.ts";
 import { siteTimeZone } from "../site.ts";
@@ -144,6 +145,10 @@ export const beginPlan = Effect.fnUntraced(function* (
     failedAt: null,
     failures: 0,
     reminders: 0,
+    warns: wantsWarning(
+      { every: payment.every, paid: payment.amount + payment.credit, price: payment.price, waits },
+      { until: waits ? deal.starts : deal.until, now },
+    ),
     needsBuyer: false,
     paused: false,
     owedSince: null,

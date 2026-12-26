@@ -52,6 +52,7 @@ export const en = {
   "note.started": "Somebody wants to pay for “{title}”.",
   "note.on_its_way": "The money is on its way from the bank.",
   "note.arrived": "The money arrived.",
+  "note.warned": "The buyer got an email that the next payment is coming.",
   "note.nothing_to_pay": "There was nothing to pay.",
   "note.allGoesBack": "All of it goes back.",
   "note.cancelled_unpaid": "It was cancelled before it was paid.",
@@ -200,6 +201,9 @@ export const en = {
     "When money arrives for something that is sold out or gone. All of it goes back.",
   "email.failed": "A payment didn't work",
   "email.failedWhen": "When the bank refuses a payment, such as for a renewal.",
+  "email.chargeSoon": "A charge is coming",
+  "email.chargeSoonWhen":
+    "A week before a card is charged for a new year, or after a time that was free or cheaper.",
   "email.to_pay": "Time to pay",
   "email.to_payWhen": "When a renewal is due and the buyer has to approve it.",
   "email.stopped": "A subscription was stopped",

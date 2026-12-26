@@ -161,6 +161,12 @@ export const fr = translation<typeof en>()({
     "Nous réessaierons dans les prochains jours. Sans paiement, cela se termine le {day}.",
   "mail.failedSale":
     "Ce que nous gardions pour vous est de nouveau libre. Vous pouvez recommencer sur notre site.",
+  "mail.chargeSoon": "Bientôt : {amount} pour {title}",
+  "mail.chargeSoonHeading": "Un paiement arrive",
+  "mail.chargeSoonWhy":
+    "Le {day}, nous débiterons {amount} pour « {title} ». Vous n'avez rien à faire.",
+  "mail.chargeSoonCard":
+    "Le paiement se fera avec {card}. Si vous ne voulez pas continuer, arrêtez l'abonnement avant ce jour.",
   "mail.toPay": "C'est le moment de payer : {title}",
   "mail.toPayWhy":
     "Le prochain paiement de {amount} pour « {title} » est dû le {day}. Rien n'est débité sans votre accord.",

@@ -31,6 +31,7 @@ import { creditNoteFor, invoiceFor } from "./documents.ts";
 import {
   backByHandEmail,
   backEmail,
+  chargeSoonEmail,
   billEmail,
   disputedEmail,
   failedEmail,
@@ -277,6 +278,12 @@ const sendEmail = Effect.fnUntraced(
           { title, amount: money(payment.amount), pay: yield* payUrl(payment) },
           sending,
         );
+      case "charge_soon": {
+        if (!one?.method || !one.renews || manage === null) return;
+        const { price, paidUntil, method } = one;
+        const next = { amount: money(price), day: on(paidUntil), card: method.label };
+        return yield* tell(chargeSoonEmail, { title, ...next, manage }, sending);
+      }
       case "to_pay": {
         if (payment?.state !== "open" || !one || manage === null) return;
         const bill = {

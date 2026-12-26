@@ -204,7 +204,10 @@ export const money = contract("money", {
         opens: Opens,
         /** What Pakshi does by itself, or `null` if it is over or paused. */
         next: Schema.NullOr(
-          Schema.Struct({ what: Schema.Literals(["charge", "remind", "end", "start"]), at: Time }),
+          Schema.Struct({
+            what: Schema.Literals(["charge", "warn", "remind", "end", "start"]),
+            at: Time,
+          }),
         ),
         /** The one that takes its place. */
         replacedBy: Text,

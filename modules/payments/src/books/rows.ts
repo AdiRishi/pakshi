@@ -222,6 +222,8 @@ export const Subscription = Schema.Struct({
   failedAt: Maybe,
   failures: Schema.Int,
   reminders: Schema.Int,
+  /** The buyer has yet to hear of the next charge, which is long ahead or more than the last one. */
+  warns: Bit,
   /** The bank wants the buyer's approval each time. */
   needsBuyer: Bit,
   /** Staff have to decide about its money first, so it goes on and nothing is charged. */

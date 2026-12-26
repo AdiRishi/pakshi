@@ -121,6 +121,33 @@ it("charges another first price once, and takes no fee for joining off a bigger 
   await booksAgree(site);
 });
 
+it("writes a week before a year or a free time ends, with the way to stop it", async () => {
+  const site = await openSite();
+  const asha = browserOf(site, "asha");
+  const ben = browserOf(site, "ben");
+  await asha.buy({ ...club, every: "year", amount: 12_000 });
+  await ben.buy({ ...silver, first: money(0) });
+  const warnings = () =>
+    site.emails
+      .filter(({ subject }) => subject.startsWith("Coming up"))
+      .map(({ to, text }) => ({ to, text }));
+
+  await site.advance(26 * day);
+  const [plan] = await ben.plans();
+  expect(warnings()).toMatchObject([
+    { to: "ben@home.example", text: expect.stringContaining(plan?.manageUrl ?? "") },
+  ]);
+  expect(await charged(site)).toEqual([12_000]);
+  // The months that follow cost what the last one did, so nobody needs to hear of them.
+  await site.advance(320 * day);
+  expect(warnings()).toHaveLength(1);
+  await site.advance(15 * day);
+  expect(warnings().map(({ to }) => to)).toEqual(["ben@home.example", "asha@home.example"]);
+  await site.advance(365 * day);
+  expect(warnings()).toHaveLength(3);
+  expect(site.failures).toEqual([]);
+});
+
 it("asks the bank to allow the usual price when the first one is lower", async () => {
   const asked: Checkout[] = [];
   const open = (checkout: Checkout) => {

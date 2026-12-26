@@ -153,6 +153,11 @@ export const ar = translation<typeof en>()({
   "mail.failedWhy": "لم يدفع مصرفك {amount} مقابل «{title}». لم يُخصم منك شيء.",
   "mail.failedPlan": "سنحاول مجددًا في الأيام القادمة. من دون دفع، ينتهي الاشتراك في {day}.",
   "mail.failedSale": "لم نعد نحجز لك ما طلبته. يمكنك البدء من جديد في موقعنا.",
+  "mail.chargeSoon": "قريبًا: {amount} مقابل {title}",
+  "mail.chargeSoonHeading": "دفعة قادمة",
+  "mail.chargeSoonWhy": "في {day} سنخصم {amount} مقابل «{title}». لا يلزمك فعل شيء.",
+  "mail.chargeSoonCard":
+    "سيُخصم المبلغ من {card}. إذا كنت لا تريد المتابعة، فأوقف الاشتراك قبل ذلك اليوم.",
   "mail.toPay": "حان وقت الدفع: {title}",
   "mail.toPayWhy":
     "الدفعة التالية بمبلغ {amount} مقابل «{title}» مستحقة في {day}. لن يُخصم شيء قبل موافقتك.",

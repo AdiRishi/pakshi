@@ -47,6 +47,7 @@ export const sayNote = Note.match({
   on_its_way: () => said("note.on_its_way"),
   arrived: () => said("note.arrived"),
   recorded: ({ staff, way }) => said(`note.recorded_${way}`, { staff }),
+  warned: () => said("note.warned"),
   nothing_to_pay: () => said("note.nothing_to_pay"),
   unusable: ({ because }) => together(arrivedBut(because), said("note.allGoesBack")),
   not_paid: ({ reason }) => reasonFor(reason),

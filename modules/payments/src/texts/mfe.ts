@@ -159,6 +159,11 @@ export const mfe = translation<typeof en>()({
   "mail.failedPlan": "Nou pou sey ankor dan bann prosin zour. San enn peyman, li fini le {day}.",
   "mail.failedSale":
     "Seki nou ti pe garde pou ou finn vinn lib ankor. Ou kapav rekoumans lor nou sit.",
+  "mail.chargeSoon": "Biento: {amount} pou {title}",
+  "mail.chargeSoonHeading": "Enn peyman pe vini",
+  "mail.chargeSoonWhy": 'Le {day}, nou pou pran {amount} pou "{title}". Ou pa bizin fer nanye.',
+  "mail.chargeSoonCard":
+    "Nou pou pran li lor {card}. Si ou pa anvi kontigne, aret li avan sa zour-la.",
   "mail.toPay": "Ler pou peye: {title}",
   "mail.toPayWhy":
     'Prosin peyman {amount} pou "{title}" bizin peye le {day}. Nou pa pran nanye tanki ou pa dakor.',
