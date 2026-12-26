@@ -61,8 +61,9 @@ import handler from "virtual:tanstack-start-server-entry";
 import { site } from "/src/site.ts";
 
 import.meta.glob("/src/handlers/**/*.{ts,tsx}", { eager: true });
+const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "default" });
 
-export const worker = createSiteWorker({ site, handler });
+export const worker = createSiteWorker({ site, handler, texts });
 `;
 
 /** Vite leaves a linked package as it is. If it bundled this one, `pakshi` would be there twice. */
@@ -150,7 +151,8 @@ export function pakshi(): PluginOption {
     },
     buildApp: {
       order: "post",
-      handler: () => describeBuild(resolve(root, output)),
+      handler: ({ config }) =>
+        describeBuild(resolve(root, output), (line) => config.logger.warn(line)),
     },
   };
 

@@ -1,5 +1,5 @@
 // Puts the guides into the package, so that a coding agent reads those of the version it works with.
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { writeReference } from "./reference.ts";
@@ -39,6 +39,9 @@ const reference = {
   body: writeReference(),
 };
 await writeFile(join(output, "reference.md"), inPlainMarkdown(reference));
+
+// What a site can write itself, in `src/texts`.
+await copyFile("node_modules/@pakshi/cli/dist/texts.json", join(output, "texts.json"));
 
 const jobs = await readFile(join(output, "what-to-use.md"), "utf8");
 const readme = await readFile("README.md", "utf8");

@@ -8,7 +8,7 @@ import type { CloudflareStep, RunEvent, WorkflowsBinding } from "./calling/cloud
 import { runIn, type Context } from "./calling/context.ts";
 import { rememberGuest, visitorOf } from "./calling/cookies.ts";
 import { decode } from "./data/decode.ts";
-import { partsOfSite, type AnySite } from "./define-site.ts";
+import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
 import { wayBack } from "./react/way-back.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
@@ -37,6 +37,8 @@ interface SiteWorker {
   readonly site: AnySite;
   /** The site's own `src/server.ts`, or else TanStack Start. */
   readonly handler: { readonly fetch: (request: Request) => Promise<Response> | Response };
+  /** What `src/texts` holds. */
+  readonly texts?: FilesOfTexts;
 }
 
 /** For work without a visitor. */
@@ -57,8 +59,8 @@ const contextOf = (env: SiteBindings, origin: string): Context => ({
 });
 
 /** Joins a site with its pages and with the Runtime. */
-export function createSiteWorker({ site, handler }: SiteWorker) {
-  const { definition, registry } = partsOfSite(site);
+export function createSiteWorker({ site, handler, texts }: SiteWorker) {
+  const { definition, registry } = partsOfSite(site, texts);
   const ask = callerOf({
     extension: null,
     actor: "visitor",

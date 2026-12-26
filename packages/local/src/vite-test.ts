@@ -16,7 +16,8 @@ import { createServerEntry } from "@tanstack/react-start/server-entry";
 import handler from "virtual:tanstack-start-server-entry";
 
 import.meta.glob("/src/handlers/**/*.{ts,tsx}", { eager: true });
-globalThis[Symbol.for("pakshi/testing")] = { handler, createServerEntry, bindings: env };
+const texts = import.meta.glob("/src/texts/*.json", { eager: true, import: "default" });
+globalThis[Symbol.for("pakshi/testing")] = { handler, texts, createServerEntry, bindings: env };
 `;
 
 const runtime = "pakshi-runtime";

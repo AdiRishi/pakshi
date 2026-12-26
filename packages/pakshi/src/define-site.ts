@@ -1,4 +1,5 @@
 import { checkDefinition } from "@repo/definition/check";
+import type { TextFile } from "@repo/definition/texts";
 import { writeMoneyIn, type ValueObject } from "@repo/module/site";
 
 import { callerOf } from "./calling/calls.ts";
@@ -91,10 +92,23 @@ interface Defined {
 /** Anything that `defineSite` returned, whatever is in its definition. */
 export type AnySite = Pick<Site<SiteDefinition>, "now">;
 
-/** The definition of a site with the names of its handlers, and the handlers themselves. */
-export function partsOfSite(site: AnySite) {
+/** The site's own sentences, by the path of their file, such as "/src/texts/fr.json". */
+export interface FilesOfTexts {
+  readonly [path: string]: TextFile;
+}
+const languageOf = (path: string) => path.replace(/^.*\/|\.json$/gu, "");
+
+/** The definition of a site with its texts and the names of its handlers, and those handlers. */
+export function partsOfSite(site: AnySite, files: FilesOfTexts = {}) {
   const parts = defined.get(site);
   if (!parts) throw new Error("src/site.ts must export the site that defineSite returns.");
   const { definition, registry } = parts;
-  return { definition: { ...definition, handlers: registry.listed }, registry };
+  const texts = Object.fromEntries(
+    Object.entries(files).map(([path, own]) => [languageOf(path), own]),
+  );
+  const isChanged = Object.keys(texts).length > 0;
+  return {
+    definition: { ...definition, handlers: registry.listed, ...(isChanged && { texts }) },
+    registry,
+  };
 }
