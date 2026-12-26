@@ -243,14 +243,18 @@ async function sendNewForm(older: number) {
 it("tells staff about a form that only the newer of two versions has", async () => {
   await sendNewForm(0);
   // This Runtime has no way to send, so the email waits to be tried again.
-  const emails = await rows("SELECT payload FROM pakshi_jobs WHERE name = 'email.deliver'");
-  expect(emails.map(({ payload }) => String(payload))).toEqual([
-    expect.stringMatching(/desk@site\.example[^]*Ben/u),
-  ]);
+  await vi.waitFor(async () => {
+    const emails = await rows("SELECT payload FROM pakshi_jobs WHERE name = 'email.deliver'");
+    expect(emails.map(({ payload }) => String(payload))).toEqual([
+      expect.stringMatching(/desk@site\.example[^]*Ben/u),
+    ]);
+  });
 });
 
 it("asks for the version of the site that has a handler", async () => {
   await sendNewForm(20);
-  const seen = await (await env.SITE.fetch("https://site/seen")).json<string[]>();
-  expect(seen).toContain("event:form.submitted:Thank them");
+  await vi.waitFor(async () => {
+    const seen = await (await env.SITE.fetch("https://site/seen")).json<string[]>();
+    expect(seen).toContain("event:form.submitted:Thank them");
+  });
 });
