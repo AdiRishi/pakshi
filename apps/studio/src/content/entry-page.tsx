@@ -325,20 +325,19 @@ function Entry({ collection, id, opened, isNew }: EntryProps) {
       ]}
       more={more}
       saving={saving}
-      {...(path !== null &&
-        hasPreviewRoom && {
-          preview: (
-            <PagePreview
-              entry={entry}
-              language={language}
-              state={state}
-              path={path}
-              isShown={unfinished?.isShown ?? true}
-              isUnfinished={Boolean(unfinished?.missing.length)}
-              onPress={(pressed) => reach(placeOf(pressed, fields, values))}
-            />
-          ),
-        })}
+      {...(path !== null && {
+        preview: hasPreviewRoom ? (
+          <PagePreview
+            entry={entry}
+            language={language}
+            state={state}
+            path={path}
+            isShown={unfinished?.isShown ?? true}
+            isUnfinished={Boolean(unfinished?.missing.length)}
+            onPress={(pressed) => reach(placeOf(pressed, fields, values))}
+          />
+        ) : null,
+      })}
     >
       <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-6">
         <div className="grid gap-3 empty:hidden">
