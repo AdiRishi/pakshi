@@ -20,12 +20,12 @@ import { useState } from "react";
 import { Anchor } from "../../components/anchor.tsx";
 import { useNow } from "../../format/now.ts";
 import { useWords } from "../../i18n/words.ts";
+import { wayOf } from "../../lists/way.ts";
 import type { Payment } from "../../money/data.ts";
 import { atFields } from "../../saving/refused.ts";
 import { useCan } from "../../shell/me.ts";
 import type { Order } from "../data.ts";
 import { CorrectTracking } from "./correct-tracking.tsx";
-import { setJustDone } from "./just-done.tsx";
 import { useOrderCall } from "./use-order-call.ts";
 import { nameOf } from "./use-queue.ts";
 import { words } from "./words.ts";
@@ -66,9 +66,11 @@ export function First({ payment, ...props }: FirstProps) {
 function useGoOn({ order: { id, number }, next }: StepProps) {
   const navigate = useNavigate();
   return async (step: "sent" | "ready") => {
-    setJustDone({ id, name: number ?? id, step });
+    const state = { justDone: { orders: [{ id, name: number ?? id }], step, at: Date.now() } };
     await navigate(
-      next === undefined ? { to: "/orders" } : { to: "/orders/$order", params: { order: next } },
+      next === undefined
+        ? { to: "/orders", search: wayOf("orders.list")?.address ?? { list: "to_send" }, state }
+        : { to: "/orders/$order", params: { order: next }, state },
     );
   };
 }
@@ -101,6 +103,7 @@ function Send({ order, next }: StepProps) {
           <TextField
             label={text.tracking}
             hint={`${text.trackingHint} ${text.sendWhy(buyer.name)}`}
+            isScanned
             {...form.field("tracking")}
           />
         </StepForm>

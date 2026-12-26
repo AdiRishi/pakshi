@@ -47,7 +47,8 @@ it("sends two orders in a row on a phone with a scanner, and takes the second on
     .click();
   await page
     .getByRole("main")
-    .getByRole("link", { name: /Winter jumper, S and Winter jumper, M/u })
+    .getByRole("link", { name: /Asha Verma/u })
+    .first()
     .click();
   const first = await numberOf(page);
   const tracking = page.getByLabel("Tracking number");
@@ -72,6 +73,38 @@ it("sends two orders in a row on a phone with a scanner, and takes the second on
   await advanceTo(new Date(Date.now() + 60_000));
   const sent = (await emails()).filter(({ subject }) => subject.endsWith("is on its way"));
   expect(sent.map(({ text }) => text.includes("AB123456789GB"))).toEqual([true]);
+});
+
+it("sends many orders with one scan after the other, and takes all of them back", async () => {
+  const { small } = await addJumper("Blue cap", 9);
+  await order([small]);
+  await order([small]);
+  const page = await openStudio();
+  await openPage(page, "Orders");
+  await page.getByRole("checkbox", { name: /all/iu }).first().click();
+  await page.getByRole("button", { name: /^Send \d+$/u }).click();
+  await expect(page.getByRole("heading", { level: 1, name: /^Send \d+ orders$/u })).toBeVisible();
+  const fields = page.getByRole("textbox", { name: /^Tracking number of order/u });
+  const count = await fields.count();
+  const send = page.getByRole("button", { name: `Send ${count}` });
+  for (let parcel = 1; parcel <= count; parcel += 1) {
+    await page.keyboard.type("AB1");
+    await page.keyboard.press("Enter");
+  }
+  await expect(send).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText("This number is there twice.")).toHaveCount(count);
+  for (const field of await fields.all()) await field.fill("");
+  await fields.last().fill("AB2");
+  await send.click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: `Send ${count}` })
+    .click();
+  await expect(page.getByText(`${count} orders are sent`)).toBeVisible();
+  await expect(page.getByText("Everything is sent")).toBeVisible();
+  await page.getByRole("button", { name: /^Take back/u }).click();
+  await expect(page.getByRole("checkbox", { name: /Blue cap/u })).toHaveCount(2);
 });
 
 it("counts the stock with the keyboard while somebody buys", async () => {

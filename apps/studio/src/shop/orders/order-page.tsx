@@ -2,6 +2,7 @@ import { StaffRefusal } from "@repo/staff-client";
 import { Loaded, Notice, useFormat, type Action, type LinkAction } from "@repo/ui";
 import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Link, Navigate } from "@tanstack/react-router";
+import clsx from "clsx";
 import {
   MapPin,
   PackageMinus,
@@ -28,7 +29,7 @@ import { Cancel } from "./cancel.tsx";
 import { ChangeBuyer } from "./change-buyer.tsx";
 import { Happened } from "./happened.tsx";
 import { Items } from "./items.tsx";
-import { JustDone } from "./just-done.tsx";
+import { JustDoneNotice } from "./just-done.tsx";
 import { First } from "./next-step.tsx";
 import { OrderMark } from "./order-mark.tsx";
 import { Return } from "./return.tsx";
@@ -164,10 +165,17 @@ function OneOrder({ order }: { order: Order }) {
           {problem}
         </Notice>
       ))}
-      <First order={order} next={queue.waitsNext} payment={payment} />
-      <JustDone />
-      <Items order={order} />
-      <Happened order={order} />
+      <div className={clsx("empty:hidden", isHere && "max-md:order-2")}>
+        <First order={order} next={queue.waitsNext} payment={payment} />
+      </div>
+      <JustDoneNotice />
+      {/* On a phone, whoever packs takes the things from the shelf first, and then has a number to scan. */}
+      <div className={clsx(isHere && "max-md:order-1")}>
+        <Items order={order} />
+      </div>
+      <div className={clsx("empty:hidden", isHere && "max-md:order-3")}>
+        <Happened order={order} />
+      </div>
       {slips.printout}
       <ChangeBuyer
         order={order}

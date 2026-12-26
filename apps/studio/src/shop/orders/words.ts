@@ -5,6 +5,46 @@ import { inLanguages } from "../../i18n/words.ts";
 export const words = inLanguages({
   en: {
     order: (number: string) => `Order ${number}`,
+    lists: {
+      to_send: "To send",
+      to_collect: "To collect",
+      unpaid: "Unpaid",
+      sent: "Sent",
+      all: "All",
+    },
+    none: {
+      to_send: "Everything is sent",
+      to_collect: "Nobody has anything to collect",
+      unpaid: "Every order is paid",
+      sent: "Nothing is sent yet",
+      all: "No orders yet",
+    },
+    noOrders: "No orders yet",
+    noOrdersWhy: "New orders show up here as soon as they are paid.",
+    search: "Search by number, name, email or phone",
+    number: "Order",
+    when: "When",
+    town: "Town",
+    printSlips: "Print slips",
+    sendMany: (count: string) => `Send ${count}`,
+    sendManyTitle: (count: number, shown: string) =>
+      count === 1 ? "Send 1 order" : `Send ${shown} orders`,
+    sendManyWhy: "Scan one number after the other, or paste a whole column.",
+    sendManyEmails: (count: number, shown: string) =>
+      count === 1 ? "The buyer gets an email." : `${shown} buyers get an email.`,
+    trackingOf: (number: string) => `Tracking number of order ${number}`,
+    twice: "This number is there twice.",
+    notNow: "Not now",
+    sendWithoutTitle: (count: number, shown: string) =>
+      count === 1
+        ? "Send one without a tracking number?"
+        : `Send ${shown} without a tracking number?`,
+    sendWithoutWhy: "Their buyers can't follow the parcel. You can add the number later.",
+    areSent: (count: number, shown: string) =>
+      count === 1 ? "1 order is sent" : `${shown} orders are sent`,
+    areTakenBack: (count: number, shown: string) =>
+      count === 1 ? "1 order waits again." : `${shown} orders wait again.`,
+
     withoutNumber: "An order without a number",
     status: {
       started: "Went on to pay",
@@ -85,6 +125,8 @@ export const words = inLanguages({
     itemsMissing: (count: number) => `${count} missing`,
     code: (code: string) => `Discount ${code}`,
     delivery: "Delivery",
+    free: "Free",
+    nothingToPrint: "Nobody has paid these orders, so they have no slip.",
     total: "Total",
     tax: "Tax in the total",
     refunded: "Refunded",
@@ -159,10 +201,51 @@ export const words = inLanguages({
   },
   fr: {
     order: (number: string) => `Commande ${number}`,
+    lists: {
+      to_send: "À envoyer",
+      to_collect: "À retirer",
+      unpaid: "Impayées",
+      sent: "Envoyées",
+      all: "Toutes",
+    },
+    none: {
+      to_send: "Tout est envoyé",
+      to_collect: "Personne n'a rien à retirer",
+      unpaid: "Toutes les commandes sont payées",
+      sent: "Rien n'est encore envoyé",
+      all: "Aucune commande pour l'instant",
+    },
+    noOrders: "Aucune commande pour l'instant",
+    noOrdersWhy: "Les nouvelles commandes s'affichent ici dès qu'elles sont payées.",
+    search: "Numéro, nom, e-mail, téléphone",
+    number: "Commande",
+    when: "Quand",
+    town: "Ville",
+    printSlips: "Imprimer les bons",
+    sendMany: (count: string) => `Envoyer ${count}`,
+    sendManyTitle: (count: number, shown: string) =>
+      count === 1 ? "Envoyer 1 commande" : `Envoyer ${shown} commandes`,
+    sendManyWhy: "Scannez les numéros l'un après l'autre, ou collez une colonne entière.",
+    sendManyEmails: (count: number, shown: string) =>
+      count === 1 ? "L'acheteur reçoit un e-mail." : `${shown} acheteurs reçoivent un e-mail.`,
+    trackingOf: (number: string) => `Numéro de suivi de la commande ${number}`,
+    twice: "Ce numéro apparaît deux fois.",
+    notNow: "Pas maintenant",
+    sendWithoutTitle: (count: number, shown: string) =>
+      count === 1
+        ? "En envoyer une sans numéro de suivi ?"
+        : `En envoyer ${shown} sans numéro de suivi ?`,
+    sendWithoutWhy:
+      "Leurs acheteurs ne peuvent pas suivre le colis. Vous pourrez ajouter le numéro plus tard.",
+    areSent: (count: number, shown: string) =>
+      count === 1 ? "1 commande est envoyée" : `${shown} commandes sont envoyées`,
+    areTakenBack: (count: number, shown: string) =>
+      count === 1 ? "1 commande attend de nouveau." : `${shown} commandes attendent de nouveau.`,
+
     withoutNumber: "Une commande sans numéro",
     status: {
       started: "Parti payer",
-      unpaid: "Non payée",
+      unpaid: "Impayée",
       to_send: "À envoyer",
       to_collect: "À préparer",
       ready: "Prête à retirer",
@@ -242,6 +325,8 @@ export const words = inLanguages({
     itemsMissing: (count: number) => (count === 1 ? "1 manquant" : `${count} manquants`),
     code: (code: string) => `Réduction ${code}`,
     delivery: "Livraison",
+    free: "Gratuit",
+    nothingToPrint: "Personne n'a payé ces commandes : elles n'ont pas de bon.",
     total: "Total",
     tax: "Taxe dans le total",
     refunded: "Remboursé",

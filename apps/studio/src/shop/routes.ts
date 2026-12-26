@@ -85,6 +85,13 @@ const orders = createRoute({
   component: lazyPage(() => import("./orders/list-page.tsx"), "OrdersPage"),
 });
 
+const send = createRoute({
+  getParentRoute: () => ordersRoot,
+  path: "send",
+  component: lazyPage(() => import("./orders/send-page.tsx"), "SendPage"),
+  staticData: { isHere: ({ can }) => can("orders.fulfil") },
+});
+
 const order = createRoute({
   getParentRoute: () => ordersRoot,
   path: "$order",
@@ -116,4 +123,4 @@ const codes = createRoute({
 });
 
 export const shopRoute = root.addChildren([sales, stock, codes]);
-export const ordersRoute = ordersRoot.addChildren([orders, order]);
+export const ordersRoute = ordersRoot.addChildren([orders, send, order]);

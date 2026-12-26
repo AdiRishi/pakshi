@@ -1,70 +1,86 @@
-import { Notice, toast } from "@repo/ui";
-import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useSyncExternalStore } from "react";
+import { Notice, toast, useFormat } from "@repo/ui";
+import { useQueryClient } from "@tanstack/react-query";
+import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 
+import { api } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
-import { useOrderCall } from "./use-order-call.ts";
+import { refreshShopAndMoney } from "../../money/data.ts";
+import { inTurns } from "./turns.ts";
 import { words } from "./words.ts";
 
-/** A step that somebody has just taken with an order, before they went on to another one. */
-interface Done {
-  readonly id: string;
-  /** What people call the order. */
-  readonly name: string;
+/** A step that somebody has just taken with one order or many, before they went on to another page. */
+interface JustDone {
+  /** With what people call each of them. */
+  readonly orders: readonly { readonly id: string; readonly name: string }[];
   readonly step: "sent" | "ready";
+  readonly at: number;
+}
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    /** Only the page that came after it says so, and none that somebody opens later. */
+    justDone?: JustDone;
+  }
 }
 
-let last: Done | undefined;
-const listeners = new Set<() => void>();
-export function setJustDone(done: Done | undefined) {
-  last = done;
-  for (const changed of listeners) changed();
-}
-const subscribe = (changed: () => void) => {
-  listeners.add(changed);
-  return () => {
-    listeners.delete(changed);
-  };
-};
-
-/** The buyer hears of a step after half a minute. This goes a little before that. */
+/** The buyer hears of a step after half a minute. The way back ends a little before that. */
 const mindChanges = 25_000;
 
 /**
- * Says for some seconds what was sent, with a way back. It stands in the page, because a message above it
- * would cover the number of the order that somebody packs now.
+ * Says what was done to the orders before, with a way back for some seconds. It stands in the page, because
+ * a message above it would cover the number of the order that somebody packs now.
  */
-export function JustDone() {
-  const text = useWords(words);
-  const navigate = useNavigate();
-  const call = useOrderCall();
-  const done = useSyncExternalStore(subscribe, () => last);
-  useEffect(() => {
-    if (!done) return undefined;
-    const timer = setTimeout(() => setJustDone(undefined), mindChanges);
-    return () => clearTimeout(timer);
-  }, [done]);
+export function JustDoneNotice() {
+  const done = useLocation({ select: ({ state }) => state.justDone });
   return (
-    <output className="block empty:hidden">
-      {done && (
-        <Notice
-          tone="good"
-          actions={[
-            {
-              label: text.takeBack,
-              about: text.order(done.name),
-              onAction: async () => {
-                await call("orders.step_back", { id: done.id, from: done.step });
-                setJustDone(undefined);
-                toast.success(text.isTakenBack(done.name));
-                await navigate({ to: "/orders/$order", params: { order: done.name } });
-              },
-            },
-          ]}
-        >
-          {done.step === "sent" ? text.isSent(done.name) : text.isReady(done.name)}
-        </Notice>
-      )}
-    </output>
+    <output className="block empty:hidden">{done && <Done key={done.at} done={done} />}</output>
+  );
+}
+
+function Done({ done: { orders, step, at } }: { done: JustDone }) {
+  const text = useWords(words);
+  const { number } = useFormat();
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const [isOver, setIsOver] = useState(() => Date.now() > at + mindChanges);
+  useEffect(() => {
+    const timer = setTimeout(() => setIsOver(true), at + mindChanges - Date.now());
+    return () => clearTimeout(timer);
+  }, [at]);
+  const [first, ...others] = orders;
+  if (!first) return null;
+  const [name, count] = [first.name, number(orders.length)];
+  const isOne = !others.length;
+  return (
+    <Notice
+      tone="good"
+      actions={[
+        {
+          label: text.takeBack,
+          about: isOne ? text.order(name) : text.sendManyTitle(orders.length, count),
+          // It stays in its place, so that nothing moves under a finger.
+          isDisabled: isOver,
+          onAction: async () => {
+            try {
+              await inTurns(orders, async ({ id }) => {
+                await api.call("orders.step_back", { id, from: step });
+              });
+            } finally {
+              await refreshShopAndMoney(client);
+            }
+            toast.success(isOne ? text.isTakenBack(name) : text.areTakenBack(orders.length, count));
+            await (isOne
+              ? navigate({ to: "/orders/$order", params: { order: name } })
+              : navigate({ to: "/orders", search: { list: "to_send" } }));
+          },
+        },
+      ]}
+    >
+      {!isOne
+        ? text.areSent(orders.length, count)
+        : step === "sent"
+          ? text.isSent(name)
+          : text.isReady(name)}
+    </Notice>
   );
 }

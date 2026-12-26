@@ -12,9 +12,23 @@ export function Happened({ order }: { order: Order }) {
   const money = useMoney();
   const seesMoney = useCan()("payments.read");
   const describe = useThings();
-  const { lines, paidAt, readyAt, sentAt, cancelledAt, status, returns, total, buyer } = order;
+  const {
+    number,
+    at: placedAt,
+    lines,
+    paidAt,
+    readyAt,
+    sentAt,
+    cancelledAt,
+    status,
+    returns,
+    total,
+    buyer,
+  } = order;
   const event = (at: number | null, said: string) => (at === null ? [] : [{ at, words: said }]);
   const story = [
+    // The money is on its way, or staff wrote it down and it never came.
+    ...event(paidAt === null && number !== null ? placedAt : null, text.ordered(buyer.name)),
     ...event(paidAt, seesMoney ? text.paid(buyer.name, money(total)) : text.ordered(buyer.name)),
     ...event(readyAt, text.ready),
     ...event(sentAt, status === "collected" ? text.collected : text.sent),

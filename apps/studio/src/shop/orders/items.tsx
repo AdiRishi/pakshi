@@ -16,11 +16,15 @@ import { words } from "./words.ts";
 export function Items({ order }: { order: Order }) {
   const text = useWords(words);
   const hasPictures = order.lines.some(({ image }) => image);
+  const [first, ...others] = order.lines;
+  // A wish that stands at every item is one for the whole order, and is read once.
+  const wish = others.length > 0 && others.every(({ note }) => note === first?.note) && first?.note;
   return (
     <Section title={text.items}>
+      {wish && <Wish note={wish} />}
       <ul aria-label={text.items} className="border-border divide-border divide-y border-y">
         {order.lines.map((line) => (
-          <Item key={line.id} line={line} hasPicture={hasPictures} />
+          <Item key={line.id} line={line} hasPicture={hasPictures} hasWish={!wish} />
         ))}
       </ul>
       {useCan()("payments.read") && <Sums order={order} />}
@@ -32,9 +36,15 @@ interface ItemProps {
   line: Order["lines"][number];
   /** Whether there is a place for one, so that the names stand below each other. */
   hasPicture: boolean;
+  /** Whether its wish stands here, and not above all items. */
+  hasWish: boolean;
 }
 
-function Item({ line, hasPicture }: ItemProps) {
+const Wish = ({ note }: { note: string }) => (
+  <p className="bg-muted rounded-ui px-2.5 py-1.5">{useWords(words).wish(note)}</p>
+);
+
+function Item({ line, hasPicture, hasWish }: ItemProps) {
   const text = useWords(words);
   const money = useMoney();
   const products = useCollection(productsCollection);
@@ -72,7 +82,7 @@ function Item({ line, hasPicture }: ItemProps) {
         {sku && <span className="text-muted-foreground select-all">{sku}</span>}
         {missing > 0 && <Mark tone="bad">{text.itemsMissing(missing)}</Mark>}
         {returned > 0 && <span className="text-muted-foreground">{text.cameBack(returned)}</span>}
-        {note && <p className="bg-muted rounded-ui mt-1 px-2.5 py-1.5">{text.wish(note)}</p>}
+        {note && hasWish && <Wish note={note} />}
       </div>
       <span className="shrink-0 tabular-nums">{money(total)}</span>
     </li>
@@ -86,7 +96,9 @@ function Sums({ order }: { order: Order }) {
   return (
     <dl className="grid gap-1">
       {discount && <Sum name={text.code(discount.code)}>−{money(discount.amount)}</Sum>}
-      <Sum name={delivery || text.delivery}>{money(deliveryPrice)}</Sum>
+      <Sum name={delivery || text.delivery}>
+        {deliveryPrice.$money?.[0] === 0 ? text.free : money(deliveryPrice)}
+      </Sum>
       <Sum name={<strong>{text.total}</strong>}>
         <strong>{money(total)}</strong>
       </Sum>

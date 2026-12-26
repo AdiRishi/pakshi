@@ -1,10 +1,12 @@
 import { dayOf, dayText, localeFor, nameOfThing } from "@repo/definition/values";
-import { Printout, Sheet } from "@repo/ui";
+import { Printout, Sheet, toast } from "@repo/ui";
 import { useMemo, useState } from "react";
 
 import { api } from "../../api.ts";
+import { useWords } from "../../i18n/words.ts";
 import { useSite } from "../../shell/site.ts";
 import type { Slip } from "../data.ts";
+import { words as ofOrders } from "./words.ts";
 
 /** The slip goes to the buyer, so it is in the language of their order. */
 const words = {
@@ -22,11 +24,15 @@ const words = {
 
 /** Prints what goes into some parcels, with a sheet for each. */
 export function useSlips() {
+  const { nothingToPrint } = useWords(ofOrders);
   const [slips, setSlips] = useState<readonly Slip[]>();
   const done = useMemo(() => () => setSlips(undefined), []);
   return {
-    print: async (orders: readonly string[]) =>
-      setSlips(await api.call("orders.slips", { orders })),
+    print: async (orders: readonly string[]) => {
+      const found = await api.call("orders.slips", { orders });
+      if (found.length) setSlips(found);
+      else toast.error(nothingToPrint);
+    },
     printout: slips && (
       <Printout onDone={done}>
         {slips.map((slip) => (
