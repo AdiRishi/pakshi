@@ -116,7 +116,10 @@ const takeIn = Effect.fnUntraced(function* (
       sql<object>`UPDATE shop_order_lines SET ${counter} = ${counter} + ${units},
         unbilled_value = ${left.value}, unbilled_taxes = ${writeTaxes(left.taxes)}
         WHERE id = ${line}`,
-      ...(yield* giveBack([{ variant: found.variant, units: restocked }])),
+      ...(yield* giveBack([{ variant: found.variant, units: restocked }], {
+        reason: parcel ? "parcel" : from === "shelf" ? "cancelled" : "returned",
+        order: id,
+      })),
     );
   }
   return [

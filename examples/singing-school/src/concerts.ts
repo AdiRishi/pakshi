@@ -1,5 +1,4 @@
 import { notFound } from "@tanstack/react-router";
-import { money } from "pakshi";
 
 import { currencyOfCountry } from "./buyers";
 import { site } from "./site";
@@ -37,7 +36,9 @@ export async function buyTickets(slug: string, names: readonly string[], email: 
   if (!concert || concert.starts <= site.now()) throw notFound();
   return site.payments.start({
     title: `${concert.title}, ${names.length === 1 ? "1 ticket" : `${names.length} tickets`}`,
-    amount: money.times(concert.price, names.length),
+    price: { concerts: concert.id },
+    currency: currencyOfCountry(),
+    quantity: names.length,
     creates: { tickets: names.map((name) => ({ concertId: concert.id, name, email })) },
     buyer: { email },
     returnTo: "/thank-you",

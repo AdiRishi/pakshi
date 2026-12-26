@@ -167,9 +167,9 @@ it("keeps the things of an order that waits for its money again, also if there a
   const asha = await order(shop, variant, "asha", 3);
   await payInCash(shop, asha.payment);
   await order(shop, variant, "ben", 2);
-  await shop.staff("shop.change_stock", {
+  await shop.staff("stock.count", {
     once: "count",
-    changes: [{ product: jumper.id, variant, from: 2, to: 0 }],
+    changes: [{ product: jumper.id, variant, revision: 1, from: 5, to: 3 }],
   });
   await neverCame(shop, asha.payment);
   expect(await left()).toEqual({ stock: 0, held: 2, toSend: 3 });
@@ -209,9 +209,14 @@ it("tells the site when the bill of an order that was sent is paid", async () =>
   const { buyer, payment, id } = await order(shop, variant, "asha", 3);
   await payInCash(shop, payment);
   await shop.staff("orders.send", { id, tracking: null });
-  await payInCash(shop, await neverCame(shop, payment));
+  const replacement = await neverCame(shop, payment);
+  await payInCash(shop, replacement);
   await shop.settle();
-  expect(shop.events.map(({ name }) => name)).toEqual(["order.paid", "payment.paid"]);
+  expect(shop.events).toMatchObject([
+    { name: "order.paid" },
+    { name: "payment.paid", event: { payment: { id: payment, source: "shop" } } },
+    { name: "payment.paid", event: { payment: { id: replacement, source: "shop" } } },
+  ]);
   expect(await buyer.order(id)).toMatchObject({ status: "sent" });
 });
 

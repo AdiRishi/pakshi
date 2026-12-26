@@ -154,6 +154,7 @@ export function joinApp({ address, ...parts }: AppParts): AppWorker {
     const finished = visit.hasNoScripts ? withoutScripts(response) : response;
     const shown = visit.onlyLooks && isPlainPage(finished) ? asPreview(finished, draft) : finished;
     const answer = leaveCookies(visit, shown);
+    visit.countPage?.(request, answer);
     return visit.hasPrivateLink ? keepPrivate(answer) : answer;
   }
 

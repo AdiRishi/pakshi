@@ -192,6 +192,9 @@ catalogs:
     '@better-auth/passkey':
       specifier: 1.7.31
       version: 1.7.31
+    '@cloudflare/config':
+      specifier: 1.3.1
+      version: 1.3.1
     '@cloudflare/vite-plugin':
       specifier: 2.2.2
       version: 2.2.2
@@ -306,6 +309,9 @@ catalogs:
     node-diff3:
       specifier: 4.0.0
       version: 4.0.0
+    oxc-resolver:
+      specifier: 11.25.0
+      version: 11.25.0
     oxfmt:
       specifier: 0.83.0
       version: 0.83.0
@@ -409,6 +415,9 @@ importers:
 
   apps/cli:
     dependencies:
+      '@cloudflare/config':
+        specifier: 'catalog:'
+        version: 1.3.1
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
         version: 2.2.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(workerd@1.20261217.1)
@@ -424,6 +433,9 @@ importers:
       miniflare:
         specifier: 'catalog:'
         version: 5.20261217.1(@types/node@26.6.12)
+      oxc-resolver:
+        specifier: 'catalog:'
+        version: 11.25.0
       postcss:
         specifier: 'catalog:'
         version: 8.5.35
@@ -1450,6 +1462,9 @@ importers:
       '@repo/transcripts':
         specifier: workspace:*
         version: link:../transcripts
+      '@repo/visits':
+        specifier: workspace:*
+        version: link:../visits
     devDependencies:
       '@repo/typescript-config':
         specifier: workspace:*
@@ -1684,6 +1699,9 @@ importers:
       '@repo/fields':
         specifier: workspace:*
         version: link:../../packages/fields
+      '@repo/files':
+        specifier: workspace:*
+        version: link:../files
       '@repo/invoices':
         specifier: workspace:*
         version: link:../invoices
@@ -1700,9 +1718,6 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: 'catalog:'
         version: 1.13.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      '@repo/files':
-        specifier: workspace:*
-        version: link:../files
       '@repo/testing':
         specifier: workspace:*
         version: link:../../tooling/testing
@@ -1983,6 +1998,37 @@ importers:
         specifier: 'catalog:'
         version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
 
+  modules/visits:
+    dependencies:
+      '@cloudflare/workers-types':
+        specifier: 'catalog:'
+        version: 5.20261217.1
+      '@repo/definition':
+        specifier: workspace:*
+        version: link:../../packages/definition
+      '@repo/module':
+        specifier: workspace:*
+        version: link:../../packages/module
+      effect:
+        specifier: 4.2.1
+        version: 4.2.1
+    devDependencies:
+      '@cloudflare/vitest-plugin':
+        specifier: 'catalog:'
+        version: 1.13.2(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
+      '@repo/testing':
+        specifier: workspace:*
+        version: link:../../tooling/testing
+      '@repo/typescript-config':
+        specifier: workspace:*
+        version: link:../../tooling/typescript-config
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(jsdom@31.3.0(@noble/hashes@2.5.1))(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
+
   packages/addresses:
     dependencies:
       '@repo/definition':
@@ -2154,6 +2200,9 @@ importers:
 
   packages/local:
     dependencies:
+      '@cloudflare/config':
+        specifier: 'catalog:'
+        version: 1.3.1
       '@cloudflare/vite-plugin':
         specifier: 'catalog:'
         version: 2.2.2(@types/node@26.6.12)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))(workerd@1.20261217.1)
@@ -2169,6 +2218,9 @@ importers:
       miniflare:
         specifier: 'catalog:'
         version: 5.20261217.1(@types/node@26.6.12)
+      oxc-resolver:
+        specifier: 'catalog:'
+        version: 11.25.0
       postcss:
         specifier: 'catalog:'
         version: 8.5.35

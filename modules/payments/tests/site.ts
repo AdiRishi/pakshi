@@ -100,6 +100,7 @@ export const definition: SiteDefinition = {
     events: [
       "payment.paid",
       "payment.refunded",
+      "subscription.renewed",
       "subscription.payment_failed",
       "subscription.cancelled",
       "subscription.ended",
@@ -115,7 +116,7 @@ export const definition: SiteDefinition = {
 
 type StartInput = InputOf<typeof payments, "start">;
 export type Sale = Partial<Omit<StartInput, "amount">> & {
-  readonly amount?: number;
+  readonly amount?: number | Exclude<StartInput["amount"], WireMoney>;
   readonly currency?: string;
   readonly email?: string;
 };
