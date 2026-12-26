@@ -1,0 +1,51 @@
+---
+title: "Invite people to sign in"
+description: "Let invited readers sign in by email and require a name for their first booking."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field } from "pakshi";
+
+export const site = defineSite({
+  name: "Reading Room",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "desk@library.example" },
+  accounts: {
+    join: "invited",
+    required: ["name"],
+    fields: {
+      branch: field.text({ optional: true }),
+      helper: field.boolean({ default: false, visitor: "read", changeNeeds: "staff.edit" }),
+    },
+  },
+  pages: { afterSignIn: "/desk" },
+  data: {},
+});
+```
+
+```ts title="src/profile.ts"
+import { action, field, query } from "pakshi";
+import { site } from "./site";
+
+export const profile = query(async () => {
+  const me = await site.accounts.current();
+  return me && { name: me.name, branch: me.branch, helper: me.helper };
+});
+
+export const chooseBranch = action({
+  signedIn: true,
+  input: { branch: field.text() },
+  run: async ({ input }) => {
+    await site.accounts.save(input);
+  },
+});
+```
+
+Use ordinary links to `/pakshi/sign-in`, `/pakshi/account` and `/pakshi/sign-out`. Add the `/desk` page or omit `afterSignIn`. That setting chooses where people land without a previous page. It grants no permissions. Staff accounts in Studio are separate.
+
+Invite a person in Studio or call `await site.system.accounts.add({ email, name }, { invite: true })` in authorized code. An existing account stays unchanged. Open registration uses `join: "anyone"`. For a school use `join: { domains: ["school.example"] }`. Staff can also invite someone outside that domain.
+
+`name`, `phone` and `email` are built in. Put `"phone"` in `required` to collect a number. People sign in with an email code by default and can register a passkey. For Google add `signInWith: ["email", "google"]`. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` with [the secret command](./deploy.mdx). Register `/pakshi/auth/callback/google` on the site origin with Google. For someone without email, [book by phone](./phone-bookings.mdx).
+
+Use `visitor: "read"` to show a value only staff or code may set, and `"hidden"` to omit it from the visitor's account. Only owners have `staff.edit`. Check the field in every protected query and action. Who somebody is goes in a field. What they may open goes in [access](./access.mdx).

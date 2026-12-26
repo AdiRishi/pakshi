@@ -1,0 +1,53 @@
+---
+title: "Approve suggestions"
+description: "Let a member propose an event and keep the last approved version visible while staff review an edit."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Parents Club",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "office@club.example" },
+  accounts: { join: "invited" },
+  data: {
+    ideas: records({
+      label: "Event proposals",
+      owned: true,
+      whenAccountDeleted: "delete",
+      moderated: true,
+      fields: { title: field.text({ maxLength: 100 }), day: field.date() },
+    }),
+  },
+});
+```
+
+```ts title="src/ideas.ts"
+import { action, field, query } from "pakshi";
+import { site } from "./site";
+
+export const suggest = action({
+  signedIn: true,
+  input: { title: field.text({ maxLength: 100 }), day: field.date() },
+  run: async ({ input }) => {
+    await site.data.ideas.create(input);
+  },
+});
+
+export const proposals = query(() =>
+  site.data.ideas.all({ select: { title: true, day: true }, orderBy: { day: "asc" } }),
+);
+
+export const mySubmissions = query({
+  signedIn: true,
+  run: () => site.data.ideas.latest.all(),
+});
+```
+
+Give reviewers `ideas.publish` in [Studio](./roles.mdx). Staff approve a proposal or send it back with a note. The author's page can show `moderation.state`, `moderation.note` and `moderation.isOnline`. The states are `"waiting"`, `"approved"` and `"sent_back"`.
+
+Use `site.data.ideas.update(id, changes)` in a signed-in action for a correction. Only the owner can change their submission. Read `.latest` for the author's version. Ordinary reads return approved versions for everyone. Keep personal details out of the public query.
+
+Test with two visitors. Before approval the author sees a waiting submission and the second visitor sees nothing. Call `await local.approve("ideas", id)`, edit the title as the author, and check that the second visitor still reads the earlier title.

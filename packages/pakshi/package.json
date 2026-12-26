@@ -28,7 +28,7 @@
     "linkDirectory": false
   },
   "scripts": {
-    "compile": "build-package marked parse5 && node scripts/write-blocks.ts",
+    "compile": "build-package marked parse5 && node scripts/write-blocks.ts && node scripts/write-docs.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit && tsc -p blocks && tsc -p tests && tsc -p scripts && node tests/types/check.ts"
   },
