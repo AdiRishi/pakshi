@@ -8,6 +8,7 @@ import * as Schema from "effect/Schema";
 import { Books } from "../books/books.ts";
 import { together } from "../books/change.ts";
 import { RecordName as RecordNameSchema, type Payment, type Subscription } from "../books/rows.ts";
+import { Goods, soldBy } from "../goods.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
@@ -141,6 +142,7 @@ const sendEmail = Effect.fnUntraced(
           if (one) yield* tell(freeEmail, { title, renewal, manage }, sending);
           return;
         }
+        const sold = soldBy(payment);
         const receipt = {
           title,
           amount: money(amount),
@@ -150,6 +152,7 @@ const sendEmail = Effect.fnUntraced(
           tax: definition.payments?.tax ?? null,
           renewal,
           manage,
+          about: sold ? yield* (yield* Goods).receipt(sold, reader) : [],
         };
         return yield* tell(paidEmail, receipt, sending);
       }

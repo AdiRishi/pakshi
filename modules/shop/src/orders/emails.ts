@@ -1,5 +1,7 @@
 import type { Place } from "@repo/addresses";
 import { addressLines } from "@repo/addresses/world";
+import type { Reader } from "@repo/definition/texts";
+import type { EmailPart } from "@repo/definition/wire";
 import { Call, Database, defineEmail, mayDo } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -35,14 +37,39 @@ export const sentNews = (order: OrderRow) =>
     tracking: order.tracking_url,
   }));
 
-/** With where the buyer comes for it, and when, as staff say it now. */
-export const readyNews = Effect.fnUntraced(function* (order: OrderRow) {
+/** Where the buyer comes for it, and when, as staff say it now. */
+export const placeOf = Effect.fnUntraced(function* (order: OrderRow) {
   const ways = yield* listDeliveries(order.currency);
   const [first] = (yield* Call).release.definition.languages;
   const help = ways.find(({ id }) => id === order.delivery_id)?.help ?? {};
-  const place = [order.delivery_name, inLanguage(help, order.language, first)];
-  return { ...(yield* newsOf(order)), place: place.filter(Boolean).join("\n") };
+  return [order.delivery_name, inLanguage(help, order.language, first)].filter(Boolean).join("\n");
 });
+
+export const readyNews = Effect.fnUntraced(function* (order: OrderRow) {
+  return { ...(yield* newsOf(order)), place: yield* placeOf(order) };
+});
+
+/** The address as its country writes it. Nothing for an order without one. */
+export const whereItGoes = (
+  address: Place | null,
+  name: string,
+  reader: Reader,
+): readonly EmailPart[] =>
+  address
+    ? [
+        {
+          facts: [
+            [
+              forVisitors.in(reader)("mail.to"),
+              addressLines({ ...address, name }, reader.locale).join("\n"),
+            ],
+          ],
+        },
+      ]
+    : [];
+
+export const whereToCollect = (place: string, reader: Reader): readonly EmailPart[] =>
+  place ? [{ facts: [[forVisitors.in(reader)("mail.at"), place]] }] : [];
 
 /** The last order that somebody paid, for staff who may see orders. */
 const lastOrder = Effect.fnUntraced(function* (collects: boolean) {
@@ -104,14 +131,10 @@ export const orderSent = defineEmail({
     reader,
   ) => {
     const { number, name, address, tracking } = order;
-    const to = address && addressLines({ ...address, name }, reader.locale).join("\n");
     return {
       values: { number, name },
       url: tracking ?? undefined,
-      parts: [
-        thingsOf(order),
-        ...(to ? [{ facts: [[forVisitors.in(reader)("mail.to"), to] as const] }] : []),
-      ],
+      parts: [thingsOf(order), ...whereItGoes(address, name, reader)],
     };
   },
   example: Effect.gen(function* () {
@@ -131,12 +154,7 @@ export const orderReady = defineEmail({
     reader,
   ) => ({
     values: { number: order.number, name: order.name },
-    parts: [
-      thingsOf(order),
-      ...(order.place
-        ? [{ facts: [[forVisitors.in(reader)("mail.at"), order.place] as const] }]
-        : []),
-    ],
+    parts: [thingsOf(order), ...whereToCollect(order.place, reader)],
   }),
   example: Effect.gen(function* () {
     const order = yield* lastOrder(true);

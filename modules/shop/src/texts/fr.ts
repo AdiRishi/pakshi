@@ -59,7 +59,7 @@ export const fr = translation<typeof en>()({
     "Bonjour {name}, votre commande {number} est prête. Vous pouvez venir la chercher.",
   "mail.sentHeading": "Votre colis est en route",
   "mail.readyHeading": "Votre commande est prête",
-  "mail.to": "Envoyée à",
+  "mail.to": "Adresse de livraison",
   "mail.at": "À retirer ici",
   "mail.track": "Suivre le colis",
 });

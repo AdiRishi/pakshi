@@ -45,6 +45,8 @@ export interface GoodsSale {
   /** At least one. They add up to what the buyer pays, and none is below zero. */
   readonly lines: Sale["lines"];
   readonly buyer: { readonly name: string | null; readonly email: string };
+  /** Of the order. The page for paying it and its emails have the same. */
+  readonly language: string;
   /** Where they go when they have paid, with the ID of the order in it. */
   readonly returnTo: string;
   /** The page of the shop for the address and the delivery. The buyer goes back there once nobody keeps the goods for them. */
@@ -57,7 +59,7 @@ export interface GoodsSale {
  * so the goods and their price always belong together. Selling them again leads to `returnTo`.
  */
 export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: GoodsSale) {
-  const { goods, title, currency, lines, buyer, returnTo, cameFrom } = sold;
+  const { goods, title, currency, lines, buyer, language, returnTo, cameFrom } = sold;
   const amount = { minor: lines.reduce((sum, { minor }) => sum + minor, 0), currency };
   const sale: Sale = {
     title,
@@ -72,10 +74,16 @@ export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: Goo
     for: null,
     once: null,
   };
-  return yield* startSale({ buyer, returnTo, cameFrom, metadata: {} }, sale, save);
+  return yield* startSale({ buyer, language, returnTo, cameFrom, metadata: {} }, sale, save);
 });
 
-type Asked = Pick<PaymentsInput<"payments.start">, "buyer" | "returnTo" | "cameFrom" | "metadata">;
+interface Asked extends Pick<
+  PaymentsInput<"payments.start">,
+  "buyer" | "returnTo" | "cameFrom" | "metadata"
+> {
+  /** Without it, the browser of whoever pays says it. */
+  readonly language?: string;
+}
 
 const startSale = Effect.fnUntraced(function* (
   input: Asked,
@@ -190,8 +198,7 @@ const open = Effect.fnUntraced(function* (
         purchase: names[0] ?? null,
         extension,
         createdAt: yield* Clock.currentTimeMillis,
-        // The page knows better which language its buyer reads.
-        language: (yield* Call).release.definition.languages[0],
+        language: input.language ?? (yield* Call).release.definition.languages[0],
       });
   const { version: _, ...terms } = row;
   const change = together(
@@ -265,11 +272,12 @@ const hasSameTerms = (
 
 const nextTerms = (
   known: Payment,
-  { returnTo, cameFrom, metadata }: Asked,
+  { returnTo, cameFrom, metadata, language = known.language }: Asked,
   sale: Sale,
   buyer: KnownBuyer,
 ): Payment => ({
   ...known,
+  language,
   title: sale.title,
   price: sale.amount.minor,
   firstPrice: sale.first,

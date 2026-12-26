@@ -56,7 +56,7 @@ export const mfe = translation<typeof en>()({
   "mail.readyText": "Bonzour {name}, ou komann {number} finn pare. Ou kapav vinn pran li.",
   "mail.sentHeading": "Ou parsel lor sime",
   "mail.readyHeading": "Ou komann finn pare",
-  "mail.to": "Li pe al kot",
+  "mail.to": "Ladres livrezon",
   "mail.at": "Vinn pran li isi",
   "mail.track": "Get kot li ete",
 });

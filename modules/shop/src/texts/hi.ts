@@ -57,7 +57,7 @@ export const hi = translation<typeof en>()({
   "mail.readyText": "नमस्ते {name}, आपका ऑर्डर {number} तैयार है। आप इसे लेने आ सकते हैं।",
   "mail.sentHeading": "आपका पार्सल रास्ते में है",
   "mail.readyHeading": "आपका ऑर्डर तैयार है",
-  "mail.to": "यह इस पते पर जा रहा है",
-  "mail.at": "इसे यहाँ से लें",
+  "mail.to": "इस पते पर भेजा जा रहा है",
+  "mail.at": "आप इसे यहाँ से ले सकते हैं",
   "mail.track": "पार्सल ट्रैक करें",
 });

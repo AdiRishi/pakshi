@@ -75,10 +75,12 @@ export const paidEmail = defineEmail({
       } | null;
       readonly renewal: Renewal | null;
       readonly manage: string | null;
+      /** What the shop says of an order, such as where it goes. */
+      readonly about: readonly EmailPart[];
     },
     reader,
   ) => {
-    const { title, amount, on, lines, credit, tax, renewal, manage } = sale;
+    const { title, amount, on, lines, credit, tax, renewal, manage, about } = sale;
     const say = forVisitors.in(reader);
     const { money } = reading(reader);
     const { currency } = amount;
@@ -98,6 +100,7 @@ export const paidEmail = defineEmail({
               },
             ]
           : []),
+        ...about,
         ...(renewal ? [{ text: renews(renewal, say) }] : []),
         ...links(say("mail.manage"), manage),
       ],
@@ -112,6 +115,7 @@ export const paidEmail = defineEmail({
     tax: null,
     renewal: { amount, every: "month" as const, on: nextMonth, isAutomatic: true },
     manage: link,
+    about: [],
   })),
 });
 

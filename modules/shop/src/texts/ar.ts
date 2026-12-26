@@ -66,7 +66,7 @@ export const ar = translation<typeof en>()({
   "mail.readyText": "مرحبًا {name}، طلبك {number} جاهز. يمكنك الحضور لاستلامه.",
   "mail.sentHeading": "طردك في الطريق",
   "mail.readyHeading": "طلبك جاهز",
-  "mail.to": "سيصل إلى",
+  "mail.to": "يُرسل إلى",
   "mail.at": "استلمه من هنا",
   "mail.track": "تتبّع طلبك",
 });

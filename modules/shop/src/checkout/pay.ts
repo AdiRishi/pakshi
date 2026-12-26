@@ -56,7 +56,9 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
   const { sql } = database;
   const { tax } = yield* shopOfSite;
   const { currency, things, lines, code, subtotal, discount, country } = quote;
-  const say = forVisitors.in(yield* readerFor(order.language));
+  // Every email about the order is in it.
+  const { language } = order;
+  const say = forVisitors.in(yield* readerFor(language));
   const number = yield* numberOf(order);
   const total = subtotal - discount + delivery.price;
 
@@ -67,6 +69,7 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
       return [
         yield* refuseUsedUp(order.id, usedCode),
         sql<object>`UPDATE shop_orders SET ${sql.update({
+          language,
           email,
           name,
           phone,
@@ -104,7 +107,7 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
               total: lines[position] ?? 0,
             })}`,
         ),
-        ...writeOrderTerms(sql, { id: order.id, number, email, name, language: order.language }),
+        ...writeOrderTerms(sql, { id: order.id, number, email, name, language }),
         ...(yield* keepStock(order.id, yield* thingsOf(order.id), held.until)),
       ];
     },
@@ -127,6 +130,7 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
       { title: delivery.name, minor: delivery.price },
     ],
     buyer: { name, email },
+    language,
     returnTo: `${returnTo.pathname}${returnTo.search}`,
     cameFrom: yield* checkoutPath(order),
     save,
