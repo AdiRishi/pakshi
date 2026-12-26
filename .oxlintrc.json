@@ -221,6 +221,7 @@
     ".repos",
     ".repos/**",
     ".roo/**",
+    "tooling/e2e/earlier/built/**",
     ".windsurf/**",
     "tooling/oxlint/anti-slop/**",
     "**/*.gen.ts",
