@@ -36,6 +36,9 @@ export const en = {
   "issuer.address": "Write the whole address. The law asks for it on each invoice.",
   "issuer.country": "Choose the country of this business.",
   "issuer.fromOne": "Numbers begin at 1.",
+  "correct.none": "There is no invoice to correct.",
+  "correct.later": "Other invoices still wait for their number. Try it again when they are out.",
+  "correct.wentBack": "All of this money went back, so nothing is left to put on a new invoice.",
   "issuer.gone": "This issuer isn't there any more.",
   "issuer.keeps": {
     one: "The law there asks you to keep invoices for at least {count} year.",

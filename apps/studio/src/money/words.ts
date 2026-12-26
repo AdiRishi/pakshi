@@ -178,7 +178,7 @@ export const words = inLanguages({
     wasOther: "The other one",
     stepTitle: "First, a code from your phone",
     stepWhy:
-      "A refund needs an authenticator app, so that a stolen password isn't enough. You set it up once, and then you're back here.",
+      "This needs an authenticator app, so that a stolen password isn't enough. You set it up once, and then you're back here.",
     stepAction: "Set it up",
 
     memberships: "Memberships",
@@ -394,7 +394,7 @@ export const words = inLanguages({
     wasOther: "L'autre",
     stepTitle: "D'abord, un code de votre téléphone",
     stepWhy:
-      "Pour rembourser, il faut une application d'authentification, pour qu'un mot de passe volé ne suffise pas. Vous la reliez une seule fois, puis vous revenez ici.",
+      "Ceci demande une application d'authentification, pour qu'un mot de passe volé ne suffise pas. Vous la reliez une seule fois, puis vous revenez ici.",
     stepAction: "Relier l'application",
 
     memberships: "Abonnements",

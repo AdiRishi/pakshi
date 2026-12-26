@@ -5,6 +5,26 @@ import { partOf } from "./shares.ts";
 const million = 1_000_000;
 
 /**
+ * A line of an invoice with its tax as one again, as its seller knew it before anybody said where the
+ * buyer is. Then `inRegion` can give it the names of another place.
+ */
+export function asOneTax(line: DocumentLine, country: string): DocumentLine {
+  const [tax] = line.taxes;
+  if (!tax || !rulesOf(country).byRegion) return line;
+  const rate = line.taxes.reduce((sum, one) => sum + one.rate, 0);
+  const amount = partOf(line.gross, rate, million + rate);
+  const net = line.gross - amount;
+  const isPlain = line.quantity === 1 && line.discount === 0;
+  return {
+    ...line,
+    unitNet: isPlain ? net : line.unitNet,
+    discount: isPlain ? 0 : line.unitNet * line.quantity - net,
+    net,
+    taxes: [{ name: tax.name, rate, taxable: net, amount }],
+  };
+}
+
+/**
  * Gives the tax of a line the names that it has between these two places: GST of 18% is CGST and SGST
  * of 9% each inside a state of India, and IGST between two. It works for a line with one tax, whose
  * seller only knows the whole rate. Each part comes from the price with its tax and is rounded by
