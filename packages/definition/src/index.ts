@@ -39,7 +39,14 @@ export {
   type Verb,
   withWhatComes,
 } from "./site/permissions.ts";
-export { fieldIn, fieldsIn, isSameEverywhere, isTranslated } from "./fields/translated.ts";
+export {
+  defaultsOf,
+  fieldIn,
+  hasOneText,
+  fieldsIn,
+  isSameEverywhere,
+  isTranslated,
+} from "./fields/translated.ts";
 export {
   categoriesCollection,
   isOfShop,

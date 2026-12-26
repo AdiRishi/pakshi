@@ -4,6 +4,7 @@ import {
   defineSite,
   field,
   form,
+  markdown,
   money,
   records,
   refused,
@@ -1227,3 +1228,24 @@ form({
 // 222. A group by the name that it has elsewhere
 // @ts-expect-error
 records({ fields: { hours: field.object({ opens: field.time() }) } });
+
+// 223. A string where formatted text belongs
+const notes = defineSite({
+  ...plain,
+  data: { notes: records({ fields: { body: field.richText() } }) },
+}).data.notes;
+// @ts-expect-error
+await notes.create({ body: "## Morning" });
+// 224. A formatted default without one of the languages
+defineSite({
+  ...plain,
+  languages: ["en", "fr"],
+  data: {
+    // @ts-expect-error
+    rules: single({
+      fields: {
+        body: field.richText({ translated: true, default: { en: markdown("No *dogs*.") } }),
+      },
+    }),
+  },
+});

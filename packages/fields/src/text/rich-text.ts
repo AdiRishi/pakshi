@@ -1,4 +1,4 @@
-import type { Json } from "@repo/definition/wire";
+import { wordsIn, type Json } from "@repo/definition/wire";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -22,15 +22,6 @@ const readHolder = Schema.decodeUnknownOption(
     Schema.Record(Schema.String, Schema.Json),
   ]),
 );
-const readNode = Schema.decodeUnknownOption(
-  Schema.Struct({
-    type: Schema.optionalKey(Schema.String),
-    text: Schema.optionalKey(Schema.String),
-    content: Schema.optionalKey(Schema.Array(Schema.Json)),
-  }),
-);
-const inOneLine = new Set(["text", "hardBreak"]);
-
 /** The parts of a document in the order in which people read them. */
 export function partsIn(document: Json): readonly Part[] {
   const part = Option.getOrUndefined(readPart(document));
@@ -121,21 +112,10 @@ export function changeParts(
 }
 
 /**
- * The words of a document without their formatting, with a line for each paragraph. The site's own
- * blocks have none, unless `wordsOf` finds some.
+ * The words of a document without their formatting. `wordsOf` finds those in the site's own blocks.
  */
-export function plainText(document: Json, wordsOf: (block: Block) => string = () => ""): string {
-  const part = Option.getOrUndefined(readPart(document));
-  if (part) return part.type === "block" ? wordsOf(part.attrs) : "";
-  const node = Option.getOrUndefined(readNode(document));
-  if (!node) return "";
-  if (node.type === "hardBreak") return "\n";
-  if (node.text !== undefined) return node.text;
-  const parts = node.content ?? [];
-  return parts
-    .map((inner, index) => {
-      const type = Option.getOrUndefined(readNode(inner))?.type ?? "";
-      return `${index > 0 && !inOneLine.has(type) ? "\n" : ""}${plainText(inner, wordsOf)}`;
-    })
-    .join("");
-}
+export const plainText = (document: Json, wordsOf: (block: Block) => string) =>
+  wordsIn(document, (node) => {
+    const part = Option.getOrUndefined(readPart(node));
+    return part?.type === "block" ? wordsOf(part.attrs) : "";
+  });

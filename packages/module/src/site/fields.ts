@@ -4,7 +4,7 @@ import {
   type Fields as FieldDefinitions,
   type May,
 } from "@repo/definition";
-import { type Json, wireMoney } from "@repo/definition/wire";
+import { type Json, wireMoney, type WireText } from "@repo/definition/wire";
 
 import type { Problem } from "./advice.ts";
 import type { Without } from "./field-values.ts";
@@ -19,6 +19,7 @@ import type {
   PrivateLink,
   RichTextValue,
   TranscriptValue,
+  WrittenText,
 } from "./values.ts";
 
 declare const value: unique symbol;
@@ -244,9 +245,17 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     V extends May = "edit",
     const B extends Record<string, Block> = {},
     T extends boolean = false,
+    const D extends WrittenText | { readonly [language: string]: WrittenText } = never,
   >(
     options?: Common<O, P, S, V> & {
       translated?: T;
+      /** What it says until somebody changes it: `markdown("Ask at **the desk**.")`. For a field that is `translated`, write one for each language. */
+      default?: D &
+        (D extends WrittenText
+          ? unknown
+          : T extends true
+            ? unknown
+            : Problem<"This field has one text for all languages. Add translated: true, or give it one text.">);
       /**
        * Parts that staff can put between two paragraphs, such as `{ video: { url: field.text() } }`.
        * With a label for staff it is `{ video: { label: "Film", fields: { url: field.text() } } }`.
@@ -263,11 +272,11 @@ interface FieldFunctions extends OtherNames<typeof elsewhere> {
     RichTextValue<BlockValues<FieldsOfBlocks<B>>>,
     RichTextValue<BlockValues<FieldsOfBlocks<B>>>,
     O,
-    false,
+    Has<D>,
     P,
     S,
     V
-  > & { readonly blocks: FieldsOfBlocks<B> } & InLanguages<T>;
+  > & { readonly blocks: FieldsOfBlocks<B> } & InLanguages<T, D>;
 
   /** A whole number, unless you set `decimals`. `min` and `max` hold when people save at once, too. */
   number<
@@ -549,15 +558,34 @@ const kind = (name: FieldDefinition["kind"]) => (options?: Without<FieldDefiniti
   // only there for the compiler, and nothing reads it when the site runs.
   ({ ...options, kind: name }) as never;
 
+type InEach<Text> = { readonly [language: string]: Text };
+const isOneText = (text: WrittenText | InEach<WrittenText>): text is WrittenText =>
+  text.type === "rich-text";
+
+function wireText(text: WrittenText | InEach<WrittenText>): WireText | InEach<WireText> {
+  if (!isOneText(text))
+    return Object.fromEntries(
+      Object.entries(text).map(([language, own]) => [language, wireOne(own)]),
+    );
+  return wireOne(text);
+}
+
+function wireOne(text: WrittenText): WireText {
+  // SAFETY: `markdown()` and `html()` make every one, and they put no pictures or blocks in it.
+  const { document, plain } = text as WrittenText & { readonly document: Json };
+  return { $text: { document, plain } };
+}
+
 /** Every kind of field. The same ones describe content, records, forms, actions and workflows. */
 export const field: FieldFunctions = {
   ...otherNames(elsewhere),
   text: kind("text"),
   slug: kind("slug"),
-  richText: ({ blocks, ...options } = {}) => {
-    if (!blocks) return kind("richText")(options);
+  richText: ({ blocks, default: text, ...options } = {}) => {
+    const start = text && { default: wireText(text) };
+    if (!blocks) return kind("richText")({ ...options, ...start });
     const { fields, ...labels } = divideBlocks(blocks);
-    return kind("richText")({ ...options, blocks: fields, ...labels });
+    return kind("richText")({ ...options, ...start, blocks: fields, ...labels });
   },
   number: kind("number"),
   money: ({ default: amount, currency, ...options }) => {

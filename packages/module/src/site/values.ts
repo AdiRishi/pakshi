@@ -10,6 +10,13 @@ export interface RichTextValue<Blocks extends object = {}> {
   readonly plain: string;
 }
 
+/** Formatted text that your code wrote with `markdown()` or `html()`. */
+export interface WrittenText {
+  readonly type: "rich-text";
+  /** The same words without formatting. */
+  readonly plain: string;
+}
+
 export interface ImageValue {
   readonly url: string;
   readonly alt: string;

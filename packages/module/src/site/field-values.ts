@@ -63,7 +63,7 @@ type InputOf<X, InTest extends boolean = false> =
 type BlockInput<B extends Record<string, Fields>, InTest extends boolean> = {
   [K in keyof B]: Simplify<{ readonly id?: string; readonly type: K } & New<B[K], InTest>>;
 }[keyof B];
-/** Only Studio makes formatted text. A test writes its paragraphs, with blocks between them. */
+/** A test writes the paragraphs of a formatted text as they are, with blocks between them. */
 type TextInTest<X> = X extends {
   kind: "richText";
   blocks: infer B extends Record<string, Fields>;
@@ -79,7 +79,7 @@ type Needed<F extends Fields> = {
       : K;
 }[keyof F];
 
-/** What your code writes. A test can also write formatted text. */
+/** What your code writes. A test can also write the blocks of a formatted text. */
 export type New<F extends Fields, InTest extends boolean = false> = Simplify<
   { readonly [K in Needed<F>]: InputOf<F[K], InTest> } & {
     readonly [K in Exclude<keyof F, Needed<F>>]?:

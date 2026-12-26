@@ -1,5 +1,5 @@
 import { storedName, type FieldDefinition, type Fields } from "../fields/fields.ts";
-import { isTranslated } from "../fields/translated.ts";
+import { defaultsOf, isTranslated } from "../fields/translated.ts";
 import type { CollectionDefinition, SiteDefinition } from "../site/site.ts";
 import { isDay, isTimeOfDay } from "../values/time-of-day.ts";
 import { findTwice } from "./find.ts";
@@ -244,8 +244,9 @@ function checkLanguagesOf(
         `${place} is translated inside a list, and a list is the same in every language. Remove translated, or use a translated field.richText with blocks instead of the list.`,
       ];
   }
-  if (field.kind !== "text" || !(field.default instanceof Object)) return [];
-  const given = Object.keys(field.default);
+  const defaults = defaultsOf(field);
+  if (!defaults) return [];
+  const given = Object.keys(defaults);
   if (!isTranslated(field))
     return [
       `${place} has a default for each language, but one value for all of them. Add translated: true, or give it one text.`,

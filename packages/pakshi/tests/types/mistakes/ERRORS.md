@@ -2,10 +2,10 @@
 
 The check of the types writes this file from `mistakes.ts`, and fails when the compiler says something else. For each mistake it has the line that fails and the first line of the compiler's answer. Where TypeScript starts with a line of its own, the line with Pakshi's sentence follows. A type is cut after 160 characters, about where TypeScript stops for an agent. The check cuts it itself, because TypeScript's own place depends on the folder of the repository.
 
-- 214 mistakes.
-- 121 answer with a sentence of Pakshi's in the first line.
+- 216 mistakes.
+- 122 answer with a sentence of Pakshi's in the first line.
 - 8 have the sentence in a later line.
-- 85 are TypeScript's own message.
+- 86 are TypeScript's own message.
 
 ## 1. Code writes content
 
@@ -2209,4 +2209,24 @@ records({ fields: { hours: field.object({ opens: field.time() }) } });
 
 ```text
 Object literal may only specify known properties, and 'opens' does not exist in type 'Problem<"Use field.group({ fields: { ... } }).">'.
+```
+
+## 223. A string where formatted text belongs
+
+```ts
+await notes.create({ body: "## Morning" });
+```
+
+```text
+Type 'string' is not assignable to type 'RichTextValue<BlockValues<FieldsOfBlocks<{}>>>'.
+```
+
+## 224. A formatted default without one of the languages
+
+```ts
+rules: single({
+```
+
+```text
+Property '"The default of body has no text for fr. Add it."' is missing in type 'Collection<"single", { body: Field<"richText", RichTextValue<BlockValues<FieldsOfBlocks<{}>>>, RichTextValue<BlockValues<FieldsOfBlocks<{}>>>, false, true, fals…' but required in type 'Problem<"The default of body has no text for fr. Add it.">'.
 ```

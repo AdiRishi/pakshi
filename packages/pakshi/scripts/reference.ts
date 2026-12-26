@@ -71,6 +71,7 @@ const sections: readonly Section[] = [
         ImageValue: "A picture",
         FileValue: "A file",
         RichTextValue: "Formatted text",
+        WrittenText: "What `markdown()` and `html()` make",
         TranscriptValue: "A transcript",
         Address: "An address",
         PrivateLink: "A private link",

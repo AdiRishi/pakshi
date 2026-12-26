@@ -8,7 +8,9 @@ export type {
   ImageValue,
   RichTextValue,
   TranscriptValue,
+  WrittenText,
 } from "@repo/module/site";
+export { html, markdown } from "./data/written-text.ts";
 export { defineSite } from "./define-site.ts";
 export type { DataCheck } from "./definition/mistakes.ts";
 export type {

@@ -2,12 +2,12 @@ import { type FieldDefinition, type Fields } from "@repo/definition";
 import { decimalsOf, isDay, isTimeOfDay } from "@repo/definition/values";
 import { type Json } from "@repo/definition/wire";
 import { momentOf } from "@repo/fields";
+import { readHtml } from "@repo/formatted-text";
 import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
 import { referredId } from "./entry-id.ts";
-import { readHtml } from "./html.ts";
 
 interface Values {
   readonly [name: string]: Json;

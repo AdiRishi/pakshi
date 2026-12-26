@@ -1,5 +1,5 @@
 import type { FieldDefinition, Fields } from "@repo/definition";
-import { isSafeLink, wireMoney, type Json } from "@repo/definition/wire";
+import { isSafeLink, wireMoney, wordsIn, type Json } from "@repo/definition/wire";
 import { Files, type Accepts } from "@repo/files";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -23,7 +23,6 @@ import {
   linkTo,
   linksIn,
   partsIn,
-  plainText,
   type Part,
 } from "../text/rich-text.ts";
 import { toSlug } from "../text/slugs.ts";
@@ -267,7 +266,7 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
           return id === undefined ? link : linkTo(id, link);
         });
         const document = changeParts(linked, (_, index) => parts[index] ?? null);
-        return [document, plainText(document)];
+        return [document, wordsIn(document)];
       }
       case "amount": {
         const amount = toAmount(field.currencies, value);

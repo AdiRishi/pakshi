@@ -415,9 +415,43 @@ const quizzes = records({
 - **Staff see it as text** and can't change it. With `staff: "hidden"` they don't see it at all.
 - **Nothing filters, sorts or searches by it.** What you filter by needs a field of its own. For fields that you know, use `field.group`, which staff can fill in.
 
+## Write formatted text
+
+`markdown()` and `html()` turn a text into the value of a `field.richText`. Use them for what another service sends, such as a report that a model wrote or an article from a feed. Staff can then edit it in Studio like a text of their own, if they may change the field.
+
+```ts
+import { defineSite, field, html, markdown, records } from "pakshi";
+
+const site = defineSite({
+  name: "Harbour Weather",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    reports: records({
+      staff: "edit",
+      fields: {
+        day: field.date(),
+        body: field.richText({ default: markdown("**No report** for this day yet.") }),
+      },
+    }),
+  },
+});
+
+await site.data.reports.create({
+  day: site.today(),
+  body: markdown("## Morning\n\nWind from the *west*. See [the chart](https://charts.example/today)."),
+});
+await site.data.reports.create({ day: site.today({ days: 1 }), body: html("<p>Calm sea.</p>") });
+```
+
+- **It keeps what staff have in Studio too:** paragraphs, two levels of headings, lists, quotes, bold, italic, links and rules. Each row of a table becomes a paragraph. A picture or a video becomes a link, because a formatted text only holds pictures that were uploaded. No words get lost, except those of buttons and other inputs.
+- **It is safe with a text that a visitor wrote.** Scripts disappear, and a link can only lead to a website, a page of yours, an email address or a phone number.
+- **You can show it without saving it:** `<RichText value={text} />`. Call `markdown()` in the server function that reads the text, and not in the component. A component takes the whole parser to the browser.
+- **It can't make the field's own `blocks`.** Staff add those.
+
 ## Rules that cost people time
 
-- **Formatted text comes from staff.** Your code can't make a value for `field.richText`, so use `field.text({ multiline: true })` for what code or visitors write.
+- **What a visitor types is a plain text,** so keep it in `field.text({ multiline: true })`. For a `field.richText`, your code [turns Markdown or HTML into formatted text](#write-formatted-text).
 - **Records can't be translated and have no drafts.** If staff write it for visitors to read, it is [content](./content.mdx).
 - **`staff` says what staff may do in Studio:** `"edit"`, `"read"` or `"hidden"`. It works on a collection and on a single field. Mark a field with `staff: "read"` if only your code changes it. With `staff: "hidden"`, Studio never gets the field: no list, search, title or download has it. A hidden collection also gives no names: a record that points at one shows its own first value instead. A hidden field can't be inside a list or a group.
 - **A field that staff can't fill in needs a default or `optional: true`** if staff can add records.

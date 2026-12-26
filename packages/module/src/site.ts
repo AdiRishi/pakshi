@@ -78,6 +78,7 @@ export type {
   ImageValue,
   FileValue,
   TranscriptValue,
+  WrittenText,
   PrivateLink,
   Address,
 } from "./site/values.ts";

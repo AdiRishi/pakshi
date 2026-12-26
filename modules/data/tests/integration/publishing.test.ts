@@ -629,10 +629,24 @@ it("fills a new text in with its default in the language of the page", async () 
   await page.save({ title: "Boats" }, "en");
   await page.save({ title: "Bateaux" }, "fr");
   await page.publish();
+  const says = (plain: string) => {
+    const content = [{ type: "paragraph", content: [{ type: "text", text: plain }] }];
+    return { $text: { document: { type: "doc", content }, plain } };
+  };
   await studio.release(
-    pages({ button: { kind: "text", translated, default: { en: "Book", fr: "Réserver" } } }),
+    pages({
+      button: { kind: "text", translated, default: { en: "Book", fr: "Réserver" } },
+      rules: {
+        kind: "richText",
+        translated,
+        default: { en: says("No dogs."), fr: says("Pas de chiens.") },
+      },
+    }),
   );
-  expect(await page.read("fr")).toMatchObject({ button: "Réserver" });
+  expect(await page.read("fr")).toMatchObject({
+    button: "Réserver",
+    rules: says("Pas de chiens."),
+  });
   const { items } = await studio.list("pages", { language: "fr", where: { button: "Réserver" } });
   expect(items).toMatchObject([{ title: "Bateaux", button: "Réserver" }]);
 });

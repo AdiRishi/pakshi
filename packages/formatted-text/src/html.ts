@@ -11,32 +11,39 @@ type Inline =
   | { readonly type: "text"; readonly text: string; readonly marks: readonly Mark[] }
   | { readonly type: "hardBreak" };
 /** One part of a formatted text, as TipTap keeps it. */
-type Block = { readonly type: string; readonly [name: string]: Json };
+type Block = {
+  readonly type: string;
+  readonly attrs?: { readonly [name: string]: Json };
+  readonly content?: readonly (Block | Inline)[];
+};
 
 interface Reading {
-  /** The wire form of a picture, or `null` if there is none. It reports why itself. */
-  readonly pictureOf: (source: string, alt: string) => Json;
-  readonly report: (mistake: string) => void;
+  /**
+   * The wire form of a picture, or `null` if there is none. It reports why itself. Without it, a
+   * picture becomes a link with its description, because only a file that was uploaded can be one.
+   */
+  readonly pictureOf?: (source: string, alt: string) => Json;
+  /** Hears of what formatted text can't hold, and that is left out. Without it, its words stay. */
+  readonly report?: (mistake: string) => void;
 }
 
 /** What only looks different without them can go. These would take content with them. */
-const refused = new Map([
-  ...["table", "form", "input", "select", "textarea", "button", "svg", "canvas", "math"].map(
-    (tag) => [tag, "Take it out, or make a picture of it"] as const,
-  ),
-  ...["iframe", "video", "audio", "object", "embed", "script"].map(
-    (tag) => [tag, "Take it out, or link to it"] as const,
-  ),
-  ["pre", "Use <p>, with <br> between the lines"],
-]);
+const refused = [
+  {
+    tags: ["table", "form", "input", "select", "textarea", "button", "svg", "canvas", "math"],
+    advice: "Take it out, or make a picture of it",
+  },
+  {
+    tags: ["iframe", "video", "audio", "object", "embed", "script"],
+    advice: "Take it out, or link to it",
+  },
+  { tags: ["pre"], advice: "Use <p>, with <br> between the lines" },
+];
 const withoutContent = new Set(["style", "source", "link", "meta", "noscript", "template"]);
 
 /** Elements that stand inside a line. Every other one starts a new paragraph. */
-const inline = new Set(
-  "a abbr acronym b bdi bdo big cite code data del dfn em font i ins kbd label mark q s samp small span strike strong sub sup time tt u var wbr".split(
-    " ",
-  ),
-);
+const inline =
+  /^(?:a|abbr|acronym|b|bdi|bdo|big|cite|code|data|del|dfn|em|font|i|ins|kbd|label|mark|q|s|samp|small|span|strike|strong|sub|sup|time|tt|u|var|wbr)$/u;
 const headings = new Map([
   ["h1", 2],
   ["h2", 2],
@@ -45,6 +52,9 @@ const headings = new Map([
   ["h5", 3],
   ["h6", 3],
 ]);
+
+/** Shows something from another address, which is all that can be kept of it. */
+const embeds = new Set(["iframe", "video", "audio", "object", "embed"]);
 
 const attributeOf = ({ attrs }: Element, wanted: string) =>
   attrs.find(({ name }) => name === wanted)?.value ?? "";
@@ -77,6 +87,20 @@ function tidyLine(line: readonly Inline[]) {
   return tidied;
 }
 
+const isInline = (node: Block | Inline): node is Inline =>
+  node.type === "text" || node.type === "hardBreak";
+
+/** What stands in some blocks as one line, with a space where another block starts. */
+const lineIn = (blocks: readonly Block[]): readonly Inline[] =>
+  blocks.flatMap(({ content = [] }, index) => [
+    ...(index ? [{ type: "text", text: " ", marks: [] } as const] : []),
+    ...content.flatMap((node) => (isInline(node) ? [node] : lineIn([node]))),
+  ]);
+
+/** Everything that is written in a node. */
+const textIn = (node: Html): string =>
+  "value" in node ? node.value : "childNodes" in node ? node.childNodes.map(textIn).join("") : "";
+
 type MakeLine = (content: readonly Inline[]) => Block;
 const paragraph: MakeLine = (content) => ({ type: "paragraph", content });
 const headingOf =
@@ -87,12 +111,19 @@ const headingOf =
  * Turns the HTML of an article into formatted text as staff write it in Studio: paragraphs, two
  * levels of headings, lists, quotes, pictures, bold, italic and links.
  */
-export function readHtml(html: string, { pictureOf, report }: Reading): Json {
+export function readHtml(html: string, { pictureOf, report }: Reading = {}): Json {
   const once = new Set<string>();
   const reportOnce = (mistake: string) => {
-    if (!once.has(mistake)) report(mistake);
+    if (!once.has(mistake)) report?.(mistake);
     once.add(mistake);
   };
+  const linkTo = (address: string, around: readonly Mark[]): readonly Mark[] =>
+    isSafeLink(address)
+      ? [
+          ...around.filter(({ type }) => type !== "link"),
+          { type: "link", attrs: { href: address } },
+        ]
+      : around;
 
   function marksOf(element: Element, around: readonly Mark[]): readonly Mark[] {
     const add = (mark: Mark) => [...around.filter(({ type }) => type !== mark.type), mark];
@@ -142,17 +173,24 @@ export function readHtml(html: string, { pictureOf, report }: Reading): Json {
     };
     const addElement = (element: Element, marks: readonly Mark[]) => {
       const { tagName, childNodes } = element;
-      const advice = refused.get(tagName);
+      const advice = refused.find(({ tags }) => tags.includes(tagName))?.advice;
       const level = headings.get(tagName);
-      if (advice !== undefined)
+      if (advice !== undefined && report)
         reportOnce(`has a <${tagName}>, which formatted text can't hold. ${advice}.`);
-      else if (withoutContent.has(tagName)) return;
-      else if (inline.has(tagName)) addAll(childNodes, marksOf(element, marks));
+      else if (advice !== undefined) {
+        const words = wordsIn(element, marks);
+        if (words.length) addBlocks(...words);
+      } else if (withoutContent.has(tagName)) return;
+      else if (inline.test(tagName)) addAll(childNodes, marksOf(element, marks));
       else if (tagName === "br") line.push({ type: "hardBreak" });
       else if (tagName === "hr") addBlocks({ type: "horizontalRule" });
       else if (tagName === "img") {
-        const image = pictureOf(attributeOf(element, "src"), attributeOf(element, "alt"));
+        const [source, alt] = [attributeOf(element, "src"), attributeOf(element, "alt")];
+        const image = pictureOf?.(source, alt) ?? null;
         if (image !== null) addBlocks({ type: "image", attrs: { image } });
+        // One without a description says nothing, and may only count who reads this.
+        else if (!pictureOf && alt.trim())
+          line.push({ type: "text", text: alt, marks: linkTo(source, marks) });
       } else if (tagName === "ul" || tagName === "ol") addBlocks(...listOf(element, marks));
       else if (tagName === "blockquote") {
         const content = blocksIn(childNodes, marks);
@@ -162,6 +200,46 @@ export function readHtml(html: string, { pictureOf, report }: Reading): Json {
     addAll(nodes, around);
     endLine();
     return blocks;
+  }
+
+  /** What stays of an element that formatted text can't hold. */
+  function wordsIn(element: Element, marks: readonly Mark[]): readonly Block[] {
+    const { tagName, childNodes } = element;
+    if (tagName === "form") return blocksIn(childNodes, marks);
+    if (tagName === "table") return rowsIn(element, marks);
+    if (tagName === "pre") {
+      const words = textIn(element).trimEnd();
+      if (!words) return [];
+      const lines = words.split("\n");
+      const content = lines.flatMap((text, index): readonly Inline[] => [
+        ...(index ? [{ type: "hardBreak" } as const] : []),
+        ...(text ? [{ type: "text", text, marks } as const] : []),
+      ]);
+      return [paragraph(content)];
+    }
+    if (!embeds.has(tagName)) return [];
+    const inside = childNodes.find((node): node is Element => "tagName" in node);
+    const address = [attributeOf(element, "src"), attributeOf(element, "data")]
+      .concat(inside ? attributeOf(inside, "src") : "")
+      .find(isSafeLink);
+    if (address === undefined) return [];
+    return [paragraph([{ type: "text", text: address, marks: linkTo(address, marks) }])];
+  }
+
+  /** A line for each row of a table, with a bar between its cells. */
+  function rowsIn(element: Element, marks: readonly Mark[]): readonly Block[] {
+    return element.childNodes.flatMap((node): readonly Block[] => {
+      if (!("tagName" in node)) return [];
+      if (node.tagName === "caption") return blocksIn(node.childNodes, marks);
+      if (node.tagName !== "tr") return rowsIn(node, marks);
+      const cells = node.childNodes
+        .map((cell) => lineIn(blocksIn([cell], marks)))
+        .filter(({ length }) => length);
+      const line = cells.flatMap((cell, index) =>
+        index ? [{ type: "text", text: " | ", marks } as const, ...cell] : cell,
+      );
+      return line.length ? [paragraph(line)] : [];
+    });
   }
 
   function listOf(list: Element, marks: readonly Mark[]): readonly Block[] {
