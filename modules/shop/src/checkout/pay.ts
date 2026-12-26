@@ -14,7 +14,7 @@ import { placeOrder } from "../orders/steps.ts";
 import { emailBuyer } from "../orders/tell-buyer.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
 import { forVisitors } from "../texts/index.ts";
-import { type Quote, totalWith } from "./quote.ts";
+import type { Quote } from "./quote.ts";
 import { checkoutPath } from "./start.ts";
 
 const tryAgain = new Refusal({
@@ -140,7 +140,7 @@ export const askForMoney = Effect.fn("shop.askForMoney")(function* (
   quote: Quote,
   answers: Answers,
 ) {
-  const { email, name, delivery, payBy } = answers;
+  const { email, name, delivery } = answers;
   // Every email about the order is in it.
   const { language } = order;
   const say = forVisitors.in(yield* readerFor(language));
@@ -149,7 +149,7 @@ export const askForMoney = Effect.fn("shop.askForMoney")(function* (
     once: null,
     // The number comes with the money, and so does a title that has it.
     title: say("yourOrder"),
-    amount: totalWith(quote, delivery, payBy),
+    amount: delivery.total,
     currency: quote.currency,
     buyer: { accountId: order.account_id, guest: order.guest, name, email },
     language,

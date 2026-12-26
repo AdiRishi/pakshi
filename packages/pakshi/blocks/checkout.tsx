@@ -1,0 +1,374 @@
+import type { OpenedCheckout } from "pakshi";
+import { ActionForm, useQuery } from "pakshi/react";
+import { useState, type ComponentProps, type ReactNode } from "react";
+
+import { openCheckout, placeOrder } from "./checkout-actions";
+import { control, label, link, mistake, notice, strong } from "./parts";
+
+/** Write these in the language of your site. */
+const words = {
+  title: "Checkout",
+  over: "This checkout isn't open any more",
+  overWhy: "Go back to your basket and check out again.",
+  nothing: "Nothing is left to order",
+  nothingWhy: "Everything in your basket is sold out or gone. You haven't been charged.",
+  order: "Your order",
+  email: "Email address",
+  emailHelp: "For your receipt, and to tell you when your order is on its way or ready.",
+  name: "Name",
+  phone: "Phone number",
+  phoneHelp: "In case there is a problem with the delivery.",
+  optional: (name: string) => `${name} (optional)`,
+  country: "Country",
+  choose: "Choose one",
+  deliveryAsk: "How should it reach you?",
+  free: "free",
+  sayWhere: "Write your address to see how your order can reach you.",
+  notTaken: (things: readonly string[]) =>
+    `We can't deliver this to you: ${new Intl.ListFormat("en").format(things)}. Take it out of your basket, or write to us.`,
+  tooMuch:
+    "Your order is too large for the ways that go there. Take something out, or write to us.",
+  notThere: "We don't deliver to this address at the moment. Try another one, or write to us.",
+  notInCountry:
+    "We don't deliver to this country at the moment. Choose another one, or write to us.",
+  discount: (code: string) => `Discount ${code}`,
+  delivery: "Delivery",
+  total: "Total",
+  payment: "How would you like to pay?",
+  payNow: "Pay now",
+  cash: "Cash on delivery",
+  orderFor: (amount: string) => `Order for ${amount}`,
+  pay: (amount: string) => `Pay ${amount}`,
+  place: "Place the order",
+  noScript: "This page needs JavaScript.",
+  otherPage: "Check out on a page without it",
+  offline: "We couldn't work out the price for this. Check your connection and choose again.",
+};
+
+const whyNone = ({ notTaken }: OpenedCheckout) => ({
+  not_taken: words.notTaken(notTaken),
+  too_much: words.tooMuch,
+  say_where: words.sayWhere,
+  not_there: words.notThere,
+  not_in_country: words.notInCountry,
+});
+
+/** `checkout` is what `openCheckout` gives, from the loader of your page. */
+export function Checkout({ checkout }: { readonly checkout: OpenedCheckout | null }) {
+  if (!checkout) return <Instead title={words.over} why={words.overWhy} />;
+  if (!checkout.lines.length) return <Instead title={words.nothing} why={words.nothingWhy} />;
+  return <Open first={checkout} />;
+}
+
+const Instead = ({ title, why }: { readonly title: string; readonly why: string }) => (
+  <div data-block="checkout" className="grid max-w-xl content-start gap-6">
+    <h1 className="m-0 text-3xl font-semibold">{title}</h1>
+    <p className={notice}>{why}</p>
+  </div>
+);
+
+function Open({ first }: { readonly first: OpenedCheckout }) {
+  const [chosen, choose] = useState<Partial<Record<"country" | "region" | "postcode", string>>>({});
+  const { data, pending, error } = useQuery(openCheckout, chosen);
+  const now = data ?? first;
+  const [delivery, setDelivery] = useState(first.deliveryId);
+  const way =
+    now.deliveries.find(({ id }) => id === delivery) ??
+    now.deliveries.find(({ id }) => id === now.deliveryId);
+  const [atDoor, setAtDoor] = useState(false);
+  const cash = (atDoor || !now.online) && way?.cash;
+  const payment = cash || way;
+  // Whoever could only collect it can write an address, and see whether somebody goes there.
+  const hasAddress =
+    (way && !way.collects) ||
+    chosen.postcode !== undefined ||
+    (now.noDelivery !== null && now.noDelivery !== "not_in_country");
+  // The first answer says the same as the page.
+  const isLooking = pending && data !== undefined;
+  return (
+    <div data-block="checkout" className="grid max-w-5xl items-start gap-10 lg:grid-cols-5">
+      <h1 className="m-0 text-3xl font-semibold lg:col-span-5">{words.title}</h1>
+      <section
+        className="grid gap-3 lg:order-last lg:col-span-2"
+        aria-label={words.order}
+        aria-busy={isLooking}
+      >
+        {now.changes.map((change) => (
+          <output key={change} className={notice}>
+            {change}
+          </output>
+        ))}
+        {now.codeProblem !== null && <p className={notice}>{now.codeProblem}</p>}
+        <dl className="divide-border border-border m-0 divide-y border-y">
+          {now.lines.map(({ title, options, quantity, note, total }, index) => (
+            <Row
+              key={index}
+              name={[title, ...Object.values(options)].join(", ")}
+              help={[quantity > 1 && `× ${quantity}`, note].filter(Boolean).join(", ")}
+              amount={total.text}
+            />
+          ))}
+          {now.discount && (
+            <Row name={words.discount(now.discount.code)} amount={`−${now.discount.amount.text}`} />
+          )}
+          {way && (
+            <Row
+              name={words.delivery}
+              amount={way.price.minorUnits ? way.price.text : words.free}
+            />
+          )}
+          {cash && cash.fee.minorUnits > 0 && <Row name={words.cash} amount={cash.fee.text} />}
+          {payment && (
+            <Row
+              name={words.total}
+              amount={<strong aria-live="polite">{payment.total.text}</strong>}
+            />
+          )}
+        </dl>
+      </section>
+      <noscript className="lg:col-span-5">
+        <p className={notice}>
+          {words.noScript}{" "}
+          <a href={now.pakshiPage} className={link}>
+            {words.otherPage}
+          </a>
+        </p>
+      </noscript>
+      <ActionForm action={placeOrder} noValidate className="grid gap-8 lg:col-span-3">
+        {(form) => {
+          const input = (name: Exclude<keyof OpenedCheckout["typed"], "country">) => {
+            const { defaultValue = now.typed[name], ...attributes } = form.field(name);
+            return { ...attributes, defaultValue, error: form.errors[name] };
+          };
+          return (
+            <>
+              <input
+                type="hidden"
+                name={form.field("seen").name}
+                value={payment?.seen ?? ""}
+                readOnly
+              />
+              <div className="grid gap-4">
+                <Input
+                  {...input("email")}
+                  label={words.email}
+                  help={words.emailHelp}
+                  type="email"
+                  autoComplete="email"
+                  required
+                />
+                <Input {...input("name")} label={words.name} autoComplete="name" required />
+                <Input
+                  {...input("phone")}
+                  label={now.phoneRequired ? words.phone : words.optional(words.phone)}
+                  help={words.phoneHelp}
+                  type="tel"
+                  autoComplete="tel"
+                  required={now.phoneRequired}
+                />
+                {now.countries.length > 1 ? (
+                  <Select
+                    {...form.field("country")}
+                    label={words.country}
+                    choices={now.countries}
+                    autoComplete="country"
+                    value={chosen.country ?? now.country}
+                    onChange={({ target }) => choose({ country: target.value })}
+                  />
+                ) : (
+                  <input type="hidden" name="country" value={now.country} readOnly />
+                )}
+              </div>
+              {now.noDelivery && <output className={notice}>{whyNone(now)[now.noDelivery]}</output>}
+              {way && (
+                <fieldset className="m-0 grid gap-2 border-0 p-0">
+                  <legend className={label}>{words.deliveryAsk}</legend>
+                  {now.deliveries.map(({ id, name, help, price }) => (
+                    <label key={id} className="flex min-h-11 items-start gap-3">
+                      <input
+                        type="radio"
+                        name="delivery"
+                        value={id}
+                        checked={id === way.id}
+                        onChange={() => setDelivery(id)}
+                        className="mt-1 size-4"
+                      />
+                      <span>
+                        {name}, <strong>{price.minorUnits ? price.text : words.free}</strong>
+                        {help && <span className="block text-sm">{help}</span>}
+                      </span>
+                    </label>
+                  ))}
+                </fieldset>
+              )}
+              <div className={hasAddress ? "grid grid-cols-2 gap-4" : "hidden"}>
+                {now.address.map(
+                  ({ name, required, problem, isShort, inputMode, choices, ...part }) => {
+                    const isNeeded = required && !way?.collects;
+                    const typed = input(name);
+                    const about = {
+                      ...typed,
+                      ...(problem !== null && {
+                        error: problem,
+                        "aria-invalid": true,
+                        "aria-description": problem,
+                      }),
+                      label: isNeeded ? part.label : words.optional(part.label),
+                      autoComplete: part.autoComplete,
+                      required: isNeeded,
+                      wide: !isShort,
+                    };
+                    const remember = (value: string) =>
+                      choose((before) => ({ ...before, country: now.country, [name]: value }));
+                    // Another country has other states and postcodes, and the postcode can say the state.
+                    const own = name === "region" || name === "postcode" ? now.country : "";
+                    return choices.length ? (
+                      <Select
+                        {...about}
+                        key={`${name} ${own} ${now.typed.region}`}
+                        choices={[{ value: "", label: words.choose }, ...choices]}
+                        onChange={({ target }) => remember(target.value)}
+                      />
+                    ) : (
+                      <Input
+                        {...about}
+                        key={`${name} ${own}`}
+                        inputMode={inputMode}
+                        onBlur={({ target }) => {
+                          if (name === "postcode") remember(target.value);
+                        }}
+                      />
+                    );
+                  },
+                )}
+              </div>
+              {way?.cash && (
+                <fieldset className="m-0 grid gap-2 border-0 p-0">
+                  <legend className={label}>{words.payment}</legend>
+                  {now.online && (
+                    <label className="flex min-h-11 items-center gap-3">
+                      <input
+                        type="radio"
+                        name="payBy"
+                        value="online"
+                        checked={!cash}
+                        onChange={() => setAtDoor(false)}
+                        className="size-4"
+                      />
+                      {words.payNow}
+                    </label>
+                  )}
+                  <label className="flex min-h-11 items-center gap-3">
+                    <input
+                      type="radio"
+                      name="payBy"
+                      value="cash"
+                      checked={Boolean(cash)}
+                      onChange={() => setAtDoor(true)}
+                      className="size-4"
+                    />
+                    {words.cash}
+                    {way.cash.fee.minorUnits > 0 && <strong>+{way.cash.fee.text}</strong>}
+                  </label>
+                </fieldset>
+              )}
+              {form.refused && (
+                <p className={mistake} role="alert">
+                  {form.refused.message}
+                </p>
+              )}
+              {error && (
+                <p className={mistake} role="alert">
+                  {words.offline}
+                </p>
+              )}
+              {way && (
+                <button disabled={form.pending} className={strong}>
+                  {cash
+                    ? words.orderFor(cash.total.text)
+                    : way.total.minorUnits
+                      ? words.pay(way.total.text)
+                      : words.place}
+                </button>
+              )}
+            </>
+          );
+        }}
+      </ActionForm>
+    </div>
+  );
+}
+
+const Row = ({
+  name,
+  help = "",
+  amount,
+}: {
+  readonly name: string;
+  readonly help?: string | undefined;
+  readonly amount: ReactNode;
+}) => (
+  <div className="flex justify-between gap-4 py-3">
+    <dt className="min-w-0 wrap-anywhere">
+      {name} {help && <span className="block text-sm">{help}</span>}
+    </dt>
+    <dd className="m-0 whitespace-nowrap tabular-nums">{amount}</dd>
+  </div>
+);
+
+interface Labelled {
+  readonly label: string;
+  readonly help?: string | undefined;
+  readonly error?: string | undefined;
+  /** Whether it has a row of its own. */
+  readonly wide?: boolean | undefined;
+}
+
+const Around = ({
+  id,
+  label: name,
+  help,
+  error,
+  wide = true,
+  children,
+}: Labelled & { readonly id: string | undefined; readonly children: ReactNode }) => (
+  <div className={wide ? "col-span-2" : ""}>
+    <label htmlFor={id} className={label}>
+      {name}
+    </label>
+    {children}
+    {error !== undefined && <p className={mistake}>{error}</p>}
+    {help !== undefined && <p className="mt-1 mb-0 text-sm">{help}</p>}
+  </div>
+);
+
+const Input = ({
+  label: name,
+  help,
+  error,
+  wide,
+  ...props
+}: Labelled & ComponentProps<"input">) => (
+  <Around id={props.id} label={name} {...{ help, error, wide }}>
+    <input {...props} className={control} />
+  </Around>
+);
+
+const Select = ({
+  label: name,
+  help,
+  error,
+  wide,
+  choices,
+  ...props
+}: Labelled & ComponentProps<"select"> & { readonly choices: OpenedCheckout["countries"] }) => (
+  <Around id={props.id} label={name} {...{ help, error, wide }}>
+    <select {...props} className={control}>
+      {choices.map(({ value, label: text }) => (
+        <option key={value} value={value}>
+          {text}
+        </option>
+      ))}
+    </select>
+  </Around>
+);
