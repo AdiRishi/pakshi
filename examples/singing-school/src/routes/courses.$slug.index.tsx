@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ActionForm, seoHead } from "pakshi/react";
+import { ActionForm } from "pakshi/react";
 import { z } from "zod";
 
 import { buy } from "../actions";
@@ -12,7 +12,6 @@ export const Route = createFileRoute("/courses/$slug/")({
   validateSearch: z.object({ payment: z.string().optional() }),
   loaderDeps: ({ search }) => search,
   loader: ({ params, deps }) => openCourse({ ...params, ...deps }),
-  head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: Course,
 });
 

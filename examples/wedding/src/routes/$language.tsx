@@ -1,5 +1,4 @@
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
-import { seoHead } from "pakshi/react";
 
 import { openFront } from "../calls";
 import { Garland, Scene } from "../components/art";
@@ -13,7 +12,6 @@ export const Route = createFileRoute("/$language")({
     if (!language) throw notFound();
     return openFront({ language });
   },
-  head: ({ loaderData }) => seoHead(loaderData?.seo),
   component: Front,
 });
 
