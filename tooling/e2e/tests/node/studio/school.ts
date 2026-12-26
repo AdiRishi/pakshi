@@ -302,7 +302,7 @@ interface Sale {
 const readStarted = (answer: Json) => z.object({ id: z.string(), url: z.string() }).parse(answer);
 
 /** Somebody starts to buy something on the website. */
-export async function startSale({ amount, currency = "GBP", account, ...sale }: Sale) {
+export async function startSale({ amount, currency = "GBP", buyer, account, ...sale }: Sale) {
   const answer = await call(
     "payments.start",
     {
@@ -317,6 +317,7 @@ export async function startSale({ amount, currency = "GBP", account, ...sale }: 
       for: null,
       once: null,
       amount: { $money: [amount, currency] },
+      buyer: { ...buyer, place: null },
       ...sale,
     },
     account === undefined ? {} : { session: await runtime.signIn(account) },
