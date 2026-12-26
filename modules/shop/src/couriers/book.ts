@@ -9,6 +9,7 @@ import type { couriers } from "../contract/couriers.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { Booked, Known } from "./answers.ts";
 import { askCourier } from "./ask.ts";
+import { followAt } from "./follow.ts";
 import { orderToBook } from "./offers.ts";
 import { bookingById, type BookingRow, markOf, refused, writeOffers } from "./rows.ts";
 import { presentBooking } from "./show.ts";
@@ -27,7 +28,7 @@ const lookLater = Effect.fnUntraced(function* (booking: string, wait: number) {
 
 /** Writes down what became of a booking, unless somebody knows it already. */
 const settle = Effect.fnUntraced(function* (id: string, answer: BookingAnswer | Refused) {
-  const { sql } = yield* Database;
+  const { sql, batch } = yield* Database;
   const write = (change: Readonly<Record<string, string | null>>) =>
     sql`UPDATE shop_bookings SET ${sql.update(change)} WHERE id = ${id} AND state = 'asked'`;
   if ("refused" in answer) return yield* write({ state: "failed", because: answer.refused });
@@ -37,12 +38,15 @@ const settle = Effect.fnUntraced(function* (id: string, answer: BookingAnswer | 
     case "failed":
       return yield* write({ state: "failed", because: answer.because ?? null });
     case "booked":
-      return yield* write({
-        state: "booked",
-        reference: answer.reference,
-        tracking: answer.tracking || null,
-        tracking_url: answer.trackingUrl || null,
-      });
+      return yield* batch([
+        write({
+          state: "booked",
+          reference: answer.reference,
+          tracking: answer.tracking || null,
+          tracking_url: answer.trackingUrl || null,
+        }),
+        yield* followAt(id, (yield* Clock.currentTimeMillis) + 6 * hour),
+      ]).pipe(Effect.catchTag("RuleBroken", Effect.die));
   }
 });
 

@@ -1,4 +1,4 @@
-import type { Refused } from "./payment-provider.ts";
+import type { Refused, Written } from "./payment-provider.ts";
 
 /** An amount as staff and buyers know it, in the smallest unit of its currency. */
 interface Price {
@@ -99,7 +99,7 @@ export interface CourierQuestions {
 export type CourierQuestion = {
   readonly [Name in keyof CourierQuestions]: {
     readonly ask: Name;
-    readonly about: CourierQuestions[Name];
+    readonly about: Written<CourierQuestions[Name]>;
   };
 }[keyof CourierQuestions];
 export type CourierAnswer =

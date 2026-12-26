@@ -55,7 +55,7 @@ import * as Predicate from "effect/Predicate";
 import type { ShopCalls } from "../src/contract/index.ts";
 import type { orders } from "../src/contract/orders.ts";
 import type { ShopStaffCalls } from "../src/contract/staff.ts";
-import { shopLayer, shopModule, shopPages } from "../src/runtime.ts";
+import { pretendCouriers, shopLayer, shopModule, shopPages } from "../src/runtime.ts";
 
 export const minute = 60_000;
 export const day = 24 * 60 * minute;
@@ -186,6 +186,7 @@ export async function openShop({ missingKeys = [], collections, also }: ShopOpti
     }),
   );
   const outside = Layer.mergeAll(
+    pretendCouriers,
     noFiles,
     pretendEmail((email) => void emails.push(email)),
   );

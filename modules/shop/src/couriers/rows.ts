@@ -39,6 +39,8 @@ const BookingRow = Schema.Struct({
   tracking: Text,
   tracking_url: Text,
   because: Text,
+  /** What the courier last said about the parcel, and when that happened. */
+  said: Text,
   address: Schema.String,
   box: BoxText,
   at: Schema.Int,

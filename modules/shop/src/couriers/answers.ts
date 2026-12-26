@@ -1,4 +1,10 @@
-import type { BookingAnswer, CourierOffer, Refused } from "@repo/definition/wire";
+import type {
+  BookingAnswer,
+  CourierNotice,
+  CourierOffer,
+  ParcelStanding,
+  Refused,
+} from "@repo/definition/wire";
 import * as Schema from "effect/Schema";
 
 // The author's functions run in the site, so what they return arrives as JSON.
@@ -37,4 +43,17 @@ const OfBooking = Schema.Union([
 ]) satisfies AnswerOf<BookingAnswer>;
 export const Booked = Schema.Union([OfBooking, Refusal]);
 export const Known = Schema.NullOr(OfBooking);
+/** JSON writes a date as text, and one that is wrong as `null`. */
+export const Standing: AnswerOf<ParcelStanding | null> = Schema.NullOr(
+  Schema.Struct({
+    state: Schema.Literals(["waiting", "sent", "refused", "delivered", "back", "lost"]),
+    at: Schema.DateFromString,
+  }),
+);
+export const Noticed: AnswerOf<CourierNotice | null> = Schema.NullOr(
+  Schema.Union([
+    Schema.Struct({ reference: Schema.NonEmptyString }),
+    Schema.Struct({ tracking: Schema.NonEmptyString }),
+  ]),
+);
 export const Cancelled = Schema.NullOr(Refusal);

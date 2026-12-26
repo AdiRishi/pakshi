@@ -25,6 +25,7 @@ import { startCheckout } from "./checkout/start.ts";
 import { ShopCalls } from "./contract/index.ts";
 import { ShopStaffCalls } from "./contract/staff.ts";
 import { lookAtBooking, lookAtBookingJob } from "./couriers/book.ts";
+import { courierRoute, followParcel, followParcelJob } from "./couriers/follow.ts";
 import type { Couriers } from "./couriers/service.ts";
 import { buyers, eraseOrders } from "./customers/orders-of.ts";
 import { getOrder } from "./order-page/open.ts";
@@ -48,10 +49,17 @@ import { migrations } from "./tables.ts";
 import { forStaff } from "./texts/staff/index.ts";
 import { tidy, tidyJob } from "./tidy.ts";
 
-/** What buyers see before they pay and afterwards. */
-export const shopPages = Layer.mergeAll(checkoutRoutes, orderRoutes);
+/** What buyers see before they pay and afterwards, and where couriers send their messages. */
+export const shopPages = Layer.mergeAll(checkoutRoutes, orderRoutes, courierRoute);
 
-const ShopJobs = calls(termsJob, tellBuyerJob, closeUnpaidJob, lookAtBookingJob, tidyJob);
+const ShopJobs = calls(
+  termsJob,
+  tellBuyerJob,
+  closeUnpaidJob,
+  lookAtBookingJob,
+  followParcelJob,
+  tidyJob,
+);
 
 /** A shop with its cart, stock, delivery and orders. Its products are content of the data module. */
 export const shopModule: Module<PaymentsServices | Collections | Couriers | Files | Email> = {
@@ -60,7 +68,7 @@ export const shopModule: Module<PaymentsServices | Collections | Couriers | File
   calls: ShopCalls,
   staff: ShopStaffCalls,
   ...orders,
-  operations: [...(orders.operations ?? []), ...couriers.operations],
+  operations: [...(orders.operations ?? []), ...(couriers.operations ?? [])],
   things: {
     ...orders.things,
     ...products.things,
@@ -108,7 +116,7 @@ export const shopModule: Module<PaymentsServices | Collections | Couriers | File
       return { needs: "orders.read", title: forStaff.said("job.tellBuyer") };
     if (name === closeUnpaidJob._tag)
       return { needs: "orders.read", title: forStaff.said("job.closeUnpaid") };
-    if (name === lookAtBookingJob._tag)
+    if (name === lookAtBookingJob._tag || name === followParcelJob._tag)
       return { needs: "orders.fulfil", title: forStaff.said("job.lookAtBooking") };
     return { needs: "products.publish", title: forStaff.said("job.follow") };
   },
@@ -137,6 +145,7 @@ const JobsLayer = ShopJobs.toLayer(
     "shop.tell_buyer": handle(tellBuyer),
     "shop.close_unpaid": handle(closeUnpaidOrder),
     "shop.look_at_booking": handle(lookAtBooking),
+    "shop.follow_parcel": handle(followParcel),
     "shop.tidy": handle(tidy),
   })),
 );

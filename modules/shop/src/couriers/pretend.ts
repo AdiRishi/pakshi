@@ -22,7 +22,7 @@ export const pretendCouriers = Layer.succeed(Couriers, {
   missing: () => Effect.succeed([]),
   ask: (_courier, { ask, about }) => {
     if (ask === "offers") return Effect.succeed(offers);
-    if (ask === "cancel") return Effect.succeed(null);
+    if (ask === "cancel" || ask === "follow" || ask === "readNotice") return Effect.succeed(null);
     const booked = {
       state: "booked",
       reference: about.id,

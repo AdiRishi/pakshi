@@ -118,8 +118,15 @@ export function defineCourier(courier: NewCourier<string>): Courier {
         );
     }
   }
-  const about = { title, secrets, cancels: courier.cancel !== undefined, follows: courier.follow !== undefined, notices: courier.notice !== undefined };
-  return { id, about, answer } satisfies CourierParts;
+  const about = {
+    title,
+    secrets,
+    cancels: courier.cancel !== undefined,
+    follows: courier.follow !== undefined,
+    notices: courier.notice !== undefined,
+  };
+  const parts: CourierParts = { id, about, answer };
+  return parts;
 }
 
 export const partsOfCourier = (courier: Courier) =>

@@ -208,11 +208,11 @@ export const migrations: Migrations = [
   [
     /* A parcel at a courier. "offered" has what the courier would take for it, until staff choose one of
        "offers" or a day has passed. "address" only tells whether the order has another one by now. A parcel
-       of the order that left with it has its ID as "once". */
+       of the order that left with it has its ID as "once". "said" is what the courier last said about it. */
     `CREATE TABLE shop_bookings (
       id TEXT PRIMARY KEY, order_id TEXT NOT NULL, courier TEXT NOT NULL,
       state TEXT NOT NULL, offers TEXT NOT NULL, offer TEXT, service TEXT, price INTEGER, currency TEXT,
-      reference TEXT, tracking TEXT, tracking_url TEXT, because TEXT,
+      reference TEXT, tracking TEXT, tracking_url TEXT, because TEXT, said TEXT,
       address TEXT NOT NULL, box TEXT NOT NULL, at INTEGER NOT NULL) STRICT, WITHOUT ROWID`,
     `CREATE INDEX shop_bookings_order ON shop_bookings (order_id, at)`,
     `CREATE INDEX shop_bookings_latest ON shop_bookings (at)`,

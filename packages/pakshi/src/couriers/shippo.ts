@@ -1,5 +1,10 @@
 import { decimalsOf } from "@repo/definition/values";
-import type { BookingAnswer, CourierAddress, CourierOffer } from "@repo/definition/wire";
+import type {
+  BookingAnswer,
+  CourierAddress,
+  CourierOffer,
+  ParcelStanding,
+} from "@repo/definition/wire";
 
 import { defineCourier } from "../definition/courier.ts";
 
@@ -41,7 +46,7 @@ interface Transaction {
 /** Shippo says why not. Everything else that isn't an answer throws, because then nobody knows. */
 class ShippoSaidNo extends Error {}
 
-async function ask<Answer>(token: string, path: string, body?: object): Promise<Answer> {
+async function ask<Answer>(token: string, path: string, body?: Json): Promise<Answer> {
   const response = await fetch(`${api}${path}`, {
     method: body ? "POST" : "GET",
     headers: {
@@ -121,6 +126,32 @@ function bookingOf(transaction: Transaction): BookingAnswer {
         trackingUrl: transaction.tracking_url_provider,
       };
   }
+}
+
+interface Track {
+  readonly tracking_status?: {
+    readonly status: "UNKNOWN" | "PRE_TRANSIT" | "TRANSIT" | "DELIVERED" | "RETURNED" | "FAILURE";
+    readonly status_date?: string;
+    readonly object_updated: string;
+    readonly substatus?: { readonly code: string } | null;
+  } | null;
+}
+const states = {
+  PRE_TRANSIT: "waiting",
+  TRANSIT: "sent",
+  DELIVERED: "delivered",
+  // On its way back, or back already. Only the shop knows when it has it again.
+  RETURNED: "refused",
+  FAILURE: "refused",
+} as const;
+
+function standingOf({ tracking_status: said }: Track): ParcelStanding | null {
+  if (!said || said.status === "UNKNOWN") return null;
+  const isLost = said.substatus?.code === "package_lost";
+  return {
+    state: isLost ? "lost" : states[said.status],
+    at: new Date(said.status_date ?? said.object_updated),
+  };
 }
 
 /** Compares and books many couriers of the US, Canada, Britain, Europe and Australia through one account. */
@@ -204,5 +235,22 @@ export const shippo = () =>
       );
       if ("refused" in answer) return answer;
       if (answer.status === "ERROR") return { refused: "Shippo doesn't take this label back." };
+    },
+    follow: async ({ offer, tracking }, { SHIPPO_TOKEN }) => {
+      const rate = await ask<{ readonly carrier_account: string }>(SHIPPO_TOKEN, `/rates/${offer}`);
+      const { carrier } = await ask<{ readonly carrier: string }>(
+        SHIPPO_TOKEN,
+        `/carrier_accounts/${rate.carrier_account}`,
+      );
+      const path = `/tracks/${carrier}/${encodeURIComponent(tracking)}`;
+      return standingOf(await ask<Track>(SHIPPO_TOKEN, path));
+    },
+    notice: async ({ body }) => {
+      // SAFETY: Whatever somebody sends, only a number that Pakshi booked leads anywhere.
+      const message = JSON.parse(body) as {
+        readonly data?: { readonly tracking_number?: string };
+      } | null;
+      const tracking = message?.data?.tracking_number;
+      return tracking ? { tracking } : null;
     },
   });

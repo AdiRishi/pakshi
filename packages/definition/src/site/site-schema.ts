@@ -203,9 +203,13 @@ const PaymentProvider = structOf<SitePaymentProvider>()({
   notices: optional(Schema.Struct({ thanks: Schema.String })),
 });
 
-const Courier = structOf<SiteCourier>()({ title: Name, secrets: ByName, cancels: Schema.Boolean,
+const Courier = structOf<SiteCourier>()({
+  title: Name,
+  secrets: ByName,
+  cancels: Schema.Boolean,
   follows: Schema.Boolean,
-  notices: Schema.Boolean });
+  notices: Schema.Boolean,
+});
 
 const Look = structOf<SiteLook>()({
   background: optional(Schema.String),
