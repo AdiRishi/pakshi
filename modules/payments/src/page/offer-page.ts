@@ -2,6 +2,8 @@ import { button, form, formParts, hidden, html, show, type Visit } from "@repo/p
 import * as Effect from "effect/Effect";
 
 import type { Payment } from "../books/rows.ts";
+import { dateText } from "../money-text.ts";
+import { endsUnpaid } from "../settling/order-changed.ts";
 import { manageUrl } from "../starting/addresses.ts";
 import { cameFrom, named, toReturn, trouble, writingFor } from "./look.ts";
 import { textOf, type Offer, type Shown } from "./offer.ts";
@@ -137,7 +139,7 @@ const describeOffer = Effect.fnUntraced(function* (
   { goesToAnother, paysFor }: Around,
 ) {
   const { say, money, date } = yield* writingFor(visit);
-  const { currency, every } = payment;
+  const { currency, every, dueOn } = payment;
   const { deal, credit, due, after, isAutomatic, isForAnother, stops, asksToStop, goesOn } = offer;
   const price = credit > 0 && deal && !deal.waits ? due + credit : due;
   const first = deal?.waits ? say("dueOn", { day: date(deal.starts) }) : say("dueNow");
@@ -158,6 +160,13 @@ const describeOffer = Effect.fnUntraced(function* (
         <dd>${money(due, currency)}</dd>
       </div>
     </dl>
+    ${
+      dueOn !== null &&
+      html`<p>
+        ${say("payBy", { day: dateText(Date.parse(dueOn), visit.language.locale, "UTC") })}
+        ${(yield* endsUnpaid(payment)) && say("orderEnds")}
+      </p>`
+    }
     ${deal?.waits && html`<p><strong>${say("nothingNow")}</strong></p>`}
     ${deal && !deal.waits && due === 0 && html`<p>${say("nothingNow")} ${say(credit > 0 ? "coveredUntil" : "freeUntil", { day: date(deal.until) })}</p>`}
     ${goesToAnother && !isForAnother && html`<p>${paysFor === null ? say("goesTo") : say("goesTo_for", { name: paysFor })}</p>`}

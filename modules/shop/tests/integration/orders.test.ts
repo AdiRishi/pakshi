@@ -426,6 +426,9 @@ it("asks only for the money of an order that is on its way already", async () =>
     order: id,
   });
   // The buyer has the things, so this price is for good, and nobody packs them twice.
+  await shop.settle();
+  expect(shop.emails.at(-1)?.text).toContain("Please pay it by 24 March 2027.");
+  expect(shop.emails.at(-1)?.text).not.toContain("we cancel the order");
   await shop.advance(40 * day);
   const { link } = await shop.staff("money.payment", { id: instead ?? "" });
   const { bank } = await asha.agree(link ?? "");

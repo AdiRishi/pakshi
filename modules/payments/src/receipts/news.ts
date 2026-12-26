@@ -25,6 +25,7 @@ import { hoursToCharge } from "../renewing/calendar.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
 import { wayOf } from "../rules/by-hand.ts";
 import { graceDays } from "../rules/renewals.ts";
+import { endsUnpaid } from "../settling/order-changed.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
 import { newsKinds } from "./announce.ts";
 import { creditNoteFor, findCorrection, invoiceFor } from "./documents.ts";
@@ -261,6 +262,7 @@ const sendEmail = Effect.fnUntraced(
               document,
               pay,
               due: dayIn(owed?.dueOn ?? null),
+              ends: owed !== null && (yield* endsUnpaid(owed)),
             },
             sending,
           );
@@ -294,7 +296,13 @@ const sendEmail = Effect.fnUntraced(
         const amount = money(payment.amount);
         return yield* tell(
           news.what === "asked" ? billEmail : billDueEmail,
-          { title, amount, due: dayIn(payment.dueOn), pay: yield* payUrl(payment) },
+          {
+            title,
+            amount,
+            due: dayIn(payment.dueOn),
+            ends: yield* endsUnpaid(payment),
+            pay: yield* payUrl(payment),
+          },
           sending,
         );
       }

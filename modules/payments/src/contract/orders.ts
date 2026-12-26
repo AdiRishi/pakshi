@@ -92,6 +92,12 @@ export const orderMoney = contract("order_money", {
       /** Whether you tell the site of the money yourself. Otherwise it hears `payment.paid`. */
       output: Schema.Boolean,
     }),
+    ends: hook({
+      says: "The buyer of an order reads by when to pay. Say whether you cancel the order if nobody has paid by then.",
+      input: order,
+      output: Schema.Boolean,
+      reads: true,
+    }),
     receipt: hook({
       says: "The buyer of an order gets their receipt. Say what stands below the amount: the things of the order, and where they go.",
       input: { ...order, language: Schema.String },

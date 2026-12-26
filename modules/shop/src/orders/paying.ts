@@ -83,6 +83,12 @@ export const followMoney = Effect.fnUntraced(function* ({ order: id }: Told<"cha
   return false;
 });
 
+/** Whether the clock ends an order after the last day to pay it. */
+export const endsUnpaid = Effect.fnUntraced(function* ({ order: id }: Told<"ends">) {
+  const order = yield* orderById(id);
+  return order !== null && order.pay_until !== null && order.fulfilment_state === "unsent";
+});
+
 /** What was in the order, and where it goes or where the buyer collects it. */
 export const describeOnReceipt = Effect.fnUntraced(function* ({
   order: id,

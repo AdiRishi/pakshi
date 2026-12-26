@@ -197,7 +197,8 @@ export const en = {
   nameMissing: "Write your name.",
   withhold: "I'd rather not say my address",
   withholdWhy: "Then your invoice has only your name and your country.",
-  "mail.billBy": "Please pay it by {day}.",
+  payBy: "Please pay it by {day}.",
+  orderEnds: "After that day we cancel the order.",
   "mail.billDue": "Still to pay: {title}",
   "mail.billDueHeading": "It isn't paid yet",
   "mail.billDueWhy":

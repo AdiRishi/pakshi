@@ -209,7 +209,8 @@ export const fr = translation<typeof en>()({
   nameMissing: "Indiquez votre nom.",
   withhold: "Je préfère ne pas donner mon adresse",
   withholdWhy: "Votre facture ne portera alors que votre nom et votre pays.",
-  "mail.billBy": "Merci de payer au plus tard le {day}.",
+  payBy: "Merci de payer au plus tard le {day}.",
+  orderEnds: "Après cette date, nous annulons la commande.",
   "mail.billDue": "Encore à payer : {title}",
   "mail.billDueHeading": "Ce n'est pas encore payé",
   "mail.billDueWhy":

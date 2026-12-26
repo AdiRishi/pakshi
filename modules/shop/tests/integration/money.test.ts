@@ -101,6 +101,22 @@ it("cancels an unpaid order once the bank says that nobody paid, if it was silen
   expect(await stateOf(shop, id)).toBe("cancelled");
 });
 
+it("tells the buyer by when to pay an order, and that it ends then", async () => {
+  const { shop, variant } = await openWith(9);
+  const { buyer, payment } = await order(shop, variant, "asha", 2);
+  await payInCash(shop, payment);
+  const { link } = await shop.staff("money.payment", {
+    id: await neverCame(shop, payment, "2027-03-13"),
+  });
+  const says = "Please pay it by 13 March 2027. After that day we cancel the order.";
+  expect((await buyer.get(link ?? "")).text).toContain(says);
+  await shop.advance(3 * day);
+  const [mistake, lastDay] = shop.emails.slice(-2);
+  for (const email of [mistake, lastDay])
+    expect(email?.text?.replaceAll(/\s+/gu, " ")).toContain(says);
+  expect(lastDay?.subject).toBe("Still to pay: Order 1001");
+});
+
 it("writes down the disputes of all buyers, also about an order that was deleted long ago", async () => {
   const { shop, variant } = await openWith(9);
   await shop.bankAnswersRefunds("refused");
