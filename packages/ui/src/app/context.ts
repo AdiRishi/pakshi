@@ -1,3 +1,4 @@
+import type { PlaceForm } from "@repo/addresses";
 import { createContext, use } from "react";
 
 import type { UiTexts } from "../texts/en.ts";
@@ -11,6 +12,8 @@ export interface UiSettings {
   readonly texts: UiTexts;
   /** Says to the reader what went wrong. */
   readonly explain: (error: Error) => string;
+  /** Asks what an address needs in a country, such as "MU", in the language of the reader. */
+  readonly loadPlaceForm: (country: string) => Promise<PlaceForm>;
 }
 
 export const UiContext = createContext<UiSettings | null>(null);

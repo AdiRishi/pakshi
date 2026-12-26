@@ -25,7 +25,7 @@ export { Facts, NextStep, Page, PageTabs, Section } from "./page/page.tsx";
 export { Empty, Failed, Loaded, Loading, Notice } from "./page/states.tsx";
 export { Timeline, type Happening } from "./page/timeline.tsx";
 
-export { AddressField, missingInAddress, type Address } from "./form/address-field.tsx";
+export { AddressField } from "./form/address-field.tsx";
 export {
   CheckField,
   ChecksField,

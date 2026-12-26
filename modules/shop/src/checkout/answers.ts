@@ -1,4 +1,4 @@
-import { needsPostcode } from "@repo/definition/values";
+import { type PlaceForm, readPlace } from "@repo/addresses";
 import { isAddress } from "@repo/email";
 
 import type { SayToBuyers } from "../texts/index.ts";
@@ -45,43 +45,25 @@ export const readTyped = (form: FormData, known: Partial<Typed> = {}): Typed => 
   };
 };
 
-/** What an order can't go without. `country` is `null` if the buyer collects it. */
-export function missingIn(
-  typed: Pick<Typed, "name" | "line1" | "city" | "postcode">,
-  country: string | null,
-) {
-  const required = [
-    "name",
-    ...(country === null ? [] : (["line1", "city"] as const)),
-    ...(country !== null && needsPostcode(country) ? (["postcode"] as const) : []),
-  ] as const;
-  return required.filter((name) => !typed[name].trim());
-}
-
 /** Checks what the buyer typed, for the ways of delivery that the page showed. */
 export function check(
   typed: Typed,
-  { deliveries, country }: Quote,
+  { deliveries }: Quote,
+  form: PlaceForm,
   say: SayToBuyers,
 ): { readonly answers: Answers } | { readonly mistakes: Mistakes } {
   const delivery = deliveries.find(({ id }) => id === typed.delivery);
   const isDelivered = delivery?.collects !== true;
+  const { place, mistakes: inPlace } = readPlace(form, typed);
   const mistakes: Mistakes = {
-    ...Object.fromEntries(
-      missingIn(typed, isDelivered ? country : null).map((name) => [name, say("missing")]),
-    ),
+    ...(isDelivered && inPlace),
+    ...(!typed.name && { name: form.mistakes.missing }),
     ...(!isAddress(typed.email) && { email: say("emailWrong") }),
     ...(!delivery && { delivery: say("choose") }),
   };
   if (!delivery || Object.keys(mistakes).length > 0) return { mistakes };
-  const { email, name, phone, line1, line2, city, region, postcode } = typed;
+  const { email, name, phone } = typed;
   return {
-    answers: {
-      email,
-      name,
-      phone: phone || null,
-      address: isDelivered ? { line1, line2, city, region, postcode, country } : null,
-      delivery,
-    },
+    answers: { email, name, phone: phone || null, address: isDelivered ? place : null, delivery },
   };
 }

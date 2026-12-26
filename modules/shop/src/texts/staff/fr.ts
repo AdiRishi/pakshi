@@ -14,7 +14,8 @@ export const fr = translation<typeof en>()({
   "home.pack": "Commandes à préparer",
   "job.follow": "Un article peut manquer dans ses catégories et dans la recherche",
   "job.tellBuyer": "Un acheteur n'a pas reçu l'e-mail au sujet de sa commande",
-  "order.address": "Remplissez le nom, la rue, la ville et le code postal.",
+  "order.address": "Indiquez où va cette commande.",
+  "order.name": "Indiquez le nom du destinataire.",
   "order.changed": "Quelqu'un a modifié cette commande entre-temps. Vérifiez-la à nouveau.",
   "order.country":
     "L'acheteur a payé la livraison dans un pays. Pour un autre, annulez la commande et demandez-lui de la passer à nouveau.",

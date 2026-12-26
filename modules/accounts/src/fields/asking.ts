@@ -178,7 +178,11 @@ export function askFor(fields: AccountFields, asking: Asking): readonly Part[] {
       case "select":
         return field.many
           ? parts.checkboxes({ ...about, chosen: written, options: field.options })
-          : parts.select({ ...about, value: first, options: field.options });
+          : parts.select({
+              ...about,
+              value: first,
+              options: field.options.map((option) => ({ value: option, label: option })),
+            });
       case "image":
       case "file":
         return parts.input({

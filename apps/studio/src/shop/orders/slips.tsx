@@ -1,4 +1,4 @@
-import { addressLines, nameOfThing, dayOf, dayText, localeFor } from "@repo/definition/values";
+import { nameOfThing, dayOf, dayText, localeFor } from "@repo/definition/values";
 import { useEffect, useEffectEvent } from "react";
 import { createPortal } from "react-dom";
 
@@ -46,7 +46,7 @@ function Sheet({ slip }: { slip: Slip }) {
         </p>
       </header>
       <address className="my-10 text-lg leading-relaxed not-italic">
-        {[name, ...(address ? addressLines(address, language) : [delivery])].map((line, index) => (
+        {(address?.lines ?? [name, delivery]).map((line, index) => (
           <span key={index} className="block">
             {line}
           </span>

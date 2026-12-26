@@ -41,7 +41,11 @@ it("sells two sizes with a code and delivery, and tells the site and the buyer o
     total: pounds(5480),
     delivery: pounds(395),
     buyer: { name: "Asha Verma", email: "asha@home.example" },
-    address: { line1: "1 Mill Street", line2: "", postcode: "LS1 1AA", country: "GB" },
+    address: {
+      postcode: "LS1 1AA",
+      country: "GB",
+      lines: ["Asha Verma", "1 Mill Street", "Leeds", "LS1 1AA", "United Kingdom"],
+    },
     discount: { code: "SPRING10", amount: pounds(565) },
     lines: [
       { title: "Moor jumper", options: { Size: "S" }, quantity: 2, total: pounds(3240) },
@@ -129,6 +133,9 @@ it("delivers only where staff set a price, and asks for what is missing", async 
   const empty = await asha.fill(url, page, { ...post, line1: "", email: "asha" });
   expect(empty.text).toContain("Please fill this in.");
   expect(empty.text).toContain("Write an email address");
+  const wrong = await asha.fill(url, page, { ...post, postcode: "97210" });
+  expect(wrong.location).toBeNull();
+  expect(wrong.text).toContain("It should look like EC1Y 8SY.");
 
   // Whoever collects it needs no address.
   const collected = { delivery: "collect", line1: "", city: "", postcode: "" };

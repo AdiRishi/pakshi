@@ -10,7 +10,8 @@ export const en = {
   "home.pack": "Orders to pack",
   "job.follow": "A product may be missing from its categories and from the search",
   "job.tellBuyer": "A buyer didn't get the email about their order",
-  "order.address": "Fill in the name, the street, the town and the postcode.",
+  "order.address": "Say where this order goes.",
+  "order.name": "Write the name of whoever gets it.",
   "order.changed": "Somebody has changed this order in the meantime. Look at it again.",
   "order.country":
     "The buyer paid for the delivery to one country. For another one, cancel the order and ask them to order again.",

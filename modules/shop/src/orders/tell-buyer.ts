@@ -1,4 +1,5 @@
-import { addressLines, describeThing } from "@repo/definition/values";
+import { addressLines } from "@repo/addresses/world";
+import { describeThing } from "@repo/definition/values";
 import { Email } from "@repo/email";
 import { call } from "@repo/module/contract";
 import { Call, readerFor } from "@repo/module/runtime";
@@ -49,9 +50,7 @@ export const tellBuyer = Effect.fn("shop.tellBuyer")(function* ({
     say(`mail.${about}Text`, { name, number }),
     things.map(describeThing).join("\n"),
     order.address &&
-      [say("mail.to"), name, ...addressLines(order.address, reader.locale)]
-        .filter(Boolean)
-        .join("\n"),
+      [say("mail.to"), ...addressLines({ ...order.address, name }, reader.locale)].join("\n"),
     order.tracking_url && say("mail.track", { link: order.tracking_url }),
     about === "ready" && (yield* describePlace(order)),
   ];

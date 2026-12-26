@@ -220,7 +220,7 @@ function OrderPage() {
       <p>
         Delivery {delivery.text}, in all {total.text}
       </p>
-      {address && <p>It goes to {[address.line1, address.postcode, address.city].join(", ")}.</p>}
+      {address && <p>It goes to {address.lines.join(", ")}.</p>}
       {trackingUrl && <a href={trackingUrl}>See where it is</a>}
     </main>
   );
@@ -229,7 +229,7 @@ function OrderPage() {
 
 An order is `null` for anybody but its buyer. A guest who pays in the app of their bank may come back in another browser, so thank them there too.
 
-Pakshi's own pages ask for the address and the delivery, and take the payment. Pakshi keeps the stock right, sends the receipt, and tells the buyer when staff have sent the order, or when it is ready to be collected.
+Pakshi's own pages ask for the address and the delivery, and take the payment. The address has the parts of the country, by their names there: a PIN code in India, a suburb in Australia. The postcode is checked and chooses the state. Pakshi keeps the stock right, sends the receipt, and tells the buyer when staff have sent the order, or when it is ready to be collected.
 
 To show the address and the delivery inside a page of your own, add `pages: { checkout: "/checkout" }` to `defineSite`:
 

@@ -1,47 +1,45 @@
-import { needsPostcode } from "@repo/definition/values";
+import {
+  autoComplete,
+  type Place,
+  type PlaceForm,
+  type PlacePart,
+  readPlace,
+  regionsAt,
+  tidyPostcode,
+} from "@repo/addresses";
 import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from "@ui-sdk/react/field";
 
 import { useUi } from "../app/context.ts";
+import { Failed } from "../page/states.tsx";
 import { CountrySelect } from "./country-select.tsx";
 import { Field, TheirChange, type FieldProps } from "./field.tsx";
 import { FieldRow } from "./form.tsx";
+import { SearchSelect } from "./search-select.tsx";
 import { TextField } from "./text-field.tsx";
+import { Unreadable } from "./unreadable.tsx";
+import { usePlaceForm } from "./use-place-form.ts";
 
-export interface Address {
-  readonly line1: string;
-  readonly line2: string;
-  readonly city: string;
-  /** A state or a province, where the post needs it. */
-  readonly region: string;
-  readonly postcode: string;
-  /** Such as "MU". */
-  readonly country: string;
-}
-
-/** Where the post, or the tax, needs to know the state or the province. */
-const withRegions = new Set(["AE", "AR", "AU", "BR", "CA", "IN", "MX", "MY", "NG", "US"]);
-
-/** What an address can't go without in its country, for the check of a form. */
-export const missingInAddress = (address: Address) =>
-  (
-    [
-      "country",
-      "line1",
-      "city",
-      ...(withRegions.has(address.country) ? (["region"] as const) : []),
-      ...(needsPostcode(address.country) ? (["postcode"] as const) : []),
-    ] as const
-  ).filter((part) => !address[part].trim());
-
-interface AddressFieldProps extends Omit<FieldProps<Address>, "isLabelHidden"> {
-  /** Only these, such as where a shop delivers. */
+interface AddressFieldProps<Value extends Place> extends Omit<FieldProps<Value>, "isLabelHidden"> {
+  /** Only these, such as where a shop delivers. With one of them, nobody is asked for the country. */
   countries?: readonly string[];
-  /** What is wrong with one part, such as `(part) => form.mistakeAt(`address.${part}`)`. */
-  mistakeAt?: (part: keyof Address) => string | undefined;
+  /** What the server says about one part, such as `(part) => form.mistakeAt(`address.${part}`)`. */
+  mistakeAt?: (part: keyof Place) => string | undefined;
 }
 
-/** An address with the names and the parts that it has in its country. */
-export function AddressField({
+/** The region that a postcode is in, or none if it can be in several and the chosen one isn't. */
+function regionFor(form: PlaceForm, postcode: string, chosen: string) {
+  const written = tidyPostcode(form, postcode);
+  const [first, ...others] = written === null ? [] : regionsAt(form, written);
+  if (!first) return chosen;
+  if (!others.length) return first.code;
+  return [first, ...others].some(({ code }) => code === chosen) ? chosen : "";
+}
+
+/**
+ * An address with the parts that it has in its country, in their order and by their names there. The
+ * postcode chooses the state. A form isn't sent while something is missing or can't be right.
+ */
+export function AddressField<Value extends Place>({
   label,
   hint,
   value,
@@ -52,14 +50,53 @@ export function AddressField({
   isDisabled = false,
   error,
   onTakeTheirs,
-}: AddressFieldProps) {
+}: AddressFieldProps<Value>) {
   const { texts } = useUi();
   const { country } = value;
-  const part = (name: keyof Address) => ({
-    value: value[name],
-    onChange: (text: string) => onChange({ ...value, [name]: text }),
-    error: mistakeAt?.(name),
-  });
+  const { form, isReady, error: failure, retry } = usePlaceForm(country);
+  const mistakes = form && isReady ? readPlace(form, value).mistakes : {};
+
+  const fieldOf = (place: PlaceForm, part: PlacePart) => {
+    const isNeeded = isRequired && place.needs.includes(part);
+    const field = {
+      label: place.labels[part],
+      error: mistakeAt?.(part),
+      isRequired: isNeeded,
+    };
+    // What isn't there is only a mistake where somebody has to fill it in.
+    const unreadable = value[part] || isNeeded ? mistakes[part] : undefined;
+    if (part === "region" && place.regions.length)
+      return (
+        <Field key={part} {...field}>
+          <SearchSelect
+            choices={place.regions.map(({ code, name }) => ({ value: code, label: name }))}
+            value={value.region || null}
+            onChange={(region) => onChange({ ...value, region })}
+            isRequired={isNeeded}
+          />
+          {unreadable !== undefined && (
+            <Unreadable isShown={value.region !== ""}>{unreadable}</Unreadable>
+          )}
+        </Field>
+      );
+    return (
+      <TextField
+        key={part}
+        {...field}
+        value={value[part]}
+        onChange={(text) =>
+          onChange({
+            ...value,
+            [part]: text,
+            ...(part === "postcode" && { region: regionFor(place, text, value.region) }),
+          })
+        }
+        autoComplete={autoComplete[part]}
+        unreadable={unreadable}
+      />
+    );
+  };
+
   return (
     <FieldSet disabled={isDisabled}>
       <FieldLegend>{label}</FieldLegend>
@@ -71,42 +108,32 @@ export function AddressField({
       )}
       <TheirChange onTakeTheirs={onTakeTheirs} />
       <FieldGroup>
-        <Field label={texts.address.country} error={mistakeAt?.("country")} isRequired={isRequired}>
-          <CountrySelect
-            value={country || null}
-            countries={countries}
-            onChange={part("country").onChange}
-          />
-        </Field>
-        <TextField
-          {...part("line1")}
-          label={texts.address.line1}
-          autoComplete="address-line1"
-          isRequired={isRequired}
-        />
-        <TextField {...part("line2")} label={texts.address.line2} autoComplete="address-line2" />
-        <FieldRow>
-          <TextField
-            {...part("city")}
-            label={texts.address.city}
-            autoComplete="address-level2"
+        {countries?.length !== 1 && (
+          <Field
+            label={texts.address.country}
+            error={mistakeAt?.("country")}
             isRequired={isRequired}
-          />
-          {withRegions.has(country) && (
-            <TextField
-              {...part("region")}
-              label={texts.address.region(country)}
-              autoComplete="address-level1"
+          >
+            <CountrySelect
+              value={country || null}
+              countries={countries}
+              onChange={(chosen) => onChange({ ...value, country: chosen, region: "" })}
               isRequired={isRequired}
             />
+            {isRequired && !country && (
+              <Unreadable isShown={false}>{texts.form.missing}</Unreadable>
+            )}
+          </Field>
+        )}
+        {failure && <Failed error={failure} onRetry={retry} />}
+        {!failure &&
+          form?.rows.map((row) =>
+            row.length === 1 ? (
+              row.map((part) => fieldOf(form, part))
+            ) : (
+              <FieldRow key={row.join()}>{row.map((part) => fieldOf(form, part))}</FieldRow>
+            ),
           )}
-          <TextField
-            {...part("postcode")}
-            label={texts.address.postcode(country)}
-            autoComplete="postal-code"
-            isRequired={isRequired && needsPostcode(country)}
-          />
-        </FieldRow>
       </FieldGroup>
     </FieldSet>
   );

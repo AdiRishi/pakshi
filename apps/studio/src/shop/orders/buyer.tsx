@@ -1,4 +1,3 @@
-import { addressLines } from "@repo/definition/values";
 import { Link } from "@tanstack/react-router";
 import { Pencil } from "lucide-react";
 import { useState } from "react";
@@ -14,12 +13,12 @@ import { ChangeBuyer } from "./change-buyer.tsx";
 
 /** Who gets it and where, to write on the parcel. */
 export function Buyer({ order }: { order: Order }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { accounts } = useSite();
   const can = useCan();
   const [isChanging, setIsChanging] = useState(false);
   const { buyer, address, phone, delivery, accountId, status } = order;
-  const lines = [buyer.name, ...(address ? addressLines(address, i18n.language) : [])];
+  const lines = address?.lines ?? [buyer.name];
   return (
     <section aria-label={t("orders.who")} className="bg-wash grid gap-3 rounded-xl p-4">
       <div className="flex items-start justify-between gap-2">
@@ -61,7 +60,7 @@ export function Buyer({ order }: { order: Order }) {
           </Button>
         </div>
       )}
-      {isChanging && <ChangeBuyer order={order} onClose={() => setIsChanging(false)} />}
+      <ChangeBuyer order={order} isOpen={isChanging} onOpenChange={setIsChanging} />
     </section>
   );
 }

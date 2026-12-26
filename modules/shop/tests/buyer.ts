@@ -39,7 +39,8 @@ const home = {
   name: "Asha Verma",
   line1: "1 Mill Street",
   city: "Leeds",
-  postcode: "LS1 1AA",
+  // As people type it. The order has it as the post writes it.
+  postcode: "ls11aa",
   country: "GB",
 };
 type Form = { readonly [name: string]: string };

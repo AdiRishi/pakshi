@@ -1,3 +1,4 @@
+import type { PlaceForm } from "@repo/addresses";
 import {
   createStaffClient,
   StaffCallFailed,
@@ -63,6 +64,14 @@ export const meQuery = queryOptions({
   staleTime: 60_000,
 });
 export type Me = Answer<"staff.me">;
+
+/** What an address needs in a country. The browser keeps it for a while. */
+export async function loadPlaceForm(country: string): Promise<PlaceForm> {
+  const query = new URLSearchParams({ language: i18next.language });
+  const response = await fetch(`/pakshi/addresses/${country}?${query.toString()}`);
+  if (!response.ok) throw new Error(`What an address needs in ${country} didn't load.`);
+  return response.json();
+}
 
 /** What went wrong, for the person who asked. The Runtime says why it refused something. */
 export function describeError(t: TFunction<"start">, error: Error) {

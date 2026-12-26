@@ -1,3 +1,4 @@
+import type { Place } from "@repo/addresses";
 import { describeThing } from "@repo/definition/values";
 import { Database, readerFor } from "@repo/module/runtime";
 import { sell } from "@repo/payments";
@@ -7,7 +8,6 @@ import * as Effect from "effect/Effect";
 import { refuseUsedUp } from "../cart/code.ts";
 import { writeOptions } from "../catalogue/options.ts";
 import { keepStock, thingsOf } from "../catalogue/stock.ts";
-import type { Address } from "../contract/index.ts";
 import { type OrderRow, writeAddress } from "../orders/rows.ts";
 import { writeOrderTerms } from "../orders/terms.ts";
 import { taxIn } from "../rules/totals.ts";
@@ -22,7 +22,7 @@ export interface Answers {
   readonly name: string;
   readonly phone: string | null;
   /** `null` if they collect the order. */
-  readonly address: Address | null;
+  readonly address: Place | null;
   readonly delivery: Quote["deliveries"][number];
 }
 

@@ -663,6 +663,9 @@ importers:
       '@dnd-kit/utilities':
         specifier: 'catalog:'
         version: 3.2.2(react@19.3.1)
+      '@repo/addresses':
+        specifier: workspace:*
+        version: link:../../packages/addresses
       '@repo/definition':
         specifier: workspace:*
         version: link:../../packages/definition
@@ -1659,6 +1662,9 @@ importers:
       '@repo/accounts':
         specifier: workspace:*
         version: link:../accounts
+      '@repo/addresses':
+        specifier: workspace:*
+        version: link:../../packages/addresses
       '@repo/data':
         specifier: workspace:*
         version: link:../data
@@ -2250,6 +2256,9 @@ importers:
 
   packages/ui:
     dependencies:
+      '@repo/addresses':
+        specifier: workspace:*
+        version: link:../addresses
       '@repo/definition':
         specifier: workspace:*
         version: link:../definition

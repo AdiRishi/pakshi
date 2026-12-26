@@ -58,12 +58,18 @@ export const formParts = (language: Reader) => {
 ${field.value}</textarea>`,
       ),
     /** One of several. */
-    select: (field: Labelled & { readonly value: string; readonly options: readonly string[] }) =>
+    select: (
+      field: Labelled & {
+        readonly value: string;
+        readonly options: readonly { readonly value: string; readonly label: string }[];
+        readonly attributes?: Element;
+      },
+    ) =>
       around(
         field,
-        html`<select${attributes(describe(field))}><option value=""></option>${field.options.map(
-          (option) =>
-            html`<option${attributes({ selected: option === field.value })}>${option}</option>`,
+        html`<select${attributes({ ...describe(field), ...field.attributes })}><option value=""></option>${field.options.map(
+          ({ value, label }) =>
+            html`<option${attributes({ value, selected: value === field.value })}>${label}</option>`,
         )}</select>`,
       ),
     /** Any number of several. */

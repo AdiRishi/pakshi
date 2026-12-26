@@ -13,6 +13,7 @@
     "@dnd-kit/core": "catalog:",
     "@dnd-kit/sortable": "catalog:",
     "@dnd-kit/utilities": "catalog:",
+    "@repo/addresses": "workspace:*",
     "@repo/definition": "workspace:*",
     "@repo/staff-client": "workspace:*",
     "@repo/ui": "workspace:*",

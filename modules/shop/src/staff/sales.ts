@@ -1,5 +1,6 @@
+import { addressLines } from "@repo/addresses/world";
 import { toCsv, type Cell } from "@repo/data";
-import { addressLines, describeThing } from "@repo/definition/values";
+import { describeThing } from "@repo/definition/values";
 import { wireMoney } from "@repo/definition/wire";
 import { Call, Database, readerFor, staffRefusal } from "@repo/module/runtime";
 import { sumRefunded } from "@repo/payments";
