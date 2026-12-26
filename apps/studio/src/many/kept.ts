@@ -12,6 +12,10 @@ const manyCalls = [
   "content.delete",
   "content.bring_back",
   "content.run_action",
+  "accounts.invite",
+  "accounts.delete",
+  "access.give",
+  "access.end",
 ] as const satisfies readonly Call[];
 export type ManyCall = (typeof manyCalls)[number];
 
@@ -23,7 +27,7 @@ const Kept = z.object({
   label: z.string(),
   /** The list that they chose in, such as "Bookings". */
   list: z.string(),
-  area: z.enum(["records", "forms", "content"]),
+  area: z.enum(["records", "forms", "content", "people"]),
   collection: z.string(),
   count: z.number(),
   /** Nobody can bring back what it deletes. */

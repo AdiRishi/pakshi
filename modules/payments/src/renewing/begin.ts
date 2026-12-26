@@ -1,9 +1,9 @@
 import { newSecret } from "@repo/definition/values";
+import { isOneOf } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
-import { together, type Change } from "../books/change.ts";
 import { nameFor } from "../books/names.ts";
 import { recordFor, recordOf, type Deal, type Payment, type Subscription } from "../books/rows.ts";
 import { buyerOf, newPlanOf, runningPlansOf } from "../books/running-plans.ts";
@@ -30,21 +30,15 @@ export const moveCredit = Effect.fnUntraced(function* (
   payment: string,
   credits: readonly { readonly from: string; readonly amount: number }[],
 ) {
-  const { sql, holdings } = yield* Books;
-  const all = yield* holdings(credits.map(({ from }) => from));
-  const moves = yield* Effect.forEach(credits, ({ from, amount }) => {
-    const there = all.get(from) ?? [];
-    return totalOf(there) < amount
-      ? new NotAsAgreed({ because: "older_plan_changed" })
-      : Effect.succeed(take(there, amount).map((part) => ({ ...part, from })));
-  });
-  return moves.flat().flatMap(({ from, source, amount }) => [
-    sql<object>`UPDATE payments_holdings SET amount = amount - ${amount}
-      WHERE payment_id = ${from} AND source = ${source}`,
-    sql<object>`INSERT INTO payments_holdings (payment_id, source, amount)
-      VALUES (${payment}, ${source}, ${amount})
-      ON CONFLICT (payment_id, source) DO UPDATE SET amount = amount + excluded.amount`,
-  ]);
+  const { holdings } = yield* Books;
+  for (const { from, amount } of credits) {
+    const there = (yield* holdings.of([from])).get(from) ?? [];
+    if (totalOf(there) < amount) return yield* new NotAsAgreed({ because: "older_plan_changed" });
+    for (const { source, amount: part } of take(there, amount)) {
+      yield* holdings.take(from, source, part);
+      yield* holdings.add(payment, source, part);
+    }
+  }
 });
 
 /** The plans that a deal stops, as they are now. It fails if the deal no longer holds. */
@@ -80,7 +74,7 @@ const stoppedBy = Effect.fnUntraced(function* (
 
 /**
  * Starts the plan that a payment is the first one of, or writes down that it starts later. The older
- * plans that it replaces stop in the same batch.
+ * plans that it replaces stop with it.
  */
 export const beginPlan = Effect.fnUntraced(function* (
   payment: Payment,
@@ -137,6 +131,7 @@ export const beginPlan = Effect.fnUntraced(function* (
     reminders: 0,
     needsBuyer: false,
     paused: false,
+    owedSince: null,
     replacedBy: null,
     changing: null,
     endedBecause: null,
@@ -146,36 +141,32 @@ export const beginPlan = Effect.fnUntraced(function* (
     createdAt: now,
     version: 0,
   };
-  const changes: Change[] = [yield* saveNewSubscription(subscription)];
-  if (!waits)
-    changes.push(
-      together(
-        yield* giveAccess(subscription, periodOf(subscription)),
-        yield* moveCredit(
-          payment.id,
-          stops.flatMap(({ old, credit }) =>
-            credit > 0 ? [{ from: old.lastPayment ?? "", amount: credit }] : [],
-          ),
-        ),
+  yield* saveNewSubscription(subscription);
+  if (!waits) {
+    yield* giveAccess(subscription, periodOf(subscription));
+    yield* moveCredit(
+      payment.id,
+      stops.flatMap(({ old, credit }) =>
+        credit > 0 ? [{ from: old.lastPayment ?? "", amount: credit }] : [],
       ),
     );
+  }
 
   for (const { old, at } of stops) {
     const stopsNow = !waits && at <= now;
     // Money that is on its way counts only if the deal gives the time that it pays for to the old plan.
-    const { closed, isOnItsWay } = yield* closeUnpaid(old, !stopsNow && at > old.paidUntil);
-    const period = isOnItsWay ? periodWhileCharging(old, now) : periodUntilReplaced(old);
-    changes.push(
-      together(
-        yield* saveSubscription(old, {
-          replacedBy: subscription.id,
-          changing: null,
-          ...(stopsNow && { state: "replaced", endedAt: now }),
-        }),
-        closed,
-        stopsNow ? yield* endAccess(old, "not_renewed") : yield* changeAccess(old, period),
-      ),
-    );
+    const isOnItsWay = yield* closeUnpaid(old, !stopsNow && at > old.paidUntil);
+    yield* saveSubscription(old.id, {
+      replacedBy: subscription.id,
+      changing: null,
+      ...(stopsNow && { state: "replaced", endedAt: now }),
+    });
+    if (stopsNow) yield* endAccess(old, "not_renewed");
+    else
+      yield* changeAccess(
+        old,
+        isOnItsWay ? periodWhileCharging(old, now) : periodUntilReplaced(old),
+      );
   }
   // A plan that waited for the same ones never starts.
   const waitingPlans = new Map(
@@ -183,22 +174,19 @@ export const beginPlan = Effect.fnUntraced(function* (
       waiting && waiting.id !== old.id ? [[waiting.id, waiting] as const] : [],
     ),
   );
-  for (const waiting of waitingPlans.values())
-    changes.push(
-      together(
-        subscriptions.change(waiting, {
-          state: "replaced",
-          replacedBy: subscription.id,
-          endedAt: now,
-          nextAt: null,
-        }),
-        yield* closeNextPayment(waiting),
-        waiting.lastPayment !== null &&
-          (yield* giveBack(waiting.lastPayment, { _tag: "unusable", because: "other_plan" })),
-      ),
-    );
-  const cancelled = yield* subscriptions.find(sql`${sql.in("id", [...deal.cancels, ""])}
+  for (const waiting of waitingPlans.values()) {
+    yield* subscriptions.update(waiting.id, {
+      state: "replaced",
+      replacedBy: subscription.id,
+      endedAt: now,
+      nextAt: null,
+    });
+    yield* closeNextPayment(waiting);
+    if (waiting.lastPayment !== null)
+      yield* giveBack(waiting.lastPayment, { _tag: "unusable", because: "other_plan" });
+  }
+  const cancelled = yield* subscriptions.find(sql`${isOneOf(sql, "id", deal.cancels)}
     AND state IN ('active', 'waiting') AND renews = 1`);
-  for (const old of cancelled) changes.push(yield* stopRenewing(old));
-  return { change: together(changes), subscription };
+  for (const old of cancelled) yield* stopRenewing(old);
+  return subscription.id;
 });

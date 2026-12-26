@@ -63,7 +63,7 @@ export const toStored = (view: ListView) => Stored.parse(toAddress(view));
 type Compared = Pick<Collection, "fields" | "filters" | "owned">;
 
 /** The database would sort a reference by its ID, which means nothing to anybody. */
-export const canSort = ({ fields, filters }: Compared, name: string) =>
+export const canSort = ({ fields, filters }: Pick<Compared, "fields" | "filters">, name: string) =>
   filters.includes(name) && fields[name]?.kind !== "reference";
 
 /** Whether the server compares the field with one choice only. */
@@ -118,6 +118,17 @@ export function daysIn(value: FilterValue | undefined, { timeZone }: Clock): Ope
   return isNamed ? daysOf(value.period, dayOf(Date.now(), timeZone)) : [null, null];
 }
 
+/** When the days of a filter begin and end, by the clock of the site. */
+export function boundsOf(value: FilterValue, clock: Clock): readonly [Date | null, Date | null] {
+  const [from, until] = daysIn(value, clock);
+  const midnight = (day: string) =>
+    new Date(fromLocalInput(`${day}T00:00`, clock) ?? Date.parse(day));
+  return [
+    from === null ? null : midnight(from),
+    until === null ? null : midnight(addDays(until, 1)),
+  ];
+}
+
 function valueOf(field: FieldDefinition, value: FilterValue, clock: Clock): Json | undefined {
   if ("choices" in value || "picked" in value) {
     const chosen = "choices" in value ? value.choices : value.picked.map((one) => one.value);
@@ -129,14 +140,14 @@ function valueOf(field: FieldDefinition, value: FilterValue, clock: Clock): Json
     return chosen.length > 1 ? { in: chosen } : first;
   }
   if ("days" in value || "period" in value) {
-    const [from, until] = daysIn(value, clock);
-    if (field.kind === "date")
+    if (field.kind === "date") {
+      const [from, until] = daysIn(value, clock);
       return { ...(from !== null && { gte: from }), ...(until !== null && { lte: until }) };
-    const midnight = (day: string) =>
-      wireDate(new Date(fromLocalInput(`${day}T00:00`, clock) ?? Date.parse(day)));
+    }
+    const [begins, ends] = boundsOf(value, clock);
     return {
-      ...(from !== null && { gte: midnight(from) }),
-      ...(until !== null && { lt: midnight(addDays(until, 1)) }),
+      ...(begins && { gte: wireDate(begins) }),
+      ...(ends && { lt: wireDate(ends) }),
     };
   }
   const bound = (one: number) => (field.kind === "money" ? wireMoney(one, field.currency) : one);

@@ -61,6 +61,8 @@ interface DataTableProps<Row> extends ViewsProps {
   chosenIn?: string;
   /** What to do with several rows at once. */
   bulkActions?: (selected: Selected) => readonly Action[];
+  /** With more than these, the bar says so in the place of what to do. */
+  mostAtOnce?: number;
   actionsOf?: (row: Row) => readonly (readonly Action[])[];
   pages?: Pages;
   /** Whether other rows are on their way, while these still show. */
@@ -177,6 +179,7 @@ export function DataTable<Row extends { readonly id: string }>(props: DataTableP
             rows.every(({ id }) => isSelected(selection, id))
           }
           matching={matching}
+          most={props.mostAtOnce ?? Infinity}
           onSelectMatching={() => select({ kind: "matching", except: [] })}
         />
       )}

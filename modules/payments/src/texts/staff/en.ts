@@ -90,7 +90,14 @@ export const en = {
   "alert.won_back":
     "The bank decided for you, and you have {amount} again. What they bought was cancelled in the meantime. Decide whether to give this money back or keep it.",
   "alert.unknown_money":
-    "{who} paid {amount} with {provider}, and Pakshi doesn't know what for. That can happen after a backup was put back. Look for {reference} at {provider}. Then give the money back there, or give them what they paid for.",
+    "{who} paid {amount} with {provider}, and Pakshi doesn't know what for. That can happen after a backup was put back.",
+  "alert.lost_sale":
+    "{buyer} paid {amount} with {provider}. It is on invoice {number}, but the data has gone back to before this sale, so Pakshi doesn't know of it any more.",
+  "alert.backAlready": "{amount} of it went back already.",
+  "alert.settleUnknown":
+    "Look for {reference} at {provider}. Then give the money back there, or give them what they paid for.",
+  "alert.settleRest":
+    "Look for {reference} at {provider}. Then give the rest back there, or give them what they paid for.",
   somebody: "Somebody",
   "alert.refund_failed": "{amount} couldn't go back.",
   "alert.triesAgain": "Pakshi tries again.",
@@ -196,4 +203,50 @@ export const en = {
   "value.startsOn": "Day on which it starts",
   "value.dueOn": "Day on which it is due",
   "value.endsOn": "Last day",
+  "did.money.ask": "Wrote a bill, {thing}",
+  "did.money.take_bill_back": "Took back the bill {thing}",
+  "did.money.record": "Wrote down that {thing} was paid",
+  "did.money.was_a_mistake": "Took away the payment of {thing}, which was a mistake",
+  "cause.mistake": "{name} says that this was written down by mistake: {reason}",
+  "note.recorded_cash": "{staff} wrote down that it was paid in cash.",
+  "note.recorded_transfer": "{staff} wrote down that it was paid by bank transfer.",
+  "note.recorded_other": "{staff} wrote down that it was paid.",
+  "alert.takenByHand":
+    "This wasn't paid online, so give {amount} back yourself. Then say at the payment that it's done.",
+  "way.cash": "Cash",
+  "way.transfer": "Bank transfer",
+  "way.other": "Another way",
+  "record.later": "Choose today or a day before.",
+  "record.paid": "This is paid already, or the money is on its way.",
+  "record.over": "Nobody can pay this any more.",
+  "record.needsBuyer": "The buyer has to choose something for this membership. Send them the link.",
+  "record.unusable": "This can't be paid: {why}.",
+  "mistake.notByHand":
+    "This was paid online, so it can't be a mistake. You can give the money back.",
+  "ask.amount": "Write an amount above zero.",
+  "ask.email": "Write the email address, or copy the link yourself.",
+  "bill.ofTheSite": "The website made this one, so it isn't yours to take back.",
+  "email.mistaken": "A payment that was a mistake",
+  "email.mistakenWhen": "When you had written down money that never came, and take that back.",
+  "email.bill": "Bill",
+  "email.billWhen": "When you ask somebody for money in Studio.",
+  "note.asked_again": "{staff} asked for this again. It had been written down as paid by mistake.",
+  "note.asked": "{staff} asked for a payment for “{title}”.",
+  "mistake.counted":
+    "The time that this paid for was counted for another membership. End that one first.",
+  "mistake.processing":
+    "The next payment is on its way from the bank. Try again when it has arrived.",
+  "note.owed": "The money never came, so this period has to be paid again.",
+  "alert.compare_own_money":
+    "A backup was put back, and nobody but you knows which cash and bank transfers you wrote down since {day}. Write them down again, or the buyers are asked for them.",
+  "email.backByHand": "Money goes back by hand",
+  "email.backByHandWhen": "When you give back money that you had taken yourself, such as in cash.",
+  "kind.mistake": "mistake",
+  "record.day": "Choose a day of the last twelve months.",
+  "record.asksBuyer": "Say who paid. The tax or the invoice depends on it.",
+  "ask.wrongEmail": "This isn't an email address.",
+  "ask.title": "Write what it is for.",
+  "ask.least": "Nobody can pay less than {amount} online.",
+  "mistake.wentBack":
+    "You gave some of this money back already, so it can't be a mistake. Give the rest back in place of this.",
 } as const;

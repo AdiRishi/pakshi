@@ -22,6 +22,8 @@ import { useCan } from "../shell/me.ts";
 import { NotFound } from "../shell/not-found.tsx";
 import { useClock, useSite } from "../shell/site.ts";
 import { OwnAlerts } from "./alerts.tsx";
+import { ByHand } from "./by-hand/actions.tsx";
+import { words as byHandWords } from "./by-hand/words.ts";
 import type { Payment } from "./data.ts";
 import { PaymentMark } from "./marks.tsx";
 import { Refund } from "./refund.tsx";
@@ -76,12 +78,13 @@ function OnePayment({ payment }: { payment: Payment }) {
         </div>
       )}
       <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-        {(canGoBack || payment.link) && (
+        {(canGoBack || payment.link || payment.byHand) && (
           <aside
             aria-label={t("actions.title")}
             className="grid gap-3 lg:sticky lg:top-8 lg:order-2"
           >
             {payment.link && <SendBill payment={payment} link={payment.link} />}
+            <ByHand payment={payment} />
             {canGoBack && (
               <Button icon={<Undo2 aria-hidden />} onClick={() => setIsRefunding(true)}>
                 {t("refund.action")}
@@ -162,6 +165,7 @@ function PaymentDetails({ payment }: { payment: Payment }) {
   const records = [...(payment.for ? [payment.for] : []), ...payment.creates];
   const { titles, opened } = useNames(records, payment.opens);
   const person = name || email;
+  const byHand = useWords(byHandWords);
   const hasCredit = payment.credit.$money[0] > 0;
   return (
     <Details>
@@ -230,6 +234,14 @@ function PaymentDetails({ payment }: { payment: Payment }) {
           <span className="wrap-anywhere">{value}</span>
         </Detail>
       ))}
+      {payment.instead && (
+        <Detail label={byHand.instead}>
+          <Link to="/payments/$id" params={{ id: payment.instead }} className={linkClass}>
+            {byHand.seeInstead}
+          </Link>
+        </Detail>
+      )}
+      {payment.byHand && <Detail label={byHand.paidWith}>{byHand.ways[payment.byHand]}</Detail>}
       {payment.provider && payment.reference && (
         <Detail label={t("payments.reference", { provider: payment.provider })}>
           <span className="wrap-anywhere select-all">{payment.reference}</span>
@@ -248,7 +260,7 @@ const Records = ({
 }) => (
   <span className="flex flex-wrap gap-x-4 gap-y-1">
     {records.map(({ collection, id }) => (
-      <Reference key={id} collection={collection} id={id} title={titleIn(titles, collection, id)} />
+      <Reference key={id} collection={collection} id={id} titles={titles} />
     ))}
   </span>
 );

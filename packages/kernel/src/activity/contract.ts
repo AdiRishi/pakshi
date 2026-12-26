@@ -18,6 +18,8 @@ export const activity = contract("activity", {
         staff: Schema.optionalKey(Schema.String),
         /** Such as ["order", "payment"]. */
         kinds: Schema.optionalKey(Schema.NonEmptyArray(Schema.String)),
+        /** One line, by its `id`. */
+        line: Schema.optionalKey(Schema.String),
         /** What happened to one thing. */
         thing: Schema.optionalKey(
           Schema.Struct({ kind: Schema.String, collection: Text, id: Schema.String }),
@@ -50,8 +52,12 @@ export const activity = contract("activity", {
                 id: Text,
                 /** What it was called then. `null` if they may not see it, or if it was forgotten. */
                 name: Text,
+                /** It was deleted for good, by this line or later, so no page opens. */
+                isGone: Schema.Boolean,
               }),
             ),
+            /** This person may not see what it is about. `says` tells them that, and `changes` is empty. */
+            isHidden: Schema.Boolean,
             /** It stopped halfway. What it had saved by then is still there. */
             hasFailed: Schema.Boolean,
             /** It was done to so many at once, and this line is about one of them. */
@@ -73,6 +79,13 @@ export const activity = contract("activity", {
           }),
         ),
       }),
+      who: { staff: { can: "activity.read" } },
+      reads: true,
+    }),
+    people: operation({
+      says: "Everybody on the staff who is in the log, also who has left, under their last name there.",
+      input: {},
+      output: Schema.Array(Schema.Struct({ id: Schema.String, name: Schema.String })),
       who: { staff: { can: "activity.read" } },
       reads: true,
     }),

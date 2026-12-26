@@ -157,11 +157,9 @@
   }
 }
 
-/* On a small computer or a tablet, the columns that a phone doesn't show go first. */
-@container (width < 62rem) {
-  [data-slot="data-table"] :is(th, td)[data-phone="hidden"] {
-    display: none;
-  }
+/* Those that don't fit. */
+[data-slot="data-table"]:not([data-measuring]) :is(th, td)[data-left-out] {
+  display: none;
 }
 
 /* Without room for columns, a row becomes a few lines: its title with a number beside it, and the

@@ -203,14 +203,21 @@ function useUndo(work: Kept) {
   };
 }
 
-const pages = {
-  records: "/records/$collection/$id",
-  content: "/content/$collection/$id",
-} as const;
-
-const linkTo = ({ area, collection }: Kept, id: string) =>
-  area === "forms" ? (
-    <Link to="/records/$collection" params={{ collection }} search={{ list: "all", open: id }} />
-  ) : (
-    <Link to={pages[area]} params={{ collection, id }} />
-  );
+const linkTo = ({ area, collection }: Kept, id: string) => {
+  switch (area) {
+    case "people":
+      return <Link to="/people/$id" params={{ id }} />;
+    case "forms":
+      return (
+        <Link
+          to="/records/$collection"
+          params={{ collection }}
+          search={{ list: "all", open: id }}
+        />
+      );
+    case "records":
+      return <Link to="/records/$collection/$id" params={{ collection, id }} />;
+    case "content":
+      return <Link to="/content/$collection/$id" params={{ collection, id }} />;
+  }
+};

@@ -7,10 +7,14 @@ import type {
   Money,
   ImageValue,
   RichTextValue,
+  Say,
+  Unavailable,
 } from "@repo/module/site";
 
+import type { Answer } from "../calling/calls.ts";
 import { currentContext } from "../calling/context.ts";
-import { pageSize } from "../data/client.ts";
+import { everything, listingOf, type PageOptions, showPage } from "../data/pages.ts";
+import type { Everything, Page, Paged } from "../data/reads.ts";
 import type { SiteDefinition, Language, Several } from "../definition/site-definition.ts";
 import { languageOf, type Scope } from "../scope.ts";
 
@@ -97,30 +101,29 @@ export interface Order {
 }
 export type LanguageArgs<S extends SiteDefinition, O = {}, L = Language<S>> =
   Several<S> extends true ? [options: O & { language: L }] : [options?: O];
+type ProductOf<S extends SiteDefinition> = Simplify<
+  ProductBase & OnShopPage<S> & Read<ProductFields<S>, false>
+>;
+/** Which products. */
+interface Among {
+  /** The `slug` of a category. */
+  category?: string;
+  search?: string;
+}
 export interface Shop<S extends SiteDefinition> {
   readonly products: {
     get(
-      idOrSlug: { readonly slug: string } | string,
+      which: { readonly slug: string } | { readonly id: string },
       ...options: LanguageArgs<S>
-    ): Promise<Simplify<ProductBase & OnShopPage<S> & Read<ProductFields<S>, false>> | null>;
-    list(
-      ...options: LanguageArgs<
-        S,
-        {
-          /** The `slug` of a category. */
-          category?: string;
-          search?: string;
-          /** 25, unless you ask for another number up to 100. */
-          limit?: number;
-          cursor?: string | null;
-        }
-      >
-    ): Promise<{
-      readonly items: readonly Simplify<
-        ProductBase & OnShopPage<S> & Read<ProductFields<S>, false>
-      >[];
-      readonly nextCursor: string | null;
-    }>;
+    ): Promise<ProductOf<S> | null>;
+    /** One page of them, at most `limit`, the newest first. */
+    list<T extends boolean = false, Many extends number = never>(
+      options: Paged<T, Many> & Among & (Several<S> extends true ? { language: Language<S> } : {}),
+    ): Promise<Page<ProductOf<S>, T>>;
+    /** @deprecated */
+    list(): Unavailable<Say<"noLimit">>;
+    /** All of them: `await` it for a list of up to 1,000, or loop with `for await`. */
+    all(...options: LanguageArgs<S, Among>): Everything<ProductOf<S>>;
   };
   /** All of them, in the order of their titles, for a menu. */
   categories(...options: LanguageArgs<S>): Promise<readonly Category[]>;
@@ -152,46 +155,47 @@ export interface Shop<S extends SiteDefinition> {
   ): Promise<{ readonly url: string }>;
   readonly orders: {
     /** For a visitor it finds only their own. In src/handlers it finds any. */
-    get(id: string): Promise<Order | null>;
+    get(which: { readonly id: string }): Promise<Order | null>;
     /** The orders of the visitor's account, newest first. */
     mine(): Promise<readonly Order[]>;
   };
 }
 
-export interface ProductQuery {
-  readonly category?: string;
-  readonly search?: string;
-  readonly limit?: number;
-  readonly cursor?: string | null;
+export interface ProductQuery extends Among {
   readonly language?: string;
 }
 
-export function shopClient(scope: Scope): Shop<SiteDefinition> {
+export function shopClient(scope: Scope) {
   const { ask } = scope;
   const speaking = ({ language }: { readonly language?: string } = {}) => ({
     language: languageOf(scope, language),
   });
+  const readProducts = async (
+    { category, search, language }: ProductQuery,
+    listing: ReturnType<typeof listingOf>,
+  ) =>
+    showPage<Answer<"shop.products.list">["items"][number], boolean>(
+      await ask("shop.products.list", {
+        category: category ?? null,
+        search: search ?? null,
+        ...listing,
+        language: languageOf(scope, language),
+      }),
+    );
   return {
     products: {
-      get: async (idOrSlug: { readonly slug: string } | string, options: ProductQuery = {}) =>
+      get: async (
+        which: { readonly slug: string } | { readonly id: string },
+        options: { readonly language?: string } = {},
+      ) =>
         ask("shop.products.get", {
-          by: idOrSlug instanceof Object ? { slug: idOrSlug.slug } : { id: idOrSlug },
+          by: which,
           language: languageOf(scope, options.language),
         }),
-      list: async ({
-        category,
-        search,
-        limit = pageSize,
-        cursor = null,
-        language,
-      }: ProductQuery = {}) =>
-        ask("shop.products.list", {
-          category: category ?? null,
-          search: search ?? null,
-          limit,
-          cursor,
-          language: languageOf(scope, language),
-        }),
+      list: async (options: ProductQuery & PageOptions = {}) =>
+        readProducts(options, listingOf(options)),
+      all: (options: ProductQuery = {}) =>
+        everything("products", (listing) => readProducts(options, listing)),
     },
     categories: async (options?: { language?: string }) =>
       ask("shop.categories", speaking(options)),
@@ -214,7 +218,7 @@ export function shopClient(scope: Scope): Shop<SiteDefinition> {
         cameFrom: currentContext().page,
       }),
     orders: {
-      get: async (id: string) => ask("shop.orders.get", { id }),
+      get: async ({ id }: { readonly id: string }) => ask("shop.orders.get", { id }),
       mine: async () => ask("shop.orders.mine", {}),
     },
   };

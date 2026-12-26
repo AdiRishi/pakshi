@@ -5,8 +5,8 @@ import { z } from "zod";
 import { site } from "./site";
 
 export const listCourses = createServerFn().handler(async () => {
-  const { items } = await site.data.courses.list({ orderBy: { title: "asc" } });
-  return items.map(({ id, slug, title, summary, price }) => ({
+  const courses = await site.data.courses.all({ orderBy: { title: "asc" } });
+  return courses.map(({ id, slug, title, summary, price }) => ({
     id,
     slug,
     title,

@@ -148,6 +148,7 @@ const accountsInMemory = Layer.effectContext(
         canSignIn: () => Effect.succeed(true),
         findByEmail: () => Effect.succeed(null),
         exists: (one) => sql`SELECT 1 WHERE ${one} <> 'nobody'`,
+        versionOf: () => Effect.succeed("1"),
       }),
     );
   }),
@@ -240,7 +241,18 @@ export async function openSite(
       readPage(
         await call(
           "data.list",
-          { ...reading, collection, where: {}, orderBy: [], limit: 100, cursor: null, ...options },
+          {
+            ...reading,
+            collection,
+            where: {},
+            orderBy: [],
+            limit: 100,
+            cursor: null,
+            page: null,
+            total: false,
+            isAll: false,
+            ...options,
+          },
           asker,
         ),
       ),
@@ -260,7 +272,11 @@ const Saved = Schema.StructWithRest(Schema.Struct({ id: Schema.String }), [
 const readRow = Schema.decodeUnknownSync(Schema.NullOr(Saved));
 const readRows = Schema.decodeUnknownSync(Schema.Array(Schema.NullOr(Saved)));
 const readPage = Schema.decodeUnknownSync(
-  Schema.Struct({ items: Schema.Array(Saved), nextCursor: Schema.NullOr(Schema.String) }),
+  Schema.Struct({
+    items: Schema.Array(Saved),
+    nextCursor: Schema.NullOr(Schema.String),
+    total: Schema.NullOr(Schema.Int),
+  }),
 );
 
 export const creating = (

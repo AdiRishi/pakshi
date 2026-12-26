@@ -21,7 +21,7 @@ function invite(name: string, people: number, invitedTo: readonly Part[] = ["wed
         data.guests.create({ householdId: id, name: `${name} ${place + 1}` }),
       ),
     );
-    const household = await site.data.households.get(id, { withPrivate: true });
+    const household = await site.data.households.get({ id }, { withPrivate: true });
     if (!household) throw new Error("The household is gone.");
     const { token } = household.link;
     return {

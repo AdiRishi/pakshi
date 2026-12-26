@@ -25,9 +25,10 @@ The menu shows the pages that the site has and that the role of a person include
 - **Answers of a form:** the same table, with one answer beside it. With [`staffQuestions`](./forms.mdx#rules-that-cost-people-time), its settings have the questions.
 - **Recordings and videos:** they play on the page of a record, and from the list if the field has [`types`](./files.mdx#show-them) such as `"audio/mpeg"`. So a teacher hears the homework of a week without opening a page for each.
 - **People:** everybody whom you know, also [somebody who only called](./accounts.mdx#people-without-an-account), adding and inviting people, changing their details, and giving access to something
-- **Payments:** finding what somebody paid, refunds of all or a part, open bills with their link, subscriptions, a file for the bookkeeper, and whether the payment provider works. On a site with a tax, also every invoice and credit note, with a download of many at once. A record and an account show what was paid for them.
+- **Payments:** finding what somebody paid, refunds of all or a part, writing down cash and bank transfers, asking somebody for a payment, open bills with their link, subscriptions, a file for the bookkeeper, and whether the payment provider works. On a site with a tax, also every invoice and credit note, with a download of many at once. A record and an account show what was paid for them.
 - **The shop:** packing and sending orders, returns, products with sizes and colours, counting the stock, delivery prices, discount codes, and what was sold in a week. [What staff do in Studio](./shop.mdx#what-staff-do-in-studio) has the details.
 - **Reports:** those that you write, with a download
+- **Who did what:** what staff changed, sent and downloaded, for 400 days, with what was there before and after. It can be narrowed to a person, a time or one thing, and the menu of a record, an entry or a file leads there. It is in Settings, for whoever has `activity.read`. Nobody sees a name or a value there that their role doesn't show elsewhere.
 - **Settings:** whether people can pay, who issues the invoices, the prices of delivery, the emails, the team with its roles, and what the code says about the website. Each line says how it is now. Whoever may change the settings finds this page, and only owners see the team and its roles. Under **Emails** is each email that visitors get, with a preview, words that staff can change in each language, and a logo for all of them. The code for signing in always says the same.
 
 ## Who may do what
@@ -144,7 +145,7 @@ site.action("bookings", "move", {
   input: { classId: field.reference({ to: "classes", label: "To which class?" }) },
   async run({ record, input }) {
     await site.data.bookings.update(record.id, input);
-    const to = await site.data.classes.get(input.classId);
+    const to = await site.data.classes.get({ id: input.classId });
     await site.email.send({
       to: record.email,
       subject: "Your class has changed",
@@ -214,13 +215,12 @@ site.report("next-classes", {
     income: field.money({ currency: "GBP" }),
   },
   async rows() {
-    const { items } = await site.data.classes.list({
+    const classes = await site.data.classes.all({
       where: { starts: { gt: site.now() } },
       orderBy: { starts: "asc" },
-      limit: 50,
     });
     return Promise.all(
-      items.map(async ({ id, title, starts, price }) => {
+      classes.map(async ({ id, title, starts, price }) => {
         const booked = await site.data.bookings.count({ where: { classId: id } });
         const left = await site.data.bookings.left({ classId: id });
         return { title, starts, booked, left, income: money.times(price, booked) };

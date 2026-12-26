@@ -1,5 +1,5 @@
 import { Call } from "@repo/module/runtime";
-import { leave } from "@repo/pages";
+import { leave, textIn } from "@repo/pages";
 import * as Effect from "effect/Effect";
 
 import { accountSettings } from "../people/rows.ts";
@@ -8,7 +8,7 @@ import { mayGoElsewhere } from "../sign-in/limits.ts";
 import { forVisitors } from "../texts/index.ts";
 import { arrive } from "./code.ts";
 import { accountRoute, type PageServices } from "./route.ts";
-import { addressAfter, sendCode, showSignIn, textIn } from "./sign-in.ts";
+import { addressAfter, sendCode, showSignIn } from "./sign-in.ts";
 
 const hasGoogle = Effect.map(Effect.orDie(accountSettings), ({ signInWith }) =>
   signInWith.includes("google"),

@@ -1,4 +1,4 @@
-import type { Permission } from "@repo/definition";
+import type { Needs, Permission } from "@repo/definition";
 import { SaidSchema, WireDate, WireMoney } from "@repo/definition/schema";
 import type { Said } from "@repo/definition/texts";
 import type { Json } from "@repo/definition/wire";
@@ -47,10 +47,10 @@ export interface Thing {
   /** By a name that stays the same, so that before and after can be compared. */
   readonly fields: { readonly [name: string]: LoggedField };
   /**
-   * What somebody needs to read the name and the values, and all of it if there are several. Without
-   * it, everybody who reads the log.
+   * What somebody needs to read the name and the values, and all of it if there are several: the same
+   * that shows it to them elsewhere. "any staff" is for everybody who reads the log.
    */
-  readonly needs?: Permission | readonly Permission[];
+  readonly needs: Needs;
   /** The account that it is about. The log forgets the name and the values together with it. */
   readonly accountId?: string | null;
   /**

@@ -19,7 +19,7 @@ export async function startFoodBank() {
   await local.publish("info", { openDays: [...weekdays], deliveryDays: [...weekdays] });
 
   const visitor = await local.visitor();
-  const run = <T>(code: () => Promise<T>) => visitor.run(code);
+  const run = <T>(code: () => PromiseLike<T>) => visitor.run(code);
   const addPartner = async (name: string) =>
     (await run(() => site.data.partners.create({ name }))).id;
   const school = await addPartner("Hill School");

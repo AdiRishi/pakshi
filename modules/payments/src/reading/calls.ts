@@ -1,10 +1,12 @@
 import { wireDate, wireMoney } from "@repo/definition/wire";
+import type { InputOf } from "@repo/module/contract";
 import { Call, Refusal } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { Books } from "../books/books.ts";
+import { moneyOf } from "../books/money-of.ts";
 import type { Payment } from "../books/rows.ts";
-import type { PaymentsInput } from "../contract/index.ts";
+import type { payments } from "../contract/index.ts";
 import { cancelRenewal } from "../renewing/cancel.ts";
 import { isTheirs } from "../rules/purchase.ts";
 import { payUrl } from "../starting/addresses.ts";
@@ -21,7 +23,7 @@ const mayAsk = Effect.gen(function* () {
     (visitor === null || isTheirs(row, { accountId, guest: visitor.guest }));
 });
 
-export const getPayment = Effect.fnUntraced(function* ({ id }: PaymentsInput<"payments.get">) {
+export const getPayment = Effect.fnUntraced(function* ({ id }: InputOf<typeof payments, "get">) {
   const payment = yield* (yield* Books).payments.one(id);
   if (!payment || !(yield* mayAsk)(payment)) return null;
   return yield* presentPayment(payment);
@@ -30,15 +32,12 @@ export const getPayment = Effect.fnUntraced(function* ({ id }: PaymentsInput<"pa
 /** The money for a record that arrived or is on its way, the oldest first. */
 export const listPayments = Effect.fnUntraced(function* ({
   record,
-}: PaymentsInput<"payments.list">) {
+}: InputOf<typeof payments, "list">) {
   const { sql, payments: all } = yield* Books;
-  const { collection, id } = nameOf(record);
   const mine = yield* mayAsk;
   const { visitor } = yield* Call;
   const payments = yield* all.find(sql`state IN ('processing', 'paid')
-    AND ((for_collection = ${collection} AND for_id = ${id})
-      OR id IN (SELECT payment_id FROM payments_created
-        WHERE collection = ${collection} AND record_id = ${id}))`);
+    AND ${moneyOf(sql, nameOf(record))}`);
   const presented = yield* presentPayments(payments);
   return presented.map((shown, index) => {
     const payment = payments[index];
@@ -56,27 +55,25 @@ export const listArrived = Effect.fnUntraced(function* ({
   until,
   accountId,
   cursor,
-}: PaymentsInput<"payments.all">) {
+}: InputOf<typeof payments, "all">) {
   const { sql, payments, refunds } = yield* Books;
   const { visitor, extension } = yield* Call;
   const own = (yield* currentPerson)?.id ?? null;
   const theirs = own === null ? sql`guest = ${visitor?.guest ?? null}` : sql`account_id = ${own}`;
   const [time = "", last = ""] = cursor?.split(" ") ?? [];
   const found = yield* payments.find(
-    sql`id IN (SELECT id FROM payments WHERE ${sql.and([
+    sql`${sql.and([
       sql`state = 'paid' AND extension IS ${extension}`,
       ...(from ? [sql`paid_at >= ${Date.parse(from.$date)}`] : []),
       ...(until ? [sql`paid_at < ${Date.parse(until.$date)}`] : []),
       ...(accountId === null ? [] : [sql`account_id = ${accountId}`]),
       ...(visitor ? [theirs] : []),
       ...(cursor === null ? [] : [sql`(paid_at, id) > (${Number(time)}, ${last})`]),
-    ])} ORDER BY paid_at, id LIMIT ${pageSize + 1})`,
+    ])}`,
+    sql`paid_at, id LIMIT ${pageSize + 1}`,
   );
-  const sorted = found.toSorted(
-    (one, other) => (one.paidAt ?? 0) - (other.paidAt ?? 0) || (one.id < other.id ? -1 : 1),
-  );
-  const page = sorted.slice(0, pageSize);
-  const end = sorted.length > pageSize ? page.at(-1) : undefined;
+  const page = found.slice(0, pageSize);
+  const end = found.length > pageSize ? page.at(-1) : undefined;
   const back = Map.groupBy(
     // Money for a second payment of the same thing went back too, and was never part of this one.
     yield* refunds.find(sql`counts_at IS NOT NULL AND cause ->> 'decided' IS NOT 'won'
@@ -97,10 +94,13 @@ export const listArrived = Effect.fnUntraced(function* ({
   };
 });
 
-export const listBills = Effect.fnUntraced(function* ({ record }: PaymentsInput<"payments.bills">) {
+export const listBills = Effect.fnUntraced(function* ({
+  record,
+}: InputOf<typeof payments, "bills">) {
   const { sql, payments: all } = yield* Books;
   const { collection, id } = nameOf(record);
-  const payments = yield* all.find(sql`state = 'open' AND once IS NOT NULL
+  const payments = yield* all.find(sql`state = 'open' AND every IS NULL
+    AND (once IS NOT NULL OR bill IS NOT NULL)
     AND for_collection = ${collection} AND for_id = ${id}`);
   return yield* Effect.forEach(payments, (payment) =>
     Effect.map(payUrl(payment), (url) => ({
@@ -114,7 +114,7 @@ export const listBills = Effect.fnUntraced(function* ({ record }: PaymentsInput<
 /** Those that aren't over. One that another has taken over is left out. */
 export const listSubscriptions = Effect.fnUntraced(function* ({
   accountId,
-}: PaymentsInput<"payments.subscriptions">) {
+}: InputOf<typeof payments, "subscriptions">) {
   const { sql, subscriptions } = yield* Books;
   const { visitor, extension } = yield* Call;
   const who = {
@@ -127,7 +127,7 @@ export const listSubscriptions = Effect.fnUntraced(function* ({
   return yield* Effect.forEach(own, presentSubscription);
 });
 
-export const cancel = Effect.fnUntraced(function* ({ id }: PaymentsInput<"payments.cancel">) {
+export const cancel = Effect.fnUntraced(function* ({ id }: InputOf<typeof payments, "cancel">) {
   const { subscriptions } = yield* Books;
   const one = yield* subscriptions.one(id);
   const isOver = one?.state === "ended" || one?.state === "replaced" || one?.replacedBy != null;

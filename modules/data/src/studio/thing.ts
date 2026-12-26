@@ -203,7 +203,9 @@ export const reportThing: ReadThing<never> = Effect.fnUntraced(function* (input)
   const { name } = Option.getOrElse(readReport(input), () => ({ name: "" }));
   const { reports } = (yield* Call).release.definition.handlers;
   const report = reports.find((one) => one.name === name);
-  return report ? { kind: "report", id: name, name: report.label, fields: {} } : null;
+  return report
+    ? { kind: "report", id: name, name: report.label, needs: report.needs, fields: {} }
+    : null;
 });
 
 const readChanges = Schema.decodeUnknownOption(

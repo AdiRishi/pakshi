@@ -1,0 +1,140 @@
+import { dayOf } from "@repo/definition/values";
+import {
+  AddressField,
+  CheckField,
+  CountryField,
+  DateField,
+  FieldRow,
+  FormDialog,
+  SelectField,
+  TextField,
+  toast,
+  useForm,
+} from "@repo/ui";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { api, ask, type Answer, type Question } from "../../api.ts";
+import { useNow } from "../../format/now.ts";
+import { useWords } from "../../i18n/words.ts";
+import { atFields } from "../../saving/refused.ts";
+import { useClock } from "../../shell/site.ts";
+import type { Payment } from "../data.ts";
+import { useBuyerName, useMoney } from "../words.ts";
+import { words } from "./words.ts";
+
+interface RecordProps {
+  payment: Payment;
+  onClose: () => void;
+}
+
+type Record = Question<"money.record">;
+type Place = NonNullable<Record["buyer"]>["place"];
+
+/** Staff have the money for an open payment, and say how it came. */
+export function RecordMoney(props: RecordProps) {
+  const { data } = useQuery({
+    ...ask("money.prepare_record", { payment: props.payment.id }),
+    gcTime: 0,
+  });
+  return data ? <RecordForm {...props} prepared={data} /> : null;
+}
+
+const nowhere = { line1: "", line2: "", city: "", region: "", postcode: "" };
+
+function RecordForm({
+  payment,
+  prepared: { missing, place },
+  onClose,
+}: RecordProps & { prepared: Answer<"money.prepare_record"> }) {
+  const text = useWords(words);
+  const client = useQueryClient();
+  const { timeZone } = useClock();
+  const money = useMoney();
+  const name = useBuyerName()(payment.buyer);
+  const today = dayOf(useNow(), timeZone);
+  const asksPlace = missing !== null && (missing.region || missing.address);
+  const form = useForm<{
+    way: Record["way"] | null;
+    day: string | null;
+    name: string;
+    place: Place;
+    withheld: boolean;
+  }>({
+    saved: {
+      way: "cash",
+      day: today,
+      name: "",
+      place: place ?? { ...nowhere, country: missing?.country ?? "" },
+      withheld: false,
+    },
+    required: ["way", "day", ...(missing?.name ? (["name"] as const) : [])],
+    save: ({ way, day, ...buyer }) =>
+      atFields(async () => {
+        if (!way || day === null) return;
+        await api.call("money.record", {
+          payment: payment.id,
+          way,
+          day,
+          buyer: missing && buyer,
+        });
+        await client.invalidateQueries();
+        toast.success(text.recordDone);
+        onClose();
+      }),
+  });
+  const { values } = form;
+  const chooseCountry = (country: string) => form.change("place", { ...nowhere, country });
+  return (
+    <FormDialog
+      isOpen
+      onOpenChange={(isOpen) => {
+        if (!isOpen) onClose();
+      }}
+      form={form}
+      title={text.recordTitle(payment.title)}
+      submit={text.record}
+      needsPerson={{
+        kind: "charge",
+        consequence: text.recordWhy(money(payment.amount), name, payment.buyer.email !== null),
+      }}
+    >
+      <FieldRow>
+        <SelectField
+          label={text.way}
+          choices={(["cash", "transfer", "other"] as const).map((value) => ({
+            value,
+            label: text.ways[value],
+          }))}
+          {...form.field("way")}
+        />
+        <DateField label={text.day} hint={text.dayHint} max={today} {...form.field("day")} />
+      </FieldRow>
+      {missing?.name && (
+        <TextField label={text.buyerName} hint={text.onInvoice} {...form.field("name")} />
+      )}
+      {asksPlace && (!missing.address || values.withheld) && (
+        <CountryField
+          label={text.where}
+          value={values.place.country}
+          onChange={chooseCountry}
+          isRequired
+        />
+      )}
+      {missing?.region && values.place.country === missing.country && (
+        <SelectField
+          label={text.region}
+          hint={text.regionWhy}
+          choices={missing.regions.map(({ code, name: label }) => ({ value: code, label }))}
+          {...form.field("place")}
+          value={values.place.region || null}
+          onChange={(region) => form.change("place", { ...values.place, region: region ?? "" })}
+          isRequired
+        />
+      )}
+      {missing?.address && !values.withheld && (
+        <AddressField label={text.address} {...form.field("place")} isRequired />
+      )}
+      {missing?.address && <CheckField label={text.withheld} {...form.field("withheld")} />}
+    </FormDialog>
+  );
+}

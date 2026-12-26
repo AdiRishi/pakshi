@@ -10,12 +10,12 @@ export const jobMigrations: Migrations = [
     `CREATE INDEX pakshi_jobs_saved_due ON pakshi_jobs_saved (due_at)`,
     /* A job that failed at least once and hasn't succeeded since. `says` tells staff why, if the
        job knows, and `request` finds its lines in the log. Without `can_run_again`, staff can only
-       dismiss it. */
+       dismiss it. Once somebody is erased, `is_forgotten` says that nothing is known of it any more. */
     `CREATE TABLE pakshi_jobs_failed (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, payload TEXT NOT NULL,
       can_run_again INTEGER NOT NULL, status TEXT NOT NULL CHECK (status IN ('retrying', 'failed')),
       attempts INTEGER NOT NULL, error TEXT NOT NULL, says TEXT, request TEXT,
-      failed_at INTEGER NOT NULL) STRICT`,
+      failed_at INTEGER NOT NULL, is_forgotten INTEGER NOT NULL DEFAULT 0) STRICT`,
     `CREATE INDEX pakshi_jobs_failed_at ON pakshi_jobs_failed (failed_at)`,
     `CREATE TABLE pakshi_schedules (
       name TEXT PRIMARY KEY, cron TEXT NOT NULL,

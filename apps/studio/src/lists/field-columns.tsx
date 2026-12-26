@@ -31,7 +31,7 @@ const firstPicture = (value: Json | undefined) =>
     .find(Boolean);
 
 interface Options {
-  collection: Collection;
+  collection: Pick<Collection, "made" | "title" | "fields" | "columns" | "filters" | "todo">;
   titles: Titles;
   playing: Playing;
   /** For a list that nobody can sort, such as the deleted ones. */

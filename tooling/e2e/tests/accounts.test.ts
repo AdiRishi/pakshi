@@ -63,16 +63,16 @@ it("keeps what belongs to a member apart, until they delete their account", asyn
     expect(await site.access.has("songs", "all")).toBe(true);
   });
   await ravi.run(async () => {
-    expect((await site.data.absences.mine.list()).items).toEqual([]);
+    expect((await site.data.absences.mine.list({ limit: 10 })).items).toEqual([]);
     expect(await site.access.has("songs", "all")).toBe(false);
-    const { items } = await site.data.absences.list({ include: { account: true } });
+    const { items } = await site.data.absences.list({ include: { account: true }, limit: 10 });
     expect(items).toMatchObject([{ accountId, account: { email: "asha@choir.example" } }]);
   });
 
   expect((await deleteAccount(asha)).status).toBe(303);
   await ravi.run(async () => {
-    expect((await site.data.absences.list()).items).toEqual([]);
-    expect(await site.accounts.get(accountId)).toBeNull();
+    expect((await site.data.absences.list({ limit: 10 })).items).toEqual([]);
+    expect(await site.accounts.get({ id: accountId })).toBeNull();
     expect(await Array.fromAsync(site.system.access.holders("songs"))).toEqual([]);
   });
 });
@@ -88,7 +88,7 @@ it("keeps an account while it has something that must be settled first", async (
   expect(refused.status).toBe(409);
   expect(await refused.text()).toContain("Borrowed scores");
   await lena.run(async () => {
-    expect((await site.data.absences.mine.list()).items).toHaveLength(1);
+    expect((await site.data.absences.mine.list({ limit: 10 })).items).toHaveLength(1);
     await site.data.scores.mine.delete(id);
   });
   expect((await deleteAccount(lena)).status).toBe(303);
@@ -116,9 +116,14 @@ it("keeps what the business must keep when an account goes, without its owner", 
 
   expect((await deleteAccount(mira)).status).toBe(303);
   await other.run(async () => {
-    expect(await site.data.fees.get(id)).toMatchObject({ term: "Spring 2027", accountId: null });
-    expect((await site.data.fees.mine.list()).items).toEqual([]);
-    expect((await site.data.fees.list({ where: { accountId: null } })).items).toHaveLength(1);
+    expect(await site.data.fees.get({ id })).toMatchObject({
+      term: "Spring 2027",
+      accountId: null,
+    });
+    expect((await site.data.fees.mine.list({ limit: 10 })).items).toEqual([]);
+    expect(
+      (await site.data.fees.list({ where: { accountId: null }, limit: 10 })).items,
+    ).toHaveLength(1);
   });
   await deleteAccount(other);
 });
@@ -136,7 +141,7 @@ it("finds the accounts that want letters, and knows from which country somebody 
     await site.accounts.update(mira.accountId ?? "", { letters: true });
     const found = await Array.fromAsync(site.accounts.all({ where: { letters: true } }));
     expect(found).toMatchObject([{ email: "mira@choir.example", voice: "alto" }]);
-    const { items } = await site.accounts.list({ where: { voice: { in: ["tenor"] } } });
+    const { items } = await site.accounts.list({ where: { voice: { in: ["tenor"] } }, limit: 10 });
     expect(items).toEqual([]);
   });
 });

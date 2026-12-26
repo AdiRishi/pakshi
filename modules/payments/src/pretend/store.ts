@@ -1,5 +1,6 @@
-import { Database, type Migrations } from "@repo/module/runtime";
+import { Database, type Migrations, rowsOf } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
 import type { SqlError } from "effect/sql/SqlError";
 
 type Kind = "checkout" | "charge" | "refund" | "mood";
@@ -26,15 +27,17 @@ export const pretendMigrations: Migrations = [
   ],
 ];
 
+const readValues = rowsOf(Schema.Struct({ value: Schema.String }));
+
 export const inDatabase = Effect.map(Database, ({ sql }): Store => ({
   all: (kind) =>
     Effect.map(
-      sql<{ value: string }>`SELECT value FROM pretend_bank WHERE kind = ${kind} ORDER BY rowid`,
+      readValues(sql`SELECT value FROM pretend_bank WHERE kind = ${kind} ORDER BY rowid`),
       (rows) => rows.map(({ value }) => value),
     ),
   get: (kind, id) =>
     Effect.map(
-      sql<{ value: string }>`SELECT value FROM pretend_bank WHERE kind = ${kind} AND id = ${id}`,
+      readValues(sql`SELECT value FROM pretend_bank WHERE kind = ${kind} AND id = ${id}`),
       ([row]) => row?.value ?? null,
     ),
   add: (kind, id, value) =>

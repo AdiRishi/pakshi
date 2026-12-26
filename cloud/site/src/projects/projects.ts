@@ -65,9 +65,12 @@ const shownBuilds = 10;
 
 export async function readStatus({ id, name }: Project): Promise<ProjectStatus> {
   const [project, rewind, { items }] = await Promise.all([
-    site.data.projects.get(id, {
-      include: { liveBuild: true, refusedBuild: true, previewBuild: true, mainDomain: true },
-    }),
+    site.data.projects.get(
+      { id },
+      {
+        include: { liveBuild: true, refusedBuild: true, previewBuild: true, mainDomain: true },
+      },
+    ),
     readLastRewind(id),
     site.data.builds.list({
       where: { projectId: id, release: { not: null } },
@@ -81,7 +84,7 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
   const people = new Map(
     await Promise.all(
       [...new Set(earlier.flatMap(({ deployedBy }) => deployedBy ?? []))].map(
-        async (id) => [id, (await site.accounts.get(id))?.email ?? null] as const,
+        async (id) => [id, (await site.accounts.get({ id }))?.email ?? null] as const,
       ),
     ),
   );
@@ -128,9 +131,12 @@ export async function readStatus({ id, name }: Project): Promise<ProjectStatus> 
 
 /** The record of a project, unless it is offline for a reason of its own. Then nobody changes it. */
 export async function openToChange({ id, name }: Project) {
-  const project = await site.data.projects.get(id, {
-    include: { liveBuild: true, refusedBuild: true },
-  });
+  const project = await site.data.projects.get(
+    { id },
+    {
+      include: { liveBuild: true, refusedBuild: true },
+    },
+  );
   if (!project) throw new NoProject({ project: name });
   if (project.dataGoesAt)
     throw new Refused({

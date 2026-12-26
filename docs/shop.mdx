@@ -77,7 +77,7 @@ export const checkout = createServerFn({ method: "POST" }).handler(async () => {
 
 export const openOrder = createServerFn()
   .validator(z.object({ order: z.string() }))
-  .handler(({ data }) => site.shop.orders.get(data.order));
+  .handler(({ data }) => site.shop.orders.get({ id: data.order }));
 ```
 
 ```tsx title="src/routes/index.tsx"
@@ -295,7 +295,7 @@ site.on("order.paid", async ({ order }) => {
 - **A product and its variants belong together.** Staff copy a product in Studio, and the copy gets variants of its own. Pakshi refuses to publish a variant that another product has.
 - **An order is there once it is paid.** If the bank takes days, the buyer sees a page of Pakshi's that says so, and not your `returnTo`.
 - **`orders.get` finds only the visitor's own order,** also for a guest who comes back from the payment. `orders.mine()` lists the newest 100 of an account.
-- **`products.list({ category, search })`** filters, and brings 25 products unless you pass a `limit` up to 100. `category` is a `slug`, from `site.shop.categories()` or `product.categories`. It stays the same when staff rename the category. `search` looks at the title and at your own short text fields that aren't private. A new product is found by these two a few seconds after it is published.
+- **`products.list({ category, search, limit })`** filters. It takes `limit`, `page`, `cursor` and `total` [as for records](./records.mdx#read), and `products.all({ category, search })` brings every match. `category` is a `slug`, from `site.shop.categories()` or `product.categories`. It stays the same when staff rename the category. `search` looks at the title and at your own short text fields that aren't private. A new product is found by these two a few seconds after it is published.
 
 ## What Pakshi refuses
 
@@ -306,7 +306,7 @@ site.on("order.paid", async ({ order }) => {
 | `No product has a variant with this ID` (`not_found`) | Pass the ID of one of `product.variants`, and not that of the product. |
 | `A cart belongs to a visitor` | Use `site.shop.cart` and `site.shop.checkout` in a server function, and not in `src/handlers`. |
 | `The site has no language "de"` (`invalid`) | Pass one of `languages` in `defineSite`. |
-| `limit is 200, and can be from 1 to 100` (`invalid`) | Use `nextCursor` for the rest. |
+| `limit is 200, and can be from 1 to 100` (`invalid`) | Use `page` or `nextCursor` for the rest. |
 | `shop needs payments` | Add `payments: { currencies: { GBP: "stripe" } }`. |
 | `Add shop: { deliverTo: ["GB"] } to defineSite` | The shop is off. |
 | `The path of shop needs $slug` | Write it as in `"/products/$slug"`. |

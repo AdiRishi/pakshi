@@ -57,6 +57,8 @@ export const readLogs = Effect.fn("readLogs")(function* ({
       limit: most,
       timeframe: { from, to },
       parameters: {
+        // A site with traces has the spans of its requests there as well.
+        datasets: ["cloudflare-workers"],
         filterCombination: "and",
         filters: [
           { key: "$metadata.service", operation: "in", type: "string", value: workers.join(",") },

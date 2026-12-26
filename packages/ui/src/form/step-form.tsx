@@ -35,7 +35,11 @@ export function StepForm({
 
   return (
     <div ref={element}>
-      <FormElement form={form} onSubmit={(complete) => inBackground(send(complete))}>
+      <FormElement
+        form={form}
+        isSerious={needsPerson !== undefined}
+        onSubmit={(complete) => inBackground(send(complete))}
+      >
         {form.problem !== undefined && (
           <p role="alert" className="text-destructive">
             {form.problem}

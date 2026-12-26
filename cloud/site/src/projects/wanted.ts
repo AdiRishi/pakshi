@@ -92,7 +92,7 @@ export const bringBack = (projectId: string) => want(projectId, { suspended: fal
  */
 export async function followRecord({ id, name }: Pick<Project, "id" | "name">) {
   const { known } = foundIn(await openPlatform().findLive({ id, name }));
-  const project = await site.data.projects.get(id);
+  const project = await site.data.projects.get({ id });
   const isOver = project?.dataGoesAt && project.dataGoesAt <= site.now();
   await start(id, {
     newestRelease: known,
@@ -106,7 +106,7 @@ const week = 7 * 24 * 60 * 60 * 1000;
 
 /** Takes the project offline now, and says when its data goes. */
 export async function deleteProject({ id }: Project, accountId: string) {
-  const project = await site.data.projects.get(id);
+  const project = await site.data.projects.get({ id });
   if (project?.dataGoesAt) return project.dataGoesAt;
   await limitTo(10, "deletion", id);
   const dataGoesAt = new Date(site.now().getTime() + week);
@@ -131,7 +131,7 @@ export async function cancelDeletion({ id, name }: Project) {
   } catch (error) {
     if (refused(error, "condition")) {
       // Somebody else has just brought it back.
-      if ((await site.data.projects.get(id))?.dataGoesAt === null) return;
+      if ((await site.data.projects.get({ id }))?.dataGoesAt === null) return;
       throw new Refused({ reason: `The data of ${name} is gone, so it can't come back.` });
     }
     if (refused(error, "full")) throw isFull();
@@ -257,7 +257,7 @@ export async function rewind(
   accountId: string,
 ) {
   const project = await openToChange(asked);
-  if ((await site.data.rewinds.get(id))?.projectId === asked.id) return;
+  if ((await site.data.rewinds.get({ id }))?.projectId === asked.id) return;
   if (project.liveBuildId === null)
     throw new Refused({ reason: `${asked.name} isn't online yet, so it has no earlier records.` });
   if (project.rewindId !== null) throw isTakenBack(asked);

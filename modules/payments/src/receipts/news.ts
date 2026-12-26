@@ -1,28 +1,41 @@
 import { Records, type RecordName } from "@repo/data";
 import { Email } from "@repo/email";
-import { Call, Events, type EventPayload, readerFor, log } from "@repo/module/runtime";
+import {
+  Call,
+  Events,
+  type EventPayload,
+  readerFor,
+  rowsOf,
+  tell as tellShop,
+  transaction,
+  log,
+} from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { Books } from "../books/books.ts";
-import { together } from "../books/change.ts";
 import { RecordName as RecordNameSchema, type Payment, type Subscription } from "../books/rows.ts";
-import { Goods, soldBy } from "../goods.ts";
-import { actAt } from "../jobs.ts";
+import { runTheirs } from "../books/theirs.ts";
+import { payments as contract } from "../contract/index.ts";
+import { documentJob, doAt } from "../jobs.ts";
 import { buyerOfRow, presentPayment, presentSubscription } from "../reading/present.ts";
 import { hoursToCharge } from "../renewing/calendar.ts";
 import { endOfPlan } from "../renewing/next-payment.ts";
+import { wayOf } from "../rules/by-hand.ts";
 import { graceDays } from "../rules/renewals.ts";
 import { manageUrl, payUrl } from "../starting/addresses.ts";
 import { newsKinds } from "./announce.ts";
 import { creditNoteFor, invoiceFor } from "./documents.ts";
 import {
+  backByHandEmail,
   backEmail,
+  billEmail,
   disputedEmail,
   failedEmail,
   freeEmail,
   lateEmail,
+  mistakenEmail,
   overEmail,
   paidEmail,
   startsLaterEmail,
@@ -43,12 +56,14 @@ const News = Schema.Struct({
       first: Schema.optionalKey(Schema.Boolean),
       removed: Schema.optionalKey(Schema.Array(RecordNameSchema)),
       disputed: Schema.optionalKey(Schema.Boolean),
+      /** There never was any money. */
+      mistaken: Schema.optionalKey(Schema.Boolean),
     }),
   ),
   told_at: Schema.NullOr(Schema.Int),
 });
 type News = typeof News.Type;
-const readNews = Schema.decodeUnknownEffect(Schema.Array(News));
+const readNews = rowsOf(News);
 
 type Issued = Effect.Success<ReturnType<typeof makeDocument>>;
 
@@ -63,10 +78,8 @@ interface Subject {
 
 /** Tells the site's handlers and the buyer what happened, each of them once. */
 export const sendNews = Effect.fnUntraced(function* (id: string) {
-  const { sql, save, payments, subscriptions, changedIf } = yield* Books;
-  const [news] = yield* Effect.orDie(
-    readNews(yield* sql<object>`SELECT * FROM payments_news WHERE id = ${id}`),
-  );
+  const { sql, payments, subscriptions } = yield* Books;
+  const [news] = yield* readNews(sql`SELECT * FROM payments_news WHERE id = ${id}`);
   if (!news || news.told_at !== null) return;
   const payment = yield* payments.one(news.payment_id);
   const one = yield* subscriptions.one(news.subscription_id);
@@ -75,14 +88,15 @@ export const sendNews = Effect.fnUntraced(function* (id: string) {
   yield* sendEmail(subject);
   const event = yield* eventAbout(subject);
   const extension = (payment ?? one)?.extension ?? null;
-  const events = event ? yield* (yield* Events).save(event.name, event.payload, extension) : [];
-  yield* save(
-    together(
-      changedIf(sql`SELECT 1 FROM payments_news WHERE id = ${id} AND told_at IS NOT NULL`),
-      sql`UPDATE payments_news SET told_at = ${yield* Clock.currentTimeMillis} WHERE id = ${id}`,
-      events,
-    ),
-  ).pipe(Effect.catchTag("RuleBroken", () => Effect.void));
+  const { save } = yield* Events;
+  yield* transaction(
+    Effect.gen(function* () {
+      // Two can have come here for the same news, and only the first one tells the site.
+      const told = yield* sql`UPDATE payments_news SET told_at = ${yield* Clock.currentTimeMillis}
+        WHERE id = ${id} AND told_at IS NULL RETURNING id`;
+      if (told.length && event) yield* runTheirs(save(event.name, event.payload, extension));
+    }),
+  );
 });
 
 /** A dispute takes the money, and the buyer owes it all the same. So the invoice stays as it is. */
@@ -103,7 +117,7 @@ const findDocument = Effect.fnUntraced(function* (news: News, payment: Payment |
     Effect.catchCause(
       Effect.fnUntraced(function* (cause) {
         yield* log.error("A document couldn't be issued", cause);
-        yield* yield* actAt("document", news.id);
+        yield* doAt(documentJob, news.id);
         return null;
       }),
     ),
@@ -113,9 +127,7 @@ const findDocument = Effect.fnUntraced(function* (news: News, payment: Payment |
 /** Tries again to issue a document that failed. The queue brings this until it works. */
 export const issueAgain = Effect.fnUntraced(function* (id: string) {
   const { sql, payments } = yield* Books;
-  const [news] = yield* Effect.orDie(
-    readNews(yield* sql<object>`SELECT * FROM payments_news WHERE id = ${id}`),
-  );
+  const [news] = yield* readNews(sql`SELECT * FROM payments_news WHERE id = ${id}`);
   if (news) yield* makeDocument(news, yield* payments.one(news.payment_id));
 });
 
@@ -173,7 +185,7 @@ const sendEmail = Effect.fnUntraced(
     const money = (minorUnits: number) => ({ minorUnits, currency });
     const on = (day: number) => ({ day, timeZone: definition.timeZone });
     const manage = one ? yield* manageUrl(one) : null;
-    const { amount: back = 0, disputed = false } = news.details;
+    const { amount: back = 0, disputed = false, mistaken = false } = news.details;
 
     switch (news.what) {
       case "paid": {
@@ -189,7 +201,18 @@ const sendEmail = Effect.fnUntraced(
           if (one) yield* tell(freeEmail, { title, renewal, manage }, sending);
           return;
         }
-        const sold = soldBy(payment);
+        const about =
+          payment.goods === null
+            ? []
+            : yield* tellShop(contract, "receipt", {
+                order: payment.goods,
+                language: reader.tag,
+              }).pipe(
+                // The buyer still has to hear that their money is there.
+                Effect.catchTag("Refusal", (refusal) =>
+                  Effect.as(log.warning("A receipt lacks what the shop says of it", refusal), []),
+                ),
+              );
         const receipt = {
           title,
           amount: money(amount),
@@ -200,7 +223,7 @@ const sendEmail = Effect.fnUntraced(
           document,
           renewal,
           manage,
-          about: sold ? yield* (yield* Goods).receipt(sold, reader) : [],
+          about: about.flat(),
         };
         return yield* tell(paidEmail, receipt, sending);
       }
@@ -214,9 +237,19 @@ const sendEmail = Effect.fnUntraced(
         );
       }
       case "refunded":
+        if (mistaken) {
+          if (!payment) return;
+          const owed = yield* (yield* Books).payments.one(payment.instead);
+          const pay = owed?.state === "open" ? yield* payUrl(owed) : null;
+          return yield* tell(
+            mistakenEmail,
+            { title, amount: money(payment.amount), document, pay },
+            sending,
+          );
+        }
         if (back === 0) return;
         return yield* tell(
-          disputed ? disputedEmail : backEmail,
+          disputed ? disputedEmail : (yield* wasTakenByHand(payment)) ? backByHandEmail : backEmail,
           { title, amount: money(back), document },
           sending,
         );
@@ -233,6 +266,13 @@ const sendEmail = Effect.fnUntraced(
         };
         return yield* tell(failedEmail, failed, sending);
       }
+      case "asked":
+        if (payment?.state !== "open") return;
+        return yield* tell(
+          billEmail,
+          { title, amount: money(payment.amount), pay: yield* payUrl(payment) },
+          sending,
+        );
       case "to_pay": {
         if (payment?.state !== "open" || !one || manage === null) return;
         const bill = {
@@ -261,6 +301,11 @@ const sendEmail = Effect.fnUntraced(
     log.warning("An email about a payment wasn't sent", refusal),
   ),
 );
+
+const wasTakenByHand = Effect.fnUntraced(function* (payment: Payment | null) {
+  const attempt = yield* (yield* Books).attempts.one(payment?.paidBy ?? null);
+  return attempt !== null && wayOf(attempt) !== null;
+});
 
 const willCharge = (one: Subscription) =>
   hoursToCharge(one).pipe(

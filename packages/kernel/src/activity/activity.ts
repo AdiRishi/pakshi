@@ -4,7 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { activity } from "./contract.ts";
-import { listActivity } from "./list.ts";
+import { listActivity, peopleInActivity } from "./list.ts";
 
 /** Long enough to compare with the same weeks of the year before. */
 const keeps = 400 * 86_400_000;
@@ -21,16 +21,17 @@ export const activityModule = defineModule(activity, {
     [
       /* "number" is the order in which it happened, also within one millisecond. "did" names the
          sentence about it, and "by_button" the button whose code did it. "needs" is
-         a list of what somebody must have to read the name and the changes. "address" is that of
-         somebody who got an email, so that an erase of it finds the line, and "from_id" the record on
-         which they pressed a button for that. */
+         a list of what somebody must have to read the name and the changes. "is_gone" is for what
+         took the thing away for good. "address" is that of somebody who got an email, so that an
+         erase of it finds the line, and "from_id" the record on which they pressed a button for
+         that. */
       `CREATE TABLE pakshi_activity (
         number INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, at INTEGER NOT NULL, staff_id TEXT, staff_name TEXT,
         operation TEXT NOT NULL, did TEXT NOT NULL, note TEXT, by_button TEXT,
         kind TEXT, collection TEXT, thing_id TEXT,
         thing_name TEXT, needs TEXT, account_id TEXT, address TEXT,
         from_collection TEXT, from_id TEXT, changes TEXT NOT NULL,
-        has_failed INTEGER NOT NULL, together TEXT) STRICT`,
+        has_failed INTEGER NOT NULL, is_gone INTEGER NOT NULL DEFAULT 0, together TEXT) STRICT`,
       `CREATE INDEX pakshi_activity_at ON pakshi_activity (at)`,
       `CREATE INDEX pakshi_activity_by ON pakshi_activity (staff_id, number)`,
       `CREATE INDEX pakshi_activity_about ON pakshi_activity (kind, collection, thing_id, number)`,
@@ -59,7 +60,7 @@ export const activityModule = defineModule(activity, {
     ],
   ],
   backup: { without: ["pakshi_work", "pakshi_work_items"] },
-  handlers: { list: listActivity },
+  handlers: { list: listActivity, people: () => peopleInActivity },
   jobs: [doing(forgetJob, () => forgetOld)],
   schedules: ({ timeZone }) => [
     { name: forgetJob._tag, job: forgetJob._tag, payload: {}, cron: "20 4 * * *", timeZone },

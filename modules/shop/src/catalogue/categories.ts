@@ -26,7 +26,7 @@ export const listCategories = Effect.fn("shop.categories")(function* ({
   do {
     const page: Effect.Success<ReturnType<typeof published.list>> = yield* published.list(
       categoriesCollection,
-      { language, limit: mostAtOnce, cursor },
+      { language, limit: mostAtOnce, cursor, page: null, total: false, isAll: true },
     );
     rows.push(...page.items);
     cursor = page.nextCursor;

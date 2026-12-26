@@ -1,12 +1,15 @@
-import type { PressedBy, SiteDefinition } from "@repo/definition";
+import { type PressedBy, shopCollections, type SiteDefinition } from "@repo/definition";
 import type { activity } from "@repo/kernel/contract";
 import type { InputOf } from "@repo/module/contract";
+import { createStaffClient } from "@repo/staff-client";
+import { codeFrom } from "@repo/testing/authenticator";
 import { expect, it } from "vitest";
 
 import { inDatabase } from "../support/database.ts";
 import {
   advanceTo,
   askAsSite,
+  deliverJob,
   openAsColleague,
   openAsOwner,
   openSite,
@@ -22,6 +25,7 @@ const site: SiteDefinition = siteOf({
   roles: {
     desk: { label: "Desk", can: ["activity.read", "bookings.edit"] },
     watcher: { label: "Watcher", can: ["activity.read"] },
+    writer: { label: "Writer", can: ["activity.read", "website.read"] },
   },
   collections: {
     bookings: {
@@ -40,7 +44,11 @@ const site: SiteDefinition = siteOf({
     },
     news: {
       made: "content",
-      fields: { title: { kind: "text", translated }, body: { kind: "text", multiline: true } },
+      fields: {
+        title: { kind: "text", translated },
+        body: { kind: "text", multiline: true },
+        photo: { kind: "image", optional: true },
+      },
     },
   },
 });
@@ -179,14 +187,19 @@ it("keeps who did what, also from somebody who deletes or erases what they chang
   const about = (id: string) =>
     linesFor(zed, { thing: { kind: "entry", collection: "bookings", id } });
   const by = { name: "Dora" };
+  // It can still be brought back, so its page opens.
   expect(await about("asha")).toMatchObject([
-    { by, says: "Deleted Mallory" },
+    { by, says: "Deleted Mallory", thing: { isGone: false } },
     { by, changes: [{ label: "Name", before: "Asha", after: "Mallory" }] },
     { says: "Added Asha" },
   ]);
   const erased = await about("ravi");
   expect(erased).toMatchObject([
-    { by, says: "Erased an entry of Bookings for good", thing: { name: null } },
+    {
+      by,
+      says: "Erased an entry of Bookings for good",
+      thing: { name: null, isGone: true },
+    },
     { by, changes: [{ label: "Name", before: null, after: null, isForgotten: true }] },
     { operation: "records.create" },
   ]);
@@ -277,6 +290,41 @@ it("forgets an email to somebody without an account with their record, or an acc
   ).not.toMatch(/ravi|mira/iu);
 });
 
+it("takes what failed work keeps of somebody together with their record", async () => {
+  const { olga, accountId } = await openDesk();
+  const evening = { collection: "bookings", id: "evening" };
+  const values = { name: "Ravi Lee", price: pounds(20), guest: "ravi@home.example", accountId };
+  await olga.call("records.create", { ...evening, values });
+  const letter = {
+    id: "1",
+    to: "Ravi@home.example",
+    replyTo: null,
+    unsubscribe: null,
+    subject: "Ravi, your table",
+    parts: [],
+    language: null,
+    look: "site",
+    // What it says is over, so it doesn't go out any more.
+    until: 1,
+  };
+  await deliverJob({ id: "letter", name: "email.deliver", payload: letter });
+  const input = { collection: "bookings", record: { id: "evening", name: "Ravi Lee" } };
+  const payload = { handler: "job:broken", input };
+  await deliverJob({ id: "form", name: "site.run", payload });
+  const failed = async () =>
+    inDatabase((sql) => sql.exec("SELECT id, payload FROM pakshi_jobs_failed").toArray());
+  expect(await failed()).toHaveLength(2);
+
+  const erased = { ...evening, change: "delete", mine: false, if: null, forever: true };
+  await askAsSite("data.write", { changes: [erased] }, null);
+  // The queue still has the form, and brings it once more.
+  await deliverJob({ id: "form", name: "site.run", payload }, 2);
+  expect(await failed()).toEqual([{ id: "form", payload: "{}" }]);
+  expect(await olga.call("attention.list", {})).toContainEqual(
+    expect.objectContaining({ title: "Something failed that was about somebody who is erased" }),
+  );
+});
+
 it("shows an email that a button sent on the person who got it", async () => {
   const { olga, accountId } = await openDesk();
   for (const to of ["asha@home.example", "nobody@home.example"])
@@ -295,4 +343,160 @@ it("shows an email that a button sent on the person who got it", async () => {
   const wim = await openAsColleague(olga, "Wim", "watcher");
   const [seen] = await linesFor(wim, { search: "tomorrow" });
   expect(seen).toMatchObject({ says: expect.stringContaining("Tomorrow at six"), changes: [] });
+});
+
+it("shows nothing of any kind of thing to somebody who may only read the log", async () => {
+  const shop = { deliverTo: ["GB"], fields: {} };
+  await openSite(
+    siteOf({
+      ...site,
+      collections: {
+        ...site.collections,
+        ...shopCollections(shop, "GBP"),
+        about: { made: "single", path: "/about", fields: { story: { kind: "text" } } },
+      },
+      shop,
+      menus: { main: { label: "Main menu" } },
+      handlers: {
+        ...site.handlers,
+        reports: [
+          {
+            name: "busy",
+            label: "Secret salaries",
+            needs: "payments.read",
+            columns: { day: { kind: "date" }, people: { kind: "number" } },
+          },
+        ],
+      },
+    }),
+  );
+  const olga = await openAsOwner("Olga");
+  const wim = await openAsColleague(olga, "Wim", "watcher");
+  const listing = { search: null, where: {}, orderBy: [] };
+  const { id: accountId } = await olga.call("accounts.create", {
+    person: { name: "Asha Rao" },
+    invite: false,
+  });
+  const values = { name: "Asha", price: pounds(20), accountId };
+  await olga.call("records.create", { ...booking, values });
+  await olga.call("records.export", { collection: "bookings", show: "all", ...listing });
+  await olga.call("reports.export", { name: "busy" });
+  const password = "correct horse battery";
+  const { address } = await olga.call("staff.connect_authenticator", { password });
+  await olga.call("staff.confirm_authenticator", { code: await codeFrom(address) });
+  // The code that she confirmed the app with counts only once.
+  const withCode = createStaffClient({
+    send: olga.send,
+    askForCode: () => codeFrom(address, 1),
+  });
+  await withCode.call("staff.save_role", {
+    id: "secret",
+    label: "Secret role",
+    can: ["news.edit"],
+  });
+  await olga.call("staff.save_view", {
+    id: crypto.randomUUID(),
+    name: "Secret list",
+    isCounted: false,
+    list: { operation: "records.list", collection: "bookings" },
+    asked: { collection: "bookings", show: "all", ...listing },
+    view: {},
+  });
+  await olga.call("email.change", {
+    id: "payments.paid",
+    texts: { fr: { subject: { from: null, to: "Merci" } } },
+  });
+  await olga.call("old_addresses.save", {
+    path: "/secret",
+    was: null,
+    to: { address: "https://other.example" },
+  });
+  await olga.call("menus.save", { name: "main", revision: null, entries: [] });
+  await olga.call("shop.save_delivery", {
+    id: "post",
+    name: { en: "Secret post" },
+    help: {},
+    countries: ["GB"],
+    collects: false,
+    price: { $money: [400, "GBP"] },
+    freeFrom: null,
+  });
+  await olga.call("shop.save_code", {
+    code: "BIGSECRET50",
+    takes: { percent: 50 },
+    least: null,
+    from: null,
+    until: null,
+    most: null,
+    isNew: true,
+  });
+
+  const lines = await linesFor(wim);
+  expect(new Set(lines.map(({ thing }) => thing?.kind))).toEqual(
+    new Set([
+      "entry",
+      "collection",
+      "report",
+      "person",
+      "member",
+      "role",
+      "view",
+      "email",
+      "old_address",
+      "menu",
+      "delivery",
+      "code",
+    ]),
+  );
+  for (const line of lines)
+    expect(line).toMatchObject({
+      says: "Changed something that your role doesn't show",
+      isHidden: true,
+      thing: { id: null, name: null },
+      changes: [],
+    });
+  expect(await linesFor(wim, { search: "secret" })).toEqual([]);
+  // Whoever did it is known, and can be chosen.
+  expect(await wim.call("activity.people", {})).toMatchObject([{ name: "Olga" }]);
+});
+
+it("hides a picture that only a product has from somebody who sees only the website", async () => {
+  const shop = { deliverTo: ["GB"], fields: {} };
+  await openSite(
+    siteOf({
+      ...site,
+      collections: { ...site.collections, ...shopCollections(shop, "GBP") },
+      shop,
+    }),
+  );
+  const olga = await openAsOwner("Olga");
+  const pixel =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+  const upload = async (name: string) =>
+    olga.upload(new File([Uint8Array.fromBase64(pixel)], name, { type: "image/png" }), {
+      accepts: { image: true, types: null, maxMb: null },
+    });
+  const [ofNews, ofHat] = [await upload("news.png"), await upload("secret.png")];
+  const draft = { id: "one", language: "en", seo: null, revision: null };
+  await olga.call("content.save_draft", {
+    ...draft,
+    collection: "news",
+    values: { title: "News", photo: { $image: { id: ofNews.id, alt: "" } } },
+  });
+  await olga.call("content.save_draft", {
+    ...draft,
+    collection: "shop/products",
+    values: {
+      title: "Secret hat",
+      images: [{ id: "i", image: { $image: { id: ofHat.id, alt: "" } } }],
+    },
+  });
+  const seen = { alt: { en: "Seen" }, focus: { x: 0.5, y: 0.5 } };
+  await olga.call("media.change", { ...seen, id: ofNews.id, name: "news.png" });
+  await olga.call("media.change", { ...seen, id: ofHat.id, name: "secret.png" });
+  const wes = await openAsColleague(olga, "Wes", "writer");
+  expect(await linesFor(wes, { kinds: ["medium"], limit: 2 })).toMatchObject([
+    { isHidden: true },
+    { thing: { name: "news.png" } },
+  ]);
 });

@@ -14,7 +14,7 @@ export async function readStock() {
   // What has no date keeps, so it goes last.
   lots.sort((a, b) => (a.useBy ?? "9999").localeCompare(b.useBy ?? "9999"));
 
-  const foods = await Array.fromAsync(site.data.foods.all({ orderBy: { name: "asc" } }));
+  const foods = await site.data.foods.all({ orderBy: { name: "asc" } });
   return foods.map((food) => {
     const own = lots.filter(({ foodId }) => foodId === food.id);
     return { ...food, lots: own, here: own.reduce((sum, { left }) => sum + left, 0) };
@@ -32,13 +32,13 @@ export async function findShortages() {
 }
 
 /** What must be used within ten days, and what is past its date but still on a shelf. */
-export function findUseSoon() {
-  const lots = site.data.lots.all({
+export async function findUseSoon() {
+  const lots = await site.data.lots.all({
     where: { left: { gt: 0 }, useBy: { lte: site.today({ days: useSoonDays }) } },
     orderBy: { useBy: "asc" },
     include: { food: true },
   });
-  return Array.fromAsync(lots, ({ useBy, left, food }) => ({
+  return lots.map(({ useBy, left, food }) => ({
     food: food?.name ?? "",
     shelf: food?.shelf ?? "",
     left,

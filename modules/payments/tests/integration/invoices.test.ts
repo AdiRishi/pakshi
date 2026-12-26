@@ -1,64 +1,10 @@
-import type { SiteDefinition } from "@repo/definition";
-import { invoices, type IssuerForm } from "@repo/invoices/contract";
+import { invoices } from "@repo/invoices/contract";
 import { ask } from "@repo/module/runtime";
 import { expect, it } from "vitest";
 
 import { browserOf } from "../people.ts";
-import { definition, money, openSite, type TestSite } from "../site.ts";
-
-const school = {
-  legalName: "Mill Street School Ltd",
-  legalForm: "",
-  place: {
-    line1: "4 Mill Street",
-    line2: "",
-    city: "Leeds",
-    region: "",
-    postcode: "LS1 4AB",
-    country: "GB",
-  },
-  taxNumberName: "VAT",
-  taxNumber: "GB123456789",
-  otherNumbers: [],
-  footer: "",
-  timeZone: "Europe/London",
-  yearStarts: 1,
-  invoiceFormat: "INV-",
-  creditFormat: "CN-",
-  width: 4,
-  keepsFor: 6,
-  isMain: true,
-  collects: [],
-};
-
-const withTax = (tax: { readonly name: string; readonly percent: number }): SiteDefinition => {
-  const { payments, ...rest } = definition;
-  return { ...rest, payments: { currencies: {}, ...payments, tax } };
-};
-const saveIssuer = (site: TestSite, issuer: IssuerForm = school) =>
-  site.during(
-    ask(invoices, "save_issuer", {
-      id: null,
-      issuer,
-      next: { invoice: null, credit_note: null },
-    }),
-  );
-const vat = withTax({ name: "VAT", percent: 20 });
-
-/** A school whose prices have 20% VAT in them. */
-const openSchool = async () => {
-  const site = await openSite({ definition: vat });
-  await saveIssuer(site);
-  return site;
-};
-
-const documentsOf = async (site: TestSite, payment: string) => {
-  const about = { source: "payments", sourceId: payment };
-  const all = await site.during(ask(invoices, "about", about));
-  return Promise.all(
-    all.map(async ({ id }) => (await site.during(ask(invoices, "get", { id }))).document),
-  );
-};
+import { documentsOf, jaipur, openSchool, saveIssuer, school, vat, withTax } from "../school.ts";
+import { definition, money, openSite } from "../site.ts";
 
 it("sends an invoice with the receipt, and a credit note for what goes back", async () => {
   const site = await openSchool();
@@ -166,23 +112,6 @@ it("sends the receipt and the event also if nobody can issue the invoice", async
   expect(site.emails.at(-1)).toMatchObject({ attached: ["INV-0001.pdf"] });
 });
 
-const jaipur: IssuerForm = {
-  ...school,
-  place: {
-    line1: "14 Johari Bazar Road",
-    line2: "",
-    city: "Jaipur",
-    region: "RJ",
-    postcode: "302003",
-    country: "IN",
-  },
-  taxNumberName: "GSTIN",
-  taxNumber: "08AABCR1234M1Z5",
-  timeZone: "Asia/Kolkata",
-  yearStarts: 4,
-  keepsFor: 8,
-};
-
 it("asks a buyer in India for their state, because the tax depends on it", async () => {
   const site = await openSite({ definition: withTax({ name: "GST", percent: 18 }) });
   await saveIssuer(site, jaipur);
@@ -213,6 +142,24 @@ it("asks a buyer in India for their state, because the tax depends on it", async
   await asha.payAt(known.url);
   expect(await documentsOf(site, known.id)).toMatchObject([
     { buyer: { name: "Asha Verma" }, taxes: [{ name: "CGST" }, { name: "SGST" }] },
+  ]);
+});
+
+it("takes the tax of the buyer's state also for an invoice that had to wait", async () => {
+  const site = await openSite({ definition: withTax({ name: "GST", percent: 18 }) });
+  const asha = browserOf(site, "asha");
+  const place = { ...jaipur.place, line1: "", city: "", region: "MH", postcode: "" };
+  const { id, url } = await asha.start({
+    title: "A course",
+    amount: 50_000,
+    currency: "INR",
+    buyer: { name: "Asha Verma", email: null, place },
+  });
+  await asha.payAt(url);
+  await saveIssuer(site, jaipur);
+  await site.settleDown();
+  expect(await documentsOf(site, id)).toMatchObject([
+    { place: { country: "IN", region: "MH" }, taxes: [{ name: "IGST", amount: 7627 }] },
   ]);
 });
 

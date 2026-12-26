@@ -1,7 +1,8 @@
 import { chooseLanguage } from "@repo/definition/texts";
 import { signInPage } from "@repo/definition/wire";
 import { Email } from "@repo/email";
-import { Call, Site } from "@repo/module/runtime";
+import { Call, Database, Site } from "@repo/module/runtime";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
 import { invitationEmail } from "../emails.ts";
@@ -24,9 +25,9 @@ export const signInLink = Effect.gen(function* () {
 
 const textOf = (text: string | undefined) => text?.trim() || undefined;
 
-/** Tells somebody that they have an account, in their language or else the first of the site. */
+/** Tells somebody that they have an account, and says when it did, in their language or else the first of the site. */
 export const emailInvitation = Effect.fnUntraced(function* (
-  { email: to, language }: AccountRow,
+  { id, email: to, language }: AccountRow,
   { from, subject, text }: Inviting,
 ) {
   const { definition } = (yield* Call).release;
@@ -45,4 +46,8 @@ export const emailInvitation = Effect.fnUntraced(function* (
     // The link only leads to the sign-in page.
     { to, reader: chooseLanguage(language ?? "", definition), secret: false },
   );
+  const { sql } = yield* Database;
+  const now = yield* Clock.currentTimeMillis;
+  yield* sql`UPDATE accounts SET invited_at = ${now} WHERE id = ${id}`;
+  return now;
 });

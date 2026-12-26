@@ -23,7 +23,7 @@ import { Eye, Plus } from "lucide-react";
 import { useDeferredValue, useState, type ComponentProps } from "react";
 
 import { api, ask, type Question } from "../../api.ts";
-import { useSettled } from "../../components/picker.tsx";
+import { useSettled } from "../../components/use-settled.ts";
 import { usePreviewRoom } from "../../components/use-width.ts";
 import { useWords } from "../../i18n/words.ts";
 import { Paper } from "../../invoices/paper.tsx";

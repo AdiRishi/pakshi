@@ -6,8 +6,9 @@ export const workerCompatibility = {
 
 /**
  * What Cloudflare keeps of a Worker for a week. Pakshi writes its own line for each request, because
- * Cloudflare's has the whole address and the headers. An address can be a private link, and a trace has
- * it too, so nobody gets traces who didn't ask for them.
+ * Cloudflare's has the headers too. It still adds the path of the request to each of our lines. There
+ * it hides what looks like a key, and no name. A trace says in which town the visitor is, so nobody
+ * gets traces who didn't ask for them.
  */
 export const observability = {
   enabled: true,

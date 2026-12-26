@@ -36,6 +36,8 @@ it("shows what broke on both Workers, and everything about one of them", async (
     { at: now - 5 * minute, worker: "shop-runtime", source: call },
     { at: now - 5 * minute + 1, worker: "shop-runtime", source: request },
     { at: now - minute, worker: "another", source: call },
+    // Cloudflare writes this one if the site has traces.
+    { at: now - minute, worker: "shop", source: { level: "error", name: "GET" }, isSpan: true },
   );
 
   const { failures, ...counted } = await shop.failures();

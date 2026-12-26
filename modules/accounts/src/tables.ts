@@ -7,14 +7,15 @@ export const migrations: Migrations = [
      * account. `email_proven` says that they have read an email there, and `joined_at` when they first
      * signed in. Somebody with `unfinished_since` has proven their address and still has to answer the
      * site's questions. The email is in lower case, and `fields` holds the site's own fields as JSON.
+     * `version` and `updated_at` are others once something is that staff see.
      */
     `CREATE TABLE accounts (
       id TEXT PRIMARY KEY, email TEXT UNIQUE, name TEXT, phone TEXT, language TEXT,
       fields TEXT NOT NULL DEFAULT '{}',
       email_proven INTEGER NOT NULL DEFAULT 0 CHECK (email_proven IN (0, 1)),
       may_sign_in INTEGER NOT NULL DEFAULT 0 CHECK (may_sign_in IN (0, 1)),
-      joined_at INTEGER, unfinished_since INTEGER,
-      created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+      joined_at INTEGER, invited_at INTEGER, unfinished_since INTEGER,
+      created_at TEXT NOT NULL, updated_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1,
       CHECK (may_sign_in = 0 OR email IS NOT NULL)) STRICT`,
     `CREATE INDEX accounts_newest ON accounts (created_at, id)`,
     `CREATE INDEX accounts_unfinished ON accounts (unfinished_since)

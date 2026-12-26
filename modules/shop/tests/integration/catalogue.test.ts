@@ -27,6 +27,17 @@ const addCategory = (shop: Shop, id: string, title: string, inFrench = title) =>
       yield* publish({ ...entry, languages: ["en-GB", "fr"], revision: revision ?? "" });
     }),
   );
+/** The first page of all products, for a test that changes a part of it. */
+const firstPage = {
+  category: null,
+  search: null,
+  limit: 25,
+  cursor: null,
+  page: null,
+  total: false,
+  isAll: false,
+  language: "en-GB",
+};
 const listOf = async (
   shop: Shop,
   { category = null, search = null }: { category?: string | null; search?: string | null },
@@ -38,7 +49,7 @@ const listOf = async (
     const page: { readonly items: readonly Product[]; readonly nextCursor: string | null } =
       await shop.call(
         "shop.products.list",
-        { category, search, limit, cursor, language: "en-GB" },
+        { ...firstPage, category, search, limit, cursor },
         { visitor },
       );
     titles.push(...page.items.map(({ title }) => title));
@@ -84,9 +95,8 @@ it("reads a few products for a page, also if all of them have the word", async (
     SELECT language, term, published_at - n.value, 'p' || n.value FROM shop_terms, (
       WITH RECURSIVE n(value) AS (SELECT 1 UNION ALL SELECT value + 1 FROM n WHERE value < 2000)
       SELECT value FROM n) n`);
-  const page = { category: null, limit: 25, cursor: null, language: "en-GB" };
   const read = (search: string) =>
-    shop.rowsReadBy(() => shop.call("shop.products.list", { ...page, search }, { visitor }));
+    shop.rowsReadBy(() => shop.call("shop.products.list", { ...firstPage, search }, { visitor }));
   expect(await read("ju")).toBeLessThan(1500);
   expect(await read("jumper zebra")).toBeLessThan(1500);
 });
@@ -151,6 +161,16 @@ it("finds products by category and by the words that people type", async () => {
   expect(await listOf(shop, { search: "olga sock" })).toEqual(["Moor socks"]);
   expect(await listOf(shop, { search: "moor", category: "knitwear" })).toEqual(["Moor socks"]);
   expect(await listOf(shop, { category: "mugs" })).toEqual([]);
+
+  const counted = { ...firstPage, limit: 1, page: 2, total: true };
+  const second = (more: { category?: string; search?: string }) =>
+    shop.call("shop.products.list", { ...counted, ...more }, { visitor });
+  expect(await second({})).toMatchObject({ items: [{ title: "Moor socks" }], total: 3 });
+  expect(await second({ search: "moor" })).toMatchObject({
+    items: [{ title: "Moor socks" }],
+    nextCursor: null,
+    total: 2,
+  });
 
   await shop.unpublishProduct(id);
   expect(await listOf(shop, { search: "moor" })).toEqual(["Moor socks"]);

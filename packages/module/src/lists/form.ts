@@ -12,7 +12,27 @@ export const listing = {
   total: Schema.optionalKey(Schema.Boolean),
 };
 
-/** What every list answers. */
+/** What every list of the site's own code takes. */
+export const siteListing = {
+  /** From 1 to 100. */
+  limit: Schema.Int,
+  /** `nextCursor` of the page before. One that nobody knows starts from the top. */
+  cursor: Schema.NullOr(Schema.String),
+  /** The number of a page, from 1, in place of a cursor. */
+  page: Schema.NullOr(Schema.Int),
+  /** Also counts them all. */
+  total: Schema.Boolean,
+  /** Somebody goes through all of them. Then a page can be longer, and its cursor has to fit. */
+  isAll: Schema.Boolean,
+};
+/** What every list answers to the site's own code. */
+export const sitePageOf = <Item extends Schema.Top>(item: Item) => ({
+  items: Schema.Array(item),
+  nextCursor: Schema.NullOr(Schema.String),
+  total: Schema.NullOr(Schema.Int),
+});
+
+/** What every list answers in Studio. */
 export const pageOf = <Item extends Schema.Top>(item: Item) => ({
   items: Schema.Array(item),
   /** `null` after the last page. */

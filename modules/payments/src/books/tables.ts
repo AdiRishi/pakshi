@@ -123,7 +123,7 @@ export const migrations: Migrations = [
       method TEXT NOT NULL, provider TEXT NOT NULL, account TEXT NOT NULL,
       PRIMARY KEY (method, provider, account)) STRICT, WITHOUT ROWID`,
 
-    /* The records that the last deletion took, for the batch that deleted them. */
+    /* Nothing uses it any more, and a migration only adds. */
     `CREATE TABLE payments_gone (collection TEXT NOT NULL, id TEXT NOT NULL) STRICT`,
 
     /* Money on its way back. `id` is our name for it, or the provider's own if we didn't ask. */
@@ -207,5 +207,15 @@ export const migrations: Migrations = [
     /* What the tax office calls the thing, for the invoice. */
     `ALTER TABLE payments ADD COLUMN tax_code TEXT`,
     `ALTER TABLE payments_subscriptions ADD COLUMN tax_code TEXT`,
+  ],
+  [
+    /* The name of a bill that a person wrote, for nothing that the site sells itself. */
+    `ALTER TABLE payments ADD COLUMN bill TEXT`,
+    /* It takes the place of `payments_bills`, which stays because a migration only adds. */
+    `CREATE INDEX payments_open_bills ON payments (coalesce(paid_at, created_at), id)
+      WHERE state = 'open' AND (for_id IS NOT NULL OR renewal = 1 OR bill IS NOT NULL)`,
+    `ALTER TABLE payments ADD COLUMN mistaken INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE payments ADD COLUMN instead TEXT`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN owed_since INTEGER`,
   ],
 ];

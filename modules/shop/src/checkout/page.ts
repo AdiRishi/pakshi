@@ -38,9 +38,8 @@ const message = Effect.fnUntraced(function* (
  * the language that the site has asked for, and else that of the browser, which the order then keeps.
  */
 const findOrder = Effect.fnUntraced(function* (asked: Visit) {
-  const { url } = asked;
   const { sql } = yield* Database;
-  const [order] = yield* findOrders(sql`secret = ${url.pathname.split("/")[3] ?? ""}`);
+  const [order] = yield* findOrders(sql`secret = ${asked.params["secret"] ?? ""}`);
   if (!order || !(yield* isTheirs)(order)) return { visit: asked, order: null, owner: null };
   const [cart] = yield* sql<{ owner: string }>`SELECT owner FROM shop_carts
     WHERE order_id = ${order.id}`;

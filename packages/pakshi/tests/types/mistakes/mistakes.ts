@@ -35,10 +35,10 @@ school.data.courses.create({ title: "Raag Yaman" });
 school.data.courses.update("id", { title: "Raag Yaman" });
 // 3. A private field without asking for it
 // @ts-expect-error
-look((await school.data.courses.get("id"))!.modules[0]!.lessons[0]!.video);
+look((await school.data.courses.get({ id: "id" }))!.modules[0]!.lessons[0]!.video);
 // 4. No check for null
 // @ts-expect-error
-look((await school.data.courses.get("id")).title);
+look((await school.data.courses.get({ id: "id" })).title);
 // 5. A bare number as a price
 // @ts-expect-error
 await school.payments.start({ title: "Course", amount: 4999, returnTo: "/" });
@@ -53,7 +53,7 @@ await school.shop.checkout({ returnTo: "/" });
 school.on("order.paid", () => {});
 // 9. `mine` on a collection that isn't owned
 // @ts-expect-error
-await food.data.lots.mine.list();
+await food.data.lots.mine.list({ limit: 5 });
 // 10. No owner for an owned record
 // @ts-expect-error
 await food.data.referrals.create({ family: "Okafor", people: 4 });
@@ -62,11 +62,11 @@ await food.data.referrals.create({ family: "Okafor", people: 4 });
 await paper.data.articles.list({ limit: 10 });
 // 12. A reference by its short name
 // @ts-expect-error
-await paper.data.articles.list({ language: "en", where: { section: "id" } });
+await paper.data.articles.list({ language: "en", where: { section: "id" }, limit: 5 });
 // 13. A read inside a batch
 await food.batch((data) => {
   // @ts-expect-error
-  data.lots.get("id");
+  data.lots.get({ id: "id" });
 });
 // 14. An async batch
 // @ts-expect-error
@@ -75,7 +75,7 @@ await food.batch(async (data) => {
 });
 // 15. An option of a select that doesn't exist
 // @ts-expect-error
-await food.data.referrals.list({ where: { status: "done" } });
+await food.data.referrals.list({ where: { status: "done" }, limit: 5 });
 // 16. A typo in an option
 // @ts-expect-error
 field.text({ optonal: true });
@@ -122,16 +122,16 @@ await wedding.data.households.create({ name: "The Mehtas" });
 await food.data.lots.update("id", { left: { increment: 1 } });
 // 27. An unknown thing to include
 // @ts-expect-error
-await paper.data.articles.get("id", { language: "en", include: { writer: true } });
+await paper.data.articles.get({ id: "id" }, { language: "en", include: { writer: true } });
 // 28. A single has no list
 // @ts-expect-error
 await wedding.data.wedding.list();
 // 31. A filter with a value that may be missing
 // @ts-expect-error
-await food.data.referrals.list({ where: { accountId: maybe } });
+await food.data.referrals.list({ where: { accountId: maybe }, limit: 5 });
 // 32. A typo in a filter, beside a good one
 // @ts-expect-error
-await food.data.referrals.list({ where: { status: "waiting", famly: "x" } });
+await food.data.referrals.list({ where: { status: "waiting", famly: "x" }, limit: 5 });
 // 33. A condition with a value that may be missing
 await food.data.referrals.update(
   "id",
@@ -406,10 +406,10 @@ cookery.on("payment.paid", ({ payment }) => {
 await cookery.data.bookings.get({ accountId: undefined, classId: "x" });
 // 78. Someone else's records through `mine`
 // @ts-expect-error
-await cookery.data.bookings.mine.list({ where: { accountId: "x" } });
+await cookery.data.bookings.mine.list({ where: { accountId: "x" }, limit: 5 });
 // 79. A private link without asking for it
 // @ts-expect-error
-look((await wedding.data.households.get("id"))!.invitation);
+look((await wedding.data.households.get({ id: "id" }))!.invitation);
 // 80. Access to a page that always exists
 // @ts-expect-error
 await cookery.access.has("home", "id");
@@ -673,12 +673,12 @@ content({ fields: event, showIf: { title: { kind: "Online" } } });
 content({ fields: event, showIf: { venue: { kind: "Offline" } } });
 // 123. The address of an entry without a page
 // @ts-expect-error
-look((await paper.data.authors.get("id", { language: "en" }))!.url);
+look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.url);
 // 124. Search data of an entry without a page
 // @ts-expect-error
-look((await paper.data.authors.get("id", { language: "en" }))!.seo);
+look((await paper.data.authors.get({ id: "id" }, { language: "en" }))!.seo);
 import { RichText } from "pakshi/react";
-const story = (await paper.data.articles.get("id", { language: "en" }))!;
+const story = (await paper.data.articles.get({ id: "id" }, { language: "en" }))!;
 // 125. Text with parts, without saying how they look
 // @ts-expect-error
 look(RichText({ value: story.body }));
@@ -770,7 +770,7 @@ defineSite({
 });
 // 140. The whole transcript of every talk in a list
 // @ts-expect-error
-look((await archive.data.talks.list()).items.map((talk) => talk.transcript));
+look((await archive.data.talks.list({ limit: 5 })).items.map((talk) => talk.transcript));
 // 141. A contact form that emails staff, on a site without a sender
 defineSite({
   ...silent,
@@ -785,13 +785,16 @@ field.richText({ blocks: { clip: { url: field.text({ private: true }) } } });
 await archive.search.like({});
 const bakery = { ...plain, data: {} } as const;
 // 144. The address of a product without a page
+const baked = await defineSite({ ...bakery, shop: { deliverTo: ["GB"] } }).shop.products.get({
+  id: "id",
+});
 // @ts-expect-error
-look((await defineSite({ ...bakery, shop: { deliverTo: ["GB"] } }).shop.products.get("id"))!.url);
+look(baked!.url);
 // 145 to 149: from Gemini's review of draft 10
 // 145. A component that would lose the pictures and quotes
 const Plain = ({ value }: { value: RichTextValue }) => value.plain;
 // @ts-expect-error
-Plain({ value: (await paper.data.articles.get("id", { language: "en" }))!.body });
+Plain({ value: (await paper.data.articles.get({ id: "id" }, { language: "en" }))!.body });
 // 146. A name that Pakshi keeps, inside a text
 defineSite({
   ...basics,
@@ -941,7 +944,7 @@ const misspelt = defineSite({
   data: { notes: records({ fields: { text: field.text() } }) },
 });
 // The rest of the site keeps its types, so the one mistake is the only answer.
-look<string | undefined>((await misspelt.data.notes.get("id"))?.text);
+look<string | undefined>((await misspelt.data.notes.get({ id: "id" }))?.text);
 // 173. A definition without its languages
 // @ts-expect-error
 defineSite({ name: "x", timeZone: "Europe/London", data: {} });
@@ -982,19 +985,19 @@ await food.data.referrals.insert({ family: "Okafor", people: 4 });
 await food.data.referrals.remove("id");
 // 185. take
 // @ts-expect-error
-await school.data.courses.list({ take: 5 });
+await school.data.courses.list({ take: 5, limit: 5 });
 // 186. skip
 // @ts-expect-error
 await school.data.courses.list({ limit: 10, skip: 10 });
 // 187. sort
 // @ts-expect-error
-await school.data.courses.list({ sort: { title: "asc" } });
+await school.data.courses.list({ sort: { title: "asc" }, limit: 5 });
 // 188. populate
 // @ts-expect-error
-await food.data.referrals.list({ populate: ["account"] });
+await food.data.referrals.list({ populate: ["account"], limit: 5 });
 // 189. filter
 // @ts-expect-error
-await food.data.referrals.list({ filter: { family: "Okafor" } });
+await food.data.referrals.list({ filter: { family: "Okafor" }, limit: 5 });
 
 // 190 to 193: what staff may do
 // 190. A button that doesn't say who may press it
@@ -1121,7 +1124,7 @@ const courses = defineSite({
 await courses.create({ price: { INR: money(4999, "INR") } });
 // 205. A filter by a price
 // @ts-expect-error
-await courses.list({ where: { price: { lte: money(50, "GBP") } } });
+await courses.list({ where: { price: { lte: money(50, "GBP") } }, limit: 5 });
 // 206. An amount in a currency that the field doesn't have
 await courses.create({
   price: { INR: money(1, "INR"), GBP: money(1, "GBP") },
@@ -1146,15 +1149,15 @@ records({
   retain: "a year",
 });
 // 210. An amount added to a price that can be in another currency
-const priced = (await courses.list({ currency: "GBP" })).items[0]!;
+const priced = (await courses.list({ currency: "GBP", limit: 5 })).items[0]!;
 // @ts-expect-error
 money.add(priced.price, money(5, "GBP"));
 // 211. A read in a currency that no price of the site has
 // @ts-expect-error
-await courses.list({ currency: "EUR", orderBy: { price: "asc" } });
+await courses.list({ currency: "EUR", orderBy: { price: "asc" }, limit: 5 });
 // 212. A filter by an amount that can be in several currencies
 // @ts-expect-error
-await courses.list({ where: { paid: money(25, "GBP") } });
+await courses.list({ where: { paid: money(25, "GBP") }, limit: 5 });
 // 213. A field that names a person, in a site without accounts
 defineSite({
   ...basics,
@@ -1168,11 +1171,11 @@ const cooked = defineSite({
   data: { meals: records({ fields: { cookId: field.account() } }) },
 }).data.meals;
 // @ts-expect-error
-await cooked.list({ where: { cook: "u1" } });
+await cooked.list({ where: { cook: "u1" }, limit: 5 });
 
 // 215. An order by an amount that can be in several currencies
 // @ts-expect-error
-await courses.list({ orderBy: { paid: "asc" } });
+await courses.list({ orderBy: { paid: "asc" }, limit: 5 });
 // 216. A price in a form, which has one input for each field
 form({
   fields: {
@@ -1209,7 +1212,7 @@ await shops.create({
 });
 // 219. A filter by a part of an address
 // @ts-expect-error
-await shops.list({ where: { address: { city: "Leeds" } } });
+await shops.list({ where: { address: { city: "Leeds" } }, limit: 5 });
 // 220. A Date in a JSON value
 records({
   fields: {
@@ -1264,7 +1267,8 @@ records({
   },
 });
 // 228. An email to the owner of a record, who may have no address
-const [booking] = (await cookery.data.bookings.list({ include: { account: true } })).items;
+const [booking] = (await cookery.data.bookings.list({ include: { account: true }, limit: 5 }))
+  .items;
 if (booking?.account)
   await cookery.email.send({
     // @ts-expect-error
@@ -1279,6 +1283,27 @@ content({
     body: field.richText({ blocks: { quote: { words: field.text({ translated: true }) } } }),
   },
 });
+// 230. A list without a number
+// @ts-expect-error
+look((await food.data.referrals.list()).items);
+// 231. A list with a filter and without a number
+// @ts-expect-error
+await food.data.referrals.list({ where: { status: "waiting" } });
+// 232. A text that could be an ID or a slug
+// @ts-expect-error
+await food.data.referrals.get("okafor");
+// 233. The number of all matches, without asking for it
+// @ts-expect-error
+look((await food.data.referrals.list({ limit: 5 })).total);
+// 234. offset
+// @ts-expect-error
+await food.data.referrals.list({ limit: 5, offset: 5 });
+// 235. All of them without `await`
+// @ts-expect-error
+look(food.data.referrals.all().length);
+// 236. An account by a text
+// @ts-expect-error
+await food.accounts.get("asha@example.com");
 
 // 240. A menu that begins with a page that the site doesn't have
 const guide = { about: single({ path: "/about", fields: { story: field.text() } }) };
@@ -1322,3 +1347,27 @@ defineSite({
     },
   },
 });
+// 250. A list in an order that doesn't say how many
+// @ts-expect-error
+await food.data.referrals.list({ orderBy: { createdAt: "desc" } });
+// 251. A key of which half is missing
+// @ts-expect-error
+await food.data.referrals.get({ family: "Okafor" });
+// 246. OR as in another library
+// @ts-expect-error
+await food.data.referrals.list({ where: { OR: [{ status: "waiting" }] }, limit: 5 });
+// 247. A value that may be missing, behind a reference
+// @ts-expect-error
+await paper.data.articles.list({ language: "en", where: { section: { name: maybe } }, limit: 5 });
+// 248. A name that isn't there, in one of several lines
+// @ts-expect-error
+await food.data.referrals.list({ where: { or: [{ famly: "x" }] }, limit: 5 });
+// 252. A filter that compares with nothing
+// @ts-expect-error
+await food.data.referrals.list({ where: { family: {} }, limit: 5 });
+// 253. A start that may be missing
+// @ts-expect-error
+await food.data.referrals.list({ where: { family: { startsWith: maybe } }, limit: 5 });
+// 254. A bound that may be missing
+// @ts-expect-error
+await food.data.referrals.list({ where: { family: { gte: "A", lt: maybe } }, limit: 5 });

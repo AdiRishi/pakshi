@@ -46,7 +46,11 @@ export function FormDialog({
 
   return (
     <Overlay {...overlay} hasChanges={hasChanges} isBusy={isBusy} onClosed={form.reset}>
-      <FormElement form={form} onSubmit={(complete) => inBackground(save(complete))}>
+      <FormElement
+        form={form}
+        isSerious={needsPerson !== undefined}
+        onSubmit={(complete) => inBackground(save(complete))}
+      >
         {children}
         {form.problem !== undefined && (
           <p role="alert" className="text-destructive">
