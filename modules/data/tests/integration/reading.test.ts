@@ -474,3 +474,85 @@ it("keeps nothing of a price in a currency that the site dropped, once somebody 
   expect((await site.get("courses", course.id, inRupees))?.price).toEqual(pounds(9900));
   expect((await site.get("courses", tala.id, inRupees))?.price).toEqual(pounds(4900));
 });
+
+it("filters by a start, by one of several lines, and through a reference", async () => {
+  const reference = (to: string, many = false) =>
+    ({ kind: "reference", to, ...(many && { many }), optional: true }) as const;
+  const site = await openSite(
+    siteOf(
+      {
+        teachers: collection("content", { name: { kind: "text", translated: true }, city: text }),
+        rooms: collection("records", { name: text }),
+        classes: collection("records", {
+          title: text,
+          level: { kind: "select", options: ["Beginner", "Advanced"] },
+          teacherId: reference("teachers"),
+          roomIds: reference("rooms", true),
+        }),
+      },
+      { languages: ["en", "fr"] },
+    ),
+  );
+  const teach = async (id: string, name: string, languages: readonly string[]) => {
+    const entry = { collection: "teachers", id };
+    const values = { name, city: "Leeds" };
+    const write = (language: string, revision: string | null) =>
+      site.during(saveDraft({ ...entry, language, values, seo: {}, revision }));
+    const { revision } = await write("en", null);
+    const { revision: last } = await write("fr", revision);
+    if (languages.length) await site.during(publish({ ...entry, languages, revision: last }));
+  };
+  await teach("asha", "Asha", ["en", "fr"]);
+  await teach("omar", "Omar", ["fr"]);
+  await teach("zoe", "Zoe", []);
+  const [attic, cellar] = [
+    await site.create("rooms", { name: "Attic" }),
+    await site.create("rooms", { name: "Cellar" }),
+  ];
+  const add = (title: string, level: string, teacherId: string | null, roomIds: string[] = []) =>
+    site.create("classes", { title, level, teacherId, roomIds });
+  await add("Raga", "Beginner", "asha", [attic.id, cellar.id]);
+  await add("Rhythm", "Advanced", "omar", [cellar.id]);
+  await add("Breath", "Beginner", null);
+  await add("100% voice", "Advanced", "asha");
+
+  const find = async (where: Row, language = "en") => {
+    const { items } = await site.list("classes", { where, language, orderBy: [["title", "asc"]] });
+    return items.map(({ title }) => title);
+  };
+  const cases: readonly (readonly [Row, readonly string[]])[] = [
+    [{ title: { startsWith: "r" } }, ["Raga", "Rhythm"]],
+    [{ title: { startsWith: "1%" } }, []],
+    [{ title: { startsWith: "100%" } }, ["100% voice"]],
+    [
+      { or: [{ title: "Breath" }, { level: "Advanced", teacherId: "asha" }] },
+      ["100% voice", "Breath"],
+    ],
+    [{ level: "Beginner", or: [{ title: "Breath" }, { title: "Rhythm" }] }, ["Breath"]],
+    [{ or: [] }, []],
+    [{ teacher: { city: "Leeds" } }, ["100% voice", "Raga"]],
+    [
+      { or: [{ teacher: { name: { startsWith: "as" } } }, { teacherId: null }], level: "Beginner" },
+      ["Breath", "Raga"],
+    ],
+    [{ rooms: { name: "Cellar" } }, ["Raga", "Rhythm"]],
+    [{ rooms: { name: "Attic" } }, ["Raga"]],
+    [{ rooms: { name: "Hall" } }, []],
+  ];
+  for (const [where, titles] of cases) expect([where, await find(where)]).toEqual([where, titles]);
+  expect(await find({ teacher: { city: "Leeds" } }, "fr")).toEqual([
+    "100% voice",
+    "Raga",
+    "Rhythm",
+  ]);
+
+  for (const [where, why] of [
+    [{ teacher: "asha" }, "teacher follows a reference"],
+    [{ teacher: { town: "Leeds" } }, "There is no teachers.town"],
+    [{ or: { title: "Raga" } }, "or in a filter of classes needs a list"],
+  ] as const)
+    await expect(find(where)).rejects.toMatchObject({
+      code: "invalid",
+      message: expect.stringContaining(why),
+    });
+});

@@ -15,6 +15,7 @@ export type Test = { readonly name: string } & (
   | { readonly in: readonly Scalar[] }
   | { readonly compare: "<" | "<=" | ">" | ">="; readonly to: Scalar }
   | { readonly contains: string }
+  | { readonly startsWith: string }
   | { readonly has: Scalar }
 );
 
@@ -96,11 +97,13 @@ function readLine(
         if (operator === "not") return Result.map(read(value), (not) => ({ name, not }));
         if (operator === "in" && Array.isArray(value))
           return Result.map(Result.all(value.map(read)), (list) => ({ name, in: list }));
-        if (operator === "contains" && Predicate.isString(value) && isText(field))
-          return Result.succeed({ name, contains: value });
+        if (Predicate.isString(value) && isText(field)) {
+          if (operator === "contains") return Result.succeed({ name, contains: value });
+          if (operator === "startsWith") return Result.succeed({ name, startsWith: value });
+        }
       }
       return refuse(
-        `The filter for ${place} can't use "${operator}" like this. Use ${many ? "has" : "a value, not, in, gt, gte, lt, lte or contains"}.`,
+        `The filter for ${place} can't use "${operator}" like this. Use ${many ? "has" : "a value, not, in, gt, gte, lt, lte, contains or startsWith"}.`,
       );
     }),
   );
@@ -130,6 +133,7 @@ export const conditionsOf = (
     if ("compare" in test) return `${value} ${test.compare} ${one(test.to)}`;
     // SQLite in an object limits the pattern of LIKE to 50 bytes.
     if ("contains" in test) return `instr(lower(${value}), lower(${one(test.contains)})) > 0`;
+    if ("startsWith" in test) return `instr(lower(${value}), lower(${one(test.startsWith)})) = 1`;
     return has(value, test.has);
   });
 
