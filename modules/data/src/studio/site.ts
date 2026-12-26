@@ -25,7 +25,16 @@ import { allowed, isForContent, isForRecords } from "./find.ts";
 export const openStudio = Effect.fn("studio.open")(function* () {
   const call = yield* Call;
   const { staff, release } = call;
-  const { name, timeZone, languages, handlers, accounts, payments, shop } = release.definition;
+  const {
+    name,
+    timeZone,
+    languages,
+    handlers,
+    accounts,
+    payments,
+    shop,
+    menus = {},
+  } = release.definition;
   const has = (needs: Needs) => mayDo(staff, needs);
   const all = yield* (yield* Collections).forStaff;
   const theirs = [...all.values()].filter(
@@ -83,6 +92,9 @@ export const openStudio = Effect.fn("studio.open")(function* () {
     payments: has("payments.read") && payments !== undefined,
     invoices: payments?.tax !== undefined,
     shop: shop && currency !== undefined ? { currency, deliverTo: shop.deliverTo } : null,
+    menus: has("website.read")
+      ? Object.entries(menus).map(([name, { label }]) => ({ name, label }))
+      : [],
     reports: handlers.reports.flatMap((report) =>
       has(report.needs)
         ? [

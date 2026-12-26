@@ -87,6 +87,7 @@ const inputs = (booking: string, account: string, file: string) => ({
   "money.memberships": { search: "", cursor: null, show: "running" },
   "money.payment": { id: "payment" },
   "money.payments": { search: "", cursor: null, show: "all" },
+  "menus.get": { name: "main", language: null },
   "payments.all": { from: null, until: null, accountId: null, cursor: null },
   "payments.bills": { record: { bookings: booking } },
   "payments.get": { id: "1" },

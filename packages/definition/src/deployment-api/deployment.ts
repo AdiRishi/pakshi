@@ -21,6 +21,7 @@ export const LeftBehindSchema: Schema.Codec<LeftBehind> = Schema.Struct({
   values: Schema.Array(
     Schema.Struct({ place: Schema.String, entries: Schema.Int, isInside: Schema.Boolean }),
   ),
+  remarks: Schema.Array(Schema.String),
   keptUntil: Schema.Int,
 });
 

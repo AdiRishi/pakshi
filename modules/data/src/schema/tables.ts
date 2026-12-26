@@ -55,6 +55,10 @@ export const dataMigrations: Migrations = [
       PRIMARY KEY (collection, key, language, slug)) STRICT`,
     `CREATE INDEX pakshi_addresses_entry ON pakshi_addresses (collection, entry)`,
 
+    /* What staff have put into a menu, instead of what the site has there. */
+    `CREATE TABLE pakshi_menus (
+      name TEXT PRIMARY KEY, entries TEXT NOT NULL, revision TEXT NOT NULL,
+      changed_at INTEGER NOT NULL, changed_by TEXT) STRICT`,
     /* What staff ask in a form, below the fields that the site has there. */
     `CREATE TABLE pakshi_questions (
       form TEXT PRIMARY KEY, questions TEXT NOT NULL, revision TEXT NOT NULL) STRICT`,
@@ -83,10 +87,15 @@ export const dataMigrations: Migrations = [
       collection TEXT NOT NULL, entry TEXT NOT NULL,
       source TEXT NOT NULL, saved_at INTEGER NOT NULL, imported_in TEXT, published_in TEXT,
       PRIMARY KEY (collection, entry)) STRICT, WITHOUT ROWID`,
-    /* Where entries were on another website. */
+    /* Addresses without a page, and the entry or the other address that each leads to. "is_imported"
+       says that an import brought it, and "is_staffs" that staff wrote it or have changed it since,
+       so no import touches it. One that they deleted stays as "is_given_up", or it would come back
+       with the next import. */
     `CREATE TABLE pakshi_old_paths (
-      path TEXT PRIMARY KEY, collection TEXT NOT NULL, entry TEXT NOT NULL,
-      language TEXT NOT NULL) STRICT, WITHOUT ROWID`,
+      path TEXT PRIMARY KEY, collection TEXT, entry TEXT, language TEXT, goes_to TEXT,
+      made_at INTEGER NOT NULL, made_by TEXT, is_imported INTEGER NOT NULL DEFAULT 0,
+      is_staffs INTEGER NOT NULL DEFAULT 0, is_given_up INTEGER NOT NULL DEFAULT 0,
+      CHECK ((entry IS NULL) <> (goes_to IS NULL))) STRICT, WITHOUT ROWID`,
     `CREATE INDEX pakshi_old_paths_entry ON pakshi_old_paths (collection, entry)`,
   ],
   [

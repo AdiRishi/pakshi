@@ -26,17 +26,6 @@ const Entry = Schema.Struct({
 });
 export type ImportedEntry = typeof Entry.Type;
 
-/** The same text for an address with and without a slash at its end, and however it is encoded. */
-export function normalPath(path: string) {
-  const { pathname, search } = new URL(path, "https://site");
-  const written = `${pathname.replace(/(?<=.)\/+$/u, "")}${search}`;
-  try {
-    return decodeURI(written);
-  } catch {
-    return written;
-  }
-}
-
 /** The same for all that one run of the command asks, which is one line of the activity log. */
 const Run = Schema.String.check(Schema.isUUID());
 
@@ -112,6 +101,8 @@ export const ImportCalls = calls(
             text: Schema.String,
           }),
         ),
+        /** What an import leaves as staff have it, each as a sentence. It stops nothing. */
+        remarks: Schema.Array(Schema.String),
         /** What it points at and isn't there. It can still come with the same import. */
         missing: Schema.Array(Schema.Struct({ to: Schema.String, id: Schema.String })),
       }),

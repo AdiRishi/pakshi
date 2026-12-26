@@ -131,6 +131,40 @@ type WordProblems<N, F extends Fields, Names> = {
       : Problem<`Search needs words, and "${Names[I] & string}" has none.`>
     : Problem<`"${N & string}" has no field "${Names[I] & string}".`>;
 };
+type PageNames<D> = {
+  [N in keyof D]: D[N] extends Collection<"single", any, any, any, any, any, true> ? N : never;
+}[keyof D];
+/** Pages that a menu begins with exist, and their labels are there in every language. */
+type MenuProblems<D, L extends string, M> = {
+  readonly [N in keyof M]: {
+    readonly [O in keyof M[N]]: O extends "default"
+      ? EntryProblems<D, L, M[N][O]>
+      : O extends "label"
+        ? M[N][O]
+        : Problem<`A menu has no option "${O & string}".`>;
+  };
+};
+type EntryProblems<D, L extends string, Entries, IsBelow extends boolean = false> = {
+  readonly [I in keyof Entries]: {
+    readonly [K in keyof Entries[I]]: K extends "page"
+      ? Entries[I][K] extends PageNames<D>
+        ? Entries[I][K]
+        : Problem<`There is no page "${Entries[I][K] & string}". Name a single() that has a path.`>
+      : K extends "label"
+        ? Entries[I][K] extends string
+          ? Entries[I][K]
+          : [Exclude<L, keyof Entries[I][K]>] extends [never]
+            ? [Exclude<keyof Entries[I][K], L>] extends [never]
+              ? Entries[I][K]
+              : Problem<`This label has a text for ${Exclude<keyof Entries[I][K], L> & string}, which isn't in languages.`>
+            : Problem<`This label has no text for ${Exclude<L, keyof Entries[I][K]>}. Add it.`>
+        : K extends "items"
+          ? IsBelow extends true
+            ? Problem<"A menu has two levels. Move these up.">
+            : EntryProblems<D, L, Entries[I][K], true>
+          : Entries[I][K];
+  };
+};
 type Currencies<P> = {
   readonly [C in keyof P]: P[C] extends PaymentProvider<infer Collected>
     ? C extends Collected
@@ -184,11 +218,13 @@ type Part<S, K extends keyof S & keyof SiteDefinition> = K extends "data"
     ? Options<S, K>
     : K extends "search"
       ? SearchProblems<S extends { data: infer D } ? D : {}, S[K]>
-      : K extends "extensions"
-        ? Extensions<S, S[K]>
-        : K extends "roles"
-          ? RoleCheck<Whole<S>, S[K]>
-          : S[K];
+      : K extends "menus"
+        ? MenuProblems<S extends { data: infer D } ? D : {}, LanguagesOf<S>, S[K]>
+        : K extends "extensions"
+          ? Extensions<S, S[K]>
+          : K extends "roles"
+            ? RoleCheck<Whole<S>, S[K]>
+            : S[K];
 /** A definition while it is written: any of its keys may still be missing. */
 export type Written = { readonly [K in keyof SiteDefinition]?: SiteDefinition[K] };
 /**
