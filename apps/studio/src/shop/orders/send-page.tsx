@@ -4,9 +4,11 @@ import {
   Empty,
   Loaded,
   Mark,
+  Notice,
   ProgressBar,
   StepForm,
   TextField,
+  TextLink,
   toast,
   useForm,
   useFormat,
@@ -23,9 +25,11 @@ import { wayOf } from "../../lists/way.ts";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { usePageNames } from "../../shell/menu.tsx";
 import { Page } from "../../shell/page.tsx";
+import type { OrderStatus } from "../data.ts";
 import { toParcel, type Parcel } from "./parcels.ts";
 import { inTurns } from "./turns.ts";
 import { useColumn } from "./use-column.ts";
+import { useScanOnButton } from "./use-scan-on-button.ts";
 import { words } from "./words.ts";
 
 /** Sends the orders that somebody chose in the list, or else those that have waited longest. */
@@ -50,6 +54,11 @@ export function SendPage() {
   );
 }
 
+interface Gone {
+  readonly name: string;
+  readonly is: OrderStatus;
+}
+
 interface ParcelsProps {
   chosen: readonly Parcel[];
   back: { readonly label: string; readonly link: ReactElement };
@@ -63,6 +72,11 @@ function Parcels({ chosen, back }: ParcelsProps) {
   const navigate = useNavigate();
   const [parcels, setParcels] = useState(chosen);
   const [done, setDone] = useState<number>();
+  /** Those that somebody else has sent or cancelled in the meantime. */
+  const [gone, setGone] = useState<readonly Gone[]>([]);
+  /** What somebody pasted into the field of this order and that doesn't fit. */
+  const [unfit, setUnfit] = useState<{ readonly id: string; readonly why: string }>();
+  const [isOneTooMany, setIsOneTooMany] = useState(false);
   const count = number(parcels.length);
 
   const form = useForm<{ numbers: Readonly<Record<string, string>> }>({
@@ -97,19 +111,17 @@ function Parcels({ chosen, back }: ParcelsProps) {
   async function sendAll(numbers: Readonly<Record<string, string>>) {
     const at = Date.now();
     setDone(0);
-    const failed = new Map<string, string>();
-    await inTurns(parcels, async ({ id }) => {
+    const failed = await inTurns(parcels, async ({ id }) => {
       try {
         const tracking = numbers[id]?.trim() || null;
         await api.call("orders.send", { id, tracking, canTakeBack: true });
-      } catch (error) {
-        failed.set(id, explain(error instanceof Error ? error : new Error(String(error))));
+      } finally {
+        setDone((now = 0) => now + 1);
       }
-      setDone((now = 0) => now + 1);
     });
     setDone(undefined);
     await refreshShopAndMoney(client);
-    const sent = parcels.filter(({ id }) => !failed.has(id));
+    const sent = parcels.filter((parcel) => !failed.has(parcel));
     if (!failed.size) {
       const justDone = {
         orders: sent.map(({ id, name }) => ({ id, name })),
@@ -120,26 +132,70 @@ function Parcels({ chosen, back }: ParcelsProps) {
       return undefined;
     }
     if (sent.length) toast.success(text.areSent(sent.length, number(sent.length)));
-    setParcels((now) => now.filter(({ id }) => failed.has(id)));
-    return { mistakes: Object.fromEntries([...failed].map(([id, why]) => [`numbers.${id}`, why])) };
+    const status = new Map<Parcel, OrderStatus>();
+    await inTurns([...failed.keys()], async (parcel) => {
+      const now = await api.call("orders.get", { order: parcel.name });
+      if (now.status !== "to_send") status.set(parcel, now.status);
+    });
+    setGone((now) => [...now, ...[...status].map(([{ name }, is]) => ({ name, is }))]);
+    const left = [...failed].filter(([parcel]) => !status.has(parcel));
+    setParcels(left.map(([parcel]) => parcel));
+    return {
+      mistakes: Object.fromEntries(left.map(([{ id }, why]) => [`numbers.${id}`, explain(why)])),
+    };
+  }
+
+  function write(numbers: Readonly<Record<string, string>>) {
+    setUnfit(undefined);
+    setIsOneTooMany(false);
+    form.change("numbers", { ...form.values.numbers, ...numbers });
   }
 
   const column = useColumn((from, lines) => {
-    const below = parcels.slice(from, from + lines.length);
-    const filled = below.map(({ id }, index) => [id, lines[index]?.trim() ?? ""] as const);
-    form.change("numbers", { ...form.values.numbers, ...Object.fromEntries(filled) });
+    const below = parcels.slice(from);
+    const [first] = below;
+    const pasted = lines.map((line) => line.trim());
+    const why =
+      pasted.length > below.length
+        ? text.tooMany(pasted.length, below.length)
+        : pasted.some((line) => line && !isNumber(line))
+          ? text.onlyNumbers
+          : undefined;
+    if (why && first) return setUnfit({ id: first.id, why });
+    write(
+      Object.fromEntries(
+        below.slice(0, pasted.length).map(({ id }, index) => [id, pasted[index] ?? ""]),
+      ),
+    );
+  });
+  // The packer has to look which label belongs to nothing here, so nothing is sent before they do.
+  const around = useScanOnButton(() => {
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    setIsOneTooMany(true);
   });
 
   const title = text.sendManyTitle(parcels.length, count);
+  const whatIsGone = gone.length > 0 && (
+    <Notice tone="waiting" title={text.goneTitle}>
+      <ul>
+        {gone.map(({ name, is }) => (
+          <li key={name}>
+            <OrderLink name={name} />: {text.status[is]}
+          </li>
+        ))}
+      </ul>
+    </Notice>
+  );
   if (!parcels.length)
     return (
-      <Page title={title} back={back}>
-        <Empty title={text.none.to_send} />
+      <Page title={text.sendMany("")} back={back}>
+        {whatIsGone || <Empty title={text.none.to_send} />}
       </Page>
     );
   return (
     <Page title={title} back={back} facts={text.sendManyWhy}>
-      <div className="max-w-3xl">
+      <div ref={around} className="grid max-w-3xl gap-5">
+        {whatIsGone}
         <StepForm
           form={form}
           submit={text.sendMany(count)}
@@ -151,7 +207,7 @@ function Parcels({ chosen, back }: ParcelsProps) {
               <div key={id} className="flex flex-wrap items-start gap-x-4 gap-y-1.5 py-3">
                 <div className="min-w-0 flex-1 basis-52">
                   <p className="font-semibold wrap-anywhere">
-                    {name} {buyer}
+                    <OrderLink name={name} /> {buyer}
                   </p>
                   <p className="text-muted-foreground flex flex-wrap gap-x-3">
                     {town}
@@ -166,10 +222,8 @@ function Parcels({ chosen, back }: ParcelsProps) {
                       isLabelHidden
                       isScanned
                       value={form.values.numbers[id] ?? ""}
-                      onChange={(typed) =>
-                        form.change("numbers", { ...form.values.numbers, [id]: typed })
-                      }
-                      error={form.mistakeAt(`numbers.${id}`)}
+                      onChange={(typed) => write({ [id]: typed })}
+                      error={unfit?.id === id ? unfit.why : form.mistakeAt(`numbers.${id}`)}
                     />
                   </div>
                   <Button
@@ -185,6 +239,11 @@ function Parcels({ chosen, back }: ParcelsProps) {
             ))}
           </div>
           <p className="text-muted-foreground">{text.sendManyEmails(parcels.length, count)}</p>
+          {isOneTooMany && (
+            <p ref={takeFocus} role="alert" tabIndex={-1} className="text-destructive outline-none">
+              {text.oneTooMany}
+            </p>
+          )}
           {done !== undefined && <ProgressBar label={title} done={done} of={parcels.length} />}
         </StepForm>
       </div>
@@ -192,10 +251,23 @@ function Parcels({ chosen, back }: ParcelsProps) {
   );
 }
 
-/** The IDs of those whose number another one has too. */
+const takeFocus = (element: HTMLElement | null) => element?.focus();
+
+/** It opens beside this page, which has numbers that nobody has saved. */
+const OrderLink = ({ name }: { name: string }) => (
+  <TextLink link={<Link to="/orders/$order" params={{ order: name }} target="_blank" />}>
+    {name}
+  </TextLink>
+);
+
+/** Tells what somebody copied out of a table from its heading, and from two columns of it. */
+const isNumber = (line: string) => /\d/u.test(line) && !line.includes("\t");
+
+/** The IDs of those whose number another one has too, however somebody typed it. */
 function twice(all: readonly (readonly [id: string, number: string])[]) {
-  const byNumber = Map.groupBy(all, ([, number]) => number);
+  const same = (number: string) => number.replaceAll(/\s/gu, "").toUpperCase();
+  const byNumber = Map.groupBy(all, ([, number]) => same(number));
   return all
-    .filter(([, number]) => number !== "" && (byNumber.get(number)?.length ?? 0) > 1)
+    .filter(([, number]) => number !== "" && (byNumber.get(same(number))?.length ?? 0) > 1)
     .map(([id]) => id);
 }

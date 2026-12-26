@@ -35,7 +35,7 @@ import { OrderMark } from "./order-mark.tsx";
 import { Return } from "./return.tsx";
 import { useSlips } from "./slips.tsx";
 import { useOrderCall } from "./use-order-call.ts";
-import { nameOf, useQueue } from "./use-queue.ts";
+import { isStillHere, nameOf, useQueue } from "./use-queue.ts";
 import { words } from "./words.ts";
 
 /** The email about the last step goes out half a minute later. */
@@ -59,7 +59,9 @@ export function OrderPage() {
   const back = useBack();
   const query = useQuery({
     ...ask("orders.get", { order: name }),
-    refetchInterval: ({ state }) => (state.data && isBeingTold(state.data) ? 10_000 : false),
+    // Whoever packs it has it open for minutes, while a colleague may change the address or cancel it.
+    refetchInterval: ({ state: { data } }) =>
+      data && (isStillHere(data) || isBeingTold(data)) ? 10_000 : false,
   });
   if (query.error instanceof StaffRefusal && query.error.code === "not_found") return <NotFound />;
   const order = query.data;
@@ -99,7 +101,7 @@ function OneOrder({ order }: { order: Order }) {
     name: number === null ? text.withoutNumber : text.order(number),
   });
 
-  const isHere = status === "to_send" || status === "to_collect" || status === "ready";
+  const here = isStillHere(order);
   const isPlaced = status !== "started" && status !== "cancelled";
   const canRefund = can("payments.refund") && payment !== undefined;
   const beside = (name: string | undefined, label: string): LinkAction | undefined =>
@@ -133,7 +135,7 @@ function OneOrder({ order }: { order: Order }) {
       ]}
       more={[
         [
-          ...when(isHere && can("orders.edit"), {
+          ...when(here && can("orders.edit"), {
             label: address ? text.changeAddress : text.changeBuyer,
             icon: <MapPin aria-hidden />,
             onAction: () => setOpen("buyer"),
@@ -165,15 +167,15 @@ function OneOrder({ order }: { order: Order }) {
           {problem}
         </Notice>
       ))}
-      <div className={clsx("empty:hidden", isHere && "max-md:order-2")}>
-        <First order={order} next={queue.waitsNext} payment={payment} />
+      <div className={clsx("empty:hidden", here && "max-md:order-2")}>
+        <First order={order} findNext={queue.findNext} payment={payment} />
       </div>
       <JustDoneNotice />
       {/* On a phone, whoever packs takes the things from the shelf first, and then has a number to scan. */}
-      <div className={clsx(isHere && "max-md:order-1")}>
+      <div className={clsx(here && "max-md:order-1")}>
         <Items order={order} />
       </div>
-      <div className={clsx("empty:hidden", isHere && "max-md:order-3")}>
+      <div className={clsx("empty:hidden", here && "max-md:order-3")}>
         <Happened order={order} />
       </div>
       {slips.printout}

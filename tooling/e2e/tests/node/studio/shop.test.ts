@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { it } from "vitest";
 
 import {
@@ -15,6 +15,21 @@ import {
 const phone = { width: 390, height: 844 };
 const numberOf = async (page: Page) =>
   (await page.getByRole("heading", { level: 1, name: /^Order \d/u }).textContent()) ?? "";
+/** What the clipboard has after somebody copied cells of a table. */
+const paste = async (field: Locator, text: string) =>
+  field.evaluate((input, copied) => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", copied);
+    input.dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+    );
+  }, text);
+const chooseToSend = async (page: Page, name: RegExp, count: number) => {
+  const boxes = page.getByRole("checkbox", { name });
+  await expect(boxes).toHaveCount(count);
+  for (const box of await boxes.all()) await box.click();
+  await page.getByRole("button", { name: `Send ${count}` }).click();
+};
 const stockOf = async (product: string) =>
   Object.fromEntries(
     (await staff.call("shop.stock", { products: [product] })).map(({ options, stock }) => [
@@ -105,6 +120,53 @@ it("sends many orders with one scan after the other, and takes all of them back"
   await expect(page.getByText("Everything is sent")).toBeVisible();
   await page.getByRole("button", { name: /^Take back/u }).click();
   await expect(page.getByRole("checkbox", { name: /Blue cap/u })).toHaveCount(2);
+});
+
+it("fills in nothing from a column with more lines than there are orders", async () => {
+  const { small } = await addJumper("Green cap", 2);
+  await order([small]);
+  await order([small]);
+  const page = await openStudio();
+  await openPage(page, "Orders");
+  await chooseToSend(page, /Green cap/u, 2);
+  const fields = page.getByRole("textbox", { name: /^Tracking number of order/u });
+  await expect(fields).toHaveCount(2);
+  await paste(fields.first(), "Tracking number\r\nA1\r\nA2\r\n");
+  await expect(page.getByText("There are 3 numbers for 2 orders.")).toBeVisible();
+  await expect(fields.first()).toHaveValue("");
+  await expect(fields.last()).toHaveValue("");
+  await paste(fields.first(), "A1\r\nA2\r\n");
+  await expect(fields.first()).toHaveValue("A1");
+  await expect(fields.last()).toHaveValue("A2");
+});
+
+it("takes back what it can of many, and names the orders that a colleague has changed", async () => {
+  const { small } = await addJumper("Red cap", 6);
+  for (let one = 1; one <= 6; one += 1) await order([small]);
+  const page = await openStudio();
+  await openPage(page, "Orders");
+  await chooseToSend(page, /Red cap/u, 6);
+  await paste(
+    page.getByRole("textbox", { name: /^Tracking number of order/u }).first(),
+    "R1\nR2\nR3\nR4\nR5\nR6",
+  );
+  await page.getByRole("button", { name: "Send 6" }).click();
+  await expect(page.getByText("6 orders are sent")).toBeVisible();
+  const list = async (show: "sent" | "to_send") => {
+    const asked = { show, search: null, cursor: null, limit: 100 } as const;
+    const { items } = await staff.call("orders.list", asked);
+    return items.filter(({ things }) => things.some(({ title }) => title === "Red cap"));
+  };
+  const [last, ...others] = await list("sent");
+  for (const { id } of others) await staff.call("orders.step_back", { id, from: "sent" });
+  await page.getByRole("button", { name: /^Take back/u }).click();
+
+  const answer = page.getByRole("alert");
+  await expect(answer).toContainText("5 orders weren't taken back");
+  await expect(answer).toContainText("1 order waits again.");
+  const named = await answer.getByRole("link").allTextContents();
+  expect(new Set(named)).toEqual(new Set(others.map(({ number }) => number)));
+  expect((await list("to_send")).map(({ id }) => id)).toContain(last?.id);
 });
 
 it("counts the stock with the keyboard while somebody buys", async () => {

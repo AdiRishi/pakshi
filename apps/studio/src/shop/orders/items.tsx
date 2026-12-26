@@ -10,21 +10,30 @@ import { useMoney } from "../../money/names.ts";
 import { useCan } from "../../shell/me.ts";
 import { useCollection } from "../../shell/site.ts";
 import type { Order } from "../data.ts";
+import { isStillHere } from "./use-queue.ts";
 import { words } from "./words.ts";
 
 /** What is in an order, for whoever packs it, and what it cost for whoever may see that. */
 export function Items({ order }: { order: Order }) {
   const text = useWords(words);
   const hasPictures = order.lines.some(({ image }) => image);
-  const [first, ...others] = order.lines;
+  // Whoever packs only sees what goes into the parcel.
+  const lines = isStillHere(order) ? order.lines.filter(({ left }) => left > 0) : order.lines;
+  const [first, ...others] = lines;
   // A wish that stands at every item is one for the whole order, and is read once.
   const wish = others.length > 0 && others.every(({ note }) => note === first?.note) && first?.note;
   return (
     <Section title={text.items}>
       {wish && <Wish note={wish} />}
       <ul aria-label={text.items} className="border-border divide-border divide-y border-y">
-        {order.lines.map((line) => (
-          <Item key={line.id} line={line} hasPicture={hasPictures} hasWish={!wish} />
+        {lines.map((line) => (
+          <Item
+            key={line.id}
+            line={line}
+            isHere={isStillHere(order)}
+            hasPicture={hasPictures}
+            hasWish={!wish}
+          />
         ))}
       </ul>
       {useCan()("payments.read") && <Sums order={order} />}
@@ -34,6 +43,8 @@ export function Items({ order }: { order: Order }) {
 
 interface ItemProps {
   line: Order["lines"][number];
+  /** Whether it is still to be packed or collected. */
+  isHere: boolean;
   /** Whether there is a place for one, so that the names stand below each other. */
   hasPicture: boolean;
   /** Whether its wish stands here, and not above all items. */
@@ -44,11 +55,12 @@ const Wish = ({ note }: { note: string }) => (
   <p className="bg-muted rounded-ui px-2.5 py-1.5">{useWords(words).wish(note)}</p>
 );
 
-function Item({ line, hasPicture, hasWish }: ItemProps) {
+function Item({ line, isHere, hasPicture, hasWish }: ItemProps) {
   const text = useWords(words);
   const money = useMoney();
   const products = useCollection(productsCollection);
-  const { product, image, sku, note, quantity, returned, missing, total } = line;
+  const { product, image, sku, note, quantity, left, returned, missing, total } = line;
+  const count = isHere ? left : quantity;
   const name = nameOfThing(line);
   return (
     <li className="flex gap-3 py-3">
@@ -63,7 +75,7 @@ function Item({ line, hasPicture, hasWish }: ItemProps) {
       <div className="grid min-w-0 flex-1 content-start gap-0.5">
         <span className="wrap-anywhere">
           {/* Two of something are easily packed as one. */}
-          {quantity > 1 && <strong>{quantity} × </strong>}
+          {count > 1 && <strong>{count} × </strong>}
           {products ? (
             <TextLink
               link={
@@ -81,7 +93,11 @@ function Item({ line, hasPicture, hasWish }: ItemProps) {
         </span>
         {sku && <span className="text-muted-foreground select-all">{sku}</span>}
         {missing > 0 && <Mark tone="bad">{text.itemsMissing(missing)}</Mark>}
-        {returned > 0 && <span className="text-muted-foreground">{text.cameBack(returned)}</span>}
+        {returned > 0 && (
+          <span className="text-muted-foreground">
+            {isHere ? text.wasLeftOut(returned) : text.cameBack(returned)}
+          </span>
+        )}
         {note && hasWish && <Wish note={note} />}
       </div>
       <span className="shrink-0 tabular-nums">{money(total)}</span>

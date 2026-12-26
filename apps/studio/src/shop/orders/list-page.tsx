@@ -133,11 +133,11 @@ function Orders(props: OrdersProps) {
       onPhone: "below",
       cell: ({ things }) => describe(things),
     },
-    { name: "town", label: text.town, onPhone: "hidden", cell: ({ town }) => town },
+    { name: "town", label: text.town, onPhone: "below", cell: ({ town }) => town },
     {
       name: "delivery",
       label: text.delivery,
-      onPhone: "hidden",
+      onPhone: "below",
       cell: ({ delivery }) => delivery,
     },
     {

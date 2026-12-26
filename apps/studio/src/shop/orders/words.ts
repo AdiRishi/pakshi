@@ -34,6 +34,12 @@ export const words = inLanguages({
       count === 1 ? "The buyer gets an email." : `${shown} buyers get an email.`,
     trackingOf: (number: string) => `Tracking number of order ${number}`,
     twice: "This number is there twice.",
+    tooMany: (numbers: number, orders: number) =>
+      `There are ${numbers} numbers for ${orders} order${orders === 1 ? "" : "s"}. Copy only the numbers, without their heading.`,
+    onlyNumbers: "Copy only the column with the numbers, without its heading.",
+    oneTooMany:
+      "You scanned one more than there are orders. Check that each number is at the right order.",
+    goneTitle: "Somebody was faster with these",
     notNow: "Not now",
     sendWithoutTitle: (count: number, shown: string) =>
       count === 1
@@ -44,6 +50,8 @@ export const words = inLanguages({
       count === 1 ? "1 order is sent" : `${shown} orders are sent`,
     areTakenBack: (count: number, shown: string) =>
       count === 1 ? "1 order waits again." : `${shown} orders wait again.`,
+    notTakenBack: (count: number, shown: string) =>
+      count === 1 ? "1 order wasn't taken back" : `${shown} orders weren't taken back`,
 
     withoutNumber: "An order without a number",
     status: {
@@ -69,6 +77,8 @@ export const words = inLanguages({
     tracking: "Tracking number",
     trackingHint: "Scan it or type it. A whole link works too. Leave it empty if there is none.",
     sendWhy: (name: string) => `${name} gets an email that it's on its way.`,
+    wasFaster: (order: string, tracking: string) =>
+      `Somebody has changed order ${order} in the meantime, so you didn't send it.${tracking && ` Your number ${tracking} isn't saved.`}`,
     missingWhy: (count: number) =>
       count === 1
         ? "One of these isn't there. Buyers have paid for more than there is."
@@ -122,6 +132,7 @@ export const words = inLanguages({
     items: "Items",
     wish: (note: string) => `The buyer's wish: ${note}`,
     cameBack: (count: number) => `${count} came back`,
+    wasLeftOut: (count: number) => `${count} left out`,
     itemsMissing: (count: number) => `${count} missing`,
     code: (code: string) => `Discount ${code}`,
     delivery: "Delivery",
@@ -230,6 +241,12 @@ export const words = inLanguages({
       count === 1 ? "L'acheteur reçoit un e-mail." : `${shown} acheteurs reçoivent un e-mail.`,
     trackingOf: (number: string) => `Numéro de suivi de la commande ${number}`,
     twice: "Ce numéro apparaît deux fois.",
+    tooMany: (numbers: number, orders: number) =>
+      `Il y a ${numbers} numéros pour ${orders} commande${orders === 1 ? "" : "s"}. Copiez seulement les numéros, sans leur titre.`,
+    onlyNumbers: "Copiez seulement la colonne des numéros, sans son titre.",
+    oneTooMany:
+      "Vous avez scanné un numéro de plus qu'il n'y a de commandes. Vérifiez que chaque numéro est à la bonne commande.",
+    goneTitle: "Quelqu'un a été plus rapide pour celles-ci",
     notNow: "Pas maintenant",
     sendWithoutTitle: (count: number, shown: string) =>
       count === 1
@@ -241,6 +258,10 @@ export const words = inLanguages({
       count === 1 ? "1 commande est envoyée" : `${shown} commandes sont envoyées`,
     areTakenBack: (count: number, shown: string) =>
       count === 1 ? "1 commande attend de nouveau." : `${shown} commandes attendent de nouveau.`,
+    notTakenBack: (count: number, shown: string) =>
+      count === 1
+        ? "Pour 1 commande, l'action n'a pas été annulée"
+        : `Pour ${shown} commandes, l'action n'a pas été annulée`,
 
     withoutNumber: "Une commande sans numéro",
     status: {
@@ -267,6 +288,8 @@ export const words = inLanguages({
     trackingHint:
       "Scannez-le ou tapez-le. Un lien entier convient aussi. Laissez vide s'il n'y en a pas.",
     sendWhy: (name: string) => `${name} reçoit un e-mail : la commande est en route.`,
+    wasFaster: (order: string, tracking: string) =>
+      `Quelqu'un a modifié la commande ${order} entre-temps, vous ne l'avez donc pas envoyée.${tracking && ` Votre numéro ${tracking} n'est pas enregistré.`}`,
     missingWhy: (count: number) =>
       count === 1
         ? "Un de ces articles manque. Les acheteurs en ont payé plus qu'il n'y en a."
@@ -322,6 +345,7 @@ export const words = inLanguages({
     items: "Articles",
     wish: (note: string) => `Souhait de l'acheteur : ${note}`,
     cameBack: (count: number) => (count === 1 ? "1 revenu" : `${count} revenus`),
+    wasLeftOut: (count: number) => (count === 1 ? "1 retiré" : `${count} retirés`),
     itemsMissing: (count: number) => (count === 1 ? "1 manquant" : `${count} manquants`),
     code: (code: string) => `Réduction ${code}`,
     delivery: "Livraison",

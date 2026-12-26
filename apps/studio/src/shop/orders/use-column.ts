@@ -4,8 +4,8 @@ const inputsIn = (column: HTMLElement) => [...column.querySelectorAll("input")];
 
 /**
  * Lets somebody fill fields that stand below each other as a column of a table. A scanner ends each number
- * with Enter and goes on with the next field, and lines that somebody pastes fill this field and those
- * below it. It gives the `ref` of what is around the fields.
+ * with Enter and goes on with the next field. Of lines that somebody pastes it says at which field
+ * they begin. It gives the `ref` of what is around the fields.
  */
 export function useColumn(onLines: (from: number, lines: readonly string[]) => void) {
   const fill = useEffectEvent(onLines);

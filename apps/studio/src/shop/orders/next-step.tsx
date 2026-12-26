@@ -1,4 +1,5 @@
 import { dayOf } from "@repo/definition/values";
+import { StaffRefusal } from "@repo/staff-client";
 import {
   Button,
   CopyButton,
@@ -28,12 +29,13 @@ import type { Order } from "../data.ts";
 import { CorrectTracking } from "./correct-tracking.tsx";
 import { useOrderCall } from "./use-order-call.ts";
 import { nameOf } from "./use-queue.ts";
+import { useScanOnButton } from "./use-scan-on-button.ts";
 import { words } from "./words.ts";
 
 interface StepProps {
   order: Order;
-  /** The order that waits next, to go on with. */
-  next: string | undefined;
+  /** Gives the order that waits next, to go on with. */
+  findNext: () => Promise<string | undefined>;
 }
 interface FirstProps extends StepProps {
   /** `undefined` for somebody who may not see it, and until it is known. */
@@ -63,10 +65,11 @@ export function First({ payment, ...props }: FirstProps) {
 }
 
 /** Goes on with the next order that waits. That page says what was done to this one, with a way back. */
-function useGoOn({ order: { id, number }, next }: StepProps) {
+function useGoOn({ order: { id, number }, findNext }: StepProps) {
   const navigate = useNavigate();
-  return async (step: "sent" | "ready") => {
-    const state = { justDone: { orders: [{ id, name: number ?? id }], step, at: Date.now() } };
+  return async (step: "sent" | "ready", at: number) => {
+    const state = { justDone: { orders: [{ id, name: number ?? id }], step, at } };
+    const next = await findNext();
     await navigate(
       next === undefined
         ? { to: "/orders", search: wayOf("orders.list")?.address ?? { list: "to_send" }, state }
@@ -75,28 +78,39 @@ function useGoOn({ order: { id, number }, next }: StepProps) {
   };
 }
 
-function Send({ order, next }: StepProps) {
+function Send(props: StepProps) {
+  const { order } = props;
   const text = useWords(words);
   const call = useOrderCall();
-  const goOn = useGoOn({ order, next });
+  const goOn = useGoOn(props);
   const { id, buyer, lines, missing } = order;
   const form = useForm({
     saved: { tracking: order.tracking ?? order.trackingUrl ?? "" },
     save: ({ tracking }) =>
       atFields(async () => {
-        await call("orders.send", { id, tracking: tracking.trim() || null, canTakeBack: true });
-        await goOn("sent");
+        const typed = tracking.trim();
+        const at = Date.now();
+        try {
+          await call("orders.send", { id, tracking: typed || null, canTakeBack: true });
+        } catch (error) {
+          // The page shows what a colleague did, and this form is gone with what was typed.
+          if (error instanceof StaffRefusal && error.code === "condition")
+            toast.error(text.wasFaster(nameOf(order), typed));
+          throw error;
+        }
+        await goOn("sent", at);
       }),
   });
+  const around = useScanOnButton((element) => element.querySelector("input")?.focus());
   const items = lines.reduce((sum, { left }) => sum + left, 0);
   return (
     <NextStep title={text.sendTitle(items)}>
-      <div className="text-foreground mt-3 grid gap-4">
+      <div ref={around} className="text-foreground mt-3 grid gap-4">
         {missing > 0 && <Notice tone="waiting">{text.missingWhy(missing)}</Notice>}
         <StepForm
           form={form}
           submit={text.send}
-          // A scanner ends with Enter, which only leads to the button.
+          // A scanner ends with Enter, which only leads to the button. The next scan replaces this one.
           needsPerson={{ kind: "send", consequence: text.sendWhy(buyer.name) }}
           takesFocus
         >
@@ -121,10 +135,11 @@ function useCollected(order: Order) {
   };
 }
 
-function GetReady({ order, next }: StepProps) {
+function GetReady(props: StepProps) {
+  const { order } = props;
   const text = useWords(words);
   const call = useOrderCall();
-  const goOn = useGoOn({ order, next });
+  const goOn = useGoOn(props);
   const collected = useCollected(order);
   const { id, buyer, missing } = order;
   return (
@@ -134,8 +149,9 @@ function GetReady({ order, next }: StepProps) {
         label: text.ready,
         icon: <PackageCheck aria-hidden />,
         onAction: async () => {
+          const at = Date.now();
           await call("orders.ready", { id, canTakeBack: true });
-          await goOn("ready");
+          await goOn("ready", at);
         },
       }}
     >
