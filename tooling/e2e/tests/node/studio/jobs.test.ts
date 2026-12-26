@@ -206,7 +206,7 @@ it("confirms a booking on one of the days that the family offered", async () => 
   const question = page.getByRole("dialog", { name: "Confirm a day" });
   await question.getByRole("button", { name: "Thu, 4 Mar" }).click();
   await question.getByRole("button", { name: "Confirm a day" }).click();
-  await expect(page.getByText("The Okafors are coming on 2027-03-04")).toBeVisible();
+  await expect(messagesOn(page).getByText("The Okafors are coming on 2027-03-04")).toBeVisible();
   await expect(page.getByLabel("Status")).toContainText("Confirmed");
   await expect(page.getByRole("button", { name: "Confirm a day" })).toBeHidden();
 });
@@ -355,7 +355,7 @@ it("repeats an absence every week, without the day that somebody leaves out", as
   await fillUntil(dialog, "31/05/2027");
   await dialog.getByRole("checkbox", { name: /17 May/u }).click();
   await dialog.getByRole("button", { name: "Add 3" }).click();
-  await expect(page.getByText("3 are added")).toBeVisible();
+  await expect(messagesOn(page).getByText("3 are added")).toBeVisible();
   const { items } = await staff.call("records.list", {
     collection: "absences",
     show: "all",
@@ -389,7 +389,7 @@ it("says why a week can't be added when a rule allows only one of something", as
   await expect(dialog.getByRole("alert")).toContainText(
     'There is one with the same "Number of the doctor\'s note" already',
   );
-  await expect(page.getByText("1 is added")).toBeHidden();
+  await expect(messagesOn(page).getByText("1 is added")).toBeHidden();
 });
 
 it("repeats an event on the website once, also when the first answer never comes", async () => {
@@ -409,7 +409,7 @@ it("repeats an event on the website once, also when the first answer never comes
   await expect(dialog.getByRole("alert")).toBeVisible();
   isDown = false;
   await dialog.getByRole("button", { name: "Add 1" }).click();
-  await expect(page.getByText("1 is added")).toBeVisible();
+  await expect(messagesOn(page).getByText("1 is added")).toBeVisible();
   const { items } = await staff.call("content.list", {
     collection: "articles",
     language: "en-GB",
@@ -674,7 +674,7 @@ it("deletes the whole list that somebody saw, and nothing that came in since", a
   ]);
 
   await page.getByRole("button", { name: "Undo" }).click();
-  await expect(page.getByText("52 are back.")).toBeVisible();
+  await expect(messagesOn(page).getByText("52 are back.")).toBeVisible();
 });
 
 it("empties a field in many only when somebody says so and agrees", async () => {
@@ -699,7 +699,7 @@ it("empties a field in many only when somebody says so and agrees", async () => 
   await form.getByRole("button", { name: "Change 2" }).click();
   const question = page.getByRole("alertdialog", { name: "Empty Note in 2?" });
   await question.getByRole("button", { name: "Empty it in 2" }).click();
-  await expect(page.getByText("2 are changed.")).toBeVisible();
+  await expect(messagesOn(page).getByText("2 are changed.")).toBeVisible();
   expect([await noteOf(first), await noteOf(second)]).toEqual([null, null]);
 });
 
@@ -734,7 +734,7 @@ it("keeps a list with its number for the whole team", async () => {
   await page.getByRole("dialog").getByRole("textbox", { name: "Name" }).fill("From the harbour");
   await page.getByRole("checkbox", { name: /how many there are$/u }).click();
   await page.getByRole("button", { name: "Save list" }).click();
-  await expect(page.getByText("List saved")).toBeVisible();
+  await expect(messagesOn(page).getByText("List saved")).toBeVisible();
 
   const colleague = await openStudio();
   await openPage(colleague, "School visits");

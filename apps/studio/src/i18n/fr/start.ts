@@ -27,6 +27,8 @@ export const start: typeof english = {
   error: {
     connection: "Studio n'arrive pas à joindre votre site. Vérifiez votre connexion et réessayez.",
     server: "Quelque chose n'a pas fonctionné. Réessayez dans un instant.",
+    serverWithId:
+      "Quelque chose n'a pas fonctionné. Réessayez dans un instant. Si cela se reproduit, donnez ce numéro à la personne qui s'occupe de votre site : {{id}}",
     load: "Impossible de charger cette page",
     notFound: "Cette page n'est pas ici",
   },

@@ -38,6 +38,7 @@ import { delivery } from "./delivery.ts";
 import { modules } from "./modules.ts";
 import { providers } from "./providers.ts";
 import { simulatedQueue } from "./simulation/queue.ts";
+import { online, wholeErrors } from "./watching.ts";
 
 const kernelOf = (bound: Bound, storage: SiteStorage) =>
   Layer.mergeAll(
@@ -66,6 +67,7 @@ const kernelOf = (bound: Bound, storage: SiteStorage) =>
     ),
     // One object answers many requests, and work for one must never wait in the queue of another.
     Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync")),
+    bound.SIMULATED ? wholeErrors : online,
   ).pipe(Layer.provideMerge(Database.layer(storage)));
 
 /**

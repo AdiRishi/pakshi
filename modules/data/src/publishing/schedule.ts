@@ -51,7 +51,7 @@ export const schedule = Effect.fn("data.schedule")(function* (
     sql`UPDATE pakshi_entries SET publish_at = ${at}, publish_problem = NULL, review = NULL,
       publish_languages = ${JSON.stringify(languages)}, planned = draft,
       planned_by = ${staff?.name ?? null}, plan_is_old = 0,
-      last_step = ${yield* stepOf("schedule")}
+      last_step = ${yield* stepOf("schedule")}, revision = ${crypto.randomUUID()}
       WHERE collection = ${name} AND id = ${id}`,
     ...(yield* Files).use(
       ownerOf.plan({ collection: name, id }),
@@ -68,7 +68,7 @@ export const unschedule = Effect.fn("data.unschedule")(function* (name: EntryNam
   yield* findEntry(name);
   yield* batch([
     sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},
-      last_step = ${yield* stepOf("unschedule")}
+      last_step = ${yield* stepOf("unschedule")}, revision = ${crypto.randomUUID()}
       WHERE collection = ${name.collection} AND id = ${name.id}`,
     ...(yield* Files).use(ownerOf.plan(name), []),
   ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
@@ -94,7 +94,7 @@ export const publishDue = Effect.fnUntraced(function* ({
           Effect.die(refusal)
         : batch([
             sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},
-              publish_problem = ${JSON.stringify(saidTo(refusal))}
+              publish_problem = ${JSON.stringify(saidTo(refusal))}, revision = ${crypto.randomUUID()}
               WHERE collection = ${collection} AND id = ${id} AND publish_at = ${at}`,
             ...files.use(ownerOf.plan(name), []),
           ]).pipe(Effect.catchTag("RuleBroken", Effect.die)),

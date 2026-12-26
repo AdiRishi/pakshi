@@ -160,6 +160,17 @@ it("saves both languages, and what they share only once", async () => {
   ]);
 });
 
+it("says nothing when a colleague only plans the entry or sends it back", async () => {
+  const { draft, colleagueSaves, read, now } = openEntry(start);
+  draft.change("en/title", "Gardening for all");
+  // The Runtime names another revision, and the text is the same.
+  colleagueSaves("en", {});
+  draft.receive(read());
+  expect(draft.read()).toMatchObject({ news: null, clash: null, state: { revision: "2" } });
+  expect(await draft.save()).toBe(true);
+  expect(now().en).toEqual({ title: "Gardening for all" });
+});
+
 it("ignores an answer from before the last save that arrives after it", async () => {
   const { draft, read } = openEntry(start);
   const early = read();

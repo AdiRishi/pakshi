@@ -135,7 +135,11 @@ it("gives money back through a button only for staff who may do it in Studio", a
       detail: expect.stringMatching(
         /This button can't give money back\. Whoever may give money back can do it under Payments\./u,
       ),
-      failedJobs: { ids: [expect.any(String)], canRunAgain: false },
+      failedJobs: {
+        ids: [expect.any(String)],
+        canRunAgain: false,
+        request: expect.any(String),
+      },
     }),
   );
 

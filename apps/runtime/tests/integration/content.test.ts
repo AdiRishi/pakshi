@@ -126,7 +126,7 @@ it("lets a writer ask for a review, and tells them why it came back", async () =
   await expect(
     ravi.call("content.send_back", { ...entry, note: "Fine by me" }),
   ).rejects.toMatchObject({ code: "not_allowed" });
-  await olga.call("content.send_back", { ...entry, note: "Say where it hits first." });
+  const sent = await olga.call("content.send_back", { ...entry, note: "Say where it hits first." });
   expect(await waitingFor(ravi)).toEqual([
     { title: "Storm", detail: "Olga sent it back: Say where it hits first.", by: "Olga" },
   ]);
@@ -135,8 +135,13 @@ it("lets a writer ask for a review, and tells them why it came back", async () =
     code: "condition",
   });
 
-  await ravi.call("content.ask_review", { ...entry, languages: ["en"], revision });
-  const online = await olga.call("content.publish", { ...entry, languages: ["en"], revision });
+  // A colleague who still has the page open hasn't seen that it came back.
+  const english = { ...entry, languages: ["en"] };
+  await expect(olga.call("content.publish", { ...english, revision })).rejects.toMatchObject({
+    code: "condition",
+  });
+  await ravi.call("content.ask_review", { ...english, revision: sent.revision });
+  const online = await olga.call("content.publish", { ...english, revision: sent.revision });
   expect(online).toMatchObject({ review: null, published: [{ language: "en" }] });
   expect(await waitingFor(ravi)).toEqual([]);
 });
@@ -449,8 +454,12 @@ it("reads about what a list shows, and not the whole past of a newspaper", async
   await write(olga, "Not finished", "draft");
   const { revision } = await write(olga, "Taken back", "back");
   const back = { collection: "articles", id: "back", languages: ["en"] };
-  await olga.call("content.publish", { ...back, revision });
+  const online = await olga.call("content.publish", { ...back, revision });
   await olga.call("content.unpublish", back);
+  // Somebody who still sees it online must not put it back by accident.
+  await expect(
+    olga.call("content.publish", { ...back, revision: online.revision }),
+  ).rejects.toMatchObject({ code: "condition" });
   const many = "WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 3000)";
   await rows(`${many} INSERT INTO pakshi_entries
       (collection, id, draft, summary, revision, live, created_at, updated_at)

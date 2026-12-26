@@ -29,6 +29,7 @@ const Listed = Schema.Struct({
   can_run_again: Schema.BooleanFromBit,
   status: Schema.Literals(["retrying", "failed"]),
   says: Schema.NullOr(Schema.fromJsonString(SaidSchema)),
+  request: Schema.NullOr(Schema.String),
   failed_at: Schema.Int,
 });
 
@@ -64,7 +65,7 @@ export const failedJobs = Effect.fnUntraced(function* <Services>(
     Result: Listed,
     // Beside `max`, SQLite takes the other columns from the row that has it.
     execute:
-      () => sql`SELECT name, payload, can_run_again, status, says, max(failed_at) AS failed_at,
+      () => sql`SELECT name, payload, can_run_again, status, says, request, max(failed_at) AS failed_at,
           json_group_array(id) AS ids FROM pakshi_jobs_failed
         GROUP BY CASE WHEN name IN (SELECT value FROM json_each(${names}))
           THEN name || can_run_again || status || error || coalesce(says, '') ELSE id END
@@ -72,7 +73,7 @@ export const failedJobs = Effect.fnUntraced(function* <Services>(
   });
   const rows = yield* read().pipe(Effect.catchTag("SchemaError", Effect.die));
   return rows.map(
-    ({ ids, can_run_again: canRunAgain, status, says, failed_at, ...job }): Noticed => {
+    ({ ids, can_run_again: canRunAgain, status, says, request, failed_at, ...job }): Noticed => {
       const { needs, title, advice } = explain(modules, job);
       const isOver = status === "failed";
       const next = isOver ? over : goesOn;
@@ -86,7 +87,7 @@ export const failedJobs = Effect.fnUntraced(function* <Services>(
         at: failed_at,
         by: null,
         opens: null,
-        ...(isOver ? { failedJobs: { ids, canRunAgain } } : undefined),
+        ...(isOver ? { failedJobs: { ids, canRunAgain, request } } : undefined),
       };
     },
   );

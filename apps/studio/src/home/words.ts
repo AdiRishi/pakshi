@@ -11,6 +11,7 @@ export const words = inLanguages({
 
     tryAgain: "Try again",
     triesAgain: "Pakshi tries it again now",
+    number: (id: string) => `Its number for whoever looks after your site: ${id}`,
     dismiss: "Dismiss",
     dismissTitle: (title: string) => `Dismiss “${title}”?`,
     dismissWhy: "It goes off this page, and nobody tries it again.",
@@ -62,6 +63,7 @@ export const words = inLanguages({
 
     tryAgain: "Réessayer",
     triesAgain: "Pakshi réessaie maintenant",
+    number: (id) => `Son numéro, pour la personne qui s'occupe de votre site : ${id}`,
     dismiss: "Ignorer",
     dismissTitle: (title) => `Ignorer « ${title} » ?`,
     dismissWhy: "Cela disparaît de cette page, et personne ne réessaie.",

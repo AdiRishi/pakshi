@@ -5,6 +5,21 @@ export const workerCompatibility = {
 };
 
 /**
+ * What Cloudflare keeps of a Worker for a week. Pakshi writes its own line for each request, because
+ * Cloudflare's has the whole address and the headers. An address can be a private link, and a trace has
+ * it too, so nobody gets traces who didn't ask for them.
+ */
+export const observability = {
+  enabled: true,
+  redact_query_string: true,
+  logs: { enabled: true, invocation_logs: false },
+  traces: { enabled: false },
+};
+
+/** Carries the ID of a request from the site to the Runtime, and to the handlers of the site. */
+export const requestHeaderName = "Pakshi-Request";
+
+/**
  * How often the queue brings a job again before it goes to the queue of jobs that were given up.
  * With the Runtime's delays between them, a provider gets almost six hours to recover.
  */

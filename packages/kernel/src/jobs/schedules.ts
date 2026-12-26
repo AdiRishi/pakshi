@@ -1,10 +1,9 @@
-import { Database, Jobs, Refusal, type Schedule } from "@repo/module/runtime";
+import { Database, Jobs, log, note, Refusal, type Schedule } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Cron from "effect/Cron";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SqlSchema from "effect/sql/SqlSchema";
-import type { Statement } from "effect/sql/Statement";
 
 const Known = Schema.Struct({
   name: Schema.String,
@@ -30,6 +29,7 @@ export const nextRun = Effect.fnUntraced(function* (
   return Cron.next(parsed, new Date(after));
 });
 
+const startedMeanwhile = "schedules.started";
 const keepFailures = 30 * 86_400_000;
 
 /**
@@ -37,7 +37,8 @@ const keepFailures = 30 * 86_400_000;
  * compares what is stored with what the live release wants, so a release needs no step of its own.
  */
 export const tick = Effect.fn("tick")(function* (wanted: readonly Schedule[]) {
-  const { sql, batch } = yield* Database;
+  const { sql, batch, guard } = yield* Database;
+  const jobs = yield* Jobs;
   const now = yield* Clock.currentTimeMillis;
   const readKnown = SqlSchema.findAll({
     Request: Schema.Void,
@@ -55,27 +56,32 @@ export const tick = Effect.fn("tick")(function* (wanted: readonly Schedule[]) {
       return yield* sql`INSERT INTO pakshi_schedules (name, cron, next_at)
         VALUES (${name}, ${line}, ${next})
         ON CONFLICT (name) DO UPDATE SET cron = excluded.cron, next_at = excluded.next_at`;
-    // After an outage it runs once for the time that it missed. Its ID says which run it is, so two
-    // checks at the same moment start one job.
-    const start: readonly Statement<object>[] = [
-      sql`INSERT INTO pakshi_jobs_saved (id, name, payload, due_at, revision)
-        SELECT ${`${name}@${row.next_at}`}, ${job}, ${JSON.stringify(payload)}, ${now},
-          ${crypto.randomUUID()}
-        FROM pakshi_schedules WHERE name = ${name} AND next_at = ${row.next_at}
-        ON CONFLICT (id) DO NOTHING`,
-      sql`UPDATE pakshi_schedules SET next_at = ${next}, last_at = ${row.next_at}
-        WHERE name = ${name} AND next_at = ${row.next_at}`,
-    ];
-    yield* batch(start);
+    // After an outage it runs once for the time that it missed. Of two checks at the same moment, the
+    // second finds that the time has moved on.
+    const isDue = sql`name = ${name} AND next_at = ${row.next_at}`;
+    yield* batch([
+      guard(
+        startedMeanwhile,
+        sql`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pakshi_schedules WHERE ${isDue})`,
+      ),
+      yield* jobs.save({ _tag: job, payloadSchema: Schema.Json }, payload, {
+        key: `${name}@${row.next_at}`,
+        at: new Date(now),
+      }),
+      sql`UPDATE pakshi_schedules SET next_at = ${next}, last_at = ${row.next_at} WHERE ${isDue}`,
+    ]).pipe(
+      Effect.catchTag("RuleBroken", (broken) =>
+        broken.rule === startedMeanwhile ? Effect.void : Effect.die(broken),
+      ),
+    );
   });
   for (const schedule of wanted)
-    yield* follow(schedule).pipe(
+    yield* Effect.andThen(note({ schedule: schedule.name }), follow(schedule)).pipe(
       // The other schedules and everybody's saved jobs must not wait for this one.
-      Effect.catchCause((cause) => Effect.logError("A schedule could not start", cause)),
-      Effect.annotateLogs({ schedule: schedule.name }),
+      Effect.catchCause((cause) => log.error("A schedule could not start", cause)),
     );
   for (const { name } of wanted) known.delete(name);
   for (const name of known.keys()) yield* sql`DELETE FROM pakshi_schedules WHERE name = ${name}`;
   yield* sql`DELETE FROM pakshi_jobs_failed WHERE failed_at < ${now - keepFailures}`;
-  yield* (yield* Jobs).sweep;
+  yield* jobs.sweep;
 });

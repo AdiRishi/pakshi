@@ -1,0 +1,110 @@
+import { currentWork } from "../calling/context.ts";
+import { isRefusal } from "../refusal.ts";
+import { leadsOn } from "./leads-on.ts";
+import { tellFailure } from "./log.ts";
+
+/*
+ * TanStack answers with an error page, or sends the error to the browser, and tells nobody. In a build,
+ * the Vite plugin puts these around the site's own `src/router.tsx` and `src/start.ts`, and around the
+ * place where TanStack looks up a server function.
+ */
+
+interface Route {
+  readonly options: { onError?: (error: Error) => void };
+}
+interface Router {
+  readonly routesById: { readonly [id: string]: Route };
+}
+
+const watched = new WeakSet<Route>();
+
+/** Every request has a new router, and the routes stay the same. */
+function watchRoutes({ routesById }: Router) {
+  for (const [route, one] of Object.entries(routesById)) {
+    if (watched.has(one)) continue;
+    watched.add(one);
+    const { onError } = one.options;
+    one.options.onError = (error) => {
+      const work = currentWork();
+      if (work) tellFailure("A page failed", work, { route }, error);
+      onError?.(error);
+    };
+  }
+}
+
+/** Writes a line for what a loader throws, or whatever else decides about a page before it is there. */
+export const watchRouter =
+  <One extends Router>(getRouter: () => One | Promise<One>) =>
+  async () => {
+    const router = await getRouter();
+    watchRoutes(router);
+    return router;
+  };
+
+interface Visit<Answer> {
+  readonly next: () => Promise<Answer>;
+  readonly handlerType: "serverFn" | "router";
+}
+
+/** The first middleware of every request. It writes a line for what a server route or another one throws. */
+export async function watchRequest<Answer>({ next, handlerType }: Visit<Answer>) {
+  try {
+    return await next();
+  } catch (thrown) {
+    const work = currentWork();
+    // The browser gets what a server function throws, whatever it is.
+    if (!work?.isOnline || leadsOn(thrown) || handlerType === "serverFn") throw thrown;
+    tellFailure("A page failed", work, {}, thrown);
+    if (thrown instanceof Error) throw thrown;
+    // TanStack writes it to the console by itself, and only an error can be known again there.
+    const known = new Error("Something that is no error was thrown.");
+    work.told.add(known);
+    throw known;
+  }
+}
+
+interface Access {
+  readonly origin: "client" | "server";
+}
+type FindFunction<Found> = (id: string, access: Access) => Promise<Found>;
+
+/**
+ * Anybody can ask for a server function that isn't there, or an old tab for one of the build before.
+ * TanStack would throw an error with what they wrote.
+ */
+export const findFunction =
+  <Found>(find: FindFunction<Found>): FindFunction<Found> =>
+  async (id, access) => {
+    const notFound = () => new Response("Not found", { status: 404 });
+    if (id in Object.prototype) throw notFound();
+    try {
+      return await find(id, access);
+    } catch (thrown) {
+      throw thrown instanceof Error && thrown.message.endsWith(id) ? notFound() : thrown;
+    }
+  };
+
+interface Asked<Answer> {
+  readonly next: () => Promise<Answer>;
+  readonly serverFnMeta?: { readonly name?: string };
+}
+
+/** The global middleware for server functions that writes a line for what one of them throws. */
+export async function watchFunction<Answer>({ next, serverFnMeta }: Asked<Answer>) {
+  try {
+    return await next();
+  } catch (thrown) {
+    const work = currentWork();
+    const name = serverFnMeta?.name;
+    // A refusal is an answer for the visitor, such as that all seats are taken.
+    if (work && !leadsOn(thrown))
+      tellFailure(
+        "A server function failed",
+        work,
+        name === undefined ? {} : { handler: `function:${name}` },
+        thrown,
+        isRefusal(thrown) ? "warn" : "error",
+      );
+    throw thrown;
+  }
+}

@@ -1,6 +1,6 @@
 import { ownerOf } from "@repo/definition/wire";
 import { Files } from "@repo/files";
-import { Database, Events, Refusal, transaction } from "@repo/module/runtime";
+import { Database, Events, log, Refusal, transaction } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
@@ -96,11 +96,13 @@ const presentSaved = Effect.fnUntraced(function* (
   return yield* all.pipe(
     Effect.retry({ times: 2 }),
     Effect.catchTag("SqlError", (error) =>
-      Effect.logWarning("The files of a saved record could not be read", error).pipe(
-        Effect.andThen(all),
-        Effect.provideService(Files, { ...files, describe: () => Effect.succeed(new Map()) }),
-        Effect.orDie,
-      ),
+      log
+        .warning("The files of a saved record could not be read", error)
+        .pipe(
+          Effect.andThen(all),
+          Effect.provideService(Files, { ...files, describe: () => Effect.succeed(new Map()) }),
+          Effect.orDie,
+        ),
     ),
   );
 });

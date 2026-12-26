@@ -1,4 +1,5 @@
 import { refusalOf } from "@repo/data";
+import { log } from "@repo/module/runtime";
 import type { Refusal, RuleBroken } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
@@ -273,7 +274,7 @@ const receive = Effect.fnUntraced(function* (arrived: Arrived, payment: Payment 
         if (payment.goods !== null && refusal?.code === "condition")
           return refundAll("terms_changed");
         return Effect.andThen(
-          Effect.logWarning("Nothing can be delivered for a payment", refusal),
+          log.warning("Nothing can be delivered for a payment", refusal),
           refundAll("undeliverable"),
         );
       },

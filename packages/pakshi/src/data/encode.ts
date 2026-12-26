@@ -19,6 +19,11 @@ import type {
 
 import { problemWith, RefusalError } from "../refusal.ts";
 
+/** A visitor can have made up the name, in a form that the site passes on. So the log keeps this out. */
+class UnknownName extends Error {
+  override readonly name = "UnknownName";
+}
+
 type Item = ValueObject & { readonly id?: string };
 type Definition<Kind extends FieldKind> = Extract<FieldDefinition, { kind: Kind }>;
 
@@ -97,7 +102,7 @@ const idOf = (id: string | undefined, { fillIn }: Place) =>
 
 function fieldsOf(types: { readonly [name: string]: Fields }, type: string, { name }: Place) {
   const fields = types[type];
-  if (!fields) throw new Error(`${name} has no block "${type}".`);
+  if (!fields) throw new UnknownName(`${name} has no block "${type}".`);
   return fields;
 }
 
@@ -163,7 +168,7 @@ export function encodeFields(fields: Fields, values: ValueObject, place: Place) 
   for (const [key, value] of Object.entries(values)) {
     if (value === undefined) continue;
     const field = fields[key];
-    if (!field) throw new Error(`${name} has no field "${key}".`);
+    if (!field) throw new UnknownName(`${name} has no field "${key}".`);
     encoded[key] = encodeValue(field, value, { ...place, name: `${name}.${key}` });
   }
   return encoded;
@@ -199,7 +204,7 @@ const isMoney = (value: ValueObject): value is ValueObject & Money =>
 
 function encodeTest(name: string, value: Value): Json {
   if (value === undefined)
-    throw new Error(`The filter ${name} is undefined. Leave it out to match all.`);
+    throw new UnknownName(`The filter ${name} is undefined. Leave it out to match all.`);
   if (value instanceof Date) return encodeDate(value, name);
   if (Array.isArray(value)) return value.map((one: Value) => encodeTest(name, one));
   if (!(value instanceof Object)) return value;
