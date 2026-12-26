@@ -1,4 +1,4 @@
-import { blockLabelOf, isGallery, type Fields } from "@repo/definition";
+import { blockLabelOf, isGallery, type Fields, withOtherIds } from "@repo/definition";
 import { type Json } from "@repo/definition/wire";
 import { ActionMenu, Button, Disclosure, GroupField, Mark, SortableList, toast } from "@repo/ui";
 import { CircleAlert, Plus } from "lucide-react";
@@ -86,6 +86,17 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
     );
   }
 
+  /** What is inside gets IDs of its own too, or a change in the copy would be one in the original. */
+  const copyOf = (item: Item): Values =>
+    readItems(
+      withOtherIds(
+        field,
+        [item],
+        () => crypto.randomUUID(),
+        (name) => name,
+      ),
+    )[0] ?? item;
+
   function remove(item: Item) {
     const at = items.indexOf(item);
     onChange(changeItems((now) => now.filter(({ id }) => id !== item.id)));
@@ -146,7 +157,9 @@ export function ItemsField({ value, onChange, ...props }: EditProps<"list" | "bl
                       variant="quiet"
                       label={text.actionsFor(nameOf(item))}
                       groups={[
-                        isFull ? [] : [{ label: text.duplicate, onAction: () => add(item, item) }],
+                        isFull
+                          ? []
+                          : [{ label: text.duplicate, onAction: () => add(copyOf(item), item) }],
                         [{ label: text.remove, onAction: () => remove(item) }],
                       ]}
                     />

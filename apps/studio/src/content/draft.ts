@@ -182,8 +182,11 @@ export class Draft {
     const { fields } = this.#options;
     const all = { ...saved, ...edits };
     const value = applyChange(change, readIn(fields, all, name, language));
-    for (const [key, part] of Object.entries(partsIn(fields, name, language, value, all)))
-      if (!isSame(part, all[key]) || key === keyFor(fields, name, language)) this.change(key, part);
+    const parts = Object.entries(partsIn(fields, name, language, value, all));
+    // Whoever writes a word hasn't touched the list around it, which a colleague may be changing.
+    for (const [key, part] of parts)
+      if (parts.length === 1 || JSON.stringify(part) !== JSON.stringify(all[key]))
+        this.change(key, part);
   };
 
   /**
@@ -352,7 +355,8 @@ export class Draft {
     const joined = this.#join(contradicted, theirs);
     const lost = this.#lostWords(theirs);
     const found = [...contradicted.filter((key) => !(key in joined)), ...Object.keys(lost)];
-    const mine = { ...edits, ...joined, ...lost };
+    // What somebody wrote and took back again is no change of theirs.
+    const mine = { ...unsaved(edits, saved), ...joined, ...lost };
     const keys = [...new Set([...open, ...found])];
     const before = Object.entries({ ...saved, ...news?.before }).filter(
       ([key, value]) => !isOwn(key) && !keys.includes(key) && !isSame(value, theirs[key]),
