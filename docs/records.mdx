@@ -111,6 +111,48 @@ const thisYear = await site.system.data.loans.count({ where: { from: { gte: "202
 - `select` brings only the fields that you name, and `id`. Everything else stays out of the answer and out of the type, so use it where a page shows a card or a row of something long. What `include` adds comes too. A private field needs `withPrivate: true` beside it.
 - Every record has `id`, `version`, `createdAt`, `updatedAt` and `paymentId`.
 
+### Count and add up
+
+`count` and `sum` ask the database for a number, so you don't have to read the records for it. With `by`, they give a row for each group:
+
+```ts
+const gym = defineSite({
+  name: "Iron Works",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    visits: records({
+      fields: {
+        room: field.select({ options: ["Weights", "Pool"] }),
+        paid: field.money({ currency: "GBP" }),
+        came: field.datetime(),
+      },
+    }),
+  },
+});
+
+async function readNumbers() {
+  const visits = gym.system.data.visits;
+  return {
+    all: await visits.count(),
+    // [{ room: "Pool", count: 12 }, { room: "Weights", count: 30 }]
+    perRoom: await visits.count({ by: ["room"] }),
+    // An amount, with .text for a page
+    income: await visits.sum("paid", { where: { room: "Pool" } }),
+    // [{ month: "2027-03", room: "Pool", sum, count }, ...]
+    perMonth: await visits.sum("paid", { by: [{ month: "came" }, "room"] }),
+  };
+}
+```
+
+- `by` takes fields with one value, such as a choice, a reference by its `Id`, a text or a date. For a moment or a date, name a part of it: `day`, `week`, `month` or `year`. It is the day in the time zone of the site. A week is named by its Monday, as in "2027-03-22".
+- **A group without a record has no row.** So a month in which nobody came is missing. A chart has to put a zero there.
+- **An empty field makes a group of its own,** with `null` for its value.
+- `count` in a row says how many records match, also those without an amount.
+- A field in several currencies has one sum for each of them, as a list.
+- With `site.data`, a visitor counts and adds up only what they may read. A private field needs `withPrivate: true`, because the numbers say something about it.
+- More than 1,000 groups are refused. Narrow them with `where`.
+
 ## Give somebody without an account a link
 
 `field.privateLink` makes an address that nobody can guess. Whoever has it may open the page, so reads leave it out, also what `create` returns. Pass `withPrivate: true` to a read or to `create` to send it:

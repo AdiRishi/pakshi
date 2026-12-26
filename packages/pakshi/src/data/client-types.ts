@@ -203,6 +203,7 @@ interface OthersRecords<C, N> {
   readonly list: Wrong<OnlyBusiness<N>>;
   readonly all: Wrong<OnlyBusiness<N>>;
   readonly count: Wrong<OnlyBusiness<N>>;
+  readonly sum: Wrong<OnlyBusiness<N>>;
   readonly create: Wrong<OnlyBusiness<N>>;
   readonly update: Wrong<OnlyBusiness<N>>;
   readonly upsert: Wrong<OnlyBusiness<N>>;

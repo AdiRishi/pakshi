@@ -48,6 +48,7 @@ import { count, list } from "./reading/list.ts";
 import { findMoved } from "./reading/moved.ts";
 import { opensFile } from "./reading/opened.ts";
 import { publishedModule } from "./reading/published.ts";
+import { tally } from "./reading/tally.ts";
 import { forgetJob, forgetSome } from "./retaining.ts";
 import { Collections } from "./schema/collections.ts";
 import { foldEmails } from "./schema/emails.ts";
@@ -99,6 +100,7 @@ const siteModules = [
       get: reading(get),
       list: reading(list),
       count: reading(count),
+      tally: reading(tally),
       left,
       write,
       preview: () => currentPreview,
