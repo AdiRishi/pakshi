@@ -2,12 +2,10 @@ import { permissionOn, type Fields } from "@repo/definition";
 import { dayOf } from "@repo/definition/values";
 import type { Json } from "@repo/definition/wire";
 import { decode, keyOf } from "@repo/fields";
-import { Call, checkRights, Database, mayDo, Refusal, staffRefusal } from "@repo/module/runtime";
+import { Call, checkRights, mayDo, Refusal, staffRefusal } from "@repo/module/runtime";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
-import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { StaffInput } from "../contract/staff.ts";
 import { mostCopies } from "../contract/staff/content.ts";
@@ -16,7 +14,7 @@ import { forStaff } from "../texts/staff/index.ts";
 import { canonical } from "./changed.ts";
 import { copyDraft } from "./copy-entry.ts";
 import {
-  Draft,
+  type Draft,
   draftsToStore,
   findContent,
   findEntry,
@@ -27,42 +25,11 @@ import {
 } from "./draft.ts";
 import { finished } from "./finished.ts";
 import { inTheWay } from "./in-the-way.ts";
+import { readOnline } from "./online.ts";
 import { mostNew, publishReady, type Ready } from "./publish.ts";
 import { valuesIn } from "./values-in.ts";
 
-const DraftText = Schema.fromJsonString(Draft);
 const day = 86_400_000;
-
-/**
- * What visitors see now, as a draft. Each language is as it was when it last went online, and what
- * all of them share goes online with any of them.
- */
-const readOnline = Effect.fnUntraced(function* (
-  { collection, id }: EntryName,
-  languages: readonly string[],
-) {
-  const { sql } = yield* Database;
-  const shared = "";
-  const versions = yield* SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Schema.Struct({ language: Schema.String, draft: DraftText }),
-    execute: () => sql`SELECT l.value AS language, v.draft
-      FROM json_each(${JSON.stringify([shared, ...languages])}) l CROSS JOIN pakshi_versions v
-      ON v.collection = ${collection} AND v.entry = ${id} AND v.number = (
-        SELECT max(number) FROM pakshi_versions o
-        WHERE o.collection = ${collection} AND o.entry = ${id} AND o.published_at IS NOT NULL
-          AND (l.value = ${shared} OR EXISTS (
-            SELECT 1 FROM json_each(o.languages) p WHERE p.value = l.value)))`,
-  })().pipe(Effect.catchTag("SchemaError", Effect.die));
-  const draftOf = new Map(versions.map(({ language, draft }) => [language, draft]));
-  return {
-    shared: draftOf.get(shared)?.shared ?? {},
-    languages: Object.fromEntries(
-      languages.map((language) => [language, draftOf.get(language)?.languages[language] ?? {}]),
-    ),
-    seo: {},
-  } satisfies Draft;
-});
 
 /**
  * What the copies of an entry say, and the languages in which they go online. Somebody who may not

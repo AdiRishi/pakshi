@@ -1,4 +1,4 @@
-import { checkLocked } from "@repo/fields";
+import { checkLocked, withoutFiles } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, Database, staffRefusal } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
@@ -11,18 +11,24 @@ import { Collections } from "../schema/collections.ts";
 import { type Collection, fieldsOf } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { clockOf, titleOfValues } from "../titles/title.ts";
-import {
-  Draft,
-  type EntryName,
-  filesOfDraft,
-  findContent,
-  findEntry,
-  storeDrafts,
-  writeDraft,
-} from "./draft.ts";
+import { Draft, type EntryName, findContent, findEntry, storeDrafts, writeDraft } from "./draft.ts";
+import { filesOfDraft, ownerOf } from "./files.ts";
 import { valuesIn } from "./values-in.ts";
 
 const DraftText = Schema.fromJsonString(Draft);
+
+const withoutFilesOf = ({ shared, languages, seo }: Draft, gone: ReadonlySet<string>): Draft => ({
+  shared: withoutFiles(shared, gone),
+  languages: Object.fromEntries(
+    Object.entries(languages).map(([language, values]) => [language, withoutFiles(values, gone)]),
+  ),
+  seo: Object.fromEntries(
+    Object.entries(seo).map(([language, { image, ...texts }]) => [
+      language,
+      { ...texts, ...(image && !gone.has(image[0]) && { image }) },
+    ]),
+  ),
+});
 const Version = Schema.Struct({
   number: Schema.Int,
   title: Schema.String,
@@ -74,7 +80,7 @@ export const keepVersion = Effect.fnUntraced(function* (
         ${plannedBy ?? staff?.name ?? null}, ${publishedIn === null ? null : at},
         ${Number(plannedBy !== undefined)}
       FROM pakshi_versions WHERE collection = ${name} AND entry = ${id}`,
-    ...files.use({ collection: name, id: `${id}/version/${version}` }, filesOfDraft(draft)),
+    ...files.use(ownerOf.version({ collection: name, id }, version), filesOfDraft(draft)),
   ];
 });
 
@@ -139,9 +145,19 @@ export const restoreVersion = Effect.fn("data.restoreVersion")(function* (
         publishedIn: null,
       });
   const { id, revision } = input;
+  // Somebody can have deleted a picture of it from the library since.
+  const named = filesOfDraft(version);
+  const there = yield* (yield* Files).describe(named, { private: false });
+  const gone = new Set(named.filter((file) => !there.has(file)));
   return yield* storeDrafts(
     collection,
-    [{ id, draft: version, before: { ...entry, revision } }],
+    [
+      {
+        id,
+        draft: gone.size ? withoutFilesOf(version, gone) : version,
+        before: { ...entry, revision },
+      },
+    ],
     keep,
   );
 });

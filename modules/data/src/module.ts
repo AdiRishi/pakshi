@@ -1,6 +1,6 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import type { Email } from "@repo/email";
-import type { Files } from "@repo/files";
+import type { Files, Shelf } from "@repo/files";
 import { call, calls } from "@repo/module/contract";
 import {
   choosing,
@@ -42,6 +42,7 @@ import { dataAttention, explainDataJob, findWaiting } from "./studio/attention.t
 import { chooseEntries } from "./studio/entries/list.ts";
 import { findCollections } from "./studio/finds.ts";
 import { staffHandlers } from "./studio/handlers.ts";
+import { mediumThing } from "./studio/media.ts";
 import { chooseRecords } from "./studio/records/list.ts";
 import { collectionThing, entryThing, reportThing, recordsThing } from "./studio/thing.ts";
 import { tidy } from "./tidy.ts";
@@ -52,7 +53,7 @@ const tidyJob = call("data.tidy", { input: {}, output: Schema.Void });
 const DataJobs = calls(publishJob, notifyJob, tidyJob, forgetJob);
 
 /** Content, singles, records and forms: everything in `data` of a site. */
-export const dataModule: Module<Accounts | Database | Collections | Files | Site | Studio> = {
+export const dataModule: Module<Accounts | Database | Collections | Files | Shelf | Site | Studio> = {
   id: "data",
   migrations: dataMigrations,
   backup: { without: ["pakshi_previews"] },
@@ -76,6 +77,7 @@ export const dataModule: Module<Accounts | Database | Collections | Files | Site
     collection: collectionThing,
     report: reportThing,
     records: recordsThing,
+    medium: mediumThing,
   },
   schedules: ({ timeZone }) => [
     { name: "data.tidy", job: tidyJob._tag, payload: {}, cron: "20 3 * * *", timeZone },
@@ -85,6 +87,7 @@ export const dataModule: Module<Accounts | Database | Collections | Files | Site
 type Services =
   | Database
   | Files
+  | Shelf
   | Accounts
   | CurrentAccount
   | Collections

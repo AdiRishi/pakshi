@@ -9,14 +9,8 @@ import * as Schema from "effect/Schema";
 import { orRefuse } from "../refusals.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { forStaff } from "../texts/staff/index.ts";
-import {
-  filesOfDraft,
-  findContent,
-  findEntry,
-  planOwner,
-  unchanged,
-  type EntryName,
-} from "./draft.ts";
+import { findContent, findEntry, unchanged, type EntryName } from "./draft.ts";
+import { filesOfDraft, ownerOf } from "./files.ts";
 import { finished } from "./finished.ts";
 import { publish, type ToPublish } from "./publish.ts";
 
@@ -57,7 +51,7 @@ export const schedule = Effect.fn("data.schedule")(function* (
       publish_languages = ${JSON.stringify(languages)}, planned = draft,
       planned_by = ${staff?.name ?? null}, plan_is_old = 0
       WHERE collection = ${name} AND id = ${id}`,
-    ...(yield* Files).use(planOwner({ collection: name, id }), filesOfDraft(entry.draft)),
+    ...(yield* Files).use(ownerOf.plan({ collection: name, id }), filesOfDraft(entry.draft)),
     job,
   ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
 });
@@ -69,7 +63,7 @@ export const unschedule = Effect.fn("data.unschedule")(function* (name: EntryNam
   yield* batch([
     sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)}
       WHERE collection = ${name.collection} AND id = ${name.id}`,
-    ...(yield* Files).use(planOwner(name), []),
+    ...(yield* Files).use(ownerOf.plan(name), []),
   ]).pipe(Effect.catchTag("RuleBroken", orRefuse));
 });
 
@@ -95,7 +89,7 @@ export const publishDue = Effect.fnUntraced(function* ({
             sql`UPDATE pakshi_entries SET ${sql.literal(withoutPlan)},
               publish_problem = ${JSON.stringify(saidTo(refusal))}
               WHERE collection = ${collection} AND id = ${id} AND publish_at = ${at}`,
-            ...files.use(planOwner(name), []),
+            ...files.use(ownerOf.plan(name), []),
           ]).pipe(Effect.catchTag("RuleBroken", Effect.die)),
     ),
   );

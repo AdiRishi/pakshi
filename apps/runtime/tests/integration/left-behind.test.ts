@@ -71,11 +71,21 @@ it("says what a release leaves behind, and deletes it with its files after 30 da
   await advanceTo(Date.now() + 29 * day);
   expect(await files()).toHaveLength(3);
   await advanceTo(Date.now() + 33 * day);
-  expect(await files()).toEqual([]);
+  // Files of the website stay in the library, where nothing needs this one any more.
+  expect(await files()).toEqual([{ name: "plan.txt" }]);
   expect(await rows("SELECT fields FROM accounts")).toEqual([{ fields: "{}" }]);
   // Her session has ended meanwhile.
   const ravi = await openAsOwner("Ravi");
   expect(await ravi.call("content.open", page)).toMatchObject({
     languages: [{ values: { title: "About" } }],
   });
+  const unused = await ravi.call("media.list", {
+    search: null,
+    kind: "all",
+    show: "unused",
+    orderBy: "largest",
+    limit: 10,
+    cursor: null,
+  });
+  expect(unused.items).toMatchObject([{ name: "plan.txt" }]);
 });

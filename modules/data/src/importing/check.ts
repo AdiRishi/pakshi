@@ -162,10 +162,12 @@ export const checkImport = Effect.fn("data.checkImport")(function* ({
   const collection = yield* findCollection(name);
   const files = yield* Files;
   const coming = new Map(
-    announced.map((file): [string, StoredFile & Pick<StoredImage, "width" | "height">] => [
-      file.id,
-      { ...file, url: "", name: file.id },
-    ]),
+    announced.map(
+      (file): [string, StoredFile & Pick<StoredImage, "width" | "height" | "focus">] => [
+        file.id,
+        { ...file, url: "", name: file.id, focus: { x: 0.5, y: 0.5 } },
+      ],
+    ),
   );
   const check = isContent(collection.definition)
     ? checkEntries(collection, entries, publish)

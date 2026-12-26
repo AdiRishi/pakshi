@@ -6,14 +6,9 @@ import { PublishedChanges } from "../published-changes.ts";
 import { orRefuse } from "../refusals.ts";
 import { withoutPlan } from "../schema/tables.ts";
 import { identifier } from "../schema/text.ts";
-import {
-  findContent,
-  findEntry,
-  languagesWith,
-  planOwner,
-  type EntryName,
-  unchanged,
-} from "./draft.ts";
+import { findContent, findEntry, languagesWith, type EntryName, unchanged } from "./draft.ts";
+import { filesOfDraft, ownerOf } from "./files.ts";
+import { readOnline } from "./online.ts";
 
 /**
  * Takes an entry off the site in some languages. Its draft stays, and so do its addresses. Nobody
@@ -26,12 +21,13 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
   },
 ) {
   const { sql, batch } = yield* Database;
+  const files = yield* Files;
   const collection = yield* findContent(input.collection);
   const entry = yield* findEntry(input);
   const taken = yield* languagesWith(collection, input.languages);
   const languages = JSON.stringify(taken);
-  const isAny = Object.keys(entry.live).some((language) => !taken.includes(language));
-  const planned = isAny
+  const left = Object.keys(entry.live).filter((language) => !taken.includes(language));
+  const planned = left.length
     ? (entry.publish_languages ?? []).filter((language) => !taken.includes(language))
     : [];
   const plan = planned.length
@@ -52,7 +48,11 @@ export const unpublish = Effect.fn("data.unpublish")(function* (
         rewritten = (SELECT json_group_array(value) FROM json_each(rewritten) WHERE value ${others}),
         ${plan}
       WHERE collection = ${collection.name} AND id = ${input.id}`,
-    ...(planned.length ? [] : (yield* Files).use(planOwner(input), [])),
+    ...(planned.length ? [] : files.use(ownerOf.plan(input), [])),
+    ...files.use(
+      ownerOf.online(input),
+      left.length ? filesOfDraft(yield* readOnline(input, left)) : [],
+    ),
     ...(yield* (yield* PublishedChanges)(
       sql`SELECT ${collection.name} AS collection, ${input.id} AS id`,
     )),

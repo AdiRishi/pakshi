@@ -23,20 +23,21 @@ import { toStatement } from "../writing/steps.ts";
 import { type Address, chooseAddresses, takeAddresses, withSlugs } from "./addresses.ts";
 import { compareWithLive } from "./changed.ts";
 import {
-  filesOfDraft,
+  emptyDraft,
   findContent,
   languagesWith,
   noEntry,
   orSavedBefore,
   readEntries,
   unchanged,
-  planOwner,
   type Draft,
   type Entry,
   type EntryName,
 } from "./draft.ts";
+import { filesOfDraft, keepInLibrary, ownerOf } from "./files.ts";
 import { finished } from "./finished.ts";
 import { inTheWay } from "./in-the-way.ts";
+import { onlyIn, readOnline } from "./online.ts";
 import { tellSite } from "./tell-site.ts";
 import { keepVersion } from "./versions.ts";
 import { whoHasIt } from "./who-has-it.ts";
@@ -89,9 +90,10 @@ export const mostNew = Effect.fnUntraced(function* (
   const addresses = Object.values(fieldsOf(definition))
     .filter(({ kind }) => kind === "slug")
     .reduce((sum, slug) => sum + (isTranslated(slug) ? languages.length : 1), 0);
-  const files = filesOfDraft(draft).length ? 2 : 1;
+  // For the draft, the version and what visitors see. The library hears of it twice.
+  const files = filesOfDraft(draft).length ? 3 * 2 + 2 : 3;
   const forEachLanguage = events.length ? 2 : 1;
-  const forEach = 3 + 2 * files + 2 * addresses + forEachLanguage * languages.length;
+  const forEach = 3 + files + 2 * addresses + forEachLanguage * languages.length;
   return Math.floor((mostStatements - reserved) / forEach);
 });
 
@@ -261,6 +263,14 @@ const showEntry = Effect.fnUntraced(function* (
     languages,
   });
 
+  const [first] = (yield* Call).release.definition.languages;
+  const shownNow = onlyIn(languages, out);
+  // Without what they share, which is the same in all languages from now on.
+  const others = Object.keys(entry.live).filter((language) => !languages.includes(language));
+  const elsewhere = others.length
+    ? { ...(yield* readOnline({ collection: name, id }, others)), shared: {} }
+    : emptyDraft;
+
   const rows = [...values].map(([language, stored]) => {
     const { columns, more } = divide(collection.fields.values(), stored);
     const seo = writeSeo(out.seo[language] ?? {});
@@ -299,7 +309,11 @@ const showEntry = Effect.fnUntraced(function* (
       publish_problem = NULL, review = ${isPlanned ? sql.literal("review") : null}, live = ${live},
       changed = ${changed}, rewritten = ${rewritten}
       WHERE collection = ${name} AND id = ${id}`,
-    ...(entry.planned ? files.use(planOwner({ collection: name, id }), []) : []),
+    ...(entry.planned ? files.use(ownerOf.plan({ collection: name, id }), []) : []),
+    ...files.use(ownerOf.online({ collection: name, id }), [
+      ...new Set([...filesOfDraft(shownNow), ...filesOfDraft(elsewhere)]),
+    ]),
+    ...(yield* keepInLibrary(collection, shownNow, first)),
     ...(imported ? [] : yield* tellSite(collection, id, rows, { now, isNew })),
   ];
 });

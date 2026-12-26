@@ -49,6 +49,11 @@ export const dropCopies = Effect.fnUntraced(function* (table: string, keys: read
           WHERE collection = ${name}
         UNION ALL SELECT id || '/planned', planned FROM pakshi_entries
           WHERE collection = ${name} AND planned IS NOT NULL
+        UNION ALL SELECT entry || '/online', group_concat(draft) FROM pakshi_versions
+          WHERE collection = ${name} AND (entry, number) IN (
+            SELECT v.entry, max(v.number) FROM pakshi_versions v, json_each(v.languages) l
+            WHERE v.collection = ${name} AND v.published_at IS NOT NULL GROUP BY v.entry, l.value)
+          GROUP BY entry
         UNION ALL SELECT entry || '/version/' || id, draft FROM pakshi_versions
           WHERE collection = ${name}`
     : sql.unsafe<{ owner: string; names: string }>(

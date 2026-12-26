@@ -1,6 +1,6 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { forPeople } from "@repo/fields";
-import type { Files } from "@repo/files";
+import type { Files, Shelf } from "@repo/files";
 import { inModule, type Database, type Events, type Jobs, type Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
@@ -32,13 +32,31 @@ import {
   versionsOfEntry,
   withdrawReviewOfEntry,
 } from "./entries/save.ts";
+import {
+  addMedia,
+  bringBackMedium,
+  changeMedium,
+  deleteMedia,
+  listMedia,
+  openMedium,
+  replaceMedium,
+} from "./media.ts";
 import { exportRecords } from "./records/export.ts";
 import { listRecords } from "./records/list.ts";
 import { openRecord } from "./records/open.ts";
 import { bringBackRecord, changeRecord, createRecord, deleteRecord } from "./records/save.ts";
 import { openStudio } from "./site.ts";
 
-type Services = Database | Files | Accounts | CurrentAccount | Collections | Events | Jobs | Site;
+type Services =
+  | Database
+  | Files
+  | Shelf
+  | Accounts
+  | CurrentAccount
+  | Collections
+  | Events
+  | Jobs
+  | Site;
 
 export const staffHandlers = DataStaffCalls.toLayer(
   Effect.gen(function* () {
@@ -76,6 +94,14 @@ export const staffHandlers = DataStaffCalls.toLayer(
       "content.bring_back": handle(undeleteEntry),
       "content.choices": handle(choicesForContent),
       "content.run_action": handle(runOnContent),
+
+      "media.list": handle(listMedia),
+      "media.open": handle(openMedium),
+      "media.add": handle(addMedia),
+      "media.change": handle(changeMedium),
+      "media.replace": handle(replaceMedium),
+      "media.bring_back": handle(bringBackMedium),
+      "media.delete": handle(deleteMedia),
 
       "records.list": handle(listRecords),
       "records.open": handle(openRecord),
