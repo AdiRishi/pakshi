@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { hash } from "node:crypto";
 import { cp, mkdir, mkdtemp, readdir, rm, symlink } from "node:fs/promises";
+import { BoundSocket } from "node:net";
 import { join, resolve } from "node:path";
 
 import { onTestFinished } from "vitest";
@@ -61,9 +62,15 @@ export async function startDevWithCleanup(
   ...options: readonly string[]
 ) {
   const ownGroup = process.platform !== "win32";
-  const vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "dev", ...options], {
+  const args = ["node_modules/vite/bin/vite.js", "dev", ...options];
+  // If Vite changes ports, the site can miss the replacement Runtime in the Worker registry.
+  if (!options.includes("--port")) {
+    using socket = new BoundSocket();
+    args.push("--port", String(socket.address().port));
+  }
+  const vite = spawn(process.execPath, args, {
     cwd,
-    env: siteEnv,
+    env: { ...siteEnv, CLOUDFLARE_CF_FETCH_ENABLED: "false" },
     detached: ownGroup,
   });
   const { pid } = vite;

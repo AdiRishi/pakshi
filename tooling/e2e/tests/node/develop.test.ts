@@ -84,7 +84,9 @@ it("serves a site while its files change, and the addresses that it prints", asy
   await expect.poll(() => open("/word")).toEqual({ status: 200, text: "two" });
 });
 
-it("shows what a new shop needs and identifies the server using its database", async () => {
+it("shows what a new shop needs and identifies the server using its database", async ({
+  signal,
+}) => {
   const { site } = await makeSite({
     "site.ts": `
 import { defineSite } from "pakshi";
@@ -100,17 +102,20 @@ export const site = defineSite({
 });
 `,
   });
-  const { see, pid } = await startDev(site);
-  await see("Read local emails in this terminal");
-  await see("Add a way to deliver or collect orders");
-  await see("count its stock under Inventory");
+  const { printed, pid } = await startDev(site);
+  expect(printed()).toContain("Read local emails in this terminal");
+  expect(printed()).toContain("Add a way to deliver or collect orders");
+  expect(printed()).toContain("count its stock under Inventory");
   await expect(
     run(process.execPath, ["node_modules/vite/bin/vite.js", "dev"], {
       cwd: site,
       env: siteEnv,
-      timeout: 30_000,
+      signal,
     }),
-  ).rejects.toMatchObject({ stderr: expect.stringContaining(`kill ${pid}`) });
+  ).rejects.toMatchObject({
+    code: 1,
+    stderr: expect.stringMatching(new RegExp(`\\bkill ${pid}\\b`, "u")),
+  });
 });
 
 const siteCode = (field: string) => `
