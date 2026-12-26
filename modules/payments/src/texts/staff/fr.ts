@@ -175,6 +175,12 @@ export const fr = translation<typeof en>()({
   "refund.answered": "Quelqu'un a déjà répondu.",
   "email.paid": "Reçu",
   "email.paidWhen": "Quand un paiement arrive, aussi à chaque renouvellement d'un abonnement.",
+  "email.late_invoice": "Facture qui arrive plus tard",
+  "email.late_invoiceWhen": "Quand une facture a dû attendre et que le reçu est parti sans elle.",
+  "email.late_credit": "Avoir qui arrive plus tard",
+  "email.late_creditWhen":
+    "Quand un avoir a dû attendre et que l'e-mail sur l'argent est parti sans lui.",
+  "value.number": "Numéro du document",
   "email.free": "Reçu pour quelque chose de gratuit",
   "email.freeWhen": "Quand un abonnement commence sans rien coûter au début.",
   "email.starts_later": "Un abonnement commence plus tard",

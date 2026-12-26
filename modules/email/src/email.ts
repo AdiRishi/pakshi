@@ -23,6 +23,17 @@ interface Sending {
    * 1970, and after that Pakshi stops trying. `null` if it doesn't.
    */
   readonly secret: false | { readonly until: number | null };
+  /** Files that hang on it, such as an invoice. */
+  readonly attachments?: readonly Attachment[];
+}
+
+/** A file in the site's bucket. The email goes out without one that is gone by then. */
+export interface Attachment {
+  /** What the reader saves it as. */
+  readonly name: string;
+  /** Such as "application/pdf". */
+  readonly type: string;
+  readonly key: string;
 }
 
 /** An email in words that somebody has written already. */

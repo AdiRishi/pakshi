@@ -551,6 +551,26 @@ it("replaces a picture wherever the website shows it", async () => {
   expect(JSON.stringify(after.languages[0]?.values["photo"])).toContain("tent.png");
 });
 
+it("puts a page into the menu of the website, below another entry", async () => {
+  await addFair();
+  const page = await openStudio();
+  await openPage(page, "Website", "Menus");
+  await page.getByRole("button", { name: "Add an entry" }).click();
+  const form = page.getByRole("dialog");
+  await form.getByRole("combobox", { name: "Page" }).click();
+  await page
+    .getByRole("option", { name: /^Spring fair/u })
+    .first()
+    .click();
+  await form.getByRole("button", { name: "Add" }).click();
+  await page.getByRole("button", { name: "Actions for “Spring fair”" }).click();
+  await page.getByRole("menuitem", { name: "Move below “Visit us”" }).click();
+  await page.getByRole("button", { name: "Publish" }).click();
+  await expect(page.getByText("The menu is online")).toBeVisible();
+  const shown = await visit("/");
+  expect(shown.replaceAll(/\s+/gu, " ")).toContain("Home Visit us Spring fair");
+});
+
 it("makes a role for a weekend, and invites a colleague to it", async () => {
   const owner = await openStudio();
   await openPage(owner, "Settings");
@@ -742,4 +762,21 @@ it("keeps a list with its number for the whole team", async () => {
   await expect(list.locator("[data-count]")).toHaveAttribute("data-count", "2");
   await list.click();
   await expect(colleague.getByRole("link", { name: /^Harbour school/u })).toHaveCount(2);
+});
+
+it("leads an address of the old website to the page that is there now", async () => {
+  await addFair();
+  const page = await openStudio();
+  await openPage(page, "Website", "Old addresses");
+  await page.getByRole("button", { name: "Add an address" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Old address").fill("https://old-school.example/fairs/2027.html");
+  await dialog.getByRole("combobox", { name: "Page" }).fill("fair");
+  await page
+    .getByRole("option", { name: /Spring fair/u })
+    .first()
+    .click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("/fairs/2027.html")).toBeVisible();
+  expect(await visit("/fairs/2027.html")).toContain("Come and see us.");
 });

@@ -11,7 +11,7 @@ import { StaffAddresses } from "../staff-addresses.ts";
 import { writeEmail } from "../writing/write.ts";
 import { checkEmail, type CheckedEmail } from "./check.ts";
 
-type Sending = Pick<NewEmail, "once" | "secret">;
+type Sending = Pick<NewEmail, "once" | "secret" | "attachments">;
 interface Name {
   readonly key: string;
   readonly forgetAt: number | null;
@@ -55,7 +55,7 @@ const make = Effect.gen(function* () {
   /** Saves what goes to each person, all of it or nothing. */
   const save = Effect.fnUntraced(
     function* <About>(sending: Sending, about: About, letters: readonly CheckedEmail[]) {
-      const { secret } = sending;
+      const { secret, attachments = [] } = sending;
       if (!letters.length)
         return yield* log.warning("Nobody of the staff gets emails, so this one has no reader");
       const name = yield* nameOf(sending, about);
@@ -63,6 +63,7 @@ const make = Effect.gen(function* () {
       const deliveries = letters.map((letter) => ({
         id: crypto.randomUUID(),
         until: secret ? secret.until : null,
+        attachments,
         ...letter,
       }));
       yield* transaction(

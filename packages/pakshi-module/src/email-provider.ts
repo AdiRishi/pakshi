@@ -1,6 +1,6 @@
-import type { EmailRefused, OutgoingEmail } from "@repo/definition/wire";
+import type { EmailAttachment, EmailRefused, OutgoingEmail } from "@repo/definition/wire";
 
-export type { EmailRefused, OutgoingEmail };
+export type { EmailAttachment, EmailRefused, OutgoingEmail };
 
 export interface EmailProvider<Secret extends string = string> {
   /** Names of the keys that it needs, such as "RESEND_KEY". `pakshi secret set` stores their values. */

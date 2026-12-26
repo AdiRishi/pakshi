@@ -190,6 +190,68 @@ const branches = content({
 - What nobody filled in is an empty text. `name` and `phone` are for whoever is there, and never required.
 - Nothing filters by an address. Put a town that you filter by into a field of its own.
 
+## Menus
+
+Staff arrange the menus that you name in `menus`. `default` says what is in one until they change it for the first time. They can go back to that at any time.
+
+```ts
+const guide = defineSite({
+  name: "Le Phare",
+  timeZone: "Indian/Mauritius",
+  languages: ["en"],
+  data: {
+    about: single({ label: "About us", path: "/about", fields: { story: field.richText() } }),
+  },
+  menus: {
+    main: {
+      label: "Main menu",
+      default: [
+        { path: "/", label: "Home" },
+        { page: "about" },
+        { label: "More", items: [{ path: "/news", label: "News" }] },
+      ],
+    },
+    footer: { label: "Footer" },
+  },
+});
+
+const items = await guide.menus.get("main");
+```
+
+A header with two levels, in two languages:
+
+```tsx title="src/header.tsx"
+import type { MenuItem } from "pakshi";
+
+/** `items` comes from the loader of the root route, from `site.menus.get("main", { language })`. */
+export const Header = ({ items, language }: { items: readonly MenuItem[]; language: string }) => (
+  <nav aria-label={language === "fr" ? "Menu principal" : "Main menu"}>
+    <ul>
+      {items.map(({ label, url, items: below }) => (
+        <li key={label}>
+          {url === null ? label : <a href={url}>{label}</a>}
+          {below.length > 0 && (
+            <ul>
+              {below.map((one) => (
+                <li key={one.url}>
+                  <a href={one.url}>{one.label}</a>
+                </li>
+              ))}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>
+  </nav>
+);
+```
+
+Each item has a `label`, a `url` and the `items` below it. There are two levels. `url` is `null` for a heading that only has others below it. Any other `url` is a whole address, such as `https://lephare.example/about`, so it goes into an `<a>`. To mark the page that somebody is on, compare it with the whole address of that page.
+
+- **A page that isn't online is left out,** together with what is below it. This also holds for a `single()` that staff haven't published yet. If your page works without them, write its `path` in place of `page`.
+- **The label is the title of the page,** in each language. For a `single()`, that is a field called `title`, or else its `label`. Staff can write another one.
+- With several languages, say which one, as in `get("main", { language: "fr" })`. Write `$language` in a `path`, and give each label a text for every language. A menu that staff have changed keeps `$language` too, so a language that you add later works at once. If you change the first language, `pakshi deploy` says how many entries lack a text in it.
+
 ## Several languages
 
 List them in `languages`, put `$language` in each `path`, and mark the fields that differ with `translated: true`. Every read of `content()` then needs a `language`, and brings what is published in it.

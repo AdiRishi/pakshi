@@ -1,6 +1,7 @@
 export { defineExtension } from "./extension.ts";
 export {
   defineEmailProvider,
+  type EmailAttachment,
   type EmailProvider,
   type EmailRefused,
   type OutgoingEmail,

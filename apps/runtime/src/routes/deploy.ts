@@ -80,12 +80,16 @@ const prepare = Effect.fnUntraced(function* (definition: SiteDefinition) {
 const leftBehind = Effect.fnUntraced(function* (next: SiteDefinition) {
   const keptUntil = (yield* Clock.currentTimeMillis) + keepReleases;
   const live = yield* liveRelease;
-  if (!live) return { values: [], keptUntil };
+  if (!live) return { values: [], remarks: [], keptUntil };
   const found = yield* Effect.forEach(
     modules,
     ({ leavesBehind }) => leavesBehind?.(live.definition, next) ?? Effect.succeed([]),
   );
-  return { values: found.flat(), keptUntil };
+  const remarks = yield* Effect.forEach(
+    modules,
+    (module) => module.remarks?.(live.definition, next) ?? Effect.succeed([]),
+  );
+  return { values: found.flat(), remarks: remarks.flat(), keptUntil };
 }, orRefuse);
 
 /** Only the rewind itself knows what has to go and what has to happen before visitors come back. */

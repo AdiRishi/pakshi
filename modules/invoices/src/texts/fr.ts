@@ -1,0 +1,50 @@
+import { translation } from "@repo/definition/texts";
+
+import type { en } from "./en.ts";
+
+export const fr = translation<typeof en>()({
+  allGross: "Total",
+  allNet: "Total hors taxe",
+  cantPrint:
+    "Le PDF ne peut pas être créé pour le moment. Vous pouvez imprimer cette page ou l'enregistrer en PDF depuis l'impression.",
+  code: "HSN/SAC {code}",
+  corrects: "Rectifie",
+  correctsWhich: "{number} du {day}",
+  discount: "Remise",
+  "example.buyer": "L'acheteur",
+  "example.seller": "Votre entreprise",
+  "example.title": "Quelque chose que vous vendez",
+  gross: "Total",
+  issued: "Date",
+  missing: "Ce document n'est pas ici",
+  missingWhy: "Le lien est incomplet, ou le document n'est plus conservé.",
+  net: "Hors taxe",
+  number: "Numéro",
+  place: "Lieu de livraison",
+  price: "Prix",
+  print: "Imprimer",
+  quantity: "Quantité",
+  registered: "Enregistré sous le numéro",
+  registeredCode: "Code de l'administration fiscale",
+  registering: "Ce document arrive bientôt",
+  registeringWhy:
+    "L'administration fiscale est en train de l'enregistrer. Rouvrez cette page dans quelques minutes.",
+  save: "Enregistrer en PDF",
+  supplied: "Date de livraison",
+  tax: "Taxe",
+  taxOn: "{name} {rate} sur {taxable}",
+  "title.adjustment_note": "Avis de rectification",
+  "title.credit_note": "Avoir",
+  "title.invoice": "Facture",
+  "title.receipt": "Reçu",
+  "title.tax_invoice": "Facture avec taxe",
+  "title.vat_invoice": "Facture avec TVA",
+  to: "Facturé à",
+  what: "Description",
+  "why.exempt": "Exonéré de taxe.",
+  "why.export": "Exportation. Aucune taxe n'a été facturée.",
+  "why.exportUnderBond":
+    "Supply meant for export under bond or letter of undertaking without payment of integrated tax.",
+  "why.reverseCharge": "Autoliquidation. L'acheteur déclare la taxe.",
+  "why.voucher": "Le bon est taxé au moment où il est utilisé.",
+});

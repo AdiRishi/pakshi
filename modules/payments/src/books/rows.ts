@@ -1,3 +1,4 @@
+import { PlaceSchema } from "@repo/addresses/schema";
 import * as Schema from "effect/Schema";
 
 import { Amount, Method } from "../provider/values.ts";
@@ -110,6 +111,8 @@ export const Payment = Schema.Struct({
   extension: Text,
   secret: Schema.String,
   title: Schema.String,
+  /** What the tax office calls it, such as a SAC code in India. */
+  taxCode: Text,
   price: Schema.Int,
   /** What a plan costs the first time, if that is another amount. */
   firstPrice: Maybe,
@@ -134,6 +137,8 @@ export const Payment = Schema.Struct({
   once: Text,
   buyerName: Text,
   buyerEmail: Text,
+  /** For the tax and the invoice. It can be a country and a region alone. */
+  buyerPlace: Schema.NullOr(json(PlaceSchema)),
   accountId: Text,
   guest: Text,
   metadata: json(Metadata),
@@ -163,6 +168,8 @@ export const Subscription = Schema.Struct({
   extension: Text,
   secret: Schema.String,
   title: Schema.String,
+  /** What the tax office calls it, such as a SAC code in India. */
+  taxCode: Text,
   price: Schema.Int,
   currency: Schema.String,
   every: Every,
@@ -173,6 +180,8 @@ export const Subscription = Schema.Struct({
   madeRecord: Bit,
   buyerName: Text,
   buyerEmail: Text,
+  /** For the tax and the invoice. It can be a country and a region alone. */
+  buyerPlace: Schema.NullOr(json(PlaceSchema)),
   accountId: Text,
   guest: Text,
   metadata: json(Metadata),

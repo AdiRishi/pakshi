@@ -13,12 +13,13 @@ import { Collections, findCollection } from "../schema/collections.ts";
 import { fieldsOf, isContent, type Collection } from "../schema/layout.ts";
 import { referencesIn, type Reference } from "../titles/references.ts";
 import { readNew } from "../writing/read-values.ts";
-import { findTakenPaths } from "./old-paths.ts";
+import { checkOldPaths } from "./old-paths.ts";
 import { checkRecord } from "./records.ts";
 import { draftOf } from "./save.ts";
 import { listImported } from "./standing.ts";
 
-type Problem = ImportOutput<"import.check">[number]["problems"][number];
+type Checked = ImportOutput<"import.check">[number];
+type Problem = Checked["problems"][number];
 
 /** One for each line that the author reads. A refusal of fields has a line for each of its problems. */
 const linesOf = ({ message, problems = [] }: Refusal) =>
@@ -27,6 +28,8 @@ const linesOf = ({ message, problems = [] }: Refusal) =>
     .map((text, index): Problem => ({ field: problems[index]?.field ?? null, text }));
 /** What no field is to blame for. */
 const alone = (text: string): Problem => ({ field: null, text });
+
+const nothingFound: Checked = { problems: [], remarks: [], missing: [] };
 
 const queriesAtOnce = 6;
 
@@ -65,7 +68,7 @@ const checkEntries = Effect.fnUntraced(function* (
   willBePublished: boolean,
 ) {
   const { name } = collection;
-  const takenBy = yield* findTakenPaths(name, entries);
+  const checkPaths = yield* checkOldPaths(name, entries);
   const looked = yield* Effect.forEach(
     entries,
     (entry) =>
@@ -87,11 +90,10 @@ const checkEntries = Effect.fnUntraced(function* (
     looked.map(({ entry: { id }, values }) => ({ id, values })),
   );
   const owners = yield* findOwners(name, addresses);
-  return looked.map(({ entry, references, problems }) => ({
+  return looked.map(({ entry, references, problems }): Checked => ({
+    remarks: checkPaths(entry).remarks,
     problems: [
-      ...takenBy(entry).map((path) =>
-        alone(`The old address ${path} leads to another entry already.`),
-      ),
+      ...checkPaths(entry).problems.map(alone),
       ...problems,
       ...owners
         .filter(({ wantedBy }) => wantedBy === entry.id)
@@ -104,7 +106,7 @@ const checkEntries = Effect.fnUntraced(function* (
 const checkRow = Effect.fnUntraced(function* (collection: Collection, entry: ImportedEntry) {
   const [known] = yield* listImported(collection, [entry.id]);
   // It stays as it is, whatever the file says.
-  if (known?.isStaffs) return { problems: [], missing: [] };
+  if (known?.isStaffs) return nothingFound;
   const fields = fieldsOf(collection.definition);
   const values = entry.languages[0]?.values ?? {};
   const { stored } = yield* readGiven(fields, values);
@@ -118,7 +120,7 @@ const checkRow = Effect.fnUntraced(function* (collection: Collection, entry: Imp
     Effect.as<readonly Problem[]>([]),
     Effect.catchTag("Refusal", (refusal) => Effect.succeed(linesOf(refusal))),
   );
-  return { problems, missing };
+  return { ...nothingFound, problems, missing };
 });
 
 const readIds = rowsOf(Schema.Struct({ id: Schema.String }));
@@ -178,7 +180,7 @@ export const checkImport = Effect.fn("data.checkImport")(function* ({
         (entry) =>
           checkRow(collection, entry).pipe(
             Effect.catchTag("Refusal", (refusal) =>
-              Effect.succeed({ problems: linesOf(refusal), missing: [] }),
+              Effect.succeed({ ...nothingFound, problems: linesOf(refusal) }),
             ),
           ),
         { concurrency: queriesAtOnce },

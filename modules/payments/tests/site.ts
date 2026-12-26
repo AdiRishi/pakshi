@@ -7,11 +7,13 @@ import type { CollectionDefinition, SiteDefinition } from "@repo/definition";
 import type { WireMoney } from "@repo/definition/wire";
 import { pretendEmail, type Written } from "@repo/email/pretend";
 import { noFiles } from "@repo/files/pretend";
+import { invoicesModule, pretendPrinter } from "@repo/invoices/runtime";
 import type { OperationsOf } from "@repo/module/contract";
 import type { JobMessage } from "@repo/module/host";
-import { Call, Database, Refusal, type Staff } from "@repo/module/runtime";
+import { Bucket, Call, Database, Refusal, type Staff } from "@repo/module/runtime";
 import { openModules } from "@repo/testing/modules";
 import { inObject } from "@repo/testing/site-object";
+import { env } from "cloudflare:workers";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -39,6 +41,14 @@ import {
   paymentsModule,
 } from "../src/runtime.ts";
 import { fragile, Life } from "./fragile-database.ts";
+
+declare global {
+  namespace Cloudflare {
+    interface Env {
+      FILES: R2Bucket;
+    }
+  }
+}
 
 export const minute = 60_000;
 export const day = 24 * 60 * minute;
@@ -90,7 +100,7 @@ export const definition: SiteDefinition = {
 };
 
 type StartInput = PaymentsInput<"payments.start">;
-export type Sale = Partial<Omit<StartInput, "amount" | "buyer">> & {
+export type Sale = Partial<Omit<StartInput, "amount">> & {
   readonly amount?: number;
   readonly currency?: string;
   readonly email?: string;
@@ -219,14 +229,22 @@ export async function openSite({ definition: site = definition, bankIs }: Option
       unfinished.push(message);
       if (!life.isOver) failures.push(message.name);
     },
-    modules: [{ id: "pretend", migrations: pretendMigrations }, dataModule, accessModule, module],
+    modules: [
+      { id: "pretend", migrations: pretendMigrations },
+      dataModule,
+      accessModule,
+      invoicesModule,
+      module,
+    ],
     layer: paymentsLayer.pipe(
       Layer.provideMerge(accessServiceLayer),
       Layer.provideMerge(dataLayer),
       Layer.provideMerge(afterDeletingLayer),
       Layer.provideMerge(providers),
       Layer.provideMerge(Books.layer),
-      Layer.provideMerge(Layer.mergeAll(noFiles, inbox, people)),
+      Layer.provideMerge(
+        Layer.mergeAll(noFiles, inbox, people, pretendPrinter, Layer.succeed(Bucket, env.FILES)),
+      ),
     ),
     caller: { staff: mira },
   });
@@ -264,6 +282,7 @@ export async function openSite({ definition: site = definition, bankIs }: Option
     events,
     emails,
     failures,
+    release: opened.release,
     life,
     during,
     call: opened.asking<RpcGroup.Rpcs<typeof PaymentsCalls>>(),

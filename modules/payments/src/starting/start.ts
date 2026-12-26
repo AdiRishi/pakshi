@@ -66,6 +66,7 @@ export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: Goo
   };
   const sale: Sale = {
     title,
+    taxCode: null,
     amount,
     first: null,
     lines,
@@ -77,7 +78,11 @@ export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: Goo
     for: null,
     once: null,
   };
-  return yield* startSale({ buyer, language, returnTo, cameFrom, metadata: {} }, sale, save);
+  return yield* startSale(
+    { buyer: { ...buyer, place: null }, language, returnTo, cameFrom, metadata: {} },
+    sale,
+    save,
+  );
 });
 
 interface Asked extends Pick<
@@ -282,6 +287,7 @@ const nextTerms = (
   ...known,
   language,
   title: sale.title,
+  taxCode: sale.taxCode,
   price: sale.amount.minorUnits,
   firstPrice: sale.first,
   amount: sale.first ?? sale.amount.minorUnits,
@@ -293,6 +299,7 @@ const nextTerms = (
   deal: null,
   buyerName: buyer.name ?? known.buyerName,
   buyerEmail: (buyer.emailIsGiven ? null : known.buyerEmail) ?? buyer.email,
+  buyerPlace: buyer.place ?? known.buyerPlace,
   accountId: buyer.accountId ?? known.accountId,
   guest: known.guest ?? (buyer.accountId === null ? buyer.guest : null),
   metadata,
@@ -310,6 +317,7 @@ const newPayment = (
   id: crypto.randomUUID(),
   secret: newSecret(20),
   title: sale.title,
+  taxCode: sale.taxCode,
   price: sale.amount.minorUnits,
   firstPrice: sale.first,
   amount: sale.first ?? sale.amount.minorUnits,
@@ -329,6 +337,7 @@ const newPayment = (
   once: sale.once,
   buyerName: buyer.name,
   buyerEmail: buyer.email,
+  buyerPlace: buyer.place,
   accountId: buyer.accountId,
   guest: buyer.accountId === null ? buyer.guest : null,
   metadata,

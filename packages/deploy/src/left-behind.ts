@@ -5,14 +5,18 @@ const dayOf = (time: number) =>
   new Date(time).toLocaleDateString("en-GB", { dateStyle: "long", timeZone: "UTC" });
 
 /**
- * What somebody has to know before a release goes online that doesn't use some saved values, or
- * `null` if it uses all of them. `found` is `null` if the live Runtime couldn't say.
+ * What somebody has to know before a release goes online, such as saved values that it doesn't use, or
+ * `null` if there is nothing. `found` is `null` if the live Runtime couldn't say.
  */
 export function describeLeftBehind(found: LeftBehind | null) {
   if (!found)
     return "Pakshi can't say which saved values the new release leaves behind, because the live version of its Runtime didn't answer that. Compare `src/site.ts` with how it was at the last deployment, for example with `git diff`. A field or collection that is gone or has another name takes its values with it.";
-  const { values, keptUntil } = found;
-  if (!values.length) return null;
+  const { values, remarks, keptUntil } = found;
+  const about = [...remarks, ...(values.length ? [describeUnused(values, keptUntil)] : [])];
+  return about.length ? about.join("\n\n") : null;
+}
+
+function describeUnused(values: LeftBehind["values"], keptUntil: number) {
   const isDeleted = values.some(({ isInside }) => !isInside);
   const isKept = values.some(({ isInside }) => isInside);
   return [

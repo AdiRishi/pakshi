@@ -30,15 +30,7 @@ import { Collections } from "../schema/collections.ts";
 import { fieldsOf, type ShownCollection } from "../schema/layout.ts";
 import { forStaff } from "../texts/staff/index.ts";
 import { readersClock, titlesOfValues } from "../titles/title.ts";
-import { isForContent } from "./find.ts";
-
-/** All content, and whether this person may use any of it in this way. */
-const contentFor = Effect.fnUntraced(function* (verb: Verb) {
-  const { staff } = yield* Call;
-  const all = [...(yield* (yield* Collections).all).values()].filter(isForContent);
-  const names = all.map(({ name }) => name);
-  return { names, isTheirs: names.some((name) => mayDo(staff, permissionOn(name, verb))) };
-});
+import { contentFor } from "./content-rights.ts";
 
 /** A file that only pages have which this person may not read isn't there for them. */
 const readSight = Effect.gen(function* () {
@@ -55,7 +47,7 @@ const notTheirs = () => staffRefusal("not_allowed", forStaff.said("media.notYour
 
 const check = Effect.fnUntraced(function* (verb: Verb) {
   const content = yield* contentFor(verb);
-  return content.isTheirs ? content.names : yield* notTheirs();
+  return content.theirs.length ? content.names : yield* notTheirs();
 });
 
 const DraftText = Schema.fromJsonString(Draft);
@@ -213,7 +205,7 @@ export const openMedium = Effect.fn("media.open")(function* ({ id }: StaffInput<
     hidden: entries.length - uses.length,
     isHeld,
     isInVersions,
-    canChange: (yield* contentFor("edit")).isTheirs && (yield* mayChange(entries)),
+    canChange: (yield* contentFor("edit")).theirs.length > 0 && (yield* mayChange(entries)),
     accepts: allOf(places.map(({ accepts }) => accepts)),
   };
 });

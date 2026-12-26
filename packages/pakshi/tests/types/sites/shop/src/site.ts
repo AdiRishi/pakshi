@@ -8,7 +8,7 @@ export const site = defineSite({
   data: { home: single({ path: "/", fields: { headline: field.text() } }) },
   payments: {
     currencies: { GBP: "stripe" },
-    tax: { name: "VAT", percent: 20, number: "GB123456789" },
+    tax: { name: "VAT", percent: 20 },
   },
   shop: {
     path: "/products/$slug",

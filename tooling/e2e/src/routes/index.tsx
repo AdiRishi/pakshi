@@ -6,9 +6,25 @@ import { openHomepage } from "../school";
 export const Route = createFileRoute("/")({ loader: () => openHomepage(), component: Homepage });
 
 function Homepage() {
-  const { homepage, news } = Route.useLoaderData();
+  const { homepage, news, menu } = Route.useLoaderData();
   return (
     <main>
+      <nav aria-label="Main">
+        <ul>
+          {menu.map(({ label, url, items }) => (
+            <li key={label}>
+              {url === null ? label : <a href={url}>{label}</a>}
+              <ul>
+                {items.map((item) => (
+                  <li key={item.url}>
+                    <a href={item.url}>{item.label}</a>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      </nav>
       <h1>{homepage.headline}</h1>
       <p>{homepage.welcome}</p>
       {homepage.photo && <Image image={homepage.photo} />}

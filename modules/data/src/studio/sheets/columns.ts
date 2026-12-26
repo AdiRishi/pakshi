@@ -11,6 +11,7 @@ import {
 } from "@repo/fields";
 import { Files } from "@repo/files";
 import { Call, seesAmounts } from "@repo/module/runtime";
+import type { Cell } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -18,7 +19,6 @@ import * as Effect from "effect/Effect";
 import { Collections } from "../../schema/collections.ts";
 import { referencesIn } from "../../titles/references.ts";
 import { titlesAndNames } from "../../titles/title.ts";
-import type { Cell } from "./csv.ts";
 
 type Words = Parameters<typeof asText>[2];
 

@@ -41,6 +41,8 @@ export const start: typeof english = {
     stock: "Stock",
     codes: "Codes de réduction",
     media: "Images et fichiers",
+    menus: "Menus",
+    oldAddresses: "Anciennes adresses",
     people: "Personnes",
     payments: "Paiements",
     settings: "Réglages",

@@ -2,6 +2,7 @@ import { getCountries } from "libphonenumber-js/min";
 import { useMemo } from "react";
 
 import { useUi } from "../app/context.ts";
+import { Field, frameOf, type FieldProps } from "./field.tsx";
 import { SearchSelect } from "./search-select.tsx";
 
 interface CountrySelectProps {
@@ -17,6 +18,20 @@ interface CountrySelectProps {
   isRequired?: boolean;
   className?: string;
 }
+
+interface CountryFieldProps extends FieldProps<string>, Pick<CountrySelectProps, "countries"> {}
+
+/** A country by itself, without the rest of an address. */
+export const CountryField = ({ countries, ...field }: CountryFieldProps) => (
+  <Field {...frameOf(field)}>
+    <CountrySelect
+      value={field.value || null}
+      onChange={field.onChange}
+      countries={countries}
+      isRequired={field.isRequired ?? false}
+    />
+  </Field>
+);
 
 /** A country, found by its name in the language of the reader. */
 export function CountrySelect({ countries, ...select }: CountrySelectProps) {

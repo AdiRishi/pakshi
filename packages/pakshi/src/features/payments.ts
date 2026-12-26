@@ -134,12 +134,27 @@ type OpensFor<S extends SiteDefinition> = S["accounts"] extends object
 interface Sale<S extends SiteDefinition> {
   /** What the buyer reads on the payment page and the receipt. */
   title: string;
+  /** What the tax office calls it, such as the SAC code `"999293"` in India. It stands on the invoice. */
+  taxCode?: string;
   /** In a currency that `payments` names. Read the price on the server, never from the browser. */
   amount: Money<CurrencyOf<S>>;
   /** Only buyers who paid, or whose payment is on its way, come here. It gets `?payment=<id>`. Others return to the page they came from. Never put a private link's token in it: anyone who has the `url` ends up here. */
   returnTo: `/${string}`;
   /** If you know it already. Pakshi asks for what is missing. */
-  buyer?: { name?: string; email?: string };
+  buyer?: {
+    /** It stands on the invoice. */
+    name?: string;
+    email?: string;
+    /** For the invoice, and for a tax that depends on where the buyer is, as GST in India. Then a country and a state such as `{ country: "IN", region: "MH" }` are enough, and Pakshi asks for them if you leave them out. */
+    address?: {
+      country: string;
+      region?: string;
+      line1?: string;
+      line2?: string;
+      city?: string;
+      postcode?: string;
+    };
+  };
   /** Your own notes, which every event about this payment brings back. */
   metadata?: { readonly [key: string]: string };
 }
@@ -306,9 +321,14 @@ export interface Payments<S extends SiteDefinition> {
 
 export interface WrittenSale {
   readonly title: string;
+  readonly taxCode?: string;
   readonly amount: Money;
   readonly returnTo: string;
-  readonly buyer?: { readonly name?: string; readonly email?: string };
+  readonly buyer?: {
+    readonly name?: string;
+    readonly email?: string;
+    readonly address?: WrittenAddress;
+  };
   readonly metadata?: { readonly [key: string]: string };
   readonly creates?: {
     readonly [collection: string]: ValueObject | readonly ValueObject[] | undefined;
@@ -320,6 +340,24 @@ export interface WrittenSale {
   readonly for?: WrittenRecord;
   readonly once?: string;
 }
+interface WrittenAddress {
+  readonly country: string;
+  readonly region?: string;
+  readonly line1?: string;
+  readonly line2?: string;
+  readonly city?: string;
+  readonly postcode?: string;
+}
+const placeOf = ({ country, ...parts }: WrittenAddress) => ({
+  line1: "",
+  line2: "",
+  city: "",
+  region: "",
+  postcode: "",
+  ...parts,
+  country,
+});
+
 /** One record, such as `{ stays: stay.id }`. */
 export interface WrittenRecord {
   readonly [collection: string]: string | undefined;
@@ -356,10 +394,15 @@ export function paymentsClient(scope: Scope) {
       const { title, amount, returnTo, buyer = {}, metadata = {}, creates, opens, until } = sale;
       const input = {
         title,
+        taxCode: sale.taxCode ?? null,
         amount: wireMoney(amount.minorUnits, amount.currency),
         returnTo,
         cameFrom: currentContext().page,
-        buyer: { name: buyer.name ?? null, email: buyer.email ?? null },
+        buyer: {
+          name: buyer.name ?? null,
+          email: buyer.email ?? null,
+          place: buyer.address ? placeOf(buyer.address) : null,
+        },
         metadata,
         creates: creates ? encodeNewRecords(creates, files) : null,
         opens: opens ? withFullNames(scope, opens) : null,
