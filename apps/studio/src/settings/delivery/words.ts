@@ -69,6 +69,9 @@ export const words = inLanguages({
     gramsWithoutHint:
       "Write the weight of a product on its page, so that nobody pays too much or too little.",
     from: (amount: string) => `from ${amount}`,
+    notFor: "Not for products with these tags",
+    notForHint:
+      "With commas between them, such as: fuel, glass. An order with one of them can't have this delivery.",
     price: "Price",
     priceHint: "0 if it's free.",
     freeFromLabel: "Free from",
@@ -147,6 +150,9 @@ export const words = inLanguages({
     gramsWithoutHint:
       "Indiquez le poids d'un article sur sa page, pour que personne ne paie trop ou trop peu.",
     from: (amount) => `dès ${amount}`,
+    notFor: "Pas pour les articles avec ces étiquettes",
+    notForHint:
+      "Séparées par des virgules, par exemple : essence, verre. Une commande qui en contient un ne peut pas avoir cette livraison.",
     price: "Prix",
     priceHint: "0 si c'est gratuit.",
     freeFromLabel: "Gratuite dès",
