@@ -120,13 +120,16 @@ const showListed = ({ id, email, name, phone, language, may_sign_in, created_at 
   createdAt: Date.parse(created_at),
 });
 
+/** Better Auth keeps it as a text, which SQLite takes for larger than any number. */
+const createdAt = "CAST(round(unixepoch(created_at, 'subsec') * 1000) AS INTEGER)";
+
 /** All of them, for whoever chooses many. */
 export const chooseAccounts = Effect.fnUntraced(function* ({
   search,
 }: {
   readonly search: string | null;
 }) {
-  return { ...rowsOf(yield* matching(search)), id: "id", addedAt: "created_at", names: [] };
+  return { ...rowsOf(yield* matching(search)), id: "id", addedAt: createdAt, names: [] };
 });
 
 /** SQL for a phone number without what people write between the digits. */

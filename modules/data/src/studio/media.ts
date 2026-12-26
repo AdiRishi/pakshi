@@ -12,11 +12,11 @@ import {
   staffRefusal,
   transaction,
   type ReadThing,
+  rowsOf,
 } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as SqlSchema from "effect/sql/SqlSchema";
 
 import type { StaffInput } from "../contract/staff.ts";
 import { PublishedChanges } from "../published-changes.ts";
@@ -59,17 +59,19 @@ const check = Effect.fnUntraced(function* (verb: Verb) {
 });
 
 const DraftText = Schema.fromJsonString(Draft);
-const Row = Schema.Struct({
-  collection: Schema.String,
-  id: Schema.String,
-  draft: DraftText,
-  planned: Schema.NullOr(DraftText),
-  /** The languages in which visitors see it. */
-  live: Schema.fromJsonString(Schema.Array(Schema.String)),
-  isDeleted: Schema.BooleanFromBit,
-  isPlanned: Schema.BooleanFromBit,
-  isAsked: Schema.BooleanFromBit,
-});
+const readRows = rowsOf(
+  Schema.Struct({
+    collection: Schema.String,
+    id: Schema.String,
+    draft: DraftText,
+    planned: Schema.NullOr(DraftText),
+    /** The languages in which visitors see it. */
+    live: Schema.fromJsonString(Schema.Array(Schema.String)),
+    isDeleted: Schema.BooleanFromBit,
+    isPlanned: Schema.BooleanFromBit,
+    isAsked: Schema.BooleanFromBit,
+  }),
+);
 
 /** What an entry does with a file, from `ownerOf`. The ID of a single can have a "/" in it. */
 const readOwner = (owner: string) => {
@@ -90,17 +92,13 @@ const usesOf = Effect.fnUntraced(function* (file: string, content: readonly stri
     parts.set(key, (parts.get(key) ?? new Set()).add(part));
   }
   const needed = [...parts].filter(([, all]) => [...all].some((part) => part !== "version"));
-  const rows = yield* SqlSchema.findAll({
-    Request: Schema.Void,
-    Result: Row,
-    execute: () => sql`SELECT e.collection, e.id, e.draft, e.planned,
+  const rows = yield* readRows(sql`SELECT e.collection, e.id, e.draft, e.planned,
         (SELECT json_group_array(key) FROM json_each(e.live)) AS live,
         e.deleted_at IS NOT NULL AS "isDeleted",
         e.publish_at IS NOT NULL AS "isPlanned",
         coalesce(e.${sql.literal(isAsked)}, 0) AS "isAsked"
       FROM json_each(${`[${needed.map(([key]) => key).join()}]`}) w CROSS JOIN pakshi_entries e
-      ON e.collection = w.value ->> 0 AND e.id = w.value ->> 1 ORDER BY e.updated_at DESC`,
-  })().pipe(Effect.catchTag("SchemaError", Effect.die));
+      ON e.collection = w.value ->> 0 AND e.id = w.value ->> 1 ORDER BY e.updated_at DESC`);
   return {
     entries: rows.map((row) => ({
       ...row,

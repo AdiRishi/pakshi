@@ -112,7 +112,7 @@ it("leaves to a stranger what they bought with an address that staff only correc
 const gift = { title: "A gift", email: "asha@home.example" } as const;
 const plan = { ...gift, title: "The club", every: "month" } as const;
 type Buyer = ReturnType<typeof browserOf>;
-it.each<[what: string, buy: (asha: Buyer, guest: Buyer) => Promise<unknown>]>([
+it.each<[what: string, buy: (asha: Buyer, guest: Buyer) => Promise<string | object | null>]>([
   ["nothing", async () => null],
   ["a payment of the account", async (asha) => asha.buy(gift)],
   ["a subscription of the account", async (asha) => asha.buy(plan)],
