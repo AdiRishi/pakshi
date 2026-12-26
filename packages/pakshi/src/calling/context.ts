@@ -50,6 +50,8 @@ export interface Context {
   readonly wordsAsked?: Promise<WordsOfStaff>;
   /** Whether the Runtime kept something under the ID of a visitor who isn't signed in. */
   guestIsUsed: boolean;
+  /** The site's routes, when a search engine asks for the sitemap. */
+  routes?: readonly string[];
   /** Installed by the router for a page it can name. */
   countPage?: (request: Request, response: Response) => void;
   /** Whether the address of the page opens something private, such as an order. */

@@ -1,4 +1,4 @@
-import type { AnyRouter } from "@tanstack/react-router";
+import type { AnyRoute, AnyRouter } from "@tanstack/react-router";
 
 import { currentContext, currentWork } from "../calling/context.ts";
 import { type Compare, fillHeads, pathOf, pathOfPage } from "../page/heads.ts";
@@ -82,7 +82,14 @@ const prepare =
       return head && seoHead(head.seo);
     };
     fillHeads(router, headOf, currentWork()?.isOnline ? undefined : sayUnused);
-    const { languages, timeZone } = currentContext().site.definition;
+    const visit = currentContext();
+    const { languages, timeZone } = visit.site.definition;
+    if (!isApp && visit.page.split("?")[0] === "/sitemap.xml") {
+      const routes: readonly AnyRoute[] = Object.values(router.routesById);
+      visit.routes = routes.flatMap(({ path, fullPath, options }) =>
+        path && !("server" in options && !options.component) ? [fullPath] : [],
+      );
+    }
     if (!isApp && languages.length > 1) onlyLanguages(router, languages);
     const { dehydrate } = router.options;
     // After the queries of the page, and before it renders.
