@@ -1,0 +1,97 @@
+---
+title: "Keep the app's own login"
+description: "Let signed-in visitors read their own notes with the session the app already checks."
+---
+
+```ts title="src/site.ts"
+import { defineSite, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour News",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  accounts: {},
+  pages: { signIn: "/enter" },
+  data: {
+    notes: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: { text: field.text() },
+    }),
+  },
+});
+```
+
+```ts title="src/worker.ts"
+import handler from "@tanstack/react-start/server-entry";
+import { withPakshi } from "./pakshi.gen";
+import { site } from "./site";
+
+interface Env {
+  SESSIONS: {
+    current(request: Request): Promise<{
+      id: string;
+      name: string;
+      email: string | null;
+      emailVerified: boolean;
+    } | null>;
+  };
+}
+
+export default withPakshi(
+  {
+    async fetch(request: Request, env: Env) {
+      if (new URL(request.url).pathname === "/api/notes") {
+        if (!(await site.accounts.current())) return new Response("Sign in", { status: 401 });
+        return Response.json(await site.data.notes.all({ select: { text: true } }), {
+          headers: { "Cache-Control": "private, no-store" },
+        });
+      }
+      return handler.fetch(request);
+    },
+  },
+  {
+    visitor(request, env) {
+      return env.SESSIONS.current(request);
+    },
+  },
+);
+```
+
+Use the [existing app setup](./existing-app.mdx). This app has a sign-in page at `/enter` and a session service bound as `SESSIONS`. Replace that call and its type with the app's own session reader. If the app uses Better Auth, import its configured `auth` and return `(await auth.api.getSession({ headers: request.headers }))?.user ?? null` in an async `visitor`.
+
+Return a stable user ID from the authenticated session, never one supplied by an input. Set `emailVerified` only after verification. A guest returns `null`. If the session reader throws, the Worker logs the failure and Pakshi treats the request as a guest. Staff still sign in to Studio separately.
+
+## Keep the accounts together
+
+Omit `join`, `signInWith` and `required`. The app manages sign-in, contact details and blocking. Give required custom account fields defaults. A visitor can have no email, but payment requires one. Claiming earlier guest purchases needs a verified address that identifies one user.
+
+Pakshi gives the person a separate account ID. Use that ID in owned records. To find the person in business code, call `await site.system.accounts.get({ userId })` with the app's ID. A visit updates the profile. To update it sooner use `await site.system.accounts.sync(user)`.
+
+When deleting a user, stop new sessions and call `await site.system.accounts.delete({ userId })` before reusing their ID. Resolve refusals such as an order still awaiting delivery. Deleting only in Studio lets the next visit create another account.
+
+Try two real app sessions and a signed-out browser. Only the author should see a private note. A signed-out request here should return 401.
+
+## Check users who share an address
+
+```ts title="tests/users.test.ts"
+import { startTestSite } from "pakshi/testing";
+import { afterAll, expect, it } from "vitest";
+import { site } from "../src/site";
+
+const local = await startTestSite(site);
+afterAll(() => local.stop());
+
+it("keeps the other user when one leaves", async () => {
+  const visitor = await local.visitor();
+  await visitor.run(async () => {
+    const accounts = site.system.accounts;
+    const mailbox = { email: "family@example.com", emailVerified: true };
+    await accounts.sync({ ...mailbox, id: "asha", name: "Asha" });
+    await accounts.sync({ ...mailbox, id: "ravi", name: "Ravi" });
+    await accounts.delete({ userId: "asha" });
+    expect(await accounts.get({ userId: "asha" })).toBeNull();
+    expect(await accounts.get({ userId: "ravi" })).toMatchObject({ name: "Ravi" });
+  });
+});
+```

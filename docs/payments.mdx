@@ -1,0 +1,80 @@
+---
+title: "Sell a place on a course"
+description: "Charge the fee staff publish and hold the last place while a visitor pays."
+---
+
+```ts title="src/site.ts"
+import { defineSite, content, field, records } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour School",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  email: { from: "desk@school.example" },
+  accounts: { join: "anyone" },
+  payments: { currencies: { GBP: "stripe" } },
+  data: {
+    courses: content({
+      fields: {
+        title: field.text(),
+        fee: field.money({ currency: "GBP" }),
+        places: field.number({ min: 1 }),
+      },
+    }),
+    bookings: records({
+      owned: true,
+      whenAccountDeleted: "delete",
+      fields: { courseId: field.reference({ to: "courses" }) },
+      capacity: { max: { courseId: "places" } },
+      unique: [["accountId", "courseId"]],
+    }),
+  },
+});
+```
+
+```ts title="src/sales.ts"
+import { action, field } from "pakshi";
+import { site } from "./site";
+
+export const book = action({
+  signedIn: true,
+  input: { courseId: field.text() },
+  refusals: { full: "The course is full.", duplicate: "You have a place already." },
+  run: async ({ input, refuse }) => {
+    const course = await site.data.courses.get({ id: input.courseId });
+    if (!course) return refuse("not_found");
+    return site.payments.start({
+      title: course.title,
+      price: { courses: course.id },
+      creates: { bookings: input },
+      returnTo: "/",
+    });
+  },
+});
+```
+
+```ts title="src/handlers/refunds.ts"
+import { site } from "../site";
+
+site.action("bookings", "refund", {
+  label: "Cancel and refund",
+  needs: "payments.refund",
+  confirm: "This releases the place.",
+  async run({ record }) {
+    await site.system.payments.refund({ bookings: record.id });
+  },
+});
+```
+
+For physical goods use [the shop](./shop.mdx). Its checkout reserves stock and adds delivery.
+
+Give `book` to `<ActionForm action={book} values={{ courseId }}>` with a submit button. Return the payment from the action so the browser goes to pay. The visitor supplies an ID. Pakshi reads the published price and keeps it through checkout. With several price fields add `field: "fee"` inside `price`. For a single use `price: { fees: true }`. Show `course.fee.text`. For a fixed amount import `money` and use `amount: money(96, "GBP")` for £96. Never trust an amount sent by the browser.
+
+- `creates` checks capacity and uniqueness together. It holds the place for about half an hour. The record appears when payment succeeds. Use `opens: { courses: course.id }` for [private material](./access.mdx). Both an owned record and access require sign-in.
+- For a bill on an existing booking use `for: { bookings: id }, once: "balance"` instead of `creates`. Reuse the same bill name on retries. `site.payments.bills({ bookings: id })` lists open bills.
+- `returnTo` can receive `?payment=...` while the bank is still processing. Read `site.payments.get(id)` for status. Confirm the booking in `payment.paid` using `created.bookings`. A sale can be free. Renewals also send the event.
+- A refund by booking removes the booking. A deletion alone returns no money. A partial refund that keeps it needs `{ amount: money(10, "GBP"), keep: true, once: "late-start" }` as the second argument. Staff see a bank refusal in Studio. Use `site.system.payments.all({ from, until })` with `for await` for a report of sales, including their dated `refunds`.
+
+## Connect the provider
+
+Test [locally](./testing.mdx) first. For Stripe, set `STRIPE_ACCOUNT` and `STRIPE_SECRET_KEY` with [the secret command](./deploy.mdx). Pakshi can register its own webhook. For Razorpay use `RAZORPAY_ACCOUNT`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`. For mIPS follow the list of settings in the deployment plan. Tell the owner about [provider testing limits](./limits.mdx). Confirm a payment and refund with the provider before opening sales.

@@ -1,16 +1,8 @@
 # Working on this site
 
-This site runs on Pakshi. You haven't seen this framework before, so don't guess its names. Read this page to the end before you write code. It has everything that a normal site needs, shown on one example, a sailing club. For anything more, read the comments in the types in `node_modules/pakshi`.
+Read this page to the end. The sailing club below shows one complete Pakshi site. Adapt it to the brief. Replace the starter's sample test when you change what the homepage shows.
 
-Before you plan, compare the brief with what Pakshi doesn't have, and tell the owner about each line that concerns them:
-
-- Visitors sign in with a code by email, a passkey or Google. There is no phone number, password or text message.
-- Studio is in English and French. Labels and help can be in any language.
-- Only staff write content. What code or visitors write goes into `records()`.
-- Emails are plain paragraphs with links. Pakshi sends no text messages and no WhatsApp.
-- A payment needs an email address. Stripe works with its test cards, and Razorpay and mIPS were never tried with a real account.
-- The shop has one currency and one tax rate.
-- Pakshi runs only on Cloudflare, and makes a new website. It doesn't join one that exists.
+Before you plan, compare the brief with [what Pakshi can't do](node_modules/pakshi/docs/limits.md). For work this example leaves out, [find the job](node_modules/pakshi/docs/what-to-use.md). Search [errors](node_modules/pakshi/docs/errors.md) by message.
 
 ## How a site fits together
 
@@ -31,7 +23,7 @@ Decide this first for everything that the site stores.
 | Staff, for visitors to read           | `content()` | Articles, courses, events, a team           |
 | Staff, and there is only one          | `single()`  | The homepage, opening hours, prices         |
 | Your code, for a visitor or for staff | `records()` | Bookings, votes, stock, progress            |
-| Staff, but never for a page           | `records()` | Horses in a stable, households at a wedding |
+| Staff, without a publishing step      | `records()` | Horses in a stable, households at a wedding |
 | Visitors, through a form              | `form()`    | Enquiries, feedback, sign-ups               |
 
 A page reads with a query, and a visitor changes something with an action.
@@ -109,13 +101,13 @@ export const site = defineSite({
 });
 ```
 
-- **A field is required unless it says `optional: true`.** The kinds are `text`, `slug`, `number`, `money`, `price`, `boolean`, `select`, `date`, `time`, `datetime`, `image`, `file`, `richText`, `reference`, `account`, `address`, `list`, `group`, `blocks`, `json`, `link` and `privateLink`.
+- **A field is required unless it says `optional: true`.** The kinds are `text`, `slug`, `number`, `money`, `price`, `boolean`, `select`, `date`, `time`, `datetime`, `image`, `file`, `transcript`, `richText`, `reference`, `account`, `address`, `list`, `group`, `blocks`, `json`, `link` and `privateLink`.
 - **A reference ends in `Id`,** or in `Ids` with `many: true`. `include: { trip: true }` adds the entry.
-- **A `single()` can be read before staff have published it.** A field without a default is `null` until then, also a list, so show nothing for it.
-- **`capacity` is the most that fits,** and `unique` stops two records with the same values. The database checks both on every save, so they hold when twenty people book the last place at once. Don't count places yourself. For something that comes back every week, make one entry for the class, give the booking a `day: field.date()`, and write `capacity: { max: { classId: "places" }, per: ["day"] }`. If a booking has a status, say which ones take a place, as in `where: { status: "booked" }`.
-- **`owned: true` gives a record to the visitor's account.** `site.data` then finds only their own.
-- **Studio follows this file,** so you don't build pages for staff. They have drafts, a preview, a schedule, lists with search and a download. `label` and `help` are for people who never see the code. `todo` says which records wait for staff. `staff: "read"` or `"hidden"` keeps them from changing or seeing something.
-- **A `form()` has its answers in Studio.** `notify` sends each one to staff, and staff write the automatic reply in Studio. For what staff note about a message, such as `answered: field.boolean({ visitor: "hidden" })`, visitors have no input.
+- Read a `single()` even before staff publish it. Handle `null` for fields without a default, including lists.
+- `capacity` limits places. `unique` prevents duplicate bookings. Both hold even when two people book at once. For a weekly class, add `day: field.date()` to bookings and `day` to the unique key. Set `capacity: { max: { classId: "places" }, per: ["day"] }`. If a booking has a status, specify which states count with `where: { status: "booked" }`.
+- **`owned: true` gives a record to the visitor's account.** Ordinary reads find their own. With `moderated: true`, everybody reads approved versions and `.latest` finds their own submissions. Who somebody is goes in an account field. What they may open goes in access.
+- Studio uses these definitions for staff pages. Write `label` and `help` in the owner's words. `todo` counts records waiting for staff. `staff: "read"` prevents edits. `staff: "hidden"` hides the collection or field.
+- **A `form()` has its answers in Studio.** `notify` sends each one to staff, and staff write the automatic reply in Studio. Visitors can submit every visitor field, even without an input on the page. Reserve fields for staff with `answered: field.boolean({ visitor: "hidden", default: false })`.
 - **Signing in, the account and paying have pages of Pakshi's own.** `pages.look` gives them your colours. Link to `/pakshi/sign-in`, `/pakshi/account` and `/pakshi/sign-out` with `<a href>`. For pages of the site itself, run `npx pakshi add sign-in account`.
 
 ## Queries and actions
@@ -207,12 +199,12 @@ export const sendIdea = action({
 });
 ```
 
-- **`site` acts for the visitor.** Of the records, it has only their own. **`site.system` acts for the business** and reaches everybody's, so check who is asking before a page returns them. Anybody can call a query and an action with any input, also without your page.
+- **`site` acts for the visitor.** It sees their own records and approved suggestions in moderated lists. **`site.system` acts for the business** and reaches everybody's, so check who is asking before a page returns them. Anybody can call a query and an action with any input, also without your page.
 - **`signedIn: true`** sends somebody without an account to sign in first, and gives `run` their `account`. An `<ActionForm>` keeps what they typed, and goes on by itself.
-- **Read:** `get({ id })` or `get({ slug })`, `list({ where, orderBy, limit })` with `items` and `nextCursor`, `all({ where })`, `count({ where })`, `sum("price", { by })` and `left({ tripId })`. `select: { title: true }` brings only what a page shows. In `where`, a value means "is equal to", and there are `not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains`, `startsWith`, `has` and `or`.
-- **Write:** `create(values)`, `update(id, changes)`, `delete(id)` and `upsert(key, values)`. `site.batch((data) => { ... })` does several or none.
-- **Refuse with your own sentence:** `return refuse("too_late")`, with `too_late` in `refusals`. Pakshi's own codes are `full`, `duplicate`, `condition`, `out_of_range`, `not_found`, `in_use`, `too_many`, `cannot_pay` and `sign_in`.
-- **Go to another page** with `return go("/thanks")`. To pay, return what `site.payments.start` gives. `creates` holds the place while they pay, and the record is there once the money is. `opens` gives access to an entry. Pakshi reads the published price when payment starts. With several prices, use `price: { trips: trip.id, field: "adult" }`. Pass `quantity` for several places. For a donation, pass `amount` instead.
+- Read with `get({ id })` or `get({ slug })`, `list({ where, orderBy, limit })` with `items` and `nextCursor`, `await all({ where })` for up to 1,000 matches, `count({ where })`, `sum("price", { by })` and `left({ tripId })`. `select: { title: true }` brings only what a page shows. In `where`, a value means "is equal to", and there are `not`, `in`, `gt`, `gte`, `lt`, `lte`, `contains`, `startsWith`, `has` and `or`.
+- Save with `create(values)`, `update(id, changes)`, `delete(id)` and `upsert(key, values)`. Use `for await` for larger reads. Save several changes together with `await site.batch(data => { ... })`. Keep the callback synchronous.
+- To explain a refusal, write `return refuse("too_late")` and put `too_late` in `refusals`. Search [errors](node_modules/pakshi/docs/errors.md) for built-in codes.
+- **Go to another page** with `return go("/thanks")`. To pay, return what `site.payments.start` gives. `creates` holds the place while they pay, and the record is there once the money is. `opens` gives access to an entry. Pakshi reads the published price when payment starts. With several prices, use `price: { trips: trip.id, field: "adult" }`. `quantity` multiplies the charge. Reserve the corresponding places in `creates`. For a donation, pass `amount` instead.
 - **Private fields** come only with `withPrivate: true`, and only where `opened` is `true`. Staff can also give access in Studio, and code with `site.system.access.give`. A whole collection for members is `site.access.has("trips", "all")`.
 - **Format dates here, with the time zone of the business,** and use `site.now()`, `site.today()` and `site.at(day, time)` instead of `new Date()`.
 - **Keep other code out of a file with queries and actions.** A page can import nothing else from it. Types can stay. What a page needs too goes into a file that uses neither `field` nor `site`, such as `src/shared.ts`.
@@ -320,9 +312,10 @@ export const Route = createFileRoute("/contact")({
 });
 ```
 
-- The page of an entry with a `path` has the title and the description that staff wrote, by itself. Any other page writes `head`, as the contact page does.
+- For a list beside its pages use `journal.index.tsx` and `journal.$slug.tsx`. A parent `journal.tsx` must render `<Outlet />` or it hides the article.
+- Put a short required text field first for the default title. For an entry with a `path`, leave the title out of `head`. A route title overrides the title staff write in Studio. Set `head` on other pages as on the contact page.
 - `npm run dev` and `npm run check` write `src/routeTree.gen.ts`. Run one of them if TypeScript doesn't know a new page.
-- `form.field("note")` gives an input its name, type and limits. `form.errors.note` is what is wrong with it, and what somebody typed stays. `values` is for what nobody types, such as an ID. `thanks` works on `<ActionForm>` too, and `form.done` says that it worked, for a form that stays. Both kinds of form stop spam by themselves.
+- `form.field("note")` gives an input its name, type and limits. `form.errors.note` is what is wrong with it, and what somebody typed stays. `values` is for what nobody types, such as an ID. `thanks` works on `<ActionForm>` too, and `form.done` says that it worked, for a form that stays. Both forms include spam checks.
 - Import a stylesheet once, in `src/routes/__root.tsx`: `import css from "../styles.css?url"`, and `head: () => ({ links: [{ rel: "stylesheet", href: css }] })`. For Tailwind, run `npm install tailwindcss @tailwindcss/vite`, and add `tailwindcss()` to `plugins` in `vite.config.ts`. Files in `public/` are served as they are.
 
 ## What runs by itself, and buttons for staff
@@ -336,7 +329,7 @@ site.on("payment.paid", {
     if (payment.source !== "site" || payment.renewal) return;
     for (const { id, tripId } of created.bookings) {
       const trip = await site.system.data.trips.get({ id: tripId });
-      if (!trip || !payment.buyer?.email) continue;
+      if (!trip) continue;
       await site.system.email.send({
         to: payment.buyer.email,
         once: `${eventId}:${id}`,
@@ -378,11 +371,11 @@ site.action("bookings", "cancel", {
 });
 ```
 
-There is no visitor here, so only `site.system` works. The `name` of a handler is what staff read when it fails. The events are `content.published`, `form.submitted`, `account.created`, `account.joined`, `account.deleted`, `access.started`, `access.ended`, `payment.paid`, `payment.refunded`, `order.paid`, `order.cancelled` and those of subscriptions. `payment.paid` covers every payment. Its `payment.source` is `"site"`, `"shop"`, `"staff"` or `"extension:<id>"`. A renewal also sends `subscription.renewed` with the same `payment.id`. Count the money in one handler. On `payment.refunded`, `amount` is this refund and `payment.refunded` is the running total. For shop payments, `payment.orderId` names the order. Use `eventId` as `once` when a retry could send something twice. No event tells you that code or staff changed a record. Pakshi itself sends sign-in codes, receipts and notices of a refund, so don't write those.
+There is no visitor here, so only `site.system` works. The `name` of a handler is what staff read when it fails. Built-in events include `content.published`, `form.submitted`, `account.created`, `account.joined`, `account.deleted`, `access.started`, `access.ended`, `payment.paid`, `payment.refunded`, `order.paid`, `order.cancelled` and those of subscriptions. `payment.paid` covers every payment. Its `payment.source` is `"site"`, `"shop"`, `"staff"` or `"extension:<id>"`. A renewal also sends `subscription.renewed` with the same `payment.id`. Count the money in one handler. On `payment.refunded`, `amount` is this refund and `payment.refunded` is the running total. For [shop](node_modules/pakshi/docs/shop.md) payments, `payment.orderId` names the order. Use `eventId` as `once` when a retry could send something twice. No event tells you that code or staff changed a record. Pakshi itself sends sign-in codes, receipts and notices of a refund, so don't write those.
 
 ## First texts
 
-A new site is empty. Write a JSON file for each entry, and import the folder while `npm run dev` runs:
+A new site is empty. Write one JSON file per entry. Import the folders while `npm run dev` runs.
 
 ```json title="texts/trips/lighthouse.json"
 {
@@ -441,7 +434,7 @@ it("sells the last place once", async () => {
 });
 ```
 
-Test what would cost the owner money or trust. `local.publish` acts as staff, `local.submit` sends a form, `local.press` presses a button in Studio, `local.advance("3 days")` moves the clock and runs the jobs, and `local.emails()` has what was sent.
+Test what would cost the owner money or trust. `local.publish` acts as staff, `await local.submit("questions", { name, email, message })` sends a form, `local.press` presses a button in Studio, `local.advance("3 days")` moves the clock and runs the jobs, and `local.emails()` has what was sent.
 
 ## Commands
 
@@ -449,13 +442,8 @@ Test what would cost the owner money or trust. `local.publish` acts as staff, `l
 - `npx pakshi sign-in asha@example.com --local` prints a link that signs you in as a visitor, and `npx pakshi run-job remind` runs a job now. Both need `npm run dev`.
 - `npm run check` builds the site, runs the tests and checks the types. It must pass before you are done.
 
-## Mistakes that no error shows
+## Before launch
 
-- `list({ limit: 100 })` brings 100, also if there are more. For all of them use `all()`, and for their number `total: true`.
-- Reads leave private fields out. With `withPrivate: true`, look at `opened`, and return only the fields that the page needs. `site.system` opens everything, so check who is asking first.
-- `site` acts for the visitor. Of the records, `site.data` has only their own, and with `moderated` everybody's that staff approved. `site.system` acts for the business and reaches everybody's, so check who is asking before a page returns them. In `src/handlers` only `site.system` works.
-- Give an action to `<ActionForm>` or to `useAction`. Only the form keeps what somebody typed while they sign in, and then goes on by itself.
-- Anybody can call a query and an action with any input, also without your page. Check in `run` who is asking.
-- The page in `returnTo` doesn't prove that somebody paid. The `payment.paid` event and `site.access` do.
-- Show money with `price.text`. `price.minorUnits` is in pence or paise.
-- The pages for signing in and paying are white with black buttons until `pages.look` in `src/site.ts` has the colours and fonts of this site.
+Show money with `price.text`. `price.minorUnits` counts pence or paise. A return to the site proves nothing about payment. Check access or handle `payment.paid`.
+
+Try the site and Studio locally. For an authorized launch, follow [the deployment steps](node_modules/pakshi/docs/deploy.md). Local entries stay on your computer.

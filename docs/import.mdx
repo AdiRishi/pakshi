@@ -1,0 +1,53 @@
+---
+title: "Import texts and records"
+description: "Import two pages of text and a list of rooms into a running local site."
+---
+
+```ts title="src/site.ts"
+import { defineSite, content, field, records, single } from "pakshi";
+
+export const site = defineSite({
+  name: "Harbour Clinic",
+  timeZone: "Europe/London",
+  languages: ["en-GB"],
+  data: {
+    home: single({ path: "/", fields: { heading: field.text() } }),
+    services: content({ fields: { title: field.text(), body: field.richText() } }),
+    rooms: records({
+      fields: { name: field.text(), places: field.number({ min: 1 }) },
+      unique: ["name"],
+    }),
+  },
+});
+```
+
+```json title="texts/home/home.json"
+{ "fields": { "heading": "Harbour Clinic" } }
+```
+
+```json title="texts/services/shoulder.json"
+{ "fields": { "title": "Shoulder care", "body": "<p>Ask about shoulder exercises.</p>" } }
+```
+
+```text title="sheets/rooms.csv"
+name,places
+West,4
+East,6
+```
+
+Keep `npm run dev` running. In another terminal run these commands in the project folder.
+
+```sh
+npx pakshi import home texts/home --local --publish
+npx pakshi import services texts/services --local --publish
+npx pakshi import rooms sheets --local --dry-run
+npx pakshi import rooms sheets --local
+```
+
+Open Studio and check the two rooms. Each content entry has a JSON file. A single has one file in its folder. Keep the names stable for later imports. Import referenced entries first. Use their filenames without `.json` as reference values. For an existing Studio entry use its ID.
+
+Write formatted text as HTML. For an image use `{ "file": "pier.jpg", "alt": "Boats at the pier" }` beside the image file. Use local dates such as `2027-05-01T10:00`. A money field takes major units, such as `19.50` for £19.50.
+
+For a catalogue use [the product spreadsheet](./products.mdx). Give the records command a folder containing `rooms.csv`. Use the field names as headers. Records take effect immediately. Content stays in draft unless you pass `--publish`. Check the command's report for edits it skipped.
+
+Without `--local` the command targets the live site. After [deployment](./deploy.mdx), run with `--dry-run` first. Confirm the owner wants the entries online before publishing them.
