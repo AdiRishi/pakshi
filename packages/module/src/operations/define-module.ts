@@ -3,8 +3,8 @@ import * as Record from "effect/Record";
 import * as Schema from "effect/Schema";
 
 import type { Call } from "../calls/call.ts";
-import { decodeInput } from "../calls/dispatch.ts";
 import { type Failure, onlyRefusals } from "../calls/failure.ts";
+import { decodeInput } from "../calls/input.ts";
 import type { Module } from "../module.ts";
 import type { HookAnswer } from "./hook.ts";
 import type { AnyOperation, AnyOperations, Contract } from "./operation.ts";
