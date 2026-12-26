@@ -36,8 +36,13 @@ export const Addresses = Schema.fromJsonString(
 );
 export const parseAddresses = Schema.decodeUnknownSync(Addresses);
 
-/** What a read selects. A page needs its address in every language, so those come along. */
-export function columnsOf(collection: Collection, alias: string, whole: boolean) {
+/** What a read selects. A page needs its address in every language, unless nobody asks for it. */
+export function columnsOf(
+  collection: Collection,
+  alias: string,
+  whole: boolean,
+  withAddresses = true,
+) {
   const { definition, fields, system } = collection;
   const long = [...fields.values()].filter(({ field }) => field.kind === "transcript");
   const more =
@@ -53,7 +58,8 @@ export function columnsOf(collection: Collection, alias: string, whole: boolean)
     ),
     more,
   ];
-  if (isContent(definition)) columns.push(`${addressesOf(collection, alias)} AS languages`);
+  if (isContent(definition) && withAddresses)
+    columns.push(`${addressesOf(collection, alias)} AS languages`);
   return columns.join(", ");
 }
 

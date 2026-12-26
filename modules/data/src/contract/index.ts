@@ -28,6 +28,8 @@ const shaping = {
   /** Names of references without their `Id`, such as "course". */
   include: Schema.Array(Schema.String),
   withPrivate: Schema.Boolean,
+  /** Only these of each entry, beside its ID. Without it, all of them. */
+  select: Schema.optionalKey(Schema.Array(Schema.String)),
   /** The currency to read a price in. Without it, the first one that the site collects. */
   currency: Schema.optionalKey(Schema.String),
 };
@@ -105,6 +107,31 @@ export const data = contract("data", {
       says: "How many entries or records fit.",
       input: { ...reading, where: Filter },
       output: Schema.Int,
+      reads: true,
+      who,
+    }),
+    tally: operation({
+      says: "How many fit and what a field adds up to, for each group that there is.",
+      input: {
+        ...reading,
+        where: Filter,
+        /** Names of fields, or a part of a day or a moment, as it is in the time zone of the site. */
+        by: Schema.Array(
+          Schema.Union([
+            Schema.String,
+            Schema.Struct({
+              part: Schema.Literals(["day", "week", "month", "year"]),
+              of: Schema.String,
+            }),
+          ]),
+        ),
+        /** The field to add up. */
+        sum: Schema.NullOr(Schema.String),
+        withPrivate: Schema.Boolean,
+      },
+      output: Schema.Array(
+        Schema.Struct({ group: Row, count: Schema.Int, sum: Schema.NullOr(Schema.Json) }),
+      ),
       reads: true,
       who,
     }),

@@ -10,7 +10,7 @@ export const Route = createFileRoute("/news/$slug")({
 });
 
 function Article() {
-  const { title, photo, body } = Route.useLoaderData();
+  const { title, photo, body, next } = Route.useLoaderData();
   return (
     <article>
       <h1>{title}</h1>
@@ -26,6 +26,7 @@ function Article() {
           ),
         }}
       />
+      {next && <a href={next}>Read next</a>}
     </article>
   );
 }

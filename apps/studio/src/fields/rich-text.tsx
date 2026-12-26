@@ -5,7 +5,6 @@ import {
   Button,
   FormDialog,
   GroupField,
-  TextField,
   Tool,
   Tools,
   ToolSeparator,
@@ -46,12 +45,14 @@ import {
 } from "lucide-react";
 import { createContext, use, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
+import { pageOfValue } from "../content/find-pages.ts";
 import { useWords } from "../i18n/words.ts";
 import { applyChange } from "./change.ts";
+import { useLeadsTo, type Titles } from "./describe.ts";
 import { FieldList, useOwn, type EditProps } from "./edit.tsx";
 import { useEditing, useProblem } from "./editing.ts";
 import { changeImage, Picture, useLibraryIn } from "./files.tsx";
-import { completeAddress } from "./links.ts";
+import { LinkChoice } from "./link.tsx";
 import { withPlainCells } from "./pasted.ts";
 import { readImage, readObject, readRichText, readText, startingValues } from "./values.ts";
 import { words } from "./words.ts";
@@ -235,6 +236,8 @@ function RichTextEditor({ field, value, onChange, label, isWrong }: EditorProps)
 }
 
 function TextTools({ editor, field }: { editor: Editor; field: RichTextDefinition }) {
+  const { titles } = useEditing();
+  const [picked, setPicked] = useState<Titles>([]);
   const parts = Object.keys(field.blocks ?? {});
   const text = useWords(words);
   const own = useWords(words);
@@ -370,7 +373,13 @@ function TextTools({ editor, field }: { editor: Editor; field: RichTextDefinitio
         />
       </Tools>
       {isLinking && (
-        <LinkDialog editor={editor} isLink={active.link} onClose={() => setIsLinking(false)} />
+        <LinkDialog
+          editor={editor}
+          titles={[...picked, ...titles]}
+          onPick={(page) => setPicked((now) => [page, ...now])}
+          isLink={active.link}
+          onClose={() => setIsLinking(false)}
+        />
       )}
     </>
   );
@@ -418,28 +427,30 @@ function TableMenu({ editor }: { editor: Editor }) {
 
 interface LinkDialogProps {
   editor: Editor;
+  /** The titles of pages that somebody picked for this text. */
+  titles: Titles;
+  onPick: (page: Titles[number]) => void;
   /** Whether the cursor is in a link, which then changes. */
   isLink: boolean;
   onClose: () => void;
 }
 
-function LinkDialog({ editor, isLink, onClose }: LinkDialogProps) {
+function LinkDialog({ editor, titles, onPick, isLink, onClose }: LinkDialogProps) {
   const text = useWords(words);
+  const leadsTo = useLeadsTo();
   const form = useForm({
-    saved: { address: readText(editor.getAttributes("link").href) ?? "" },
-    required: ["address"],
-    check: ({ address }) => ({
-      address: completeAddress(address) ? undefined : text.tools.linkWrong,
-    }),
-    save: async ({ address }) => {
-      const href = completeAddress(address) ?? "";
+    saved: { href: readText(editor.getAttributes("link").href) ?? "" },
+    required: ["href"],
+    check: ({ href }) => ({ href: isSafeLink(href) ? undefined : text.tools.linkWrong }),
+    save: async ({ href }) => {
       if (editor.state.selection.empty && !isLink) {
         const marks = [{ type: "link", attrs: { href } }];
-        editor.commands.insertContent({ type: "text", text: address.trim(), marks });
+        editor.commands.insertContent({ type: "text", text: leadsTo(href, titles), marks });
       } else editor.chain().extendMarkRange("link").setLink({ href }).run();
       onClose();
     },
   });
+  const { value, error, onChange } = form.field("href");
   return (
     <FormDialog
       isOpen
@@ -450,7 +461,16 @@ function LinkDialog({ editor, isLink, onClose }: LinkDialogProps) {
       title={text.tools.link}
       submit={text.tools.setLink}
     >
-      <TextField {...form.field("address")} label={text.tools.linkTo} placeholder="https://" />
+      <LinkChoice
+        link={value}
+        titles={titles}
+        error={error}
+        isRequired
+        onChange={(link, picked) => {
+          if (picked) onPick({ ...pageOfValue(picked.value), title: picked.label });
+          onChange(link);
+        }}
+      />
       {isLink && (
         <div>
           <Button
