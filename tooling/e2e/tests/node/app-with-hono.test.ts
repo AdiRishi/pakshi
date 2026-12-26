@@ -74,9 +74,10 @@ async function makeApp() {
   return app;
 }
 
-/** What `vite dev` prints until it ends by itself. */
-async function startInVain(app: string, env: NodeJS.ProcessEnv) {
-  const vite = spawn(process.execPath, ["node_modules/vite/bin/vite.js", "dev"], { cwd: app, env });
+/** What `vite dev` or this code prints until it ends by itself. */
+async function startInVain(app: string, env: NodeJS.ProcessEnv, code?: string) {
+  const program = code === undefined ? ["node_modules/vite/bin/vite.js", "dev"] : ["-e", code];
+  const vite = spawn(process.execPath, program, { cwd: app, env });
   onTestFinished(() => void vite.kill());
   let printed = "";
   for (const output of [vite.stdout, vite.stderr]) output.on("data", (text) => (printed += text));
@@ -105,3 +106,17 @@ it("leaves the paths and files of a Hono app alone, and says what it can't work 
   const staging = { ...siteEnv, NODE_ENV: "staging" };
   expect(await startInVain(await makeApp(), staging)).toContain('NODE_ENV is "staging" here');
 }, 90_000);
+
+it("starts nothing for a server that never listens, as a framework opens one while it builds", async () => {
+  const code = `
+import("vite").then(async ({ createServer }) => {
+  const server = await createServer();
+  await server.close();
+  console.log("closed");
+});
+`;
+  const production = { ...siteEnv, NODE_ENV: "production" };
+  const printed = await startInVain(await makeApp(), production, code);
+  expect(printed).toContain("closed");
+  expect(printed).not.toContain("Studio");
+}, 30_000);
