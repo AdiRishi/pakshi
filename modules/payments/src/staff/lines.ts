@@ -50,9 +50,9 @@ function standingOf(payment: Payment): PaymentLine["standing"] {
 /** What went back of the payments whose IDs this finds. */
 export const sumRefunded = Effect.fnUntraced(function* (ids: Statement<object>) {
   const { sql } = yield* Books;
-  const [row] = yield* sql<{ minor: number }>`SELECT coalesce(sum(refunded), 0) AS minor
+  const [row] = yield* sql<{ minorUnits: number }>`SELECT coalesce(sum(refunded), 0) AS minorUnits
     FROM payments WHERE id IN (${ids})`;
-  return row?.minor ?? 0;
+  return row?.minorUnits ?? 0;
 });
 
 /** Those of these payments of which some money is still on its way back. */

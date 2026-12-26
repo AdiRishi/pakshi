@@ -16,15 +16,15 @@ export const Order = Schema.Struct({
 const Orders = Schema.Struct({ orders: Schema.optionalKey(Schema.Array(Order)) });
 
 /** mIPS writes amounts with a point, such as 19.99. All its currencies have two decimals. */
-export const orderFor = (reference: string, { minor, currency }: Amount) => ({
+export const orderFor = (reference: string, { minorUnits, currency }: Amount) => ({
   id_order: reference,
   currency,
-  amount: minor / 100,
+  amount: minorUnits / 100,
 });
 
 /** The documents disagree on whether mIPS answers 19.99 or 1999, so both are the 1999 that was asked. */
 export const amountIn = ({ amount, currency }: typeof Order.Type, asked: Amount): Amount => ({
-  minor: amount === asked.minor ? amount : Math.round(amount * 100),
+  minorUnits: amount === asked.minorUnits ? amount : Math.round(amount * 100),
   currency,
 });
 

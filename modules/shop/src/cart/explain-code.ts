@@ -23,6 +23,6 @@ export const explainCode = Effect.fnUntraced(function* (
     case "used_up":
       return say("code.usedUp");
     case "too_little":
-      return say("code.tooLittle", { amount: { minor: problem.least, currency } });
+      return say("code.tooLittle", { amount: { minorUnits: problem.least, currency } });
   }
 });

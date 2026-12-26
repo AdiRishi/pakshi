@@ -127,9 +127,9 @@ export const goToPay = Effect.fn("shop.goToPay")(function* (
         title: code.takes
           ? say("withCode", { thing: describeThing(thing), code: code.name })
           : describeThing(thing),
-        minor: lines[index] ?? 0,
+        minorUnits: lines[index] ?? 0,
       })),
-      { title: delivery.name, minor: delivery.price },
+      { title: delivery.name, minorUnits: delivery.price },
     ],
     buyer: { name, email },
     language,

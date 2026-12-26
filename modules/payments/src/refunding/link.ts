@@ -21,10 +21,10 @@ export const noLongerInDoubt = Effect.fnUntraced(function* (marked: string) {
 const isUnsent = Effect.fnUntraced(function* (
   provider: PaymentProvider,
   attempt: Attempt,
-  { name, amount: minor, currency }: Refund,
+  { name, amount: minorUnits, currency }: Refund,
 ) {
   if (!provider.refunds || attempt.reference === null) return true;
-  const asked = { id: name, payment: attempt.reference, amount: { minor, currency } };
+  const asked = { id: name, payment: attempt.reference, amount: { minorUnits, currency } };
   const standing = yield* provider.lookRefund(asked);
   return standing === null || standing.state === "failed";
 });
@@ -47,7 +47,7 @@ export const linkToOurs = Effect.fnUntraced(function* (
   marking: string | null,
 ) {
   const { sql, refunds, solved } = yield* Books;
-  const isMarked = sql`state = 'done' AND counts_at IS NOT NULL AND amount = ${amount.minor}`;
+  const isMarked = sql`state = 'done' AND counts_at IS NOT NULL AND amount = ${amount.minorUnits}`;
   const ours = yield* refunds.find(sql`attempt_id = ${attempt.id}
     AND kind IN ('asked', 'undelivered') AND (state IN ('asked', 'failed', 'by_hand')
       OR ${cause._tag === "dashboard" ? isMarked : sql`0`})`);
@@ -56,7 +56,7 @@ export const linkToOurs = Effect.fnUntraced(function* (
     FROM payments_attention WHERE solved_at IS NULL AND alert ->> '_tag' = 'which_refund'`;
   const isAskedAbout = new Set(asked.map(({ marked }) => marked));
   const order = ({ id, state, lookAt, amount: owed }: Refund) => {
-    const isSame = owed === amount.minor;
+    const isSame = owed === amount.minorUnits;
     if (isSame && id === marking) return 0;
     if (state === "done") return isAskedAbout.has(id) ? 3.5 : 3;
     return (isSame ? 1 : 4) + (lookAt === null ? 1 : 0);
@@ -68,9 +68,10 @@ export const linkToOurs = Effect.fnUntraced(function* (
   );
   const [first] = sorted;
   const marked = sorted.find(({ state }) => state === "done");
-  const isDoubtful = first?.amount === amount.minor && first.id !== marking && first !== marked;
+  const isDoubtful =
+    first?.amount === amount.minorUnits && first.id !== marking && first !== marked;
 
-  let rest = amount.minor;
+  let rest = amount.minorUnits;
   let countsAt: number | null = null;
   const links = [];
   for (const row of sorted) {
@@ -85,7 +86,7 @@ export const linkToOurs = Effect.fnUntraced(function* (
       change: left
         ? together(
             refunds.change(row, { amount: left }),
-            sql`UPDATE payments_attention SET alert = json_set(alert, '$.amount.minor', ${left})
+            sql`UPDATE payments_attention SET alert = json_set(alert, '$.amount.minorUnits', ${left})
               WHERE about = ${refundAlert(row.id)}`,
           )
         : together(

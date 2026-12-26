@@ -18,7 +18,7 @@ export interface ProviderTest {
 }
 interface Example {
   readonly currency: string;
-  readonly minor: number;
+  readonly minorUnits: number;
   readonly asked: string;
 }
 

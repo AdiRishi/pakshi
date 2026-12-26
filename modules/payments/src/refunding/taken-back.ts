@@ -109,10 +109,10 @@ const takeAway = Effect.fnUntraced(function* (
       gone && gone.change,
       link.change,
       paused && paused.change,
-      rest < amount.minor &&
+      rest < amount.minorUnits &&
         (yield* note(about, {
           _tag: "counted",
-          amount: { ...amount, minor: amount.minor - rest },
+          amount: { ...amount, minorUnits: amount.minorUnits - rest },
         })),
       inDoubt &&
         (yield* alertStaff(whichAlert(id), about, {
@@ -168,7 +168,7 @@ const writeDown = Effect.fnUntraced(function* (
     paymentId: payment.id,
     source: payment.id,
     attemptId: attempt.id,
-    amount: amount.minor,
+    amount: amount.minorUnits,
     currency: amount.currency,
     kind: kinds[cause._tag],
     cause,
@@ -247,7 +247,7 @@ const winBack = Effect.fnUntraced(function* (payment: Payment, row: Refund) {
   const { alertStaff } = yield* Books;
   const about = takenAlert(row.id);
   const { kept, change } = yield* putBack(payment, row);
-  const amount = { minor: kept, currency: row.currency };
+  const amount = { minorUnits: kept, currency: row.currency };
   return {
     took: [],
     change: together(

@@ -60,7 +60,10 @@ export interface GoodsSale {
  */
 export const sell = Effect.fn("payments.sell")(function* ({ save, ...sold }: GoodsSale) {
   const { goods, title, currency, lines, buyer, language, returnTo, cameFrom } = sold;
-  const amount = { minor: lines.reduce((sum, { minor }) => sum + minor, 0), currency };
+  const amount = {
+    minorUnits: lines.reduce((sum, { minorUnits }) => sum + minorUnits, 0),
+    currency,
+  };
   const sale: Sale = {
     title,
     amount,
@@ -91,11 +94,11 @@ const startSale = Effect.fnUntraced(function* (
   saveGoods: SaveGoods | null,
 ) {
   const provider = yield* providerNameFor(sale.amount.currency);
-  if (sale.amount.minor > 0) yield* checkKeys(sale.amount.currency);
+  if (sale.amount.minorUnits > 0) yield* checkKeys(sale.amount.currency);
   yield* checkLeast(provider, sale.amount);
-  if (sale.first !== null) yield* checkLeast(provider, { ...sale.amount, minor: sale.first });
+  if (sale.first !== null) yield* checkLeast(provider, { ...sale.amount, minorUnits: sale.first });
   const buyer = yield* readBuyer(sale, input.buyer);
-  if (sale.creates.length && sale.amount.minor === 0 && buyer.email === null)
+  if (sale.creates.length && sale.amount.minorUnits === 0 && buyer.email === null)
     return yield* invalid(
       "A sale that creates something for nothing needs an email.",
       "Pass buyer: { email }.",
@@ -117,12 +120,12 @@ const startSale = Effect.fnUntraced(function* (
 
 /** Nobody could pay less than a provider charges, so the site hears of it at once. */
 const checkLeast = Effect.fnUntraced(function* (name: string, amount: Amount) {
-  if (amount.minor === 0) return;
+  if (amount.minorUnits === 0) return;
   const provider = yield* (yield* Providers).get(name);
   const least = provider.least(amount.currency);
-  if (amount.minor < least)
+  if (amount.minorUnits < least)
     return yield* invalid(
-      `${provider.name} charges no less than ${moneyText({ ...amount, minor: least }, "en")}.`,
+      `${provider.name} charges no less than ${moneyText({ ...amount, minorUnits: least }, "en")}.`,
     );
 });
 
@@ -139,7 +142,7 @@ const hasNothingToPay = Effect.fnUntraced(function* (sale: Sale, buyer: KnownBuy
     {
       opens: sale.opens,
       record: sale.for,
-      amount: sale.amount.minor,
+      amount: sale.amount.minorUnits,
       currency: sale.amount.currency,
       every: sale.every,
       first: sale.first,
@@ -262,7 +265,7 @@ const hasSameTerms = (
   { title, amount, first, lines, opens, until, every }: Sale,
 ) =>
   payment.title === title &&
-  payment.price === amount.minor &&
+  payment.price === amount.minorUnits &&
   payment.firstPrice === first &&
   payment.currency === amount.currency &&
   payment.every === every &&
@@ -279,9 +282,9 @@ const nextTerms = (
   ...known,
   language,
   title: sale.title,
-  price: sale.amount.minor,
+  price: sale.amount.minorUnits,
   firstPrice: sale.first,
-  amount: sale.first ?? sale.amount.minor,
+  amount: sale.first ?? sale.amount.minorUnits,
   currency: sale.amount.currency,
   terms: hasSameTerms(known, sale) ? known.terms : known.terms + 1,
   lines: sale.lines,
@@ -307,9 +310,9 @@ const newPayment = (
   id: crypto.randomUUID(),
   secret: newSecret(20),
   title: sale.title,
-  price: sale.amount.minor,
+  price: sale.amount.minorUnits,
   firstPrice: sale.first,
-  amount: sale.first ?? sale.amount.minor,
+  amount: sale.first ?? sale.amount.minorUnits,
   currency: sale.amount.currency,
   credit: 0,
   terms: 0,

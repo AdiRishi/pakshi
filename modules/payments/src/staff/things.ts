@@ -54,7 +54,7 @@ export const paymentThing: ReadThing<Database> = Effect.fnUntraced(function* (in
   });
   const [row] = yield* read();
   if (!row) return null;
-  const money = (minor: number) => wireMoney(minor, row.currency);
+  const money = (minorUnits: number) => wireMoney(minorUnits, row.currency);
   return {
     kind: "payment",
     id: row.id,

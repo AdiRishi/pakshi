@@ -100,7 +100,7 @@ export function checkouts(
     ): Effect.fn.Return<Opened, ProviderRefused | ProviderUnclear> {
       const { id, amount, buyer, lines, expiresAt } = checkout;
       const agreement = mostWithoutBuyer(amount.currency) > 0 ? checkout.agreement : null;
-      if (amount.minor < least(amount.currency))
+      if (amount.minorUnits < least(amount.currency))
         return yield* new ProviderRefused({
           message:
             "Razorpay takes no less than ₹1, also when a card or a UPI account is only saved for later.",

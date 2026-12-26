@@ -39,7 +39,7 @@ function standingOf(checkout: Bank.Checkout, now: number): Standing {
     if (arrivesAt > now) return { state: "processing" };
     if (bounces) return { state: "failed", reason: { because: "declined", said: null } };
     const method = saves ? { reference: `card-of-${id}`, label: "Pretend 4242" } : null;
-    const amount = { minor: checkout.minor, currency: checkout.currency };
+    const amount = { minorUnits: checkout.minorUnits, currency: checkout.currency };
     return { state: "paid", amount, at: new Date(paidAt), reference: `checkout/${id}`, method };
   }
   return closed || expiresAt <= now
@@ -56,7 +56,7 @@ function chargeStandingOf(charge: Bank.Charge, now: number): ChargeStanding {
   if (outcome === "declined")
     return { state: "failed", reason: { because: "declined", said: null } };
   const saved = { reference: method, label: "Pretend 4242" };
-  const amount = { minor: charge.minor, currency: charge.currency };
+  const amount = { minorUnits: charge.minorUnits, currency: charge.currency };
   return {
     state: "paid",
     amount,
@@ -66,10 +66,10 @@ function chargeStandingOf(charge: Bank.Charge, now: number): ChargeStanding {
   };
 }
 
-const refundStandingOf = ({ minor, currency, at, fails }: Bank.Refund): RefundStanding =>
+const refundStandingOf = ({ minorUnits, currency, at, fails }: Bank.Refund): RefundStanding =>
   fails
     ? { state: "failed", reason: { because: "refund_returned", said: null } }
-    : { state: "done", amount: { minor, currency }, at: new Date(at) };
+    : { state: "done", amount: { minorUnits, currency }, at: new Date(at) };
 
 interface PretendOptions {
   /** Answers without leaving this computer. */
@@ -128,7 +128,7 @@ export function pretendProvider({
       const { id, amount, lines, buyer, returnUrl, expiresAt, agreement } = checkout;
       const body = {
         id,
-        minor: amount.minor,
+        minorUnits: amount.minorUnits,
         currency: amount.currency,
         title: lines.map(({ title }) => title).join(", "),
         returnUrl,
@@ -155,7 +155,12 @@ export function pretendProvider({
       return { state: "abandoned", lateUntil } as const;
     }),
     charge: Effect.fn("Pretend.charge")(function* ({ id, amount, method }) {
-      const body = { id, minor: amount.minor, currency: amount.currency, method: method.reference };
+      const body = {
+        id,
+        minorUnits: amount.minorUnits,
+        currency: amount.currency,
+        method: method.reference,
+      };
       const made = yield* post("charges", body, Bank.Charge);
       return chargeStandingOf(made, yield* Clock.currentTimeMillis);
     }),
@@ -165,7 +170,7 @@ export function pretendProvider({
     }),
     forget: () => Effect.void,
     refund: Effect.fn("Pretend.refund")(function* ({ id, payment, amount }) {
-      const body = { id, payment, minor: amount.minor, currency: amount.currency };
+      const body = { id, payment, minorUnits: amount.minorUnits, currency: amount.currency };
       return refundStandingOf(yield* post("refunds", body, Bank.Refund));
     }),
     lookRefund: Effect.fn("Pretend.lookRefund")(function* ({ id }) {
@@ -180,11 +185,11 @@ export function pretendProvider({
         ...all.filter(({ why }) => why === "dispute"),
       ]
         .filter((one) => one.payment === payment && !one.fails)
-        .map(({ id, minor, currency, why, at, decided }) => ({
+        .map(({ id, minorUnits, currency, why, at, decided }) => ({
           id,
           why,
           decided,
-          amount: { minor, currency },
+          amount: { minorUnits, currency },
           at: new Date(at),
         }));
     }),
@@ -192,12 +197,12 @@ export function pretendProvider({
       const { checkouts, charges, refunds } = yield* get("history", AllCheckouts);
       const from = since.getTime();
       const paid: History["paid"] = [
-        ...checkouts.flatMap(({ id, minor, currency, email, madeAt, paidAt }) => {
-          const amount = { minor, currency };
+        ...checkouts.flatMap(({ id, minorUnits, currency, email, madeAt, paidAt }) => {
+          const amount = { minorUnits, currency };
           return paidAt !== null && madeAt >= from ? [{ id, reference: null, amount, email }] : [];
         }),
-        ...charges.flatMap(({ id, minor, currency, madeAt, outcome }) => {
-          const amount = { minor, currency };
+        ...charges.flatMap(({ id, minorUnits, currency, madeAt, outcome }) => {
+          const amount = { minorUnits, currency };
           return outcome === "paid" && madeAt >= from
             ? [{ id, reference: null, amount, email: null }]
             : [];

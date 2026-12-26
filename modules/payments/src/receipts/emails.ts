@@ -24,7 +24,7 @@ const labels = { title: forStaff.said("value.title") };
 const amountLabel = { amount: forStaff.said("value.amount") };
 
 const reading = ({ locale }: { readonly locale: string }) => ({
-  money: ({ minor, currency }: Amount) => moneyText(minor, currency, locale),
+  money: ({ minorUnits, currency }: Amount) => moneyText(minorUnits, currency, locale),
 });
 
 const links = (label: string, url: string | null): readonly EmailPart[] =>
@@ -40,7 +40,7 @@ const example = Effect.gen(function* () {
   const link = (yield* Site).address;
   return {
     title: "Singing for beginners",
-    amount: { minor: 180_000, currency },
+    amount: { minorUnits: 180_000, currency },
     today: { day: now, timeZone },
     nextMonth: { day: now + monthly, timeZone },
     link,
@@ -85,12 +85,14 @@ export const paidEmail = defineEmail({
     const say = forVisitors.in(reader);
     const { money } = reading(reader);
     const { currency } = amount;
-    const parts = lines.length ? lines : [{ title, minor: amount.minor }];
+    const parts = lines.length ? lines : [{ title, minorUnits: amount.minorUnits }];
     return {
       values: { title, amount, day: on },
       parts: [
         {
-          table: parts.map((line) => [line.title, money({ minor: line.minor, currency })] as const),
+          table: parts.map(
+            (line) => [line.title, money({ minorUnits: line.minorUnits, currency })] as const,
+          ),
           total: [say("mail.total"), money(amount)],
         },
         ...(credit ? [{ small: say("mail.credit", { amount: credit }) }] : []),

@@ -35,7 +35,7 @@ it("takes a part of an order back, with the money or without", async () => {
     shop.staff("shop.take_back_and_refund", wanted),
   ]);
   await shop.settle();
-  expect(await shop.refunds()).toMatchObject([{ minor: 2000 }]);
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 2000 }]);
 
   // The other one is broken, so it isn't sold again.
   await shop.staff("shop.take_back", {
@@ -124,7 +124,7 @@ it("cancels an order, gives everything back and sells the things again", async (
   await shop.staff("shop.cancel_order", { id });
   await shop.staff("shop.cancel_order", { id });
   await shop.settle();
-  expect(await shop.refunds()).toMatchObject([{ minor: 1000 }, { minor: 4445 }]);
+  expect(await shop.refunds()).toMatchObject([{ minorUnits: 1000 }, { minorUnits: 4445 }]);
   expect(await asha.order(id)).toMatchObject({ status: "cancelled" });
   expect(shop.events).toMatchObject([
     { name: "order.paid" },
@@ -190,13 +190,13 @@ it("treats the payment of an order as any other, for staff and for the site", as
   ).toMatchObject([{ id: payment, title: "Order 1001", standing: "paid" }]);
   expect(await shop.staff("money.payment", { id: payment })).toMatchObject({ order: id });
   const prepare = () => shop.staff("money.prepare_refund", { payment });
-  const give = async (minor: number, keep: boolean) =>
+  const give = async (minorUnits: number, keep: boolean) =>
     shop.staff("money.refund", {
       payment,
-      amount: pounds(minor),
+      amount: pounds(minorUnits),
       keep,
       seen: (await prepare()).seen,
-      once: `${minor}`,
+      once: `${minorUnits}`,
     });
 
   expect(await prepare()).toMatchObject({

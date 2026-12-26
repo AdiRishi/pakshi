@@ -94,10 +94,10 @@ export const providerNameFor = Effect.fnUntraced(function* (currency: string) {
 });
 
 /** How a provider can charge this amount again without the buyer. `null` if it can't. */
-export function chargesAlone({ renewals }: PaymentProvider, { minor, currency }: Amount) {
+export function chargesAlone({ renewals }: PaymentProvider, { minorUnits, currency }: Amount) {
   if (renewals.kind === "by_link") return null;
   const most = renewals.most?.(currency) ?? null;
-  if (most !== null && minor > most) return null;
+  if (most !== null && minorUnits > most) return null;
   return { takesHours: renewals.takesHours(currency), savesForNothing: renewals.savesForNothing };
 }
 

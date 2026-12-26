@@ -63,7 +63,10 @@ export const putBack = Effect.fnUntraced(function* (payment: Payment, { took, at
     const before = all.find(({ id }) => id === refund);
     if (!before) continue;
     const row = yield* owedAgain(before, amount, all.length + again.length);
-    const owed = { _tag: "owed_again", amount: { minor: amount, currency: row.currency } } as const;
+    const owed = {
+      _tag: "owed_again",
+      amount: { minorUnits: amount, currency: row.currency },
+    } as const;
     again.push(
       together(
         refunds.insert(row),

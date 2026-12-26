@@ -194,14 +194,14 @@ export async function openTheatre() {
     },
     payment: async (id: string) => call("payments.get", { id }),
     /** Gives back all of it, or a part. */
-    refund: async (payment: string, minor?: number) => {
-      const part = minor === undefined ? null : { $money: [minor, "MUR"] as const };
+    refund: async (payment: string, minorUnits?: number) => {
+      const part = minorUnits === undefined ? null : { $money: [minorUnits, "MUR"] as const };
       await call("payments.refund", {
         payment,
         record: null,
         amount: part,
         keep: part && true,
-        once: part && `part of ${minor}`,
+        once: part && `part of ${minorUnits}`,
       });
       await opened.settle();
     },

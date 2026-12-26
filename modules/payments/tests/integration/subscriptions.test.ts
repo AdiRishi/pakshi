@@ -34,7 +34,7 @@ const warnsFirst = {
 const at = (text: string) => Date.parse(`${text}Z`);
 const eventsOf = (site: TestSite) => site.events.map(({ name }) => name);
 const charged = async (site: TestSite) =>
-  (await site.bank.payments()).map(({ minor }) => minor).filter(Boolean);
+  (await site.bank.payments()).map(({ minorUnits }) => minorUnits).filter(Boolean);
 
 /** The link to pay in the last email. */
 const linkIn = (site: TestSite) =>
@@ -114,7 +114,7 @@ it("charges another first price once, and takes no fee for joining off a bigger 
   expect(upgrade?.amount.$money[0]).toBeGreaterThan(850);
   expect(upgrade?.amount.$money[0]).toBeLessThan(950);
   await site.advanceTo(at("2027-04-14T09:00"));
-  expect(sorted(await charged(site)).filter((minor) => minor > 1000)).toEqual([
+  expect(sorted(await charged(site)).filter((minorUnits) => minorUnits > 1000)).toEqual([
     1200, 3000, 4200, 4200,
   ]);
   await booksAgree(site);
@@ -130,7 +130,10 @@ it("asks the bank to allow the usual price when the first one is lower", async (
   const asha = browserOf(site, "asha");
   await asha.agree((await asha.start({ ...club, first: money(100) })).url);
   expect(asked).toMatchObject([
-    { amount: { minor: 100 }, agreement: { amount: { minor: 1200 }, most: { minor: 1200 } } },
+    {
+      amount: { minorUnits: 100 },
+      agreement: { amount: { minorUnits: 1200 }, most: { minorUnits: 1200 } },
+    },
   ]);
 });
 
@@ -355,7 +358,7 @@ it("moves from Silver to Gold for the difference, and gives it all back to both 
   const old = (await asha.payment(first))?.refunded?.$money[0] ?? 0;
   expect(old).toBeGreaterThan(595);
   expect(old).toBeLessThan(605);
-  expect(sorted((await site.bank.refunds()).map(({ minor }) => minor))).toEqual(
+  expect(sorted((await site.bank.refunds()).map(({ minorUnits }) => minorUnits))).toEqual(
     sorted([old, paid]),
   );
   await booksAgree(site, 2);
@@ -407,7 +410,7 @@ it("ends both plans when the money for the time that runs now goes back", async 
   expect(await site.has("asha", "videos")).toBe(false);
   await site.advance(60 * day);
   expect(await charged(site)).toEqual([3000]);
-  expect(await site.bank.refunds()).toMatchObject([{ minor: 3000 }]);
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 3000 }]);
   await booksAgree(site, 1);
 });
 
@@ -590,8 +593,8 @@ it("gives back the second of two changes that were paid in two tabs", async () =
   await site.advance(day);
   expect(await asha.plans()).toHaveLength(1);
   const [, monthly = 0, yearly = 0] = await charged(site);
-  expect((await site.bank.refunds()).map(({ minor }) => minor)).toHaveLength(1);
-  expect([monthly, yearly]).toContain((await site.bank.refunds())[0]?.minor);
+  expect((await site.bank.refunds()).map(({ minorUnits }) => minorUnits)).toHaveLength(1);
+  expect([monthly, yearly]).toContain((await site.bank.refunds())[0]?.minorUnits);
   expect(site.emails.at(-1)?.subject).toContain("Your money goes back");
   await booksAgree(site, 1);
 });
@@ -854,7 +857,7 @@ it("gives back a renewal that was asked for before the buyer stopped the plan", 
   await site.advanceTo(at("2027-04-12T09:00"));
   expect(await asha.plans()).toEqual([]);
   expect(await site.has("asha", "videos")).toBe(false);
-  expect(await site.bank.refunds()).toMatchObject([{ minor: 1200 }]);
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 1200 }]);
   await booksAgree(site, 1);
 });
 
@@ -885,7 +888,7 @@ it("starts a bigger plan now although the renewal of the old one was asked for",
     { title: "Gold", paidUntil: { $date: "2027-05-10T08:00:00.000Z" } },
   ]);
   // The month of Silver that never began.
-  expect(await site.bank.refunds()).toMatchObject([{ minor: 1200 }]);
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 1200 }]);
   await booksAgree(site, 1);
 });
 
@@ -909,7 +912,7 @@ it("starts a smaller plan when the paid time ends although the renewal was asked
     { title: "Silver", paidUntil: { $date: "2027-05-10T08:00:00.000Z" } },
   ]);
   expect(sorted(await charged(site))).toEqual([1200, 3000, 3000]);
-  expect(await site.bank.refunds()).toMatchObject([{ minor: 3000 }]);
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 3000 }]);
   await booksAgree(site, 1);
 });
 
@@ -925,7 +928,7 @@ it("keeps to the dates on the page when the next month begins before the buyer a
   await asha.payAt(linkIn(site));
   await site.advanceTo(at("2027-04-20T09:00"));
   expect(sorted(await charged(site))).toEqual([1200, 3000, 3000]);
-  expect(await site.bank.refunds()).toMatchObject([{ minor: 3000 }]);
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 3000 }]);
   expect(await site.has("asha", "workshops")).toBe(false);
   await booksAgree(site, 1);
 });
@@ -987,7 +990,7 @@ it("gives back a plan that was paid ahead when another one takes its place befor
   await asha.payAt((await asha.start(gold)).url);
   await site.advance(minute);
   expect(await asha.plans()).toMatchObject([{ title: "Gold" }]);
-  expect(await site.bank.refunds()).toMatchObject([{ minor: 1200 }]);
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 1200 }]);
   await booksAgree(site, 1);
 });
 
@@ -1003,7 +1006,7 @@ it("gives back the first payment of a plan that the buyer stops before it starts
   await site.advanceTo(at("2027-04-12T09:00"));
   expect(await asha.plans()).toEqual([]);
   expect(await site.has("asha", "videos")).toBe(false);
-  expect(await site.bank.refunds()).toMatchObject([{ minor: 1200 }]);
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 1200 }]);
   await booksAgree(site, 1);
 });
 

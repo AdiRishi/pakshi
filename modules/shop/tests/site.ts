@@ -101,7 +101,7 @@ export const mira: Staff = {
   language: "en",
 };
 
-export const pounds = (minor: number): WireMoney => ({ $money: [minor, "GBP"] });
+export const pounds = (minorUnits: number): WireMoney => ({ $money: [minorUnits, "GBP"] });
 /** A shop with a real catalogue, pages and payment engine, a pretend bank, and a clock to move. */
 export async function openShop({ missingKeys = [] }: { missingKeys?: readonly string[] } = {}) {
   const clock = { now: Date.parse("2027-03-10T09:00:00Z") };
@@ -213,9 +213,9 @@ export async function openShop({ missingKeys = [] }: { missingKeys?: readonly st
     bankAnswersRefunds: (refunds: "done" | "refused") => run(bank.feel({ refunds })),
     refunds: () => run(bank.refundsMade),
     /** A buyer asks their bank for the money of the only payment, and Pakshi hears of it. */
-    takeBack: async (minor: number) => {
+    takeBack: async (minorUnits: number) => {
       const [payment] = await run(bank.paymentsMade);
-      await run(bank.takeBack(payment?.reference ?? "", "dispute", minor, "GBP"));
+      await run(bank.takeBack(payment?.reference ?? "", "dispute", minorUnits, "GBP"));
       await compareWithBank();
     },
     signIn: (guest: string, id: string) =>

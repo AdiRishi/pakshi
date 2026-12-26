@@ -23,7 +23,7 @@ function start() {
     payments: (id) =>
       made(id).length +
       Effect.runSync(bank.chargesMade).filter((charge) => charge.id === id).length,
-    amountOf: (id) => String(made(id)[0]?.minor),
+    amountOf: (id) => String(made(id)[0]?.minorUnits),
     notice: async (id) => {
       const body = JSON.stringify({ id });
       const signed = createHmac("sha256", secret).update(body).digest("hex");
@@ -44,8 +44,8 @@ describe("the pretend provider", () => {
   providerCases(start, {
     currency: "GBP",
     amounts: [
-      { currency: "GBP", minor: 1999, asked: "1999" },
-      { currency: "JPY", minor: 500, asked: "500" },
+      { currency: "GBP", minorUnits: 1999, asked: "1999" },
+      { currency: "JPY", minorUnits: 500, asked: "500" },
     ],
   });
 });

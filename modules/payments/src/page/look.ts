@@ -20,7 +20,8 @@ export const writingFor = Effect.fnUntraced(function* ({ language }: Visit) {
   const timeZone = yield* siteTimeZone;
   return {
     say: forVisitors.in(language),
-    money: (minor: number, currency: string) => moneyText({ minor, currency }, language.locale),
+    money: (minorUnits: number, currency: string) =>
+      moneyText({ minorUnits, currency }, language.locale),
     date: (time: number) => dateText(time, language.locale, timeZone),
   };
 });

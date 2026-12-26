@@ -22,7 +22,7 @@ import { readFacts } from "./facts.ts";
 /** What the site or a member of staff asks for. */
 export interface RefundRequest {
   readonly target: { readonly payment: string } | { readonly record: RecordName };
-  readonly amount: { readonly minor: number; readonly currency: string } | null;
+  readonly amount: { readonly minorUnits: number; readonly currency: string } | null;
   readonly keep: boolean;
   readonly once: string | null;
   readonly cause: Cause;
@@ -53,7 +53,7 @@ export const refund = Effect.fn("payments.refund")(function* (
     return yield* invalid("Pass the amount that goes back.", "Use { amount, keep: true, once }.");
   yield* startRefund({
     target: record ? { record: nameOf(record) } : { payment: payment ?? "" },
-    amount: amount && { minor: amount.$money[0], currency: amount.$money[1] },
+    amount: amount && { minorUnits: amount.$money[0], currency: amount.$money[1] },
     keep,
     once,
     cause: { _tag: "site" },
@@ -86,7 +86,7 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     "record" in target ? `${target.record.collection} ${target.record.id}` : target.payment;
   if (once !== null) {
     const [before] = yield* refunds.find(sql`target = ${name} AND once = ${once}`);
-    if (before && before.asked === (amount?.minor ?? null)) return;
+    if (before && before.asked === (amount?.minorUnits ?? null)) return;
     if (before)
       return yield* new Refusal({
         code: "invalid",
@@ -117,7 +117,8 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
         message: "There is no payment with this ID.",
       });
     if (payment.state !== "paid") return yield* stopPayment(payment, amount !== null);
-    const wantsNothing = amount === null ? payment.refunded === payment.amount : amount.minor === 0;
+    const wantsNothing =
+      amount === null ? payment.refunded === payment.amount : amount.minorUnits === 0;
     // What was bought can still be the buyer's after all of the money went back.
     if (wantsNothing && payment.cancelledAt !== null) return;
     subject = { payment };
@@ -132,7 +133,7 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
   const plan = yield* planOrRefuse(
     {
       target,
-      amount: isRepeated && amount ? 0 : (amount?.minor ?? null),
+      amount: isRepeated && amount ? 0 : (amount?.minorUnits ?? null),
       currency: amount?.currency ?? null,
       keep,
       anyway: false,
@@ -144,7 +145,7 @@ const refundOnce = Effect.fnUntraced(function* (request: RefundRequest) {
     cause,
     target: name,
     once,
-    asked: amount?.minor ?? null,
+    asked: amount?.minorUnits ?? null,
   });
   yield* save(together(change, also));
 });

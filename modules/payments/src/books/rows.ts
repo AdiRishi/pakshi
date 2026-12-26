@@ -14,7 +14,7 @@ const Every = Schema.Literals(["month", "year"]);
 export const RecordName = Schema.Struct({ collection: Schema.String, id: Schema.String });
 const Metadata = Schema.Record(Schema.String, Schema.String);
 /** One thing of a sale, with what it costs in the currency of the payment. */
-const Line = Schema.Struct({ title: Schema.String, minor: Schema.Int });
+const Line = Schema.Struct({ title: Schema.String, minorUnits: Schema.Int });
 export type Line = typeof Line.Type;
 const Calendar = Schema.Struct({ from: Time, periods: Schema.Int });
 

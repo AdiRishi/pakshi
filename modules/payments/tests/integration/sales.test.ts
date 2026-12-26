@@ -117,7 +117,7 @@ it("sends the money back when it comes after the place is gone", async () => {
   expect(await listOf(site, "bookings")).toHaveLength(2);
   expect(site.events.filter(({ event }) => JSON.stringify(event).includes(id))).toEqual([]);
   expect(site.emails.at(-1)).toMatchObject({ subject: "Your money goes back: A sale" });
-  expect(await site.bank.refunds()).toMatchObject([{ minor: 1000 }]);
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 1000 }]);
   await booksAgree(site);
 });
 
@@ -226,7 +226,7 @@ it("closes a bill with its record, and money on its way goes back", async () => 
   await site.settleDown();
   expect(await site.bank.pay(checkout)).toBe(false);
   await site.advance(3 * day);
-  expect(await site.bank.refunds()).toMatchObject([{ minor: 1000 }]);
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 1000 }]);
   expect(site.events).toEqual([]);
   await booksAgree(site);
 });
@@ -374,7 +374,7 @@ it("gives back money for the old price, and for paying the same page twice", asy
   await site.bank.pay(old);
   await site.advance(20 * 60_000);
   expect(await guest.payment(id)).toMatchObject({ status: "unpaid", amount: money(1500) });
-  expect(await site.bank.refunds()).toMatchObject([{ minor: 1000 }]);
+  expect(await site.bank.refunds()).toMatchObject([{ minorUnits: 1000 }]);
 
   // The page of the bank ran out, and it still takes money for a day.
   const first = guest.checkoutIn(await guest.agree(url)) ?? "";
@@ -383,7 +383,7 @@ it("gives back money for the old price, and for paying the same page twice", asy
   await site.bank.pay(first);
   await site.advance(day);
   expect(await guest.payment(id)).toMatchObject({ status: "paid", refunded: null });
-  expect((await site.bank.refunds()).map(({ minor }) => minor)).toEqual([1000, 1500]);
+  expect((await site.bank.refunds()).map(({ minorUnits }) => minorUnits)).toEqual([1000, 1500]);
   await booksAgree(site);
 });
 
@@ -456,7 +456,7 @@ it("looks again when the bank reports money for a page that Pakshi had given up"
 });
 
 it("lets a buyer pay again once staff have given a wrong amount back", async () => {
-  const has = { minor: 500, currency: "GBP" };
+  const has = { minorUnits: 500, currency: "GBP" };
   const look: PaymentProvider["look"] = ({ id }) =>
     Effect.succeed({
       state: "paid",
