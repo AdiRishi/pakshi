@@ -1,7 +1,14 @@
 import type { Accounts, CurrentAccount } from "@repo/accounts";
 import { forPeople } from "@repo/fields";
-import type { Files, Shelf } from "@repo/files";
-import { inModule, type Database, type Events, type Jobs, type Site } from "@repo/module/runtime";
+import type { Files } from "@repo/files";
+import {
+  inModule,
+  type Database,
+  type Events,
+  type Jobs,
+  type Modules,
+  type Site,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { exportReport, runReport } from "../actions/report.ts";
@@ -50,7 +57,7 @@ import { openStudio } from "./site.ts";
 type Services =
   | Database
   | Files
-  | Shelf
+  | Modules
   | Accounts
   | CurrentAccount
   | Collections
