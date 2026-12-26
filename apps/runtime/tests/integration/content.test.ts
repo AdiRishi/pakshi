@@ -91,6 +91,28 @@ it("never overwrites what a colleague saved in the meantime", async () => {
   });
 });
 
+it("lays what went online beside what somebody has written since", async () => {
+  await openSite(newspaper);
+  const olga = await openAsOwner("Olga");
+  const entry = { collection: "articles", id: "storm" };
+  const { revision } = await write(olga, "Storm", entry.id);
+  const online = await olga.call("content.publish", { ...entry, languages: ["en"], revision });
+  await olga.call("content.save_draft", {
+    ...entry,
+    language: "en",
+    values: { title: "Storm over", section: "Sport" },
+    seo: null,
+    revision: online.revision,
+  });
+  const then = await olga.call("content.open_version", { ...entry, number: 1 });
+  const now = await olga.call("content.open", entry);
+  expect(then.languages[0]?.values).toMatchObject({ title: "Storm", section: "News" });
+  expect(now.languages[0]?.values).toMatchObject({ title: "Storm over", section: "Sport" });
+  await expect(olga.call("content.open_version", { ...entry, number: 2 })).rejects.toMatchObject({
+    code: "not_found",
+  });
+});
+
 it("doesn't let a helper publish, or see that there are articles", async () => {
   await openSite(newspaper);
   const olga = await openAsOwner("Olga");

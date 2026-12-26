@@ -14,7 +14,7 @@ import { choicesForContent, choicesForRecords } from "./choices.ts";
 import { listDeleted } from "./entries/deleted.ts";
 import { listEntries } from "./entries/list.ts";
 import { findEntries, titlesOfEntries } from "./entries/names.ts";
-import { openEntry } from "./entries/open.ts";
+import { openEntry, openVersion } from "./entries/open.ts";
 import {
   beforeRepeat,
   freeAddressOfEntry,
@@ -61,6 +61,7 @@ export const staffHandlers = DataStaffCalls.toLayer(
       "content.preview": handle(startPreview),
       "content.unfinished": handle(findUnfinished),
       "content.versions": handle(versionsOfEntry),
+      "content.open_version": handle(openVersion),
       "content.restore_version": handle(restoreEntry),
       "content.free_address": handle(freeAddressOfEntry),
       "content.before_repeat": handle(beforeRepeat),
