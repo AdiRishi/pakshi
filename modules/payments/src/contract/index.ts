@@ -4,8 +4,10 @@ import { EmailPartSchema, WireDate, WireMoney } from "@repo/definition/schema";
 import { contract, hook, operation } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
+import { periods } from "../rules/periods.ts";
+
 const Text = Schema.NullOr(Schema.String);
-const Every = Schema.Literals(["month", "year"]);
+const Every = Schema.Literals(periods);
 
 /** One record, as `{ stays: "..." }`. */
 const OneRecord = Schema.Record(Schema.String, Schema.String).check(
@@ -81,7 +83,7 @@ export const payments = contract("payments", {
         opens: Schema.NullOr(Opens),
         until: Schema.NullOr(WireDate),
         every: Schema.NullOr(Every),
-        /** Another price for the first month or year. */
+        /** Another price for the first period. */
         first: Schema.NullOr(WireMoney),
         for: Schema.NullOr(OneRecord),
         once: Schema.NullOr(Schema.NonEmptyString),

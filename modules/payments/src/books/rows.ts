@@ -4,6 +4,7 @@ import * as Schema from "effect/Schema";
 
 import { Amount, Method } from "../provider/values.ts";
 import { attemptKinds, attemptStates } from "../rules/attempts.ts";
+import { periods } from "../rules/periods.ts";
 import { Asked } from "./asked.ts";
 
 const Bit = Schema.BooleanFromBit;
@@ -12,7 +13,7 @@ const Time = Schema.Int;
 const Maybe = Schema.NullOr(Schema.Int);
 const json = <S extends Schema.Constraint>(schema: S) => Schema.fromJsonString(schema);
 
-const Every = Schema.Literals(["month", "year"]);
+const Every = Schema.Literals(periods);
 export const RecordName = Schema.Struct({ collection: Schema.String, id: Schema.String });
 const Metadata = Schema.Record(Schema.String, Schema.String);
 /** One thing of a sale, with what it costs in the currency of the payment. */

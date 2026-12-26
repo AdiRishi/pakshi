@@ -231,4 +231,10 @@ export const migrations: Migrations = [
     `ALTER TABLE payments ADD COLUMN name_is_given INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE payments_subscriptions ADD COLUMN name_is_given INTEGER NOT NULL DEFAULT 0`,
   ],
+  [
+    /* How often it comes back. The column `every` knows only months and years, and a migration can't
+       teach it more, so it has the nearer one of the two for an older Runtime. */
+    `ALTER TABLE payments ADD COLUMN span TEXT`,
+    `ALTER TABLE payments_subscriptions ADD COLUMN span TEXT`,
+  ],
 ];

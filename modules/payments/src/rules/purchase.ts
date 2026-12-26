@@ -24,7 +24,7 @@ export interface Sale {
   /** When access that was bought once ends. */
   readonly until: number | null;
   readonly every: Every | null;
-  /** What the first month or year costs, if that is another amount. */
+  /** What the first period costs, if that is another amount. */
   readonly first: number | null;
   /** The record that it pays for, which is there already. */
   readonly for: RecordName | null;

@@ -3,7 +3,9 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const hi = translation<typeof en>()({
+  week: "हर हफ़्ते",
   month: "हर महीने",
+  quarter: "हर तीन महीने",
   year: "हर साल",
   named: '"{name}"',
   dueNow: "अभी देना है",

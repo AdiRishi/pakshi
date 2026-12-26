@@ -1,5 +1,7 @@
 export const en = {
+  week: "a week",
   month: "a month",
+  quarter: "every three months",
   year: "a year",
   named: '"{name}"',
   dueNow: "To pay now",

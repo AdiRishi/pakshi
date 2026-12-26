@@ -31,8 +31,8 @@ export const readSale = Effect.fnUntraced(function* (input: InputOf<typeof payme
     return yield* invalid("A payment that comes back needs an amount above zero.");
   if (first && every === null)
     return yield* invalid(
-      "first is the price of the first month or year, so it needs every.",
-      'Pass every: "month" or every: "year", or leave first out.',
+      "first is the price of the first period, so it needs every.",
+      'Pass every, as in every: "month", or leave first out.',
     );
   if (first && (first.$money[1] !== currency || first.$money[0] < 0))
     return yield* invalid(`first is an amount in ${currency}, as amount is, and zero at least.`);

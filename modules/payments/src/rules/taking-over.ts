@@ -1,5 +1,5 @@
 import { covers, sharesCollection, type Opens } from "./opens.ts";
-import { endOf, lengthOf, type Calendar, type Every } from "./periods.ts";
+import { endOf, isLonger, lengthOf, type Calendar, type Every } from "./periods.ts";
 
 export interface RecordName {
   readonly collection: string;
@@ -162,10 +162,10 @@ export function decide(plan: NewPlan, olds: readonly RunningPlan[], moment: Mome
     old.paid.currency === plan.currency &&
     !old.paid.onItsWay;
   const covering = taken.filter((old) => hasTime(old) && oldCovers(old, plan));
-  const becomesYearly = covering.some(
-    ({ paid }) => covers(plan.opens, paid.opens) && plan.every === "year" && paid.every === "month",
+  const getsLonger = covering.some(
+    ({ paid }) => covers(plan.opens, paid.opens) && isLonger(plan.every, paid.every),
   );
-  const startsNow = plan.creates || !covering.length || becomesYearly;
+  const startsNow = plan.creates || !covering.length || getsLonger;
   const waitsFor = plan.creates
     ? []
     : taken.filter(

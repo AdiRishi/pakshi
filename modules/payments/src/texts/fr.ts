@@ -3,7 +3,9 @@ import { translation } from "@repo/definition/texts";
 import type { en } from "./en.ts";
 
 export const fr = translation<typeof en>()({
+  week: "par semaine",
   month: "par mois",
+  quarter: "tous les trois mois",
   year: "par an",
   named: "« {name} »",
   dueNow: "À payer maintenant",
