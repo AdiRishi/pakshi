@@ -1,0 +1,18 @@
+{
+  "name": "tidewater",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": { "PIER_KEY": "a secret of the test" },
+  "kv_namespaces": [{ "binding": "NOTES", "id": "notes" }],
+  "durable_objects": { "bindings": [{ "name": "COUNTER", "class_name": "Counter" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Counter"] }],
+  "queues": {
+    "producers": [{ "binding": "LETTERS", "queue": "tidewater-letters" }],
+    "consumers": [{ "queue": "tidewater-letters", "max_batch_timeout": 0 }],
+  },
+  "triggers": { "crons": ["0 3 * * *"] },
+  "services": [
+    { "binding": "PAKSHI", "service": "tidewater-runtime", "props": { "door": "site" } },
+  ],
+}

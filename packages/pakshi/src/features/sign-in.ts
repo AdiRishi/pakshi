@@ -1,4 +1,4 @@
-import { currentContext, isPressed } from "../calling/context.ts";
+import { currentContext, isPressed, originOf } from "../calling/context.ts";
 import type { NewCookie } from "../calling/cookies.ts";
 import { rememberInAddress, signedInRedirect } from "../calling/redirect.ts";
 import { leadTo } from "../page/go.ts";
@@ -83,7 +83,10 @@ function inAction(name: string) {
 
 export function signInClient({ ask, definition }: Pick<Scope, "ask" | "definition">): SignIn {
   const leave = (cookies: readonly string[]) => void currentContext().newCookies.push(...cookies);
-  const browserOf = ({ origin, reads }: ReturnType<typeof currentContext>) => ({ origin, reads });
+  const browserOf = (context: ReturnType<typeof currentContext>) => ({
+    origin: originOf(context),
+    reads: context.reads,
+  });
   const goWith = ({
     to,
     cookies,
@@ -97,9 +100,9 @@ export function signInClient({ ask, definition }: Pick<Scope, "ask" | "definitio
   return {
     async open({ returnTo: given } = {}) {
       const context = currentContext();
-      const { cameFrom, origin, page } = context;
+      const { cameFrom, page } = context;
       const own = definition.pages.signIn;
-      const returnTo = given ?? new URL(page, origin).searchParams.get("returnTo");
+      const returnTo = given ?? new URL(page, originOf(context)).searchParams.get("returnTo");
       if (!returnTo && cameFrom !== null && own !== undefined && isElsewhere(cameFrom, own))
         throw rememberInAddress(own, cameFrom);
       const { isSignedIn, cookies, ...opened } = await ask("accounts.open_sign_in", {
