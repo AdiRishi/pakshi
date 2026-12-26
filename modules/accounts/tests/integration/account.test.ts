@@ -240,6 +240,25 @@ it("leaves a time as it is when somebody saves the page, and refuses one that no
   });
 });
 
+it("reads an amount as people write it, and refuses what it can't read for sure", async () => {
+  const fields = {
+    budget: { kind: "money", currency: "GBP", optional: true },
+    lessons: { kind: "number", decimals: 2, optional: true },
+  } as const;
+  const site = await openSite({ accounts: { fields } });
+  const browser = site.browser();
+  await signIn(site, browser, asha);
+  const page = await browser.open(accountPage);
+  await browser.submit(page, accountPage, { "field.budget": "1,234.50", "field.lessons": "2,5" });
+  const current = () => site.ask("accounts.current", {}, { visitor: visitorOf(browser) });
+  const read = { budget: { $money: [123_450, "GBP"] }, lessons: 2.5 };
+  expect(await current()).toMatchObject({ ok: read });
+  for (const typed of ["1e3", "0x10", "1.250"])
+    for (const name of ["field.budget", "field.lessons"])
+      expect((await browser.submit(page, accountPage, { [name]: typed })).status).toBe(422);
+  expect(await current()).toMatchObject({ ok: read });
+});
+
 it("never reads a value as another kind, and finds it again when its field comes back", async () => {
   const optional = true;
   const credit = (currency: string) => ({ kind: "money", currency, optional }) as const;

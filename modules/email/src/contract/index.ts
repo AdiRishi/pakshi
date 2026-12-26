@@ -60,7 +60,7 @@ export const email = contract("email", {
       output: Schema.Void,
       who: { visitor: true },
       waits: true,
-      log: "never",
+      thing: "sent_email",
     }),
     list: operation({
       says: "Every email that Pakshi sends to visitors of this site.",

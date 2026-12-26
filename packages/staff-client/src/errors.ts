@@ -23,7 +23,18 @@ export class StaffRefusal extends Error {
   }
 }
 
+interface FailedOptions extends ErrorOptions {
+  readonly request?: string | null;
+}
+
 /** Pakshi couldn't be reached, or something broke. Trying again may help. */
 export class StaffCallFailed extends Error {
   override readonly name = "StaffCallFailed";
+  /** Finds the reason in the Runtime's log. `null` if the Runtime was never reached. */
+  readonly request: string | null;
+
+  constructor(message: string, { request = null, ...options }: FailedOptions = {}) {
+    super(message, options);
+    this.request = request;
+  }
 }

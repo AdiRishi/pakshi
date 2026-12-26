@@ -57,7 +57,7 @@ it("packs and sends two orders in a row, the oldest first, on a phone", async ()
 
   // The next one opens by itself, and it was paid later.
   await expect(
-    page.getByText(`${first} is marked as sent. Asha Verma gets an email.`),
+    messagesOn(page).getByText(`${first} is marked as sent. Asha Verma gets an email.`),
   ).toBeVisible();
   await expect(page.getByRole("checkbox")).toHaveCount(1);
   expect(await numberOf(page)).not.toBe(first);
@@ -82,7 +82,7 @@ it("counts the stock with the keyboard while somebody buys", async () => {
   // Somebody counted 10 of what were 2. One of the 10 is sold before they save.
   await order([small]);
   await page.getByRole("button", { name: "Save 2 numbers" }).click();
-  await expect(page.getByText("2 numbers are saved")).toBeVisible();
+  await expect(messagesOn(page).getByText("2 numbers are saved")).toBeVisible();
   expect(await stockOf(product)).toEqual({ S: 9, M: 7 });
 
   // The page stays open, and whoever counts next starts from what is there then.
@@ -151,7 +151,7 @@ it("sells a new product in two sizes and two colours", async () => {
   await page.getByLabel("Long, Rust, Price").fill("35");
   await page.getByLabel("Short, Moss", { exact: true }).fill("4");
   await page.getByRole("button", { name: "Save one number" }).click();
-  await expect(page.getByText("One number is saved")).toBeVisible();
+  await expect(messagesOn(page).getByText("One number is saved")).toBeVisible();
   await page.getByRole("button", { name: "Publish", exact: true }).click();
   await page
     .getByRole("dialog", { name: /^Publish/u })

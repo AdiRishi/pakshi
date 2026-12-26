@@ -1,7 +1,7 @@
 import { type Json } from "@repo/definition/wire";
 import { deliver, tick } from "@repo/kernel";
 import { dispatcherOf, type JobMessage } from "@repo/module/host";
-import { Call } from "@repo/module/runtime";
+import { Call, log } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 
 import { calling } from "./calling.ts";
@@ -18,7 +18,7 @@ const run = (name: string, payload: Json) =>
 export const runJob = (message: JobMessage, attempts: number, dead: boolean) =>
   calling({ actor: "business", run: message.id }, deliver({ message, attempts, dead }, run)).pipe(
     // One job's failure must not make the queue repeat the others.
-    Effect.catchCause((cause) => Effect.as(Effect.logError("A job could not run", cause), false)),
+    Effect.catchCause((cause) => Effect.as(log.error("A job could not run", cause), false)),
   );
 
 /** Every minute. Before the first release is live there is nothing to do. */
@@ -28,4 +28,4 @@ export const runClock = calling(
     const { definition } = (yield* Call).release;
     yield* tick(modules.flatMap(({ schedules }) => schedules?.(definition) ?? []));
   }),
-).pipe(Effect.catchTag("Refusal", ({ message }) => Effect.logDebug(message)));
+).pipe(Effect.catchTag("Refusal", () => Effect.void));

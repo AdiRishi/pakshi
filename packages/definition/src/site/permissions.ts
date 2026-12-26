@@ -62,6 +62,8 @@ export interface PressedBy extends StaffRights {
   readonly press: string;
   /** What the button says. `null` if it wasn't a button, such as for a report. */
   readonly button: string | null;
+  /** The record or the entry that they pressed it on. */
+  readonly record?: { readonly collection: string; readonly id: string };
 }
 
 export const permissionOn = (collection: string, verb: Verb): Permission =>

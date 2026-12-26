@@ -1,5 +1,6 @@
 import { refusalOf } from "@repo/data";
 import type { Reader } from "@repo/definition/texts";
+import { log } from "@repo/module/runtime";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 
@@ -62,7 +63,7 @@ export const confirm = Effect.fnUntraced(function* (
     Effect.andThen(again(agree(id, answer))),
     Effect.catchTags({
       ProviderUnclear: (error) =>
-        Effect.as(Effect.logWarning("Nobody can pay at the moment", error), {
+        Effect.as(log.warning("Nobody can pay at the moment", error), {
           next: "try_later",
         } as const),
       RuleBroken: (error) =>
@@ -230,7 +231,7 @@ export const enter = Effect.fnUntraced(function* (provider: PaymentProvider, att
   }
   if (opened.failure._tag === "ProviderRefused")
     return yield* refusedBy(provider, attempt, opened.failure.message);
-  yield* Effect.logWarning("A provider didn't open its page", opened.failure);
+  yield* log.warning("A provider didn't open its page", opened.failure);
   const outcome = yield* settle(attempt.id);
   return { next: outcome === "paid" || outcome === "processing" ? "wait" : "try_later" } as const;
 });

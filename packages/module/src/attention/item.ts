@@ -31,6 +31,8 @@ export const AttentionItem = Schema.Struct({
        * refused what the person who started it may not do.
        */
       canRunAgain: Schema.Boolean,
+      /** Finds the reason in the log, for whoever built the site. Of the last one, if there are several. */
+      request: Schema.NullOr(Schema.String),
     }),
   ),
 });
