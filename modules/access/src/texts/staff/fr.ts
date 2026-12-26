@@ -14,5 +14,7 @@ export const fr = translation<typeof en>()({
   paidFor: "Cette personne a payé pour ceci, donc l'accès reste ouvert.",
   "did.access.end": "A mis fin à un accès de {thing}",
   "did.access.give": "A donné un accès à {thing}",
+  "did.access.share": "A donné accès à tous les membres de {thing}",
+  "did.access.unshare": "A mis fin à l'accès de tous les membres de {thing}",
   "log.everything": "Tout dans {label}",
 });

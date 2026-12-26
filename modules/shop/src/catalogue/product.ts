@@ -120,6 +120,7 @@ export interface Offered {
   readonly options: { readonly [name: string]: string };
   readonly image: typeof WireImage.Type | null;
   readonly sku: string | null;
+  readonly tags: readonly string[];
   /** For one, in the smallest unit. */
   readonly price: number;
 }
@@ -147,7 +148,7 @@ export const offeredBy = Effect.fnUntraced(function* (
   const found = yield* Effect.forEach(rows, productOf);
   const { prices } = yield* pricesNow(found.flatMap(({ variants }) => variants));
   return new Map(
-    found.flatMap(({ id, title, images, variants }) =>
+    found.flatMap(({ id, title, images, tags, variants }) =>
       variants.flatMap((variant): readonly (readonly [string, Offered])[] => {
         const now = prices.get(variant.id);
         if (!now) return [];
@@ -158,6 +159,7 @@ export const offeredBy = Effect.fnUntraced(function* (
           options: optionsOf(variant),
           image: variant.image ?? images?.[0]?.image ?? null,
           sku: variant.sku,
+          tags: tagsIn(tags),
           price: now.price,
         };
         return [[variant.id, offered]];

@@ -15,7 +15,7 @@ export const peopleQuery = (input: Question<"accounts.list">) =>
 export const personQuery = (id: string) => ask("accounts.open", { id });
 
 /** With what belongs to them, which goes when they are deleted. */
-const lists = ["accounts.list", "accounts.open", "access.list", "records.list"];
+const lists = ["accounts.list", "accounts.open", "groups.list", "access.list", "records.list"];
 
 /** After a change, everything that could show the old state is read again. */
 export const refreshPeople = (client: QueryClient) =>

@@ -1,3 +1,4 @@
+import { accounts } from "@repo/accounts/contract";
 import { ask, Database, Events, readerFor } from "@repo/module/runtime";
 import { orderMoney } from "@repo/payments/contract";
 import * as Clock from "effect/Clock";
@@ -59,6 +60,18 @@ const emptyCart = Effect.fnUntraced(function* ({ id, account_id, guest }: OrderR
 const piecesHere = (lines: readonly LineRow[]) =>
   itemsIn(lines).map((line) => ({ variant: line.variant, units: hereOf(line) }));
 
+/** Whoever is signed in, or else whom the site knows by the address, or somebody new. */
+export const personOf = Effect.fnUntraced(function* ({
+  account_id: account,
+  email,
+  name,
+  phone,
+  language,
+}: Pick<OrderRow, "account_id" | "email" | "name" | "phone" | "language">) {
+  if (account !== null) return account;
+  return (yield* ask(accounts, "find_or_add", { email, name, phone, language })).id;
+});
+
 /**
  * The money is there or on its way, so the draft becomes an order with a number. Its things are out of
  * the stock from now on. Late money can bring the stock below zero, because others were faster: then
@@ -68,6 +81,7 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
   const { sql } = yield* Database;
   const { id, code, email, name, phone, language } = order;
   const number = yield* nextNumber;
+  const person = yield* personOf(order);
   const now = yield* Clock.currentTimeMillis;
   yield* carryOut([
     ...(yield* emptyCart(order)),
@@ -75,7 +89,7 @@ export const placeOrder = Effect.fnUntraced(function* ({ order, lines }: Describ
     ...(yield* takeStock(piecesHere(lines))),
     sql`UPDATE shop_codes SET used = used + 1 WHERE code = ${code}`,
     sql`UPDATE shop_orders SET status = 'placed', number = ${number}, placed_at = ${now},
-      updated_at = ${now} WHERE id = ${id}`,
+      person_id = ${person}, updated_at = ${now} WHERE id = ${id}`,
     ...writeOrderTerms(sql, { id, number, email: email ?? "", name: name ?? "", phone, language }),
     ...countParcels(sql, id),
   ]);
@@ -93,7 +107,7 @@ export const payOrder = Effect.fnUntraced(function* (
   const paid = { ...order, paid_at: paidAt };
   yield* carryOut([
     sql`UPDATE shop_orders SET paid_at = ${paidAt}, pay_until = NULL WHERE id = ${order.id}`,
-    ...(yield* save("order.paid", { order: presentOrder(paid, lines, parcels) })),
+    ...(yield* save("order.paid", { order: yield* presentOrder(paid, lines, parcels) })),
   ]);
 });
 
@@ -148,7 +162,7 @@ export const cancelOrder = Effect.fnUntraced(function* (
       updated_at = ${now} WHERE id = ${id}`,
     ...countParcels(sql, id),
     ...(wasPaid
-      ? yield* save("order.cancelled", { order: presentOrder(cancelled, ended, parcels) })
+      ? yield* save("order.cancelled", { order: yield* presentOrder(cancelled, ended, parcels) })
       : []),
   ]);
 });

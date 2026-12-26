@@ -52,7 +52,7 @@ await school.payments.start({ title: "Course", amount: 4999, returnTo: "/" });
 await school.access.has("course", "id");
 // 7. A feature that is off
 // @ts-expect-error
-await school.shop.checkout({ returnTo: "/" });
+await school.shop.checkout();
 // 8. An event of a feature that is off
 // @ts-expect-error
 school.on("order.paid", { name: "x", run: () => {} });
@@ -1474,7 +1474,7 @@ await Array.fromAsync(school.payments.all({ accountId: "x" }));
 await school.system.payments.subscriptions();
 // 263. A cart without a visitor
 // @ts-expect-error
-await store.system.shop.checkout({ returnTo: "/" });
+await store.system.shop.checkout();
 // 267. A bill in a page for a record that nobody owns
 // @ts-expect-error
 await bunkhouse.payments.start({ ...tidy, for: { stays: "id" }, once: "rest" });
@@ -1646,3 +1646,21 @@ await school.system.data.courses.drafts.publish("id");
 // 371. A visitor's page writes a draft
 // @ts-expect-error
 await school.data.courses.drafts.create({ title: "Raag Yaman" });
+const hall = defineSite({ ...basics, data: {}, secrets: ["DOOR_KEY"] });
+hall.webhook("door", {
+  signedWith: { secret: "DOOR_KEY", as: "standard" },
+  input: { person: field.text(), at: field.datetime() },
+  run: ({ input }) => look([input.person.length, input.at.getTime()]),
+});
+// 372. A webhook signed with a secret that the site doesn't have
+hall.webhook("printer", {
+  // @ts-expect-error
+  signedWith: { secret: "PRINTER_KEY", as: "standard" },
+  run: () => {},
+});
+// 373. A sender that Pakshi doesn't know, without its name for a message
+// @ts-expect-error
+hall.webhook("scale", {
+  signedWith: { secret: "DOOR_KEY", as: { header: "X-Signature", hmac: "sha256" } },
+  run: () => {},
+});

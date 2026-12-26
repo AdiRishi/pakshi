@@ -10,6 +10,7 @@ import { thingOf } from "../people/thing.ts";
 import { Auth } from "./auth.ts";
 import { issueCode } from "./issue-code.ts";
 import { guessing } from "./limits.ts";
+import { closeCodes } from "./open-codes.ts";
 import { type CodeFor, codeOf } from "./stored-code.ts";
 
 /** Only this account can use it, and it signs nobody in. */
@@ -41,14 +42,16 @@ export const changeAddress = Effect.fnUntraced(function* (
   code: string,
 ) {
   const { visitor } = yield* Call;
-  const guess = guessing(`change ${account.id}`, visitor?.address ?? null);
-  const minutes = yield* guess.take;
+  const from = { address: visitor?.address ?? null, browser: null };
+  const guess = guessing(`change ${account.id}`, from);
+  const minutes = (yield* guess.takeFromHere) ?? (yield* guess.takeFromAll);
   if (minutes !== null) return { is: "too_many", minutes } as const;
   const what = codeFor(account, address);
   const { ask } = yield* Auth;
   const { answer } = yield* ask(visit, (api) => api.getVerificationOTP({ query: what }));
   if (answer.otp === null || answer.otp !== code) return { is: "wrong" } as const;
-  yield* guess.wasRight;
+  yield* guess.wasRight({ countedForAll: true });
+  yield* closeCodes(address);
 
   const { sql, transaction } = yield* Database;
   const changed = yield* transaction(

@@ -9,12 +9,19 @@ export const rollback = ({ release: wanted }: { readonly release: number | null 
   withSiteOrProject(
     ({ name }) =>
       rollBack(name, wanted).pipe(
-        Effect.map(({ release, from }) => ({
+        Effect.map(({ release, from, hasOtherModules }) => ({
           text:
             release === from
               ? `Release ${release} is live already.`
-              : `Release ${release} is live again, instead of ${from}. The data is the same as before. ${isSpreading}`,
-          data: { release, from },
+              : [
+                  `Release ${release} is live again, instead of ${from}. The data is the same as before. ${isSpreading}`,
+                  ...(hasOtherModules
+                    ? [
+                        "Its modules by other authors are those of today, because the ones that it had are gone. If one of them is broken, deploy the site with an earlier version of it.",
+                      ]
+                    : []),
+                ].join("\n\n"),
+          data: { release, from, hasOtherModules },
         })),
       ),
     Effect.fnUntraced(function* (project) {

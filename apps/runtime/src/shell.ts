@@ -7,6 +7,7 @@ import type {
   R2Bucket,
 } from "@cloudflare/workers-types";
 import {
+  activatePath,
   deployPath,
   siteObjectName,
   staffCallPath,
@@ -33,8 +34,8 @@ import { studioAssets, studioFile } from "./studio-files.ts";
  * The part of the Runtime Worker that stays when Pakshi's version changes. The Worker itself only
  * passes requests on, and sends the files that need no decision. The site's object owns the
  * database, and holds the versions of the Runtime that the script has, each a module of it. One
- * row says which of them visitors get. So a new version can make its tables and be tested on the
- * site's real data while the other one goes on, and the switch and the way back are one write.
+ * row says which of them is live, and another which one each release has. So a new version can make its
+ * tables and be tested on the site's real data with the new site, while the other one goes on.
  * Cloudflare can't do that for code in an object: its own way to test a version beside the live
  * one stops at the Worker.
  */
@@ -87,6 +88,12 @@ export interface Host<Bound> {
     /** The one that visitors get. */
     readonly live: () => string;
     readonly switchTo: (version: string) => void;
+    /** The version of a release, or `null` if the script doesn't have it any more. */
+    readonly versionOf: (release: number) => string | null;
+    /** Gives this version to a release, because it has prepared it. `known` are all that Pakshi keeps. */
+    readonly prepare: (release: number, known: readonly number[]) => void;
+    /** Makes this version the live one, together with the release that runs with it. */
+    readonly activate: (release: number) => void;
   };
 }
 
@@ -131,6 +138,7 @@ const [mostTries, pauseBetweenTries] = [60, 10_000];
 const patience = 5_000;
 
 const liveKey = "pakshi/live";
+const releasesKey = "pakshi/releases";
 const ownKey = "pakshi/key";
 const restingKey = "pakshi/resting";
 const sessionKey = "pakshi/session";
@@ -138,6 +146,27 @@ const noteKey = "pakshi/note";
 /** In the site's bucket. The step back takes away whatever the database would know of it. */
 const noteFile = "pakshi/rewind.json";
 
+/** A release, and its version of the Runtime. */
+interface Listed {
+  readonly release: number;
+  readonly version: string;
+}
+/**
+ * Each release has one version of the Runtime: the one that prepared it and, once it is live, the one
+ * that it runs with. Whoever comes with a release gets its version, whether that release is only
+ * tested, is live, or was live until a moment ago and some of Cloudflare's servers still have it.
+ * Studio, jobs and everybody who comes without a release get the version of the live one.
+ *
+ * Only the object looks up which version that is, in `#versionFor`. An order to make a release live
+ * comes with a release too, so it reaches that same version, and what a deployment or a rollback has
+ * tested is what goes live. If the script doesn't have a version any more, its releases get the live
+ * one. That is as long remembered as Pakshi knows the release.
+ */
+interface Releases {
+  readonly listed: readonly Listed[];
+  /** What a release gets that isn't listed: the version that was live before there was a list. */
+  readonly others: string;
+}
 /** What the object leaves for itself before its database goes to another moment. */
 interface Note {
   readonly id: string;
@@ -436,6 +465,41 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       return this.#live;
     }
 
+    get #releases(): Releases {
+      const saved = this.ctx.storage.kv.get<Releases>(releasesKey);
+      return saved ?? { listed: [], others: this.#liveVersion };
+    }
+
+    /** Lists this version for a release, and says which of the others stay in the list. */
+    #list(release: number, version: string, isKnown: (release: number) => boolean) {
+      const { listed, others } = this.#releases;
+      const before = listed.filter((one) => one.release !== release && isKnown(one.release));
+      const next: Releases = { listed: [{ release, version }, ...before], others };
+      this.ctx.storage.kv.put(releasesKey, next);
+    }
+
+    /** See `Releases`. */
+    #versionFor(release: number) {
+      const { listed, others } = this.#releases;
+      const own = listed.find((one) => one.release === release)?.version ?? others;
+      return Object.hasOwn(versions, own) ? own : null;
+    }
+
+    /** The release with which somebody comes: that of the site, or the one that they make live. */
+    async #releaseOf(request: Request) {
+      const door: Door = JSON.parse(request.headers.get(doorHeader) ?? "{}");
+      if (door.door === "site") return door.release;
+      if (door.door !== undefined || new URL(request.url).pathname !== activatePath)
+        return undefined;
+      // The Runtime reads it again, and asks who sends it.
+      try {
+        const asked: { readonly release?: number } = JSON.parse(await request.clone().text());
+        return asked.release;
+      } catch {
+        return undefined;
+      }
+    }
+
     get #key() {
       const saved = this.ctx.storage.kv.get<string>(ownKey);
       return saved ?? this.#makeKey();
@@ -445,6 +509,11 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
       const key = newSecret();
       this.ctx.storage.kv.put(ownKey, key);
       return key;
+    }
+
+    #switchTo(version: string) {
+      this.ctx.storage.kv.put(liveKey, version);
+      this.#live = version;
     }
 
     #runtime(version: string, load: Versions<Bound>[string]) {
@@ -471,9 +540,20 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
           versions: {
             all,
             live: () => this.#liveVersion,
-            switchTo: (next) => {
-              this.ctx.storage.kv.put(liveKey, next);
-              this.#live = next;
+            // A rewind says it, whose releases were never listed or are from another time.
+            switchTo: (wanted) => {
+              this.#switchTo(wanted);
+              this.ctx.storage.kv.put(releasesKey, {
+                listed: [],
+                others: wanted,
+              } satisfies Releases);
+            },
+            versionOf: (release) => this.#versionFor(release),
+            prepare: (release, known) =>
+              this.#list(release, version, (other) => known.includes(other)),
+            activate: (release) => {
+              this.#list(release, version, () => true);
+              this.#switchTo(version);
             },
           },
         }),
@@ -484,7 +564,9 @@ export function shell<Bound extends ShellBound>(versions: Versions<Bound>) {
 
     override async fetch(request: Request) {
       const named = namesVersion(request) ? request.headers.get(versionHeaderName) : null;
-      const version = named ?? this.#liveVersion;
+      const release = named === null ? await this.#releaseOf(request) : undefined;
+      const own = release === undefined ? null : this.#versionFor(release);
+      const version = named ?? own ?? this.#liveVersion;
       // Anybody can send the header, and an object has more names than its versions.
       const load = Object.hasOwn(versions, version) ? versions[version] : undefined;
       if (!load) return new Response("This Runtime has no such version.", { status: 404 });

@@ -5,7 +5,7 @@ import { refreshShopAndMoney } from "../../money/data.ts";
 
 type Step = Exclude<
   Extract<Call, `orders.${string}`>,
-  `orders.${"list" | "waiting" | "get" | "slips" | "price_of"}`
+  `orders.${"list" | "waiting" | "of_people" | "get" | "slips" | "price_of"}`
 >;
 
 const ours = new Set<string>();

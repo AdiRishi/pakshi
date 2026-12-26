@@ -53,15 +53,17 @@ export const thingOf = Effect.fnUntraced(function* (row: PersonRow) {
   } satisfies Thing;
 });
 
-export const accountThing: ReadThing<Effect.Services<ReturnType<typeof findPerson>>> =
-  Effect.fnUntraced(function* (input, done) {
-    // Somebody new may have no address, and gets an ID only with the answer.
-    const asked = Option.getOrUndefined(Option.orElse(readDone(done), () => readInput(input)));
-    if (!asked) return null;
-    const row = yield* "id" in asked ? findPerson(asked.id) : findPersonByEmail(asked.person.email);
-    if (!row) return null;
-    return yield* thingOf(row);
-  });
+export const accountThing: ReadThing<
+  Effect.Services<ReturnType<typeof findPerson>>,
+  Thing | null
+> = Effect.fnUntraced(function* (input, done) {
+  // Somebody new may have no address, and gets an ID only with the answer.
+  const asked = Option.getOrUndefined(Option.orElse(readDone(done), () => readInput(input)));
+  if (!asked) return null;
+  const row = yield* "id" in asked ? findPerson(asked.id) : findPersonByEmail(asked.person.email);
+  if (!row) return null;
+  return yield* thingOf(row);
+});
 
 const readEmail = Schema.decodeUnknownOption(
   Schema.Struct({ to: Schema.String, subject: Schema.String, secret: Schema.Boolean }),

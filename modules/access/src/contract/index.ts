@@ -1,6 +1,6 @@
 import { Person } from "@repo/accounts/contract";
 import { WireDate } from "@repo/definition/schema";
-import { contract, listing, operation, pageOf } from "@repo/module/contract";
+import { contract, hook, listing, operation, pageOf } from "@repo/module/contract";
 import * as Schema from "effect/Schema";
 
 /** Each collection with an ID, several, or "all" for everything in it, now and later. */
@@ -25,6 +25,9 @@ const Holder = Schema.Struct({
   ),
 });
 
+/** A record that accounts point at, such as a family. Each of them may open what it holds. */
+const Holding = Schema.Struct({ collection: Schema.String, id: Schema.String });
+
 /** Why somebody may open something. */
 export const Grant = Schema.Struct({
   collection: Schema.String,
@@ -34,6 +37,8 @@ export const Grant = Schema.Struct({
   because: Schema.Literals(["payment", "subscription", "gift"]),
   since: Schema.Int,
   until: Schema.NullOr(Schema.Int),
+  /** The record that holds it, if the person has it only because they belong there. */
+  through: Schema.NullOr(Holding),
 });
 
 /** Everybody whom `accounts.list` finds can be chosen. */
@@ -54,6 +59,8 @@ export const access = contract("access", {
         id: Schema.String,
         /** Whom the business asks about. A visitor asks about themselves. */
         accountId: Schema.optionalKey(Schema.String),
+        /** The same for a record that accounts point at, such as a family. */
+        to: Schema.optionalKey(Holding),
       },
       output: Schema.Boolean,
       who: { visitor: true },
@@ -96,6 +103,24 @@ export const access = contract("access", {
       many,
       thing: "access",
     }),
+    share: operation({
+      says: "Gives access to a record, such as a family. Whoever has an account that points at it may open the same, for as long as it does.",
+      input: { ...Holding.fields, opens: Opens, until: Schema.NullOr(WireDate) },
+      output: Schema.Void,
+      thing: "entry",
+    }),
+    unshare: operation({
+      says: "Ends what `share` gave. Nothing else does, also no refund of what somebody paid for it.",
+      input: { ...Holding.fields, opens: Opens },
+      output: Schema.Void,
+      thing: "entry",
+    }),
+    forget: operation({
+      says: "Records are gone for good. Forgets what they held.",
+      input: { collection: Schema.String, ids: Schema.Array(Schema.String) },
+      output: Schema.Void,
+      who: { modules: true },
+    }),
     end: operation({
       says: "Ends what was given. What somebody paid for stays open until that is refunded or over. Staff hear it if there was nothing to end.",
       input: { ...whom, opens: Opens },
@@ -103,6 +128,13 @@ export const access = contract("access", {
       who: { staff: { can: "people.edit" }, business: true },
       many,
       thing: "access",
+    }),
+  },
+  hooks: {
+    shares: hook({
+      says: "Something is given to a record. Refuse it if there is no such record.",
+      input: Holding.fields,
+      output: Schema.Void,
     }),
   },
 });

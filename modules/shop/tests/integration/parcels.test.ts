@@ -37,12 +37,22 @@ it("sends an order in two parcels, and writes to the buyer about each", async ()
     lines: [{ quantity: 2, sent: 1 }, { sent: 0 }],
     parcels: [{ number: 1, tracking: "AB1", things: [{ line: jumpers, quantity: 1 }] }],
   });
+  const page = async () => (await asha.get((await asha.order(id))?.url ?? "")).text;
+  expect(await page()).toMatch(
+    /A part of your order is on its way Parcel 1 Moor jumper, S Tracking number: AB1 This comes in another parcel: Moor jumper, S Scarf Order 1001/u,
+  );
+  // The rest hasn't left, however long ago the first one was.
+  await shop.advance(40 * day);
+  expect(await page()).toContain("AB1");
 
   await shop.staff("orders.send", { id, tracking: "AB2" });
   await shop.settle();
   expect(await waiting()).toEqual([]);
   expect(shop.emails.at(-1)?.text).toContain("AB2");
   expect(shop.emails.at(-1)?.text).not.toContain("another parcel");
+  expect(await page()).toMatch(/AB1 Parcel 2 Moor jumper, S Scarf Tracking number: AB2/u);
+  await shop.advance(31 * day);
+  expect(await page()).not.toMatch(/AB1|AB2|Leeds/u);
   expect(await order()).toMatchObject({
     status: "sent",
     parcels: [{ number: 1 }, { number: 2, things: [{ quantity: 1 }, { quantity: 1 }] }],
@@ -219,11 +229,45 @@ it("sends a parcel again that came back, with a new piece for a torn one", async
   expect(await asha.order(id)).toMatchObject({
     status: "delivered",
     parcels: [
-      { number: 1, state: "back" },
       { number: 2, state: "delivered" },
+      { number: 1, state: "back", isUndecided: false },
     ],
   });
   expect(await brokenRules(shop)).toEqual({});
+});
+
+it("says on the page of the order what became of each parcel, and promises no money", async () => {
+  const { shop, asha, id, jumpers, scarf } = await sellThree();
+  const url = async () => (await asha.order(id))?.url ?? "";
+  const page = async () => (await asha.get(await url())).text;
+  const report = (parcel: number, state: "delivered" | "refused" | "lost") =>
+    shop.staff("orders.report", { id, parcel, state });
+  const link = "https://post.example/AB1";
+  await shop.staff("orders.send", { id, tracking: link });
+  const why = "We know about it and will get in touch with you.";
+  await report(1, "refused");
+  expect(await page()).toContain(`Your parcel didn't reach you ${why} See where it is`);
+  await report(1, "lost");
+  const lost = await page();
+  expect(lost).toContain(`Your parcel didn't reach you ${why} Order 1001`);
+  await shop.staff("orders.send_again", { id, parcel: 1 });
+  expect(await page()).toContain("We're sending your order again");
+
+  // The new one counts, and the old one stands below it.
+  await shop.staff("orders.send", { id, items: [{ line: jumpers, quantity: 2 }], tracking: "AB2" });
+  expect(await page()).toMatch(
+    /A part of your order is on its way Parcel 2 .* AB2 Parcel 1 .*This parcel didn't reach you\. This comes in another parcel: Scarf Order/u,
+  );
+  await shop.staff("orders.send", { id, items: [{ line: scarf, quantity: 1 }], tracking: null });
+  await shop.advance(20 * day);
+  await report(2, "delivered");
+  await report(3, "delivered");
+  expect(await page()).toMatch(/Your order has arrived Parcel 2 .*It arrived on 30 March 2027/u);
+  // The month begins on the day that it arrived.
+  await shop.advance(20 * day);
+  expect(await page()).toContain("Leeds");
+  await shop.advance(11 * day);
+  expect(await page()).not.toContain("Leeds");
 });
 
 it("cancels what got lost with its money, and takes it into the stock if it turns up", async () => {
@@ -287,7 +331,7 @@ it("cancels a lost parcel a single time, and not one that arrived meanwhile", as
 });
 
 it("never puts torn things on sale because the courier says back once more", async () => {
-  const { shop, id, order, stock, report } = await sendAll();
+  const { shop, id, order, stock, report, jumpers } = await sendAll();
   await report("back", 1);
   await shop.staff("orders.report", { id, parcel: 1, state: "back" });
   await shop.staff("orders.cancel", { id });
@@ -296,7 +340,9 @@ it("never puts torn things on sale because the courier says back once more", asy
   expect(await stock()).toMatchObject({ stock: 8 });
   await shop.staff("orders.report", { id, parcel: 1, state: "back" });
   expect(await stock()).toMatchObject({ stock: 8 });
-  expect((await order()).parcels[0]?.things[0]).toMatchObject({ unfit: 1 });
+  expect((await order()).parcels[0]?.things).toContainEqual(
+    expect.objectContaining({ line: jumpers, unfit: 1 }),
+  );
 });
 
 it("keeps the latest report, in whatever order the courier sends them", async () => {

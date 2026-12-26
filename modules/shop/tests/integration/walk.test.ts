@@ -4,13 +4,13 @@ import { expect, it } from "vitest";
 import { tidy } from "../../src/tidy.ts";
 import { addCode, addDeliveries, addProduct, browserOf, stockOf } from "../buyer.ts";
 import { brokenRules, changedIn, keptTooMuch, shopTables, unheard } from "../order-rules.ts";
-import { day, openShop } from "../site.ts";
+import { day, openShop, pounds, type Shop } from "../site.ts";
 
 /*
  * Buyers, banks and staff do things in any order, backups are put back, and time passes. After each step
  * the tables keep the rules of an order (`order-rules.ts`), no piece is lost or kept for two buyers, the
  * site has heard of what was paid and cancelled, what is refused has changed nothing, and nobody's cart
- * changes without them.
+ * changes without them. Nobody pays another amount than the page said.
  */
 
 const steps = 70;
@@ -23,9 +23,31 @@ const numbersFrom = (seed: number) => {
   };
 };
 
+/** The price goes up with the weight, which nobody has said for the jumper. */
+const changePost = (shop: Shop, price: number, country: string) =>
+  shop.staff("shop.save_delivery", {
+    id: "post",
+    name: { "en-GB": "Royal Mail" },
+    help: {},
+    goesTo: [country],
+    notTo: [],
+    collects: false,
+    price: {
+      by: "weight",
+      steps: [
+        { upTo: 700, price: pounds(price) },
+        { upTo: null, price: pounds(price * 2) },
+      ],
+      gramsWithout: 300,
+    },
+    freeFrom: null,
+    notFor: [],
+  });
+
 async function walk(seed: number) {
   const shop = await openShop();
   await addDeliveries(shop);
+  await changePost(shop, 400, "GB");
   await addCode(shop, { code: "THIRD", takes: { percent: 33 }, most: 3 });
   const jumper = await addProduct(shop, { sizes: { S: [1000, 4] } });
   const variant = jumper.ids["S"] ?? "";
@@ -65,8 +87,24 @@ async function walk(seed: number) {
     return shop.staff("money.was_a_mistake", wrong);
   };
 
+  /** Amounts that a bank asked for although the page had said another one. */
+  const misread: string[] = [];
   /** Buyers change their own cart in these. */
   const ofBuyers = {
+    /** Staff change what the post costs, or where it goes, while the page of a buyer is open. */
+    payWhatTheyRead: async () => {
+      const buyer = pick(buyers);
+      if (!buyer) return;
+      if ((await buyer.cart()).count === 0) await buyer.add(variant);
+      const url = await buyer.checkout();
+      const page = await buyer.get(url);
+      const [, read = ""] = /Pay £([\d.]+)/u.exec(page.text) ?? [];
+      await changePost(shop, 100 * Math.ceil(next() * 4), pick(["GB", "GB", "GB", "IE"]) ?? "GB");
+      const { bank } = await buyer.pressPay(url, page, { delivery: "post" });
+      const [asked] = await shop.rows("SELECT amount FROM payments_attempts WHERE id = ?", bank);
+      const amount = Number(asked?.["amount"]) / 100;
+      if (asked && amount !== Number(read)) misread.push(`${read} read, ${amount} asked`);
+    },
     add: async () => {
       await pick(buyers)?.add(variant, 1 + Math.floor(next() * 2));
     },
@@ -338,11 +376,12 @@ async function walk(seed: number) {
     const mayChange =
       isOfBuyers || ["month", "cash", "payLate", "backup", "hour", "day"].includes(name);
     const isKeptTwice = isOfBuyers && (await keptTooMuch(shop)) > tooMuch;
-    expect({ ...after, isKeptTwice, changed }).toEqual({
+    expect({ ...after, isKeptTwice, changed, misread }).toEqual({
       story,
       changed: [],
       pieces: counted,
       broken: {},
+      misread: [],
       unheard: [],
       isKeptTwice: false,
       carts: mayChange ? after.carts : before,

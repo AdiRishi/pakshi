@@ -5,11 +5,10 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "../api.ts";
 import { addDays, fromLocalInput, toLocalInput } from "../format/clock.ts";
 import { useNow } from "../format/now.ts";
-import { useWords } from "../i18n/words.ts";
 import { useClock, useSite, useSiteLanguageName } from "../shell/site.ts";
 import type { EntryState } from "./draft.ts";
-import { words } from "./editor-words.ts";
 import type { Standing } from "./online.ts";
+import { useEditorWords } from "./use-list-words.ts";
 import type { Step } from "./use-publish.ts";
 
 interface PublishDialogProps {
@@ -24,6 +23,8 @@ interface PublishDialogProps {
   standingOf: (language: string) => Standing;
   /** The names of what visitors don't see yet, for an entry that is online. */
   changed: readonly string[];
+  /** What is saved with it and isn't a part of the draft. */
+  also?: string | undefined;
   /** The page says how it went. */
   onStep: (step: Step) => Promise<void>;
   onClose: () => void;
@@ -39,10 +40,11 @@ export function PublishDialog({
   asksLanguages,
   standingOf,
   changed,
+  also,
   onStep,
   onClose,
 }: PublishDialogProps) {
-  const text = useWords(words);
+  const text = useEditorWords(entry.collection);
   const { momentInside } = useFormat();
   const { languages: all } = useSite();
   const languageName = useSiteLanguageName();
@@ -112,6 +114,7 @@ export function PublishDialog({
           </ul>
         </div>
       )}
+      {also !== undefined && <p>{also}</p>}
       {leftOut.length > 0 && (
         <Notice tone="waiting" title={text.leftOut}>
           <ul className="list-disc ps-5">

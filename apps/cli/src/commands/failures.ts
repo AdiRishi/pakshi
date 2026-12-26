@@ -2,7 +2,7 @@ import { type LogLine, readFailures, readRequest } from "@repo/deploy";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { withOwnSite } from "../with-site.ts";
+import { withSiteOrProject } from "../with-site.ts";
 
 class NoSuchRequest extends Schema.TaggedError<NoSuchRequest, { readonly brand: unique symbol }>(
   "@pakshi/cli/NoSuchRequest",
@@ -43,22 +43,35 @@ interface Asked {
   readonly limit: number;
 }
 
+const showRequest = (id: string, lines: readonly LogLine[]) =>
+  lines.length
+    ? Effect.succeed({ text: describeAll(lines), data: { lines: dataOf(lines) } })
+    : Effect.fail(new NoSuchRequest({ id }));
+
+const showFailures = (
+  name: string,
+  { failures: lines, ...counted }: Effect.Success<ReturnType<typeof readFailures>>,
+) => {
+  const rest = counted.total > lines.length ? `${describeRest(counted)}\n` : "";
+  return {
+    text: lines.length
+      ? `${describeAll(lines)}\n\n${rest}The times are in UTC. \`npx pakshi failures <id>\` shows everything about one of them.`
+      : `Nothing failed on ${name} in the last seven days.`,
+    data: { failures: dataOf(lines), ...counted },
+  };
+};
+
 export const failures = ({ id, limit }: Asked) =>
-  withOwnSite(
+  withSiteOrProject(
     Effect.fnUntraced(function* ({ name }) {
-      if (id !== null) {
-        const lines = yield* readRequest(name, id);
-        if (!lines.length) return yield* new NoSuchRequest({ id });
-        return { text: describeAll(lines), data: { lines: dataOf(lines) } };
-      }
-      const { failures: lines, ...counted } = yield* readFailures(name, limit);
-      const rest = counted.total > lines.length ? `${describeRest(counted)}\n` : "";
-      return {
-        text: lines.length
-          ? `${describeAll(lines)}\n\n${rest}The times are in UTC. \`npx pakshi failures <id>\` shows everything about one of them.`
-          : `Nothing failed on ${name} in the last seven days.`,
-        data: { failures: dataOf(lines), ...counted },
-      };
+      return id === null
+        ? showFailures(name, yield* readFailures(name, limit))
+        : yield* showRequest(id, yield* readRequest(name, id));
     }),
-    "This command can't read the log of a project on Pakshi Cloud yet. It reads that of a site in its owner's Cloudflare account.",
+    Effect.fnUntraced(function* ({ name, cloud, params }) {
+      if (id === null)
+        return showFailures(name, yield* cloud.project.failures({ params, query: { limit } }));
+      const { lines } = yield* cloud.project.request({ params: { ...params, request: id } });
+      return yield* showRequest(id, lines);
+    }),
   );

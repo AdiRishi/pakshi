@@ -39,10 +39,13 @@ export const writeTaxes = Schema.encodeSync(Taxes);
 export const OrderRow = Schema.Struct({
   id: Schema.String,
   secret: Schema.String,
+  link: Schema.String,
   /** `null` in a draft. */
   number: Schema.NullOr(Schema.Int),
   status: Schema.Literals(["draft", "placed", "cancelled"]),
   account_id: Text,
+  /** Whose it is for staff. `null` in a draft, and once this person is erased. */
+  person_id: Text,
   guest: Text,
   language: Schema.String,
   /** Whether the site named no language, so that the page has that of whoever reads it. */

@@ -5,7 +5,7 @@ import { PackageCheck, Printer, Send } from "lucide-react";
 
 import { api, ask } from "../../api.ts";
 import { useWords } from "../../i18n/words.ts";
-import { usePeriods } from "../../lists/filters.ts";
+import { searchPeople, usePeriods } from "../../lists/filters.ts";
 import { LostFilters } from "../../lists/lost-filters.tsx";
 import { refreshShopAndMoney } from "../../money/data.ts";
 import { useMoney } from "../../money/names.ts";
@@ -72,7 +72,9 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens }: 
   const navigate = useNavigate();
   const search = useSearch();
   const { shop } = useSite();
-  const seesMoney = useCan()("payments.read");
+  const can = useCan();
+  const seesMoney = can("payments.read");
+  const seesPeople = can("people.read");
   const list = <const Show extends keyof typeof text.lists>(show: Show, count = 0) => ({
     id: show,
     show,
@@ -107,8 +109,15 @@ function useOrders(columns: readonly Column<ListedOrder>[], { waiting, opens }: 
         kind: "choice",
         choices: statuses.map((value) => ({ value, label: text.status[value] })),
       },
+      ...(seesPeople
+        ? [{ name: "person", label: text.buyer, kind: "pick", search: searchPeople } as const]
+        : []),
     ],
-    fields: { at: { kind: "datetime" }, status: { kind: "select", options: statuses } },
+    fields: {
+      at: { kind: "datetime" },
+      status: { kind: "select", options: statuses },
+      person: { kind: "reference", to: "accounts" },
+    },
     columns,
     read: (input, options) => api.call("orders.list", input, options),
     search,

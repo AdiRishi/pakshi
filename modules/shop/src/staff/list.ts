@@ -76,6 +76,7 @@ const ordersTable: MoneyTable = {
       value: `CASE ${orderStatuses.map((one) => `WHEN ${conditions[one]} THEN '${one}'`).join(" ")} END`,
     },
     country: { field: { kind: "text" }, value: "country" },
+    person: { field: { kind: "text" }, value: "person_id" },
   },
 };
 
@@ -190,7 +191,7 @@ export const allOrders = Effect.fn("orders.all")(function* ({
   const ids = (yield* checkIds(page.rows)).map(({ id }) => id);
   const orders = inOrderOf(ids, yield* findOrders(isOneOf(sql, "id", ids)));
   return {
-    items: orders.map(yield* presenterFor(ids)),
+    items: yield* Effect.forEach(orders, yield* presenterFor(ids)),
     nextCursor: page.nextCursor,
     total: page.total,
   };

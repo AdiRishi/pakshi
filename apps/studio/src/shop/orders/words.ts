@@ -212,6 +212,8 @@ export const words = inLanguages({
     collects: "The buyer collects it",
     copyAddress: "Copy the address",
     buyer: "Buyer",
+    erasedBuyer: "Deleted buyer",
+    erased: "This person was deleted, so their name and address are gone.",
     allOf: (name: string) => `All orders of ${name}`,
     payment: "Payment",
     seePayment: "See the payment",
@@ -228,6 +230,13 @@ export const words = inLanguages({
     save: "Save",
     saved: "Saved",
     fields: { name: "Name", email: "Email", phone: "Phone", address: "Address" },
+
+    newLink: "Send a new link…",
+    newLinkTitle: "Send the buyer a new link?",
+    newLinkWhy: (name: string) =>
+      `${name} gets an email with a new link to this order. The link in the emails so far stops working, for whoever has it.`,
+    newLinkSend: "Send a new link",
+    newLinkSent: "The new link is on its way",
 
     cancel: "Cancel order…",
     cancelTitle: (number: string) => `Cancel order ${number}?`,
@@ -510,6 +519,8 @@ export const words = inLanguages({
     collects: "L'acheteur vient la chercher",
     copyAddress: "Copier l'adresse",
     buyer: "Acheteur",
+    erasedBuyer: "Acheteur supprimé",
+    erased: "Cette personne a été supprimée, avec son nom et son adresse.",
     allOf: (name: string) => `Toutes les commandes ${de(name)}`,
     payment: "Paiement",
     seePayment: "Voir le paiement",
@@ -526,6 +537,13 @@ export const words = inLanguages({
     save: "Enregistrer",
     saved: "Enregistré",
     fields: { name: "Nom", email: "E-mail", phone: "Téléphone", address: "Adresse" },
+
+    newLink: "Envoyer un nouveau lien…",
+    newLinkTitle: "Envoyer un nouveau lien à l'acheteur ?",
+    newLinkWhy: (name: string) =>
+      `${name} reçoit un e-mail avec un nouveau lien vers cette commande. Le lien des e-mails précédents ne fonctionne plus, pour quiconque l'a.`,
+    newLinkSend: "Envoyer un nouveau lien",
+    newLinkSent: "Le nouveau lien est en route",
 
     cancel: "Annuler la commande…",
     cancelTitle: (number: string) => `Annuler la commande ${number} ?`,

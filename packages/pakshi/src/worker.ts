@@ -18,6 +18,7 @@ import { decode } from "./data/decode.ts";
 import { type FilesOfTexts, partsOfSite, type AnySite } from "./define-site.ts";
 import { signInPath } from "./features/accounts.ts";
 import { UnknownHandler } from "./handlers/registry.ts";
+import { receive, webhookAt } from "./handlers/webhooks.ts";
 import { wayBack } from "./react/way-back.ts";
 import { introduce } from "./worker/introduce.ts";
 import { beginWork, catchPageErrors, tellFailure, tellRequest, type Work } from "./worker/log.ts";
@@ -82,6 +83,7 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
   const own = { extension: null, signInPath: signInPath(definition) };
   const ask = callerOf({ ...own, actor: "visitor" });
   const askAsBusiness = callerOf({ ...own, actor: "business" });
+  const business = { actor: "business", extension: null, definition, ask: askAsBusiness } as const;
 
   const known = { ask, definition };
 
@@ -92,7 +94,11 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
       return {
         // SAFETY: Every handler gets an object.
         ok: await runIn({ ...context, run, pressedBy }, () =>
-          registry.run(name, decode(input) as ValueObject),
+          registry.run(
+            name,
+            // Another service can write an object that looks like a value of Pakshi.
+            (registry.isWebhook(name) ? input : decode(input)) as ValueObject,
+          ),
         ),
       };
     } catch (error) {
@@ -126,6 +132,11 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
         ? new Response(release.text, { headers: { "Content-Type": "application/json" } })
         : Response.json(await handle(request, context));
     }
+    const webhook = webhookAt(pathname);
+    if (webhook !== null)
+      return runIn(context, () =>
+        receive(registry.webhooks, webhook, request, { scope: business, work }),
+      );
     // A visitor's request can't be changed.
     if (pathname.startsWith("/pakshi/")) return release.ask(env, new Request(request), work);
 
@@ -171,7 +182,8 @@ export function createSiteWorker({ site, handler, texts, look }: SiteWorker) {
     if (sameWithoutSlash) return movedTo(sameWithoutSlash);
     const finished = visit.hasNoScripts ? withoutScripts(response) : response;
     const shown = onlyLooks ? asPreview(finished, draft) : finished;
-    return nameVersion(request, env, leaveCookies(visit, shown));
+    const answer = leaveCookies(visit, shown);
+    return nameVersion(request, env, visit.hasPrivateLink ? keepPrivate(answer) : answer);
   }
 
   return {
@@ -216,6 +228,15 @@ function slashRedirect({ url }: Request, { status, headers }: Response) {
 /** Staff can give the old address up, so a browser has to ask again. */
 const movedTo = ({ href }: URL) =>
   new Response(null, { status: 301, headers: { Location: href, "Cache-Control": "no-cache" } });
+
+/** Neither search engines nor other sites get to know an address that opens something private. */
+function keepPrivate(response: Response) {
+  const answer = new Response(response.body, response);
+  answer.headers.set("Cache-Control", "no-store");
+  answer.headers.set("Referrer-Policy", "same-origin");
+  answer.headers.set("X-Robots-Tag", "noindex");
+  return answer;
+}
 
 const madeByPakshi = new Set(["/sitemap.xml", "/robots.txt"]);
 /** A page means that a route for any address answered, or that there is none. */

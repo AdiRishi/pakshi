@@ -50,10 +50,16 @@ const create = createRoute({
   component: lazyPage(() => import("./new-person.tsx"), "NewPersonPage"),
 });
 
+const groups = createRoute({
+  getParentRoute: () => root,
+  path: "groups",
+  component: lazyPage(() => import("./groups-page.tsx"), "GroupsPage"),
+});
+
 const one = createRoute({
   getParentRoute: () => root,
   path: "$id",
   component: lazyPage(() => import("./person-page.tsx"), "PersonPage"),
 });
 
-export const peopleRoute = root.addChildren([list, create, one]);
+export const peopleRoute = root.addChildren([list, create, groups, one]);

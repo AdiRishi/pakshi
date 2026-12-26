@@ -32,7 +32,7 @@ it("keeps a guest's cart when they sign in, and joins it with the one of their a
   const [order] = await atHome.orders();
   expect(order).toMatchObject({ accountId: "asha", total: pounds(5795) });
   // Whoever uses the phone next, after she signed out, sees nothing of it.
-  expect(await guest.order(order?.id ?? "")).toBeNull();
+  expect(await guest.orders()).toEqual([]);
   expect((await atHome.cart()).lines).toMatchObject([{ variantId: small, quantity: 1 }]);
 });
 
