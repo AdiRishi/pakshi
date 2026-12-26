@@ -25,6 +25,8 @@ import { takenByHand } from "../rules/by-hand.ts";
 import { goneIn } from "../rules/taken-back.ts";
 import { settle } from "../settling/settle.ts";
 import { asPaidBy } from "../settling/whose.ts";
+import { needsAccount } from "../starting/buyer.ts";
+import { saleOf } from "../starting/sale.ts";
 import { connectProvider } from "./webhooks.ts";
 
 const hour = 3_600_000;
@@ -351,7 +353,8 @@ const writeDownAgain = Effect.fnUntraced(function* (
     { payment: payment.id, subscription: payment.subscriptionId },
     { _tag: "found", provider: provider.name },
   );
-  if (payment.accountId === null && payment.buyerEmail === null)
+  const isOpened = payment.accountId !== null || !(yield* needsAccount(saleOf(payment)));
+  if (!isOpened || (payment.accountId === null && payment.buyerEmail === null))
     yield* alertOnce(
       `buyer:${payment.id}`,
       { payment: payment.id },
@@ -360,6 +363,7 @@ const writeDownAgain = Effect.fnUntraced(function* (
         provider: provider.name,
         reference: theirs ?? reference ?? id,
         plan: payment.every !== null,
+        email: payment.buyerEmail,
       },
     );
   return id;

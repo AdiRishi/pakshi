@@ -196,6 +196,7 @@ const writeDown = Effect.fnUntraced(function* (attempt: Attempt, heard: Heard, s
   if (heard.state === "paid") {
     const { reference, method } = heard;
     const arrived = { attempt, at: heard.at.getTime(), reference, method };
+    yield* rememberCard(arrived);
     yield* attempt.kind === "card" ? saveCard(arrived) : receive(arrived, payment);
     return "paid";
   }
@@ -243,6 +244,17 @@ const lookLater = Effect.fnUntraced(function* (
   const { attempts } = yield* Books;
   yield* attempts.update(attempt.id, { ...changes, looks: attempt.looks + 1, lookAt });
   yield* doAt(settleJob, attempt.id, lookAt);
+});
+
+/**
+ * Writes down that the provider has a card, before anything decides what it is for. The provider is
+ * told to forget each one that no plan uses.
+ */
+const rememberCard = Effect.fnUntraced(function* ({ attempt, method }: Arrived) {
+  if (!method) return;
+  const { sql } = yield* Books;
+  yield* sql`INSERT INTO payments_cards (method, provider, account)
+    VALUES (${JSON.stringify(method)}, ${attempt.provider}, ${attempt.account}) ON CONFLICT DO NOTHING`;
 });
 
 /** Delivers what was paid, or gives the money back if that is no longer possible. */

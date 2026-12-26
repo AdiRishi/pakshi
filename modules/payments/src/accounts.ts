@@ -44,10 +44,13 @@ export const moveBooks = Effect.fnUntraced(function* ({ guest, account, email }:
     sql`guest = ${guest} AND account_id IS NULL AND ${isMine(sql`coalesce(buyer_email, ${email})`)}`,
     moved,
   );
-  // Whoever paid what is somebody else's typed no address.
+  // Whoever pays what names somebody else types no address. They keep finding it once they have paid. A
+  // new plan is theirs, so until its money is there it waits for the browser that agreed.
   yield* sql`UPDATE payments_attempts
     SET payer = json_set(payer, '$.accountId', ${account}, '$.guest', NULL, '$.email', ${email})
-    WHERE ${ofGuest} AND ${isMine(sql`coalesce(payer ->> 'email', ${email})`)}`;
+    WHERE ${ofGuest} AND (${isMine(sql`payer ->> 'email'`)} OR (payer ->> 'email' IS NULL
+      AND (state = 'paid' OR (state = 'processing' AND payment_id IN
+        (SELECT id FROM payments WHERE every IS NULL OR renewal = 1)))))`;
 });
 
 interface Owner {

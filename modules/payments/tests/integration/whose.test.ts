@@ -1,7 +1,9 @@
 import { accounts } from "@repo/accounts/contract";
 import { tell } from "@repo/module/runtime";
+import * as Effect from "effect/Effect";
 import { expect, it } from "vitest";
 
+import type { SavedMethod } from "../../src/provider/index.ts";
 import { browserOf, business, createRecord, type SeenPage } from "../people.ts";
 import { day, openSite, type Sale } from "../site.ts";
 
@@ -214,4 +216,37 @@ it("keeps the card of an owner who signs in on another device", async () => {
   expect((await signedIn.get(link)).text).not.toContain("isn't kept");
   await signedIn.payAt(link);
   expect(await asha.plans()).toMatchObject([{ renewal: "automatic" }]);
+});
+
+it("gives a plan to the account that signs in with its address and pays", async () => {
+  const site = await openSite();
+  const before = browserOf(site, null, "guest-b");
+  await before.buy({ title: "The club", every: "month", ...typed("ben") });
+  await site.bank.feel({ charges: "declined" });
+  await site.advance(32 * day);
+  await site.bank.feel({ charges: "paid" });
+  const [plan] = await before.plans();
+  const link = payLinkIn(await before.get(plan?.manageUrl ?? ""));
+  const ben = browserOf(site, "ben", "his-phone");
+  await ben.payAt(link);
+  expect(await ben.plans()).toMatchObject([{ id: plan?.id, renewal: "automatic" }]);
+  expect(await before.plans()).toEqual([]);
+});
+
+it("has a card forgotten that came for a plan which was over by then", async () => {
+  const forgotten: string[] = [];
+  const forget = ({ reference }: SavedMethod) => Effect.sync(() => void forgotten.push(reference));
+  const site = await openSite({ bankIs: { forget } });
+  const anna = browserOf(site, null, "guest-a");
+  const { id, url } = await anna.start({ title: "The club", every: "month", ...typed("anna") });
+  const checkout = anna.checkoutIn(await anna.agree(url)) ?? "";
+  // The bank can't close the page, and she pays on it after all.
+  await site.bank.feel({ closes: false });
+  await site.rows(`UPDATE payments SET state = 'closed', closed_because = 'cancelled'
+    WHERE id = '${id}'`);
+  await site.bank.pay(checkout);
+  await anna.get(`${new URL(url).pathname}/back`);
+  await site.advance(2 * day);
+  expect(await site.bank.refunds()).toHaveLength(1);
+  expect(forgotten).toEqual([`card-of-${checkout}`]);
 });

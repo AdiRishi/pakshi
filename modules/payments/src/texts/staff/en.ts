@@ -129,6 +129,8 @@ export const en = {
   "alert.keys_refused": "Pakshi can't work with {provider} at the moment, so nobody can pay.",
   "alert.buyer_unknown":
     "A backup was put back, and Pakshi doesn't know any more who bought this. So they got no receipt. Look for {reference} at {provider} to find out who it was.",
+  "alert.account_unknown":
+    "A backup was put back, and Pakshi doesn't know any more which account bought this. {email} paid for it and can't open it. Give them access under People, or give the money back. It is {reference} at {provider}.",
   "alert.plan_of_nobody":
     "The membership ends when what is paid for ends, and nothing more is charged.",
   "alert.compare_by_hand":

@@ -325,7 +325,8 @@ it("finds in the history of the bank who bought a plan after the backup", async 
   await restore();
   await site.advance(day);
   await site.advance(31 * day);
-  // Her first receipt went out before the backup came back, and nobody gets one twice.
+  // The first receipt goes out again on a real site. This one keeps what it has sent outside of its
+  // database, so the restore doesn't take that back.
   expect(site.emails.map(({ to }) => to)).toEqual(["anna@home.example"]);
   expect(await site.bank.payments()).toHaveLength(2);
   expect(await site.staff("money.alerts", {})).toEqual([]);

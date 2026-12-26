@@ -23,7 +23,7 @@ import { announce } from "../receipts/announce.ts";
 import { changeAccess } from "../renewing/access.ts";
 import { beginPlan, moveCredit, type Collector } from "../renewing/begin.ts";
 import { periodOf } from "../renewing/calendar.ts";
-import { keepCard, saveSubscription } from "../renewing/saving.ts";
+import { saveSubscription } from "../renewing/saving.ts";
 import { isExpected } from "../rules/attempts.ts";
 import { covers, opensOf } from "../rules/opens.ts";
 import { NotAsAgreed } from "./not-as-agreed.ts";
@@ -117,15 +117,12 @@ const deliverPlanOrAccess = Effect.fnUntraced(function* (
   }
   if (!deal) return yield* Effect.die(new Error(`Payment ${payment.id} has no deal.`));
   const forAnother = isForAnother(payment, arrived?.attempt.payer ?? null);
-  const given = arrived && {
+  const collector = arrived && {
     provider: arrived.attempt.provider,
     account: arrived.attempt.account,
-    method: arrived.method,
+    // Whoever has the plan can have changed since they agreed, for example because somebody signed in.
+    method: forAnother ? null : arrived.method,
   };
-  // Whoever has the plan can have changed since they agreed, for example because somebody signed in.
-  // Without a plan that uses the card, the provider is told to forget it.
-  if (forAnother && given) yield* keepCard(given);
-  const collector = given && { ...given, method: forAnother ? null : given.method };
   if (payment.subscriptionId === null) return yield* beginPlan(payment, deal, collector);
   const one = yield* (yield* Books).subscriptions.one(payment.subscriptionId);
   if (!one) return yield* Effect.die(new Error(`Payment ${payment.id} renews nothing.`));
@@ -179,6 +176,10 @@ const renew = Effect.fnUntraced(function* (
     reminders: 0,
     // Somebody else has helped out, so its owner says again how they pay the next one.
     needsBuyer: forAnother,
+    // They signed in with the address of the plan and paid for it, so it is theirs and their browser's
+    // from before no more.
+    ...(one.accountId === null &&
+      payment.accountId !== null && { accountId: payment.accountId, guest: null }),
     owedSince: null,
     ...(collector?.method && { ...collector, method: collector.method }),
   });
