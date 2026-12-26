@@ -45,6 +45,18 @@ const OpenedPerson = Schema.Struct({
   values: Values,
 });
 
+/** What the list for staff takes. */
+export const PeopleAsked = Schema.Struct({
+  /** Finds words in names and email addresses, and three digits or more of a phone number. */
+  ...listing,
+  /** The site's own fields, `language`, `hasAccount` and `createdAt`, as in `{ hasAccount: true }`. */
+  where: Schema.optionalKey(Values),
+  /** By "name" or "createdAt". Without it, whoever came last is first. */
+  orderBy: Schema.optionalKey(
+    Schema.Array(Schema.Tuple([Schema.String, Schema.Literals(["asc", "desc"])])),
+  ),
+});
+
 /** `site.accounts` asks for these in a page as well, where its own code checks who is there. */
 const site = { visitor: true } as const;
 const reading = { staff: { can: "people.read" } } as const;
@@ -129,8 +141,7 @@ export const accounts = contract("accounts", {
 
     list: operation({
       says: "Everybody whom the site knows, whoever came last first.",
-      /** `search` finds words in names and email addresses, and three digits or more of a phone number. */
-      input: listing,
+      input: PeopleAsked.fields,
       output: Schema.Struct(pageOf(ListedPerson)),
       who: reading,
       reads: true,
@@ -180,6 +191,7 @@ export const accounts = contract("accounts", {
       input: id,
       output: Schema.Void,
       who: changing,
+      many: { list: "accounts.list" },
       waits: true,
       thing: "account",
     }),
@@ -188,6 +200,7 @@ export const accounts = contract("accounts", {
       input: id,
       output: Schema.Void,
       who: changing,
+      many: { list: "accounts.list" },
       thing: "account",
     }),
 

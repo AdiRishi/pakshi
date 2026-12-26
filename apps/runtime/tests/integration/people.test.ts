@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 
 import { rows } from "../support/database.ts";
 import {
+  advanceTo,
   askAsSite,
   openAsColleague,
   openAsOwner,
@@ -362,4 +363,45 @@ it("gives access to everybody in the list at once", async () => {
   ).toMatchObject({ done: 2, refused: [] });
   const grants = ids.map((accountId) => olga.call("access.list", { accountId }));
   expect(await Promise.all(grants)).toMatchObject([[{ because: "gift" }], [{ because: "gift" }]]);
+});
+
+it("narrows and sorts the list of people, and invites those whom it finds", async () => {
+  await openSite(studio);
+  const olga = await openAsOwner("Olga");
+  const add = async (person: { [field: string]: Json }) =>
+    (await olga.call("accounts.create", { person, invite: false })).id;
+  const zoe = await add({ name: "zoe", phone: "+44 20 7946 0958" });
+  const asha = await add({ email: "asha@home.example", name: "Asha", role: "Leader" });
+  const bela = await add({ email: "bela@home.example", role: "Leader" });
+  await add({ email: "carl@home.example", name: "Carl" });
+  const idsOf = async (asked: Partial<Parameters<typeof olga.call<"accounts.list">>[1]>) =>
+    (await olga.call("accounts.list", { search: null, cursor: null, ...asked })).items.map(
+      ({ id }) => id,
+    );
+  expect(await idsOf({ where: { hasAccount: false } })).toEqual([zoe]);
+  const leaders = { search: null, where: { role: "Leader" }, orderBy: [["name", "asc"]] } as const;
+  expect(await idsOf(leaders)).toEqual([asha, bela]);
+  expect((await idsOf({ orderBy: [["name", "desc"]] }))[0]).toBe(zoe);
+  await expect(idsOf({ orderBy: [["phone", "asc"]] })).rejects.toMatchObject({ code: "invalid" });
+
+  const everybody = { list: { search: null }, total: 4, except: [] };
+  const { seen } = await olga.call("accounts.list", { search: null, cursor: null, total: true });
+  const id = crypto.randomUUID();
+  const invited = await olga.callMany(
+    "accounts.invite",
+    {},
+    { ...everybody, seen: seen ?? "" },
+    { id },
+  );
+  expect(invited).toMatchObject({
+    done: 3,
+    refused: [{ id: zoe, name: "zoe", message: expect.stringContaining("email address") }],
+  });
+  await advanceTo(Date.now() + 60_000);
+  const invitedTo = (await readEmails()).map(({ to }) => to);
+  expect(invitedTo.filter((to) => to.endsWith("@home.example")).toSorted()).toEqual([
+    "asha@home.example",
+    "bela@home.example",
+    "carl@home.example",
+  ]);
 });

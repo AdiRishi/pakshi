@@ -24,6 +24,18 @@ const columns = new Map<string, FieldDefinition>([
   ["language", { kind: "text", optional: true }],
 ]);
 
+/** What staff can also ask for, and the site has other words for. */
+const forStaff = new Map<string, FieldDefinition>([
+  ["hasAccount", { kind: "boolean" }],
+  ["createdAt", { kind: "datetime" }],
+]);
+/** Better Auth keeps it as a text, which SQLite takes for larger than any number. */
+export const createdAt = "CAST(round(unixepoch(created_at, 'subsec') * 1000) AS INTEGER)";
+const sqlNames = new Map([
+  ["hasAccount", "may_sign_in"],
+  ["createdAt", createdAt],
+]);
+
 /** The value of a field as this release reads it: with the default for an older account. */
 function valueOf(name: string, field: FieldDefinition, bind: (value: Scalar) => string) {
   const value = `(fields ${holdsMany(field) ? "->" : "->>"} ${bind(`$."${keyOf(name, field)}"`)})`;
@@ -33,20 +45,21 @@ function valueOf(name: string, field: FieldDefinition, bind: (value: Scalar) => 
   return `coalesce(${value}, ${bind(isScalar ? fallback : JSON.stringify(fallback))})`;
 }
 
-/** Reads the `where` of the site as a condition, and refuses what would match by accident. */
-export const filterAccounts = Effect.fnUntraced(function* (where: Where) {
+/** Reads a `where` as a condition, and refuses what would match by accident. */
+export const filterAccounts = Effect.fnUntraced(function* (where: Where, asks: "site" | "staff") {
   const { sql } = yield* Database;
   const own = new Map(
     Object.entries(accountFields((yield* Call).release.definition)).filter(([, field]) =>
       isComparable(field),
     ),
   );
-  const fieldOf = (name: string) => columns.get(name) ?? own.get(name);
-  const names = [...own.keys(), ...columns.keys()];
+  const others = new Map([...columns, ...(asks === "staff" ? forStaff : [])]);
+  const fieldOf = (name: string) => others.get(name) ?? own.get(name);
+  const names = [...own.keys(), ...others.keys()];
   const tests = yield* Effect.fromResult(readTests({ name: "accounts", names, fieldOf }, where));
   const { text, values } = boundFilter(tests, (name, bind) => {
     const field = own.get(name);
-    return field ? valueOf(name, field, bind) : name;
+    return field ? valueOf(name, field, bind) : (sqlNames.get(name) ?? name);
   });
   return sql.unsafe<object>(text, values);
 });

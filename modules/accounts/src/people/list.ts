@@ -1,14 +1,27 @@
-import { decode, filesIn, findFiles } from "@repo/fields";
+import { type Permission, permissionOn, type Where } from "@repo/definition";
+import type { Json } from "@repo/definition/wire";
+import { decode, filesIn, findFiles, holdsMoney } from "@repo/fields";
 import type { InputOf } from "@repo/module/contract";
-import { Call, checkLimit, type Chosen, Database, readPage } from "@repo/module/runtime";
+import {
+  Call,
+  checkLimit,
+  type Chosen,
+  Database,
+  type Order,
+  readPage,
+  Refusal,
+  seesAmounts,
+  staffRefusal,
+} from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import type { Statement } from "effect/sql/Statement";
 
 import type { accounts } from "../contract/index.ts";
 import { accountFields } from "../fields/kinds.ts";
+import { forStaff } from "../texts/staff/index.ts";
 import { phoneKeys } from "./called.ts";
-import { filterAccounts } from "./filter.ts";
+import { createdAt, filterAccounts } from "./filter.ts";
 import {
   AccountRow,
   describeRows,
@@ -30,35 +43,51 @@ interface Asked {
   readonly limit?: number | undefined;
   readonly cursor: string | null;
   readonly total?: boolean | undefined;
-  /** The words that made the condition, so that a cursor can't go on with others. */
-  readonly search?: string | null;
+  readonly orderBy?: OrderBy | undefined;
+  readonly list: readonly Json[];
 }
-/** Whoever came last is first. */
-const rowsOf = (wanted: Statement<object>) => {
+type OrderBy = NonNullable<Input<"list">["orderBy"]>;
+
+const orders = new Map<string, Pick<Order, "value" | "is">>([
+  // Somebody without a name stands where Studio calls them by something else.
+  ["name", { value: "lower(coalesce(name, email, phone, ''))", is: "text" }],
+  ["createdAt", { value: "created_at", is: "text" }],
+]);
+
+/** Whoever came last is first, unless somebody asks for another order. */
+const rowsOf = Effect.fnUntraced(function* (wanted: Statement<object>, orderBy: OrderBy = []) {
   const [text, values] = wanted.compile();
+  const order: Order[] = [];
+  for (const [name, direction] of orderBy.length ? orderBy : ([["createdAt", "desc"]] as const)) {
+    const by = orders.get(name);
+    if (!by)
+      return yield* new Refusal({
+        code: "invalid",
+        message: `People can't be sorted by ${name}. Use name or createdAt.`,
+        fields: [name],
+      });
+    order.push({ ...by, direction });
+  }
+  const direction = order.at(-1)?.direction ?? "desc";
   return {
     from: "accounts",
     where: { text, values },
-    order: [
-      { value: "created_at", is: "text", direction: "desc" },
-      { value: "id", is: "text", direction: "desc" },
-    ],
+    order: [...order, { value: "id", is: "text", direction }],
   } satisfies Partial<Chosen>;
-};
+});
 
-/** One page of people. */
+/** One page of people. `list` is what somebody asked, so that a cursor can't go on with another. */
 const readPeople = Effect.fnUntraced(function* (
   wanted: Statement<object>,
-  { search = null, ...asked }: Asked,
+  { list, orderBy, ...asked }: Asked,
 ) {
-  const rows = rowsOf(wanted);
   const page = yield* readPage({
-    ...rows,
+    ...(yield* rowsOf(wanted, orderBy)),
     columns: personColumns,
     limit: yield* checkLimit(asked.limit),
     cursor: asked.cursor,
     total: asked.total,
-    list: ["accounts", rows.where.text, search],
+    list: ["accounts", ...list],
   });
   return { ...page, rows: yield* Effect.orDie(readRows(page.rows)) };
 });
@@ -69,8 +98,8 @@ export const pageOfAccounts = Effect.fn("accounts.page")(function* ({
   ...page
 }: Input<"page">) {
   const { sql } = yield* Database;
-  const wanted = sql`may_sign_in = 1 AND (${yield* filterAccounts(where)})`;
-  const { rows, nextCursor } = yield* readPeople(wanted, page);
+  const wanted = sql`may_sign_in = 1 AND (${yield* filterAccounts(where, "site")})`;
+  const { rows, nextCursor } = yield* readPeople(wanted, { ...page, list: [where] });
   return { items: yield* describeRows(yield* Effect.orDie(readAccounts(rows))), nextCursor };
 });
 
@@ -97,17 +126,33 @@ const matching = Effect.fnUntraced(function* (search: string | null) {
   return sql`unfinished_since IS NULL AND (${hasWords} OR ${hasPhone})`;
 });
 
+type Wanted = Pick<Input<"list">, "search" | "where" | "orderBy">;
+
+/** Whoever may not see amounts could still find one by asking who has more than another. */
+const checkAmounts = Effect.fnUntraced(function* (where: Where) {
+  const call = yield* Call;
+  const fields = accountFields(call.release.definition);
+  const amount = Object.keys(where).find((name) => fields[name] && holdsMoney(fields[name]));
+  if (amount !== undefined && !seesAmounts(call))
+    return yield* staffRefusal("not_allowed", forStaff.said("person.noAmounts"), {
+      fields: [amount],
+    });
+});
+
+const wantedByStaff = Effect.fnUntraced(function* ({ search, where = {} }: Wanted) {
+  const { sql } = yield* Database;
+  yield* checkAmounts(where);
+  return sql`${yield* matching(search)} AND (${yield* filterAccounts(where, "staff")})`;
+});
+
 /** Everybody, for Studio. */
-export const listAccounts = Effect.fn("accounts.list")(function* (
-  asked: Asked & { readonly search: string | null },
-) {
-  const { rows, nextCursor, total, seen } = yield* readPeople(yield* matching(asked.search), asked);
-  return {
-    items: rows.map(showListed),
-    nextCursor,
-    total,
-    seen,
-  };
+export const listAccounts = Effect.fn("accounts.list")(function* (asked: Input<"list">) {
+  const { search, where = {}, ...page } = asked;
+  const { rows, nextCursor, total, seen } = yield* readPeople(yield* wantedByStaff(asked), {
+    ...page,
+    list: [search, where],
+  });
+  return { items: rows.map(showListed), nextCursor, total, seen };
 });
 
 const showListed = ({ id, email, name, phone, language, may_sign_in, created_at }: PersonRow) => ({
@@ -120,16 +165,27 @@ const showListed = ({ id, email, name, phone, language, may_sign_in, created_at 
   createdAt: Date.parse(created_at),
 });
 
-/** Better Auth keeps it as a text, which SQLite takes for larger than any number. */
-const createdAt = "CAST(round(unixepoch(created_at, 'subsec') * 1000) AS INTEGER)";
+/**
+ * What somebody has to be allowed to read to know a filter: what it points at, or an amount. Whoever
+ * may only see people gets no saved list that names one of these.
+ */
+const namedIn = Effect.fnUntraced(function* (where: Where) {
+  const fields = accountFields((yield* Call).release.definition);
+  return Object.keys(where).flatMap((name): readonly Permission[] => {
+    const field = fields[name];
+    if (field?.kind === "reference") return [permissionOn(field.to, "read")];
+    return field && holdsMoney(field) ? ["payments.read"] : [];
+  });
+});
 
 /** All of them, for whoever chooses many. */
-export const chooseAccounts = Effect.fnUntraced(function* ({
-  search,
-}: {
-  readonly search: string | null;
-}) {
-  return { ...rowsOf(yield* matching(search)), id: "id", addedAt: createdAt, names: [] };
+export const chooseAccounts = Effect.fnUntraced(function* (asked: Wanted) {
+  return {
+    ...(yield* rowsOf(yield* wantedByStaff(asked), asked.orderBy)),
+    id: "id",
+    addedAt: createdAt,
+    names: yield* namedIn(asked.where ?? {}),
+  };
 });
 
 /** SQL for a phone number without what people write between the digits. */
