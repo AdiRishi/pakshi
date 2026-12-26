@@ -56,24 +56,31 @@ export function fieldsWithin(field: FieldDefinition): readonly Fields[] {
 export const holdsMoney = (field: FieldDefinition): boolean =>
   isMoney(field) || fieldsWithin(field).some((fields) => Object.values(fields).some(holdsMoney));
 
+/** The same field with other fields inside, for each of what `fieldsWithin` gives. */
+export function changeWithin(
+  field: FieldDefinition,
+  change: (fields: Fields) => Fields,
+): FieldDefinition {
+  const each = (inside: { readonly [name: string]: Fields }) =>
+    Object.fromEntries(Object.entries(inside).map(([type, fields]) => [type, change(fields)]));
+  switch (field.kind) {
+    case "list":
+      return { ...field, fields: change(field.fields) };
+    case "blocks":
+      return { ...field, types: each(field.types) };
+    case "richText":
+      return field.blocks ? { ...field, blocks: each(field.blocks) } : field;
+    default:
+      return field;
+  }
+}
+
 /** The same fields without the money in them, at any depth, for whoever may not see amounts. */
 export const withoutMoney = (fields: Fields): Fields =>
   Object.fromEntries(
-    Object.entries(fields).flatMap(([name, field]): [string, FieldDefinition][] => {
-      if (isMoney(field)) return [];
-      const within = (inside: { readonly [name: string]: Fields }) =>
-        Object.fromEntries(Object.entries(inside).map(([type, own]) => [type, withoutMoney(own)]));
-      switch (field.kind) {
-        case "list":
-          return [[name, { ...field, fields: withoutMoney(field.fields) }]];
-        case "blocks":
-          return [[name, { ...field, types: within(field.types) }]];
-        case "richText":
-          return [[name, field.blocks ? { ...field, blocks: within(field.blocks) } : field]];
-        default:
-          return [[name, field]];
-      }
-    }),
+    Object.entries(fields).flatMap(([name, field]) =>
+      isMoney(field) ? [] : [[name, changeWithin(field, withoutMoney)]],
+    ),
   );
 
 /**

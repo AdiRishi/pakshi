@@ -2,7 +2,14 @@
 export { loggedFields } from "./text/logged.ts";
 export { asText, textIn } from "./text/as-text.ts";
 export { checkLocked, withHiddenAmounts } from "./locks.ts";
-export { amountsOf, fieldsWithin, holdsMoney, isMoney, withoutMoney } from "./money.ts";
+export {
+  amountsOf,
+  changeWithin,
+  fieldsWithin,
+  holdsMoney,
+  isMoney,
+  withoutMoney,
+} from "./money.ts";
 export { problemsIn } from "./checking/check.ts";
 export {
   type FileUse,

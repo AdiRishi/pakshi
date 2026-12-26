@@ -254,13 +254,14 @@ export const encode = Effect.fnUntraced(function* (fields: Fields, values: Value
         return amount && [...amount];
       }
       case "price": {
-        const written = Object.entries(Option.getOrUndefined(readObject(value)) ?? {});
-        // A draft may lack a currency. Whoever publishes it, or writes a record, hears which one.
-        const amounts = written.flatMap(([currency, amount]) => {
-          const read = field.currencies.includes(currency) && toAmount([currency], amount);
+        const written = Option.getOrUndefined(readObject(value)) ?? {};
+        // In the order of the field, so that the same price is always the same value. A draft may
+        // lack a currency. Whoever publishes it, or writes a record, hears which one.
+        const amounts = field.currencies.flatMap((currency) => {
+          const read = toAmount([currency], written[currency] ?? null);
           return read ? [[currency, read[0]] as const] : [];
         });
-        return written.length && amounts.length === written.length
+        return amounts.length && amounts.length === Object.keys(written).length
           ? Object.fromEntries(amounts)
           : undefined;
       }

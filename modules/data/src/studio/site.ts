@@ -8,7 +8,7 @@ import {
   permissionOn,
   shopCurrency,
 } from "@repo/definition";
-import { isMoney } from "@repo/fields";
+import { changeWithin, isMoney } from "@repo/fields";
 import { permissionsOf } from "@repo/module/contract";
 import { asksForCode, Call, mayDo, seesAmounts, Site } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -132,7 +132,7 @@ function fieldsFor(
         );
         if (needed !== undefined) return [name, lock(field, needed)];
         if (isMoney(field) && !seesMoney) return [name, lock(field, "payments.read")];
-        return [name, field.kind === "list" ? { ...field, fields: forThem(field.fields) } : field];
+        return [name, changeWithin(field, forThem)];
       }),
     );
   return forThem(fieldsOf(collection.definition));

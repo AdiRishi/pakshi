@@ -69,6 +69,8 @@ export const insideOf = (
 ): Fields => (field.kind === "list" ? field.fields : (field.types[textOf(item.type)] ?? {}));
 
 interface Inside {
+  /** What tells it from the others. It stays the same while staff move it or change what it has. */
+  readonly id: string;
   readonly fields: Fields;
   readonly values: Stored;
 }
@@ -79,13 +81,20 @@ export function itemsIn(field: FieldDefinition, value: Json): readonly Inside[] 
     case "list":
     case "blocks":
       return (readItems(value) ?? []).map((item) => ({
+        id: textOf(item.id),
         fields: insideOf(field, item),
         values: item,
       }));
     case "richText":
       return partsIn(documentIn(value)).flatMap((part) =>
         part.type === "block"
-          ? [{ fields: field.blocks?.[part.attrs.block] ?? {}, values: part.attrs.values }]
+          ? [
+              {
+                id: part.attrs.id,
+                fields: field.blocks?.[part.attrs.block] ?? {},
+                values: part.attrs.values,
+              },
+            ]
           : [],
       );
     default:

@@ -1,4 +1,4 @@
-import { type Fields, labelOf, type Permission } from "@repo/definition";
+import { type FieldDefinition, type Fields, labelOf, type Permission } from "@repo/definition";
 import type { Json, WireMoney } from "@repo/definition/wire";
 import { Call, fieldIsLocked, mayDo, rightsBehind, seesAmounts } from "@repo/module/runtime";
 import * as Effect from "effect/Effect";
@@ -6,13 +6,20 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 
-import { amountsOf, isMoney } from "./money.ts";
-import { storedOr } from "./stored/decode.ts";
+import { amountsOf, holdsMoney, isMoney } from "./money.ts";
+import { insideOf, itemsIn, storedOr } from "./stored/decode.ts";
 import { keyOf } from "./stored/keys.ts";
 import type { Stored, Values } from "./stored/values.ts";
+import { changeParts } from "./text/rich-text.ts";
 
 const readRows = Schema.decodeUnknownOption(Schema.Array(Schema.JsonObject));
-const rowsOf = (value: Json | undefined) => Option.getOrElse(readRows(value), () => []);
+const readText = Schema.decodeUnknownOption(
+  Schema.Struct({
+    $text: Schema.StructWithRest(Schema.Struct({ document: Schema.Json }), [
+      Schema.Record(Schema.String, Schema.Json),
+    ]),
+  }),
+);
 const readAmount = Schema.decodeUnknownOption(
   Schema.Struct({ $money: Schema.NullOr(Schema.Tuple([Schema.Int, Schema.String])) }),
 );
@@ -32,33 +39,58 @@ function withHiddenPrices(given: Json, was: readonly WireMoney[]): Json {
   return amounts.length ? Object.fromEntries(amounts) : null;
 }
 
-const itemWith = (value: Json | undefined, id: Json | undefined) =>
-  rowsOf(value).find((item) => id !== undefined && item["id"] === id) ?? {};
+/** What one item of a list, a section or a block had, by its ID. A new one had nothing. */
+const itemWith = (items: ReturnType<typeof itemsIn>, id: Json | undefined): Stored =>
+  items.find((item) => item.id !== "" && item.id === id)?.values ?? {};
 
 /**
- * What staff sent, with the amounts that they may not see as they were. The items of a list belong
- * together by their ID, and a new one has no amount yet.
+ * What staff sent, with the amounts that they may not see as they were, also inside a list, a
+ * section or a text.
  */
 export const withHiddenAmounts = (fields: Fields, given: Values, before: Stored): Values =>
   Object.fromEntries(
     Object.entries(given).map(([name, value]): [string, Json] => {
       const field = fields[name];
-      const was = before[field ? keyOf(name, field) : name];
-      if (field?.kind === "price")
-        return [name, withHiddenPrices(value, amountsOf(field, was ?? null))];
-      if (field && isMoney(field) && isHidden(value))
-        return [name, amountsOf(field, was ?? null)[0] ?? null];
-      if (field?.kind !== "list") return [name, value];
-      return [
-        name,
-        Option.match(readRows(value), {
-          onNone: () => value,
-          onSome: (items) =>
-            items.map((item) => withHiddenAmounts(field.fields, item, itemWith(was, item["id"]))),
-        }),
-      ];
+      return [name, field ? withHiddenIn(field, value, before[keyOf(name, field)] ?? null) : value];
     }),
   );
+
+function withHiddenIn(field: FieldDefinition, value: Json, was: Json): Json {
+  if (!holdsMoney(field)) return value;
+  const items = itemsIn(field, was);
+  switch (field.kind) {
+    case "price":
+      return withHiddenPrices(value, amountsOf(field, was));
+    case "list":
+    case "blocks":
+      return Option.match(readRows(value), {
+        onNone: () => value,
+        onSome: (rows) =>
+          rows.map((row) =>
+            withHiddenAmounts(insideOf(field, row), row, itemWith(items, row["id"])),
+          ),
+      });
+    case "richText":
+      return Option.match(readText(value), {
+        onNone: () => value,
+        onSome: ({ $text }) => ({
+          $text: {
+            ...$text,
+            document: changeParts($text.document, ({ type, attrs }) => {
+              if (type === "image") return attrs;
+              const inside = field.blocks?.[attrs.block] ?? {};
+              return {
+                ...attrs,
+                values: withHiddenAmounts(inside, attrs.values, itemWith(items, attrs.id)),
+              };
+            }),
+          },
+        }),
+      });
+    default:
+      return isHidden(value) ? (amountsOf(field, was)[0] ?? null) : value;
+  }
+}
 
 interface Locked {
   readonly name: string;
@@ -77,17 +109,25 @@ function findLocked(
   isLocked: (needs: Permission | undefined, isMoney: boolean) => boolean,
 ): Locked | undefined {
   for (const [name, field] of Object.entries(fields)) {
-    const [was, is] = [before, after].map(
-      (all) => all[keyOf(name, field)] ?? storedOr(name, field, all),
-    );
+    const [was, is] = [storedOr(name, field, before), storedOr(name, field, after)];
     const needs = "changeNeeds" in field ? field.changeNeeds : undefined;
-    if (isLocked(needs, isMoney(field)) && JSON.stringify(was) !== JSON.stringify(is))
+    // What is stored of a price can be in another order, or in a currency that the site has dropped.
+    const read = (value: Json) => JSON.stringify(isMoney(field) ? amountsOf(field, value) : value);
+    if (isLocked(needs, isMoney(field)) && read(was) !== read(is))
       return { name, label: labelOf(name, field) };
-    if (field.kind !== "list") continue;
-    const ids = new Set([...rowsOf(was), ...rowsOf(is)].map(({ id }) => id));
-    for (const id of ids) {
-      const inside = findLocked(field.fields, itemWith(was, id), itemWith(is, id), isLocked);
-      if (inside) return { name, label: inside.label };
+    const [itemsBefore, itemsAfter] = [itemsIn(field, was), itemsIn(field, is)];
+    const kept = new Set(itemsAfter.map(({ id }) => id));
+    const pairs = [
+      ...itemsAfter.map(
+        (item) => [item.fields, itemWith(itemsBefore, item.id), item.values] as const,
+      ),
+      ...itemsBefore
+        .filter(({ id }) => !kept.has(id))
+        .map((item) => [item.fields, item.values, {}] as const),
+    ];
+    for (const [inside, had, has] of pairs) {
+      const locked = findLocked(inside, had, has, isLocked);
+      if (locked) return { name, label: locked.label };
     }
   }
   return undefined;
