@@ -95,6 +95,37 @@ const update = Command.make(
   Command.withDescription("Join what is new in the copied blocks with your own changes to them"),
 );
 
+const dev = Command.make(
+  "dev",
+  {
+    args: Argument.String("args").pipe(
+      Argument.variadic(),
+      Argument.withDescription(
+        "What `wrangler dev` gets, after two dashes, such as `-- --port 9000`",
+      ),
+    ),
+  },
+  answerWith(() => import("./commands/dev.ts").then(({ dev }) => dev)),
+).pipe(
+  Command.withDescription("Run `wrangler dev` with Pakshi beside it, for an app without Vite"),
+);
+
+const generate = Command.make(
+  "generate",
+  {},
+  answerWith(() =>
+    import("./commands/generate.ts").then(
+      ({ generate }) =>
+        () =>
+          generate,
+    ),
+  ),
+).pipe(
+  Command.withDescription(
+    "Write src/pakshi.gen.ts again, before Wrangler builds an app without Vite",
+  ),
+);
+
 const doctor = Command.make(
   "doctor",
   {},
@@ -387,6 +418,8 @@ Command.make("pakshi").pipe(
     add,
     update,
     doctor,
+    dev,
+    generate,
     deploy,
     runtime,
     preview,

@@ -7,6 +7,7 @@ import { WorkflowEntrypoint } from "cloudflare:workers";
 import type { CloudflareStep, RunEvent } from "./calling/cloudflare-workflows.ts";
 import { type Context, runIn } from "./calling/context.ts";
 import { leaveCookies } from "./calling/cookies.ts";
+import { endHandlers, startHandlers } from "./handlers/loading.ts";
 import { joinSite, type SiteBindings, type SiteParts } from "./worker/join-site.ts";
 import { beginWork, tellFailure, tellRequest, type Work } from "./worker/log.ts";
 import { withoutScripts } from "./worker/no-scripts.ts";
@@ -36,6 +37,10 @@ interface Handlers {
 
 /** The handlers that run without a visitor. */
 const withoutRequest = ["scheduled", "queue", "email", "tail", "trace"] as const;
+
+/** The files of `src/handlers`, which `src/pakshi.gen.ts` imports after this one and before it calls `joinApp`. */
+const handlerFiles = "src/handlers";
+startHandlers(handlerFiles);
 
 /** Vite and Wrangler write it into the code. A build can have any other name for where it is made. */
 const isOnline = process.env.NODE_ENV !== "development";
@@ -76,6 +81,7 @@ interface AppWorker {
 
 /** Makes what `src/pakshi.gen.ts` exports. */
 export function joinApp({ address, ...parts }: AppParts): AppWorker {
+  endHandlers(handlerFiles);
   const joined = joinSite(parts);
   const { ask } = joined;
   const { serverFunctions } = parts;
